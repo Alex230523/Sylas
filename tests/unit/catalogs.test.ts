@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { EVENT_LABELS, EVENT_SCHEMAS, isEventType } from "@/lib/events/catalog";
+import { AUDIT_ACTIONS, actorSchema } from "@/lib/audit/audit";
+import { ITEM_KINDS, isItemKind, kindLabel } from "@/lib/items/kinds";
+import { RELATIONS, isRelation, normalizeLink, relationLabel } from "@/lib/items/relations";
+import { MODULES, findModule, isAvailable } from "@/lib/modules/registry";
+import { resolveModules } from "@/lib/modules/settings";
+import { CONNECTOR_CATALOG, CONNECTOR_DEFINITIONS } from "@/connectors/registry";
+
+/**
+ * Catalogues du socle : types d'éléments, relations, événements, actions
+ * d'audit, modules et connecteurs. Ces listes sont la documentation vivante
+ * de SYLAS ; les tests vérifient qu'elles restent cohérentes entre elles.
+ */
+const NAME = /^[a-z_]+(\.[a-z_]+)+$/; // même règle que les CHECK de la migration 0004
+
+describe("types d'éléments et relations", () => {
+  it("connaît les types et leurs libellés", () => {
+    expect(isItemKind("task")).toBe(true);
+    expect(isItemKind("toString")).toBe(false);
+    expect(kindLabel("event")).toBe("Événement");
+    expect(kindLabel("inconnu")).toBe("inconnu");
+    for (const kind of Object.keys(ITEM_KINDS)) expect(kind).toMatch(/^[a-z][a-z_]*$/);
+  });
+
+  it("range un lien symétrique toujours dans le même ordre (pas de doublon A–B / B–A)", () => {
+    const a = "00000000-0000-4000-8000-00000000000a";
+    const b = "00000000-0000-4000-8000-00000000000b";
+    expect(normalizeLink(b, a, "related")).toEqual({ from: a, to: b });
+    expect(normalizeLink(a, b, "related")).toEqual({ from: a, to: b });
+    // Une relation orientée garde son sens.
+    expect(normalizeLink(b, a, "prepares")).toEqual({ from: b, to: a });
+  });
+
+  it("lit un lien depuis chaque bout", () => {
+    expect(relationLabel("prepares", true)).toBe("Prépare");
+    expect(relationLabel("prepares", false)).toBe("Préparé par");
+    expect(relationLabel("related", false)).toBe("Lié à");
+    expect(isRelation("constructor")).toBe(false);
+    for (const [id, r] of Object.entries(RELATIONS)) {
+      expect(id).toMatch(/^[a-z][a-z_]*$/);
+      if (r.symmetric) expect(r.label).toBe(r.inverse);
+    }
+  });
+});
+
+describe("journal d'événements et audit", () => {
+  it("nomme chaque événement domaine.verbe et lui donne un libellé", () => {
+    for (const type of Object.keys(EVENT_SCHEMAS)) {
+      expect(type).toMatch(NAME);
+      expect(isEventType(type)).toBe(true);
+      expect(EVENT_LABELS[type as keyof typeof EVENT_LABELS]).toBeTruthy();
+    }
+    expect(isEventType("item.deleted")).toBe(false);
+  });
+
+  it("refuse une charge utile mal formée", () => {
+    expect(() => EVENT_SCHEMAS["link.created"].parse({ linkId: "1" })).toThrow();
+    expect(() => EVENT_SCHEMAS["system.check_changed"].parse({ check: "disk", from: "ok", to: "bleu", message: "" })).toThrow();
+  });
+
+  it("ne met aucun titre dans les événements (le journal est conservé pour toujours)", () => {
+    const parsed = EVENT_SCHEMAS["item.created"].parse({ kind: "task", source: "sylas", title: "Secret" });
+    expect(parsed).toEqual({ kind: "task", source: "sylas" });
+  });
+
+  it("nomme les actions d'audit et contrôle les auteurs", () => {
+    for (const action of AUDIT_ACTIONS) expect(action).toMatch(NAME);
+    expect(new Set(AUDIT_ACTIONS).size).toBe(AUDIT_ACTIONS.length);
+    for (const actor of ["owner", "system", "worker", "ai", "connector:icloud-caldav", "automation:sante-systeme"]) {
+      expect(actorSchema.safeParse(actor).success).toBe(true);
+    }
+    for (const actor of ["admin", "connector:", "connector:ICLOUD", "owner;drop"]) {
+      expect(actorSchema.safeParse(actor).success).toBe(false);
+    }
+  });
+});
+
+describe("modules du plan directeur", () => {
+  it("liste les 20 modules, du lot 0 au lot 9, sans doublon", () => {
+    expect(MODULES).toHaveLength(20);
+    expect(new Set(MODULES.map((m) => m.id)).size).toBe(20);
+    for (const m of MODULES) {
+      expect(m.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(m.lot).toBeGreaterThanOrEqual(0);
+      expect(m.lot).toBeLessThanOrEqual(9);
+    }
+    expect(findModule("socle")).toMatchObject({ lot: 0, toggleable: false });
+    // Chaque type d'élément appartient à un module connu.
+    for (const kind of Object.values(ITEM_KINDS)) expect(findModule(kind.module), kind.module).toBeDefined();
+  });
+
+  it("résout l'interrupteur : socle toujours actif, module à venir jamais", () => {
+    const resolved = resolveModules([
+      { module_id: "socle", enabled: false },
+      { module_id: "agenda", enabled: true },
+    ]);
+    expect(resolved.find((m) => m.id === "socle")?.enabled).toBe(true);
+    expect(resolved.find((m) => m.id === "agenda")?.enabled).toBe(false);
+  });
+
+  it("respecte l'interrupteur d'un module livré", () => {
+    const catalog = [{ ...findModule("agenda")!, status: "livré" as const }];
+    expect(isAvailable(catalog[0]!)).toBe(true);
+    expect(resolveModules([], catalog)[0]?.enabled).toBe(true);
+    expect(resolveModules([{ module_id: "agenda", enabled: false }], catalog)[0]?.enabled).toBe(false);
+  });
+});
+
+describe("connecteurs", () => {
+  it("n'a aucun connecteur codé au lot 0 et un catalogue cohérent", () => {
+    expect(CONNECTOR_DEFINITIONS).toHaveLength(0);
+    expect(new Set(CONNECTOR_CATALOG.map((c) => c.kind)).size).toBe(CONNECTOR_CATALOG.length);
+    for (const c of CONNECTOR_CATALOG) {
+      expect(c.kind).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(c.lot).toBeGreaterThanOrEqual(1);
+    }
+  });
+});
