@@ -1,0 +1,33 @@
+# `db` — base de données PostgreSQL 18
+
+Le schéma de SYLAS est entièrement décrit par les migrations SQL de `migrations/`, appliquées dans l'ordre par `npm run db:migrate` (service `migrate` sur le NAS). Pas d'ORM ([ADR 0003](../docs/decisions/0003-postgresql-sans-orm.md)).
+
+| Migration                         | Contenu                                                                                                                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0001_foundation.sql`             | Garde UTF-8, extensions `pg_trgm` et `unaccent`, `f_unaccent`, configuration de recherche `sylas_fr`, fonctions `set_updated_at` et `forbid_change`, repère `platform_metadata` |
+| `0002_auth.sql`                   | Tables de Better Auth (schéma exact généré puis figé) + index `user_single_owner`                                                                                               |
+| `0003_contexts_items_links.sql`   | Contextes (7 de départ), éléments universels avec vecteur de recherche, liens entre éléments                                                                                    |
+| `0004_journals.sql`               | Journal d'événements (`tx_id`, immuable, NOTIFY), curseurs des consommateurs, journal d'audit en ajout seul                                                                     |
+| `0005_notifications.sql`          | Notifications (dédoublonnage des alertes non lues), abonnements push                                                                                                            |
+| `0006_connectors.sql`             | Connecteurs (secrets chiffrés, état, curseur) et historique des synchronisations                                                                                                |
+| `0007_modules_health_backups.sql` | Interrupteurs des modules, santé du système, battements du worker, historique des sauvegardes                                                                                   |
+
+## Règles (vérifiées par le migrateur et les tests)
+
+1. **Une migration appliquée ne se modifie jamais.** Le migrateur enregistre l'empreinte SHA-256 de chaque fichier et refuse de continuer si elle change. On corrige avec une **nouvelle** migration : `npm run db:new sujet`.
+2. Nom : `NNNN_sujet_en_minuscules.sql`, numéros consécutifs.
+3. Pas de `BEGIN` / `COMMIT` dans un fichier : toutes les migrations en attente passent dans **une seule transaction** (tout ou rien), sous verrou consultatif.
+4. Chaque fichier commence par un commentaire : ce qu'il fait et pourquoi. Chaque colonne non évidente a son commentaire.
+5. Les contraintes vivent dans la base (CHECK, clés étrangères, index uniques, triggers) : elles protègent les données même si le code se trompe.
+6. Tables de Better Auth : jamais créées ou modifiées par Better Auth lui-même. Après une mise à jour : `npm run db:check-auth` ; s'il signale un écart, recopier le SQL proposé dans une nouvelle migration.
+
+## Base locale et encodage
+
+La base doit être en **UTF-8 avec la locale `builtin` (`C.UTF-8`)** : `npm run db:local`, `docker compose up -d` (racine) et `deploy/compose.yaml` la créent ainsi. Avec une autre locale, la recherche en français coupe les mots accentués ; la migration 0001 refuse une base qui n'est pas en UTF-8.
+
+Commandes utiles :
+
+```bash
+npm run db:status                          # état de chaque migration
+psql "$DATABASE_URL" -c '\dt'              # tables (si psql est installé)
+```
