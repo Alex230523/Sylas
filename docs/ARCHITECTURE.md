@@ -1,0 +1,171 @@
+# Architecture
+
+## Vue d'ensemble
+
+```
+ iPhone / Mac (app Tailscale active)
+        │  HTTPS (certificat *.ts.net), uniquement dans le tailnet
+        ▼
+ ┌──────────────────────────────── NAS UGREEN (Docker) ─────────────────────────────────┐
+ │  tailscale ─ caddy ──► web (Next.js, serveur autonome) ──┐                           │
+ │                                                          ▼                           │
+ │                         worker (tsx) ─────────────► db (PostgreSQL 18 + pgvector)    │
+ │                         migrate (au démarrage) ────────────▲                         │
+ │                         backup (cron) ─────────────────────┘── restic ──► Storage Box │
+ │                         uptime-kuma                                       (Hetzner)  │
+ └──────────────────────────────────────────────────────────────────────────────────────┘
+        ▲ Le worker va chercher les données (iCloud, Outlook, Gmail, banques, Strava…) :
+          rien n'entre de l'extérieur, aucun port n'est ouvert.
+```
+
+| Processus | Code                     | Rôle                                                                                        |
+| --------- | ------------------------ | ------------------------------------------------------------------------------------------- |
+| `web`     | `src/app` + `src/server` | Pages, routes API, authentification (Better Auth), PWA                                      |
+| `worker`  | `scripts/worker.ts`      | Battement de cœur, santé du système, connecteurs, notifications push, ménage                |
+| `migrate` | `scripts/migrate.ts`     | Applique les migrations en attente puis s'arrête ; web et worker attendent qu'il ait réussi |
+| `backup`  | `deploy/backup`          | Dump nocturne, envoi chiffré (restic), test de restauration mensuel                         |
+| `db`      | image pgvector           | La seule source de vérité                                                                   |
+
+Déploiement : [deploy/README.md](../deploy/README.md). Décision : [ADR 0009](decisions/0009-hebergement-nas-tailscale.md).
+
+## Couches du code
+
+```
+src/app, src/components      Next.js et React : écrans et routes API, sans logique métier
+        │
+src/server                   Colle : session (requireOwnerPage / requireOwnerApi), runtime partagé,
+        │                    outils HTTP (origine, JSON borné, erreurs)
+        ▼
+src/lib                      Le socle, en TypeScript pur
+src/domains                  Les modules métier (lot 1 et suivants)
+src/connectors               Les sources externes
+src/automations, src/ai      Règles et IA (lot 2)
+        │
+        ▼
+PostgreSQL (db/migrations)
+```
+
+Règle d'or ([ADR 0002](decisions/0002-coeur-independant.md)) : le cœur (`src/lib`, `src/domains`, `src/connectors`, `src/automations`, `src/ai`, `scripts`) n'importe ni Next.js ni React. ESLint fait échouer la CI sinon. Le worker et les scripts n'utilisent que ce cœur : c'est pourquoi l'image `worker` ne contient pas l'application web.
+
+Conventions du cœur :
+
+- chaque fonction reçoit sa connexion (`db: Queryable`) : un `Pool` pour une lecture, un `PoolClient` pour s'exécuter dans la transaction de l'appelant ;
+- `withTransaction(db, work)` ouvre une transaction sur un pool, ou réutilise celle d'un client : les fonctions s'appellent les unes les autres sans transactions imbriquées ;
+- les entrées sont validées par Zod au bord du cœur (`itemInputSchema`, `linkInputSchema`…) ;
+- les erreurs prévues sont des `AppError` à code stable (`NOT_FOUND`, `CONFLICT`…), traduites en HTTP par `src/server/http.ts`.
+
+## Modèle de données (lot 00)
+
+| Table                                                                             | Migration | Rôle                                                                                            |
+| --------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------- |
+| `platform_metadata`                                                               | 0001      | Repère du socle (`foundation = lot-00`), lu par la recette et le test de restauration           |
+| `schema_migrations`                                                               | migrateur | Migrations appliquées et leur empreinte SHA-256                                                 |
+| `user`, `session`, `account`, `verification`, `twoFactor`, `passkey`, `rateLimit` | 0002      | Schéma exact de Better Auth ; index `user_single_owner` : un seul compte possible               |
+| `contexts`                                                                        | 0003      | Perso, Tigerstorm, Powerchair Manager, Prêt, Volte, Homestead, Santé… (couleur, ordre, archive) |
+| `items`                                                                           | 0003      | Éléments universels : tout ce que SYLAS connaît (tâche, mail, personne, transaction…)           |
+| `item_links`                                                                      | 0003      | Liens orientés entre deux éléments, avec leur nature (`prepares`, `involves`…)                  |
+| `events`, `event_cursors`                                                         | 0004      | Journal d'événements et position de lecture de chaque consommateur                              |
+| `audit_log`                                                                       | 0004      | Qui a fait quoi, quand, d'où — en ajout seul                                                    |
+| `notifications`, `push_subscriptions`                                             | 0005      | Notifications du cockpit et appareils abonnés aux notifications push                            |
+| `connectors`, `connector_runs`                                                    | 0006      | Configuration, secrets chiffrés, état et historique des synchronisations                        |
+| `module_settings`                                                                 | 0007      | Interrupteur de chaque module (le catalogue est dans `src/lib/modules/registry.ts`)             |
+| `system_checks`, `worker_heartbeats`, `backup_runs`                               | 0007      | Santé du système, vie du worker, historique des sauvegardes                                     |
+
+### Éléments et liens ([ADR 0004](decisions/0004-elements-et-liens.md))
+
+Chaque module garde ses propres tables pour ses détails (une tâche a une échéance, une transaction un montant) **et** inscrit chaque objet dans `items`. Ce tronc commun donne gratuitement à tous les modules : la recherche ⌘K, les liens vers n'importe quel autre élément, le contexte, la frise de vie, le journal. Un élément venu d'une source externe est repéré par `(source, external_id)` : une synchronisation rejouée ne crée jamais de doublon.
+
+Les liens sont orientés et nommés dans les deux sens (« Prépare » / « Préparé par »). La relation `related` est symétrique : la base la range toujours dans le même ordre, pour qu'A–B et B–A ne fassent qu'un.
+
+### Recherche ⌘K
+
+Deux moteurs dans PostgreSQL, combinés dans `src/lib/search/search.ts` :
+
+1. plein texte français sans accents (configuration `sylas_fr` = `unaccent` + racines françaises) : « reunions » trouve « Réunion budget » ;
+2. trigrammes sur le titre : fautes de frappe et débuts de mot (« tigerst » trouve « Tigerstorm »).
+
+La base doit être en UTF-8 avec la locale `builtin` (`C.UTF-8`) : sinon les lettres accentuées coupent les mots. La migration 0001 refuse une base mal créée. La recherche « par le sens » (pgvector) viendra au lot 7.
+
+## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
+
+```
+ createItem / linkItems / setModuleEnabled / recordChecks / notify…
+        │ dans la MÊME transaction que la modification
+        ▼
+ INSERT INTO events (type, actor, item_id, payload, tx_id)
+        │ au COMMIT : NOTIFY sylas_events
+        ▼
+ worker : LISTEN → drainEvents("notifications.push", …) → push vers l'iPhone
+          (lot 2 : moteur d'automatisations, briefing, IA…)
+```
+
+- Un événement est écrit dans la transaction de ce qu'il décrit : pas d'élément sans événement, pas d'événement fantôme.
+- Les consommateurs lisent dans l'ordre `(tx_id, id)` et seulement derrière la plus vieille transaction encore ouverte : un événement écrit par une transaction lente n'est **jamais** sauté (`src/lib/events/consume.ts`, test « ne saute jamais un événement »).
+- Garantie « au moins une fois » : le traitement et l'avancée du curseur sont dans la même transaction ; un consommateur doit être idempotent.
+- Les événements ne se modifient pas (trigger). Les charges utiles ne contiennent jamais de contenu (titre, texte) : le journal est conservé pour toujours.
+
+Contrepartie connue : une transaction longue (synchronisation de connecteur, limitée à 5 minutes) retarde la lecture du journal d'autant.
+
+## Parcours d'une requête
+
+```
+GET /reglages/securite
+  src/proxy.ts            nonce neuf → Content-Security-Policy
+  (owner)/layout.tsx      session ? sinon /connexion
+  page.tsx                requireOwnerPage({ allowIncompleteSecurity: true })
+  src/lib/auth/owner.ts   état de la sécurité (passkey + TOTP)
+
+POST /api/contexts
+  route.ts                requireOwnerApi → assertSameOrigin → readJson(schéma Zod)
+  src/lib/contexts        createContext : transaction + audit
+  src/server/http.ts      json() ou failure() (code stable, sans détail interne)
+```
+
+Routes API du lot 00 :
+
+| Route                                 | Méthodes     | Rôle                                                |
+| ------------------------------------- | ------------ | --------------------------------------------------- |
+| `/api/auth/*`                         | GET, POST    | Better Auth (passkey, mot de passe, TOTP, sessions) |
+| `/api/installation`                   | POST         | Création unique du compte (jeton d'installation)    |
+| `/api/health`                         | GET          | Santé publique minimale (base, worker), sans donnée |
+| `/api/search`                         | GET          | Recherche ⌘K                                        |
+| `/api/items/[id]/links`               | GET, POST    | Liens d'un élément                                  |
+| `/api/links/[id]`                     | DELETE       | Retirer un lien                                     |
+| `/api/contexts`, `/api/contexts/[id]` | POST, PATCH  | Créer, renommer, recolorer, archiver un contexte    |
+| `/api/modules/[id]`                   | PATCH        | Interrupteur d'un module                            |
+| `/api/connectors/[id]`, `/sync`       | PATCH, POST  | Activer un connecteur, « Synchroniser maintenant »  |
+| `/api/notifications`                  | GET, PATCH   | Lister, marquer comme lues                          |
+| `/api/push`, `/api/push/test`         | POST, DELETE | Abonner / désabonner cet appareil, envoyer un test  |
+| `/api/push/[id]`                      | DELETE       | Retirer un autre appareil (téléphone perdu)         |
+
+## Worker
+
+`scripts/worker.ts` assemble des tâches planifiées (`src/lib/jobs/scheduler.ts` : jamais deux exécutions simultanées d'une même tâche, une erreur n'arrête pas les autres) :
+
+| Tâche                | Fréquence     | Code                                                                                                                     |
+| -------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `heartbeat`          | 30 s          | `worker_heartbeats` ; le web en déduit si le worker vit                                                                  |
+| `system-health`      | 5 min         | `src/lib/system/health.ts` : base, disque, sauvegarde, test de restauration, connecteurs ; alerte aux changements d'état |
+| `connectors`         | 1 min         | `src/connectors/runner.ts` pour chaque connecteur dû                                                                     |
+| `notifications-push` | 30 s + réveil | Lit le journal, pousse les alertes `warning`/`critical`                                                                  |
+| `housekeeping`       | 24 h          | Vieilles notifications lues, suivis de synchronisation, sessions expirées                                                |
+
+Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec reconnexion automatique ; ce n'est qu'un raccourci, la lecture périodique reste la garantie.
+
+## Interface
+
+- App Router de Next.js 16 ; toutes les pages sont dynamiques (données personnelles, CSP à nonce).
+- Groupes de routes : `(public)` pour `/connexion` et `/installation`, `(owner)` pour tout le reste.
+- Composants serveur par défaut ; composants client seulement pour l'interactif (`"use client"`).
+- Design system HUD sans bibliothèque : [DESIGN.md](DESIGN.md).
+- PWA : `src/app/manifest.ts` et `public/sw.js` (notifications seulement, aucune donnée en cache).
+
+## Tests
+
+| Niveau       | Dossier             | Ce qui est vérifié                                                                                                                                                       |
+| ------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Unitaire     | `tests/unit`        | Fonctions pures : configuration, chiffrement, catalogues, planificateur, CSP, QR, TOTP                                                                                   |
+| Intégration  | `tests/integration` | Contre PostgreSQL 18 : migrations, journal sans trou, audit en ajout seul, éléments et liens, recherche française, sécurité du compte, notifications, santé, connecteurs |
+| Bout en bout | `tests/e2e`         | Chrome + authentificateur WebAuthn virtuel : installation, TOTP, passkey, cockpit, ⌘K, reconnexions, axe                                                                 |
+
+Détails : [tests/README.md](../tests/README.md).

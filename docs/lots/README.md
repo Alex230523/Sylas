@@ -1,0 +1,18 @@
+# Lots
+
+Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme sur Powerchair Manager. Chaque lot livré a sa note (`LOT-XX.md`) : périmètre, décisions, modèle de données, limites. Les modules et automatisations de chaque lot sont détaillés dans le [cahier des charges](../cahier-des-charges/README.md).
+
+| Lot | Sujet                          | Modules                                                             | État              |
+| --- | ------------------------------ | ------------------------------------------------------------------- | ----------------- |
+| 00  | [Socle et sécurité](LOT-00.md) | Socle et sécurité (+ automatisation « Santé du système »)           | Livré, en recette |
+| 01  | Agenda et tâches               | Cockpit, Agenda, Tâches                                             | À venir           |
+| 02  | Mails et IA                    | Mails + tri IA, Assistant SYLAS, Centre d'automatisations, Méga hub | À venir           |
+| 03  | CRM, santé, documents          | CRM perso/pro, Santé, Documents et admin                            | À venir           |
+| 04  | Finances                       | Finances (Actual Budget, Enable Banking)                            | À venir           |
+| 05  | Sport et journal               | Sport, Journal et habitudes                                         | À venir           |
+| 06  | Mémoire de vie                 | Hall of Fame et objectifs, Voyages et souvenirs                     | À venir           |
+| 07  | Notes et Homestead             | Notes (recherche par le sens), Homestead                            | À venir           |
+| 08  | Inventaire                     | Inventaire digital                                                  | À venir           |
+| 09  | Maison connectée et Streameo   | Maison connectée et Streameo                                        | À venir           |
+
+Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.

@@ -1,0 +1,106 @@
+# Cahier des charges
+
+Cahier des charges **vivant** de SYLAS, tiré du plan directeur « SYLAS — Plan directeur » (30 et 31 octobre 2026, premier jet sous le nom JARVIS) et de la maquette « SYLAS — Cockpit HUD ». Un fichier par module ; chaque fichier est complété au début du lot du module (tables, événements, écrans, critères de recette) puis tenu à jour.
+
+## En une phrase
+
+SYLAS est l'application personnelle d'Alex, hébergée sur son NAS UGREEN et joignable de partout uniquement par son VPN privé : une seule base relie tous ses domaines ; Claude trie, résume et propose, et Alex valide.
+
+## Les dix décisions de base
+
+1. **Même stack que Powerchair Manager** : Next.js 16, React 19, TypeScript strict, PostgreSQL 18, Better Auth, Vitest, Playwright ([ADR 0001](../decisions/0001-stack-et-methode.md)).
+2. **Un cœur indépendant du framework** : la logique métier en TypeScript pur ([ADR 0002](../decisions/0002-coeur-independant.md)).
+3. **Design neuf** : futuriste, moderne, épuré, distinct de PCM ([DESIGN.md](../DESIGN.md)).
+4. **Chez Alex, invisible depuis Internet, joignable de partout** : Docker sur le NAS, Tailscale, aucun port ouvert ([ADR 0009](../decisions/0009-hebergement-nas-tailscale.md)).
+5. **Une seule source de vérité** : la base PostgreSQL du NAS ; les services externes restent où ils sont, des connecteurs les synchronisent ([ADR 0006](../decisions/0006-connecteurs.md)).
+6. **Tout est relié** : chaque élément peut être lié à n'importe quel autre et porte un contexte ([ADR 0004](../decisions/0004-elements-et-liens.md)).
+7. **Construire le cœur, brancher le reste** : SYLAS code le cockpit, les tâches, le CRM, le tri des mails, le Hall of Fame, les voyages, le Homestead ; il branche Actual Budget, Immich, Paperless-ngx, Home Assistant et Streameo.
+8. **L'IA propose, Alex valide** : tout ce qui sort de SYLAS (envoyer, supprimer, payer) attend un clic.
+9. **La méthode PCM** : cahier des charges vivant, lots, recette, évolutions, plus des fiches de décision (ADR).
+10. **Données portables** : export complet à tout moment en formats ouverts (JSON, Markdown, ICS, CSV).
+
+## Les 20 modules
+
+Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. Urgence : 5 = utilisé chaque jour, à faire en premier. Le catalogue technique (identifiants, interrupteurs) est dans `src/lib/modules/registry.ts`.
+
+| Module                                             | Lot                | Difficulté | Urgence | État                         |
+| -------------------------------------------------- | ------------------ | ---------- | ------- | ---------------------------- |
+| [Socle et sécurité](socle.md)                      | 0                  | 4          | 5       | Livré, en recette (lot 00)   |
+| [Cockpit](cockpit.md)                              | 1, puis chaque lot | 2          | 5       | À venir (v0 du socle livrée) |
+| [Agenda](agenda.md)                                | 1                  | 3          | 5       | À venir                      |
+| [Tâches](taches.md)                                | 1                  | 3          | 5       | À venir                      |
+| [Mails + tri IA](mails.md)                         | 2                  | 4          | 5       | À venir                      |
+| [Assistant SYLAS](assistant.md)                    | 2, puis chaque lot | 4          | 4       | À venir                      |
+| [Centre d'automatisations](automatisations.md)     | 2                  | 3          | 4       | À venir                      |
+| [Méga hub business](mega-hub.md)                   | 2                  | 3          | 4       | À venir                      |
+| [CRM perso/pro](crm.md)                            | 3                  | 3          | 4       | À venir                      |
+| [Santé](sante.md)                                  | 3                  | 2          | 3       | À venir                      |
+| [Documents et admin](documents.md)                 | 3                  | 2          | 3       | À venir                      |
+| [Finances](finances.md)                            | 4                  | 4          | 3       | À venir                      |
+| [Sport](sport.md)                                  | 5                  | 3          | 3       | À venir                      |
+| [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | À venir                      |
+| [Hall of Fame et objectifs](hall-of-fame.md)       | 6                  | 3          | 2       | À venir                      |
+| [Voyages et souvenirs](voyages.md)                 | 6                  | 4          | 2       | À venir                      |
+| [Notes](notes.md)                                  | 7                  | 4          | 3       | À venir                      |
+| [Homestead](homestead.md)                          | 7                  | 3          | 2       | À venir                      |
+| [Inventaire digital](inventaire.md)                | 8                  | 2          | 2       | À venir                      |
+| [Maison connectée et Streameo](maison-streameo.md) | 9                  | 3          | 1       | À venir                      |
+
+## Automatisations
+
+Trente-huit automatisations, chacune décrite dans le fichier de son module. Chacune deviendra une règle du [centre d'automatisations](automatisations.md) (lot 2), avec son interrupteur et son journal. Les plus utiles au quotidien : briefing du matin, mail → tâche, préparation des événements, suivi des réponses. Seule « Santé du système » appartient au lot 0 : elle est livrée.
+
+## Connecteurs et limites connues
+
+| Source                                               | Connecteur                               | Lot        | À savoir                                                                                                |
+| ---------------------------------------------------- | ---------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------- |
+| Apple Calendar, contacts                             | iCloud CalDAV / CardDAV                  | 1, 3       | Mot de passe d'application, double authentification Apple obligatoire                                   |
+| Calendrier Powerchair Manager                        | Abonnement                               | 1          | Matchs et entraînements Tigerstorm                                                                      |
+| Outlook perso                                        | Microsoft Graph (OAuth)                  | 2          | —                                                                                                       |
+| Gmail (Tigerstorm), Workspace (Prêt)                 | API Gmail (OAuth)                        | 2          | Application à publier (sinon jetons de 7 jours) ; l'administrateur du Workspace doit l'autoriser        |
+| Apps du méga hub                                     | Contrat SYLAS                            | 2          | SYLAS interroge les apps, rien n'entre sur le NAS                                                       |
+| Paperless-ngx, Actual Budget, Immich, Home Assistant | API locales                              | 3, 4, 6, 9 | Sur le NAS                                                                                              |
+| Banques                                              | Enable Banking (PSD2)                    | 4          | Consentement d'environ 180 jours ; souvent 90 jours d'historique : importer l'historique complet en CSV |
+| Courtiers                                            | Import CSV / relevés par mail            | 4          | Hors open banking                                                                                       |
+| Apple Santé                                          | Health Auto Export → SYLAS par Tailscale | 5          | Pas d'API en ligne ; toute montre qui écrit dans Apple Santé convient                                   |
+| Strava                                               | API Strava                               | 5          | Affichage de ses propres données uniquement                                                             |
+| Basic-Fit                                            | Raccourci iOS à l'arrivée                | 5          | Pas d'API publique                                                                                      |
+| Claude                                               | API Anthropic                            | 2          | Haiku pour le tri, Sonnet pour l'assistant ; plafond de dépense mensuel                                 |
+
+Le centre des connecteurs (livré au lot 0) affiche ce catalogue et l'état de chaque connecteur branché.
+
+## Claude intégré (lot 2)
+
+| Accès                        | Comment                                            | Pour quoi                                                                     |
+| ---------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Tâches de fond               | Le worker appelle l'API Claude                     | Tri des mails, briefing, revue du dimanche, catégorisation, carnets de voyage |
+| Chat dans SYLAS              | Claude utilise les fonctions de SYLAS comme outils | Questions sur la vie d'Alex, actions en langage naturel validées              |
+| Claude Desktop / Claude Code | Serveur MCP local à travers Tailscale (`mcp/`)     | Gros travaux : dossier de subsides, plan de voyage, revue trimestrielle       |
+| App Claude sur iPhone        | —                                                  | Pas tant que SYLAS reste fermé à Internet (voulu)                             |
+
+Coût estimé : 5 à 6 $ par mois. Qualité : une centaine de mails déjà classés servent de jeu de test ; un changement de prompt ou de modèle doit faire au moins aussi bien avant d'être activé.
+
+## Migration depuis Notion
+
+Par l'API officielle de Notion ; l'espace Notion passe ensuite en archive en lecture seule.
+
+| Contenu Notion                                                       | Destination dans SYLAS                     | Lot                              |
+| -------------------------------------------------------------------- | ------------------------------------------ | -------------------------------- |
+| Areas (Life Areas)                                                   | Contextes                                  | 0 (à la main pendant la recette) |
+| Task Manager, Projects & Tasks                                       | Tâches et projets                          | 1                                |
+| Listes Urgent, To Do later et Lore                                   | Tâches, « un jour peut-être », bucket list | 1                                |
+| Finance Tracker (Incomes, Expenses)                                  | Historique des finances                    | 4                                |
+| Habits Tracker, Daily Journal                                        | Journal et habitudes                       | 5                                |
+| Resources & Notes, Citation du jour                                  | Notes, cockpit                             | 7                                |
+| Repertory : Rooms - Homestead, Catégories élément, Plantes et Nature | Homestead                                  | 7                                |
+| Library, Wishlist                                                    | Inventaire                                 | 8                                |
+
+## Budget
+
+Matériel au départ : environ 1 150 à 1 260 € (NAS DXP4800 Plus, deux disques de 4 To en RAID 1, onduleur). Fonctionnement : une dizaine d'euros par mois (API Claude ~5–6 $, Storage Box BX11 ~3,87 € TVAC, Health Auto Export, Tailscale gratuit), sous le plafond de 30 €.
+
+## Points ouverts (au 31 octobre 2026)
+
+- Alex est-il administrateur du Workspace de Prêt ? (autoriser l'application SYLAS, lot 2)
+- Coût du mode restreint d'Enable Banking et présence de toutes les banques d'Alex (lot 4).
+- Retours d'Alex sur la maquette grand écran avant la version iPhone.

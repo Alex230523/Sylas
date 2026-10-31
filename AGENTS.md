@@ -1,0 +1,55 @@
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+# Règles du projet SYLAS (pour les agents de code)
+
+SYLAS est la plateforme de gestion personnelle d'Alex, hébergée sur son NAS et joignable uniquement par Tailscale. Avant d'écrire du code, lire [README.md](README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et le README du dossier touché.
+
+## Langue
+
+- Documentation, commentaires, messages d'interface, messages d'erreur et commits : **en français**, phrases simples.
+- Noms dans le code (variables, fonctions, tables, colonnes) : en anglais. Chemins d'URL visibles : en français (`/reglages/securite`).
+- Un commentaire explique **pourquoi**, pas ce que la ligne fait déjà.
+
+## Architecture (à respecter)
+
+1. Le cœur (`src/lib`, `src/domains`, `src/connectors`, `src/automations`, `src/ai`, `scripts`) n'importe **jamais** Next.js, React, `server-only`, `src/app`, `src/components` ni `src/server`. ESLint le vérifie (ADR 0002).
+2. Les fonctions du cœur reçoivent la connexion en paramètre (`db: Queryable`) et utilisent `withTransaction` : une fonction appelée avec un client de transaction s'exécute dans la transaction de l'appelant.
+3. Une route API est mince : session (`requireOwnerApi`), `assertSameOrigin` sur toute modification, `readJson` + schéma Zod, appel au cœur, `json()` / `failure()`. Aucune logique métier dans `src/app`.
+4. Chaque page privée appelle `requireOwnerPage()` elle-même ; la mise en page n'est pas une barrière de sécurité.
+5. Toute modification de données émet son événement (`emitEvent`) **dans la même transaction**. Les charges utiles décrivent ce qui s'est passé, jamais le contenu (pas de titre, pas de donnée de santé).
+6. Toute action sensible écrit dans le journal d'audit (`audit`), sans jamais y mettre de secret.
+7. Requêtes SQL toujours paramétrées (`$1`, `$2`…). Pas d'ORM.
+
+## Base de données
+
+- Une migration appliquée ne se modifie **jamais** : nouvelle migration avec `npm run db:new <sujet>`. Pas de `BEGIN`/`COMMIT` dans les fichiers (le migrateur gère la transaction).
+- Après une mise à jour de `better-auth` : `npm run db:check-auth`, et si besoin une nouvelle migration avec le SQL proposé.
+- Les tables `audit_log` (ajout seul) et `events` (non modifiables) sont protégées par des triggers : ne pas les contourner.
+
+## Sécurité
+
+- Aucun secret dans Git, les logs, les tests ou les captures. Les secrets passent par `NOM_FILE` (Docker secrets) ou `.env.local`.
+- Les champs sensibles (jetons de connecteurs, santé, papiers) sont chiffrés avec `encryptField` et un contexte propre à leur emplacement.
+- Pas de nouvelle dépendance sans raison écrite dans la pull request ; versions exactes (`npm install --save-exact`).
+- L'IA (lots suivants) ne reçoit jamais d'outil d'action quand elle lit un contenu externe (mail, document) : injection de prompt.
+
+## Interface
+
+- Design system HUD de [docs/DESIGN.md](docs/DESIGN.md) : classes de `src/app/globals.css`, composants de `src/components/hud.tsx`. Pas de bibliothèque d'interface.
+- Accessibilité : WCAG 2.2 AA (axe dans les tests de bout en bout), un `h1` par page, focus visible, cibles de 44 px.
+- Formulaires : `onSubmit={submitHandler(fn)}` (src/components/forms.ts), jamais `action={fn}` qui vide les champs après une erreur.
+
+## Définition de « terminé »
+
+- `npm run check` (lint, mise en forme Prettier, types, tests unitaires), `npm run test:integration` et, si l'interface ou l'authentification change, `npm run test:e2e` passent.
+- Tests ajoutés pour tout comportement nouveau (unitaires pour le pur, intégration pour la base, bout en bout pour les parcours).
+- Documentation à jour dans la même pull request : README du dossier, cahier des charges du module, runbook, ADR si une décision change.
+- Pas de données personnelles réelles dans le code ni les tests (exemples fictifs, domaines `example.test`).
