@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icône de SYLAS : l'orbe lumineuse sur le fond du cockpit. -->
+  <defs>
+    <radialGradient id="orb" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#ECFEFF"/>
+      <stop offset="30%" stop-color="#22D3EE"/>
+      <stop offset="62%" stop-color="#22D3EE" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0A0A0C"/>
+  <circle cx="256" cy="256" r="196" fill="url(#orb)"/>
+  <path d="M96 96h40M96 96v40M416 416h-40M416 416v-40" stroke="#22D3EE" stroke-width="6" stroke-linecap="square" opacity="0.85"/>
+</svg>

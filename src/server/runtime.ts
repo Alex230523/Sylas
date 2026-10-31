@@ -1,0 +1,55 @@
+import "server-only";
+import { createPool, type Pool } from "@/lib/db";
+import { authSecret, databaseUrl, encryptionKeyring, logLevel, publicUrl, sessionHours, vapidConfig } from "@/lib/env";
+import { createAuth, type Auth } from "@/lib/auth/config";
+import { createLogger, type Logger } from "@/lib/logger";
+import type { Keyring } from "@/lib/crypto/field-encryption";
+import { webPushSender, type PushSender } from "@/lib/notifications/push";
+
+/**
+ * Instances partagées du serveur web (pool PostgreSQL, Better Auth, trousseau,
+ * journal technique), créées à la première utilisation puis réutilisées.
+ *
+ * Elles sont rangées sur globalThis : en développement, le rechargement à chaud
+ * de Next.js réévalue les modules, et sans cela chaque modification ouvrirait
+ * un nouveau pool de connexions.
+ */
+type Runtime = {
+  pool?: Pool;
+  auth?: Auth;
+  keyring?: Keyring;
+  logger?: Logger;
+  push?: PushSender | null;
+};
+
+const runtime = ((globalThis as { __sylas?: Runtime }).__sylas ??= {});
+
+export function getPool(): Pool {
+  return (runtime.pool ??= createPool({ connectionString: databaseUrl(), applicationName: "sylas-web", max: 10 }));
+}
+
+export function getAuth(): Auth {
+  return (runtime.auth ??= createAuth({
+    pool: getPool(),
+    baseUrl: publicUrl(),
+    secret: authSecret(),
+    sessionHours: sessionHours(),
+  }));
+}
+
+export function getKeyring(): Keyring {
+  return (runtime.keyring ??= encryptionKeyring());
+}
+
+export function getLogger(): Logger {
+  return (runtime.logger ??= createLogger(logLevel(), { process: "web" }));
+}
+
+/** Expéditeur Web Push, ou null si les clés VAPID ne sont pas configurées. */
+export function getPushSender(): PushSender | null {
+  if (runtime.push === undefined) {
+    const config = vapidConfig();
+    runtime.push = config ? webPushSender(config) : null;
+  }
+  return runtime.push;
+}
