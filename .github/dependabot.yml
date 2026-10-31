@@ -1,0 +1,35 @@
+# Mises à jour proposées automatiquement (pull requests), à valider par la CI
+# puis en recette. Voir docs/runbooks/mises-a-jour.md.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Les correctifs mineurs arrivent ensemble ; les versions majeures, une par une.
+      mineures:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+  # Images de base des Dockerfile (Node.js, PostgreSQL + pgvector).
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /deploy/backup
+    schedule:
+      interval: monthly
+
+  # Images des fichiers compose (Tailscale, Caddy, Uptime Kuma, PostgreSQL).
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /deploy
+    schedule:
+      interval: monthly

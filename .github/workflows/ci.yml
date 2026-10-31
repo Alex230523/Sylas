@@ -1,0 +1,162 @@
+# ──────────────────────────────────────────────────────────────────────────
+# Intégration continue de SYLAS : chaque pull request et chaque commit sur
+# main passent les mêmes contrôles que la recette locale (docs/recette).
+#
+#   verifier     lint, types, tests unitaires, migrations ×2, schéma d'auth,
+#                données de démo ×2, tests d'intégration (PostgreSQL 18), build
+#   bout-en-bout parcours Playwright complet (installation, TOTP, passkey…)
+#   deploiement  images Docker du NAS, démarrage, sauvegarde et restauration
+# ──────────────────────────────────────────────────────────────────────────
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: postgresql://sylas:sylas_ci_only@localhost:5432/sylas
+
+jobs:
+  verifier:
+    name: Lint, types, tests, migrations, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg18-trixie
+        env:
+          POSTGRES_DB: sylas
+          POSTGRES_USER: sylas
+          POSTGRES_PASSWORD: sylas_ci_only
+          # Même réglage que le NAS (recherche en français, ADR 0003).
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sylas -d sylas"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Lint (les erreurs apparaissent aussi en annotations)
+        run: |
+          # shellcheck disable=SC2016 # les ${…} sont des gabarits JavaScript, pas des variables du shell
+          npx eslint . -f json -o eslint-report.json || {
+            node -e 'for (const f of require("./eslint-report.json")) for (const m of f.messages.filter((m) => m.severity === 2)) console.log(`::error file=${f.filePath.replace(process.cwd() + "/", "")},line=${m.line ?? 1},col=${m.column ?? 1}::${(m.ruleId ?? "eslint") + ": " + m.message.replace(/\n/g, " ")}`)'
+            exit 1
+          }
+      - name: Mise en forme (Prettier)
+        run: scripts/ci-annotate.sh "Mise en forme" npm run format:check
+      - name: Types
+        run: scripts/ci-annotate.sh "Types" npm run typecheck
+      - name: Tests unitaires
+        run: scripts/ci-annotate.sh "Tests unitaires" npm test
+      - name: "Migrations (deux fois : la seconde ne doit rien appliquer)"
+        run: npm run db:migrate && npm run db:migrate && npm run db:status
+      - name: Schéma d'authentification conforme à Better Auth
+        run: npm run db:check-auth
+      - name: "Données de démonstration (deux fois : aucun doublon)"
+        run: npm run demo:seed && npm run demo:seed
+      - name: Tests d'intégration (PostgreSQL 18)
+        run: scripts/ci-annotate.sh "Tests d'intégration" npm run test:integration
+      - name: Build
+        run: scripts/ci-annotate.sh "Build" npm run build
+      - name: Audit des dépendances de production
+        run: npm audit --omit=dev --audit-level=high
+
+  bout-en-bout:
+    name: Bout en bout (Playwright)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg18-trixie
+        env:
+          POSTGRES_DB: sylas
+          POSTGRES_USER: sylas
+          POSTGRES_PASSWORD: sylas_ci_only
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sylas -d sylas"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Parcours complet du socle
+        run: scripts/ci-annotate.sh "Bout en bout" npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  deploiement:
+    name: Images Docker, sauvegarde et restauration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      COMPOSE: docker compose -f compose.yaml -f compose.ci.yaml
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Configuration et secrets de test (jamais réutilisés)
+        run: |
+          npm run --silent keys:generate -- --files deploy/secrets | tee keys.txt
+          ssh-keygen -q -t ed25519 -N "" -f deploy/secrets/storagebox_ssh_key
+          cp deploy/.env.example deploy/.env
+          sed -i "s|^VAPID_PUBLIC_KEY=.*|$(grep '^VAPID_PUBLIC_KEY=' keys.txt)|" deploy/.env
+          sed -i "s|^SYLAS_DOMAIN=.*|SYLAS_DOMAIN=sylas.ci-test.ts.net|" deploy/.env
+          sed -i "s|^VAPID_SUBJECT=.*|VAPID_SUBJECT=mailto:ci@example.com|" deploy/.env
+      - name: Construire les images (web, worker, backup)
+        working-directory: deploy
+        run: $COMPOSE build web worker backup
+      - name: Démarrer la base, les migrations, le web et le worker
+        working-directory: deploy
+        run: $COMPOSE up -d web worker
+      - name: Attendre que le web et le worker soient en bonne santé
+        working-directory: deploy
+        run: |
+          for attempt in $(seq 1 60); do
+            body="$($COMPOSE exec -T web node -e "fetch('http://127.0.0.1:3000/api/health').then((r) => r.text()).then(console.log, () => console.log('{}'))" 2>/dev/null || true)"
+            echo "essai ${attempt} : ${body}"
+            if echo "$body" | grep -q '"worker":"ok"'; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Sauvegarde puis test de restauration (dépôt restic local)
+        working-directory: deploy
+        run: |
+          $COMPOSE run --rm backup backup.sh manual
+          $COMPOSE run --rm backup restore-test.sh
+          $COMPOSE exec -T db psql -U sylas -d sylas -c "SELECT kind, status, message FROM backup_runs ORDER BY id"
+          test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT count(*) FROM backup_runs WHERE status = 'ok'")" = "2"
+      - name: Journaux des conteneurs
+        if: always()
+        working-directory: deploy
+        run: $COMPOSE logs --no-color --tail=200
