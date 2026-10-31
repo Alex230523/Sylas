@@ -1,0 +1,47 @@
+import type { NextConfig } from "next";
+
+/**
+ * Configuration Next.js de SYLAS.
+ *
+ * - `output: "standalone"` produit un serveur Node autonome (.next/standalone)
+ *   que le Dockerfile copie dans l'image `web` du NAS, sans node_modules complet.
+ * - Les en-têtes de sécurité s'appliquent à toutes les réponses. La politique de
+ *   contenu (CSP), elle, est posée par src/proxy.ts car elle change à chaque
+ *   requête (nonce). HSTS est posé par Caddy, seul point d'entrée HTTPS.
+ */
+const config: NextConfig = {
+  output: "standalone",
+  poweredByHeader: false,
+  reactStrictMode: true,
+  distDir: process.env.SYLAS_BUILD_DIR ?? ".next",
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          {
+            key: "Permissions-Policy",
+            // Le micro sera ouvert à l'application elle-même quand la voix arrivera (lot 2).
+            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          },
+        ],
+      },
+      {
+        // Le service worker doit toujours être relu : une ancienne version en cache
+        // garderait d'anciennes règles de notifications.
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+    ];
+  },
+};
+
+export default config;
