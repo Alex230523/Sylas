@@ -1,0 +1,39 @@
+# `src/lib` — le socle
+
+Le cœur commun de SYLAS, en **TypeScript pur** : aucune importation de Next.js, React ou `src/server` (ESLint le vérifie, [ADR 0002](../../docs/decisions/0002-coeur-independant.md)). Le web, le worker, les scripts et les tests l'utilisent tous de la même façon.
+
+| Dossier / fichier            | Rôle                                                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `env.ts`                     | Lecture et validation de la configuration ; secrets via `NOM_FILE` ; messages qui disent quoi corriger          |
+| `errors.ts`                  | `AppError` (code stable → statut HTTP) et `ConfigError`                                                         |
+| `logger.ts`                  | Journal technique JSON, secrets masqués                                                                         |
+| `db/index.ts`                | Pool PostgreSQL, `withTransaction`, `Queryable`                                                                 |
+| `db/migrations.ts`           | Migrateur (empreintes SHA-256, une transaction, verrou consultatif)                                             |
+| `crypto/field-encryption.ts` | Chiffrement AES-256-GCM des champs sensibles, trousseau avec rotation, empreintes, comparaison à temps constant |
+| `auth/config.ts`             | Better Auth : passkey, TOTP, sessions, limitation des tentatives, audit des connexions                          |
+| `auth/owner.ts`              | Propriétaire unique : installation, état de la sécurité, connexion récente                                      |
+| `auth/sign-in-alerts.ts`     | Alerte « connexion depuis un nouvel appareil »                                                                  |
+| `auth/devices.ts`            | Description lisible d'un navigateur (pur, utilisable côté client)                                               |
+| `auth/recovery.ts`           | Accès d'urgence (remise à zéro de la sécurité depuis la console du NAS)                                         |
+| `audit/audit.ts`             | Journal d'audit en ajout seul, catalogue des actions, auteurs                                                   |
+| `events/catalog.ts`          | Catalogue des événements (schémas Zod, libellés)                                                                |
+| `events/events.ts`           | `emitEvent` (dans la transaction de l'appelant), `listEvents`                                                   |
+| `events/consume.ts`          | Lecture du journal par un consommateur, dans l'ordre et sans trou                                               |
+| `events/listen.ts`           | Réveil par `LISTEN sylas_events`, avec reconnexion                                                              |
+| `items/`                     | Éléments universels (`items.ts`), liens (`links.ts`), catalogues des types et relations                         |
+| `contexts/contexts.ts`       | Contextes : lister, créer, modifier, archiver                                                                   |
+| `search/search.ts`           | Recherche ⌘K : plein texte français sans accents + trigrammes                                                   |
+| `notifications/`             | Notifications (`notify`, dédoublonnage) et Web Push (abonnements, envoi, idempotence)                           |
+| `modules/`                   | Catalogue des 20 modules et interrupteurs                                                                       |
+| `system/health.ts`           | Sondes de la santé du système et alertes aux changements d'état                                                 |
+| `jobs/scheduler.ts`          | Planificateur du worker                                                                                         |
+| `qr.ts`                      | Encodeur QR sans dépendance (repris de Powerchair Manager), pour le secret TOTP                                 |
+
+## Règles
+
+- Chaque fonction reçoit sa connexion (`db: Queryable`) ; `withTransaction` réutilise la transaction d'un client.
+- Toute écriture émet son événement dans la même transaction ; toute action sensible écrit dans l'audit.
+- Entrées validées par Zod ; erreurs prévues en `AppError`.
+- SQL toujours paramétré.
+- Chaque fichier commence par un commentaire qui explique son rôle et ses garanties.
+- Tests : `tests/unit` pour le pur, `tests/integration` pour ce qui touche la base.
