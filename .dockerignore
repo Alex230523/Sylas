@@ -1,0 +1,24 @@
+# Contexte de construction Docker : uniquement ce qui sert à construire SYLAS.
+# Jamais de secret, de base locale ni de dépendances de la machine hôte.
+.git
+.github
+node_modules
+.next
+.next-*
+.local
+.env*
+deploy
+docs
+coverage
+playwright-report
+test-results
+blob-report
+*.tsbuildinfo
+*.md
+
+# Les tests et leurs configurations ne font pas partie des images
+# (ils sont exclus ensemble : le contrôle des types de `next build` les lirait).
+tests
+playwright.config.ts
+vitest.config.ts
+vitest.integration.config.ts
