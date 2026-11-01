@@ -20,6 +20,8 @@ Sur la machine de développement (Node.js 22.23, PostgreSQL 18.6 embarqué, Radi
 | CI                                            | `actionlint`                                                        | Valide (Radicale installé, test CalDAV obligatoire en CI)                                                                                                     |
 | Écrans                                        | Captures grand écran et iPhone (`SYLAS_E2E_CAPTURES`)               | Cockpit, tâches, agenda (semaine et liste par jour), projets, réglages conformes au design HUD                                                                |
 
+**Intégration continue** (GitHub Actions, 1er novembre 2026) : les trois jobs de la pull request sont verts. Le premier couvre la vérification complète, dont les 10 fichiers d'intégration et le test CalDAV contre un vrai serveur Radicale (obligatoire en CI). Les deux autres couvrent le bout en bout (13 parcours avec axe) puis les images Docker, la sauvegarde et la restauration.
+
 Ce que les tests prouvent notamment :
 
 - **Tâches** : un seul événement `item.updated` par modification ; sous-tâches terminées avec leur tâche ; tâche récurrente en retard → la suivante tombe après aujourd'hui, avec ses sous-tâches, une seule fois même si on rouvre et referme ; « chaque mois » depuis le 31 → 28 février, 31 mars ; modèle « Match Tigerstorm » appliqué une seule fois, jamais à un match annulé ; échéance récurrente créée une seule fois dans son délai ; jeton de capture gardé en empreinte, refusé après révocation, jamais dans l'audit.
@@ -31,7 +33,6 @@ Ce que les tests prouvent notamment :
 - **iCloud réel** : pas de compte Apple dans l'environnement de développement. L'adaptateur est vérifié contre Radicale (même protocole CalDAV) ; iCloud lui-même est l'objet de la partie 2.
 - **Notion réel** : l'API Notion n'est pas joignable depuis l'environnement de développement ; la structure des pages d'Alex a été relevée en lecture et reproduite avec des exemples fictifs. Le premier import se fait en essai (partie 2).
 - **Powerchair Manager** : le format de son flux a été repris de son code (`src/domains/calendar/ics.ts` de PCM) ; à confirmer avec le vrai lien.
-- **CI GitHub** : bloquée par la facturation du compte (voir la pull request du lot 00) ; les mêmes commandes sont passées en local.
 - axe ne remplace pas un essai avec VoiceOver ; le glisser-déposer se teste à la souris.
 
 ## 2. À vérifier par Alex (NAS, iPhone, Mac)
