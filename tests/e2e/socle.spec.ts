@@ -1,14 +1,17 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { createPool } from "../../src/lib/db";
+import { createPool, withTransaction } from "../../src/lib/db";
 import { createItem } from "../../src/lib/items/items";
+import { syncCalendarList } from "../../src/domains/calendar/calendars";
 import { E2E_BASE_URL, E2E_SETUP_TOKEN } from "../support/e2e-settings";
 import { secretFromUri, totpCode } from "../support/totp";
 
 /**
  * Parcours complet du socle (lot 0), dans l'ordre où Alex le vivra :
  * installation → second facteur TOTP → passkey → cockpit → recherche ⌘K →
- * reconnexion par passkey → reconnexion par mot de passe + code TOTP.
+ * reconnexion par passkey → reconnexion par mot de passe + code TOTP ;
+ * puis le lot 1 : saisie rapide et vues des tâches, projet, agenda (événement
+ * créé dans SYLAS, tâche placée dans un créneau au clavier), Raccourci iOS.
  *
  * Les tests s'enchaînent (mode « serial ») sur UNE page, munie d'un
  * authentificateur WebAuthn virtuel de Chrome qui joue le rôle de Face ID.
@@ -35,6 +38,9 @@ async function freshCode(): Promise<string> {
 }
 
 async function expectNoA11yViolations(target: Page) {
+  // Après une action, Next.js rafraîchit la page (requête en cours, titre remis en flux) : on attend la fin avant l'analyse.
+  await target.waitForLoadState("networkidle");
+  await expect(target).toHaveTitle(/\S/);
   const { violations } = await new AxeBuilder({ page: target }).withTags(WCAG).analyze();
   expect(violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
@@ -201,4 +207,173 @@ test("garde l'installation fermée et expose une santé sans donnée", async () 
   expect(csp).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
   expect(home.headers()["x-frame-options"]).toBe("DENY");
   expect(home.headers()["x-content-type-options"]).toBe("nosniff");
+});
+
+// ── Lot 1 · Agenda et tâches ──────────────────────────────────────────────
+
+test("tâches : saisie rapide en français, vues et case à cocher", async () => {
+  await page.goto("/taches");
+  await expect(page.getByRole("heading", { name: "Tâches", level: 1 })).toBeVisible();
+  const input = page.getByLabel("Nouvelle tâche");
+  await input.fill("Payer la facture d'eau aujourd'hui 18h #perso !haute");
+  await expect(page.getByText("« Payer la facture d'eau »", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Tâche ajoutée." })).toBeVisible();
+  const row = page.getByRole("listitem").filter({ hasText: "Payer la facture d'eau" });
+  await expect(row.getByText("Aujourd'hui 18:00")).toBeVisible();
+  await expect(row.getByText("Perso")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await input.fill("Préparer le budget du club ~45min #tigerstorm");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Tâche ajoutée." })).toBeVisible();
+
+  await row.getByRole("button", { name: "Marquer « Payer la facture d'eau » comme faite" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Payer la facture d'eau" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Faites" }).click();
+  await expect(page.getByRole("link", { name: "Payer la facture d'eau" })).toBeVisible();
+  await page.getByRole("link", { name: /Par contexte/ }).click();
+  await expect(page.getByRole("heading", { name: "TIGERSTORM", level: 3 })).toBeVisible();
+});
+
+test("projets : création, tâche par rubrique, fiche de tâche", async () => {
+  await page.goto("/taches/projets");
+  await page.getByRole("textbox", { name: "Nouveau projet" }).fill("Saison de test");
+  await page.getByRole("button", { name: "Créer le projet" }).click();
+  await page.getByRole("link", { name: "Saison de test" }).click();
+  await expect(page.getByRole("heading", { name: "Saison de test", level: 1 })).toBeVisible();
+  await page.getByLabel("Nouvelle tâche du projet").fill("Réserver la salle");
+  await page.getByLabel("Rubrique (facultatif)").fill("Logistique");
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "LOGISTIQUE", level: 3 })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("link", { name: "Réserver la salle" }).click();
+  await expect(page.getByRole("heading", { name: "Réserver la salle", level: 1 })).toBeVisible();
+  await page.getByLabel("Nouvelle sous-tâche").fill("Appeler le gestionnaire");
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Appeler le gestionnaire" })).toBeVisible();
+  await page.getByLabel("Échéance", { exact: true }).fill("2030-01-15");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Tâche enregistrée." })).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("agenda : événement créé dans SYLAS et tâche placée dans un créneau au clavier", async () => {
+  // Un calendrier modifiable, comme après « Connecter Apple Calendar » (sans iCloud pendant les tests).
+  const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  await withTransaction(pool, async (client) => {
+    await client.query(`INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-agenda', 'demo-calendar', 'Agenda e2e', false)`);
+    await syncCalendarList(
+      client,
+      "e2e-agenda",
+      [{ url: "https://calendrier.example.test/e2e/", displayName: "Agenda e2e", color: null, ctag: null }],
+      {
+        writable: true,
+        actor: "system",
+      },
+    );
+  }).finally(() => pool.end());
+
+  await page.goto("/agenda");
+  await expect(page.getByRole("heading", { name: "Agenda", level: 1 })).toBeVisible();
+  await page.getByText("◢ Nouvel événement").click();
+  await page.getByLabel("Titre").fill("Réunion e2e");
+  await page.getByLabel("Heure de début").fill("10:00");
+  await page.getByLabel("Heure de fin").fill("11:00");
+  await page.getByRole("button", { name: "Créer l'événement" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Événement ajouté" })).toBeVisible();
+  const event = page.getByRole("link", { name: /Réunion e2e/ }).first();
+  await expect(event).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  const task = page.getByRole("listitem").filter({ hasText: "Préparer le budget du club" });
+  await task.getByRole("button", { name: "Planifier" }).click();
+  await task.getByLabel("Heure").fill("14:00");
+  await task.getByRole("button", { name: "Placer" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Tâche placée le" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Préparer le budget du club/ }).first()).toBeVisible();
+
+  await event.click();
+  await expect(page.getByRole("heading", { name: "Réunion e2e", level: 1 })).toBeVisible();
+  await expect(page.getByText("Création en cours d'envoi")).toBeVisible();
+  await page.getByRole("textbox", { name: "Tâche", exact: true }).fill("Imprimer l'ordre du jour");
+  await page.getByRole("button", { name: "Ajouter la tâche" }).click();
+  await expect(page.getByRole("link", { name: "Imprimer l'ordre du jour" })).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("raccourci iOS : jeton montré une fois, capture rangée « à trier »", async () => {
+  await page.goto("/reglages/raccourcis");
+  await page.getByLabel("Nom de l'appareil").fill("iPhone e2e");
+  await page.getByRole("button", { name: "Créer un jeton" }).click();
+  const token = (await page.locator("code.token").textContent())!.trim();
+  expect(token).toMatch(/^sylas_cap_/);
+  await expectNoA11yViolations(page);
+
+  const refused = await page.request.post("/api/capture", {
+    headers: { authorization: "Bearer sylas_cap_inconnu" },
+    data: { text: "Intrus" },
+  });
+  expect(refused.status()).toBe(401);
+  const captured = await page.request.post("/api/capture", {
+    headers: { authorization: `Bearer ${token}` },
+    data: { text: "Appeler le garage demain 9h" },
+  });
+  expect(captured.status()).toBe(201);
+  expect((await captured.json()).message).toMatch(/^C'est noté : Appeler le garage pour .+ à 09 h 00\.$/);
+
+  await page.getByRole("button", { name: "J'ai copié le jeton" }).click();
+  await expect(page.locator("code.token")).toHaveCount(0);
+  await page.goto("/taches?vue=a-trier");
+  await expect(page.getByRole("link", { name: "Appeler le garage" })).toBeVisible();
+});
+
+test("réglages de l'agenda et des tâches accessibles", async () => {
+  for (const [path, title] of [
+    ["/reglages/agenda", "Agenda"],
+    ["/reglages/taches", "Tâches"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+    await expectNoA11yViolations(page);
+  }
+  await expect(page.getByText("Match Tigerstorm", { exact: true })).toBeVisible();
+});
+
+// Captures d'écran pour la recette et la documentation : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
+test("captures d'écran du lot 1 (données de démonstration)", async () => {
+  const folder = process.env.SYLAS_E2E_CAPTURES;
+  test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
+  test.setTimeout(120_000);
+  const { execFileSync } = await import("node:child_process");
+  execFileSync(process.execPath, ["--import", "tsx", "scripts/demo-seed.ts"], {
+    env: { ...process.env, DATABASE_URL: process.env.SYLAS_E2E_DATABASE_URL! },
+    stdio: "ignore",
+  });
+  const shots = [
+    ["01-cockpit", "/"],
+    ["02-taches", "/taches"],
+    ["03-taches-contextes", "/taches?vue=contextes"],
+    ["04-agenda", "/agenda"],
+    ["05-projets", "/taches/projets"],
+    ["06-reglages-agenda", "/reglages/agenda"],
+    ["07-reglages-taches", "/reglages/taches"],
+    ["08-raccourcis", "/reglages/raccourcis"],
+  ] as const;
+  for (const [name, path] of shots) {
+    await page.goto(path);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [name, path] of [
+    ["10-iphone-cockpit", "/"],
+    ["11-iphone-agenda", "/agenda"],
+    ["12-iphone-taches", "/taches"],
+  ] as const) {
+    await page.goto(path);
+    await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
 });

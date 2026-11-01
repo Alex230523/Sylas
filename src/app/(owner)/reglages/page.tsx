@@ -12,6 +12,9 @@ const SECTIONS = [
   },
   { href: "/reglages/contextes", title: "Contextes", text: "Perso, Tigerstorm, Powerchair Manager, Prêt, Volte, Homestead, Santé…" },
   { href: "/reglages/modules", title: "Modules", text: "Les 20 modules du plan directeur, leur lot et leur interrupteur." },
+  { href: "/reglages/agenda", title: "Agenda", text: "Apple Calendar (deux sens), Powerchair Manager, contexte et calendrier par défaut." },
+  { href: "/reglages/taches", title: "Tâches", text: "Catégories, modèles de préparation et de suivi, échéances récurrentes." },
+  { href: "/reglages/raccourcis", title: "Raccourcis iOS", text: "« Dis Siri, note dans SYLAS… » : jetons de capture et mode d'emploi." },
 ] as const;
 
 export default async function SettingsPage() {

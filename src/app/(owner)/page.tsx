@@ -1,7 +1,15 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { ContextChip, Empty, Orb, Panel, StatusDot, type Status } from "@/components/hud";
 import { MarkAllRead } from "@/components/notifications/mark-all-read";
-import { formatAgo, formatTime, greeting } from "@/components/format";
+import { formatAgo, formatDay, formatTime, greeting } from "@/components/format";
+import { QuickAdd } from "@/components/tasks/quick-add";
+import { TaskList } from "@/components/tasks/task-list";
+import { toTaskItem } from "@/components/tasks/to-item";
+import { addDays, localDate, localTime, startOfLocalDay, startOfWeek } from "@/lib/time";
+import { listOccurrences } from "@/domains/calendar/events";
+import { listCategories } from "@/domains/tasks/categories";
+import { countTaskViews, topPriorities } from "@/domains/tasks/tasks";
 import { healthThresholds } from "@/lib/env";
 import { listContexts } from "@/lib/contexts/contexts";
 import { countItemsByContext } from "@/lib/items/items";
@@ -18,15 +26,33 @@ import { requireOwnerPage } from "@/server/session";
 export const metadata = { title: "Cockpit" };
 
 /**
- * Cockpit v0 (socle, lot 0) : uniquement des données réelles du socle —
- * santé du système, notifications, journal, contextes, sécurité, feuille de
- * route. Les widgets agenda, tâches, mails, sport… arrivent avec leurs lots.
+ * Cockpit (lot 1) : uniquement des données réelles — agenda du jour et de la
+ * semaine, trois priorités, capture rapide (lot 1), puis santé du système,
+ * notifications, journal, contextes, sécurité, feuille de route (socle).
+ * Les widgets mails, santé, sport… arrivent avec leurs lots ; la météo
+ * arrivera avec le briefing du matin (lot 2).
  */
 export default async function CockpitPage() {
   const session = await requireOwnerPage();
   const pool = getPool();
   const thresholds = healthThresholds();
-  const [checks, worker, notifications, events, contexts, counts, modules, connectors] = await Promise.all([
+  const today = localDate();
+  const monday = startOfWeek(today);
+  const [
+    checks,
+    worker,
+    notifications,
+    events,
+    contexts,
+    counts,
+    modules,
+    connectors,
+    categories,
+    todayEvents,
+    weekEvents,
+    priorities,
+    taskCounts,
+  ] = await Promise.all([
     listChecks(pool),
     checkWorker(pool, thresholds.workerMaxSilenceSeconds),
     listNotifications(pool, { unreadOnly: true, limit: 5 }),
@@ -35,7 +61,19 @@ export default async function CockpitPage() {
     countItemsByContext(pool),
     listModules(pool),
     listConnectors(pool),
+    listCategories(pool),
+    listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(addDays(today, 1))),
+    listOccurrences(pool, startOfLocalDay(monday), startOfLocalDay(addDays(monday, 7))),
+    topPriorities(pool, today, 3),
+    countTaskViews(pool, today),
   ]);
+  const agendaOn = modules.find((m) => m.id === "agenda")?.enabled ?? false;
+  const tasksOn = modules.find((m) => m.id === "taches")?.enabled ?? false;
+  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
+    day,
+    events: weekEvents.filter((o) => (o.allDay ? localDate(o.start) <= day && day < localDate(o.end) : localDate(o.start) === day)),
+  }));
+  const nextEvent = todayEvents.find((o) => !o.allDay && o.end > new Date());
 
   const systemRows: { name: CheckName; status: Status; message: string }[] = [
     ...checks.map((c) => ({ name: c.name, status: c.status as Status, message: c.message })),
@@ -50,10 +88,13 @@ export default async function CockpitPage() {
     problems.length === 0
       ? "Tous les systèmes répondent."
       : `${problems.length} point${problems.length > 1 ? "s" : ""} à surveiller dans la santé du système.`,
+    agendaOn && nextEvent ? `Prochain rendez-vous : ${nextEvent.title} à ${localTime(nextEvent.start)}.` : "",
+    tasksOn && taskCounts.aujourdhui > 0 ? `${taskCounts.aujourdhui} tâche${taskCounts.aujourdhui > 1 ? "s" : ""} pour aujourd'hui.` : "",
+    tasksOn && taskCounts["a-trier"] > 0 ? `${taskCounts["a-trier"]} capture${taskCounts["a-trier"] > 1 ? "s" : ""} à trier.` : "",
     notifications.length > 0
       ? `${notifications.length} notification${notifications.length > 1 ? "s" : ""} non lue${notifications.length > 1 ? "s" : ""}.`
       : "",
-    `Le socle est en recette ; le lot ${nextLot ?? 1} ajoutera la suite.`,
+    nextLot ? `Le lot ${nextLot} ajoutera la suite.` : "",
   ].filter(Boolean);
 
   const activeConnectors = connectors.filter((c) => c.enabled).length;
@@ -68,17 +109,99 @@ export default async function CockpitPage() {
           {greeting()} {firstName}. {summary.join(" ")}
         </p>
         <div className="cluster">
+          <Link className="btn" href="/taches">
+            Tâches
+          </Link>
+          <Link className="btn" href="/agenda">
+            Agenda
+          </Link>
           <Link className="btn" href="/journal">
             Journal
           </Link>
-          <Link className="btn" href="/connecteurs">
-            Connecteurs
-          </Link>
-          <Link className="btn" href="/reglages/modules">
-            Feuille de route
-          </Link>
         </div>
       </Panel>
+
+      {agendaOn && (
+        <Panel id="aujourdhui" title="Aujourd'hui" aside={<b>{formatDay(today).toUpperCase()}</b>}>
+          {todayEvents.length === 0 ? (
+            <Empty>
+              Aucun événement aujourd&apos;hui
+              {connectors.some((c) => c.kind === "icloud-caldav")
+                ? "."
+                : " (Apple Calendar n'est pas encore connecté : Réglages › Agenda)."}
+            </Empty>
+          ) : (
+            <ul className="list" style={{ gap: 10 }}>
+              {todayEvents.map((o) => (
+                <li key={`${o.eventId}-${o.start.toISOString()}`} className="row">
+                  <Link href={`/agenda/evenements/${o.eventId}`} style={{ color: o.status === "cancelled" ? "var(--muted)" : undefined }}>
+                    {o.status === "cancelled" ? <s>{o.title}</s> : o.title}
+                  </Link>
+                  <span className="mono tiny" style={{ whiteSpace: "nowrap" }}>
+                    {o.contextLabel && <ContextChip label={o.contextLabel} color={o.contextColor} />}{" "}
+                    {o.allDay ? "JOURNÉE" : localTime(o.start)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link className="lnk" href="/agenda">
+            Agenda de la semaine →
+          </Link>
+        </Panel>
+      )}
+
+      {tasksOn && (
+        <Panel
+          id="priorites"
+          title="Trois priorités"
+          aside={taskCounts.aujourdhui ? <b>{taskCounts.aujourdhui} pour aujourd&apos;hui</b> : undefined}
+        >
+          <TaskList tasks={priorities.map(toTaskItem)} today={today} empty="Aucune tâche active : tout est sous contrôle." />
+          <Link className="lnk" href="/taches">
+            Toutes les tâches →
+          </Link>
+        </Panel>
+      )}
+
+      {tasksOn && (
+        <Panel
+          id="capture"
+          title="Capture rapide"
+          aside={taskCounts["a-trier"] ? <Link href="/taches?vue=a-trier">{taskCounts["a-trier"]} à trier</Link> : undefined}
+        >
+          <QuickAdd today={today} contexts={contexts} categories={categories} destination="inbox" label="Une idée, une chose à faire" />
+        </Panel>
+      )}
+
+      {agendaOn && (
+        <Panel id="semaine" title="Semaine" span={8} aside={<Link href="/agenda">Ouvrir l&apos;agenda</Link>}>
+          <ol className="week-strip">
+            {week.map(({ day, events: dayEvents }) => (
+              <li key={day} data-today={day === today || undefined}>
+                <span className="mono tiny">{formatDay(day).toUpperCase()}</span>
+                <span className="big" style={{ fontSize: 22 }}>
+                  {dayEvents.length}
+                  <span className="sr"> événement{dayEvents.length > 1 ? "s" : ""}</span>
+                </span>
+                <ul>
+                  {dayEvents.slice(0, 3).map((o) => (
+                    <li
+                      key={`${o.eventId}-${o.start.toISOString()}`}
+                      className="tiny"
+                      style={{ "--chip": o.contextColor ?? undefined } as CSSProperties}
+                    >
+                      {o.allDay ? "" : `${localTime(o.start)} `}
+                      {o.title}
+                    </li>
+                  ))}
+                  {dayEvents.length > 3 && <li className="tiny muted">+{dayEvents.length - 3}</li>}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </Panel>
+      )}
 
       <Panel
         id="systeme"
@@ -247,8 +370,8 @@ export default async function CockpitPage() {
       <Panel id="connecteurs" title="Connecteurs" aside={`${activeConnectors} actif${activeConnectors > 1 ? "s" : ""}`}>
         {connectors.length === 0 ? (
           <Empty>
-            Aucun connecteur branché pour l&apos;instant. {CONNECTOR_CATALOG.length} sont prévus ; le premier (Apple Calendar) arrive au lot
-            1.
+            Aucun connecteur branché pour l&apos;instant ({CONNECTOR_CATALOG.length} prévus). Commence par Apple Calendar :{" "}
+            <Link href="/reglages/agenda">Réglages › Agenda</Link>.
           </Empty>
         ) : (
           <ul className="list" style={{ gap: 10 }}>

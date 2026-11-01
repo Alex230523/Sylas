@@ -16,7 +16,7 @@ La mémoire des réussites : trophées automatiques, billets, frise de vie, obje
 
 ## Données et connecteurs
 
-Tous les modules, liste « Lore » (import Notion).
+Tous les modules, liste « Lore » (import Notion) — importée dès le lot 1 en objectifs (élément `goal`, `metadata.list = "lore"`), affichés par ce module au lot 6.
 
 ## Automatisations
 

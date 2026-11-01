@@ -10,3 +10,4 @@ Le lot suivant ne démarre que lorsque la partie 2 est entièrement cochée et l
 | Lot | Rapport                                  | État       |
 | --- | ---------------------------------------- | ---------- |
 | 00  | [VERIFICATION-00.md](VERIFICATION-00.md) | En recette |
+| 01  | [VERIFICATION-01.md](VERIFICATION-01.md) | En recette |

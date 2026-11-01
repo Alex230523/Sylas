@@ -10,6 +10,14 @@
  *   et pousse les alertes « warning » et « critical » vers l'iPhone ;
  * - ménage quotidien : vieilles notifications lues et suivis de synchronisation.
  *
+ * Ajouts du lot 1 (agenda et tâches) :
+ * - envoi des changements d'agenda vers Apple Calendar toutes les 30 s, et
+ *   dès qu'un événement du journal arrive (LISTEN) ; avant chaque lecture d'un
+ *   compte, ses changements en attente partent d'abord ;
+ * - modèles de préparation/suivi et échéances récurrentes, toutes les 10 min ;
+ * - fenêtre des occurrences des événements récurrents, chaque jour.
+ * Les tâches d'un module coupé (Réglages › Modules) ne tournent pas.
+ *
  * Arrêt propre sur SIGTERM (docker compose stop) : les tâches en cours finissent.
  */
 import os from "node:os";
@@ -21,9 +29,13 @@ import { drainEvents } from "../src/lib/events/consume";
 import { listenForEvents } from "../src/lib/events/listen";
 import { pushNotificationIfNeeded, webPushSender } from "../src/lib/notifications/push";
 import { checkBackup, checkConnectors, checkDatabase, checkDisk, checkRestoreTest, recordChecks } from "../src/lib/system/health";
-import { dueConnectors } from "../src/connectors/store";
+import { dueConnectors, listConnectors } from "../src/connectors/store";
 import { findDefinition } from "../src/connectors/registry";
-import { runConnectorSync } from "../src/connectors/runner";
+import { runConnectorPush, runConnectorSync } from "../src/connectors/runner";
+import { isModuleEnabled } from "../src/lib/modules/settings";
+import { extendOccurrenceWindows } from "../src/domains/calendar/events";
+import { generateDeadlineTasks } from "../src/domains/tasks/deadlines";
+import { prepareUpcomingEvents } from "../src/automations/event-preparation";
 
 const logger = createLogger(logLevel(), { process: "worker" });
 const pool = createPool({ connectionString: databaseUrl(), applicationName: "sylas-worker", max: 5 });
@@ -75,8 +87,50 @@ const jobs: Job[] = [
           logger.warn("connecteur sans code (type inconnu)", { connector: connector.id, kind: connector.kind });
           continue;
         }
-        await runConnectorSync(pool, keyring, connector, definition, logger, connector.sync_requested_at ? "manual" : "schedule");
+        if (definition.module && !(await moduleOn(definition.module))) continue;
+        // Les changements faits dans SYLAS partent AVANT la lecture : la lecture voit ainsi l'état final.
+        if (definition.push) await runConnectorPush(pool, keyring, connector, definition, logger);
+        const outcome = await runConnectorSync(
+          pool,
+          keyring,
+          connector,
+          definition,
+          logger,
+          connector.sync_requested_at ? "manual" : "schedule",
+        );
+        if (outcome.status === "ok" && (outcome.created || outcome.updated)) void scheduler.trigger("task-automations");
       }
+    },
+  },
+  {
+    name: "calendar-push",
+    everyMs: 30_000,
+    run: async () => {
+      for (const connector of await listConnectors(pool)) {
+        const definition = findDefinition(connector.kind);
+        if (!connector.enabled || connector.status === "needs_auth" || !definition?.push) continue;
+        if (definition.module && !(await moduleOn(definition.module))) continue;
+        await runConnectorPush(pool, keyring, connector, definition, logger);
+      }
+    },
+  },
+  {
+    name: "task-automations",
+    everyMs: 10 * 60_000,
+    run: async () => {
+      if (!(await moduleOn("taches"))) return;
+      const deadlines = await generateDeadlineTasks(pool, "automation:echeances-recurrentes");
+      const prepared = (await moduleOn("agenda")) ? await prepareUpcomingEvents(pool) : 0;
+      if (deadlines || prepared) logger.info("tâches créées par les automatisations", { deadlines, prepared });
+    },
+  },
+  {
+    name: "calendar-occurrences",
+    everyMs: 24 * 60 * 60_000,
+    run: async () => {
+      if (!(await moduleOn("agenda"))) return;
+      const extended = await extendOccurrenceWindows(pool);
+      if (extended) logger.info("occurrences prolongées", { events: extended });
     },
   },
   {
@@ -105,9 +159,21 @@ const jobs: Job[] = [
 
 const scheduler = createScheduler(jobs, logger);
 
+async function moduleOn(id: string): Promise<boolean> {
+  return isModuleEnabled(pool, id);
+}
+
 scheduler.start();
 // Réveil immédiat quand un événement est validé (trigger events_notify de la migration 0004).
-const listener = listenForEvents(databaseUrl(), () => void scheduler.trigger("notifications-push"), logger);
+const listener = listenForEvents(
+  databaseUrl(),
+  () => {
+    void scheduler.trigger("notifications-push");
+    // Un changement d'agenda fait dans SYLAS part vers Apple Calendar en quelques secondes.
+    void scheduler.trigger("calendar-push");
+  },
+  logger,
+);
 logger.info("worker démarré", { worker: workerName, version, push: Boolean(sendPush), dataDir: thresholds.dataDir });
 
 let stopping = false;

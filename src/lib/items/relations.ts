@@ -16,6 +16,8 @@ export const RELATIONS = {
   part_of: { label: "Fait partie de", inverse: "Contient", symmetric: false },
   paid_by: { label: "Payé par", inverse: "Paie", symmetric: false },
   involves: { label: "Concerne", inverse: "Concerné par", symmetric: false },
+  // Tâche glissée dans un créneau de l'agenda (lot 1) : tâche → événement.
+  planned_in: { label: "Planifiée dans", inverse: "Créneau de", symmetric: false },
 } as const satisfies Record<string, { label: string; inverse: string; symmetric: boolean }>;
 
 export type Relation = keyof typeof RELATIONS;

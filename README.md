@@ -2,7 +2,7 @@
 
 Plateforme de gestion personnelle d'Alex : agenda, tâches, mails triés par l'IA, CRM, santé, finances, sport, voyages, Homestead… réunis dans **une seule base** et un cockpit façon salle de contrôle. SYLAS tourne sur le NAS d'Alex, en Docker, et n'est joignable **que par Tailscale** : aucun port ouvert sur Internet.
 
-> **État : lot 00 « Socle et sécurité » en recette.** Les modules métier (agenda, tâches, mails…) arrivent lot par lot, chacun après la recette du précédent. Feuille de route : [docs/lots](docs/lots/README.md).
+> **État : lot 00 « Socle et sécurité » et lot 01 « Agenda et tâches » en recette.** Agenda synchronisé dans les deux sens avec Apple Calendar, tâches avec urgence calculée et saisie rapide en français, cockpit du jour. Les autres modules (mails, CRM, finances…) arrivent lot par lot, chacun après la recette du précédent. Feuille de route : [docs/lots](docs/lots/README.md).
 
 | Principe                          | En pratique                                                                                                                                                           |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -31,21 +31,22 @@ L'écran d'installation demande le `SYLAS_SETUP_TOKEN` de `.env.local`, crée le
 
 ## Commandes
 
-| Commande                                              | Rôle                                                                                   |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `npm run dev`                                         | Serveur de développement sur http://localhost:3000                                     |
-| `npm run build` / `npm start`                         | Construction de production puis serveur autonome (le même que l'image Docker)          |
-| `npm run worker`                                      | Worker : santé du système, connecteurs, notifications push                             |
-| `npm run check`                                       | Lint + mise en forme + types + tests unitaires (à lancer avant chaque commit)          |
-| `npm run test:integration`                            | Tests contre un vrai PostgreSQL 18 (une base jetable par fichier)                      |
-| `npm run test:e2e`                                    | Parcours complet dans Chrome : installation, TOTP, passkey virtuelle, ⌘K, reconnexions |
-| `npm run db:local`                                    | PostgreSQL 18 embarqué pour le développement (sans Docker)                             |
-| `npm run db:migrate` / `db:status` / `db:new <sujet>` | Migrations SQL : appliquer, état, nouvelle migration                                   |
-| `npm run db:check-auth`                               | Vérifie que le schéma correspond à ce qu'attend Better Auth                            |
-| `npm run demo:seed`                                   | Données fictives (refusé en production)                                                |
-| `npm run keys:generate`                               | Secrets neufs (`-- --files deploy/secrets` pour le NAS)                                |
-| `npm run owner:status`                                | État du compte : second facteur, passkeys, sessions, dernières connexions              |
-| `npm run owner:recovery`                              | Accès d'urgence depuis la console du NAS ([runbook](docs/runbooks/acces-d-urgence.md)) |
+| Commande                                              | Rôle                                                                                                                  |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                                         | Serveur de développement sur http://localhost:3000                                                                    |
+| `npm run build` / `npm start`                         | Construction de production puis serveur autonome (le même que l'image Docker)                                         |
+| `npm run worker`                                      | Worker : santé du système, connecteurs, envoi vers Apple Calendar, automatisations, notifications push                |
+| `npm run check`                                       | Lint + mise en forme + types + tests unitaires (à lancer avant chaque commit)                                         |
+| `npm run test:integration`                            | Tests contre un vrai PostgreSQL 18 (une base jetable par fichier)                                                     |
+| `npm run test:e2e`                                    | Parcours complet dans Chrome : installation, TOTP, passkey virtuelle, ⌘K, reconnexions, tâches, agenda, Raccourci iOS |
+| `npm run db:local`                                    | PostgreSQL 18 embarqué pour le développement (sans Docker)                                                            |
+| `npm run db:migrate` / `db:status` / `db:new <sujet>` | Migrations SQL : appliquer, état, nouvelle migration                                                                  |
+| `npm run db:check-auth`                               | Vérifie que le schéma correspond à ce qu'attend Better Auth                                                           |
+| `npm run demo:seed`                                   | Données fictives, dont un agenda et des tâches de démonstration (refusé en production)                                |
+| `npm run import:notion -- …`                          | Import des tâches de Notion, en lecture seule ([runbook](docs/runbooks/importer-depuis-notion.md))                    |
+| `npm run keys:generate`                               | Secrets neufs (`-- --files deploy/secrets` pour le NAS)                                                               |
+| `npm run owner:status`                                | État du compte : second facteur, passkeys, sessions, dernières connexions                                             |
+| `npm run owner:recovery`                              | Accès d'urgence depuis la console du NAS ([runbook](docs/runbooks/acces-d-urgence.md))                                |
 
 ## Où est quoi
 
@@ -57,9 +58,9 @@ src/
 ├── proxy.ts        Politique de sécurité du contenu (nonce par requête)
 ├── lib/            Le socle, sans Next.js : base, auth, chiffrement, éléments, liens,
 │                   journal d'événements, audit, recherche, notifications, santé
-├── connectors/     Cadre des connecteurs (iCloud, Outlook, Gmail… à partir du lot 1)
-├── domains/        Modules métier, un dossier par module (à partir du lot 1)
-├── automations/    Règles « quand… alors… » (lot 2)
+├── connectors/     Connecteurs : Apple Calendar (deux sens), Powerchair Manager, import Notion
+├── domains/        Modules métier, un dossier par module : tasks/, calendar/ (lot 1)
+├── automations/    Ce qui relie deux modules (préparation des événements, créneaux) ; moteur au lot 2
 └── ai/             Prompts versionnés et outils de Claude (lot 2)
 db/migrations/      SQL numérotés, jamais modifiés après application
 scripts/            Worker, migrations, outils d'exploitation
