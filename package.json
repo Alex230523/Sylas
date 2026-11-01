@@ -29,16 +29,19 @@
     "owner:status": "tsx --env-file-if-exists=.env.local scripts/owner-status.ts",
     "owner:recovery": "tsx --env-file-if-exists=.env.local scripts/owner-recovery.ts",
     "keys:generate": "tsx scripts/generate-keys.ts",
+    "import:notion": "tsx --env-file-if-exists=.env.local scripts/import-notion.ts",
     "worker": "tsx --env-file-if-exists=.env.local scripts/worker.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.14",
     "better-auth": "1.7.14",
+    "ical.js": "2.2.1",
     "next": "16.4.3",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
+    "tsdav": "2.5.0",
     "tsx": "4.23.15",
     "web-push": "3.6.7",
     "zod": "4.6.7"
