@@ -21,11 +21,13 @@ Sur la machine de développement (Node.js 22.23, PostgreSQL 18.6 embarqué, Chro
 | Fichiers Docker Compose et CI                       | `docker compose config`, `actionlint`                  | Valides                                                                                                                                            |
 | Écrans                                              | Captures grand écran et iPhone (390 px)                | Cockpit, sécurité, journal, connecteurs, réglages, fiche d'élément, palette ⌘K conformes au design HUD                                             |
 
+**Intégration continue** (GitHub Actions, 1er novembre 2026) : les trois jobs de la pull request sont verts. Ils couvrent la vérification complète (lint, types, tests, migrations, build, audit), le bout en bout (8 parcours) et les images Docker : construction, démarrage de la pile jusqu'à `"worker":"ok"`, sauvegarde puis test de restauration réussis. Le premier passage a révélé un défaut de la CI elle-même : le rapport ESLint était écrit dans le dépôt, puis Prettier le vérifiait et échouait. C'est corrigé : le rapport va maintenant dans le dossier temporaire du runner.
+
 Ce que les tests prouvent notamment : journal d'événements lu sans trou même avec une transaction lente ; audit en ajout seul (UPDATE, DELETE, TRUNCATE refusés) ; un seul compte possible ; inscription publique coupée ; mot de passe seul sans session ; TOTP, codes de récupération à usage unique, remplacement du TOTP ; limitation des tentatives ; alerte « nouvel appareil » ; accès d'urgence ; recherche française sans accents et tolérante aux fautes ; liens symétriques sans doublon ; connecteurs tout ou rien, verrou, délai, réautorisation, secrets chiffrés liés à leur connecteur ; alertes de santé aux seuls changements d'état ; appareils push oubliés après 10 échecs ou retirés à la main.
 
 ## Limites de cette vérification
 
-- **Images Docker** : non construites sur cette machine (registre Docker Hub inaccessible depuis l'environnement de développement). Le job CI « Images Docker, sauvegarde et restauration » les construit, démarre la pile, attend `"worker":"ok"`, fait une sauvegarde et un test de restauration complets : son résultat sur la pull request fait foi.
+- **Images Docker** : non construites sur la machine de développement (Docker Hub inaccessible depuis cet environnement). Elles ont été vérifiées par la CI (paragraphe ci-dessus).
 - **Tailscale, Caddy, Storage Box, notifications sur l'iPhone, Face ID** : impossibles à vérifier hors du NAS ; c'est l'objet de la partie 2.
 - `npm audit` complet : 16 alertes « modérées » dans la chaîne de développement d'ESLint (`minimatch` < 11.0.1), sans effet sur l'application livrée ; à revoir quand ESLint publiera une version corrigée.
 - axe ne remplace pas un essai avec VoiceOver.
