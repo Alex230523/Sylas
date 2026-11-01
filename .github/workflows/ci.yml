@@ -52,9 +52,11 @@ jobs:
       - run: npm ci
       - name: Lint (les erreurs apparaissent aussi en annotations)
         run: |
+          # Le rapport va dans le dossier temporaire du runner, HORS du dépôt :
+          # dans le dépôt, Prettier (étape suivante) le vérifierait et échouerait.
           # shellcheck disable=SC2016 # les ${…} sont des gabarits JavaScript, pas des variables du shell
-          npx eslint . -f json -o eslint-report.json || {
-            node -e 'for (const f of require("./eslint-report.json")) for (const m of f.messages.filter((m) => m.severity === 2)) console.log(`::error file=${f.filePath.replace(process.cwd() + "/", "")},line=${m.line ?? 1},col=${m.column ?? 1}::${(m.ruleId ?? "eslint") + ": " + m.message.replace(/\n/g, " ")}`)'
+          npx eslint . -f json -o "$RUNNER_TEMP/eslint-report.json" || {
+            node -e 'for (const f of require(process.env.RUNNER_TEMP + "/eslint-report.json")) for (const m of f.messages.filter((m) => m.severity === 2)) console.log(`::error file=${f.filePath.replace(process.cwd() + "/", "")},line=${m.line ?? 1},col=${m.column ?? 1}::${(m.ruleId ?? "eslint") + ": " + m.message.replace(/\n/g, " ")}`)'
             exit 1
           }
       - name: Mise en forme (Prettier)
