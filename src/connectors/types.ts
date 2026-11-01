@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { PoolClient } from "../lib/db";
+import type { Pool, PoolClient } from "../lib/db";
 import type { Logger } from "../lib/logger";
 import type { Item, ItemInput } from "../lib/items/items";
 
@@ -14,8 +14,9 @@ import type { Item, ItemInput } from "../lib/items/items";
  * cas de pannes répétées.
  *
  * Règles pour écrire un connecteur (src/connectors/README.md) :
- * - lecture seule par défaut ; toute écriture vers la source attendra une
- *   action validée par Alex (lots suivants) ;
+ * - lecture seule par défaut ; un connecteur qui écrit vers la source (agenda
+ *   iCloud, lot 1) le fait dans `push`, uniquement pour des changements
+ *   faits par Alex dans SYLAS, avec contrôle de version (ADR 0014) ;
  * - idempotent : rejouer une synchronisation ne crée aucun doublon
  *   (ctx.upsertItem repère les éléments par identifiant externe) ;
  * - ne jamais journaliser un secret ni le contenu complet d'un mail.
@@ -40,11 +41,29 @@ export type SyncResult = {
   cursor?: string | null;
   /** Fin du consentement ou du jeton, si la source la communique. */
   consentExpiresAt?: Date | null;
+  /**
+   * Éléments créés ou modifiés SANS passer par `upsertItem` (un module qui
+   * range lui-même ses données, comme l'agenda) : ajoutés au suivi de la synchronisation.
+   */
+  counts?: { created?: number; updated?: number };
+};
+
+/** Contexte de l'ENVOI des changements locaux vers la source (connecteurs à double sens). */
+export type PushContext<Config, Secrets> = {
+  connectorId: string;
+  config: Config;
+  secrets: Secrets;
+  /** Le pool, pas une transaction : chaque changement envoyé est validé dans sa propre transaction. */
+  pool: Pool;
+  logger: Logger;
+  signal: AbortSignal;
 };
 
 export type ConnectorDefinition<Config = unknown, Secrets = unknown> = {
   /** Identifiant du type (icloud-caldav, outlook-graph…), colonne connectors.kind. */
   kind: string;
+  /** Module qui l'utilise (registre des modules) : module coupé = connecteur à l'arrêt. */
+  module?: string;
   label: string;
   description: string;
   /** Réglages non secrets, validés à l'enregistrement. */
@@ -53,6 +72,11 @@ export type ConnectorDefinition<Config = unknown, Secrets = unknown> = {
   secretsSchema: z.ZodType<Secrets>;
   defaultIntervalMinutes: number;
   sync(context: SyncContext<Config, Secrets>): Promise<SyncResult>;
+  /**
+   * Facultatif : envoie à la source les changements faits dans SYLAS (boîte
+   * d'envoi). Appelé souvent par le worker ; doit revenir vite s'il n'y a rien à envoyer.
+   */
+  push?(context: PushContext<Config, Secrets>): Promise<{ pushed: number; conflicts: number }>;
 };
 
 /** Erreur à lever quand la source refuse l'accès : le connecteur passe « à réautoriser ». */

@@ -1,0 +1,66 @@
+import type { OccurrenceView } from "@/domains/calendar/events";
+import { addDays, localDate, localTime, startOfLocalDay } from "@/lib/time";
+import type { WeekSegment } from "./week-planner";
+
+/**
+ * Découpe les occurrences de la semaine en morceaux d'une journée (un
+ * événement de 22 h à 2 h apparaît sur les deux jours). Calcul fait côté
+ * serveur, à l'heure de Bruxelles, quel que soit le fuseau du navigateur.
+ */
+function minutesOf(instant: Date): number {
+  const [h, m] = localTime(instant).split(":").map(Number) as [number, number];
+  return h * 60 + m;
+}
+
+export function toWeekSegments(occurrences: OccurrenceView[], days: string[]): WeekSegment[] {
+  const segments: WeekSegment[] = [];
+  for (const o of occurrences) {
+    const base = {
+      eventId: o.eventId,
+      title: o.title,
+      location: o.location,
+      cancelled: o.status === "cancelled",
+      pending: o.syncState !== "synced",
+      contextLabel: o.contextLabel,
+      contextColor: o.contextColor,
+      calendarName: o.calendarName,
+    };
+    if (o.allDay) {
+      const first = localDate(o.start);
+      const last = localDate(o.end);
+      for (const day of days) {
+        if (day >= first && (day < last || (day === first && last <= first))) {
+          segments.push({
+            ...base,
+            key: `${o.eventId}-${o.start.toISOString()}-${day}`,
+            date: day,
+            startMinutes: 0,
+            endMinutes: 1440,
+            timeLabel: "Journée",
+            allDay: true,
+          });
+        }
+      }
+      continue;
+    }
+    const timeLabel = `${localTime(o.start)}–${localTime(o.end)}`;
+    for (const day of days) {
+      const dayStart = startOfLocalDay(day);
+      const dayEnd = startOfLocalDay(addDays(day, 1));
+      const touches = o.start < dayEnd && (o.end > dayStart || (o.end.getTime() === o.start.getTime() && o.start >= dayStart));
+      if (!touches) continue;
+      const segStart = o.start > dayStart ? o.start : dayStart;
+      const segEnd = o.end < dayEnd ? o.end : dayEnd;
+      segments.push({
+        ...base,
+        key: `${o.eventId}-${o.start.toISOString()}-${day}`,
+        date: day,
+        startMinutes: minutesOf(segStart),
+        endMinutes: segEnd.getTime() === dayEnd.getTime() ? 1440 : minutesOf(segEnd),
+        timeLabel,
+        allDay: false,
+      });
+    }
+  }
+  return segments;
+}

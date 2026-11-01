@@ -18,6 +18,10 @@ export type Queryable = pg.Pool | pg.PoolClient;
 // Les colonnes bigint (identifiants de journaux) arrivent en texte par défaut :
 // on les garde en texte côté TypeScript pour ne jamais perdre de précision.
 // Les timestamptz deviennent des Date (comportement par défaut de pg).
+// Une colonne `date` (échéance d'une tâche) est une date du calendrier, sans
+// heure ni fuseau : pg en ferait une Date à minuit HEURE DU SERVEUR, décalée
+// d'un jour selon le fuseau. On la garde telle quelle, en texte AAAA-MM-JJ.
+pg.types.setTypeParser(pg.types.builtins.DATE, (value: string) => value);
 
 export type PoolOptions = {
   connectionString: string;
@@ -67,6 +71,15 @@ export async function withTransaction<T>(db: Queryable, work: (client: PoolClien
 
 export function isPool(db: Queryable): db is Pool {
   return db instanceof pg.Pool;
+}
+
+/**
+ * Nom de la contrainte de clé étrangère violée (code PostgreSQL 23503), sinon
+ * `null`. Sert à traduire « projet introuvable » plutôt qu'une erreur 503.
+ */
+export function foreignKeyConstraint(error: unknown): string | null {
+  const e = error as { code?: unknown; constraint?: unknown } | null;
+  return e && e.code === "23503" && typeof e.constraint === "string" ? e.constraint : null;
 }
 
 /** Première ligne d'un résultat, ou `undefined`. */

@@ -1,0 +1,47 @@
+# `src/domains/calendar` — module Agenda (lot 1)
+
+Copie locale des calendriers d'Apple Calendar (iCloud CalDAV) et de Powerchair Manager, changements faits dans SYLAS envoyés vers iCloud avec contrôle de version. Cahier des charges : [docs/cahier-des-charges/agenda.md](../../../docs/cahier-des-charges/agenda.md) ; décision : [ADR 0014](../../../docs/decisions/0014-agenda-deux-sens.md).
+
+## Fichiers
+
+| Fichier        | Rôle                                                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `remote.ts`    | Le « port » : interface `CalendarRemote` attendue d'un serveur (liste, lecture, écritures conditionnelles), `CalendarAuthError`           |
+| `ics.ts`       | iCalendar avec ical.js : lecture, fuseaux, déroulé des séries, création, modification qui préserve le reste, empreinte, découpe d'un flux |
+| `calendars.ts` | Calendriers : liste, découverte (`syncCalendarList`), réglages (contexte, synchronisé, par défaut), choix du calendrier d'écriture        |
+| `events.ts`    | Événements : copie d'un objet reçu, archivage, création/modification/suppression locales (boîte d'envoi), occurrences, lectures           |
+| `sync.ts`      | Lecture incrémentale (`pullCalendars`, `reconcileCalendar`) et envoi (`pushOutbox`, une transaction par changement)                       |
+| `outbox.ts`    | Suivi de la boîte d'envoi (attente, échec, conflit) et « Réessayer »                                                                      |
+
+L'adaptateur CalDAV réel est dans `src/connectors/caldav/remote.ts` (tsdav) ; les connecteurs dans `src/connectors/icloud-caldav.ts` et `pcm-calendar.ts`.
+
+## Tables (migration 0009)
+
+| Table                  | Contenu                                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `calendars`            | Un calendrier par connecteur et adresse : nom, couleur, contexte, synchronisé, modifiable, par défaut, ctag                 |
+| `calendar_events`      | Un objet iCalendar par événement (clé = `items.id`) : adresse, UID, ETag, objet complet, début/fin, état de synchronisation |
+| `calendar_occurrences` | Occurrences calculées (fenêtre −90 / +400 jours), titre propre d'une occurrence modifiée                                    |
+| `calendar_outbox`      | Changements à envoyer : opération, objet, ETag de base, état, essais, prochain essai                                        |
+
+## Cycle d'un changement fait dans SYLAS
+
+```
+Alex modifie un événement
+  └─ events.ts (une transaction) : élément + calendar_events (pending_update) + occurrences
+                                    + calendar_outbox (fusionné avec un changement en attente) + journal
+worker (30 s, ou réveil LISTEN) → runConnectorPush → sync.ts:pushOutbox
+  └─ PUT If-Match: <ETag>   ── 2xx → ETag mis à jour, état « synced », calendar.change_pushed
+                            ── 412 → relecture : même contenu ? envoyé : version iCloud gardée + notification
+                            ── 404 → supprimé ailleurs : copie archivée + notification
+                            ── 403 → calendrier en lecture seule + notification
+                            ── réseau → nouvel essai (1, 2, 4… 60 min), « en échec » après 10
+```
+
+## Événements émis
+
+`item.*` (socle), `calendar.change_queued`, `calendar.change_pushed`, `calendar.change_conflicted { reason }`, `calendar.change_failed`. Notifications « Agenda : … » en cas de conflit ou d'échec.
+
+## Tests
+
+`tests/unit/calendar-ics.test.ts` (fuseaux, séries, aller-retour, flux), `tests/integration/calendar.integration.ts` (faux serveur `tests/support/fake-calendar.ts` : lecture, envoi, fusion, conflits, réponse perdue, pannes, lecture seule, connecteurs, flux PCM), `tests/integration/caldav.integration.ts` (Radicale réel).

@@ -8,7 +8,8 @@ L'iPhone porte une passkey, l'app d'authentification (TOTP), une session SYLAS e
 2. **SYLAS** depuis le Mac (passkey Touch ID) :
    - Réglages › **Sécurité** › Passkeys : supprimer celle de l'iPhone ;
    - Sessions ouvertes : « Déconnecter les autres appareils » ;
-   - Réglages › **Notifications** › Appareils abonnés : « Retirer » l'iPhone (ses alertes ne s'afficheront plus sur son écran verrouillé).
+   - Réglages › **Notifications** › Appareils abonnés : « Retirer » l'iPhone (ses alertes ne s'afficheront plus sur son écran verrouillé) ;
+   - Réglages › **Raccourcis iOS** : « Révoquer » le jeton de capture de l'iPhone (son Raccourci « Note dans SYLAS » cesse de fonctionner).
 3. **Second facteur** : le secret TOTP était sur l'iPhone. Réglages › Sécurité : désactiver puis réactiver le TOTP sur le nouveau téléphone, et générer de **nouveaux codes de récupération** (les anciens sont annulés) → Bitwarden.
 4. Si le téléphone était déverrouillé ou le code faible : changer le mot de passe de SYLAS (Réglages › Sécurité › Mot de passe) et celui de Bitwarden.
 

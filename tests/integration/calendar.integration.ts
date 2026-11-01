@@ -1,0 +1,401 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
+import { listEvents } from "@/lib/events/events";
+import { listLinks } from "@/lib/items/links";
+import { createLogger } from "@/lib/logger";
+import { listNotifications } from "@/lib/notifications/notifications";
+import { withTransaction } from "@/lib/db";
+import { listCalendars, updateCalendar } from "@/domains/calendar/calendars";
+import { createLocalEvent, deleteLocalEvent, getCalendarEvent, listOccurrences, updateLocalEvent } from "@/domains/calendar/events";
+import { pullCalendars, pushOutbox } from "@/domains/calendar/sync";
+import { listOutboxAttention, retryOutboxEntry } from "@/domains/calendar/outbox";
+import { createTask, getTask, listTasks } from "@/domains/tasks/tasks";
+import { prepareUpcomingEvents } from "@/automations/event-preparation";
+import { planTaskInCalendar } from "@/automations/plan-task";
+import { icloudCalDavConnector } from "@/connectors/icloud-caldav";
+import { pcmCalendar } from "@/connectors/pcm-calendar";
+import { connectICloud, connectPcmFeed } from "@/connectors/calendar-accounts";
+import { runConnectorPush, runConnectorSync } from "@/connectors/runner";
+import { getConnector } from "@/connectors/store";
+import { createTestDatabase, type TestDatabase } from "../support/database";
+import { FakeCalendarServer, sampleEvent } from "../support/fake-calendar";
+
+/**
+ * Agenda dans les deux sens (ADR 0014) contre un faux serveur CalDAV :
+ * lecture incrémentale, envoi conditionnel, conflits, pannes, lecture
+ * seule ; connecteurs iCloud et Powerchair Manager ; glisser une tâche ;
+ * modèles de préparation sur de vrais événements.
+ */
+let db: TestDatabase;
+let server: FakeCalendarServer;
+let home: string;
+let club: string;
+const keyring = parseKeyring(`test:${generateKey()}`);
+const logger = createLogger("error", {}, () => {});
+const actor = "connector:icloud" as const;
+const NOW = new Date("2026-11-02T08:00:00Z");
+
+async function pull() {
+  return withTransaction(db.pool, (client) => pullCalendars(client, "icloud", server, { actor, now: NOW }));
+}
+async function push() {
+  return pushOutbox(db.pool, "icloud", async () => server, { actor });
+}
+
+beforeAll(async () => {
+  db = await createTestDatabase("calendar");
+  server = new FakeCalendarServer();
+  home = server.addCalendar("home", "Calendrier", { color: "#34AADCFF" });
+  club = server.addCalendar("club", "Tigerstorm");
+  server.putDirectly(
+    home,
+    "rdv.ics",
+    sampleEvent({
+      uid: "rdv@example.test",
+      summary: "Rendez-vous banque",
+      start: "20261103T100000",
+      end: "20261103T110000",
+      location: "Agence",
+    }),
+  );
+  server.putDirectly(
+    home,
+    "conge.ics",
+    sampleEvent({ uid: "conge@example.test", summary: "Congé", start: "20261106", end: "20261107", allDay: true }),
+  );
+  server.putDirectly(
+    club,
+    "train.ics",
+    sampleEvent({
+      uid: "train@example.test",
+      summary: "Entraînement",
+      start: "20261102T180000",
+      end: "20261102T193000",
+      rrule: "FREQ=WEEKLY;BYDAY=MO",
+    }),
+  );
+  // Le connecteur doit exister (clé étrangère des calendriers), comme après « Connecter Apple Calendar ».
+  await connectICloud(
+    db.pool,
+    keyring,
+    { username: "alex@example.test", password: "abcd-efgh-ijkl-mnop" },
+    "owner",
+    {},
+    async () => server,
+  );
+});
+afterAll(async () => {
+  await db?.drop();
+});
+beforeEach(() => {
+  server.failWrites = null;
+  server.loseNextResponse = false;
+  server.omitEtags = false;
+});
+
+describe("lecture", () => {
+  it("découvre les calendriers, choisit un calendrier par défaut et range les événements", async () => {
+    const counts = await pull();
+    expect(counts).toMatchObject({ created: 3, updated: 0, deleted: 0 });
+    const calendars = await listCalendars(db.pool);
+    expect(calendars.map((c) => [c.displayName, c.isDefault, c.remoteColor])).toEqual([
+      ["Calendrier", true, "#34AADC"],
+      ["Tigerstorm", false, null],
+    ]);
+    const week = await listOccurrences(db.pool, new Date("2026-11-02T00:00:00Z"), new Date("2026-11-09T00:00:00Z"));
+    expect(week.map((o) => o.title)).toEqual(["Congé", "Entraînement", "Rendez-vous banque"]);
+    expect(week.find((o) => o.title === "Entraînement")!.recurring).toBe(true);
+  });
+
+  it("ne relit rien si rien n'a changé (ctag), puis suit les modifications et suppressions de l'iPhone", async () => {
+    server.calls.length = 0;
+    expect(await pull()).toMatchObject({ created: 0, updated: 0, deleted: 0 });
+    expect(server.calls.filter((c) => c.startsWith("list"))).toHaveLength(0);
+
+    server.putDirectly(
+      home,
+      "rdv.ics",
+      sampleEvent({ uid: "rdv@example.test", summary: "Rendez-vous banque (déplacé)", start: "20261104T100000", end: "20261104T110000" }),
+    );
+    server.deleteDirectly(`${home}conge.ics`);
+    expect(await pull()).toMatchObject({ created: 0, updated: 1, deleted: 1 });
+    const week = await listOccurrences(db.pool, new Date("2026-11-02T00:00:00Z"), new Date("2026-11-09T00:00:00Z"));
+    expect(week.map((o) => o.title)).toEqual(["Entraînement", "Rendez-vous banque (déplacé)"]);
+  });
+
+  it("applique le contexte d'un calendrier à ses événements", async () => {
+    const tiger = (await listCalendars(db.pool)).find((c) => c.displayName === "Tigerstorm")!;
+    await updateCalendar(db.pool, tiger.id, { contextId: "tigerstorm" }, "owner");
+    const week = await listOccurrences(db.pool, new Date("2026-11-02T00:00:00Z"), new Date("2026-11-03T00:00:00Z"));
+    expect(week.find((o) => o.title === "Entraînement")).toMatchObject({ contextId: "tigerstorm", contextLabel: "Tigerstorm" });
+  });
+});
+
+describe("envoi vers Apple Calendar", () => {
+  it("crée un événement dans SYLAS, visible tout de suite, puis l'envoie", async () => {
+    const event = await createLocalEvent(
+      db.pool,
+      { title: "Dentiste", startDate: "2026-11-05", startTime: "16:00", durationMinutes: 30 },
+      "owner",
+      NOW,
+    );
+    expect(event).toMatchObject({ syncState: "pending_create", calendarName: "Calendrier" });
+    expect((await push()).pushed).toBe(1);
+    const href = server.calls.find((c) => c.startsWith("create "))!.slice(7);
+    expect(server.object(href)!.ics).toContain("SUMMARY:Dentiste");
+    expect((await getCalendarEvent(db.pool, event.id))!.syncState).toBe("synced");
+    // La lecture suivante reconnaît l'objet (même ETag) et ne le relit pas.
+    server.calls.length = 0;
+    expect(await pull()).toMatchObject({ created: 0, updated: 0 });
+    expect(server.calls.some((c) => c.startsWith("fetch"))).toBe(false);
+  });
+
+  it("fusionne plusieurs changements avant l'envoi", async () => {
+    const event = await createLocalEvent(db.pool, { title: "Brouillon", startDate: "2026-11-06", startTime: "09:00" }, "owner", NOW);
+    await updateLocalEvent(db.pool, event.id, { title: "Version finale", location: "Bureau" }, "owner", NOW);
+    const outbox = await db.pool.query(`SELECT operation FROM calendar_outbox WHERE event_item_id = $1 AND status = 'pending'`, [event.id]);
+    expect(outbox.rows).toEqual([{ operation: "create" }]);
+    server.calls.length = 0;
+    await push();
+    expect(server.calls.filter((c) => c.startsWith("create") || c.startsWith("update"))).toHaveLength(1);
+    const href = server.calls.find((c) => c.startsWith("create "))!.slice(7);
+    expect(server.object(href)!.ics).toContain("SUMMARY:Version finale");
+
+    // Une création jamais envoyée puis supprimée ne laisse aucune trace chez iCloud.
+    const ghost = await createLocalEvent(db.pool, { title: "Fantôme", startDate: "2026-11-06", startTime: "11:00" }, "owner", NOW);
+    await deleteLocalEvent(db.pool, ghost.id, "owner");
+    server.calls.length = 0;
+    await push();
+    expect(server.calls).toHaveLength(0);
+  });
+
+  it("modifie et supprime avec contrôle de version", async () => {
+    const event = await createLocalEvent(db.pool, { title: "Séance kiné", startDate: "2026-11-07", startTime: "10:00" }, "owner", NOW);
+    await push();
+    await updateLocalEvent(db.pool, event.id, { startTime: "11:00", endTime: "12:00" }, "owner", NOW);
+    expect((await push()).pushed).toBe(1);
+    const href = (await db.pool.query<{ href: string }>(`SELECT href FROM calendar_events WHERE item_id = $1`, [event.id])).rows[0]!.href;
+    expect(server.object(href)!.ics).toContain("DTSTART;TZID=Europe/Brussels:20261107T110000");
+    await deleteLocalEvent(db.pool, event.id, "owner");
+    expect(await getCalendarEvent(db.pool, event.id)).toMatchObject({ syncState: "pending_delete" });
+    expect((await push()).pushed).toBe(1);
+    expect(server.object(href)).toBeUndefined();
+    expect(await getCalendarEvent(db.pool, event.id)).toBeUndefined();
+  });
+
+  it("garde la version de l'iPhone en cas de conflit, et prévient Alex", async () => {
+    const event = await createLocalEvent(db.pool, { title: "Réunion parents", startDate: "2026-11-09", startTime: "18:00" }, "owner", NOW);
+    await push();
+    const href = (await db.pool.query<{ href: string }>(`SELECT href FROM calendar_events WHERE item_id = $1`, [event.id])).rows[0]!.href;
+    // Pendant ce temps, sur l'iPhone…
+    server.putDirectly(
+      home,
+      href.slice(home.length),
+      server.object(href)!.ics.replace("SUMMARY:Réunion parents", "SUMMARY:Réunion parents (salle B)"),
+    );
+    await updateLocalEvent(db.pool, event.id, { title: "Réunion des parents" }, "owner", NOW);
+    expect((await push()).conflict).toBe(1);
+    expect((await getCalendarEvent(db.pool, event.id))!).toMatchObject({ title: "Réunion parents (salle B)", syncState: "synced" });
+    const notifications = await listNotifications(db.pool, { limit: 5 });
+    expect(notifications[0]).toMatchObject({ level: "warning", title: expect.stringContaining("changement non appliqué") });
+    expect((await listEvents(db.pool, { itemId: event.id })).some((e) => e.type === "calendar.change_conflicted")).toBe(true);
+  });
+
+  it("reconnaît une écriture passée dont la réponse s'est perdue", async () => {
+    server.loseNextResponse = true;
+    const event = await createLocalEvent(db.pool, { title: "Coiffeur", startDate: "2026-11-10", startTime: "12:00" }, "owner", NOW);
+    expect((await push()).retry).toBe(1);
+    // Nouvel essai (le délai d'attente est avancé pour le test) : 412 « existe déjà », même contenu → c'est bon.
+    await db.pool.query(`UPDATE calendar_outbox SET next_attempt_at = now() WHERE event_item_id = $1`, [event.id]);
+    expect((await push()).pushed).toBe(1);
+    expect((await getCalendarEvent(db.pool, event.id))!.syncState).toBe("synced");
+  });
+
+  it("réessaie après une panne, puis passe en échec et accepte « Réessayer »", async () => {
+    const event = await createLocalEvent(db.pool, { title: "Garage", startDate: "2026-11-11", startTime: "08:00" }, "owner", NOW);
+    for (let i = 0; i < 10; i++) {
+      server.failWrites = new Error("HTTP 503");
+      await db.pool.query(`UPDATE calendar_outbox SET next_attempt_at = now() WHERE event_item_id = $1 AND status = 'pending'`, [event.id]);
+      await push();
+    }
+    const attention = await listOutboxAttention(db.pool);
+    const failed = attention.find((e) => e.eventId === event.id)!;
+    expect(failed).toMatchObject({ status: "failed", attempts: 10 });
+    await retryOutboxEntry(db.pool, failed.id, "owner");
+    expect((await push()).pushed).toBe(1);
+  });
+
+  it("marque un calendrier en lecture seule si iCloud refuse l'écriture", async () => {
+    const shared = server.addCalendar("partage", "Partagé", { readOnly: true });
+    server.putDirectly(
+      shared,
+      "e.ics",
+      sampleEvent({ uid: "shared@example.test", summary: "Partagé", start: "20261112T090000", end: "20261112T100000" }),
+    );
+    await pull();
+    const calendar = (await listCalendars(db.pool)).find((c) => c.displayName === "Partagé")!;
+    const event = await createLocalEvent(
+      db.pool,
+      { calendarId: calendar.id, title: "Essai", startDate: "2026-11-12", startTime: "15:00" },
+      "owner",
+      NOW,
+    );
+    expect((await push()).conflict).toBe(1);
+    expect(await getCalendarEvent(db.pool, event.id)).toBeUndefined();
+    expect((await listCalendars(db.pool)).find((c) => c.id === calendar.id)!.writable).toBe(false);
+  });
+});
+
+describe("tâches et agenda", () => {
+  it("glisse une tâche dans un créneau : événement, lien et jour prévu", async () => {
+    const task = await createTask(db.pool, { title: "Préparer le budget", estimateMinutes: 90, contextId: "tigerstorm" }, "owner");
+    const { event, task: planned } = await planTaskInCalendar(db.pool, task.id, { date: "2026-11-04", time: "14:00" }, "owner");
+    // Contexte Tigerstorm → calendrier de ce contexte plutôt que le calendrier par défaut.
+    expect(event).toMatchObject({ title: "Préparer le budget", calendarName: "Tigerstorm", syncState: "pending_create" });
+    expect(event.end.getTime() - event.start.getTime()).toBe(90 * 60_000);
+    expect(planned.plannedOn).toBe("2026-11-04");
+    expect((await listLinks(db.pool, task.id)).map((l) => [l.relation, l.item.id])).toContainEqual(["planned_in", event.id]);
+    expect((await listTasks(db.pool, { view: "aujourdhui", today: "2026-11-04" })).map((t) => t.id)).toContain(task.id);
+  });
+
+  it("crée les tâches de préparation d'un match à venir", async () => {
+    server.putDirectly(
+      club,
+      "match.ics",
+      sampleEvent({ uid: "match@example.test", summary: "Match vs Équipe B", start: "20261108T140000", end: "20261108T160000" }),
+    );
+    await pull();
+    const created = await prepareUpcomingEvents(db.pool, NOW);
+    expect(created).toBe(3);
+    expect(await prepareUpcomingEvents(db.pool, NOW)).toBe(0);
+    const match = (await listOccurrences(db.pool, new Date("2026-11-08T00:00:00Z"), new Date("2026-11-09T00:00:00Z"))).find((o) =>
+      o.title.startsWith("Match"),
+    )!;
+    const links = await listLinks(db.pool, match.eventId);
+    expect(links.filter((l) => l.relation === "prepares")).toHaveLength(2);
+  });
+});
+
+describe("connecteurs", () => {
+  it("synchronise et envoie par le runner, sous le même verrou, et compte ce qui a changé", async () => {
+    const definition = icloudCalDavConnector(async () => server);
+    await push();
+    server.putDirectly(
+      home,
+      "nouveau.ics",
+      sampleEvent({ uid: "n@example.test", summary: "Nouveau", start: "20261113T090000", end: "20261113T100000" }),
+    );
+    const outcome = await runConnectorSync(db.pool, keyring, (await getConnector(db.pool, "icloud"))!, definition, logger, "manual");
+    expect(outcome).toMatchObject({ status: "ok", created: 1 });
+    await createLocalEvent(db.pool, { title: "Via le runner", startDate: "2026-11-14", startTime: "10:00" }, "owner", NOW);
+    expect(await runConnectorPush(db.pool, keyring, (await getConnector(db.pool, "icloud"))!, definition, logger)).toMatchObject({
+      status: "ok",
+      pushed: 1,
+    });
+  });
+
+  it("passe « à réautoriser » si iCloud refuse les identifiants", async () => {
+    server.rejectCredentials = true;
+    try {
+      const definition = icloudCalDavConnector(async () => server);
+      const outcome = await runConnectorSync(db.pool, keyring, (await getConnector(db.pool, "icloud"))!, definition, logger, "manual");
+      expect(outcome.status).toBe("error");
+      expect((await getConnector(db.pool, "icloud"))!.status).toBe("needs_auth");
+      await expect(
+        connectICloud(db.pool, keyring, { username: "alex@example.test", password: "faux-mot-de-passe" }, "owner", {}, async () => server),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    } finally {
+      server.rejectCredentials = false;
+    }
+  });
+
+  describe("flux Powerchair Manager", () => {
+    let http: Server;
+    let feedUrl: string;
+    let feed = "";
+    let version = 0;
+    let requests = 0;
+    const setFeed = (text: string) => {
+      feed = text;
+      version++;
+    };
+    beforeAll(async () => {
+      http = createServer((request, response) => {
+        requests++;
+        if (!request.url?.startsWith("/api/calendar/feed/jeton-secret")) {
+          response.writeHead(404).end();
+          return;
+        }
+        if (request.headers["if-none-match"] === `"v${version}"`) {
+          response.writeHead(304).end();
+          return;
+        }
+        response.writeHead(200, { "content-type": "text/calendar; charset=utf-8", etag: `"v${version}"` }).end(feed);
+      });
+      await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+      feedUrl = `http://127.0.0.1:${(http.address() as AddressInfo).port}/api/calendar/feed/jeton-secret`;
+    });
+    afterAll(() => new Promise<void>((resolve) => http.close(() => resolve())));
+
+    const pcmFeed = (status: string) =>
+      [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Powerchair Football Manager//Calendar//FR",
+        "BEGIN:VEVENT",
+        "UID:m42@pfm",
+        "DTSTAMP:20261101T080000Z",
+        "DTSTART:20261115T130000Z",
+        "DTEND:20261115T150000Z",
+        `STATUS:${status}`,
+        "SUMMARY:Match vs Équipe C",
+        "END:VEVENT",
+        "END:VCALENDAR",
+      ].join("\r\n");
+
+    it("vérifie le lien, importe le flux en lecture seule avec le contexte Tigerstorm, et suit les annulations", async () => {
+      setFeed(pcmFeed("CONFIRMED"));
+      await expect(
+        connectPcmFeed(db.pool, keyring, { feedUrl: feedUrl.replace("jeton-secret", "mauvais") }, "owner"),
+      ).rejects.toMatchObject({
+        code: "INVALID_INPUT",
+      });
+      expect(await connectPcmFeed(db.pool, keyring, { feedUrl }, "owner")).toEqual({ events: 1 });
+      const run = async () => runConnectorSync(db.pool, keyring, (await getConnector(db.pool, "pcm"))!, pcmCalendar, logger, "manual");
+      expect(await run()).toMatchObject({ status: "ok", created: 1 });
+      const calendar = (await listCalendars(db.pool, { connectorId: "pcm" }))[0]!;
+      expect(calendar).toMatchObject({ writable: false, contextId: "tigerstorm", displayName: "Powerchair Manager" });
+
+      // Rien de neuf : le serveur répond 304 grâce à l'ETag mémorisé dans le curseur.
+      expect(await run()).toMatchObject({ status: "ok", created: 0, updated: 0 });
+
+      setFeed(pcmFeed("CANCELLED"));
+      expect(await run()).toMatchObject({ status: "ok", updated: 1 });
+      const occurrence = (await listOccurrences(db.pool, new Date("2026-11-15T00:00:00Z"), new Date("2026-11-16T00:00:00Z")))[0]!;
+      expect(occurrence).toMatchObject({ status: "cancelled", contextId: "tigerstorm" });
+      // Un match annulé ne reçoit pas de tâches de préparation.
+      expect(await prepareUpcomingEvents(db.pool, new Date("2026-11-10T08:00:00Z"))).toBe(0);
+      await expect(updateLocalEvent(db.pool, occurrence.eventId, { title: "x" }, "owner")).rejects.toMatchObject({ code: "FORBIDDEN" });
+      // Le jeton du flux n'apparaît nulle part en clair.
+      const stored = await db.pool.query(`SELECT config::text, secrets_encrypted FROM connectors WHERE id = 'pcm'`);
+      expect(JSON.stringify(stored.rows)).not.toContain("jeton-secret");
+      expect(requests).toBeGreaterThan(0);
+    });
+  });
+});
+
+describe("tâche liée", () => {
+  it("garde la tâche planifiée même si son événement disparaît chez iCloud", async () => {
+    const task = await createTask(db.pool, { title: "Écrire le rapport" }, "owner");
+    const { event } = await planTaskInCalendar(db.pool, task.id, { date: "2026-11-16", time: "09:00" }, "owner");
+    await push();
+    const href = (await db.pool.query<{ href: string }>(`SELECT href FROM calendar_events WHERE item_id = $1`, [event.id])).rows[0]!.href;
+    server.deleteDirectly(href);
+    await pull();
+    expect(await getCalendarEvent(db.pool, event.id)).toBeUndefined();
+    expect(await getTask(db.pool, task.id)).toMatchObject({ plannedOn: "2026-11-16" });
+    expect((await listLinks(db.pool, task.id)).find((l) => l.relation === "planned_in")!.item.archived).toBe(true);
+  });
+});

@@ -1,0 +1,271 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
+import { submitHandler } from "../forms";
+import { Feedback, useAction } from "../use-action";
+import { api } from "../use-api";
+
+/**
+ * Formulaires de l'agenda : créer un événement, le modifier, ajouter une
+ * tâche liée (préparation ou suivi). Toute écriture part ensuite vers Apple
+ * Calendar ; c'est l'action d'Alex qui la valide.
+ */
+type Option = { id: string; label: string };
+
+function value(data: FormData, name: string): string | null {
+  const v = String(data.get(name) ?? "").trim();
+  return v === "" ? null : v;
+}
+
+function spanBody(data: FormData, allDay: boolean) {
+  return allDay
+    ? { allDay: true, startDate: String(data.get("startDate")), endDate: value(data, "endDate"), startTime: null, endTime: null }
+    : {
+        allDay: false,
+        startDate: String(data.get("startDate")),
+        startTime: value(data, "startTime"),
+        endDate: value(data, "endDate"),
+        endTime: value(data, "endTime"),
+      };
+}
+
+function SpanFields({
+  allDay,
+  setAllDay,
+  defaults,
+  locked,
+}: {
+  allDay: boolean;
+  setAllDay: (v: boolean) => void;
+  defaults: { startDate: string; startTime: string; endDate: string; endTime: string };
+  locked?: boolean;
+}) {
+  const id = useId();
+  return (
+    <>
+      <label className="cluster" htmlFor={`${id}-allday`} style={{ minHeight: 44 }}>
+        <input id={`${id}-allday`} type="checkbox" checked={allDay} disabled={locked} onChange={(e) => setAllDay(e.target.checked)} />
+        Journée entière
+      </label>
+      <div className="form-grid">
+        <label className="field">
+          <span>Début</span>
+          <input className="input" type="date" name="startDate" defaultValue={defaults.startDate} required disabled={locked} />
+        </label>
+        {!allDay && (
+          <label className="field">
+            <span>Heure de début</span>
+            <input className="input" type="time" name="startTime" defaultValue={defaults.startTime} required disabled={locked} />
+          </label>
+        )}
+        <label className="field">
+          <span>Fin (jour)</span>
+          <input className="input" type="date" name="endDate" defaultValue={defaults.endDate} disabled={locked} />
+        </label>
+        {!allDay && (
+          <label className="field">
+            <span>Heure de fin</span>
+            <input className="input" type="time" name="endTime" defaultValue={defaults.endTime} disabled={locked} />
+          </label>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function EventCreateForm({ calendars, defaultDate }: { calendars: Option[]; defaultDate: string }) {
+  const { busy, error, notice, run } = useAction();
+  const [allDay, setAllDay] = useState(false);
+  return (
+    <form
+      className="stack"
+      onSubmit={submitHandler(async (data, form) => {
+        const ok = await run(
+          () =>
+            api("/api/calendar/events", {
+              body: {
+                calendarId: value(data, "calendarId"),
+                title: String(data.get("title") ?? ""),
+                location: value(data, "location"),
+                notes: value(data, "notes"),
+                ...spanBody(data, allDay),
+              },
+            }),
+          "Événement ajouté ; il part vers Apple Calendar.",
+        );
+        if (ok) form.reset();
+      })}
+    >
+      <div className="form-grid">
+        <label className="field">
+          <span>Titre</span>
+          <input className="input" name="title" required maxLength={500} />
+        </label>
+        <label className="field">
+          <span>Calendrier</span>
+          <select className="select" name="calendarId" defaultValue="">
+            <option value="">Par défaut</option>
+            {calendars.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Lieu</span>
+          <input className="input" name="location" maxLength={500} />
+        </label>
+      </div>
+      <SpanFields
+        allDay={allDay}
+        setAllDay={setAllDay}
+        defaults={{ startDate: defaultDate, startTime: "09:00", endDate: "", endTime: "10:00" }}
+      />
+      <label className="field">
+        <span>Notes</span>
+        <textarea className="input textarea" name="notes" maxLength={5000} rows={2} />
+      </label>
+      <Feedback error={error} notice={notice} />
+      <div>
+        <button type="submit" className="btn primary" disabled={busy}>
+          Créer l&apos;événement
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function EventEditor({
+  event,
+}: {
+  event: {
+    id: string;
+    title: string;
+    notes: string | null;
+    location: string | null;
+    allDay: boolean;
+    recurring: boolean;
+    writable: boolean;
+    startDate: string;
+    startTime: string;
+    endDate: string;
+    endTime: string;
+  };
+}) {
+  const router = useRouter();
+  const { busy, error, notice, run } = useAction();
+  const [allDay, setAllDay] = useState(event.allDay);
+  if (!event.writable) {
+    return <p className="empty">Calendrier en lecture seule (abonnement ou calendrier partagé) : modifie cet événement à sa source.</p>;
+  }
+  return (
+    <form
+      className="stack"
+      onSubmit={submitHandler((data) =>
+        run(
+          () =>
+            api(`/api/calendar/events/${event.id}`, {
+              method: "PATCH",
+              body: {
+                title: String(data.get("title") ?? ""),
+                location: value(data, "location"),
+                notes: value(data, "notes"),
+                ...(event.recurring ? {} : spanBody(data, allDay)),
+              },
+            }),
+          "Modification enregistrée ; elle part vers Apple Calendar.",
+        ),
+      )}
+    >
+      <label className="field">
+        <span>Titre</span>
+        <input className="input" name="title" defaultValue={event.title} required maxLength={500} />
+      </label>
+      <label className="field">
+        <span>Lieu</span>
+        <input className="input" name="location" defaultValue={event.location ?? ""} maxLength={500} />
+      </label>
+      <SpanFields
+        allDay={allDay}
+        setAllDay={setAllDay}
+        locked={event.recurring}
+        defaults={{ startDate: event.startDate, startTime: event.startTime, endDate: event.endDate, endTime: event.endTime }}
+      />
+      {event.recurring && (
+        <p className="tiny muted">Événement répété : ses horaires se changent dans Apple Calendar (titre, lieu et notes ici).</p>
+      )}
+      <label className="field">
+        <span>Notes</span>
+        <textarea className="input textarea" name="notes" defaultValue={event.notes ?? ""} maxLength={5000} rows={3} />
+      </label>
+      <Feedback error={error} notice={notice} />
+      <div className="cluster">
+        <button type="submit" className="btn primary" disabled={busy}>
+          Enregistrer
+        </button>
+        <button
+          type="button"
+          className="btn danger"
+          disabled={busy}
+          onClick={async () => {
+            if (await run(() => api(`/api/calendar/events/${event.id}`, { method: "DELETE" }))) router.push("/agenda");
+          }}
+        >
+          {event.recurring ? "Supprimer toute la série" : "Supprimer"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Nouvelle tâche reliée à l'événement : « Prépare » (avant) ou « Fait suite à » (après). */
+export function LinkedTaskForm({ eventId, eventDate, contextId }: { eventId: string; eventDate: string; contextId: string | null }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="stack"
+      onSubmit={submitHandler(async (data, form) => {
+        const ok = await run(
+          () =>
+            api("/api/tasks", {
+              body: {
+                title: String(data.get("title") ?? ""),
+                dueOn: value(data, "dueOn"),
+                contextId,
+                status: "todo",
+                link: { itemId: eventId, relation: String(data.get("relation")) },
+              },
+            }),
+          "Tâche ajoutée et reliée à l'événement.",
+        );
+        if (ok) form.reset();
+      })}
+    >
+      <div className="form-grid">
+        <label className="field">
+          <span>Tâche</span>
+          <input className="input" name="title" required maxLength={500} placeholder="Imprimer l'ordre du jour" />
+        </label>
+        <label className="field">
+          <span>Lien</span>
+          <select className="select" name="relation" defaultValue="prepares">
+            <option value="prepares">Prépare l&apos;événement</option>
+            <option value="follows_up">Fait suite à l&apos;événement</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Échéance</span>
+          <input className="input" type="date" name="dueOn" defaultValue={eventDate} />
+        </label>
+      </div>
+      <Feedback error={error} notice={notice} />
+      <div>
+        <button type="submit" className="btn" disabled={busy}>
+          Ajouter la tâche
+        </button>
+      </div>
+    </form>
+  );
+}

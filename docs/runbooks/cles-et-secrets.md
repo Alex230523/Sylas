@@ -14,6 +14,17 @@ Sur le NAS, chaque secret est un fichier de `deploy/secrets/` (dossier 700, jama
 
 Ailleurs dans Bitwarden : le mot de passe de SYLAS, les **10 codes de récupération TOTP**, la clé du dossier chiffré du NAS, le compte Hetzner, le compte administrateur du NAS et d'Uptime Kuma, le jeton GitHub de lecture.
 
+## Secrets saisis dans SYLAS (lot 1)
+
+Ils ne sont pas des fichiers : SYLAS les garde **chiffrés en base** (`sylas_encryption_keys`, contexte propre à chaque connecteur) ou n'en garde que l'empreinte. Une copie dans Bitwarden suffit pour les ressaisir.
+
+| Secret                                    | Où il est saisi                                           | Si on le perd ou s'il fuit                                                                    |
+| ----------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Mot de passe d'application Apple (iCloud) | Réglages › Agenda                                         | Le révoquer sur appleid.apple.com, en créer un autre ([runbook](connecter-apple-calendar.md)) |
+| Lien d'abonnement Powerchair Manager      | Réglages › Agenda                                         | Régénérer le lien dans PCM, le recoller dans SYLAS                                            |
+| Jetons de capture (Raccourcis iOS)        | Réglages › Raccourcis iOS (empreinte seulement)           | Révoquer le jeton, en créer un nouveau ([runbook](raccourci-siri.md))                         |
+| Secret de l'intégration Notion (import)   | Jamais en base : `NOTION_TOKEN_FILE` le temps de l'import | Révoquer l'intégration dans Notion ([runbook](importer-depuis-notion.md))                     |
+
 ## Changer la clé de chiffrement (rotation)
 
 1. Générer une clé : `docker compose run --rm --no-deps worker node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`.

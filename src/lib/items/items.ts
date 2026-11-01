@@ -133,6 +133,89 @@ export async function upsertExternalItem(
   });
 }
 
+/**
+ * Modification d'un élément. Un champ absent reste tel quel ; `null` vide un
+ * champ facultatif. Retourne les noms des champs réellement changés.
+ *
+ * `emit: false` sert aux modules qui modifient aussi leur propre table dans la
+ * même action (ex. une tâche : titre ET échéance) : ils émettent alors UN seul
+ * événement `item.updated` avec la liste complète des champs.
+ */
+export const itemPatchSchema = z.object({
+  title: z.string().trim().min(1).max(500).optional(),
+  summary: z.string().trim().max(5000).nullable().optional(),
+  contextId: z
+    .string()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .nullable()
+    .optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+  occurredAt: z.coerce.date().nullable().optional(),
+});
+
+export type ItemPatch = z.input<typeof itemPatchSchema>;
+
+export async function updateItem(
+  db: Queryable,
+  id: string,
+  patch: ItemPatch,
+  actor: Actor,
+  options: { emit?: boolean } = {},
+): Promise<string[]> {
+  const data = itemPatchSchema.parse(patch);
+  return withTransaction(db, async (client) => {
+    const current = (
+      await client.query<{
+        title: string;
+        summary: string | null;
+        context_id: string | null;
+        metadata: unknown;
+        occurred_at: Date | null;
+      }>(`SELECT title, summary, context_id, metadata, occurred_at FROM items WHERE id = $1 AND archived_at IS NULL FOR UPDATE`, [id])
+    ).rows[0];
+    if (!current) throw new AppError("NOT_FOUND");
+    const next = {
+      title: data.title ?? current.title,
+      summary: data.summary === undefined ? current.summary : data.summary || null,
+      contextId: data.contextId === undefined ? current.context_id : data.contextId,
+      metadata: data.metadata ?? current.metadata,
+      occurredAt: data.occurredAt === undefined ? current.occurred_at : data.occurredAt,
+    };
+    const fields: string[] = [];
+    if (next.title !== current.title) fields.push("title");
+    if (next.summary !== current.summary) fields.push("summary");
+    if (next.contextId !== current.context_id) fields.push("context");
+    if (JSON.stringify(next.metadata) !== JSON.stringify(current.metadata)) fields.push("metadata");
+    if ((next.occurredAt?.getTime() ?? null) !== (current.occurred_at?.getTime() ?? null)) fields.push("occurredAt");
+    if (!fields.length) return fields;
+    await client.query(`UPDATE items SET title = $2, summary = $3, context_id = $4, metadata = $5, occurred_at = $6 WHERE id = $1`, [
+      id,
+      next.title,
+      next.summary,
+      next.contextId,
+      JSON.stringify(next.metadata),
+      next.occurredAt,
+    ]);
+    if (options.emit !== false) await emitEvent(client, { type: "item.updated", actor, itemId: id, payload: { fields } });
+    return fields;
+  });
+}
+
+/**
+ * Archive un élément venu d'une source qui l'a supprimé, et libère son
+ * identifiant externe : si la source recrée un jour la même adresse, ce sera
+ * un nouvel élément (l'ancien garde son historique et ses liens).
+ */
+export async function archiveExternalItem(db: Queryable, id: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const result = await client.query(`UPDATE items SET archived_at = now(), external_id = NULL WHERE id = $1 AND archived_at IS NULL`, [
+      id,
+    ]);
+    if (!result.rowCount) return;
+    await emitEvent(client, { type: "item.archived", actor, itemId: id, payload: {} });
+  });
+}
+
 export async function getItem(db: Queryable, id: string): Promise<Item | undefined> {
   if (!z.uuid().safeParse(id).success) return undefined;
   const result = await db.query<Item>(`${SELECT_ITEM} WHERE i.id = $1`, [id]);

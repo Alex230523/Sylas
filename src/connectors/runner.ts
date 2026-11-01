@@ -78,6 +78,8 @@ export async function runConnectorSync(
           return item;
         },
       });
+      counts.created += result.counts?.created ?? 0;
+      counts.updated += result.counts?.updated ?? 0;
       await client.query(
         `UPDATE connectors SET
            cursor = $2, status = 'ok', last_sync_at = now(), last_success_at = now(), last_error = NULL,
@@ -139,4 +141,49 @@ export async function runConnectorSync(
 function describe(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   return text.replace(/\s+/g, " ").slice(0, 300) || "erreur inconnue";
+}
+
+/**
+ * Envoie les changements locaux d'un connecteur à double sens (`push`),
+ * sous le MÊME verrou que la synchronisation : jamais d'envoi et de lecture
+ * simultanés pour un même compte. Une erreur d'identifiants fait passer le
+ * connecteur « à réautoriser » ; les autres erreurs sont gérées par le module
+ * (nouvel essai plus tard).
+ */
+export async function runConnectorPush(
+  pool: Pool,
+  keyring: Keyring,
+  connector: ConnectorRow,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- le runner accepte tout connecteur
+  definition: ConnectorDefinition<any, any>,
+  logger: Logger,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<{ status: "ok"; pushed: number; conflicts: number } | { status: "skipped" | "error"; reason: string }> {
+  if (!definition.push) return { status: "skipped", reason: "connecteur en lecture seule" };
+  const log = logger.child({ connector: connector.id, step: "push" });
+  const lockClient = await pool.connect();
+  const lockKey = `connector:${connector.id}`;
+  let locked = false;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(new Error("délai dépassé")), timeoutMs);
+  try {
+    locked = (await lockClient.query<{ ok: boolean }>(`SELECT pg_try_advisory_lock(hashtext($1)) AS ok`, [lockKey])).rows[0]!.ok;
+    if (!locked) return { status: "skipped", reason: "synchronisation déjà en cours" };
+    const config = definition.configSchema.parse(connector.config);
+    const secrets = definition.secretsSchema.parse(await readSecrets(pool, keyring, connector.id));
+    const result = await definition.push({ connectorId: connector.id, config, secrets, pool, logger: log, signal: abort.signal });
+    if (result.pushed || result.conflicts) log.info("changements envoyés", result);
+    return { status: "ok", ...result };
+  } catch (error) {
+    const message = describe(error);
+    if (error instanceof ConnectorAuthError) {
+      await pool.query(`UPDATE connectors SET status = 'needs_auth', last_error = $2 WHERE id = $1`, [connector.id, message]);
+    }
+    log.warn("envoi en échec", { error: message });
+    return { status: "error", reason: message };
+  } finally {
+    clearTimeout(timer);
+    if (locked) await lockClient.query(`SELECT pg_advisory_unlock(hashtext($1))`, [lockKey]).catch(() => {});
+    lockClient.release();
+  }
 }

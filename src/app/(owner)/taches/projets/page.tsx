@@ -1,0 +1,75 @@
+import Link from "next/link";
+import type { CSSProperties } from "react";
+import { ContextChip, Empty } from "@/components/hud";
+import { ProjectCreateForm } from "@/components/tasks/project-forms";
+import { listContexts } from "@/lib/contexts/contexts";
+import { listProjects, PROJECT_STATUS_LABELS } from "@/domains/tasks/projects";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Projets" };
+
+/** Projets et sous-projets, avec leur avancement (tâches faites / total). */
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ termines?: string }> }) {
+  await requireOwnerPage();
+  const { termines } = await searchParams;
+  const pool = getPool();
+  const [projects, contexts] = await Promise.all([listProjects(pool, { includeDone: termines === "1" }), listContexts(pool)]);
+  const parents = projects.filter((p) => !p.parentProjectId);
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="mono tiny muted">
+          <Link href="/taches">TÂCHES</Link> / PROJETS
+        </p>
+        <h1 className="page-title">Projets</h1>
+        <p className="page-intro">Un projet regroupe des tâches, rangées par rubriques. Un sous-projet suffit pour les gros chantiers.</p>
+      </div>
+      <section className="panel" aria-label="Nouveau projet">
+        <ProjectCreateForm
+          contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+          parents={parents.map((p) => ({ id: p.id, label: p.title }))}
+        />
+      </section>
+      <section className="panel" aria-labelledby="liste-projets">
+        <h2 id="liste-projets" className="lbl">
+          <span>◢ Projets</span>
+          <Link href={termines === "1" ? "/taches/projets" : "/taches/projets?termines=1"}>
+            {termines === "1" ? "Masquer les terminés" : "Voir les terminés"}
+          </Link>
+        </h2>
+        {projects.length === 0 ? (
+          <Empty>Aucun projet. Crée le premier ci-dessus, ou importe ceux de Notion (docs/runbooks/importer-depuis-notion.md).</Empty>
+        ) : (
+          <ul className="list">
+            {projects.map((p) => {
+              const total = p.openTasks + p.doneTasks;
+              const progress = total ? Math.round((p.doneTasks / total) * 100) : 0;
+              return (
+                <li key={p.id} className="stack" style={{ gap: 6, marginLeft: p.parentProjectId ? 24 : 0 }}>
+                  <div className="row">
+                    <Link href={`/taches/projets/${p.id}`}>
+                      {p.parentProjectId ? "↳ " : ""}
+                      {p.title}
+                    </Link>
+                    <span className="cluster">
+                      {p.contextLabel && <ContextChip label={p.contextLabel} color={p.contextColor} />}
+                      {p.status !== "active" && <span className="chip">{PROJECT_STATUS_LABELS[p.status]}</span>}
+                      <span className="mono tiny muted">
+                        {p.doneTasks}/{total}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="bar" role="img" aria-label={`${progress} % des tâches faites`}>
+                    <span style={{ "--value": `${progress}%` } as CSSProperties} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

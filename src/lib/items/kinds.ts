@@ -7,6 +7,7 @@
  */
 export const ITEM_KINDS = {
   task: { label: "Tâche", module: "taches" },
+  project: { label: "Projet", module: "taches" },
   event: { label: "Événement", module: "agenda" },
   mail: { label: "Mail", module: "mails" },
   person: { label: "Personne", module: "crm" },
