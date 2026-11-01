@@ -160,7 +160,9 @@ export function pushPayloadFor(notification: Notification): PushPayload {
  */
 export async function pushNotificationIfNeeded(db: Queryable, notificationId: string, send: PushSender | null): Promise<boolean> {
   const notification = await getNotification(db, notificationId);
-  if (!notification || notification.pushed_at || !PUSHED_LEVELS.has(notification.level) || !send) return false;
+  if (!notification || notification.pushed_at || !send) return false;
+  // warning et critical partent toujours ; une notification « info » seulement si elle le demande (briefing…).
+  if (!PUSHED_LEVELS.has(notification.level) && !notification.push) return false;
   await sendPushToAll(db, pushPayloadFor(notification), send);
   await db.query(`UPDATE notifications SET pushed_at = now() WHERE id = $1`, [notificationId]);
   return true;

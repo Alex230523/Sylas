@@ -52,6 +52,7 @@ describe("notifications", () => {
       source: "system",
       read_at: null,
       pushed_at: null,
+      push: false,
     };
     const payload = pushPayloadFor(notification);
     expect(payload.title).toBe("⚠ Sauvegarde : échec");
