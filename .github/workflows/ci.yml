@@ -44,7 +44,7 @@ jobs:
           --health-cmd "pg_isready -U sylas -d sylas"
           --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -101,7 +101,7 @@ jobs:
           --health-cmd "pg_isready -U sylas -d sylas"
           --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -127,7 +127,7 @@ jobs:
     env:
       COMPOSE: docker compose -f compose.yaml -f compose.ci.yaml
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
