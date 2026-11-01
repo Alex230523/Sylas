@@ -1,0 +1,281 @@
+import { AppError } from "../../lib/errors";
+import { withTransaction, type Pool, type Queryable } from "../../lib/db";
+import { audit, type Actor } from "../../lib/audit/audit";
+import { emitEvent } from "../../lib/events/events";
+import type { Logger } from "../../lib/logger";
+import { notify } from "../../lib/notifications/notifications";
+import { quoteOriginal } from "./mime";
+import type { MailAddress } from "./message";
+
+/**
+ * Boîte d'envoi des mails (ADR 0018) : réponses validées par Alex, rangement
+ * dans les archives du fournisseur, « lu ». Traitée par l'étape `push` du
+ * connecteur du compte, sous le même verrou que sa synchronisation.
+ *
+ * Un envoi n'est pas idempotent : après une réponse perdue, on vérifie chez le
+ * fournisseur que le mail n'est pas déjà parti (Message-ID chez Gmail,
+ * brouillon disparu chez Outlook) AVANT de renvoyer. Nouveaux essais à 1, 5,
+ * 15, 60 puis 240 minutes ; ensuite « échec », une notification, et le
+ * bouton « Réessayer ».
+ */
+export const MAX_SEND_ATTEMPTS = 5;
+const BACKOFF_MINUTES = [1, 5, 15, 60, 240];
+
+export type ReplyToSend = {
+  draftId: string;
+  from: MailAddress;
+  to: MailAddress[];
+  cc: MailAddress[];
+  subject: string;
+  /** Texte d'Alex suivi de la citation du message d'origine. */
+  body: string;
+  messageIdHeader: string;
+  original: { providerId: string; threadId: string | null; messageIdHeader: string | null; references: string | null };
+  providerDraftId: string | null;
+};
+
+/** Ce qu'un compte de mail sait faire vers son fournisseur (Gmail, Outlook). */
+export type MailRemote = {
+  /** Le mail a-t-il déjà été envoyé (essai précédent dont la réponse s'est perdue) ? */
+  alreadySent(reply: ReplyToSend): Promise<boolean>;
+  /** Envoie ; `onDraftCreated` mémorise un brouillon intermédiaire (Outlook) avant l'envoi. */
+  send(reply: ReplyToSend, onDraftCreated: (draftId: string) => Promise<void>): Promise<{ providerMessageId: string | null }>;
+  archive(providerId: string): Promise<void>;
+  markRead(providerId: string): Promise<void>;
+};
+
+type OutboxRow = {
+  id: string;
+  operation: "send" | "archive" | "mark_read";
+  attempts: number;
+  draft_id: string | null;
+  mail_item_id: string | null;
+  provider_id: string | null;
+};
+
+export async function pushMailOutbox(
+  pool: Pool,
+  connectorId: string,
+  getRemote: () => Promise<MailRemote>,
+  options: { actor: Actor; logger?: Logger; now?: Date },
+): Promise<{ pushed: number; failed: number }> {
+  const due = (
+    await pool.query<OutboxRow>(
+      `SELECT o.id::text, o.operation, o.attempts, o.draft_id, o.mail_item_id, m.provider_id
+         FROM mail_outbox o LEFT JOIN mail_messages m ON m.item_id = o.mail_item_id
+        WHERE o.connector_id = $1 AND o.status = 'pending' AND o.next_attempt_at <= coalesce($2::timestamptz, now())
+        ORDER BY o.id LIMIT 20`,
+      [connectorId, options.now ?? null],
+    )
+  ).rows;
+  let pushed = 0;
+  let failed = 0;
+  if (!due.length) return { pushed, failed };
+  const remote = await getRemote();
+  for (const entry of due) {
+    try {
+      if (entry.operation === "send") await sendOne(pool, remote, connectorId, entry, options.actor);
+      else if (entry.provider_id) {
+        if (entry.operation === "archive") await remote.archive(entry.provider_id);
+        else await remote.markRead(entry.provider_id);
+        await withTransaction(pool, async (client) => {
+          await client.query(`UPDATE mail_outbox SET status = 'done', done_at = now(), last_error = NULL WHERE id = $1`, [entry.id]);
+          if (entry.operation === "archive") {
+            await client.query(`UPDATE mail_messages SET folder = 'archive' WHERE item_id = $1 AND folder = 'inbox'`, [entry.mail_item_id]);
+          } else {
+            await client.query(`UPDATE mail_messages SET is_read = true WHERE item_id = $1`, [entry.mail_item_id]);
+          }
+        });
+      } else {
+        await pool.query(`UPDATE mail_outbox SET status = 'cancelled', done_at = now() WHERE id = $1`, [entry.id]);
+      }
+      pushed++;
+    } catch (error) {
+      // Accès refusé : le runner fait passer le compte « à réautoriser » ; l'envoi attendra.
+      if (error instanceof Error && error.name === "ConnectorAuthError") throw error;
+      failed++;
+      await recordFailure(pool, connectorId, entry, error instanceof Error ? error.message : String(error), options);
+    }
+  }
+  return { pushed, failed };
+}
+
+async function sendOne(pool: Pool, remote: MailRemote, connectorId: string, entry: OutboxRow, actor: Actor): Promise<void> {
+  const reply = await loadReply(pool, entry.draft_id!);
+  const sent =
+    entry.attempts > 0 && (await remote.alreadySent(reply))
+      ? { providerMessageId: null }
+      : await remote.send(reply, async (draftId) => {
+          await pool.query(`UPDATE mail_drafts SET provider_draft_id = $2 WHERE id = $1`, [reply.draftId, draftId]);
+          reply.providerDraftId = draftId;
+        });
+  await withTransaction(pool, async (client) => {
+    await client.query(`UPDATE mail_outbox SET status = 'done', done_at = now(), last_error = NULL WHERE id = $1`, [entry.id]);
+    await client.query(
+      `UPDATE mail_drafts SET status = 'sent', sent_at = now(), provider_message_id = $2, last_error = NULL WHERE id = $1`,
+      [reply.draftId, sent.providerMessageId],
+    );
+    // Répondu = traité dans SYLAS.
+    await client.query(`UPDATE mail_messages SET handled_at = coalesce(handled_at, now()) WHERE item_id = $1`, [entry.mail_item_id]);
+    await emitEvent(client, { type: "mail.sent", actor, itemId: entry.mail_item_id, payload: { connectorId } });
+  });
+}
+
+async function loadReply(db: Queryable, draftId: string): Promise<ReplyToSend> {
+  const row = (
+    await db.query<{
+      to_addresses: MailAddress[];
+      cc_addresses: MailAddress[];
+      subject: string;
+      body: string;
+      message_id_header: string;
+      provider_draft_id: string | null;
+      account_address: string;
+      account_label: string;
+      provider_id: string;
+      thread_id: string | null;
+      original_message_id: string | null;
+      references_header: string | null;
+      from_address: string | null;
+      from_name: string | null;
+      sent_at: Date | null;
+      received_at: Date;
+      body_text: string | null;
+    }>(
+      `SELECT d.to_addresses, d.cc_addresses, d.subject, d.body, d.message_id_header, d.provider_draft_id,
+              c.config->>'address' AS account_address, c.label AS account_label,
+              m.provider_id, m.thread_id, m.message_id_header AS original_message_id, m.references_header,
+              m.from_address, m.from_name, m.sent_at, m.received_at, m.body_text
+         FROM mail_drafts d
+         JOIN mail_messages m ON m.item_id = d.mail_item_id
+         JOIN connectors c ON c.id = m.connector_id
+        WHERE d.id = $1`,
+      [draftId],
+    )
+  ).rows[0];
+  if (!row) throw new AppError("NOT_FOUND", "brouillon introuvable");
+  const quote = quoteOriginal({
+    from: row.from_address ? { name: row.from_name, address: row.from_address } : null,
+    sentAt: row.sent_at ?? row.received_at,
+    bodyText: row.body_text,
+  });
+  return {
+    draftId,
+    from: { name: null, address: row.account_address },
+    to: row.to_addresses,
+    cc: row.cc_addresses,
+    subject: row.subject,
+    body: `${row.body}\n\n${quote}`,
+    messageIdHeader: row.message_id_header,
+    original: {
+      providerId: row.provider_id,
+      threadId: row.thread_id,
+      messageIdHeader: row.original_message_id,
+      references: row.references_header,
+    },
+    providerDraftId: row.provider_draft_id,
+  };
+}
+
+async function recordFailure(
+  pool: Pool,
+  connectorId: string,
+  entry: OutboxRow,
+  message: string,
+  options: { actor: Actor; logger?: Logger; now?: Date },
+): Promise<void> {
+  const attempts = entry.attempts + 1;
+  const final = attempts >= MAX_SEND_ATTEMPTS;
+  const error = message.replace(/\s+/g, " ").slice(0, 300);
+  options.logger?.warn("boîte d'envoi des mails : échec", { connectorId, operation: entry.operation, attempts });
+  await withTransaction(pool, async (client) => {
+    await client.query(
+      `UPDATE mail_outbox SET attempts = $2, last_error = $3, status = CASE WHEN $4 THEN 'failed' ELSE 'pending' END,
+         next_attempt_at = coalesce($5::timestamptz, now()) + make_interval(mins => $6)
+       WHERE id = $1`,
+      [entry.id, attempts, error, final, options.now ?? null, BACKOFF_MINUTES[Math.min(attempts, BACKOFF_MINUTES.length) - 1]],
+    );
+    if (entry.operation !== "send") return;
+    await client.query(`UPDATE mail_drafts SET last_error = $2, status = CASE WHEN $3 THEN 'failed' ELSE status END WHERE id = $1`, [
+      entry.draft_id,
+      error,
+      final,
+    ]);
+    if (final) {
+      await emitEvent(client, {
+        type: "mail.send_failed",
+        actor: options.actor,
+        itemId: entry.mail_item_id,
+        payload: { connectorId, attempts },
+      });
+      await notify(client, {
+        level: "warning",
+        title: "Réponse non envoyée",
+        body: "Après plusieurs essais, la réponse n'est pas partie. Ouvre le mail pour réessayer.",
+        href: `/mails/${entry.mail_item_id}`,
+        itemId: entry.mail_item_id,
+        source: options.actor,
+        dedupeKey: `mail-send-failed-${entry.draft_id}`,
+      });
+    }
+  });
+}
+
+/** « Réessayer » une réponse en échec : elle repart tout de suite. */
+export async function retryReply(db: Queryable, mailItemId: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const draft = (
+      await client.query<{ id: string; connector_id: string }>(
+        `SELECT d.id, m.connector_id FROM mail_drafts d JOIN mail_messages m ON m.item_id = d.mail_item_id
+          WHERE d.mail_item_id = $1 AND d.status = 'failed' FOR UPDATE OF d`,
+        [mailItemId],
+      )
+    ).rows[0];
+    if (!draft) throw new AppError("NOT_FOUND", "aucune réponse en échec");
+    await client.query(`UPDATE mail_drafts SET status = 'queued', last_error = NULL WHERE id = $1`, [draft.id]);
+    // L'ancienne entrée garde son nombre d'essais : la vérification « déjà envoyé ? » reste faite.
+    await client.query(
+      `UPDATE mail_outbox SET status = 'pending', next_attempt_at = now(), attempts = greatest(attempts, 1) WHERE draft_id = $1 AND status = 'failed'`,
+      [draft.id],
+    );
+    await audit(client, {
+      actor,
+      action: "mail.reply_queued",
+      target: mailItemId,
+      details: { connectorId: draft.connector_id, retry: true },
+    });
+  });
+}
+
+/** Demande de rangement dans les archives du fournisseur (bouton, ou règle « newsletters » activée par Alex). */
+export async function queueArchive(
+  db: Queryable,
+  mailItemId: string,
+  options: { automatic: boolean; actor: Actor; meta?: { ipAddress?: string | null; userAgent?: string | null } },
+): Promise<boolean> {
+  return withTransaction(db, async (client) => {
+    const mail = (
+      await client.query<{ connector_id: string; folder: string }>(`SELECT connector_id, folder FROM mail_messages WHERE item_id = $1`, [
+        mailItemId,
+      ])
+    ).rows[0];
+    if (!mail) throw new AppError("NOT_FOUND");
+    if (mail.folder !== "inbox") return false;
+    const inserted = await client.query(
+      `INSERT INTO mail_outbox (connector_id, operation, mail_item_id) VALUES ($1, 'archive', $2)
+       ON CONFLICT (mail_item_id, operation) WHERE status = 'pending' AND operation <> 'send' DO NOTHING`,
+      [mail.connector_id, mailItemId],
+    );
+    if (!inserted.rowCount) return false;
+    await emitEvent(client, {
+      type: "mail.archive_requested",
+      actor: options.actor,
+      itemId: mailItemId,
+      payload: { connectorId: mail.connector_id, automatic: options.automatic },
+    });
+    if (!options.automatic) {
+      await audit(client, { actor: options.actor, action: "mail.archive_requested", target: mailItemId, ...options.meta });
+    }
+    return true;
+  });
+}

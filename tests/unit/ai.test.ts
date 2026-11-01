@@ -102,7 +102,7 @@ describe("contenus externes", () => {
   });
 
   it("retire les caractères invisibles et coupe les textes trop longs", () => {
-    expect(stripControl("a​b\u0007c\nd\te")).toBe("abc\nd\te");
+    expect(stripControl("a\u200bb\u0007c\nd\te")).toBe("abc\nd\te");
     expect(truncate("abcdef", 3)).toBe("abc\n[… 3 caractères coupés]");
     expect(truncate("abc", 3)).toBe("abc");
   });

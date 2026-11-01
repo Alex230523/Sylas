@@ -17,7 +17,7 @@ export function untrusted(tag: string, text: string): string {
 
 /** Retire les caractères de contrôle et invisibles (sauf retours à la ligne et tabulations). */
 export function stripControl(text: string): string {
-  return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g, "");
+  return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
 }
 
 /** Coupe un texte trop long en le signalant (le modèle sait qu'il manque une partie). */

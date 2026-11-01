@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { Pool, PoolClient } from "../lib/db";
+import type { Keyring } from "../lib/crypto/field-encryption";
 import type { Logger } from "../lib/logger";
 import type { Item, ItemInput } from "../lib/items/items";
 
@@ -32,6 +33,14 @@ export type SyncContext<Config, Secrets> = {
   client: PoolClient;
   logger: Logger;
   signal: AbortSignal;
+  /** Trousseau : pour lire une application OAuth (oauth_apps) chiffrée. */
+  keyring: Keyring;
+  /**
+   * Enregistre de nouveaux secrets TOUT DE SUITE, hors de la transaction de la
+   * synchronisation (jeton OAuth renouvelé : il ne doit pas se perdre si la
+   * synchronisation échoue ensuite).
+   */
+  saveSecrets(secrets: Secrets): Promise<void>;
   /** Crée ou met à jour un élément repéré par son identifiant dans la source. */
   upsertItem(input: Omit<ItemInput, "source" | "externalId"> & { externalId: string }): Promise<Item>;
 };
@@ -46,6 +55,11 @@ export type SyncResult = {
    * range lui-même ses données, comme l'agenda) : ajoutés au suivi de la synchronisation.
    */
   counts?: { created?: number; updated?: number };
+  /**
+   * Il reste du travail (premier import d'une boîte mail, par tranches) : le
+   * worker relance la synchronisation à la minute suivante au lieu d'attendre l'intervalle.
+   */
+  continueSoon?: boolean;
 };
 
 /** Contexte de l'ENVOI des changements locaux vers la source (connecteurs à double sens). */
@@ -57,6 +71,8 @@ export type PushContext<Config, Secrets> = {
   pool: Pool;
   logger: Logger;
   signal: AbortSignal;
+  keyring: Keyring;
+  saveSecrets(secrets: Secrets): Promise<void>;
 };
 
 export type ConnectorDefinition<Config = unknown, Secrets = unknown> = {

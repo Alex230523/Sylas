@@ -102,7 +102,7 @@ export function isValidBelgianIdCard(digits: string): boolean {
   return (remainder === 0 ? 97 : remainder) === Number(digits.slice(10));
 }
 
-const IBAN_CANDIDATE = /\b[A-Z]{2}\d{2}(?:[  ]?[A-Z0-9]{4}){2,7}(?:[  ]?[A-Z0-9]{1,3})?\b/g;
+const IBAN_CANDIDATE = /\b[A-Z]{2}\d{2}(?:[ \u00a0]?[A-Z0-9]{4}){2,7}(?:[ \u00a0]?[A-Z0-9]{1,3})?\b/g;
 const CARD_CANDIDATE = /\b(?:\d{4}([ -]?)\d{4}\1\d{4}\1\d{1,7}|\d{4}([ -]?)\d{6}\2\d{5})\b/g;
 const NATIONAL_CANDIDATE = /\b\d{2}[. ]?\d{2}[. ]?\d{2}[-. ]?\d{3}[. ]?\d{2}\b/g;
 const ID_CARD_CANDIDATE = /\b\d{3}-\d{7}-\d{2}\b/g;

@@ -1,4 +1,6 @@
+import { gmail } from "./gmail";
 import { icloudCalDav } from "./icloud-caldav";
+import { outlook } from "./outlook";
 import { pcmCalendar } from "./pcm-calendar";
 import type { ConnectorDefinition } from "./types";
 
@@ -6,13 +8,14 @@ import type { ConnectorDefinition } from "./types";
  * Registre des connecteurs.
  *
  * `CONNECTOR_DEFINITIONS` contient les connecteurs CODÉS : au lot 1, Apple
- * Calendar (iCloud CalDAV, deux sens) et le flux Powerchair Manager (lecture).
+ * Calendar (iCloud CalDAV, deux sens) et le flux Powerchair Manager (lecture) ;
+ * au lot 2, Gmail / Google Workspace et Outlook.com (mails, ADR 0018).
  *
  * `CONNECTOR_CATALOG` liste tous les connecteurs prévus par le plan directeur,
  * pour que le centre des connecteurs montre honnêtement ce qui arrive et quand.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- chaque connecteur a ses propres types de réglages
-export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [icloudCalDav, pcmCalendar];
+export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [icloudCalDav, pcmCalendar, gmail, outlook];
 
 export type PlannedConnector = {
   kind: string;
@@ -33,20 +36,19 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     caveat: "Mot de passe d'application Apple, double authentification requise.",
   },
   { kind: "pcm-calendar", label: "Calendrier Powerchair Manager", lot: 1, purpose: "Matchs et entraînements Tigerstorm" },
-  { kind: "outlook-graph", label: "Outlook perso (Microsoft Graph)", lot: 2, purpose: "Mails personnels" },
   {
-    kind: "gmail-tigerstorm",
-    label: "Gmail (Tigerstorm)",
+    kind: "outlook-graph",
+    label: "Outlook.com (Microsoft Graph)",
     lot: 2,
-    purpose: "Mails du club",
-    caveat: "Application OAuth à publier, sinon les jetons expirent après 7 jours.",
+    purpose: "Mails personnels",
+    caveat: "Le secret de l'application Azure expire (24 mois au plus) : SYLAS prévient 30 jours avant.",
   },
   {
-    kind: "gmail-pret",
-    label: "Google Workspace (Prêt)",
+    kind: "gmail",
+    label: "Gmail et Google Workspace",
     lot: 2,
-    purpose: "Mails de Prêt",
-    caveat: "L'administrateur du Workspace doit autoriser l'application SYLAS.",
+    purpose: "Mails du club (Gmail) et de Prêt (Workspace)",
+    caveat: "Application OAuth à publier, sinon les jetons expirent après 7 jours ; Workspace : l'administrateur autorise l'application.",
   },
   { kind: "sylas-contract", label: "Apps du méga hub (contrat SYLAS)", lot: 2, purpose: "Tâches et demandes de PCM, Prêt, Volte" },
   { kind: "icloud-carddav", label: "Contacts iCloud (CardDAV)", lot: 3, purpose: "Personnes du CRM" },
