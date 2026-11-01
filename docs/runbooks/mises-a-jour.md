@@ -35,6 +35,17 @@ docker compose logs --tail=50 migrate web worker
 
 Toutes les images tierces ont une version précise (`deploy/compose.yaml`, `Dockerfile`, `deploy/backup/Dockerfile`). Dependabot propose chaque mois les nouvelles versions (`.github/dependabot.yml`) ; la CI construit et teste la pile avant fusion.
 
+## Versions majeures reportées
+
+Certaines versions majeures sont écartées dans `.github/dependabot.yml` (bloc `ignore`), pour une raison précise. Chaque ligne dit quand lever le report : retirer alors la règle, et Dependabot reproposera la mise à jour.
+
+| Paquet                | Version écartée | Pourquoi (1er novembre 2026)                                                                                                                                                 | Quand la reprendre                                                                     |
+| --------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `@types/node`         | 23 et plus      | Les types doivent décrire le Node.js qui tourne (22) ; des types plus récents laisseraient écrire du code qui plante sur le NAS.                                             | Avec le passage à la LTS suivante (section ci-dessous), dans la même pull request.     |
+| `typescript`          | 7               | La CI échoue au lint : typescript-eslint, utilisé par eslint-config-next, n'accepte que TypeScript < 6.1.                                                                    | Quand une version de typescript-eslint (et d'eslint-config-next) accepte TypeScript 7. |
+| `eslint`              | 10              | La CI passe, mais trois plugins d'eslint-config-next (import, jsx-a11y, react) ne déclarent pas ESLint 10 : npm les installe de force, sans garantie qu'ils restent fiables. | Quand eslint-config-next déclare ESLint 10.                                            |
+| `node` (image Docker) | 23 et plus      | Changer de version majeure de Node.js est un chantier à part.                                                                                                                | Avec le passage à la LTS suivante (section ci-dessous).                                |
+
 ## Mettre à jour Node.js
 
 SYLAS tourne sur Node.js 22 (fin de vie en avril 2027). Le passage à la LTS suivante est suivi dans [docs/evolutions](../evolutions/README.md) : changer `.nvmrc`, `engines` dans `package.json`, l'image du `Dockerfile` et la CI dans la même pull request, puis passer toute la recette.

@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: pgvector/pgvector:0.8.2-pg18-trixie
+        image: pgvector/pgvector:0.8.6-pg18-trixie
         env:
           POSTGRES_DB: sylas
           POSTGRES_USER: sylas
@@ -44,8 +44,8 @@ jobs:
           --health-cmd "pg_isready -U sylas -d sylas"
           --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -84,7 +84,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: pgvector/pgvector:0.8.2-pg18-trixie
+        image: pgvector/pgvector:0.8.6-pg18-trixie
         env:
           POSTGRES_DB: sylas
           POSTGRES_USER: sylas
@@ -95,8 +95,8 @@ jobs:
           --health-cmd "pg_isready -U sylas -d sylas"
           --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -104,7 +104,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Parcours complet du socle
         run: scripts/ci-annotate.sh "Bout en bout" npm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-results
@@ -121,8 +121,8 @@ jobs:
     env:
       COMPOSE: docker compose -f compose.yaml -f compose.ci.yaml
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
