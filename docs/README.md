@@ -23,11 +23,11 @@
 | [decisions/](decisions/README.md)                   | Fiches de décision (ADR) : chaque choix structurant et sa raison                               |
 | [runbooks/](runbooks/README.md)                     | Procédures d'exploitation et de secours : installer, mettre à jour, restaurer, accès d'urgence |
 
-## État au 31 octobre 2026
+## État au 1er novembre 2026
 
-| Lot | Sujet             | État                                                                              |
-| --- | ----------------- | --------------------------------------------------------------------------------- |
-| 00  | Socle et sécurité | Livré, en recette ([note](lots/LOT-00.md), [recette](recette/VERIFICATION-00.md)) |
-| 01  | Agenda et tâches  | À venir, après validation du lot 00                                               |
+| Lot | Sujet             | État                                                                                                                         |
+| --- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 00  | Socle et sécurité | Livré, en recette ([note](lots/LOT-00.md), [recette](recette/VERIFICATION-00.md))                                            |
+| 01  | Agenda et tâches  | Livré, en recette ([note](lots/LOT-01.md), [recette](recette/VERIFICATION-01.md)) — pull request empilée sur celle du lot 00 |
 
 Source de départ : le plan directeur « SYLAS — Plan directeur » (30–31 octobre 2026) et la maquette « SYLAS — Cockpit HUD », résumés dans [cahier-des-charges/README.md](cahier-des-charges/README.md).
