@@ -12,6 +12,19 @@ updates:
       # Les correctifs mineurs arrivent ensemble ; les versions majeures, une par une.
       mineures:
         update-types: [minor, patch]
+    # Versions majeures écartées volontairement : raisons et conditions de reprise
+    # dans docs/runbooks/mises-a-jour.md (« Versions majeures reportées »).
+    ignore:
+      # Les types suivent la version de Node.js qui tourne (22, voir .nvmrc) : des
+      # types plus récents décriraient des fonctions absentes de Node 22.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint (utilisé par eslint-config-next) n'accepte pas encore TypeScript 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Trois plugins d'eslint-config-next (import, jsx-a11y, react) ne déclarent pas encore ESLint 10.
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -25,6 +38,10 @@ updates:
       - /deploy/backup
     schedule:
       interval: monthly
+    ignore:
+      # Changer de version majeure de Node.js est un chantier à part (docs/evolutions).
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
 
   # Images des fichiers compose (Tailscale, Caddy, Uptime Kuma, PostgreSQL).
   - package-ecosystem: docker-compose
