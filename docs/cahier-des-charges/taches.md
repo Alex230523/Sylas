@@ -1,43 +1,73 @@
 # Tâches
 
-| Lot | Difficulté | Urgence | État    | Identifiant |
-| --- | ---------- | ------- | ------- | ----------- |
-| 1   | 3/5        | 5/5     | À venir | `taches`    |
+| Lot | Difficulté | Urgence | État                       | Identifiant |
+| --- | ---------- | ------- | -------------------------- | ----------- |
+| 1   | 3/5        | 5/5     | Livré, en recette (lot 01) | `taches`    |
 
 Le gestionnaire de tâches de SYLAS, relié à l'agenda, aux mails et aux hubs business.
 
 ## Fonctionnalités
 
-- Catégories en menu déroulant.
-- Urgence calculée (échéance × importance).
-- Vues Aujourd'hui / Par contexte / En attente / Un jour peut-être.
-- Récurrences et sous-tâches.
-- Créées et fermées par les mails et les actions d'Alex.
-- Liées aux événements de l'agenda (préparation, suivi).
-- Capture rapide (Siri, partage iOS, photo).
+- Catégories en menu déroulant. — **Livré** (Réglages › Tâches ; Administratif, Appels, Courses, Achats, Maison au départ).
+- Urgence calculée (échéance × importance). — **Livré** (barème ci-dessous).
+- Vues Aujourd'hui / Par contexte / En attente / Un jour peut-être. — **Livré**, plus « À trier » (captures), « À venir » (14 jours) et « Faites » (30 jours).
+- Récurrences et sous-tâches. — **Livré**.
+- Créées et fermées par les mails et les actions d'Alex. — Actions d'Alex : **livré** ; mails : lot 2.
+- Liées aux événements de l'agenda (préparation, suivi). — **Livré** (modèles, tâche liée depuis un événement, créneau).
+- Capture rapide (Siri, partage iOS, photo). — Siri et partage : **livré** (texte et lien) ; photo et tri par l'IA : lot 2.
+- Projets et sous-projets, rubriques dans un projet (reprise de la structure Notion). — **Livré**.
 
 ## Données et connecteurs
 
-SYLAS, mails, agenda, Raccourcis iOS ; import Notion (Task Manager, Projects & Tasks ; listes Urgent, To Do later, Lore).
+SYLAS, mails, agenda, Raccourcis iOS ; import Notion (Task Manager, Projects & Tasks ; listes Urgent, To Do later, Lore) — **livré** (`npm run import:notion`, [runbook](../runbooks/importer-depuis-notion.md)).
 
 ## Automatisations
 
-| Automatisation            | Déclencheur → résultat                                                                                                                                                  | Lot |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| Capture rapide            | « Dis Siri, note dans SYLAS… », partage iOS, photo d'un ticket → l'IA range en tâche, note ou document                                                                  | 1   |
-| Échéances récurrentes     | Obligations datées (AG et comptes annuels des ASBL, registre UBO, assurances, licences Sportéa et BPCF, impôts, carte d'identité) → tâche créée quelques semaines avant | 1   |
-| Mail → tâche              | Mail « action requise » → tâche avec échéance extraite, liée au mail, au contact et au business                                                                         | 2   |
-| En attente de réponse     | Demande envoyée → suivi « en attente » ; relance proposée après 5 jours sans réponse ; fermé seul quand la réponse arrive                                               | 2   |
-| Tâche fermée par l'action | Réponse au mail ou rendez-vous passé → la tâche liée passe à « fait », ou SYLAS demande                                                                                 | 2   |
+| Automatisation            | Déclencheur → résultat                                                                                                                                                  | Lot | État                                                           |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------- |
+| Capture rapide            | « Dis Siri, note dans SYLAS… », partage iOS, photo d'un ticket → l'IA range en tâche, note ou document                                                                  | 1   | Texte et lien livrés (tâche « à trier ») ; IA et photo : lot 2 |
+| Échéances récurrentes     | Obligations datées (AG et comptes annuels des ASBL, registre UBO, assurances, licences Sportéa et BPCF, impôts, carte d'identité) → tâche créée quelques semaines avant | 1   | Livré (dates saisies par Alex, aucune date inventée)           |
+| Mail → tâche              | Mail « action requise » → tâche avec échéance extraite, liée au mail, au contact et au business                                                                         | 2   | À venir                                                        |
+| En attente de réponse     | Demande envoyée → suivi « en attente » ; relance proposée après 5 jours sans réponse ; fermé seul quand la réponse arrive                                               | 2   | À venir                                                        |
+| Tâche fermée par l'action | Réponse au mail ou rendez-vous passé → la tâche liée passe à « fait », ou SYLAS demande                                                                                 | 2   | À venir                                                        |
+
+## Urgence
+
+Urgence = **poids de l'importance × facteur de temps**, recalculée à chaque affichage (`src/domains/tasks/urgency.ts`, testée dans `tests/unit/tasks.test.ts`).
+
+| Importance | Poids |     | Échéance          | Facteur                              |
+| ---------- | ----- | --- | ----------------- | ------------------------------------ |
+| Basse      | 1     |     | Aucune            | 1 (2,5 si prévue aujourd'hui)        |
+| Normale    | 2     |     | En retard         | 4 + 0,15 par jour (plafond 14 jours) |
+| Haute      | 3,5   |     | Aujourd'hui       | 4                                    |
+| Critique   | 5     |     | Demain            | 3                                    |
+|            |       |     | Dans 2 à 3 jours  | 2,5                                  |
+|            |       |     | Dans 4 à 7 jours  | 2                                    |
+|            |       |     | Dans 8 à 14 jours | 1,5                                  |
+|            |       |     | Plus tard         | 1                                    |
+
+« En attente » divise le score par 2, « Un jour peut-être » par 4. Niveaux affichés : critique ≥ 12, haute ≥ 7, moyenne ≥ 4, basse sinon. Exemple : une tâche normale pour aujourd'hui = 2 × 4 = 8 (haute).
+
+## Saisie rapide
+
+Une phrase suffit, partout (page Tâches, cockpit, Raccourci) : « Appeler le comptable demain 14h #pret @appels !haute ~30min ». Reconnu : dates (aujourd'hui, ce soir, demain matin, lundi, semaine prochaine, dans 3 jours, le 15, 15/11, 3 décembre 2027, fin du mois), heures (14h, 14h30, 14:30, midi), `#contexte`, `@catégorie`, `!basse`…`!critique`, `!!`, `~durée`, répétitions (« tous les lundis », « toutes les 2 semaines », « chaque mois »). Le reste devient le titre ; un `#mot` inconnu reste dans le titre.
 
 ## Éléments
 
-Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `task` (Tâche).
+Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `task` (Tâche), `project` (Projet).
 
 ## Liens avec les autres modules
 
-Agenda, Mails, CRM, Méga hub, Notes, Homestead.
+Agenda (préparation, suivi, créneau), Mails, CRM, Méga hub, Notes, Homestead.
 
-## Contrat du module (à compléter au début de son lot)
+## Contrat du module
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+Détail technique : [src/domains/tasks/README.md](../../src/domains/tasks/README.md).
+
+- **Tables** (migration 0008) : `task_categories`, `projects`, `tasks`, `task_templates`, `task_template_steps`, `task_template_applications`, `recurring_deadlines`, `recurring_deadline_tasks`, `capture_tokens`.
+- **Événements émis** : `item.created` / `item.updated` / `item.archived` (socle), `task.status_changed`, `task.completed` (avec l'identifiant de la suivante si récurrente), `task.captured`, `automation.template_applied`, `automation.deadline_task_created`, `link.created` (sous-tâche suivante, préparation, créneau).
+- **Événements écoutés** : aucun (les modèles lisent l'agenda par sa fonction publique, toutes les 10 minutes).
+- **Écrans** : `/taches` (vues), `/taches/[id]`, `/taches/projets`, `/taches/projets/[id]`, Réglages › Tâches, Réglages › Raccourcis iOS, widgets du cockpit.
+- **Routes** : `/api/tasks`, `/api/tasks/quick`, `/api/tasks/[id]`, `/api/tasks/[id]/plan`, `/api/projects`, `/api/task-categories`, `/api/task-templates`, `/api/recurring-deadlines`, `/api/capture-tokens`, `/api/capture` (jeton).
+- **Tests** : `tests/unit/tasks.test.ts`, `tests/integration/tasks.integration.ts`, `tests/integration/notion-import.integration.ts`, parcours E2E « tâches », « projets », « raccourci iOS ».
+- **Recette** : [VERIFICATION-01.md](../recette/VERIFICATION-01.md).

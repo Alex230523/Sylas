@@ -1,19 +1,20 @@
 # Cockpit
 
-| Lot                | Difficulté | Urgence | État                         | Identifiant |
-| ------------------ | ---------- | ------- | ---------------------------- | ----------- |
-| 1, puis chaque lot | 2/5        | 5/5     | À venir (v0 du socle livrée) | `cockpit`   |
+| Lot                | Difficulté | Urgence | État                       | Identifiant |
+| ------------------ | ---------- | ------- | -------------------------- | ----------- |
+| 1, puis chaque lot | 2/5        | 5/5     | Livré, en recette (lot 01) | `cockpit`   |
 
 L'écran d'accueil façon salle de contrôle : 12 à 16 widgets visibles d'un coup sur grand écran, en colonne sur iPhone (les plus urgents en haut).
 
 ## Fonctionnalités
 
-- Agenda du jour et de la semaine.
-- Trois priorités du jour.
+- Agenda du jour et de la semaine. — **Livré** (lot 1).
+- Trois priorités du jour. — **Livré** (lot 1 : les trois tâches actives les plus urgentes).
+- Capture rapide. — **Livré** (lot 1 : une phrase devient une tâche « à trier »).
 - Mails à traiter.
 - Prises du jour (santé).
 - Séance prévue (sport).
-- Météo.
+- Météo. — Lot 2, avec le briefing du matin.
 - Objectifs.
 - Citation du jour.
 - Hall of Fame tout en bas.
@@ -35,12 +36,15 @@ Lit tous les modules ; ne stocke rien en propre (sauf la mise en page des widget
 
 ## Notes
 
-La version 0 livrée au lot 00 n'affiche que des données réelles du socle : santé du système, notifications, journal, contextes, sécurité, feuille de route, connecteurs.
+La version 0 livrée au lot 00 n'affiche que des données réelles du socle : santé du système, notifications, journal, contextes, sécurité, feuille de route, connecteurs. Le lot 1 ajoute en tête « Aujourd'hui » (événements du jour), « Trois priorités », « Capture rapide » et « Semaine » (sept jours, couleurs des contextes) ; chaque widget disparaît si son module est coupé. Toujours aucune donnée inventée : un widget vide le dit.
 
 ## Points ouverts
 
 - Retours d'Alex sur la maquette grand écran avant la version iPhone.
 
-## Contrat du module (à compléter au début de son lot)
+## Contrat du module
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+- **Tables** : aucune (le cockpit lit les autres modules par leurs fonctions publiques).
+- **Écran** : `/` (`src/app/(owner)/page.tsx`), 12 colonnes sur grand écran, une colonne sur iPhone.
+- **Tests** : parcours E2E (cockpit après l'installation, axe WCAG 2.2 AA), captures d'écran avec `SYLAS_E2E_CAPTURES`.
+- **Recette** : [VERIFICATION-01.md](../recette/VERIFICATION-01.md).

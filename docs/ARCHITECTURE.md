@@ -86,6 +86,38 @@ Deux moteurs dans PostgreSQL, combinés dans `src/lib/search/search.ts` :
 
 La base doit être en UTF-8 avec la locale `builtin` (`C.UTF-8`) : sinon les lettres accentuées coupent les mots. La migration 0001 refuse une base mal créée. La recherche « par le sens » (pgvector) viendra au lot 7.
 
+## Modèle de données (lot 01)
+
+| Table                                             | Migration | Rôle                                                                                                      |
+| ------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------- |
+| `tasks`                                           | 0008      | Une tâche par élément : état, importance, échéance (+ heure), « à faire le », durée, rubrique, répétition |
+| `projects`                                        | 0008      | Projets et sous-projets (un niveau)                                                                       |
+| `task_categories`                                 | 0008      | Catégories du menu déroulant                                                                              |
+| `task_templates`, `task_template_steps`           | 0008      | Modèles de préparation et de suivi (« Match Tigerstorm » : J-3, J-1, J+1)                                 |
+| `task_template_applications`                      | 0008      | Mémoire des modèles appliqués (jamais deux fois par occurrence)                                           |
+| `recurring_deadlines`, `recurring_deadline_tasks` | 0008      | Échéances récurrentes et la tâche créée pour chaque date                                                  |
+| `capture_tokens`                                  | 0008      | Jetons des Raccourcis iOS (empreinte SHA-256 seulement)                                                   |
+| `calendars`                                       | 0009      | Calendriers d'iCloud et de Powerchair Manager : contexte, synchronisé, modifiable, par défaut, ctag       |
+| `calendar_events`                                 | 0009      | Un objet iCalendar par événement, gardé tel quel, avec ETag et état de synchronisation                    |
+| `calendar_occurrences`                            | 0009      | Occurrences calculées sur une fenêtre glissante (−90 / +400 jours)                                        |
+| `calendar_outbox`                                 | 0009      | Changements à envoyer vers Apple Calendar (un seul en attente par événement)                              |
+
+Une colonne `date` (échéance) arrive en texte `AAAA-MM-JJ` dans le code (`src/lib/db/index.ts`) : une date du calendrier n'a pas de fuseau. Les heures d'Alex sont celles de Bruxelles (`src/lib/time.ts`), quel que soit le fuseau du serveur.
+
+### Agenda dans les deux sens ([ADR 0014](decisions/0014-agenda-deux-sens.md))
+
+```
+ iPhone ── iCloud CalDAV ◄────────── PUT If-Match / DELETE If-Match ─────────┐
+                │                                                              │
+   worker : connecteur icloud (10 min)                         worker : envoi (30 s + réveil LISTEN)
+   ctag changé ? → liste (adresse, ETag) → multiget             calendar_outbox → sync.ts:pushOutbox
+                │                                                              ▲
+                ▼                                                              │
+   calendar_events / calendar_occurrences ◄── Alex : créer, modifier, supprimer, glisser une tâche
+```
+
+En cas de conflit (412), la version d'Apple Calendar gagne et Alex reçoit une notification ; un objet identique à notre version (réponse perdue) compte comme envoyé.
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```
@@ -138,17 +170,38 @@ Routes API du lot 00 :
 | `/api/push`, `/api/push/test`         | POST, DELETE | Abonner / désabonner cet appareil, envoyer un test  |
 | `/api/push/[id]`                      | DELETE       | Retirer un autre appareil (téléphone perdu)         |
 
+Routes API du lot 01 :
+
+| Route                                                       | Méthodes                 | Rôle                                                              |
+| ----------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------- |
+| `/api/tasks`, `/api/tasks/quick`                            | POST                     | Créer une tâche (formulaire, ou phrase en français)               |
+| `/api/tasks/[id]`                                           | PATCH, DELETE            | Modifier (dont cocher), archiver                                  |
+| `/api/tasks/[id]/plan`                                      | POST                     | Placer la tâche dans un créneau (événement + lien + jour prévu)   |
+| `/api/projects`, `/api/projects/[id]`                       | POST, PATCH, DELETE      | Projets                                                           |
+| `/api/task-categories`, `/[id]`                             | POST, PATCH              | Catégories                                                        |
+| `/api/task-templates`, `/[id]`                              | POST, PUT, PATCH, DELETE | Modèles de préparation et de suivi                                |
+| `/api/recurring-deadlines`, `/[id]`                         | POST, PUT, DELETE        | Échéances récurrentes                                             |
+| `/api/capture-tokens`, `/[id]`                              | POST, DELETE             | Jetons des Raccourcis iOS (création : connexion récente)          |
+| `/api/capture`                                              | POST                     | Entrée des Raccourcis iOS (jeton, sans session ni Origin)         |
+| `/api/calendar/events`, `/[id]`                             | POST, PATCH, DELETE      | Événements (partent vers Apple Calendar)                          |
+| `/api/calendars/[id]`                                       | PATCH                    | Contexte, synchronisation, calendrier par défaut                  |
+| `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm` | POST                     | Brancher iCloud ou le flux Powerchair Manager (connexion récente) |
+| `/api/calendar/outbox/[id]/retry`                           | POST                     | Relancer un envoi « en échec »                                    |
+
 ## Worker
 
 `scripts/worker.ts` assemble des tâches planifiées (`src/lib/jobs/scheduler.ts` : jamais deux exécutions simultanées d'une même tâche, une erreur n'arrête pas les autres) :
 
-| Tâche                | Fréquence     | Code                                                                                                                     |
-| -------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `heartbeat`          | 30 s          | `worker_heartbeats` ; le web en déduit si le worker vit                                                                  |
-| `system-health`      | 5 min         | `src/lib/system/health.ts` : base, disque, sauvegarde, test de restauration, connecteurs ; alerte aux changements d'état |
-| `connectors`         | 1 min         | `src/connectors/runner.ts` pour chaque connecteur dû                                                                     |
-| `notifications-push` | 30 s + réveil | Lit le journal, pousse les alertes `warning`/`critical`                                                                  |
-| `housekeeping`       | 24 h          | Vieilles notifications lues, suivis de synchronisation, sessions expirées                                                |
+| Tâche                  | Fréquence     | Code                                                                                                                     |
+| ---------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `heartbeat`            | 30 s          | `worker_heartbeats` ; le web en déduit si le worker vit                                                                  |
+| `system-health`        | 5 min         | `src/lib/system/health.ts` : base, disque, sauvegarde, test de restauration, connecteurs ; alerte aux changements d'état |
+| `connectors`           | 1 min         | `src/connectors/runner.ts` pour chaque connecteur dû (envoi des changements locaux d'abord, puis lecture)                |
+| `calendar-push`        | 30 s + réveil | Envoi de la boîte d'envoi de l'agenda vers Apple Calendar (`runConnectorPush`)                                           |
+| `task-automations`     | 10 min        | Échéances récurrentes (`deadlines.ts`) et modèles de préparation (`src/automations/event-preparation.ts`)                |
+| `calendar-occurrences` | 24 h          | Prolonge la fenêtre des occurrences des séries répétées                                                                  |
+| `notifications-push`   | 30 s + réveil | Lit le journal, pousse les alertes `warning`/`critical`                                                                  |
+| `housekeeping`         | 24 h          | Vieilles notifications lues, suivis de synchronisation, sessions expirées                                                |
 
 Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec reconnexion automatique ; ce n'est qu'un raccourci, la lecture périodique reste la garantie.
 

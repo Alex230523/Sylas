@@ -23,28 +23,28 @@ SYLAS est l'application personnelle d'Alex, hébergée sur son NAS UGREEN et joi
 
 Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. Urgence : 5 = utilisé chaque jour, à faire en premier. Le catalogue technique (identifiants, interrupteurs) est dans `src/lib/modules/registry.ts`.
 
-| Module                                             | Lot                | Difficulté | Urgence | État                         |
-| -------------------------------------------------- | ------------------ | ---------- | ------- | ---------------------------- |
-| [Socle et sécurité](socle.md)                      | 0                  | 4          | 5       | Livré, en recette (lot 00)   |
-| [Cockpit](cockpit.md)                              | 1, puis chaque lot | 2          | 5       | À venir (v0 du socle livrée) |
-| [Agenda](agenda.md)                                | 1                  | 3          | 5       | À venir                      |
-| [Tâches](taches.md)                                | 1                  | 3          | 5       | À venir                      |
-| [Mails + tri IA](mails.md)                         | 2                  | 4          | 5       | À venir                      |
-| [Assistant SYLAS](assistant.md)                    | 2, puis chaque lot | 4          | 4       | À venir                      |
-| [Centre d'automatisations](automatisations.md)     | 2                  | 3          | 4       | À venir                      |
-| [Méga hub business](mega-hub.md)                   | 2                  | 3          | 4       | À venir                      |
-| [CRM perso/pro](crm.md)                            | 3                  | 3          | 4       | À venir                      |
-| [Santé](sante.md)                                  | 3                  | 2          | 3       | À venir                      |
-| [Documents et admin](documents.md)                 | 3                  | 2          | 3       | À venir                      |
-| [Finances](finances.md)                            | 4                  | 4          | 3       | À venir                      |
-| [Sport](sport.md)                                  | 5                  | 3          | 3       | À venir                      |
-| [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | À venir                      |
-| [Hall of Fame et objectifs](hall-of-fame.md)       | 6                  | 3          | 2       | À venir                      |
-| [Voyages et souvenirs](voyages.md)                 | 6                  | 4          | 2       | À venir                      |
-| [Notes](notes.md)                                  | 7                  | 4          | 3       | À venir                      |
-| [Homestead](homestead.md)                          | 7                  | 3          | 2       | À venir                      |
-| [Inventaire digital](inventaire.md)                | 8                  | 2          | 2       | À venir                      |
-| [Maison connectée et Streameo](maison-streameo.md) | 9                  | 3          | 1       | À venir                      |
+| Module                                             | Lot                | Difficulté | Urgence | État                       |
+| -------------------------------------------------- | ------------------ | ---------- | ------- | -------------------------- |
+| [Socle et sécurité](socle.md)                      | 0                  | 4          | 5       | Livré, en recette (lot 00) |
+| [Cockpit](cockpit.md)                              | 1, puis chaque lot | 2          | 5       | Livré, en recette (lot 01) |
+| [Agenda](agenda.md)                                | 1                  | 3          | 5       | Livré, en recette (lot 01) |
+| [Tâches](taches.md)                                | 1                  | 3          | 5       | Livré, en recette (lot 01) |
+| [Mails + tri IA](mails.md)                         | 2                  | 4          | 5       | À venir                    |
+| [Assistant SYLAS](assistant.md)                    | 2, puis chaque lot | 4          | 4       | À venir                    |
+| [Centre d'automatisations](automatisations.md)     | 2                  | 3          | 4       | À venir                    |
+| [Méga hub business](mega-hub.md)                   | 2                  | 3          | 4       | À venir                    |
+| [CRM perso/pro](crm.md)                            | 3                  | 3          | 4       | À venir                    |
+| [Santé](sante.md)                                  | 3                  | 2          | 3       | À venir                    |
+| [Documents et admin](documents.md)                 | 3                  | 2          | 3       | À venir                    |
+| [Finances](finances.md)                            | 4                  | 4          | 3       | À venir                    |
+| [Sport](sport.md)                                  | 5                  | 3          | 3       | À venir                    |
+| [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | À venir                    |
+| [Hall of Fame et objectifs](hall-of-fame.md)       | 6                  | 3          | 2       | À venir                    |
+| [Voyages et souvenirs](voyages.md)                 | 6                  | 4          | 2       | À venir                    |
+| [Notes](notes.md)                                  | 7                  | 4          | 3       | À venir                    |
+| [Homestead](homestead.md)                          | 7                  | 3          | 2       | À venir                    |
+| [Inventaire digital](inventaire.md)                | 8                  | 2          | 2       | À venir                    |
+| [Maison connectée et Streameo](maison-streameo.md) | 9                  | 3          | 1       | À venir                    |
 
 ## Automatisations
 

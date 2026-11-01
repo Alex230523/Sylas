@@ -17,5 +17,8 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0011 | [PWA et notifications Web Push plutôt qu'une app native](0011-pwa-et-notifications.md)      | Acceptée |
 | 0012 | [Design system HUD sans bibliothèque d'interface](0012-interface-hud.md)                    | Acceptée |
 | 0013 | [Trois niveaux de tests, bases jetables, passkey virtuelle](0013-strategie-de-tests.md)     | Acceptée |
+| 0014 | [Agenda synchronisé dans les deux sens avec Apple Calendar](0014-agenda-deux-sens.md)       | Acceptée |
+| 0015 | [Jetons de capture pour les Raccourcis iOS](0015-jetons-de-capture.md)                      | Acceptée |
+| 0016 | [Import Notion par l'API, en lecture seule et rejouable](0016-import-notion.md)             | Acceptée |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

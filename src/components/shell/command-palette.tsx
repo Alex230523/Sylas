@@ -19,6 +19,10 @@ type Option = { type: "command"; command: Command } | { type: "result"; result: 
 
 const COMMANDS: readonly Command[] = [
   { id: "cockpit", label: "Cockpit", hint: "Page", href: "/" },
+  { id: "taches", label: "Tâches d'aujourd'hui", hint: "Page", href: "/taches" },
+  { id: "a-trier", label: "Tâches à trier", hint: "Page", href: "/taches?vue=a-trier" },
+  { id: "projets", label: "Projets", hint: "Page", href: "/taches/projets" },
+  { id: "agenda", label: "Agenda de la semaine", hint: "Page", href: "/agenda" },
   { id: "connecteurs", label: "Centre des connecteurs", hint: "Page", href: "/connecteurs" },
   { id: "journal", label: "Journal d'événements", hint: "Page", href: "/journal" },
   { id: "audit", label: "Journal d'audit", hint: "Page", href: "/journal?vue=audit" },
@@ -26,6 +30,9 @@ const COMMANDS: readonly Command[] = [
   { id: "contextes", label: "Contextes", hint: "Réglages", href: "/reglages/contextes" },
   { id: "modules", label: "Modules et feuille de route", hint: "Réglages", href: "/reglages/modules" },
   { id: "push", label: "Notifications sur cet appareil", hint: "Réglages", href: "/reglages/notifications" },
+  { id: "reglages-agenda", label: "Agenda : Apple Calendar, Powerchair Manager", hint: "Réglages", href: "/reglages/agenda" },
+  { id: "reglages-taches", label: "Tâches : catégories, modèles, échéances", hint: "Réglages", href: "/reglages/taches" },
+  { id: "raccourcis", label: "Raccourcis iOS (Siri)", hint: "Réglages", href: "/reglages/raccourcis" },
   { id: "logout", label: "Se déconnecter", hint: "Compte" },
 ];
 

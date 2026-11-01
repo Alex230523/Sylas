@@ -1,17 +1,18 @@
+import { icloudCalDav } from "./icloud-caldav";
+import { pcmCalendar } from "./pcm-calendar";
 import type { ConnectorDefinition } from "./types";
 
 /**
  * Registre des connecteurs.
  *
- * `CONNECTOR_DEFINITIONS` contient les connecteurs CODÉS. Il est vide au lot 0 :
- * le socle livre le cadre (types, runner, centre des connecteurs), le premier
- * connecteur réel (iCloud CalDAV) arrive au lot 1.
+ * `CONNECTOR_DEFINITIONS` contient les connecteurs CODÉS : au lot 1, Apple
+ * Calendar (iCloud CalDAV, deux sens) et le flux Powerchair Manager (lecture).
  *
  * `CONNECTOR_CATALOG` liste tous les connecteurs prévus par le plan directeur,
  * pour que le centre des connecteurs montre honnêtement ce qui arrive et quand.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- chaque connecteur a ses propres types de réglages
-export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [];
+export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [icloudCalDav, pcmCalendar];
 
 export type PlannedConnector = {
   kind: string;

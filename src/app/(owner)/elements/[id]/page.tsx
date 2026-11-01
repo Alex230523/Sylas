@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { formatDateTime } from "@/components/format";
 import { ContextChip, Empty, Panel } from "@/components/hud";
 import { LinkManager } from "@/components/items/link-manager";
@@ -9,6 +9,9 @@ import { getItem } from "@/lib/items/items";
 import { kindLabel } from "@/lib/items/kinds";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
+import { getCalendarEvent } from "@/domains/calendar/events";
+import { getProject } from "@/domains/tasks/projects";
+import { getTask } from "@/domains/tasks/tasks";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -19,12 +22,25 @@ export const metadata = { title: "Élément" };
  * origine, métadonnées), ses liens dans les deux sens et son historique. Les
  * modules métier auront leurs propres fiches ; celle-ci reste la vue commune.
  */
-export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ItemPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ brut?: string }>;
+}) {
   await requireOwnerPage();
   const { id } = await params;
+  const { brut } = await searchParams;
   const pool = getPool();
   const item = await getItem(pool, id);
   if (!item) notFound();
+  // Un élément qui a sa fiche métier (tâche, projet, événement) s'y ouvre ; « ?brut=1 » garde la fiche générique (historique).
+  if (!item.archived_at && brut !== "1") {
+    if (item.kind === "task" && (await getTask(pool, id))) redirect(`/taches/${id}`);
+    if (item.kind === "project" && (await getProject(pool, id))) redirect(`/taches/projets/${id}`);
+    if (item.kind === "event" && (await getCalendarEvent(pool, id))) redirect(`/agenda/evenements/${id}`);
+  }
   const [links, history] = await Promise.all([listLinks(pool, id), listEvents(pool, { itemId: id, limit: 20 })]);
   const metadataEntries = Object.entries(item.metadata);
 

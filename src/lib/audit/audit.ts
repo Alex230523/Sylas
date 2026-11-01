@@ -39,6 +39,12 @@ export const AUDIT_ACTIONS = [
   "notifications.push_subscribed",
   "notifications.push_unsubscribed",
   "notifications.push_tested",
+  "tasks.capture_token_created",
+  "tasks.capture_token_revoked",
+  "calendar.account_connected",
+  "calendar.calendar_updated",
+  "calendar.change_retried",
+  "imports.notion_applied",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

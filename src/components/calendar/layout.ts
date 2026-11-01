@@ -1,0 +1,55 @@
+/**
+ * Mise en page d'une journée de la vue semaine (fonction pure, testée) :
+ * des événements qui se chevauchent se partagent la largeur en « couloirs ».
+ */
+export type DaySegment = { key: string; startMinutes: number; endMinutes: number };
+export type PlacedSegment<T extends DaySegment> = T & { lane: number; lanes: number };
+
+export const DAY_START_HOUR = 6;
+export const DAY_END_HOUR = 24;
+
+export function layoutDay<T extends DaySegment>(segments: T[]): PlacedSegment<T>[] {
+  const sorted = [...segments].sort((a, b) => a.startMinutes - b.startMinutes || b.endMinutes - a.endMinutes);
+  const placed: PlacedSegment<T>[] = [];
+  let cluster: PlacedSegment<T>[] = [];
+  let clusterEnd = -1;
+  const laneEnds: number[] = [];
+
+  const closeCluster = () => {
+    const lanes = Math.max(1, ...cluster.map((s) => s.lane + 1));
+    for (const s of cluster) s.lanes = lanes;
+    cluster = [];
+    laneEnds.length = 0;
+  };
+
+  for (const segment of sorted) {
+    // Un événement de moins de 15 minutes occupe quand même 15 minutes à l'écran.
+    const end = Math.max(segment.endMinutes, segment.startMinutes + 15);
+    if (cluster.length && segment.startMinutes >= clusterEnd) closeCluster();
+    let lane = laneEnds.findIndex((laneEnd) => laneEnd <= segment.startMinutes);
+    if (lane === -1) {
+      lane = laneEnds.length;
+      laneEnds.push(end);
+    } else laneEnds[lane] = end;
+    const item = { ...segment, lane, lanes: 1 };
+    cluster.push(item);
+    placed.push(item);
+    clusterEnd = Math.max(clusterEnd, end);
+  }
+  if (cluster.length) closeCluster();
+  return placed;
+}
+
+/** Position verticale (en %) d'une heure de la journée dans la grille 6 h → 24 h. */
+export function verticalPercent(minutes: number): number {
+  const start = DAY_START_HOUR * 60;
+  const span = (DAY_END_HOUR - DAY_START_HOUR) * 60;
+  return (Math.min(Math.max(minutes - start, 0), span) / span) * 100;
+}
+
+/** Heure (HH:MM, au quart d'heure) correspondant à une position verticale dans la colonne. */
+export function timeAtPercent(percent: number): string {
+  const span = (DAY_END_HOUR - DAY_START_HOUR) * 60;
+  const minutes = Math.min(Math.max(Math.round(((percent / 100) * span) / 15) * 15, 0), span - 15) + DAY_START_HOUR * 60;
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}

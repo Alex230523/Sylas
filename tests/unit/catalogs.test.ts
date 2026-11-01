@@ -93,10 +93,14 @@ describe("modules du plan directeur", () => {
   it("résout l'interrupteur : socle toujours actif, module à venir jamais", () => {
     const resolved = resolveModules([
       { module_id: "socle", enabled: false },
-      { module_id: "agenda", enabled: true },
+      { module_id: "mails", enabled: true },
+      { module_id: "agenda", enabled: false },
     ]);
     expect(resolved.find((m) => m.id === "socle")?.enabled).toBe(true);
+    expect(resolved.find((m) => m.id === "mails")?.enabled).toBe(false);
+    // Lot 1 en recette : l'agenda et les tâches existent et se coupent.
     expect(resolved.find((m) => m.id === "agenda")?.enabled).toBe(false);
+    expect(resolved.find((m) => m.id === "taches")?.enabled).toBe(true);
   });
 
   it("respecte l'interrupteur d'un module livré", () => {
@@ -108,8 +112,11 @@ describe("modules du plan directeur", () => {
 });
 
 describe("connecteurs", () => {
-  it("n'a aucun connecteur codé au lot 0 et un catalogue cohérent", () => {
-    expect(CONNECTOR_DEFINITIONS).toHaveLength(0);
+  it("code les connecteurs d'agenda du lot 1, tous présents au catalogue", () => {
+    expect(CONNECTOR_DEFINITIONS.map((d) => d.kind)).toEqual(["icloud-caldav", "pcm-calendar"]);
+    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBe(1);
+    // Seul l'agenda iCloud écrit vers sa source (ADR 0014).
+    expect(CONNECTOR_DEFINITIONS.filter((d) => d.push).map((d) => d.kind)).toEqual(["icloud-caldav"]);
     expect(new Set(CONNECTOR_CATALOG.map((c) => c.kind)).size).toBe(CONNECTOR_CATALOG.length);
     for (const c of CONNECTOR_CATALOG) {
       expect(c.kind).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);

@@ -1,31 +1,39 @@
 # Agenda
 
-| Lot | Difficulté | Urgence | État    | Identifiant |
-| --- | ---------- | ------- | ------- | ----------- |
-| 1   | 3/5        | 5/5     | À venir | `agenda`    |
+| Lot | Difficulté | Urgence | État                       | Identifiant |
+| --- | ---------- | ------- | -------------------------- | ----------- |
+| 1   | 3/5        | 5/5     | Livré, en recette (lot 01) | `agenda`    |
 
 Une extension d'Apple Calendar, synchronisée dans les deux sens : SYLAS ne remplace pas le calendrier de l'iPhone, il l'enrichit.
 
 ## Fonctionnalités
 
-- Ajout, modification et suppression synchronisés dans les deux sens avec Apple Calendar.
-- Couleurs par contexte.
-- Glisser une tâche dans un créneau.
-- Tâches liées à chaque événement (préparation, suivi).
-- Calendrier de Powerchair Manager (matchs, entraînements) intégré.
+- Ajout, modification et suppression synchronisés dans les deux sens avec Apple Calendar. — **Livré** ([ADR 0014](../decisions/0014-agenda-deux-sens.md)).
+- Couleurs par contexte. — **Livré** (un contexte par calendrier, Réglages › Agenda).
+- Glisser une tâche dans un créneau. — **Livré** (vue semaine ; bouton « Planifier » au clavier et sur iPhone).
+- Tâches liées à chaque événement (préparation, suivi). — **Livré** (modèles automatiques et ajout depuis la fiche de l'événement).
+- Calendrier de Powerchair Manager (matchs, entraînements) intégré. — **Livré** (abonnement .ics en lecture seule).
 
 ## Données et connecteurs
 
-iCloud CalDAV (mot de passe d'application), calendrier de Powerchair Manager.
+iCloud CalDAV (mot de passe d'application) — connecteur `icloud-caldav`, deux sens ; calendrier de Powerchair Manager — connecteur `pcm-calendar`, lecture seule ([runbook](../runbooks/connecter-apple-calendar.md)).
 
 ## Automatisations
 
-| Automatisation                   | Déclencheur → résultat                                                                                                                            | Lot |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| Événement → préparation et suivi | Réunion, match ou voyage dans l'agenda → tâches de préparation créées avant (depuis un modèle), tâches de suivi après, toutes liées à l'événement | 1   |
-| Calendrier Tigerstorm            | Abonnement au calendrier de Powerchair Manager → matchs et entraînements dans l'agenda, avec leurs tâches (transport, matériel)                   | 1   |
-| Semaine planifiée                | Dimanche → créneaux proposés pour les tâches prioritaires et les séances ; validation en un clic, SYLAS les écrit dans Apple Calendar             | 2   |
-| Tâche → créneau                  | Tâche avec durée estimée → SYLAS propose un créneau libre et l'écrit dans Apple Calendar                                                          | 2   |
+| Automatisation                   | Déclencheur → résultat                                                                                                                            | Lot | État                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------ |
+| Événement → préparation et suivi | Réunion, match ou voyage dans l'agenda → tâches de préparation créées avant (depuis un modèle), tâches de suivi après, toutes liées à l'événement | 1   | Livré (modèles « Match Tigerstorm », « Réunion » coupé ; voyage : lot 6) |
+| Calendrier Tigerstorm            | Abonnement au calendrier de Powerchair Manager → matchs et entraînements dans l'agenda, avec leurs tâches (transport, matériel)                   | 1   | Livré                                                                    |
+| Semaine planifiée                | Dimanche → créneaux proposés pour les tâches prioritaires et les séances ; validation en un clic, SYLAS les écrit dans Apple Calendar             | 2   | À venir                                                                  |
+| Tâche → créneau                  | Tâche avec durée estimée → SYLAS propose un créneau libre et l'écrit dans Apple Calendar                                                          | 2   | À venir (le placement manuel est livré au lot 1)                         |
+
+## Règles de synchronisation
+
+- Lecture toutes les 10 minutes (Apple Calendar) et toutes les heures (Powerchair Manager), ou « Synchroniser maintenant ».
+- Un changement fait dans SYLAS est visible tout de suite et part vers iCloud en quelques secondes (boîte d'envoi, worker).
+- Écritures conditionnelles (ETag) : en cas de conflit, la version d'Apple Calendar gagne et Alex reçoit une notification.
+- Une série répétée se modifie dans SYLAS pour son titre, son lieu et ses notes ; son horaire (ou celui d'une seule occurrence) se change dans Apple Calendar. La supprimer dans SYLAS supprime toute la série.
+- Les événements sont conservés tels quels (alarmes, invités) : SYLAS ne réécrit que ce qu'il modifie.
 
 ## Éléments
 
@@ -33,16 +41,21 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `eve
 
 ## Liens avec les autres modules
 
-Tâches (préparation, suivi), CRM (participants), Voyages, Notes (comptes rendus), Sport (séances).
+Tâches (préparation, suivi, créneau « Planifiée dans »), CRM (participants), Voyages, Notes (comptes rendus), Sport (séances).
 
 ## Notes
 
-Limite connue : iCloud s'ouvre aux applications tierces par CalDAV avec un mot de passe d'application, qui exige la double authentification sur le compte Apple.
+Limite connue : iCloud s'ouvre aux applications tierces par CalDAV avec un mot de passe d'application, qui exige la double authentification sur le compte Apple. Un TZID inconnu de la base des fuseaux (invitation Outlook) est lu à l'heure de Bruxelles.
 
-## Points ouverts
+## Contrat du module
 
-- Écriture dans Apple Calendar : toujours après validation d'Alex (plan : « l'IA propose, tu valides »).
+Détail technique : [src/domains/calendar/README.md](../../src/domains/calendar/README.md).
 
-## Contrat du module (à compléter au début de son lot)
-
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+- **Tables** (migration 0009) : `calendars`, `calendar_events`, `calendar_occurrences`, `calendar_outbox`.
+- **Événements émis** : `item.created` / `item.updated` / `item.archived` (socle), `calendar.change_queued`, `calendar.change_pushed`, `calendar.change_conflicted`, `calendar.change_failed`, `connector.sync_*` (runner).
+- **Événements écoutés** : tous, pour réveiller l'envoi (LISTEN) ; aucun traitement selon le type.
+- **Écrans** : `/agenda` (semaine, tâches à placer, nouvel événement), `/agenda/evenements/[id]`, Réglages › Agenda, widgets « Aujourd'hui » et « Semaine » du cockpit.
+- **Routes** : `/api/calendar/events`, `/api/calendar/events/[id]`, `/api/calendars/[id]`, `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm`, `/api/calendar/outbox/[id]/retry`.
+- **Connecteurs** : `src/connectors/icloud-caldav.ts` (+ `caldav/remote.ts`), `src/connectors/pcm-calendar.ts`, `src/connectors/calendar-accounts.ts`.
+- **Tests** : `tests/unit/calendar-ics.test.ts`, `tests/integration/calendar.integration.ts` (faux serveur), `tests/integration/caldav.integration.ts` (Radicale réel), parcours E2E « agenda ».
+- **Recette** : [VERIFICATION-01.md](../recette/VERIFICATION-01.md).
