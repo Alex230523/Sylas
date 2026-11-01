@@ -1,0 +1,43 @@
+/**
+ * Types d'éléments connus de SYLAS (colonne items.kind).
+ *
+ * La liste couvre tous les modules du plan directeur, même ceux qui ne sont
+ * pas encore construits : un lien peut ainsi viser un type futur sans
+ * migration. Un module qui crée un nouveau type l'ajoute ici.
+ */
+export const ITEM_KINDS = {
+  task: { label: "Tâche", module: "taches" },
+  event: { label: "Événement", module: "agenda" },
+  mail: { label: "Mail", module: "mails" },
+  person: { label: "Personne", module: "crm" },
+  organization: { label: "Organisation", module: "crm" },
+  note: { label: "Note", module: "notes" },
+  document: { label: "Document", module: "documents" },
+  transaction: { label: "Transaction", module: "finances" },
+  subscription: { label: "Abonnement", module: "finances" },
+  workout: { label: "Séance", module: "sport" },
+  health_record: { label: "Santé", module: "sante" },
+  journal_entry: { label: "Journal", module: "journal" },
+  trip: { label: "Voyage", module: "voyages" },
+  place: { label: "Lieu", module: "voyages" },
+  ticket: { label: "Billet", module: "hall-of-fame" },
+  trophy: { label: "Trophée", module: "hall-of-fame" },
+  goal: { label: "Objectif", module: "hall-of-fame" },
+  homestead_item: { label: "Homestead", module: "homestead" },
+  object: { label: "Objet", module: "inventaire" },
+  book: { label: "Livre", module: "inventaire" },
+  app_task: { label: "Tâche d'app", module: "mega-hub" },
+  app_request: { label: "Demande utilisateur", module: "mega-hub" },
+} as const satisfies Record<string, { label: string; module: string }>;
+
+export type ItemKind = keyof typeof ITEM_KINDS;
+
+export function isItemKind(value: string): value is ItemKind {
+  return Object.hasOwn(ITEM_KINDS, value);
+}
+
+export function kindLabel(kind: string): string {
+  return isItemKind(kind) ? ITEM_KINDS[kind].label : kind;
+}
+
+export const ITEM_KIND_IDS = Object.keys(ITEM_KINDS) as [ItemKind, ...ItemKind[]];

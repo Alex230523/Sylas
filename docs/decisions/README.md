@@ -1,0 +1,21 @@
+# Décisions (ADR)
+
+Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est construit ainsi. Une décision n'est jamais effacée : si elle change, une nouvelle fiche la remplace et l'ancienne passe au statut « Remplacée par NNNN ».
+
+| N°   | Décision                                                                                    | Statut   |
+| ---- | ------------------------------------------------------------------------------------------- | -------- |
+| 0001 | [Même stack et même méthode que Powerchair Manager](0001-stack-et-methode.md)               | Acceptée |
+| 0002 | [Un cœur indépendant de Next.js](0002-coeur-independant.md)                                 | Acceptée |
+| 0003 | [PostgreSQL 18 sans ORM, migrations SQL numérotées](0003-postgresql-sans-orm.md)            | Acceptée |
+| 0004 | [Éléments universels, liens et contextes](0004-elements-et-liens.md)                        | Acceptée |
+| 0005 | [Journal d'événements et journal d'audit](0005-journal-d-evenements.md)                     | Acceptée |
+| 0006 | [Connecteurs : le NAS va chercher, un cadre commun](0006-connecteurs.md)                    | Acceptée |
+| 0007 | [Secrets hors de Git, chiffrement des champs sensibles](0007-secrets-et-chiffrement.md)     | Acceptée |
+| 0008 | [Authentification : propriétaire unique, passkey + TOTP](0008-authentification.md)          | Acceptée |
+| 0009 | [Hébergement sur le NAS, accès uniquement par Tailscale](0009-hebergement-nas-tailscale.md) | Acceptée |
+| 0010 | [Sauvegardes 3-2-1 avec test de restauration automatique](0010-sauvegardes.md)              | Acceptée |
+| 0011 | [PWA et notifications Web Push plutôt qu'une app native](0011-pwa-et-notifications.md)      | Acceptée |
+| 0012 | [Design system HUD sans bibliothèque d'interface](0012-interface-hud.md)                    | Acceptée |
+| 0013 | [Trois niveaux de tests, bases jetables, passkey virtuelle](0013-strategie-de-tests.md)     | Acceptée |
+
+Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

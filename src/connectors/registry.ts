@@ -1,0 +1,76 @@
+import type { ConnectorDefinition } from "./types";
+
+/**
+ * Registre des connecteurs.
+ *
+ * `CONNECTOR_DEFINITIONS` contient les connecteurs CODÉS. Il est vide au lot 0 :
+ * le socle livre le cadre (types, runner, centre des connecteurs), le premier
+ * connecteur réel (iCloud CalDAV) arrive au lot 1.
+ *
+ * `CONNECTOR_CATALOG` liste tous les connecteurs prévus par le plan directeur,
+ * pour que le centre des connecteurs montre honnêtement ce qui arrive et quand.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- chaque connecteur a ses propres types de réglages
+export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [];
+
+export type PlannedConnector = {
+  kind: string;
+  label: string;
+  lot: number;
+  /** Ce que la source apporte à SYLAS. */
+  purpose: string;
+  /** Point d'attention connu (plan directeur, « Limites connues des connecteurs »). */
+  caveat?: string;
+};
+
+export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
+  {
+    kind: "icloud-caldav",
+    label: "Apple Calendar (iCloud CalDAV)",
+    lot: 1,
+    purpose: "Agenda dans les deux sens",
+    caveat: "Mot de passe d'application Apple, double authentification requise.",
+  },
+  { kind: "pcm-calendar", label: "Calendrier Powerchair Manager", lot: 1, purpose: "Matchs et entraînements Tigerstorm" },
+  { kind: "outlook-graph", label: "Outlook perso (Microsoft Graph)", lot: 2, purpose: "Mails personnels" },
+  {
+    kind: "gmail-tigerstorm",
+    label: "Gmail (Tigerstorm)",
+    lot: 2,
+    purpose: "Mails du club",
+    caveat: "Application OAuth à publier, sinon les jetons expirent après 7 jours.",
+  },
+  {
+    kind: "gmail-pret",
+    label: "Google Workspace (Prêt)",
+    lot: 2,
+    purpose: "Mails de Prêt",
+    caveat: "L'administrateur du Workspace doit autoriser l'application SYLAS.",
+  },
+  { kind: "sylas-contract", label: "Apps du méga hub (contrat SYLAS)", lot: 2, purpose: "Tâches et demandes de PCM, Prêt, Volte" },
+  { kind: "icloud-carddav", label: "Contacts iCloud (CardDAV)", lot: 3, purpose: "Personnes du CRM" },
+  { kind: "paperless", label: "Paperless-ngx", lot: 3, purpose: "Documents, OCR, garanties" },
+  { kind: "actual-budget", label: "Actual Budget", lot: 4, purpose: "Budgets perso, Tigerstorm, Prêt, Volte" },
+  {
+    kind: "enable-banking",
+    label: "Enable Banking (PSD2)",
+    lot: 4,
+    purpose: "Transactions bancaires",
+    caveat: "Consentement à renouveler environ tous les 180 jours ; coût du mode restreint à confirmer.",
+  },
+  {
+    kind: "strava",
+    label: "Strava",
+    lot: 5,
+    purpose: "Activités sportives",
+    caveat: "Conditions de l'API : affichage de ses propres données uniquement.",
+  },
+  { kind: "health-auto-export", label: "Apple Santé (Health Auto Export)", lot: 5, purpose: "Séances, sommeil, cardio" },
+  { kind: "immich", label: "Immich", lot: 6, purpose: "Photos et lieux des voyages" },
+  { kind: "home-assistant", label: "Home Assistant", lot: 9, purpose: "Maison connectée, mode absence" },
+  { kind: "streameo", label: "Streameo", lot: 9, purpose: "Historique vidéo et reprise de lecture" },
+];
+
+export function findDefinition(kind: string): ConnectorDefinition<unknown, unknown> | undefined {
+  return CONNECTOR_DEFINITIONS.find((d) => d.kind === kind);
+}

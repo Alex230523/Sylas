@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Réglages" };
+
+const SECTIONS = [
+  { href: "/reglages/securite", title: "Sécurité", text: "Passkeys, second facteur TOTP, codes de récupération, sessions, mot de passe." },
+  {
+    href: "/reglages/notifications",
+    title: "Notifications",
+    text: "Recevoir les alertes de SYLAS sur cet appareil (iPhone installé en PWA).",
+  },
+  { href: "/reglages/contextes", title: "Contextes", text: "Perso, Tigerstorm, Powerchair Manager, Prêt, Volte, Homestead, Santé…" },
+  { href: "/reglages/modules", title: "Modules", text: "Les 20 modules du plan directeur, leur lot et leur interrupteur." },
+] as const;
+
+export default async function SettingsPage() {
+  await requireOwnerPage();
+  return (
+    <div className="stack">
+      <h1 className="page-title">Réglages</h1>
+      <div className="g">
+        {SECTIONS.map((s) => (
+          <Link key={s.href} href={s.href} className="panel s6" style={{ color: "inherit" }}>
+            <h2 className="lbl">
+              <span>◢ {s.title}</span>
+              <b>→</b>
+            </h2>
+            <p className="soft">{s.text}</p>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}

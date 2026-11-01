@@ -1,0 +1,32 @@
+# ──────────────────────────────────────────────────────────────────────────
+# DÉVELOPPEMENT uniquement : PostgreSQL 18 dans Docker, à la place de
+# `npm run db:local` (même utilisateur, même mot de passe que .env.example).
+#
+#   docker compose up -d      → base sur 127.0.0.1:5432
+#   docker compose down       → arrêt (les données restent dans le volume)
+#
+# Le déploiement sur le NAS, lui, est dans deploy/compose.yaml.
+# ──────────────────────────────────────────────────────────────────────────
+name: sylas-dev
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.2-pg18-trixie
+    environment:
+      POSTGRES_USER: sylas
+      POSTGRES_PASSWORD: sylas_local_only
+      POSTGRES_DB: sylas
+      # Même réglage que le NAS : UTF-8 et locale « builtin » (recherche en français).
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - sylas-dev-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sylas -d sylas"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  sylas-dev-db:

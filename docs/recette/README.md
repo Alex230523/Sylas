@@ -1,0 +1,12 @@
+# Recette
+
+Chaque livraison a son rapport `VERIFICATION-XX.md`, en deux parties :
+
+1. **Vérifié automatiquement** : ce que les tests et la CI ont prouvé au moment de la livraison, avec les commandes et les résultats.
+2. **À vérifier par Alex** : la liste à cocher sur le NAS et l'iPhone, là où un test automatique ne remplace pas un humain (Face ID réel, notifications sur l'écran verrouillé, Tailscale depuis la 4G…).
+
+Le lot suivant ne démarre que lorsque la partie 2 est entièrement cochée et la pull request fusionnée.
+
+| Lot | Rapport                                  | État       |
+| --- | ---------------------------------------- | ---------- |
+| 00  | [VERIFICATION-00.md](VERIFICATION-00.md) | En recette |

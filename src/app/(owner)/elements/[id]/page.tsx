@@ -1,0 +1,103 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { formatDateTime } from "@/components/format";
+import { ContextChip, Empty, Panel } from "@/components/hud";
+import { LinkManager } from "@/components/items/link-manager";
+import { EVENT_LABELS, isEventType } from "@/lib/events/catalog";
+import { listEvents } from "@/lib/events/events";
+import { getItem } from "@/lib/items/items";
+import { kindLabel } from "@/lib/items/kinds";
+import { listLinks } from "@/lib/items/links";
+import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Élément" };
+
+/**
+ * Fiche générique d'un élément : ce que le socle sait de lui (type, contexte,
+ * origine, métadonnées), ses liens dans les deux sens et son historique. Les
+ * modules métier auront leurs propres fiches ; celle-ci reste la vue commune.
+ */
+export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireOwnerPage();
+  const { id } = await params;
+  const pool = getPool();
+  const item = await getItem(pool, id);
+  if (!item) notFound();
+  const [links, history] = await Promise.all([listLinks(pool, id), listEvents(pool, { itemId: id, limit: 20 })]);
+  const metadataEntries = Object.entries(item.metadata);
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="mono tiny muted">
+          <Link href="/">COCKPIT</Link> / {kindLabel(item.kind).toUpperCase()}
+        </p>
+        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{item.title}</h1>
+        <div className="cluster">
+          <span className="chip">{kindLabel(item.kind)}</span>
+          {item.context_label && <ContextChip label={item.context_label} color={item.context_color} />}
+          {item.archived_at && <span className="chip">Archivé</span>}
+        </div>
+      </div>
+      <div className="g">
+        <Panel id="detail" title="Détail" span={6}>
+          {item.summary ? <p style={{ whiteSpace: "pre-wrap", marginBottom: 14 }}>{item.summary}</p> : <Empty>Pas de résumé.</Empty>}
+          <ul className="list" style={{ gap: 8, marginTop: 14 }}>
+            <li className="row">
+              <span className="muted">Origine</span>
+              <span className="mono tiny">{item.source}</span>
+            </li>
+            {item.occurred_at && (
+              <li className="row">
+                <span className="muted">Date</span>
+                <span className="mono tiny">{formatDateTime(item.occurred_at)}</span>
+              </li>
+            )}
+            <li className="row">
+              <span className="muted">Créé</span>
+              <span className="mono tiny">{formatDateTime(item.created_at)}</span>
+            </li>
+            <li className="row">
+              <span className="muted">Modifié</span>
+              <span className="mono tiny">{formatDateTime(item.updated_at)}</span>
+            </li>
+            {metadataEntries.map(([key, value]) => (
+              <li key={key} className="row">
+                <span className="muted">{key}</span>
+                <span className="mono tiny">{typeof value === "object" ? JSON.stringify(value) : String(value)}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+        <Panel id="liens" title="Liens" aside={<b>{links.length}</b>} span={6}>
+          <LinkManager
+            itemId={item.id}
+            links={links.map((l) => ({
+              linkId: l.linkId,
+              label: l.label,
+              item: { id: l.item.id, title: l.item.title, kind: l.item.kind, archived: l.item.archived },
+            }))}
+            relations={RELATION_IDS.map((r) => ({ id: r, label: RELATIONS[r].label }))}
+          />
+        </Panel>
+        <Panel id="historique" title="Historique" span={12}>
+          {history.length === 0 ? (
+            <Empty>Aucun événement.</Empty>
+          ) : (
+            <ol className="log">
+              {history.map((e) => (
+                <li key={e.id}>
+                  <span className="muted">{formatDateTime(e.occurred_at)}</span>
+                  <span className="acc">{(isEventType(e.type) ? EVENT_LABELS[e.type] : e.type).toUpperCase()}</span>
+                  <span className="muted">{e.actor}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}

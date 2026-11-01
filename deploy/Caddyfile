@@ -1,0 +1,39 @@
+# ──────────────────────────────────────────────────────────────────────────
+# Caddy : la seule porte d'entrée HTTPS de SYLAS.
+#
+# Caddy tourne dans le réseau du conteneur Tailscale (network_mode) : il n'est
+# joignable que depuis les appareils du tailnet. Pour un domaine *.ts.net,
+# Caddy demande automatiquement le certificat à tailscaled (socket partagé) :
+# pas de Let's Encrypt, rien d'exposé sur Internet.
+#
+# Prérequis dans la console Tailscale : MagicDNS et « HTTPS Certificates » activés.
+# ──────────────────────────────────────────────────────────────────────────
+{
+	# Pas d'API d'administration de Caddy.
+	admin off
+}
+
+{$SYLAS_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# HTTPS obligatoire pour ce domaine pendant un an (le certificat Tailscale est renouvelé seul).
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Caddy remplace X-Forwarded-For par l'adresse réelle de l'appareil (100.x.y.z)
+	# et ajoute X-Forwarded-Proto: https ; SYLAS s'en sert pour l'audit et la CSP.
+	reverse_proxy web:3000
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Uptime Kuma, sur le même domaine, port 3001.
+{$SYLAS_DOMAIN}:3001 {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy uptime-kuma:3001
+}

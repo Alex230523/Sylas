@@ -1,0 +1,26 @@
+# Dépendances et sorties de build
+node_modules/
+.next/
+.next-*/
+*.tsbuildinfo
+
+# Secrets et configuration locale : jamais dans Git (ADR 0007)
+.env*
+!.env.example
+deploy/.env
+deploy/secrets/
+*.pem
+*.key
+
+# Base PostgreSQL embarquée et fichiers de travail locaux
+.local/
+
+# Rapports de tests
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Systèmes
+.DS_Store
+Thumbs.db

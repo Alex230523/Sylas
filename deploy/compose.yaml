@@ -1,0 +1,217 @@
+# ──────────────────────────────────────────────────────────────────────────
+# SYLAS sur le NAS (UGREEN) — tous les services, joignables UNIQUEMENT par
+# Tailscale (aucun port ouvert sur le réseau local ni sur Internet).
+#
+#   cd deploy && docker compose up -d --build
+#
+# Avant le premier démarrage : deploy/.env (copie de .env.example) et les
+# secrets dans deploy/secrets/ — pas à pas dans docs/runbooks/installer-sur-le-nas.md.
+#
+#   Tailscale ──► Caddy (HTTPS *.ts.net) ──► web (Next.js) ──► db (PostgreSQL 18)
+#                                             worker ─────────┘     ▲
+#                                             backup (cron) ────────┘ ──► Storage Box (restic)
+#
+# Toutes les images sont épinglées sur une version précise : Dependabot propose
+# les mises à jour, appliquées lors du rituel mensuel (docs/runbooks/mises-a-jour.md).
+# ──────────────────────────────────────────────────────────────────────────
+name: sylas
+
+# Connexion à la base, commune au web, au worker et aux migrations.
+# Le mot de passe n'est jamais dans l'URL : il est lu dans le secret database_password.
+x-database: &database
+  DATABASE_URL: postgresql://sylas@db:5432/sylas
+  DATABASE_PASSWORD_FILE: /run/secrets/database_password
+  TZ: ${TZ:-Europe/Brussels}
+
+# Durcissement des conteneurs applicatifs (utilisateur node, sans privilèges).
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+x-build: &build
+  context: ..
+  args:
+    SYLAS_VERSION: ${SYLAS_VERSION:-dev}
+
+services:
+  # ── Base de données ─────────────────────────────────────────────────────
+  db:
+    # PostgreSQL 18 avec pgvector (recherche « par le sens » du lot 7).
+    image: pgvector/pgvector:0.8.2-pg18-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sylas
+      POSTGRES_DB: sylas
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+      # UTF-8 et locale « builtin » : indispensable à la recherche en français (ADR 0003).
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+      TZ: ${TZ:-Europe/Brussels}
+    secrets: [database_password]
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/postgres:/var/lib/postgresql
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sylas -d sylas"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # ── Migrations : appliquées à chaque démarrage, puis le conteneur s'arrête ─
+  migrate:
+    build:
+      <<: *build
+      target: worker
+    image: sylas-worker:${SYLAS_VERSION:-local}
+    command: ["node", "--import", "tsx", "scripts/migrate.ts"]
+    restart: "no"
+    environment:
+      <<: *database
+    secrets: [database_password]
+    depends_on:
+      db:
+        condition: service_healthy
+    <<: *hardening
+
+  # ── Application web (Next.js) ───────────────────────────────────────────
+  web:
+    build:
+      <<: *build
+      target: web
+    image: sylas-web:${SYLAS_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      <<: *database
+      SYLAS_URL: https://${SYLAS_DOMAIN:?SYLAS_DOMAIN manque dans deploy/.env}
+      BETTER_AUTH_SECRET_FILE: /run/secrets/better_auth_secret
+      SYLAS_ENCRYPTION_KEYS_FILE: /run/secrets/sylas_encryption_keys
+      # Vider ce fichier une fois le compte créé (l'installation se ferme de toute façon).
+      SYLAS_SETUP_TOKEN_FILE: /run/secrets/sylas_setup_token
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private_key
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      SYLAS_SESSION_HOURS: ${SYLAS_SESSION_HOURS:-12}
+    secrets: [database_password, better_auth_secret, sylas_encryption_keys, sylas_setup_token, vapid_private_key]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    <<: *hardening
+
+  # ── Worker : santé du système, connecteurs, notifications push ──────────
+  worker:
+    build:
+      <<: *build
+      target: worker
+    image: sylas-worker:${SYLAS_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      <<: *database
+      SYLAS_ENCRYPTION_KEYS_FILE: /run/secrets/sylas_encryption_keys
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private_key
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      # Dossier des données du NAS, monté en lecture seule pour la sonde d'espace disque.
+      SYLAS_DATA_DIR: /data
+      SYLAS_DISK_WARNING_PERCENT: ${SYLAS_DISK_WARNING_PERCENT:-15}
+      SYLAS_DISK_CRITICAL_PERCENT: ${SYLAS_DISK_CRITICAL_PERCENT:-5}
+      SYLAS_BACKUP_MAX_AGE_HOURS: ${SYLAS_BACKUP_MAX_AGE_HOURS:-26}
+    secrets: [database_password, sylas_encryption_keys, vapid_private_key]
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}:/data:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    <<: *hardening
+
+  # ── Sauvegardes : dump nocturne + restic vers la Storage Box, test de restauration mensuel ─
+  backup:
+    build: ./backup
+    image: sylas-backup:local
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: sylas
+      PGDATABASE: sylas
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-sftp:storagebox:/sylas}
+      RESTIC_PASSWORD_FILE: /run/secrets/restic_password
+      # Cache de restic gardé entre deux sauvegardes (sinon tout est relu à chaque fois).
+      RESTIC_CACHE_DIR: /backups/.cache/restic
+      STORAGEBOX_USER: ${STORAGEBOX_USER:-}
+      STORAGEBOX_HOST: ${STORAGEBOX_HOST:-}
+      BACKUP_KEEP_LOCAL_DAYS: ${BACKUP_KEEP_LOCAL_DAYS:-7}
+      TZ: ${TZ:-Europe/Brussels}
+    secrets: [database_password, restic_password, storagebox_ssh_key]
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ── Accès privé : Tailscale + Caddy ─────────────────────────────────────
+  tailscale:
+    image: tailscale/tailscale:v1.104.4
+    hostname: ${TS_HOSTNAME:-sylas}
+    restart: unless-stopped
+    environment:
+      # Clé utile au PREMIER démarrage seulement ; l'identité est ensuite gardée dans data/tailscale.
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-sylas}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      # Mode noyau : Caddy voit la vraie adresse Tailscale de l'appareil (journal d'audit).
+      TS_USERSPACE: "false"
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/tailscale:/var/lib/tailscale
+      - tailscale-socket:/var/run/tailscale
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+
+  caddy:
+    image: caddy:2.11.7
+    restart: unless-stopped
+    # Caddy écoute DANS le réseau de Tailscale : seule porte d'entrée de SYLAS.
+    network_mode: service:tailscale
+    environment:
+      SYLAS_DOMAIN: ${SYLAS_DOMAIN:?SYLAS_DOMAIN manque dans deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${SYLAS_DATA_PATH:-./data}/caddy/data:/data
+      - ${SYLAS_DATA_PATH:-./data}/caddy/config:/config
+      # Socket de tailscaled : Caddy y obtient le certificat HTTPS *.ts.net.
+      - tailscale-socket:/var/run/tailscale
+    depends_on:
+      - tailscale
+      - web
+
+  # ── Surveillance : Uptime Kuma (https://<domaine>:3001) ──────────────────
+  uptime-kuma:
+    image: louislam/uptime-kuma:2.5.8
+    restart: unless-stopped
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/uptime-kuma:/app/data
+
+volumes:
+  tailscale-socket:
+
+# Secrets : un fichier par secret dans deploy/secrets/ (jamais dans Git).
+# Créés par : npm run keys:generate -- --files deploy/secrets
+secrets:
+  database_password:
+    file: ./secrets/database_password
+  better_auth_secret:
+    file: ./secrets/better_auth_secret
+  sylas_encryption_keys:
+    file: ./secrets/sylas_encryption_keys
+  sylas_setup_token:
+    file: ./secrets/sylas_setup_token
+  vapid_private_key:
+    file: ./secrets/vapid_private_key
+  restic_password:
+    file: ./secrets/restic_password
+  storagebox_ssh_key:
+    file: ./secrets/storagebox_ssh_key

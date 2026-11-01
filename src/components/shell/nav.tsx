@@ -1,0 +1,33 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const LINKS = [
+  { href: "/", label: "Cockpit" },
+  { href: "/connecteurs", label: "Connecteurs" },
+  { href: "/journal", label: "Journal" },
+  { href: "/reglages", label: "Réglages" },
+] as const;
+
+/** Navigation principale ; la page courante est signalée (aria-current). */
+export function Nav({ unread }: { unread: number }) {
+  const pathname = usePathname();
+  return (
+    <nav className="nav" aria-label="Navigation principale">
+      {LINKS.map((link) => {
+        const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
+        return (
+          <Link key={link.href} href={link.href} aria-current={active ? "page" : undefined}>
+            {link.label}
+            {link.href === "/" && unread > 0 && (
+              <span className="count" aria-label={`${unread} notification${unread > 1 ? "s" : ""} non lue${unread > 1 ? "s" : ""}`}>
+                {unread}
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

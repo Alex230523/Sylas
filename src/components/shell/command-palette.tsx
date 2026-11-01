@@ -1,0 +1,217 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { authClient } from "../auth/auth-client";
+
+/**
+ * Palette de commandes et recherche globale (⌘K / Ctrl+K).
+ *
+ * - commandes : aller vers une page, se déconnecter… (filtrées par la saisie) ;
+ * - éléments : recherche plein texte + approximative sur tout SYLAS
+ *   (GET /api/search, src/lib/search/search.ts), après 150 ms sans frappe.
+ * Clavier : ↑ ↓ pour choisir, Entrée pour ouvrir, Échap pour fermer.
+ * Accessibilité : motif « combobox + listbox » de l'ARIA APG.
+ */
+type Command = { id: string; label: string; hint: string; href?: string };
+type Result = { id: string; kind: string; kindLabel: string; title: string; contextLabel: string | null };
+type Option = { type: "command"; command: Command } | { type: "result"; result: Result };
+
+const COMMANDS: readonly Command[] = [
+  { id: "cockpit", label: "Cockpit", hint: "Page", href: "/" },
+  { id: "connecteurs", label: "Centre des connecteurs", hint: "Page", href: "/connecteurs" },
+  { id: "journal", label: "Journal d'événements", hint: "Page", href: "/journal" },
+  { id: "audit", label: "Journal d'audit", hint: "Page", href: "/journal?vue=audit" },
+  { id: "securite", label: "Sécurité : passkeys, TOTP, sessions", hint: "Réglages", href: "/reglages/securite" },
+  { id: "contextes", label: "Contextes", hint: "Réglages", href: "/reglages/contextes" },
+  { id: "modules", label: "Modules et feuille de route", hint: "Réglages", href: "/reglages/modules" },
+  { id: "push", label: "Notifications sur cet appareil", hint: "Réglages", href: "/reglages/notifications" },
+  { id: "logout", label: "Se déconnecter", hint: "Compte" },
+];
+
+const fold = (text: string) =>
+  text
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+
+export function CommandPalette() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Result[]>([]);
+  const [active, setActive] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+
+  const searching = open && query.trim().length >= 2;
+  const shownResults = searching ? results : [];
+  const visibleCommands = COMMANDS.filter((c) => !fold(query) || fold(c.label).includes(fold(query)));
+  const options: Option[] = [
+    ...visibleCommands.map((command) => ({ type: "command" as const, command })),
+    ...shownResults.map((result) => ({ type: "result" as const, result })),
+  ];
+
+  const close = () => {
+    setOpen(false);
+    setQuery("");
+    setResults([]);
+    setActive(0);
+    triggerRef.current?.focus();
+  };
+
+  const activate = (option: Option | undefined) => {
+    if (!option) return;
+    close();
+    if (option.type === "result") return router.push(`/elements/${option.result.id}`);
+    if (option.command.href) return router.push(option.command.href);
+    if (option.command.id === "logout") void authClient.signOut().then(() => router.replace("/connexion"));
+  };
+
+  // Raccourci global ⌘K / Ctrl+K.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  // Recherche des éléments, avec un léger délai pour ne pas interroger à chaque touche.
+  useEffect(() => {
+    if (!searching) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setLoading(true);
+      fetch(`/api/search?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal, cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : { results: [] }))
+        .then((data: { results: Result[] }) => setResults(data.results))
+        .catch(() => {})
+        .finally(() => setLoading(false));
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, searching]);
+
+  const onInputKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive((i) => Math.min(i + 1, Math.max(options.length - 1, 0)));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      activate(options[active]);
+    }
+  };
+
+  const optionId = (index: number) => `${listId}-${index}`;
+
+  return (
+    <>
+      <button ref={triggerRef} type="button" className="search-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <span>Demande à SYLAS…</span>
+        <span className="chip" aria-hidden="true">
+          ⌘K
+        </span>
+      </button>
+      {open && (
+        <div
+          className="palette-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) close();
+          }}
+        >
+          <div className="panel palette" role="dialog" aria-modal="true" aria-label="Recherche et commandes">
+            <label htmlFor={`${listId}-input`} className="sr">
+              Rechercher dans SYLAS ou lancer une commande
+            </label>
+            <input
+              id={`${listId}-input`}
+              ref={inputRef}
+              className="input"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-activedescendant={options.length ? optionId(Math.min(active, options.length - 1)) : undefined}
+              aria-autocomplete="list"
+              placeholder="Rechercher un élément, une page, une commande…"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActive(0);
+              }}
+              onKeyDown={onInputKey}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <ul id={listId} role="listbox" aria-label="Résultats">
+              {options.map((option, index) => {
+                const firstOfGroup = index === 0 || options[index - 1]!.type !== option.type;
+                const header = firstOfGroup ? (
+                  <li key={`g-${option.type}`} className="group" role="presentation">
+                    {option.type === "command" ? "Commandes" : "Éléments"}
+                  </li>
+                ) : null;
+                const item =
+                  option.type === "command" ? (
+                    <li
+                      key={`c-${option.command.id}`}
+                      id={optionId(index)}
+                      role="option"
+                      aria-selected={active === index}
+                      onMouseEnter={() => setActive(index)}
+                      onClick={() => activate(option)}
+                    >
+                      <span>{option.command.label}</span>
+                      <span className="chip">{option.command.hint}</span>
+                    </li>
+                  ) : (
+                    <li
+                      key={`r-${option.result.id}`}
+                      id={optionId(index)}
+                      role="option"
+                      aria-selected={active === index}
+                      onMouseEnter={() => setActive(index)}
+                      onClick={() => activate(option)}
+                    >
+                      <span>{option.result.title}</span>
+                      <span className="cluster">
+                        {option.result.contextLabel && <span className="chip">{option.result.contextLabel}</span>}
+                        <span className="chip">{option.result.kindLabel}</span>
+                      </span>
+                    </li>
+                  );
+                return header ? [header, item] : item;
+              })}
+              {searching && !loading && shownResults.length === 0 && (
+                <li className="group" role="presentation">
+                  Aucun élément ne correspond
+                </li>
+              )}
+            </ul>
+            <p className="sr" aria-live="polite">
+              {loading ? "Recherche en cours" : `${options.length} résultat${options.length > 1 ? "s" : ""}`}
+            </p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

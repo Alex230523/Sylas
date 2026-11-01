@@ -1,0 +1,13 @@
+.next*/
+.local/
+node_modules/
+package-lock.json
+playwright-report/
+test-results/
+public/sw.js
+db/migrations/
+.next-e2e/
+coverage/
+blob-report/
+deploy/data/
+deploy/secrets/

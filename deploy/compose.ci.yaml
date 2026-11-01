@@ -1,0 +1,12 @@
+# ──────────────────────────────────────────────────────────────────────────
+# Surcharge utilisée par la CI (job « Déploiement », .github/workflows/ci.yml) :
+#   docker compose -f compose.yaml -f compose.ci.yaml …
+#
+# La CI démarre db, migrate, web et worker (sans Tailscale ni Caddy, qui
+# exigent un vrai tailnet) puis exécute une sauvegarde et un test de
+# restauration complets vers un dépôt restic LOCAL.
+# ──────────────────────────────────────────────────────────────────────────
+services:
+  backup:
+    environment:
+      RESTIC_REPOSITORY: /backups/restic-ci

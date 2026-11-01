@@ -1,0 +1,105 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
+/**
+ * Chiffrement des champs sensibles dans l'application (ADR 0007).
+ *
+ * Les dossiers du NAS sont déjà chiffrés, mais un dump de la base (ou une
+ * sauvegarde mal protégée) ne doit pas exposer les jetons d'accès des
+ * connecteurs, la santé ou les papiers d'identité. Ces champs sont chiffrés
+ * avec AES-256-GCM et une clé qui vit HORS de la base (secret Docker).
+ *
+ * Format stocké (texte, sans point dans les parties) :
+ *   v1.<idClé>.<iv base64url>.<tag base64url>.<chiffré base64url>
+ *
+ * - L'identifiant de clé permet la rotation : on ajoute une nouvelle clé en
+ *   tête du trousseau, les anciennes restent lisibles.
+ * - Le « contexte » (AAD) lie un chiffré à son emplacement, par exemple
+ *   `connector:icloud:secrets`. Copier un chiffré dans une autre ligne ou une
+ *   autre colonne le rend indéchiffrable : impossible de détourner un secret
+ *   d'un connecteur vers un autre.
+ */
+export type Keyring = {
+  /** Identifiant de la clé utilisée pour chiffrer. */
+  activeId: string;
+  keys: ReadonlyMap<string, Buffer>;
+};
+
+const VERSION = "v1";
+const KEY_ID = /^[a-z0-9-]{1,32}$/;
+const IV_BYTES = 12;
+const KEY_BYTES = 32;
+
+/** Lit `id:clé-base64[,id:clé-base64…]`. La première clé est la clé active. */
+export function parseKeyring(spec: string): Keyring {
+  const keys = new Map<string, Buffer>();
+  let activeId: string | undefined;
+  for (const part of spec
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)) {
+    const separator = part.indexOf(":");
+    if (separator <= 0) throw new Error("chaque clé s'écrit identifiant:clé-base64");
+    const id = part.slice(0, separator);
+    const key = Buffer.from(part.slice(separator + 1), "base64");
+    if (!KEY_ID.test(id)) throw new Error(`identifiant de clé « ${id} » invalide (a-z, 0-9, tiret)`);
+    if (key.length !== KEY_BYTES) throw new Error(`la clé « ${id} » doit faire 32 octets (44 caractères base64)`);
+    if (keys.has(id)) throw new Error(`identifiant de clé « ${id} » en double`);
+    keys.set(id, key);
+    activeId ??= id;
+  }
+  if (!activeId) throw new Error("aucune clé");
+  return { activeId, keys };
+}
+
+/** Nouvelle clé aléatoire de 32 octets, en base64 (pour npm run keys:generate). */
+export function generateKey(): string {
+  return randomBytes(KEY_BYTES).toString("base64");
+}
+
+export function encryptField(keyring: Keyring, plaintext: string, context: string): string {
+  const key = keyring.keys.get(keyring.activeId);
+  if (!key) throw new Error("clé active introuvable dans le trousseau");
+  const iv = randomBytes(IV_BYTES);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from(context, "utf8"));
+  const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  return [VERSION, keyring.activeId, b64(iv), b64(cipher.getAuthTag()), b64(ciphertext)].join(".");
+}
+
+export function decryptField(keyring: Keyring, payload: string, context: string): string {
+  const parts = payload.split(".");
+  if (parts.length !== 5 || parts[0] !== VERSION) throw new Error("chiffré illisible (format inconnu)");
+  const [, keyId, iv, tag, ciphertext] = parts as [string, string, string, string, string];
+  const key = keyring.keys.get(keyId);
+  if (!key) throw new Error(`clé « ${keyId} » absente du trousseau : impossible de déchiffrer`);
+  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
+  decipher.setAAD(Buffer.from(context, "utf8"));
+  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  try {
+    return Buffer.concat([decipher.update(Buffer.from(ciphertext, "base64url")), decipher.final()]).toString("utf8");
+  } catch {
+    // Mauvaise clé, mauvais contexte ou donnée modifiée : GCM refuse, sans dire lequel.
+    throw new Error("déchiffrement refusé (donnée altérée ou contexte différent)");
+  }
+}
+
+/** Indique si un chiffré a été produit avec une autre clé que la clé active (à re-chiffrer). */
+export function needsReencryption(keyring: Keyring, payload: string): boolean {
+  return payload.split(".")[1] !== keyring.activeId;
+}
+
+/** Empreinte SHA-256 en hexadécimal (jetons stockés sous forme d'empreinte). */
+export function sha256(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+/** Comparaison à temps constant de deux chaînes (jetons, codes). */
+export function safeEqual(a: string, b: string): boolean {
+  const left = createHash("sha256").update(a, "utf8").digest();
+  const right = createHash("sha256").update(b, "utf8").digest();
+  return timingSafeEqual(left, right);
+}
+
+function b64(buffer: Buffer): string {
+  return buffer.toString("base64url");
+}

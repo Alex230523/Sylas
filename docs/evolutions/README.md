@@ -1,0 +1,18 @@
+# Évolutions
+
+Changements livrés **hors du découpage en lots** (corrections, améliorations demandées pendant une recette, mises à jour importantes), un fichier daté par évolution : `AAAA-MM-JJ-lettre-sujet.md` (ex. `2026-11-15-a-node-24.md`), sur le modèle de Powerchair Manager.
+
+Chaque fiche dit : le périmètre, ce qui a changé (code, données, interface), les migrations éventuelles, les tests ajoutés, et ce qui reste à faire.
+
+## Livrées
+
+Aucune pour l'instant.
+
+## À planifier
+
+| Sujet                                  | Pourquoi                                                                                                | Échéance                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Passer à la LTS suivante de Node.js    | Node.js 22 n'est plus maintenu après avril 2027 ([ADR 0001](../decisions/0001-stack-et-methode.md))     | Avant mars 2027                         |
+| Export complet en formats ouverts      | Principe de portabilité du plan directeur (JSON, Markdown, ICS, CSV), zone sensible                     | Lot 1 ou évolution                      |
+| Outil de re-chiffrement après rotation | Retirer une ancienne clé de `SYLAS_ENCRYPTION_KEYS` ([cles-et-secrets](../runbooks/cles-et-secrets.md)) | Avec le premier connecteur réel (lot 1) |
+| Thème clair                            | Lecture en plein jour ([DESIGN.md](../DESIGN.md))                                                       | Après la maquette iPhone                |

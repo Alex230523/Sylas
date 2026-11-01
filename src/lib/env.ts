@@ -1,0 +1,185 @@
+import { readFileSync } from "node:fs";
+import { z } from "zod";
+import { ConfigError } from "./errors";
+import { parseKeyring, type Keyring } from "./crypto/field-encryption";
+
+/**
+ * Lecture et validation de la configuration (variables d'environnement).
+ *
+ * Chaque réglage a sa propre fonction : un processus ne valide que ce qu'il
+ * utilise (le worker n'a pas besoin du secret d'authentification, la migration
+ * n'a besoin que de la base). Une variable manquante lève une `ConfigError` qui
+ * dit quoi renseigner, au lieu d'échouer plus loin avec un message obscur.
+ *
+ * Tout secret peut aussi être lu depuis un fichier : `NOM_FILE=/run/secrets/nom`
+ * (convention des secrets Docker, utilisée sur le NAS, voir deploy/compose.yaml).
+ * La liste complète des variables est documentée dans `.env.example`.
+ */
+export type EnvSource = Record<string, string | undefined>;
+
+/** Valeur de `name`, ou contenu du fichier désigné par `name_FILE`. */
+export function readSetting(env: EnvSource, name: string): string | undefined {
+  const direct = env[name];
+  if (direct !== undefined && direct.trim() !== "") return direct.trim();
+  const file = env[`${name}_FILE`];
+  if (file && file.trim() !== "") {
+    try {
+      const value = readFileSync(file.trim(), "utf8").trim();
+      return value === "" ? undefined : value;
+    } catch {
+      throw new ConfigError(`${name}_FILE pointe vers un fichier illisible : ${file}`);
+    }
+  }
+  return undefined;
+}
+
+function required(env: EnvSource, name: string, hint: string): string {
+  const value = readSetting(env, name);
+  if (value === undefined) {
+    throw new ConfigError(`${name} est requis (${hint}). Voir .env.example.`);
+  }
+  return value;
+}
+
+function integer(env: EnvSource, name: string, fallback: number, min: number, max: number): number {
+  const raw = readSetting(env, name);
+  if (raw === undefined) return fallback;
+  const parsed = z.coerce.number().int().min(min).max(max).safeParse(raw);
+  if (!parsed.success) {
+    throw new ConfigError(`${name} doit être un entier entre ${min} et ${max} (reçu « ${raw} »).`);
+  }
+  return parsed.data;
+}
+
+/**
+ * URL de connexion PostgreSQL. Si `DATABASE_PASSWORD` (ou `_FILE`) est défini,
+ * il remplace le mot de passe de l'URL : sur le NAS, l'URL reste dans le fichier
+ * compose et seul le mot de passe vit dans un secret.
+ */
+export function databaseUrl(env: EnvSource = process.env): string {
+  const raw = required(env, "DATABASE_URL", "ex. postgresql://sylas:motdepasse@127.0.0.1:5432/sylas");
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ConfigError("DATABASE_URL n'est pas une URL valide.");
+  }
+  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
+    throw new ConfigError("DATABASE_URL doit commencer par postgresql://");
+  }
+  const password = readSetting(env, "DATABASE_PASSWORD");
+  if (password !== undefined) url.password = password;
+  return url.toString();
+}
+
+/**
+ * Adresse publique de SYLAS, sans barre finale : http://localhost:3000 en
+ * développement (pas 127.0.0.1 : les passkeys refusent les adresses IP),
+ * https://sylas.<tailnet>.ts.net sur le NAS. Elle sert aux
+ * cookies, aux passkeys (identifiant de site) et aux liens des notifications.
+ */
+export function publicUrl(env: EnvSource = process.env): URL {
+  const raw = required(env, "SYLAS_URL", "ex. https://sylas.mon-tailnet.ts.net");
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ConfigError("SYLAS_URL n'est pas une URL valide.");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new ConfigError("SYLAS_URL doit commencer par https:// (ou http:// en développement).");
+  }
+  if (url.pathname !== "/" || url.search || url.hash) {
+    throw new ConfigError("SYLAS_URL doit être une origine seule, sans chemin (ex. https://sylas.mon-tailnet.ts.net).");
+  }
+  return new URL(url.origin);
+}
+
+/** Secret de signature des sessions (Better Auth). Au moins 32 caractères. */
+export function authSecret(env: EnvSource = process.env): string {
+  const value = required(env, "BETTER_AUTH_SECRET", "secret aléatoire d'au moins 32 caractères, voir npm run keys:generate");
+  if (value.length < 32) throw new ConfigError("BETTER_AUTH_SECRET doit contenir au moins 32 caractères.");
+  return value;
+}
+
+/**
+ * Trousseau de clés de chiffrement des champs sensibles (ADR 0007).
+ * Format : `identifiant:clé-base64[,identifiant:clé-base64…]`. La première clé
+ * chiffre ; toutes servent à déchiffrer, ce qui permet la rotation.
+ */
+export function encryptionKeyring(env: EnvSource = process.env): Keyring {
+  const spec = required(env, "SYLAS_ENCRYPTION_KEYS", "clé de chiffrement, voir npm run keys:generate");
+  try {
+    return parseKeyring(spec);
+  } catch (error) {
+    throw new ConfigError(`SYLAS_ENCRYPTION_KEYS invalide : ${(error as Error).message}`);
+  }
+}
+
+/**
+ * Jeton d'installation : exigé une seule fois, pour créer le compte du
+ * propriétaire. Absent = installation impossible depuis le navigateur.
+ */
+export function setupToken(env: EnvSource = process.env): string | undefined {
+  const value = readSetting(env, "SYLAS_SETUP_TOKEN");
+  if (value !== undefined && value.length < 24) {
+    throw new ConfigError("SYLAS_SETUP_TOKEN doit contenir au moins 24 caractères.");
+  }
+  return value;
+}
+
+export type VapidConfig = { publicKey: string; privateKey: string; subject: string };
+
+/** Clés VAPID des notifications push. `null` = notifications push désactivées. */
+export function vapidConfig(env: EnvSource = process.env): VapidConfig | null {
+  const publicKey = readSetting(env, "VAPID_PUBLIC_KEY");
+  const privateKey = readSetting(env, "VAPID_PRIVATE_KEY");
+  const subject = readSetting(env, "VAPID_SUBJECT");
+  if (!publicKey && !privateKey && !subject) return null;
+  if (!publicKey || !privateKey || !subject) {
+    throw new ConfigError("VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY et VAPID_SUBJECT vont ensemble : renseigner les trois ou aucun.");
+  }
+  if (!/^(mailto:|https:\/\/)/.test(subject)) {
+    throw new ConfigError("VAPID_SUBJECT doit commencer par mailto: ou https://");
+  }
+  return { publicKey, privateKey, subject };
+}
+
+/** Durée d'une session sans activité, en heures (« sessions courtes »). */
+export function sessionHours(env: EnvSource = process.env): number {
+  return integer(env, "SYLAS_SESSION_HOURS", 12, 1, 168);
+}
+
+export type HealthThresholds = {
+  dataDir: string;
+  diskWarningPercent: number;
+  diskCriticalPercent: number;
+  backupMaxAgeHours: number;
+  restoreTestMaxAgeDays: number;
+  workerMaxSilenceSeconds: number;
+};
+
+/** Seuils de la « santé du système » (sondes du worker, lot 0). */
+export function healthThresholds(env: EnvSource = process.env): HealthThresholds {
+  const warning = integer(env, "SYLAS_DISK_WARNING_PERCENT", 15, 1, 90);
+  const critical = integer(env, "SYLAS_DISK_CRITICAL_PERCENT", 5, 1, 90);
+  if (critical >= warning) {
+    throw new ConfigError("SYLAS_DISK_CRITICAL_PERCENT doit être inférieur à SYLAS_DISK_WARNING_PERCENT.");
+  }
+  return {
+    dataDir: readSetting(env, "SYLAS_DATA_DIR") ?? process.cwd(),
+    diskWarningPercent: warning,
+    diskCriticalPercent: critical,
+    backupMaxAgeHours: integer(env, "SYLAS_BACKUP_MAX_AGE_HOURS", 26, 1, 24 * 30),
+    restoreTestMaxAgeDays: integer(env, "SYLAS_RESTORE_TEST_MAX_AGE_DAYS", 100, 1, 3650),
+    workerMaxSilenceSeconds: integer(env, "SYLAS_WORKER_MAX_SILENCE_SECONDS", 180, 30, 86_400),
+  };
+}
+
+export type LogLevel = "debug" | "info" | "warn" | "error";
+
+export function logLevel(env: EnvSource = process.env): LogLevel {
+  const value = (readSetting(env, "LOG_LEVEL") ?? "info").toLowerCase();
+  if (value === "debug" || value === "info" || value === "warn" || value === "error") return value;
+  throw new ConfigError("LOG_LEVEL doit valoir debug, info, warn ou error.");
+}

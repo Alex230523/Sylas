@@ -1,0 +1,5 @@
+# Fins de ligne Unix partout : les scripts shell tournent sur le NAS (Linux).
+* text=auto eol=lf
+*.sh text eol=lf
+*.png binary
+*.woff2 binary
