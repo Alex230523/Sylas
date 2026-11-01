@@ -1,0 +1,96 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { formatDateTime, formatDayLong } from "@/components/format";
+import { ContextChip, Empty, Panel } from "@/components/hud";
+import { EventEditor, LinkedTaskForm } from "@/components/calendar/event-form";
+import { listLinks } from "@/lib/items/links";
+import { addDays, localDate, localTime } from "@/lib/time";
+import { getCalendarEvent } from "@/domains/calendar/events";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Événement" };
+
+const SYNC_LABELS = {
+  synced: "Synchronisé avec Apple Calendar",
+  pending_create: "Création en cours d'envoi",
+  pending_update: "Modification en cours d'envoi",
+  pending_delete: "Suppression en cours d'envoi",
+} as const;
+
+/** Un événement : détail, modification, tâches de préparation et de suivi. */
+export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireOwnerPage();
+  const { id } = await params;
+  const pool = getPool();
+  const event = await getCalendarEvent(pool, id);
+  if (!event) notFound();
+  const links = await listLinks(pool, id);
+  const related = links.filter((l) => ["prepares", "follows_up", "planned_in"].includes(l.relation) && !l.outgoing);
+  const startDate = localDate(event.start);
+  const lastDay = event.allDay ? addDays(localDate(event.end), -1) : localDate(event.end);
+  // Échéance proposée pour une tâche de préparation : la veille, mais jamais dans le passé.
+  const today = localDate();
+  const prepDate = addDays(startDate, -1) < today ? today : addDays(startDate, -1);
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="mono tiny muted">
+          <Link href={`/agenda?semaine=${startDate}`}>AGENDA</Link> / {event.calendarName.toUpperCase()}
+        </p>
+        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{event.title}</h1>
+        <div className="cluster">
+          {event.contextLabel && <ContextChip label={event.contextLabel} color={event.contextColor} />}
+          {event.status === "cancelled" && <span className="chip">Annulé</span>}
+          {event.recurring && <span className="chip">Répété</span>}
+          <span className="mono tiny muted">{SYNC_LABELS[event.syncState]}</span>
+        </div>
+        <p style={{ marginTop: 10 }}>
+          {event.allDay
+            ? lastDay === startDate
+              ? `${formatDayLong(startDate)}, journée entière`
+              : `Du ${formatDayLong(startDate)} au ${formatDayLong(lastDay)}`
+            : `${formatDateTime(event.start)} → ${formatDateTime(event.end)}`}
+          {event.location && ` · ${event.location}`}
+        </p>
+      </div>
+      <div className="g">
+        <Panel id="modifier" title="Modifier" span={7}>
+          <EventEditor
+            event={{
+              id: event.id,
+              title: event.title,
+              notes: event.notes,
+              location: event.location,
+              allDay: event.allDay,
+              recurring: event.recurring,
+              writable: event.writable,
+              startDate,
+              startTime: event.allDay ? "09:00" : localTime(event.start),
+              endDate: lastDay,
+              endTime: event.allDay ? "10:00" : localTime(event.end),
+            }}
+          />
+        </Panel>
+        <Panel id="taches-liees" title="Tâches liées" span={5}>
+          <div className="stack">
+            {related.length === 0 ? (
+              <Empty>Aucune tâche de préparation ou de suivi.</Empty>
+            ) : (
+              <ul className="list" style={{ gap: 8 }}>
+                {related.map((l) => (
+                  <li key={l.linkId} className="row">
+                    <Link href={l.item.kind === "task" ? `/taches/${l.item.id}` : `/elements/${l.item.id}`}>{l.item.title}</Link>
+                    <span className="mono tiny muted">{l.label}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <LinkedTaskForm eventId={event.id} eventDate={prepDate} contextId={event.contextId} />
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}

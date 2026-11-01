@@ -1,0 +1,97 @@
+"use client";
+
+import { useState } from "react";
+import { formatAgo } from "../format";
+import { submitHandler } from "../forms";
+import { Feedback, useAction } from "../use-action";
+import { api } from "../use-api";
+
+/**
+ * Jetons de capture pour les Raccourcis iOS : création (le jeton n'est
+ * montré qu'une fois), liste, révocation.
+ */
+export type TokenRow = { id: string; label: string; hint: string; createdAt: string; lastUsedAt: string | null; revoked: boolean };
+
+export function CaptureTokens({ tokens, endpoint }: { tokens: TokenRow[]; endpoint: string }) {
+  const { busy, error, run } = useAction();
+  const [created, setCreated] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <div className="stack">
+      <Feedback error={error} />
+      {created && (
+        <div className="alert" role="status">
+          <p style={{ marginBottom: 8 }}>
+            Jeton créé. Copie-le maintenant dans ton Raccourci : il ne sera <strong>plus jamais affiché</strong>.
+          </p>
+          <code className="mono token">{created}</code>
+          <div className="cluster" style={{ marginTop: 8 }}>
+            <button
+              type="button"
+              className="btn small"
+              onClick={async () => {
+                await navigator.clipboard.writeText(created);
+                setCopied(true);
+              }}
+            >
+              {copied ? "Copié" : "Copier"}
+            </button>
+            <button type="button" className="btn small" onClick={() => setCreated(null)}>
+              J&apos;ai copié le jeton
+            </button>
+          </div>
+        </div>
+      )}
+      {tokens.length > 0 && (
+        <ul className="list" style={{ gap: 8 }}>
+          {tokens.map((t) => (
+            <li key={t.id} className="row" style={{ alignItems: "center" }}>
+              <span className={t.revoked ? "muted" : undefined}>
+                {t.label} <span className="mono tiny muted">…{t.hint}</span>
+                <span className="tiny mono muted"> · utilisé {formatAgo(t.lastUsedAt)}</span>
+                {t.revoked && <span className="tiny mono"> · révoqué</span>}
+              </span>
+              {!t.revoked && (
+                <button
+                  type="button"
+                  className="btn small danger"
+                  disabled={busy}
+                  onClick={() => void run(() => api(`/api/capture-tokens/${t.id}`, { method: "DELETE" }))}
+                >
+                  Révoquer<span className="sr"> le jeton {t.label}</span>
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="cluster"
+        style={{ alignItems: "flex-end" }}
+        onSubmit={submitHandler(async (data, form) => {
+          let token = "";
+          const ok = await run(async () => {
+            token = (await api<{ token: string }>("/api/capture-tokens", { body: { label: String(data.get("label") ?? "") } })).token;
+          });
+          if (ok) {
+            setCopied(false);
+            setCreated(token);
+            form.reset();
+          }
+        })}
+      >
+        <label className="field">
+          <span>Nom de l&apos;appareil</span>
+          <input className="input" name="label" required maxLength={60} placeholder="iPhone d'Alex" />
+        </label>
+        <button type="submit" className="btn primary" disabled={busy}>
+          Créer un jeton
+        </button>
+      </form>
+      <p className="tiny muted">
+        Adresse à appeler par le Raccourci : <code className="mono">{endpoint}</code>
+      </p>
+    </div>
+  );
+}
