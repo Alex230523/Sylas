@@ -39,7 +39,7 @@ services:
   # ── Base de données ─────────────────────────────────────────────────────
   db:
     # PostgreSQL 18 avec pgvector (recherche « par le sens » du lot 7).
-    image: pgvector/pgvector:0.8.6-pg18-trixie
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     restart: unless-stopped
     environment:
       POSTGRES_USER: sylas
