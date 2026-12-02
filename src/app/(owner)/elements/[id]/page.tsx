@@ -41,6 +41,8 @@ export default async function ItemPage({
     if (item.kind === "project" && (await getProject(pool, id))) redirect(`/taches/projets/${id}`);
     if (item.kind === "event" && (await getCalendarEvent(pool, id))) redirect(`/agenda/evenements/${id}`);
     if (item.kind === "mail") redirect(`/mails/${id}`);
+    if (item.kind === "person") redirect(`/contacts/${id}`);
+    if (item.kind === "organization") redirect(`/contacts/organisations/${id}`);
   }
   const [links, history] = await Promise.all([listLinks(pool, id), listEvents(pool, { itemId: id, limit: 20 })]);
   const metadataEntries = Object.entries(item.metadata);

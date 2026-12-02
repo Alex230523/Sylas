@@ -25,6 +25,14 @@ const COMMANDS: readonly Command[] = [
   { id: "agenda", label: "Agenda de la semaine", hint: "Page", href: "/agenda" },
   { id: "mails", label: "Mails à traiter", hint: "Page", href: "/mails" },
   { id: "newsletters", label: "Newsletters et digest", hint: "Page", href: "/mails/digest" },
+  { id: "contacts", label: "Contacts (CRM)", hint: "Page", href: "/contacts" },
+  { id: "a-relancer", label: "Contacts à relancer", hint: "Page", href: "/contacts?vue=a-relancer" },
+  { id: "anniversaires", label: "Anniversaires à venir", hint: "Page", href: "/contacts?vue=anniversaires" },
+  { id: "organisations", label: "Organisations", hint: "Page", href: "/contacts/organisations" },
+  { id: "sante", label: "Santé : dossier", hint: "Page", href: "/sante" },
+  { id: "prises", label: "Prises du jour", hint: "Page", href: "/sante/prises" },
+  { id: "courses", label: "Liste de courses", hint: "Page", href: "/courses" },
+  { id: "documents", label: "Documents", hint: "Page", href: "/documents" },
   { id: "assistant", label: "Parler à SYLAS (assistant)", hint: "Page", href: "/assistant" },
   { id: "propositions", label: "Propositions à valider", hint: "Page", href: "/assistant#propositions" },
   { id: "textes", label: "Briefings et revues", hint: "Page", href: "/assistant/textes" },
@@ -43,6 +51,8 @@ const COMMANDS: readonly Command[] = [
   { id: "reglages-mails", label: "Mails : boîtes et applications OAuth", hint: "Réglages", href: "/reglages/mails" },
   { id: "reglages-ia", label: "IA : clé Claude, plafond, météo", hint: "Réglages", href: "/reglages/ia" },
   { id: "reglages-hub", label: "Méga hub : applications et GitHub", hint: "Réglages", href: "/reglages/hub" },
+  { id: "reglages-contacts", label: "Contacts : iCloud, carnets, envois", hint: "Réglages", href: "/reglages/contacts" },
+  { id: "reglages-documents", label: "Documents : Paperless-ngx", hint: "Réglages", href: "/reglages/documents" },
   { id: "logout", label: "Se déconnecter", hint: "Compte" },
 ];
 

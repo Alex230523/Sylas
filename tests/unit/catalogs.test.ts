@@ -93,12 +93,14 @@ describe("modules du plan directeur", () => {
   it("résout l'interrupteur : socle toujours actif, module à venir jamais", () => {
     const resolved = resolveModules([
       { module_id: "socle", enabled: false },
-      { module_id: "crm", enabled: true },
+      { module_id: "finances", enabled: true },
       { module_id: "agenda", enabled: false },
     ]);
     expect(resolved.find((m) => m.id === "socle")?.enabled).toBe(true);
-    // Le CRM (lot 3) n'a pas encore de code : impossible de l'activer.
-    expect(resolved.find((m) => m.id === "crm")?.enabled).toBe(false);
+    // Les finances (lot 4) n'ont pas encore de code : impossible de les activer.
+    expect(resolved.find((m) => m.id === "finances")?.enabled).toBe(false);
+    // Lot 3 en recette : le CRM existe et est actif par défaut.
+    expect(resolved.find((m) => m.id === "crm")?.enabled).toBe(true);
     // Lot 2 en recette : les mails existent et sont actifs par défaut.
     expect(resolved.find((m) => m.id === "mails")?.enabled).toBe(true);
     // Lot 1 en recette : l'agenda et les tâches existent et se coupent.
@@ -115,7 +117,7 @@ describe("modules du plan directeur", () => {
 });
 
 describe("connecteurs", () => {
-  it("code les connecteurs des lots 1 et 2, tous présents au catalogue", () => {
+  it("code les connecteurs des lots 1 à 3, tous présents au catalogue", () => {
     expect(CONNECTOR_DEFINITIONS.map((d) => d.kind)).toEqual([
       "icloud-caldav",
       "pcm-calendar",
@@ -123,14 +125,16 @@ describe("connecteurs", () => {
       "outlook-graph",
       "sylas-contract",
       "github",
+      "icloud-carddav",
     ]);
-    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(2);
-    // Écrivent vers leur source, toujours à la demande d'Alex : l'agenda iCloud (ADR 0014) et les boîtes mail (ADR 0018).
+    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(3);
+    // Écrivent vers leur source, toujours à la demande d'Alex : agenda et contacts iCloud (ADR 0014, 0023), boîtes mail (ADR 0018).
     expect(CONNECTOR_DEFINITIONS.filter((d) => d.push).map((d) => d.kind)).toEqual([
       "icloud-caldav",
       "gmail",
       "outlook-graph",
       "sylas-contract",
+      "icloud-carddav",
     ]);
     expect(new Set(CONNECTOR_CATALOG.map((c) => c.kind)).size).toBe(CONNECTOR_CATALOG.length);
     for (const c of CONNECTOR_CATALOG) {

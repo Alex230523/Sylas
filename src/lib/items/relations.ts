@@ -18,6 +18,8 @@ export const RELATIONS = {
   involves: { label: "Concerne", inverse: "Concerné par", symmetric: false },
   // Tâche glissée dans un créneau de l'agenda (lot 1) : tâche → événement.
   planned_in: { label: "Planifiée dans", inverse: "Créneau de", symmetric: false },
+  // Personne → organisation (lot 3, CRM), tenu à jour depuis l'organisation de sa fiche.
+  member_of: { label: "Membre de", inverse: "A pour membre", symmetric: false },
 } as const satisfies Record<string, { label: string; inverse: string; symmetric: boolean }>;
 
 export type Relation = keyof typeof RELATIONS;

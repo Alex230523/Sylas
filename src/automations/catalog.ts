@@ -197,6 +197,46 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     schedule: { kind: "interval", minutes: 10 },
     defaultEnabled: true,
   },
+  {
+    id: "historique-des-echanges",
+    name: "Historique des échanges",
+    description:
+      "Les mails reçus d'une personne, ceux qu'Alex lui envoie et les rendez-vous où elle est invitée s'ajoutent à sa fiche du CRM ; une nouvelle fiche reçoit tout son historique.",
+    lot: 3,
+    modules: ["crm"],
+    schedule: { kind: "interval", minutes: 15 },
+    defaultEnabled: true,
+  },
+  {
+    id: "preparation-rendez-vous",
+    name: "Préparation de rendez-vous",
+    description:
+      "Une heure avant un rendez-vous avec une personne connue : une notification qui mène à sa fiche (derniers échanges, tâches ouvertes).",
+    lot: 3,
+    modules: ["crm", "agenda"],
+    schedule: { kind: "interval", minutes: 10 },
+    defaultEnabled: true,
+  },
+  {
+    id: "relances-crm",
+    name: "Relances CRM",
+    description:
+      "Le matin, l'anniversaire d'une personne suivie, ou une personne « à suivre » sans nouvelles depuis le délai choisi : une notification, et sa fiche propose un message.",
+    lot: 3,
+    modules: ["crm"],
+    schedule: { kind: "daily", at: "09:00" },
+    defaultEnabled: true,
+  },
+  {
+    id: "anniversaire-cadeau",
+    name: "Anniversaire → cadeau",
+    description:
+      "Trois semaines avant l'anniversaire d'une personne importante ou qui a des idées cadeaux : une tâche d'achat avec ses idées.",
+    lot: 3,
+    modules: ["crm", "taches"],
+    schedule: { kind: "daily", at: "08:30" },
+    defaultEnabled: true,
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

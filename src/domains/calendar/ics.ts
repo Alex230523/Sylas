@@ -150,6 +150,21 @@ export function parseEventObject(ics: string): ParsedEvent {
   };
 }
 
+/**
+ * Adresses des invités et de l'organisateur d'un événement (ATTENDEE,
+ * ORGANIZER « mailto: »), en minuscules : le CRM y reconnaît des personnes.
+ */
+export function eventParticipantEmails(ics: string): string[] {
+  const { master } = masterOf(parseCalendar(ics));
+  const emails = new Set<string>();
+  for (const property of [...master.getAllProperties("attendee"), ...master.getAllProperties("organizer")]) {
+    const value = String(property.getFirstValue() ?? "");
+    const match = /^mailto:(.+)$/i.exec(value.trim());
+    if (match && match[1]!.includes("@")) emails.add(match[1]!.trim().toLowerCase());
+  }
+  return [...emails];
+}
+
 /** Garde-fou contre une règle de répétition sans fin très dense (ex. toutes les minutes). */
 const MAX_ITERATIONS = 20_000;
 

@@ -6,7 +6,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { archiveExternalItem, createItem, updateItem, upsertExternalItem } from "../../lib/items/items";
 import { addDays, isLocalDate, localDate, localTime, startOfLocalDay, zonedTimeToInstant } from "../../lib/time";
-import { buildEventObject, expandOccurrences, parseEventObject, patchEventObject, type EventFields } from "./ics";
+import { buildEventObject, eventParticipantEmails, expandOccurrences, parseEventObject, patchEventObject, type EventFields } from "./ics";
 import { writableCalendarFor } from "./calendars";
 import type { RemoteObject } from "./remote";
 
@@ -555,6 +555,45 @@ export async function listStartingOccurrences(
     startsAt: r.starts_at,
     cancelled: r.status === "cancelled",
   }));
+}
+
+/**
+ * Invités des rendez-vous qui commencent dans [from, to[ : fonction publique
+ * de l'agenda pour l'historique des échanges du CRM (lot 3). Une ligne par
+ * occurrence, avec les adresses de l'objet (jamais son titre ni ses notes).
+ */
+export async function listEventParticipants(
+  db: Queryable,
+  from: Date,
+  to: Date,
+): Promise<{ eventItemId: string; start: Date; emails: string[] }[]> {
+  const rows = await db.query<{ event_item_id: string; starts_at: Date; ics: string }>(
+    `SELECT o.event_item_id, o.starts_at, e.ics
+       FROM calendar_occurrences o
+       JOIN calendar_events e ON e.item_id = o.event_item_id
+       JOIN items i ON i.id = e.item_id
+       JOIN calendars cal ON cal.id = e.calendar_id
+      WHERE o.starts_at >= $1 AND o.starts_at < $2 AND e.status <> 'cancelled'
+        AND i.archived_at IS NULL AND cal.sync_enabled AND cal.removed_at IS NULL AND e.sync_state <> 'pending_delete'
+        AND e.ics ILIKE '%mailto:%'
+      ORDER BY o.starts_at`,
+    [from, to],
+  );
+  const emailsByEvent = new Map<string, string[]>();
+  const out: { eventItemId: string; start: Date; emails: string[] }[] = [];
+  for (const row of rows.rows) {
+    let emails = emailsByEvent.get(row.event_item_id);
+    if (!emails) {
+      try {
+        emails = eventParticipantEmails(row.ics);
+      } catch {
+        emails = [];
+      }
+      emailsByEvent.set(row.event_item_id, emails);
+    }
+    if (emails.length) out.push({ eventItemId: row.event_item_id, start: row.starts_at, emails });
+  }
+  return out;
 }
 
 /** Prolonge la fenêtre des occurrences des séries récurrentes (tâche quotidienne du worker). */

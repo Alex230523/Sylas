@@ -87,6 +87,7 @@ export const PURPOSES = {
   revue: { label: "Revue du dimanche", model: MODELS.sonnet, effort: "low" },
   "point-hebdo": { label: "Point hebdo du méga hub", model: MODELS.sonnet, effort: "low" },
   assistant: { label: "Assistant (chat, Siri)", model: MODELS.sonnet, effort: "medium" },
+  message: { label: "Messages proposés (CRM)", model: MODELS.sonnet, effort: "low" },
 } as const satisfies Record<string, { label: string; model: ModelId; effort: Effort }>;
 
 export type Purpose = keyof typeof PURPOSES;
