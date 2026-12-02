@@ -3,6 +3,9 @@ import type { CSSProperties } from "react";
 import { ContextChip, Empty, Orb, Panel, StatusDot, type Status } from "@/components/hud";
 import { MarkAllRead } from "@/components/notifications/mark-all-read";
 import { formatAgo, formatDay, formatTime, greeting } from "@/components/format";
+import { ListenButton } from "@/components/assistant/chat";
+import { ProposalCard } from "@/components/assistant/proposal-card";
+import { MailList } from "@/components/mail/mail-list";
 import { QuickAdd } from "@/components/tasks/quick-add";
 import { TaskList } from "@/components/tasks/task-list";
 import { toTaskItem } from "@/components/tasks/to-item";
@@ -18,6 +21,14 @@ import { EVENT_LABELS, isEventType } from "@/lib/events/catalog";
 import { listNotifications } from "@/lib/notifications/notifications";
 import { listModules } from "@/lib/modules/settings";
 import { CHECK_LABELS, checkWorker, listChecks, type CheckName } from "@/lib/system/health";
+import { getAiSettings } from "@/ai/settings";
+import { getBriefing } from "@/domains/assistant/briefings";
+import { listProposals } from "@/domains/assistant/proposals";
+import { fetchWeather, weatherSentence } from "@/domains/assistant/weather";
+import { countMailViews, topMails } from "@/domains/mail/inbox";
+import { listOpenParcels } from "@/domains/mail/parcels";
+import { hubCounts, listHubEntries } from "@/domains/hub/hub";
+import { weatherBaseUrl } from "@/lib/env";
 import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
@@ -26,11 +37,11 @@ import { requireOwnerPage } from "@/server/session";
 export const metadata = { title: "Cockpit" };
 
 /**
- * Cockpit (lot 1) : uniquement des données réelles — agenda du jour et de la
- * semaine, trois priorités, capture rapide (lot 1), puis santé du système,
- * notifications, journal, contextes, sécurité, feuille de route (socle).
- * Les widgets mails, santé, sport… arrivent avec leurs lots ; la météo
- * arrivera avec le briefing du matin (lot 2).
+ * Cockpit : uniquement des données réelles — briefing du matin et météo,
+ * propositions à valider, mails à traiter, colis, méga hub (lot 2) ; agenda
+ * du jour et de la semaine, trois priorités, capture rapide (lot 1) ; santé
+ * du système, notifications, journal, contextes, sécurité, feuille de route
+ * (socle). Un widget n'apparaît que si son module est actif.
  */
 export default async function CockpitPage() {
   const session = await requireOwnerPage();
@@ -52,6 +63,7 @@ export default async function CockpitPage() {
     weekEvents,
     priorities,
     taskCounts,
+    aiSettings,
   ] = await Promise.all([
     listChecks(pool),
     checkWorker(pool, thresholds.workerMaxSilenceSeconds),
@@ -66,9 +78,24 @@ export default async function CockpitPage() {
     listOccurrences(pool, startOfLocalDay(monday), startOfLocalDay(addDays(monday, 7))),
     topPriorities(pool, today, 3),
     countTaskViews(pool, today),
+    getAiSettings(pool),
   ]);
   const agendaOn = modules.find((m) => m.id === "agenda")?.enabled ?? false;
   const tasksOn = modules.find((m) => m.id === "taches")?.enabled ?? false;
+  const mailsOn = modules.find((m) => m.id === "mails")?.enabled ?? false;
+  const assistantOn = modules.find((m) => m.id === "assistant")?.enabled ?? false;
+  const hubOn = modules.find((m) => m.id === "mega-hub")?.enabled ?? false;
+  // Lot 2 : chaque widget ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
+  const [briefing, weather, proposals, mails, mailCounts, parcels, hub, hubTop] = await Promise.all([
+    assistantOn ? getBriefing(pool, "morning", today) : null,
+    assistantOn ? fetchWeather(aiSettings.weather, { baseUrl: weatherBaseUrl() }) : null,
+    assistantOn ? listProposals(pool, { status: "proposed", limit: 3 }) : [],
+    mailsOn ? topMails(pool, 4) : [],
+    mailsOn ? countMailViews(pool) : null,
+    mailsOn ? listOpenParcels(pool, today) : [],
+    hubOn ? hubCounts(pool, today) : null,
+    hubOn ? listHubEntries(pool, { limit: 3 }, today) : [],
+  ]);
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
     day,
     events: weekEvents.filter((o) => (o.allDay ? localDate(o.start) <= day && day < localDate(o.end) : localDate(o.start) === day)),
@@ -91,6 +118,8 @@ export default async function CockpitPage() {
     agendaOn && nextEvent ? `Prochain rendez-vous : ${nextEvent.title} à ${localTime(nextEvent.start)}.` : "",
     tasksOn && taskCounts.aujourdhui > 0 ? `${taskCounts.aujourdhui} tâche${taskCounts.aujourdhui > 1 ? "s" : ""} pour aujourd'hui.` : "",
     tasksOn && taskCounts["a-trier"] > 0 ? `${taskCounts["a-trier"]} capture${taskCounts["a-trier"] > 1 ? "s" : ""} à trier.` : "",
+    mailCounts && mailCounts["a-traiter"] > 0 ? `${mailCounts["a-traiter"]} mail${mailCounts["a-traiter"] > 1 ? "s" : ""} à traiter.` : "",
+    proposals.length > 0 ? `${proposals.length} proposition${proposals.length > 1 ? "s" : ""} à valider.` : "",
     notifications.length > 0
       ? `${notifications.length} notification${notifications.length > 1 ? "s" : ""} non lue${notifications.length > 1 ? "s" : ""}.`
       : "",
@@ -109,17 +138,111 @@ export default async function CockpitPage() {
           {greeting()} {firstName}. {summary.join(" ")}
         </p>
         <div className="cluster">
+          {assistantOn && (
+            <Link className="btn primary" href="/assistant">
+              Parler à SYLAS
+            </Link>
+          )}
           <Link className="btn" href="/taches">
             Tâches
           </Link>
           <Link className="btn" href="/agenda">
             Agenda
           </Link>
-          <Link className="btn" href="/journal">
-            Journal
-          </Link>
+          {mailsOn && (
+            <Link className="btn" href="/mails">
+              Mails
+            </Link>
+          )}
         </div>
       </Panel>
+
+      {assistantOn && (
+        <Panel
+          id="briefing"
+          title="Briefing du matin"
+          span={8}
+          aside={briefing ? <ListenButton text={briefing.content} /> : <span>6 h 30</span>}
+        >
+          {weather && <p className="mono tiny soft">{weatherSentence(weather).toUpperCase()}</p>}
+          {briefing ? (
+            <div className="prose">{briefing.content}</div>
+          ) : (
+            <Empty>
+              Le briefing du jour s&apos;écrit à 6 h 30
+              {aiSettings.keySource ? "" : " (il faut d'abord une clé Claude : Réglages › IA)"}.{" "}
+              <Link href="/automatisations#briefing-du-matin">Le lancer maintenant</Link>.
+            </Empty>
+          )}
+          <Link className="lnk" href="/assistant/textes">
+            Briefings et revues →
+          </Link>
+        </Panel>
+      )}
+
+      {proposals.length > 0 && (
+        <Panel id="propositions" title="À valider" aside={<Link href="/assistant#propositions">Tout voir</Link>}>
+          <div className="stack" style={{ gap: 8 }}>
+            {proposals.map((p) => (
+              <ProposalCard key={p.id} proposal={{ id: p.id, summary: p.summary, source: p.source, status: p.status, error: p.error }} />
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {mailsOn && (
+        <Panel id="mails" title="Mails à traiter" aside={mailCounts ? <b>{mailCounts["a-traiter"]}</b> : undefined}>
+          <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact />
+          <Link className="lnk" href="/mails">
+            Boîte unifiée →
+          </Link>
+        </Panel>
+      )}
+
+      {mailsOn && parcels.length > 0 && (
+        <Panel id="colis" title="Colis" aside={<b>{parcels.length}</b>}>
+          <ul className="list" style={{ gap: 8 }}>
+            {parcels.slice(0, 5).map((p) => (
+              <li key={p.itemId} className="row">
+                <span>{p.title}</span>
+                <span className="mono tiny">
+                  {p.status === "delivered" && p.returnUntil
+                    ? `RETOUR ≤ ${formatDay(p.returnUntil).toUpperCase()}`
+                    : p.expectedOn
+                      ? `ATTENDU ${formatDay(p.expectedOn).toUpperCase()}`
+                      : "EN ROUTE"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Link className="lnk" href="/mails?vue=commandes#colis">
+            Tous les colis →
+          </Link>
+        </Panel>
+      )}
+
+      {hubOn && hub && (
+        <Panel id="hub" title="Méga hub" aside={<b>{hub.openTasks + hub.openRequests} ouverts</b>}>
+          <p className="tiny soft">
+            {hub.urgentTasks} urgente(s) · {hub.overdueTasks} en retard · {hub.newRequests} nouvelle(s) demande(s)
+          </p>
+          {hubTop.length === 0 ? (
+            <Empty>Rien d&apos;ouvert dans les applications (ou aucune application branchée).</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 8 }}>
+              {hubTop.map((e) => (
+                <li key={e.itemId}>
+                  <span className="mono tiny muted">{e.appLabel.toUpperCase()} · </span>
+                  {e.title}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link className="lnk" href="/hub">
+            Ouvrir le méga hub →
+          </Link>
+        </Panel>
+      )}
 
       {agendaOn && (
         <Panel id="aujourdhui" title="Aujourd'hui" aside={<b>{formatDay(today).toUpperCase()}</b>}>

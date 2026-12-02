@@ -173,7 +173,6 @@ export const mailAccountPatchSchema = z
     label: z.string().trim().min(1).max(80).optional(),
     contextId: slug.nullable().optional(),
     triage: z.boolean().optional(),
-    archiveNewsletters: z.boolean().optional(),
     archiveSinceMonths: z.number().int().min(1).max(600).nullable().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), "rien à modifier");
@@ -192,7 +191,6 @@ export async function updateMailAccount(
     const config = mailAccountConfigSchema.parse({
       ...row.config,
       ...(data.triage === undefined ? {} : { triage: data.triage }),
-      ...(data.archiveNewsletters === undefined ? {} : { archiveNewsletters: data.archiveNewsletters }),
       ...(data.archiveSinceMonths === undefined ? {} : { archiveSinceMonths: data.archiveSinceMonths }),
     });
     await client.query(

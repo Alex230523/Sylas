@@ -21,8 +21,6 @@ export const mailAccountConfigSchema = z.object({
   archiveSinceMonths: z.number().int().min(1).max(600).nullable().default(24),
   /** Tri par l'IA des nouveaux mails de ce compte. */
   triage: z.boolean().default(true),
-  /** Ranger aussi les newsletters dans les archives du fournisseur (sinon : seulement masquées dans SYLAS). */
-  archiveNewsletters: z.boolean().default(false),
   /** Les mails reçus avant cette date ne passent pas par l'IA (premier import). */
   triageFrom: z.iso.datetime(),
 });

@@ -1,0 +1,170 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ContextChip, Panel } from "@/components/hud";
+import { formatDateTime } from "@/components/format";
+import { MailActions, MailBody, ReplyComposer, TriageEditor } from "@/components/mail/mail-detail";
+import { listContexts } from "@/lib/contexts/contexts";
+import { kindLabel } from "@/lib/items/kinds";
+import { listLinks } from "@/lib/items/links";
+import { getOpenDraft } from "@/domains/mail/drafts";
+import { getMailDetail } from "@/domains/mail/inbox";
+import { MAIL_TYPE_LABELS, senderLabel, URGENCY_LABELS } from "@/domains/mail/message";
+import { formatAddress } from "@/domains/mail/addresses";
+import { replySubject } from "@/domains/mail/mime";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Mail" };
+
+const METHOD: Record<string, string> = { ai: "par l'IA", rules: "par une règle (envoi de masse)", owner: "par toi" };
+
+/**
+ * Fiche d'un mail : en-tête, tri (corrigeable), corps affiché sans risque,
+ * éléments liés (tâche, colis, demande créés par les automatisations) et
+ * réponse. Le mail est une donnée non fiable : aucun lien n'est suivi et
+ * aucune image distante n'est chargée sans ton accord.
+ */
+export default async function MailPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireOwnerPage();
+  const { id } = await params;
+  const pool = getPool();
+  const mail = await getMailDetail(pool, id);
+  if (!mail) notFound();
+  const [draft, contexts, links] = await Promise.all([getOpenDraft(pool, id), listContexts(pool), listLinks(pool, id)]);
+  const replyTo = mail.replyTo.length ? mail.replyTo : mail.from ? [mail.from] : [];
+  const t = mail.triage;
+
+  return (
+    <div className="stack">
+      <div>
+        <Link className="lnk" href="/mails">
+          ← Mails
+        </Link>
+        <h1 className="page-title">{mail.subject || "(sans objet)"}</h1>
+        <p className="page-intro">
+          De <strong>{mail.from ? formatAddress(mail.from) : senderLabel(null)}</strong> · {formatDateTime(mail.receivedAt)} ·{" "}
+          {mail.accountLabel}
+          {mail.contextLabel && (
+            <>
+              {" "}
+              <ContextChip label={mail.contextLabel} color={mail.contextColor} />
+            </>
+          )}
+        </p>
+        {(mail.to.length > 0 || mail.cc.length > 0) && (
+          <p className="tiny muted">
+            À {mail.to.map(formatAddress).join(", ")}
+            {mail.cc.length > 0 && ` · Copie ${mail.cc.map(formatAddress).join(", ")}`}
+          </p>
+        )}
+      </div>
+
+      <div className="g">
+        <Panel id="tri" title="Tri" span={4} aside={t.method ? <span>{METHOD[t.method]}</span> : undefined}>
+          {t.status === "done" ? (
+            <div className="stack" style={{ gap: 8 }}>
+              <p>
+                <strong>{t.type ? MAIL_TYPE_LABELS[t.type] : "—"}</strong>
+                {t.urgency ? ` · urgence ${URGENCY_LABELS[t.urgency]}` : ""}
+                {t.dueOn ? ` · échéance ${t.dueOn}` : ""}
+                {t.needsReply ? " · réponse attendue" : ""}
+              </p>
+              {mail.triageDetail.summary && <p className="soft">{mail.triageDetail.summary}</p>}
+              {mail.triageDetail.dueReason && <p className="tiny muted">Échéance : {mail.triageDetail.dueReason}</p>}
+            </div>
+          ) : (
+            <p className="soft">
+              {t.status === "pending" && "Tri en attente : l'IA passe dans les minutes qui viennent."}
+              {t.status === "failed" && `Tri en échec${mail.triageDetail.lastError ? ` : ${mail.triageDetail.lastError}` : "."}`}
+              {t.status === "skipped" && `Pas trié${mail.triageDetail.skipReason ? ` (${mail.triageDetail.skipReason})` : ""}.`}
+            </p>
+          )}
+          <details>
+            <summary className="lnk">Corriger le tri</summary>
+            <TriageEditor
+              id={id}
+              type={t.type}
+              urgency={t.urgency}
+              contextId={mail.contextId}
+              dueOn={t.dueOn}
+              contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))}
+            />
+          </details>
+        </Panel>
+
+        <Panel id="actions" title="Actions" span={4}>
+          <MailActions
+            id={id}
+            handled={mail.handled}
+            inInbox={mail.folder === "inbox" && !mail.removedRemotely}
+            canRetriage={(t.status === "failed" || t.status === "skipped") && !mail.triageDetail.correctedAt}
+          />
+          {mail.removedRemotely && <p className="tiny muted">Ce mail a été supprimé chez le fournisseur ; SYLAS en garde la copie.</p>}
+          {mail.listUnsubscribe && <p className="tiny muted">Envoi de masse : désinscription possible depuis le mail lui-même.</p>}
+        </Panel>
+
+        <Panel id="liens" title="Éléments liés" span={4}>
+          {links.length === 0 ? (
+            <p className="soft">Rien de lié pour l&apos;instant.</p>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {links.map((l) => (
+                <li key={l.linkId}>
+                  <span className="mono tiny muted">{l.label} · </span>
+                  <Link href={`/elements/${l.item.id}`}>{l.item.title}</Link>
+                  <span className="mono tiny muted"> ({kindLabel(l.item.kind)})</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      <section className="panel" aria-labelledby="contenu">
+        <h2 id="contenu" className="lbl">
+          <span>◢ Contenu</span>
+          <span>{mail.attachments.length ? `${mail.attachments.length} pièce(s) jointe(s)` : ""}</span>
+        </h2>
+        <MailBody id={id} hasHtml={Boolean(mail.bodyHtml)} text={mail.bodyText} />
+        {mail.attachments.length > 0 && (
+          <ul className="list tiny" style={{ marginTop: 12 }}>
+            {mail.attachments
+              .filter((a) => !a.inline)
+              .map((a) => (
+                <li key={a.id}>
+                  {a.filename} <span className="mono muted">({Math.ceil(a.size / 1024)} ko)</span>
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
+
+      {mail.folder !== "sent" && (
+        <section className="panel" aria-labelledby="reponse">
+          <h2 id="reponse" className="lbl">
+            <span>◢ Répondre</span>
+            <span>depuis {mail.accountAddress}</span>
+          </h2>
+          <ReplyComposer
+            id={id}
+            draft={
+              draft
+                ? {
+                    status: draft.status,
+                    to: draft.to,
+                    cc: draft.cc,
+                    subject: draft.subject,
+                    body: draft.body,
+                    aiGenerated: draft.aiGenerated,
+                    followUp: draft.followUp,
+                    lastError: draft.lastError,
+                  }
+                : null
+            }
+            defaults={{ to: replyTo, subject: replySubject(mail.subject) }}
+          />
+        </section>
+      )}
+    </div>
+  );
+}

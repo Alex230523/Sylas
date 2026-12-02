@@ -14,7 +14,18 @@ const SECTIONS = [
   { href: "/reglages/modules", title: "Modules", text: "Les 20 modules du plan directeur, leur lot et leur interrupteur." },
   { href: "/reglages/agenda", title: "Agenda", text: "Apple Calendar (deux sens), Powerchair Manager, contexte et calendrier par défaut." },
   { href: "/reglages/taches", title: "Tâches", text: "Catégories, modèles de préparation et de suivi, échéances récurrentes." },
-  { href: "/reglages/raccourcis", title: "Raccourcis iOS", text: "« Dis Siri, note dans SYLAS… » : jetons de capture et mode d'emploi." },
+  {
+    href: "/reglages/raccourcis",
+    title: "Raccourcis iOS",
+    text: "« Dis Siri, note dans SYLAS… » et « Dis Siri, SYLAS » : jetons et mode d'emploi.",
+  },
+  {
+    href: "/reglages/mails",
+    title: "Mails",
+    text: "Applications Google et Microsoft, boîtes branchées (Gmail, Workspace de Prêt, Outlook).",
+  },
+  { href: "/reglages/ia", title: "IA", text: "Clé Claude, plafond mensuel, dépense par usage, lieu de la météo." },
+  { href: "/reglages/hub", title: "Méga hub", text: "Applications branchées par le contrat SYLAS, GitHub en lecture seule." },
 ] as const;
 
 export default async function SettingsPage() {

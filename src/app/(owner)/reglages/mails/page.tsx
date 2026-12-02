@@ -1,0 +1,112 @@
+import Link from "next/link";
+import { Panel } from "@/components/hud";
+import { ConnectMailbox, MailAccountCard, OAuthAppForm } from "@/components/settings/mail-settings";
+import { listContexts } from "@/lib/contexts/contexts";
+import { publicUrl } from "@/lib/env";
+import { listOAuthApps } from "@/connectors/oauth";
+import { listMailAccounts } from "@/domains/mail/inbox";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Réglages des mails" };
+
+/**
+ * Réglages › Mails (ADR 0018) : les deux applications OAuth (une fois), puis
+ * chaque boîte (Gmail du club, Workspace de Prêt, Outlook perso). Pas à pas :
+ * docs/runbooks/brancher-gmail.md et brancher-outlook.md.
+ */
+export default async function MailSettingsPage({ searchParams }: { searchParams: Promise<{ branche?: string; erreur?: string }> }) {
+  await requireOwnerPage();
+  const { branche, erreur } = await searchParams;
+  const pool = getPool();
+  const [apps, accounts, contexts] = await Promise.all([listOAuthApps(pool), listMailAccounts(pool), listContexts(pool)]);
+  const activeContexts = contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }));
+  const redirectUri = new URL("/api/mail/oauth/retour", publicUrl()).href;
+  const ready = {
+    google: apps.some((a) => a.provider === "google" && a.configured),
+    microsoft: apps.some((a) => a.provider === "microsoft" && a.configured),
+  };
+
+  return (
+    <div className="stack">
+      <div>
+        <Link className="lnk" href="/reglages">
+          ← Réglages
+        </Link>
+        <h1 className="page-title">Mails</h1>
+        <p className="page-intro">
+          SYLAS lit tes boîtes avec ton autorisation (OAuth) et n&apos;envoie rien sans ton clic. Les jetons sont chiffrés ; tu peux les
+          retirer à tout moment, ici ou chez Google et Microsoft.
+        </p>
+      </div>
+      {branche && (
+        <p role="status" className="alert">
+          Boîte branchée : la première lecture commence dans la minute (les mails des 7 derniers jours passent par le tri).
+        </p>
+      )}
+      {erreur && (
+        <p role="alert" className="alert" data-tone="critical">
+          Branchement interrompu : {erreur}.
+        </p>
+      )}
+      <div className="g">
+        {apps.map((app) => (
+          <Panel key={app.provider} id={`app-${app.provider}`} title={`Application ${app.label}`} span={6}>
+            <OAuthAppForm
+              app={{
+                provider: app.provider,
+                label: app.label,
+                configured: app.configured,
+                clientId: app.clientId,
+                secretHint: app.secretHint,
+                secretExpiresOn: app.secretExpiresOn,
+              }}
+            />
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              Adresse de retour à déclarer : <code className="mono">{redirectUri}</code>
+            </p>
+          </Panel>
+        ))}
+      </div>
+      <Panel id="brancher" title="Brancher une boîte" span={12}>
+        {ready.google || ready.microsoft ? (
+          <ConnectMailbox ready={ready} contexts={activeContexts} />
+        ) : (
+          <p className="soft">Enregistre d&apos;abord l&apos;application Google ou Microsoft ci-dessus.</p>
+        )}
+      </Panel>
+      <section className="panel" aria-labelledby="boites">
+        <h2 id="boites" className="lbl">
+          <span>◢ Boîtes branchées</span>
+          <span>{accounts.length}</span>
+        </h2>
+        {accounts.length === 0 ? (
+          <p className="empty">Aucune boîte pour l&apos;instant.</p>
+        ) : (
+          <div className="stack" style={{ gap: 20 }}>
+            {accounts.map((a) => (
+              <MailAccountCard
+                key={a.id}
+                contexts={activeContexts}
+                account={{
+                  id: a.id,
+                  label: a.label,
+                  provider: a.provider,
+                  address: a.address,
+                  contextId: a.contextId,
+                  enabled: a.enabled,
+                  status: a.status,
+                  lastSuccessAt: a.lastSuccessAt?.toISOString() ?? null,
+                  lastError: a.lastError,
+                  triage: a.triage,
+                  archiveSinceMonths: a.archiveSinceMonths,
+                  messages: a.messages,
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

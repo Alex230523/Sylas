@@ -284,7 +284,6 @@ export type MailAccount = {
   lastSuccessAt: Date | null;
   lastError: string | null;
   triage: boolean;
-  archiveNewsletters: boolean;
   archiveSinceMonths: number | null;
   messages: number;
 };
@@ -297,7 +296,6 @@ export async function listMailAccounts(db: Queryable): Promise<MailAccount[]> {
       provider: "google" | "microsoft";
       address: string;
       triage?: boolean;
-      archiveNewsletters?: boolean;
       archiveSinceMonths?: number | null;
     };
     context_id: string | null;
@@ -322,7 +320,6 @@ export async function listMailAccounts(db: Queryable): Promise<MailAccount[]> {
     lastSuccessAt: r.last_success_at,
     lastError: r.last_error,
     triage: r.config.triage ?? true,
-    archiveNewsletters: r.config.archiveNewsletters ?? false,
     archiveSinceMonths: r.config.archiveSinceMonths ?? null,
     messages: r.messages,
   }));

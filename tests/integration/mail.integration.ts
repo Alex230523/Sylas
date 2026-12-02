@@ -139,7 +139,7 @@ describe("branchement d'une boîte Gmail (OAuth)", () => {
 
     const connector = (await getConnector(db.pool, gmailId))!;
     expect(connector).toMatchObject({ kind: "gmail", label: "Gmail Tigerstorm", context_id: "tigerstorm", enabled: true });
-    expect(connector.config).toMatchObject({ provider: "google", address: "club@example.test", triage: true, archiveNewsletters: false });
+    expect(connector.config).toMatchObject({ provider: "google", address: "club@example.test", triage: true });
     expect(connector.sync_requested_at).not.toBeNull();
     const stored = (await db.pool.query(`SELECT secrets_encrypted FROM connectors WHERE id = $1`, [gmailId])).rows[0]
       .secrets_encrypted as string;
