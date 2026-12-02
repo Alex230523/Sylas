@@ -33,12 +33,24 @@ export function apiBase(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, "")}/api/sylas/v1`;
 }
 
+/**
+ * Où une réponse s'écarte du contrat : le chemin du champ et le type d'écart
+ * (« champ items.3.dueOn, invalid_type »), jamais la valeur reçue — le message
+ * est gardé dans l'état du connecteur et montré à Alex.
+ */
+export function contractGap(error: z.ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return "";
+  return ` : champ ${issue.path.length ? issue.path.map(String).join(".") : "(racine)"}, ${issue.code}`;
+}
+
 export type ContractClient = ReturnType<typeof createContractClient>;
 
 export function createContractClient(options: ContractClientOptions) {
   const request = createBearerFetch({
     baseUrl: apiBase(options.baseUrl),
     service: "Application",
+    authHint: "crée une nouvelle clé SYLAS dans l'application et colle-la dans Réglages › Méga hub",
     fetch: options.fetch,
     signal: options.signal,
     sleep: options.sleep,
@@ -50,7 +62,7 @@ export function createContractClient(options: ContractClientOptions) {
     const { status, data } = await request<unknown>(path);
     if (status === 404) throw new ApiStatusError("l'application ne connaît pas cette route du contrat SYLAS (HTTP 404)", 404);
     const parsed = schema.safeParse(data);
-    if (!parsed.success) throw new Error(`réponse hors contrat SYLAS (${path.split("?")[0]})`);
+    if (!parsed.success) throw new Error(`réponse hors contrat SYLAS (${path.split("?")[0]}${contractGap(parsed.error)})`);
     return parsed.data;
   }
 
@@ -78,7 +90,9 @@ export function createContractClient(options: ContractClientOptions) {
       } catch (error) {
         // Une clé refusée se lit ici en premier : message adapté au méga hub.
         if (error instanceof ConnectorAuthError)
-          throw new ConnectorAuthError("clé refusée par l'application : crée une nouvelle clé SYLAS dans l'application");
+          throw new ConnectorAuthError(
+            "clé refusée par l'application : crée une nouvelle clé SYLAS dans l'application et colle-la dans Réglages › Méga hub",
+          );
         throw error;
       }
     },
@@ -97,7 +111,7 @@ export function createContractClient(options: ContractClientOptions) {
       });
       if (status === 404) return null;
       const parsed = closeTaskResponseSchema.safeParse(data);
-      if (!parsed.success) throw new Error("réponse hors contrat SYLAS (fermeture de tâche)");
+      if (!parsed.success) throw new Error(`réponse hors contrat SYLAS (fermeture de tâche${contractGap(parsed.error)})`);
       return parsed.data.task;
     },
   };

@@ -354,6 +354,8 @@ test("« Dis Siri, SYLAS » : jeton de portée assistant, réponse à lire à vo
     data: { text: "Qu'est-ce que j'ai demain ?" },
   });
   expect(refused.status()).toBe(401);
+  // Même en échec, Siri a une phrase à dire.
+  expect((await refused.json()).reply).toMatch(/jeton « Assistant »/);
 
   await ai.queue(reply.text("Demain, une seule chose : renvoyer la feuille de match à Camille."));
   const asked = await page.request.post("/api/assistant/siri", {

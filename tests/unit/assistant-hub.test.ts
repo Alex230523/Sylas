@@ -10,7 +10,7 @@ import {
 import { morningUserContent, weeklyUserContent, type MorningFacts } from "@/domains/assistant/briefings";
 import { describeWeatherCode, fetchWeather, weatherSentence, clearWeatherCache, type Weather } from "@/domains/assistant/weather";
 import { conversationTitle } from "@/domains/assistant/chat";
-import { apiBase } from "@/connectors/sylas-contract/client";
+import { apiBase, createContractClient } from "@/connectors/sylas-contract/client";
 import { appUrlSchema } from "@/connectors/sylas-contract";
 
 /** Fonctions pures du lot 2 : météo, textes envoyés à Claude, contrat SYLAS. */
@@ -160,6 +160,23 @@ describe("contrat SYLAS v1.0", () => {
     ).toThrow();
     expect(() => closeTaskBodySchema.parse({ requestId: "pas-un-uuid" })).toThrow();
     expect(closeTaskBodySchema.parse({ requestId: "0b4b8c3e-6f0e-4d5b-9b9a-2f1f6c1b2a3d" }).requestId).toHaveLength(36);
+  });
+
+  it("dit quel champ s'écarte du contrat, sans recopier ce que l'application a envoyé", async () => {
+    const client = createContractClient({
+      baseUrl: "https://pret.example.test",
+      apiKey: `sylas_app_${"a".repeat(43)}`,
+      fetch: async () => Response.json({ items: [{ id: "T-1", title: "Titre confidentiel", status: "fini" }], nextCursor: null }),
+    });
+    const error = await client
+      .tasks(null)
+      .next()
+      .then(
+        () => null,
+        (e: unknown) => e as Error,
+      );
+    expect(error?.message).toMatch(/^réponse hors contrat SYLAS \(\/tasks : champ items\.0\.status, invalid_value\)$/);
+    expect(error?.message).not.toMatch(/confidentiel|fini/);
   });
 
   it("n'accepte une application qu'en https, sauf sur la machine elle-même", () => {

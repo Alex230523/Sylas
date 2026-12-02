@@ -322,6 +322,21 @@ describe("appels authentifiés aux API", () => {
     expect(calls).toBe(4);
   });
 
+  it("dit où réparer un accès refusé, selon le service", async () => {
+    const refused = (authHint?: string) =>
+      createBearerFetch({
+        baseUrl: "https://api.example.test/v1",
+        service: "Test",
+        authHint,
+        getToken: async () => "jeton",
+        fetch: async () => new Response("{}", { status: 401 }),
+      });
+    await expect(refused()("/me")).rejects.toThrow("Test refuse l'accès : reconnecte le compte dans Réglages › Mails");
+    await expect(refused("crée une nouvelle clé dans Réglages › Méga hub")("/me")).rejects.toThrow(
+      "Test refuse l'accès : crée une nouvelle clé dans Réglages › Méga hub",
+    );
+  });
+
   it("garde l'ordre des résultats en parallèle borné", async () => {
     let running = 0;
     let peak = 0;

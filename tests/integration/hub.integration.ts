@@ -148,6 +148,17 @@ describe("synchronisation par le contrat SYLAS", () => {
     expect((await listHubApps(db.pool))[0]!.metrics.map((m) => m.key)).toEqual(["units.active"]);
   });
 
+  it("rattrape une modification validée en retard, datée avant la lecture précédente", async () => {
+    // Transaction longue dans l'application : la demande change, mais sa date est
+    // antérieure à la plus récente que SYLAS a déjà lue.
+    const latest = Math.max(...[...app.requests.values()].map((r) => Date.parse(r.updatedAt)));
+    app.requests.set("R-2", { ...app.requests.get("R-2")!, status: "open", updatedAt: new Date(latest - 3 * 60_000).toISOString() });
+    const outcome = await sync();
+    expect(outcome).toMatchObject({ status: "ok", created: 0, updated: 1 });
+    const entry = (await listHubEntries(db.pool, {}, today)).find((e) => e.title === "Idée : export PDF");
+    expect(entry).toMatchObject({ status: "open" });
+  });
+
   it("signale une adresse qui répond pour une autre application", async () => {
     app.appId = "volte";
     const outcome = await sync();

@@ -25,6 +25,8 @@ export type BearerFetchOptions = {
   maxAttempts?: number;
   /** Nom du service dans les messages d'erreur (« Gmail », « Outlook »). */
   service: string;
+  /** Que faire quand l'accès est refusé (401, 403) : le message est montré à Alex. */
+  authHint?: string;
 };
 
 export type JsonRequest = {
@@ -51,6 +53,7 @@ export function createBearerFetch(options: BearerFetchOptions) {
   const doFetch = options.fetch ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const maxAttempts = options.maxAttempts ?? 4;
+  const authHint = options.authHint ?? "reconnecte le compte dans Réglages › Mails";
   const base = new URL(options.baseUrl);
 
   /** `pathOrUrl` : chemin relatif à la base, ou adresse complète renvoyée par l'API (pagination). */
@@ -88,14 +91,13 @@ export function createBearerFetch(options: BearerFetchOptions) {
         forced = true;
         continue;
       }
-      if (response.status === 401)
-        throw new ConnectorAuthError(`${options.service} refuse l'accès : reconnecte le compte dans Réglages › Mails`);
+      if (response.status === 401) throw new ConnectorAuthError(`${options.service} refuse l'accès : ${authHint}`);
       const text = await response.text();
       const data = text ? (safeJson(text) as T | null) : null;
       if (response.status === 403) {
         const reason = JSON.stringify(data ?? "").toLowerCase();
         if (!reason.includes("ratelimit") && !reason.includes("rate limit")) {
-          throw new ConnectorAuthError(`${options.service} : permission refusée (autorisation incomplète) : reconnecte le compte`);
+          throw new ConnectorAuthError(`${options.service} : permission refusée (autorisation incomplète) : ${authHint}`);
         }
       }
       if (response.status === 429 || response.status === 403 || response.status >= 500) {

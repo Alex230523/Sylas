@@ -45,6 +45,17 @@ function latest(current: string | null, candidate: string): string {
   return !current || new Date(candidate) > new Date(current) ? new Date(candidate).toISOString() : current;
 }
 
+/**
+ * Marge de relecture. Une modification validée en retard dans l'application
+ * (transaction longue, horloge un peu en arrière) porte une date déjà
+ * dépassée par la lecture précédente : relire les 10 dernières minutes la
+ * rattrape. Relire deux fois le même élément ne change rien (upsert).
+ */
+export const REREAD_MARGIN_MS = 10 * 60_000;
+function since(cursor: string | null): string | null {
+  return cursor ? new Date(Date.parse(cursor) - REREAD_MARGIN_MS).toISOString() : null;
+}
+
 export function sylasContractConnector(deps: ContractDeps = {}): ConnectorDefinition<Config, Secrets> {
   return {
     kind: "sylas-contract",
@@ -80,7 +91,7 @@ export function sylasContractConnector(deps: ContractDeps = {}): ConnectorDefini
         if (outcome === "updated") counts.updated++;
       };
       if (info.capabilities.includes("tasks")) {
-        for await (const page of client.tasks(cursor.tasksSince)) {
+        for await (const page of client.tasks(since(cursor.tasksSince))) {
           for (const task of page) {
             count(await upsertHubTask(ctx.client, app, task));
             cursor.tasksSince = latest(cursor.tasksSince, task.updatedAt);
@@ -88,7 +99,7 @@ export function sylasContractConnector(deps: ContractDeps = {}): ConnectorDefini
         }
       }
       if (info.capabilities.includes("requests")) {
-        for await (const page of client.requests(cursor.requestsSince)) {
+        for await (const page of client.requests(since(cursor.requestsSince))) {
           for (const request of page) {
             count(await upsertHubRequest(ctx.client, app, request));
             cursor.requestsSince = latest(cursor.requestsSince, request.updatedAt);
