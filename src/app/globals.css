@@ -29,6 +29,8 @@
   --success: #4ade80;
   --border: rgba(237, 237, 240, 0.09);
   --border-strong: rgba(237, 237, 240, 0.16);
+  /* Fond blanc du contenu d'un mail : les mails sont écrits pour un fond clair. */
+  --paper: #ffffff;
   --grid-line: color-mix(in srgb, var(--accent) 5%, transparent);
   --glow: color-mix(in srgb, var(--accent) 35%, transparent);
   --font-ui: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
@@ -230,6 +232,12 @@ p {
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
+}
+/* Lien seul dans une ligne (événement du jour, élément d'une liste) : cible d'au moins 24 px (WCAG 2.5.8). */
+.row > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 .stack {
   display: flex;
@@ -1145,5 +1153,222 @@ details > summary::-webkit-details-marker {
   .task > :nth-child(3) {
     grid-column: 2;
     justify-self: start;
+  }
+}
+
+/* ── Lot 2 : mails, assistant, automatisations, méga hub ────────────────── */
+.prose {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+[data-tone="warning"].mono {
+  color: var(--warn);
+}
+[data-tone="critical"].mono {
+  color: var(--danger);
+}
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.toggle input,
+.switch input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* Mails */
+.mail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mail-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.mail-row:last-child {
+  border-bottom: 0;
+}
+.mail-row[data-unread] .mail-subject {
+  font-weight: 600;
+}
+.mail-row[data-urgency="4"] {
+  border-left: 2px solid var(--danger);
+  padding-left: 10px;
+}
+.mail-row[data-urgency="3"] {
+  border-left: 2px solid var(--warn);
+  padding-left: 10px;
+}
+.mail-main {
+  min-width: 0;
+}
+.mail-from {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+.mail-subject {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.mail-summary {
+  margin: 2px 0 0;
+}
+.mail-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  text-align: right;
+}
+.mail-frame {
+  width: 100%;
+  min-height: 480px;
+  border: 1px solid var(--border-strong);
+  background: var(--paper);
+}
+.mail-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 14px;
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  max-height: 70vh;
+  overflow: auto;
+}
+
+/* Assistant */
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.chat-head p {
+  flex: 1 1 200px;
+  margin: 0;
+}
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.msg {
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  max-width: 88%;
+}
+.msg p {
+  margin: 0 0 4px;
+}
+.msg[data-role="user"] {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.msg[data-role="assistant"] {
+  align-self: flex-start;
+  background: var(--panel-raised);
+}
+.chat-input {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.proposal {
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  padding: 10px 14px;
+  background: var(--panel-raised);
+}
+.proposal p {
+  margin: 0 0 6px;
+}
+.proposal[data-status="accepted"] {
+  border-left-color: var(--success);
+}
+.proposal[data-status="rejected"],
+.proposal[data-status="expired"] {
+  border-left-color: var(--muted);
+}
+.proposal[data-status="failed"] {
+  border-left-color: var(--danger);
+}
+
+/* Automatisations et méga hub */
+.rule p {
+  margin: 0 0 8px;
+}
+.rule details {
+  margin-top: 8px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin: 10px 0 0;
+}
+.metrics dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+}
+.hub-list > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.hub-list > li:last-child {
+  border-bottom: 0;
+}
+details > summary.lnk {
+  cursor: pointer;
+  list-style: none;
+}
+@media (max-width: 700px) {
+  .mail-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mail-meta {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .msg {
+    max-width: 100%;
+  }
+  .mail-frame {
+    min-height: 360px;
   }
 }

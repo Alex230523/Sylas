@@ -45,6 +45,30 @@ export const AUDIT_ACTIONS = [
   "calendar.calendar_updated",
   "calendar.change_retried",
   "imports.notion_applied",
+  // Lot 2 · IA (chaque appel à Claude est audité, sans contenu : ADR 0017)
+  "ai.called",
+  "ai.key_updated",
+  "ai.settings_updated",
+  "ai.proposal_accepted",
+  "ai.proposal_rejected",
+  // Lot 2 · Mails
+  "mail.oauth_app_saved",
+  "mail.account_connected",
+  "mail.account_updated",
+  "mail.account_disconnected",
+  "mail.reply_queued",
+  "mail.archive_requested",
+  "mail.triage_corrected",
+  // Lot 2 · Centre d'automatisations
+  "automations.rule_toggled",
+  "automations.rule_saved",
+  "automations.rule_deleted",
+  "automations.rule_tested",
+  // Lot 2 · Méga hub
+  "hub.app_connected",
+  "hub.app_updated",
+  "hub.task_close_requested",
+  "hub.github_connected",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

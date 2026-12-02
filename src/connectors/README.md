@@ -1,18 +1,26 @@
 # `src/connectors` — connecteurs vers les sources externes
 
-Le NAS **va chercher** les données (iCloud, Outlook, Gmail, banques, Strava…) ; aucune source n'écrit dans SYLAS ([ADR 0006](../../docs/decisions/0006-connecteurs.md)).
+Le NAS **va chercher** les données (iCloud, Outlook, Gmail, applications du méga hub, GitHub, banques, Strava…) ; aucune source n'écrit dans SYLAS ([ADR 0006](../../docs/decisions/0006-connecteurs.md)).
 
-| Fichier                | Rôle                                                                                                                         |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `types.ts`             | Contrat `ConnectorDefinition` (`sync`, et `push` facultatif pour écrire vers la source), `SyncContext`, `ConnectorAuthError` |
-| `registry.ts`          | `CONNECTOR_DEFINITIONS` (codés : `icloud-caldav`, `pcm-calendar`) et `CONNECTOR_CATALOG` (les 15 prévus)                     |
-| `store.ts`             | Table `connectors` : configuration, secrets chiffrés, état, demandes de synchronisation, historique                          |
-| `runner.ts`            | `runConnectorSync` (verrou, transaction, suivi, événements, délai de 5 minutes) et `runConnectorPush` (même verrou)          |
-| `icloud-caldav.ts`     | Apple Calendar dans les deux sens (lot 1, ADR 0014) : lecture par `pullCalendars`, envoi par `pushOutbox`                    |
-| `caldav/remote.ts`     | Adaptateur CalDAV (tsdav) du port `CalendarRemote` : découverte, ETag, écritures conditionnelles, refus d'identifiants       |
-| `pcm-calendar.ts`      | Abonnement .ics de Powerchair Manager, lecture seule, ETag/304, lien secret                                                  |
-| `calendar-accounts.ts` | Branchement depuis Réglages › Agenda : essaie les identifiants (ou le lien) avant d'enregistrer, audit                       |
-| `notion/`              | Import Notion du lot 1 (lecture seule, ADR 0016) : client REST (`client.ts`), plan pur (`plan.ts`), écriture (`importer.ts`) |
+| Fichier                                         | Rôle                                                                                                                                                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `types.ts`                                      | Contrat `ConnectorDefinition` (`sync`, et `push` facultatif pour écrire vers la source), `SyncContext`, `ConnectorAuthError`                                                                                        |
+| `registry.ts`                                   | `CONNECTOR_DEFINITIONS` (codés : `icloud-caldav`, `pcm-calendar`, `gmail`, `outlook-graph`, `sylas-contract`, `github`) et `CONNECTOR_CATALOG`                                                                      |
+| `store.ts`                                      | Table `connectors` : configuration, secrets chiffrés, état, demandes de synchronisation, historique                                                                                                                 |
+| `runner.ts`                                     | `runConnectorSync` (verrou, transaction, suivi, événements, délai de 5 minutes) et `runConnectorPush` (même verrou)                                                                                                 |
+| `icloud-caldav.ts`                              | Apple Calendar dans les deux sens (lot 1, ADR 0014) : lecture par `pullCalendars`, envoi par `pushOutbox`                                                                                                           |
+| `caldav/remote.ts`                              | Adaptateur CalDAV (tsdav) du port `CalendarRemote` : découverte, ETag, écritures conditionnelles, refus d'identifiants                                                                                              |
+| `pcm-calendar.ts`                               | Abonnement .ics de Powerchair Manager, lecture seule, ETag/304, lien secret                                                                                                                                         |
+| `calendar-accounts.ts`                          | Branchement depuis Réglages › Agenda : essaie les identifiants (ou le lien) avant d'enregistrer, audit                                                                                                              |
+| `notion/`                                       | Import Notion du lot 1 (lecture seule, ADR 0016) : client REST (`client.ts`), plan pur (`plan.ts`), écriture (`importer.ts`)                                                                                        |
+| `oauth.ts`                                      | Lot 2 : OAuth 2.0 des boîtes mail (applications d'Alex, PKCE, `state` à usage unique, échange et renouvellement des jetons)                                                                                         |
+| `mail-accounts.ts`                              | Lot 2 : brancher, régler, débrancher une boîte depuis Réglages › Mails ; vérification de l'adresse au retour                                                                                                        |
+| `gmail.ts`, `google/`                           | Lot 2 : Gmail et Workspace (ADR 0018) : archive par tranches, `history`, envoi, rangement ; lecture d'un message Gmail                                                                                              |
+| `outlook.ts`, `microsoft/`                      | Lot 2 : Outlook.com par Microsoft Graph : requêtes `delta` par dossier, brouillon de réponse puis envoi, déplacement                                                                                                |
+| `http-json.ts`                                  | Lot 2 : appels JSON communs (jeton Bearer réservé à la base prévue, nouveaux essais des lectures seulement, parallélisme borné)                                                                                     |
+| `sylas-contract.ts`, `sylas-contract/client.ts` | Lot 2 : applications du méga hub par le contrat SYLAS (ADR 0021) : lecture paginée avec 10 minutes de relecture, indicateurs, fermetures idempotentes ; une réponse hors contrat est refusée avec le champ en cause |
+| `hub-accounts.ts`                               | Lot 2 : brancher une application (clé essayée avant d'être gardée) ou GitHub depuis Réglages › Méga hub                                                                                                             |
+| `github.ts`                                     | Lot 2 : activité des dépôts suivis (pull requests, issues, Actions), jeton en lecture seule                                                                                                                         |
 
 ## Écrire un connecteur
 
@@ -28,7 +36,7 @@ Le runner s'occupe du reste : transaction (rien d'importé à moitié), suivi da
 
 ## Règles
 
-- **Lecture seule** par défaut ; toute écriture vers la source attend une action validée par Alex, et se fait avec contrôle de version (ETag) pour ne jamais écraser un changement fait ailleurs.
+- **Lecture seule** par défaut ; toute écriture vers la source attend une action validée par Alex, et se fait sans risque de doublon ni d'écrasement : contrôle de version (ETag) pour l'agenda, vérification chez le fournisseur avant de renvoyer un mail, clé d'idempotence (`requestId`) pour les applications du méga hub.
 - Droits minimaux demandés à chaque source.
 - Jamais de secret ni de contenu complet (corps de mail) dans les logs ou les messages d'erreur.
 - Respecter `ctx.signal` (abandon après 5 minutes).

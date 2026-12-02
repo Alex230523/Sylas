@@ -1,10 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, withTransaction } from "../../src/lib/db";
 import { createItem } from "../../src/lib/items/items";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
-import { E2E_BASE_URL, E2E_SETUP_TOKEN } from "../support/e2e-settings";
+import { E2E_BASE_URL, E2E_OWNER_STATE, E2E_SETUP_TOKEN } from "../support/e2e-settings";
 import { secretFromUri, totpCode } from "../support/totp";
+import { expectNoA11yViolations } from "./a11y";
 
 /**
  * Parcours complet du socle (lot 0), dans l'ordre où Alex le vivra :
@@ -15,9 +15,10 @@ import { secretFromUri, totpCode } from "../support/totp";
  *
  * Les tests s'enchaînent (mode « serial ») sur UNE page, munie d'un
  * authentificateur WebAuthn virtuel de Chrome qui joue le rôle de Face ID.
+ * À la fin, la session du propriétaire est enregistrée pour les parcours
+ * suivants (tests/e2e/lot-02.spec.ts).
  */
 const OWNER = { name: "Alex", email: "alex@example.test", password: "Phrase-de-passe-e2e-2026" };
-const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 test.describe.configure({ mode: "serial" });
 
@@ -35,14 +36,6 @@ async function freshCode(): Promise<string> {
     }
     await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
-}
-
-async function expectNoA11yViolations(target: Page) {
-  // Après une action, Next.js rafraîchit la page (requête en cours, titre remis en flux) : on attend la fin avant l'analyse.
-  await target.waitForLoadState("networkidle");
-  await expect(target).toHaveTitle(/\S/);
-  const { violations } = await new AxeBuilder({ page: target }).withTags(WCAG).analyze();
-  expect(violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
 async function signOutWithPalette() {
@@ -72,6 +65,8 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  // Session reprise par les parcours suivants (projets dépendants, playwright.config.ts).
+  await page?.context().storageState({ path: E2E_OWNER_STATE });
   await page?.context().close();
 });
 
@@ -339,41 +334,4 @@ test("réglages de l'agenda et des tâches accessibles", async () => {
     await expectNoA11yViolations(page);
   }
   await expect(page.getByText("Match Tigerstorm", { exact: true })).toBeVisible();
-});
-
-// Captures d'écran pour la recette et la documentation : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
-test("captures d'écran du lot 1 (données de démonstration)", async () => {
-  const folder = process.env.SYLAS_E2E_CAPTURES;
-  test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
-  test.setTimeout(120_000);
-  const { execFileSync } = await import("node:child_process");
-  execFileSync(process.execPath, ["--import", "tsx", "scripts/demo-seed.ts"], {
-    env: { ...process.env, DATABASE_URL: process.env.SYLAS_E2E_DATABASE_URL! },
-    stdio: "ignore",
-  });
-  const shots = [
-    ["01-cockpit", "/"],
-    ["02-taches", "/taches"],
-    ["03-taches-contextes", "/taches?vue=contextes"],
-    ["04-agenda", "/agenda"],
-    ["05-projets", "/taches/projets"],
-    ["06-reglages-agenda", "/reglages/agenda"],
-    ["07-reglages-taches", "/reglages/taches"],
-    ["08-raccourcis", "/reglages/raccourcis"],
-  ] as const;
-  for (const [name, path] of shots) {
-    await page.goto(path);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });
-  }
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const [name, path] of [
-    ["10-iphone-cockpit", "/"],
-    ["11-iphone-agenda", "/agenda"],
-    ["12-iphone-taches", "/taches"],
-  ] as const) {
-    await page.goto(path);
-    await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });
-  }
-  await page.setViewportSize({ width: 1280, height: 720 });
 });

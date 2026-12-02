@@ -68,5 +68,7 @@ COPY --chown=node:node scripts ./scripts
 # Le worker n'exécute que le cœur sans Next.js (src/lib, src/connectors… ADR 0002) ;
 # src est copié en entier pour ne pas oublier un dossier ajouté par un lot futur.
 COPY --chown=node:node src ./src
+# Contrat SYLAS du méga hub (lot 2), importé par le cœur (tests/unit/deploy-images.test.ts le vérifie).
+COPY --chown=node:node packages ./packages
 USER node
 CMD ["node", "--import", "tsx", "scripts/worker.ts"]

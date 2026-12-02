@@ -72,6 +72,15 @@ export async function readSecrets(db: Queryable, keyring: Keyring, connectorId: 
   return JSON.parse(decryptField(keyring, row.secrets_encrypted, secretsContext(connectorId))) as unknown;
 }
 
+/** Remplace les secrets d'un connecteur (jeton OAuth renouvelé…), chiffrés avec leur contexte. */
+export async function writeSecrets(db: Queryable, keyring: Keyring, connectorId: string, secrets: unknown): Promise<void> {
+  const result = await db.query(`UPDATE connectors SET secrets_encrypted = $2 WHERE id = $1`, [
+    connectorId,
+    encryptField(keyring, JSON.stringify(secrets), secretsContext(connectorId)),
+  ]);
+  if (!result.rowCount) throw new AppError("NOT_FOUND");
+}
+
 export async function listConnectors(db: Queryable): Promise<ConnectorRow[]> {
   return (await db.query<ConnectorRow>(`SELECT ${COLUMNS} FROM connectors ORDER BY label`)).rows;
 }

@@ -1,0 +1,353 @@
+import { createHash, randomBytes } from "node:crypto";
+import { z } from "zod";
+import { AppError } from "../lib/errors";
+import { withTransaction, type Queryable } from "../lib/db";
+import { audit, type Actor } from "../lib/audit/audit";
+import { decryptField, encryptField, sha256, type Keyring } from "../lib/crypto/field-encryption";
+import { ConnectorAuthError } from "./types";
+
+/**
+ * OAuth 2.0 pour les boîtes mail (Google : Gmail et Workspace ; Microsoft :
+ * Outlook.com), ADR 0018.
+ *
+ * - Alex crée UNE application chez chaque fournisseur et colle son identifiant
+ *   et son secret dans Réglages › Mails (oauth_apps, secret chiffré).
+ * - Connexion d'un compte : « code d'autorisation » + PKCE (S256) + paramètre
+ *   `state` à usage unique (empreinte en base, 10 minutes) contre le CSRF.
+ * - Le jeton de rafraîchissement est rangé, chiffré, dans les secrets du
+ *   connecteur ; le jeton d'accès (1 heure) aussi, avec sa date de fin.
+ *
+ * L'adresse de retour (redirect URI) est https://<SYLAS_URL>/api/mail/oauth/retour :
+ * le navigateur d'Alex y revient par Tailscale, le fournisseur n'a jamais
+ * besoin de joindre SYLAS.
+ */
+export const OAUTH_PROVIDERS = {
+  google: {
+    label: "Google (Gmail, Workspace)",
+    authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    // gmail.modify : lire, ranger (libellés) et envoyer ; jamais supprimer définitivement.
+    scopes: ["https://www.googleapis.com/auth/gmail.modify"],
+    // offline + consent : Google ne donne le jeton de rafraîchissement qu'ainsi.
+    extra: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" } as Record<string, string>,
+  },
+  microsoft: {
+    label: "Microsoft (Outlook.com)",
+    authorizeUrl: "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize",
+    tokenUrl: "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
+    scopes: [
+      "offline_access",
+      "https://graph.microsoft.com/User.Read",
+      "https://graph.microsoft.com/Mail.ReadWrite",
+      "https://graph.microsoft.com/Mail.Send",
+    ],
+    extra: { response_mode: "query", prompt: "select_account" } as Record<string, string>,
+  },
+} as const;
+
+export type OAuthProvider = keyof typeof OAUTH_PROVIDERS;
+export const OAUTH_PROVIDER_IDS = Object.keys(OAUTH_PROVIDERS) as [OAuthProvider, ...OAuthProvider[]];
+
+/** Adresses des points d'entrée (remplacées par un faux serveur dans les tests). */
+export type OAuthEndpoints = { authorizeUrl: string; tokenUrl: string };
+
+export function defaultEndpoints(provider: OAuthProvider): OAuthEndpoints {
+  return { authorizeUrl: OAUTH_PROVIDERS[provider].authorizeUrl, tokenUrl: OAUTH_PROVIDERS[provider].tokenUrl };
+}
+
+const STATE_TTL_MS = 10 * 60_000;
+
+function secretContext(provider: OAuthProvider): string {
+  return `oauth:${provider}:secret`;
+}
+
+type Meta = { ipAddress?: string | null; userAgent?: string | null };
+
+// ── Applications OAuth (Réglages › Mails) ───────────────────────────────
+
+export const oauthAppInputSchema = z.object({
+  provider: z.enum(OAUTH_PROVIDER_IDS),
+  clientId: z.string().trim().min(8).max(300),
+  clientSecret: z.string().trim().min(8).max(500),
+  // Microsoft : date d'expiration du secret, affichée dans Azure (rappel 30 jours avant).
+  secretExpiresOn: z.iso.date().nullish(),
+});
+
+export type OAuthAppStatus = {
+  provider: OAuthProvider;
+  label: string;
+  configured: boolean;
+  clientId: string | null;
+  secretHint: string | null;
+  secretExpiresOn: string | null;
+};
+
+export async function listOAuthApps(db: Queryable): Promise<OAuthAppStatus[]> {
+  const rows = (
+    await db.query<{ provider: OAuthProvider; client_id: string; client_secret_hint: string; secret_expires_on: string | null }>(
+      `SELECT provider, client_id, client_secret_hint, secret_expires_on FROM oauth_apps`,
+    )
+  ).rows;
+  return OAUTH_PROVIDER_IDS.map((provider) => {
+    const row = rows.find((r) => r.provider === provider);
+    return {
+      provider,
+      label: OAUTH_PROVIDERS[provider].label,
+      configured: Boolean(row),
+      clientId: row?.client_id ?? null,
+      secretHint: row?.client_secret_hint ?? null,
+      secretExpiresOn: row?.secret_expires_on ?? null,
+    };
+  });
+}
+
+export async function saveOAuthApp(
+  db: Queryable,
+  keyring: Keyring,
+  input: z.input<typeof oauthAppInputSchema>,
+  actor: Actor,
+  meta: Meta = {},
+): Promise<void> {
+  const data = oauthAppInputSchema.parse(input);
+  await withTransaction(db, async (client) => {
+    await client.query(
+      `INSERT INTO oauth_apps (provider, client_id, client_secret_encrypted, client_secret_hint, secret_expires_on)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (provider) DO UPDATE SET client_id = EXCLUDED.client_id, client_secret_encrypted = EXCLUDED.client_secret_encrypted,
+         client_secret_hint = EXCLUDED.client_secret_hint, secret_expires_on = EXCLUDED.secret_expires_on`,
+      [
+        data.provider,
+        data.clientId,
+        encryptField(keyring, data.clientSecret, secretContext(data.provider)),
+        data.clientSecret.slice(-4),
+        data.secretExpiresOn ?? null,
+      ],
+    );
+    await audit(client, { actor, action: "mail.oauth_app_saved", target: data.provider, ...meta });
+  });
+}
+
+export type OAuthApp = { clientId: string; clientSecret: string };
+
+/** Identifiants de l'application d'un fournisseur ; erreur claire s'ils manquent. */
+export async function readOAuthApp(db: Queryable, keyring: Keyring, provider: OAuthProvider): Promise<OAuthApp> {
+  const row = (
+    await db.query<{ client_id: string; client_secret_encrypted: string }>(
+      `SELECT client_id, client_secret_encrypted FROM oauth_apps WHERE provider = $1`,
+      [provider],
+    )
+  ).rows[0];
+  if (!row) throw new ConnectorAuthError(`application ${OAUTH_PROVIDERS[provider].label} absente : Réglages › Mails`);
+  return { clientId: row.client_id, clientSecret: decryptField(keyring, row.client_secret_encrypted, secretContext(provider)) };
+}
+
+// ── Autorisation d'un compte ────────────────────────────────────────────
+
+export const pendingAccountSchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  contextId: z
+    .string()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .nullable(),
+  /** Connecteur à reconnecter (jetons expirés) plutôt qu'à créer. */
+  connectorId: z
+    .string()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .nullish(),
+});
+export type PendingAccount = z.infer<typeof pendingAccountSchema>;
+
+function pkceChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
+/** Prépare l'aller chez le fournisseur : retourne l'adresse où envoyer le navigateur. */
+export async function startAuthorization(
+  db: Queryable,
+  keyring: Keyring,
+  input: { provider: OAuthProvider; account: PendingAccount; redirectUri: string; endpoints?: OAuthEndpoints; now?: Date },
+): Promise<{ authorizeUrl: string }> {
+  const app = await readOAuthApp(db, keyring, input.provider).catch((error: unknown) => {
+    throw new AppError("CONFLICT", error instanceof Error ? error.message : "application OAuth absente");
+  });
+  const now = input.now ?? new Date();
+  const state = randomBytes(32).toString("base64url");
+  const verifier = randomBytes(48).toString("base64url");
+  await db.query(`DELETE FROM oauth_states WHERE expires_at < $1`, [now]);
+  await db.query(
+    `INSERT INTO oauth_states (state_hash, provider, code_verifier_encrypted, account, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      sha256(state),
+      input.provider,
+      encryptField(keyring, verifier, `oauth:state:${sha256(state)}`),
+      JSON.stringify(pendingAccountSchema.parse(input.account)),
+      now,
+      new Date(now.getTime() + STATE_TTL_MS),
+    ],
+  );
+  const endpoints = input.endpoints ?? defaultEndpoints(input.provider);
+  const url = new URL(endpoints.authorizeUrl);
+  url.search = new URLSearchParams({
+    client_id: app.clientId,
+    response_type: "code",
+    redirect_uri: input.redirectUri,
+    scope: OAUTH_PROVIDERS[input.provider].scopes.join(" "),
+    state,
+    code_challenge: pkceChallenge(verifier),
+    code_challenge_method: "S256",
+    ...OAUTH_PROVIDERS[input.provider].extra,
+  }).toString();
+  return { authorizeUrl: url.toString() };
+}
+
+/** Retrouve et CONSOMME une demande (usage unique) ; erreur si inconnue ou expirée. */
+export async function consumeAuthorization(
+  db: Queryable,
+  keyring: Keyring,
+  state: string,
+  now = new Date(),
+): Promise<{ provider: OAuthProvider; account: PendingAccount; codeVerifier: string }> {
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(state)) throw new AppError("INVALID_INPUT", "retour d'autorisation invalide");
+  const row = (
+    await db.query<{ provider: OAuthProvider; code_verifier_encrypted: string; account: unknown; expires_at: Date }>(
+      `DELETE FROM oauth_states WHERE state_hash = $1 RETURNING provider, code_verifier_encrypted, account, expires_at`,
+      [sha256(state)],
+    )
+  ).rows[0];
+  if (!row || row.expires_at < now) throw new AppError("INVALID_INPUT", "demande d'autorisation inconnue ou expirée : recommence");
+  return {
+    provider: row.provider,
+    account: pendingAccountSchema.parse(row.account),
+    codeVerifier: decryptField(keyring, row.code_verifier_encrypted, `oauth:state:${sha256(state)}`),
+  };
+}
+
+// ── Jetons ──────────────────────────────────────────────────────────────
+
+export const oauthSecretsSchema = z.object({
+  refreshToken: z.string().min(10),
+  accessToken: z.string().min(10).nullish(),
+  /** Fin de validité du jeton d'accès (ISO 8601). */
+  accessTokenExpiresAt: z.iso.datetime().nullish(),
+});
+export type OAuthSecrets = z.infer<typeof oauthSecretsSchema>;
+
+const tokenResponseSchema = z.object({
+  access_token: z.string().min(10),
+  expires_in: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(86_400 * 30),
+  refresh_token: z.string().min(10).optional(),
+  scope: z.string().optional(),
+});
+
+async function tokenRequest(
+  endpoints: OAuthEndpoints,
+  body: Record<string, string>,
+  doFetch: typeof fetch,
+  signal?: AbortSignal,
+): Promise<z.infer<typeof tokenResponseSchema>> {
+  let response: Response;
+  try {
+    response = await doFetch(endpoints.tokenUrl, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: new URLSearchParams(body).toString(),
+      signal,
+    });
+  } catch {
+    throw new Error("fournisseur OAuth injoignable (erreur réseau)");
+  }
+  const data = (await response.json().catch(() => ({}))) as { error?: unknown };
+  if (!response.ok) {
+    const code = typeof data.error === "string" ? data.error : `HTTP ${response.status}`;
+    // invalid_grant : accès révoqué, mot de passe changé, ou jeton expiré (application Google « en test »).
+    if (code === "invalid_grant" || code === "invalid_client" || code === "unauthorized_client" || response.status === 401) {
+      throw new ConnectorAuthError(`accès refusé par le fournisseur (${code}) : reconnecte le compte dans Réglages › Mails`);
+    }
+    throw new Error(`échange de jeton refusé (${code})`);
+  }
+  return tokenResponseSchema.parse(data);
+}
+
+/** Échange le code reçu au retour contre les jetons (une seule fois). */
+export async function exchangeCode(input: {
+  provider: OAuthProvider;
+  app: OAuthApp;
+  code: string;
+  codeVerifier: string;
+  redirectUri: string;
+  endpoints?: OAuthEndpoints;
+  fetch?: typeof fetch;
+  now?: Date;
+}): Promise<OAuthSecrets> {
+  const now = input.now ?? new Date();
+  const tokens = await tokenRequest(
+    input.endpoints ?? defaultEndpoints(input.provider),
+    {
+      grant_type: "authorization_code",
+      code: input.code,
+      redirect_uri: input.redirectUri,
+      client_id: input.app.clientId,
+      client_secret: input.app.clientSecret,
+      code_verifier: input.codeVerifier,
+    },
+    input.fetch ?? fetch,
+  );
+  if (!tokens.refresh_token) {
+    throw new AppError(
+      "INVALID_INPUT",
+      "le fournisseur n'a pas donné d'accès durable : retire l'accès de SYLAS dans ton compte puis recommence",
+    );
+  }
+  return {
+    refreshToken: tokens.refresh_token,
+    accessToken: tokens.access_token,
+    accessTokenExpiresAt: new Date(now.getTime() + tokens.expires_in * 1000).toISOString(),
+  };
+}
+
+/**
+ * Jeton d'accès valide pour au moins une minute : celui en mémoire, sinon un
+ * nouveau obtenu avec le jeton de rafraîchissement (Microsoft en donne un
+ * nouveau à chaque fois : il est enregistré aussitôt).
+ */
+export async function ensureAccessToken(input: {
+  provider: OAuthProvider;
+  app: OAuthApp;
+  secrets: OAuthSecrets;
+  saveSecrets: (secrets: OAuthSecrets) => Promise<void>;
+  endpoints?: OAuthEndpoints;
+  fetch?: typeof fetch;
+  now?: Date;
+  signal?: AbortSignal;
+  /** Forcer le renouvellement (jeton refusé par l'API alors qu'il semblait valide). */
+  force?: boolean;
+}): Promise<{ accessToken: string; secrets: OAuthSecrets }> {
+  const now = input.now ?? new Date();
+  const expiresAt = input.secrets.accessTokenExpiresAt ? new Date(input.secrets.accessTokenExpiresAt) : null;
+  if (!input.force && input.secrets.accessToken && expiresAt && expiresAt.getTime() - now.getTime() > 60_000) {
+    return { accessToken: input.secrets.accessToken, secrets: input.secrets };
+  }
+  const tokens = await tokenRequest(
+    input.endpoints ?? defaultEndpoints(input.provider),
+    {
+      grant_type: "refresh_token",
+      refresh_token: input.secrets.refreshToken,
+      client_id: input.app.clientId,
+      client_secret: input.app.clientSecret,
+      ...(input.provider === "microsoft" ? { scope: OAUTH_PROVIDERS.microsoft.scopes.join(" ") } : {}),
+    },
+    input.fetch ?? fetch,
+    input.signal,
+  );
+  const secrets: OAuthSecrets = {
+    refreshToken: tokens.refresh_token ?? input.secrets.refreshToken,
+    accessToken: tokens.access_token,
+    accessTokenExpiresAt: new Date(now.getTime() + tokens.expires_in * 1000).toISOString(),
+  };
+  await input.saveSecrets(secrets);
+  return { accessToken: secrets.accessToken!, secrets };
+}

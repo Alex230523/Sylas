@@ -11,18 +11,25 @@
  * - ménage quotidien : vieilles notifications lues et suivis de synchronisation.
  *
  * Ajouts du lot 1 (agenda et tâches) :
- * - envoi des changements d'agenda vers Apple Calendar toutes les 30 s, et
- *   dès qu'un événement du journal arrive (LISTEN) ; avant chaque lecture d'un
- *   compte, ses changements en attente partent d'abord ;
- * - modèles de préparation/suivi et échéances récurrentes, toutes les 10 min ;
+ * - envoi des changements vers l'extérieur (boîtes d'envoi des connecteurs :
+ *   Apple Calendar, puis au lot 2 mails et applications du méga hub) toutes
+ *   les 30 s, et dès qu'un événement du journal arrive (LISTEN) ; avant
+ *   chaque lecture d'un compte, ses changements en attente partent d'abord ;
  * - fenêtre des occurrences des événements récurrents, chaque jour.
+ *
+ * Ajouts du lot 2 (mails, IA, centre d'automatisations, méga hub) :
+ * - tri des mails par l'IA, toutes les 2 minutes et dès qu'un mail arrive ;
+ * - centre d'automatisations (src/automations/engine.ts) : les règles qui
+ *   réagissent au journal (réveillées par LISTEN), et les règles programmées
+ *   (briefing du matin, revue du dimanche, digest, point hebdo, modèles de
+ *   préparation et échéances récurrentes du lot 1…), vérifiées chaque minute.
  * Les tâches d'un module coupé (Réglages › Modules) ne tournent pas.
  *
  * Arrêt propre sur SIGTERM (docker compose stop) : les tâches en cours finissent.
  */
 import os from "node:os";
 import { createPool } from "../src/lib/db";
-import { databaseUrl, encryptionKeyring, healthThresholds, logLevel, vapidConfig } from "../src/lib/env";
+import { databaseUrl, encryptionKeyring, healthThresholds, logLevel, vapidConfig, weatherBaseUrl } from "../src/lib/env";
 import { createLogger } from "../src/lib/logger";
 import { createScheduler, type Job } from "../src/lib/jobs/scheduler";
 import { drainEvents } from "../src/lib/events/consume";
@@ -34,8 +41,9 @@ import { findDefinition } from "../src/connectors/registry";
 import { runConnectorPush, runConnectorSync } from "../src/connectors/runner";
 import { isModuleEnabled } from "../src/lib/modules/settings";
 import { extendOccurrenceWindows } from "../src/domains/calendar/events";
-import { generateDeadlineTasks } from "../src/domains/tasks/deadlines";
-import { prepareUpcomingEvents } from "../src/automations/event-preparation";
+import { triagePending } from "../src/domains/mail/triage";
+import { expireOldProposals } from "../src/domains/assistant/proposals";
+import { processAutomationEvents, runDueAutomations, startAutomations, type EngineDeps } from "../src/automations/engine";
 
 const logger = createLogger(logLevel(), { process: "worker" });
 const pool = createPool({ connectionString: databaseUrl(), applicationName: "sylas-worker", max: 5 });
@@ -49,6 +57,9 @@ const startedAt = new Date();
 const version = process.env.SYLAS_VERSION ?? process.env.npm_package_version ?? null;
 
 if (!sendPush) logger.warn("notifications push désactivées : clés VAPID absentes");
+
+// Dépendances des automatisations : Claude (clé résolue à chaque appel, plafond mensuel) et la météo.
+const engineDeps: EngineDeps = { ai: { keyring }, weather: { baseUrl: weatherBaseUrl() }, logger };
 
 const jobs: Job[] = [
   {
@@ -98,12 +109,22 @@ const jobs: Job[] = [
           logger,
           connector.sync_requested_at ? "manual" : "schedule",
         );
-        if (outcome.status === "ok" && (outcome.created || outcome.updated)) void scheduler.trigger("task-automations");
+        if (outcome.status === "ok" && (outcome.created || outcome.updated)) {
+          // Agenda changé : les modèles de préparation passent tout de suite ; nouveaux mails : le tri aussi.
+          if (definition.module === "agenda") {
+            await pool.query(
+              `UPDATE automation_rules SET run_requested_at = coalesce(run_requested_at, now()) WHERE id = 'preparation-evenements' AND enabled`,
+            );
+            void scheduler.trigger("automations-schedule");
+          }
+          if (definition.module === "mails") void scheduler.trigger("mail-triage");
+        }
       }
     },
   },
   {
-    name: "calendar-push",
+    // Boîtes d'envoi des connecteurs : agenda (lot 1), réponses et rangements de mails, fermetures du méga hub (lot 2).
+    name: "connector-push",
     everyMs: 30_000,
     run: async () => {
       for (const connector of await listConnectors(pool)) {
@@ -115,13 +136,33 @@ const jobs: Job[] = [
     },
   },
   {
-    name: "task-automations",
-    everyMs: 10 * 60_000,
+    name: "mail-triage",
+    everyMs: 2 * 60_000,
     run: async () => {
-      if (!(await moduleOn("taches"))) return;
-      const deadlines = await generateDeadlineTasks(pool, "automation:echeances-recurrentes");
-      const prepared = (await moduleOn("agenda")) ? await prepareUpcomingEvents(pool) : 0;
-      if (deadlines || prepared) logger.info("tâches créées par les automatisations", { deadlines, prepared });
+      if (!(await moduleOn("mails"))) return;
+      const result = await triagePending(pool, engineDeps.ai, { limit: 20 });
+      if (result.triaged || result.rules || result.failed) logger.info("mails triés", { ...result });
+      // Encore des mails en attente : on continue tout de suite (sauf si l'IA est indisponible).
+      if (!result.stoppedBecause && result.triaged + result.rules + result.failed >= 20) void scheduler.trigger("mail-triage");
+    },
+  },
+  {
+    name: "automations-events",
+    everyMs: 30_000,
+    run: async () => {
+      if (!(await moduleOn("automatisations"))) return;
+      await processAutomationEvents(pool, engineDeps);
+      // Une règle « réveillée » par un événement (tri des captures…) tourne sans attendre la minute.
+      void scheduler.trigger("automations-schedule");
+    },
+  },
+  {
+    name: "automations-schedule",
+    everyMs: 60_000,
+    run: async () => {
+      if (!(await moduleOn("automatisations"))) return;
+      const runs = await runDueAutomations(pool, engineDeps);
+      if (runs) logger.info("automatisations programmées passées", { runs });
     },
   },
   {
@@ -151,6 +192,9 @@ const jobs: Job[] = [
       // Le journal d'événements et le journal d'audit sont conservés : ce sont la mémoire de SYLAS.
       await pool.query(`DELETE FROM notifications WHERE read_at < now() - interval '180 days'`);
       await pool.query(`DELETE FROM connector_runs WHERE started_at < now() - interval '180 days'`);
+      await pool.query(`DELETE FROM automation_runs WHERE started_at < now() - interval '180 days'`);
+      await pool.query(`DELETE FROM oauth_states WHERE expires_at < now() - interval '1 day'`);
+      await expireOldProposals(pool);
       await pool.query(`DELETE FROM verification WHERE "expiresAt" < now() - interval '1 day'`);
       await pool.query(`DELETE FROM session WHERE "expiresAt" < now() - interval '7 days'`);
     },
@@ -163,14 +207,18 @@ async function moduleOn(id: string): Promise<boolean> {
   return isModuleEnabled(pool, id);
 }
 
+// Catalogue des automatisations inscrit en base ; le journal est pris là où il en est (pas de rattrapage de l'historique).
+await startAutomations(pool);
 scheduler.start();
 // Réveil immédiat quand un événement est validé (trigger events_notify de la migration 0004).
 const listener = listenForEvents(
   databaseUrl(),
   () => {
     void scheduler.trigger("notifications-push");
-    // Un changement d'agenda fait dans SYLAS part vers Apple Calendar en quelques secondes.
-    void scheduler.trigger("calendar-push");
+    // Un changement fait dans SYLAS (agenda, réponse à un mail, fermeture d'une tâche d'app) part en quelques secondes.
+    void scheduler.trigger("connector-push");
+    void scheduler.trigger("automations-events");
+    void scheduler.trigger("mail-triage");
   },
   logger,
 );

@@ -4,7 +4,8 @@ import { getPool } from "@/server/runtime";
 import { requireOwnerApi } from "@/server/session";
 
 /**
- * POST /api/capture-tokens { label } — crée un jeton pour un Raccourci iOS.
+ * POST /api/capture-tokens { label, scope? } — crée un jeton pour un Raccourci iOS
+ * (portée « capture » par défaut, ou « assistant » pour « Dis Siri, SYLAS »).
  * Le jeton n'est renvoyé qu'ici, une seule fois. Connexion récente exigée.
  */
 export const dynamic = "force-dynamic";

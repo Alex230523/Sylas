@@ -3,7 +3,7 @@ import type { Logger } from "../lib/logger";
 import type { Keyring } from "../lib/crypto/field-encryption";
 import { emitEvent } from "../lib/events/events";
 import { upsertExternalItem } from "../lib/items/items";
-import { readSecrets, type ConnectorRow } from "./store";
+import { readSecrets, writeSecrets, type ConnectorRow } from "./store";
 import { ConnectorAuthError, type ConnectorDefinition } from "./types";
 
 /**
@@ -67,6 +67,8 @@ export async function runConnectorSync(
         client,
         logger: log,
         signal: abort.signal,
+        keyring,
+        saveSecrets: (next) => writeSecrets(pool, keyring, connector.id, definition.secretsSchema.parse(next)),
         upsertItem: async (input) => {
           const { item, outcome } = await upsertExternalItem(
             client,
@@ -83,7 +85,7 @@ export async function runConnectorSync(
       await client.query(
         `UPDATE connectors SET
            cursor = $2, status = 'ok', last_sync_at = now(), last_success_at = now(), last_error = NULL,
-           consecutive_failures = 0, sync_requested_at = NULL,
+           consecutive_failures = 0, sync_requested_at = CASE WHEN $5::boolean THEN now() ELSE NULL END,
            consent_expires_at = CASE WHEN $3::boolean THEN $4::timestamptz ELSE consent_expires_at END
          WHERE id = $1`,
         [
@@ -91,6 +93,7 @@ export async function runConnectorSync(
           result.cursor === undefined ? connector.cursor : result.cursor,
           result.consentExpiresAt !== undefined,
           result.consentExpiresAt ?? null,
+          result.continueSoon === true,
         ],
       );
       await client.query(
@@ -171,7 +174,16 @@ export async function runConnectorPush(
     if (!locked) return { status: "skipped", reason: "synchronisation déjà en cours" };
     const config = definition.configSchema.parse(connector.config);
     const secrets = definition.secretsSchema.parse(await readSecrets(pool, keyring, connector.id));
-    const result = await definition.push({ connectorId: connector.id, config, secrets, pool, logger: log, signal: abort.signal });
+    const result = await definition.push({
+      connectorId: connector.id,
+      config,
+      secrets,
+      pool,
+      logger: log,
+      signal: abort.signal,
+      keyring,
+      saveSecrets: (next) => writeSecrets(pool, keyring, connector.id, definition.secretsSchema.parse(next)),
+    });
     if (result.pushed || result.conflicts) log.info("changements envoyés", result);
     return { status: "ok", ...result };
   } catch (error) {

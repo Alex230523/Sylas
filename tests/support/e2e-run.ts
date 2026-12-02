@@ -2,16 +2,20 @@
  * npm run test:e2e — tests de bout en bout sur une base jetable.
  *
  * 1. crée une base vide `sylas_e2e_…` et y applique les migrations ;
- * 2. lance Playwright (qui construit et démarre SYLAS, voir playwright.config.ts)
+ * 2. démarre les faux services du lot 2 (Claude, Open-Meteo, application du
+ *    méga hub : tests/support/e2e-fakes.ts) ;
+ * 3. lance Playwright (qui construit et démarre SYLAS, voir playwright.config.ts)
  *    avec SYLAS_E2E_DATABASE_URL pointant vers cette base ;
- * 3. supprime la base, que les tests réussissent ou non.
+ * 4. arrête les faux services et supprime la base, que les tests réussissent ou non.
  *
  * Les arguments sont transmis à Playwright : `npm run test:e2e -- --headed`.
  */
 import { spawn } from "node:child_process";
 import { createScratchDatabase } from "./database";
+import { startE2eFakes } from "./e2e-fakes";
 
 const scratch = await createScratchDatabase("e2e");
+const fakes = await startE2eFakes();
 let exitCode = 1;
 try {
   exitCode = await new Promise<number>((resolve, reject) => {
@@ -23,6 +27,7 @@ try {
     child.on("exit", (code) => resolve(code ?? 1));
   });
 } finally {
+  await fakes.stop();
   await scratch.drop();
 }
 process.exit(exitCode);

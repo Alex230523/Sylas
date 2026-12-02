@@ -2,10 +2,15 @@
  * npm run demo:seed — données de démonstration pour le développement et la CI.
  *
  * Tout est FICTIF (source « demo », domaines example.test) :
- * - quelques éléments des modules à venir (mail, organisation, note…) ;
+ * - quelques éléments des modules à venir (organisation, note, objectif) ;
  * - lot 1 : un agenda de démonstration (connecteur coupé, deux calendriers
  *   locaux), des événements de la semaine, un projet et des tâches dans
- *   toutes les vues (aujourd'hui, à trier, en attente, un jour…).
+ *   toutes les vues (aujourd'hui, à trier, en attente, un jour…) ;
+ * - lot 2 : une boîte mail de démonstration (connecteur coupé) avec des mails
+ *   déjà triés, un colis, une demande d'utilisateur de Prêt, une application
+ *   de démonstration dans le méga hub, le briefing du jour, le digest des
+ *   newsletters, une conversation avec l'assistant et une proposition à
+ *   valider, et les règles du centre d'automatisations.
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -22,6 +27,14 @@ import { applyRemoteObject } from "../src/domains/calendar/events";
 import { buildEventObject } from "../src/domains/calendar/ics";
 import { createProject } from "../src/domains/tasks/projects";
 import { createTask, type TaskInput } from "../src/domains/tasks/tasks";
+import { applyRemoteMessage } from "../src/domains/mail/mailbox";
+import type { MailType, NormalizedMessage } from "../src/domains/mail/message";
+import { upsertParcelFromMail, type ParcelExtract } from "../src/domains/mail/parcels";
+import { recordMailRequest } from "../src/domains/hub/requests";
+import { replaceMetrics, upsertHubTask, type AppContext } from "../src/domains/hub/sync";
+import { saveBriefing } from "../src/domains/assistant/briefings";
+import { createProposal } from "../src/domains/assistant/proposals";
+import { syncBuiltinRules } from "../src/automations/store";
 
 if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
   console.error("demo:seed refuse de tourner en production (données fictives).");
@@ -31,23 +44,9 @@ if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) 
 const pool = new pg.Pool({ connectionString: databaseUrl(), application_name: "sylas-demo-seed" });
 const today = localDate();
 
-// ── Éléments des modules à venir (mails, CRM, notes…) ────────────────────
+// ── Éléments des modules à venir (CRM, notes, objectifs) ─────────────────
 const items: { key: string; kind: ItemKind; title: string; summary?: string; contextId: string; occurredAt?: Date }[] = [
-  {
-    key: "mail-licences",
-    kind: "mail",
-    title: "Licences 2027 à valider",
-    summary: "Mail fictif : la fédération demande de valider les licences.",
-    contextId: "tigerstorm",
-  },
   { key: "federation", kind: "organization", title: "Fédération (démo)", contextId: "tigerstorm" },
-  {
-    key: "pret",
-    kind: "app_request",
-    title: "Utilisateur Prêt : accès bloqué",
-    summary: "Demande fictive reçue par mail.",
-    contextId: "pret",
-  },
   {
     key: "terrain",
     kind: "note",
@@ -96,6 +95,142 @@ const tasks: { key: string; input: TaskInput; link?: { to: string; relation: Rel
     input: { title: "Sortir les poubelles", contextId: "perso", dueOn: addDays(today, 2), recurrence: "FREQ=WEEKLY", estimateMinutes: 10 },
   },
 ];
+
+// ── Lot 2 : boîte mail de démonstration (mails déjà triés) ───────────────
+const DEMO_MAILBOX = "demo-mail";
+type DemoMail = {
+  key: string;
+  subject: string;
+  from: { name: string; address: string };
+  hoursAgo: number;
+  body: string;
+  bulk?: boolean;
+  triage: { type: MailType; urgency: number; summary: string; contextId: string | null; dueInDays?: number; needsReply?: boolean };
+  parcel?: Omit<ParcelExtract, "orderedOn" | "deliveredOn"> & { orderedOn?: null; deliveredOn?: null };
+  request?: { app: string; priority: "low" | "normal" | "high" | "urgent"; title: string };
+};
+const mails: DemoMail[] = [
+  {
+    key: "licences",
+    subject: "Licences 2027 à valider",
+    from: { name: "Fédération (démo)", address: "secretariat@federation.example.test" },
+    hoursAgo: 3,
+    body: "Bonjour,\n\nMerci de valider la liste des licences 2027 du club avant la fin de la semaine.\n\nLe secrétariat",
+    triage: {
+      type: "action",
+      urgency: 3,
+      summary: "La fédération demande de valider les licences 2027 avant la fin de la semaine.",
+      contextId: "tigerstorm",
+      dueInDays: 4,
+      needsReply: true,
+    },
+  },
+  {
+    key: "acces-pret",
+    subject: "Accès bloqué à Prêt",
+    from: { name: "Yan Exemple", address: "yan@client.example.test" },
+    hoursAgo: 5,
+    body: "Bonjour,\n\nDepuis ce matin, je n'arrive plus à me connecter à Prêt : le code reçu par SMS est refusé.\n\nYan",
+    triage: {
+      type: "action",
+      urgency: 3,
+      summary: "Un utilisateur de Prêt ne peut plus se connecter : le code SMS est refusé.",
+      contextId: "pret",
+      needsReply: true,
+    },
+    request: { app: "pret", priority: "high", title: "connexion impossible (code SMS refusé)" },
+  },
+  {
+    key: "facture-salle",
+    subject: "Facture location de la salle",
+    from: { name: "Centre sportif (démo)", address: "compta@sport.example.test" },
+    hoursAgo: 20,
+    body: "Facture n° 2026-118 pour la location de la salle : 320 EUR à régler sous 14 jours.",
+    triage: {
+      type: "facture",
+      urgency: 2,
+      summary: "Facture de 320 EUR pour la location de la salle, à régler sous 14 jours.",
+      contextId: "tigerstorm",
+      dueInDays: 14,
+    },
+  },
+  {
+    key: "commande",
+    subject: "Votre commande 4521 est expédiée",
+    from: { name: "Boutique (démo)", address: "commandes@boutique.example.test" },
+    hoursAgo: 8,
+    body: "Votre commande 4521 (chargeur de batterie) est partie avec bpost. Livraison prévue dans deux jours.",
+    triage: { type: "commande", urgency: 1, summary: "La commande 4521 est expédiée, livraison dans deux jours.", contextId: "perso" },
+    parcel: {
+      merchant: "Boutique (démo)",
+      orderNumber: "4521",
+      carrier: "bpost",
+      trackingNumber: "CD123456789BE",
+      trackingUrl: "https://suivi.example.test/CD123456789BE",
+      status: "shipped",
+      expectedOn: addDays(today, 2),
+    },
+  },
+  {
+    key: "train",
+    subject: "Vos billets Bruxelles → Paris",
+    from: { name: "Rail (démo)", address: "billets@rail.example.test" },
+    hoursAgo: 30,
+    body: "Vos billets pour vendredi, départ 08:13 de Bruxelles-Midi, voiture 4 (espace fauteuil roulant).",
+    triage: { type: "billet", urgency: 1, summary: "Billets de train pour Paris vendredi, départ 08:13.", contextId: "perso" },
+  },
+  {
+    key: "compte-rendu",
+    subject: "Compte rendu du comité",
+    from: { name: "Camille Exemple", address: "camille@club.example.test" },
+    hoursAgo: 26,
+    body: "Bonsoir à tous, voici le compte rendu de la réunion du comité. Rien de particulier à faire.",
+    triage: {
+      type: "info",
+      urgency: 1,
+      summary: "Compte rendu de la réunion du comité, sans action.",
+      contextId: "tigerstorm",
+      needsReply: false,
+    },
+  },
+  {
+    key: "lettre-club",
+    subject: "La lettre de la ligue",
+    from: { name: "Ligue (démo)", address: "news@ligue.example.test" },
+    hoursAgo: 40,
+    bulk: true,
+    body: "Au sommaire ce mois-ci : la journée nationale, un portrait d'arbitre et le calendrier de la coupe.",
+    triage: {
+      type: "newsletter",
+      urgency: 1,
+      summary: "Lettre mensuelle de la ligue : journée nationale, portrait, calendrier.",
+      contextId: "tigerstorm",
+    },
+  },
+  {
+    key: "lettre-outil",
+    subject: "Les nouveautés de novembre",
+    from: { name: "Outil (démo)", address: "news@outil.example.test" },
+    hoursAgo: 50,
+    bulk: true,
+    body: "Découvrez les nouveautés du mois : tableaux de bord, intégrations et mode sombre.",
+    triage: {
+      type: "newsletter",
+      urgency: 1,
+      summary: "Nouveautés de l'outil : tableaux de bord, intégrations, mode sombre.",
+      contextId: "pret",
+    },
+  },
+];
+
+// ── Lot 2 : application de démonstration dans le méga hub ────────────────
+const DEMO_APP: AppContext = {
+  connectorId: "demo-app",
+  appId: "demo",
+  appName: "Application de démo",
+  contextId: null,
+  actor: "system",
+};
 
 async function known(client: pg.PoolClient, externalId: string): Promise<string | undefined> {
   return (await client.query<{ id: string }>(`SELECT id FROM items WHERE source = 'demo' AND external_id = $1`, [externalId])).rows[0]?.id;
@@ -160,6 +295,147 @@ try {
       created++;
     }
 
+    // Anciennes versions de la démo : un « mail » et une « demande » sans boîte derrière (lot 0).
+    await client.query(
+      `UPDATE items SET archived_at = now() WHERE source = 'demo' AND external_id IN ('demo-mail-licences', 'demo-pret') AND archived_at IS NULL`,
+    );
+
+    // Lot 2 : la boîte de démonstration et ses mails, déjà triés (le worker n'a rien à faire).
+    await client.query(
+      `INSERT INTO connectors (id, kind, label, context_id, enabled, config)
+       VALUES ($1, 'gmail', 'Boîte de démonstration', 'tigerstorm', false, $2) ON CONFLICT (id) DO NOTHING`,
+      [
+        DEMO_MAILBOX,
+        JSON.stringify({
+          provider: "google",
+          address: "demo@example.test",
+          archiveSinceMonths: 24,
+          triage: true,
+          triageFrom: new Date().toISOString(),
+        }),
+      ],
+    );
+    for (const mail of mails) {
+      const providerId = `demo-${mail.key}`;
+      const receivedAt = new Date(Date.now() - mail.hoursAgo * 3_600_000);
+      const message: NormalizedMessage = {
+        providerId,
+        threadId: providerId,
+        messageIdHeader: `<${providerId}@example.test>`,
+        inReplyTo: null,
+        references: null,
+        folder: "inbox",
+        labels: ["INBOX"],
+        from: mail.from,
+        to: [{ name: "Alex", address: "demo@example.test" }],
+        cc: [],
+        replyTo: [],
+        subject: mail.subject,
+        snippet: mail.body.slice(0, 140),
+        bodyText: mail.body,
+        bodyHtml: null,
+        sentAt: receivedAt,
+        receivedAt,
+        isRead: mail.hoursAgo > 24,
+        isStarred: false,
+        attachments: [],
+        listUnsubscribe: mail.bulk ? "<https://news.example.test/desinscription>" : null,
+        listId: null,
+        isBulk: Boolean(mail.bulk),
+        sizeBytes: 2048,
+      };
+      const outcome = await applyRemoteMessage(
+        client,
+        { connectorId: DEMO_MAILBOX, contextId: "tigerstorm", actor: "system", triageEnabled: false, triageFrom: new Date() },
+        message,
+      );
+      const itemId = (
+        await client.query<{ item_id: string }>(`SELECT item_id FROM mail_messages WHERE connector_id = $1 AND provider_id = $2`, [
+          DEMO_MAILBOX,
+          providerId,
+        ])
+      ).rows[0]!.item_id;
+      ids.set(`mail-${mail.key}`, itemId);
+      if (outcome !== "created") continue;
+      created++;
+      const t = mail.triage;
+      await client.query(
+        `UPDATE mail_triage SET status = 'done', type = $2, urgency = $3, summary = $4, due_on = $5, needs_reply = $6, extracted = $7,
+           method = 'ai', model = 'démo', prompt_version = 'démo', skip_reason = NULL, triaged_at = now()
+         WHERE item_id = $1`,
+        [
+          itemId,
+          t.type,
+          t.urgency,
+          t.summary,
+          t.dueInDays === undefined ? null : addDays(today, t.dueInDays),
+          t.needsReply ?? false,
+          JSON.stringify({ parcel: mail.parcel ?? null, appRequest: mail.request ? { app: mail.request.app } : null }),
+        ],
+      );
+      await client.query(`UPDATE items SET summary = $2, context_id = $3 WHERE id = $1`, [itemId, t.summary, t.contextId]);
+      if (mail.parcel) {
+        await upsertParcelFromMail(
+          client,
+          { ...mail.parcel, orderedOn: null, deliveredOn: null },
+          { itemId, contextId: t.contextId, receivedOn: localDate(receivedAt) },
+          "system",
+        );
+      }
+      if (mail.request) {
+        await recordMailRequest(
+          client,
+          {
+            mailItemId: itemId,
+            app: mail.request.app,
+            priority: mail.request.priority,
+            title: mail.request.title,
+            summary: t.summary,
+            requesterName: mail.from.name,
+            requesterEmail: mail.from.address,
+            receivedAt,
+          },
+          "system",
+        );
+      }
+    }
+
+    // Lot 2 : une application branchée au méga hub (connecteur coupé : rien n'est appelé).
+    await client.query(
+      `INSERT INTO connectors (id, kind, label, enabled, config, status, last_success_at)
+       VALUES ($1, 'sylas-contract', $2, false, $3, 'ok', now()) ON CONFLICT (id) DO NOTHING`,
+      [
+        DEMO_APP.connectorId,
+        DEMO_APP.appName,
+        JSON.stringify({
+          baseUrl: "https://app.example.test",
+          appId: DEMO_APP.appId,
+          appUrl: "https://app.example.test",
+          capabilities: ["tasks", "metrics"],
+        }),
+      ],
+    );
+    const stamp = new Date().toISOString();
+    for (const task of [
+      { id: "demo-t1", title: "Valider la nouvelle grille tarifaire", priority: "urgent" as const, dueOn: today },
+      { id: "demo-t2", title: "Relire les conditions générales", priority: "high" as const, dueOn: addDays(today, 3) },
+      { id: "demo-t3", title: "Préparer la démo client", priority: "normal" as const, dueOn: null },
+    ]) {
+      const outcome = await upsertHubTask(client, DEMO_APP, {
+        ...task,
+        status: "open",
+        url: `https://app.example.test/taches/${task.id}`,
+        assignee: null,
+        group: null,
+        updatedAt: stamp,
+      });
+      if (outcome === "created") created++;
+    }
+    await replaceMetrics(client, DEMO_APP.connectorId, [
+      { key: "utilisateurs-actifs", label: "Utilisateurs actifs", value: 128, unit: null, period: "30 jours", trend: "up" },
+      { key: "demandes-ouvertes", label: "Demandes ouvertes", value: 4, unit: null, period: null, trend: "flat" },
+    ]);
+
     let projectId = await known(client, "demo-projet-subsides");
     if (!projectId) {
       projectId = (
@@ -193,6 +469,64 @@ try {
       if (task.link) await linkItems(client, { fromItemId: id, toItemId: ids.get(task.link.to)!, relation: task.link.relation }, "system");
     }
   });
+
+  // Lot 2 : textes de SYLAS du jour (déjà là : rien n'est remplacé).
+  await saveBriefing(
+    pool,
+    {
+      kind: "morning",
+      periodStart: today,
+      periodEnd: today,
+      content:
+        "Bonjour Alex. Journée plutôt calme : l'entraînement à 10 h, puis le point partenaires de Volte à 14 h.\n\nÀ ne pas oublier : les licences 2027 à valider pour la fédération, et la facture de la salle. Un colis arrive dans deux jours.",
+      facts: { demo: true },
+    },
+    { actor: "system" },
+  );
+  await saveBriefing(
+    pool,
+    {
+      kind: "newsletter_digest",
+      periodStart: addDays(today, -6),
+      periodEnd: today,
+      content:
+        "2 newsletters cette semaine.\n\n- La lettre de la ligue : journée nationale, portrait d'un arbitre, calendrier de la coupe.\n- Outil (démo) : nouveaux tableaux de bord et mode sombre.",
+      facts: { demo: true, newsletters: 2 },
+    },
+    { actor: "system" },
+  );
+
+  // Lot 2 : une conversation avec l'assistant et sa proposition, à valider.
+  const conversationTitle = "Démo : préparer samedi";
+  const conversation = (await pool.query<{ id: string }>(`SELECT id FROM assistant_conversations WHERE title = $1`, [conversationTitle]))
+    .rows[0];
+  if (!conversation) {
+    const id = (
+      await pool.query<{ id: string }>(`INSERT INTO assistant_conversations (title) VALUES ($1) RETURNING id`, [conversationTitle])
+    ).rows[0]!.id;
+    const question = "Qu'est-ce que je dois préparer pour le match de samedi ?";
+    const answer =
+      "Pour samedi : le matériel de l'entraînement est déjà prévu demain. Je te propose d'ajouter une tâche pour confirmer les chauffeurs : valide-la ci-dessous si elle te convient.";
+    await pool.query(
+      `INSERT INTO assistant_messages (conversation_id, role, api_content, display_text, tools_used)
+       VALUES ($1, 'user', $2, $3, '{}'), ($1, 'assistant', $4, $5, '{lister_taches,proposer_tache}')`,
+      [id, JSON.stringify([{ type: "text", text: question }]), question, JSON.stringify([{ type: "text", text: answer }]), answer],
+    );
+    await createProposal(
+      pool,
+      {
+        kind: "create_task",
+        payload: { title: "Confirmer les chauffeurs pour samedi", dueOn: addDays(today, 2), contextId: "tigerstorm", importance: 3 },
+        source: "assistant",
+        conversationId: id,
+      },
+      "ai",
+    );
+    created++;
+  }
+
+  // Lot 2 : les règles du centre d'automatisations (installées d'habitude par le worker).
+  await syncBuiltinRules(pool);
 
   let linked = 0;
   for (const link of [

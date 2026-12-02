@@ -16,6 +16,7 @@ const MESSAGES: Record<string, string> = {
   CONFLICT: "Déjà existant ou impossible dans l'état actuel.",
   FORBIDDEN: "Action refusée.",
   TOO_LARGE: "Contenu trop volumineux.",
+  RATE_LIMITED: "Trop de demandes d'un coup : réessaie dans une minute.",
   UNAVAILABLE: "Service momentanément indisponible.",
 };
 

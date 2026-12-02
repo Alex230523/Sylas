@@ -4,16 +4,17 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 
 ## Ce qu'on protège, contre qui
 
-| Menace                                               | Protection                                                                                                                |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Quelqu'un sur Internet                               | Aucun port ouvert : SYLAS n'écoute que dans le tailnet (Tailscale + Caddy, `deploy/compose.yaml`)                         |
-| Un appareil volé ou un ami sur le Wi-Fi de la maison | Connexion obligatoire : passkey (Face ID) ou mot de passe **+** code TOTP ; sessions de 12 h ; alerte « nouvel appareil » |
-| Un proche qui retire un disque du NAS                | Dossiers chiffrés par UGOS Pro ; champs sensibles chiffrés en plus par SYLAS (clé hors de la base)                        |
-| Une sauvegarde volée                                 | restic chiffre avant l'envoi ; mot de passe du dépôt seulement dans Bitwarden et dans un secret du NAS                    |
-| Un site piégé qui pousse le navigateur à agir (CSRF) | Vérification de l'en-tête `Origin` sur toute modification ; cookies `SameSite=Lax`, `HttpOnly`, `Secure`                  |
-| Un script injecté (contenu de mail affiché au lot 2) | CSP stricte à nonce par requête (`src/proxy.ts`), aucun script en ligne autorisé                                          |
-| Un mail piégé qui manipule l'IA (lot 2)              | L'IA qui lit du contenu externe n'a aucun outil d'action ; toute action sortante attend un clic d'Alex                    |
-| Une erreur de manipulation                           | Journal d'audit en ajout seul, journal d'événements immuable, sauvegardes avec test de restauration mensuel               |
+| Menace                                               | Protection                                                                                                                                                                 |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quelqu'un sur Internet                               | Aucun port ouvert : SYLAS n'écoute que dans le tailnet (Tailscale + Caddy, `deploy/compose.yaml`)                                                                          |
+| Un appareil volé ou un ami sur le Wi-Fi de la maison | Connexion obligatoire : passkey (Face ID) ou mot de passe **+** code TOTP ; sessions de 12 h ; alerte « nouvel appareil »                                                  |
+| Un proche qui retire un disque du NAS                | Dossiers chiffrés par UGOS Pro ; champs sensibles chiffrés en plus par SYLAS (clé hors de la base)                                                                         |
+| Une sauvegarde volée                                 | restic chiffre avant l'envoi ; mot de passe du dépôt seulement dans Bitwarden et dans un secret du NAS                                                                     |
+| Un site piégé qui pousse le navigateur à agir (CSRF) | Vérification de l'en-tête `Origin` sur toute modification ; cookies `SameSite=Lax`, `HttpOnly`, `Secure`                                                                   |
+| Un script injecté (contenu de mail affiché)          | CSP stricte à nonce par requête (`src/proxy.ts`) ; corps des mails nettoyé et affiché dans une iframe `sandbox` sans script, images distantes bloquées                     |
+| Un mail piégé qui manipule l'IA                      | Contenu externe entre balises ; l'IA qui le lit n'a aucun outil d'action ; l'assistant ne propose plus rien après l'avoir lu ; toute action sortante attend un clic d'Alex |
+| Une facture d'IA qui s'emballe                       | Plafond mensuel vérifié avant chaque appel (coût maximal), alerte à 80 %, limite de dépense aussi chez Anthropic                                                           |
+| Une erreur de manipulation                           | Journal d'audit en ajout seul, journal d'événements immuable, sauvegardes avec test de restauration mensuel                                                                |
 
 ## Accès réseau
 
@@ -30,7 +31,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 - **Secours : mot de passe toujours suivi du code TOTP** ou d'un des 10 codes de récupération à usage unique. Le mot de passe seul n'ouvre aucune session.
 - Le cockpit ne s'ouvre qu'avec **passkey ET TOTP configurés** (`requireOwnerPage`).
 - Sessions de 12 h sans activité (`SYLAS_SESSION_HOURS`), prolongées au plus tous les quarts d'heure, sans cache dans le cookie (une session fermée l'est immédiatement).
-- **Connexion récente** (moins de 10 minutes) exigée pour ajouter une passkey, lister les sessions, et plus tard pour les finances, la santé, l'envoi de mail et l'export complet (`requireOwnerApi({ recentAuth: true })`).
+- **Connexion récente** (moins de 10 minutes) exigée pour ajouter une passkey, lister les sessions, enregistrer une clé Claude ou une application OAuth, brancher ou débrancher une boîte mail, une application du méga hub ou GitHub, et plus tard pour les finances, la santé et l'export complet (`requireOwnerApi({ recentAuth: true })`). Envoyer une réponse à un mail ne la demande pas (contrairement à ce que prévoyait le lot 0) : une reconnexion toutes les 10 minutes rendrait la boîte inutilisable ; l'envoi reste un clic explicite sur un brouillon relu, dans une session passkey + TOTP, et chaque envoi est tracé ([ADR 0018](decisions/0018-mails.md)).
 - Limitation des tentatives en base : 5 essais par minute pour le mot de passe et les codes ; verrouillage du second facteur après 10 échecs (15 minutes).
 - **Connexion inhabituelle** : une session ouverte depuis une adresse jamais vue envoie une alerte sur l'iPhone (`src/lib/auth/sign-in-alerts.ts`).
 - **Accès d'urgence** : uniquement depuis la console du NAS (`npm run owner:recovery`), tracé et signalé ([runbook](runbooks/acces-d-urgence.md)).
@@ -38,7 +39,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 ## Données
 
 - **Secrets jamais dans Git** : `.env.local` en développement ; sur le NAS, un fichier par secret dans `deploy/secrets` (dossier 700), monté en lecture seule dans `/run/secrets` et lu via `NOM_FILE`. Copie de chaque secret dans Bitwarden ([runbook clés et secrets](runbooks/cles-et-secrets.md)).
-- **Chiffrement des champs sensibles** ([ADR 0007](decisions/0007-secrets-et-chiffrement.md)) : AES-256-GCM, trousseau de clés avec rotation (`SYLAS_ENCRYPTION_KEYS`), contexte lié à l'emplacement (un secret chiffré pour un connecteur ne se déchiffre pas pour un autre). Au lot 00 : les secrets des connecteurs. Plus tard : santé, papiers d'identité.
+- **Chiffrement des champs sensibles** ([ADR 0007](decisions/0007-secrets-et-chiffrement.md)) : AES-256-GCM, trousseau de clés avec rotation (`SYLAS_ENCRYPTION_KEYS`), contexte lié à l'emplacement (un secret chiffré pour un connecteur ne se déchiffre pas pour un autre). Au lot 00 : les secrets des connecteurs. Au lot 2 : la clé Claude, les secrets des applications OAuth, les jetons des boîtes mail, les clés des applications du méga hub et le jeton GitHub. Plus tard : santé, papiers d'identité.
 - **Journal d'audit** en ajout seul : PostgreSQL refuse `UPDATE`, `DELETE` et `TRUNCATE` sur `audit_log`. On y trouve connexions, réglages, interrupteurs, synchronisations demandées, accès d'urgence ; jamais de secret.
 - **Journal d'événements** immuable, sans contenu personnel dans les charges utiles.
 - **Notifications push** : titre court et lien interne seulement ; l'écran verrouillé de l'iPhone les affiche.
@@ -49,12 +50,19 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
   - Powerchair Manager : le lien d'abonnement contient un jeton personnel ; il est traité comme un secret (chiffré, jamais affiché ni journalisé, le message d'une erreur réseau n'est pas recopié).
   - Notion : intégration interne aux droits de **lecture seule**, secret passé par `NOTION_TOKEN_FILE` le temps de l'import, jamais écrit en base ([ADR 0016](decisions/0016-import-notion.md)).
 - **Écriture vers Apple Calendar** : uniquement sur une action d'Alex, avec contrôle de version (ETag) ; en cas de conflit la version d'Apple Calendar est gardée et Alex prévenu ([ADR 0014](decisions/0014-agenda-deux-sens.md)).
-- **Raccourcis iOS** : un jeton de capture n'ouvre que `POST /api/capture` (ajouter une tâche « à trier »), 30 par minute ; la base n'en garde que l'empreinte SHA-256 ; révocable ([ADR 0015](decisions/0015-jetons-de-capture.md)).
+- **Raccourcis iOS** : un jeton a une **portée** ; « capture » n'ouvre que `POST /api/capture` (ajouter une tâche « à trier »), 30 par minute ; « assistant » n'ouvre que `POST /api/assistant/siri` (poser une question, créer des propositions), 10 par minute. La base n'en garde que l'empreinte SHA-256 ; révocable ([ADR 0015](decisions/0015-jetons-de-capture.md)).
+- **Lot 2 — IA** ([ADR 0017](decisions/0017-ia-claude.md)) :
+  - tout appel passe par la passerelle (`src/ai/gateway.ts`) : clé chiffrée (ou du serveur), plafond, **masquage** des IBAN, numéros de carte, numéro de registre national, carte d'identité et passeport, journal sans contenu (`ai_calls`, audit) ;
+  - un contenu externe (mail, demande d'un utilisateur) est toujours encadré (`untrusted()`) et lu par une IA **sans outil d'action** : le tri rend un JSON validé, les textes de SYLAS n'ont aucun outil, l'assistant n'a que des outils de lecture et de proposition, bloqués dès qu'il a lu un contenu externe ([ADR 0019](decisions/0019-assistant.md)) ;
+  - une proposition est décrite par SYLAS (jamais par Claude) et exécutée seulement quand Alex clique « Valider ».
+- **Lot 2 — mails** ([ADR 0018](decisions/0018-mails.md)) : applications OAuth d'Alex (secret chiffré), PKCE et `state` à usage unique ; portées minimales (`gmail.modify` : jamais de suppression définitive ; `Mail.ReadWrite`, `Mail.Send` chez Microsoft) ; jetons chiffrés dans le connecteur, effacés au débranchement ; l'audit ne contient ni adresse ni jeton. Une réponse ne part que sur « Envoyer ». Le corps HTML est nettoyé (sanitize-html) et servi avec une CSP `sandbox; default-src 'none'` : ni script, ni formulaire, ni image distante sans l'accord d'Alex.
+- **Lot 2 — méga hub** ([ADR 0021](decisions/0021-contrat-sylas.md)) : une clé `sylas_app_…` par application, essayée avant d'être gardée, chiffrée, jamais auditée ; l'application n'en garde que l'empreinte. SYLAS ne fait que lire, sauf la fermeture d'une tâche validée par Alex (idempotente). GitHub : jeton « fine-grained » en **lecture seule**, limité aux dépôts choisis.
+- **Lot 2 — services appelés depuis le NAS** : `api.anthropic.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`, `login.microsoftonline.com`, `graph.microsoft.com`, `api.open-meteo.com` (coordonnées arrondies au kilomètre, rien d'autre), `api.github.com`, et l'adresse de chaque application branchée. Toujours en sortie : rien n'entre.
 
 ## Navigateur
 
 - CSP : `default-src 'self'`, scripts avec nonce + `strict-dynamic`, `object-src 'none'`, `frame-ancestors 'none'`, `upgrade-insecure-requests` derrière HTTPS.
-- `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` restrictive (`next.config.ts`).
+- `X-Frame-Options: DENY` (sauf le corps d'un mail, `SAMEORIGIN`, affiché dans SYLAS lui-même), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` restrictive : micro réservé à SYLAS (dictée), rien pour un contenu intégré (`next.config.ts`).
 - Polices servies par SYLAS (aucun appel à un CDN). Le service worker ne met rien en cache.
 
 ## Sauvegardes ([ADR 0010](decisions/0010-sauvegardes.md))
@@ -67,6 +75,7 @@ Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie 
 - [ ] NAS : compte administrateur personnel avec double authentification, aucun compte partagé, dossiers SYLAS chiffrés, UGREENlink coupé, onduleur.
 - [ ] Bitwarden : tous les secrets de `deploy/secrets`, la phrase de passe restic, les codes de récupération TOTP.
 - [ ] Désigner un proche de confiance pour l'accès d'urgence ([runbook](runbooks/acces-d-urgence.md)).
+- [ ] Lot 2 : limite de dépense mensuelle dans la Claude Console ; clé Claude, secrets OAuth Google et Microsoft, clés SYLAS des applications et jeton GitHub copiés dans Bitwarden.
 
 ## Signaler un problème
 

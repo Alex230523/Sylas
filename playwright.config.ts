@@ -1,5 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_BASE_URL, E2E_PORT, E2E_SETUP_TOKEN } from "./tests/support/e2e-settings";
+import {
+  E2E_BASE_URL,
+  E2E_ENCRYPTION_KEYS,
+  E2E_FAKE_AI_URL,
+  E2E_FAKE_WEATHER_URL,
+  E2E_PORT,
+  E2E_SETUP_TOKEN,
+} from "./tests/support/e2e-settings";
 
 /**
  * Tests de bout en bout (Playwright), lancés par `npm run test:e2e`.
@@ -12,6 +19,12 @@ import { E2E_BASE_URL, E2E_PORT, E2E_SETUP_TOKEN } from "./tests/support/e2e-set
  *
  * « localhost » et non 127.0.0.1 : les passkeys exigent un nom de domaine, et
  * http://localhost est considéré comme sûr par les navigateurs.
+ *
+ * Deux parcours, dans l'ordre (projets dépendants) : `socle` (lots 0 et 1 :
+ * installation, connexion, tâches, agenda) puis `lot-2` (mails, assistant,
+ * automatisations, méga hub), qui reprend la session du propriétaire
+ * enregistrée à la fin du premier. Les faux services du lot 2 (Claude,
+ * Open-Meteo, application du hub) sont lancés par tests/support/e2e-run.ts.
  *
  * Chrome : Playwright utilise le Chromium qu'il a installé
  * (`npx playwright install chromium`). Sans téléchargement possible, indiquer
@@ -36,7 +49,13 @@ export default defineConfig({
     trace: "retain-on-failure",
     launchOptions: process.env.SYLAS_E2E_CHROME ? { executablePath: process.env.SYLAS_E2E_CHROME } : {},
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "socle", testMatch: "socle.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    // Les parcours suivants reprennent la session enregistrée par « socle » (E2E_OWNER_STATE).
+    { name: "lot-2", testMatch: "lot-02.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
+    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-2"], use: { ...devices["Desktop Chrome"] } },
+  ],
   webServer: {
     // Même serveur autonome que l'image Docker (scripts/serve-standalone.mjs).
     // SYLAS_E2E_SKIP_BUILD=1 réutilise la dernière construction (relances rapides en local).
@@ -53,12 +72,16 @@ export default defineConfig({
       SYLAS_URL: BASE_URL,
       DATABASE_URL: process.env.SYLAS_E2E_DATABASE_URL ?? "postgresql://sylas@127.0.0.1:1/base-e2e-absente",
       BETTER_AUTH_SECRET: "secret-e2e-uniquement-0123456789abcdefghij",
-      SYLAS_ENCRYPTION_KEYS: "e2e:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      SYLAS_ENCRYPTION_KEYS: E2E_ENCRYPTION_KEYS,
       SYLAS_SETUP_TOKEN: E2E_SETUP_TOKEN,
       // Pas de notifications push pendant les tests (variables vides = désactivées).
       VAPID_PUBLIC_KEY: "",
       VAPID_PRIVATE_KEY: "",
       VAPID_SUBJECT: "",
+      // Lot 2 : Claude et la météo sont de faux services locaux ; la clé Claude est saisie dans Réglages › IA par le test.
+      SYLAS_ANTHROPIC_BASE_URL: E2E_FAKE_AI_URL,
+      SYLAS_WEATHER_BASE_URL: E2E_FAKE_WEATHER_URL,
+      ANTHROPIC_API_KEY: "",
       LOG_LEVEL: "warn",
     },
   },

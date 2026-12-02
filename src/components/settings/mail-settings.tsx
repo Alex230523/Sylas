@@ -1,0 +1,258 @@
+"use client";
+
+import { submitHandler } from "../forms";
+import { formatAgo } from "../format";
+import { Feedback, useAction } from "../use-action";
+import { api } from "../use-api";
+
+/**
+ * Réglages › Mails : applications OAuth (Google Cloud, Microsoft Entra),
+ * branchement d'une boîte (redirection vers Google ou Microsoft), réglages
+ * de chaque boîte. Aucun secret n'est jamais réaffiché.
+ */
+export type OAuthAppView = {
+  provider: "google" | "microsoft";
+  label: string;
+  configured: boolean;
+  clientId: string | null;
+  secretHint: string | null;
+  secretExpiresOn: string | null;
+};
+export type MailAccountView = {
+  id: string;
+  label: string;
+  provider: "google" | "microsoft";
+  address: string;
+  contextId: string | null;
+  enabled: boolean;
+  status: "never" | "ok" | "error" | "needs_auth";
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  triage: boolean;
+  archiveSinceMonths: number | null;
+  messages: number;
+};
+type Context = { id: string; label: string };
+
+export function OAuthAppForm({ app }: { app: OAuthAppView }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="stack"
+      onSubmit={submitHandler(async (data, form) => {
+        const ok = await run(
+          () =>
+            api("/api/mail/oauth-apps", {
+              method: "PUT",
+              body: {
+                provider: app.provider,
+                clientId: String(data.get("clientId") ?? ""),
+                clientSecret: String(data.get("clientSecret") ?? ""),
+                secretExpiresOn: String(data.get("secretExpiresOn") ?? "") || null,
+              },
+            }),
+          "Application enregistrée.",
+        );
+        if (ok) (form.elements.namedItem("clientSecret") as HTMLInputElement).value = "";
+      })}
+    >
+      <p className="tiny soft">
+        {app.configured
+          ? `Enregistrée (secret …${app.secretHint})${app.secretExpiresOn ? `, secret valable jusqu'au ${app.secretExpiresOn}` : ""}.`
+          : "Pas encore enregistrée."}
+      </p>
+      <label className="field">
+        <span>Identifiant client</span>
+        <input
+          className="input"
+          name="clientId"
+          required
+          minLength={8}
+          maxLength={300}
+          defaultValue={app.clientId ?? ""}
+          autoComplete="off"
+        />
+      </label>
+      <label className="field">
+        <span>Secret client {app.configured && "(à ressaisir pour modifier)"}</span>
+        <input className="input" name="clientSecret" type="password" required minLength={8} maxLength={500} autoComplete="off" />
+      </label>
+      {app.provider === "microsoft" && (
+        <label className="field">
+          <span>Fin de validité du secret (rappel 30 jours avant)</span>
+          <input className="input" name="secretExpiresOn" type="date" defaultValue={app.secretExpiresOn ?? ""} />
+        </label>
+      )}
+      <div className="cluster">
+        <button type="submit" className="btn" disabled={busy}>
+          Enregistrer {app.label}
+        </button>
+        <Feedback error={error} notice={notice} />
+      </div>
+    </form>
+  );
+}
+
+export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; microsoft: boolean }; contexts: Context[] }) {
+  const { busy, error, run } = useAction();
+  return (
+    <form
+      className="form-grid"
+      onSubmit={submitHandler(async (data) => {
+        await run(async () => {
+          const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/mail/accounts", {
+            body: {
+              provider: String(data.get("provider")),
+              label: String(data.get("label") ?? ""),
+              contextId: String(data.get("contextId") ?? "") || null,
+            },
+          });
+          window.location.assign(authorizeUrl);
+        });
+      })}
+    >
+      <label className="field">
+        <span>Fournisseur</span>
+        <select className="select" name="provider" defaultValue={ready.google ? "google" : "microsoft"}>
+          <option value="google" disabled={!ready.google}>
+            Gmail ou Google Workspace
+          </option>
+          <option value="microsoft" disabled={!ready.microsoft}>
+            Outlook.com
+          </option>
+        </select>
+      </label>
+      <label className="field">
+        <span>Nom de la boîte</span>
+        <input className="input" name="label" required maxLength={80} placeholder="Gmail du club" />
+      </label>
+      <label className="field">
+        <span>Contexte par défaut</span>
+        <select className="select" name="contextId" defaultValue="">
+          <option value="">Aucun</option>
+          {contexts.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="cluster" style={{ gridColumn: "1 / -1" }}>
+        <button type="submit" className="btn primary" disabled={busy || (!ready.google && !ready.microsoft)}>
+          Brancher (ouvre la page du fournisseur)
+        </button>
+        <Feedback error={error} />
+      </div>
+    </form>
+  );
+}
+
+const STATUS: Record<MailAccountView["status"], string> = {
+  never: "Jamais lue",
+  ok: "À jour",
+  error: "En erreur",
+  needs_auth: "À réautoriser",
+};
+
+export function MailAccountCard({ account, contexts }: { account: MailAccountView; contexts: Context[] }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <p>
+        <strong>{account.label}</strong> <span className="mono tiny muted">{account.address}</span>
+      </p>
+      <p className="tiny soft">
+        {STATUS[account.status]} · lue {formatAgo(account.lastSuccessAt)} · {account.messages} mail(s) dans SYLAS
+        {account.enabled ? "" : " · débranchée"}
+      </p>
+      {account.lastError && <p className="tiny warn">{account.lastError}</p>}
+      <form
+        className="form-grid"
+        onSubmit={submitHandler(async (data) => {
+          const months = String(data.get("archiveSinceMonths") ?? "");
+          await run(
+            () =>
+              api(`/api/mail/accounts/${account.id}`, {
+                method: "PATCH",
+                body: {
+                  label: String(data.get("label") ?? ""),
+                  contextId: String(data.get("contextId") ?? "") || null,
+                  triage: data.get("triage") === "on",
+                  archiveSinceMonths: months ? Number(months) : null,
+                },
+              }),
+            "Boîte mise à jour.",
+          );
+        })}
+      >
+        <label className="field">
+          <span>Nom</span>
+          <input className="input" name="label" required maxLength={80} defaultValue={account.label} />
+        </label>
+        <label className="field">
+          <span>Contexte par défaut</span>
+          <select className="select" name="contextId" defaultValue={account.contextId ?? ""}>
+            <option value="">Aucun</option>
+            {contexts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Archive importée (mois, vide = tout)</span>
+          <input
+            className="input"
+            name="archiveSinceMonths"
+            type="number"
+            min={1}
+            max={600}
+            defaultValue={account.archiveSinceMonths ?? ""}
+          />
+        </label>
+        <label className="toggle">
+          <input type="checkbox" name="triage" defaultChecked={account.triage} />
+          <span>Tri des nouveaux mails par l&apos;IA</span>
+        </label>
+        <div className="cluster" style={{ gridColumn: "1 / -1" }}>
+          <button type="submit" className="btn small" disabled={busy}>
+            Enregistrer
+          </button>
+          {(account.status === "needs_auth" || !account.enabled) && (
+            <button
+              type="button"
+              className="btn small primary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/mail/accounts", {
+                    body: { provider: account.provider, label: account.label, contextId: account.contextId, connectorId: account.id },
+                  });
+                  window.location.assign(authorizeUrl);
+                })
+              }
+            >
+              Réautoriser
+            </button>
+          )}
+          {account.enabled && (
+            <button
+              type="button"
+              className="btn small danger"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm(`Débrancher « ${account.label} » ? Les mails déjà importés restent dans SYLAS.`)) {
+                  void run(() => api(`/api/mail/accounts/${account.id}`, { method: "DELETE" }), "Boîte débranchée.");
+                }
+              }}
+            >
+              Débrancher
+            </button>
+          )}
+          <Feedback error={error} notice={notice} />
+        </div>
+      </form>
+    </div>
+  );
+}

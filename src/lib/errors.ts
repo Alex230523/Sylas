@@ -16,6 +16,7 @@ export const ERROR_STATUS = {
   CONFLICT: 409,
   INVALID_INPUT: 400,
   TOO_LARGE: 413,
+  RATE_LIMITED: 429,
   UNAVAILABLE: 503,
 } as const;
 

@@ -25,10 +25,16 @@ const config: NextConfig = {
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
           {
             key: "Permissions-Policy",
-            // Le micro sera ouvert à l'application elle-même quand la voix arrivera (lot 2).
-            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+            // Micro : SYLAS seulement (dictée à l'assistant, lot 2) ; rien pour un contenu intégré.
+            value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
           },
         ],
+      },
+      {
+        // Corps HTML d'un mail : affiché dans une iframe de SYLAS (sandbox, sans script).
+        // Cette règle, placée après, remplace le DENY ci-dessus pour cette route seulement.
+        source: "/api/mails/:id/html",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
       {
         // Le service worker doit toujours être relu : une ancienne version en cache

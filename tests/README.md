@@ -1,11 +1,11 @@
 # `tests`
 
-| Dossier        | Commande                   | Base de données                                                         | Contenu                                                                                                                                                                                                                                                                                                      |
-| -------------- | -------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `unit/`        | `npm test`                 | Non                                                                     | Configuration, chiffrement, catalogues, planificateur, journal technique, CSP, outils HTTP, QR, migrations (fichiers), TOTP ; lot 1 : heures de Bruxelles, saisie rapide, répétitions, urgence, modèles, iCalendar, plan d'import Notion                                                                     |
-| `integration/` | `npm run test:integration` | Oui : une base jetable `sylas_<sujet>_…` par fichier, supprimée ensuite | Migrations, journal sans trou, audit en ajout seul, éléments, liens, recherche française, sécurité du compte (Better Auth réel), notifications et push, santé du système, connecteurs, accès d'urgence ; lot 1 : tâches, agenda deux sens (faux serveur), CalDAV réel (Radicale), import Notion (fausse API) |
-| `e2e/`         | `npm run test:e2e`         | Oui : base jetable `sylas_e2e_…`                                        | Parcours complet dans Chrome avec un authentificateur WebAuthn virtuel, et contrôles axe (WCAG 2.2 AA)                                                                                                                                                                                                       |
-| `support/`     |                            |                                                                         | Bases jetables, codes TOTP (RFC 6238), réglages et lanceur des tests de bout en bout, remplaçant de `server-only`, faux serveur CalDAV en mémoire (`fake-calendar.ts`)                                                                                                                                       |
+| Dossier        | Commande                   | Base de données                                                         | Contenu                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------- | -------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `unit/`        | `npm test`                 | Non                                                                     | Configuration, chiffrement, catalogues, planificateur, journal technique, CSP, outils HTTP, QR, migrations (fichiers), TOTP ; lot 1 : heures de Bruxelles, saisie rapide, répétitions, urgence, modèles, iCalendar, plan d'import Notion ; lot 2 : prix et client Claude, masquage, mails (adresses, MIME, HTML, tri), jeu de test du tri, horaires et règles, assistant, météo, contrat SYLAS, images Docker                                                            |
+| `integration/` | `npm run test:integration` | Oui : une base jetable `sylas_<sujet>_…` par fichier, supprimée ensuite | Migrations, journal sans trou, audit en ajout seul, éléments, liens, recherche française, sécurité du compte (Better Auth réel), notifications et push, santé du système, connecteurs, accès d'urgence ; lot 1 : tâches, agenda deux sens (faux serveur), CalDAV réel (Radicale), import Notion (fausse API) ; lot 2 : passerelle Claude et plafond, mails (faux Gmail et faux Graph), briefings, automatisations, assistant, méga hub (fausse application, faux GitHub) |
+| `e2e/`         | `npm run test:e2e`         | Oui : base jetable `sylas_e2e_…`                                        | Parcours complets dans Chrome avec un authentificateur WebAuthn virtuel, et contrôles axe (WCAG 2.2 AA) : `socle.spec.ts` (lots 0 et 1), `lot-02.spec.ts`, `captures.spec.ts`                                                                                                                                                                                                                                                                                            |
+| `support/`     |                            |                                                                         | Bases jetables, codes TOTP (RFC 6238), réglages et lanceur des tests de bout en bout, remplaçant de `server-only`, faux serveur CalDAV en mémoire (`fake-calendar.ts`) ; lot 2 : faux Claude (`fake-anthropic.ts`), faux Gmail et Graph (`fake-mail.ts`), fausse application du contrat et faux GitHub (`fake-app.ts`), fausse Open-Meteo (`fake-weather.ts`), faux services des tests de bout en bout (`e2e-fakes.ts`)                                                  |
 
 Les tests ne touchent **jamais** aux données de développement : `DATABASE_URL` ne sert qu'à créer et supprimer des bases jetables. L'utilisateur PostgreSQL doit pouvoir créer des bases (c'est le cas avec `npm run db:local`, `docker compose up -d` et la CI).
 
@@ -18,14 +18,21 @@ npm run test:e2e                                # construit SYLAS dans .next-e2e
 SYLAS_E2E_SKIP_BUILD=1 npm run test:e2e         # relance sans reconstruire
 SYLAS_E2E_CHROME=/usr/bin/google-chrome npm run test:e2e   # Chrome déjà installé (réseau filtré)
 npm run test:e2e -- --headed                    # voir le navigateur
-SYLAS_E2E_CAPTURES=/tmp/captures npm run test:e2e   # + captures d'écran du lot 1 (données de démonstration)
+SYLAS_E2E_CAPTURES=/tmp/captures npm run test:e2e   # + captures d'écran des lots 1 et 2 (données de démonstration)
+npm run test:e2e -- --project lot-2             # le parcours du lot 2 (le socle passe d'abord, il ouvre la session)
 ```
 
 ### Le serveur CalDAV de test (Radicale)
 
 `tests/integration/caldav.integration.ts` lance un vrai serveur CalDAV libre pour vérifier l'adaptateur iCloud (découverte, ETag, réponses 412). Installation : `python3 -m pip install --user radicale==3.5.10`. Sans Radicale, ce fichier est sauté en local ; en CI, `SYLAS_TEST_CALDAV=1` le rend obligatoire.
 
-## Le parcours de bout en bout (`e2e/socle.spec.ts`)
+## Les parcours de bout en bout
+
+Trois projets Playwright, dans l'ordre (`playwright.config.ts`) : `socle` enregistre la session du propriétaire à la fin (`test-results/e2e-proprietaire.json`) ; `lot-2` la reprend ; `captures` (seulement avec `SYLAS_E2E_CAPTURES`) remplit la base de démonstration et photographie les écrans. Avant Playwright, `tests/support/e2e-run.ts` crée la base jetable et démarre les **faux services** du lot 2 sur des ports fixes : Claude (3101, commandé à distance par le test : réponses préparées, compteur), Open-Meteo (3102) et une application du contrat SYLAS qui se présente comme Powerchair Manager avec toutes les capacités, fermeture comprise (3103 ; le vrai PCM est en lecture seule). Aucun appel ne sort de la machine.
+
+Pas de worker pendant ces tests : quand un parcours a besoin de lui (tri, règles, synchronisation d'une application), le test appelle les mêmes fonctions du cœur que lui.
+
+### `e2e/socle.spec.ts`
 
 1. Sans compte, toute page mène à l'installation (axe).
 2. L'installation refuse un mauvais jeton (les champs restent remplis), puis crée le compte ; le cockpit reste fermé.
@@ -41,9 +48,22 @@ SYLAS_E2E_CAPTURES=/tmp/captures npm run test:e2e   # + captures d'écran du lot
 12. Lot 1 · Raccourci iOS : jeton affiché une fois, capture refusée sans jeton valide, capture rangée « à trier » (axe).
 13. Lot 1 · Réglages de l'agenda et des tâches (axe).
 
+### `e2e/lot-02.spec.ts`
+
+1. Réglages › IA : clé Claude enregistrée chiffrée (jamais en clair en base, jamais réaffichée), plafond du mois (axe).
+2. Mails : une boîte et trois mails ; le tri (deux par Claude, la newsletter par règle) ; les règles créent la tâche et le colis ; vues, recherche, colis marqué livré (axe).
+3. Fiche d'un mail : HTML dans l'iframe isolée (script retiré, CSP `sandbox`, images bloquées), tri corrigé, brouillon proposé avec une consigne, « Suivre la réponse », « Envoyer » (axe).
+4. Assistant : une demande devient une proposition écrite par SYLAS ; rien n'existe avant « Valider » ; la tâche est créée ensuite (axe).
+5. « Dis Siri, SYLAS » : jeton de portée « assistant », refus d'un jeton inconnu avec une phrase à lire, réponse lue.
+6. Automatisations : règles de SYLAS, essai à blanc, interrupteur, « Lancer maintenant » du briefing, règle à moi créée puis supprimée (axe).
+7. Méga hub : clé refusée sans rien garder, Powerchair Manager branché, lecture, « Fermer dans l'app » envoyé puis tâche disparue (axe).
+8. Cockpit : briefing avec la météo, mails à traiter, colis, méga hub (axe).
+9. Digest, textes de SYLAS, Réglages › Mails (axe) ; aucune réponse préparée pour le faux Claude n'est restée inutilisée.
+
 ## Écrire un test
 
 - **Unitaire** pour toute fonction pure ; **intégration** dès qu'il y a du SQL ; **bout en bout** pour un parcours qu'Alex fera vraiment.
 - Données fictives uniquement (`example.test`, noms inventés).
+- Jamais d'appel réel à Claude, Google, Microsoft ou GitHub : les faux serveurs de `support/` vérifient ce que SYLAS envoie et répondent ce que le test prévoit.
 - Un test d'intégration crée sa base dans `beforeAll` avec `createTestDatabase("sujet")` et la supprime dans `afterAll`.
 - Tester aussi les refus (mauvais jeton, contexte inconnu, lien vers soi-même…), pas seulement le cas qui marche.

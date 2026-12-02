@@ -1,0 +1,478 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createPool, withTransaction, type Pool } from "../../src/lib/db";
+import { parseKeyring } from "../../src/lib/crypto/field-encryption";
+import { createLogger } from "../../src/lib/logger";
+import { addDays, localDate } from "../../src/lib/time";
+import { getConnector, saveConnector } from "../../src/connectors/store";
+import { findDefinition } from "../../src/connectors/registry";
+import { runConnectorPush, runConnectorSync } from "../../src/connectors/runner";
+import { applyRemoteMessage } from "../../src/domains/mail/mailbox";
+import type { NormalizedMessage } from "../../src/domains/mail/message";
+import { triagePending } from "../../src/domains/mail/triage";
+import { processAutomationEvents, runDueAutomations, startAutomations } from "../../src/automations/engine";
+import { FAKE_ANTHROPIC_KEY, FakeAnthropicRemote, reply } from "../support/fake-anthropic";
+import { FAKE_APP_API_KEY } from "../support/fake-app";
+import {
+  E2E_BASE_URL,
+  E2E_ENCRYPTION_KEYS,
+  E2E_FAKE_AI_URL,
+  E2E_FAKE_APP_URL,
+  E2E_FAKE_WEATHER_URL,
+  E2E_OWNER_STATE,
+} from "../support/e2e-settings";
+import { expectNoA11yViolations } from "./a11y";
+
+/**
+ * Parcours du lot 2, dans l'ordre où Alex le vivra après la mise à jour :
+ * clé Claude → premiers mails triés (tâche et colis créés par les règles) →
+ * fiche d'un mail, correction du tri, réponse proposée puis envoyée →
+ * assistant et proposition validée → « Dis Siri, SYLAS » → centre
+ * d'automatisations → Powerchair Manager branché au méga hub → cockpit.
+ *
+ * Il reprend la session ouverte par tests/e2e/socle.spec.ts (projet
+ * Playwright dépendant). Claude, Open-Meteo et l'application du hub sont de
+ * faux services locaux (tests/support/e2e-fakes.ts). Il n'y a pas de worker
+ * pendant les tests : quand un parcours a besoin de lui (tri, règles,
+ * synchronisation), le test appelle les mêmes fonctions du cœur que lui
+ * (`worker` ci-dessous).
+ */
+const ai = new FakeAnthropicRemote(E2E_FAKE_AI_URL);
+const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+const aiDeps = { keyring, env: { SYLAS_ANTHROPIC_BASE_URL: E2E_FAKE_AI_URL } };
+const engineDeps = { ai: aiDeps, weather: { baseUrl: E2E_FAKE_WEATHER_URL } };
+const logger = createLogger("warn", { process: "e2e-worker" });
+const today = localDate();
+
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+let pool: Pool;
+const ids = { matchMail: "", orderMail: "" };
+
+/** Ce que ferait le worker du NAS (scripts/worker.ts), appelé à la demande du test. */
+const worker = {
+  triage: () => triagePending(pool, aiDeps),
+  async rules() {
+    await processAutomationEvents(pool, engineDeps);
+    await runDueAutomations(pool, engineDeps);
+  },
+  /** Envoie les changements en attente vers l'application, puis la relit. */
+  async connector(id: string) {
+    const definition = findDefinition((await getConnector(pool, id))!.kind)!;
+    await runConnectorPush(pool, keyring, (await getConnector(pool, id))!, definition, logger);
+    return runConnectorSync(pool, keyring, (await getConnector(pool, id))!, definition, logger, "manual");
+  },
+};
+
+function message(m: Pick<NormalizedMessage, "providerId" | "subject" | "from" | "receivedAt"> & Partial<NormalizedMessage>) {
+  const full: NormalizedMessage = {
+    threadId: m.providerId,
+    messageIdHeader: `<${m.providerId}@example.test>`,
+    inReplyTo: null,
+    references: null,
+    folder: "inbox",
+    labels: ["INBOX"],
+    to: [{ name: "Alex", address: "club@example.test" }],
+    cc: [],
+    replyTo: [],
+    snippet: "",
+    bodyText: null,
+    bodyHtml: null,
+    sentAt: m.receivedAt,
+    isRead: false,
+    isStarred: false,
+    attachments: [],
+    listUnsubscribe: null,
+    listId: null,
+    isBulk: false,
+    sizeBytes: 4096,
+    ...m,
+  };
+  return full;
+}
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+  });
+  page = await context.newPage();
+  pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  // Le worker démarre après la mise à jour : il installe les règles de SYLAS et se place au bout du journal.
+  await startAutomations(pool);
+  await ai.reset();
+});
+
+test.afterAll(async () => {
+  await pool?.end();
+  await page?.context().close();
+});
+
+test("réglages › IA : la clé Claude est chiffrée et jamais réaffichée", async () => {
+  await page.goto("/reglages/ia");
+  await expect(page.getByRole("heading", { name: "IA", level: 1 })).toBeVisible();
+  await expect(page.getByText("Aucune clé : le tri, les brouillons et l'assistant attendent.")).toBeVisible();
+  await page.getByLabel("Clé API Anthropic").fill(FAKE_ANTHROPIC_KEY);
+  await page.getByRole("button", { name: "Enregistrer la clé" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Clé enregistrée (chiffrée)." })).toBeVisible();
+  await expect(page.getByText(`Clé enregistrée, se terminant par …${FAKE_ANTHROPIC_KEY.slice(-4)}.`)).toBeVisible();
+  await expect(page.getByLabel("Clé API Anthropic (remplace l'actuelle)")).toHaveValue("");
+  const stored = await pool.query<{ api_key_encrypted: string }>(`SELECT api_key_encrypted FROM ai_settings`);
+  expect(stored.rows[0]!.api_key_encrypted).not.toContain("sk-ant");
+
+  await page.getByLabel("Plafond mensuel (dollars US)").fill("15");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Plafond enregistré." })).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("mails : boîte unifiée triée par l'IA, tâche et colis créés par les règles", async () => {
+  // Une boîte Gmail branchée (sans Google pendant les tests) qui reçoit trois mails.
+  const receivedAt = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000);
+  const ctx = {
+    connectorId: "e2e-gmail",
+    contextId: "tigerstorm",
+    actor: "connector:e2e-gmail" as const,
+    triageEnabled: true,
+    triageFrom: receivedAt(48),
+  };
+  await withTransaction(pool, async (client) => {
+    await saveConnector(client, keyring, {
+      id: "e2e-gmail",
+      kind: "gmail",
+      label: "Gmail du club",
+      contextId: "tigerstorm",
+      config: {
+        provider: "google",
+        address: "club@example.test",
+        archiveSinceMonths: 24,
+        triage: true,
+        triageFrom: ctx.triageFrom.toISOString(),
+      },
+    });
+    await applyRemoteMessage(
+      client,
+      ctx,
+      message({
+        providerId: "e2e-match",
+        subject: "Feuille de match à renvoyer avant vendredi",
+        from: { name: "Camille Exemple", address: "camille@example.test" },
+        receivedAt: receivedAt(1),
+        snippet: "Peux-tu signer la feuille de match et me la renvoyer ?",
+        bodyText: "Bonjour Alex,\n\nPeux-tu signer la feuille de match et me la renvoyer avant vendredi ?\n\nMerci,\nCamille",
+      }),
+    );
+    await applyRemoteMessage(
+      client,
+      ctx,
+      message({
+        providerId: "e2e-commande",
+        subject: "Votre commande 4521 est expédiée",
+        from: { name: "Boutique Exemple", address: "commandes@boutique.example.test" },
+        receivedAt: receivedAt(2),
+        snippet: "Votre colis est en route.",
+        bodyText: "Votre commande 4521 est en route.",
+        bodyHtml:
+          '<p>Bonjour,</p><p>Votre commande <strong>4521</strong> est en route.</p><img src="https://pixel.example.test/ouvert.gif" alt=""><script>alert("x")</script>',
+      }),
+    );
+    await applyRemoteMessage(
+      client,
+      ctx,
+      message({
+        providerId: "e2e-lettre",
+        subject: "Les nouvelles du mois",
+        from: { name: "La lettre du club", address: "lettre@news.example.test" },
+        receivedAt: receivedAt(3),
+        snippet: "Au programme ce mois-ci : le stage de printemps.",
+        listUnsubscribe: "<https://news.example.test/desinscription>",
+        isBulk: true,
+      }),
+    );
+  });
+
+  // Le tri passe (les plus récents d'abord) ; la newsletter est rangée par une règle, sans Claude.
+  await ai.queue(
+    reply.json({
+      type: "action",
+      urgency: 3,
+      context: "tigerstorm",
+      summary: "Camille attend la feuille de match signée avant vendredi.",
+      dueOn: addDays(today, 3),
+      dueReason: "avant vendredi",
+      needsReply: true,
+      parcel: null,
+      appRequest: null,
+    }),
+    reply.json({
+      type: "commande",
+      urgency: 1,
+      context: "perso",
+      summary: "La commande 4521 est expédiée.",
+      // Comme Claude avec le schéma des sorties structurées : "" quand l'information manque.
+      dueOn: "",
+      dueReason: "",
+      needsReply: false,
+      parcel: {
+        merchant: "Boutique Exemple",
+        orderNumber: "4521",
+        carrier: "bpost",
+        trackingNumber: "CD123456789BE",
+        trackingUrl: "https://suivi.example.test/CD123456789BE",
+        status: "shipped",
+        orderedOn: "",
+        expectedOn: addDays(today, 2),
+        deliveredOn: "",
+      },
+      appRequest: null,
+    }),
+  );
+  expect(await worker.triage()).toMatchObject({ triaged: 2, rules: 1, failed: 0 });
+  await worker.rules();
+
+  await page.goto("/mails");
+  await expect(page.getByRole("heading", { name: "Mails", level: 1 })).toBeVisible();
+  const list = page.getByRole("region", { name: /À traiter/ });
+  await expect(list.getByRole("link", { name: "Feuille de match à renvoyer avant vendredi" })).toBeVisible();
+  await expect(list.getByText("Camille attend la feuille de match signée avant vendredi.")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: /Colis suivis/ }).getByRole("link", { name: "Boutique Exemple · commande 4521" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("navigation", { name: "Vues des mails" }).getByRole("link", { name: "Newsletters" }).click();
+  await expect(page.getByRole("link", { name: "Les nouvelles du mois" })).toBeVisible();
+
+  await page.getByLabel("Chercher dans les mails").fill("feuille");
+  await page.getByRole("button", { name: "Chercher" }).click();
+  await expect(page.getByRole("heading", { name: /Recherche « feuille »/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Feuille de match à renvoyer avant vendredi" })).toBeVisible();
+
+  // Le colis arrive : Alex le marque livré, le délai de retour apparaît.
+  await page.goto("/mails?vue=commandes");
+  await page.getByLabel("État du colis").selectOption("delivered");
+  await expect(page.getByText(/retour jusqu'au/)).toBeVisible();
+
+  const rows = await pool.query<{ id: string; provider_id: string }>(
+    `SELECT item_id AS id, provider_id FROM mail_messages WHERE connector_id = 'e2e-gmail'`,
+  );
+  ids.matchMail = rows.rows.find((r) => r.provider_id === "e2e-match")!.id;
+  ids.orderMail = rows.rows.find((r) => r.provider_id === "e2e-commande")!.id;
+});
+
+test("fiche d'un mail : HTML sans risque, tri corrigé, réponse proposée puis envoyée", async () => {
+  // Corps HTML nettoyé, dans une iframe sans script ; pixels espions bloqués.
+  await page.goto(`/mails/${ids.orderMail}`);
+  const frame = page.frameLocator('iframe[title="Contenu du mail"]');
+  await expect(frame.getByText("est en route.")).toBeVisible();
+  await expect(frame.locator("script")).toHaveCount(0);
+  const html = await page.request.get(`/api/mails/${ids.orderMail}/html`);
+  expect(html.headers()["content-security-policy"]).toMatch(/^sandbox; default-src 'none'; img-src data:;/);
+  expect(html.headers()["x-frame-options"]).toBe("SAMEORIGIN");
+  // Le script est retiré ; l'image distante reste dans le HTML mais la politique (img-src data:) l'empêche de se charger.
+  expect(await html.text()).not.toContain("<script");
+  const withImages = await page.request.get(`/api/mails/${ids.orderMail}/html?images=1`);
+  expect(withImages.headers()["content-security-policy"]).toContain("img-src data: https:;");
+
+  await page.goto(`/mails/${ids.matchMail}`);
+  await expect(page.getByRole("heading", { name: "Feuille de match à renvoyer avant vendredi", level: 1 })).toBeVisible();
+  const triage = page.getByRole("region", { name: /Tri/ });
+  await expect(triage.getByText(/À faire · urgence haute · échéance/)).toBeVisible();
+  // La règle « Mail → tâche » a créé la tâche, liée au mail.
+  await expect(
+    page.getByRole("region", { name: /Éléments liés/ }).getByRole("link", { name: /Camille attend la feuille de match/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.locator("summary").filter({ hasText: "Corriger le tri" }).click();
+  await page.getByLabel("Urgence").selectOption("4");
+  await triage.getByRole("button", { name: "Corriger le tri" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Tri corrigé." })).toBeVisible();
+  await expect(triage.getByText(/urgence critique/)).toBeVisible();
+
+  await ai.queue(reply.text("Bonjour Camille,\n\nJe te renvoie la feuille signée jeudi.\n\nAlex"));
+  await page.getByLabel("Consigne pour l'IA (facultatif)").fill("Confirme pour jeudi");
+  await page.getByRole("button", { name: "Proposer une réponse" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Brouillon proposé : relis-le avant d'envoyer." })).toBeVisible();
+  const body = page.getByLabel("Message (proposé par l'IA, à relire)");
+  await expect(body).toHaveValue(/Je te renvoie la feuille signée jeudi\./);
+  await expect(page.getByLabel("À", { exact: true })).toHaveValue("Camille Exemple <camille@example.test>");
+  expect((await ai.state()).lastUserText).toContain("Confirme pour jeudi");
+
+  await page.getByLabel("Suivre la réponse (tâche en attente, relance proposée après 5 jours)").check();
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(page.getByText("Réponse en cours d'envoi : le worker l'envoie dans les secondes qui viennent.")).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("assistant : une demande devient une proposition, validée par Alex", async () => {
+  await ai.queue(
+    reply.tool("proposer_tache", {
+      titre: "Réserver le terrain pour le tournoi",
+      echeance: "2030-03-14",
+      contexte: "tigerstorm",
+      importance: 3,
+    }),
+    reply.text("Je te propose la tâche ci-dessous : elle n'existera qu'après ta validation."),
+  );
+  await page.goto("/assistant");
+  await expect(page.getByRole("heading", { name: "Assistant", level: 1 })).toBeVisible();
+  await page.getByLabel("Ta question à SYLAS").fill("Rappelle-moi de réserver le terrain pour le tournoi le 14 mars 2030");
+  await page.getByRole("button", { name: "Envoyer" }).click();
+
+  const log = page.getByRole("log", { name: "Conversation avec SYLAS" });
+  await expect(log.getByText("Je te propose la tâche ci-dessous : elle n'existera qu'après ta validation.")).toBeVisible();
+  const proposals = page.getByRole("group", { name: "Propositions de cette conversation" });
+  // La phrase est écrite par SYLAS à partir des paramètres vérifiés, pas par Claude.
+  await expect(
+    proposals.getByRole("paragraph").filter({ hasText: "Créer la tâche « Réserver le terrain pour le tournoi » pour le" }),
+  ).toBeVisible();
+  const before = await pool.query(`SELECT 1 FROM items WHERE kind = 'task' AND title = 'Réserver le terrain pour le tournoi'`);
+  expect(before.rowCount).toBe(0);
+  await expectNoA11yViolations(page);
+
+  await proposals.getByRole("button", { name: /^Valider/ }).click();
+  await expect(proposals.getByText("ASSISTANT · VALIDÉE")).toBeVisible();
+  const after = await pool.query(`SELECT 1 FROM items WHERE kind = 'task' AND title = 'Réserver le terrain pour le tournoi'`);
+  expect(after.rowCount).toBe(1);
+  // La conversation est gardée, titrée par la question.
+  await expect(page.getByRole("link", { name: "Rappelle-moi de réserver le terrain pour le tournoi le 14…" })).toBeVisible();
+});
+
+test("« Dis Siri, SYLAS » : jeton de portée assistant, réponse à lire à voix haute", async () => {
+  await page.goto("/reglages/raccourcis");
+  await page.getByLabel("Nom de l'appareil").fill("iPhone e2e (Siri)");
+  await page.getByLabel("Portée").selectOption("assistant");
+  await page.getByRole("button", { name: "Créer un jeton" }).click();
+  const token = (await page.locator("code.token").textContent())!.trim();
+  await expectNoA11yViolations(page);
+
+  const refused = await page.request.post("/api/assistant/siri", {
+    headers: { authorization: "Bearer sylas_cap_inconnu" },
+    data: { text: "Qu'est-ce que j'ai demain ?" },
+  });
+  expect(refused.status()).toBe(401);
+  // Même en échec, Siri a une phrase à dire.
+  expect((await refused.json()).reply).toMatch(/jeton « Assistant »/);
+
+  await ai.queue(reply.text("Demain, une seule chose : renvoyer la feuille de match à Camille."));
+  const asked = await page.request.post("/api/assistant/siri", {
+    headers: { authorization: `Bearer ${token}` },
+    data: { text: "Qu'est-ce que j'ai demain ?" },
+  });
+  expect(asked.status()).toBe(200);
+  expect(await asked.json()).toEqual({
+    ok: true,
+    reply: "Demain, une seule chose : renvoyer la feuille de match à Camille.",
+    proposals: 0,
+  });
+  await page.getByRole("button", { name: "J'ai copié le jeton" }).click();
+});
+
+test("automatisations : règles de SYLAS, essai à blanc, briefing lancé, règle « quand… alors… »", async () => {
+  await page.goto("/automatisations");
+  await expect(page.getByRole("heading", { name: "Automatisations", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "◢ Briefing du matin", level: 3 })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Essai à blanc : rien n'est modifié ni envoyé.
+  await page.getByRole("button", { name: "Tester Secrets qui expirent" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Essai à blanc :" })).toContainText("Rien n'a été modifié ni envoyé.");
+
+  // Interrupteur d'une règle.
+  const toggle = page.getByRole("switch", { name: /Mail → tâche/ });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(page.getByRole("status").filter({ hasText: "Règle coupée." })).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+
+  // « Lancer maintenant » : le worker passe et Claude écrit le briefing du jour.
+  await page.getByRole("button", { name: "Lancer maintenant Briefing du matin" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Demandé : le worker la lance dans la minute." })).toBeVisible();
+  await ai.queue(reply.text("Bonjour Alex. Une feuille de match à renvoyer avant vendredi, et un colis en route."));
+  await worker.rules();
+  await page.reload();
+  const briefingRule = page.getByRole("article", { name: /Briefing du matin/ });
+  await expect(briefingRule.getByRole("heading", { level: 3 })).toContainText("Fait");
+
+  // Une règle à moi.
+  await page.getByLabel("Nom de la règle").fill("Factures urgentes → tâche");
+  await page.getByLabel("Type de mail").selectOption("facture");
+  await page.getByLabel("Urgence au moins").selectOption("3");
+  await page.getByLabel("Titre de la tâche").fill("Payer : {titre}");
+  await page.getByRole("button", { name: "Créer la règle" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Règle créée et allumée." })).toBeVisible();
+  const mine = page.getByRole("article", { name: /Factures urgentes → tâche/ });
+  await expect(mine).toContainText("règle à toi");
+  await expectNoA11yViolations(page);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await mine.getByRole("button", { name: "Supprimer Factures urgentes → tâche" }).click();
+  await expect(mine).toHaveCount(0);
+});
+
+test("méga hub : Powerchair Manager branché, tâche fermée dans l'app après validation", async () => {
+  await page.goto("/reglages/hub");
+  await expect(page.getByRole("heading", { name: "Méga hub", level: 1 })).toBeVisible();
+  await page.getByLabel("Adresse de l'application").fill(E2E_FAKE_APP_URL);
+  // Une clé bien formée que l'application refuse : rien n'est enregistré.
+  await page.getByLabel("Clé SYLAS (créée dans l'application)").fill(`sylas_app_${"B".repeat(43)}`);
+  await page.getByRole("button", { name: "Brancher l'application" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /Clé refusée par l'application/ })).toBeVisible();
+  await page.getByLabel("Clé SYLAS (créée dans l'application)").fill(FAKE_APP_API_KEY);
+  await page.getByRole("button", { name: "Brancher l'application" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Powerchair Manager est branchée" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Applications branchées/ }).getByText("Powerchair Manager", { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Le worker lit l'application (toutes les 5 minutes sur le NAS).
+  expect(await worker.connector("app-powerchair-manager")).toMatchObject({ status: "ok" });
+  await page.goto("/hub");
+  await expect(page.getByRole("heading", { name: "Méga hub", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Powerchair Manager/, level: 2 })).toBeVisible();
+  await expect(page.getByText("FAUTEUILS SUIVIS")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Contrôler la batterie du fauteuil FR-102" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Fauteuil qui tire à gauche" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Fermer dans l'app : Contrôler la batterie du fauteuil FR-102" }).click();
+  await expect(page.getByText("Fermeture en cours…")).toBeVisible();
+  // Le worker envoie la fermeture (avec sa clé d'idempotence), puis relit l'application.
+  await worker.connector("app-powerchair-manager");
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Contrôler la batterie du fauteuil FR-102" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Relancer le fournisseur de pneus" })).toBeVisible();
+});
+
+test("cockpit : briefing du matin avec la météo, mails, colis et méga hub", async () => {
+  await page.goto("/");
+  const briefing = page.getByRole("region", { name: /Briefing du matin/ });
+  await expect(briefing.getByText("Bonjour Alex. Une feuille de match à renvoyer avant vendredi, et un colis en route.")).toBeVisible();
+  await expect(briefing.getByText(/BRUXELLES : 7 °C, COUVERT/)).toBeVisible();
+  await expect(briefing.getByRole("button", { name: "Écouter" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: /Mails à traiter/ }).getByRole("link", { name: "Feuille de match à renvoyer avant vendredi" }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: /Colis/ }).getByText("Boutique Exemple · commande 4521")).toBeVisible();
+  await expect(page.getByRole("region", { name: /Méga hub/ }).getByText("Relancer le fournisseur de pneus")).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("pages du lot 2 accessibles", async () => {
+  for (const [path, title] of [
+    ["/mails/digest", "Digest des newsletters"],
+    ["/assistant/textes", "Textes de SYLAS"],
+    ["/reglages/mails", "Mails"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+    await expectNoA11yViolations(page);
+  }
+  // Rien n'est resté en file chez le faux Claude : chaque appel attendu a eu lieu.
+  expect((await ai.state()).queued).toBe(0);
+});

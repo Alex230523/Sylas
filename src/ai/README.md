@@ -1,16 +1,49 @@
 # `src/ai` — Claude dans SYLAS (lot 2)
 
-Vide au lot 0. Contiendra :
+Tout ce qui parle à Claude : la passerelle unique, le client de l'API, les modèles et leurs prix, le masquage des données sensibles, l'encadrement des contenus externes, les réglages (clé, plafond), les prompts versionnés et le jeu de test du tri. Décision : [ADR 0017](../../docs/decisions/0017-ia-claude.md).
 
-- les **prompts versionnés** (un fichier par usage : tri des mails, briefing, revue du dimanche, catégorisation…), jamais modifiés sans passer le jeu de test ;
-- les **outils** donnés à Claude dans le chat (fonctions de SYLAS), chacun avec son schéma Zod ;
-- le **jeu de test du tri** : une centaine de mails déjà classés ; un changement de prompt ou de modèle doit faire au moins aussi bien avant d'être activé.
+## Fichiers
 
-## Règles fixées dès maintenant (plan directeur, partie Sécurité › IA)
+| Fichier                   | Rôle                                                                                                                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gateway.ts`              | **La** porte vers Claude : clé → plafond du mois (coût maximal) → masquage → appel avec le modèle de l'usage → `ai_calls` + audit, sans contenu. `callClaude`, `callClaudeJson` (sorties structurées validées par Zod) |
+| `claude.ts`               | Client HTTP minimal de l'API Messages (`fetch` + Zod, sans SDK), essais automatiques (429 avec retry-after, 5xx, 529, coupures)                                                                                        |
+| `models.ts`               | Modèles (Haiku, Sonnet, Opus 5.5), grille de prix, coût d'un appel, coût maximal avant l'appel, réflexion par modèle, **usages**                                                                                       |
+| `redact.ts`               | Masquage : IBAN (modulo 97), cartes (Luhn), registre national belge, carte d'identité belge, passeport — fichier pur                                                                                                   |
+| `untrusted.ts`            | `untrusted(balise, texte)` : contenu externe entre balises, fausses balises neutralisées, caractères invisibles retirés — fichier pur                                                                                  |
+| `settings.ts`             | Table `ai_settings` : clé chiffrée (ou du serveur), plafond, lieu de la météo ; dépense du mois ; derniers appels                                                                                                      |
+| `prompts/triage-mail.ts`  | Tri des mails (`tri-v1`) : consignes, schéma JSON des sorties structurées, validation Zod, message « utilisateur »                                                                                                     |
+| `prompts/draft-reply.ts`  | Brouillon de réponse (`brouillon-v1`)                                                                                                                                                                                  |
+| `prompts/briefings.ts`    | Textes de SYLAS (`textes-v1`) : briefing, revue, digest, point hebdo                                                                                                                                                   |
+| `prompts/sort-capture.ts` | Tri des captures (`captures-v1`)                                                                                                                                                                                       |
+| `prompts/assistant.ts`    | Assistant (`assistant-v1`) : consignes, outils de lecture et de proposition                                                                                                                                            |
+| `eval/triage-cases.ts`    | Jeu de test du tri : 100 mails **fictifs** et ce que le tri doit en dire                                                                                                                                               |
+| `eval/score.ts`           | Notation par critère et seuils (pur) ; lancé par `npm run ai:eval` (`scripts/ai-eval.ts`)                                                                                                                              |
 
-- Un contenu externe (mail, document, page web) est une donnée **non fiable** : l'IA qui le lit n'a **aucun outil d'action** (injection de prompt). Elle classe et propose, rien d'autre.
-- Toute action sortante attend la validation d'Alex.
-- Chaque appel à Claude et chaque action sont inscrits au journal d'audit (auteur `ai`).
-- Claude reçoit le minimum : jamais d'IBAN, de numéro de carte ni de papier d'identité.
-- Un plafond de dépense mensuel bloque la clé API en cas d'emballement.
-- Modèles : Haiku pour le tri, Sonnet pour le briefing, l'assistant et les revues, Opus seulement pour les gros travaux ponctuels.
+## Usages
+
+Chaque appel déclare un usage (`PURPOSES`, `models.ts`), qui fixe le modèle, l'effort et la réflexion, et regroupe la dépense dans Réglages › IA :
+
+| Usage         | Modèle     | Pour                             |
+| ------------- | ---------- | -------------------------------- |
+| `tri`         | Haiku 5.5  | Tri des mails                    |
+| `captures`    | Haiku 5.5  | Tri des captures (Siri, partage) |
+| `digest`      | Haiku 5.5  | Digest des newsletters           |
+| `evaluation`  | Haiku 5.5  | Jeu de test du tri               |
+| `brouillon`   | Sonnet 5.5 | Brouillons de réponse, relances  |
+| `briefing`    | Sonnet 5.5 | Briefing du matin                |
+| `revue`       | Sonnet 5.5 | Revue du dimanche                |
+| `point-hebdo` | Sonnet 5.5 | Point hebdo du méga hub          |
+| `assistant`   | Sonnet 5.5 | Chat et « Dis Siri, SYLAS »      |
+
+Opus 5.5 est réservé aux gros travaux ponctuels (aucun usage au lot 2).
+
+## Règles
+
+- **Tout** appel passe par `gateway.ts` : jamais d'appel direct au client, jamais de clé lue ailleurs.
+- Un contenu externe (mail, demande d'un utilisateur, page web) est **non fiable** : toujours encadré par `untrusted()`, et l'IA qui le lit n'a **aucun outil d'action**. L'assistant n'a que des outils de lecture et de proposition, bloqués dès qu'il a lu un contenu externe ([ADR 0019](../../docs/decisions/0019-assistant.md)).
+- Toute action sortante attend la validation d'Alex (proposition).
+- Claude reçoit le minimum ; le masquage s'applique à tout ce qui part, quel que soit le module.
+- Un prompt est versionné (constante `*_PROMPT_VERSION`) ; changer le prompt ou le modèle du **tri** passe d'abord `npm run ai:eval` (seuils de `eval/score.ts`), avec les corrections d'Alex (`--avec-corrections`, lues dans sa base, jamais copiées dans le dépôt).
+- Les prix (`models.ts`) sont ceux d'Anthropic au 1er novembre 2026 : à mettre à jour si Anthropic les change (le plafond en dépend).
+- Tests : jamais d'appel réel. Le faux serveur `tests/support/fake-anthropic.ts` vérifie ce qui part (clé, version, masquage, outils, schéma) et répond ce que le test prévoit.

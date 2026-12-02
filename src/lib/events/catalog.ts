@@ -17,8 +17,13 @@ import { z } from "zod";
  * disparaît avec lui.
  */
 const id = z.string().min(1);
+const count = z.number().int().nonnegative();
 const taskStatus = z.enum(["inbox", "todo", "in_progress", "waiting", "someday", "done", "cancelled"]);
 const calendarOperation = z.enum(["create", "update", "delete"]);
+const mailFolder = z.enum(["inbox", "sent", "archive", "drafts", "spam", "trash", "other"]);
+const mailType = z.enum(["action", "info", "facture", "billet", "commande", "newsletter"]);
+const parcelStatus = z.enum(["ordered", "shipped", "delivered", "returned", "cancelled"]);
+const proposalSource = z.enum(["assistant", "siri", "automation"]);
 
 export const EVENT_SCHEMAS = {
   "item.created": z.object({ kind: z.string(), source: z.string() }),
@@ -66,6 +71,35 @@ export const EVENT_SCHEMAS = {
     goals: z.number().int().nonnegative(),
     skipped: z.number().int().nonnegative(),
   }),
+  // Lot 2 · Mails (ADR 0018) : jamais l'expéditeur, le sujet ni le corps.
+  "mail.received": z.object({ connectorId: id, folder: mailFolder }),
+  "mail.triaged": z.object({
+    type: mailType,
+    urgency: z.number().int().min(1).max(4),
+    method: z.enum(["ai", "rules", "owner"]),
+    needsReply: z.boolean(),
+    hasDue: z.boolean(),
+    // Le tri a repéré un colis, une demande d'utilisateur d'une app (règles « Colis et retours », « Demandes → tickets »).
+    parcel: z.boolean(),
+    appRequest: z.boolean(),
+  }),
+  "mail.reply_queued": z.object({ connectorId: id, aiGenerated: z.boolean() }),
+  // followUp : « Suivre la réponse » était coché (règle « En attente de réponse »).
+  "mail.sent": z.object({ connectorId: id, followUp: z.boolean() }),
+  "mail.send_failed": z.object({ connectorId: id, attempts: count }),
+  "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
+  "parcel.updated": z.object({ status: parcelStatus }),
+  // Lot 2 · IA et assistant (ADR 0017, 0019)
+  "ai.proposal_created": z.object({ kind: id, source: proposalSource }),
+  "ai.proposal_decided": z.object({ kind: id, decision: z.enum(["accepted", "rejected", "failed"]) }),
+  "assistant.briefing_created": z.object({ kind: z.enum(["morning", "weekly_review", "newsletter_digest", "hub_weekly"]) }),
+  // Lot 2 · Méga hub (ADR 0021)
+  "hub.request_received": z.object({ app: id, origin: z.enum(["app", "mail"]) }),
+  "hub.task_close_requested": z.object({ connectorId: id }),
+  "hub.task_closed": z.object({ connectorId: id }),
+  "hub.task_close_failed": z.object({ connectorId: id, attempts: count }),
+  // Lot 2 · Centre d'automatisations (ADR 0020) : une règle d'Alex en échec.
+  "automation.rule_failed": z.object({ ruleId: id }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -93,6 +127,21 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "automation.template_applied": "Modèle de tâches appliqué",
   "automation.deadline_task_created": "Échéance récurrente : tâche créée",
   "import.notion_completed": "Import Notion",
+  "mail.received": "Mail reçu",
+  "mail.triaged": "Mail trié",
+  "mail.reply_queued": "Réponse à envoyer",
+  "mail.sent": "Mail envoyé",
+  "mail.send_failed": "Envoi de mail en échec",
+  "mail.archive_requested": "Mail à ranger chez le fournisseur",
+  "parcel.updated": "Colis mis à jour",
+  "ai.proposal_created": "Proposition de l'IA",
+  "ai.proposal_decided": "Proposition de l'IA : décision",
+  "assistant.briefing_created": "Briefing rédigé",
+  "hub.request_received": "Demande d'un utilisateur",
+  "hub.task_close_requested": "Méga hub : fermeture demandée",
+  "hub.task_closed": "Méga hub : tâche fermée dans l'app",
+  "hub.task_close_failed": "Méga hub : fermeture en échec",
+  "automation.rule_failed": "Automatisation en échec",
 };
 
 export function isEventType(value: string): value is EventType {

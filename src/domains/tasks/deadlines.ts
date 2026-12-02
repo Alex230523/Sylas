@@ -148,17 +148,35 @@ export async function deleteDeadline(db: Queryable, id: string): Promise<void> {
   if (!result.rowCount) throw new AppError("NOT_FOUND");
 }
 
+/** Échéances entrées dans leur délai de préparation (avec ou sans tâche déjà créée). */
+async function dueDeadlines(db: Queryable, today: string): Promise<{ deadline: DeadlineRecord; dueOn: string }[]> {
+  const deadlines = (await db.query<DeadlineRecord>(`SELECT ${COLUMNS} FROM recurring_deadlines WHERE enabled`)).rows;
+  const due: { deadline: DeadlineRecord; dueOn: string }[] = [];
+  for (const deadline of deadlines) {
+    const dueOn = occurrenceOnOrAfter(deadline.recurrence, deadline.first_due_on, today);
+    if (dueOn && daysBetween(today, dueOn) <= deadline.lead_days) due.push({ deadline, dueOn });
+  }
+  return due;
+}
+
+/** Ce que l'automatisation créerait maintenant, sans rien créer (bouton « Tester »). */
+export async function pendingDeadlineTasks(db: Queryable, today = localDate()): Promise<{ title: string; dueOn: string }[]> {
+  const pending: { title: string; dueOn: string }[] = [];
+  for (const { deadline, dueOn } of await dueDeadlines(db, today)) {
+    const done = await db.query(`SELECT 1 FROM recurring_deadline_tasks WHERE deadline_id = $1 AND due_on = $2`, [deadline.id, dueOn]);
+    if (!done.rowCount) pending.push({ title: deadline.title, dueOn });
+  }
+  return pending;
+}
+
 /**
  * Tâche du worker (quotidienne) : crée les tâches des échéances qui entrent
  * dans leur délai de préparation. Idempotent : une échéance donnée (même
  * date) ne crée jamais deux tâches, même après une panne ou un rejeu.
  */
 export async function generateDeadlineTasks(db: Queryable, actor: Actor, today = localDate()): Promise<number> {
-  const deadlines = (await db.query<DeadlineRecord>(`SELECT ${COLUMNS} FROM recurring_deadlines WHERE enabled`)).rows;
   let created = 0;
-  for (const deadline of deadlines) {
-    const dueOn = occurrenceOnOrAfter(deadline.recurrence, deadline.first_due_on, today);
-    if (!dueOn || daysBetween(today, dueOn) > deadline.lead_days) continue;
+  for (const { deadline, dueOn } of await dueDeadlines(db, today)) {
     created += await withTransaction(db, async (client) => {
       const claimed = await client.query(
         `INSERT INTO recurring_deadline_tasks (deadline_id, due_on) VALUES ($1, $2) ON CONFLICT DO NOTHING`,

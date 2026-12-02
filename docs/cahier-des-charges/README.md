@@ -29,10 +29,10 @@ Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. 
 | [Cockpit](cockpit.md)                              | 1, puis chaque lot | 2          | 5       | Livré, en recette (lot 01) |
 | [Agenda](agenda.md)                                | 1                  | 3          | 5       | Livré, en recette (lot 01) |
 | [Tâches](taches.md)                                | 1                  | 3          | 5       | Livré, en recette (lot 01) |
-| [Mails + tri IA](mails.md)                         | 2                  | 4          | 5       | À venir                    |
-| [Assistant SYLAS](assistant.md)                    | 2, puis chaque lot | 4          | 4       | À venir                    |
-| [Centre d'automatisations](automatisations.md)     | 2                  | 3          | 4       | À venir                    |
-| [Méga hub business](mega-hub.md)                   | 2                  | 3          | 4       | À venir                    |
+| [Mails + tri IA](mails.md)                         | 2                  | 4          | 5       | Livré, en recette (lot 02) |
+| [Assistant SYLAS](assistant.md)                    | 2, puis chaque lot | 4          | 4       | Livré, en recette (lot 02) |
+| [Centre d'automatisations](automatisations.md)     | 2                  | 3          | 4       | Livré, en recette (lot 02) |
+| [Méga hub business](mega-hub.md)                   | 2                  | 3          | 4       | Livré, en recette (lot 02) |
 | [CRM perso/pro](crm.md)                            | 3                  | 3          | 4       | À venir                    |
 | [Santé](sante.md)                                  | 3                  | 2          | 3       | À venir                    |
 | [Documents et admin](documents.md)                 | 3                  | 2          | 3       | À venir                    |
@@ -48,7 +48,7 @@ Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. 
 
 ## Automatisations
 
-Trente-huit automatisations, chacune décrite dans le fichier de son module. Chacune deviendra une règle du [centre d'automatisations](automatisations.md) (lot 2), avec son interrupteur et son journal. Les plus utiles au quotidien : briefing du matin, mail → tâche, préparation des événements, suivi des réponses. Seule « Santé du système » appartient au lot 0 : elle est livrée.
+Trente-huit automatisations, chacune décrite dans le fichier de son module. Chacune devient une règle du [centre d'automatisations](automatisations.md), avec son interrupteur et son journal : celles des lots 0 à 2 sont livrées (16 règles dans le centre, plus « Santé du système », le tri des mails et les synchronisations réglés ailleurs). Les plus utiles au quotidien : briefing du matin, mail → tâche, préparation des événements, suivi des réponses.
 
 ## Connecteurs et limites connues
 
@@ -78,7 +78,7 @@ Le centre des connecteurs (livré au lot 0) affiche ce catalogue et l'état de c
 | Claude Desktop / Claude Code | Serveur MCP local à travers Tailscale (`mcp/`)     | Gros travaux : dossier de subsides, plan de voyage, revue trimestrielle       |
 | App Claude sur iPhone        | —                                                  | Pas tant que SYLAS reste fermé à Internet (voulu)                             |
 
-Coût estimé : 5 à 6 $ par mois. Qualité : une centaine de mails déjà classés servent de jeu de test ; un changement de prompt ou de modèle doit faire au moins aussi bien avant d'être activé.
+Coût estimé : 5 à 6 $ par mois, borné par un plafond réglable dans Réglages › IA ([ADR 0017](../decisions/0017-ia-claude.md)). Qualité : 100 mails fictifs déjà classés servent de jeu de test (`npm run ai:eval`, plus les corrections d'Alex) ; un changement de prompt ou de modèle doit atteindre les seuils avant d'être activé. Livré au lot 2 : tâches de fond et chat (avec « Dis Siri, SYLAS ») ; le serveur MCP pour Claude Desktop / Claude Code est reporté.
 
 ## Migration depuis Notion
 
@@ -101,6 +101,6 @@ Matériel au départ : environ 1 150 à 1 260 € (NAS DXP4800 Plus, deux disque
 
 ## Points ouverts (au 31 octobre 2026)
 
-- Alex est-il administrateur du Workspace de Prêt ? (autoriser l'application SYLAS, lot 2)
+- ~~Alex est-il administrateur du Workspace de Prêt ?~~ Oui (réponse d'Alex au démarrage du lot 02) : il y autorise l'application SYLAS ([runbook](../runbooks/brancher-gmail.md)).
 - Coût du mode restreint d'Enable Banking et présence de toutes les banques d'Alex (lot 4).
 - Retours d'Alex sur la maquette grand écran avant la version iPhone.

@@ -1,8 +1,27 @@
 /**
- * Réglages partagés par playwright.config.ts et les tests de bout en bout.
- * Valeurs de test uniquement : elles sont publiques et ne protègent rien.
+ * Réglages partagés par playwright.config.ts, tests/support/e2e-run.ts et les
+ * tests de bout en bout. Valeurs de test uniquement : elles sont publiques et
+ * ne protègent rien.
  */
 export const E2E_PORT = 3100;
 /** « localhost » et non 127.0.0.1 : les passkeys exigent un nom de domaine. */
 export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
 export const E2E_SETUP_TOKEN = "jeton-installation-e2e-uniquement-0123456789";
+/** Clé de chiffrement des champs sensibles du serveur de test ; les tests la connaissent pour jouer le worker. */
+export const E2E_ENCRYPTION_KEYS = "e2e:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
+/**
+ * Faux services lancés par tests/support/e2e-run.ts avant Playwright (lot 2) :
+ * SYLAS n'appelle jamais Claude, Open-Meteo ni une vraie application pendant
+ * les tests.
+ */
+export const E2E_FAKE_AI_URL = "http://127.0.0.1:3101";
+export const E2E_FAKE_WEATHER_URL = "http://127.0.0.1:3102";
+export const E2E_FAKE_APP_URL = "http://127.0.0.1:3103";
+
+/**
+ * Session du propriétaire, enregistrée à la fin de tests/e2e/socle.spec.ts et
+ * reprise par les parcours suivants (projets Playwright dépendants). Dans
+ * test-results/, ignoré par Git et vidé à chaque lancement.
+ */
+export const E2E_OWNER_STATE = "test-results/e2e-proprietaire.json";

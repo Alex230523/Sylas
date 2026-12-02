@@ -1,28 +1,35 @@
 # Méga hub business
 
-| Lot | Difficulté | Urgence | État    | Identifiant |
-| --- | ---------- | ------- | ------- | ----------- |
-| 2   | 3/5        | 4/5     | À venir | `mega-hub`  |
+| Lot | Difficulté | Urgence | État                       | Identifiant |
+| --- | ---------- | ------- | -------------------------- | ----------- |
+| 2   | 3/5        | 4/5     | Livré, en recette (lot 02) | `mega-hub`  |
 
 Le prolongement des hubs de gestion de Powerchair Manager, Prêt, Volte (et de toute future app), plus un espace Tigerstorm.
 
 ## Fonctionnalités
 
-- Toutes les tâches et demandes des apps dans une seule liste, triable par urgence et par app, avec « ouvrir dans l'app ».
-- Finances, tâches, demandes des utilisateurs reçues par mail, accès CRM, documents, échéances.
-- Point hebdo rédigé par l'IA.
-- Activité GitHub.
-- Agir dans une app (fermer une tâche, répondre) seulement après validation d'Alex.
+- Toutes les tâches et demandes des apps dans une seule liste, triable par urgence et par app, avec « ouvrir dans l'app ». — **Livré** (`/hub` : Tout, Tâches, Demandes ; grouper par application).
+- Indicateurs de chaque application. — **Livré** (valeur, unité, période, tendance).
+- Demandes des utilisateurs reçues par mail. — **Livré** (règle « Demandes utilisateurs → tickets », suivi Nouvelle → Fermée).
+- Point hebdo rédigé par l'IA. — **Livré** (lundi 7 h 30).
+- Activité GitHub. — **Livré** (lecture seule : pull requests, issues, exécutions des Actions, 60 jours).
+- Agir dans une app (fermer une tâche) seulement après validation d'Alex. — **Livré** (« Fermer dans l'app », ou proposition de l'assistant), pour les applications qui annoncent la capacité `close_task` ; Powerchair Manager est en lecture seule (ses tâches se règlent dans sa console).
+- Finances, accès CRM, documents, échéances des apps. — Avec leurs lots (Finances : 4 ; CRM et Documents : 3).
 
 ## Données et connecteurs
 
-API de chaque app (contrat SYLAS), mails, tâches, CRM, Actual Budget, GitHub.
+API de chaque app par le **contrat SYLAS v1.0** ([ADR 0021](../decisions/0021-contrat-sylas.md), [spécification](../../packages/contrat-sylas/README.md), [runbook](../runbooks/brancher-une-app.md)) : Powerchair Manager au lot 2, Prêt et Volte ensuite. Mails (demandes d'utilisateurs), GitHub (jeton en lecture seule).
 
 ## Automatisations
 
-| Automatisation       | Déclencheur → résultat                                                                                                                                                                 | Lot |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| Méga hub synchronisé | Toutes les 5 minutes → tâches, demandes et indicateurs de Powerchair Manager, Prêt et Volte récupérés par leur API ; une tâche fermée dans SYLAS se ferme dans l'app, après validation | 2   |
+| Automatisation          | Déclencheur → résultat                                                                                                                                                                 | Lot | État                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------- |
+| Méga hub synchronisé    | Toutes les 5 minutes → tâches, demandes et indicateurs de Powerchair Manager, Prêt et Volte récupérés par leur API ; une tâche fermée dans SYLAS se ferme dans l'app, après validation | 2   | Livré (connecteur par application ; boîte d'envoi idempotente) |
+| Point hebdo du méga hub | Lundi 7 h 30 → état de chaque application et des dépôts GitHub                                                                                                                         | 2   | Livré                                                          |
+
+## Urgence d'une entrée
+
+Poids de la priorité donnée par l'application × facteur d'échéance : en retard 3, aujourd'hui 2,5, dans 3 jours au plus 2, dans 7 jours au plus 1,5, sinon 1 ; une demande encore « nouvelle » compte 1,5 fois plus (`hubUrgency`, `src/domains/hub/hub.ts`, testée dans `tests/integration/hub.integration.ts`).
 
 ## Éléments
 
@@ -30,12 +37,21 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `app
 
 ## Liens avec les autres modules
 
-Tâches, Mails, CRM, Finances.
+Tâches, Mails (demandes reçues par mail), Assistant (lecture, proposition de fermeture), Cockpit (widget « Méga hub »), CRM (lot 3), Finances (lot 4).
 
 ## Notes
 
-**Le contrat SYLAS** : chaque app expose une petite API standard (tâches, demandes des utilisateurs, indicateurs, finances, événements), protégée par une clé propre à SYLAS, décrite par un paquet TypeScript partagé. SYLAS va chercher, l'app ne pousse rien. Une nouvelle app rejoint le méga hub quand Alex ajoute son adresse et sa clé dans SYLAS, sans toucher au code.
+**Le contrat SYLAS** : chaque app expose une petite API standard (`/info`, `/tasks`, `/requests`, `/metrics`, `/tasks/{id}/close`), protégée par une clé propre à SYLAS (`sylas_app_…`), décrite par des schémas Zod partagés (`packages/contrat-sylas/contrat.ts`). SYLAS va chercher, l'app ne pousse rien. Une nouvelle app rejoint le méga hub quand Alex ajoute son adresse et sa clé dans SYLAS, sans toucher au code.
 
-## Contrat du module (à compléter au début de son lot)
+## Contrat du module
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+Détail technique : [src/domains/hub/README.md](../../src/domains/hub/README.md).
+
+- **Tables** (migration 0013) : `hub_tasks`, `hub_requests`, `hub_metrics`, `hub_outbox`, `github_activity`.
+- **Événements émis** : `hub.request_received`, `hub.task_close_requested`, `hub.task_closed`, `hub.task_close_failed`, plus `item.*` du socle et `connector.sync_*`.
+- **Événements écoutés** : aucun directement (la règle « Demandes utilisateurs → tickets » écoute `mail.triaged`).
+- **Écrans** : `/hub` (applications, indicateurs, liste, point hebdo, GitHub), Réglages › Méga hub, widget « Méga hub » du cockpit.
+- **Routes** : `/api/hub/apps` (brancher une app), `/api/hub/github`, `/api/hub/tasks/[id]/close`, `/api/hub/requests/[id]` (suivi d'une demande reçue par mail).
+- **Connecteurs** : `src/connectors/sylas-contract.ts` (+ `sylas-contract/client.ts`), `src/connectors/github.ts`, `src/connectors/hub-accounts.ts`.
+- **Tests** : `tests/unit/assistant-hub.test.ts` (contrat), `tests/integration/hub.integration.ts` (fausse application, faux GitHub, urgence), parcours E2E « méga hub ».
+- **Recette** : [VERIFICATION-02.md](../recette/VERIFICATION-02.md).

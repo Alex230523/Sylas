@@ -10,6 +10,8 @@ export const ITEM_KINDS = {
   project: { label: "Projet", module: "taches" },
   event: { label: "Événement", module: "agenda" },
   mail: { label: "Mail", module: "mails" },
+  // Colis repéré dans un mail de commande ou d'expédition (lot 2, « Colis et retours »).
+  parcel: { label: "Colis", module: "mails" },
   person: { label: "Personne", module: "crm" },
   organization: { label: "Organisation", module: "crm" },
   note: { label: "Note", module: "notes" },

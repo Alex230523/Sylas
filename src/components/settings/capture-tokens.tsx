@@ -10,9 +10,17 @@ import { api } from "../use-api";
  * Jetons de capture pour les Raccourcis iOS : création (le jeton n'est
  * montré qu'une fois), liste, révocation.
  */
-export type TokenRow = { id: string; label: string; hint: string; createdAt: string; lastUsedAt: string | null; revoked: boolean };
+export type TokenRow = {
+  id: string;
+  label: string;
+  scope: "capture" | "assistant";
+  hint: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revoked: boolean;
+};
 
-export function CaptureTokens({ tokens, endpoint }: { tokens: TokenRow[]; endpoint: string }) {
+export function CaptureTokens({ tokens, endpoint, siriEndpoint }: { tokens: TokenRow[]; endpoint: string; siriEndpoint: string }) {
   const { busy, error, run } = useAction();
   const [created, setCreated] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -49,6 +57,7 @@ export function CaptureTokens({ tokens, endpoint }: { tokens: TokenRow[]; endpoi
             <li key={t.id} className="row" style={{ alignItems: "center" }}>
               <span className={t.revoked ? "muted" : undefined}>
                 {t.label} <span className="mono tiny muted">…{t.hint}</span>
+                <span className="tiny mono muted"> · {t.scope === "assistant" ? "assistant (Dis Siri, SYLAS)" : "capture"}</span>
                 <span className="tiny mono muted"> · utilisé {formatAgo(t.lastUsedAt)}</span>
                 {t.revoked && <span className="tiny mono"> · révoqué</span>}
               </span>
@@ -72,7 +81,11 @@ export function CaptureTokens({ tokens, endpoint }: { tokens: TokenRow[]; endpoi
         onSubmit={submitHandler(async (data, form) => {
           let token = "";
           const ok = await run(async () => {
-            token = (await api<{ token: string }>("/api/capture-tokens", { body: { label: String(data.get("label") ?? "") } })).token;
+            token = (
+              await api<{ token: string }>("/api/capture-tokens", {
+                body: { label: String(data.get("label") ?? ""), scope: String(data.get("scope") ?? "capture") },
+              })
+            ).token;
           });
           if (ok) {
             setCopied(false);
@@ -85,12 +98,19 @@ export function CaptureTokens({ tokens, endpoint }: { tokens: TokenRow[]; endpoi
           <span>Nom de l&apos;appareil</span>
           <input className="input" name="label" required maxLength={60} placeholder="iPhone d'Alex" />
         </label>
+        <label className="field">
+          <span>Portée</span>
+          <select className="select" name="scope" defaultValue="capture">
+            <option value="capture">Capture (ajouter une tâche à trier)</option>
+            <option value="assistant">Assistant (Dis Siri, SYLAS)</option>
+          </select>
+        </label>
         <button type="submit" className="btn primary" disabled={busy}>
           Créer un jeton
         </button>
       </form>
       <p className="tiny muted">
-        Adresse à appeler par le Raccourci : <code className="mono">{endpoint}</code>
+        Capture : <code className="mono">{endpoint}</code> · Assistant : <code className="mono">{siriEndpoint}</code>
       </p>
     </div>
   );

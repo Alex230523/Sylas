@@ -14,17 +14,18 @@
  │                         backup (cron) ─────────────────────┘── restic ──► Storage Box │
  │                         uptime-kuma                                       (Hetzner)  │
  └──────────────────────────────────────────────────────────────────────────────────────┘
-        ▲ Le worker va chercher les données (iCloud, Outlook, Gmail, banques, Strava…) :
-          rien n'entre de l'extérieur, aucun port n'est ouvert.
+        ▲ Le worker va chercher les données (iCloud, Outlook, Gmail, applications du méga hub,
+          GitHub, banques, Strava…) et appelle Claude et Open-Meteo : rien n'entre de
+          l'extérieur, aucun port n'est ouvert.
 ```
 
-| Processus | Code                     | Rôle                                                                                        |
-| --------- | ------------------------ | ------------------------------------------------------------------------------------------- |
-| `web`     | `src/app` + `src/server` | Pages, routes API, authentification (Better Auth), PWA                                      |
-| `worker`  | `scripts/worker.ts`      | Battement de cœur, santé du système, connecteurs, notifications push, ménage                |
-| `migrate` | `scripts/migrate.ts`     | Applique les migrations en attente puis s'arrête ; web et worker attendent qu'il ait réussi |
-| `backup`  | `deploy/backup`          | Dump nocturne, envoi chiffré (restic), test de restauration mensuel                         |
-| `db`      | image pgvector           | La seule source de vérité                                                                   |
+| Processus | Code                     | Rôle                                                                                                        |
+| --------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `web`     | `src/app` + `src/server` | Pages, routes API, authentification (Better Auth), PWA                                                      |
+| `worker`  | `scripts/worker.ts`      | Battement de cœur, santé, connecteurs et envois, tri des mails, automatisations, notifications push, ménage |
+| `migrate` | `scripts/migrate.ts`     | Applique les migrations en attente puis s'arrête ; web et worker attendent qu'il ait réussi                 |
+| `backup`  | `deploy/backup`          | Dump nocturne, envoi chiffré (restic), test de restauration mensuel                                         |
+| `db`      | image pgvector           | La seule source de vérité                                                                                   |
 
 Déploiement : [deploy/README.md](../deploy/README.md). Décision : [ADR 0009](decisions/0009-hebergement-nas-tailscale.md).
 
@@ -40,6 +41,7 @@ src/lib                      Le socle, en TypeScript pur
 src/domains                  Les modules métier (lot 1 et suivants)
 src/connectors               Les sources externes
 src/automations, src/ai      Règles et IA (lot 2)
+packages/contrat-sylas       Contrat du méga hub (schémas Zod), copié dans chaque application
         │
         ▼
 PostgreSQL (db/migrations)
@@ -118,6 +120,62 @@ Une colonne `date` (échéance) arrive en texte `AAAA-MM-JJ` dans le code (`src/
 
 En cas de conflit (412), la version d'Apple Calendar gagne et Alex reçoit une notification ; un objet identique à notre version (réponse perdue) compte comme envoyé.
 
+## Modèle de données (lot 02)
+
+| Table                                           | Migration | Rôle                                                                                                                     |
+| ----------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `ai_settings`                                   | 0010      | Une ligne : clé Claude chiffrée (+ ses 4 derniers caractères), plafond du mois, lieu de la météo                         |
+| `ai_calls`                                      | 0010      | Un appel à Claude : usage, modèle, jetons, coût, durée, état — jamais le contenu                                         |
+| `assistant_conversations`, `assistant_messages` | 0010      | Conversations de l'assistant (web ou Siri), contamination par un contenu externe, messages tels qu'envoyés à l'API       |
+| `ai_proposals`                                  | 0010      | Propositions de l'IA (tâche, événement, fermeture dans une app, créneau) : en attente, validées, refusées…               |
+| `briefings`                                     | 0010      | Textes de SYLAS (briefing, revue, digest, point hebdo), un par type et par période                                       |
+| `oauth_apps`, `oauth_states`                    | 0011      | Applications OAuth d'Alex (secret chiffré) ; allers-retours d'autorisation (empreinte du `state`, 10 minutes)            |
+| `mail_messages`                                 | 0011      | Archive locale : un mail par élément `mail` (en-têtes, texte, HTML bornés, pièces jointes décrites)                      |
+| `mail_triage`                                   | 0011      | Tri d'un mail : état, type, urgence, résumé, échéance, réponse attendue, ce qui a été repéré, méthode, version du prompt |
+| `mail_drafts`, `mail_outbox`                    | 0011      | Brouillons de réponse ; boîte d'envoi (envoi, rangement, lu), un seul envoi en attente par mail                          |
+| `parcels`                                       | 0011      | Colis (élément `parcel`) : magasin, commande, suivi, dates, fin du délai de retour                                       |
+| `automation_rules`, `automation_runs`           | 0012      | Règles (SYLAS et Alex) : interrupteur, horaire, prochain passage ; journal (un passage par règle et événement)           |
+| `hub_tasks`, `hub_requests`, `hub_metrics`      | 0013      | Copie de travail des tâches, demandes et indicateurs des applications du méga hub                                        |
+| `hub_outbox`                                    | 0013      | Fermetures validées à envoyer aux applications (clé d'idempotence `requestId`)                                           |
+| `github_activity`                               | 0013      | Activité GitHub des dépôts suivis (60 jours)                                                                             |
+
+### Un mail, de la boîte d'Alex à la tâche ([ADR 0018](decisions/0018-mails.md))
+
+```
+ Gmail / Outlook ──► worker : connecteur (history / delta) ──► mail_messages + élément « mail » ──► mail.received
+                                                                                                        │
+   worker : tri (2 min + réveil) ── règles (envoi de masse) ou Claude Haiku SANS outil (JSON validé) ◄──┘
+        │
+        ▼ mail_triage + mail.triaged (sans contenu)
+   moteur d'automatisations : Mail → tâche · Colis et retours · Demandes → tickets · Ranger les newsletters
+        │
+        ▼
+   Alex : /mails/[id] → « Proposer une réponse » (Sonnet) → « Envoyer » → mail_outbox → push du connecteur
+```
+
+### Claude ([ADR 0017](decisions/0017-ia-claude.md), [ADR 0019](decisions/0019-assistant.md))
+
+```
+ tri · brouillon · briefing · revue · digest · point hebdo · captures · assistant (chat, Siri)
+        │ un USAGE par appel (modèle, effort, réflexion : src/ai/models.ts)
+        ▼
+ src/ai/gateway.ts : clé → plafond du mois (coût maximal) → masquage → appel → ai_calls + audit (sans contenu)
+        │
+        ▼
+ src/ai/claude.ts : POST /v1/messages (fetch + Zod, essais automatiques sur 429/5xx/529)
+```
+
+Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu externe n'a aucun outil d'action ; l'assistant n'a que des outils de lecture et de proposition, bloqués dès qu'il a lu un contenu externe.
+
+### Méga hub ([ADR 0021](decisions/0021-contrat-sylas.md))
+
+```
+ Powerchair Manager, Prêt, Volte… : <base>/api/sylas/v1/{info, tasks, requests, metrics, tasks/{id}/close}
+        ▲ GET toutes les 5 min (Bearer sylas_app_…)              ▲ POST close (requestId) après « Valider »
+        │                                                         │
+ worker : connecteur sylas-contract ──► hub_tasks / hub_requests / hub_metrics      hub_outbox ◄── Alex
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```
@@ -128,7 +186,7 @@ En cas de conflit (412), la version d'Apple Calendar gagne et Alex reçoit une n
         │ au COMMIT : NOTIFY sylas_events
         ▼
  worker : LISTEN → drainEvents("notifications.push", …) → push vers l'iPhone
-          (lot 2 : moteur d'automatisations, briefing, IA…)
+          drainEvents("automations", …) → règles du centre d'automatisations (lot 2)
 ```
 
 - Un événement est écrit dans la transaction de ce qu'il décrit : pas d'élément sans événement, pas d'événement fantôme.
@@ -188,22 +246,44 @@ Routes API du lot 01 :
 | `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm` | POST                     | Brancher iCloud ou le flux Powerchair Manager (connexion récente) |
 | `/api/calendar/outbox/[id]/retry`                           | POST                     | Relancer un envoi « en échec »                                    |
 
+Routes API du lot 02 :
+
+| Route                                                     | Méthodes                 | Rôle                                                                        |
+| --------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------- |
+| `/api/ai/key`, `/api/ai/settings`                         | PUT, PATCH               | Clé Claude (connexion récente), plafond, lieu de la météo                   |
+| `/api/mail/oauth-apps`                                    | PUT                      | Application OAuth Google ou Microsoft (connexion récente)                   |
+| `/api/mail/accounts`, `/[id]`                             | POST, PATCH, DELETE      | Brancher (adresse d'autorisation), régler, débrancher une boîte             |
+| `/api/mail/oauth/retour`                                  | GET                      | Retour de Google ou Microsoft (code + state), puis redirection              |
+| `/api/mails/[id]`                                         | PATCH                    | Marquer traité ou à traiter                                                 |
+| `/api/mails/[id]/triage`, `/triage/relance`               | POST                     | Corriger le tri ; renvoyer un mail dans la file du tri                      |
+| `/api/mails/[id]/draft`, `/send`, `/archive`              | POST, PUT, DELETE        | Brouillon (proposé, enregistré, supprimé), envoi validé, rangement          |
+| `/api/mails/[id]/html`                                    | GET                      | Corps HTML nettoyé pour l'iframe isolée (CSP `sandbox`)                     |
+| `/api/parcels/[id]`                                       | PATCH                    | État d'un colis                                                             |
+| `/api/assistant/conversations`, `/[id]`, `/[id]/messages` | POST, DELETE             | Conversations et questions (20 par minute)                                  |
+| `/api/assistant/proposals/[id]`                           | POST                     | Valider ou refuser une proposition                                          |
+| `/api/assistant/siri`                                     | POST                     | « Dis Siri, SYLAS » (jeton de portée « assistant », sans session ni Origin) |
+| `/api/automations`, `/[id]`, `/[id]/run`, `/[id]/test`    | POST, PATCH, PUT, DELETE | Règles : créer, interrupteur, horaire, modifier, supprimer, lancer, tester  |
+| `/api/hub/apps`, `/api/hub/github`                        | POST                     | Brancher une application (contrat SYLAS) ou GitHub                          |
+| `/api/hub/tasks/[id]/close`, `/api/hub/requests/[id]`     | POST, PATCH              | Fermer une tâche dans son app ; suivi d'une demande reçue par mail          |
+
 ## Worker
 
 `scripts/worker.ts` assemble des tâches planifiées (`src/lib/jobs/scheduler.ts` : jamais deux exécutions simultanées d'une même tâche, une erreur n'arrête pas les autres) :
 
-| Tâche                  | Fréquence     | Code                                                                                                                     |
-| ---------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `heartbeat`            | 30 s          | `worker_heartbeats` ; le web en déduit si le worker vit                                                                  |
-| `system-health`        | 5 min         | `src/lib/system/health.ts` : base, disque, sauvegarde, test de restauration, connecteurs ; alerte aux changements d'état |
-| `connectors`           | 1 min         | `src/connectors/runner.ts` pour chaque connecteur dû (envoi des changements locaux d'abord, puis lecture)                |
-| `calendar-push`        | 30 s + réveil | Envoi de la boîte d'envoi de l'agenda vers Apple Calendar (`runConnectorPush`)                                           |
-| `task-automations`     | 10 min        | Échéances récurrentes (`deadlines.ts`) et modèles de préparation (`src/automations/event-preparation.ts`)                |
-| `calendar-occurrences` | 24 h          | Prolonge la fenêtre des occurrences des séries répétées                                                                  |
-| `notifications-push`   | 30 s + réveil | Lit le journal, pousse les alertes `warning`/`critical`                                                                  |
-| `housekeeping`         | 24 h          | Vieilles notifications lues, suivis de synchronisation, sessions expirées                                                |
+| Tâche                  | Fréquence      | Code                                                                                                                      |
+| ---------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `heartbeat`            | 30 s           | `worker_heartbeats` ; le web en déduit si le worker vit                                                                   |
+| `system-health`        | 5 min          | `src/lib/system/health.ts` : base, disque, sauvegarde, test de restauration, connecteurs ; alerte aux changements d'état  |
+| `connectors`           | 1 min          | `src/connectors/runner.ts` pour chaque connecteur dû (envoi des changements locaux d'abord, puis lecture)                 |
+| `connector-push`       | 30 s + réveil  | Boîtes d'envoi des connecteurs : Apple Calendar, mails (réponses, rangement), fermetures du méga hub (`runConnectorPush`) |
+| `mail-triage`          | 2 min + réveil | Tri des mails en attente (`src/domains/mail/triage.ts`)                                                                   |
+| `automations-events`   | 30 s + réveil  | Règles qui réagissent au journal (`processAutomationEvents`)                                                              |
+| `automations-schedule` | 1 min          | Règles programmées ou demandées (« Lancer maintenant ») : briefing, revue, digest, préparation, échéances…                |
+| `calendar-occurrences` | 24 h           | Prolonge la fenêtre des occurrences des séries répétées                                                                   |
+| `notifications-push`   | 30 s + réveil  | Lit le journal, pousse les alertes `warning`/`critical`                                                                   |
+| `housekeeping`         | 24 h           | Vieilles notifications lues, suivis de synchronisation et d'automatisations, états OAuth, propositions expirées, sessions |
 
-Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec reconnexion automatique ; ce n'est qu'un raccourci, la lecture périodique reste la garantie.
+Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec reconnexion automatique ; ce n'est qu'un raccourci, la lecture périodique reste la garantie. Au démarrage, le worker installe le catalogue des règles et place le curseur des automatisations au bout du journal (`startAutomations`). Les tâches d'un module coupé ne tournent pas.
 
 ## Interface
 
@@ -215,10 +295,10 @@ Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec re
 
 ## Tests
 
-| Niveau       | Dossier             | Ce qui est vérifié                                                                                                                                                       |
-| ------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Unitaire     | `tests/unit`        | Fonctions pures : configuration, chiffrement, catalogues, planificateur, CSP, QR, TOTP                                                                                   |
-| Intégration  | `tests/integration` | Contre PostgreSQL 18 : migrations, journal sans trou, audit en ajout seul, éléments et liens, recherche française, sécurité du compte, notifications, santé, connecteurs |
-| Bout en bout | `tests/e2e`         | Chrome + authentificateur WebAuthn virtuel : installation, TOTP, passkey, cockpit, ⌘K, reconnexions, axe                                                                 |
+| Niveau       | Dossier             | Ce qui est vérifié                                                                                                                                                                                                                                                          |
+| ------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unitaire     | `tests/unit`        | Fonctions pures : configuration, chiffrement, catalogues, planificateur, CSP, QR, TOTP                                                                                                                                                                                      |
+| Intégration  | `tests/integration` | Contre PostgreSQL 18 : migrations, journal sans trou, audit en ajout seul, éléments et liens, recherche française, sécurité du compte, notifications, santé, connecteurs ; lot 2 contre de faux services (Claude, Gmail, Graph, application du contrat, GitHub, Open-Meteo) |
+| Bout en bout | `tests/e2e`         | Chrome + authentificateur WebAuthn virtuel : installation, TOTP, passkey, cockpit, ⌘K, reconnexions ; tâches et agenda ; mails, assistant, Siri, automatisations, méga hub ; axe                                                                                            |
 
 Détails : [tests/README.md](../tests/README.md).

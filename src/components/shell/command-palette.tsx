@@ -23,6 +23,13 @@ const COMMANDS: readonly Command[] = [
   { id: "a-trier", label: "Tâches à trier", hint: "Page", href: "/taches?vue=a-trier" },
   { id: "projets", label: "Projets", hint: "Page", href: "/taches/projets" },
   { id: "agenda", label: "Agenda de la semaine", hint: "Page", href: "/agenda" },
+  { id: "mails", label: "Mails à traiter", hint: "Page", href: "/mails" },
+  { id: "newsletters", label: "Newsletters et digest", hint: "Page", href: "/mails/digest" },
+  { id: "assistant", label: "Parler à SYLAS (assistant)", hint: "Page", href: "/assistant" },
+  { id: "propositions", label: "Propositions à valider", hint: "Page", href: "/assistant#propositions" },
+  { id: "textes", label: "Briefings et revues", hint: "Page", href: "/assistant/textes" },
+  { id: "hub", label: "Méga hub : tâches et demandes des applications", hint: "Page", href: "/hub" },
+  { id: "automatisations", label: "Centre d'automatisations", hint: "Page", href: "/automatisations" },
   { id: "connecteurs", label: "Centre des connecteurs", hint: "Page", href: "/connecteurs" },
   { id: "journal", label: "Journal d'événements", hint: "Page", href: "/journal" },
   { id: "audit", label: "Journal d'audit", hint: "Page", href: "/journal?vue=audit" },
@@ -33,6 +40,9 @@ const COMMANDS: readonly Command[] = [
   { id: "reglages-agenda", label: "Agenda : Apple Calendar, Powerchair Manager", hint: "Réglages", href: "/reglages/agenda" },
   { id: "reglages-taches", label: "Tâches : catégories, modèles, échéances", hint: "Réglages", href: "/reglages/taches" },
   { id: "raccourcis", label: "Raccourcis iOS (Siri)", hint: "Réglages", href: "/reglages/raccourcis" },
+  { id: "reglages-mails", label: "Mails : boîtes et applications OAuth", hint: "Réglages", href: "/reglages/mails" },
+  { id: "reglages-ia", label: "IA : clé Claude, plafond, météo", hint: "Réglages", href: "/reglages/ia" },
+  { id: "reglages-hub", label: "Méga hub : applications et GitHub", hint: "Réglages", href: "/reglages/hub" },
   { id: "logout", label: "Se déconnecter", hint: "Compte" },
 ];
 
