@@ -9,7 +9,7 @@
 # client SSH (SFTP sur le port 23), jq (lecture des sorties JSON de restic),
 # cron (planification, voir crontab).
 # ──────────────────────────────────────────────────────────────────────────
-FROM pgvector/pgvector:0.8.6-pg18-trixie
+FROM pgvector/pgvector:0.8.7-pg18-trixie
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends restic openssh-client jq cron ca-certificates \
