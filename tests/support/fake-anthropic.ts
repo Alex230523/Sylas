@@ -12,7 +12,7 @@ import type { MessagesRequest } from "../../src/ai/claude";
  */
 export type FakeReply =
   | { kind: "text"; text: string; stopReason?: string; usage?: Partial<FakeUsage> }
-  | { kind: "tool"; name: string; input: Record<string, unknown>; text?: string; usage?: Partial<FakeUsage> }
+  | { kind: "tool"; name: string; input: Record<string, unknown>; text?: string; thinking?: string; usage?: Partial<FakeUsage> }
   | { kind: "error"; status: number; type: string; retryAfter?: number };
 
 type FakeUsage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number };
@@ -20,7 +20,13 @@ type FakeUsage = { input_tokens: number; output_tokens: number; cache_read_input
 export const reply = {
   text: (text: string, usage?: Partial<FakeUsage>): FakeReply => ({ kind: "text", text, usage }),
   json: (value: unknown, usage?: Partial<FakeUsage>): FakeReply => ({ kind: "text", text: JSON.stringify(value), usage }),
-  tool: (name: string, input: Record<string, unknown>, text?: string): FakeReply => ({ kind: "tool", name, input, text }),
+  tool: (name: string, input: Record<string, unknown>, text?: string, thinking?: string): FakeReply => ({
+    kind: "tool",
+    name,
+    input,
+    text,
+    thinking,
+  }),
   refusal: (): FakeReply => ({ kind: "text", text: "", stopReason: "refusal" }),
   error: (status: number, type: string, retryAfter?: number): FakeReply => ({ kind: "error", status, type, retryAfter }),
 };
@@ -71,6 +77,8 @@ export class FakeAnthropic {
           answer.kind === "text"
             ? [{ type: "text", text: answer.text }]
             : [
+                // Réflexion entre deux outils (Sonnet) : SYLAS doit la renvoyer telle quelle, signature comprise.
+                ...(answer.thinking ? [{ type: "thinking", thinking: answer.thinking, signature: `sig_${this.toolCounter}` }] : []),
                 ...(answer.text ? [{ type: "text", text: answer.text }] : []),
                 { type: "tool_use", id: `toolu_fake_${++this.toolCounter}`, name: answer.name, input: answer.input },
               ];

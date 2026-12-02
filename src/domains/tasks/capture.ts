@@ -25,24 +25,45 @@ import { createTask, type Task } from "./tasks";
  */
 export const TOKEN_PREFIX = "sylas_cap_";
 
-export type CaptureToken = { id: string; label: string; hint: string; createdAt: Date; lastUsedAt: Date | null; revokedAt: Date | null };
+/**
+ * Portée d'un jeton (lot 2) : « capture » n'ajoute qu'une tâche à trier ;
+ * « assistant » pose une question à SYLAS (« Dis Siri, SYLAS ») et ne peut
+ * créer que des PROPOSITIONS, validées ensuite par Alex dans SYLAS.
+ */
+export const TOKEN_SCOPES = ["capture", "assistant"] as const;
+export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
-export const captureTokenInputSchema = z.object({ label: z.string().trim().min(1).max(60) });
+export type CaptureToken = {
+  id: string;
+  label: string;
+  scope: TokenScope;
+  hint: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+  revokedAt: Date | null;
+};
+
+export const captureTokenInputSchema = z.object({
+  label: z.string().trim().min(1).max(60),
+  scope: z.enum(TOKEN_SCOPES).default("capture"),
+});
 
 export async function listCaptureTokens(db: Queryable): Promise<CaptureToken[]> {
   const rows = await db.query<{
     id: string;
     label: string;
+    scope: TokenScope;
     token_hint: string;
     created_at: Date;
     last_used_at: Date | null;
     revoked_at: Date | null;
   }>(
-    `SELECT id, label, token_hint, created_at, last_used_at, revoked_at FROM capture_tokens ORDER BY revoked_at NULLS FIRST, created_at DESC`,
+    `SELECT id, label, scope, token_hint, created_at, last_used_at, revoked_at FROM capture_tokens ORDER BY revoked_at NULLS FIRST, created_at DESC`,
   );
   return rows.rows.map((r) => ({
     id: r.id,
     label: r.label,
+    scope: r.scope,
     hint: r.token_hint,
     createdAt: r.created_at,
     lastUsedAt: r.last_used_at,
@@ -57,19 +78,19 @@ export async function createCaptureToken(
   actor: Actor,
   meta: { ipAddress?: string | null; userAgent?: string | null } = {},
 ): Promise<{ token: string; record: CaptureToken }> {
-  const { label } = captureTokenInputSchema.parse(input);
+  const { label, scope } = captureTokenInputSchema.parse(input);
   const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
   return withTransaction(db, async (client) => {
     const row = (
       await client.query<{ id: string; created_at: Date }>(
-        `INSERT INTO capture_tokens (label, token_hash, token_hint) VALUES ($1, $2, $3) RETURNING id, created_at`,
-        [label, sha256(token), token.slice(-4)],
+        `INSERT INTO capture_tokens (label, scope, token_hash, token_hint) VALUES ($1, $2, $3, $4) RETURNING id, created_at`,
+        [label, scope, sha256(token), token.slice(-4)],
       )
     ).rows[0]!;
-    await audit(client, { actor, action: "tasks.capture_token_created", target: row.id, details: { label }, ...meta });
+    await audit(client, { actor, action: "tasks.capture_token_created", target: row.id, details: { label, scope }, ...meta });
     return {
       token,
-      record: { id: row.id, label, hint: token.slice(-4), createdAt: row.created_at, lastUsedAt: null, revokedAt: null },
+      record: { id: row.id, label, scope, hint: token.slice(-4), createdAt: row.created_at, lastUsedAt: null, revokedAt: null },
     };
   });
 }
@@ -88,13 +109,21 @@ export async function revokeCaptureToken(
   });
 }
 
-/** Retrouve un jeton valide (non révoqué) ; `null` sinon. Note la date d'utilisation. */
-export async function authenticateCaptureToken(db: Queryable, token: string): Promise<{ id: string; label: string } | null> {
+/**
+ * Retrouve un jeton valide (non révoqué) DE CETTE PORTÉE ; `null` sinon. Note
+ * la date d'utilisation. Un jeton « capture » n'ouvre jamais l'assistant, et
+ * inversement.
+ */
+export async function authenticateCaptureToken(
+  db: Queryable,
+  token: string,
+  scope: TokenScope = "capture",
+): Promise<{ id: string; label: string } | null> {
   if (!token.startsWith(TOKEN_PREFIX) || token.length > 200) return null;
   const row = (
     await db.query<{ id: string; label: string }>(
-      `UPDATE capture_tokens SET last_used_at = now() WHERE token_hash = $1 AND revoked_at IS NULL RETURNING id, label`,
-      [sha256(token)],
+      `UPDATE capture_tokens SET last_used_at = now() WHERE token_hash = $1 AND revoked_at IS NULL AND scope = $2 RETURNING id, label`,
+      [sha256(token), scope],
     )
   ).rows[0];
   return row ?? null;
