@@ -237,6 +237,25 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     schedule: { kind: "daily", at: "08:30" },
     defaultEnabled: true,
   },
+  {
+    id: "rappels-de-prise",
+    name: "Rappels de prise et stock",
+    description:
+      "À l'heure de chaque prise, une notification sans nom (« Prises de 8 h : 2 à prendre ») ; stock sous le seuil : une tâche « Racheter » et, pour un complément non discret, une ligne sur la liste de courses.",
+    lot: 3,
+    modules: ["sante"],
+    schedule: { kind: "interval", minutes: 5 },
+    defaultEnabled: true,
+  },
+  {
+    id: "rappels-vaccins",
+    name: "Rappels de vaccin",
+    description: "Trente jours avant la date d'un rappel de vaccin : une tâche, sans le nom du vaccin.",
+    lot: 3,
+    modules: ["sante", "taches"],
+    schedule: { kind: "daily", at: "08:10" },
+    defaultEnabled: true,
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

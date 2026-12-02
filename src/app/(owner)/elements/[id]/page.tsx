@@ -35,7 +35,7 @@ export default async function ItemPage({
   const pool = getPool();
   const item = await getItem(pool, id);
   if (!item) notFound();
-  // Un élément qui a sa fiche métier (tâche, projet, événement) s'y ouvre ; « ?brut=1 » garde la fiche générique (historique).
+  // Un élément qui a sa fiche métier (tâche, projet, événement, contact…) s'y ouvre ; « ?brut=1 » garde la fiche générique (historique).
   if (!item.archived_at && brut !== "1") {
     if (item.kind === "task" && (await getTask(pool, id))) redirect(`/taches/${id}`);
     if (item.kind === "project" && (await getProject(pool, id))) redirect(`/taches/projets/${id}`);
@@ -43,6 +43,8 @@ export default async function ItemPage({
     if (item.kind === "mail") redirect(`/mails/${id}`);
     if (item.kind === "person") redirect(`/contacts/${id}`);
     if (item.kind === "organization") redirect(`/contacts/organisations/${id}`);
+    // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
+    if (item.kind === "health_record") redirect("/sante");
   }
   const [links, history] = await Promise.all([listLinks(pool, id), listEvents(pool, { itemId: id, limit: 20 })]);
   const metadataEntries = Object.entries(item.metadata);

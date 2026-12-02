@@ -111,6 +111,7 @@ export const EVENT_SCHEMAS = {
   "crm.interaction_recorded": z.object({ kind: z.enum(["meeting", "call", "message", "note"]) }),
   // Lot 3 · Santé (ADR 0024) : jamais un nom, une dose ni une heure de prise.
   "health.intake_recorded": z.object({ status: z.enum(["taken", "skipped"]), count: count }),
+  "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),
   // Lot 3 · Documents (ADR 0025)
   "document.import_queued": z.object({ source: z.enum(["mail_attachment", "capture"]), destination: z.enum(["vault", "paperless"]) }),
   "document.import_completed": z.object({ destination: z.enum(["vault", "paperless"]) }),
@@ -163,6 +164,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.contact_change_failed": "Contacts : envoi en échec",
   "crm.interaction_recorded": "CRM : échange noté",
   "health.intake_recorded": "Santé : prise notée",
+  "shopping.list_changed": "Liste de courses modifiée",
   "document.import_queued": "Document à ranger",
   "document.import_completed": "Document rangé",
   "document.import_failed": "Document : rangement en échec",

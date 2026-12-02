@@ -29,6 +29,7 @@ import { createTask, getTask, listSchedulableTasks, setTaskStatus, updateTask } 
 import { prepareUpcomingEvents, PREPARATION_HORIZON_DAYS } from "./event-preparation";
 import { updateExchangeHistory } from "./crm-history";
 import { createGiftTasks, notifyBirthdays, notifyDueContacts, prepareMeetings } from "./crm-reminders";
+import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-reminders";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -708,6 +709,27 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return people.length
         ? { summary: `${plural(people.length, "tâche « cadeau » créée", "tâches « cadeau » créées")}`, itemIds: people }
         : { status: "skipped", summary: "aucun anniversaire à préparer" };
+    },
+  },
+
+  "rappels-de-prise": {
+    async onSchedule(ctx) {
+      const slots = await notifyDueSlots(ctx.pool, ctx.now, ctx.actor, ctx.dryRun);
+      const restock = await handleLowStock(ctx.pool, ctx.deps.ai.keyring, ctx.actor, ctx.dryRun);
+      const summary = `${plural(slots.length, "rappel de prise", "rappels de prise")}, ${plural(restock.length, "stock bas", "stocks bas")}`;
+      if (ctx.dryRun) return { summary: `enverrait ${summary}` };
+      // Aucun nom dans le journal : seulement des nombres (ADR 0024).
+      return slots.length || restock.length ? { summary } : { status: "skipped", summary: "aucune prise à rappeler, aucun stock bas" };
+    },
+  },
+
+  "rappels-vaccins": {
+    async onSchedule(ctx) {
+      const vaccines = await createVaccineTasks(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: `créerait ${plural(vaccines.length, "tâche", "tâches")} de rappel` };
+      return vaccines.length
+        ? { summary: `${plural(vaccines.length, "rappel de vaccin à prévoir", "rappels de vaccin à prévoir")}` }
+        : { status: "skipped", summary: "aucun rappel de vaccin dans les 30 jours" };
     },
   },
 };

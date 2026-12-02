@@ -33,6 +33,10 @@ CREATE TABLE health_treatments (
   -- Stock restant (dans l'unité) et seuil sous lequel la règle « Rappels de prise et stock » prévient.
   stock numeric(10, 2) CHECK (stock IS NULL OR stock >= 0),
   low_stock_threshold numeric(10, 2) CHECK (low_stock_threshold IS NULL OR low_stock_threshold >= 0),
+  -- Quand la règle a traité le stock bas en cours (tâche « Racheter », ligne de
+  -- courses). Remis à NULL quand le stock repasse au-dessus du seuil : une
+  -- seule alerte par épisode, même si la tâche est cochée avant le rachat.
+  low_stock_handled_at timestamptz,
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
