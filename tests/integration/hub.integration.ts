@@ -185,7 +185,11 @@ describe("fermer une tâche dans l'application", () => {
 
   it("refuse si l'application ne sait pas fermer, et prévient après cinq échecs", async () => {
     const itemId = await taskItem("T-3");
+    const canClose = async () => (await listHubEntries(db.pool, {}, today)).find((e) => e.itemId === itemId)?.canClose;
+    expect(await canClose()).toBe(true);
     await db.pool.query(`UPDATE connectors SET config = jsonb_set(config, '{capabilities}', '["tasks","requests"]') WHERE id = 'app-pret'`);
+    // Le bouton « Fermer dans l'app » disparaît, et la demande est refusée.
+    expect(await canClose()).toBe(false);
     await expect(requestTaskClose(db.pool, itemId, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
     await db.pool.query(
       `UPDATE connectors SET config = jsonb_set(config, '{capabilities}', '["tasks","requests","metrics","close_task"]') WHERE id = 'app-pret'`,

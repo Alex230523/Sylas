@@ -30,7 +30,8 @@
     "owner:recovery": "tsx --env-file-if-exists=.env.local scripts/owner-recovery.ts",
     "keys:generate": "tsx scripts/generate-keys.ts",
     "import:notion": "tsx --env-file-if-exists=.env.local scripts/import-notion.ts",
-    "worker": "tsx --env-file-if-exists=.env.local scripts/worker.ts"
+    "worker": "tsx --env-file-if-exists=.env.local scripts/worker.ts",
+    "ai:eval": "tsx --env-file-if-exists=.env.local scripts/ai-eval.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.28",

@@ -400,7 +400,7 @@ describe("propositions et semaine planifiée", () => {
       },
       "ai",
     );
-    expect(proposal.summary).toMatch(/^Créer la tâche « Réserver la salle » pour le .+ \(contexte tigerstorm\)$/);
+    expect(proposal.summary).toMatch(/^Créer la tâche « Réserver la salle » pour le .+ \(Tigerstorm\)$/);
     const accepted = await acceptProposal(db.pool, proposal.id, "owner", { ipAddress: "100.64.0.1" });
     expect(accepted).toMatchObject({ status: "accepted", resultItemId: expect.any(String) });
     expect((await getTask(db.pool, accepted.resultItemId!))!.title).toBe("Réserver la salle");

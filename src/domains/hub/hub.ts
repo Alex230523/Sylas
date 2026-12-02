@@ -48,6 +48,8 @@ export type HubEntry = {
   requester: string | null;
   origin: "app" | "mail" | null;
   closeRequested: boolean;
+  /** Tâche que SYLAS peut fermer dans son application (capacité close_task, connecteur allumé). */
+  canClose: boolean;
   updatedAt: Date;
   urgency: number;
 };
@@ -80,10 +82,12 @@ export async function listHubEntries(db: Queryable, query: z.input<typeof hubQue
       assignee: string | null;
       group_label: string | null;
       close_requested_at: Date | null;
+      can_close: boolean;
       updated_at: Date;
     }>(
       `SELECT h.item_id, i.title, i.summary, h.connector_id, c.config->>'appId' AS app_id, c.label AS app_label, h.status, h.priority,
-              h.due_on, h.url, h.assignee, h.group_label, h.close_requested_at, i.updated_at
+              h.due_on, h.url, h.assignee, h.group_label, h.close_requested_at, i.updated_at,
+              (c.enabled AND coalesce(c.config->'capabilities' @> '["close_task"]'::jsonb, false)) AS can_close
          FROM hub_tasks h
          JOIN items i ON i.id = h.item_id
          JOIN connectors c ON c.id = h.connector_id
@@ -111,6 +115,7 @@ export async function listHubEntries(db: Queryable, query: z.input<typeof hubQue
         requester: null,
         origin: null,
         closeRequested: Boolean(row.close_requested_at),
+        canClose: row.can_close,
         updatedAt: row.updated_at,
         urgency: hubUrgency({ priority: row.priority, dueOn: row.due_on, kind: "task", status: row.status }, today),
       });
@@ -161,6 +166,7 @@ export async function listHubEntries(db: Queryable, query: z.input<typeof hubQue
         requester: row.requester_name ?? row.requester_email,
         origin: row.origin,
         closeRequested: false,
+        canClose: false,
         updatedAt: row.updated_at,
         urgency: hubUrgency({ priority: row.priority, dueOn: null, kind: "request", status: row.status }, today),
       });

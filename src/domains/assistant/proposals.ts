@@ -120,12 +120,19 @@ async function titleOf(db: Queryable, itemId: string): Promise<string | null> {
   return (await db.query<{ title: string }>(`SELECT title FROM items WHERE id = $1`, [itemId])).rows[0]?.title ?? null;
 }
 
+/** « (Tigerstorm) » : le nom du contexte tel qu'Alex le voit (l'identifiant s'il n'existe plus). */
+async function contextSuffix(db: Queryable, contextId: string | null): Promise<string> {
+  if (!contextId) return "";
+  const label = (await db.query<{ label: string }>(`SELECT label FROM contexts WHERE id = $1`, [contextId])).rows[0]?.label;
+  return ` (${label ?? contextId})`;
+}
+
 /** La phrase montrée à Alex, écrite par SYLAS à partir des paramètres validés. */
 export async function describeProposal(db: Queryable, kind: ProposalKind, payload: Record<string, unknown>): Promise<string> {
   switch (kind) {
     case "create_task": {
       const p = PROPOSAL_SCHEMAS.create_task.parse(payload);
-      return `Créer la tâche « ${p.title} »${p.dueOn ? ` pour le ${frenchDay(p.dueOn)}` : ""}${p.contextId ? ` (contexte ${p.contextId})` : ""}`;
+      return `Créer la tâche « ${p.title} »${p.dueOn ? ` pour le ${frenchDay(p.dueOn)}` : ""}${await contextSuffix(db, p.contextId)}`;
     }
     case "create_event": {
       const p = PROPOSAL_SCHEMAS.create_event.parse(payload);

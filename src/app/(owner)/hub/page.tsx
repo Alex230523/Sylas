@@ -169,7 +169,9 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
                         {due.label}
                       </span>
                     )}
-                    {e.kind === "task" && <CloseInApp id={e.itemId} title={e.title} app={e.appLabel} pending={e.closeRequested} />}
+                    {e.kind === "task" && (e.canClose || e.closeRequested) && (
+                      <CloseInApp id={e.itemId} title={e.title} app={e.appLabel} pending={e.closeRequested} />
+                    )}
                     {e.kind === "request" && e.origin === "mail" && <RequestStatus id={e.itemId} status={e.status} title={e.title} />}
                   </div>
                 </li>

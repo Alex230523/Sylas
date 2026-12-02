@@ -45,6 +45,15 @@ const RETRY_MINUTES = [5, 30, 120];
 
 const WEEKDAYS = new Intl.DateTimeFormat("fr-BE", { weekday: "long", timeZone: "Europe/Brussels" });
 
+/** Ce que le tri lit d'un mail (le tri lui-même et le jeu de test, avec les corrections d'Alex). */
+const MAIL_FOR_PROMPT = `SELECT m.item_id, m.connector_id, c.label AS connector_label, c.context_id AS connector_context, m.from_address, m.from_name,
+              m.to_addresses, m.cc_addresses, m.subject, m.body_text, m.snippet, m.received_at, m.list_unsubscribe, m.list_id,
+              m.is_bulk, m.attachments, t.attempts, i.context_id
+         FROM mail_triage t
+         JOIN mail_messages m ON m.item_id = t.item_id
+         JOIN items i ON i.id = t.item_id
+         JOIN connectors c ON c.id = m.connector_id`;
+
 type PendingMail = {
   item_id: string;
   connector_id: string;
@@ -92,13 +101,7 @@ export async function triagePending(
   const now = options.now ?? new Date();
   const pending = (
     await pool.query<PendingMail>(
-      `SELECT m.item_id, m.connector_id, c.label AS connector_label, c.context_id AS connector_context, m.from_address, m.from_name,
-              m.to_addresses, m.cc_addresses, m.subject, m.body_text, m.snippet, m.received_at, m.list_unsubscribe, m.list_id,
-              m.is_bulk, m.attachments, t.attempts, i.context_id
-         FROM mail_triage t
-         JOIN mail_messages m ON m.item_id = t.item_id
-         JOIN items i ON i.id = t.item_id
-         JOIN connectors c ON c.id = m.connector_id
+      `${MAIL_FOR_PROMPT}
         WHERE t.status = 'pending' AND t.next_attempt_at <= $1
         ORDER BY m.received_at DESC
         LIMIT $2`,
@@ -323,6 +326,34 @@ export async function correctTriage(
     });
     await audit(client, { actor, action: "mail.triage_corrected", target: itemId, details: { fields: Object.keys(data) } });
   });
+}
+
+export type CorrectedMail = {
+  itemId: string;
+  input: ReturnType<typeof toPromptInput>;
+  expected: { type: MailType; urgency: number; context: string | null; dueOn: string | null };
+};
+
+/**
+ * Mails dont Alex a corrigé le tri, les plus récents d'abord : ils deviennent
+ * des cas du jeu de test (`npm run ai:eval -- --avec-corrections`), lus dans
+ * SA base au moment de l'évaluation et jamais copiés ailleurs.
+ */
+export async function correctedMailsForEval(db: Queryable, limit = 200): Promise<CorrectedMail[]> {
+  const rows = (
+    await db.query<PendingMail & { type: MailType; urgency: number; due_on: string | null }>(
+      `${MAIL_FOR_PROMPT.replace("SELECT ", "SELECT t.type, t.urgency, t.due_on::text, ")}
+        WHERE t.corrected_at IS NOT NULL AND t.type IS NOT NULL
+        ORDER BY t.corrected_at DESC
+        LIMIT $1`,
+      [Math.min(Math.max(limit, 1), 1000)],
+    )
+  ).rows;
+  return rows.map((row) => ({
+    itemId: row.item_id,
+    input: toPromptInput(row),
+    expected: { type: row.type, urgency: row.urgency, context: row.context_id, dueOn: row.due_on },
+  }));
 }
 
 /** Remet un mail « en échec » ou « ignoré » dans la file du tri (bouton « Trier avec l'IA »). */

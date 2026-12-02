@@ -102,7 +102,7 @@ describe("chat", () => {
       source: "assistant",
       conversationId: conversation.id,
     });
-    expect(turn.proposals[0]!.summary).toMatch(/^Créer la tâche « Réserver la salle » pour le .+ \(contexte tigerstorm\)$/);
+    expect(turn.proposals[0]!.summary).toMatch(/^Créer la tâche « Réserver la salle » pour le .+ \(Tigerstorm\)$/);
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM items WHERE title = 'Réserver la salle'`)).rows[0]).toEqual({ n: 0 });
     expect(JSON.stringify(ai.requests.at(-1)!.body.messages)).toContain("en attente de la validation d'Alex");
   });

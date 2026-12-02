@@ -12,7 +12,7 @@ import { gmailConnector } from "@/connectors/gmail";
 import { outlookConnector } from "@/connectors/outlook";
 import { runConnectorPush, runConnectorSync } from "@/connectors/runner";
 import { getConnector, secretsContext } from "@/connectors/store";
-import { correctTriage, requeueTriage, triagePending } from "@/domains/mail/triage";
+import { correctedMailsForEval, correctTriage, requeueTriage, triagePending } from "@/domains/mail/triage";
 import { getMailDetail, listMails } from "@/domains/mail/inbox";
 import { proposeReply, queueReply } from "@/domains/mail/drafts";
 import { queueArchive } from "@/domains/mail/outbox";
@@ -430,6 +430,12 @@ describe("tri des mails", () => {
     expect(detail.triage).toMatchObject({ type: "action", urgency: 4, method: "owner" });
     expect(detail.contextId).toBe("tigerstorm");
     await expect(requeueTriage(db.pool, mail.itemId)).rejects.toThrow();
+    // La correction devient un cas du jeu de test (npm run ai:eval -- --avec-corrections).
+    const cases = await correctedMailsForEval(db.pool);
+    expect(cases.find((c) => c.itemId === mail.itemId)).toMatchObject({
+      expected: { type: "action", urgency: 4, context: "tigerstorm" },
+      input: { subject: detail.subject, accountLabel: expect.any(String) },
+    });
   });
 });
 

@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -25,5 +27,35 @@ describe("images épinglées", () => {
     const major = read(".nvmrc").trim();
     const image = /ARG NODE_IMAGE=node:(\d+)/.exec(read("Dockerfile"))?.[1];
     expect(image, "Dockerfile : ARG NODE_IMAGE=node:<version>").toBe(major);
+  });
+});
+
+describe("image du worker", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+  // Dossiers que le worker charge (le reste de src/ est l'interface Next.js, ADR 0002).
+  const nextOnly = ["src/app", "src/components", "src/server"];
+  const files = (dir: string): string[] =>
+    readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) return nextOnly.includes(path) ? [] : files(path);
+      return /\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+
+  it("contient tout ce que le cœur importe hors de src/ et scripts/", () => {
+    // Le worker exécute le TypeScript tel quel (tsx) : un dossier importé mais absent de l'image le fait tomber au démarrage.
+    const imported = new Set<string>();
+    for (const file of [...files("src"), ...files("scripts")]) {
+      for (const match of readFileSync(join(root, file), "utf8").matchAll(/from\s+"(\.{1,2}\/[^"]+)"/g)) {
+        imported.add(relative(root, resolve(root, dirname(file), match[1]!)).split("/")[0]!);
+      }
+    }
+    const worker = read("Dockerfile")
+      .split(/^FROM /m)
+      .find((stage) => /\sAS worker\b/.test(stage.split("\n")[0]!))!;
+    const copied = new Set(
+      [...worker.matchAll(/^COPY\s+(?!--from)(?:--chown=\S+\s+)?(.+)\s+\S+$/gm)].flatMap((m) => m[1]!.trim().split(/\s+/)),
+    );
+    const missing = [...imported].filter((dir) => !copied.has(dir));
+    expect(missing, `dossiers importés par le cœur mais absents de l'image worker (Dockerfile) : ${missing.join(", ")}`).toEqual([]);
   });
 });
