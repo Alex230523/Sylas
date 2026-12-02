@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: pgvector/pgvector:0.8.6-pg18-trixie
+        image: pgvector/pgvector:0.8.7-pg18-trixie
         env:
           POSTGRES_DB: sylas
           POSTGRES_USER: sylas
@@ -90,7 +90,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: pgvector/pgvector:0.8.6-pg18-trixie
+        image: pgvector/pgvector:0.8.7-pg18-trixie
         env:
           POSTGRES_DB: sylas
           POSTGRES_USER: sylas

@@ -35,6 +35,16 @@ docker compose logs --tail=50 migrate web worker
 
 Toutes les images tierces ont une version précise (`deploy/compose.yaml`, `Dockerfile`, `deploy/backup/Dockerfile`). Dependabot propose chaque mois les nouvelles versions (`.github/dependabot.yml`) ; la CI construit et teste la pile avant fusion.
 
+### Mises à jour à fusionner ensemble
+
+**PostgreSQL + pgvector** apparaît à quatre endroits : `compose.yaml` (poste de dev), `deploy/compose.yaml` (NAS), `deploy/backup/Dockerfile` (sauvegarde) et `.github/workflows/ci.yml` (services de la CI, que Dependabot ne met pas à jour). Ils doivent porter **la même version** : en décembre 2026, une base en 0.8.7 sauvegardée par une image en 0.8.6 donnait un dump impossible à restaurer (`unrecognized parameter "pg_attver"`), ce que le test de restauration de la CI a heureusement attrapé.
+
+Dependabot ouvre une pull request pour les fichiers compose (groupe `postgres`) et une autre pour l'image de sauvegarde : les reprendre dans **une seule** pull request de maintenance, avec la CI. Le test `tests/unit/deploy-images.test.ts` échoue tant que les quatre ne sont pas alignés.
+
+### Quand la CI ne démarre pas
+
+Message « The job was not started because recent account payments have failed or your spending limit needs to be increased » : ce n'est pas le code, c'est le quota de minutes GitHub Actions du compte (dépôt privé). Régler le paiement ou le plafond dans GitHub › Settings › Billing and plans, puis relancer la CI (« Re-run all jobs »). Le quota repart à zéro au début de chaque cycle de facturation.
+
 ## Versions majeures reportées
 
 Certaines versions majeures sont écartées dans `.github/dependabot.yml` (bloc `ignore`), pour une raison précise. Chaque ligne dit quand lever le report : retirer alors la règle, et Dependabot reproposera la mise à jour.
