@@ -126,15 +126,18 @@ describe("connecteurs", () => {
       "sylas-contract",
       "github",
       "icloud-carddav",
+      "paperless",
     ]);
     for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(3);
-    // Écrivent vers leur source, toujours à la demande d'Alex : agenda et contacts iCloud (ADR 0014, 0023), boîtes mail (ADR 0018).
+    // Écrivent vers leur source, toujours à la demande d'Alex : agenda et contacts iCloud (ADR 0014, 0023), boîtes mail (ADR 0018),
+    // fichiers rangés dans Paperless (ADR 0025).
     expect(CONNECTOR_DEFINITIONS.filter((d) => d.push).map((d) => d.kind)).toEqual([
       "icloud-caldav",
       "gmail",
       "outlook-graph",
       "sylas-contract",
       "icloud-carddav",
+      "paperless",
     ]);
     expect(new Set(CONNECTOR_CATALOG.map((c) => c.kind)).size).toBe(CONNECTOR_CATALOG.length);
     for (const c of CONNECTOR_CATALOG) {

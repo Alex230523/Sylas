@@ -43,6 +43,7 @@ export default async function ItemPage({
     if (item.kind === "mail") redirect(`/mails/${id}`);
     if (item.kind === "person") redirect(`/contacts/${id}`);
     if (item.kind === "organization") redirect(`/contacts/organisations/${id}`);
+    if (item.kind === "document") redirect(`/documents/${id}`);
     // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
     if (item.kind === "health_record") redirect("/sante");
   }

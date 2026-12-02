@@ -11,6 +11,7 @@ import {
   type MailAccountConfig,
 } from "../domains/mail/mailbox";
 import { pushMailOutbox, type MailRemote } from "../domains/mail/outbox";
+import { downloadMailAttachments } from "../domains/documents/imports";
 import { createGraphApi, type GraphApi } from "./microsoft/graph-api";
 import { GRAPH_FOLDERS, parseGraphMessage, type GraphFolderName } from "./microsoft/graph-message";
 import { ensureAccessToken, oauthSecretsSchema, readOAuthApp, type OAuthEndpoints, type OAuthSecrets } from "./oauth";
@@ -174,22 +175,36 @@ export function outlookConnector(deps: OutlookDeps = {}): ConnectorDefinition<Ma
     },
 
     async push(ctx) {
-      const result = await pushMailOutbox(
+      // Connexion à Microsoft ouverte une seule fois, et seulement s'il y a quelque chose à faire.
+      let api: Promise<GraphApi> | null = null;
+      const open = () =>
+        (api ??= openApi(deps, {
+          db: ctx.pool,
+          keyring: ctx.keyring,
+          secrets: ctx.secrets,
+          saveSecrets: ctx.saveSecrets,
+          signal: ctx.signal,
+        }));
+      const actor = `connector:${ctx.connectorId}` as const;
+      const result = await pushMailOutbox(ctx.pool, ctx.connectorId, async () => outlookRemote(await open()), {
+        actor,
+        logger: ctx.logger,
+      });
+      // Pièces jointes à ranger dans Documents (lot 3) : téléchargées par ce compte, à la demande d'Alex.
+      const downloaded = await downloadMailAttachments(
         ctx.pool,
+        ctx.keyring,
         ctx.connectorId,
-        async () =>
-          outlookRemote(
-            await openApi(deps, {
-              db: ctx.pool,
-              keyring: ctx.keyring,
-              secrets: ctx.secrets,
-              saveSecrets: ctx.saveSecrets,
-              signal: ctx.signal,
-            }),
-          ),
-        { actor: `connector:${ctx.connectorId}`, logger: ctx.logger },
+        async () => {
+          const graph = await open();
+          return async (providerId, attachmentId) => {
+            const attachment = await graph.attachment(providerId, attachmentId);
+            return attachment ? Buffer.from(attachment.contentBytes, "base64") : null;
+          };
+        },
+        { actor, logger: ctx.logger },
       );
-      return { pushed: result.pushed, conflicts: 0 };
+      return { pushed: result.pushed + downloaded, conflicts: 0 };
     },
   };
 }

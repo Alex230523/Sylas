@@ -256,6 +256,16 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     schedule: { kind: "daily", at: "08:10" },
     defaultEnabled: true,
   },
+  {
+    id: "documents-qui-expirent",
+    name: "Documents qui expirent",
+    description:
+      "Passeport, carte d'identité, contrat, garantie : quand le délai de rappel d'un document arrive (30 jours avant par défaut), une tâche « Renouveler » avec la date d'expiration pour échéance.",
+    lot: 3,
+    modules: ["documents", "taches"],
+    schedule: { kind: "daily", at: "08:20" },
+    defaultEnabled: true,
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

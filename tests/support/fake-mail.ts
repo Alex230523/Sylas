@@ -51,6 +51,10 @@ export class FakeMailProviders {
   /** L'historique antérieur à ce numéro n'existe plus (404, comme Gmail après une longue coupure). */
   gmailHistoryFloor = 0;
   gmailSent: { raw: string; threadId: string | null }[] = [];
+  /** Contenu des pièces jointes (lot 3 : « Ranger » dans Documents), par identifiant. */
+  readonly gmailAttachments = new Map<string, Buffer>();
+  /** Contenu de la pièce jointe « facture.pdf » des mails Outlook qui en ont une. */
+  graphAttachmentContent = Buffer.from("%PDF-1.4\nfacture Outlook de test\n");
   /** Le prochain envoi est fait, mais la réponse se perd (erreur 500). */
   loseNextSendResponse = false;
   private gmailCounter = 0;
@@ -176,7 +180,7 @@ export class FakeMailProviders {
     labels?: string[];
     headers?: Record<string, string>;
     date?: Date;
-    attachment?: { filename: string; mimeType: string; size: number };
+    attachment?: { filename: string; mimeType: string; size: number; content?: Buffer };
   }): string {
     const id = `g${String(++this.gmailCounter).padStart(4, "0")}`;
     const date = input.date ?? new Date(this.baseTime + this.gmailCounter * 60_000);
@@ -213,11 +217,12 @@ export class FakeMailProviders {
               mimeType: input.attachment.mimeType,
               filename: input.attachment.filename,
               headers: [{ name: "Content-Disposition", value: `attachment; filename="${input.attachment.filename}"` }],
-              body: { size: input.attachment.size, attachmentId: `att-${id}` },
+              body: { size: input.attachment.content?.length ?? input.attachment.size, attachmentId: `att-${id}` },
             },
           ]
         : []),
     ];
+    if (input.attachment?.content) this.gmailAttachments.set(`att-${id}`, input.attachment.content);
     const labels = input.labels ?? ["INBOX", "UNREAD"];
     this.gmail.set(id, {
       id,
@@ -274,6 +279,14 @@ export class FakeMailProviders {
       const message = this.gmail.get(decodeURIComponent(messageMatch[1]!));
       if (!message) return send(res, 404, { error: { code: 404 } });
       return send(res, 200, url.searchParams.get("format") === "minimal" ? { id: message.id, labelIds: message.labelIds } : message);
+    }
+    const attachment = /^\/messages\/([^/]+)\/attachments\/([^/]+)$/.exec(path);
+    if (attachment && method === "GET") {
+      const content = this.gmail.has(decodeURIComponent(attachment[1]!))
+        ? this.gmailAttachments.get(decodeURIComponent(attachment[2]!))
+        : undefined;
+      if (!content) return send(res, 404, { error: { code: 404 } });
+      return send(res, 200, { size: content.length, data: content.toString("base64url") });
     }
     const modify = /^\/messages\/([^/]+)\/modify$/.exec(path);
     if (modify && method === "POST") {
@@ -416,6 +429,17 @@ export class FakeMailProviders {
       if (!from) return send(res, 404, {});
       this.graphMove(id, from, destinationId);
       return send(res, 201, { id });
+    }
+    const graphAttachment = /^\/me\/messages\/([^/]+)\/attachments\/([^/]+)$/.exec(path);
+    if (graphAttachment && method === "GET") {
+      const found = this.graphFind(graphAttachment[1]!);
+      if (!found?.hasAttachments || graphAttachment[2] !== "att-1") return send(res, 404, {});
+      return send(res, 200, {
+        id: "att-1",
+        name: "facture.pdf",
+        contentType: "application/pdf",
+        contentBytes: this.graphAttachmentContent.toString("base64"),
+      });
     }
     const message = /^\/me\/messages\/([^/]+)$/.exec(path);
     if (message) {

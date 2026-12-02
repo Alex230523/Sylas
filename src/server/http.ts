@@ -56,3 +56,41 @@ export function requestMeta(request: Request): { ipAddress: string | null; userA
     userAgent: request.headers.get("user-agent"),
   };
 }
+
+export type Upload = { file: { name: string; bytes: Buffer } | null; fields: Record<string, string> };
+
+/**
+ * Lit un envoi de fichier, borné en taille PENDANT la lecture (un corps sans
+ * Content-Length ne peut pas remplir la mémoire) : formulaire « multipart »
+ * (navigateur, Raccourci « Formulaire »), ou fichier brut (Raccourci « Fichier »).
+ * Le type annoncé n'est pas cru : le cœur vérifie les octets.
+ */
+export async function readUpload(request: Request, maxBytes: number): Promise<Upload> {
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > maxBytes) throw new AppError("TOO_LARGE");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const reader = request.body?.getReader();
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new AppError("TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  }
+  const body = Buffer.concat(chunks);
+  const type = request.headers.get("content-type") ?? "";
+  if (!/^multipart\/form-data/i.test(type)) return { file: body.length ? { name: "", bytes: body } : null, fields: {} };
+  const form = await new Response(body, { headers: { "content-type": type } }).formData();
+  const upload: Upload = { file: null, fields: {} };
+  for (const [key, value] of form.entries()) {
+    if (typeof value === "string") upload.fields[key] = value.slice(0, 2000);
+    else if (!upload.file) upload.file = { name: value.name || "", bytes: Buffer.from(await value.arrayBuffer()) };
+  }
+  return upload;
+}

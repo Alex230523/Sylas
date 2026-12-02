@@ -3,6 +3,7 @@ import { gmail } from "./gmail";
 import { icloudCalDav } from "./icloud-caldav";
 import { icloudCardDav } from "./icloud-carddav";
 import { outlook } from "./outlook";
+import { paperless } from "./paperless";
 import { pcmCalendar } from "./pcm-calendar";
 import { sylasContract } from "./sylas-contract";
 import type { ConnectorDefinition } from "./types";
@@ -28,6 +29,7 @@ export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
   sylasContract,
   github,
   icloudCardDav,
+  paperless,
 ];
 
 export type PlannedConnector = {
@@ -78,7 +80,13 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     purpose: "Personnes du CRM, dans les deux sens",
     caveat: "Mot de passe d'application Apple (celui de l'agenda peut servir).",
   },
-  { kind: "paperless", label: "Paperless-ngx", lot: 3, purpose: "Documents, OCR, garanties" },
+  {
+    kind: "paperless",
+    label: "Paperless-ngx",
+    lot: 3,
+    purpose: "Factures, contrats, garanties : OCR et classement (sur le NAS)",
+    caveat: "Jeton d'API créé dans Paperless ; papiers d'identité et documents de santé restent dans le coffre chiffré de SYLAS.",
+  },
   { kind: "actual-budget", label: "Actual Budget", lot: 4, purpose: "Budgets perso, Tigerstorm, Prêt, Volte" },
   {
     kind: "enable-banking",

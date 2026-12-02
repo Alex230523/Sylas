@@ -102,3 +102,9 @@ CREATE UNIQUE INDEX document_imports_one_per_attachment ON document_imports (mai
   WHERE source = 'mail_attachment' AND status <> 'failed';
 CREATE TRIGGER document_imports_updated_at BEFORE UPDATE ON document_imports
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Raccourci iOS « Range ce ticket » (photo ou PDF vers Paperless, ou le coffre
+-- si Paperless n'est pas branché) : un jeton de portée « documents » n'ouvre
+-- que cette porte, comme les portées « capture » et « assistant » (ADR 0015).
+ALTER TABLE capture_tokens DROP CONSTRAINT capture_tokens_scope_check;
+ALTER TABLE capture_tokens ADD CONSTRAINT capture_tokens_scope_check CHECK (scope IN ('capture', 'assistant', 'documents'));

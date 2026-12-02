@@ -8,22 +8,24 @@ import { requireOwnerPage } from "@/server/session";
 export const metadata = { title: "Raccourcis iOS" };
 
 /**
- * Raccourcis iOS : « Dis Siri, note dans SYLAS… » (capture, lot 1) et
- * « Dis Siri, SYLAS » (assistant, lot 2) ; jetons à portée et mode d'emploi.
+ * Raccourcis iOS : « Dis Siri, note dans SYLAS… » (capture, lot 1),
+ * « Dis Siri, SYLAS » (assistant, lot 2) et « Range ce ticket » (documents,
+ * lot 3) ; jetons à portée et mode d'emploi.
  */
 export default async function ShortcutsPage() {
   await requireOwnerPage();
   const tokens = await listCaptureTokens(getPool());
   const endpoint = new URL("/api/capture", publicUrl()).href;
   const siriEndpoint = new URL("/api/assistant/siri", publicUrl()).href;
+  const documentsEndpoint = new URL("/api/capture/document", publicUrl()).href;
   return (
     <div className="stack">
       <div>
         <h1 className="page-title">Raccourcis iOS</h1>
         <p className="page-intro">
-          Deux Raccourcis : « Note dans SYLAS » range une phrase en tâche « à trier » ; « SYLAS » pose une question à l&apos;assistant, qui
-          répond à voix haute et ne fait que des propositions à valider. Chaque jeton n&apos;ouvre que sa porte ; SYLAS reste joignable
-          uniquement par Tailscale.
+          Trois Raccourcis : « Note dans SYLAS » range une phrase en tâche « à trier » ; « SYLAS » pose une question à l&apos;assistant, qui
+          répond à voix haute et ne fait que des propositions à valider ; « Range ce ticket » envoie une photo ou un PDF dans Documents.
+          Chaque jeton n&apos;ouvre que sa porte ; SYLAS reste joignable uniquement par Tailscale.
         </p>
       </div>
       <div className="g">
@@ -31,6 +33,7 @@ export default async function ShortcutsPage() {
           <CaptureTokens
             endpoint={endpoint}
             siriEndpoint={siriEndpoint}
+            documentsEndpoint={documentsEndpoint}
             tokens={tokens.map((t) => ({
               id: t.id,
               label: t.label,
@@ -82,6 +85,28 @@ export default async function ShortcutsPage() {
             « Dis Siri, SYLAS » → « Qu&apos;est-ce que j&apos;ai demain ? ». Une question dans les dix minutes poursuit la même conversation
             (lisible dans Assistant). Une action demandée devient une proposition à valider dans SYLAS. Pas à pas :
             docs/runbooks/siri-assistant.md.
+          </p>
+        </Panel>
+        <Panel id="range-ce-ticket" title="« Range ce ticket »" span={12}>
+          <ol className="steps">
+            <li>Créer un jeton de portée « Documents » (plus haut).</li>
+            <li>
+              Raccourcis → « + » → nommer le Raccourci « Range ce ticket » ; l&apos;afficher dans la feuille de partage (photos, PDF).
+            </li>
+            <li>Action « Prendre une photo » (ou l&apos;entrée partagée).</li>
+            <li>
+              Action « Obtenir le contenu de l&apos;URL » : URL <code className="mono">{documentsEndpoint}</code>, méthode POST, en-tête{" "}
+              <code className="mono">Authorization</code> = <code className="mono">Bearer</code> + le jeton, corps « Formulaire » avec le
+              champ <code className="mono">fichier</code> (la photo) et, si tu veux, <code className="mono">titre</code> et{" "}
+              <code className="mono">categorie</code> (facture, garantie, contrat, administratif, autre).
+            </li>
+            <li>
+              « Obtenir la valeur du dictionnaire » pour la clé <code className="mono">message</code>, puis « Afficher la notification ».
+            </li>
+          </ol>
+          <p className="tiny muted" style={{ marginTop: 12 }}>
+            Le document part dans Paperless (OCR, classement) s&apos;il est branché, sinon dans le coffre. Ce jeton ne permet jamais de lire
+            un document, ni de ranger un papier d&apos;identité ou un document de santé. Pas à pas : docs/runbooks/installer-paperless.md.
           </p>
         </Panel>
       </div>

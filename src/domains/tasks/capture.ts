@@ -30,7 +30,7 @@ export const TOKEN_PREFIX = "sylas_cap_";
  * « assistant » pose une question à SYLAS (« Dis Siri, SYLAS ») et ne peut
  * créer que des PROPOSITIONS, validées ensuite par Alex dans SYLAS.
  */
-export const TOKEN_SCOPES = ["capture", "assistant"] as const;
+export const TOKEN_SCOPES = ["capture", "assistant", "documents"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 export type CaptureToken = {

@@ -30,6 +30,7 @@ import { prepareUpcomingEvents, PREPARATION_HORIZON_DAYS } from "./event-prepara
 import { updateExchangeHistory } from "./crm-history";
 import { createGiftTasks, notifyBirthdays, notifyDueContacts, prepareMeetings } from "./crm-reminders";
 import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-reminders";
+import { createRenewalTasks, tidyDocumentImports } from "./document-reminders";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -720,6 +721,21 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       if (ctx.dryRun) return { summary: `enverrait ${summary}` };
       // Aucun nom dans le journal : seulement des nombres (ADR 0024).
       return slots.length || restock.length ? { summary } : { status: "skipped", summary: "aucune prise à rappeler, aucun stock bas" };
+    },
+  },
+
+  "documents-qui-expirent": {
+    async onSchedule(ctx) {
+      const documents = await createRenewalTasks(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      const purged = await tidyDocumentImports(ctx.pool, ctx.dryRun);
+      if (ctx.dryRun)
+        return { summary: `créerait ${plural(documents.length, "tâche « Renouveler »", "tâches « Renouveler »")}`, itemIds: documents };
+      return documents.length
+        ? { summary: plural(documents.length, "tâche « Renouveler » créée", "tâches « Renouveler » créées"), itemIds: documents }
+        : {
+            status: "skipped",
+            summary: `aucun document à renouveler${purged ? ` (${plural(purged, "ancien import effacé", "anciens imports effacés")})` : ""}`,
+          };
     },
   },
 

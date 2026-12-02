@@ -13,14 +13,30 @@ import { api } from "../use-api";
 export type TokenRow = {
   id: string;
   label: string;
-  scope: "capture" | "assistant";
+  scope: "capture" | "assistant" | "documents";
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
   revoked: boolean;
 };
 
-export function CaptureTokens({ tokens, endpoint, siriEndpoint }: { tokens: TokenRow[]; endpoint: string; siriEndpoint: string }) {
+const SCOPE_LABELS: Record<TokenRow["scope"], string> = {
+  capture: "capture",
+  assistant: "assistant (Dis Siri, SYLAS)",
+  documents: "documents (Range ce ticket)",
+};
+
+export function CaptureTokens({
+  tokens,
+  endpoint,
+  siriEndpoint,
+  documentsEndpoint,
+}: {
+  tokens: TokenRow[];
+  endpoint: string;
+  siriEndpoint: string;
+  documentsEndpoint: string;
+}) {
   const { busy, error, run } = useAction();
   const [created, setCreated] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -57,7 +73,7 @@ export function CaptureTokens({ tokens, endpoint, siriEndpoint }: { tokens: Toke
             <li key={t.id} className="row" style={{ alignItems: "center" }}>
               <span className={t.revoked ? "muted" : undefined}>
                 {t.label} <span className="mono tiny muted">…{t.hint}</span>
-                <span className="tiny mono muted"> · {t.scope === "assistant" ? "assistant (Dis Siri, SYLAS)" : "capture"}</span>
+                <span className="tiny mono muted"> · {SCOPE_LABELS[t.scope]}</span>
                 <span className="tiny mono muted"> · utilisé {formatAgo(t.lastUsedAt)}</span>
                 {t.revoked && <span className="tiny mono"> · révoqué</span>}
               </span>
@@ -103,6 +119,7 @@ export function CaptureTokens({ tokens, endpoint, siriEndpoint }: { tokens: Toke
           <select className="select" name="scope" defaultValue="capture">
             <option value="capture">Capture (ajouter une tâche à trier)</option>
             <option value="assistant">Assistant (Dis Siri, SYLAS)</option>
+            <option value="documents">Documents (Range ce ticket)</option>
           </select>
         </label>
         <button type="submit" className="btn primary" disabled={busy}>
@@ -110,7 +127,8 @@ export function CaptureTokens({ tokens, endpoint, siriEndpoint }: { tokens: Toke
         </button>
       </form>
       <p className="tiny muted">
-        Capture : <code className="mono">{endpoint}</code> · Assistant : <code className="mono">{siriEndpoint}</code>
+        Capture : <code className="mono">{endpoint}</code> · Assistant : <code className="mono">{siriEndpoint}</code> · Documents :{" "}
+        <code className="mono">{documentsEndpoint}</code>
       </p>
     </div>
   );
