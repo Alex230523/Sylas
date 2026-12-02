@@ -134,6 +134,7 @@ export async function callClaude(pool: Pool, deps: AiDeps, request: AiRequest): 
   } catch (error) {
     const apiError = error instanceof ClaudeApiError ? error : null;
     await record(pool, {
+      at: now,
       request,
       model,
       status: "error",
@@ -155,6 +156,7 @@ export async function callClaude(pool: Pool, deps: AiDeps, request: AiRequest): 
   };
   const cost = costUsd(response.model || model, usage);
   const callId = await record(pool, {
+    at: now,
     request,
     model: response.model || model,
     status: refused ? "refused" : "ok",
@@ -233,6 +235,8 @@ export function redactMessages(messages: ApiMessage[]): { messages: ApiMessage[]
 }
 
 type RecordInput = {
+  /** Instant de l'appel, celui qui a servi au contrôle du plafond (même horloge, même mois). */
+  at: Date;
   request: AiRequest;
   model: string;
   status: "ok" | "refused" | "error";
@@ -248,8 +252,8 @@ async function record(pool: Pool, input: RecordInput): Promise<string> {
     const id = (
       await client.query<{ id: string }>(
         `INSERT INTO ai_calls (purpose, model, status, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-                               cost_usd, duration_ms, request_id, error, item_id, actor)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id::text`,
+                               cost_usd, duration_ms, request_id, error, item_id, actor, at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id::text`,
         [
           input.request.purpose,
           input.model,
@@ -264,6 +268,7 @@ async function record(pool: Pool, input: RecordInput): Promise<string> {
           input.error?.slice(0, 300) ?? null,
           input.request.itemId ?? null,
           input.request.actor,
+          input.at,
         ],
       )
     ).rows[0]!.id;

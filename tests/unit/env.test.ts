@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  anthropicSettings,
   authSecret,
   databaseUrl,
   encryptionKeyring,
@@ -13,6 +14,7 @@ import {
   sessionHours,
   setupToken,
   vapidConfig,
+  weatherBaseUrl,
 } from "@/lib/env";
 import { ConfigError } from "@/lib/errors";
 
@@ -119,5 +121,23 @@ describe("réglages numériques", () => {
     expect(logLevel({})).toBe("info");
     expect(logLevel({ LOG_LEVEL: "DEBUG" })).toBe("debug");
     expect(() => logLevel({ LOG_LEVEL: "bavard" })).toThrow(ConfigError);
+  });
+});
+
+describe("services du lot 2 (Claude, météo)", () => {
+  it("prend la clé Claude du serveur si elle est donnée, et l'API d'Anthropic par défaut", () => {
+    expect(anthropicSettings({})).toEqual({ apiKey: undefined, baseUrl: "https://api.anthropic.com" });
+    expect(anthropicSettings({ ANTHROPIC_API_KEY: "sk-ant-x", SYLAS_ANTHROPIC_BASE_URL: "http://127.0.0.1:4010/" })).toEqual({
+      apiKey: "sk-ant-x",
+      baseUrl: "http://127.0.0.1:4010",
+    });
+  });
+
+  it("refuse une adresse en clair hors de la machine (Claude comme météo)", () => {
+    expect(() => anthropicSettings({ SYLAS_ANTHROPIC_BASE_URL: "http://api.example.test" })).toThrow(ConfigError);
+    expect(() => anthropicSettings({ SYLAS_ANTHROPIC_BASE_URL: "pas une url" })).toThrow(ConfigError);
+    expect(weatherBaseUrl({})).toBe("https://api.open-meteo.com");
+    expect(weatherBaseUrl({ SYLAS_WEATHER_BASE_URL: "http://localhost:4020/v1" })).toBe("http://localhost:4020");
+    expect(() => weatherBaseUrl({ SYLAS_WEATHER_BASE_URL: "http://meteo.example.test" })).toThrow(ConfigError);
   });
 });

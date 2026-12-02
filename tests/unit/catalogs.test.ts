@@ -116,10 +116,22 @@ describe("modules du plan directeur", () => {
 
 describe("connecteurs", () => {
   it("code les connecteurs des lots 1 et 2, tous présents au catalogue", () => {
-    expect(CONNECTOR_DEFINITIONS.map((d) => d.kind)).toEqual(["icloud-caldav", "pcm-calendar", "gmail", "outlook-graph"]);
+    expect(CONNECTOR_DEFINITIONS.map((d) => d.kind)).toEqual([
+      "icloud-caldav",
+      "pcm-calendar",
+      "gmail",
+      "outlook-graph",
+      "sylas-contract",
+      "github",
+    ]);
     for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(2);
     // Écrivent vers leur source, toujours à la demande d'Alex : l'agenda iCloud (ADR 0014) et les boîtes mail (ADR 0018).
-    expect(CONNECTOR_DEFINITIONS.filter((d) => d.push).map((d) => d.kind)).toEqual(["icloud-caldav", "gmail", "outlook-graph"]);
+    expect(CONNECTOR_DEFINITIONS.filter((d) => d.push).map((d) => d.kind)).toEqual([
+      "icloud-caldav",
+      "gmail",
+      "outlook-graph",
+      "sylas-contract",
+    ]);
     expect(new Set(CONNECTOR_CATALOG.map((c) => c.kind)).size).toBe(CONNECTOR_CATALOG.length);
     for (const c of CONNECTOR_CATALOG) {
       expect(c.kind).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);

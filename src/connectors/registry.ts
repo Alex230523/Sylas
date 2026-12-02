@@ -1,7 +1,9 @@
+import { github } from "./github";
 import { gmail } from "./gmail";
 import { icloudCalDav } from "./icloud-caldav";
 import { outlook } from "./outlook";
 import { pcmCalendar } from "./pcm-calendar";
+import { sylasContract } from "./sylas-contract";
 import type { ConnectorDefinition } from "./types";
 
 /**
@@ -9,13 +11,21 @@ import type { ConnectorDefinition } from "./types";
  *
  * `CONNECTOR_DEFINITIONS` contient les connecteurs CODÉS : au lot 1, Apple
  * Calendar (iCloud CalDAV, deux sens) et le flux Powerchair Manager (lecture) ;
- * au lot 2, Gmail / Google Workspace et Outlook.com (mails, ADR 0018).
+ * au lot 2, Gmail / Google Workspace et Outlook.com (mails, ADR 0018), les
+ * applications du méga hub (contrat SYLAS, ADR 0021) et GitHub (lecture).
  *
  * `CONNECTOR_CATALOG` liste tous les connecteurs prévus par le plan directeur,
  * pour que le centre des connecteurs montre honnêtement ce qui arrive et quand.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- chaque connecteur a ses propres types de réglages
-export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [icloudCalDav, pcmCalendar, gmail, outlook];
+export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
+  icloudCalDav,
+  pcmCalendar,
+  gmail,
+  outlook,
+  sylasContract,
+  github,
+];
 
 export type PlannedConnector = {
   kind: string;
@@ -51,6 +61,13 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     caveat: "Application OAuth à publier, sinon les jetons expirent après 7 jours ; Workspace : l'administrateur autorise l'application.",
   },
   { kind: "sylas-contract", label: "Apps du méga hub (contrat SYLAS)", lot: 2, purpose: "Tâches et demandes de PCM, Prêt, Volte" },
+  {
+    kind: "github",
+    label: "GitHub",
+    lot: 2,
+    purpose: "Activité des dépôts (méga hub)",
+    caveat: "Jeton « fine-grained » en lecture seule, à renouveler à son expiration.",
+  },
   { kind: "icloud-carddav", label: "Contacts iCloud (CardDAV)", lot: 3, purpose: "Personnes du CRM" },
   { kind: "paperless", label: "Paperless-ngx", lot: 3, purpose: "Documents, OCR, garanties" },
   { kind: "actual-budget", label: "Actual Budget", lot: 4, purpose: "Budgets perso, Tigerstorm, Prêt, Volte" },

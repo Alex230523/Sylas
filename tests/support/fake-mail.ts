@@ -32,6 +32,12 @@ export class FakeMailProviders {
   readonly codes = new Map<string, { challenge: string; provider: "google" | "microsoft" }>();
   validAccessTokens = new Set<string>();
   validRefreshTokens = new Set<string>(["refresh-initial-0001"]);
+  /**
+   * Date des faux mails : il y a deux jours, à la minute près. Relative à
+   * l'horloge réelle, et pas fixe : SYLAS ne trie que les mails des 7 derniers
+   * jours au branchement, un test écrit avec une date fixe cesserait de passer.
+   */
+  private readonly baseTime = Math.floor((Date.now() - 2 * 86_400_000) / 60_000) * 60_000;
   tokenRequests: Json[] = [];
   private tokenCounter = 0;
   /** Microsoft change le jeton de rafraîchissement à chaque renouvellement. */
@@ -173,7 +179,7 @@ export class FakeMailProviders {
     attachment?: { filename: string; mimeType: string; size: number };
   }): string {
     const id = `g${String(++this.gmailCounter).padStart(4, "0")}`;
-    const date = input.date ?? new Date(Date.UTC(2026, 10, 10, 8, this.gmailCounter));
+    const date = input.date ?? new Date(this.baseTime + this.gmailCounter * 60_000);
     const headers = [
       { name: "From", value: input.from },
       { name: "To", value: input.to ?? this.gmailAddress },
@@ -319,7 +325,7 @@ export class FakeMailProviders {
   /** Mail arrivé dans un dossier Outlook (hors SYLAS). */
   graphReceive(folder: "inbox" | "sentitems" | "archive", message: Partial<GraphMessage> & { subject: string; from: string }): string {
     const id = `AAMk${String(++this.graphCounter).padStart(4, "0")}`;
-    const received = new Date(Date.UTC(2026, 10, 10, 9, this.graphCounter)).toISOString();
+    const received = new Date(this.baseTime + 3_600_000 + this.graphCounter * 60_000).toISOString();
     this.graphFolders[folder]!.set(id, {
       id,
       conversationId: `conv-${id}`,
