@@ -183,7 +183,7 @@ export async function pushOutbox(
         await client.query<OutboxRow>(
           `SELECT id::text, event_item_id, operation, calendar_url, href, ics, base_etag, attempts FROM calendar_outbox
             WHERE connector_id = $1 AND status = 'pending' AND next_attempt_at <= coalesce($2::timestamptz, now())
-            ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED`,
+            ORDER BY calendar_outbox.id LIMIT 1 FOR UPDATE SKIP LOCKED`,
           [connectorId, now()],
         )
       ).rows[0];

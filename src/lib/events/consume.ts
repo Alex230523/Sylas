@@ -56,7 +56,7 @@ export async function consumeEvents(pool: Pool, consumer: string, handler: Event
          FROM events
         WHERE (tx_id, id) > ($1::xid8, $2::bigint)
           AND tx_id < pg_snapshot_xmin(pg_current_snapshot())
-        ORDER BY tx_id, id
+        ORDER BY events.tx_id, events.id
         LIMIT $3`,
       [cursor.last_tx_id, cursor.last_event_id, batchSize],
     );
