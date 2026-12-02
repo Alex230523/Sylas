@@ -4,7 +4,7 @@ Quand : pour Powerchair Manager (lot 2), puis Prêt, Volte et toute future appli
 
 ## 1. Côté application (une fois par application)
 
-L'application doit implémenter le contrat SYLAS v1.0 sous `<base>/api/sylas/v1` : `GET /info`, `GET /tasks`, `GET /requests`, `GET /metrics` et, pour fermer des tâches depuis SYLAS, `POST /tasks/{id}/close` (capacité `close_task`). Le pas à pas développeur et une implémentation de référence sont dans le [README du contrat](../../packages/contrat-sylas/README.md).
+L'application doit implémenter le contrat SYLAS v1.0 sous `<base>/api/sylas/v1` : `GET /info`, `GET /tasks`, `GET /requests`, `GET /metrics` et, pour fermer des tâches depuis SYLAS, `POST /tasks/{id}/close` (capacité `close_task`). Le pas à pas développeur et une implémentation de référence sont dans le [README du contrat](../../packages/contrat-sylas/README.md). Pour le confier à l'agent de code de l'application : [PROMPT-APPLICATION.md](../../packages/contrat-sylas/PROMPT-APPLICATION.md), à coller après y avoir mis le nom et l'identifiant de l'application.
 
 ## 2. Créer la clé de SYLAS dans l'application
 

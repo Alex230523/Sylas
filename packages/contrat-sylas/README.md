@@ -2,13 +2,14 @@
 
 La petite API qu'une application d'Alex (Powerchair Manager, Prêt, Volte, toute future application) expose pour rejoindre le **méga hub** de SYLAS : SYLAS y lit les tâches, les demandes des utilisateurs et les indicateurs de l'application, et peut fermer une tâche quand Alex le valide.
 
-| Document                                                                        | Rôle                                                                |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| [`contrat.ts`](contrat.ts)                                                      | **Source de vérité** : schémas Zod 4, constantes, chemins           |
-| Ce README                                                                       | Spécification lisible et guide d'implémentation                     |
-| [ADR 0021](../../docs/decisions/0021-contrat-sylas.md)                          | Pourquoi ce contrat, et les solutions écartées                      |
-| [Runbook « brancher une application »](../../docs/runbooks/brancher-une-app.md) | Le pas à pas d'Alex, une fois l'application prête                   |
-| [Cahier des charges du méga hub](../../docs/cahier-des-charges/mega-hub.md)     | Ce que SYLAS fait des données (liste unifiée, urgence, point hebdo) |
+| Document                                                                        | Rôle                                                                                              |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [`contrat.ts`](contrat.ts)                                                      | **Source de vérité** : schémas Zod 4, constantes, chemins                                         |
+| Ce README                                                                       | Spécification lisible et guide d'implémentation                                                   |
+| [PROMPT-APPLICATION.md](PROMPT-APPLICATION.md)                                  | Prompt à coller dans l'agent de code d'une application pour qu'il implémente le contrat et la clé |
+| [ADR 0021](../../docs/decisions/0021-contrat-sylas.md)                          | Pourquoi ce contrat, et les solutions écartées                                                    |
+| [Runbook « brancher une application »](../../docs/runbooks/brancher-une-app.md) | Le pas à pas d'Alex, une fois l'application prête                                                 |
+| [Cahier des charges du méga hub](../../docs/cahier-des-charges/mega-hub.md)     | Ce que SYLAS fait des données (liste unifiée, urgence, point hebdo)                               |
 
 Si ce README et `contrat.ts` divergent, `contrat.ts` a raison, et ce README est à corriger.
 
@@ -228,6 +229,8 @@ Une lecture est enregistrée en entier ou pas du tout : si une page échoue, SYL
 - **Faire évoluer le contrat** : d'abord ici (`contrat.ts`, `CONTRACT_VERSION`, ce README, une ADR si la règle change), dans une pull request de SYLAS ; ensuite la copie dans chaque application.
 
 ## Implémenter le contrat dans une application
+
+**Avec un agent de code** (Claude Code…) dans le dépôt de l'application : lui coller [PROMPT-APPLICATION.md](PROMPT-APPLICATION.md), après y avoir remplacé le nom et l'identifiant de l'application. Le prompt contient tout le contrat et les règles ci-dessous ; un test vérifie que sa copie du contrat reste celle de `contrat.ts`.
 
 Pas à pas, pour une application Next.js + PostgreSQL comme Powerchair Manager. Rien n'impose ce cadre : n'importe quel serveur HTTPS qui respecte les routes convient.
 
