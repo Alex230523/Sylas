@@ -172,7 +172,7 @@ services:
       - NET_RAW
 
   caddy:
-    image: caddy:2.11.7
+    image: caddy:2.11.9
     restart: unless-stopped
     # Caddy écoute DANS le réseau de Tailscale : seule porte d'entrée de SYLAS.
     network_mode: service:tailscale
