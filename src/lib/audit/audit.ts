@@ -91,7 +91,7 @@ export async function listAudit(db: Queryable, options: { limit?: number; before
     `SELECT id::text, at, actor, action, target, details, ip_address, user_agent
        FROM audit_log
       WHERE ($1::bigint IS NULL OR id < $1::bigint)
-      ORDER BY id DESC
+      ORDER BY audit_log.id DESC
       LIMIT $2`,
     [options.beforeId ?? null, limit],
   );
