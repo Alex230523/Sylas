@@ -67,6 +67,30 @@ describe("journal d'événements", () => {
     expect(seen).toContain("fragile");
   });
 
+  it("lit chaque événement une fois, dans l'ordre numérique, par petits lots", async () => {
+    // Régression : un tri sur l'identifiant converti en texte rangeait « 10 » avant « 9 »
+    // et faisait relire (ou sauter) des événements d'un lot à l'autre.
+    const ids: string[] = [];
+    const client = await db.pool.connect();
+    try {
+      await client.query("BEGIN");
+      for (let i = 0; i < 23; i++) ids.push(await emitEvent(client, toggled(`lot-${i}`)));
+      await client.query("COMMIT");
+    } finally {
+      client.release();
+    }
+    const seen: string[] = [];
+    await drainEvents(
+      db.pool,
+      "test.lots",
+      async (event) => {
+        if (String(event.payload.moduleId).startsWith("lot-")) seen.push(event.id);
+      },
+      4,
+    );
+    expect(seen).toEqual(ids);
+  });
+
   it("réveille les écouteurs LISTEN/NOTIFY au COMMIT", async () => {
     const listener = new pg.Client({ connectionString: db.url });
     await listener.connect();
@@ -114,5 +138,14 @@ describe("journal d'audit", () => {
     await expect(db.pool.query(`UPDATE audit_log SET actor = 'system'`)).rejects.toThrow(/ajout seul : UPDATE interdit/);
     await expect(db.pool.query(`DELETE FROM audit_log`)).rejects.toThrow(/ajout seul : DELETE interdit/);
     await expect(db.pool.query(`TRUNCATE audit_log`)).rejects.toThrow(/ajout seul : TRUNCATE interdit/);
+  });
+
+  it("liste les plus récentes d'abord, au-delà de neuf entrées", async () => {
+    // Régression : « ORDER BY id » visait l'identifiant converti en texte (« 9 » passait avant « 12 »).
+    for (let i = 0; i < 12; i++) await audit(db.pool, { actor: "owner", action: "settings.module_toggled", target: `module-${i}` });
+    const entries = await listAudit(db.pool, { limit: 3 });
+    expect(entries.map((e) => e.target)).toEqual(["module-11", "module-10", "module-9"]);
+    const ids = (await listAudit(db.pool, { limit: 50 })).map((e) => BigInt(e.id));
+    expect(ids).toEqual([...ids].sort((a, b) => (a > b ? -1 : a < b ? 1 : 0)));
   });
 });
