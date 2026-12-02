@@ -18,6 +18,8 @@ import { proposeReply, queueReply } from "@/domains/mail/drafts";
 import { queueArchive } from "@/domains/mail/outbox";
 import { decodeEncodedWords } from "@/domains/mail/addresses";
 import { listOpenParcels, sendReturnReminders } from "@/domains/mail/parcels";
+import { processAutomationEvents } from "@/automations/engine";
+import { syncBuiltinRules } from "@/automations/store";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FakeAnthropic, reply } from "../support/fake-anthropic";
 import { FakeMailProviders } from "../support/fake-mail";
@@ -347,7 +349,10 @@ describe("tri des mails", () => {
     expect((await listMails(db.pool, { view: "a-traiter" })).map((m) => m.subject)).toContain("URGENT : feuille de match");
   });
 
-  it("range le colis, ouvre un ticket pour la demande, et alerte pour le mail critique", async () => {
+  it("laisse les règles du centre d'automatisations ranger le colis, ouvrir le ticket et créer les tâches", async () => {
+    // Le tri ne fait que classer : ce qui en découle passe par les règles (journal d'événements).
+    await syncBuiltinRules(db.pool);
+    await processAutomationEvents(db.pool, { ai: aiDeps() });
     const parcels = await listOpenParcels(db.pool, "2026-11-10");
     expect(parcels).toEqual([
       expect.objectContaining({
@@ -377,6 +382,24 @@ describe("tri des mails", () => {
     const titles = (await listNotifications(db.pool)).map((n) => n.title);
     expect(titles).toContain("Un mail critique attend");
     expect(titles).toContain("Nouvelle demande d'un utilisateur de Prêt");
+
+    // « Mail → tâche » : les deux mails « action » deviennent des tâches, avec leur échéance et leur contexte.
+    const tasks = (
+      await db.pool.query<{ title: string; due_on: string | null; context_id: string | null; importance: number }>(
+        `SELECT i.title, t.due_on, i.context_id, t.importance FROM tasks t JOIN items i ON i.id = t.item_id ORDER BY i.title`,
+      )
+    ).rows;
+    expect(tasks).toEqual([
+      { title: "Renvoyer la feuille de match aujourd'hui", due_on: "2026-11-10", context_id: "tigerstorm", importance: 4 },
+      { title: "Une utilisatrice de Prêt ne peut plus se connecter", due_on: null, context_id: "pret", importance: 3 },
+    ]);
+    // « Ranger les newsletters » est coupée par défaut : rien ne part chez Gmail.
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM mail_outbox WHERE operation = 'archive'`)).rows[0]).toEqual({ n: 0 });
+    // Relire le journal ne double rien.
+    await db.pool.query(`UPDATE event_cursors SET last_tx_id = '0', last_event_id = 0 WHERE consumer = 'automations'`);
+    await processAutomationEvents(db.pool, { ai: aiDeps() });
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM tasks`)).rows[0]).toEqual({ n: 2 });
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM parcels`)).rows[0]).toEqual({ n: 1 });
   });
 
   it("garde un mail en attente si l'IA répond hors format, et s'arrête proprement sans clé", async () => {

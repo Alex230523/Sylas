@@ -18,6 +18,8 @@ CREATE TABLE automation_rules (
   enabled boolean NOT NULL DEFAULT true,
   -- Prochain passage d'une règle programmée (calculé à l'heure de Bruxelles).
   next_run_at timestamptz,
+  -- « Lancer maintenant » demandé par Alex : le worker la prend dans la minute.
+  run_requested_at timestamptz,
   last_run_at timestamptz,
   last_status text CHECK (last_status IN ('ok', 'error', 'skipped')),
   created_at timestamptz NOT NULL DEFAULT now(),

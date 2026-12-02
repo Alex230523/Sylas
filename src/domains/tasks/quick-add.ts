@@ -71,7 +71,10 @@ const MOMENTS: Record<string, string> = { matin: "09:00", midi: "12:00", "apres-
 export function foldText(text: string): string {
   let out = "";
   for (const c of text) {
-    const base = c.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const base = c
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
     out += base.length === c.length ? base : c.length === c.toLowerCase().length ? c.toLowerCase() : c;
   }
   return out.replace(/’/g, "'");

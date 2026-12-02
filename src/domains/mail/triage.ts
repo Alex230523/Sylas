@@ -16,11 +16,9 @@ import {
   type TriageResult,
 } from "../../ai/prompts/triage-mail";
 import { PURPOSES } from "../../ai/models";
-import { recordMailRequest } from "../hub/requests";
 import { formatAddress } from "./addresses";
 import { stripQuotedReply } from "./html";
 import { MAIL_TYPES, type MailAddress, type MailType } from "./message";
-import { upsertParcelFromMail } from "./parcels";
 
 /**
  * Tri des mails (automatisation « Tri des mails », ADR 0018) :
@@ -31,8 +29,13 @@ import { upsertParcelFromMail } from "./parcels";
  *    src/ai/prompts/triage-mail.ts : type, urgence, contexte, résumé,
  *    échéance, réponse attendue, colis, demande d'un utilisateur d'une app ;
  * 3. le résultat est rangé en une transaction : tri, résumé et contexte de
- *    l'élément, colis, demande (ticket du méga hub), événement mail.triaged,
- *    alerte pour un mail critique.
+ *    l'élément, ce qui a été repéré (colis, demande d'un utilisateur d'une
+ *    app), événement mail.triaged, alerte pour un mail critique.
+ *
+ * Le tri ne fait que CLASSER. Ce qui en découle (tâche, colis, ticket du
+ * méga hub, rangement des newsletters) est fait par les règles du centre
+ * d'automatisations (src/automations/builtin.ts), chacune avec son
+ * interrupteur et son journal, en lisant l'événement mail.triaged.
  *
  * Une panne de l'IA ne perd rien : le mail reste « en attente » et repasse
  * plus tard (5 min, 30 min, 2 h, puis « échec », visible dans la boîte).
@@ -242,32 +245,10 @@ async function applyTriage(
         method: input.method,
         needsReply: result.needsReply,
         hasDue: Boolean(result.dueOn),
+        parcel: result.type === "commande" && Boolean(result.parcel),
+        appRequest: Boolean(result.appRequest),
       },
     });
-    if (result.type === "commande" && result.parcel) {
-      await upsertParcelFromMail(
-        client,
-        result.parcel,
-        { itemId: mail.item_id, contextId, receivedOn: localDate(mail.received_at) },
-        "automation:colis-et-retours",
-      );
-    }
-    if (result.appRequest) {
-      await recordMailRequest(
-        client,
-        {
-          mailItemId: mail.item_id,
-          app: result.appRequest.app,
-          priority: result.appRequest.priority,
-          title: mail.subject.trim() || "(sans objet)",
-          summary: result.summary,
-          requesterName: result.appRequest.requesterName ?? mail.from_name,
-          requesterEmail: result.appRequest.requesterEmail ?? mail.from_address,
-          receivedAt: mail.received_at,
-        },
-        "automation:demandes-vers-tickets",
-      );
-    }
     if (result.urgency === 4) {
       await notify(client, {
         level: "warning",
@@ -313,7 +294,8 @@ export async function correctTriage(
         due_on: string | null;
         needs_reply: boolean | null;
         summary: string | null;
-      }>(`SELECT type, urgency, due_on, needs_reply, summary FROM mail_triage WHERE item_id = $1 FOR UPDATE`, [itemId])
+        extracted: { parcel?: unknown; appRequest?: unknown };
+      }>(`SELECT type, urgency, due_on, needs_reply, summary, extracted FROM mail_triage WHERE item_id = $1 FOR UPDATE`, [itemId])
     ).rows[0];
     if (!current) throw new AppError("NOT_FOUND");
     const type = data.type ?? current.type ?? "info";
@@ -335,6 +317,8 @@ export async function correctTriage(
         method: "owner",
         needsReply: current.needs_reply ?? false,
         hasDue: Boolean(data.dueOn === undefined ? current.due_on : data.dueOn),
+        parcel: type === "commande" && Boolean(current.extracted.parcel),
+        appRequest: Boolean(current.extracted.appRequest),
       },
     });
     await audit(client, { actor, action: "mail.triage_corrected", target: itemId, details: { fields: Object.keys(data) } });

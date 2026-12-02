@@ -79,6 +79,7 @@ export function thinkingFor(model: ModelId): { type: "disabled" | "between_tools
 
 export const PURPOSES = {
   tri: { label: "Tri des mails", model: MODELS.haiku, effort: "low" },
+  captures: { label: "Tri des captures", model: MODELS.haiku, effort: "low" },
   digest: { label: "Digest des newsletters", model: MODELS.haiku, effort: "low" },
   evaluation: { label: "Jeu de test du tri", model: MODELS.haiku, effort: "low" },
   brouillon: { label: "Brouillons de réponse", model: MODELS.sonnet, effort: "low" },

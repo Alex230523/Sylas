@@ -1,0 +1,699 @@
+import { z } from "zod";
+import { AppError } from "../lib/errors";
+import type { Pool, PoolClient, Queryable } from "../lib/db";
+import type { ConsumedEvent } from "../lib/events/consume";
+import type { Logger } from "../lib/logger";
+import { listContexts } from "../lib/contexts/contexts";
+import { linkItems } from "../lib/items/links";
+import { notify } from "../lib/notifications/notifications";
+import { addDays, localDate, startOfLocalDay } from "../lib/time";
+import { callClaudeJson, type AiDeps } from "../ai/gateway";
+import { PURPOSES } from "../ai/models";
+import { captureJsonSchema, captureResultSchema, captureSystemPrompt, captureUserContent } from "../ai/prompts/sort-capture";
+import { createMorningBriefing, createWeeklyReview, gatherMorningFacts } from "../domains/assistant/briefings";
+import { createProposal } from "../domains/assistant/proposals";
+import type { WeatherDeps } from "../domains/assistant/weather";
+import { listOccurrences, listStartingOccurrences } from "../domains/calendar/events";
+import { freeSlots, placeTasks } from "../domains/calendar/free-slots";
+import { createNewsletterDigest, newsletterCount } from "../domains/mail/digest";
+import { proposeReply } from "../domains/mail/drafts";
+import { senderLabel } from "../domains/mail/message";
+import { queueArchive } from "../domains/mail/outbox";
+import { sendReturnReminders, upsertParcelFromMail, type ParcelExtract } from "../domains/mail/parcels";
+import { recordMailRequest, type Priority } from "../domains/hub/requests";
+import { listHubApps } from "../domains/hub/hub";
+import { createHubWeekly } from "../domains/hub/weekly";
+import { generateDeadlineTasks, pendingDeadlineTasks } from "../domains/tasks/deadlines";
+import { listTemplates } from "../domains/tasks/templates";
+import { createTask, getTask, listSchedulableTasks, setTaskStatus, updateTask } from "../domains/tasks/tasks";
+import { prepareUpcomingEvents, PREPARATION_HORIZON_DAYS } from "./event-preparation";
+
+/**
+ * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
+ *
+ * Deux façons de travailler :
+ * - `onEvent` réagit à un événement du journal DANS la transaction du moteur :
+ *   lecture et écriture en base seulement, jamais d'appel réseau (une
+ *   transaction ne doit pas attendre Claude ou Gmail) ;
+ * - `onSchedule` tourne à son horaire (ou tout de suite si un événement
+ *   « réveille » la règle) : c'est là que se font les appels à Claude.
+ *
+ * Chaque fonction sait faire un ESSAI À BLANC (`dryRun`) : elle dit ce
+ * qu'elle ferait, sans rien écrire ni appeler l'IA (bouton « Tester »).
+ * Les résumés du journal disent ce qui s'est passé SANS contenu (« 1 tâche
+ * créée ») : les éléments touchés sont dans `itemIds`, et les détails lisibles
+ * (`details`) ne servent qu'à l'affichage immédiat d'un essai.
+ */
+export type AutomationDeps = { ai: AiDeps; weather?: WeatherDeps; logger?: Logger };
+
+export type RunContext = {
+  pool: Pool;
+  deps: AutomationDeps;
+  actor: `automation:${string}`;
+  now: Date;
+  today: string;
+  dryRun: boolean;
+  signal?: AbortSignal;
+};
+
+export type EventRunContext = RunContext & { client: PoolClient; event: ConsumedEvent };
+
+export type RuleOutcome = {
+  status?: "ok" | "skipped";
+  summary: string;
+  itemIds?: string[];
+  /** Détail lisible (titres…) montré après un essai, jamais gardé dans le journal. */
+  details?: string[];
+};
+
+export type BuiltinHandler = {
+  onEvent?: (ctx: EventRunContext) => Promise<RuleOutcome | null>;
+  onSchedule?: (ctx: RunContext) => Promise<RuleOutcome>;
+  /** Pour une règle sans `onEvent` : cet événement demande un passage tout de suite. */
+  wakeOn?: (event: ConsumedEvent) => boolean;
+};
+
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
+type MailFacts = {
+  subject: string;
+  summary: string | null;
+  context_id: string | null;
+  due_on: string | null;
+  urgency: number | null;
+  folder: string;
+  handled_at: Date | null;
+  connector_id: string;
+  thread_id: string | null;
+  from_name: string | null;
+  from_address: string | null;
+  received_at: Date;
+  extracted: { parcel?: unknown; appRequest?: unknown };
+};
+
+async function mailFacts(db: Queryable, itemId: string): Promise<MailFacts | null> {
+  return (
+    (
+      await db.query<MailFacts>(
+        `SELECT m.subject, t.summary, i.context_id, t.due_on, t.urgency, m.folder, m.handled_at, m.connector_id, m.thread_id,
+                m.from_name, m.from_address, m.received_at, coalesce(t.extracted, '{}'::jsonb) AS extracted
+           FROM mail_messages m JOIN items i ON i.id = m.item_id LEFT JOIN mail_triage t ON t.item_id = m.item_id
+          WHERE m.item_id = $1 AND i.archived_at IS NULL`,
+        [itemId],
+      )
+    ).rows[0] ?? null
+  );
+}
+
+/** Tâches créées depuis un élément (lien « Créé depuis »), avec leur état. */
+async function tasksCreatedFrom(db: Queryable, itemId: string): Promise<{ id: string; status: string }[]> {
+  return (
+    await db.query<{ id: string; status: string }>(
+      `SELECT t.item_id AS id, t.status FROM item_links l JOIN tasks t ON t.item_id = l.from_item_id
+        WHERE l.to_item_id = $1 AND l.relation = 'created_from'`,
+      [itemId],
+    )
+  ).rows;
+}
+
+const parcelSchema = z.object({
+  merchant: z.string(),
+  orderNumber: z.string().nullable(),
+  carrier: z.string().nullable(),
+  trackingNumber: z.string().nullable(),
+  trackingUrl: z.string().nullable(),
+  status: z.enum(["ordered", "shipped", "delivered", "cancelled"]),
+  orderedOn: z.string().nullable(),
+  expectedOn: z.string().nullable(),
+  deliveredOn: z.string().nullable(),
+}) satisfies z.ZodType<ParcelExtract>;
+
+const appRequestSchema = z.object({
+  app: z.string(),
+  priority: z.enum(["low", "normal", "high", "urgent"]),
+  requesterName: z.string().nullable(),
+  requesterEmail: z.string().nullable(),
+});
+
+const isTriaged = (event: ConsumedEvent, check: (payload: Record<string, unknown>) => boolean) =>
+  event.type === "mail.triaged" && Boolean(event.itemId) && check(event.payload);
+
+const FOLLOW_UP_DAYS = 5;
+
+export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
+  "briefing-du-matin": {
+    async onSchedule(ctx) {
+      if (ctx.dryRun) {
+        const facts = await gatherMorningFacts(ctx.pool, { now: ctx.now, weather: ctx.deps.weather });
+        return {
+          summary: `Rédigerait le briefing du ${ctx.today} avec Claude Sonnet`,
+          details: [
+            `Météo : ${facts.weather ? "disponible" : "indisponible"}`,
+            `${plural(facts.agenda?.length ?? 0, "événement", "événements")} aujourd'hui`,
+            `${plural(facts.tasksToday ?? 0, "tâche", "tâches")} pour aujourd'hui ou en retard`,
+            `${plural(facts.mails?.waiting ?? 0, "mail", "mails")} à traiter`,
+          ],
+        };
+      }
+      const { created } = await createMorningBriefing(
+        ctx.pool,
+        { ...ctx.deps.ai, weather: ctx.deps.weather },
+        { now: ctx.now, actor: ctx.actor, signal: ctx.signal },
+      );
+      return created ? { summary: "briefing du jour rédigé" } : { status: "skipped", summary: "briefing du jour déjà écrit" };
+    },
+  },
+
+  "revue-du-dimanche": {
+    async onSchedule(ctx) {
+      if (ctx.dryRun) return { summary: `Rédigerait la revue de la semaine jusqu'au ${ctx.today} avec Claude Sonnet` };
+      const { created } = await createWeeklyReview(ctx.pool, ctx.deps.ai, { now: ctx.now, actor: ctx.actor, signal: ctx.signal });
+      return created ? { summary: "revue de la semaine rédigée" } : { status: "skipped", summary: "revue de la semaine déjà écrite" };
+    },
+  },
+
+  "mail-vers-tache": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (!isTriaged(event, (p) => p.type === "action")) return null;
+      const mail = await mailFacts(client, event.itemId!);
+      if (!mail) return null;
+      if (mail.folder !== "inbox" || mail.handled_at)
+        return { status: "skipped", summary: "mail déjà traité ou hors de la boîte", itemIds: [event.itemId!] };
+      if ((await tasksCreatedFrom(client, event.itemId!)).length) {
+        return { status: "skipped", summary: "une tâche existe déjà pour ce mail", itemIds: [event.itemId!] };
+      }
+      const title = (mail.summary?.trim() || mail.subject.trim() || "Traiter un mail").slice(0, 300);
+      const importance = (mail.urgency ?? 2) >= 4 ? 4 : mail.urgency === 3 ? 3 : 2;
+      if (ctx.dryRun) {
+        return {
+          summary: "créerait 1 tâche depuis le mail",
+          itemIds: [event.itemId!],
+          details: [`« ${title} »${mail.due_on ? `, échéance le ${mail.due_on}` : ""}`],
+        };
+      }
+      const task = await createTask(
+        client,
+        {
+          title,
+          dueOn: mail.due_on,
+          contextId: mail.context_id,
+          importance,
+          notes:
+            `Mail de ${senderLabel(mail.from_address ? { name: mail.from_name, address: mail.from_address } : null)} : « ${mail.subject} »`.slice(
+              0,
+              2000,
+            ),
+          status: "todo",
+        },
+        ctx.actor,
+      );
+      await linkItems(client, { fromItemId: task.id, toItemId: event.itemId!, relation: "created_from" }, ctx.actor);
+      return { summary: "1 tâche créée depuis le mail", itemIds: [task.id, event.itemId!] };
+    },
+  },
+
+  "colis-et-retours": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (!isTriaged(event, (p) => p.parcel === true)) return null;
+      const mail = await mailFacts(client, event.itemId!);
+      const parcel = parcelSchema.safeParse(mail?.extracted.parcel);
+      if (!mail || !parcel.success) return { status: "skipped", summary: "aucun colis lisible dans le tri", itemIds: [event.itemId!] };
+      if (ctx.dryRun)
+        return { summary: "suivrait 1 colis", itemIds: [event.itemId!], details: [`${parcel.data.merchant} (${parcel.data.status})`] };
+      const result = await upsertParcelFromMail(
+        client,
+        parcel.data,
+        { itemId: event.itemId!, contextId: mail.context_id, receivedOn: localDate(mail.received_at) },
+        ctx.actor,
+      );
+      if (!result) return { status: "skipped", summary: "colis sans magasin, ignoré", itemIds: [event.itemId!] };
+      return { summary: result.created ? "1 colis suivi" : "colis mis à jour", itemIds: [result.itemId, event.itemId!] };
+    },
+    async onSchedule(ctx) {
+      if (ctx.dryRun) {
+        const due = await ctx.pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM parcels WHERE status = 'delivered' AND return_reminded_at IS NULL AND return_until BETWEEN $1::date AND $1::date + 2`,
+          [ctx.today],
+        );
+        return { summary: `enverrait ${plural(due.rows[0]?.n ?? 0, "rappel", "rappels")} de fin de délai de retour` };
+      }
+      const sent = await sendReturnReminders(ctx.pool, ctx.today);
+      return sent
+        ? { summary: `${plural(sent, "rappel envoyé", "rappels envoyés")}` }
+        : { status: "skipped", summary: "aucun délai de retour à rappeler" };
+    },
+  },
+
+  "demandes-vers-tickets": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (!isTriaged(event, (p) => p.appRequest === true)) return null;
+      const mail = await mailFacts(client, event.itemId!);
+      const request = appRequestSchema.safeParse(mail?.extracted.appRequest);
+      if (!mail || !request.success) return { status: "skipped", summary: "aucune demande lisible dans le tri", itemIds: [event.itemId!] };
+      if (ctx.dryRun) return { summary: `ouvrirait 1 demande pour ${request.data.app}`, itemIds: [event.itemId!] };
+      const created = await recordMailRequest(
+        client,
+        {
+          mailItemId: event.itemId!,
+          app: request.data.app,
+          priority: request.data.priority as Priority,
+          title: mail.subject.trim() || "(sans objet)",
+          summary: mail.summary,
+          requesterName: request.data.requesterName ?? mail.from_name,
+          requesterEmail: request.data.requesterEmail ?? mail.from_address,
+          receivedAt: mail.received_at,
+        },
+        ctx.actor,
+      );
+      return created
+        ? { summary: `1 demande ouverte pour ${request.data.app}`, itemIds: [created, event.itemId!] }
+        : { status: "skipped", summary: "demande déjà ouverte pour ce mail", itemIds: [event.itemId!] };
+    },
+  },
+
+  "ranger-les-newsletters": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (!isTriaged(event, (p) => p.type === "newsletter")) return null;
+      if (ctx.dryRun) return { summary: "rangerait ce mail dans les archives du fournisseur", itemIds: [event.itemId!] };
+      const queued = await queueArchive(client, event.itemId!, { automatic: true, actor: ctx.actor });
+      return queued
+        ? { summary: "newsletter envoyée aux archives", itemIds: [event.itemId!] }
+        : { status: "skipped", summary: "déjà hors de la boîte de réception", itemIds: [event.itemId!] };
+    },
+  },
+
+  "digest-newsletters": {
+    async onSchedule(ctx) {
+      if (ctx.dryRun) {
+        const count = await newsletterCount(ctx.pool, new Date(ctx.now.getTime() - 7 * 86_400_000));
+        return { summary: `résumerait ${plural(count, "newsletter", "newsletters")} des sept derniers jours avec Claude Haiku` };
+      }
+      const result = await createNewsletterDigest(ctx.pool, ctx.deps.ai, { now: ctx.now, actor: ctx.actor, signal: ctx.signal });
+      if (result.created) return { summary: `digest de ${plural(result.newsletters, "newsletter", "newsletters")} rédigé` };
+      return {
+        status: "skipped",
+        summary: result.newsletters === 0 ? "aucune newsletter cette semaine" : "digest de la semaine déjà écrit",
+      };
+    },
+  },
+
+  "en-attente-de-reponse": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (event.type === "mail.sent" && event.payload.followUp === true && event.itemId) {
+        const mail = await mailFacts(client, event.itemId);
+        if (!mail) return null;
+        const waiting = (await tasksCreatedFrom(client, event.itemId)).filter((t) => t.status === "waiting");
+        if (waiting.length) return { status: "skipped", summary: "réponse déjà suivie", itemIds: [event.itemId] };
+        const who = senderLabel(mail.from_address ? { name: mail.from_name, address: mail.from_address } : null);
+        const title = `Réponse attendue : ${mail.subject.trim() || "(sans objet)"}`.slice(0, 300);
+        if (ctx.dryRun)
+          return {
+            summary: "suivrait la réponse",
+            itemIds: [event.itemId],
+            details: [`« ${title} », relance le ${addDays(ctx.today, FOLLOW_UP_DAYS)}`],
+          };
+        const task = await createTask(
+          client,
+          {
+            title,
+            status: "waiting",
+            waitingFor: who.slice(0, 200),
+            dueOn: addDays(ctx.today, FOLLOW_UP_DAYS),
+            contextId: mail.context_id,
+            importance: 2,
+          },
+          ctx.actor,
+        );
+        await linkItems(client, { fromItemId: task.id, toItemId: event.itemId, relation: "created_from" }, ctx.actor);
+        return { summary: "réponse suivie (tâche en attente)", itemIds: [task.id, event.itemId] };
+      }
+      if (event.type === "mail.received" && event.payload.folder === "inbox" && event.itemId) {
+        const mail = await mailFacts(client, event.itemId);
+        if (!mail?.thread_id) return null;
+        // Tâches « réponse attendue » liées à un mail du même fil, plus ancien que celui qui arrive.
+        const waiting = (
+          await client.query<{ id: string }>(
+            `SELECT DISTINCT t.item_id AS id
+               FROM tasks t
+               JOIN item_links l ON l.from_item_id = t.item_id AND l.relation = 'created_from'
+               JOIN mail_messages m ON m.item_id = l.to_item_id
+              WHERE t.status = 'waiting' AND m.connector_id = $1 AND m.thread_id = $2 AND m.received_at < $3`,
+            [mail.connector_id, mail.thread_id, mail.received_at],
+          )
+        ).rows;
+        if (!waiting.length) return null;
+        if (ctx.dryRun)
+          return { summary: `fermerait ${plural(waiting.length, "suivi", "suivis")} : la réponse est arrivée`, itemIds: [event.itemId] };
+        for (const task of waiting) await setTaskStatus(client, task.id, "done", ctx.actor, ctx.today);
+        return {
+          summary: `réponse arrivée : ${plural(waiting.length, "suivi fermé", "suivis fermés")}`,
+          itemIds: [...waiting.map((t) => t.id), event.itemId],
+        };
+      }
+      return null;
+    },
+    async onSchedule(ctx) {
+      // Suivis arrivés à échéance : une relance est préparée (brouillon), jamais envoyée seule.
+      const due = (
+        await ctx.pool.query<{ task_id: string; mail_id: string }>(
+          `SELECT DISTINCT ON (t.item_id) t.item_id AS task_id, l.to_item_id AS mail_id
+             FROM tasks t
+             JOIN items i ON i.id = t.item_id
+             JOIN item_links l ON l.from_item_id = t.item_id AND l.relation = 'created_from'
+             JOIN mail_messages m ON m.item_id = l.to_item_id
+            WHERE t.status = 'waiting' AND t.due_on <= $1::date AND i.archived_at IS NULL
+            ORDER BY t.item_id`,
+          [ctx.today],
+        )
+      ).rows;
+      if (ctx.dryRun) return { summary: `préparerait ${plural(due.length, "relance", "relances")} (sans les envoyer)` };
+      let prepared = 0;
+      const itemIds: string[] = [];
+      for (const entry of due) {
+        try {
+          await proposeReply(ctx.pool, ctx.deps.ai, entry.mail_id, {
+            instruction: `Relance courte et polie : Alex n'a pas reçu de réponse depuis ${FOLLOW_UP_DAYS} jours à son dernier message dans cet échange.`,
+            actor: ctx.actor,
+            signal: ctx.signal,
+          });
+        } catch (error) {
+          // Brouillon d'Alex déjà ouvert, ou réponse en cours d'envoi : on ne l'écrase pas.
+          if (!(error instanceof AppError)) throw error;
+        }
+        await updateTask(ctx.pool, entry.task_id, { dueOn: addDays(ctx.today, FOLLOW_UP_DAYS) }, ctx.actor, ctx.today);
+        await notify(ctx.pool, {
+          level: "info",
+          title: "Pas de réponse : une relance est prête",
+          body: "Relis-la avant de l'envoyer.",
+          href: `/mails/${entry.mail_id}`,
+          itemId: entry.mail_id,
+          source: ctx.actor,
+          dedupeKey: `relance-${entry.task_id}-${ctx.today}`,
+        });
+        prepared++;
+        itemIds.push(entry.task_id, entry.mail_id);
+      }
+      return prepared
+        ? { summary: `${plural(prepared, "relance préparée", "relances préparées")}`, itemIds }
+        : { status: "skipped", summary: "aucune réponse en retard" };
+    },
+  },
+
+  "tache-fermee-par-action": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (event.type !== "mail.sent" || !event.itemId) return null;
+      const open = (await tasksCreatedFrom(client, event.itemId)).filter((t) => t.status === "todo" || t.status === "in_progress");
+      if (!open.length) return null;
+      if (ctx.dryRun) return { summary: `passerait ${plural(open.length, "tâche", "tâches")} à « fait »`, itemIds: open.map((t) => t.id) };
+      for (const task of open) await setTaskStatus(client, task.id, "done", ctx.actor, ctx.today);
+      return {
+        summary: `réponse envoyée : ${plural(open.length, "tâche faite", "tâches faites")}`,
+        itemIds: [...open.map((t) => t.id), event.itemId],
+      };
+    },
+    async onSchedule(ctx) {
+      // Créneaux d'agenda terminés depuis moins d'un jour, pour une tâche encore ouverte : SYLAS demande.
+      const ended = (
+        await ctx.pool.query<{ task_id: string; title: string }>(
+          `SELECT DISTINCT t.item_id AS task_id, ti.title
+             FROM tasks t
+             JOIN items ti ON ti.id = t.item_id
+             JOIN item_links l ON l.from_item_id = t.item_id AND l.relation = 'planned_in'
+             JOIN calendar_occurrences o ON o.event_item_id = l.to_item_id
+            WHERE t.status IN ('todo', 'in_progress') AND ti.archived_at IS NULL
+              AND o.ends_at <= $1 AND o.ends_at > $1::timestamptz - interval '1 day'`,
+          [ctx.now],
+        )
+      ).rows;
+      if (ctx.dryRun)
+        return {
+          summary: `demanderait pour ${plural(ended.length, "tâche", "tâches")} si c'est fait`,
+          itemIds: ended.map((t) => t.task_id),
+        };
+      let asked = 0;
+      for (const task of ended) {
+        const created = await notify(ctx.pool, {
+          level: "info",
+          title: "Créneau passé : c'est fait ?",
+          body: `« ${task.title.slice(0, 150)} » : marque-la comme faite, ou replanifie-la.`,
+          href: `/taches/${task.task_id}`,
+          itemId: task.task_id,
+          source: ctx.actor,
+          dedupeKey: `creneau-passe-${task.task_id}`,
+        });
+        if (created) asked++;
+      }
+      return asked
+        ? { summary: `${plural(asked, "question posée", "questions posées")}`, itemIds: ended.map((t) => t.task_id) }
+        : { status: "skipped", summary: "aucun créneau passé à vérifier" };
+    },
+  },
+
+  "semaine-planifiee": {
+    async onSchedule(ctx) {
+      const placements = await planWeek(ctx.pool, ctx.now, ctx.today);
+      if (ctx.dryRun) {
+        return {
+          summary: `proposerait ${plural(placements.length, "créneau", "créneaux")} pour la semaine`,
+          itemIds: placements.map((p) => p.taskId),
+        };
+      }
+      for (const p of placements) {
+        await createProposal(
+          ctx.pool,
+          {
+            kind: "plan_task",
+            payload: { taskId: p.taskId, date: localDate(p.start), time: localTimeOf(p.start), durationMinutes: p.minutes },
+            source: "automation",
+          },
+          ctx.actor,
+        );
+      }
+      if (!placements.length) return { status: "skipped", summary: "aucune tâche à placer ou aucun créneau libre" };
+      await notify(ctx.pool, {
+        level: "info",
+        title: `SYLAS propose ${plural(placements.length, "créneau", "créneaux")} pour ta semaine`,
+        body: "Valide ceux qui te conviennent : ils iront dans Apple Calendar.",
+        href: "/assistant#propositions",
+        source: ctx.actor,
+        dedupeKey: `semaine-planifiee-${ctx.today}`,
+        push: true,
+      });
+      return { summary: `${plural(placements.length, "créneau proposé", "créneaux proposés")}`, itemIds: placements.map((p) => p.taskId) };
+    },
+  },
+
+  "tache-vers-creneau": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (event.type !== "item.created" || event.payload.kind !== "task" || !event.itemId) return null;
+      const task = await getTask(client, event.itemId, ctx.today);
+      if (!task?.estimateMinutes || task.plannedOn || !["todo", "in_progress"].includes(task.status)) return null;
+      const busy = (await listOccurrences(client, ctx.now, new Date(ctx.now.getTime() + 8 * 86_400_000))).filter(
+        (o) => !o.allDay && o.status !== "cancelled",
+      );
+      const slots = freeSlots({ busy, from: ctx.today, days: 7, now: ctx.now, minMinutes: task.estimateMinutes });
+      const [slot] = placeTasks([{ id: task.id, minutes: task.estimateMinutes }], slots);
+      if (!slot) return { status: "skipped", summary: "aucun créneau libre dans les sept jours", itemIds: [task.id] };
+      if (ctx.dryRun)
+        return {
+          summary: "proposerait 1 créneau",
+          itemIds: [task.id],
+          details: [`le ${localDate(slot.start)} à ${localTimeOf(slot.start)}`],
+        };
+      await createProposal(
+        client,
+        {
+          kind: "plan_task",
+          payload: { taskId: task.id, date: localDate(slot.start), time: localTimeOf(slot.start), durationMinutes: task.estimateMinutes },
+          source: "automation",
+        },
+        ctx.actor,
+        { notify: true },
+      );
+      return { summary: "1 créneau proposé", itemIds: [task.id] };
+    },
+  },
+
+  "tri-des-captures": {
+    wakeOn: (event) => event.type === "task.captured" && event.payload.via === "shortcut",
+    async onSchedule(ctx) {
+      const pending = (
+        await ctx.pool.query<{ id: string; title: string; notes: string | null }>(
+          `SELECT i.id, i.title, i.summary AS notes
+             FROM tasks t JOIN items i ON i.id = t.item_id
+             JOIN events e ON e.item_id = i.id AND e.type = 'task.captured' AND e.payload->>'via' = 'shortcut'
+            WHERE t.status = 'inbox' AND i.archived_at IS NULL AND NOT (i.metadata ? 'captureSortedAt')
+            ORDER BY i.created_at LIMIT 20`,
+        )
+      ).rows;
+      if (ctx.dryRun)
+        return {
+          summary: `rangerait ${plural(pending.length, "capture", "captures")} avec Claude Haiku`,
+          itemIds: pending.map((p) => p.id),
+        };
+      if (!pending.length) return { status: "skipped", summary: "aucune capture à ranger" };
+      const contexts = (await listContexts(ctx.pool)).filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }));
+      const ids = contexts.map((c) => c.id);
+      const schema = captureResultSchema(ids);
+      const weekday = new Intl.DateTimeFormat("fr-BE", { weekday: "long", timeZone: "Europe/Brussels" }).format(ctx.now);
+      let sorted = 0;
+      for (const capture of pending) {
+        const { value } = await callClaudeJson(
+          ctx.pool,
+          ctx.deps.ai,
+          {
+            purpose: "captures",
+            system: captureSystemPrompt(contexts),
+            messages: [
+              { role: "user", content: captureUserContent({ today: ctx.today, weekday, text: capture.title, notes: capture.notes }) },
+            ],
+            jsonSchema: captureJsonSchema(ids),
+            maxTokens: 300,
+            actor: ctx.actor,
+            itemId: capture.id,
+            signal: ctx.signal,
+          },
+          (raw) => schema.parse(raw),
+        );
+        await updateTask(
+          ctx.pool,
+          capture.id,
+          {
+            title: value.title,
+            contextId: value.context,
+            dueOn: value.dueOn,
+            importance: value.importance,
+            ...(value.confident ? { status: "todo" as const } : {}),
+          },
+          ctx.actor,
+          ctx.today,
+        );
+        await ctx.pool.query(
+          `UPDATE items SET metadata = metadata || jsonb_build_object('captureSortedAt', now(), 'captureModel', $2::text) WHERE id = $1`,
+          [capture.id, PURPOSES.captures.model],
+        );
+        sorted++;
+      }
+      return { summary: `${plural(sorted, "capture rangée", "captures rangées")}`, itemIds: pending.map((p) => p.id) };
+    },
+  },
+
+  "point-hebdo-hub": {
+    async onSchedule(ctx) {
+      if (ctx.dryRun) {
+        const apps = await listHubApps(ctx.pool);
+        return { summary: `rédigerait le point de ${plural(apps.length, "application", "applications")} avec Claude Sonnet` };
+      }
+      const { briefing, created } = await createHubWeekly(ctx.pool, ctx.deps.ai, { now: ctx.now, actor: ctx.actor, signal: ctx.signal });
+      if (!briefing) return { status: "skipped", summary: "aucune application ni dépôt branché" };
+      return created ? { summary: "point hebdo rédigé" } : { status: "skipped", summary: "point de la semaine déjà écrit" };
+    },
+  },
+
+  "secrets-qui-expirent": {
+    async onSchedule(ctx) {
+      const expiring = (
+        await ctx.pool.query<{ provider: string; expires: string }>(
+          `SELECT provider, secret_expires_on::text AS expires FROM oauth_apps WHERE secret_expires_on IS NOT NULL AND secret_expires_on <= $1::date + 30`,
+          [ctx.today],
+        )
+      ).rows;
+      if (ctx.dryRun)
+        return { summary: `préviendrait pour ${plural(expiring.length, "secret", "secrets")} qui expire(nt) dans les 30 jours` };
+      for (const app of expiring) {
+        const label = app.provider === "microsoft" ? "Microsoft (Outlook)" : "Google (Gmail)";
+        await notify(ctx.pool, {
+          level: "warning",
+          title: `Le secret de l'application ${label} expire le ${app.expires.split("-").reverse().join("/")}`,
+          body: "Crée un nouveau secret et colle-le dans Réglages › Mails, sinon la synchronisation s'arrêtera.",
+          href: "/reglages/mails",
+          source: ctx.actor,
+          dedupeKey: `secret-expire-${app.provider}-${app.expires}`,
+          push: true,
+        });
+      }
+      return expiring.length
+        ? { summary: `${plural(expiring.length, "alerte", "alertes")} d'expiration` }
+        : { status: "skipped", summary: "aucun secret n'expire dans les 30 jours" };
+    },
+  },
+
+  "preparation-evenements": {
+    async onSchedule(ctx) {
+      if (ctx.dryRun) {
+        const templates = (await listTemplates(ctx.pool)).filter((t) => t.enabled);
+        const occurrences = await listStartingOccurrences(
+          ctx.pool,
+          ctx.now,
+          new Date(ctx.now.getTime() + PREPARATION_HORIZON_DAYS * 86_400_000),
+        );
+        return {
+          summary: `présenterait ${plural(occurrences.length, "événement", "événements")} à ${plural(templates.length, "modèle actif", "modèles actifs")}`,
+        };
+      }
+      const created = await prepareUpcomingEvents(ctx.pool, ctx.now);
+      return created
+        ? { summary: `${plural(created, "tâche créée", "tâches créées")}` }
+        : { status: "skipped", summary: "rien à préparer" };
+    },
+  },
+
+  "echeances-recurrentes": {
+    async onSchedule(ctx) {
+      if (ctx.dryRun) {
+        const pending = await pendingDeadlineTasks(ctx.pool, ctx.today);
+        return {
+          summary: `créerait ${plural(pending.length, "tâche", "tâches")}`,
+          details: pending.map((p) => `« ${p.title} » pour le ${p.dueOn}`),
+        };
+      }
+      const created = await generateDeadlineTasks(ctx.pool, ctx.actor, ctx.today);
+      return created
+        ? { summary: `${plural(created, "tâche créée", "tâches créées")}` }
+        : { status: "skipped", summary: "aucune échéance n'entre dans son délai" };
+    },
+  },
+};
+
+function localTimeOf(date: Date): string {
+  return new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Europe/Brussels" }).format(
+    date,
+  );
+}
+
+/**
+ * « Semaine planifiée » : les tâches les plus urgentes sans créneau, placées
+ * dans les trous de la semaine qui commence (au plus 8, 3 par jour). Une
+ * tâche qui a déjà une proposition ouverte n'est pas reproposée.
+ */
+async function planWeek(pool: Pool, now: Date, today: string): Promise<{ taskId: string; start: Date; minutes: number }[]> {
+  const proposed = new Set(
+    (
+      await pool.query<{ task_id: string }>(
+        `SELECT payload->>'taskId' AS task_id FROM ai_proposals WHERE kind = 'plan_task' AND status = 'proposed'`,
+      )
+    ).rows.map((r) => r.task_id),
+  );
+  const tasks = (await listSchedulableTasks(pool, today, 30))
+    .filter((t) => !proposed.has(t.id) && (t.status === "todo" || t.status === "in_progress"))
+    .slice(0, 8);
+  if (!tasks.length) return [];
+  const from = addDays(today, 1);
+  const busy = (await listOccurrences(pool, startOfLocalDay(from), startOfLocalDay(addDays(from, 7)))).filter(
+    (o) => !o.allDay && o.status !== "cancelled",
+  );
+  const slots = freeSlots({ busy, from, days: 7, now, minMinutes: 30 });
+  const placed = placeTasks(
+    tasks.map((t) => ({ id: t.id, minutes: t.estimateMinutes ?? 60 })),
+    slots,
+    { maxPerDay: 3, dayOf: (d) => localDate(d) },
+  );
+  return placed.map((p) => ({ taskId: p.taskId, start: p.start, minutes: Math.round((p.end.getTime() - p.start.getTime()) / 60_000) }));
+}

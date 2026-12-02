@@ -79,9 +79,13 @@ export const EVENT_SCHEMAS = {
     method: z.enum(["ai", "rules", "owner"]),
     needsReply: z.boolean(),
     hasDue: z.boolean(),
+    // Le tri a repéré un colis, une demande d'utilisateur d'une app (règles « Colis et retours », « Demandes → tickets »).
+    parcel: z.boolean(),
+    appRequest: z.boolean(),
   }),
   "mail.reply_queued": z.object({ connectorId: id, aiGenerated: z.boolean() }),
-  "mail.sent": z.object({ connectorId: id }),
+  // followUp : « Suivre la réponse » était coché (règle « En attente de réponse »).
+  "mail.sent": z.object({ connectorId: id, followUp: z.boolean() }),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
   "parcel.updated": z.object({ status: parcelStatus }),

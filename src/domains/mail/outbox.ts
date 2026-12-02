@@ -111,13 +111,20 @@ async function sendOne(pool: Pool, remote: MailRemote, connectorId: string, entr
         });
   await withTransaction(pool, async (client) => {
     await client.query(`UPDATE mail_outbox SET status = 'done', done_at = now(), last_error = NULL WHERE id = $1`, [entry.id]);
-    await client.query(
-      `UPDATE mail_drafts SET status = 'sent', sent_at = now(), provider_message_id = $2, last_error = NULL WHERE id = $1`,
-      [reply.draftId, sent.providerMessageId],
-    );
+    const draft = (
+      await client.query<{ follow_up: boolean }>(
+        `UPDATE mail_drafts SET status = 'sent', sent_at = now(), provider_message_id = $2, last_error = NULL WHERE id = $1 RETURNING follow_up`,
+        [reply.draftId, sent.providerMessageId],
+      )
+    ).rows[0];
     // Répondu = traité dans SYLAS.
     await client.query(`UPDATE mail_messages SET handled_at = coalesce(handled_at, now()) WHERE item_id = $1`, [entry.mail_item_id]);
-    await emitEvent(client, { type: "mail.sent", actor, itemId: entry.mail_item_id, payload: { connectorId } });
+    await emitEvent(client, {
+      type: "mail.sent",
+      actor,
+      itemId: entry.mail_item_id,
+      payload: { connectorId, followUp: draft?.follow_up ?? false },
+    });
   });
 }
 

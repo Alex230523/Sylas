@@ -178,7 +178,7 @@ export async function recentAiCalls(db: Queryable, limit = 20): Promise<AiCallRo
   return (
     await db.query<AiCallRow>(
       `SELECT id::text, at, purpose, model, status, input_tokens, output_tokens, cost_usd::text, duration_ms, error
-         FROM ai_calls ORDER BY id DESC LIMIT $1`,
+         FROM ai_calls ORDER BY ai_calls.id DESC LIMIT $1`,
       [Math.min(Math.max(limit, 1), 100)],
     )
   ).rows;

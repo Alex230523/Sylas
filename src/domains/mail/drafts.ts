@@ -28,6 +28,8 @@ export type Draft = {
   body: string;
   aiGenerated: boolean;
   editedByOwner: boolean;
+  /** « Suivre la réponse » : tâche en attente et relance proposée après 5 jours sans réponse. */
+  followUp: boolean;
   updatedAt: Date;
   sentAt: Date | null;
   lastError: string | null;
@@ -43,12 +45,14 @@ type DraftRow = {
   body: string;
   ai_generated: boolean;
   edited_by_owner: boolean;
+  follow_up: boolean;
   updated_at: Date;
   sent_at: Date | null;
   last_error: string | null;
 };
 
-const COLUMNS = `id, mail_item_id, status, to_addresses, cc_addresses, subject, body, ai_generated, edited_by_owner, updated_at, sent_at, last_error`;
+const COLUMNS = `id, mail_item_id, status, to_addresses, cc_addresses, subject, body, ai_generated, edited_by_owner, follow_up, updated_at,
+  sent_at, last_error`;
 
 function toDraft(row: DraftRow): Draft {
   return {
@@ -61,6 +65,7 @@ function toDraft(row: DraftRow): Draft {
     body: row.body,
     aiGenerated: row.ai_generated,
     editedByOwner: row.edited_by_owner,
+    followUp: row.follow_up,
     updatedAt: row.updated_at,
     sentAt: row.sent_at,
     lastError: row.last_error,
@@ -179,6 +184,7 @@ export const draftInputSchema = z.object({
   cc: z.array(addressSchema).max(20).default([]),
   subject: z.string().trim().min(1).max(500),
   body: z.string().trim().min(1, "le message est vide").max(50_000),
+  followUp: z.boolean().default(false),
 });
 
 /** Alex écrit ou corrige le brouillon. */
@@ -193,22 +199,22 @@ export async function saveDraft(db: Queryable, mailItemId: string, input: z.inpu
       )
     ).rows[0];
     if (open?.status === "queued") throw new AppError("CONFLICT", "la réponse est déjà en cours d'envoi");
-    const values = [JSON.stringify(data.to), JSON.stringify(data.cc), data.subject, data.body];
+    const values = [JSON.stringify(data.to), JSON.stringify(data.cc), data.subject, data.body, data.followUp];
     const row = open
       ? (
           await client.query<DraftRow>(
             // « Modifié par Alex » seulement si le texte, l'objet ou les destinataires ont changé.
             `UPDATE mail_drafts SET
                edited_by_owner = edited_by_owner OR to_addresses <> $2::jsonb OR cc_addresses <> $3::jsonb OR subject <> $4 OR body <> $5,
-               to_addresses = $2, cc_addresses = $3, subject = $4, body = $5, status = 'draft', last_error = NULL
+               to_addresses = $2, cc_addresses = $3, subject = $4, body = $5, follow_up = $6, status = 'draft', last_error = NULL
              WHERE id = $1 RETURNING ${COLUMNS}`,
             [open.id, ...values],
           )
         ).rows[0]!
       : (
           await client.query<DraftRow>(
-            `INSERT INTO mail_drafts (mail_item_id, to_addresses, cc_addresses, subject, body, edited_by_owner, message_id_header)
-             VALUES ($1, $2, $3, $4, $5, true, $6) RETURNING ${COLUMNS}`,
+            `INSERT INTO mail_drafts (mail_item_id, to_addresses, cc_addresses, subject, body, follow_up, edited_by_owner, message_id_header)
+             VALUES ($1, $2, $3, $4, $5, $6, true, $7) RETURNING ${COLUMNS}`,
             [mailItemId, ...values, newMessageId(original.account_address)],
           )
         ).rows[0]!;

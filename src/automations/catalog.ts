@@ -1,0 +1,227 @@
+import type { EventType } from "../lib/events/catalog";
+import type { Purpose } from "../ai/models";
+import type { Schedule } from "./schedule";
+
+/**
+ * Catalogue des automatisations FOURNIES par SYLAS (centre d'automatisations,
+ * ADR 0020). Fichier pur : ce que chaque règle fait, quand, ce qu'elle exige
+ * et ce qu'elle coûte — c'est ce que montre l'écran /automatisations. Le code
+ * qui agit est dans builtin.ts, sous le même identifiant.
+ *
+ * Une règle dont un module requis est coupé ne tourne pas. Alex peut couper
+ * chaque règle et changer l'horaire des règles programmées ; il ne peut pas
+ * en changer l'action (pour cela : une règle à lui, rules.ts).
+ */
+export type BuiltinRule = {
+  id: string;
+  name: string;
+  /** Ce que fait la règle, en une ou deux phrases. */
+  description: string;
+  lot: number;
+  /** Modules qui doivent être actifs (tous). */
+  modules: string[];
+  /** Événements du journal qui la déclenchent. */
+  events?: EventType[];
+  /** Horaire par défaut (Alex peut le changer). */
+  schedule?: Schedule;
+  /** Active à l'installation ? Les règles qui agissent hors de SYLAS sont coupées par défaut. */
+  defaultEnabled: boolean;
+  /** Agit hors de SYLAS (fournisseur de mail, Apple Calendar…), toujours sur une décision d'Alex. */
+  outbound?: string;
+  /** Appelle Claude (coût visible dans Réglages › IA). */
+  ai?: Purpose;
+};
+
+export const BUILTIN_RULES: readonly BuiltinRule[] = [
+  {
+    id: "briefing-du-matin",
+    name: "Briefing du matin",
+    description:
+      "Météo, agenda du jour, trois priorités, mails urgents, colis et applications : un texte court sur le cockpit et sur l'iPhone.",
+    lot: 2,
+    modules: ["assistant"],
+    schedule: { kind: "daily", at: "06:30" },
+    defaultEnabled: true,
+    ai: "briefing",
+  },
+  {
+    id: "revue-du-dimanche",
+    name: "Revue du dimanche",
+    description: "Bilan de la semaine (fait, en retard, mails en attente) et ce qui arrive la semaine suivante.",
+    lot: 2,
+    modules: ["assistant"],
+    schedule: { kind: "weekly", weekday: 6, at: "18:00" },
+    defaultEnabled: true,
+    ai: "revue",
+  },
+  {
+    id: "mail-vers-tache",
+    name: "Mail → tâche",
+    description: "Un mail « action requise » devient une tâche avec son échéance, dans le contexte du mail et liée à lui.",
+    lot: 2,
+    modules: ["mails", "taches"],
+    events: ["mail.triaged"],
+    defaultEnabled: true,
+  },
+  {
+    id: "colis-et-retours",
+    name: "Colis et retours",
+    description:
+      "Les mails de commande et d'expédition deviennent des colis suivis ; rappel deux jours avant la fin du délai de retour de 14 jours.",
+    lot: 2,
+    modules: ["mails"],
+    events: ["mail.triaged"],
+    schedule: { kind: "daily", at: "09:00" },
+    defaultEnabled: true,
+  },
+  {
+    id: "demandes-vers-tickets",
+    name: "Demandes utilisateurs → tickets",
+    description: "Le mail d'un utilisateur de Prêt, Volte ou Powerchair Manager devient une demande dans le méga hub, liée au mail.",
+    lot: 2,
+    modules: ["mails", "mega-hub"],
+    events: ["mail.triaged"],
+    defaultEnabled: true,
+  },
+  {
+    id: "ranger-les-newsletters",
+    name: "Ranger les newsletters",
+    description: "Les newsletters et notifications quittent la boîte de réception chez le fournisseur (archivées, jamais supprimées).",
+    lot: 2,
+    modules: ["mails"],
+    events: ["mail.triaged"],
+    defaultEnabled: false,
+    outbound: "Archive les newsletters dans Gmail ou Outlook.",
+  },
+  {
+    id: "digest-newsletters",
+    name: "Newsletters en digest",
+    description: "Le vendredi, les newsletters de la semaine résumées en un seul texte, avec les deux ou trois qui valent une lecture.",
+    lot: 2,
+    modules: ["mails"],
+    schedule: { kind: "weekly", weekday: 4, at: "17:00" },
+    defaultEnabled: true,
+    ai: "digest",
+  },
+  {
+    id: "en-attente-de-reponse",
+    name: "En attente de réponse",
+    description:
+      "Une réponse envoyée avec « Suivre la réponse » devient une tâche en attente ; sans réponse après 5 jours, une relance est préparée (jamais envoyée seule) ; la tâche se ferme quand la réponse arrive.",
+    lot: 2,
+    modules: ["mails", "taches"],
+    events: ["mail.sent", "mail.received"],
+    schedule: { kind: "daily", at: "09:15" },
+    defaultEnabled: true,
+    ai: "brouillon",
+  },
+  {
+    id: "tache-fermee-par-action",
+    name: "Tâche fermée par l'action",
+    description:
+      "Une réponse envoyée au mail d'une tâche la passe à « fait » ; un créneau d'agenda passé pour une tâche encore ouverte : SYLAS demande si c'est fait.",
+    lot: 2,
+    modules: ["taches"],
+    events: ["mail.sent"],
+    schedule: { kind: "interval", minutes: 60 },
+    defaultEnabled: true,
+  },
+  {
+    id: "semaine-planifiee",
+    name: "Semaine planifiée",
+    description:
+      "Le dimanche, des créneaux libres de la semaine sont proposés pour les tâches prioritaires ; en un clic, SYLAS les écrit dans Apple Calendar.",
+    lot: 2,
+    modules: ["agenda", "taches"],
+    schedule: { kind: "weekly", weekday: 6, at: "17:00" },
+    defaultEnabled: true,
+    outbound: "Écrit dans Apple Calendar les créneaux qu'Alex valide.",
+  },
+  {
+    id: "tache-vers-creneau",
+    name: "Tâche → créneau",
+    description: "Une nouvelle tâche avec une durée estimée reçoit une proposition de créneau libre dans les sept jours.",
+    lot: 2,
+    modules: ["agenda", "taches"],
+    events: ["item.created"],
+    defaultEnabled: false,
+    outbound: "Écrit le créneau dans Apple Calendar si Alex le valide.",
+  },
+  {
+    id: "tri-des-captures",
+    name: "Tri des captures",
+    description:
+      "Une note dictée à Siri ou partagée depuis l'iPhone est rangée par l'IA : titre net, contexte, échéance ; elle reste « à trier » si l'IA hésite.",
+    lot: 2,
+    modules: ["taches"],
+    events: ["task.captured"],
+    // Réveillée par chaque capture ; le passage périodique rattrape une capture manquée.
+    schedule: { kind: "interval", minutes: 30 },
+    defaultEnabled: true,
+    ai: "captures",
+  },
+  {
+    id: "point-hebdo-hub",
+    name: "Point hebdo du méga hub",
+    description: "Le lundi matin, l'état de chaque application (urgences, demandes, indicateurs) et des dépôts GitHub.",
+    lot: 2,
+    modules: ["mega-hub"],
+    schedule: { kind: "weekly", weekday: 0, at: "07:30" },
+    defaultEnabled: true,
+    ai: "point-hebdo",
+  },
+  {
+    id: "secrets-qui-expirent",
+    name: "Secrets qui expirent",
+    description: "Prévient 30 jours avant l'expiration du secret d'une application OAuth (Azure : 24 mois au plus).",
+    lot: 2,
+    modules: ["mails"],
+    schedule: { kind: "daily", at: "08:00" },
+    defaultEnabled: true,
+  },
+  {
+    id: "preparation-evenements",
+    name: "Événement → préparation et suivi",
+    description: "Les modèles de tâches (Réglages › Tâches) s'appliquent aux événements des 14 prochains jours, une seule fois chacun.",
+    lot: 1,
+    modules: ["agenda", "taches"],
+    schedule: { kind: "interval", minutes: 10 },
+    defaultEnabled: true,
+  },
+  {
+    id: "echeances-recurrentes",
+    name: "Échéances récurrentes",
+    description: "Les obligations datées (AG, UBO, assurances, licences…) créent leur tâche quelques semaines avant.",
+    lot: 1,
+    modules: ["taches"],
+    schedule: { kind: "interval", minutes: 10 },
+    defaultEnabled: true,
+  },
+];
+
+export function findBuiltinRule(id: string): BuiltinRule | undefined {
+  return BUILTIN_RULES.find((r) => r.id === id);
+}
+
+/**
+ * Automatisations qui ne passent pas par le moteur, montrées pour que le
+ * centre soit complet : elles ont leur propre interrupteur ailleurs.
+ */
+export const OTHER_AUTOMATIONS = [
+  {
+    name: "Santé du système",
+    description:
+      "Connecteur en panne, sauvegarde ratée, disque presque plein : alerte immédiate. Toujours active (elle doit marcher même si le moteur est en panne).",
+    href: "/connecteurs",
+  },
+  {
+    name: "Tri des mails",
+    description: "Chaque mail reçu est classé, résumé et daté par l'IA (ou par des règles simples pour les envois de masse).",
+    href: "/reglages/ia",
+  },
+  {
+    name: "Synchronisations",
+    description: "Apple Calendar, mails, applications du méga hub, GitHub : chaque connecteur a son interrupteur et son horaire.",
+    href: "/connecteurs",
+  },
+] as const;

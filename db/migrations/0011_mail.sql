@@ -126,6 +126,9 @@ CREATE TABLE mail_drafts (
   body text NOT NULL CHECK (length(body) <= 50000),
   ai_generated boolean NOT NULL DEFAULT false,
   edited_by_owner boolean NOT NULL DEFAULT false,
+  -- « Suivre la réponse » coché à l'envoi : automatisation « En attente de
+  -- réponse » (tâche en attente, relance proposée après 5 jours).
+  follow_up boolean NOT NULL DEFAULT false,
   -- Message-ID choisi par SYLAS : après une réponse perdue, on vérifie chez le
   -- fournisseur que le mail n'est pas déjà parti avant de le renvoyer.
   message_id_header text NOT NULL,
