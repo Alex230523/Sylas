@@ -14,20 +14,22 @@
 
 ## Le projet
 
-| Dossier                                             | Contenu                                                                                        |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [cahier-des-charges/](cahier-des-charges/README.md) | Cahier des charges vivant : un fichier par module (20 modules), automatisations, connecteurs   |
-| [lots/](lots/README.md)                             | Feuille de route en 10 lots et note détaillée de chaque lot livré                              |
-| [recette/](recette/README.md)                       | Ce qui a été vérifié à chaque livraison, et la liste à vérifier par Alex                       |
-| [evolutions/](evolutions/README.md)                 | Changements livrés hors du découpage en lots                                                   |
-| [decisions/](decisions/README.md)                   | Fiches de décision (ADR) : chaque choix structurant et sa raison                               |
-| [runbooks/](runbooks/README.md)                     | Procédures d'exploitation et de secours : installer, mettre à jour, restaurer, accès d'urgence |
+| Dossier                                                           | Contenu                                                                                                                                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [cahier-des-charges/](cahier-des-charges/README.md)               | Cahier des charges vivant : un fichier par module (20 modules), automatisations, connecteurs                                                                     |
+| [lots/](lots/README.md)                                           | Feuille de route en 10 lots et note détaillée de chaque lot livré                                                                                                |
+| [recette/](recette/README.md)                                     | Ce qui a été vérifié à chaque livraison, et la liste à vérifier par Alex                                                                                         |
+| [evolutions/](evolutions/README.md)                               | Changements livrés hors du découpage en lots                                                                                                                     |
+| [decisions/](decisions/README.md)                                 | Fiches de décision (ADR) : chaque choix structurant et sa raison                                                                                                 |
+| [runbooks/](runbooks/README.md)                                   | Procédures d'exploitation et de secours : installer, mettre à jour, restaurer, accès d'urgence ; brancher les boîtes mail, la clé Claude, Siri, les applications |
+| [../packages/contrat-sylas/](../packages/contrat-sylas/README.md) | Contrat SYLAS : l'API qu'une application expose pour rejoindre le méga hub                                                                                       |
 
-## État au 1er novembre 2026
+## État au 2 décembre 2026
 
-| Lot | Sujet             | État                                                                                                                         |
-| --- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 00  | Socle et sécurité | Livré, en recette ([note](lots/LOT-00.md), [recette](recette/VERIFICATION-00.md))                                            |
-| 01  | Agenda et tâches  | Livré, en recette ([note](lots/LOT-01.md), [recette](recette/VERIFICATION-01.md)) — pull request empilée sur celle du lot 00 |
+| Lot | Sujet                    | État                                                                              |
+| --- | ------------------------ | --------------------------------------------------------------------------------- |
+| 00  | Socle et sécurité        | Livré, en recette ([note](lots/LOT-00.md), [recette](recette/VERIFICATION-00.md)) |
+| 01  | Agenda et tâches         | Livré, en recette ([note](lots/LOT-01.md), [recette](recette/VERIFICATION-01.md)) |
+| 02  | Mails et IA (+ méga hub) | Livré, en recette ([note](lots/LOT-02.md), [recette](recette/VERIFICATION-02.md)) |
 
 Source de départ : le plan directeur « SYLAS — Plan directeur » (30–31 octobre 2026) et la maquette « SYLAS — Cockpit HUD », résumés dans [cahier-des-charges/README.md](cahier-des-charges/README.md).

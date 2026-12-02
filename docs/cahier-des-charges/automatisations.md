@@ -1,30 +1,64 @@
 # Centre d'automatisations
 
-| Lot | Difficulté | Urgence | État    | Identifiant       |
-| --- | ---------- | ------- | ------- | ----------------- |
-| 2   | 3/5        | 4/5     | À venir | `automatisations` |
+| Lot | Difficulté | Urgence | État                       | Identifiant       |
+| --- | ---------- | ------- | -------------------------- | ----------------- |
+| 2   | 3/5        | 4/5     | Livré, en recette (lot 02) | `automatisations` |
 
 Toutes les automatisations du plan (38) deviennent des règles « quand… alors… » visibles et maîtrisées.
 
 ## Fonctionnalités
 
-- Règles « quand… alors… » avec interrupteur.
-- Journal d'exécution par règle.
-- Bouton « tester ».
-- n8n en option pour les branchements ponctuels.
+- Règles « quand… alors… » avec interrupteur. — **Livré** : 16 règles de SYLAS (lots 1 et 2) et les règles d'Alex ([ADR 0020](../decisions/0020-automatisations.md)).
+- Journal d'exécution par règle. — **Livré** (état, résumé sans contenu, éléments touchés ; 180 jours).
+- Bouton « Tester ». — **Livré** (essai à blanc dans une transaction annulée ; rien n'est gardé ni envoyé).
+- « Lancer maintenant » et horaire modifiable d'une règle programmée. — **Livré**.
+- Règles d'Alex sans code : déclencheur, conditions simples, et deux actions sûres (me prévenir, créer une tâche). — **Livré**.
+- n8n en option pour les branchements ponctuels. — Pas maintenant : les règles du centre couvrent le besoin (voir [LOT-02](../lots/LOT-02.md)).
+
+## Règles de SYLAS (lot 2)
+
+| Règle                            | Quand                                                             | Ce qu'elle fait                                                                                        | Par défaut |
+| -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- |
+| Briefing du matin                | Chaque jour à 6 h 30                                              | Texte du jour (agenda, priorités, mails, colis, méga hub, météo) et notification                       | Allumée    |
+| Revue du dimanche                | Dimanche à 18 h                                                   | Bilan de la semaine et ce qui arrive                                                                   | Allumée    |
+| Mail → tâche                     | Un mail est trié « à faire »                                      | Tâche avec l'échéance extraite, dans le contexte du mail, liée à lui                                   | Allumée    |
+| Colis et retours                 | Un mail de commande est trié ; chaque jour à 9 h                  | Colis suivi ; rappel 2 jours avant la fin du délai de retour (14 jours)                                | Allumée    |
+| Demandes utilisateurs → tickets  | Un mail est trié comme demande d'un utilisateur                   | Demande dans le méga hub, liée au mail                                                                 | Allumée    |
+| Ranger les newsletters           | Un mail est trié « newsletter »                                   | Archive le mail chez le fournisseur (jamais supprimé) — agit hors de SYLAS                             | Coupée     |
+| Newsletters en digest            | Vendredi à 17 h                                                   | Les newsletters de la semaine résumées en un texte                                                     | Allumée    |
+| En attente de réponse            | Réponse envoyée avec « Suivre la réponse » ; chaque jour à 9 h 15 | Tâche « en attente » ; relance proposée après 5 jours ; fermée quand la réponse arrive                 | Allumée    |
+| Tâche fermée par l'action        | Réponse envoyée ; toutes les heures                               | La tâche liée au mail passe à « fait » ; créneau d'agenda passé pour une tâche ouverte : SYLAS demande | Allumée    |
+| Semaine planifiée                | Dimanche à 17 h                                                   | Propose des créneaux pour les tâches prioritaires de la semaine — à valider                            | Allumée    |
+| Tâche → créneau                  | Nouvelle tâche avec une durée                                     | Propose un créneau libre dans les 7 jours — à valider                                                  | Coupée     |
+| Tri des captures                 | Une capture arrive ; toutes les 30 min                            | Claude range la note dictée ou partagée : titre net, contexte, échéance ; « à trier » s'il hésite      | Allumée    |
+| Point hebdo du méga hub          | Lundi à 7 h 30                                                    | Texte : état de chaque application et des dépôts GitHub                                                | Allumée    |
+| Secrets qui expirent             | Chaque jour à 8 h                                                 | Prévient 30 jours avant l'expiration du secret d'une application OAuth                                 | Allumée    |
+| Événement → préparation et suivi | Toutes les 10 min                                                 | Modèles de tâches appliqués aux événements des 14 prochains jours (lot 1)                              | Allumée    |
+| Échéances récurrentes            | Toutes les 10 min                                                 | Obligations datées → tâche quelques semaines avant (lot 1)                                             | Allumée    |
+
+Réglées ailleurs (affichées en bas du centre) : Santé du système (Réglages › Notifications), Tri des mails (Réglages › Mails), Synchronisations (Connecteurs).
 
 ## Données et connecteurs
 
-Journal d'événements du socle (consommateurs à curseur, sans trou).
+Journal d'événements du socle (consommateur à curseur, sans trou) ; Claude pour les règles qui écrivent ou proposent ([ADR 0017](../decisions/0017-ia-claude.md)).
 
 ## Liens avec les autres modules
 
-Tous les modules, par leurs événements.
+Tous les modules, par leurs événements ; les règles qui agissent hors de SYLAS passent par une proposition de l'assistant ([ADR 0019](../decisions/0019-assistant.md)).
 
 ## Notes
 
-Le socle fournit déjà la lecture du journal dans l'ordre et sans trou (`src/lib/events/consume.ts`) : le moteur de règles du lot 2 sera un consommateur de plus.
+Une règle dont un module est coupé ne tourne pas (et la page le dit). Une règle en échec n'arrête ni les autres ni la lecture du journal ; Alex est prévenu une fois par jour et par règle.
 
-## Contrat du module (à compléter au début de son lot)
+## Contrat du module
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+Détail technique : [src/automations/README.md](../../src/automations/README.md).
+
+- **Tables** (migration 0012) : `automation_rules` (état, horaire choisi, définition des règles d'Alex), `automation_runs` (journal, un passage par règle et par événement).
+- **Événements émis** : `automation.rule_failed`, et ceux des actions des règles (`item.created`, `task.*`, `ai.proposal_created`, `assistant.briefing_created`, `mail.archive_requested`…).
+- **Événements écoutés** : `mail.triaged`, `mail.received`, `mail.sent`, `task.captured`, `task.completed`, `item.created`, `parcel.updated`, `hub.request_received`, `calendar.change_conflicted`, `connector.sync_failed`.
+- **Écrans** : `/automatisations` (règles de SYLAS, mes règles, nouvelle règle, réglées ailleurs).
+- **Routes** : `/api/automations` (créer), `/api/automations/[id]` (interrupteur, horaire, modifier, supprimer), `/run`, `/test`.
+- **Worker** : `automations-events` (journal, réveil LISTEN), `automations-schedule` (chaque minute).
+- **Tests** : `tests/unit/automations.test.ts` (horaires, règles d'Alex), `tests/integration/automations.integration.ts`, parcours E2E « automatisations ».
+- **Recette** : [VERIFICATION-02.md](../recette/VERIFICATION-02.md).

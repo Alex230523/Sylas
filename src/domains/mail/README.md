@@ -1,0 +1,53 @@
+# `src/domains/mail` — module Mails + tri IA (lot 2)
+
+La boîte unifiée de SYLAS : l'archive locale de chaque compte (Gmail du club, Workspace de Prêt, Outlook perso), le tri de chaque mail, les réponses validées par Alex, les colis et le digest des newsletters. Cahier des charges : [docs/cahier-des-charges/mails.md](../../../docs/cahier-des-charges/mails.md). Décision : [ADR 0018](../../../docs/decisions/0018-mails.md).
+
+TypeScript pur comme tout le cœur (ADR 0002). Les connecteurs (`src/connectors/gmail.ts`, `outlook.ts`) traduisent le format de leur fournisseur vers `NormalizedMessage` (`message.ts`) et appellent ce module dans la transaction de leur synchronisation : le module ne connaît ni Gmail ni Microsoft Graph.
+
+## Fichiers
+
+| Fichier        | Rôle                                                                                                                                  | Pur ? |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `message.ts`   | Forme commune d'un mail, types (`MailType`), libellés, limites de l'archive (texte et HTML bornés)                                    | oui   |
+| `addresses.ts` | Adresses et en-têtes (RFC 5322, RFC 2047) : lire une liste d'adresses, décoder et encoder les mots encodés                            | oui   |
+| `html.ts`      | Nettoyage du HTML pour l'affichage (sanitize-html, liste blanche) et document de l'iframe ; HTML → texte ; retrait d'une citation     | oui   |
+| `mime.ts`      | Réponse au format RFC 5322 (envoi Gmail), « Re: », citation, Message-ID                                                               | oui   |
+| `mailbox.ts`   | Archive locale : un nouveau mail = élément `mail` + `mail_messages` + ligne de tri ; changements de dossier, de drapeaux, suppression | non   |
+| `triage.ts`    | Tri : règles (envoi de masse), puis Claude Haiku sans outil ; correction d'Alex ; relance du tri ; corrections pour le jeu de test    | non   |
+| `inbox.ts`     | Lecture : vues, recherche dans le texte, fiche d'un mail, comptes, « traité »                                                         | non   |
+| `drafts.ts`    | Brouillon proposé par Claude Sonnet ou écrit par Alex ; mise en file de l'envoi (« Envoyer »)                                         | non   |
+| `outbox.ts`    | Boîte d'envoi traitée par le `push` du connecteur : envoi sans doublon, rangement, nouveaux essais, « Réessayer »                     | non   |
+| `parcels.ts`   | Colis repérés par le tri (marchand, commande, suivi, dates), état corrigé par Alex, rappel avant la fin du délai de retour (14 jours) | non   |
+| `digest.ts`    | Digest des newsletters de la semaine (Claude Haiku, sans outil)                                                                       | non   |
+
+## Tables (migration 0011)
+
+| Table           | Contenu                                                                                                                                                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `oauth_apps`    | Application OAuth d'Alex par fournisseur (identifiant, secret chiffré, fin de validité du secret)                                                                                                                                                     |
+| `oauth_states`  | Allers-retours d'autorisation en cours : empreinte du `state`, vérificateur PKCE chiffré, 10 minutes                                                                                                                                                  |
+| `mail_messages` | Un mail par élément `mail` (clé = `items.id`) : compte, identifiants du fournisseur, fil, dossier, libellés, expéditeur, destinataires, objet, texte et HTML bornés, pièces jointes décrites, liste de diffusion, suppression chez le fournisseur     |
+| `mail_triage`   | Tri d'un mail : état (en attente, fait, ignoré, échec), essais, type, urgence, résumé, échéance et sa raison, réponse attendue, ce qui a été repéré (`extracted` : colis, demande), méthode (IA, règles, Alex), modèle, version du prompt, correction |
+| `mail_drafts`   | Brouillons de réponse (un seul ouvert par mail) : destinataires, objet, texte, proposé par l'IA ou modifié par Alex, « Suivre la réponse », état d'envoi                                                                                              |
+| `mail_outbox`   | Opérations à faire chez le fournisseur : envoyer, ranger, marquer lu ; un envoi en attente au plus par mail ; essais et prochaine tentative                                                                                                           |
+| `parcels`       | Colis (clé = `items.id`, type d'élément `parcel`) : marchand, commande, transporteur, suivi, état, dates, fin du délai de retour, rappel envoyé                                                                                                       |
+
+L'objet d'un mail (titre de l'élément), son résumé (`items.summary`) et son contexte sont dans `items` : ⌘K les trouve. Le texte des mails a son propre index de recherche en français.
+
+## Événements
+
+- **Émis** : `mail.received` (nouveau mail archivé), `mail.triaged` (type, urgence, méthode, réponse attendue, échéance présente, colis ou demande repérés — jamais l'expéditeur, l'objet ni le texte), `mail.reply_queued`, `mail.sent`, `mail.send_failed`, `mail.archive_requested`, `parcel.updated`, plus `item.*` du socle.
+- **Écoutés** : aucun. Ce qui découle du tri (tâche, colis, demande au méga hub, rangement, relance) est fait par les règles du centre d'automatisations (`src/automations/builtin.ts`), qui écoutent `mail.triaged`, `mail.received` et `mail.sent`.
+
+## Parcours d'un mail
+
+1. Le connecteur rapporte un mail → `applyRemoteMessage` : élément, `mail_messages`, tri « en attente » (ou « ignoré » : hors boîte de réception, tri coupé pour ce compte, reçu avant le branchement moins 7 jours) → `mail.received`.
+2. Le worker (`mail-triage`, 2 minutes + réveil) → `triagePending` : règles ou Claude Haiku (JSON validé) → tri, résumé et contexte de l'élément → `mail.triaged`. Une réponse hors format : nouvel essai à 5 min, 30 min, 2 h, puis « échec ». Sans clé ou plafond atteint : le passage s'arrête, rien n'est perdu.
+3. Alex ouvre `/mails/[id]` : corps HTML isolé, tri (corrigeable, définitif), éléments liés, réponse.
+4. « Envoyer » → `queueReply` → `mail_outbox` → `pushMailOutbox` (étape `push` du connecteur) → `mail.sent`.
+
+## Limites
+
+- Pièces jointes décrites, pas téléchargées (Documents, lot 3).
+- Seuls les mails des 7 derniers jours sont triés au branchement d'un compte.
+- Un mail est trié une fois ; une correction d'Alex est définitive (l'IA ne repasse plus).

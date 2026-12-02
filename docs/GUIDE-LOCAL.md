@@ -46,14 +46,14 @@ Recopier dans `.env.local` les valeurs affichées (`BETTER_AUTH_SECRET`, `SYLAS_
 npm run db:migrate       # applique db/migrations
 npm run db:status        # état de chaque migration
 npm run db:check-auth    # schéma conforme à Better Auth ?
-npm run demo:seed        # 11 éléments fictifs reliés entre eux (rejouable sans doublon)
+npm run demo:seed        # données fictives : éléments reliés, agenda, tâches, mails triés, méga hub, assistant (rejouable sans doublon)
 ```
 
 ## 6. Lancer SYLAS
 
 ```bash
 npm run dev       # http://localhost:3000
-npm run worker    # dans un autre terminal : santé, connecteurs, notifications push
+npm run worker    # dans un autre terminal : santé, connecteurs, tri des mails, automatisations, notifications push
 ```
 
 Premier passage :
@@ -66,6 +66,15 @@ Premier passage :
 
 Repartir de zéro : arrêter `db:local`, supprimer `.local/postgres`, relancer `db:local` puis `db:migrate`.
 
+### Mails, IA et méga hub (lot 2)
+
+- **Sans clé Claude, tout fonctionne sauf l'IA** : les mails arrivent « tri en attente », l'assistant et les textes de SYLAS attendent. Les données de `demo:seed` sont déjà triées, de quoi travailler sur les écrans sans rien dépenser.
+- **Avec une clé** : Réglages › IA, ou `ANTHROPIC_API_KEY` dans `.env.local` (elle passe alors devant). Chaque appel est réel et payant : régler un petit plafond du mois dans Réglages › IA. Pas à pas : [runbook clé Claude](runbooks/cle-claude-et-budget.md).
+- **`SYLAS_ENCRYPTION_KEYS` est indispensable** : clé Claude, jetons des boîtes mail, clés des applications et du méga hub sont chiffrés avec elle.
+- **Boîtes mail** : l'URI de redirection OAuth à déclarer chez Google ou Microsoft est affichée dans Réglages › Mails ; en local, `http://localhost:3000/api/mail/oauth/retour`. Pas à pas : runbooks [Gmail](runbooks/brancher-gmail.md) et [Outlook](runbooks/brancher-outlook.md).
+- **Une application au méga hub** : son adresse et sa clé SYLAS ([contrat](../packages/contrat-sylas/README.md)). En local, `http://localhost:…` est accepté ; ailleurs, HTTPS seulement.
+- **Jeu de test du tri** (avant de changer un prompt ou un modèle) : `npm run ai:eval -- --details`, avec une vraie clé ; quelques centimes.
+
 ## 7. Tests
 
 ```bash
@@ -74,6 +83,7 @@ npm run test:integration   # base locale requise : chaque fichier crée sa base 
 npm run test:e2e           # construit SYLAS, base jetable, parcours complet dans Chrome
 ```
 
+- Les tests n'appellent jamais Claude, Open-Meteo, Google, Microsoft ni une vraie application : de faux serveurs répondent à leur place (`tests/support/`). Les tests de bout en bout les lancent sur les ports 3101 à 3103, et SYLAS sur le port 3100 : ces ports doivent être libres.
 - Les tests d'intégration et de bout en bout utilisent `DATABASE_URL` uniquement pour **créer et supprimer leurs propres bases** : les données de développement ne sont jamais touchées.
 - Sans téléchargement de navigateur possible (réseau filtré) : `SYLAS_E2E_CHROME=/usr/bin/google-chrome npm run test:e2e`.
 - Relance rapide sans reconstruire : `SYLAS_E2E_SKIP_BUILD=1 npm run test:e2e`.
@@ -98,3 +108,7 @@ Les images Docker du NAS se construisent avec `docker build --target web .` et `
 | « Code incorrect » pour le TOTP                              | Heure de l'ordinateur ou du téléphone décalée                                                       |
 | `initdb: could not create directory` avec `db:local` en root | Lancer en utilisateur normal, ou donner les droits sur `.local`                                     |
 | Le cockpit renvoie toujours vers Sécurité                    | Passkey ou TOTP manquant : les deux sont exigés                                                     |
+| `SYLAS_ENCRYPTION_KEYS est requis`                           | Variable absente de `.env.local` (étape 4) : la clé Claude et les connecteurs en ont besoin         |
+| « clé API Claude absente »                                   | Pas de clé Claude : Réglages › IA, ou `ANTHROPIC_API_KEY` dans `.env.local`                         |
+| « plafond mensuel de l'IA atteint »                          | Relever le plafond dans Réglages › IA, ou attendre le 1er du mois                                   |
+| `EADDRINUSE` au lancement de `test:e2e`                      | Un lancement précédent tourne encore (ports 3100 à 3103) : l'arrêter                                |

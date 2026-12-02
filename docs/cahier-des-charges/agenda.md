@@ -24,8 +24,8 @@ iCloud CalDAV (mot de passe d'application) — connecteur `icloud-caldav`, deux 
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------ |
 | Événement → préparation et suivi | Réunion, match ou voyage dans l'agenda → tâches de préparation créées avant (depuis un modèle), tâches de suivi après, toutes liées à l'événement | 1   | Livré (modèles « Match Tigerstorm », « Réunion » coupé ; voyage : lot 6) |
 | Calendrier Tigerstorm            | Abonnement au calendrier de Powerchair Manager → matchs et entraînements dans l'agenda, avec leurs tâches (transport, matériel)                   | 1   | Livré                                                                    |
-| Semaine planifiée                | Dimanche → créneaux proposés pour les tâches prioritaires et les séances ; validation en un clic, SYLAS les écrit dans Apple Calendar             | 2   | À venir                                                                  |
-| Tâche → créneau                  | Tâche avec durée estimée → SYLAS propose un créneau libre et l'écrit dans Apple Calendar                                                          | 2   | À venir (le placement manuel est livré au lot 1)                         |
+| Semaine planifiée                | Dimanche → créneaux proposés pour les tâches prioritaires et les séances ; validation en un clic, SYLAS les écrit dans Apple Calendar             | 2   | Livré (dimanche 17 h ; séances : lot 5)                                  |
+| Tâche → créneau                  | Tâche avec durée estimée → SYLAS propose un créneau libre et l'écrit dans Apple Calendar                                                          | 2   | Livré (coupée par défaut ; proposition à valider)                        |
 
 ## Règles de synchronisation
 

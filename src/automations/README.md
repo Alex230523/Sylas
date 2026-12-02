@@ -1,25 +1,50 @@
-# `src/automations` — automatisations
+# `src/automations` — centre d'automatisations
 
-Ce qui relie plusieurs modules : une automatisation lit un module par sa fonction publique et agit par celle d'un autre, sans toucher leurs tables. Le centre d'automatisations du lot 2 transformera les 38 automatisations du plan directeur en règles « quand… alors… », chacune avec un interrupteur, un journal d'exécution et un bouton « tester » ([cahier des charges](../../docs/cahier-des-charges/automatisations.md)).
+Ce qui relie plusieurs modules : une automatisation lit un module par sa fonction publique et agit par celle d'un autre, sans toucher leurs tables. Depuis le lot 2, chaque automatisation est une **règle** « quand… alors… » du centre d'automatisations (`/automatisations`), avec son interrupteur, son horaire, son journal, « Tester » et « Lancer maintenant » ([ADR 0020](../../docs/decisions/0020-automatisations.md), [cahier des charges](../../docs/cahier-des-charges/automatisations.md)).
 
-## Livré au lot 1
+## Fichiers
 
-| Fichier                | Automatisation                                                                                                                                               | Déclenchement                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| `event-preparation.ts` | « Événement → préparation et suivi » : les modèles de tâches (Réglages › Tâches) s'appliquent aux occurrences des 14 prochains jours, une seule fois chacune | Worker, toutes les 10 minutes et après chaque synchronisation d'agenda |
-| `plan-task.ts`         | « Glisser une tâche dans un créneau » : événement (envoyé à Apple Calendar), lien « Planifiée dans », jour prévu, en une transaction                         | Action d'Alex (glisser-déposer ou « Planifier »)                       |
+| Fichier                | Rôle                                                                                                                                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `catalog.ts`           | Catalogue des 16 règles de SYLAS (identifiant, nom, description, lot, modules, événements, horaire, interrupteur par défaut, usage de l'IA, action sortante) et des automatisations réglées ailleurs |
+| `builtin.ts`           | Ce que fait chaque règle de SYLAS : `onEvent` (un événement du journal), `onSchedule` (son horaire), `wakeOn` (événements qui avancent son passage)                                                  |
+| `engine.ts`            | Le moteur : consommateur du journal (`processAutomationEvents`), règles programmées (`runDueAutomations`), essai à blanc (`testAutomation`), démarrage (`startAutomations`)                          |
+| `store.ts`             | Table `automation_rules` : catalogue installé, interrupteur, horaire choisi, règles d'Alex (créer, supprimer), « Lancer maintenant » ; journal `automation_runs`                                     |
+| `rules.ts`             | Règles d'Alex : déclencheurs permis, conditions, actions sûres (me prévenir, créer une tâche avec `{titre}`), phrase lisible — fichier pur                                                           |
+| `schedule.ts`          | Horaires (toutes les N minutes, chaque jour, chaque semaine) en heure de Bruxelles, prochain passage, description — fichier pur                                                                      |
+| `event-preparation.ts` | Lot 1 : modèles de préparation et de suivi appliqués aux événements des 14 prochains jours (règle « Événement → préparation et suivi »)                                                              |
+| `plan-task.ts`         | Lot 1 : « Glisser une tâche dans un créneau » (événement, lien « Planifiée dans », jour prévu), aussi utilisé par les propositions de créneau                                                        |
 
-L'échéance récurrente (« tâche créée quelques semaines avant ») ne relie qu'un module : elle vit dans `src/domains/tasks/deadlines.ts`.
+## Le moteur
 
-## Ce que le socle fournit
+```
+ journal d'événements ──► processAutomationEvents (consommateur « automations », réveil LISTEN)
+                              │ pour chaque événement, chaque règle allumée qui l'écoute :
+                              │   SAVEPOINT → onEvent → passage noté (une seule fois par règle et événement)
+                              ▼
+ chaque minute ─────────► runDueAutomations : règles dont next_run_at est passé ou run_requested_at posé
+                              │   onSchedule → passage noté → prochain passage calculé
+                              ▼
+                          automation_runs (état, résumé sans contenu, éléments touchés)
+```
 
-- **Le journal d'événements** (`src/lib/events`) : chaque changement dans SYLAS est un événement typé, écrit dans la même transaction que le changement.
-- **La lecture sans trou** (`consumeEvents` / `drainEvents`) : le moteur du lot 2 sera un consommateur avec son curseur ; garantie « au moins une fois ».
-- **Le réveil immédiat** (`LISTEN sylas_events`) et le planificateur du worker.
-- **L'auteur `automation:<règle>`** pour l'audit et les liens créés par une règle (ex. `automation:preparation-evenements`).
+- **Au démarrage du worker**, `startAutomations` installe le catalogue (`syncBuiltinRules` : nouvelles règles, noms à jour, règles retirées effacées) et place le curseur au bout du journal : une mise à jour ne rejoue pas l'historique.
+- **Une règle en échec** n'arrête ni les autres ni la lecture du journal : son SAVEPOINT est annulé, son passage noté « échec », Alex prévenu (une fois par jour et par règle).
+- **Module coupé** : une règle dont un module est coupé ne tourne pas.
+- **Essai à blanc** (`testAutomation`) : la règle s'exécute avec `dryRun` dans une transaction toujours annulée, sur le dernier événement qui la concerne ou maintenant ; elle rend son résumé et des détails (titres), jamais gardés.
+- **IA indisponible** (pas de clé, plafond atteint) : la règle note « rien à faire » avec la raison et repasse à son prochain horaire.
+
+## Ajouter une règle de SYLAS
+
+1. Une entrée dans `BUILTIN_RULES` (`catalog.ts`) : identifiant en français (`mail-vers-tache`), nom, description d'une phrase, lot, modules nécessaires, événements écoutés et/ou horaire, interrupteur par défaut, usage de l'IA (`ai`), et `outbound` si elle agit hors de SYLAS (coupée par défaut, dit sur sa carte).
+2. Son gestionnaire dans `BUILTIN_HANDLERS` (`builtin.ts`) : `onEvent` et/ou `onSchedule`, idempotent, qui respecte `ctx.dryRun` (ne rien écrire, rendre `details`) et rend un résumé **sans contenu** (« 1 tâche créée depuis le mail »).
+3. Les événements qu'elle écoute doivent porter dans leur charge utile ce dont elle a besoin pour décider (sans contenu) : catalogue `src/lib/events/catalog.ts`.
+4. Tests : `tests/integration/automations.integration.ts` (une fois par événement, essai à blanc sans trace, module coupé).
 
 ## Règles
 
-- Une automatisation ne fait jamais d'action **sortante** (mail, paiement, écriture dans une app) sans validation d'Alex : elle crée une proposition. (`plan-task.ts` écrit dans Apple Calendar parce qu'Alex vient de le demander.)
+- Une automatisation ne fait jamais d'action **sortante** (mail, écriture dans une application ou dans Apple Calendar) sans validation d'Alex : elle crée une **proposition** (`src/domains/assistant/proposals.ts`). Exception assumée et affichée : « Ranger les newsletters » (archive chez le fournisseur, jamais de suppression), coupée par défaut.
 - Une automatisation est idempotente (un événement peut être relu, le worker repasse).
+- Les règles d'Alex n'ont que deux actions (me prévenir, créer une tâche) : pas d'envoi, pas d'appel extérieur.
+- Auteur des changements : `automation:<identifiant-de-la-règle>` (audit, liens, tâches créées).
 - Exception livrée hors moteur : « Santé du système » (`src/lib/system/health.ts`), qui doit fonctionner même si le moteur est en panne.

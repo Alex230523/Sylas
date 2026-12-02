@@ -6,7 +6,7 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | --- | ------------------------------ | ------------------------------------------------------------------- | ----------------- |
 | 00  | [Socle et sécurité](LOT-00.md) | Socle et sécurité (+ automatisation « Santé du système »)           | Livré, en recette |
 | 01  | [Agenda et tâches](LOT-01.md)  | Cockpit, Agenda, Tâches                                             | Livré, en recette |
-| 02  | Mails et IA                    | Mails + tri IA, Assistant SYLAS, Centre d'automatisations, Méga hub | À venir           |
+| 02  | [Mails et IA](LOT-02.md)       | Mails + tri IA, Assistant SYLAS, Centre d'automatisations, Méga hub | Livré, en recette |
 | 03  | CRM, santé, documents          | CRM perso/pro, Santé, Documents et admin                            | À venir           |
 | 04  | Finances                       | Finances (Actual Budget, Enable Banking)                            | À venir           |
 | 05  | Sport et journal               | Sport, Journal et habitudes                                         | À venir           |

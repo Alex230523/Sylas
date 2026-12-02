@@ -1,48 +1,60 @@
 # Mails + tri IA
 
-| Lot | Difficulté | Urgence | État    | Identifiant |
-| --- | ---------- | ------- | ------- | ----------- |
-| 2   | 4/5        | 5/5     | À venir | `mails`     |
+| Lot | Difficulté | Urgence | État                       | Identifiant |
+| --- | ---------- | ------- | -------------------------- | ----------- |
+| 2   | 4/5        | 5/5     | Livré, en recette (lot 02) | `mails`     |
 
 Une boîte unifiée pour les trois adresses d'Alex, où chaque mail arrive déjà classé, résumé et relié.
 
 ## Fonctionnalités
 
-- Boîte unifiée Outlook perso + Gmail (Tigerstorm) + Google Workspace (Prêt).
-- Classement par contexte et par type (action, info, facture, billet, newsletter).
-- Urgence, résumé en une ligne, échéance extraite.
-- Brouillon de réponse proposé (envoi seulement après validation).
-- Archive locale complète.
+- Boîte unifiée Outlook perso + Gmail (Tigerstorm) + Google Workspace (Prêt). — **Livré** (un connecteur par compte, [ADR 0018](../decisions/0018-mails.md)).
+- Classement par contexte et par type (action, info, facture, billet, commande, newsletter). — **Livré** (règles pour les envois de masse, Claude Haiku sinon).
+- Urgence, résumé en une ligne, échéance extraite. — **Livré**, plus « réponse attendue », colis et demande d'utilisateur repérés.
+- Brouillon de réponse proposé (envoi seulement après validation). — **Livré** (Claude Sonnet, avec une consigne ; « Suivre la réponse »).
+- Archive locale complète. — **Livré** (24 mois par défaut, réglable par compte ; recherche dans le texte).
+- Vues : À traiter, Boîte, Newsletters, Factures, Billets, Commandes, Envoyés, Tout ; filtre par compte. — **Livré**.
+- Corriger le tri d'un mail. — **Livré** (définitif ; nourrit le jeu de test du tri).
 
 ## Données et connecteurs
 
-Microsoft Graph (Outlook perso), API Gmail (Gmail de Tigerstorm, Workspace de Prêt), Claude.
+API Gmail (Gmail du club, Workspace de Prêt) et Microsoft Graph (Outlook perso), autorisés par OAuth avec l'application d'Alex ([runbook Gmail](../runbooks/brancher-gmail.md), [runbook Outlook](../runbooks/brancher-outlook.md)) ; Claude ([ADR 0017](../decisions/0017-ia-claude.md)).
 
 ## Automatisations
 
-| Automatisation                  | Déclencheur → résultat                                                                                                         | Lot |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --- |
-| Newsletters en digest           | Newsletters et notifications → sorties de la boîte, résumées dans un digest du vendredi                                        | 2   |
-| Colis et retours                | Mails de commande et d'expédition → colis attendus sur le cockpit ; rappel avant la fin du délai de retour de 14 jours         | 2   |
-| Demandes utilisateurs → tickets | Mail d'un utilisateur de Prêt ou de Volte → ticket dans le hub, avec priorité, réponse type proposée et lien vers sa fiche CRM | 2   |
+| Automatisation                  | Déclencheur → résultat                                                                                                         | Lot | État                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --- | -------------------------------------------------------------------------------- |
+| Tri des mails                   | Mail reçu → type, urgence, contexte, résumé, échéance, réponse attendue                                                        | 2   | Livré (worker, toutes les 2 min et dès qu'un mail arrive)                        |
+| Newsletters en digest           | Newsletters et notifications → sorties de la boîte, résumées dans un digest du vendredi                                        | 2   | Livré (« Newsletters en digest » ; « Ranger les newsletters » coupée par défaut) |
+| Colis et retours                | Mails de commande et d'expédition → colis attendus sur le cockpit ; rappel avant la fin du délai de retour de 14 jours         | 2   | Livré                                                                            |
+| Demandes utilisateurs → tickets | Mail d'un utilisateur de Prêt ou de Volte → ticket dans le hub, avec priorité, réponse type proposée et lien vers sa fiche CRM | 2   | Livré (demande dans le méga hub, priorité, lien au mail) ; fiche CRM : lot 3     |
 
 ## Éléments
 
-Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `mail` (Mail).
+Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `mail` (Mail), `parcel` (Colis).
 
 ## Liens avec les autres modules
 
-Tâches, CRM, Méga hub, Documents (factures), Voyages (réservations), Finances.
+Tâches (« Mail → tâche », « En attente de réponse », « Tâche fermée par l'action »), Méga hub (demandes d'utilisateurs), Assistant (mails à traiter, lire un mail), Cockpit (mails à traiter, colis), CRM (lot 3), Documents (factures, lot 3), Voyages (réservations, lot 6), Finances (lot 4).
 
 ## Notes
 
-Sécurité : un mail est une donnée non fiable (injection de prompt). L'IA qui trie n'a **aucun outil d'action** ; elle classe et propose. Claude ne reçoit jamais d'IBAN, de numéro de carte ni de papier d'identité.
+Sécurité : un mail est une donnée non fiable (injection de prompt). L'IA qui trie n'a **aucun outil d'action** ; elle classe, et les règles du centre d'automatisations agissent sur le résultat validé. Claude ne reçoit jamais d'IBAN, de numéro de carte ni de papier d'identité (masquage automatique). Le HTML est affiché nettoyé dans une iframe isolée ; les images distantes ne se chargent qu'à la demande.
 
 ## Points ouverts
 
-- Workspace de Prêt : Alex en est-il administrateur ? Il faudra y autoriser l'application SYLAS.
-- Application OAuth Gmail à publier, sinon les jetons expirent après 7 jours.
+- Pièces jointes : décrites (nom, taille) mais pas téléchargées ; leur rangement viendra avec Documents (lot 3).
+- Réponse type pour une demande d'utilisateur : le brouillon se propose depuis la fiche du mail (« Proposer une réponse ») ; une réponse automatique liée à la fiche CRM viendra avec le CRM (lot 3).
 
-## Contrat du module (à compléter au début de son lot)
+## Contrat du module
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+Détail technique : [src/domains/mail/README.md](../../src/domains/mail/README.md).
+
+- **Tables** (migration 0011) : `oauth_apps`, `oauth_states`, `mail_messages`, `mail_triage`, `mail_drafts`, `mail_outbox`, `parcels`.
+- **Événements émis** : `mail.received`, `mail.triaged`, `mail.reply_queued`, `mail.sent`, `mail.send_failed`, `mail.archive_requested`, `parcel.updated`, plus `item.*` du socle et `connector.sync_*`.
+- **Événements écoutés** : aucun directement ; les règles du centre d'automatisations écoutent `mail.triaged`, `mail.received` et `mail.sent`.
+- **Écrans** : `/mails` (vues, comptes, recherche, colis), `/mails/[id]` (tri, actions, éléments liés, contenu, réponse), `/mails/digest`, Réglages › Mails, widgets « Mails à traiter » et « Colis » du cockpit.
+- **Routes** : `/api/mails/[id]` (traité), `/triage` (corriger), `/triage/relance`, `/draft` (proposer, enregistrer, supprimer), `/send`, `/archive`, `/html` ; `/api/parcels/[id]` ; `/api/mail/oauth-apps`, `/api/mail/accounts`, `/api/mail/accounts/[id]`, `/api/mail/oauth/retour`.
+- **Connecteurs** : `src/connectors/gmail.ts` (+ `google/`), `src/connectors/outlook.ts` (+ `microsoft/`), `src/connectors/oauth.ts`, `src/connectors/mail-accounts.ts`.
+- **Tests** : `tests/unit/mail.test.ts`, `tests/integration/mail.integration.ts` (faux Gmail et faux Graph), jeu de test du tri `tests/unit/ai-eval.test.ts` (+ `npm run ai:eval`), parcours E2E « mails » et « fiche d'un mail ».
+- **Recette** : [VERIFICATION-02.md](../recette/VERIFICATION-02.md).

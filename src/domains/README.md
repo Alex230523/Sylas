@@ -2,10 +2,15 @@
 
 Un dossier par module, à partir du lot 1 (noms en anglais ; l'identifiant du module, en français, est celui de `src/lib/modules/registry.ts`).
 
-| Dossier     | Module            | Lot | Contrat                      |
-| ----------- | ----------------- | --- | ---------------------------- |
-| `tasks/`    | Tâches (`taches`) | 1   | [README](tasks/README.md)    |
-| `calendar/` | Agenda (`agenda`) | 1   | [README](calendar/README.md) |
+| Dossier      | Module                         | Lot | Contrat                       |
+| ------------ | ------------------------------ | --- | ----------------------------- |
+| `tasks/`     | Tâches (`taches`)              | 1   | [README](tasks/README.md)     |
+| `calendar/`  | Agenda (`agenda`)              | 1   | [README](calendar/README.md)  |
+| `mail/`      | Mails + tri IA (`mails`)       | 2   | [README](mail/README.md)      |
+| `assistant/` | Assistant SYLAS (`assistant`)  | 2   | [README](assistant/README.md) |
+| `hub/`       | Méga hub business (`mega-hub`) | 2   | [README](hub/README.md)       |
+
+Le centre d'automatisations (`automatisations`, lot 2) n'a pas de dossier ici : il relie les modules, il vit dans [`src/automations`](../automations/README.md). L'IA (passerelle, prompts, jeu de test) est dans [`src/ai`](../ai/README.md).
 
 ## Un module = un contrat
 

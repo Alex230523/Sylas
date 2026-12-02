@@ -12,9 +12,9 @@ Le gestionnaire de tâches de SYLAS, relié à l'agenda, aux mails et aux hubs b
 - Urgence calculée (échéance × importance). — **Livré** (barème ci-dessous).
 - Vues Aujourd'hui / Par contexte / En attente / Un jour peut-être. — **Livré**, plus « À trier » (captures), « À venir » (14 jours) et « Faites » (30 jours).
 - Récurrences et sous-tâches. — **Livré**.
-- Créées et fermées par les mails et les actions d'Alex. — Actions d'Alex : **livré** ; mails : lot 2.
+- Créées et fermées par les mails et les actions d'Alex. — **Livré** (lot 2 : « Mail → tâche », « En attente de réponse », « Tâche fermée par l'action », propositions de l'assistant).
 - Liées aux événements de l'agenda (préparation, suivi). — **Livré** (modèles, tâche liée depuis un événement, créneau).
-- Capture rapide (Siri, partage iOS, photo). — Siri et partage : **livré** (texte et lien) ; photo et tri par l'IA : lot 2.
+- Capture rapide (Siri, partage iOS, photo). — Siri et partage : **livré** (texte et lien), rangés par l'IA au lot 2 (« Tri des captures ») ; photo d'un ticket : avec Documents (lot 3).
 - Projets et sous-projets, rubriques dans un projet (reprise de la structure Notion). — **Livré**.
 
 ## Données et connecteurs
@@ -23,13 +23,13 @@ SYLAS, mails, agenda, Raccourcis iOS ; import Notion (Task Manager, Projects & T
 
 ## Automatisations
 
-| Automatisation            | Déclencheur → résultat                                                                                                                                                  | Lot | État                                                           |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------- |
-| Capture rapide            | « Dis Siri, note dans SYLAS… », partage iOS, photo d'un ticket → l'IA range en tâche, note ou document                                                                  | 1   | Texte et lien livrés (tâche « à trier ») ; IA et photo : lot 2 |
-| Échéances récurrentes     | Obligations datées (AG et comptes annuels des ASBL, registre UBO, assurances, licences Sportéa et BPCF, impôts, carte d'identité) → tâche créée quelques semaines avant | 1   | Livré (dates saisies par Alex, aucune date inventée)           |
-| Mail → tâche              | Mail « action requise » → tâche avec échéance extraite, liée au mail, au contact et au business                                                                         | 2   | À venir                                                        |
-| En attente de réponse     | Demande envoyée → suivi « en attente » ; relance proposée après 5 jours sans réponse ; fermé seul quand la réponse arrive                                               | 2   | À venir                                                        |
-| Tâche fermée par l'action | Réponse au mail ou rendez-vous passé → la tâche liée passe à « fait », ou SYLAS demande                                                                                 | 2   | À venir                                                        |
+| Automatisation            | Déclencheur → résultat                                                                                                                                                  | Lot | État                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------- |
+| Capture rapide            | « Dis Siri, note dans SYLAS… », partage iOS, photo d'un ticket → l'IA range en tâche, note ou document                                                                  | 1   | Texte et lien livrés, rangés par l'IA (lot 2) ; photo : lot 3 |
+| Échéances récurrentes     | Obligations datées (AG et comptes annuels des ASBL, registre UBO, assurances, licences Sportéa et BPCF, impôts, carte d'identité) → tâche créée quelques semaines avant | 1   | Livré (dates saisies par Alex, aucune date inventée)          |
+| Mail → tâche              | Mail « action requise » → tâche avec échéance extraite, liée au mail, au contact et au business                                                                         | 2   | Livré (lien au contact : CRM, lot 3)                          |
+| En attente de réponse     | Demande envoyée → suivi « en attente » ; relance proposée après 5 jours sans réponse ; fermé seul quand la réponse arrive                                               | 2   | Livré (« Suivre la réponse » à l'envoi)                       |
+| Tâche fermée par l'action | Réponse au mail ou rendez-vous passé → la tâche liée passe à « fait », ou SYLAS demande                                                                                 | 2   | Livré                                                         |
 
 ## Urgence
 

@@ -56,6 +56,16 @@ Lire [src/domains/README.md](src/domains/README.md) : un module est un contrat (
 
 Lire [src/connectors/README.md](src/connectors/README.md) : une définition (`ConnectorDefinition`), des secrets chiffrés, une synchronisation idempotente, des tests avec un faux serveur.
 
+Une application d'Alex (Prêt, Volte…) ne demande pas de connecteur : elle implémente le [contrat SYLAS](packages/contrat-sylas/README.md) et se branche depuis Réglages › Méga hub.
+
+### Ajouter une automatisation
+
+Lire [src/automations/README.md](src/automations/README.md) : une entrée au catalogue, un gestionnaire idempotent qui respecte l'essai à blanc, un résumé sans contenu, des tests d'intégration. Une action qui sort de SYLAS passe par une proposition validée par Alex.
+
+### Faire appel à Claude
+
+Lire [src/ai/README.md](src/ai/README.md) : tout appel passe par `src/ai/gateway.ts` avec un usage déclaré, un prompt versionné dans `src/ai/prompts/`, le contenu externe encadré par `untrusted()`, et jamais d'outil d'action pour une IA qui lit un contenu externe. Les tests utilisent le faux serveur `tests/support/fake-anthropic.ts`. Changer le prompt ou le modèle du tri des mails : `npm run ai:eval` d'abord ([runbook](docs/runbooks/cle-claude-et-budget.md)).
+
 ## Dépendances
 
 Versions exactes (`npm install --save-exact`), `package-lock.json` commité, `npm ci` partout. Toute nouvelle dépendance est justifiée dans la pull request (taille, maintenance, alternative sans dépendance). Dependabot propose les mises à jour chaque semaine ([docs/runbooks/mises-a-jour.md](docs/runbooks/mises-a-jour.md)).

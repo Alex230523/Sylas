@@ -11,6 +11,12 @@ Le schéma de SYLAS est entièrement décrit par les migrations SQL de `migratio
 | `0005_notifications.sql`          | Notifications (dédoublonnage des alertes non lues), abonnements push                                                                                                            |
 | `0006_connectors.sql`             | Connecteurs (secrets chiffrés, état, curseur) et historique des synchronisations                                                                                                |
 | `0007_modules_health_backups.sql` | Interrupteurs des modules, santé du système, battements du worker, historique des sauvegardes                                                                                   |
+| `0008_tasks.sql`                  | Lot 1 : tâches, projets, catégories, modèles de préparation, échéances récurrentes, jetons de capture                                                                           |
+| `0009_calendar.sql`               | Lot 1 : calendriers, événements (objet iCalendar gardé tel quel), occurrences, boîte d'envoi vers Apple Calendar                                                                |
+| `0010_ai_assistant.sql`           | Lot 2 : réglages et appels de l'IA (sans contenu), conversations de l'assistant, propositions, textes de SYLAS ; portée des jetons de capture (« assistant »)                   |
+| `0011_mail.sql`                   | Lot 2 : applications OAuth, archive des mails, tri, brouillons, boîte d'envoi, colis                                                                                            |
+| `0012_automations.sql`            | Lot 2 : règles du centre d'automatisations et leur journal                                                                                                                      |
+| `0013_hub.sql`                    | Lot 2 : tâches, demandes, indicateurs et fermetures du méga hub ; activité GitHub                                                                                               |
 
 ## Règles (vérifiées par le migrateur et les tests)
 
