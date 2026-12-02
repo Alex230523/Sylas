@@ -50,3 +50,10 @@ updates:
       - /deploy
     schedule:
       interval: monthly
+    groups:
+      # PostgreSQL + pgvector du poste de dev et du NAS : une seule pull request.
+      # L'image de sauvegarde (deploy/backup/Dockerfile) arrive dans une autre
+      # (écosystème « docker ») : les fusionner ENSEMBLE, et aligner l'image de
+      # la CI ; tests/unit/deploy-images.test.ts le vérifie.
+      postgres:
+        patterns: ["pgvector/pgvector"]
