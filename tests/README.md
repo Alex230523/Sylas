@@ -28,7 +28,7 @@ npm run test:e2e -- --project lot-2             # le parcours du lot 2 (le socle
 
 ## Les parcours de bout en bout
 
-Trois projets Playwright, dans l'ordre (`playwright.config.ts`) : `socle` enregistre la session du propriétaire à la fin (`test-results/e2e-proprietaire.json`) ; `lot-2` la reprend ; `captures` (seulement avec `SYLAS_E2E_CAPTURES`) remplit la base de démonstration et photographie les écrans. Avant Playwright, `tests/support/e2e-run.ts` crée la base jetable et démarre les **faux services** du lot 2 sur des ports fixes : Claude (3101, commandé à distance par le test : réponses préparées, compteur), Open-Meteo (3102) et une application du contrat SYLAS qui se présente comme Powerchair Manager (3103). Aucun appel ne sort de la machine.
+Trois projets Playwright, dans l'ordre (`playwright.config.ts`) : `socle` enregistre la session du propriétaire à la fin (`test-results/e2e-proprietaire.json`) ; `lot-2` la reprend ; `captures` (seulement avec `SYLAS_E2E_CAPTURES`) remplit la base de démonstration et photographie les écrans. Avant Playwright, `tests/support/e2e-run.ts` crée la base jetable et démarre les **faux services** du lot 2 sur des ports fixes : Claude (3101, commandé à distance par le test : réponses préparées, compteur), Open-Meteo (3102) et une application du contrat SYLAS qui se présente comme Powerchair Manager avec toutes les capacités, fermeture comprise (3103 ; le vrai PCM est en lecture seule). Aucun appel ne sort de la machine.
 
 Pas de worker pendant ces tests : quand un parcours a besoin de lui (tri, règles, synchronisation d'une application), le test appelle les mêmes fonctions du cœur que lui.
 

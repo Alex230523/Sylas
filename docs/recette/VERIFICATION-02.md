@@ -75,9 +75,9 @@ Prérequis : recettes des lots 00 et 01 validées ; pull requests n° 24 (correc
 
 ### Méga hub
 
-- [ ] Pull request de Powerchair Manager fusionnée et déployée ; clé SYLAS créée dans PCM ; PCM branché dans Réglages › Méga hub ([runbook](../runbooks/brancher-une-app.md)).
-- [ ] `/hub` : les tâches et demandes ouvertes de PCM, ses indicateurs ; tri par urgence plausible.
-- [ ] « Fermer dans l'app » sur une tâche de test → fermée dans PCM, disparue de SYLAS à la lecture suivante.
+- [ ] [Pull request de Powerchair Manager](https://github.com/Alex230523/Powerchair-Manager/pull/174) fusionnée et déployée ; clé SYLAS créée dans la console de PCM (Opérateurs › Brancher SYLAS) ; PCM branché dans Réglages › Méga hub ([runbook](../runbooks/brancher-une-app.md)).
+- [ ] `/hub` : le « À faire » de la console de PCM (une tâche par règle et par organisation), ses tickets de support, ses indicateurs ; tri par urgence plausible ; aucun message de ticket ni adresse e-mail.
+- [ ] Un cas réglé dans PCM (ex. un accord de traitement accepté) → la tâche disparaît de SYLAS à la lecture suivante. Pas de bouton « Fermer dans l'app » sur PCM : c'est normal, PCM est en lecture seule.
 - [ ] Un mail d'un utilisateur de Prêt → demande dans le méga hub, liée au mail.
 - [ ] GitHub branché (jeton en lecture seule) : activité des dépôts choisis ; lundi 7 h 30 : point hebdo.
 

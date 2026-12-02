@@ -11,7 +11,10 @@ import { E2E_FAKE_AI_URL, E2E_FAKE_APP_URL, E2E_FAKE_WEATHER_URL } from "./e2e-s
  *   (FakeAnthropicRemote : réponses préparées, compteur de requêtes) ;
  * - une fausse Open-Meteo ;
  * - une fausse application du méga hub (contrat SYLAS v1.0) qui se présente
- *   comme Powerchair Manager, avec des tâches et une demande fictives.
+ *   comme Powerchair Manager, avec des tâches et une demande fictives. Elle
+ *   annonce toutes les capacités, fermeture comprise, pour éprouver tout le
+ *   parcours du contrat ; le vrai Powerchair Manager est en lecture seule
+ *   (tâches = « À faire » de sa console, pas de `close_task`).
  *
  * Ports fixes (tests/support/e2e-settings.ts) : le serveur de SYLAS lancé par
  * Playwright les reçoit dans son environnement.

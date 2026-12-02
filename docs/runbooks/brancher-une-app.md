@@ -10,6 +10,8 @@ L'application doit implémenter le contrat SYLAS v1.0 sous `<base>/api/sylas/v1`
 
 Dans l'application (réglages d'administration, section « SYLAS ») : **Créer une clé SYLAS**. Elle commence par `sylas_app_` et n'est affichée qu'une fois : la copier dans Bitwarden (élément « SYLAS — clé <application> »). L'application n'en garde que l'empreinte.
 
+- **Powerchair Manager** : console de la plateforme › onglet **Opérateurs** › carte « Brancher SYLAS (méga hub) » (propriétaires de la plateforme seulement) › **Créer une clé SYLAS**. La carte affiche aussi l'adresse à donner à SYLAS.
+
 ## 3. Brancher dans SYLAS
 
 1. SYLAS → **Réglages › Méga hub** → **Brancher une application**.

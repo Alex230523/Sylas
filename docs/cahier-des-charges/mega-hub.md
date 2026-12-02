@@ -13,7 +13,7 @@ Le prolongement des hubs de gestion de Powerchair Manager, Prêt, Volte (et de t
 - Demandes des utilisateurs reçues par mail. — **Livré** (règle « Demandes utilisateurs → tickets », suivi Nouvelle → Fermée).
 - Point hebdo rédigé par l'IA. — **Livré** (lundi 7 h 30).
 - Activité GitHub. — **Livré** (lecture seule : pull requests, issues, exécutions des Actions, 60 jours).
-- Agir dans une app (fermer une tâche) seulement après validation d'Alex. — **Livré** (« Fermer dans l'app », ou proposition de l'assistant).
+- Agir dans une app (fermer une tâche) seulement après validation d'Alex. — **Livré** (« Fermer dans l'app », ou proposition de l'assistant), pour les applications qui annoncent la capacité `close_task` ; Powerchair Manager est en lecture seule (ses tâches se règlent dans sa console).
 - Finances, accès CRM, documents, échéances des apps. — Avec leurs lots (Finances : 4 ; CRM et Documents : 3).
 
 ## Données et connecteurs

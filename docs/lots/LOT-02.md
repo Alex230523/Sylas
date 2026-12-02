@@ -48,7 +48,13 @@ Détail par table : [ARCHITECTURE.md](../ARCHITECTURE.md#modèle-de-données-lot
 
 ## Côté Powerchair Manager
 
-Le contrat est implémenté dans Powerchair Manager par une pull request séparée de son dépôt (routes `/api/sylas/v1`, clés SYLAS dans l'administration, tests contre les schémas du contrat). Une fois fusionnée et déployée, Alex branche PCM dans Réglages › Méga hub ([runbook](../runbooks/brancher-une-app.md)). Prêt et Volte suivront le même chemin.
+Le contrat est implémenté dans Powerchair Manager par une pull request séparée de son dépôt ([n° 174](https://github.com/Alex230523/Powerchair-Manager/pull/174)), **en lecture seule** (capacités `tasks`, `requests`, `metrics`, pas `close_task`) :
+
+- **tâches** = le « À faire » de la console de PCM, une par règle et par organisation (« Facture en retard : Club X », demande RGPD hors délai en urgent…), passées à « faite » quand le cas est réglé dans PCM ;
+- **demandes** = les tickets de support (objet, état, priorité, auteur), jamais leurs messages ni les adresses e-mail ; un ticket « données personnelles » arrive sans objet ni auteur ;
+- **indicateurs** = clubs, fédérations, comptes actifs, joueurs, matchs, tickets, RGPD hors délai, factures en retard, facturé du mois.
+
+La clé se crée dans la console de PCM (onglet Opérateurs, propriétaires seulement). Une fois la pull request fusionnée et déployée, Alex branche PCM dans Réglages › Méga hub ([runbook](../runbooks/brancher-une-app.md)). « Fermer dans l'app » n'apparaît donc pas pour PCM : une tâche se règle dans sa console. Prêt et Volte suivront le même chemin.
 
 ## Ce qui n'est volontairement pas dans ce lot
 
