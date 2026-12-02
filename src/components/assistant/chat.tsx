@@ -40,6 +40,11 @@ type Recognition = {
   stop(): void;
 };
 
+/** Ce que SYLAS a lu pour répondre (les outils de proposition n'y figurent pas). */
+function consulted(tools: string[]): string {
+  return [...new Set(tools.map((t) => TOOL_LABELS[t]).filter(Boolean))].join(", ");
+}
+
 function speechRecognition(): (new () => Recognition) | null {
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
@@ -195,8 +200,6 @@ export function Chat({
     writeVoicePreference(next);
   };
 
-  const open = proposals.filter((p) => p.status === "proposed");
-
   return (
     <div className="chat">
       <div className="chat-head">
@@ -223,20 +226,16 @@ export function Chat({
           <div key={m.id} className="msg" data-role={m.role}>
             <p className="mono tiny muted">{m.role === "user" ? "TOI" : "SYLAS"}</p>
             {m.text && <div className="prose">{m.text}</div>}
-            {m.toolsUsed.length > 0 && (
-              <p className="tiny muted">
-                A consulté :{" "}
-                {[...new Set(m.toolsUsed.filter((t) => TOOL_LABELS[t]).map((t) => TOOL_LABELS[t]))].join(", ") || "des propositions"}
-              </p>
-            )}
+            {consulted(m.toolsUsed) && <p className="tiny muted">A consulté : {consulted(m.toolsUsed)}</p>}
           </div>
         ))}
         <div ref={end} />
       </div>
 
-      {open.length > 0 && (
-        <div className="stack" style={{ gap: 8 }} aria-label="Propositions à valider">
-          {open.map((p) => (
+      {/* Les propositions restent visibles une fois décidées : Alex voit ce qu'il a validé ou refusé. */}
+      {proposals.length > 0 && (
+        <div className="stack" style={{ gap: 8 }} role="group" aria-label="Propositions de cette conversation">
+          {proposals.map((p) => (
             <ProposalCard
               key={p.id}
               proposal={p}

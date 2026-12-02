@@ -123,10 +123,12 @@ export function triageJsonSchema(contextIds: readonly string[]): Record<string, 
   };
 }
 
+// Le schéma demande "" quand une information manque ; un null est accepté aussi, au cas où.
 const emptyToNull = (schema: z.ZodType<string, string>) =>
   z
     .string()
-    .transform((v) => v.trim())
+    .nullable()
+    .transform((v) => (v ?? "").trim())
     .transform((v) => (v === "" ? null : v))
     .pipe(schema.nullable());
 
@@ -144,7 +146,8 @@ export function triageResultSchema(contextIds: readonly string[]) {
     urgency: z.number().int().min(1).max(4),
     context: z
       .string()
-      .transform((v) => v.trim().toLowerCase())
+      .nullable()
+      .transform((v) => (v ?? "").trim().toLowerCase())
       .transform((v) => (contextIds.includes(v) ? v : null)),
     summary: z
       .string()

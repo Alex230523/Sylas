@@ -33,17 +33,25 @@ export const reply = {
 
 export type ReceivedRequest = { headers: IncomingMessage["headers"]; body: MessagesRequest };
 
+/** Clé acceptée par le faux serveur (fictive : elle n'ouvre rien chez Anthropic). */
+export const FAKE_ANTHROPIC_KEY = "sk-ant-test-0000000000000000000000";
+
 export class FakeAnthropic {
+  /**
+   * Routes de commande /__test/… (tests de bout en bout, où le faux serveur
+   * tourne dans un autre processus que le test) : voir FakeAnthropicRemote.
+   */
+  controlRoutes = false;
   readonly requests: ReceivedRequest[] = [];
   /** Réponses à servir dans l'ordre ; quand la file est vide, `fallback` répond. */
   readonly queue: FakeReply[] = [];
   fallback: (body: MessagesRequest, index: number) => FakeReply = () => reply.text("D'accord.");
-  apiKey = "sk-ant-test-0000000000000000000000";
+  apiKey = FAKE_ANTHROPIC_KEY;
   private server: Server | null = null;
   private toolCounter = 0;
   url = "";
 
-  async start(): Promise<this> {
+  async start(port = 0): Promise<this> {
     this.server = createServer((req, res) => {
       const chunks: Buffer[] = [];
       req.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -52,6 +60,7 @@ export class FakeAnthropic {
           res.writeHead(status, { "content-type": "application/json", "request-id": `req_fake_${this.requests.length}`, ...headers });
           res.end(JSON.stringify(payload));
         };
+        if (this.controlRoutes && req.url?.startsWith("/__test/")) return this.control(req.method ?? "GET", req.url, chunks, send);
         if (req.method !== "POST" || req.url !== "/v1/messages") return send(404, error("not_found_error"));
         if (req.headers["x-api-key"] !== this.apiKey) return send(401, error("authentication_error"));
         if (!req.headers["anthropic-version"]) return send(400, error("invalid_request_error"));
@@ -94,7 +103,7 @@ export class FakeAnthropic {
         });
       });
     });
-    await new Promise<void>((resolve) => this.server!.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) => this.server!.listen(port, "127.0.0.1", resolve));
     this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
     return this;
   }
@@ -102,6 +111,24 @@ export class FakeAnthropic {
   async stop(): Promise<void> {
     await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));
     this.server = null;
+  }
+
+  /** Routes de commande : ajouter des réponses, tout remettre à zéro, compter les requêtes reçues. */
+  private control(method: string, url: string, chunks: Buffer[], send: (status: number, payload: unknown) => void): void {
+    if (method === "POST" && url === "/__test/replies") {
+      const { replies } = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { replies: FakeReply[] };
+      this.queue.push(...replies);
+      return send(200, { queued: this.queue.length });
+    }
+    if (method === "POST" && url === "/__test/reset") {
+      this.queue.length = 0;
+      this.requests.length = 0;
+      return send(200, { ok: true });
+    }
+    if (method === "GET" && url === "/__test/requests") {
+      return send(200, { count: this.requests.length, queued: this.queue.length, lastUserText: this.lastUserText() });
+    }
+    send(404, error("not_found_error"));
   }
 
   /** Variables d'environnement à passer à SYLAS pour qu'il parle à ce faux serveur. */
@@ -122,4 +149,38 @@ export class FakeAnthropic {
 
 function error(type: string) {
   return { type: "error", error: { type, message: "erreur simulée" }, request_id: "req_fake_error" };
+}
+
+/**
+ * Commande à distance du faux serveur, pour les tests de bout en bout : le
+ * serveur tourne dans le processus de tests/support/e2e-run.ts, SYLAS
+ * l'appelle depuis son propre processus, et le test prépare les réponses
+ * depuis le sien.
+ */
+export class FakeAnthropicRemote {
+  constructor(readonly url: string) {}
+
+  /** Réponses à servir, dans l'ordre, aux prochains appels de SYLAS. */
+  async queue(...replies: FakeReply[]): Promise<void> {
+    await this.call("POST", "/__test/replies", { replies });
+  }
+
+  async reset(): Promise<void> {
+    await this.call("POST", "/__test/reset", {});
+  }
+
+  /** Requêtes reçues, réponses encore en file, texte « user » de la dernière requête. */
+  async state(): Promise<{ count: number; queued: number; lastUserText: string }> {
+    return (await this.call("GET", "/__test/requests")) as { count: number; queued: number; lastUserText: string };
+  }
+
+  private async call(method: string, path: string, body?: unknown): Promise<unknown> {
+    const response = await fetch(`${this.url}${path}`, {
+      method,
+      headers: body ? { "content-type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!response.ok) throw new Error(`faux serveur Claude : ${method} ${path} → ${response.status}`);
+    return response.json();
+  }
 }

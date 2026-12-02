@@ -19,7 +19,7 @@ export async function POST(request: Request, { params }: Context) {
   try {
     assertSameOrigin(request);
     await requireOwnerApi(request);
-    if (!allowRequest("assistant:web", 20, 60_000)) throw new AppError("TOO_LARGE", "trop de questions en une minute");
+    if (!allowRequest("assistant:web", 20, 60_000)) throw new AppError("RATE_LIMITED", "trop de questions en une minute");
     const { id } = await params;
     const input = await readJson(request, messageInputSchema, 16 * 1024);
     const turn = await sendMessage(getPool(), { keyring: getKeyring(), weather: { baseUrl: weatherBaseUrl() } }, id, input, {

@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const token = /^Bearer\s+(\S+)$/i.exec(header)?.[1] ?? "";
     const owner = token ? await authenticateCaptureToken(getPool(), token, "assistant") : null;
     if (!owner) throw new AppError("UNAUTHENTICATED", "jeton absent, révoqué, inconnu ou sans la portée « assistant »");
-    if (!allowRequest(`siri:${owner.id}`, 10, 60_000)) throw new AppError("TOO_LARGE", "trop de questions en une minute");
+    if (!allowRequest(`siri:${owner.id}`, 10, 60_000)) throw new AppError("RATE_LIMITED", "trop de questions en une minute");
     const input = await readJson(request, messageInputSchema, 8 * 1024);
     const turn = await askFromSiri(getPool(), { keyring: getKeyring(), weather: { baseUrl: weatherBaseUrl() } }, input);
     return json({ ok: true, reply: turn.reply, proposals: turn.proposals.length });

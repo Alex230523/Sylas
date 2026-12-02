@@ -23,9 +23,12 @@ import {
  * Elle sert aux tests d'intégration et de bout en bout, et d'exemple
  * d'implémentation (voir packages/contrat-sylas/README.md).
  */
+/** Clé SYLAS acceptée par la fausse application (fictive). */
+export const FAKE_APP_API_KEY = `sylas_app_${"A".repeat(20)}b-_${"9".repeat(20)}`;
+
 export class FakeContractApp {
   url = "";
-  readonly apiKey = `sylas_app_${"A".repeat(20)}b-_${"9".repeat(20)}`;
+  readonly apiKey = FAKE_APP_API_KEY;
   appId = "pret";
   name = "Prêt";
   capabilities: Capability[] = [...CAPABILITIES];
@@ -88,7 +91,7 @@ export class FakeContractApp {
     return full;
   }
 
-  async start(): Promise<this> {
+  async start(port = 0): Promise<this> {
     this.server = createServer((req, res) => {
       const chunks: Buffer[] = [];
       req.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -164,7 +167,7 @@ export class FakeContractApp {
         return fail(404, "not_found", "route inconnue");
       });
     });
-    await new Promise<void>((resolve) => this.server!.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) => this.server!.listen(port, "127.0.0.1", resolve));
     this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
     return this;
   }

@@ -233,6 +233,12 @@ p {
   align-items: baseline;
   gap: 12px;
 }
+/* Lien seul dans une ligne (événement du jour, élément d'une liste) : cible d'au moins 24 px (WCAG 2.5.8). */
+.row > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
 .stack {
   display: flex;
   flex-direction: column;

@@ -249,6 +249,8 @@ describe("tri et colis", () => {
     expect(parsed.dueOn).toBeNull();
     expect(parsed.parcel).toMatchObject({ orderNumber: null, carrier: "bpost", trackingUrl: null, status: "shipped", deliveredOn: null });
     expect(() => schema.parse({ ...parsed, urgency: 7 })).toThrow();
+    // null au lieu de "" : même sens, accepté.
+    expect(schema.parse({ ...parsed, dueOn: null, dueReason: null, parcel: null })).toMatchObject({ dueOn: null, dueReason: null });
   });
 
   it("décrit un schéma JSON accepté par les sorties structurées", () => {

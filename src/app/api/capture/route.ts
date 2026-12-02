@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     const token = /^Bearer\s+(\S+)$/i.exec(header)?.[1] ?? "";
     const owner = token ? await authenticateCaptureToken(getPool(), token) : null;
     if (!owner) throw new AppError("UNAUTHENTICATED", "jeton de capture absent, révoqué ou inconnu");
-    if (!allowRequest(`capture:${owner.id}`, 30, 60_000)) throw new AppError("TOO_LARGE", "trop de captures en une minute");
+    if (!allowRequest(`capture:${owner.id}`, 30, 60_000)) throw new AppError("RATE_LIMITED", "trop de captures en une minute");
     const input = await readJson(request, captureInputSchema, 8 * 1024);
     const task = await captureTask(getPool(), input, { via: "shortcut", actor: "owner" });
     const when = task.dueOn

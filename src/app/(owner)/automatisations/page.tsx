@@ -126,7 +126,14 @@ export default async function AutomationsPage() {
             {builtin.filter((r) => r.enabled).length} allumée(s) sur {builtin.length}
           </span>
         </h2>
-        {builtin.map(card)}
+        {builtin.length === 0 ? (
+          // Le catalogue est installé par le worker à son démarrage (src/automations/engine.ts, startAutomations).
+          <section className="panel">
+            <Empty>Les règles de SYLAS s&apos;installent au démarrage du worker, quelques secondes après une mise à jour.</Empty>
+          </section>
+        ) : (
+          builtin.map(card)
+        )}
       </section>
       <section aria-labelledby="miennes" className="stack">
         <h2 id="miennes" className="lbl">

@@ -9,6 +9,7 @@ import {
 } from "../../packages/contrat-sylas/contrat";
 import { morningUserContent, weeklyUserContent, type MorningFacts } from "@/domains/assistant/briefings";
 import { describeWeatherCode, fetchWeather, weatherSentence, clearWeatherCache, type Weather } from "@/domains/assistant/weather";
+import { conversationTitle } from "@/domains/assistant/chat";
 import { apiBase } from "@/connectors/sylas-contract/client";
 import { appUrlSchema } from "@/connectors/sylas-contract";
 
@@ -68,6 +69,18 @@ const facts: MorningFacts = {
   parcels: { expected: [], returnsSoon: [{ title: "Gants", returnUntil: "2026-12-04" }] },
   hub: null,
 };
+
+describe("titre d'une conversation", () => {
+  it("garde une question courte telle quelle, sans espaces superflus", () => {
+    expect(conversationTitle("  Qu'est-ce que j'ai\n demain ? ")).toBe("Qu'est-ce que j'ai demain ?");
+  });
+
+  it("coupe une longue question entre deux mots, avec des points de suspension", () => {
+    const title = conversationTitle("Rappelle-moi de réserver le terrain pour le tournoi le 14 mars 2030");
+    expect(title).toBe("Rappelle-moi de réserver le terrain pour le tournoi le 14…");
+    expect(title.length).toBeLessThanOrEqual(60);
+  });
+});
 
 describe("textes envoyés à Claude", () => {
   it("met chaque contenu externe entre balises, sans qu'il puisse en sortir", () => {

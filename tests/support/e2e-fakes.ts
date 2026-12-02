@@ -1,0 +1,58 @@
+import { FakeAnthropic } from "./fake-anthropic";
+import { FakeContractApp } from "./fake-app";
+import { FakeWeather } from "./fake-weather";
+import { E2E_FAKE_AI_URL, E2E_FAKE_APP_URL, E2E_FAKE_WEATHER_URL } from "./e2e-settings";
+
+/**
+ * Faux services des tests de bout en bout (lot 2), démarrés par
+ * tests/support/e2e-run.ts AVANT Playwright et arrêtés après :
+ *
+ * - une fausse API Claude, commandée à distance par les tests
+ *   (FakeAnthropicRemote : réponses préparées, compteur de requêtes) ;
+ * - une fausse Open-Meteo ;
+ * - une fausse application du méga hub (contrat SYLAS v1.0) qui se présente
+ *   comme Powerchair Manager, avec des tâches et une demande fictives.
+ *
+ * Ports fixes (tests/support/e2e-settings.ts) : le serveur de SYLAS lancé par
+ * Playwright les reçoit dans son environnement.
+ */
+export async function startE2eFakes(): Promise<{ stop: () => Promise<void> }> {
+  const ai = new FakeAnthropic();
+  ai.controlRoutes = true;
+  await ai.start(Number(new URL(E2E_FAKE_AI_URL).port));
+
+  const weather = await new FakeWeather().start(Number(new URL(E2E_FAKE_WEATHER_URL).port));
+
+  const app = new FakeContractApp();
+  app.appId = "powerchair-manager";
+  app.name = "Powerchair Manager";
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
+  app.addTask({
+    id: "pcm-t1",
+    title: "Contrôler la batterie du fauteuil FR-102",
+    priority: "urgent",
+    dueOn: today,
+    url: "https://pcm.example.test/taches/pcm-t1",
+  });
+  app.addTask({
+    id: "pcm-t2",
+    title: "Relancer le fournisseur de pneus",
+    priority: "normal",
+    url: "https://pcm.example.test/taches/pcm-t2",
+  });
+  app.addRequest({
+    id: "pcm-d1",
+    subject: "Fauteuil qui tire à gauche",
+    priority: "high",
+    requester: { name: "Camille Exemple", email: "camille@example.test" },
+    url: "https://pcm.example.test/demandes/pcm-d1",
+  });
+  app.metrics = [{ key: "fauteuils-suivis", label: "Fauteuils suivis", value: 42, unit: null, period: null, trend: "up" }];
+  await app.start(Number(new URL(E2E_FAKE_APP_URL).port));
+
+  return {
+    stop: async () => {
+      await Promise.all([ai.stop(), weather.stop(), app.stop()]);
+    },
+  };
+}

@@ -120,6 +120,14 @@ export type AssistantDeps = AiDeps & { weather?: WeatherDeps };
 
 export type TurnResult = { conversationId: string; reply: string; proposals: Proposal[]; toolsUsed: string[]; tainted: boolean };
 
+/** Titre d'une conversation : sa première question, coupée entre deux mots à 60 caractères. */
+export function conversationTitle(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= 60) return flat;
+  const cut = flat.slice(0, 59);
+  return `${cut.replace(/\s+\S*$/, "") || cut}…`;
+}
+
 /** Une question d'Alex, la réponse de SYLAS (avec ses lectures et ses propositions). */
 export async function sendMessage(
   pool: Pool,
@@ -217,7 +225,7 @@ export async function sendMessage(
          title = CASE WHEN title = 'Conversation' THEN $2 ELSE title END,
          tainted_at = CASE WHEN $3 THEN coalesce(tainted_at, now()) ELSE tainted_at END
        WHERE id = $1`,
-      [conversationId, text.replace(/\s+/g, " ").slice(0, 60), tainted],
+      [conversationId, conversationTitle(text), tainted],
     );
   });
   return { conversationId, reply, proposals, toolsUsed, tainted };

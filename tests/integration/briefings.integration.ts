@@ -1,5 +1,3 @@
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listEvents } from "@/lib/events/events";
@@ -12,6 +10,7 @@ import { clearWeatherCache } from "@/domains/assistant/weather";
 import { createNewsletterDigest, newsletterCount } from "@/domains/mail/digest";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FakeAnthropic, reply } from "../support/fake-anthropic";
+import { FakeWeather } from "../support/fake-weather";
 
 /**
  * Textes rédigés par SYLAS (ADR 0019) contre une fausse API Claude et une
@@ -21,54 +20,29 @@ import { FakeAnthropic, reply } from "../support/fake-anthropic";
  */
 let db: TestDatabase;
 let ai: FakeAnthropic;
-let weather: Server;
-let weatherUrl = "";
-let weatherCalls = 0;
-let weatherDown = false;
+let weather: FakeWeather;
 const keyring = parseKeyring(`test:${generateKey()}`);
 const today = localDate();
 
-const deps = () => ({ keyring, env: { SYLAS_ANTHROPIC_BASE_URL: ai.url }, weather: { baseUrl: weatherUrl } });
+const deps = () => ({ keyring, env: { SYLAS_ANTHROPIC_BASE_URL: ai.url }, weather: { baseUrl: weather.url } });
 const lastPrompt = () => JSON.stringify(ai.requests.at(-1)!.body.messages);
 
 beforeAll(async () => {
   db = await createTestDatabase("briefings");
   ai = await new FakeAnthropic().start();
   await setApiKey(db.pool, keyring, ai.apiKey, "owner");
-  weather = createServer((req, res) => {
-    weatherCalls++;
-    const url = new URL(req.url ?? "/", "http://localhost");
-    if (weatherDown || url.pathname !== "/v1/forecast" || url.searchParams.get("latitude") !== "50.85") {
-      res.writeHead(500);
-      return res.end();
-    }
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(
-      JSON.stringify({
-        current: { time: "2026-12-02T07:00", temperature_2m: 6.6, weather_code: 3, wind_speed_10m: 14.2 },
-        daily: {
-          time: [today],
-          weather_code: [61],
-          temperature_2m_max: [8.4],
-          temperature_2m_min: [3.1],
-          precipitation_probability_max: [80],
-        },
-      }),
-    );
-  });
-  await new Promise<void>((resolve) => weather.listen(0, "127.0.0.1", resolve));
-  weatherUrl = `http://127.0.0.1:${(weather.address() as AddressInfo).port}`;
+  weather = await new FakeWeather().start();
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => (weather ? weather.close(() => resolve()) : resolve()));
+  await weather?.stop();
   await ai?.stop();
   await db?.drop();
 });
 
 beforeEach(() => {
   clearWeatherCache();
-  weatherDown = false;
+  weather.down = false;
 });
 
 describe("briefing du matin", () => {
@@ -110,15 +84,15 @@ describe("briefing du matin", () => {
   });
 
   it("s'écrit sans météo quand le service ne répond pas, et ne l'interroge pas en boucle", async () => {
-    weatherDown = true;
-    const before = weatherCalls;
+    weather.down = true;
+    const before = weather.calls;
     ai.queue.push(reply.text("Briefing sans météo."));
     await createMorningBriefing(db.pool, deps(), { actor: "owner", force: true });
     expect(lastPrompt()).toContain("Météo : indisponible");
     ai.queue.push(reply.text("Encore."));
     await createMorningBriefing(db.pool, deps(), { actor: "owner", force: true });
     // L'échec est gardé 5 minutes : un seul appel au service météo.
-    expect(weatherCalls - before).toBe(1);
+    expect(weather.calls - before).toBe(1);
   });
 
   it("laisse de côté un module coupé", async () => {

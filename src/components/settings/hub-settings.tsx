@@ -10,7 +10,7 @@ import { api } from "../use-api";
  * essaie la clé avant de l'enregistrer.
  */
 export function ConnectAppForm({ contexts }: { contexts: { id: string; label: string }[] }) {
-  const { busy, error, notice, run } = useAction();
+  const { busy, error, notice, run, setNotice } = useAction();
   return (
     <form
       className="form-grid"
@@ -28,8 +28,10 @@ export function ConnectAppForm({ contexts }: { contexts: { id: string; label: st
             })
           ).appName;
         });
-        if (ok) form.reset();
-        if (ok && name) window.alert(`${name} est branchée : première lecture dans la minute.`);
+        if (ok) {
+          form.reset();
+          setNotice(`${name} est branchée : première lecture dans la minute.`);
+        }
       })}
     >
       <label className="field">

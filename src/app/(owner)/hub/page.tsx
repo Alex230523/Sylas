@@ -106,7 +106,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
                       {new Intl.NumberFormat("fr-BE").format(m.value)}
                       {m.unit ? ` ${m.unit}` : ""}{" "}
                       {m.trend && (
-                        <span aria-label={m.trend === "up" ? "en hausse" : m.trend === "down" ? "en baisse" : "stable"}>
+                        <span role="img" aria-label={m.trend === "up" ? "en hausse" : m.trend === "down" ? "en baisse" : "stable"}>
                           {TREND[m.trend]}
                         </span>
                       )}
