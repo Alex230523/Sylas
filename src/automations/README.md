@@ -4,16 +4,20 @@ Ce qui relie plusieurs modules : une automatisation lit un module par sa fonctio
 
 ## Fichiers
 
-| Fichier                | Rôle                                                                                                                                                                                                 |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `catalog.ts`           | Catalogue des 16 règles de SYLAS (identifiant, nom, description, lot, modules, événements, horaire, interrupteur par défaut, usage de l'IA, action sortante) et des automatisations réglées ailleurs |
-| `builtin.ts`           | Ce que fait chaque règle de SYLAS : `onEvent` (un événement du journal), `onSchedule` (son horaire), `wakeOn` (événements qui avancent son passage)                                                  |
-| `engine.ts`            | Le moteur : consommateur du journal (`processAutomationEvents`), règles programmées (`runDueAutomations`), essai à blanc (`testAutomation`), démarrage (`startAutomations`)                          |
-| `store.ts`             | Table `automation_rules` : catalogue installé, interrupteur, horaire choisi, règles d'Alex (créer, supprimer), « Lancer maintenant » ; journal `automation_runs`                                     |
-| `rules.ts`             | Règles d'Alex : déclencheurs permis, conditions, actions sûres (me prévenir, créer une tâche avec `{titre}`), phrase lisible — fichier pur                                                           |
-| `schedule.ts`          | Horaires (toutes les N minutes, chaque jour, chaque semaine) en heure de Bruxelles, prochain passage, description — fichier pur                                                                      |
-| `event-preparation.ts` | Lot 1 : modèles de préparation et de suivi appliqués aux événements des 14 prochains jours (règle « Événement → préparation et suivi »)                                                              |
-| `plan-task.ts`         | Lot 1 : « Glisser une tâche dans un créneau » (événement, lien « Planifiée dans », jour prévu), aussi utilisé par les propositions de créneau                                                        |
+| Fichier                 | Rôle                                                                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `catalog.ts`            | Catalogue des 23 règles de SYLAS (identifiant, nom, description, lot, modules, événements, horaire, interrupteur par défaut, usage de l'IA, action sortante) et des automatisations réglées ailleurs |
+| `builtin.ts`            | Ce que fait chaque règle de SYLAS : `onEvent` (un événement du journal), `onSchedule` (son horaire), `wakeOn` (événements qui avancent son passage)                                                  |
+| `engine.ts`             | Le moteur : consommateur du journal (`processAutomationEvents`), règles programmées (`runDueAutomations`), essai à blanc (`testAutomation`), démarrage (`startAutomations`)                          |
+| `store.ts`              | Table `automation_rules` : catalogue installé, interrupteur, horaire choisi, règles d'Alex (créer, supprimer), « Lancer maintenant » ; journal `automation_runs`                                     |
+| `rules.ts`              | Règles d'Alex : déclencheurs permis, conditions, actions sûres (me prévenir, créer une tâche avec `{titre}`), phrase lisible — fichier pur                                                           |
+| `schedule.ts`           | Horaires (toutes les N minutes, chaque jour, chaque semaine) en heure de Bruxelles, prochain passage, description — fichier pur                                                                      |
+| `event-preparation.ts`  | Lot 1 : modèles de préparation et de suivi appliqués aux événements des 14 prochains jours (règle « Événement → préparation et suivi »)                                                              |
+| `plan-task.ts`          | Lot 1 : « Glisser une tâche dans un créneau » (événement, lien « Planifiée dans », jour prévu), aussi utilisé par les propositions de créneau                                                        |
+| `crm-history.ts`        | Lot 3 : « Historique des échanges » — mails et rendez-vous reliés aux personnes du CRM par leurs adresses (fonctions publiques de Mails et Agenda)                                                   |
+| `crm-reminders.ts`      | Lot 3 : anniversaires et relances des personnes suivies, tâche « Cadeau pour… » 3 semaines avant, préparation d'un rendez-vous une heure avant                                                       |
+| `health-reminders.ts`   | Lot 3 : rappels de prise SANS nom, stock bas (tâche « Racheter » et ligne de courses, une fois par épisode), rappels de vaccin (ADR 0024)                                                            |
+| `document-reminders.ts` | Lot 3 : « Documents qui expirent » (tâche « Renouveler », sans titre pour la santé) et ménage de la file d'import                                                                                    |
 
 ## Le moteur
 

@@ -6,19 +6,21 @@ TypeScript pur comme tout le cœur (ADR 0002). Les connecteurs (`src/connectors/
 
 ## Fichiers
 
-| Fichier        | Rôle                                                                                                                                  | Pur ? |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `message.ts`   | Forme commune d'un mail, types (`MailType`), libellés, limites de l'archive (texte et HTML bornés)                                    | oui   |
-| `addresses.ts` | Adresses et en-têtes (RFC 5322, RFC 2047) : lire une liste d'adresses, décoder et encoder les mots encodés                            | oui   |
-| `html.ts`      | Nettoyage du HTML pour l'affichage (sanitize-html, liste blanche) et document de l'iframe ; HTML → texte ; retrait d'une citation     | oui   |
-| `mime.ts`      | Réponse au format RFC 5322 (envoi Gmail), « Re: », citation, Message-ID                                                               | oui   |
-| `mailbox.ts`   | Archive locale : un nouveau mail = élément `mail` + `mail_messages` + ligne de tri ; changements de dossier, de drapeaux, suppression | non   |
-| `triage.ts`    | Tri : règles (envoi de masse), puis Claude Haiku sans outil ; correction d'Alex ; relance du tri ; corrections pour le jeu de test    | non   |
-| `inbox.ts`     | Lecture : vues, recherche dans le texte, fiche d'un mail, comptes, « traité »                                                         | non   |
-| `drafts.ts`    | Brouillon proposé par Claude Sonnet ou écrit par Alex ; mise en file de l'envoi (« Envoyer »)                                         | non   |
-| `outbox.ts`    | Boîte d'envoi traitée par le `push` du connecteur : envoi sans doublon, rangement, nouveaux essais, « Réessayer »                     | non   |
-| `parcels.ts`   | Colis repérés par le tri (marchand, commande, suivi, dates), état corrigé par Alex, rappel avant la fin du délai de retour (14 jours) | non   |
-| `digest.ts`    | Digest des newsletters de la semaine (Claude Haiku, sans outil)                                                                       | non   |
+| Fichier           | Rôle                                                                                                                                  | Pur ? |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `message.ts`      | Forme commune d'un mail, types (`MailType`), libellés, limites de l'archive (texte et HTML bornés)                                    | oui   |
+| `addresses.ts`    | Adresses et en-têtes (RFC 5322, RFC 2047) : lire une liste d'adresses, décoder et encoder les mots encodés                            | oui   |
+| `html.ts`         | Nettoyage du HTML pour l'affichage (sanitize-html, liste blanche) et document de l'iframe ; HTML → texte ; retrait d'une citation     | oui   |
+| `mime.ts`         | Réponse au format RFC 5322 (envoi Gmail), « Re: », citation, Message-ID                                                               | oui   |
+| `mailbox.ts`      | Archive locale : un nouveau mail = élément `mail` + `mail_messages` + ligne de tri ; changements de dossier, de drapeaux, suppression | non   |
+| `triage.ts`       | Tri : règles (envoi de masse), puis Claude Haiku sans outil ; correction d'Alex ; relance du tri ; corrections pour le jeu de test    | non   |
+| `inbox.ts`        | Lecture : vues, recherche dans le texte, fiche d'un mail, comptes, « traité »                                                         | non   |
+| `drafts.ts`       | Brouillon proposé par Claude Sonnet ou écrit par Alex ; mise en file de l'envoi (« Envoyer »)                                         | non   |
+| `outbox.ts`       | Boîte d'envoi traitée par le `push` du connecteur : envoi sans doublon, rangement, nouveaux essais, « Réessayer »                     | non   |
+| `parcels.ts`      | Colis repérés par le tri (marchand, commande, suivi, dates), état corrigé par Alex, rappel avant la fin du délai de retour (14 jours) | non   |
+| `digest.ts`       | Digest des newsletters de la semaine (Claude Haiku, sans outil)                                                                       | non   |
+| `attachments.ts`  | Pièce jointe d'un mail pour les autres modules (lot 3, Documents) : compte, identifiant chez le fournisseur, métadonnées              | non   |
+| `participants.ts` | Adresses des mails récents et adresses d'Alex, pour l'historique des échanges du CRM (lot 3)                                          | non   |
 
 ## Tables (migration 0011)
 
@@ -48,6 +50,6 @@ L'objet d'un mail (titre de l'élément), son résumé (`items.summary`) et son 
 
 ## Limites
 
-- Pièces jointes décrites, pas téléchargées (Documents, lot 3).
+- Pièces jointes décrites ; leur contenu n'est téléchargé que pour être rangé dans Documents (lot 3), par l'étape `push` du connecteur du compte.
 - Seuls les mails des 7 derniers jours sont triés au branchement d'un compte.
 - Un mail est trié une fois ; une correction d'Alex est définitive (l'IA ne repasse plus).

@@ -39,7 +39,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 ## Données
 
 - **Secrets jamais dans Git** : `.env.local` en développement ; sur le NAS, un fichier par secret dans `deploy/secrets` (dossier 700), monté en lecture seule dans `/run/secrets` et lu via `NOM_FILE`. Copie de chaque secret dans Bitwarden ([runbook clés et secrets](runbooks/cles-et-secrets.md)).
-- **Chiffrement des champs sensibles** ([ADR 0007](decisions/0007-secrets-et-chiffrement.md)) : AES-256-GCM, trousseau de clés avec rotation (`SYLAS_ENCRYPTION_KEYS`), contexte lié à l'emplacement (un secret chiffré pour un connecteur ne se déchiffre pas pour un autre). Au lot 00 : les secrets des connecteurs. Au lot 2 : la clé Claude, les secrets des applications OAuth, les jetons des boîtes mail, les clés des applications du méga hub et le jeton GitHub. Plus tard : santé, papiers d'identité.
+- **Chiffrement des champs sensibles** ([ADR 0007](decisions/0007-secrets-et-chiffrement.md)) : AES-256-GCM, trousseau de clés avec rotation (`SYLAS_ENCRYPTION_KEYS`), contexte lié à l'emplacement (un secret chiffré pour un connecteur ne se déchiffre pas pour un autre). Au lot 00 : les secrets des connecteurs. Au lot 2 : la clé Claude, les secrets des applications OAuth, les jetons des boîtes mail, les clés des applications du méga hub et le jeton GitHub. Au lot 3 : le contenu du dossier de santé (champ par champ), les fichiers du coffre des documents (format binaire, `encryptBytes`), leurs titres et noms de fichiers, les fichiers en attente d'import, les identifiants des contacts iCloud et le jeton de Paperless.
 - **Journal d'audit** en ajout seul : PostgreSQL refuse `UPDATE`, `DELETE` et `TRUNCATE` sur `audit_log`. On y trouve connexions, réglages, interrupteurs, synchronisations demandées, accès d'urgence ; jamais de secret.
 - **Journal d'événements** immuable, sans contenu personnel dans les charges utiles.
 - **Notifications push** : titre court et lien interne seulement ; l'écran verrouillé de l'iPhone les affiche.
@@ -57,6 +57,14 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
   - une proposition est décrite par SYLAS (jamais par Claude) et exécutée seulement quand Alex clique « Valider ».
 - **Lot 2 — mails** ([ADR 0018](decisions/0018-mails.md)) : applications OAuth d'Alex (secret chiffré), PKCE et `state` à usage unique ; portées minimales (`gmail.modify` : jamais de suppression définitive ; `Mail.ReadWrite`, `Mail.Send` chez Microsoft) ; jetons chiffrés dans le connecteur, effacés au débranchement ; l'audit ne contient ni adresse ni jeton. Une réponse ne part que sur « Envoyer ». Le corps HTML est nettoyé (sanitize-html) et servi avec une CSP `sandbox; default-src 'none'` : ni script, ni formulaire, ni image distante sans l'accord d'Alex.
 - **Lot 2 — méga hub** ([ADR 0021](decisions/0021-contrat-sylas.md)) : une clé `sylas_app_…` par application, essayée avant d'être gardée, chiffrée, jamais auditée ; l'application n'en garde que l'empreinte. SYLAS ne fait que lire, sauf la fermeture d'une tâche validée par Alex (idempotente). GitHub : jeton « fine-grained » en **lecture seule**, limité aux dépôts choisis.
+- **Lot 3 — contacts** ([ADR 0023](decisions/0023-contacts-deux-sens.md)) : mot de passe d'application Apple (repris de l'agenda, ou propre aux contacts), essayé avant d'être gardé ; écriture vers iCloud seulement sur une action d'Alex, avec ETag, iCloud gagne en cas de conflit. Le message proposé par Claude ne reçoit ni adresse, ni numéro, ni note.
+- **Lot 3 — santé** ([ADR 0024](decisions/0024-sante-chiffree.md)) : tout ce qui dit quelque chose est chiffré avec un contexte par ligne et par colonne ; titres génériques ; connexion de moins de 10 minutes pour le dossier, ouverture notée à l'audit ; « C'est pris » sans nom ; notifications sans nom ; journal et audit sans nom, dose ni heure de prise ; **rien n'est envoyé à Claude** (la recherche de l'assistant écarte la santé). Les tests vérifient qu'aucun nom n'apparaît en clair dans la base, le journal, l'audit ni les notifications.
+- **Lot 3 — documents** ([ADR 0025](decisions/0025-documents-coffre-et-paperless.md)) :
+  - papiers d'identité et documents de santé dans le **coffre** (fichier, nom et titre chiffrés ; contrainte en base : jamais dans Paperless) ; ouverture avec connexion récente, notée à l'audit ; effacement réel du fichier ;
+  - le **type réel** d'un fichier est vérifié sur ses octets (PDF, JPEG, PNG, WebP, HEIC), jamais d'après le navigateur ou le mail ; un fichier est servi avec ce type, `nosniff` et `no-store` ; un fichier Paperless d'un autre type est seulement téléchargé, jamais affiché depuis l'adresse de SYLAS ;
+  - envois bornés en taille **pendant** la lecture (20 Mo par fichier) ;
+  - Paperless : jeton d'API essayé avant d'être gardé, chiffré, envoyé seulement à l'adresse configurée ; Paperless joignable par Tailscale seulement (`:8010`) ; sa base est à part, avec un rôle qui ne peut pas ouvrir celle de SYLAS ;
+  - Raccourci « Range ce ticket » : jeton de portée **« documents »** qui ne permet que de déposer (20 par minute), jamais de lire, jamais une catégorie sensible.
 - **Lot 2 — services appelés depuis le NAS** : `api.anthropic.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`, `login.microsoftonline.com`, `graph.microsoft.com`, `api.open-meteo.com` (coordonnées arrondies au kilomètre, rien d'autre), `api.github.com`, et l'adresse de chaque application branchée. Toujours en sortie : rien n'entre.
 
 ## Navigateur
@@ -67,7 +75,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 
 ## Sauvegardes ([ADR 0010](decisions/0010-sauvegardes.md))
 
-Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie chiffrée hors site (restic → Hetzner Storage Box). Test de restauration automatique chaque mois dans un PostgreSQL jetable, et restauration complète sur une machine vierge chaque trimestre ([runbook](runbooks/tester-la-restauration.md)). La santé du système alerte si une sauvegarde échoue, date de plus de 26 h, ou si aucun test n'a réussi depuis 100 jours.
+Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie chiffrée hors site (restic → Hetzner Storage Box). Depuis le lot 3, la base de Paperless et ses fichiers font partie de la même sauvegarde ; le coffre des documents est dans la base de SYLAS (chiffré). Test de restauration automatique chaque mois dans un PostgreSQL jetable (bases de SYLAS et de Paperless, dont les fichiers sont comptés dans l'instantané), et restauration complète sur une machine vierge chaque trimestre ([runbook](runbooks/tester-la-restauration.md)). La santé du système alerte si une sauvegarde échoue, date de plus de 26 h, ou si aucun test n'a réussi depuis 100 jours.
 
 ## À faire par Alex (hors code)
 
@@ -76,6 +84,7 @@ Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie 
 - [ ] Bitwarden : tous les secrets de `deploy/secrets`, la phrase de passe restic, les codes de récupération TOTP.
 - [ ] Désigner un proche de confiance pour l'accès d'urgence ([runbook](runbooks/acces-d-urgence.md)).
 - [ ] Lot 2 : limite de dépense mensuelle dans la Claude Console ; clé Claude, secrets OAuth Google et Microsoft, clés SYLAS des applications et jeton GitHub copiés dans Bitwarden.
+- [ ] Lot 3 : secrets de Paperless (`paperless_db_password`, `paperless_secret_key`), mot de passe du compte Paperless et mot de passe d'application des contacts (s'il est propre) copiés dans Bitwarden.
 
 ## Signaler un problème
 

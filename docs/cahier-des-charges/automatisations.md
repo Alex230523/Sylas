@@ -8,7 +8,7 @@ Toutes les automatisations du plan (38) deviennent des règles « quand… alors
 
 ## Fonctionnalités
 
-- Règles « quand… alors… » avec interrupteur. — **Livré** : 16 règles de SYLAS (lots 1 et 2) et les règles d'Alex ([ADR 0020](../decisions/0020-automatisations.md)).
+- Règles « quand… alors… » avec interrupteur. — **Livré** : 23 règles de SYLAS (16 aux lots 1 et 2, 7 au lot 3) et les règles d'Alex ([ADR 0020](../decisions/0020-automatisations.md)).
 - Journal d'exécution par règle. — **Livré** (état, résumé sans contenu, éléments touchés ; 180 jours).
 - Bouton « Tester ». — **Livré** (essai à blanc dans une transaction annulée ; rien n'est gardé ni envoyé).
 - « Lancer maintenant » et horaire modifiable d'une règle programmée. — **Livré**.
@@ -17,24 +17,36 @@ Toutes les automatisations du plan (38) deviennent des règles « quand… alors
 
 ## Règles de SYLAS (lot 2)
 
-| Règle                            | Quand                                                             | Ce qu'elle fait                                                                                        | Par défaut |
-| -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- |
-| Briefing du matin                | Chaque jour à 6 h 30                                              | Texte du jour (agenda, priorités, mails, colis, méga hub, météo) et notification                       | Allumée    |
-| Revue du dimanche                | Dimanche à 18 h                                                   | Bilan de la semaine et ce qui arrive                                                                   | Allumée    |
-| Mail → tâche                     | Un mail est trié « à faire »                                      | Tâche avec l'échéance extraite, dans le contexte du mail, liée à lui                                   | Allumée    |
-| Colis et retours                 | Un mail de commande est trié ; chaque jour à 9 h                  | Colis suivi ; rappel 2 jours avant la fin du délai de retour (14 jours)                                | Allumée    |
-| Demandes utilisateurs → tickets  | Un mail est trié comme demande d'un utilisateur                   | Demande dans le méga hub, liée au mail                                                                 | Allumée    |
-| Ranger les newsletters           | Un mail est trié « newsletter »                                   | Archive le mail chez le fournisseur (jamais supprimé) — agit hors de SYLAS                             | Coupée     |
-| Newsletters en digest            | Vendredi à 17 h                                                   | Les newsletters de la semaine résumées en un texte                                                     | Allumée    |
-| En attente de réponse            | Réponse envoyée avec « Suivre la réponse » ; chaque jour à 9 h 15 | Tâche « en attente » ; relance proposée après 5 jours ; fermée quand la réponse arrive                 | Allumée    |
-| Tâche fermée par l'action        | Réponse envoyée ; toutes les heures                               | La tâche liée au mail passe à « fait » ; créneau d'agenda passé pour une tâche ouverte : SYLAS demande | Allumée    |
-| Semaine planifiée                | Dimanche à 17 h                                                   | Propose des créneaux pour les tâches prioritaires de la semaine — à valider                            | Allumée    |
-| Tâche → créneau                  | Nouvelle tâche avec une durée                                     | Propose un créneau libre dans les 7 jours — à valider                                                  | Coupée     |
-| Tri des captures                 | Une capture arrive ; toutes les 30 min                            | Claude range la note dictée ou partagée : titre net, contexte, échéance ; « à trier » s'il hésite      | Allumée    |
-| Point hebdo du méga hub          | Lundi à 7 h 30                                                    | Texte : état de chaque application et des dépôts GitHub                                                | Allumée    |
-| Secrets qui expirent             | Chaque jour à 8 h                                                 | Prévient 30 jours avant l'expiration du secret d'une application OAuth                                 | Allumée    |
-| Événement → préparation et suivi | Toutes les 10 min                                                 | Modèles de tâches appliqués aux événements des 14 prochains jours (lot 1)                              | Allumée    |
-| Échéances récurrentes            | Toutes les 10 min                                                 | Obligations datées → tâche quelques semaines avant (lot 1)                                             | Allumée    |
+| Règle                            | Quand                                                             | Ce qu'elle fait                                                                                                                                                                              | Par défaut |
+| -------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Briefing du matin                | Chaque jour à 6 h 30                                              | Texte du jour (agenda, priorités, mails, colis, méga hub, météo) et notification ; depuis le lot 3, heures de prise, anniversaires et documents à renouveler ajoutés par SYLAS (hors Claude) | Allumée    |
+| Revue du dimanche                | Dimanche à 18 h                                                   | Bilan de la semaine et ce qui arrive                                                                                                                                                         | Allumée    |
+| Mail → tâche                     | Un mail est trié « à faire »                                      | Tâche avec l'échéance extraite, dans le contexte du mail, liée à lui                                                                                                                         | Allumée    |
+| Colis et retours                 | Un mail de commande est trié ; chaque jour à 9 h                  | Colis suivi ; rappel 2 jours avant la fin du délai de retour (14 jours)                                                                                                                      | Allumée    |
+| Demandes utilisateurs → tickets  | Un mail est trié comme demande d'un utilisateur                   | Demande dans le méga hub, liée au mail                                                                                                                                                       | Allumée    |
+| Ranger les newsletters           | Un mail est trié « newsletter »                                   | Archive le mail chez le fournisseur (jamais supprimé) — agit hors de SYLAS                                                                                                                   | Coupée     |
+| Newsletters en digest            | Vendredi à 17 h                                                   | Les newsletters de la semaine résumées en un texte                                                                                                                                           | Allumée    |
+| En attente de réponse            | Réponse envoyée avec « Suivre la réponse » ; chaque jour à 9 h 15 | Tâche « en attente » ; relance proposée après 5 jours ; fermée quand la réponse arrive                                                                                                       | Allumée    |
+| Tâche fermée par l'action        | Réponse envoyée ; toutes les heures                               | La tâche liée au mail passe à « fait » ; créneau d'agenda passé pour une tâche ouverte : SYLAS demande                                                                                       | Allumée    |
+| Semaine planifiée                | Dimanche à 17 h                                                   | Propose des créneaux pour les tâches prioritaires de la semaine — à valider                                                                                                                  | Allumée    |
+| Tâche → créneau                  | Nouvelle tâche avec une durée                                     | Propose un créneau libre dans les 7 jours — à valider                                                                                                                                        | Coupée     |
+| Tri des captures                 | Une capture arrive ; toutes les 30 min                            | Claude range la note dictée ou partagée : titre net, contexte, échéance ; « à trier » s'il hésite                                                                                            | Allumée    |
+| Point hebdo du méga hub          | Lundi à 7 h 30                                                    | Texte : état de chaque application et des dépôts GitHub                                                                                                                                      | Allumée    |
+| Secrets qui expirent             | Chaque jour à 8 h                                                 | Prévient 30 jours avant l'expiration du secret d'une application OAuth                                                                                                                       | Allumée    |
+| Événement → préparation et suivi | Toutes les 10 min                                                 | Modèles de tâches appliqués aux événements des 14 prochains jours (lot 1)                                                                                                                    | Allumée    |
+| Échéances récurrentes            | Toutes les 10 min                                                 | Obligations datées → tâche quelques semaines avant (lot 1)                                                                                                                                   | Allumée    |
+
+## Règles de SYLAS (lot 3)
+
+| Règle                      | Quand                | Ce qu'elle fait                                                                                                              | Par défaut |
+| -------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Historique des échanges    | Toutes les 15 min    | Mails et rendez-vous reliés aux personnes du CRM par leurs adresses                                                          | Allumée    |
+| Préparation de rendez-vous | Toutes les 10 min    | 45 à 75 min avant un rendez-vous avec une personne du CRM : notification qui ouvre sa fiche                                  | Allumée    |
+| Relances CRM               | Chaque jour à 9 h    | Anniversaires du jour et personnes suivies sans nouvelles depuis leur délai : notification                                   | Allumée    |
+| Anniversaire → cadeau      | Chaque jour à 8 h 30 | 3 semaines avant l'anniversaire d'une personne suivie : tâche « Cadeau pour … » avec ses idées                               | Allumée    |
+| Rappels de prise et stock  | Toutes les 5 min     | Notification sans nom à l'heure d'un créneau ; stock bas → tâche « Racheter » et ligne de courses (une fois par épisode)     | Allumée    |
+| Rappels de vaccin          | Chaque jour à 8 h 10 | 30 jours avant un rappel de vaccin : tâche, sans le nom du vaccin                                                            | Allumée    |
+| Documents qui expirent     | Chaque jour à 8 h 20 | Quand le délai de rappel d'un document arrive : tâche « Renouveler » (sans titre pour la santé) ; ménage de la file d'import | Allumée    |
 
 Réglées ailleurs (affichées en bas du centre) : Santé du système (Réglages › Notifications), Tri des mails (Réglages › Mails), Synchronisations (Connecteurs).
 

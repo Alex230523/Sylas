@@ -43,8 +43,8 @@ Sécurité : un mail est une donnée non fiable (injection de prompt). L'IA qui 
 
 ## Points ouverts
 
-- Pièces jointes : décrites (nom, taille) mais pas téléchargées ; leur rangement viendra avec Documents (lot 3).
-- Réponse type pour une demande d'utilisateur : le brouillon se propose depuis la fiche du mail (« Proposer une réponse ») ; une réponse automatique liée à la fiche CRM viendra avec le CRM (lot 3).
+- Pièces jointes : décrites (nom, taille) ; depuis le lot 3, « Ranger » une pièce jointe PDF ou photo la télécharge et la range dans Documents (coffre ou Paperless).
+- Réponse type pour une demande d'utilisateur : le brouillon se propose depuis la fiche du mail (« Proposer une réponse ») ; depuis le lot 3, la fiche du mail montre la fiche CRM de l'expéditeur (ou « Ajouter aux contacts »).
 
 ## Contrat du module
 
