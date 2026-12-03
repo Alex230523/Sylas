@@ -12,10 +12,10 @@
 FROM pgvector/pgvector:0.8.7-pg18-trixie
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends restic openssh-client jq cron ca-certificates \
+ && apt-get install -y --no-install-recommends restic openssh-client jq cron ca-certificates sqlite3 \
  && rm -rf /var/lib/apt/lists/*
 
-COPY lib.sh entrypoint.sh backup.sh restore-test.sh restore.sh restore-paperless.sh /usr/local/bin/
+COPY lib.sh entrypoint.sh backup.sh restore-test.sh restore.sh restore-paperless.sh restore-actual.sh /usr/local/bin/
 COPY crontab /etc/cron.d/sylas-backup
 RUN chmod 0755 /usr/local/bin/*.sh && chmod 0644 /etc/cron.d/sylas-backup
 
