@@ -23,6 +23,18 @@ describe("images épinglées", () => {
     expect(tags.size, `images pgvector différentes, à aligner dans la même pull request :\n${found.join("\n")}`).toBe(1);
   });
 
+  it("utilise la même version d'Actual Budget pour le serveur du NAS, l'API du worker et le serveur des tests", () => {
+    // Un budget ouvert par une version plus récente ne se lit plus avec l'API (« out-of-sync-migrations ») :
+    // Dependabot propose l'image et les paquets dans des pull requests séparées, à fusionner ensemble.
+    const image = /actualbudget\/actual-server:([\w.-]+)/.exec(read("deploy/compose.yaml"))?.[1];
+    const pkg = JSON.parse(read("package.json")) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
+    expect(image, "deploy/compose.yaml : actualbudget/actual-server:<version>").toBeDefined();
+    expect(pkg.dependencies["@actual-app/api"]).toBe(image);
+    expect(pkg.devDependencies["@actual-app/sync-server"]).toBe(image);
+    // Version affichée dans Réglages › Finances, comparée à celle du serveur.
+    expect(/ACTUAL_API_VERSION = "([\w.-]+)"/.exec(read("src/connectors/finance-accounts.ts"))?.[1]).toBe(image);
+  });
+
   it("construit les images avec la version de Node.js de .nvmrc", () => {
     const major = read(".nvmrc").trim();
     const image = /ARG NODE_IMAGE=node:(\d+)/.exec(read("Dockerfile"))?.[1];

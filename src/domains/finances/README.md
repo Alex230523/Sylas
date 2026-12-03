@@ -1,0 +1,56 @@
+# `src/domains/finances` — module Finances (lot 4)
+
+Actual Budget tient les comptes ; SYLAS en garde une copie lisible (comptes, catégories, transactions, budget du mois), classe ce qui attend une catégorie (Claude, « auto si sûr »), montre le patrimoine, les dépassements et la revue du mois, et prévient avant la fin d'un accès bancaire. Cahier des charges : [docs/cahier-des-charges/finances.md](../../../docs/cahier-des-charges/finances.md). Décisions : [ADR 0026](../../../docs/decisions/0026-finances-actual-budget.md) (Actual), [ADR 0027](../../../docs/decisions/0027-classement-par-claude.md) (classement).
+
+TypeScript pur comme tout le cœur (ADR 0002). Le module parle à Actual à travers une interface (`ActualRemote`, `remote.ts`) ; l'adaptateur sur la bibliothèque `@actual-app/api` est `src/connectors/actual/api.ts` (worker seulement), l'API HTTP du serveur pour le branchement est `src/connectors/actual/server.ts`, le connecteur `src/connectors/actual-budget.ts`, le branchement et les réglages des budgets `src/connectors/finance-accounts.ts`.
+
+Montants en **centimes** (entiers), comme Actual : une dépense est négative, une rentrée positive.
+
+## Fichiers
+
+| Fichier            | Rôle                                                                                                                                                                                     | Pur ? |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `remote.ts`        | Interface `ActualRemote` / `ActualBudgetSession` (ce que SYLAS demande à un budget), types lus, erreurs (mot de passe refusé, budget disparu)                                            | oui   |
+| `format.ts`        | Montants (`formatCents`, signe moins typographique), saisie à la belge, mois, titre d'une transaction, fin d'un consentement, états de la synchro bancaire ; sans Node : sert aux écrans | oui   |
+| `fingerprint.ts`   | Empreinte des champs lus (une transaction inchangée n'est pas réécrite)                                                                                                                  | oui   |
+| `subscriptions.ts` | Abonnements détectés : mensuels (≥ 3 paiements, 26 à 35 jours) ou annuels, montant stable à 15 % près, encore en cours                                                                   | oui   |
+| `fiscal.ts`        | Rappels fiscaux belges : fenêtres dans l'année, dates limites et plafonds connus (avec source et date de vérification)                                                                   | oui   |
+| `sync.ts`          | `pullBudget` : lecture d'un budget (comptes, catégories, transactions par tranches de 500, budget du mois), éléments `transaction`, archivage de ce qui disparaît                        | non   |
+| `categories.ts`    | Catégorie choisie (Alex, Claude, annulation), boîte d'envoi, `pushBudget` (écriture dans Actual après relecture, conflits, essais), synchro bancaire demandée                            | non   |
+| `classify.ts`      | `classifyPending` : classement par Claude, décision de SYLAS (appliquer, proposer, rien), habitudes par bénéficiaire, essais                                                             | non   |
+| `consents.ts`      | Comptes reliés à une banque et fin de leur accès (pour la règle « Consentements bancaires »), rappel noté                                                                                | non   |
+| `advances.ts`      | `markAdvance` : avance faite pour une entité → tâche « Se faire rembourser » dans son contexte                                                                                           | non   |
+| `overview.ts`      | Lectures des écrans : budgets, comptes, catégories, transactions filtrées, fiche, budget du mois, patrimoine net, abonnements, revue du mois                                             | non   |
+| `settings.ts`      | Réglages (classement par Claude, seuil, plafond, intervalle de la synchro bancaire)                                                                                                      | non   |
+
+## Tables (migration 0017)
+
+| Table                     | Contenu                                                                                                                                                                                               |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `finance_budgets`         | Un budget suivi (= un connecteur `actual-budget`) : dernière synchro bancaire demandée et son échec, version du serveur d'Actual                                                                      |
+| `finance_accounts`        | Comptes : nom, hors budget, fermé, solde, synchro bancaire (source, état, date), date du consentement donné à la banque et sa durée, fin déjà rappelée                                                |
+| `finance_categories`      | Catégories et leur groupe, revenu ou non, cachées, ordre d'Actual                                                                                                                                     |
+| `finance_transactions`    | Une ligne catégorisable (simple, ou part d'une ventilation) par élément `transaction` : montant, date, bénéficiaire, libellé, note, catégorie et qui l'a posée, proposition de Claude, essais, avance |
+| `finance_category_outbox` | Catégories à écrire dans Actual : catégorie attendue (pour repérer un conflit), raison (Alex, Claude, annulation), état, essais                                                                       |
+| `finance_budget_months`   | Budget du mois en cours et du précédent, par catégorie : prévu, dépensé (négatif), reste (report compris)                                                                                             |
+| `finance_settings`        | Une ligne : `ai_classify`, `auto_classify`, `auto_min_confidence` (0,9), `auto_max_amount_cents` (50 000), `bank_sync_hours` (8)                                                                      |
+
+## Événements
+
+- **Émis** : `finance.category_queued`, `finance.category_pushed`, `finance.category_conflicted` (raison), `finance.category_failed` (essais), `finance.suggestion_made` (proposée, appliquée, sans proposition), `finance.bank_sync_requested` (nouvelles transactions, échec), `finance.advance_marked` (contexte), plus `item.*` et `connector.sync_*`. Jamais un montant ni un bénéficiaire dans une charge utile.
+- **Audit** : `finances.budget_followed`, `finances.budget_updated`, `finances.password_updated`, `finances.consent_updated`, `finances.settings_changed`, `finances.advance_marked`.
+- **Écoutés** : aucun. Les règles « Consentements bancaires », « Revue mensuelle des finances » et « Rappels fiscaux » sont dans `src/automations/finance-reminders.ts` ; elles passent par `consents.ts`, `reviewCounts` (`overview.ts`) et `fiscal.ts`.
+
+## Parcours d'une transaction
+
+1. Toutes les 8 heures, l'étape `push` du connecteur demande à Actual sa synchro bancaire (Enable Banking) ; Actual range les nouvelles transactions et applique ses règles.
+2. La lecture suivante (`pullBudget`, toutes les 15 minutes) copie la transaction : élément `transaction` dans le contexte du budget.
+3. Sans catégorie, elle passe par Claude (tâche `finance-classify` du worker) : appliquée seule si Claude est sûr et le montant sous le plafond, proposée sinon.
+4. Une catégorie choisie dans SYLAS (ou posée par Claude) part en boîte d'envoi ; l'étape `push` relit Actual, écrit, synchronise. Si Alex l'a changée dans Actual entre-temps : conflit, Actual gagne.
+
+## Limites
+
+- SYLAS n'écrit que la catégorie : montant, date, note, comptes et règles se changent dans Actual.
+- Le budget du mois n'est gardé que pour le mois en cours et le précédent.
+- La date d'un consentement bancaire est notée par Alex (Actual ne la donne pas).
+- La bibliothèque d'Actual et le serveur doivent avoir la même version (26.11.0).

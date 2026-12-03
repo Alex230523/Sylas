@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/contacts", label: "Contacts" },
   { href: "/sante", label: "Santé" },
   { href: "/documents", label: "Documents" },
+  { href: "/finances", label: "Finances" },
   { href: "/assistant", label: "Assistant" },
   { href: "/hub", label: "Méga hub" },
   { href: "/automatisations", label: "Automatisations" },

@@ -12,6 +12,7 @@
 # 4. contrôle le résultat (repère du socle, migrations, tables principales) ;
 #    lot 3 : restaure aussi la base de Paperless-ngx si l'instantané en a une,
 #    et compte ses fichiers sans les télécharger ;
+#    lot 4 : contrôle l'intégrité des bases d'Actual Budget (petites, restaurées) ;
 # 5. enregistre le résultat dans backup_runs (kind = restore_test).
 # ──────────────────────────────────────────────────────────────────────────
 # shellcheck source=lib.sh
@@ -47,8 +48,8 @@ restic check --read-data-subset=5%
 step="récupération du dernier dump"
 snapshot="$(restic snapshots --json --host sylas --tag "$RESTIC_TAG" --latest 1 | jq -r 'max_by(.time) | .id // empty')"
 if [ -z "$snapshot" ]; then log "aucun instantané restic"; false; fi
-# Les dumps seuls : les fichiers de Paperless sont comptés plus bas sans être téléchargés.
-restic restore "$snapshot" --target "${work}/restic" --include '/backups/local/*.dump'
+# Les dumps et Actual (quelques Mo) : les fichiers de Paperless sont comptés plus bas sans être téléchargés.
+restic restore "$snapshot" --target "${work}/restic" --include '/backups/local/*.dump' --include /actual
 dump="$(find "${work}/restic" -name 'sylas-*.dump' -type f | sort | tail -n 1)"
 if [ -z "$dump" ]; then log "aucun dump dans l'instantané"; false; fi
 log "dump restauré depuis l'instantané ${snapshot:0:8} : $(basename "$dump")"
@@ -88,8 +89,21 @@ if [ -n "$paperless_dump" ]; then
   paperless_note=", Paperless : ${tables} table(s), ${files} fichier(s)"
 fi
 
+# Lot 4 : Actual Budget (comptes du serveur, budgets et leur historique de synchro), s'il est dans l'instantané.
+actual_note=""
+if [ -d "${work}/restic/actual" ]; then
+  step="contrôle des bases d'Actual"
+  bases=0
+  while IFS= read -r -d '' base; do
+    [ "$(sqlite3 -readonly "$base" 'PRAGMA integrity_check')" = "ok" ]
+    bases=$((bases + 1))
+  done < <(find "${work}/restic/actual" -name '*.sqlite' -type f -print0)
+  budgets="$(find "${work}/restic/actual" -name 'file-*.blob' -type f | wc -l)"
+  actual_note=", Actual : ${bases} base(s) intègre(s), ${budgets} budget(s)"
+fi
+
 step="fin du suivi"
 trap - ERR
-message="instantané ${snapshot:0:8} : ${migrations} migrations, ${items} éléments, ${events} événements, ${audit} entrées d'audit, ${owners} compte${paperless_note}"
+message="instantané ${snapshot:0:8} : ${migrations} migrations, ${items} éléments, ${events} événements, ${audit} entrées d'audit, ${owners} compte${paperless_note}${actual_note}"
 run_finish "$run_id" ok "$snapshot" "$(stat -c %s "$dump")" "$message"
 log "test de restauration réussi — ${message}"

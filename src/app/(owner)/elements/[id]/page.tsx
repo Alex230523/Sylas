@@ -13,6 +13,7 @@ import { getCalendarEvent } from "@/domains/calendar/events";
 import { getOrganization } from "@/domains/crm/organizations";
 import { getPerson } from "@/domains/crm/people";
 import { getDocument } from "@/domains/documents/documents";
+import { getTransaction } from "@/domains/finances/overview";
 import { getProject } from "@/domains/tasks/projects";
 import { getTask } from "@/domains/tasks/tasks";
 import { getPool } from "@/server/runtime";
@@ -48,6 +49,7 @@ export default async function ItemPage({
     if (item.kind === "person" && (await getPerson(pool, id))) redirect(`/contacts/${id}`);
     if (item.kind === "organization" && (await getOrganization(pool, id))) redirect(`/contacts/organisations/${id}`);
     if (item.kind === "document" && (await getDocument(pool, id))) redirect(`/documents/${id}`);
+    if (item.kind === "transaction" && (await getTransaction(pool, id))) redirect(`/finances/transactions/${id}`);
     // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
     if (item.kind === "health_record") redirect("/sante");
   }

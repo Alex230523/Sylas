@@ -33,6 +33,9 @@ const COMMANDS: readonly Command[] = [
   { id: "prises", label: "Prises du jour", hint: "Page", href: "/sante/prises" },
   { id: "courses", label: "Liste de courses", hint: "Page", href: "/courses" },
   { id: "documents", label: "Documents", hint: "Page", href: "/documents" },
+  { id: "finances", label: "Finances : patrimoine, à classer", hint: "Page", href: "/finances" },
+  { id: "transactions", label: "Transactions à classer", hint: "Page", href: "/finances/transactions?vue=a-classer" },
+  { id: "revue-finances", label: "Revue des finances du mois", hint: "Page", href: "/finances/revue" },
   { id: "assistant", label: "Parler à SYLAS (assistant)", hint: "Page", href: "/assistant" },
   { id: "propositions", label: "Propositions à valider", hint: "Page", href: "/assistant#propositions" },
   { id: "textes", label: "Briefings et revues", hint: "Page", href: "/assistant/textes" },
@@ -53,6 +56,7 @@ const COMMANDS: readonly Command[] = [
   { id: "reglages-hub", label: "Méga hub : applications et GitHub", hint: "Réglages", href: "/reglages/hub" },
   { id: "reglages-contacts", label: "Contacts : iCloud, carnets, envois", hint: "Réglages", href: "/reglages/contacts" },
   { id: "reglages-documents", label: "Documents : Paperless-ngx", hint: "Réglages", href: "/reglages/documents" },
+  { id: "reglages-finances", label: "Finances : Actual Budget, banques, Claude", hint: "Réglages", href: "/reglages/finances" },
   { id: "logout", label: "Se déconnecter", hint: "Compte" },
 ];
 

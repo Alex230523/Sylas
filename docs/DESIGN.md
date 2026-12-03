@@ -46,7 +46,9 @@ Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur `--bg` ≈ 5,8:1 
 | `Orb`         | L'orbe SYLAS : respire au repos (`idle`), s'anime quand il réfléchit  |
 | `Empty`       | État vide honnête (« aucun connecteur branché pour l'instant… »)      |
 
-Classes utilitaires : `.stack` (pile verticale), `.cluster` (ligne qui passe à la ligne), `.btn` (`.primary`, `.small`, `.danger`), `.input`, `.field`, `.chip`, `.alert[data-tone]`, `.table` (colonne secondaire masquée sur téléphone : `.wide-only`), `.list`, `.row`, `.tiny`, `.muted`, `.soft`, `.sr` (lecteurs d'écran seulement).
+Classes utilitaires : `.stack` (pile verticale), `.cluster` (ligne qui passe à la ligne), `.btn` (`.primary`, `.small`, `.danger`), `.input`, `.field`, `.chip`, `.alert[data-tone]`, `.table` (colonne secondaire masquée sur téléphone : `.wide-only` ; ce qui la remplace, visible seulement sur téléphone : `.narrow-only`), `.list`, `.row`, `.tiny`, `.muted`, `.soft`, `.sr` (lecteurs d'écran seulement).
+
+Graphiques (lot 4, `.chart`, `.chart-tick`, `.chart-value`, `.chart-tip`) : une série = un trait de 2 px dans l'accent, un voile à 10 %, un point final cerclé de la couleur du panneau, la valeur de fin écrite à côté ; grille et axes en filets du ton des bordures ; le texte garde les encres du texte, jamais la couleur de la série. Survol ou flèches du clavier : un réticule et une bulle (valeur d'abord, mois ensuite) ; « Voir les valeurs » ouvre le tableau, pour lire sans survol. Exemple : `src/components/finances/net-worth-chart.tsx`.
 
 ## Mouvement
 

@@ -36,7 +36,7 @@ Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. 
 | [CRM perso/pro](crm.md)                            | 3                  | 3          | 4       | Livré, en recette (lot 03) |
 | [Santé](sante.md)                                  | 3                  | 2          | 3       | Livré, en recette (lot 03) |
 | [Documents et admin](documents.md)                 | 3                  | 2          | 3       | Livré, en recette (lot 03) |
-| [Finances](finances.md)                            | 4                  | 4          | 3       | À venir                    |
+| [Finances](finances.md)                            | 4                  | 4          | 3       | Livré, en recette (lot 04) |
 | [Sport](sport.md)                                  | 5                  | 3          | 3       | À venir                    |
 | [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | À venir                    |
 | [Hall of Fame et objectifs](hall-of-fame.md)       | 6                  | 3          | 2       | À venir                    |
@@ -89,7 +89,7 @@ Par l'API officielle de Notion ; l'espace Notion passe ensuite en archive en lec
 | Areas (Life Areas)                                                   | Contextes                                  | 0 (à la main pendant la recette) |
 | Task Manager, Projects & Tasks                                       | Tâches et projets                          | 1                                |
 | Listes Urgent, To Do later et Lore                                   | Tâches, « un jour peut-être », bucket list | 1                                |
-| Finance Tracker (Incomes, Expenses)                                  | Historique des finances                    | 4                                |
+| Finance Tracker (Incomes, Expenses)                                  | Pas importé (choix d'Alex, lot 4)          | —                                |
 | Habits Tracker, Daily Journal                                        | Journal et habitudes                       | 5                                |
 | Resources & Notes, Citation du jour                                  | Notes, cockpit                             | 7                                |
 | Repertory : Rooms - Homestead, Catégories élément, Plantes et Nature | Homestead                                  | 7                                |

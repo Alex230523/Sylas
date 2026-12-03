@@ -93,12 +93,14 @@ describe("modules du plan directeur", () => {
   it("résout l'interrupteur : socle toujours actif, module à venir jamais", () => {
     const resolved = resolveModules([
       { module_id: "socle", enabled: false },
-      { module_id: "finances", enabled: true },
+      { module_id: "sport", enabled: true },
       { module_id: "agenda", enabled: false },
     ]);
     expect(resolved.find((m) => m.id === "socle")?.enabled).toBe(true);
-    // Les finances (lot 4) n'ont pas encore de code : impossible de les activer.
-    expect(resolved.find((m) => m.id === "finances")?.enabled).toBe(false);
+    // Le sport (lot 5) n'a pas encore de code : impossible de l'activer.
+    expect(resolved.find((m) => m.id === "sport")?.enabled).toBe(false);
+    // Lot 4 en recette : les finances existent et sont actives par défaut.
+    expect(resolved.find((m) => m.id === "finances")?.enabled).toBe(true);
     // Lot 3 en recette : le CRM existe et est actif par défaut.
     expect(resolved.find((m) => m.id === "crm")?.enabled).toBe(true);
     // Lot 2 en recette : les mails existent et sont actifs par défaut.
@@ -117,7 +119,7 @@ describe("modules du plan directeur", () => {
 });
 
 describe("connecteurs", () => {
-  it("code les connecteurs des lots 1 à 3, tous présents au catalogue", () => {
+  it("code les connecteurs des lots 1 à 4, tous présents au catalogue", () => {
     expect(CONNECTOR_DEFINITIONS.map((d) => d.kind)).toEqual([
       "icloud-caldav",
       "pcm-calendar",
@@ -127,10 +129,11 @@ describe("connecteurs", () => {
       "github",
       "icloud-carddav",
       "paperless",
+      "actual-budget",
     ]);
-    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(3);
+    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(4);
     // Écrivent vers leur source, toujours à la demande d'Alex : agenda et contacts iCloud (ADR 0014, 0023), boîtes mail (ADR 0018),
-    // fichiers rangés dans Paperless (ADR 0025).
+    // fichiers rangés dans Paperless (ADR 0025), catégories des transactions dans Actual (ADR 0026, 0027).
     expect(CONNECTOR_DEFINITIONS.filter((d) => d.push).map((d) => d.kind)).toEqual([
       "icloud-caldav",
       "gmail",
@@ -138,6 +141,7 @@ describe("connecteurs", () => {
       "sylas-contract",
       "icloud-carddav",
       "paperless",
+      "actual-budget",
     ]);
     expect(new Set(CONNECTOR_CATALOG.map((c) => c.kind)).size).toBe(CONNECTOR_CATALOG.length);
     for (const c of CONNECTOR_CATALOG) {

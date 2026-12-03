@@ -118,9 +118,14 @@ services:
       SYLAS_DISK_WARNING_PERCENT: ${SYLAS_DISK_WARNING_PERCENT:-15}
       SYLAS_DISK_CRITICAL_PERCENT: ${SYLAS_DISK_CRITICAL_PERCENT:-5}
       SYLAS_BACKUP_MAX_AGE_HOURS: ${SYLAS_BACKUP_MAX_AGE_HOURS:-26}
+      # Lot 4 : copie de travail des budgets d'Actual, en mémoire seulement (jamais sur le disque du NAS).
+      SYLAS_ACTUAL_CACHE_DIR: /run/sylas-actual
     secrets: [database_password, sylas_encryption_keys, vapid_private_key]
     volumes:
       - ${SYLAS_DATA_PATH:-./data}:/data:ro
+    tmpfs:
+      # 1000 = utilisateur « node » de l'image du worker.
+      - /run/sylas-actual:uid=1000,gid=1000,mode=0700,size=256m
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -148,6 +153,8 @@ services:
       - ${SYLAS_DATA_PATH:-./data}/backups:/backups
       # Fichiers de Paperless (lot 3) : sauvegardés avec sa base s'ils existent.
       - ${SYLAS_DATA_PATH:-./data}/paperless/media:/paperless/media:ro
+      # Budgets d'Actual (lot 4) : sauvegardés s'ils existent.
+      - ${SYLAS_DATA_PATH:-./data}/actual:/actual:ro
     depends_on:
       db:
         condition: service_healthy
@@ -259,6 +266,27 @@ services:
         condition: service_completed_successfully
       paperless-broker:
         condition: service_started
+
+  # ── Finances (lot 4) : Actual Budget, profil « finances » ───────────────
+  # Démarrage : docker compose --profile finances up -d
+  # (pas à pas : docs/runbooks/installer-actual-budget.md). Interface :
+  # https://<domaine>:8020 ; SYLAS lui parle par http://actual:5006.
+  # Un budget par entité (perso, Tigerstorm, Prêt) ; la synchro bancaire
+  # (Enable Banking) se règle dans Actual. Données : data/actual, sauvegardées.
+  # Même version que @actual-app/api (package.json) : tests/unit/deploy-images.test.ts.
+  actual:
+    image: actualbudget/actual-server:26.11.0
+    profiles: [finances]
+    restart: unless-stopped
+    environment:
+      ACTUAL_PORT: "5006"
+      # Mot de passe seulement (pas d'OpenID) : celui qu'Alex choisit à la première ouverture.
+      ACTUAL_LOGIN_METHOD: password
+      ACTUAL_ALLOWED_LOGIN_METHODS: password
+      TZ: ${TZ:-Europe/Brussels}
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/actual:/data
+    <<: *hardening
 
 volumes:
   tailscale-socket:

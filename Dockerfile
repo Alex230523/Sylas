@@ -20,10 +20,15 @@ FROM ${NODE_IMAGE} AS base
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 
+# Les dépendances s'installent sans leurs scripts (`--ignore-scripts`) :
+# better-sqlite3 (bibliothèque d'Actual Budget, lot 4) apporte ses binaires
+# précompilés, mais `npm ci` ne lit que le verrou, qui ne dit pas que ce
+# paquet n'a rien à compiler, et lancerait node-gyp (pas de Python ici). Le
+# seul script utile, celui d'esbuild (tsx), est relancé à part.
 # 1. Toutes les dépendances, pour construire.
 FROM base AS deps
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN npm ci --ignore-scripts --no-audit --no-fund && npm rebuild esbuild
 
 # 2. Construction de Next.js (.next/standalone + .next/static).
 FROM base AS build
@@ -34,7 +39,7 @@ RUN npm run build
 # 3. Dépendances de production seulement, pour le worker.
 FROM base AS prod-deps
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm rebuild esbuild && npm cache clean --force
 
 # ── Image web ─────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS web

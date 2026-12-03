@@ -168,6 +168,16 @@ jobs:
           # Un fichier de Paperless, sauvegardé avec sa base (data/ appartient à root : créé par Docker).
           sudo mkdir -p data/paperless/media/documents/originals
           echo "%PDF-1.7 essai" | sudo tee data/paperless/media/documents/originals/0000001.pdf > /dev/null
+      - name: Actual Budget (lot 4, profil « finances »)
+        working-directory: deploy
+        run: |
+          $COMPOSE --profile finances up -d actual
+          # Premier démarrage : le mot de passe du serveur, comme Alex le choisit à la première ouverture.
+          for attempt in $(seq 1 30); do
+            if $COMPOSE exec -T actual node -e "fetch('http://127.0.0.1:5006/account/needs-bootstrap').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; then break; fi
+            sleep 2
+          done
+          $COMPOSE exec -T actual node -e "fetch('http://127.0.0.1:5006/account/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'mot-de-passe-ci' }) }).then((r) => r.json()).then((b) => { console.log(b.status); process.exit(b.status === 'ok' ? 0 : 1); })"
       - name: Sauvegarde puis test de restauration (dépôt restic local)
         working-directory: deploy
         run: |
@@ -176,6 +186,8 @@ jobs:
           $COMPOSE exec -T db psql -U sylas -d sylas -c "SELECT kind, status, message FROM backup_runs ORDER BY id"
           test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT count(*) FROM backup_runs WHERE status = 'ok'")" = "2"
           $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind = 'restore_test'" | grep -qF "Paperless : 1 table(s), 1 fichier(s)"
+          $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind = 'restore_test'" | grep -qF "Actual : 1 base(s) intègre(s), 0 budget(s)"
+          $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind <> 'restore_test'" | grep -qF "+ Paperless + Actual"
       - name: Restauration réelle de Paperless (base neuve, puis échange)
         working-directory: deploy
         run: |
@@ -194,6 +206,11 @@ jobs:
           safety="$(sudo sh -c 'ls -t data/backups/local/avant-restauration-paperless-*.dump' | head -n 1)"
           $COMPOSE run --rm backup restore-paperless.sh "/backups/local/$(basename "$safety")" --confirmer
           test "$($COMPOSE exec -T db psql -U paperless -d paperless -qAt -c "SELECT count(*) FROM pg_tables WHERE tablename = 'apres_sauvegarde'")" = "1"
+      - name: Restauration d'Actual Budget (extraction contrôlée)
+        working-directory: deploy
+        run: |
+          $COMPOSE run --rm backup restore-actual.sh latest
+          sudo test -f data/backups/restauration-actual/actual/server-files/account.sqlite
       - name: Journaux des conteneurs
         if: always()
         working-directory: deploy

@@ -84,6 +84,13 @@ export const AUDIT_ACTIONS = [
   "documents.paperless_connected",
   "documents.import_requested",
   "documents.import_retried",
+  // Lot 4 · Finances (Actual Budget, ADR 0026 ; classement par Claude, ADR 0027)
+  "finances.budget_followed",
+  "finances.budget_updated",
+  "finances.password_updated",
+  "finances.consent_updated",
+  "finances.settings_changed",
+  "finances.advance_marked",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -14,7 +14,11 @@
  * - lot 3 : deux personnes et une organisation dans le CRM (sans iCloud), un
  *   échange noté, deux lignes de courses ; si SYLAS_ENCRYPTION_KEYS est là
  *   (chiffrement obligatoire), deux traitements et une carte d'identité qui
- *   expire bientôt dans le coffre.
+ *   expire bientôt dans le coffre ;
+ * - lot 4 : un budget « Perso (démo) » (connecteur coupé : aucun Actual
+ *   derrière), lu par le vrai code de synchro depuis un budget en mémoire :
+ *   comptes, catégories, six mois de transactions dont un abonnement, une
+ *   proposition de Claude, un classement fait seul, un dépassement.
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -47,6 +51,8 @@ import { addInteractionNote } from "../src/domains/crm/interactions";
 import { createTreatment } from "../src/domains/health/treatments";
 import { addShoppingItem } from "../src/domains/health/shopping";
 import { storeInVault } from "../src/domains/documents/documents";
+import { pullBudget } from "../src/domains/finances/sync";
+import type { ActualBudgetSession, ActualTransaction } from "../src/domains/finances/remote";
 
 if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
   console.error("demo:seed refuse de tourner en production (données fictives).");
@@ -650,6 +656,9 @@ try {
     console.log("Démo : santé et coffre sautés (SYLAS_ENCRYPTION_KEYS absente).");
   }
 
+  // Lot 4 : un budget de démonstration, lu par pullBudget comme un vrai (le connecteur reste coupé).
+  created += await seedDemoBudget();
+
   let linked = 0;
   for (const link of [
     { from: "mail-licences", to: "federation", relation: "involves" as const },
@@ -665,4 +674,146 @@ try {
   console.log(`Démo : ${created} élément(s) créé(s), ${linked} lien(s) ajouté(s) (déjà présents ignorés).`);
 } finally {
   await pool.end();
+}
+
+/**
+ * Budget de démonstration (lot 4) : un budget Actual en mémoire, passé au
+ * vrai code de lecture (pullBudget). Puis l'état du classement par Claude,
+ * posé directement : une proposition en attente, un classement fait seul.
+ */
+async function seedDemoBudget(): Promise<number> {
+  const connectorId = "actual-demo";
+  const exists = await pool.query(`SELECT 1 FROM connectors WHERE id = $1`, [connectorId]);
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, context_id, enabled, config, status, last_sync_at, last_success_at)
+     VALUES ($1, 'actual-budget', 'Actual · Perso (démo)', 'perso', false, $2, 'ok', now(), now()) ON CONFLICT (id) DO NOTHING`,
+    [
+      connectorId,
+      JSON.stringify({ serverUrl: "http://actual.example.test:5006", publicUrl: null, syncId: "demo-perso", budgetName: "Perso (démo)" }),
+    ],
+  );
+  await pool.query(
+    `INSERT INTO finance_budgets (connector_id, server_version, bank_sync_requested_at) VALUES ($1, '26.11.0', now() - interval '3 hours')
+     ON CONFLICT (connector_id) DO NOTHING`,
+    [connectorId],
+  );
+  if (exists.rowCount) return 0;
+
+  const day = (offset: number) => addDays(today, offset);
+  const month = `${today.slice(0, 7)}`;
+  const tx = (id: string, date: string, amount: number, payee: string, extra: Partial<ActualTransaction> = {}): ActualTransaction => ({
+    id: `demo-${id}`,
+    accountId: "demo-courant",
+    parentId: null,
+    date,
+    amount,
+    payee,
+    importedPayee: payee.toUpperCase(),
+    notes: null,
+    categoryId: null,
+    transfer: false,
+    startingBalance: false,
+    cleared: true,
+    reconciled: false,
+    ...extra,
+  });
+  const transactions: ActualTransaction[] = [
+    tx("ouverture", day(-200), 320_000, "Solde d'ouverture", { startingBalance: true }),
+    ...[180, 150, 120, 90, 60, 30].map((d, i) => tx(`salaire-${i}`, day(-d), 260_000, "Employeur (démo)", { categoryId: "demo-salaire" })),
+    ...[175, 145, 115, 85, 55, 25].map((d, i) =>
+      tx(`musique-${i}`, day(-d), -1099, "Musique en ligne (démo)", { categoryId: "demo-loisirs" }),
+    ),
+    ...[170, 140, 110, 80, 50, 20].map((d, i) => tx(`loyer-${i}`, day(-d), -95_000, "Loyer (démo)", { categoryId: "demo-logement" })),
+    ...[40, 26, 12].map((d, i) => tx(`courses-${i}`, day(-d), -6400 - i * 730, "Supermarché (démo)", { categoryId: "demo-courses" })),
+    tx("courses-auto", day(-3), -4250, "Supermarché (démo)"),
+    tx("meuble", day(-5), -62_000, "Magasin de meubles (démo)"),
+    tx("virement", day(-6), -15_000, "M. Exemple"),
+    tx("pharmacie", day(-2), -1990, "Pharmacie (démo)"),
+    tx("epargne", day(-10), -50_000, "Épargne (démo)", { transfer: true }),
+    tx("epargne-2", day(-10), 50_000, "Compte courant (démo)", { accountId: "demo-epargne", transfer: true }),
+  ];
+  const session: ActualBudgetSession = {
+    serverVersion: async () => "26.11.0",
+    bankSync: async () => ({ newTransactions: 0, errors: [] }),
+    accounts: async () => [
+      {
+        id: "demo-courant",
+        name: "Compte courant (démo)",
+        offBudget: false,
+        closed: false,
+        balance: 418_230,
+        bankSyncSource: "enablebanking",
+        bankSyncStatus: "ok",
+        lastBankSyncAt: new Date(Date.now() - 3 * 3_600_000),
+      },
+      {
+        id: "demo-epargne",
+        name: "Épargne (démo)",
+        offBudget: true,
+        closed: false,
+        balance: 1_250_000,
+        bankSyncSource: null,
+        bankSyncStatus: null,
+        lastBankSyncAt: null,
+      },
+    ],
+    categories: async () => [
+      { id: "demo-courses", name: "Courses", groupName: "Quotidien", isIncome: false, hidden: false },
+      { id: "demo-logement", name: "Logement", groupName: "Fixe", isIncome: false, hidden: false },
+      { id: "demo-loisirs", name: "Loisirs", groupName: "Plaisirs", isIncome: false, hidden: false },
+      { id: "demo-maison", name: "Meubles", groupName: "Maison", isIncome: false, hidden: false },
+      { id: "demo-sante", name: "Santé", groupName: "Quotidien", isIncome: false, hidden: false },
+      { id: "demo-salaire", name: "Salaire", groupName: "Revenus", isIncome: true, hidden: false },
+    ],
+    transactions: async (accountId) => transactions.filter((t) => t.accountId === accountId),
+    currentCategory: async (id) => transactions.find((t) => t.id === id)?.categoryId,
+    setCategory: async () => undefined,
+    budgetMonth: async (m) =>
+      m === month
+        ? [
+            { categoryId: "demo-courses", budgeted: 30_000, spent: -34_200, balance: -4200 },
+            { categoryId: "demo-logement", budgeted: 95_000, spent: -95_000, balance: 0 },
+            { categoryId: "demo-loisirs", budgeted: 5000, spent: -1099, balance: 3901 },
+          ]
+        : [],
+    sync: async () => undefined,
+  };
+  const client = await pool.connect();
+  let created = 0;
+  try {
+    await client.query("BEGIN");
+    created = (await pullBudget(client, session, { connectorId, contextId: "perso", actor: "system" })).created;
+    // Notée par Alex il y a 80 jours : l'accès bancaire finit dans 10 jours.
+    await client.query(`UPDATE finance_accounts SET consent_given_on = $2 WHERE connector_id = $1 AND remote_id = 'demo-courant'`, [
+      connectorId,
+      day(-80),
+    ]);
+    await client.query(`UPDATE connectors SET consent_expires_at = $2::date WHERE id = $1`, [connectorId, day(10)]);
+    // Une proposition de Claude en attente, et un classement fait seul (déjà écrit dans Actual).
+    await client.query(
+      `UPDATE finance_transactions SET suggestion_status = 'proposed', suggested_category_remote_id = 'demo-maison',
+              suggestion_confidence = 0.95, suggested_at = now()
+        WHERE connector_id = $1 AND remote_id = 'demo-meuble'`,
+      [connectorId],
+    );
+    await client.query(
+      `UPDATE finance_transactions SET category_remote_id = 'demo-courses', category_source = 'claude', suggestion_status = 'applied',
+              suggested_category_remote_id = 'demo-courses', suggestion_confidence = 0.97, suggested_at = now()
+        WHERE connector_id = $1 AND remote_id = 'demo-courses-auto'`,
+      [connectorId],
+    );
+    await client.query(
+      `UPDATE finance_transactions SET suggestion_status = 'failed', suggestion_confidence = 0.2, suggested_at = now()
+        WHERE connector_id = $1 AND remote_id = 'demo-virement'`,
+      [connectorId],
+    );
+    await client.query(`UPDATE items SET source = 'demo' WHERE source = 'actual' AND external_id LIKE $1`, [`${connectorId}:%`]);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+  return created;
 }

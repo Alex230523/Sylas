@@ -4,24 +4,26 @@ Les écrans et les points d'entrée HTTP. **Minces** : ils vérifient la session
 
 ## Organisation
 
-| Chemin                                  | Contenu                                                                                                            |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `layout.tsx`, `globals.css`, `fonts.ts` | Document HTML, design system HUD, polices servies localement                                                       |
-| `manifest.ts`                           | Manifeste PWA (installation sur l'écran d'accueil de l'iPhone)                                                     |
-| `(public)/`                             | Pages sans session : `/connexion`, `/installation`                                                                 |
-| `(owner)/`                              | Pages privées, avec la coquille du cockpit (en-tête, ⌘K, navigation)                                               |
-| `(owner)/page.tsx`                      | Cockpit (aujourd'hui, priorités, capture, semaine, puis widgets du socle)                                          |
-| `(owner)/taches`                        | Tâches (vues), fiche d'une tâche, projets (lot 1)                                                                  |
-| `(owner)/agenda`                        | Semaine (glisser une tâche), fiche d'un événement (lot 1)                                                          |
-| `(owner)/mails`                         | Boîte unifiée (vues, comptes, recherche, colis), fiche d'un mail, digest (lot 2)                                   |
-| `(owner)/assistant`                     | Chat avec SYLAS et propositions, textes de SYLAS (lot 2)                                                           |
-| `(owner)/automatisations`               | Centre d'automatisations (lot 2)                                                                                   |
-| `(owner)/hub`                           | Méga hub : applications, indicateurs, tâches et demandes, point hebdo, GitHub (lot 2)                              |
-| `(owner)/journal`                       | Journal d'événements et journal d'audit                                                                            |
-| `(owner)/connecteurs`                   | Centre des connecteurs                                                                                             |
-| `(owner)/elements/[id]`                 | Fiche d'un élément et ses liens                                                                                    |
-| `(owner)/reglages/*`                    | Sécurité, contextes, modules, notifications ; agenda, tâches, Raccourcis iOS (lot 1) ; mails, IA, méga hub (lot 2) |
-| `api/`                                  | Routes API (liste dans [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#parcours-dune-requête))                   |
+| Chemin                                                                      | Contenu                                                                                                                                                             |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout.tsx`, `globals.css`, `fonts.ts`                                     | Document HTML, design system HUD, polices servies localement                                                                                                        |
+| `manifest.ts`                                                               | Manifeste PWA (installation sur l'écran d'accueil de l'iPhone)                                                                                                      |
+| `(public)/`                                                                 | Pages sans session : `/connexion`, `/installation`                                                                                                                  |
+| `(owner)/`                                                                  | Pages privées, avec la coquille du cockpit (en-tête, ⌘K, navigation)                                                                                                |
+| `(owner)/page.tsx`                                                          | Cockpit (aujourd'hui, priorités, capture, semaine, puis widgets du socle)                                                                                           |
+| `(owner)/taches`                                                            | Tâches (vues), fiche d'une tâche, projets (lot 1)                                                                                                                   |
+| `(owner)/agenda`                                                            | Semaine (glisser une tâche), fiche d'un événement (lot 1)                                                                                                           |
+| `(owner)/mails`                                                             | Boîte unifiée (vues, comptes, recherche, colis), fiche d'un mail, digest (lot 2)                                                                                    |
+| `(owner)/assistant`                                                         | Chat avec SYLAS et propositions, textes de SYLAS (lot 2)                                                                                                            |
+| `(owner)/automatisations`                                                   | Centre d'automatisations (lot 2)                                                                                                                                    |
+| `(owner)/hub`                                                               | Méga hub : applications, indicateurs, tâches et demandes, point hebdo, GitHub (lot 2)                                                                               |
+| `(owner)/contacts`, `(owner)/sante`, `(owner)/courses`, `(owner)/documents` | CRM, santé (zone protégée), liste de courses, documents (lot 3)                                                                                                     |
+| `(owner)/finances`                                                          | Finances : à classer, patrimoine, budgets ; transactions et fiche ; revue du mois (lot 4)                                                                           |
+| `(owner)/journal`                                                           | Journal d'événements et journal d'audit                                                                                                                             |
+| `(owner)/connecteurs`                                                       | Centre des connecteurs                                                                                                                                              |
+| `(owner)/elements/[id]`                                                     | Fiche d'un élément et ses liens                                                                                                                                     |
+| `(owner)/reglages/*`                                                        | Sécurité, contextes, modules, notifications ; agenda, tâches, Raccourcis iOS (lot 1) ; mails, IA, méga hub (lot 2) ; contacts, documents (lot 3) ; finances (lot 4) |
+| `api/`                                                                      | Routes API (liste dans [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#parcours-dune-requête))                                                                    |
 
 Les groupes `(public)` et `(owner)` n'apparaissent pas dans les adresses.
 

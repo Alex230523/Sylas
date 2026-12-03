@@ -1,3 +1,4 @@
+import { actualBudget } from "./actual-budget";
 import { github } from "./github";
 import { gmail } from "./gmail";
 import { icloudCalDav } from "./icloud-caldav";
@@ -15,7 +16,8 @@ import type { ConnectorDefinition } from "./types";
  * Calendar (iCloud CalDAV, deux sens) et le flux Powerchair Manager (lecture) ;
  * au lot 2, Gmail / Google Workspace et Outlook.com (mails, ADR 0018), les
  * applications du méga hub (contrat SYLAS, ADR 0021) et GitHub (lecture) ;
- * au lot 3, les contacts iCloud (CardDAV, deux sens, ADR 0023) et Paperless-ngx.
+ * au lot 3, les contacts iCloud (CardDAV, deux sens, ADR 0023) et Paperless-ngx ;
+ * au lot 4, Actual Budget (un connecteur par budget, ADR 0026).
  *
  * `CONNECTOR_CATALOG` liste tous les connecteurs prévus par le plan directeur,
  * pour que le centre des connecteurs montre honnêtement ce qui arrive et quand.
@@ -30,6 +32,7 @@ export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
   github,
   icloudCardDav,
   paperless,
+  actualBudget,
 ];
 
 export type PlannedConnector = {
@@ -87,13 +90,12 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     purpose: "Factures, contrats, garanties : OCR et classement (sur le NAS)",
     caveat: "Jeton d'API créé dans Paperless ; papiers d'identité et documents de santé restent dans le coffre chiffré de SYLAS.",
   },
-  { kind: "actual-budget", label: "Actual Budget", lot: 4, purpose: "Budgets perso, Tigerstorm, Prêt, Volte" },
   {
-    kind: "enable-banking",
-    label: "Enable Banking (PSD2)",
+    kind: "actual-budget",
+    label: "Actual Budget",
     lot: 4,
-    purpose: "Transactions bancaires",
-    caveat: "Consentement à renouveler environ tous les 180 jours ; coût du mode restreint à confirmer.",
+    purpose: "Budgets perso, Tigerstorm et Prêt ; transactions bancaires par Enable Banking, réglé dans Actual",
+    caveat: "Consentement bancaire de 90 jours au plus, à renouveler dans Actual : SYLAS prévient 14 jours avant.",
   },
   {
     kind: "strava",

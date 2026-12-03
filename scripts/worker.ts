@@ -23,6 +23,12 @@
  *   réagissent au journal (réveillées par LISTEN), et les règles programmées
  *   (briefing du matin, revue du dimanche, digest, point hebdo, modèles de
  *   préparation et échéances récurrentes du lot 1…), vérifiées chaque minute.
+ *
+ * Ajouts du lot 4 (finances) :
+ * - les budgets d'Actual sont des connecteurs comme les autres (synchro et
+ *   boîte d'envoi des catégories, synchro bancaire demandée toutes les 8 h) ;
+ * - classement des transactions par Claude, toutes les 5 minutes et dès
+ *   qu'une synchro apporte des transactions (ADR 0027).
  * Les tâches d'un module coupé (Réglages › Modules) ne tournent pas.
  *
  * Arrêt propre sur SIGTERM (docker compose stop) : les tâches en cours finissent.
@@ -42,6 +48,7 @@ import { runConnectorPush, runConnectorSync } from "../src/connectors/runner";
 import { isModuleEnabled } from "../src/lib/modules/settings";
 import { extendOccurrenceWindows } from "../src/domains/calendar/events";
 import { triagePending } from "../src/domains/mail/triage";
+import { classifyPending } from "../src/domains/finances/classify";
 import { expireOldProposals } from "../src/domains/assistant/proposals";
 import { processAutomationEvents, runDueAutomations, startAutomations, type EngineDeps } from "../src/automations/engine";
 
@@ -118,6 +125,7 @@ const jobs: Job[] = [
             void scheduler.trigger("automations-schedule");
           }
           if (definition.module === "mails") void scheduler.trigger("mail-triage");
+          if (definition.module === "finances" && outcome.created) void scheduler.trigger("finance-classify");
         }
       }
     },
@@ -144,6 +152,18 @@ const jobs: Job[] = [
       if (result.triaged || result.rules || result.failed) logger.info("mails triés", { ...result });
       // Encore des mails en attente : on continue tout de suite (sauf si l'IA est indisponible).
       if (!result.stoppedBecause && result.triaged + result.rules + result.failed >= 20) void scheduler.trigger("mail-triage");
+    },
+  },
+  {
+    // Classement des transactions par Claude (lot 4) : « auto si sûr », sinon proposé.
+    name: "finance-classify",
+    everyMs: 5 * 60_000,
+    run: async () => {
+      if (!(await moduleOn("finances"))) return;
+      const result = await classifyPending(pool, engineDeps.ai, { limit: 100 });
+      if (result.applied || result.proposed || result.unsure || result.failed) logger.info("transactions classées", { ...result });
+      // Il en reste : on continue tout de suite (sauf si l'IA est indisponible, voir classifyPending).
+      if (result.more) void scheduler.trigger("finance-classify");
     },
   },
   {

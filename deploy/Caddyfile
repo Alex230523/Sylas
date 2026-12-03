@@ -44,3 +44,11 @@
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy paperless:8000
 }
+
+# Actual Budget (lot 4, profil « finances »), sur le même domaine, port 8020.
+# Enable Banking renvoie le navigateur vers https://<domaine>:8020/enablebanking/auth_callback.
+# Caddy est un relais de confiance pour Actual (réseau Docker) : il voit l'adresse réelle de l'appareil.
+{$SYLAS_DOMAIN}:8020 {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy actual:5006
+}

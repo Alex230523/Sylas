@@ -35,7 +35,10 @@ export default async function DocumentsSettingsPage() {
       : connector.status === "needs_auth" || connector.status === "error"
         ? "critical"
         : ("unknown" as const);
-  const suggested = `${publicUrl().origin}:8010`;
+  // Même domaine que SYLAS, port 8010 (Caddy) ; `URL` remplace un port déjà présent au lieu d'en ajouter un second.
+  const paperlessUrl = new URL(publicUrl().origin);
+  paperlessUrl.port = "8010";
+  const suggested = paperlessUrl.origin;
 
   return (
     <div className="stack">
