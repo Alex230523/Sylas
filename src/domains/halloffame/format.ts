@@ -80,6 +80,7 @@ export const LIFE_GOAL_METRICS = [
   "sport_km",
   "trophies",
   "bucket",
+  "books",
   "manual",
 ] as const;
 export type LifeGoalMetric = (typeof LIFE_GOAL_METRICS)[number];
@@ -93,6 +94,7 @@ export const LIFE_GOAL_LABELS: Record<LifeGoalMetric, { label: string; unit: str
   sport_km: { label: "Kilomètres de sport", unit: "km" },
   trophies: { label: "Trophées gagnés", unit: "trophées" },
   bucket: { label: "Lignes de la bucket list cochées", unit: "lignes" },
+  books: { label: "Livres lus (Inventaire)", unit: "livres" },
   manual: { label: "Compté à la main", unit: "" },
 };
 
@@ -154,8 +156,8 @@ export type RecapStats = {
   sportKm: number;
   trophies: number;
   bucketDone: number;
-  /** Livres lus : module Inventaire (lot 8) ; `null` tant qu'il n'existe pas. */
-  booksRead: number | null;
+  /** Livres lus dans l'année : module Inventaire (lot 8, livres « lu » avec une date de fin). */
+  booksRead: number;
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;

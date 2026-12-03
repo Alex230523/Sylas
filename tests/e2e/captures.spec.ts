@@ -12,7 +12,7 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e
  */
 const folder = process.env.SYLAS_E2E_CAPTURES;
 
-test("captures d'écran des lots 1 à 7 (données de démonstration)", async ({ browser }) => {
+test("captures d'écran des lots 1 à 8 (données de démonstration)", async ({ browser }) => {
   test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
   test.setTimeout(240_000);
   // La clé du serveur de test : la santé et le coffre de démonstration se lisent à l'écran.
@@ -34,6 +34,9 @@ test("captures d'écran des lots 1 à 7 (données de démonstration)", async ({ 
       `SELECT id FROM items WHERE kind = 'homestead_item' AND title = 'Potager (démo)' AND archived_at IS NULL LIMIT 1`,
     )
   ).rows[0]?.id;
+  // Le livre lu de démonstration (lot 8).
+  const book = (await pool.query<{ id: string }>(`SELECT id FROM items WHERE source = 'demo' AND external_id = 'demo-livre-lu'`)).rows[0]
+    ?.id;
   await pool.end();
   const context = await browser.newContext({
     baseURL: E2E_BASE_URL,
@@ -103,6 +106,13 @@ test("captures d'écran des lots 1 à 7 (données de démonstration)", async ({ 
     ["C7-potager", "/homestead/potager"],
     ["C8-terrains", "/homestead/terrains"],
     ["C9-dossier", "/homestead/dossier"],
+    ["E0-inventaire", "/inventaire"],
+    ["E1-livres", "/inventaire/livres"],
+    ["E2-livre", book ? `/inventaire/livres/${book}` : "/inventaire/livres"],
+    ["E3-objets", "/inventaire/objets"],
+    ["E4-wishlist", "/inventaire/wishlist"],
+    ["E5-prets", "/inventaire/prets"],
+    ["E6-assurance", "/inventaire/assurance"],
   ] as const;
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [name, path] of desktop) {
@@ -135,6 +145,8 @@ test("captures d'écran des lots 1 à 7 (données de démonstration)", async ({ 
     ["D1-iphone-note", note ? `/notes/${note}` : "/notes"],
     ["D2-iphone-homestead", "/homestead"],
     ["D3-iphone-potager", "/homestead/potager"],
+    ["F0-iphone-inventaire", "/inventaire"],
+    ["F1-iphone-livres", "/inventaire/livres"],
   ] as const) {
     await page.goto(path);
     await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });

@@ -37,5 +37,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0031 | [Hall of Fame : les trophées se gagnent seuls, les réservations se rangent d'un clic](0031-hall-of-fame.md)                                   | Acceptée |
 | 0032 | [Notes : un éditeur à blocs revalidé par le serveur, une recherche par le sens qui reste sur le NAS](0032-notes-blocs-et-recherche-locale.md) | Acceptée |
 | 0033 | [Homestead : des espaces croisés avec les systèmes vitaux, des annonces lues sans outil](0033-homestead.md)                                   | Acceptée |
+| 0034 | [Inventaire : l'ISBN chez Open Library, le scan dans le navigateur, la liste pour l'assurance imprimée](0034-inventaire.md)                   | Acceptée |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

@@ -211,7 +211,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     lot: 8,
     difficulty: 2,
     urgency: 2,
-    status: "à venir",
+    status: "en recette",
     toggleable: true,
     summary: "Bibliothèque, objets et garanties, collections, wishlist, prêts, papiers d'identité.",
   },

@@ -100,6 +100,8 @@ services:
       SYLAS_MAP_DIR: /carte
       # Lot 7 : service local d'empreintes (profil « notes ») ; vide = recherche par mots seulement.
       SYLAS_EMBEDDINGS_URL: ${SYLAS_EMBEDDINGS_URL:-}
+      # Lot 8 : fiche et couverture d'un livre par son ISBN (seul l'ISBN part) ; « off » = fiche à la main.
+      SYLAS_OPENLIBRARY_URL: ${SYLAS_OPENLIBRARY_URL:-https://openlibrary.org}
     secrets: [database_password, better_auth_secret, sylas_encryption_keys, sylas_setup_token, vapid_private_key]
     volumes:
       - ${SYLAS_DATA_PATH:-./data}/carte:/carte:ro

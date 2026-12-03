@@ -125,6 +125,10 @@ export const AUDIT_ACTIONS = [
   "homestead.plant_removed",
   "homestead.listing_removed",
   "homestead.criteria_saved",
+  // Lot 8 · Inventaire (ADR 0034).
+  "inventory.book_removed",
+  "inventory.object_removed",
+  "inventory.wish_removed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

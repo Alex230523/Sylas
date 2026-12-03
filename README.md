@@ -62,10 +62,12 @@ src/
 ├── connectors/     Connecteurs : Apple Calendar (deux sens), Powerchair Manager, import Notion ;
 │                   Gmail, Outlook (OAuth), applications du méga hub (contrat SYLAS), GitHub ;
 │                   contacts iCloud, Paperless-ngx (lot 3) ; Actual Budget (lot 4) ; Strava (lot 5) ;
-│                   Immich (lot 6) ; service d'empreintes du NAS, import Notion des notes (lot 7)
+│                   Immich (lot 6) ; service d'empreintes du NAS, import Notion des notes (lot 7) ;
+│                   Open Library, import Notion de la bibliothèque (lot 8)
 ├── domains/        Modules métier, un dossier par module : tasks/, calendar/ (lot 1) ;
 │                   mail/, assistant/, hub/ (lot 2) ; crm/, health/, documents/ (lot 3) ;
-│                   finances/ (lot 4) ; sport/, journal/ (lot 5) ; travel/, halloffame/ (lot 6) ; notes/, homestead/ (lot 7)
+│                   finances/ (lot 4) ; sport/, journal/ (lot 5) ; travel/, halloffame/ (lot 6) ; notes/, homestead/ (lot 7) ;
+│                   inventory/ (lot 8)
 ├── automations/    Centre d'automatisations : moteur, règles de SYLAS et d'Alex
 └── ai/             Claude : passerelle unique, prompts versionnés, jeu de test du tri
 packages/           Contrat SYLAS du méga hub (schémas Zod partagés avec les applications)

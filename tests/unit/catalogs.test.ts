@@ -93,12 +93,14 @@ describe("modules du plan directeur", () => {
   it("résout l'interrupteur : socle toujours actif, module à venir jamais", () => {
     const resolved = resolveModules([
       { module_id: "socle", enabled: false },
-      { module_id: "inventaire", enabled: true },
+      { module_id: "maison-streameo", enabled: true },
       { module_id: "agenda", enabled: false },
     ]);
     expect(resolved.find((m) => m.id === "socle")?.enabled).toBe(true);
-    // L'inventaire (lot 8) n'a pas encore de code : impossible de l'activer.
-    expect(resolved.find((m) => m.id === "inventaire")?.enabled).toBe(false);
+    // Maison connectée et Streameo (lot 9) n'ont pas encore de code : impossible de les activer.
+    expect(resolved.find((m) => m.id === "maison-streameo")?.enabled).toBe(false);
+    // Lot 8 en recette : l'inventaire existe et est actif par défaut.
+    expect(resolved.find((m) => m.id === "inventaire")?.enabled).toBe(true);
     // Lot 7 en recette : les notes et le Homestead existent et sont actifs par défaut.
     expect(resolved.find((m) => m.id === "notes")?.enabled).toBe(true);
     expect(resolved.find((m) => m.id === "homestead")?.enabled).toBe(true);

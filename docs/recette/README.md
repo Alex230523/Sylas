@@ -17,3 +17,4 @@ Le lot suivant ne démarre que lorsque la partie 2 est entièrement cochée et l
 | 05  | [VERIFICATION-05.md](VERIFICATION-05.md) | En recette |
 | 06  | [VERIFICATION-06.md](VERIFICATION-06.md) | En recette |
 | 07  | [VERIFICATION-07.md](VERIFICATION-07.md) | En recette |
+| 08  | [VERIFICATION-08.md](VERIFICATION-08.md) | En recette |

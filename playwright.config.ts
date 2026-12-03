@@ -3,6 +3,7 @@ import {
   E2E_BASE_URL,
   E2E_ENCRYPTION_KEYS,
   E2E_FAKE_AI_URL,
+  E2E_FAKE_OPENLIBRARY_URL,
   E2E_FAKE_WEATHER_URL,
   E2E_PORT,
   E2E_SETUP_TOKEN,
@@ -24,7 +25,7 @@ import {
  * installation, connexion, tâches, agenda), `lot-2` (mails, assistant,
  * automatisations, méga hub), `lot-3` (contacts, santé, documents), `lot-4`
  * (finances), `lot-5` (sport, mesures d'Apple Santé, journal), `lot-6`
- * (voyages, Immich, Hall of Fame) et `lot-7` (notes, mémos, Homestead), qui reprennent la session du propriétaire
+ * (voyages, Immich, Hall of Fame) `lot-7` (notes, mémos, Homestead) et `lot-8` (inventaire), qui reprennent la session du propriétaire
  * enregistrée à la fin du premier. Les
  * faux services (Claude, Open-Meteo, application du hub, Actual Budget) sont
  * lancés par tests/support/e2e-run.ts.
@@ -65,8 +66,9 @@ export default defineConfig({
     { name: "lot-5", testMatch: "lot-05.spec.ts", dependencies: ["lot-4"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-6", testMatch: "lot-06.spec.ts", dependencies: ["lot-5"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-7", testMatch: "lot-07.spec.ts", dependencies: ["lot-6"], use: { ...devices["Desktop Chrome"] } },
+    { name: "lot-8", testMatch: "lot-08.spec.ts", dependencies: ["lot-7"], use: { ...devices["Desktop Chrome"] } },
     // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
-    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-7"], use: { ...devices["Desktop Chrome"] } },
+    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-8"], use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
     // Même serveur autonome que l'image Docker (scripts/serve-standalone.mjs).
@@ -97,6 +99,8 @@ export default defineConfig({
       // Lot 6 : sans fond de carte, Voyages › Carte montre la liste des lieux ; avec
       // SYLAS_E2E_MAP_DIR=<dossier> (runbook carte-sur-le-nas.md), le parcours vérifie la carte elle-même.
       SYLAS_MAP_DIR: process.env.SYLAS_E2E_MAP_DIR ?? "",
+      // Lot 8 : fiches et couvertures des livres scannés, par une fausse Open Library locale.
+      SYLAS_OPENLIBRARY_URL: E2E_FAKE_OPENLIBRARY_URL,
       LOG_LEVEL: "warn",
     },
   },

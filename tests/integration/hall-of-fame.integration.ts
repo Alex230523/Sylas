@@ -232,7 +232,7 @@ describe("objectifs de l'année et récap", () => {
 
   it("calcule l'année, garde le texte du cadre écrit par Alex", async () => {
     const stats = await yearStats(db.pool, year, today);
-    expect(stats).toMatchObject({ year, countries: ["PT"], newCountries: ["PT"], bucketDone: 1, booksRead: null });
+    expect(stats).toMatchObject({ year, countries: ["PT"], newCountries: ["PT"], bucketDone: 1, booksRead: 0 });
     expect(stats.trophies).toBeGreaterThanOrEqual(3);
     const recap = await saveYearRecap(db.pool, year, stats, null, "owner");
     expect(recap.frameSource).toBe("sylas");
