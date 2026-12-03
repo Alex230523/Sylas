@@ -257,13 +257,12 @@ export type RotationState = {
 
 /** Ce que le cockpit et l'écran Sport annoncent aujourd'hui. */
 export async function rotationState(db: Queryable, today = localDate()): Promise<RotationState> {
-  const [routines, settings, lastDone, doneToday, pending] = await Promise.all([
-    listRoutines(db),
-    getSportSettings(db),
-    lastDoneRoutineId(db),
-    doneRoutineOn(db, today),
-    listWorkouts(db, { status: "pending", limit: 10 }),
-  ]);
+  // L'une après l'autre : `db` peut être le client d'une transaction.
+  const routines = await listRoutines(db);
+  const settings = await getSportSettings(db);
+  const lastDone = await lastDoneRoutineId(db);
+  const doneToday = await doneRoutineOn(db, today);
+  const pending = await listWorkouts(db, { status: "pending", limit: 10 });
   return {
     routines,
     trainingWeekdays: settings.trainingWeekdays,

@@ -24,4 +24,4 @@ Plus de code de récupération non plus : [accès d'urgence](acces-d-urgence.md)
 
 ## Vérifier
 
-Journal › **Journal d'audit** : les dernières connexions (`auth.session_created`) viennent bien de tes appareils. Une connexion depuis une adresse inconnue aurait déclenché l'alerte « Connexion depuis un nouvel appareil ».
+Réglages › Journaux › **Journal d'audit** : les dernières connexions (`auth.session_created`) viennent bien de tes appareils. Une connexion depuis une adresse inconnue aurait déclenché l'alerte « Connexion depuis un nouvel appareil ».

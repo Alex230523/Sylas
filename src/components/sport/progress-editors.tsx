@@ -22,6 +22,8 @@ const decimal = (value: FormDataEntryValue | null) =>
 export function GoalForm({ sports, today, yearEnd }: { sports: Option[]; today: string; yearEnd: string }) {
   const { busy, error, notice, run } = useAction();
   const [kind, setKind] = useState<"volume" | "race">("volume");
+  // La sorte d'objectif est un état React que `form.reset()` ne touche pas : les champs sont recréés après un ajout.
+  const [round, setRound] = useState(0);
   return (
     <form
       className="stack"
@@ -47,80 +49,86 @@ export function GoalForm({ sports, today, yearEnd }: { sports: Option[]; today: 
                 targetMinutes: data.get("targetMinutes") ? Number(data.get("targetMinutes")) : null,
               };
         const ok = await run(() => api("/api/sport/objectifs", { body }), "Objectif ajouté.");
-        if (ok) form.reset();
+        if (ok) {
+          form.reset();
+          setKind("volume");
+          setRound((r) => r + 1);
+        }
       })}
     >
-      <fieldset className="cluster" style={{ border: 0, padding: 0, margin: 0 }}>
-        <legend className="tiny muted">Sorte d&apos;objectif</legend>
-        <label className="toggle">
-          <input type="radio" name="kind" value="volume" checked={kind === "volume"} onChange={() => setKind("volume")} /> Volume sur une
-          période
-        </label>
-        <label className="toggle">
-          <input type="radio" name="kind" value="race" checked={kind === "race"} onChange={() => setKind("race")} /> Course datée
-        </label>
-      </fieldset>
-      <div className="form-grid">
-        <label className="field">
-          <span>Objectif</span>
-          <input
-            className="input"
-            name="title"
-            required
-            maxLength={120}
-            placeholder={kind === "volume" ? "500 km de course en 2027" : "Semi-marathon de Liège"}
-          />
-        </label>
-        <label className="field">
-          <span>Sport</span>
-          <select className="select" name="sport" defaultValue={kind === "race" ? "running" : ""}>
-            <option value="">Tous les sports</option>
-            {sports.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {kind === "volume" ? (
-          <>
-            <label className="field">
-              <span>Mesure</span>
-              <select className="select" name="metric" defaultValue="distance">
-                <option value="sessions">Séances</option>
-                <option value="distance">Kilomètres</option>
-                <option value="duration">Heures</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Cible</span>
-              <input className="input mono" name="target" inputMode="decimal" required />
-            </label>
-            <label className="field">
-              <span>Du</span>
-              <input className="input mono" type="date" name="startsOn" defaultValue={today} required />
-            </label>
-            <label className="field">
-              <span>Au</span>
-              <input className="input mono" type="date" name="endsOn" defaultValue={yearEnd} required />
-            </label>
-          </>
-        ) : (
-          <>
-            <label className="field">
-              <span>Jour de la course</span>
-              <input className="input mono" type="date" name="raceOn" required />
-            </label>
-            <label className="field">
-              <span>Distance (km)</span>
-              <input className="input mono" name="distanceKm" inputMode="decimal" required placeholder="21,1" />
-            </label>
-            <label className="field">
-              <span>Temps visé (min, facultatif)</span>
-              <input className="input mono" name="targetMinutes" type="number" min={1} max={10080} />
-            </label>
-          </>
-        )}
+      <div key={round} className="stack">
+        <fieldset className="cluster" style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="tiny muted">Sorte d&apos;objectif</legend>
+          <label className="toggle">
+            <input type="radio" name="kind" value="volume" checked={kind === "volume"} onChange={() => setKind("volume")} /> Volume sur une
+            période
+          </label>
+          <label className="toggle">
+            <input type="radio" name="kind" value="race" checked={kind === "race"} onChange={() => setKind("race")} /> Course datée
+          </label>
+        </fieldset>
+        <div className="form-grid">
+          <label className="field">
+            <span>Objectif</span>
+            <input
+              className="input"
+              name="title"
+              required
+              maxLength={120}
+              placeholder={kind === "volume" ? "500 km de course en 2027" : "Semi-marathon de Liège"}
+            />
+          </label>
+          <label className="field">
+            <span>Sport</span>
+            <select className="select" name="sport" defaultValue={kind === "race" ? "running" : ""}>
+              <option value="">Tous les sports</option>
+              {sports.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {kind === "volume" ? (
+            <>
+              <label className="field">
+                <span>Mesure</span>
+                <select className="select" name="metric" defaultValue="distance">
+                  <option value="sessions">Séances</option>
+                  <option value="distance">Kilomètres</option>
+                  <option value="duration">Heures</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Cible</span>
+                <input className="input mono" name="target" inputMode="decimal" required />
+              </label>
+              <label className="field">
+                <span>Du</span>
+                <input className="input mono" type="date" name="startsOn" defaultValue={today} required />
+              </label>
+              <label className="field">
+                <span>Au</span>
+                <input className="input mono" type="date" name="endsOn" defaultValue={yearEnd} required />
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="field">
+                <span>Jour de la course</span>
+                <input className="input mono" type="date" name="raceOn" required />
+              </label>
+              <label className="field">
+                <span>Distance (km)</span>
+                <input className="input mono" name="distanceKm" inputMode="decimal" required placeholder="21,1" />
+              </label>
+              <label className="field">
+                <span>Temps visé (min, facultatif)</span>
+                <input className="input mono" name="targetMinutes" type="number" min={1} max={10080} />
+              </label>
+            </>
+          )}
+        </div>
       </div>
       <Feedback error={error} notice={notice} />
       <div>

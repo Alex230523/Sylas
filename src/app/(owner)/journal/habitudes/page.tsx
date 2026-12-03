@@ -3,7 +3,7 @@ import { HabitEditor, HabitForm } from "@/components/journal/journal-forms";
 import { JournalTabs } from "@/components/sport/tabs";
 import { formatDay } from "@/components/format";
 import { localDate } from "@/lib/time";
-import { describeAutoRule, describeFrequency } from "@/domains/journal/format";
+import { describeAutoRule, describeFrequency, describeStreak } from "@/domains/journal/format";
 import { habitBoard } from "@/domains/journal/habits";
 import { SPORT_IDS, SPORTS } from "@/domains/sport/format";
 import { getPool } from "@/server/runtime";
@@ -44,7 +44,7 @@ export default async function HabitsPage() {
             id={`habitude-${h.habit.id}`}
             title={h.habit.name}
             span={6}
-            aside={<b>{h.streak.value ? `série : ${h.streak.value} ${h.streak.unit}` : "pas de série"}</b>}
+            aside={<b>{h.streak.value ? `série : ${describeStreak(h.streak)}` : "pas de série"}</b>}
           >
             <div className="stack">
               <p className="tiny soft">

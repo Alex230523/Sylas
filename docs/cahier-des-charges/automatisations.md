@@ -8,7 +8,7 @@ Toutes les automatisations du plan (38) deviennent des règles « quand… alors
 
 ## Fonctionnalités
 
-- Règles « quand… alors… » avec interrupteur. — **Livré** : 23 règles de SYLAS (16 aux lots 1 et 2, 7 au lot 3) et les règles d'Alex ([ADR 0020](../decisions/0020-automatisations.md)).
+- Règles « quand… alors… » avec interrupteur. — **Livré** : 31 règles de SYLAS (16 aux lots 1 et 2, 7 au lot 3, 3 au lot 4, 5 au lot 5) et les règles d'Alex ([ADR 0020](../decisions/0020-automatisations.md)).
 - Journal d'exécution par règle. — **Livré** (état, résumé sans contenu, éléments touchés ; 180 jours).
 - Bouton « Tester ». — **Livré** (essai à blanc dans une transaction annulée ; rien n'est gardé ni envoyé).
 - « Lancer maintenant » et horaire modifiable d'une règle programmée. — **Livré**.
@@ -48,7 +48,25 @@ Toutes les automatisations du plan (38) deviennent des règles « quand… alors
 | Rappels de vaccin          | Chaque jour à 8 h 10 | 30 jours avant un rappel de vaccin : tâche, sans le nom du vaccin                                                            | Allumée    |
 | Documents qui expirent     | Chaque jour à 8 h 20 | Quand le délai de rappel d'un document arrive : tâche « Renouveler » (sans titre pour la santé) ; ménage de la file d'import | Allumée    |
 
-Réglées ailleurs (affichées en bas du centre) : Santé du système (Réglages › Notifications), Tri des mails (Réglages › Mails), Synchronisations (Connecteurs).
+## Règles de SYLAS (lot 4)
+
+| Règle                        | Quand                | Ce qu'elle fait                                                                                                        | Par défaut |
+| ---------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Consentements bancaires      | Chaque jour à 8 h 30 | 14 jours avant la fin d'un accès bancaire, ou quand Actual demande de relier un compte : tâche avec la marche à suivre | Allumée    |
+| Revue mensuelle des finances | Chaque jour à 8 h 40 | Première semaine du mois : tâche de 20 minutes « Revue des finances » (une par mois)                                   | Allumée    |
+| Rappels fiscaux              | Chaque jour à 8 h 50 | Attestations, déclaration, épargne-pension : une tâche dans leur fenêtre, une fois par an                              | Allumée    |
+
+## Règles de SYLAS (lot 5)
+
+| Règle                     | Quand                                                            | Ce qu'elle fait                                                                                                                          | Par défaut |
+| ------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Séance enregistrée seule  | Une séance arrive (Apple Santé, arrivée confirmée, saisie)       | Records notés, médailles gagnées, objectifs mis à jour ; notifiés pour une séance de moins de 3 jours (un vieil historique ne sonne pas) | Allumée    |
+| Séance adaptée à la forme | Chaque jour à 9 h, et dès que les mesures du matin arrivent      | Forme du jour calculée (sans Claude) ; un jour d'entraînement, version allégée proposée par une notification sans chiffre, une fois      | Allumée    |
+| Entretien du matériel     | Chaque jour à 8 h 05                                             | Vélo ou chaussures à l'intervalle d'un entretien : tâche de rappel ; la cocher remet le compteur à zéro                                  | Allumée    |
+| Habitudes cochées seules  | Chaque jour à 22 h, et dès qu'une séance ou des mesures arrivent | Habitudes dont la règle est remplie (séance, nuit, pas, pleine conscience), aujourd'hui et hier ; une coche d'Alex n'est jamais touchée  | Allumée    |
+| Journal du soir           | Chaque jour à 21 h 30                                            | La journée photographiée dans le journal ; si rien n'est écrit, une notification sans contenu                                            | Allumée    |
+
+Réglées ailleurs (affichées en bas du centre) : Santé du système (Réglages › Notifications), Tri des mails (Réglages › Mails), Synchronisations (Connecteurs), Classement des transactions (Réglages › Finances).
 
 ## Données et connecteurs
 
@@ -68,7 +86,7 @@ Détail technique : [src/automations/README.md](../../src/automations/README.md)
 
 - **Tables** (migration 0012) : `automation_rules` (état, horaire choisi, définition des règles d'Alex), `automation_runs` (journal, un passage par règle et par événement).
 - **Événements émis** : `automation.rule_failed`, et ceux des actions des règles (`item.created`, `task.*`, `ai.proposal_created`, `assistant.briefing_created`, `mail.archive_requested`…).
-- **Événements écoutés** : `mail.triaged`, `mail.received`, `mail.sent`, `task.captured`, `task.completed`, `item.created`, `parcel.updated`, `hub.request_received`, `calendar.change_conflicted`, `connector.sync_failed`.
+- **Événements écoutés** : `mail.triaged`, `mail.received`, `mail.sent`, `task.captured`, `task.completed`, `item.created`, `parcel.updated`, `hub.request_received`, `calendar.change_conflicted`, `connector.sync_failed` ; lot 5 : `sport.workout_recorded`, `health.metrics_received`.
 - **Écrans** : `/automatisations` (règles de SYLAS, mes règles, nouvelle règle, réglées ailleurs).
 - **Routes** : `/api/automations` (créer), `/api/automations/[id]` (interrupteur, horaire, modifier, supprimer), `/run`, `/test`.
 - **Worker** : `automations-events` (journal, réveil LISTEN), `automations-schedule` (chaque minute).

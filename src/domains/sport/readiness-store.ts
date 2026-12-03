@@ -12,11 +12,9 @@ import { computeReadiness, READINESS_RULES, type Readiness, type ReadinessLevel,
  */
 export async function computeAndStoreReadiness(db: Queryable, keyring: Keyring, today: string): Promise<Readiness> {
   const from = addDays(today, -READINESS_RULES.baselineDays);
-  const [sleep, hrv, restingHr] = await Promise.all([
-    readSleepHours(db, keyring, from, today),
-    readMetric(db, keyring, "hrv", from, today),
-    readMetric(db, keyring, "resting_hr", from, today),
-  ]);
+  const sleep = await readSleepHours(db, keyring, from, today);
+  const hrv = await readMetric(db, keyring, "hrv", from, today);
+  const restingHr = await readMetric(db, keyring, "resting_hr", from, today);
   const readiness = computeReadiness({ today, sleep, hrv, restingHr });
   await db.query(
     `INSERT INTO sport_readiness (day, level, reasons, computed_at) VALUES ($1, $2, $3, now())

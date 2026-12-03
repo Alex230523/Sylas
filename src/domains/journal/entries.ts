@@ -5,7 +5,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { decryptField, encryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import { emitEvent } from "../../lib/events/events";
 import { createItem } from "../../lib/items/items";
-import { isModuleEnabled } from "../../lib/modules/settings";
+import { listModules } from "../../lib/modules/settings";
 import { addDays, isLocalDate, localDate, localTime, startOfLocalDay } from "../../lib/time";
 import { listOccurrences } from "../calendar/events";
 import { formatDistance, formatDuration } from "../sport/format";
@@ -115,24 +115,22 @@ export async function moodSeries(db: Queryable, today: string, days: number): Pr
 export async function gatherDay(db: Queryable, day: string): Promise<DaySnapshot> {
   const start = startOfLocalDay(day);
   const end = startOfLocalDay(addDays(day, 1));
-  const [agendaOn, tasksOn, sportOn] = await Promise.all([
-    isModuleEnabled(db, "agenda"),
-    isModuleEnabled(db, "taches"),
-    isModuleEnabled(db, "sport"),
-  ]);
-  const [occurrences, tasks, workouts, habits] = await Promise.all([
-    agendaOn ? listOccurrences(db, start, end) : [],
-    tasksOn ? listCompletedBetween(db, start, end, 10) : [],
-    sportOn ? listWorkouts(db, { from: day, to: day, status: "done" }) : [],
-    habitsOn(db, day),
-  ]);
+  // Une requête après l'autre : `db` est souvent le client d'une transaction, qui n'en mène qu'une à la fois.
+  const modules = await listModules(db);
+  const on = (id: string) => modules.find((m) => m.id === id)?.enabled ?? false;
+  const occurrences = on("agenda") ? await listOccurrences(db, start, end) : [];
+  const tasks = on("taches") ? await listCompletedBetween(db, start, end, 10) : [];
+  // Les arrivées à la salle pas encore confirmées disent un lieu, pas une séance.
+  const sessions = on("sport") ? await listWorkouts(db, { from: day, to: day }) : [];
+  const habits = await habitsOn(db, day);
+  const workouts = sessions.filter((w) => w.status === "done");
   const events = occurrences
     .filter((o) => o.status !== "cancelled")
     .sort((a, b) => a.start.getTime() - b.start.getTime())
     .map((o) => ({ time: o.allDay ? null : localTime(o.start), title: o.title, location: o.location?.trim() || null }));
   const places = [
     ...new Set(
-      [...events.map((e) => e.location), ...workouts.map((w) => w.place)]
+      [...events.map((e) => e.location), ...sessions.map((w) => w.place)]
         .filter((p): p is string => Boolean(p))
         .map((p) => p.slice(0, 120)),
     ),

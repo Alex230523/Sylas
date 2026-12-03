@@ -83,6 +83,12 @@ export function habitStreak(
   return { value: streak, unit: "jours" };
 }
 
+/** Une série accordée : « 1 jour », « 12 jours », « 1 semaine ». */
+export function describeStreak(streak: { value: number; unit: "jours" | "semaines" }): string {
+  const singular = streak.unit === "jours" ? "jour" : "semaine";
+  return `${streak.value} ${streak.value > 1 ? streak.unit : singular}`;
+}
+
 /** Taux de réussite sur les `days` derniers jours prévus (0 à 1), null s'il n'y en a aucun. */
 export function completionRate(habit: HabitSchedule, doneDays: ReadonlySet<string>, today: string, days: number): number | null {
   if (habit.frequency === "weekly") {

@@ -13,7 +13,7 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 | [Téléphone perdu](telephone-perdu.md)                                  | iPhone perdu, volé ou vendu                                                              |
 | [Accès d'urgence](acces-d-urgence.md)                                  | Plus aucun moyen de se connecter ; un proche doit accéder à SYLAS                        |
 | [Connecter Apple Calendar](connecter-apple-calendar.md)                | Lot 1 : brancher iCloud et Powerchair Manager, ou réautoriser                            |
-| [Importer depuis Notion](importer-depuis-notion.md)                    | Lot 1 : reprendre les tâches de Notion (rejouable)                                       |
+| [Importer depuis Notion](importer-depuis-notion.md)                    | Lot 1 : reprendre les tâches de Notion ; lot 5 : les habitudes (rejouable)               |
 | [Raccourci « Note dans SYLAS »](raccourci-siri.md)                     | Lot 1 : capturer une tâche avec Siri ou la feuille de partage                            |
 | [Clé Claude et plafond de dépense](cle-claude-et-budget.md)            | Lot 2 : donner une clé à SYLAS, changer de clé, plafond atteint, jeu de test du tri      |
 | [Brancher Gmail et le Workspace de Prêt](brancher-gmail.md)            | Lot 2 : application Google, autorisation du Workspace, boîtes Google, réautoriser        |
@@ -24,5 +24,6 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 | [Installer Paperless-ngx](installer-paperless.md)                      | Lot 3 : profil « documents », jeton de SYLAS, Raccourci « Range ce ticket », mise à jour |
 | [Installer Actual Budget](installer-actual-budget.md)                  | Lot 4 : profil « finances », budgets, Enable Banking, brancher SYLAS, mise à jour        |
 | [Renouveler un accès bancaire](renouveler-un-consentement-bancaire.md) | Lot 4 : tous les 90 jours au plus, ou quand Actual demande de relier un compte           |
-
-Prévus avec leurs lots : renouveler un consentement bancaire (lot 4).
+| [Brancher Apple Santé](brancher-apple-sante.md)                        | Lot 5 : Health Auto Export, séances et mesures vers SYLAS, jeton « Apple Santé »         |
+| [Raccourci « Arrivée à la Basic-Fit »](raccourci-basic-fit.md)         | Lot 5 : la séance du jour préparée en arrivant à la salle, jeton « Sport »               |
+| [Brancher Strava](brancher-strava.md)                                  | Lot 5 : application Strava d'Alex, affichage seulement, débrancher                       |

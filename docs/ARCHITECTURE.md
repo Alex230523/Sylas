@@ -18,7 +18,8 @@
  └──────────────────────────────────────────────────────────────────────────────────────┘
         ▲ Le worker va chercher les données (iCloud, Outlook, Gmail, applications du méga hub,
           GitHub, banques, Strava…) et appelle Claude et Open-Meteo : rien n'entre de
-          l'extérieur, aucun port n'est ouvert.
+          l'extérieur, aucun port n'est ouvert. Les Raccourcis et Health Auto Export de
+          l'iPhone postent par Tailscale, avec un jeton de capture.
 ```
 
 | Processus                       | Code                        | Rôle                                                                                                          |
@@ -245,6 +246,42 @@ Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu
  web : Réglages › Finances ─► API HTTP du serveur d'Actual (mot de passe essayé, budgets) ; jamais la bibliothèque
 ```
 
+## Modèle de données (lot 05)
+
+| Table                                  | Migration | Rôle                                                                                                                                     |
+| -------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `workouts`                             | 0018      | Une séance par élément `workout` : sport, source (Apple Santé, arrivée à la salle, saisie), état (faite, à confirmer), mesures, rotation |
+| `sport_settings`, `sport_routines`     | 0018      | Jours d'entraînement et forme du jour ; séances de la rotation (contenu, version allégée, ordre)                                         |
+| `sport_goals`, `sport_medals`          | 0018      | Objectifs (volume sur une période, course datée) rattachés à un élément `goal` ; médailles gagnées (code du palier)                      |
+| `sport_skills`, `sport_skill_steps`    | 0018      | Compétences de calisthenics par étapes ; date de chaque étape franchie                                                                   |
+| `sport_equipment`, `sport_maintenance` | 0018      | Vélos et chaussures (compteur de départ, par défaut) ; entretiens par intervalle de kilomètres, tâche de rappel reliée                   |
+| `sport_readiness`                      | 0018      | Forme du jour : un niveau et des raisons génériques, jamais une mesure ; notification déjà faite                                         |
+| `health_metrics`                       | 0018      | Mesures d'Apple Santé par sorte et par jour, valeur chiffrée (module Santé)                                                              |
+| `apple_health_receipts`                | 0018      | Envois de Health Auto Export : nombres seulement, 60 jours                                                                               |
+| `strava_activities`, `strava_gear`     | 0018      | Cache d'affichage de Strava, 7 jours au plus ; effacé avec le connecteur                                                                 |
+| `habits`, `habit_checks`               | 0019      | Habitudes (fréquence, règle pour se cocher seule, source Notion) ; coches par jour et qui les a posées                                   |
+| `journal_entries`                      | 0019      | Une entrée par jour (élément `journal_entry`) : humeur en clair, texte et journée photographiée chiffrés                                 |
+
+### Sport ([ADR 0028](decisions/0028-sport-apple-sante-et-strava.md))
+
+```
+ Apple Watch ─► Apple Santé ─► Health Auto Export (iPhone déverrouillé) ─► POST /api/capture/sante (jeton « Apple Santé »)
+        séances ─► workouts + éléments « workout » (identifiant de l'app : pas de doublon) ─► sport.workout_recorded
+        mesures ─► health_metrics (chiffrées) ─► health.metrics_received ─► forme du jour (worker) ─► sport_readiness
+ Raccourci « Arrivée » ─► POST /api/capture/sport (jeton « Sport ») ─► séance à confirmer (rotation suivante)
+        ◄── confirmée par la séance de la montre (−4 h / +30 min), ou d'un clic
+ Strava ─► connecteur strava (30 min) ─► strava_activities / strava_gear (7 jours, purge horaire) ─► affichage seulement
+```
+
+### Journal ([ADR 0029](decisions/0029-journal-et-habitudes.md))
+
+```
+ agenda + séances + arrivées + tâches faites + habitudes ─► gatherDay ─► journée affichée
+        21 h 30 (ou première écriture) ─► photographiée, chiffrée (journal_entries.facts_encrypted)
+ Alex : humeur (en clair) + texte (chiffré) ; rappel du soir sans contenu si rien n'est écrit
+ séance ou mesures reçues, et 22 h ─► habitudes cochées seules (une coche d'Alex gagne toujours)
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```
@@ -380,6 +417,7 @@ Routes API du lot 04 :
 | `automations-events`   | 30 s + réveil  | Règles qui réagissent au journal (`processAutomationEvents`)                                                                                                                                                                               |
 | `automations-schedule` | 1 min          | Règles programmées ou demandées (« Lancer maintenant ») : briefing, revue, digest, préparation, échéances…                                                                                                                                 |
 | `calendar-occurrences` | 24 h           | Prolonge la fenêtre des occurrences des séries répétées                                                                                                                                                                                    |
+| `strava-cache`         | 1 h            | Efface du cache de Strava ce qui a plus de 7 jours, même Strava coupé (accord de l'API, [ADR 0028](decisions/0028-sport-apple-sante-et-strava.md))                                                                                         |
 | `notifications-push`   | 30 s + réveil  | Lit le journal, pousse les alertes `warning`/`critical`                                                                                                                                                                                    |
 | `housekeeping`         | 24 h           | Vieilles notifications lues, suivis de synchronisation et d'automatisations, états OAuth, propositions expirées, sessions                                                                                                                  |
 

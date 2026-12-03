@@ -4,7 +4,7 @@ import { Empty, Panel } from "../hud";
 import { JournalTabs } from "../sport/tabs";
 import { CaptureDayButton, EntryEditor, HabitChecklist } from "./journal-forms";
 import { addDays } from "@/lib/time";
-import { describeFrequency, longDay, moodLabel } from "@/domains/journal/format";
+import { describeFrequency, describeStreak, longDay, moodLabel } from "@/domains/journal/format";
 import type { DaySnapshot, JournalDay, JournalEntry } from "@/domains/journal/entries";
 import type { HabitDay } from "@/domains/journal/habits";
 
@@ -95,7 +95,8 @@ export function JournalDayView({ data }: { data: JournalDayData }) {
           <h1 className="page-title">{isToday ? "Journal" : `Journal du ${longDay(day)}`}</h1>
           <p className="page-intro">
             {isToday ? `${longDay(day).replace(/^./, (c) => c.toUpperCase())}. ` : ""}
-            SYLAS note la journée ; tu y ajoutes ton humeur et tes mots. Tout est chiffré dans la base, rien ne part chez Claude.
+            SYLAS note la journée ; tu y ajoutes ton humeur et tes mots. Tes mots et la journée notée sont chiffrés dans la base ; rien ne
+            part chez Claude.
           </p>
         </div>
         <nav className="cluster" aria-label="Jours du journal">
@@ -139,7 +140,7 @@ export function JournalDayView({ data }: { data: JournalDayData }) {
                 detail: [
                   describeFrequency(h.habit),
                   h.habit.frequency === "weekly" ? `${h.weekDone}/${h.habit.timesPerWeek} cette semaine` : "",
-                  h.streak.value ? `série de ${h.streak.value} ${h.streak.unit}` : "",
+                  h.streak.value ? `série de ${describeStreak(h.streak)}` : "",
                 ]
                   .filter(Boolean)
                   .join(" · "),
@@ -176,11 +177,20 @@ export function JournalDayView({ data }: { data: JournalDayData }) {
           <ol className="mood-strip" aria-label="Humeur des 30 derniers jours">
             {moods.map((m) => (
               <li key={m.day} data-mood={m.mood ?? undefined}>
-                <Link
-                  href={m.day === today ? "/journal" : `/journal/${m.day}`}
-                  aria-label={`${formatDay(m.day)} : ${moodLabel(m.mood) ?? "pas d'humeur notée"}`}
-                >
-                  <span aria-hidden="true">{m.mood ?? "·"}</span>
+                {/* Le chiffre visible fait partie du nom du lien (WCAG 2.5.3) : « jeu. 3 déc. : 4 (Bonne) ». */}
+                <Link href={m.day === today ? "/journal" : `/journal/${m.day}`}>
+                  <span className="sr">{formatDay(m.day)} : </span>
+                  {m.mood ? (
+                    <>
+                      {m.mood}
+                      <span className="sr"> ({moodLabel(m.mood)})</span>
+                    </>
+                  ) : (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="sr">pas d&apos;humeur notée</span>
+                    </>
+                  )}
                 </Link>
               </li>
             ))}

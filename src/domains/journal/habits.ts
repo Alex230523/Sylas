@@ -100,13 +100,12 @@ async function doneDaysSince(db: Queryable, from: string): Promise<Map<string, S
 
 /** Le tableau du jour : chaque habitude, son état, sa série, sa réussite sur 30 jours. */
 export async function habitBoard(db: Queryable, today = localDate()): Promise<HabitDay[]> {
-  const [habits, done, todayChecks] = await Promise.all([
-    listHabits(db),
-    doneDaysSince(db, addDays(today, -400)),
-    db.query<{ habit_id: string; done: boolean; source: string }>(`SELECT habit_id, done, source FROM habit_checks WHERE day = $1`, [
-      today,
-    ]),
-  ]);
+  const habits = await listHabits(db);
+  const done = await doneDaysSince(db, addDays(today, -400));
+  const todayChecks = await db.query<{ habit_id: string; done: boolean; source: string }>(
+    `SELECT habit_id, done, source FROM habit_checks WHERE day = $1`,
+    [today],
+  );
   const checks = new Map(todayChecks.rows.map((r) => [r.habit_id, r]));
   return habits.map((habit) => {
     const days = done.get(habit.id) ?? new Set<string>();

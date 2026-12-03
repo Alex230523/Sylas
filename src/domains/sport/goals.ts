@@ -129,13 +129,12 @@ function toGoal(r: GoalRow, facts: readonly WorkoutFact[], today: string): Sport
 
 /** Objectifs non retirés : en cours d'abord, puis atteints, puis abandonnés. */
 export async function listGoals(db: Queryable, today = localDate(), facts?: readonly WorkoutFact[]): Promise<SportGoal[]> {
-  const [rows, all] = await Promise.all([
-    db.query<GoalRow>(
-      `${SELECT} WHERE i.archived_at IS NULL
-        ORDER BY CASE g.status WHEN 'active' THEN 0 WHEN 'achieved' THEN 1 ELSE 2 END, coalesce(g.race_on, g.ends_on), i.created_at`,
-    ),
-    facts ? Promise.resolve(facts) : workoutFacts(db),
-  ]);
+  // L'une après l'autre : `db` peut être le client d'une transaction.
+  const rows = await db.query<GoalRow>(
+    `${SELECT} WHERE i.archived_at IS NULL
+      ORDER BY CASE g.status WHEN 'active' THEN 0 WHEN 'achieved' THEN 1 ELSE 2 END, coalesce(g.race_on, g.ends_on), i.created_at`,
+  );
+  const all = facts ?? (await workoutFacts(db));
   return rows.rows.map((r) => toGoal(r, all, today));
 }
 

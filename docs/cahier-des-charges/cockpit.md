@@ -37,7 +37,7 @@ Lit tous les modules ; ne stocke rien en propre (sauf la mise en page des widget
 
 ## Notes
 
-La version 0 livrée au lot 00 n'affiche que des données réelles du socle : santé du système, notifications, journal, contextes, sécurité, feuille de route, connecteurs. Le lot 1 ajoute en tête « Aujourd'hui » (événements du jour), « Trois priorités », « Capture rapide » et « Semaine » (sept jours, couleurs des contextes) ; chaque widget disparaît si son module est coupé. Le lot 2 ajoute « Briefing du matin » (avec la météo et « Écouter »), « À valider » (propositions de l'IA), « Mails à traiter », « Colis » et « Méga hub ». Toujours aucune donnée inventée : un widget vide le dit.
+La version 0 livrée au lot 00 n'affiche que des données réelles du socle : santé du système, notifications, journal, contextes, sécurité, feuille de route, connecteurs. Le lot 1 ajoute en tête « Aujourd'hui » (événements du jour), « Trois priorités », « Capture rapide » et « Semaine » (sept jours, couleurs des contextes) ; chaque widget disparaît si son module est coupé. Le lot 2 ajoute « Briefing du matin » (avec la météo et « Écouter »), « À valider » (propositions de l'IA), « Mails à traiter », « Colis » et « Méga hub ». Le lot 5 ajoute « Sport » (séance du jour, version allégée, arrivée à confirmer) et « Journal du jour » (habitudes à cocher, journal écrit ou à écrire) ; le panneau des événements de SYLAS s'appelle « Événements » et mène à Réglages › Journaux. Toujours aucune donnée inventée : un widget vide le dit.
 
 ## Points ouverts
 

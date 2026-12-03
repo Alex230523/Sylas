@@ -14,6 +14,8 @@ Compléments et médicaments, prises du jour, problèmes de santé, soignants, r
 | `intakes.ts`    | Prises : créneaux du jour (`daySchedule`, avec ou sans noms), prise notée (pris / sauté, stock ajusté, verrou contre le double appui), « C'est pris » pour un créneau, historique | non   |
 | `records.ts`    | Problèmes de santé, vaccins (et rappels à prévoir), soignants (personnes du CRM), rendez-vous (avec événement d'agenda au titre neutre)                                           | non   |
 | `shopping.ts`   | Liste de courses : ajout, coché, retrait, vider ; ligne ajoutée par la règle de stock (une ouverte par traitement)                                                                | non   |
+| `measures.ts`   | Mesures d'Apple Santé (lot 5) : sortes, unités, libellés, durées (« 7 h 05 »), valeurs lisibles (« 78,4 kg »)                                                                     | oui   |
+| `metrics.ts`    | Mesures d'Apple Santé (lot 5) : enregistrement par sorte et par jour (chiffré, remplacé si renvoyé), lecture avec le trousseau, couverture (sortes et jours, sans valeur)         | non   |
 
 ## Tables (migration 0015)
 
@@ -26,14 +28,15 @@ Compléments et médicaments, prises du jour, problèmes de santé, soignants, r
 | `health_appointments`  | Rendez-vous : date, soignant, motif et notes chiffrés, événement de l'agenda relié                                                                                         |
 | `health_vaccines`      | Vaccins : nom et notes chiffrés, date, rappel prévu                                                                                                                        |
 | `shopping_list_items`  | Lignes de la liste de courses : libellé, quantité, ajoutée par Alex ou par SYLAS (traitement relié), cochée                                                                |
+| `health_metrics`       | (migration 0018, lot 5) Une mesure d'Apple Santé par sorte et par jour : valeur chiffrée (contexte `health:metric:<id>:value`), reçue quand                                |
 
 ## Événements
 
-- **Émis** : `health.intake_recorded` (statut et nombre seulement ; pour un créneau, sans élément), `shopping.list_changed` (action, automatique ou non), plus `item.*` et `link.*` du socle. L'audit note `health.record_viewed` (ouverture de la zone) et `health.record_deleted`, sans contenu.
+- **Émis** : `health.intake_recorded` (statut et nombre seulement ; pour un créneau, sans élément), `health.metrics_received` (lot 5 : nombre et sortes de mesures, émis par la réception d'Apple Santé du module Sport), `shopping.list_changed` (action, automatique ou non), plus `item.*` et `link.*` du socle. L'audit note `health.record_viewed` (ouverture de la zone) et `health.record_deleted`, sans contenu.
 - **Écoutés** : aucun. Les règles « Rappels de prise et stock » et « Rappels de vaccin » sont dans `src/automations/health-reminders.ts`.
 
 ## Limites
 
 - Le contenu chiffré n'est pas cherchable (voulu).
 - « Retirer » archive l'élément ; le contenu reste chiffré en base en attendant une purge générale des éléments archivés.
-- Les mesures d'Apple Santé arrivent avec le Sport (lot 5).
+- Les mesures d'Apple Santé (lot 5) arrivent par le module Sport (`ingestHealthExport`) ; elles ne se lisent qu'avec le trousseau, donc dans la zone santé (`/sante/mesures`) ou par le worker (forme du jour, habitudes cochées seules). Ni tension ni glycémie pour l'instant.

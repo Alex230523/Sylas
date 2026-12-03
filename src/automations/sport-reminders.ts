@@ -179,11 +179,9 @@ async function dayFacts(db: Queryable, keyring: Keyring, day: string, needsHealt
     minutes: Math.round((w.durationSeconds ?? 0) / 60),
   }));
   if (!needsHealth) return { workouts, sleepHours: null, steps: null, mindfulMinutes: null };
-  const [sleep, steps, mindful] = await Promise.all([
-    readSleepHours(db, keyring, day, day),
-    readMetric(db, keyring, "steps", day, day),
-    readMetric(db, keyring, "mindful", day, day),
-  ]);
+  const sleep = await readSleepHours(db, keyring, day, day);
+  const steps = await readMetric(db, keyring, "steps", day, day);
+  const mindful = await readMetric(db, keyring, "mindful", day, day);
   return { workouts, sleepHours: sleep[0]?.value ?? null, steps: steps[0]?.value ?? null, mindfulMinutes: mindful[0]?.value ?? null };
 }
 

@@ -103,7 +103,6 @@ export const AUDIT_ACTIONS = [
   "sport.equipment_saved",
   "sport.equipment_retired",
   "sport.maintenance_saved",
-  "sport.goal_saved",
   "sport.strava_app_saved",
   "sport.strava_connected",
   "sport.strava_disconnected",

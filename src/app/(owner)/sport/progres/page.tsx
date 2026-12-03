@@ -161,9 +161,10 @@ export default async function ProgressPage() {
             <ul className="list" style={{ gap: 6 }}>
               {records.map((r) => (
                 <li key={`${r.kind}-${r.sport ?? "tous"}`} className="row">
-                  <span>{r.label}</span>
+                  {/* Le lien seul dans sa ligne : au milieu d'un texte, il devrait se distinguer autrement que par sa couleur. */}
+                  <Link href={`/sport/seances/${r.itemId}`}>{r.label}</Link>
                   <span className="mono tiny">
-                    <Link href={`/sport/seances/${r.itemId}`}>{r.value}</Link> · {formatDay(r.day)}
+                    {r.value} · {formatDay(r.day)}
                   </span>
                 </li>
               ))}

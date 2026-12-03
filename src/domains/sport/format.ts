@@ -63,7 +63,10 @@ const PATTERNS: [Sport, RegExp][] = [
 
 /** Nom d'Apple Santé ou saisi → sport normalisé (« autre » si rien ne correspond). */
 export function normalizeSport(name: string): Sport {
-  const clean = name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const clean = name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
   for (const [sport, pattern] of PATTERNS) if (pattern.test(clean)) return sport;
   return "other";
 }

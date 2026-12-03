@@ -279,15 +279,20 @@ function habitBody(data: FormData) {
 
 export function HabitForm({ sports }: { sports: Option[] }) {
   const { busy, error, notice, run } = useAction();
+  // Fréquence et règle sont un état React que `form.reset()` ne touche pas : les champs sont recréés après un ajout.
+  const [round, setRound] = useState(0);
   return (
     <form
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const ok = await run(() => api("/api/journal/habitudes", { body: habitBody(data) }), "Habitude ajoutée.");
-        if (ok) form.reset();
+        if (ok) {
+          form.reset();
+          setRound((r) => r + 1);
+        }
       })}
     >
-      <HabitFields sports={sports} />
+      <HabitFields key={round} sports={sports} />
       <Feedback error={error} notice={notice} />
       <div>
         <button type="submit" className="btn primary" disabled={busy}>

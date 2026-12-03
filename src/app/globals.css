@@ -70,6 +70,7 @@ a:hover {
 /* Un lien au milieu d'une phrase doit se distinguer autrement que par sa couleur (WCAG 1.4.1). */
 p a,
 li > p a,
+.steps a,
 .empty a {
   text-decoration: underline;
   text-underline-offset: 2px;

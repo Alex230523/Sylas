@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatAgo, formatDateTime } from "@/components/format";
+import { formatAgo, formatDateTime, formatDay } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
 import { StravaAppForm, StravaConnection } from "@/components/sport/strava-settings";
 import { publicUrl } from "@/lib/env";
@@ -128,7 +128,10 @@ export default async function SportSettingsPage({ searchParams }: { searchParams
               <p className="tiny soft">
                 Mesures reçues :{" "}
                 {coverage
-                  .map((c) => `${METRIC_LABELS[c.kind].toLowerCase()} (${c.days} jour${c.days > 1 ? "s" : ""}, dernier le ${c.lastDay})`)
+                  .map(
+                    (c) =>
+                      `${METRIC_LABELS[c.kind].toLowerCase()} (${c.days} jour${c.days > 1 ? "s" : ""}, dernier le ${formatDay(c.lastDay)})`,
+                  )
                   .join(" · ")}
                 .
               </p>

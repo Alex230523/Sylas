@@ -49,11 +49,15 @@ export type Equipment = {
   maintenance: Maintenance[];
 };
 
-/** « Bientôt » : il reste moins de 10 % de l'intervalle, ou moins de 100 km. */
+/**
+ * « Bientôt » : il reste moins de 10 % de l'intervalle ou moins de 100 km,
+ * mais jamais plus du quart de l'intervalle (un entretien tous les 50 km
+ * n'est pas « bientôt » dès qu'il vient d'être fait).
+ */
 export function maintenanceState(sinceKm: number, intervalKm: number): MaintenanceState {
   const remaining = intervalKm - sinceKm;
   if (remaining <= 0) return "due";
-  return remaining <= Math.max(100, intervalKm * 0.1) ? "soon" : "ok";
+  return remaining <= Math.min(Math.max(100, intervalKm * 0.1), intervalKm * 0.25) ? "soon" : "ok";
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;

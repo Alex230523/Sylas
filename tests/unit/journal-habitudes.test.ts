@@ -5,6 +5,7 @@ import {
   completionRate,
   describeAutoRule,
   describeFrequency,
+  describeStreak,
   entryTitle,
   habitStreak,
   isScheduledOn,
@@ -37,6 +38,11 @@ describe("habitudes", () => {
     // Lundi et jeudi : les jours non prévus ne cassent pas la série.
     const gym = new Set(["2026-11-23", "2026-11-26", "2026-11-30", "2026-12-03"]);
     expect(habitStreak(gymDays, gym, "2026-12-03")).toEqual({ value: 4, unit: "jours" });
+    // Accordée : « série de 1 jour », pas « 1 jours ».
+    expect(describeStreak({ value: 1, unit: "jours" })).toBe("1 jour");
+    expect(describeStreak({ value: 4, unit: "jours" })).toBe("4 jours");
+    expect(describeStreak({ value: 1, unit: "semaines" })).toBe("1 semaine");
+    expect(describeStreak({ value: 2, unit: "semaines" })).toBe("2 semaines");
   });
 
   it("compte les semaines réussies d'une habitude « N fois par semaine »", () => {

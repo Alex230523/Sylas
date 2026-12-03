@@ -37,7 +37,7 @@ import { daySchedule } from "@/domains/health/intakes";
 import { countOpenShopping } from "@/domains/health/shopping";
 import { formatCents } from "@/domains/finances/format";
 import { listBudgets } from "@/domains/finances/overview";
-import { describeFrequency } from "@/domains/journal/format";
+import { describeFrequency, describeStreak } from "@/domains/journal/format";
 import { isWritten } from "@/domains/journal/entries";
 import { habitBoard } from "@/domains/journal/habits";
 import { readinessSuggestsLight } from "@/domains/sport/readiness";
@@ -410,7 +410,7 @@ export default async function CockpitPage() {
                   state: h.state,
                   automatic: h.automatic,
                   scheduled: h.scheduled,
-                  detail: [describeFrequency(h.habit), h.streak.value ? `série de ${h.streak.value} ${h.streak.unit}` : ""]
+                  detail: [describeFrequency(h.habit), h.streak.value ? `série de ${describeStreak(h.streak)}` : ""]
                     .filter(Boolean)
                     .join(" · "),
                 }))}
