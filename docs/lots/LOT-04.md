@@ -38,6 +38,7 @@ Détail par table : [ARCHITECTURE.md](../ARCHITECTURE.md#modèle-de-données-lot
 ## Nouvelles dépendances
 
 - `@actual-app/api` **26.11.0** (version exacte) : la seule façon de lire et d'écrire un budget d'Actual ; chargée à la demande, dans le worker seulement (`serverExternalPackages`).
+- Les images Docker installent leurs dépendances **sans scripts** (`npm ci --ignore-scripts`), puis relancent celui d'esbuild : `better-sqlite3` (bibliothèque d'Actual) apporte ses binaires précompilés, mais `npm ci`, qui ne lit que le verrou, lancerait sa compilation (node-gyp, sans Python dans l'image).
 - `@actual-app/sync-server` **26.11.0**, en développement seulement : le vrai serveur d'Actual pour `tests/integration/actual.integration.ts`. `npm audit` y signale 3 vulnérabilités modérées (`minimatch` par `migrate`), absentes de ce qui part en production (`npm audit --omit=dev` : 0).
 
 ## Mise à jour sur le NAS
