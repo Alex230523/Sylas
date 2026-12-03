@@ -8,7 +8,7 @@ Chaque fiche dit : le périmètre, ce qui a changé (code, données, interface),
 
 | Date       | Évolution                                                        | Pull request |
 | ---------- | ---------------------------------------------------------------- | ------------ |
-| 2026-12-03 | [Thème « clair et calme »](2026-12-03-a-theme-clair-et-calme.md) | à venir      |
+| 2026-12-03 | [Thème « clair et calme »](2026-12-03-a-theme-clair-et-calme.md) | n° 40        |
 
 ## À planifier
 
