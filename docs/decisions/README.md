@@ -31,5 +31,7 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0025 | [Documents : un coffre chiffré dans SYLAS, Paperless-ngx pour le reste](0025-documents-coffre-et-paperless.md)        | Acceptée |
 | 0026 | [Finances : Actual Budget tient les comptes, SYLAS lit et n'écrit que les catégories](0026-finances-actual-budget.md) | Acceptée |
 | 0027 | [Classement des transactions : Claude pose seul quand il est sûr, propose sinon](0027-classement-par-claude.md)       | Acceptée |
+| 0028 | [Sport : Apple Santé tient le journal des séances, Strava est seulement affiché](0028-sport-apple-sante-et-strava.md) | Acceptée |
+| 0029 | [Journal et habitudes : la journée notée par SYLAS, les mots d'Alex chiffrés](0029-journal-et-habitudes.md)           | Acceptée |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

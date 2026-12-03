@@ -1,0 +1,246 @@
+import type { CSSProperties } from "react";
+import Link from "next/link";
+import { formatAgo, formatDay, formatTime } from "@/components/format";
+import { Empty, Panel } from "@/components/hud";
+import { SportTabs } from "@/components/sport/tabs";
+import { PendingWorkoutActions } from "@/components/sport/workout-forms";
+import { addDays, localDate, startOfWeek } from "@/lib/time";
+import { stravaStatus } from "@/connectors/sport-accounts";
+import { listReceipts } from "@/domains/sport/apple-health";
+import { formatDistance, formatDuration, formatInteger } from "@/domains/sport/format";
+import { listGoals } from "@/domains/sport/goals";
+import { formatGoalValue, GOAL_METRIC_LABELS } from "@/domains/sport/progress";
+import { DEFAULT_LIGHT_SESSION, READINESS_LABELS, READINESS_REASON_LABELS, readinessSuggestsLight } from "@/domains/sport/readiness";
+import { getReadiness } from "@/domains/sport/readiness-store";
+import { listStravaActivities, stravaActivityUrl } from "@/domains/sport/strava";
+import { listWorkouts, rotationState } from "@/domains/sport/workouts";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Sport" };
+
+/**
+ * Sport (lot 5, ADR 0028) : la séance du jour (rotation, forme du jour,
+ * arrivée à la salle à confirmer), la semaine, les objectifs en cours et,
+ * si Strava est branché, ses activités des 7 derniers jours (affichées
+ * seulement, jamais gardées plus longtemps ni envoyées à Claude).
+ */
+export default async function SportPage() {
+  await requireOwnerPage();
+  const pool = getPool();
+  const today = localDate();
+  const monday = startOfWeek(today);
+  const [state, readiness, week, goals, strava, receipts] = await Promise.all([
+    rotationState(pool, today),
+    getReadiness(pool, today),
+    listWorkouts(pool, { from: monday, to: today, status: "done" }),
+    listGoals(pool, today),
+    stravaStatus(pool),
+    listReceipts(pool, 1),
+  ]);
+  const stravaActivities = strava.connector?.enabled ? await listStravaActivities(pool) : [];
+  const recent = await listWorkouts(pool, { from: addDays(today, -7), to: today, status: "done" });
+  const plan = state.plan;
+  const light = readiness && readinessSuggestsLight(readiness.level);
+  const weekMinutes = Math.round(week.reduce((s, w) => s + (w.durationSeconds ?? 0), 0) / 60);
+  const weekKm = week.reduce((s, w) => s + (w.distanceM ?? 0), 0);
+  const activeGoals = goals.filter((g) => g.status === "active").slice(0, 4);
+  // Une activité Strava est « dans ton journal » quand une séance d'Apple Santé a commencé à 10 minutes près : calculé à l'affichage, jamais gardé.
+  const inJournal = (startedAt: Date) => recent.some((w) => Math.abs(w.startedAt.getTime() - startedAt.getTime()) <= 10 * 60_000);
+
+  return (
+    <div className="stack">
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Sport</h1>
+          <p className="page-intro">
+            Le journal de toutes tes séances, venues d&apos;Apple Santé, de ton arrivée à la salle ou saisies ici. La rotation avance toute
+            seule ; la forme du jour propose une version allégée après une mauvaise nuit.
+          </p>
+        </div>
+        <Link className="lnk" href="/reglages/sport">
+          Réglages →
+        </Link>
+      </div>
+      <SportTabs current="/sport" />
+
+      {receipts.length === 0 && (
+        <p className="alert">
+          Apple Santé n&apos;a encore rien envoyé. Installe Health Auto Export sur l&apos;iPhone et crée l&apos;automatisation vers SYLAS :{" "}
+          <Link href="/reglages/sport">Réglages › Sport</Link> (pas à pas : docs/runbooks/brancher-apple-sante.md).
+        </p>
+      )}
+
+      <div className="g">
+        <Panel id="aujourdhui" title="Aujourd'hui" span={6} aside={<b>{formatDay(today).toUpperCase()}</b>}>
+          <div className="stack">
+            {plan.kind === "none" && (
+              <Empty>
+                Pas encore de rotation. Crée tes séances (A, B, C, D…) dans <Link href="/sport/plan">Plan</Link> : SYLAS annoncera la
+                suivante.
+              </Empty>
+            )}
+            {plan.kind === "planned" && (
+              <p>
+                Séance prévue : <strong>{plan.routine.name}</strong>
+              </p>
+            )}
+            {plan.kind === "next" && (
+              <p>
+                Prochaine séance : <strong>{plan.routine.name}</strong>
+              </p>
+            )}
+            {plan.kind === "rest" && (
+              <p>
+                Repos aujourd&apos;hui. Prochaine séance : <strong>{plan.routine.name}</strong>, {formatDay(plan.nextDay)}.
+              </p>
+            )}
+            {plan.kind === "done" && (
+              <p>
+                Séance du jour faite
+                {plan.routine ? (
+                  <>
+                    {" "}
+                    : <strong>{plan.routine.name}</strong>
+                  </>
+                ) : (
+                  ""
+                )}
+                . ✓
+              </p>
+            )}
+            {(plan.kind === "planned" || plan.kind === "next") && (
+              <>
+                {plan.routine.content && <p className="prose tiny soft">{plan.routine.content}</p>}
+                {light && (
+                  <div className="alert" data-tone="warning">
+                    <p>
+                      <strong>Version allégée proposée.</strong> {plan.routine.lightContent ?? DEFAULT_LIGHT_SESSION}
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+            {readiness && state.readinessEnabled && (
+              <p className="tiny soft">
+                Forme du jour : {READINESS_LABELS[readiness.level]}
+                {readiness.reasons.length > 0 && ` (${readiness.reasons.map((r) => READINESS_REASON_LABELS[r]).join(", ")})`}. Détail dans{" "}
+                <Link href="/sante/mesures">Santé › Mesures</Link>.
+              </p>
+            )}
+            {state.pending.map((w) => (
+              <div key={w.id} className="stack" style={{ gap: 6 }}>
+                <p>
+                  Arrivée à {w.place ?? "la salle"} à {formatTime(w.arrivedAt ?? w.startedAt)} {formatDay(localDate(w.startedAt))}
+                  {w.routineName ? ` — séance ${w.routineName}` : ""} : à confirmer.
+                </p>
+                <PendingWorkoutActions id={w.id} label={`arrivée de ${formatTime(w.arrivedAt ?? w.startedAt)}`} />
+              </div>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel
+          id="semaine"
+          title="Cette semaine"
+          span={6}
+          aside={
+            <b>
+              {week.length} séance{week.length > 1 ? "s" : ""}
+            </b>
+          }
+        >
+          {week.length === 0 ? (
+            <Empty>Aucune séance depuis lundi.</Empty>
+          ) : (
+            <div className="stack">
+              <p className="mono">
+                {formatDuration(weekMinutes * 60)}
+                {weekKm > 0 && ` · ${formatDistance(weekKm)}`}
+              </p>
+              <ul className="list" style={{ gap: 6 }}>
+                {week.map((w) => (
+                  <li key={w.id} className="row">
+                    <Link href={`/sport/seances/${w.id}`}>{w.title}</Link>
+                    <span className="mono tiny muted">
+                      {formatDay(localDate(w.startedAt))} · {formatDuration(w.durationSeconds)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <Link className="lnk" href="/sport/seances">
+            Toutes les séances →
+          </Link>
+        </Panel>
+
+        <Panel id="objectifs" title="Objectifs" span={6} aside={<Link href="/sport/progres">Progrès</Link>}>
+          {activeGoals.length === 0 ? (
+            <Empty>
+              Aucun objectif en cours. Ajoute-en un dans <Link href="/sport/progres">Progrès</Link> (500 km en 2027, un semi-marathon…).
+            </Empty>
+          ) : (
+            <ul className="list" style={{ gap: 12 }}>
+              {activeGoals.map((g) => (
+                <li key={g.id} className="stack" style={{ gap: 4 }}>
+                  <div className="row">
+                    <span>{g.title}</span>
+                    <span className="mono tiny muted">
+                      {g.progress
+                        ? `${formatGoalValue(g.metric!, g.progress.value)} / ${formatGoalValue(g.metric!, g.progress.target)} ${GOAL_METRIC_LABELS[g.metric!]}`
+                        : g.daysLeft !== null && g.daysLeft >= 0
+                          ? `J−${g.daysLeft}`
+                          : "course passée"}
+                    </span>
+                  </div>
+                  {g.progress && (
+                    <div className="bar" role="img" aria-label={`${Math.round(g.progress.ratio * 100)} % atteint`}>
+                      <span style={{ "--value": `${Math.round(g.progress.ratio * 100)}%` } as CSSProperties} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        {strava.connector?.enabled && (
+          <Panel id="strava" title="Strava · 7 derniers jours" span={6} aside={<span className="tiny">affiché seulement</span>}>
+            {stravaActivities.length === 0 ? (
+              <Empty>
+                Aucune activité Strava ces 7 derniers jours
+                {strava.connector.last_success_at ? ` (lu ${formatAgo(strava.connector.last_success_at)})` : " : première lecture en cours"}
+                .
+              </Empty>
+            ) : (
+              <ul className="list" style={{ gap: 8 }}>
+                {stravaActivities.map((a) => (
+                  <li key={a.id} className="row" style={{ alignItems: "baseline" }}>
+                    <span>
+                      {a.name}
+                      <span className="tiny muted">
+                        {" "}
+                        · {formatDay(localDate(a.startedAt))}
+                        {a.distanceM ? ` · ${formatDistance(a.distanceM)}` : ""}
+                        {a.kudos ? ` · ${formatInteger(a.kudos)} kudos` : ""}
+                        {inJournal(a.startedAt) ? " · dans ton journal" : ""}
+                      </span>
+                    </span>
+                    <a className="lnk tiny" href={stravaActivityUrl(a.id)} target="_blank" rel="noreferrer">
+                      Voir sur Strava<span className="sr"> : {a.name}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="tiny soft" style={{ marginTop: 8 }}>
+              Données de Strava, gardées 7 jours au plus et jamais envoyées à Claude (règles de l&apos;API Strava). Le journal durable vient
+              d&apos;Apple Santé.
+            </p>
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
+}

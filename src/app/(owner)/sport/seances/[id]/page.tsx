@@ -1,0 +1,137 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { formatDayLong, formatTime } from "@/components/format";
+import { Panel } from "@/components/hud";
+import { LinkManager } from "@/components/items/link-manager";
+import { PendingWorkoutActions, WorkoutEditor } from "@/components/sport/workout-forms";
+import { listLinks } from "@/lib/items/links";
+import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
+import { localDate } from "@/lib/time";
+import { listEquipment } from "@/domains/sport/equipment";
+import {
+  feelingLabel,
+  formatDistance,
+  formatDuration,
+  formatInteger,
+  formatPace,
+  SPORT_IDS,
+  SPORTS,
+  sportLabel,
+} from "@/domains/sport/format";
+import { listRoutines } from "@/domains/sport/plan";
+import { RECORD_LABELS, type RecordKind } from "@/domains/sport/progress";
+import { getWorkout } from "@/domains/sport/workouts";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Séance" };
+
+const SOURCE_LABELS = { apple_health: "Apple Santé", basic_fit: "Arrivée à la salle", manual: "Saisie dans SYLAS" } as const;
+
+/**
+ * Fiche d'une séance : ce qu'Apple Santé (ou la saisie) en dit, la séance de
+ * la rotation, le ressenti, les notes, le matériel et les liens (un voyage,
+ * une course de l'agenda…).
+ */
+export default async function WorkoutPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireOwnerPage();
+  const { id } = await params;
+  if (!z.uuid().safeParse(id).success) notFound();
+  const pool = getPool();
+  const workout = await getWorkout(pool, id);
+  if (!workout) notFound();
+  const [routines, equipment, links] = await Promise.all([listRoutines(pool), listEquipment(pool), listLinks(pool, id)]);
+  const pace = formatPace(workout.sport, workout.durationSeconds, workout.distanceM);
+  const facts: [string, string][] = [
+    ["Sport", `${sportLabel(workout.sport)}${workout.activityName !== sportLabel(workout.sport) ? ` (${workout.activityName})` : ""}`],
+    ["Durée", formatDuration(workout.durationSeconds)],
+    ...(workout.distanceM ? ([["Distance", `${formatDistance(workout.distanceM)}${pace ? ` · ${pace}` : ""}`]] as [string, string][]) : []),
+    ...(workout.elevationGainM ? ([["Dénivelé", `${formatInteger(workout.elevationGainM)} m`]] as [string, string][]) : []),
+    ...(workout.activeKcal ? ([["Énergie active", `${formatInteger(workout.activeKcal)} kcal`]] as [string, string][]) : []),
+    ...(workout.avgHr
+      ? ([["Cardio", `${workout.avgHr} bpm en moyenne${workout.maxHr ? `, ${workout.maxHr} au plus` : ""}`]] as [string, string][])
+      : []),
+    ...(workout.indoor !== null ? ([["Lieu", workout.indoor ? "en intérieur" : "en extérieur"]] as [string, string][]) : []),
+    ...(workout.arrivedAt ? ([["Arrivée", `${workout.place ?? "salle"} à ${formatTime(workout.arrivedAt)}`]] as [string, string][]) : []),
+    ...(workout.feeling ? ([["Ressenti", feelingLabel(workout.feeling)!]] as [string, string][]) : []),
+    ["Source", SOURCE_LABELS[workout.source]],
+  ];
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="mono tiny muted">
+          <Link href="/sport">SPORT</Link> / <Link href="/sport/seances">SÉANCES</Link>
+        </p>
+        <h1 className="page-title">{workout.title}</h1>
+        <p className="tiny soft">
+          {formatDayLong(localDate(workout.startedAt))} à {formatTime(workout.startedAt)}
+          {workout.routineName && ` · séance ${workout.routineName}${workout.light ? " (allégée)" : ""}`}
+          {workout.recordFlags.length > 0 &&
+            ` · record : ${workout.recordFlags.map((f) => RECORD_LABELS[f as RecordKind] ?? f).join(", ")}`}
+        </p>
+      </div>
+
+      {workout.status === "pending" && (
+        <div className="alert" data-tone="warning">
+          <p style={{ marginBottom: 8 }}>
+            Arrivée notée par ton Raccourci : confirme la séance si tu l&apos;as faite. Une séance enregistrée par ta montre la confirme
+            seule.
+          </p>
+          <PendingWorkoutActions id={workout.id} label={workout.title} />
+        </div>
+      )}
+
+      <div className="g">
+        <Panel id="mesures" title="La séance" span={6}>
+          <dl className="facts">
+            {facts.map(([label, value]) => (
+              <div key={label} style={{ display: "contents" }}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {workout.notes && (
+            <p className="prose" style={{ marginTop: 12 }}>
+              {workout.notes}
+            </p>
+          )}
+        </Panel>
+
+        <Panel id="corriger" title="Corriger" span={6}>
+          <WorkoutEditor
+            workout={{
+              id: workout.id,
+              sport: workout.sport,
+              routineId: workout.routineId,
+              light: workout.light,
+              feeling: workout.feeling,
+              notes: workout.notes,
+              equipmentId: workout.equipmentId,
+              durationMinutes: workout.durationSeconds ? Math.round(workout.durationSeconds / 60) : null,
+              distanceKm: workout.distanceM ? Math.round(workout.distanceM / 100) / 10 : null,
+              fromAppleHealth: workout.fromAppleHealth,
+            }}
+            sports={SPORT_IDS.map((s) => ({ id: s, label: SPORTS[s].label }))}
+            routines={routines.map((r) => ({ id: r.id, label: r.name }))}
+            equipment={equipment.map((e) => ({ id: e.id, label: e.name }))}
+          />
+        </Panel>
+
+        <Panel id="liens" title="Liens" aside={<b>{links.length}</b>} span={12}>
+          <LinkManager
+            itemId={workout.id}
+            links={links.map((l) => ({
+              linkId: l.linkId,
+              label: l.label,
+              item: { id: l.item.id, title: l.item.title, kind: l.item.kind, archived: l.item.archived },
+            }))}
+            relations={RELATION_IDS.filter((r) => r !== "member_of").map((r) => ({ id: r, label: RELATIONS[r].label }))}
+          />
+        </Panel>
+      </div>
+    </div>
+  );
+}

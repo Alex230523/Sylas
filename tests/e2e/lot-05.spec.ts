@@ -1,0 +1,419 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createPool, type Pool } from "../../src/lib/db";
+import { listAudit } from "../../src/lib/audit/audit";
+import { parseKeyring } from "../../src/lib/crypto/field-encryption";
+import { addDays, localDate } from "../../src/lib/time";
+import { autoHabits, checkReadiness } from "../../src/automations/sport-reminders";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { expectNoA11yViolations } from "./a11y";
+
+/**
+ * Parcours du lot 5 (sport et journal), dans l'ordre d'une journée d'Alex :
+ * les jetons de l'iPhone (Apple Santé, arrivée à la salle) et la rotation
+ * A → B ; la nuit envoyée par Apple Santé et la forme du jour (version
+ * allégée) ; l'arrivée à la Basic-Fit puis la séance confirmée ; une course
+ * d'Apple Santé comptée sur les chaussures par défaut, et un objectif ; les
+ * mesures en zone santé ; les habitudes et le journal du soir ; le cockpit ;
+ * enfin Strava, jusqu'à sa porte (strava.com n'est pas joignable ici : la
+ * page est simulée, et Alex refuse l'accès).
+ *
+ * Le calcul de la forme du jour et les habitudes cochées seules sont le
+ * travail du worker : le test les joue lui-même, avec le vrai code
+ * (checkReadiness, autoHabits). Données fictives.
+ */
+const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+const today = localDate();
+const yesterday = addDays(today, -1);
+
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+let pool: Pool;
+const tokens = { sante: "", sport: "" };
+
+/** Date au format de Health Auto Export (« yyyy-MM-dd HH:mm:ss Z »), en UTC. */
+function hae(date: Date): string {
+  return `${date.toISOString().slice(0, 19).replace("T", " ")} +0000`;
+}
+
+/** Ouvre un bloc repliable (<details>) d'après son résumé, s'il est fermé. */
+async function openDetails(summary: string) {
+  const details = page.locator("details", { has: page.locator("summary", { hasText: summary }) });
+  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) await details.locator("summary").click();
+  return details;
+}
+
+async function createToken(label: string, scope: "sante" | "sport"): Promise<string> {
+  await page.goto("/reglages/raccourcis");
+  await page.getByLabel("Nom de l'appareil").fill(label);
+  await page.getByLabel("Portée").selectOption(scope);
+  await page.getByRole("button", { name: "Créer un jeton" }).click();
+  const token = (await page.locator("code.token").textContent())!.trim();
+  expect(token).toMatch(/^sylas_cap_/);
+  await page.getByRole("button", { name: "J'ai copié le jeton" }).click();
+  await expect(page.locator("code.token")).toHaveCount(0);
+  return token;
+}
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+  });
+  page = await context.newPage();
+  pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+});
+
+test.afterAll(async () => {
+  await pool?.end();
+  await page?.context().close();
+});
+
+test("plan : jetons de l'iPhone, rotation A → B et une compétence de calisthenics", async () => {
+  tokens.sante = await createToken("iPhone e2e (Apple Santé)", "sante");
+  tokens.sport = await createToken("iPhone e2e (salle)", "sport");
+  await expect(page.getByRole("button", { name: "Révoquer le jeton iPhone e2e (Apple Santé)" })).toBeVisible();
+  // « exact » : la page cite aussi les portées dans sa marche à suivre.
+  await expect(page.getByText("· Apple Santé (Health Auto Export)", { exact: true })).toBeVisible();
+  await expect(page.getByText("· arrivée à la salle", { exact: true })).toBeVisible();
+
+  await page.goto("/sport/plan");
+  await expect(page.getByRole("heading", { name: "Plan d'entraînement", level: 1 })).toBeVisible();
+  await expectNoA11yViolations(page);
+  const routines = [
+    { name: "A — Poussée", content: "Développé couché 4×8\nDips 3×10", light: "3×8 sans aller à l'échec" },
+    { name: "B — Tirage", content: "Tractions 5×5", light: "" },
+  ];
+  for (const [i, routine] of routines.entries()) {
+    const add = await openDetails("Ajouter une séance à la rotation");
+    await add.getByLabel("Nom", { exact: true }).fill(routine.name);
+    await add.getByLabel("Exercices (un par ligne)").fill(routine.content);
+    if (routine.light) await add.getByLabel("Version allégée (facultatif)").fill(routine.light);
+    await add.getByRole("button", { name: "Ajouter à la rotation" }).click();
+    // La ligne de la rotation (et non le message, identique d'un ajout à l'autre).
+    await expect(page.getByText(`${i + 1}. ${routine.name}`)).toBeVisible();
+  }
+  await expect(page.getByRole("region", { name: /Rotation/ }).getByText("2 séances")).toBeVisible();
+
+  // Aujourd'hui est un jour d'entraînement : la séance est « prévue », et la forme du jour peut l'alléger.
+  const weekday = new Intl.DateTimeFormat("fr-BE", { weekday: "long", timeZone: "Europe/Brussels" }).format(new Date());
+  const days = page.getByRole("region", { name: /Jours et forme/ });
+  await days.getByLabel(weekday.charAt(0).toUpperCase() + weekday.slice(1), { exact: true }).check();
+  await expect(days.getByLabel("Proposer une version allégée après une mauvaise nuit")).toBeChecked();
+  await days.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Réglages enregistrés." })).toBeVisible();
+
+  const skill = await openDetails("Ajouter une compétence");
+  await skill.getByLabel("Compétence", { exact: true }).fill("Front lever");
+  await skill.getByLabel("Étapes, de la plus facile à la plus dure (une par ligne)").fill("Tuck\nAdvanced tuck\nStraddle\nFull");
+  await skill.getByRole("button", { name: "Ajouter la compétence" }).click();
+  await page.getByRole("button", { name: "« Tuck » maîtrisé (Front lever)" }).click();
+  await expect(page.getByRole("button", { name: "« Advanced tuck » maîtrisé (Front lever)" })).toBeVisible();
+  await expect(page.getByText("1/4")).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("le matin : Apple Santé envoie la nuit, la forme du jour propose la version allégée", async () => {
+  const baseline = Array.from({ length: 7 }, (_, i) => addDays(today, -(i + 1)));
+  const at = (day: string, time: string) => hae(new Date(`${day}T${time}Z`));
+  const morning = {
+    data: {
+      metrics: [
+        {
+          name: "sleep_analysis",
+          units: "hr",
+          data: [
+            {
+              date: at(today, "00:00:00"),
+              totalSleep: 5.2,
+              core: 3.1,
+              deep: 0.7,
+              rem: 1.4,
+              awake: 0.4,
+              inBed: 5.8,
+              sleepStart: at(today, "00:10:00"),
+              sleepEnd: at(today, "05:30:00"),
+              source: "Apple Watch",
+            },
+          ],
+        },
+        {
+          name: "heart_rate_variability",
+          units: "ms",
+          data: [...baseline.map((day) => ({ date: at(day, "06:00:00"), qty: 62 })), { date: at(today, "06:00:00"), qty: 41 }],
+        },
+        {
+          name: "resting_heart_rate",
+          units: "count/min",
+          data: [...baseline.map((day) => ({ date: at(day, "06:00:00"), qty: 52 })), { date: at(today, "06:00:00"), qty: 53 }],
+        },
+        { name: "weight_body_mass", units: "kg", data: [{ date: at(today, "06:30:00"), qty: 78.4 }] },
+        { name: "step_count", units: "count", data: [{ date: at(yesterday, "18:00:00"), qty: 9876 }] },
+      ],
+    },
+  };
+  // Le jeton de l'arrivée à la salle n'ouvre pas la porte d'Apple Santé.
+  const refused = await page.request.post("/api/capture/sante", { headers: { authorization: `Bearer ${tokens.sport}` }, data: morning });
+  expect(refused.status()).toBe(401);
+  const sent = await page.request.post("/api/capture/sante", {
+    headers: { authorization: `Bearer ${tokens.sante}`, "automation-name": "SYLAS" },
+    data: morning,
+  });
+  expect(sent.status()).toBe(200);
+  // 1 nuit, 8 VFC, 8 pouls au repos, 1 pesée, 1 journée de pas.
+  expect(await sent.json()).toMatchObject({ ok: true, workouts: { created: 0, updated: 0, merged: 0 }, metrics: 19, ignored: 0 });
+
+  // Travail du worker (réveillé par health.metrics_received) : la forme du jour, sans aucun chiffre gardé hors de la zone santé.
+  expect(await checkReadiness(pool, keyring, today, false)).toEqual({ level: "low", notified: true });
+  const readiness = (await pool.query(`SELECT level, reasons FROM sport_readiness WHERE day = $1`, [today])).rows[0];
+  expect(readiness).toEqual({ level: "low", reasons: ["short_night", "low_hrv"] });
+  // La notification ne dit rien de la nuit : la séance, et où regarder.
+  const note = (await pool.query(`SELECT title, body FROM notifications WHERE source = 'sport' ORDER BY created_at DESC LIMIT 1`)).rows[0];
+  expect(note).toEqual({ title: "Séance du jour : version allégée proposée", body: "A — Poussée : ouvre Sport pour la version allégée." });
+
+  await page.goto("/sport");
+  await expect(page.getByRole("heading", { name: "Sport", level: 1 })).toBeVisible();
+  const todayPanel = page.getByRole("region", { name: /Aujourd'hui/ });
+  await expect(todayPanel.getByText(/Séance prévue : A — Poussée/)).toBeVisible();
+  await expect(todayPanel.getByText("Version allégée proposée. 3×8 sans aller à l'échec")).toBeVisible();
+  await expect(todayPanel.getByText(/Forme du jour : Forme basse \(nuit courte, récupération en baisse\)/)).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("à la salle : l'arrivée prépare la séance A, confirmée d'un clic", async () => {
+  const arrival = { lieu: "Basic-Fit Exemple" };
+  const wrongDoor = await page.request.post("/api/capture/sport", { headers: { authorization: `Bearer ${tokens.sante}` }, data: arrival });
+  expect(wrongDoor.status()).toBe(401);
+  const arrived = await page.request.post("/api/capture/sport", { headers: { authorization: `Bearer ${tokens.sport}` }, data: arrival });
+  expect(arrived.status()).toBe(201);
+  expect((await arrived.json()).message).toBe("Séance A — Poussée. Bonne séance ! Version allégée proposée (voir SYLAS).");
+  // La zone d'arrivée se déclenche parfois deux fois : la même visite.
+  const twice = await page.request.post("/api/capture/sport", { headers: { authorization: `Bearer ${tokens.sport}` }, data: arrival });
+  expect(twice.status()).toBe(200);
+  expect((await twice.json()).message).toBe("Arrivée déjà notée. Séance A — Poussée.");
+
+  await page.goto("/sport");
+  const todayPanel = page.getByRole("region", { name: /Aujourd'hui/ });
+  await expect(todayPanel.getByText(/Arrivée à Basic-Fit Exemple à .+ — séance A — Poussée : à confirmer\./)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await todayPanel.getByLabel("Durée (min)").fill("50");
+  await todayPanel.getByRole("button", { name: /^Séance faite : arrivée de/ }).click();
+  await expect(todayPanel.getByText(/Séance du jour faite : A — Poussée\. ✓/)).toBeVisible();
+  await expect(page.getByRole("region", { name: /Cette semaine/ }).getByRole("link", { name: "Séance A — Poussée" })).toBeVisible();
+  const done = (await pool.query(`SELECT status, source, duration_seconds, place FROM workouts WHERE source = 'basic_fit'`)).rows;
+  expect(done).toEqual([{ status: "done", source: "basic_fit", duration_seconds: 3000, place: "Basic-Fit Exemple" }]);
+});
+
+test("une course d'Apple Santé sur les chaussures par défaut, corrigée, et un objectif de distance", async () => {
+  await page.goto("/sport/materiel");
+  await expect(page.getByRole("heading", { name: "Matériel", level: 1 })).toBeVisible();
+  const add = page.getByRole("region", { name: /Ajouter du matériel/ });
+  await add.getByLabel("Sorte").selectOption("shoes");
+  await add.getByLabel("Nom", { exact: true }).fill("Chaussures de course fictives");
+  await add.getByLabel("Kilomètres déjà faits").fill("120");
+  await add.getByRole("button", { name: "Ajouter le matériel" }).click();
+  const shoes = page.getByRole("region", { name: /Chaussures de course fictives/ });
+  await expect(shoes.locator(".big")).toContainText("120 km");
+  await expectNoA11yViolations(page);
+
+  const start = new Date(`${yesterday}T07:00:00Z`);
+  const run = await page.request.post("/api/capture/sante", {
+    headers: { authorization: `Bearer ${tokens.sante}` },
+    data: {
+      data: {
+        workouts: [
+          {
+            id: "E2E-RUN-1",
+            name: "Outdoor Run",
+            start: hae(start),
+            end: hae(new Date(start.getTime() + 45 * 60_000)),
+            duration: 45 * 60,
+            distance: { qty: 8.2, units: "km" },
+            activeEnergyBurned: { qty: 520, units: "kcal" },
+            heartRate: { avg: { qty: 152, units: "count/min" }, max: { qty: 176, units: "count/min" } },
+            location: "Outdoor",
+          },
+        ],
+      },
+    },
+  });
+  expect(run.status()).toBe(200);
+  expect((await run.json()).workouts).toEqual({ created: 1, updated: 0, merged: 0 });
+
+  await page.goto("/sport/seances");
+  await expect(page.getByRole("heading", { name: "Séances", level: 1 })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Apple Santé · Course à pied" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("link", { name: "Course à pied · 8,2 km" }).click();
+  await expect(page.getByRole("heading", { name: "Course à pied · 8,2 km", level: 1 })).toBeVisible();
+  await expect(page.getByText("152 bpm en moyenne, 176 au plus")).toBeVisible();
+  const fix = page.getByRole("region", { name: /Corriger/ });
+  // Les chaussures par défaut reçoivent les courses.
+  await expect(fix.getByLabel("Matériel")).toHaveValue(/.+/);
+  await fix.getByLabel("Ressenti").selectOption({ label: "Bonne" });
+  await fix.getByLabel("Notes").fill("Jambes fraîches, tempo final.");
+  await fix.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Séance enregistrée." })).toBeVisible();
+  await expect(page.getByText("Jambes fraîches, tempo final.").first()).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/sport/materiel");
+  await expect(shoes.locator(".big")).toContainText("128 km");
+  await expect(shoes.locator(".big")).toContainText("1 séance");
+  const maintenance = await openDetails("Suivre un entretien de Chaussures de course fictives");
+  await maintenance.getByLabel("Entretien").fill("Changer les lacets");
+  await maintenance.getByLabel("Tous les (km)").fill("500");
+  await maintenance.getByRole("button", { name: "Suivre cet entretien" }).click();
+  await expect(shoes.getByText("À JOUR")).toBeVisible();
+  await expect(shoes.getByRole("button", { name: "C'est fait : Changer les lacets (Chaussures de course fictives)" })).toBeVisible();
+
+  await page.goto("/sport/progres");
+  await expect(page.getByRole("heading", { name: "Progrès", level: 1 })).toBeVisible();
+  const goal = await openDetails("Ajouter un objectif");
+  await goal.getByLabel("Objectif", { exact: true }).fill("100 km de course");
+  await goal.getByLabel("Sport").selectOption("running");
+  await goal.getByLabel("Cible").fill("100");
+  await goal.getByLabel("Du", { exact: true }).fill(addDays(today, -7));
+  await goal.getByRole("button", { name: "Ajouter l'objectif" }).click();
+  const goals = page.getByRole("region", { name: /◢ Objectifs/ });
+  await expect(goals.getByRole("link", { name: "100 km de course" })).toBeVisible();
+  await expect(goals.getByRole("img", { name: "8 % atteint" })).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture notée à l'audit", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+  await page.goto("/sante/mesures");
+  await expect(page.getByRole("heading", { name: "Reconfirmer ton identité" })).toBeVisible();
+  await expect(page.getByText("78,4 kg")).toHaveCount(0);
+
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Mesures", level: 1 })).toBeVisible();
+  await expect(page.getByText("Forme basse : nuit courte, récupération en baisse")).toBeVisible();
+  await expect(page.getByRole("region", { name: /Poids/ }).getByText("78,4 kg")).toBeVisible();
+  const table = page.getByRole("table", { name: "Mesures des 30 derniers jours" });
+  await expect(table.getByRole("cell", { name: /^5 h 12/ })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "41 ms" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // En base, rien de lisible ; à l'audit, l'ouverture sans aucune valeur.
+  const stored = (await pool.query<{ value_encrypted: string }>(`SELECT value_encrypted FROM health_metrics`)).rows;
+  expect(stored.length).toBe(19);
+  expect(stored.every((r) => r.value_encrypted.startsWith("v1.") && !/asleep|\{/.test(r.value_encrypted))).toBe(true);
+  const viewed = (await listAudit(pool, { limit: 20 })).find((a) => a.action === "health.record_viewed");
+  expect(viewed?.details).toEqual({ page: "mesures" });
+});
+
+test("habitudes et journal du soir : une habitude cochée seule, l'humeur et le texte chiffrés", async () => {
+  await page.goto("/journal/habitudes");
+  await expect(page.getByRole("heading", { name: "Habitudes", level: 1 })).toBeVisible();
+  const add = page.getByRole("region", { name: /Ajouter une habitude/ });
+  await add.getByLabel("Habitude", { exact: true }).fill("Lire 10 pages");
+  await add.getByRole("button", { name: "Ajouter l'habitude" }).click();
+  await expect(page.getByRole("region", { name: /Lire 10 pages/ })).toBeVisible();
+  await add.getByLabel("Habitude", { exact: true }).fill("Bouger 30 minutes");
+  await add.getByLabel("Cochée seule").selectOption({ label: "Après une séance de sport" });
+  await add.getByLabel("Au moins (min)").fill("30");
+  await add.getByRole("button", { name: "Ajouter l'habitude" }).click();
+  const move = page.getByRole("region", { name: /Bouger 30 minutes/ });
+  await expect(move.getByText(/cochée seule après une séance/i)).toBeVisible();
+  // Le formulaire repart de zéro : plus de règle affichée.
+  await expect(add.getByLabel("Cochée seule")).toHaveValue("");
+  await expectNoA11yViolations(page);
+
+  // Travail du worker (22 h, ou à la réception d'une séance) : la séance du jour coche « Bouger 30 minutes ».
+  expect(await autoHabits(pool, keyring, today, "automation:habitudes-automatiques", false)).toBeGreaterThanOrEqual(1);
+
+  await page.goto("/journal");
+  await expect(page.getByRole("heading", { name: "Journal", level: 1 })).toBeVisible();
+  const habits = page.getByRole("region", { name: /Habitudes/ });
+  await expect(habits.getByRole("button", { name: "Décocher Bouger 30 minutes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(habits.getByText(/cochée seule/)).toBeVisible();
+  await habits.getByRole("button", { name: "Cocher Lire 10 pages" }).click();
+  await expect(habits.getByRole("button", { name: "Décocher Lire 10 pages" })).toBeVisible();
+  const day = page.getByRole("region", { name: /La journée/ });
+  await expect(day.getByText("Séance A — Poussée")).toBeVisible();
+  await expect(day.getByText("Basic-Fit Exemple")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  const evening = page.getByRole("region", { name: /Ce soir/ });
+  await evening.getByRole("button", { name: "Bonne", exact: true }).click();
+  await evening.getByLabel("Ta journée, en quelques mots").fill("Séance A allégée malgré la nuit courte ; dix pages lues.");
+  await evening.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Journal enregistré." })).toBeVisible();
+  const entry = (
+    await pool.query<{ mood: number; text_encrypted: string; facts_encrypted: string | null }>(
+      `SELECT mood, text_encrypted, facts_encrypted FROM journal_entries WHERE day = $1`,
+      [today],
+    )
+  ).rows[0]!;
+  expect(entry.mood).toBe(4);
+  expect(entry.text_encrypted.startsWith("v1.")).toBe(true);
+  expect(entry.text_encrypted).not.toContain("allégée");
+  // La journée est photographiée à la première écriture, chiffrée elle aussi.
+  expect(entry.facts_encrypted?.startsWith("v1.")).toBe(true);
+
+  await page.reload();
+  await expect(evening.getByLabel("Ta journée, en quelques mots")).toHaveValue("Séance A allégée malgré la nuit courte ; dix pages lues.");
+  await expect(evening.getByRole("button", { name: "Bonne", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("list", { name: "Humeur des 30 derniers jours" }).getByRole("link", { name: /: 4 \(Bonne\)$/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("cockpit du lot 5, puis Strava jusqu'à sa porte : application enregistrée, accès refusé", async () => {
+  await page.goto("/");
+  const sport = page.getByRole("region", { name: /◢ Sport/ });
+  await expect(sport.getByText(/Séance du jour faite : A — Poussée\. ✓/)).toBeVisible();
+  const journal = page.getByRole("region", { name: /Journal du jour/ });
+  await expect(journal.getByRole("link", { name: "Écrit" })).toBeVisible();
+  await expect(journal.getByRole("button", { name: "Décocher Lire 10 pages" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.goto("/reglages/sport");
+  await expect(page.getByRole("heading", { name: "Réglages du sport", level: 1 })).toBeVisible();
+  const health = page.getByRole("region", { name: /Apple Santé/ });
+  await expect(health.getByRole("table", { name: "Derniers envois d'Apple Santé" }).getByRole("row")).toHaveCount(3);
+  await expect(health.getByText(/Mesures reçues : .*sommeil \(1 jour/)).toBeVisible();
+  const strava = page.getByRole("region", { name: /◢ Strava/ });
+  await expect(strava.getByText("non branché")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await strava.getByLabel("Client ID").fill("123456");
+  await strava.getByLabel("Client Secret").fill("secret-strava-e2e-fictif");
+  await strava.getByRole("button", { name: "Enregistrer l'application" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Application Strava enregistrée." })).toBeVisible();
+  const saved = (await listAudit(pool, { limit: 20 })).filter((a) => a.action === "sport.strava_app_saved");
+  expect(saved).toHaveLength(1);
+  expect(JSON.stringify(saved)).not.toContain("secret-strava-e2e-fictif");
+
+  // La page d'autorisation de Strava, simulée : on vérifie ce que SYLAS lui demande.
+  await page.route("https://www.strava.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Strava (simulé)</title><p>Autoriser SYLAS ?</p>" }),
+  );
+  await strava.getByRole("button", { name: "Brancher Strava" }).click();
+  await page.waitForURL(/^https:\/\/www\.strava\.com\/oauth\/authorize\?/);
+  const authorize = new URL(page.url());
+  expect(Object.fromEntries(authorize.searchParams)).toMatchObject({
+    client_id: "123456",
+    response_type: "code",
+    redirect_uri: `${E2E_BASE_URL}/api/sport/strava/retour`,
+    scope: "read,activity:read_all,profile:read_all",
+    approval_prompt: "auto",
+  });
+  expect(authorize.searchParams.has("code_challenge")).toBe(false);
+  const state = authorize.searchParams.get("state")!;
+  await page.unroute("https://www.strava.com/**");
+
+  // Alex refuse chez Strava : retour sur Réglages › Sport, rien n'est branché.
+  await page.goto(`/api/sport/strava/retour?state=${encodeURIComponent(state)}&error=access_denied`);
+  await expect(page).toHaveURL(/\/reglages\/sport\?erreur=/);
+  await expect(page.getByRole("alert").filter({ hasText: "Branchement de Strava interrompu : accès refusé chez Strava." })).toBeVisible();
+  expect((await pool.query(`SELECT 1 FROM connectors WHERE kind = 'strava'`)).rowCount).toBe(0);
+  await expectNoA11yViolations(page);
+});

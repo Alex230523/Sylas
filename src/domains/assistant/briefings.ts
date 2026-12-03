@@ -19,6 +19,9 @@ import { listPeople } from "../crm/people";
 import { countExpiringDocuments } from "../documents/documents";
 import { formatSlot } from "../health/format";
 import { daySchedule } from "../health/intakes";
+import { readinessSuggestsLight } from "../sport/readiness";
+import { getReadiness } from "../sport/readiness-store";
+import { rotationState } from "../sport/workouts";
 import { fetchWeather, weatherSentence, type Weather, type WeatherDeps } from "./weather";
 
 /**
@@ -289,20 +292,29 @@ export type BriefingDeps = AiDeps & { weather?: WeatherDeps };
 /**
  * Lignes que SYLAS ajoute lui-même au briefing du matin, SANS passer par
  * Claude (lot 3) : les heures de prise (jamais un nom, ADR 0024), les
- * anniversaires du jour et les documents à renouveler.
+ * anniversaires du jour et les documents à renouveler ; lot 5 : la séance
+ * prévue (et la version allégée si la forme du jour la propose). Rien de
+ * Strava ici ni chez Claude (politique de l'API Strava, ADR 0028).
  */
 export async function morningAppendix(pool: Pool, today: string): Promise<string[]> {
-  const [healthOn, crmOn, documentsOn] = await Promise.all([
+  const [healthOn, crmOn, documentsOn, sportOn] = await Promise.all([
     isModuleEnabled(pool, "sante"),
     isModuleEnabled(pool, "crm"),
     isModuleEnabled(pool, "documents"),
+    isModuleEnabled(pool, "sport"),
   ]);
-  const [slots, birthdays, expiring] = await Promise.all([
+  const [slots, birthdays, expiring, rotation, readiness] = await Promise.all([
     healthOn ? daySchedule(pool, today) : [],
     crmOn ? listPeople(pool, { birthdayWithinDays: 0 }, zonedTimeToInstant(today, "12:00")) : [],
     documentsOn ? countExpiringDocuments(pool, today) : null,
+    sportOn ? rotationState(pool, today) : null,
+    sportOn ? getReadiness(pool, today) : null,
   ]);
   const lines: string[] = [];
+  if (rotation?.plan.kind === "planned") {
+    const light = readiness && readinessSuggestsLight(readiness.level) ? " (version allégée proposée)" : "";
+    lines.push(`Séance prévue aujourd'hui : ${rotation.plan.routine.name}${light}.`);
+  }
   const intakes = slots.reduce((n, s) => n + s.entries.length, 0);
   if (intakes)
     lines.push(`Prises du jour : ${slots.map((s) => formatSlot(s.time)).join(", ")} (${intakes} prise${intakes > 1 ? "s" : ""}).`);

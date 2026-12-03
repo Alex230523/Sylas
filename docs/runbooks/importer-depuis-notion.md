@@ -1,6 +1,6 @@
-# Importer les tâches depuis Notion
+# Importer depuis Notion (tâches, habitudes)
 
-Quand : une fois au démarrage du lot 1, puis autant de fois que voulu (l'import est **rejouable** : il n'ajoute que les nouveautés, ne modifie ni ne supprime rien dans SYLAS, et ne touche jamais à Notion). Décision : [ADR 0016](../decisions/0016-import-notion.md).
+Quand : une fois au démarrage du lot 1 (tâches), une fois au lot 5 (habitudes), puis autant de fois que voulu (l'import est **rejouable** : il n'ajoute que les nouveautés, ne modifie ni ne supprime rien dans SYLAS, et ne touche jamais à Notion). Décisions : [ADR 0016](../decisions/0016-import-notion.md), [ADR 0029](../decisions/0029-journal-et-habitudes.md) pour les habitudes.
 
 ## 1. Créer une intégration Notion en lecture seule
 
@@ -18,6 +18,7 @@ Dans Notion, **Copier le lien** de chaque élément ; l'identifiant est la suite
 | Page d'accueil avec Urgent / To Do later / Lore | `--page`         |
 | Base « Task Manager » (une page par projet)     | `--task-manager` |
 | Base « Tasks Manager » de Projects & Tasks      | `--base-taches`  |
+| Base « Habits Tracker » (lot 5)                 | `--habitudes`    |
 
 ## 3. Essai (rien n'est écrit)
 
@@ -47,3 +48,17 @@ Import terminé : 4 projet(s), 57 tâche(s), 19 objectif(s) créés ; 0 déjà p
 - Les objectifs « Lore » sont trouvables par ⌘K (leur écran arrive avec le Hall of Fame, lot 6).
 - Le journal d'audit contient « imports.notion_applied » avec les nombres.
 - Supprimer le fichier du secret : `rm secrets/notion_token` (garder le secret dans Bitwarden pour un prochain import), ou révoquer l'intégration dans Notion si l'import est terminé pour de bon.
+
+## Habitudes (lot 5)
+
+Choix d'Alex : **les habitudes seulement** ; le Daily Journal n'est pas importé, le journal repart de zéro dans SYLAS.
+
+Le Habits Tracker attendu : une page par jour (une propriété date, ou une date AAAA-MM-JJ dans le titre) et **une case à cocher par habitude**. Chaque case devient une habitude de SYLAS (quotidienne, sans règle) ; chaque case cochée, une coche de ce jour-là. Une case vide n'importe rien (oubli ou pas fait : on ne sait pas), et une coche déjà posée dans SYLAS n'est jamais écrasée.
+
+```sh
+docker compose run --rm -v "$PWD/secrets/notion_token:/run/secrets/notion_token:ro" \
+  -e NOTION_TOKEN_FILE=/run/secrets/notion_token worker \
+  npm run import:notion -- --habitudes <id de la base> --details
+```
+
+L'essai liste chaque habitude avec son nombre de jours cochés et sa période ; relancer avec `--appliquer` pour importer. Ensuite, dans **Journal › Habitudes** : régler la fréquence (certains jours, un nombre de fois par semaine) et, si utile, une règle pour qu'elle se coche seule (séance de sport, nuit, pas, pleine conscience). Une habitude importée garde la mention « importée de Notion » ; rejouer l'import n'ajoute que les nouveaux jours.

@@ -41,7 +41,7 @@ docker compose up -d
 docker compose logs --tail=30 migrate web worker
 ```
 
-Ouvrir SYLAS, vérifier les données attendues et le journal. Les sessions ouvertes après la sauvegarde n'existent plus : se reconnecter.
+Ouvrir SYLAS, vérifier les données attendues et Réglages › Journaux. Les sessions ouvertes après la sauvegarde n'existent plus : se reconnecter.
 
 Si Paperless tourne, rien à faire de son côté : SYLAS relit les fiches modifiées depuis la date de la sauvegarde.
 

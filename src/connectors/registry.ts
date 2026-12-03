@@ -6,6 +6,7 @@ import { icloudCardDav } from "./icloud-carddav";
 import { outlook } from "./outlook";
 import { paperless } from "./paperless";
 import { pcmCalendar } from "./pcm-calendar";
+import { strava } from "./strava";
 import { sylasContract } from "./sylas-contract";
 import type { ConnectorDefinition } from "./types";
 
@@ -17,7 +18,10 @@ import type { ConnectorDefinition } from "./types";
  * au lot 2, Gmail / Google Workspace et Outlook.com (mails, ADR 0018), les
  * applications du méga hub (contrat SYLAS, ADR 0021) et GitHub (lecture) ;
  * au lot 3, les contacts iCloud (CardDAV, deux sens, ADR 0023) et Paperless-ngx ;
- * au lot 4, Actual Budget (un connecteur par budget, ADR 0026).
+ * au lot 4, Actual Budget (un connecteur par budget, ADR 0026) ; au lot 5,
+ * Strava (affichage seul, cache de 7 jours, ADR 0028). Apple Santé n'est pas
+ * un connecteur : Health Auto Export ENVOIE ses données avec un jeton de
+ * capture (portée « sante »), comme les Raccourcis iOS (ADR 0015).
  *
  * `CONNECTOR_CATALOG` liste tous les connecteurs prévus par le plan directeur,
  * pour que le centre des connecteurs montre honnêtement ce qui arrive et quand.
@@ -33,6 +37,7 @@ export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
   icloudCardDav,
   paperless,
   actualBudget,
+  strava,
 ];
 
 export type PlannedConnector = {
@@ -43,6 +48,8 @@ export type PlannedConnector = {
   purpose: string;
   /** Point d'attention connu (plan directeur, « Limites connues des connecteurs »). */
   caveat?: string;
+  /** Source qui ENVOIE à SYLAS avec un jeton de capture de cette portée (pas un connecteur qu'on synchronise). */
+  inboundScope?: string;
 };
 
 export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
@@ -101,10 +108,17 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     kind: "strava",
     label: "Strava",
     lot: 5,
-    purpose: "Activités sportives",
-    caveat: "Conditions de l'API : affichage de ses propres données uniquement.",
+    purpose: "Activités des 7 derniers jours et compteurs du matériel, affichés seulement",
+    caveat: "Politique de l'API : cache de 7 jours au plus, jamais d'IA ; abonnement Strava exigé des développeurs depuis juin 2026.",
   },
-  { kind: "health-auto-export", label: "Apple Santé (Health Auto Export)", lot: 5, purpose: "Séances, sommeil, cardio" },
+  {
+    kind: "health-auto-export",
+    label: "Apple Santé (Health Auto Export)",
+    lot: 5,
+    purpose: "Séances, sommeil, variabilité cardiaque, pouls au repos, poids, pas",
+    caveat: "L'app de l'iPhone envoie elle-même (jeton de portée « Apple Santé »), seulement quand l'iPhone est déverrouillé.",
+    inboundScope: "sante",
+  },
   { kind: "immich", label: "Immich", lot: 6, purpose: "Photos et lieux des voyages" },
   { kind: "home-assistant", label: "Home Assistant", lot: 9, purpose: "Maison connectée, mode absence" },
   { kind: "streameo", label: "Streameo", lot: 9, purpose: "Historique vidéo et reprise de lecture" },

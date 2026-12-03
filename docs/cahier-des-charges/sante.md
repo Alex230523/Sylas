@@ -14,10 +14,11 @@ Compléments, médicaments, rendez-vous et dossier de santé, chiffrés dans la 
 - Vaccins. — **Livré** (date, rappel prévu, notes).
 - Documents médicaux. — **Livré** dans le coffre chiffré du module Documents (catégorie « Santé »).
 - Liste de courses. — **Livré**, dans SYLAS seulement (choix d'Alex au début du lot, pas dans Rappels d'Apple).
+- Mesures d'Apple Santé. — **Livré au lot 5** ([ADR 0028](../decisions/0028-sport-apple-sante-et-strava.md)) : sommeil (et ses phases), variabilité cardiaque, pouls au repos, poids, pas, pleine conscience, énergie active, regroupés par jour et chiffrés ; écran `/sante/mesures` (zone protégée) avec la forme du jour, les moyennes sur 7 et 30 jours, les pesées et les 30 derniers jours.
 
 ## Données et connecteurs
 
-Saisie dans SYLAS. Apple Santé (mesures) viendra avec le Sport (lot 5) ; les documents médicaux vivent dans le coffre de Documents.
+Saisie dans SYLAS. Apple Santé par Health Auto Export (lot 5) : les mesures arrivent avec les séances sur `POST /api/capture/sante` ([brancher-apple-sante.md](../runbooks/brancher-apple-sante.md)). Les documents médicaux vivent dans le coffre de Documents.
 
 ## Automatisations
 
@@ -33,7 +34,7 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `hea
 
 ## Liens avec les autres modules
 
-Agenda (rendez-vous au titre neutre), CRM (soignants), Documents (coffre), Tâches (racheter, rappels de vaccin), Cockpit (prises du jour sans nom, courses), briefing du matin (heures de prise, ajoutées par SYLAS hors de Claude), Sport (lot 5).
+Agenda (rendez-vous au titre neutre), CRM (soignants), Documents (coffre), Tâches (racheter, rappels de vaccin), Cockpit (prises du jour sans nom, courses), briefing du matin (heures de prise, ajoutées par SYLAS hors de Claude), Sport (mesures d'Apple Santé ; la forme du jour n'en garde qu'un niveau et des raisons sans chiffre), Journal (habitudes cochées seules d'après la nuit, les pas, la pleine conscience).
 
 ## Notes
 
@@ -41,17 +42,17 @@ Zone sensible ([ADR 0024](../decisions/0024-sante-chiffree.md)) : tout le conten
 
 ## Points ouverts
 
-- Les mesures d'Apple Santé (poids, tension, sommeil) arrivent avec le Sport (lot 5).
+- La tension artérielle et la glycémie ne sont pas encore lues dans les envois d'Apple Santé : à ajouter quand Alex les mesure.
 - « Retirer » archive l'élément (contenu chiffré conservé) ; un effacement définitif viendra avec la purge générale des éléments archivés.
 
 ## Contrat du module
 
 Détail technique : [src/domains/health/README.md](../../src/domains/health/README.md).
 
-- **Tables** (migration 0015) : `health_treatments`, `health_intakes`, `health_conditions`, `health_practitioners`, `health_appointments`, `health_vaccines`, `shopping_list_items`.
-- **Événements émis** : `health.intake_recorded` (statut et nombre seulement), `shopping.list_changed`, plus `item.*` et `link.*` du socle.
+- **Tables** (migration 0015) : `health_treatments`, `health_intakes`, `health_conditions`, `health_practitioners`, `health_appointments`, `health_vaccines`, `shopping_list_items` ; (migration 0018) `health_metrics`.
+- **Événements émis** : `health.intake_recorded` (statut et nombre seulement), `health.metrics_received` (nombre et sortes de mesures, jamais une valeur), `shopping.list_changed`, plus `item.*` et `link.*` du socle.
 - **Événements écoutés** : aucun.
-- **Écrans** : `/sante` (zone protégée), `/sante/prises`, `/courses`, widgets « Prises du jour » et « À ne pas oublier » du cockpit.
+- **Écrans** : `/sante` (zone protégée), `/sante/mesures` (zone protégée), `/sante/prises`, `/courses`, widgets « Prises du jour » et « À ne pas oublier » du cockpit.
 - **Routes** : `/api/medical/treatments` (+ `/[id]`, `/[id]/restock`), `/api/medical/intakes`, `/api/medical/slots`, `/api/medical/conditions`, `/api/medical/vaccines`, `/api/medical/appointments`, `/api/medical/practitioners` (+ `/[id]`) ; `/api/shopping` (+ `/[id]`, `/clear`).
 - **Tests** : `tests/unit/sante.test.ts`, `tests/integration/sante.integration.ts` (dont « rien en clair » sur toute la base), parcours E2E « santé ».
 - **Recette** : [VERIFICATION-03.md](../recette/VERIFICATION-03.md).

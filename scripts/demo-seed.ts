@@ -18,7 +18,12 @@
  * - lot 4 : un budget « Perso (démo) » (connecteur coupé : aucun Actual
  *   derrière), lu par le vrai code de synchro depuis un budget en mémoire :
  *   comptes, catégories, six mois de transactions dont un abonnement, une
- *   proposition de Claude, un classement fait seul, un dépassement.
+ *   proposition de Claude, un classement fait seul, un dépassement ;
+ * - lot 5 : une rotation A/B/C, trois semaines de séances « reçues d'Apple
+ *   Santé » (passées au vrai code de réception), un vélo avec un entretien
+ *   bientôt dû, des chaussures, deux objectifs, une compétence, trois
+ *   habitudes cochées ; avec la clé de chiffrement, deux semaines de mesures
+ *   (nuit courte ce matin : version allégée proposée) et six jours de journal.
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -53,6 +58,15 @@ import { addShoppingItem } from "../src/domains/health/shopping";
 import { storeInVault } from "../src/domains/documents/documents";
 import { pullBudget } from "../src/domains/finances/sync";
 import type { ActualBudgetSession, ActualTransaction } from "../src/domains/finances/remote";
+import { ingestHealthExport } from "../src/domains/sport/apple-health";
+import { addMaintenance, listEquipment, saveEquipment } from "../src/domains/sport/equipment";
+import { awardMedals, createGoal, evaluateGoals, listGoals, noteRecords } from "../src/domains/sport/goals";
+import { parseHealthExport } from "../src/domains/sport/health-export";
+import { createRoutine, createSkill, listRoutines, listSkills, setSkillStep, updateSportSettings } from "../src/domains/sport/plan";
+import { computeAndStoreReadiness } from "../src/domains/sport/readiness-store";
+import { listWorkouts, upsertHealthWorkouts } from "../src/domains/sport/workouts";
+import { autoCheckHabits, checkHabit, createHabit, listHabits } from "../src/domains/journal/habits";
+import { isWritten, saveEntry } from "../src/domains/journal/entries";
 
 if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
   console.error("demo:seed refuse de tourner en production (données fictives).");
@@ -659,6 +673,9 @@ try {
   // Lot 4 : un budget de démonstration, lu par pullBudget comme un vrai (le connecteur reste coupé).
   created += await seedDemoBudget();
 
+  // Lot 5 : sport (séances par le vrai code de réception d'Apple Santé) et journal ; mesures et textes chiffrés, sautés sans clé.
+  created += await seedDemoSport(keyring);
+
   let linked = 0;
   for (const link of [
     { from: "mail-licences", to: "federation", relation: "involves" as const },
@@ -814,6 +831,248 @@ async function seedDemoBudget(): Promise<number> {
     throw error;
   } finally {
     client.release();
+  }
+  return created;
+}
+
+/** Date au format de Health Auto Export (« yyyy-MM-dd HH:mm:ss Z »), en UTC. */
+function hae(day: string, time: string, minutesLater = 0): string {
+  const date = new Date(new Date(`${day}T${time}:00Z`).getTime() + minutesLater * 60_000);
+  return `${date.toISOString().slice(0, 19).replace("T", " ")} +0000`;
+}
+
+/**
+ * Sport et journal de démonstration (lot 5). Les séances passent par le vrai
+ * code de réception d'Apple Santé (la rotation est choisie par lui) ; leurs
+ * identifiants « DEMO-… » les rendent rejouables sans doublon. Ce qu'Alex
+ * crée lui-même (rotation, matériel, habitudes) n'est ajouté que s'il n'y en
+ * a pas encore : les données des tests de bout en bout restent telles quelles.
+ */
+async function seedDemoSport(keyring: Keyring | null): Promise<number> {
+  const day = (offset: number) => addDays(today, offset);
+  let created = 0;
+
+  if ((await listRoutines(pool)).length === 0) {
+    await createRoutine(
+      pool,
+      {
+        name: "A — Poussée (démo)",
+        content: "Développé couché 4×8\nDéveloppé militaire 3×10\nDips 3×12",
+        lightContent: "Développé couché 3×8 sans aller à l'échec, puis 15 min de mobilité.",
+      },
+      "system",
+    );
+    await createRoutine(pool, { name: "B — Tirage (démo)", content: "Tractions 5×5\nRowing barre 4×8\nFace pull 3×15" }, "system");
+    await createRoutine(pool, { name: "C — Jambes (démo)", content: "Squat 5×5\nSoulevé de terre roumain 3×8\nFentes 3×12" }, "system");
+    await updateSportSettings(pool, { trainingWeekdays: [1, 3, 5], readinessEnabled: true }, "system");
+  }
+  if ((await listSkills(pool)).length === 0) {
+    const skill = await createSkill(
+      pool,
+      { name: "Front lever (démo)", steps: ["Tuck", "Advanced tuck", "Straddle", "Full"], notes: "Tenir 10 s avant de passer à la suite." },
+      "system",
+    );
+    await setSkillStep(pool, skill, { step: 1 }, "system");
+  }
+  // Le matériel avant les séances : le vélo et les chaussures par défaut reçoivent les sorties et les courses.
+  const equipment = await listEquipment(pool);
+  if (!equipment.some((e) => e.kind === "bike")) {
+    const bike = await saveEquipment(
+      pool,
+      null,
+      { kind: "bike", name: "Vélo de route (démo)", initialKm: 2400, isDefault: true },
+      "system",
+    );
+    // Changée il y a 2 300 km : bientôt à refaire.
+    await addMaintenance(pool, { equipmentId: bike, label: "Chaîne", intervalKm: 2500, lastDoneOn: day(-200), lastDoneKm: 200 }, "system");
+  }
+  if (!equipment.some((e) => e.kind === "shoes")) {
+    await saveEquipment(pool, null, { kind: "shoes", name: "Chaussures de course (démo)", initialKm: 310, isDefault: true }, "system");
+  }
+
+  const gym = (id: string, offset: number, minutes: number) => ({
+    id,
+    name: "Traditional Strength Training",
+    start: hae(day(offset), "17:30"),
+    end: hae(day(offset), "17:30", minutes),
+    duration: minutes * 60,
+    activeEnergyBurned: { qty: minutes * 6, units: "kcal" },
+    heartRate: { avg: { qty: 118, units: "count/min" }, max: { qty: 151, units: "count/min" } },
+    location: "Indoor",
+  });
+  const run = (id: string, offset: number, km: number, minutes: number) => ({
+    id,
+    name: "Outdoor Run",
+    start: hae(day(offset), "06:30"),
+    end: hae(day(offset), "06:30", minutes),
+    duration: minutes * 60,
+    distance: { qty: km, units: "km" },
+    activeEnergyBurned: { qty: Math.round(km * 62), units: "kcal" },
+    heartRate: { avg: { qty: 151, units: "count/min" }, max: { qty: 174, units: "count/min" } },
+    elevationUp: { qty: Math.round(km * 9), units: "m" },
+    location: "Outdoor",
+  });
+  const ride = (id: string, offset: number, km: number, minutes: number) => ({
+    id,
+    name: "Outdoor Cycle",
+    start: hae(day(offset), "09:00"),
+    end: hae(day(offset), "09:00", minutes),
+    duration: minutes * 60,
+    distance: { qty: km, units: "km" },
+    elevationUp: { qty: Math.round(km * 11), units: "m" },
+    location: "Outdoor",
+  });
+  const workouts = [
+    gym("DEMO-GYM-1", -20, 62),
+    run("DEMO-RUN-1", -19, 8.2, 44),
+    gym("DEMO-GYM-2", -18, 58),
+    ride("DEMO-RIDE-1", -16, 42.5, 95),
+    gym("DEMO-GYM-3", -15, 65),
+    run("DEMO-RUN-2", -14, 10.4, 55),
+    gym("DEMO-GYM-4", -13, 60),
+    {
+      id: "DEMO-SWIM-1",
+      name: "Pool Swim",
+      start: hae(day(-12), "12:15"),
+      end: hae(day(-12), "12:15", 40),
+      duration: 2400,
+      distance: { qty: 1500, units: "m" },
+      location: "Indoor",
+    },
+    gym("DEMO-GYM-5", -11, 57),
+    run("DEMO-RUN-3", -9, 6.1, 33),
+    gym("DEMO-GYM-6", -8, 61),
+    ride("DEMO-RIDE-2", -7, 61, 140),
+    gym("DEMO-GYM-7", -6, 59),
+    run("DEMO-RUN-4", -5, 12, 66),
+    gym("DEMO-GYM-8", -4, 63),
+    run("DEMO-RUN-5", -2, 7.5, 40),
+    gym("DEMO-GYM-9", -1, 60),
+  ];
+
+  // Mesures d'Apple Santé (avec la clé) : deux semaines normales, puis une nuit courte ce matin.
+  const nights = Array.from({ length: 14 }, (_, i) => day(-13 + i));
+  const metrics = keyring
+    ? [
+        {
+          name: "sleep_analysis",
+          units: "hr",
+          data: nights.map((d, i) => {
+            const hours = d === today ? 5.6 : 7 + ((i * 37) % 9) / 10;
+            return {
+              date: hae(d, "00:00"),
+              totalSleep: hours,
+              deep: Math.round(hours * 13) / 100,
+              rem: Math.round(hours * 22) / 100,
+              core: Math.round(hours * 60) / 100,
+              awake: 0.3,
+              inBed: hours + 0.5,
+              sleepStart: hae(d, "05:30", -hours * 60),
+              sleepEnd: hae(d, "05:30"),
+            };
+          }),
+        },
+        { name: "heart_rate_variability", units: "ms", data: nights.map((d, i) => ({ date: hae(d, "06:00"), qty: 56 + ((i * 7) % 10) })) },
+        { name: "resting_heart_rate", units: "count/min", data: nights.map((d, i) => ({ date: hae(d, "06:00"), qty: 51 + (i % 3) })) },
+        {
+          name: "weight_body_mass",
+          units: "kg",
+          data: nights.filter((_, i) => i % 3 === 0).map((d, i) => ({ date: hae(d, "06:30"), qty: 79.1 - i * 0.2 })),
+        },
+        {
+          name: "step_count",
+          units: "count",
+          data: nights.filter((d) => d !== today).map((d, i) => ({ date: hae(d, "20:00"), qty: 7000 + ((i * 1733) % 6000) })),
+        },
+        { name: "mindful_minutes", units: "min", data: [-12, -10, -8, -5, -3, -1].map((o) => ({ date: hae(day(o), "07:00"), qty: 10 })) },
+      ]
+    : [];
+  const body = { data: { workouts, metrics } };
+  const before = (await listWorkouts(pool, { from: day(-30), to: today })).length;
+  if (keyring) {
+    await ingestHealthExport(pool, keyring, body, { automation: "Démo", actor: "system" });
+    await computeAndStoreReadiness(pool, keyring, today);
+  } else {
+    await upsertHealthWorkouts(pool, parseHealthExport(body).workouts, "system");
+    console.log("Démo : mesures d'Apple Santé et journal sautés (SYLAS_ENCRYPTION_KEYS absente).");
+  }
+  const recorded = await listWorkouts(pool, { from: day(-30), to: today, status: "done" });
+  created += recorded.length - before;
+
+  // Objectifs, records et médailles : ce que l'automatisation « séance enregistrée » aurait fait, sans notification.
+  const goals = await listGoals(pool, today);
+  if (!goals.some((g) => g.title === "60 km de course en un mois (démo)")) {
+    await createGoal(
+      pool,
+      {
+        kind: "volume",
+        title: "60 km de course en un mois (démo)",
+        sport: "running",
+        metric: "distance",
+        target: 60,
+        startsOn: day(-20),
+        endsOn: day(10),
+      },
+      "system",
+    );
+    await createGoal(
+      pool,
+      { kind: "race", title: "10 km de Liège (démo)", sport: "running", raceOn: day(24), distanceKm: 10, targetMinutes: 50 },
+      "system",
+    );
+  }
+  const longest = recorded.filter((w) => w.sport === "running").sort((a, b) => (b.distanceM ?? 0) - (a.distanceM ?? 0))[0];
+  if (longest) await noteRecords(pool, longest.id, "system");
+  await awardMedals(pool, "system", recorded[0]?.id ?? null);
+  await evaluateGoals(pool, "system", today);
+
+  // Habitudes : seulement s'il n'y en a aucune.
+  if ((await listHabits(pool)).length === 0) {
+    const read = await createHabit(pool, { name: "Lire 10 pages (démo)", frequency: "daily" }, "system");
+    await createHabit(
+      pool,
+      { name: "Bouger 30 minutes (démo)", frequency: "daily", autoRule: { kind: "workout", sport: null, minMinutes: 30 } },
+      "system",
+    );
+    const meditate = await createHabit(
+      pool,
+      { name: "Méditer (démo)", frequency: "weekly", timesPerWeek: 3, autoRule: { kind: "mindful", minMinutes: 10 } },
+      "system",
+    );
+    for (let offset = -13; offset <= -1; offset++) {
+      if (offset !== -9 && offset !== -4) await checkHabit(pool, read, { day: day(offset), done: true }, "system");
+    }
+    for (const offset of [-12, -10, -8, -5, -3, -1]) await checkHabit(pool, meditate, { day: day(offset), done: true }, "system");
+    // « Bouger » se coche seule : la règle, appliquée jour par jour sur les séances reçues.
+    for (let offset = -13; offset <= 0; offset++) {
+      const d = day(offset);
+      const sessions = recorded.filter((w) => localDate(w.startedAt) === d);
+      const facts = {
+        workouts: sessions.map((w) => ({ sport: w.sport, minutes: Math.round((w.durationSeconds ?? 0) / 60) })),
+        sleepHours: null,
+        steps: null,
+        mindfulMinutes: null,
+      };
+      await autoCheckHabits(pool, d, facts, "system");
+    }
+    created += 3;
+  }
+
+  // Journal des six derniers jours (chiffré) : humeur, quelques mots, la journée photographiée.
+  if (keyring) {
+    const entries: [number, number, string | null][] = [
+      [-6, 3, null],
+      [-5, 4, "Course de 12 km, la plus longue du mois. Jambes lourdes sur la fin."],
+      [-4, 2, "Journée chargée, pas lu. Coucher tard."],
+      [-3, 4, null],
+      [-2, 5, "Bonne sortie le matin, appel avec le club l'après-midi."],
+      [-1, 4, "Séance de tirage, dix pages lues avant de dormir."],
+    ];
+    for (const [offset, mood, text] of entries) {
+      if (await isWritten(pool, day(offset))) continue;
+      await saveEntry(pool, keyring, day(offset), { mood, text }, "system");
+      created++;
+    }
   }
   return created;
 }

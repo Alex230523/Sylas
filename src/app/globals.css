@@ -70,6 +70,7 @@ a:hover {
 /* Un lien au milieu d'une phrase doit se distinguer autrement que par sa couleur (WCAG 1.4.1). */
 p a,
 li > p a,
+.steps a,
 .empty a {
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -1446,4 +1447,76 @@ details > summary.lnk {
 .facts dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* ── Lot 5 : sport et journal ──────────────────────────────────────────────
+ * Étapes d'une compétence franchies, frise des 14 derniers jours d'une
+ * habitude, humeur des 30 derniers jours. L'état ne repose jamais sur la
+ * couleur seule : coche ou chiffre visibles, et texte pour les lecteurs
+ * d'écran. */
+.chip[data-done] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.habit-strip,
+.mood-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.habit-strip {
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  max-width: 420px;
+}
+.habit-strip li {
+  height: 14px;
+  border: 1px solid var(--border-strong);
+}
+.habit-strip li[data-done] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.habit-strip li[data-off] {
+  border-style: dashed;
+  opacity: 0.5;
+}
+.mood-strip {
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+}
+.mood-strip a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  text-decoration: none;
+}
+.mood-strip li[data-mood] a {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) calc(var(--mood-level, 0) * 1%), transparent);
+}
+.mood-strip li[data-mood="1"] a {
+  --mood-level: 6;
+}
+.mood-strip li[data-mood="2"] a {
+  --mood-level: 12;
+}
+.mood-strip li[data-mood="3"] a {
+  --mood-level: 20;
+}
+.mood-strip li[data-mood="4"] a {
+  --mood-level: 30;
+}
+.mood-strip li[data-mood="5"] a {
+  --mood-level: 42;
+}
+@media (max-width: 700px) {
+  .mood-strip {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
 }

@@ -91,6 +91,24 @@ export const AUDIT_ACTIONS = [
   "finances.consent_updated",
   "finances.settings_changed",
   "finances.advance_marked",
+  // Lot 5 · Sport (ADR 0028) : réglages, plan, matériel, Strava ; jamais une mesure de santé.
+  "sport.settings_changed",
+  "sport.routine_created",
+  "sport.routine_updated",
+  "sport.routine_archived",
+  "sport.routine_moved",
+  "sport.skill_created",
+  "sport.skill_updated",
+  "sport.skill_archived",
+  "sport.equipment_saved",
+  "sport.equipment_retired",
+  "sport.maintenance_saved",
+  "sport.strava_app_saved",
+  "sport.strava_connected",
+  "sport.strava_disconnected",
+  // Lot 5 · Journal et habitudes (ADR 0029) : jamais le texte ni le nom d'une habitude.
+  "journal.habit_saved",
+  "journal.habit_archived",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -2,7 +2,7 @@
 
 Plateforme de gestion personnelle d'Alex : agenda, tâches, mails triés par l'IA, CRM, santé, finances, sport, voyages, Homestead… réunis dans **une seule base** et un cockpit façon salle de contrôle. SYLAS tourne sur le NAS d'Alex, en Docker, et n'est joignable **que par Tailscale** : aucun port ouvert sur Internet.
 
-> **État : lots 00 « Socle et sécurité », 01 « Agenda et tâches », 02 « Mails et IA », 03 « CRM, santé, documents » et 04 « Finances » en recette.** Agenda synchronisé dans les deux sens avec Apple Calendar, tâches avec urgence calculée et saisie rapide en français ; boîte unifiée Gmail + Workspace + Outlook triée par Claude, réponses validées par Alex ; assistant SYLAS (chat, voix, « Dis Siri, SYLAS ») qui propose et ne fait rien seul ; centre d'automatisations ; méga hub des applications (contrat SYLAS) ; CRM relié aux contacts iCloud, santé chiffrée, documents (coffre chiffré et Paperless-ngx) ; finances avec Actual Budget (banques par Enable Banking, catégories classées par Claude quand il est sûr, revue du mois, patrimoine). Les autres modules (sport, journal, voyages…) arrivent lot par lot, chacun après la recette du précédent. Feuille de route : [docs/lots](docs/lots/README.md).
+> **État : lots 00 « Socle et sécurité », 01 « Agenda et tâches », 02 « Mails et IA », 03 « CRM, santé, documents », 04 « Finances » et 05 « Sport et journal » en recette.** Agenda synchronisé dans les deux sens avec Apple Calendar, tâches avec urgence calculée et saisie rapide en français ; boîte unifiée Gmail + Workspace + Outlook triée par Claude, réponses validées par Alex ; assistant SYLAS (chat, voix, « Dis Siri, SYLAS ») qui propose et ne fait rien seul ; centre d'automatisations ; méga hub des applications (contrat SYLAS) ; CRM relié aux contacts iCloud, santé chiffrée, documents (coffre chiffré et Paperless-ngx) ; finances avec Actual Budget (banques par Enable Banking, catégories classées par Claude quand il est sûr, revue du mois, patrimoine) ; sport (séances d'Apple Santé, arrivée à la salle, rotation, forme du jour, objectifs, matériel, Strava affiché) et journal (habitudes, journée notée, texte chiffré). Les autres modules (Hall of Fame, voyages, notes…) arrivent lot par lot, chacun après la recette du précédent. Feuille de route : [docs/lots](docs/lots/README.md).
 
 | Principe                          | En pratique                                                                                                                                                           |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,10 +61,10 @@ src/
 │                   journal d'événements, audit, recherche, notifications, santé
 ├── connectors/     Connecteurs : Apple Calendar (deux sens), Powerchair Manager, import Notion ;
 │                   Gmail, Outlook (OAuth), applications du méga hub (contrat SYLAS), GitHub ;
-│                   contacts iCloud, Paperless-ngx (lot 3) ; Actual Budget (lot 4)
+│                   contacts iCloud, Paperless-ngx (lot 3) ; Actual Budget (lot 4) ; Strava (lot 5)
 ├── domains/        Modules métier, un dossier par module : tasks/, calendar/ (lot 1) ;
 │                   mail/, assistant/, hub/ (lot 2) ; crm/, health/, documents/ (lot 3) ;
-│                   finances/ (lot 4)
+│                   finances/ (lot 4) ; sport/, journal/ (lot 5)
 ├── automations/    Centre d'automatisations : moteur, règles de SYLAS et d'Alex
 └── ai/             Claude : passerelle unique, prompts versionnés, jeu de test du tri
 packages/           Contrat SYLAS du méga hub (schémas Zod partagés avec les applications)

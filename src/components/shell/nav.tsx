@@ -12,11 +12,12 @@ const LINKS = [
   { href: "/sante", label: "Santé" },
   { href: "/documents", label: "Documents" },
   { href: "/finances", label: "Finances" },
+  { href: "/sport", label: "Sport" },
+  { href: "/journal", label: "Journal" },
   { href: "/assistant", label: "Assistant" },
   { href: "/hub", label: "Méga hub" },
   { href: "/automatisations", label: "Automatisations" },
   { href: "/connecteurs", label: "Connecteurs" },
-  { href: "/journal", label: "Journal" },
   { href: "/reglages", label: "Réglages" },
 ] as const;
 

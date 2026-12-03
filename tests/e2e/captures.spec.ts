@@ -12,7 +12,7 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e
  */
 const folder = process.env.SYLAS_E2E_CAPTURES;
 
-test("captures d'écran des lots 1 à 4 (données de démonstration)", async ({ browser }) => {
+test("captures d'écran des lots 1 à 5 (données de démonstration)", async ({ browser }) => {
   test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
   test.setTimeout(240_000);
   // La clé du serveur de test : la santé et le coffre de démonstration se lisent à l'écran.
@@ -62,6 +62,15 @@ test("captures d'écran des lots 1 à 4 (données de démonstration)", async ({ 
     ["61-finances-transactions", "/finances/transactions"],
     ["62-finances-revue", "/finances/revue"],
     ["63-reglages-finances", "/reglages/finances"],
+    ["80-sport", "/sport"],
+    ["81-sport-seances", "/sport/seances"],
+    ["82-sport-plan", "/sport/plan"],
+    ["83-sport-progres", "/sport/progres"],
+    ["84-sport-materiel", "/sport/materiel"],
+    ["85-reglages-sport", "/reglages/sport"],
+    ["86-sante-mesures", "/sante/mesures"],
+    ["87-journal", "/journal"],
+    ["88-journal-habitudes", "/journal/habitudes"],
   ] as const;
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [name, path] of desktop) {
@@ -82,6 +91,8 @@ test("captures d'écran des lots 1 à 4 (données de démonstration)", async ({ 
     ["53-iphone-documents", "/documents"],
     ["70-iphone-finances", "/finances"],
     ["71-iphone-transactions", "/finances/transactions?vue=a-classer"],
+    ["90-iphone-sport", "/sport"],
+    ["91-iphone-journal", "/journal"],
   ] as const) {
     await page.goto(path);
     await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });

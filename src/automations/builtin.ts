@@ -32,6 +32,7 @@ import { createGiftTasks, notifyBirthdays, notifyDueContacts, prepareMeetings } 
 import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-reminders";
 import { createRenewalTasks, tidyDocumentImports } from "./document-reminders";
 import { createConsentTasks, createFiscalTasks, createMonthlyReviewTask } from "./finance-reminders";
+import { afterWorkoutRecorded, autoHabits, checkReadiness, eveningJournal, maintenanceTasks } from "./sport-reminders";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -777,6 +778,71 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return tasks.length
         ? { summary: `${plural(tasks.length, "rappel fiscal", "rappels fiscaux")}` }
         : { status: "skipped", summary: "aucun rappel fiscal à cette date" };
+    },
+  },
+
+  // ── Lot 5 · Sport et journal (ADR 0028, 0029) : ni nom de séance, ni mesure, ni texte dans le journal. ──
+
+  "seance-enregistree": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (event.type !== "sport.workout_recorded" || !event.itemId) return null;
+      if (ctx.dryRun) return { summary: "noterait records, médailles et objectifs de la séance", itemIds: [event.itemId] };
+      const outcome = await afterWorkoutRecorded(client, event.itemId, ctx.actor, ctx.now, false);
+      const parts = [
+        outcome.records.length ? plural(outcome.records.length, "record", "records") : "",
+        outcome.medals.length ? plural(outcome.medals.length, "médaille", "médailles") : "",
+        outcome.goals.length ? plural(outcome.goals.length, "objectif atteint", "objectifs atteints") : "",
+      ].filter(Boolean);
+      return parts.length
+        ? { summary: parts.join(", "), itemIds: [event.itemId, ...outcome.goals] }
+        : { status: "skipped", summary: "séance notée, rien de nouveau à fêter", itemIds: [event.itemId] };
+    },
+  },
+
+  "seance-adaptee": {
+    wakeOn: (event) => event.type === "health.metrics_received",
+    async onSchedule(ctx) {
+      const result = await checkReadiness(ctx.pool, ctx.deps.ai.keyring, ctx.today, ctx.dryRun);
+      if (result.skipped) return { status: "skipped", summary: result.skipped };
+      if (ctx.dryRun) return { summary: result.notified ? "proposerait la version allégée" : "ne proposerait rien aujourd'hui" };
+      // Le journal dit seulement s'il y a eu une proposition : la forme du jour reste dans sport_readiness.
+      return result.notified ? { summary: "version allégée proposée" } : { status: "skipped", summary: "rien à proposer aujourd'hui" };
+    },
+  },
+
+  "entretien-du-materiel": {
+    async onSchedule(ctx) {
+      const result = await maintenanceTasks(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun)
+        return { summary: `créerait ${plural(result.created.length, "rappel", "rappels")} d'entretien`, details: result.created };
+      const parts = [
+        result.created.length ? plural(result.created.length, "rappel d'entretien créé", "rappels d'entretien créés") : "",
+        result.done ? plural(result.done, "entretien noté fait", "entretiens notés faits") : "",
+      ].filter(Boolean);
+      return parts.length
+        ? { summary: parts.join(", "), itemIds: result.created }
+        : { status: "skipped", summary: "aucun entretien à prévoir" };
+    },
+  },
+
+  "habitudes-automatiques": {
+    wakeOn: (event) => event.type === "sport.workout_recorded" || event.type === "health.metrics_received",
+    async onSchedule(ctx) {
+      const checked = await autoHabits(ctx.pool, ctx.deps.ai.keyring, ctx.today, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: "cocherait les habitudes dont la règle est remplie" };
+      return checked
+        ? { summary: plural(checked, "habitude cochée seule", "habitudes cochées seules") }
+        : { status: "skipped", summary: "aucune habitude à cocher" };
+    },
+  },
+
+  "journal-du-soir": {
+    async onSchedule(ctx) {
+      const result = await eveningJournal(ctx.pool, ctx.deps.ai.keyring, ctx.today, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun)
+        return { summary: result.notified ? "noterait la journée et t'inviterait à écrire" : "noterait la journée (déjà écrite)" };
+      return { summary: result.notified ? "journée notée, invitation envoyée" : "journée notée" };
     },
   },
 };

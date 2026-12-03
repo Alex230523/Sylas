@@ -28,9 +28,12 @@ export const TOKEN_PREFIX = "sylas_cap_";
 /**
  * Portée d'un jeton (lot 2) : « capture » n'ajoute qu'une tâche à trier ;
  * « assistant » pose une question à SYLAS (« Dis Siri, SYLAS ») et ne peut
- * créer que des PROPOSITIONS, validées ensuite par Alex dans SYLAS.
+ * créer que des PROPOSITIONS, validées ensuite par Alex dans SYLAS ;
+ * « documents » (lot 3) ne fait que déposer un document. Lot 5 : « sante »
+ * ne fait que recevoir les envois de Health Auto Export (séances et
+ * mesures), « sport » ne fait que noter une arrivée à la salle (ADR 0028).
  */
-export const TOKEN_SCOPES = ["capture", "assistant", "documents"] as const;
+export const TOKEN_SCOPES = ["capture", "assistant", "documents", "sante", "sport"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 export type CaptureToken = {

@@ -87,6 +87,9 @@ export default async function HealthPage() {
           <Link className="lnk" href="/sante/prises">
             Prises du jour →
           </Link>
+          <Link className="lnk" href="/sante/mesures">
+            Mesures →
+          </Link>
           <Link className="lnk" href="/courses">
             Liste de courses →
           </Link>

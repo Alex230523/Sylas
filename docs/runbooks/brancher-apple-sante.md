@@ -1,0 +1,57 @@
+# Brancher Apple Santé (Health Auto Export)
+
+Quand : une fois, au début du lot 5 (et après un changement d'iPhone). Décision : [ADR 0028](../decisions/0028-sport-apple-sante-et-strava.md).
+
+Apple Santé n'a pas d'API en ligne : c'est l'app iOS **Health Auto Export** qui lit Apple Santé sur l'iPhone et envoie à SYLAS les séances et les mesures. Toute montre qui écrit dans Apple Santé convient (Apple Watch, Garmin, Withings…). L'iPhone doit être **sur Tailscale** et **déverrouillé** pour qu'un envoi parte : iOS ne garantit pas l'heure exacte.
+
+## 1. Créer un jeton « Apple Santé »
+
+1. SYLAS → **Réglages › Raccourcis iOS** (connexion récente demandée).
+2. Nom de l'appareil : `iPhone d'Alex (Apple Santé)` ; Portée : **Apple Santé (séances et mesures)** → **Créer un jeton**.
+3. Copier le jeton tout de suite dans Bitwarden (« SYLAS — Apple Santé »), puis **J'ai copié le jeton**.
+
+Ce jeton ne permet **que** d'ajouter des séances et des mesures : rien lire, rien modifier d'autre. Un jeton « Capture » ou « Sport » est refusé sur cette porte.
+
+## 2. Installer Health Auto Export
+
+App Store : **Health Auto Export – JSON+CSV**. Au premier lancement, autoriser la lecture d'Apple Santé pour : Entraînements, Sommeil, Variabilité de la fréquence cardiaque, Fréquence cardiaque au repos, Poids, Pas, Minutes de pleine conscience, Énergie active. Les automatisations demandent l'offre payante de l'app (comptée dans le budget du plan directeur) : vérifier son prix dans l'App Store.
+
+## 3. Deux automatisations « REST API »
+
+Écran **Automations** → nouvelle automatisation, une **par type de données** (l'app le demande) :
+
+| Réglage       | Séances                                                                     | Mesures                                                                                                                                                   |
+| ------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Type          | REST API                                                                    | REST API                                                                                                                                                  |
+| URL           | l'adresse « Apple Santé » de **Réglages › Sport** (`…/api/capture/sante`)   | la même                                                                                                                                                   |
+| Headers       | `Authorization` = `Bearer ` suivi du jeton                                  | le même                                                                                                                                                   |
+| Data Type     | **Workouts**, Export Version : la plus récente                              | **Health Metrics**, filtrées : Sleep Analysis, Heart Rate Variability, Resting Heart Rate, Weight & Body Mass, Step Count, Mindful Minutes, Active Energy |
+| Export Format | JSON                                                                        | JSON                                                                                                                                                      |
+| Period        | Previous 7 Days                                                             | Previous 7 Days                                                                                                                                           |
+| Aggregation   | —                                                                           | Days (une valeur par jour ; le sommeil, une nuit)                                                                                                         |
+| Sync Cadence  | 1 heure                                                                     | 1 heure                                                                                                                                                   |
+| Tracés GPS    | ne pas les inclure si l'app le propose (inutiles, ils alourdissent l'envoi) | —                                                                                                                                                         |
+
+« Include Workout Metadata » peut rester activé : SYLAS n'en garde que le cardio moyen et maximal. Renvoyer sept jours chaque heure ne crée pas de doublon (chaque séance a son identifiant).
+
+Puis **Update**, et **Export** pour un premier envoi à la main. Pour que l'envoi parte aussi sans ouvrir l'app : ajouter le widget **Automations** sur l'écran d'accueil, un par automatisation.
+
+## 4. Vérifier
+
+- **Réglages › Sport** : le tableau « Derniers envois d'Apple Santé » montre l'envoi (séances nouvelles ou mises à jour, mesures, ignoré) et la liste des mesures reçues.
+- **Sport › Séances** : les séances, source « Apple Santé ».
+- **Santé › Mesures** (zone protégée) : sommeil, VFC, pouls au repos, pas, poids des 30 derniers jours.
+- Un envoi refusé : l'app affiche le message de SYLAS (« jeton absent, révoqué, ou sans la portée Apple Santé », « le corps n'est pas du JSON »…).
+
+## Ce que SYLAS en fait
+
+- Les séances deviennent le journal du sport ; une séance de musculation confirme l'arrivée à la salle notée par le [Raccourci Basic-Fit](raccourci-basic-fit.md).
+- Les mesures sont **chiffrées dès l'arrivée** et ne se lisent que dans Santé › Mesures ; le worker en tire la forme du jour (un niveau et des mots, jamais un chiffre ailleurs). Rien ne part chez Claude, rien dans une notification.
+- La règle « Séance adaptée à la forme » attend les mesures du matin : un envoi après le réveil (iPhone déverrouillé) suffit.
+
+## En cas de problème
+
+- **Rien n'arrive** : l'iPhone était-il déverrouillé et sur Tailscale ? Lancer **Export** à la main ; lire le message de l'app.
+- **Envoi trop gros (10 Mo)** : vérifier que les tracés GPS sont exclus ; réduire la période.
+- **iPhone perdu** : Réglages › Raccourcis iOS › **Révoquer** le jeton ([téléphone perdu](telephone-perdu.md)).
+- 60 envois par minute au plus par jeton (l'app découpe un gros historique en lots).

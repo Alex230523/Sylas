@@ -124,6 +124,30 @@ export const EVENT_SCHEMAS = {
   "finance.suggestion_made": z.object({ status: z.enum(["proposed", "applied", "failed"]) }),
   "finance.bank_sync_requested": z.object({ newTransactions: count, failed: z.boolean() }),
   "finance.advance_marked": z.object({ contextId: z.string().nullable() }),
+  // Lot 5 · Sport (ADR 0028) : jamais un nom de séance, une note ni une mesure de santé.
+  "sport.workout_recorded": z.object({
+    source: z.enum(["apple_health", "basic_fit", "manual"]),
+    sport: z.string(),
+    via: z.enum(["apple_health", "manual", "merge", "confirmation"]),
+  }),
+  "sport.arrival_noted": z.object({ routine: z.boolean() }),
+  "sport.workout_dismissed": z.object({}),
+  "sport.workout_changed": z.object({ fields: z.array(z.string()) }),
+  "sport.health_received": z.object({ workouts: count, metrics: count, ignored: count }),
+  "sport.goal_achieved": z.object({ kind: z.enum(["volume", "race"]) }),
+  "sport.medal_earned": z.object({ code: z.string() }),
+  "sport.record_set": z.object({ kinds: z.array(z.string()) }),
+  "sport.skill_progressed": z.object({ step: count, steps: count }),
+  "sport.maintenance_done": z.object({ automatic: z.boolean() }),
+  // Lot 5 · Mesures d'Apple Santé (module Santé, ADR 0024) : des types de mesure et un nombre, jamais une valeur.
+  "health.metrics_received": z.object({ count: count, kinds: z.array(z.string()) }),
+  // Lot 5 · Journal et habitudes (ADR 0029) : jamais le texte, l'humeur ni le nom d'une habitude.
+  "journal.entry_written": z.object({ first: z.boolean() }),
+  "journal.day_captured": z.object({ automatic: z.boolean() }),
+  "habit.checked": z.object({ habitId: id, done: z.boolean(), source: z.enum(["alex", "auto"]) }),
+  "habit.changed": z.object({ habitId: id, action: z.enum(["created", "updated", "archived"]) }),
+  // Lot 5 · Import du Habits Tracker de Notion (scripts/import-notion.ts --habitudes).
+  "import.notion_habits_completed": z.object({ habits: count, checks: count, existing: count }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -183,6 +207,22 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "finance.suggestion_made": "Finances : catégorie proposée",
   "finance.bank_sync_requested": "Finances : synchro bancaire",
   "finance.advance_marked": "Finances : avance à rembourser",
+  "sport.workout_recorded": "Sport : séance enregistrée",
+  "sport.arrival_noted": "Sport : arrivée à la salle",
+  "sport.workout_dismissed": "Sport : arrivée sans séance",
+  "sport.workout_changed": "Sport : séance modifiée",
+  "sport.health_received": "Apple Santé : envoi reçu",
+  "sport.goal_achieved": "Sport : objectif atteint",
+  "sport.medal_earned": "Sport : médaille",
+  "sport.record_set": "Sport : nouveau record",
+  "sport.skill_progressed": "Sport : étape franchie",
+  "sport.maintenance_done": "Sport : entretien fait",
+  "health.metrics_received": "Santé : mesures reçues",
+  "journal.entry_written": "Journal : entrée écrite",
+  "journal.day_captured": "Journal : journée photographiée",
+  "habit.checked": "Habitude cochée",
+  "habit.changed": "Habitude modifiée",
+  "import.notion_habits_completed": "Import Notion : habitudes",
 };
 
 export function isEventType(value: string): value is EventType {

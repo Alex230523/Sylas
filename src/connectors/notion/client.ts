@@ -25,7 +25,14 @@ export type NotionBlock = {
 export type NotionPage = {
   id: string;
   in_trash?: boolean;
+  created_time?: string;
   properties: Record<string, { id?: string; type: string; [key: string]: unknown }>;
+};
+
+/** Schéma d'une source de données : ses propriétés (nom → identifiant et type). */
+export type NotionDataSource = {
+  id: string;
+  properties: Record<string, { id: string; name?: string; type: string }>;
 };
 
 export class NotionError extends Error {
@@ -118,6 +125,11 @@ export class NotionClient {
       `/databases/${encodeURIComponent(databaseId)}`,
     );
     return database.data_sources ?? [];
+  }
+
+  /** Schéma d'une source de données (lot 5 : les cases à cocher du Habits Tracker). */
+  async dataSource(dataSourceId: string): Promise<NotionDataSource> {
+    return this.request<NotionDataSource>("GET", `/data_sources/${encodeURIComponent(dataSourceId)}`);
   }
 
   /** Toutes les pages d'une source de données. */

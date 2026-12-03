@@ -37,8 +37,8 @@ Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. 
 | [Santé](sante.md)                                  | 3                  | 2          | 3       | Livré, en recette (lot 03) |
 | [Documents et admin](documents.md)                 | 3                  | 2          | 3       | Livré, en recette (lot 03) |
 | [Finances](finances.md)                            | 4                  | 4          | 3       | Livré, en recette (lot 04) |
-| [Sport](sport.md)                                  | 5                  | 3          | 3       | À venir                    |
-| [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | À venir                    |
+| [Sport](sport.md)                                  | 5                  | 3          | 3       | Livré, en recette (lot 05) |
+| [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | Livré, en recette (lot 05) |
 | [Hall of Fame et objectifs](hall-of-fame.md)       | 6                  | 3          | 2       | À venir                    |
 | [Voyages et souvenirs](voyages.md)                 | 6                  | 4          | 2       | À venir                    |
 | [Notes](notes.md)                                  | 7                  | 4          | 3       | À venir                    |
@@ -48,7 +48,7 @@ Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. 
 
 ## Automatisations
 
-Trente-huit automatisations, chacune décrite dans le fichier de son module. Chacune devient une règle du [centre d'automatisations](automatisations.md), avec son interrupteur et son journal : celles des lots 0 à 2 sont livrées (16 règles dans le centre, plus « Santé du système », le tri des mails et les synchronisations réglés ailleurs). Les plus utiles au quotidien : briefing du matin, mail → tâche, préparation des événements, suivi des réponses.
+Trente-huit automatisations, chacune décrite dans le fichier de son module. Chacune devient une règle du [centre d'automatisations](automatisations.md), avec son interrupteur et son journal : celles des lots 0 à 5 sont livrées (31 règles dans le centre, plus « Santé du système », le tri des mails et les synchronisations réglés ailleurs). Les plus utiles au quotidien : briefing du matin, mail → tâche, préparation des événements, suivi des réponses.
 
 ## Connecteurs et limites connues
 
@@ -62,9 +62,9 @@ Trente-huit automatisations, chacune décrite dans le fichier de son module. Cha
 | Paperless-ngx, Actual Budget, Immich, Home Assistant | API locales                              | 3, 4, 6, 9 | Sur le NAS                                                                                              |
 | Banques                                              | Enable Banking (PSD2)                    | 4          | Consentement d'environ 180 jours ; souvent 90 jours d'historique : importer l'historique complet en CSV |
 | Courtiers                                            | Import CSV / relevés par mail            | 4          | Hors open banking                                                                                       |
-| Apple Santé                                          | Health Auto Export → SYLAS par Tailscale | 5          | Pas d'API en ligne ; toute montre qui écrit dans Apple Santé convient                                   |
-| Strava                                               | API Strava                               | 5          | Affichage de ses propres données uniquement                                                             |
-| Basic-Fit                                            | Raccourci iOS à l'arrivée                | 5          | Pas d'API publique                                                                                      |
+| Apple Santé                                          | Health Auto Export → SYLAS par Tailscale | 5          | Pas d'API en ligne ; toute montre qui écrit dans Apple Santé convient ; l'iPhone envoie déverrouillé    |
+| Strava                                               | API Strava (application d'Alex, OAuth)   | 5          | Affichage seulement, 7 jours au plus, jamais chez Claude ; abonnement Strava du développeur depuis 2026 |
+| Basic-Fit                                            | Raccourci iOS à l'arrivée                | 5          | Pas d'API publique ; le Raccourci note l'arrivée, la montre confirme la séance                          |
 | Claude                                               | API Anthropic                            | 2          | Haiku pour le tri, Sonnet pour l'assistant ; plafond de dépense mensuel                                 |
 
 Le centre des connecteurs (livré au lot 0) affiche ce catalogue et l'état de chaque connecteur branché.
@@ -90,7 +90,8 @@ Par l'API officielle de Notion ; l'espace Notion passe ensuite en archive en lec
 | Task Manager, Projects & Tasks                                       | Tâches et projets                          | 1                                |
 | Listes Urgent, To Do later et Lore                                   | Tâches, « un jour peut-être », bucket list | 1                                |
 | Finance Tracker (Incomes, Expenses)                                  | Pas importé (choix d'Alex, lot 4)          | —                                |
-| Habits Tracker, Daily Journal                                        | Journal et habitudes                       | 5                                |
+| Habits Tracker                                                       | Habitudes                                  | 5                                |
+| Daily Journal                                                        | Pas importé (choix d'Alex, lot 5)          | —                                |
 | Resources & Notes, Citation du jour                                  | Notes, cockpit                             | 7                                |
 | Repertory : Rooms - Homestead, Catégories élément, Plantes et Nature | Homestead                                  | 7                                |
 | Library, Wishlist                                                    | Inventaire                                 | 8                                |

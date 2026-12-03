@@ -120,7 +120,7 @@ test("ajoute une passkey, ce qui ouvre le cockpit", async () => {
   await page.goto("/");
   await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
   await expect(page.getByRole("heading", { name: "Cockpit", level: 1 })).toBeAttached();
-  for (const panel of ["SYLAS", "Système", "Notifications", "Journal", "Contextes", "Sécurité", "Feuille de route", "Connecteurs"]) {
+  for (const panel of ["SYLAS", "Système", "Notifications", "Événements", "Contextes", "Sécurité", "Feuille de route", "Connecteurs"]) {
     await expect(page.getByRole("heading", { name: `◢ ${panel}`, level: 2 })).toBeVisible();
   }
   await expect(page.getByText(`${OWNER.name}.`, { exact: false }).first()).toBeVisible();
@@ -137,8 +137,8 @@ test("la palette ⌘K ouvre une page et retrouve un élément sans accents", asy
   const input = page.getByRole("combobox", { name: "Rechercher dans SYLAS ou lancer une commande" });
   await input.fill("journal d'ev");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/journal$/);
-  await expect(page.getByRole("heading", { name: "Journal", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/reglages\/journaux$/);
+  await expect(page.getByRole("heading", { name: "Journaux de SYLAS", level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: /Demande à SYLAS/ }).click();
   await input.fill("reunion");

@@ -1,41 +1,62 @@
 # Sport
 
-| Lot | Difficulté | Urgence | État    | Identifiant |
-| --- | ---------- | ------- | ------- | ----------- |
-| 5   | 3/5        | 3/5     | À venir | `sport`     |
+| Lot | Difficulté | Urgence | État                       | Identifiant |
+| --- | ---------- | ------- | -------------------------- | ----------- |
+| 5   | 3/5        | 3/5     | Livré, en recette (lot 05) | `sport`     |
 
-Le journal de toutes les séances, la rotation des quatre séances et les objectifs.
+Le journal de toutes les séances, la rotation des séances de salle, la forme du jour, les objectifs et le matériel.
 
 ## Fonctionnalités
 
-- Journal de toutes les séances.
-- Plan : rotation des 4 séances, skills calisthenics.
-- Objectifs (courses, volume, records), statistiques, médailles.
+- Journal de toutes les séances. — **Livré** ([ADR 0028](../decisions/0028-sport-apple-sante-et-strava.md)) : séances d'Apple Santé (Health Auto Export), arrivées à la salle confirmées, séances saisies ; filtres par sport et période ; fiche d'une séance (mesures, séance de la rotation, ressenti, notes, matériel, liens) ; une séance retirée ne revient pas.
+- Plan : rotation des séances, skills calisthenics. — **Livré** : rotation A → B → C → D… qui avance sur les séances faites (une séance sautée ne la fait pas avancer), version allégée de chaque séance, jours d'entraînement ; compétences par étapes (« Tuck », « Advanced tuck »…), avec la date de chaque étape franchie.
+- Objectifs (courses, volume, records), statistiques, médailles. — **Livré** : objectifs de volume (séances, kilomètres ou heures sur une période, en avance ou en retard) et courses datées (réussies si une séance de la distance a lieu ce jour-là ou le lendemain) ; records (distance, durée, allure, dénivelé) ; médailles par paliers (séances, salle, course, vélo, marche, natation) ; temps d'entraînement par semaine sur 12 semaines ; totaux de l'année.
+- Forme du jour. — **Livré** : nuit courte, variabilité cardiaque en baisse ou pouls au repos plus haut → version allégée proposée ; niveau et raisons sans chiffre hors de la zone santé ; pas un avis médical.
+- Matériel. — **Livré** : vélos et chaussures, kilomètres comptés sur les séances, entretiens par intervalle de kilomètres, compteur de Strava affiché pour comparer.
 
 ## Données et connecteurs
 
-Apple Santé via Health Auto Export (Apple Watch ou toute montre qui écrit dans Apple Santé), Strava (affichage de ses propres données), Basic-Fit (Raccourci iOS à l'arrivée).
+- **Apple Santé** par **Health Auto Export** (app iOS, automatisation « REST API ») : séances et mesures, sur `POST /api/capture/sante` avec un jeton « Apple Santé ». Pas à pas : [brancher-apple-sante.md](../runbooks/brancher-apple-sante.md).
+- **Basic-Fit** : automatisation « Arrivée » de Raccourcis sur `POST /api/capture/sport` avec un jeton « Sport ». Pas à pas : [raccourci-basic-fit.md](../runbooks/raccourci-basic-fit.md).
+- **Strava** (application d'Alex, OAuth, lecture seule) : activités des 7 derniers jours et matériel, **affichés seulement** (cache de 7 jours, jamais chez Claude). Pas à pas : [brancher-strava.md](../runbooks/brancher-strava.md).
 
 ## Automatisations
 
-| Automatisation            | Déclencheur → résultat                                                                                    | Lot |
-| ------------------------- | --------------------------------------------------------------------------------------------------------- | --- |
-| Séance enregistrée seule  | Activité Strava ou Santé, ou arrivée à la Basic-Fit → séance notée, rotation avancée, objectif mis à jour | 5   |
-| Séance adaptée à la forme | Mauvaise nuit ou fatigue relevées par la montre → séance du jour allégée proposée                         | 5   |
-| Entretien du vélo         | Kilomètres du vélo sur Strava → rappel de révision et de changement de pièces                             | 5   |
+| Automatisation            | Déclencheur → résultat                                                                                                                  | Lot | État  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --- | ----- |
+| Séance enregistrée seule  | Séance d'Apple Santé, arrivée confirmée ou saisie → records notés, médailles, objectifs mis à jour (notifiés), rotation avancée         | 5   | Livré |
+| Séance adaptée à la forme | 9 h, ou dès que les mesures du matin arrivent, un jour d'entraînement → version allégée proposée (notification sans détail de santé)    | 5   | Livré |
+| Entretien du matériel     | Kilomètres d'un vélo ou de chaussures (séances de SYLAS) à l'intervalle → tâche de rappel ; la cocher remet le compteur à zéro (8 h 05) | 5   | Livré |
+
+L'arrivée à la salle (Raccourci) note une séance « à confirmer » avec la séance suivante ; la séance de la montre la confirme seule.
 
 ## Éléments
 
-Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `workout` (Séance).
+Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `workout` (Séance) ; un objectif est un élément `goal` (métadonnée `module: "sport"`). Les activités de Strava ne sont **pas** des éléments.
 
 ## Liens avec les autres modules
 
-Hall of Fame (trophées), Santé, Agenda, Cockpit.
+Santé (mesures chiffrées, forme du jour), Journal (séances et lieux de la journée, habitudes cochées seules), Tâches (entretien du matériel), Cockpit (séance du jour, arrivée à confirmer), briefing du matin (« Séance prévue aujourd'hui », ajouté hors de Claude), Hall of Fame (médailles, plus tard).
+
+## Notes
+
+Rien du sport ne part chez Claude. Les séances ne sont pas chiffrées (ce sont des données de sport, cherchables) ; les mesures le sont (module Santé). Les notifications ne donnent jamais une mesure ni le nom d'une séance d'Apple Santé.
 
 ## Points ouverts
 
-- Conditions de l'API Strava (depuis novembre 2024) : pas d'entraînement d'IA, analytique encadrée ; privilégier Apple Santé.
+- Le niveau « Standard » de l'API Strava demande un abonnement Strava au développeur (Alex) depuis juin 2026 : sans lui, Strava reste débranché, le module marche sans.
+- Plan de course (séances vers un objectif de course), segments, comparaison entre deux périodes : plus tard.
+- Médailles et records dans le Hall of Fame : avec ce module.
 
-## Contrat du module (à compléter au début de son lot)
+## Contrat du module
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+Détail technique : [src/domains/sport/README.md](../../src/domains/sport/README.md).
+
+- **Tables** (migration 0018) : `sport_settings`, `sport_routines`, `sport_equipment`, `workouts`, `sport_maintenance`, `sport_goals`, `sport_medals`, `sport_skills`, `sport_skill_steps`, `sport_readiness`, `apple_health_receipts`, `strava_activities`, `strava_gear` ; les mesures dans `health_metrics` (module Santé).
+- **Événements émis** : `sport.workout_recorded`, `sport.arrival_noted`, `sport.workout_dismissed`, `sport.workout_changed`, `sport.health_received`, `sport.goal_achieved`, `sport.medal_earned`, `sport.record_set`, `sport.skill_progressed`, `sport.maintenance_done`, `health.metrics_received`, plus `item.*` et `connector.sync_*`.
+- **Événements écoutés** : `sport.workout_recorded` (« Séance enregistrée seule », « Habitudes cochées seules »), `health.metrics_received` (« Séance adaptée à la forme », « Habitudes cochées seules »).
+- **Écrans** : `/sport`, `/sport/seances`, `/sport/seances/[id]`, `/sport/plan`, `/sport/progres`, `/sport/materiel`, Réglages › Sport, `/sante/mesures`, panneau « Sport » du cockpit.
+- **Routes** : `/api/capture/sante`, `/api/capture/sport` (jetons) ; `/api/sport/seances` (+ `/[id]`, `/[id]/confirmer`, `/[id]/ecarter`), `/api/sport/rotation` (+ `/[id]`, `/[id]/deplacer`), `/api/sport/competences` (+ `/[id]`, `/[id]/etape`), `/api/sport/objectifs` (+ `/[id]`), `/api/sport/materiel` (+ `/[id]`), `/api/sport/entretiens` (+ `/[id]`, `/[id]/fait`), `/api/sport/reglages`, `/api/sport/strava` (+ `/application`, `/retour`).
+- **Connecteurs** : `src/connectors/strava.ts`, `strava/api.ts`, `sport-accounts.ts`.
+- **Tests** : `tests/unit/sport.test.ts`, `tests/integration/sport.integration.ts`, `tests/integration/strava.integration.ts` (faux Strava), parcours E2E « lot-5 ».
+- **Recette** : [VERIFICATION-05.md](../recette/VERIFICATION-05.md).

@@ -212,7 +212,9 @@ describe("santé du système", () => {
 describe("modules et contextes", () => {
   it("refuse de couper le socle ou d'activer un module pas encore livré", async () => {
     await expect(setModuleEnabled(db.pool, "socle", false, "owner")).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(setModuleEnabled(db.pool, "sport", true, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+    // Catalogue fourni par le test : il ne dépend pas de l'ordre de livraison des lots.
+    const notYet = [{ ...findModule("voyages")!, status: "à venir" as const }];
+    await expect(setModuleEnabled(db.pool, "voyages", true, "owner", notYet)).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(setModuleEnabled(db.pool, "inconnu", true, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await isModuleEnabled(db.pool, "socle")).toBe(true);
   });

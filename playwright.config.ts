@@ -20,11 +20,13 @@ import {
  * « localhost » et non 127.0.0.1 : les passkeys exigent un nom de domaine, et
  * http://localhost est considéré comme sûr par les navigateurs.
  *
- * Trois parcours, dans l'ordre (projets dépendants) : `socle` (lots 0 et 1 :
+ * Les parcours, dans l'ordre (projets dépendants) : `socle` (lots 0 et 1 :
  * installation, connexion, tâches, agenda), `lot-2` (mails, assistant,
- * automatisations, méga hub) et `lot-3` (contacts, santé, documents), qui
- * reprennent la session du propriétaire enregistrée à la fin du premier. Les faux services du lot 2 (Claude,
- * Open-Meteo, application du hub) sont lancés par tests/support/e2e-run.ts.
+ * automatisations, méga hub), `lot-3` (contacts, santé, documents), `lot-4`
+ * (finances) et `lot-5` (sport, mesures d'Apple Santé, journal), qui
+ * reprennent la session du propriétaire enregistrée à la fin du premier. Les
+ * faux services (Claude, Open-Meteo, application du hub, Actual Budget) sont
+ * lancés par tests/support/e2e-run.ts.
  *
  * Chrome : Playwright utilise le Chromium qu'il a installé
  * (`npx playwright install chromium`). Sans téléchargement possible, indiquer
@@ -55,8 +57,9 @@ export default defineConfig({
     { name: "lot-2", testMatch: "lot-02.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-3", testMatch: "lot-03.spec.ts", dependencies: ["lot-2"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-4", testMatch: "lot-04.spec.ts", dependencies: ["lot-3"], use: { ...devices["Desktop Chrome"] } },
+    { name: "lot-5", testMatch: "lot-05.spec.ts", dependencies: ["lot-4"], use: { ...devices["Desktop Chrome"] } },
     // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
-    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-4"], use: { ...devices["Desktop Chrome"] } },
+    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-5"], use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
     // Même serveur autonome que l'image Docker (scripts/serve-standalone.mjs).
