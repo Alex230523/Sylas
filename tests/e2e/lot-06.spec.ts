@@ -292,7 +292,10 @@ test("réservation : un mail de billet lu par Claude, rangé d'un clic", async (
   await expect(card).toBeVisible();
   await expectNoA11yViolations(page);
   await card.getByRole("button", { name: /^Valider/ }).click();
-  await expect(card.getByText("AUTOMATISATION · VALIDÉE")).toBeVisible();
+  // La carte passe « validée » puis quitte la liste au rafraîchissement : on attend le fait, en base.
+  await expect
+    .poll(async () => (await pool.query<{ status: string }>(`SELECT status FROM ai_proposals WHERE kind = 'file_booking'`)).rows[0]?.status)
+    .toBe("accepted");
 
   await page.goto("/hall-of-fame/billets");
   const ticket = page.getByRole("region", { name: /À venir/ }).locator("li", { hasText: "Train Bruxelles → Amsterdam" });

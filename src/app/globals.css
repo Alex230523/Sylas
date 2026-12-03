@@ -1603,15 +1603,40 @@ details > summary.lnk {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
-.maplibregl-popup-content {
+/* Préfixées par .map-frame : la feuille de MapLibre, chargée après celle-ci, gagnerait sinon (fond blanc, texte clair illisible). */
+.map-frame .maplibregl-popup-content {
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border-strong);
   border-radius: 0;
   font-family: var(--font-ui);
 }
-.maplibregl-popup-tip {
+.map-frame .maplibregl-popup-tip {
   display: none;
+}
+/* Boutons de zoom et mention des sources : aux couleurs du HUD plutôt qu'en blanc. */
+.map-frame .maplibregl-ctrl.maplibregl-ctrl-group,
+.map-frame .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: var(--panel);
+  color: var(--text-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  box-shadow: none;
+}
+.map-frame .maplibregl-ctrl-group button + button {
+  border-top-color: var(--border-strong);
+}
+.map-frame .maplibregl-ctrl-group .maplibregl-ctrl-icon,
+.map-frame .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+.map-frame .maplibregl-ctrl-attrib a {
+  color: var(--text-soft);
+}
+.map-frame .maplibregl-popup-close-button {
+  color: var(--text);
+  min-width: 24px;
+  min-height: 24px;
 }
 .trophies {
   list-style: none;
