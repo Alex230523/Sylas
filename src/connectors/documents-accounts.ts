@@ -60,7 +60,8 @@ export async function connectPaperless(
       secrets: { token: data.token },
       syncIntervalMinutes: 15,
     });
-    await client.query(`UPDATE connectors SET status = 'never', last_error = NULL, consecutive_failures = 0 WHERE id = $1`, [
+    // Rebrancher relit toutes les fiches (Paperless restauré, autre instance) : relire ne change rien à ce qui est à jour.
+    await client.query(`UPDATE connectors SET status = 'never', last_error = NULL, consecutive_failures = 0, cursor = NULL WHERE id = $1`, [
       PAPERLESS_CONNECTOR_ID,
     ]);
     await setConnectorEnabled(client, PAPERLESS_CONNECTOR_ID, true, actor);

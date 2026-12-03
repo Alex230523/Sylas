@@ -37,7 +37,8 @@ else
     if [ -z "$snapshot" ]; then log "aucun instantané restic"; exit 1; fi
   fi
   log "récupération de l'instantané ${snapshot}"
-  restic restore "$snapshot" --target "${work}/restic"
+  # Le dump seul : l'instantané contient aussi les fichiers de Paperless (lot 3), parfois lourds.
+  restic restore "$snapshot" --target "${work}/restic" --include '/backups/local/sylas-*.dump'
   dump="$(find "${work}/restic" -name 'sylas-*.dump' -type f | sort | tail -n 1)"
 fi
 if [ -z "$dump" ] || [ ! -f "$dump" ]; then log "aucun dump trouvé"; exit 1; fi

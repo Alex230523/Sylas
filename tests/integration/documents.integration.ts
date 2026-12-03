@@ -248,6 +248,33 @@ describe("Paperless-ngx", () => {
     expect((await getItem(db.pool, letter.id))!.archived_at).not.toBeNull();
   });
 
+  it("rebrancher Paperless relit toutes les fiches (Paperless restauré seul)", async () => {
+    // La sauvegarde de Paperless date d'avant le changement de titre : sa fiche y est plus ancienne que la dernière lecture.
+    Object.assign(paperless.documents.get(1)!, {
+      title: "Facture Proximus novembre",
+      tags: [1],
+      modified: "2026-11-20T08:00:00.000000+00:00",
+    });
+    expect(await sync()).toMatchObject({ status: "ok", updated: 0 });
+    expect((await byPaperlessId(1))!.title).toBe("Facture Proximus 11/2026");
+
+    await connectPaperless(
+      db.pool,
+      keyring,
+      { baseUrl: paperless.url, publicUrl: "https://sylas.example.test:8010", token: FAKE_PAPERLESS_TOKEN, contextId: "perso" },
+      "owner",
+    );
+    expect(await sync()).toMatchObject({ status: "ok", created: 0, updated: 1 });
+    // Ce qu'Alex a décidé dans SYLAS reste.
+    expect(await byPaperlessId(1)).toMatchObject({
+      title: "Facture Proximus novembre",
+      tags: ["maison"],
+      category: "administratif",
+      contextId: null,
+      expiresOn: "2027-02-01",
+    });
+  });
+
   it("envoie une photo du Raccourci à Paperless et suit la tâche jusqu'au document", async () => {
     const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("ticket de caisse")]);
     const result = await queueCapture(

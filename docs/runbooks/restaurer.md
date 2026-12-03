@@ -2,6 +2,8 @@
 
 À utiliser quand des données sont perdues ou abîmées et qu'il faut revenir à l'état d'une sauvegarde. **Tout ce qui a été fait depuis cette sauvegarde est perdu** : choisir l'instantané avec soin.
 
+SYLAS et Paperless-ngx (lot 3) se restaurent séparément : la base de SYLAS avec les étapes 1 à 4, Paperless avec la section [Paperless-ngx](#paperless-ngx). Si les deux sont abîmés, restaurer les deux **depuis le même instantané**.
+
 ## 1. Choisir la sauvegarde
 
 ```bash
@@ -28,7 +30,7 @@ docker compose run --rm backup restore.sh /backups/local/sylas-2026-11-02T031700
 
 Le script :
 
-1. vérifie que le dump se relit ;
+1. récupère le dump de SYLAS seul (pas les fichiers de Paperless, qui sont dans le même instantané) et vérifie qu'il se relit ;
 2. prend un **dump de sécurité de l'état actuel** (`data/backups/local/avant-restauration-….dump`) ;
 3. restaure en **une seule transaction** : en cas d'erreur, la base reste exactement comme avant.
 
@@ -41,12 +43,66 @@ docker compose logs --tail=30 migrate web worker
 
 Ouvrir SYLAS, vérifier les données attendues et le journal. Les sessions ouvertes après la sauvegarde n'existent plus : se reconnecter.
 
+Si Paperless tourne, rien à faire de son côté : SYLAS relit les fiches modifiées depuis la date de la sauvegarde.
+
 ## Revenir en arrière
 
 Si la restauration n'était pas la bonne : recommencer l'étape 3 avec le dump de sécurité `avant-restauration-….dump`.
+
+## Paperless-ngx
+
+Chaque sauvegarde contient la base de Paperless et ses fichiers (`data/paperless/media`). Son index de recherche et son modèle de classement (`data/paperless/data`) n'y sont pas : ils se reconstruisent.
+
+1. Arrêter Paperless (SYLAS et la base restent allumés) :
+
+   ```bash
+   docker compose --profile documents stop paperless
+   ```
+
+2. Restaurer sa base et récupérer ses fichiers :
+
+   ```bash
+   docker compose run --rm backup restore-paperless.sh latest --confirmer      # ou un identifiant d'instantané
+   ```
+
+   Le script refuse de commencer tant que Paperless est connecté à sa base. Il prend un dump de sécurité (`data/backups/local/avant-restauration-paperless-….dump`), restaure dans une base neuve, puis l'échange avec l'actuelle en une transaction : en cas d'erreur, rien ne change. Les fichiers sont seulement extraits, dans `data/backups/restauration-paperless/paperless/media`.
+
+3. Remettre les fichiers en place, sans rien supprimer :
+
+   ```bash
+   sudo mv data/paperless/media data/paperless/media-avant-restauration
+   sudo mv data/backups/restauration-paperless/paperless/media data/paperless/media
+   ```
+
+4. Redémarrer, reconstruire l'index de recherche, puis contrôler que chaque document a son fichier :
+
+   ```bash
+   docker compose --profile documents up -d
+   docker compose --profile documents exec paperless document_index reindex
+   docker compose --profile documents exec paperless document_sanity_checker
+   ```
+
+   Paperless remet lui-même le bon propriétaire sur ses fichiers au démarrage. Le classement automatique se réentraîne seul dans l'heure.
+
+5. Dans SYLAS, **Réglages › Documents → Brancher Paperless** à nouveau : SYLAS relit toutes les fiches (titres et étiquettes d'avant la panne) et retire celles des documents qui n'existent plus. Si le jeton est refusé, il a été créé après la sauvegarde : en créer un autre ([installer-paperless.md](installer-paperless.md), étape 3).
+
+6. Une fois tout vérifié : supprimer `data/paperless/media-avant-restauration` et `data/backups/restauration-paperless`.
+
+Un fichier envoyé à Paperless juste avant la panne passe « en échec » au bout de 24 heures (Documents › À ranger) : **Réessayer** le renvoie.
+
+Revenir en arrière : Paperless arrêté, remettre `media-avant-restauration` à sa place, puis restaurer la base depuis son dump de sécurité (la base seule ; les fichiers ne sont pas touchés) :
+
+```bash
+docker compose run --rm backup restore-paperless.sh /backups/local/avant-restauration-paperless-2026-12-03T101500.dump --confirmer
+```
 
 ## Si la base ne démarre plus du tout
 
 1. `docker compose stop` puis déplacer `data/postgres` vers `data/postgres-abime` (ne rien supprimer).
 2. `docker compose up -d db` : une base neuve et vide est créée (avec les bons réglages UTF-8).
 3. Étape 3 ci-dessus, puis `docker compose up -d`.
+4. Si Paperless était installé, sa base était dans le même PostgreSQL : la recréer vide, puis suivre la section [Paperless-ngx](#paperless-ngx) (étapes 2 à 6) :
+
+   ```bash
+   docker compose --profile documents run --rm paperless-db-init
+   ```

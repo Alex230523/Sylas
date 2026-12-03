@@ -4,13 +4,14 @@ Tout ce qu'il faut pour faire tourner SYLAS sur le NAS UGREEN, avec Docker Compo
 
 | Fichier           | Rôle                                                                                                                          |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `compose.yaml`    | Les services : `db`, `migrate`, `web`, `worker`, `backup`, `tailscale`, `caddy`, `uptime-kuma`                                |
+| `compose.yaml`    | Les services : `db`, `migrate`, `web`, `worker`, `backup`, `tailscale`, `caddy`, `uptime-kuma` ; profil `documents` (lot 3)   |
 | `.env.example`    | Réglages non secrets (domaine Tailscale, Storage Box…) → copier en `.env`                                                     |
 | `secrets/`        | **Jamais dans Git.** Un fichier par secret, créé par `generate-keys` ([cles-et-secrets](../docs/runbooks/cles-et-secrets.md)) |
-| `Caddyfile`       | HTTPS avec le certificat `*.ts.net` de Tailscale, en-têtes, relais vers `web` et Uptime Kuma                                  |
-| `backup/`         | Image et scripts des sauvegardes : `backup.sh`, `restore-test.sh`, `restore.sh`, planification cron                           |
+| `Caddyfile`       | HTTPS avec le certificat `*.ts.net` de Tailscale, en-têtes, relais vers `web`, Uptime Kuma et Paperless-ngx                   |
+| `backup/`         | Image et scripts des sauvegardes : `backup.sh`, `restore-test.sh`, `restore.sh`, `restore-paperless.sh`, planification cron   |
+| `paperless/`      | `init-db.sh` : base et rôle de Paperless-ngx dans le PostgreSQL de SYLAS (lot 3)                                              |
 | `compose.ci.yaml` | Surcharge de la CI : pile sans Tailscale ni Caddy, dépôt restic local                                                         |
-| `data/`           | Créé au démarrage (chemin `SYLAS_DATA_PATH`) : base, sauvegardes locales, état Tailscale, Caddy, Uptime Kuma                  |
+| `data/`           | Créé au démarrage (chemin `SYLAS_DATA_PATH`) : base, sauvegardes locales, état Tailscale, Caddy, Uptime Kuma, Paperless       |
 
 ## Les services
 
@@ -22,8 +23,16 @@ Tout ce qu'il faut pour faire tourner SYLAS sur le NAS UGREEN, avec Docker Compo
 | `worker`      | `sylas-worker` (construite)         | Tâches de fond ; voit le dossier des données en lecture seule (sonde disque) |
 | `backup`      | `sylas-backup` (construite)         | cron : sauvegarde à 3 h 17, test de restauration le 1er du mois à 4 h 47     |
 | `tailscale`   | `tailscale/tailscale`               | La seule porte d'entrée ; machine `sylas` du tailnet                         |
-| `caddy`       | `caddy`                             | Dans le réseau de Tailscale : HTTPS sur `https://<SYLAS_DOMAIN>` et `:3001`  |
+| `caddy`       | `caddy`                             | Dans le réseau de Tailscale : HTTPS sur `<SYLAS_DOMAIN>`, `:3001` et `:8010` |
 | `uptime-kuma` | `louislam/uptime-kuma`              | Surveillance (sonde sur `/api/health`, mot-clé `"worker":"ok"`)              |
+
+Profil `documents` (lot 3, facultatif : `docker compose --profile documents …`) :
+
+| Service             | Image                                 | Rôle                                                                                  |
+| ------------------- | ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `paperless-db-init` | `pgvector/pgvector` (même que `db`)   | Crée la base et le rôle `paperless` (qui ne peut pas ouvrir celle de SYLAS), s'arrête |
+| `paperless-broker`  | `valkey/valkey`                       | File de tâches de Paperless ; aucun port publié                                       |
+| `paperless`         | `ghcr.io/paperless-ngx/paperless-ngx` | OCR et classement ; interface sur `https://<SYLAS_DOMAIN>:8010` par Caddy             |
 
 Toutes les images tierces sont **épinglées** sur une version ; Dependabot propose les mises à jour ([mises-a-jour](../docs/runbooks/mises-a-jour.md)).
 
@@ -36,9 +45,10 @@ docker compose logs -f web worker                        # journaux
 docker compose run --rm backup backup.sh manual          # sauvegarde maintenant
 docker compose run --rm backup restore-test.sh           # test de restauration maintenant
 docker compose run --rm worker npm run owner:status      # état du compte
+docker compose --profile documents up -d                 # Paperless-ngx (lot 3)
 ```
 
-Restaurer : [restaurer.md](../docs/runbooks/restaurer.md). Changer de NAS : [changer-de-nas.md](../docs/runbooks/changer-de-nas.md).
+Restaurer : [restaurer.md](../docs/runbooks/restaurer.md) (Paperless compris). Changer de NAS : [changer-de-nas.md](../docs/runbooks/changer-de-nas.md). Installer Paperless : [installer-paperless.md](../docs/runbooks/installer-paperless.md).
 
 ## Sécurité du déploiement
 

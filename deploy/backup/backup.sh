@@ -4,8 +4,10 @@
 #
 # 1. pg_dump de la base (format « custom », non compressé : restic compresse
 #    et déduplique bien mieux un dump brut) dans /backups/local ;
-# 2. vérification que le dump se relit (pg_restore --list) ;
-# 3. envoi chiffré vers le dépôt restic (Storage Box Hetzner, SFTP port 23) ;
+#    lot 3 : aussi la base de Paperless-ngx si elle existe (profil « documents ») ;
+# 2. vérification que les dumps se relisent (pg_restore --list) ;
+# 3. envoi chiffré vers le dépôt restic (Storage Box Hetzner, SFTP port 23),
+#    avec les fichiers de Paperless (/paperless/media) s'il y en a ;
 # 4. ménage : dumps locaux de plus de BACKUP_KEEP_LOCAL_DAYS jours, et le
 #    dimanche, politique de rétention restic (7 jours, 8 semaines, 24 mois, 10 ans) ;
 # 5. résultat enregistré dans backup_runs (vu par la santé du système).
@@ -41,17 +43,33 @@ log "dump écrit : ${dump} (${size} octets)"
 step="relecture du dump"
 pg_restore --list "$dump" > /dev/null
 
+# Lot 3 : Paperless-ngx garde sa base dans le même PostgreSQL (base « paperless »).
+paths=("$dump")
+if [ "$(psql -X -qAt -c "SELECT count(*) FROM pg_database WHERE datname = 'paperless'")" = "1" ]; then
+  step="dump de la base de Paperless"
+  paperless_dump="${LOCAL_DIR}/paperless-${stamp}.dump"
+  pg_dump --dbname=paperless --format=custom --compress=0 --file="${paperless_dump}.partiel"
+  mv "${paperless_dump}.partiel" "$paperless_dump"
+  pg_restore --list "$paperless_dump" > /dev/null
+  paths+=("$paperless_dump")
+  log "dump de Paperless écrit : ${paperless_dump} ($(stat -c %s "$paperless_dump") octets)"
+fi
+# Fichiers de Paperless (originaux et archives PDF) : montés en lecture seule.
+if [ -d /paperless/media ] && [ -n "$(ls -A /paperless/media 2> /dev/null)" ]; then
+  paths+=(/paperless/media)
+fi
+
 step="envoi vers restic"
 ensure_restic_repository
 # Chemins supplémentaires à sauvegarder (lots futurs : documents…), séparés par des espaces.
 # shellcheck disable=SC2086
-summary="$(restic backup --json --host sylas --tag "$RESTIC_TAG" --tag "$kind" "$dump" ${BACKUP_EXTRA_PATHS:-} | jq -c 'select(.message_type == "summary")')"
+summary="$(restic backup --json --host sylas --tag "$RESTIC_TAG" --tag "$kind" "${paths[@]}" ${BACKUP_EXTRA_PATHS:-} | jq -c 'select(.message_type == "summary")')"
 snapshot="$(jq -r '.snapshot_id // empty' <<< "$summary")"
 [ -n "$snapshot" ]
 log "instantané restic : ${snapshot}"
 
 step="ménage des dumps locaux"
-find "$LOCAL_DIR" -maxdepth 1 -name 'sylas-*.dump' -mtime +"${BACKUP_KEEP_LOCAL_DAYS:-7}" -print -delete
+find "$LOCAL_DIR" -maxdepth 1 \( -name 'sylas-*.dump' -o -name 'paperless-*.dump' \) -mtime +"${BACKUP_KEEP_LOCAL_DAYS:-7}" -print -delete
 
 if [ "$(date +%u)" = "7" ]; then
   step="rétention restic"
@@ -60,5 +78,7 @@ fi
 
 step="fin du suivi"
 trap - ERR
-run_finish "$run_id" ok "$snapshot" "$size" "dump de ${size} octets, instantané ${snapshot:0:8}"
+extra=""
+if [ "${#paths[@]}" -gt 1 ]; then extra=" + Paperless"; fi
+run_finish "$run_id" ok "$snapshot" "$size" "dump de ${size} octets${extra}, instantané ${snapshot:0:8}"
 log "sauvegarde réussie"
