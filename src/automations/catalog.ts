@@ -266,6 +266,36 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     schedule: { kind: "daily", at: "08:20" },
     defaultEnabled: true,
   },
+  {
+    id: "consentements-bancaires",
+    name: "Consentements bancaires",
+    description:
+      "Quatorze jours avant la fin de l'accès donné à une banque (Enable Banking, 90 jours au plus), et dès qu'Actual demande de relier un compte à nouveau : une tâche avec la marche à suivre.",
+    lot: 4,
+    modules: ["finances", "taches"],
+    schedule: { kind: "daily", at: "08:30" },
+    defaultEnabled: true,
+  },
+  {
+    id: "revue-mensuelle-finances",
+    name: "Revue mensuelle des finances",
+    description:
+      "Au début de chaque mois, une tâche de 20 minutes pour passer le mois écoulé en revue : à classer, classées par Claude, dépassements, abonnements, patrimoine.",
+    lot: 4,
+    modules: ["finances", "taches"],
+    schedule: { kind: "daily", at: "08:40" },
+    defaultEnabled: true,
+  },
+  {
+    id: "rappels-fiscaux",
+    name: "Rappels fiscaux",
+    description:
+      "Attestations fiscales en mars, déclaration d'impôt en mai (avec la date limite quand elle est connue), épargne-pension en décembre : une tâche chaque fois, dans Perso.",
+    lot: 4,
+    modules: ["finances", "taches"],
+    schedule: { kind: "daily", at: "08:50" },
+    defaultEnabled: true,
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {
@@ -289,8 +319,15 @@ export const OTHER_AUTOMATIONS = [
     href: "/reglages/ia",
   },
   {
+    name: "Classement des transactions",
+    description:
+      "Les transactions qu'Actual n'a pas classées passent par Claude : il applique seul quand il est sûr (90 % et 500 € au plus, réglables), sinon il propose.",
+    href: "/reglages/finances",
+  },
+  {
     name: "Synchronisations",
-    description: "Apple Calendar, mails, applications du méga hub, GitHub : chaque connecteur a son interrupteur et son horaire.",
+    description:
+      "Apple Calendar, mails, applications du méga hub, GitHub, budgets d'Actual : chaque connecteur a son interrupteur et son horaire.",
     href: "/connecteurs",
   },
 ] as const;

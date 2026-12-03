@@ -94,12 +94,17 @@ CREATE TABLE finance_transactions (
   -- dans Actual, ou une règle d'Actual), Claude (seul, quand il est sûr) ou
   -- Alex dans SYLAS.
   category_source text CHECK (category_source IN ('actual', 'claude', 'alex')),
-  -- Proposition de Claude : en attente de son tour, proposée à Alex,
-  -- appliquée seule, acceptée, écartée, ou impossible (réponse inutilisable).
+  -- Proposition de Claude : NULL tant qu'il n'est pas passé ; proposée à
+  -- Alex, appliquée seule, acceptée, écartée, ou sans proposition (Claude ne
+  -- sait pas, ou trois appels ratés : la transaction reste à classer à la main).
   suggestion_status text CHECK (suggestion_status IN ('proposed', 'applied', 'accepted', 'rejected', 'failed')),
   suggested_category_remote_id text,
   suggestion_confidence numeric(4, 3) CHECK (suggestion_confidence IS NULL OR suggestion_confidence BETWEEN 0 AND 1),
   suggested_at timestamptz,
+  -- Appels à Claude ratés pour cette transaction (réseau, réponse inutilisable) :
+  -- après trois, elle reste à classer à la main ; entre deux, une pause.
+  classify_attempts smallint NOT NULL DEFAULT 0 CHECK (classify_attempts BETWEEN 0 AND 10),
+  classify_next_at timestamptz,
 
   -- Avance faite pour une ASBL ou une société (contexte) : SYLAS crée la tâche de remboursement.
   advance_context_id text REFERENCES contexts (id) ON UPDATE CASCADE,
@@ -157,9 +162,11 @@ CREATE TABLE finance_budget_months (
 -- Réglages des finances : une seule ligne.
 CREATE TABLE finance_settings (
   id boolean PRIMARY KEY DEFAULT true CHECK (id),
-  -- Classement par Claude : appliqué seul quand Claude est sûr (choix d'Alex,
+  -- Classement par Claude (ADR 0027) : `ai_classify` coupe tout appel ;
+  -- `auto_classify` le laisse appliquer seul quand il est sûr (choix d'Alex,
   -- lot 4), c'est-à-dire confiance au moins égale au seuil ET montant au plus
-  -- égal au plafond ; sinon proposé.
+  -- égal au plafond ; sinon il propose.
+  ai_classify boolean NOT NULL DEFAULT true,
   auto_classify boolean NOT NULL DEFAULT true,
   auto_min_confidence numeric(4, 3) NOT NULL DEFAULT 0.9 CHECK (auto_min_confidence BETWEEN 0.5 AND 1),
   auto_max_amount_cents bigint NOT NULL DEFAULT 50000 CHECK (auto_max_amount_cents BETWEEN 0 AND 100000000),

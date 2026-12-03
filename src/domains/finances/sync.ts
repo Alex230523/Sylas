@@ -1,7 +1,7 @@
 import type { PoolClient, Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
-import { archiveItem, createItem } from "../../lib/items/items";
+import { archiveExternalItem, createItem } from "../../lib/items/items";
 import { localDate, zonedTimeToInstant } from "../../lib/time";
 import { addMonths, consentExpiry, formatSignedCents, monthOf, transactionFingerprint, transactionTitle } from "./format";
 import type { ActualAccount, ActualBudgetSession, ActualCategory, ActualTransaction } from "./remote";
@@ -249,10 +249,12 @@ export async function pullBudget(client: PoolClient, budget: ActualBudgetSession
 
   // Ce qu'Actual ne connaît plus (supprimé, fusionné, ventilé) : archivé dans SYLAS.
   // Sûr même si des nouvelles ont été remises à plus tard : Actual a été lu en entier.
+  // L'identifiant externe est libéré : une ventilation annulée fait revenir la
+  // transaction d'origine sous son identifiant, et elle redevient un élément neuf.
   let removed = 0;
   for (const row of existing.values()) {
     await client.query(`DELETE FROM finance_transactions WHERE item_id = $1`, [row.item_id]);
-    await archiveItem(client, row.item_id, actor).catch(() => undefined);
+    await archiveExternalItem(client, row.item_id, actor);
     removed++;
   }
 

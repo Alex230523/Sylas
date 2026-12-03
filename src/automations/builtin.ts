@@ -31,6 +31,7 @@ import { updateExchangeHistory } from "./crm-history";
 import { createGiftTasks, notifyBirthdays, notifyDueContacts, prepareMeetings } from "./crm-reminders";
 import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-reminders";
 import { createRenewalTasks, tidyDocumentImports } from "./document-reminders";
+import { createConsentTasks, createFiscalTasks, createMonthlyReviewTask } from "./finance-reminders";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -746,6 +747,36 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return vaccines.length
         ? { summary: `${plural(vaccines.length, "rappel de vaccin à prévoir", "rappels de vaccin à prévoir")}` }
         : { status: "skipped", summary: "aucun rappel de vaccin dans les 30 jours" };
+    },
+  },
+
+  "consentements-bancaires": {
+    async onSchedule(ctx) {
+      const tasks = await createConsentTasks(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: `créerait ${plural(tasks.length, "tâche", "tâches")} d'accès bancaire` };
+      return tasks.length
+        ? { summary: `${plural(tasks.length, "accès bancaire à renouveler", "accès bancaires à renouveler")}` }
+        : { status: "skipped", summary: "aucun accès bancaire à renouveler dans les 14 jours" };
+    },
+  },
+
+  "revue-mensuelle-finances": {
+    async onSchedule(ctx) {
+      const task = await createMonthlyReviewTask(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: task ? "créerait la tâche de revue du mois écoulé" : "rien à créer aujourd'hui" };
+      return task
+        ? { summary: "revue du mois écoulé à faire" }
+        : { status: "skipped", summary: "revue déjà prévue, ou pas encore le moment" };
+    },
+  },
+
+  "rappels-fiscaux": {
+    async onSchedule(ctx) {
+      const tasks = await createFiscalTasks(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: `créerait ${plural(tasks.length, "rappel fiscal", "rappels fiscaux")}` };
+      return tasks.length
+        ? { summary: `${plural(tasks.length, "rappel fiscal", "rappels fiscaux")}` }
+        : { status: "skipped", summary: "aucun rappel fiscal à cette date" };
     },
   },
 };
