@@ -9,6 +9,8 @@
  * - VAPID_*                clés des notifications push
  * - DATABASE_PASSWORD      mot de passe PostgreSQL (fichier seulement, pour le NAS)
  * - RESTIC_PASSWORD        mot de passe du dépôt de sauvegarde (fichier seulement)
+ * - PAPERLESS_DB_PASSWORD  mot de passe de la base de Paperless-ngx (lot 3, fichier seulement)
+ * - PAPERLESS_SECRET_KEY   clé de Paperless-ngx (sessions, lot 3, fichier seulement)
  *
  * Droits sur le NAS : dossier 700 (seul l'administrateur y entre), fichiers 644.
  * Docker monte chaque fichier tel quel dans /run/secrets ; les conteneurs web
@@ -37,6 +39,10 @@ const secrets: Record<string, string> = {
   vapid_private_key: vapid.privateKey,
   database_password: token(32),
   restic_password: token(48),
+  // Lot 3 · Paperless-ngx (profil Docker « documents »). Relancer keys:generate sur un NAS déjà
+  // installé n'ajoute que ces deux fichiers : les secrets existants ne sont jamais écrasés.
+  paperless_db_password: token(32),
+  paperless_secret_key: token(48),
 };
 
 const filesIndex = process.argv.indexOf("--files");

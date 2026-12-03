@@ -1,0 +1,102 @@
+import Link from "next/link";
+import { formatAgo } from "@/components/format";
+import { Panel, StatusDot } from "@/components/hud";
+import { ReconfirmIdentity } from "@/components/auth/reconfirm";
+import { PaperlessConnectForm } from "@/components/documents/document-forms";
+import { isRecentAuth } from "@/lib/auth/owner";
+import { listContexts } from "@/lib/contexts/contexts";
+import { publicUrl } from "@/lib/env";
+import { formatSize } from "@/domains/documents/format";
+import { vaultUsage } from "@/domains/documents/documents";
+import { PAPERLESS_CONNECTOR_ID } from "@/connectors/documents-accounts";
+import { getConnector } from "@/connectors/store";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Documents — réglages" };
+
+/**
+ * Réglages du module Documents : brancher Paperless-ngx (sur le NAS, profil
+ * Docker « documents »), état du coffre chiffré, Raccourci « Range ce ticket ».
+ */
+export default async function DocumentsSettingsPage() {
+  const session = await requireOwnerPage();
+  const pool = getPool();
+  const [connector, contexts, usage] = await Promise.all([
+    getConnector(pool, PAPERLESS_CONNECTOR_ID),
+    listContexts(pool),
+    vaultUsage(pool),
+  ]);
+  const recent = isRecentAuth(session.sessionCreatedAt);
+  const status = !connector
+    ? null
+    : connector.status === "ok"
+      ? "ok"
+      : connector.status === "needs_auth" || connector.status === "error"
+        ? "critical"
+        : ("unknown" as const);
+  const suggested = `${publicUrl().origin}:8010`;
+
+  return (
+    <div className="stack">
+      <div>
+        <h1 className="page-title">Documents</h1>
+        <p className="page-intro">
+          Deux rangements : le coffre chiffré de SYLAS (papiers d&apos;identité, documents de santé) et Paperless-ngx sur le NAS (factures,
+          contrats, garanties, avec OCR et classement). Pas à pas : docs/runbooks/installer-paperless.md.
+        </p>
+      </div>
+      <div className="g">
+        <Panel
+          id="paperless"
+          title="Paperless-ngx"
+          span={6}
+          aside={
+            connector && status ? (
+              <StatusDot status={status} label={connector.status === "needs_auth" ? "À réautoriser" : undefined} />
+            ) : undefined
+          }
+        >
+          {connector && (
+            <p className="tiny mono muted" style={{ marginBottom: 12 }}>
+              Branché · dernière lecture réussie {formatAgo(connector.last_success_at?.toISOString() ?? null)}
+              {connector.last_error && ` · ${connector.last_error}`} · <Link href="/reglages/connecteurs">Connecteurs</Link>
+            </p>
+          )}
+          {recent ? (
+            <PaperlessConnectForm suggestedPublicUrl={suggested} contexts={contexts.map((c) => ({ id: c.id, label: c.label }))} />
+          ) : (
+            <div className="stack">
+              <p className="tiny soft">
+                {connector ? "Changer le jeton" : "Brancher Paperless"} demande une confirmation de moins de 10 minutes.
+              </p>
+              <ReconfirmIdentity />
+            </div>
+          )}
+        </Panel>
+        <Panel id="coffre" title="Coffre chiffré" span={6}>
+          <ul className="list" style={{ gap: 6 }}>
+            <li className="row">
+              <span>Documents</span>
+              <span className="mono">{usage.count}</span>
+            </li>
+            <li className="row">
+              <span>Taille totale</span>
+              <span className="mono">{usage.bytes ? formatSize(usage.bytes) : "—"}</span>
+            </li>
+          </ul>
+          <p className="tiny soft" style={{ marginTop: 12 }}>
+            Chaque fichier est chiffré (AES-256-GCM) avec la clé de SYLAS, dans la base et donc dans chaque sauvegarde. Sans la clé
+            (Bitwarden), une sauvegarde ne rend aucun fichier lisible.
+          </p>
+        </Panel>
+        <Panel id="raccourci" title="Raccourci « Range ce ticket »" span={12}>
+          <p className="tiny soft">
+            Une photo de ticket ou de garantie depuis l&apos;iPhone, rangée en un geste : jeton de portée « Documents » et mode
+            d&apos;emploi dans <Link href="/reglages/raccourcis#range-ce-ticket">Réglages › Raccourcis iOS</Link>.
+          </p>
+        </Panel>
+      </div>
+    </div>
+  );
+}

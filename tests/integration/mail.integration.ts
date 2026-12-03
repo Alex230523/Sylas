@@ -18,6 +18,8 @@ import { proposeReply, queueReply } from "@/domains/mail/drafts";
 import { queueArchive } from "@/domains/mail/outbox";
 import { decodeEncodedWords } from "@/domains/mail/addresses";
 import { listOpenParcels, sendReturnReminders } from "@/domains/mail/parcels";
+import { getDocument, readVaultFile } from "@/domains/documents/documents";
+import { listImports, requestMailImport } from "@/domains/documents/imports";
 import { processAutomationEvents } from "@/automations/engine";
 import { syncBuiltinRules } from "@/automations/store";
 import { createTestDatabase, type TestDatabase } from "../support/database";
@@ -504,6 +506,74 @@ describe("réponses et boîte d'envoi (Gmail)", () => {
     expect(fake.gmail.get(id)!.labelIds).not.toContain("INBOX");
     expect((await mailByProviderId(id))!.folder).toBe("archive");
   });
+
+  it("télécharge une pièce jointe demandée et la range dans le coffre chiffré (lot 3)", async () => {
+    const scan = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.from("carte d'identité scannée")]);
+    const id = fake.gmailReceive({
+      from: "Commune <etat-civil@example.test>",
+      subject: "Votre carte d'identité",
+      text: "En pièce jointe.",
+      attachment: { filename: "carte-identite.pdf", mimeType: "application/pdf", size: scan.length, content: scan },
+    });
+    await sync(gmailId);
+    const mail = (await mailByProviderId(id))!;
+    const detail = (await getMailDetail(db.pool, mail.item_id))!;
+    const { destination } = await requestMailImport(
+      db.pool,
+      keyring,
+      { mailItemId: mail.item_id, attachmentId: detail.attachments[0]!.id, category: "identite", title: "Carte d'identité" },
+      "owner",
+    );
+    expect(destination).toBe("vault");
+    // Une seconde demande pour la même pièce jointe est refusée.
+    await expect(
+      requestMailImport(
+        db.pool,
+        keyring,
+        { mailItemId: mail.item_id, attachmentId: detail.attachments[0]!.id, category: "identite" },
+        "owner",
+      ),
+    ).rejects.toThrow(/déjà rangée/);
+    await push(gmailId);
+    const [entry] = await listImports(db.pool, keyring, { revealSensitive: true });
+    expect(entry).toMatchObject({ status: "done", destination: "vault", title: "Carte d'identité" });
+    const document = (await getDocument(db.pool, entry!.documentId!, keyring))!;
+    expect(document).toMatchObject({ storage: "vault", category: "identite", fileName: "carte-identite.pdf", mimeType: "application/pdf" });
+    const file = await readVaultFile(db.pool, keyring, document.id, "owner");
+    expect(file.bytes.equals(scan)).toBe(true);
+    // Chiffré au repos, et relié au mail d'origine.
+    const raw = (await db.pool.query(`SELECT content_enc FROM document_files WHERE document_item_id = $1`, [document.id])).rows[0];
+    expect((raw.content_enc as Buffer).includes(Buffer.from("scannée"))).toBe(false);
+    expect((await listLinks(db.pool, document.id)).map((l) => [l.relation, l.item.id])).toEqual([["created_from", mail.item_id]]);
+    expect((await db.pool.query(`SELECT content_enc FROM document_imports`)).rows[0].content_enc).toBeNull();
+  });
+
+  it("refuse une pièce jointe qui n'est ni un PDF ni une image, une fois téléchargée", async () => {
+    const id = fake.gmailReceive({
+      from: "Inconnu <x@example.test>",
+      subject: "Facture",
+      text: "x",
+      attachment: {
+        filename: "facture.pdf",
+        mimeType: "application/pdf",
+        size: 30,
+        content: Buffer.from("<html><script>alert(1)</script>"),
+      },
+    });
+    await sync(gmailId);
+    const mail = (await mailByProviderId(id))!;
+    const detail = (await getMailDetail(db.pool, mail.item_id))!;
+    await requestMailImport(
+      db.pool,
+      keyring,
+      { mailItemId: mail.item_id, attachmentId: detail.attachments[0]!.id, category: "facture" },
+      "owner",
+    );
+    await push(gmailId);
+    const failed = (await listImports(db.pool, keyring, { revealSensitive: false })).find((i) => i.mailItemId === mail.item_id)!;
+    expect(failed).toMatchObject({ status: "failed", lastError: "format non accepté : PDF, JPEG, PNG, WebP ou HEIC" });
+    expect((await listNotifications(db.pool)).some((n) => n.title === "Un document n'a pas pu être rangé")).toBe(true);
+  });
 });
 
 describe("Outlook.com (Microsoft Graph)", () => {
@@ -558,6 +628,18 @@ describe("Outlook.com (Microsoft Graph)", () => {
     await push(outlookId, outlookDef());
     expect(fake.graphSent).toHaveLength(1);
     expect((await db.pool.query(`SELECT status FROM mail_drafts WHERE mail_item_id = $1`, [mail])).rows[0].status).toBe("sent");
+  });
+
+  it("télécharge une pièce jointe chez Microsoft pour Documents (lot 3)", async () => {
+    const mail = (await db.pool.query(`SELECT item_id FROM mail_messages WHERE subject = 'Newsletter de novembre'`)).rows[0]
+      .item_id as string;
+    // Sans Paperless branché, une facture va aussi au coffre.
+    await requestMailImport(db.pool, keyring, { mailItemId: mail, attachmentId: "att-1", category: "facture" }, "owner");
+    await push(outlookId, outlookDef());
+    const done = (await listImports(db.pool, keyring, { revealSensitive: false })).find((i) => i.mailItemId === mail)!;
+    expect(done).toMatchObject({ status: "done", destination: "vault", title: "facture" });
+    const file = await readVaultFile(db.pool, keyring, done.documentId!, "owner");
+    expect(file.bytes.equals(fake.graphAttachmentContent)).toBe(true);
   });
 });
 

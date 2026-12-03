@@ -10,7 +10,11 @@
  *   déjà triés, un colis, une demande d'utilisateur de Prêt, une application
  *   de démonstration dans le méga hub, le briefing du jour, le digest des
  *   newsletters, une conversation avec l'assistant et une proposition à
- *   valider, et les règles du centre d'automatisations.
+ *   valider, et les règles du centre d'automatisations ;
+ * - lot 3 : deux personnes et une organisation dans le CRM (sans iCloud), un
+ *   échange noté, deux lignes de courses ; si SYLAS_ENCRYPTION_KEYS est là
+ *   (chiffrement obligatoire), deux traitements et une carte d'identité qui
+ *   expire bientôt dans le coffre.
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -35,6 +39,14 @@ import { replaceMetrics, upsertHubTask, type AppContext } from "../src/domains/h
 import { saveBriefing } from "../src/domains/assistant/briefings";
 import { createProposal } from "../src/domains/assistant/proposals";
 import { syncBuiltinRules } from "../src/automations/store";
+import { encryptionKeyring } from "../src/lib/env";
+import type { Keyring } from "../src/lib/crypto/field-encryption";
+import { matchName } from "../src/domains/crm/format";
+import { createPerson } from "../src/domains/crm/people";
+import { addInteractionNote } from "../src/domains/crm/interactions";
+import { createTreatment } from "../src/domains/health/treatments";
+import { addShoppingItem } from "../src/domains/health/shopping";
+import { storeInVault } from "../src/domains/documents/documents";
 
 if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
   console.error("demo:seed refuse de tourner en production (données fictives).");
@@ -44,7 +56,7 @@ if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) 
 const pool = new pg.Pool({ connectionString: databaseUrl(), application_name: "sylas-demo-seed" });
 const today = localDate();
 
-// ── Éléments des modules à venir (CRM, notes, objectifs) ─────────────────
+// ── Éléments sans fiche métier (notes, objectifs) et une organisation, rattachée au CRM (lot 3) ──
 const items: { key: string; kind: ItemKind; title: string; summary?: string; contextId: string; occurredAt?: Date }[] = [
   { key: "federation", kind: "organization", title: "Fédération (démo)", contextId: "tigerstorm" },
   {
@@ -234,6 +246,26 @@ const DEMO_APP: AppContext = {
 
 async function known(client: pg.PoolClient, externalId: string): Promise<string | undefined> {
   return (await client.query<{ id: string }>(`SELECT id FROM items WHERE source = 'demo' AND external_id = $1`, [externalId])).rows[0]?.id;
+}
+
+/** Les fonctions du CRM, de la santé et du coffre ne prennent pas d'identifiant externe : l'élément créé est marqué « démo » dans la même transaction. */
+async function markDemo(client: pg.PoolClient, itemId: string, externalId: string) {
+  await client.query(`UPDATE items SET source = 'demo', external_id = $2 WHERE id = $1`, [itemId, externalId]);
+}
+
+/** Le chiffrement est obligatoire pour la santé et le coffre : sans clé (CI), ces données de démonstration sont sautées. */
+function optionalKeyring(): Keyring | null {
+  try {
+    return encryptionKeyring();
+  } catch {
+    return null;
+  }
+}
+
+/** Jour et mois d'une date AAAA-MM-JJ (anniversaire sans année). */
+function birthdayOn(date: string) {
+  const [, month, day] = date.split("-").map(Number);
+  return { month: month!, day: day! };
 }
 
 try {
@@ -527,6 +559,96 @@ try {
 
   // Lot 2 : les règles du centre d'automatisations (installées d'habitude par le worker).
   await syncBuiltinRules(pool);
+
+  // Lot 3 : l'organisation de démonstration devient une fiche du CRM, puis deux personnes (jamais dans iCloud).
+  await pool.query(
+    `INSERT INTO crm_organizations (item_id, match_name, email_domain) VALUES ($1, $2, 'federation.example.test') ON CONFLICT DO NOTHING`,
+    [ids.get("federation")!, matchName("Fédération (démo)")],
+  );
+  const people = [
+    {
+      key: "marie",
+      input: {
+        givenName: "Marie",
+        familyName: "Démo",
+        organization: "Fédération (démo)",
+        jobTitle: "Secrétaire",
+        emails: [{ label: "travail", value: "marie@federation.example.test" }],
+        birthday: birthdayOn(addDays(today, 3)),
+        keepInTouchDays: 30,
+        tags: ["licences"],
+        contextId: "tigerstorm",
+      },
+      note: { kind: "call" as const, daysAgo: 12, note: "Licences 2027 : la liste est à valider avant vendredi." },
+    },
+    {
+      key: "paul",
+      input: {
+        givenName: "Paul",
+        familyName: "Exemple",
+        emails: [{ label: "perso", value: "paul@example.test" }],
+        birthday: birthdayOn(today),
+        important: true,
+        keepInTouchDays: 60,
+        giftIdeas: "Un livre sur la course à pied.",
+        contextId: "perso",
+      },
+      note: { kind: "meeting" as const, daysAgo: 75, note: "Café : il prépare le semi-marathon de Bruxelles." },
+    },
+  ];
+  for (const person of people) {
+    await withTransaction(pool, async (client) => {
+      const externalId = `demo-personne-${person.key}`;
+      if (await known(client, externalId)) return;
+      const { id } = await createPerson(client, { ...person.input, inICloud: false }, "system");
+      await markDemo(client, id, externalId);
+      const occurredAt = zonedTimeToInstant(addDays(today, -person.note.daysAgo), "18:00");
+      await addInteractionNote(client, id, { kind: person.note.kind, occurredAt, note: person.note.note }, "system");
+      created++;
+    });
+  }
+  for (const label of ["Pain", "Bananes"]) {
+    const open = await pool.query(`SELECT 1 FROM shopping_list_items WHERE label = $1 AND done_at IS NULL`, [label]);
+    if (!open.rowCount) await addShoppingItem(pool, { label }, "system");
+  }
+
+  // Lot 3 : santé et coffre, chiffrés (sautés sans clé de chiffrement).
+  const keyring = optionalKeyring();
+  if (keyring) {
+    const treatments = [
+      {
+        key: "vitamine",
+        input: { kind: "supplement" as const, name: "Vitamine D (démo)", times: ["08:00"], stock: 6, lowStockThreshold: 10 },
+      },
+      {
+        key: "traitement",
+        input: { kind: "medication" as const, name: "Traitement (démo)", times: ["08:00", "20:00"], stock: 40, lowStockThreshold: 10 },
+      },
+    ];
+    for (const treatment of treatments) {
+      await withTransaction(pool, async (client) => {
+        const externalId = `demo-sante-${treatment.key}`;
+        if (await known(client, externalId)) return;
+        const { id } = await createTreatment(client, keyring, treatment.input, "system", today);
+        await markDemo(client, id, externalId);
+        created++;
+      });
+    }
+    await withTransaction(pool, async (client) => {
+      if (await known(client, "demo-coffre-identite")) return;
+      const id = await storeInVault(
+        client,
+        keyring,
+        { title: "Carte d'identité (démo)", category: "identite", expiresOn: addDays(today, 20), remindDays: 30, contextId: "perso" },
+        { name: "carte-identite-demo.pdf", bytes: Buffer.from("%PDF-1.7\n% document de démonstration\n%%EOF\n") },
+        "system",
+      );
+      await markDemo(client, id, "demo-coffre-identite");
+      created++;
+    });
+  } else {
+    console.log("Démo : santé et coffre sautés (SYLAS_ENCRYPTION_KEYS absente).");
+  }
 
   let linked = 0;
   for (const link of [

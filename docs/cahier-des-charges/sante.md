@@ -1,42 +1,57 @@
 # Santé
 
-| Lot | Difficulté | Urgence | État    | Identifiant |
-| --- | ---------- | ------- | ------- | ----------- |
-| 3   | 2/5        | 3/5     | À venir | `sante`     |
+| Lot | Difficulté | Urgence | État                       | Identifiant |
+| --- | ---------- | ------- | -------------------------- | ----------- |
+| 3   | 2/5        | 3/5     | Livré, en recette (lot 03) | `sante`     |
 
 Compléments, médicaments, rendez-vous et dossier de santé, chiffrés dans la base.
 
 ## Fonctionnalités
 
-- Compléments et médicaments : posologie, rappels, bouton « pris », stock.
-- Problèmes de santé et historique.
-- Médecins et rendez-vous.
-- Vaccins.
-- Documents médicaux.
+- Compléments et médicaments : posologie, rappels, bouton « pris », stock. — **Livré** : quantité par prise et unité, heures (ou « au besoin »), jours de la semaine, début et fin, consignes, stock et seuil, « J'ai racheté », discret ou non ; prises du jour (« C'est pris » pour un créneau, ou pris / sauté un par un) et historique de 14 jours.
+- Problèmes de santé et historique. — **Livré** (en cours ou résolu, dates, notes).
+- Médecins et rendez-vous. — **Livré** : soignants choisis dans le CRM (spécialité chiffrée), rendez-vous avec motif et notes, dans Apple Calendar sous un titre neutre si Alex le veut.
+- Vaccins. — **Livré** (date, rappel prévu, notes).
+- Documents médicaux. — **Livré** dans le coffre chiffré du module Documents (catégorie « Santé »).
+- Liste de courses. — **Livré**, dans SYLAS seulement (choix d'Alex au début du lot, pas dans Rappels d'Apple).
 
 ## Données et connecteurs
 
-Saisie, Apple Santé, Paperless.
+Saisie dans SYLAS. Apple Santé (mesures) viendra avec le Sport (lot 5) ; les documents médicaux vivent dans le coffre de Documents.
 
 ## Automatisations
 
-| Automatisation            | Déclencheur → résultat                                                                           | Lot |
-| ------------------------- | ------------------------------------------------------------------------------------------------ | --- |
-| Rappels de prise et stock | Heure de prise → notification avec bouton « pris » ; stock bas → tâche « racheter »              | 3   |
-| Courses partagées         | Liste de courses commune avec la famille ; compléments et médicaments en stock bas ajoutés seuls | 3   |
+| Automatisation            | Déclencheur → résultat                                                                                                                                                                     | Lot | État  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --- | ----- |
+| Rappels de prise et stock | Heure d'un créneau → notification sans nom (« Prises de 8 h : 2 à prendre »), une fois, pas après 3 h ; stock sous le seuil → tâche « Racheter » et ligne de courses, une fois par épisode | 3   | Livré |
+| Courses                   | Complément NON discret en stock bas → ajouté seul à la liste de courses (un médicament ou un complément discret, jamais)                                                                   | 3   | Livré |
+| Rappels de vaccin         | 30 jours avant la date d'un rappel → tâche « Rappel de vaccin à prévoir (voir Santé) »                                                                                                     | 3   | Livré |
 
 ## Éléments
 
-Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `health_record` (Santé).
+Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `health_record` (Santé), sous un titre générique (« Traitement », « Problème de santé », « Vaccin », « Rendez-vous médical ») sauf un complément non discret.
 
 ## Liens avec les autres modules
 
-Agenda (rendez-vous), Documents, Tâches, Sport.
+Agenda (rendez-vous au titre neutre), CRM (soignants), Documents (coffre), Tâches (racheter, rappels de vaccin), Cockpit (prises du jour sans nom, courses), briefing du matin (heures de prise, ajoutées par SYLAS hors de Claude), Sport (lot 5).
 
 ## Notes
 
-Zone sensible : connexion récente exigée ; contenu chiffré par l'application (ADR 0007) ; jamais envoyé à Claude sans nécessité.
+Zone sensible ([ADR 0024](../decisions/0024-sante-chiffree.md)) : tout le contenu est chiffré par l'application, avec un contexte propre à chaque ligne et colonne ; il faut une connexion de moins de 10 minutes pour lire le dossier, et chaque ouverture est notée à l'audit ; « C'est pris » pour un créneau marche sans reconfirmer et sans montrer un nom ; aucune notification ne nomme un traitement ; rien n'est jamais envoyé à Claude.
 
-## Contrat du module (à compléter au début de son lot)
+## Points ouverts
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+- Les mesures d'Apple Santé (poids, tension, sommeil) arrivent avec le Sport (lot 5).
+- « Retirer » archive l'élément (contenu chiffré conservé) ; un effacement définitif viendra avec la purge générale des éléments archivés.
+
+## Contrat du module
+
+Détail technique : [src/domains/health/README.md](../../src/domains/health/README.md).
+
+- **Tables** (migration 0015) : `health_treatments`, `health_intakes`, `health_conditions`, `health_practitioners`, `health_appointments`, `health_vaccines`, `shopping_list_items`.
+- **Événements émis** : `health.intake_recorded` (statut et nombre seulement), `shopping.list_changed`, plus `item.*` et `link.*` du socle.
+- **Événements écoutés** : aucun.
+- **Écrans** : `/sante` (zone protégée), `/sante/prises`, `/courses`, widgets « Prises du jour » et « À ne pas oublier » du cockpit.
+- **Routes** : `/api/medical/treatments` (+ `/[id]`, `/[id]/restock`), `/api/medical/intakes`, `/api/medical/slots`, `/api/medical/conditions`, `/api/medical/vaccines`, `/api/medical/appointments`, `/api/medical/practitioners` (+ `/[id]`) ; `/api/shopping` (+ `/[id]`, `/clear`).
+- **Tests** : `tests/unit/sante.test.ts`, `tests/integration/sante.integration.ts` (dont « rien en clair » sur toute la base), parcours E2E « santé ».
+- **Recette** : [VERIFICATION-03.md](../recette/VERIFICATION-03.md).

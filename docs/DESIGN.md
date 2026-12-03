@@ -46,7 +46,7 @@ Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur `--bg` ≈ 5,8:1 
 | `Orb`         | L'orbe SYLAS : respire au repos (`idle`), s'anime quand il réfléchit  |
 | `Empty`       | État vide honnête (« aucun connecteur branché pour l'instant… »)      |
 
-Classes utilitaires : `.stack` (pile verticale), `.cluster` (ligne qui passe à la ligne), `.btn` (`.primary`, `.small`, `.danger`), `.input`, `.field`, `.chip`, `.alert[data-tone]`, `.table`, `.list`, `.row`, `.tiny`, `.muted`, `.soft`, `.sr` (lecteurs d'écran seulement).
+Classes utilitaires : `.stack` (pile verticale), `.cluster` (ligne qui passe à la ligne), `.btn` (`.primary`, `.small`, `.danger`), `.input`, `.field`, `.chip`, `.alert[data-tone]`, `.table` (colonne secondaire masquée sur téléphone : `.wide-only`), `.list`, `.row`, `.tiny`, `.muted`, `.soft`, `.sr` (lecteurs d'écran seulement).
 
 ## Mouvement
 

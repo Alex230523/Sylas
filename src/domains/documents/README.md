@@ -1,0 +1,42 @@
+# `src/domains/documents` — module Documents et admin (lot 3)
+
+Une fiche par document, qu'il soit dans le **coffre chiffré** de SYLAS (papiers d'identité, documents de santé) ou dans **Paperless-ngx** (factures, contrats, garanties, administratif), avec ce qui n'appartient qu'à SYLAS : catégorie, expiration et rappel, contexte, liens. Cahier des charges : [docs/cahier-des-charges/documents.md](../../../docs/cahier-des-charges/documents.md). Décision : [ADR 0025](../../../docs/decisions/0025-documents-coffre-et-paperless.md).
+
+TypeScript pur comme tout le cœur (ADR 0002). Le module parle à Paperless à travers une interface (`PaperlessRemote`, `paperless.ts`) ; le client HTTP est `src/connectors/paperless/api.ts`, le connecteur `src/connectors/paperless.ts`, le branchement `src/connectors/documents-accounts.ts`. Les pièces jointes sont téléchargées par les connecteurs des comptes mail (`gmail.ts`, `outlook.ts`, étape `push`) avec `downloadMailAttachments`.
+
+## Fichiers
+
+| Fichier        | Rôle                                                                                                                                                                                                | Pur ? |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `format.ts`    | Catégories (identité et santé : coffre seulement), type réel d'un fichier d'après ses octets, nom de fichier sûr, titre tiré d'un nom de fichier, taille, expiration, catégorie d'un type Paperless | oui   |
+| `secure.ts`    | Contextes de chiffrement (`DOCUMENT_CONTEXT`) des titres, noms et fichiers, du coffre et de la file d'import                                                                                        | oui   |
+| `documents.ts` | Fiches : liste et filtres, fiche, modification (ce qui appartient à SYLAS), coffre (ranger, lire, effacer), expirations, place prise                                                                | non   |
+| `paperless.ts` | Interface `PaperlessRemote` ; document Paperless rangé ou mis à jour sans toucher à ce qui appartient à SYLAS ; documents supprimés ; connecteur actif                                              | non   |
+| `imports.ts`   | File d'import : « Ranger » une pièce jointe, dépôt d'un Raccourci, téléchargement (connecteur mail), rangement au coffre, envoi à Paperless et suivi de sa tâche, échecs, « Réessayer », ménage     | non   |
+
+## Tables (migration 0016)
+
+| Table              | Contenu                                                                                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `documents`        | Une fiche par élément `document` : rangement, catégorie ; coffre : titre et nom de fichier chiffrés, type, taille ; Paperless : connecteur, identifiant, correspondant, type, étiquettes ; date, expiration, rappel |
+| `document_files`   | Contenu chiffré d'un document du coffre (à part : une liste ne lit jamais les fichiers)                                                                                                                             |
+| `document_imports` | Documents à ranger : source (pièce jointe, Raccourci), destination, catégorie, titre et nom chiffrés, fichier en attente chiffré, état (pending → ready → sent → done, ou failed), tâche Paperless, essais          |
+
+La portée « documents » des jetons de capture (table `capture_tokens`) est ajoutée par la même migration.
+
+## Événements
+
+- **Émis** : `document.import_queued` (source, destination), `document.import_completed` (destination), `document.import_failed` (essais), plus `item.*`, `link.*` du socle et `connector.sync_*`. L'audit note `documents.vault_uploaded`, `documents.vault_downloaded`, `documents.vault_deleted` (catégorie et taille, jamais un titre), `documents.paperless_connected`, `documents.import_requested`, `documents.import_retried`.
+- **Écoutés** : aucun. La règle « Documents qui expirent » est dans `src/automations/document-reminders.ts`.
+
+## Parcours d'une pièce jointe
+
+1. Fiche d'un mail → « Ranger » → `requestMailImport` : import `pending` (titre et nom chiffrés), destination choisie d'après la catégorie et Paperless branché.
+2. Étape `push` du connecteur du compte mail (30 secondes) → `downloadMailAttachments` : fichier téléchargé, type vérifié sur ses octets, chiffré → `ready` ; vers le coffre : rangé aussitôt (`fileVaultImport`) → `done`.
+3. Vers Paperless : étape `push` du connecteur Paperless → `pushPaperlessImports` : envoi → `sent` ; tâche de Paperless suivie jusqu'au document → fiche rangée avec la catégorie choisie, reliée au mail → `done` ; le fichier en attente est effacé.
+
+## Limites
+
+- 20 Mo par fichier ; PDF, JPEG, PNG, WebP, HEIC seulement.
+- La recherche dans le texte (OCR) se fait dans Paperless.
+- Paperless-ngx 3.0 ou plus récent (API v10).

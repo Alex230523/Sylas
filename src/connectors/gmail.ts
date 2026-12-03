@@ -11,6 +11,7 @@ import {
 } from "../domains/mail/mailbox";
 import { buildReplyMime, replyReferences, toBase64Url } from "../domains/mail/mime";
 import { pushMailOutbox, type MailRemote } from "../domains/mail/outbox";
+import { downloadMailAttachments } from "../domains/documents/imports";
 import { createGmailApi, type GmailApi } from "./google/gmail-api";
 import { folderFromLabels, parseGmailMessage } from "./google/gmail-message";
 import { mapLimit } from "./http-json";
@@ -212,22 +213,33 @@ export function gmailConnector(deps: GmailDeps = {}): ConnectorDefinition<MailAc
     },
 
     async push(ctx) {
-      const result = await pushMailOutbox(
+      // Connexion à Gmail ouverte une seule fois, et seulement s'il y a quelque chose à faire.
+      let api: Promise<GmailApi> | null = null;
+      const open = () =>
+        (api ??= openApi(deps, {
+          db: ctx.pool,
+          keyring: ctx.keyring,
+          secrets: ctx.secrets,
+          saveSecrets: ctx.saveSecrets,
+          signal: ctx.signal,
+        }));
+      const actor = `connector:${ctx.connectorId}` as const;
+      const result = await pushMailOutbox(ctx.pool, ctx.connectorId, async () => gmailRemote(await open()), { actor, logger: ctx.logger });
+      // Pièces jointes à ranger dans Documents (lot 3) : téléchargées par ce compte, à la demande d'Alex.
+      const downloaded = await downloadMailAttachments(
         ctx.pool,
+        ctx.keyring,
         ctx.connectorId,
-        async () =>
-          gmailRemote(
-            await openApi(deps, {
-              db: ctx.pool,
-              keyring: ctx.keyring,
-              secrets: ctx.secrets,
-              saveSecrets: ctx.saveSecrets,
-              signal: ctx.signal,
-            }),
-          ),
-        { actor: `connector:${ctx.connectorId}`, logger: ctx.logger },
+        async () => {
+          const gmailApi = await open();
+          return async (providerId, attachmentId) => {
+            const attachment = await gmailApi.attachment(providerId, attachmentId);
+            return attachment ? Buffer.from(attachment.data, "base64url") : null;
+          };
+        },
+        { actor, logger: ctx.logger },
       );
-      return { pushed: result.pushed, conflicts: 0 };
+      return { pushed: result.pushed + downloaded, conflicts: 0 };
     },
   };
 }

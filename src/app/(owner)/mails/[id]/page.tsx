@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { ContextChip, Panel } from "@/components/hud";
 import { formatDateTime } from "@/components/format";
 import { MailActions, MailBody, ReplyComposer, TriageEditor } from "@/components/mail/mail-detail";
+import { AttachmentImport } from "@/components/documents/attachment-import";
+import { AddSenderToContacts } from "@/components/crm/sender-contact";
 import { listContexts } from "@/lib/contexts/contexts";
+import { isModuleEnabled } from "@/lib/modules/settings";
 import { kindLabel } from "@/lib/items/kinds";
 import { listLinks } from "@/lib/items/links";
 import { getOpenDraft } from "@/domains/mail/drafts";
@@ -11,6 +14,10 @@ import { getMailDetail } from "@/domains/mail/inbox";
 import { MAIL_TYPE_LABELS, senderLabel, URGENCY_LABELS } from "@/domains/mail/message";
 import { formatAddress } from "@/domains/mail/addresses";
 import { replySubject } from "@/domains/mail/mime";
+import { getPerson, peopleByEmails } from "@/domains/crm/people";
+import { isImportableAttachment } from "@/domains/documents/format";
+import { importsForMail } from "@/domains/documents/imports";
+import { activePaperlessConnector } from "@/domains/documents/paperless";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -30,7 +37,20 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
   const pool = getPool();
   const mail = await getMailDetail(pool, id);
   if (!mail) notFound();
-  const [draft, contexts, links] = await Promise.all([getOpenDraft(pool, id), listContexts(pool), listLinks(pool, id)]);
+  const [draft, contexts, links, crmOn, documentsOn] = await Promise.all([
+    getOpenDraft(pool, id),
+    listContexts(pool),
+    listLinks(pool, id),
+    isModuleEnabled(pool, "crm"),
+    isModuleEnabled(pool, "documents"),
+  ]);
+  // Expéditeur dans le CRM (lot 3) : sa fiche, ou « Ajouter aux contacts ».
+  const senderAddress = mail.folder !== "sent" ? mail.from?.address.toLowerCase() : undefined;
+  const senderIds = crmOn && senderAddress ? ((await peopleByEmails(pool, [senderAddress])).get(senderAddress) ?? []) : [];
+  const sender = senderIds[0] ? await getPerson(pool, senderIds[0]) : undefined;
+  const [attachmentStates, paperlessId] = documentsOn
+    ? await Promise.all([importsForMail(pool, id), activePaperlessConnector(pool)])
+    : [new Map<string, never>(), null];
   const replyTo = mail.replyTo.length ? mail.replyTo : mail.from ? [mail.from] : [];
   const t = mail.triage;
 
@@ -51,6 +71,15 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
             </>
           )}
         </p>
+        {crmOn && senderAddress && (
+          <p className="tiny" style={{ marginTop: 4 }}>
+            {sender ? (
+              <Link href={`/contacts/${sender.id}`}>Fiche CRM : {sender.displayName}</Link>
+            ) : (
+              <AddSenderToContacts name={mail.from?.name ?? null} address={senderAddress} />
+            )}
+          </p>
+        )}
         {(mail.to.length > 0 || mail.cc.length > 0) && (
           <p className="tiny muted">
             À {mail.to.map(formatAddress).join(", ")}
@@ -131,8 +160,19 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
             {mail.attachments
               .filter((a) => !a.inline)
               .map((a) => (
-                <li key={a.id}>
-                  {a.filename} <span className="mono muted">({Math.ceil(a.size / 1024)} ko)</span>
+                <li key={a.id} className="stack" style={{ gap: 4 }}>
+                  <span>
+                    {a.filename} <span className="mono muted">({Math.ceil(a.size / 1024)} ko)</span>{" "}
+                    {documentsOn && isImportableAttachment(a) && (
+                      <AttachmentImport
+                        mailItemId={id}
+                        attachmentId={a.id}
+                        filename={a.filename}
+                        state={attachmentStates.get(a.id) ?? null}
+                        paperlessConnected={Boolean(paperlessId)}
+                      />
+                    )}
+                  </span>
                 </li>
               ))}
           </ul>

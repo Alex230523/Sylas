@@ -157,6 +157,17 @@ jobs:
             sleep 5
           done
           exit 1
+      - name: Base de Paperless (lot 3, profil « documents », sans l'image Paperless)
+        working-directory: deploy
+        run: |
+          $COMPOSE --profile documents run --rm paperless-db-init
+          $COMPOSE --profile documents run --rm paperless-db-init
+          $COMPOSE exec -T db psql -U paperless -d paperless -c "CREATE TABLE essai_restauration (id int PRIMARY KEY)"
+          # Le rôle de Paperless n'ouvre pas la base de SYLAS.
+          if $COMPOSE exec -T db psql -U paperless -d sylas -c "SELECT 1"; then exit 1; fi
+          # Un fichier de Paperless, sauvegardé avec sa base (data/ appartient à root : créé par Docker).
+          sudo mkdir -p data/paperless/media/documents/originals
+          echo "%PDF-1.7 essai" | sudo tee data/paperless/media/documents/originals/0000001.pdf > /dev/null
       - name: Sauvegarde puis test de restauration (dépôt restic local)
         working-directory: deploy
         run: |
@@ -164,6 +175,25 @@ jobs:
           $COMPOSE run --rm backup restore-test.sh
           $COMPOSE exec -T db psql -U sylas -d sylas -c "SELECT kind, status, message FROM backup_runs ORDER BY id"
           test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT count(*) FROM backup_runs WHERE status = 'ok'")" = "2"
+          $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind = 'restore_test'" | grep -qF "Paperless : 1 table(s), 1 fichier(s)"
+      - name: Restauration réelle de Paperless (base neuve, puis échange)
+        working-directory: deploy
+        run: |
+          # Un changement fait après la sauvegarde : la restauration doit le défaire.
+          $COMPOSE exec -T db psql -U paperless -d paperless -c "CREATE TABLE apres_sauvegarde (id int)"
+          $COMPOSE run --rm backup restore-paperless.sh latest --confirmer
+          tables="$($COMPOSE exec -T db psql -U paperless -d paperless -qAt -c "SELECT string_agg(tablename || ':' || tableowner, ',') FROM pg_tables WHERE schemaname = 'public'")"
+          echo "tables restaurées : ${tables}"
+          test "$tables" = "essai_restauration:paperless"
+          test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT string_agg(datname, ',') FROM pg_database WHERE datname LIKE 'paperless%'")" = "paperless"
+          # Mêmes droits qu'après paperless-db-init : personne d'autre ne se connecte.
+          test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT has_database_privilege('public', 'paperless', 'CONNECT')")" = "f"
+          if $COMPOSE exec -T db psql -U paperless -d sylas -c "SELECT 1"; then exit 1; fi
+          sudo test -f data/backups/restauration-paperless/paperless/media/documents/originals/0000001.pdf
+          # Retour en arrière avec le dump de sécurité : le changement revient.
+          safety="$(sudo sh -c 'ls -t data/backups/local/avant-restauration-paperless-*.dump' | head -n 1)"
+          $COMPOSE run --rm backup restore-paperless.sh "/backups/local/$(basename "$safety")" --confirmer
+          test "$($COMPOSE exec -T db psql -U paperless -d paperless -qAt -c "SELECT count(*) FROM pg_tables WHERE tablename = 'apres_sauvegarde'")" = "1"
       - name: Journaux des conteneurs
         if: always()
         working-directory: deploy

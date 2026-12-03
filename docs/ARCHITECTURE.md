@@ -13,19 +13,21 @@
  │                         migrate (au démarrage) ────────────▲                         │
  │                         backup (cron) ─────────────────────┘── restic ──► Storage Box │
  │                         uptime-kuma                                       (Hetzner)  │
+ │  caddy :8010 ──► paperless (profil « documents », lot 3) ──► db (base « paperless ») │
  └──────────────────────────────────────────────────────────────────────────────────────┘
         ▲ Le worker va chercher les données (iCloud, Outlook, Gmail, applications du méga hub,
           GitHub, banques, Strava…) et appelle Claude et Open-Meteo : rien n'entre de
           l'extérieur, aucun port n'est ouvert.
 ```
 
-| Processus | Code                     | Rôle                                                                                                        |
-| --------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `web`     | `src/app` + `src/server` | Pages, routes API, authentification (Better Auth), PWA                                                      |
-| `worker`  | `scripts/worker.ts`      | Battement de cœur, santé, connecteurs et envois, tri des mails, automatisations, notifications push, ménage |
-| `migrate` | `scripts/migrate.ts`     | Applique les migrations en attente puis s'arrête ; web et worker attendent qu'il ait réussi                 |
-| `backup`  | `deploy/backup`          | Dump nocturne, envoi chiffré (restic), test de restauration mensuel                                         |
-| `db`      | image pgvector           | La seule source de vérité                                                                                   |
+| Processus                       | Code                        | Rôle                                                                                                          |
+| ------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `web`                           | `src/app` + `src/server`    | Pages, routes API, authentification (Better Auth), PWA                                                        |
+| `worker`                        | `scripts/worker.ts`         | Battement de cœur, santé, connecteurs et envois, tri des mails, automatisations, notifications push, ménage   |
+| `migrate`                       | `scripts/migrate.ts`        | Applique les migrations en attente puis s'arrête ; web et worker attendent qu'il ait réussi                   |
+| `backup`                        | `deploy/backup`             | Dump nocturne, envoi chiffré (restic), test de restauration mensuel                                           |
+| `db`                            | image pgvector              | La seule source de vérité (et, à part, la base de Paperless)                                                  |
+| `paperless`, `paperless-broker` | image Paperless-ngx, Valkey | Lot 3, profil `documents` : OCR et classement des factures, contrats, garanties ; SYLAS lui parle par son API |
 
 Déploiement : [deploy/README.md](../deploy/README.md). Décision : [ADR 0009](decisions/0009-hebergement-nas-tailscale.md).
 
@@ -176,6 +178,48 @@ Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu
  worker : connecteur sylas-contract ──► hub_tasks / hub_requests / hub_metrics      hub_outbox ◄── Alex
 ```
 
+## Modèle de données (lot 03)
+
+| Table                                                                                 | Migration | Rôle                                                                                                               |
+| ------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
+| `crm_address_books`                                                                   | 0014      | Carnets iCloud : synchronisé, modifiable, carnet des nouvelles fiches                                              |
+| `crm_people`, `crm_emails`                                                            | 0014      | Une personne par élément `person` : champs synchronisés, champs du CRM, vCard brute, ETag ; adresses en minuscules |
+| `crm_organizations`                                                                   | 0014      | Une organisation par élément `organization` (nom de comparaison unique)                                            |
+| `crm_relationships`, `crm_interactions`                                               | 0014      | Relations typées entre deux personnes ; échanges (mails, rendez-vous, notes d'Alex)                                |
+| `crm_contact_outbox`                                                                  | 0014      | Changements à envoyer à iCloud, une opération en attente par personne                                              |
+| `health_treatments`, `health_intakes`                                                 | 0015      | Traitements (nom et consignes chiffrés, posologie, stock, épisode de stock bas) ; prises notées                    |
+| `health_conditions`, `health_vaccines`, `health_appointments`, `health_practitioners` | 0015      | Dossier de santé, chiffré champ par champ ; éléments `health_record` au titre générique                            |
+| `shopping_list_items`                                                                 | 0015      | Liste de courses (ajout d'Alex, ou de la règle de stock pour un complément non discret)                            |
+| `documents`, `document_files`                                                         | 0016      | Fiche d'un document (coffre ou Paperless) ; contenu chiffré d'un document du coffre, à part                        |
+| `document_imports`                                                                    | 0016      | Documents à ranger (pièces jointes, Raccourci) : fichier en attente chiffré, état, tâche Paperless                 |
+
+### Contacts dans les deux sens ([ADR 0023](decisions/0023-contacts-deux-sens.md))
+
+```
+ iPhone ⇄ iCloud (CardDAV, ETag) ⇄ worker : connecteur icloud-carddav
+        lecture (15 min) : PROPFIND → multiget des fiches changées → crm_people (vCard brute) + élément « person »
+        envoi (30 s)     : crm_contact_outbox → PUT/DELETE avec If-Match → 412 = iCloud gagne + notification
+ Alex : /contacts → seuls N, FN, ORG, TITLE, EMAIL, TEL, BDAY, NOTE sont réécrits ; le reste de la vCard reste intact
+```
+
+### Santé ([ADR 0024](decisions/0024-sante-chiffree.md))
+
+```
+ /sante (connexion < 10 min, audit) ── trousseau ──► noms, doses, motifs déchiffrés (contexte par ligne et colonne)
+ cockpit, /sante/prises, notification ── sans trousseau ──► « 8 h : 2 à prendre », « C'est pris » (aucun nom)
+ Claude ✗ : la recherche de l'assistant écarte la santé ; le briefing reçoit les heures de prise APRÈS Claude
+```
+
+### Documents ([ADR 0025](decisions/0025-documents-coffre-et-paperless.md))
+
+```
+ Fiche d'un mail « Ranger » ─► document_imports (pending) ─► push du compte mail : téléchargement, type vérifié, chiffré (ready)
+ Raccourci « Range ce ticket » (jeton « documents ») ─► document_imports (ready)
+        ├─ identité, santé, ou pas de Paperless ─► coffre : documents + document_files (chiffré) ─► done
+        └─ facture, contrat, garantie… ─► push du connecteur paperless : post_document ─► tâche suivie ─► fiche ─► done
+ Paperless ─► connecteur paperless (15 min) : fiches modifiées ; contrôle complet toutes les 6 h (suppressions)
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```
@@ -266,22 +310,40 @@ Routes API du lot 02 :
 | `/api/hub/apps`, `/api/hub/github`                        | POST                     | Brancher une application (contrat SYLAS) ou GitHub                          |
 | `/api/hub/tasks/[id]/close`, `/api/hub/requests/[id]`     | POST, PATCH              | Fermer une tâche dans son app ; suivi d'une demande reçue par mail          |
 
+Routes API du lot 03 :
+
+| Route                                                                                 | Méthodes                 | Rôle                                                                                                    |
+| ------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `/api/people`, `/[id]`, `/[id]/interactions`, `/[id]/relationships`, `/[id]/message`  | POST, PATCH, DELETE      | Personnes (partent vers iCloud), échanges notés, relations, message proposé (10 par minute)             |
+| `/api/interactions/[id]`, `/api/relationships/[id]`                                   | DELETE                   | Retirer une note d'échange, une relation                                                                |
+| `/api/organizations`, `/[id]`                                                         | POST, PATCH              | Organisations                                                                                           |
+| `/api/contacts/connect`, `/api/address-books/[id]`, `/api/contacts/outbox/[id]/retry` | POST, PATCH              | Brancher les contacts (connexion récente), régler un carnet, relancer un envoi                          |
+| `/api/medical/treatments`, `/[id]`, `/[id]/restock`                                   | POST, PATCH, DELETE      | Traitements (connexion récente)                                                                         |
+| `/api/medical/intakes`, `/api/medical/slots`                                          | POST                     | Prise notée ; « C'est pris » pour un créneau (session seulement, aucun nom)                             |
+| `/api/medical/conditions`, `/vaccines`, `/appointments`, `/practitioners` (+ `/[id]`) | POST, PUT, PATCH, DELETE | Dossier de santé (connexion récente)                                                                    |
+| `/api/shopping`, `/[id]`, `/clear`                                                    | POST, PATCH, DELETE      | Liste de courses                                                                                        |
+| `/api/documents/coffre`                                                               | POST                     | Ranger un fichier dans le coffre (formulaire, connexion récente)                                        |
+| `/api/documents/[id]`, `/[id]/fichier`                                                | PATCH, DELETE, GET       | Fiche d'un document ; effacer du coffre ; ouvrir ou télécharger le fichier (coffre : connexion récente) |
+| `/api/documents/imports`, `/[id]/retry`                                               | POST                     | « Ranger » une pièce jointe ; « Réessayer »                                                             |
+| `/api/documents/paperless`                                                            | POST                     | Brancher Paperless (jeton essayé, connexion récente)                                                    |
+| `/api/capture/document`                                                               | POST                     | Raccourci « Range ce ticket » (jeton de portée « documents », sans session ni Origin)                   |
+
 ## Worker
 
 `scripts/worker.ts` assemble des tâches planifiées (`src/lib/jobs/scheduler.ts` : jamais deux exécutions simultanées d'une même tâche, une erreur n'arrête pas les autres) :
 
-| Tâche                  | Fréquence      | Code                                                                                                                      |
-| ---------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `heartbeat`            | 30 s           | `worker_heartbeats` ; le web en déduit si le worker vit                                                                   |
-| `system-health`        | 5 min          | `src/lib/system/health.ts` : base, disque, sauvegarde, test de restauration, connecteurs ; alerte aux changements d'état  |
-| `connectors`           | 1 min          | `src/connectors/runner.ts` pour chaque connecteur dû (envoi des changements locaux d'abord, puis lecture)                 |
-| `connector-push`       | 30 s + réveil  | Boîtes d'envoi des connecteurs : Apple Calendar, mails (réponses, rangement), fermetures du méga hub (`runConnectorPush`) |
-| `mail-triage`          | 2 min + réveil | Tri des mails en attente (`src/domains/mail/triage.ts`)                                                                   |
-| `automations-events`   | 30 s + réveil  | Règles qui réagissent au journal (`processAutomationEvents`)                                                              |
-| `automations-schedule` | 1 min          | Règles programmées ou demandées (« Lancer maintenant ») : briefing, revue, digest, préparation, échéances…                |
-| `calendar-occurrences` | 24 h           | Prolonge la fenêtre des occurrences des séries répétées                                                                   |
-| `notifications-push`   | 30 s + réveil  | Lit le journal, pousse les alertes `warning`/`critical`                                                                   |
-| `housekeeping`         | 24 h           | Vieilles notifications lues, suivis de synchronisation et d'automatisations, états OAuth, propositions expirées, sessions |
+| Tâche                  | Fréquence      | Code                                                                                                                                                                                              |
+| ---------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `heartbeat`            | 30 s           | `worker_heartbeats` ; le web en déduit si le worker vit                                                                                                                                           |
+| `system-health`        | 5 min          | `src/lib/system/health.ts` : base, disque, sauvegarde, test de restauration, connecteurs ; alerte aux changements d'état                                                                          |
+| `connectors`           | 1 min          | `src/connectors/runner.ts` pour chaque connecteur dû (envoi des changements locaux d'abord, puis lecture)                                                                                         |
+| `connector-push`       | 30 s + réveil  | Boîtes d'envoi des connecteurs : Apple Calendar, contacts iCloud, mails (réponses, rangement, pièces jointes à ranger), fermetures du méga hub, fichiers envoyés à Paperless (`runConnectorPush`) |
+| `mail-triage`          | 2 min + réveil | Tri des mails en attente (`src/domains/mail/triage.ts`)                                                                                                                                           |
+| `automations-events`   | 30 s + réveil  | Règles qui réagissent au journal (`processAutomationEvents`)                                                                                                                                      |
+| `automations-schedule` | 1 min          | Règles programmées ou demandées (« Lancer maintenant ») : briefing, revue, digest, préparation, échéances…                                                                                        |
+| `calendar-occurrences` | 24 h           | Prolonge la fenêtre des occurrences des séries répétées                                                                                                                                           |
+| `notifications-push`   | 30 s + réveil  | Lit le journal, pousse les alertes `warning`/`critical`                                                                                                                                           |
+| `housekeeping`         | 24 h           | Vieilles notifications lues, suivis de synchronisation et d'automatisations, états OAuth, propositions expirées, sessions                                                                         |
 
 Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec reconnexion automatique ; ce n'est qu'un raccourci, la lecture périodique reste la garantie. Au démarrage, le worker installe le catalogue des règles et place le curseur des automatisations au bout du journal (`startAutomations`). Les tâches d'un module coupé ne tournent pas.
 

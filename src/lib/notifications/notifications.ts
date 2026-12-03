@@ -72,6 +72,16 @@ export async function notify(db: Queryable, input: NotificationInput): Promise<N
   });
 }
 
+/**
+ * Une notification avec cette clé existe-t-elle déjà, lue ou non ? Pour un
+ * rappel qui ne doit venir QU'UNE fois (anniversaire, préparation d'un
+ * rendez-vous) : `dedupeKey` seul le referait dès que l'ancienne est lue.
+ */
+export async function notificationExists(db: Queryable, dedupeKey: string): Promise<boolean> {
+  const result = await db.query(`SELECT 1 FROM notifications WHERE dedupe_key = $1 LIMIT 1`, [dedupeKey]);
+  return result.rowCount !== null && result.rowCount > 0;
+}
+
 export async function listNotifications(db: Queryable, options: { unreadOnly?: boolean; limit?: number } = {}): Promise<Notification[]> {
   const result = await db.query<Notification>(
     `SELECT ${COLUMNS} FROM notifications

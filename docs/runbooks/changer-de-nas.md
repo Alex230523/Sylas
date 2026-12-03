@@ -20,8 +20,25 @@ Suivre [installer-sur-le-nas.md](installer-sur-le-nas.md) jusqu'à l'étape 4 (c
 ```bash
 docker compose up -d db
 docker compose run --rm backup restore.sh latest --confirmer
-docker compose up -d
 ```
+
+Si Paperless-ngx était installé (lot 3), sa base puis ses fichiers, **avant** de tout démarrer. Le dossier `data/paperless/media`, créé vide par Docker, est remplacé :
+
+```bash
+docker compose --profile documents run --rm paperless-db-init
+docker compose run --rm backup restore-paperless.sh latest --confirmer
+sudo rmdir data/paperless/media
+sudo mv data/backups/restauration-paperless/paperless/media data/paperless/media
+```
+
+Puis tout démarrer (avec `--profile documents` si Paperless est installé, ou `COMPOSE_PROFILES=documents` dans `.env`) :
+
+```bash
+docker compose up -d
+docker compose --profile documents exec paperless document_index reindex   # Paperless seulement
+```
+
+L'adresse de Paperless dans SYLAS ne change pas ; si le nom Tailscale a changé, rebrancher Paperless avec sa nouvelle adresse dans le navigateur (Réglages › Documents).
 
 ## 4. Vérifier
 

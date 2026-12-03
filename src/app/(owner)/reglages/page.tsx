@@ -26,6 +26,8 @@ const SECTIONS = [
   },
   { href: "/reglages/ia", title: "IA", text: "Clé Claude, plafond mensuel, dépense par usage, lieu de la météo." },
   { href: "/reglages/hub", title: "Méga hub", text: "Applications branchées par le contrat SYLAS, GitHub en lecture seule." },
+  { href: "/reglages/contacts", title: "Contacts", text: "Contacts iCloud dans les deux sens, carnets, envois vers l'iPhone." },
+  { href: "/reglages/documents", title: "Documents", text: "Paperless-ngx (factures, contrats, garanties) et coffre chiffré." },
 ] as const;
 
 export default async function SettingsPage() {

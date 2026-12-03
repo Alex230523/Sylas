@@ -36,6 +36,15 @@ function sentence(text: string): string {
   return /[.!?…]$/.test(capitalized) ? capitalized : `${capitalized}.`;
 }
 
+async function parse<T>(response: Response): Promise<T> {
+  const data = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
+  if (!response.ok) {
+    const code = data.error ?? "UNAVAILABLE";
+    throw new ApiError(code, data.message ? sentence(data.message) : (MESSAGES[code] ?? "L'opération a échoué."));
+  }
+  return data as T;
+}
+
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const response = await fetch(path, {
     method: init.method ?? (init.body === undefined ? "GET" : "POST"),
@@ -44,10 +53,10 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
     credentials: "same-origin",
     cache: "no-store",
   });
-  const data = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
-  if (!response.ok) {
-    const code = data.error ?? "UNAVAILABLE";
-    throw new ApiError(code, data.message ? sentence(data.message) : (MESSAGES[code] ?? "L'opération a échoué."));
-  }
-  return data as T;
+  return parse<T>(response);
+}
+
+/** Envoi d'un fichier (formulaire « multipart ») : le navigateur pose lui-même l'en-tête Content-Type. */
+export async function upload<T = unknown>(path: string, form: FormData): Promise<T> {
+  return parse<T>(await fetch(path, { method: "POST", body: form, credentials: "same-origin", cache: "no-store" }));
 }

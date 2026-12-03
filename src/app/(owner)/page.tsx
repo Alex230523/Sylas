@@ -8,6 +8,7 @@ import { ProposalCard } from "@/components/assistant/proposal-card";
 import { MailList } from "@/components/mail/mail-list";
 import { QuickAdd } from "@/components/tasks/quick-add";
 import { TaskList } from "@/components/tasks/task-list";
+import { SlotList } from "@/components/health/slots";
 import { toTaskItem } from "@/components/tasks/to-item";
 import { addDays, localDate, localTime, startOfLocalDay, startOfWeek } from "@/lib/time";
 import { listOccurrences } from "@/domains/calendar/events";
@@ -28,6 +29,10 @@ import { fetchWeather, weatherSentence } from "@/domains/assistant/weather";
 import { countMailViews, topMails } from "@/domains/mail/inbox";
 import { listOpenParcels } from "@/domains/mail/parcels";
 import { hubCounts, listHubEntries } from "@/domains/hub/hub";
+import { listPeople } from "@/domains/crm/people";
+import { countExpiringDocuments } from "@/domains/documents/documents";
+import { daySchedule } from "@/domains/health/intakes";
+import { countOpenShopping } from "@/domains/health/shopping";
 import { weatherBaseUrl } from "@/lib/env";
 import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
@@ -39,9 +44,10 @@ export const metadata = { title: "Cockpit" };
 /**
  * Cockpit : uniquement des données réelles — briefing du matin et météo,
  * propositions à valider, mails à traiter, colis, méga hub (lot 2) ; agenda
- * du jour et de la semaine, trois priorités, capture rapide (lot 1) ; santé
- * du système, notifications, journal, contextes, sécurité, feuille de route
- * (socle). Un widget n'apparaît que si son module est actif.
+ * du jour et de la semaine, trois priorités, capture rapide (lot 1) ; prises
+ * du jour (sans aucun nom), anniversaires, documents à renouveler, courses
+ * (lot 3) ; santé du système, notifications, journal, contextes, sécurité,
+ * feuille de route (socle). Un widget n'apparaît que si son module est actif.
  */
 export default async function CockpitPage() {
   const session = await requireOwnerPage();
@@ -85,6 +91,9 @@ export default async function CockpitPage() {
   const mailsOn = modules.find((m) => m.id === "mails")?.enabled ?? false;
   const assistantOn = modules.find((m) => m.id === "assistant")?.enabled ?? false;
   const hubOn = modules.find((m) => m.id === "mega-hub")?.enabled ?? false;
+  const crmOn = modules.find((m) => m.id === "crm")?.enabled ?? false;
+  const healthOn = modules.find((m) => m.id === "sante")?.enabled ?? false;
+  const documentsOn = modules.find((m) => m.id === "documents")?.enabled ?? false;
   // Lot 2 : chaque widget ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
   const [briefing, weather, proposals, mails, mailCounts, parcels, hub, hubTop] = await Promise.all([
     assistantOn ? getBriefing(pool, "morning", today) : null,
@@ -96,6 +105,15 @@ export default async function CockpitPage() {
     hubOn ? hubCounts(pool, today) : null,
     hubOn ? listHubEntries(pool, { limit: 3 }, today) : [],
   ]);
+  // Lot 3 : les prises se lisent SANS le trousseau (aucun nom), les anniversaires des 14 prochains jours.
+  const now = new Date();
+  const [slots, birthdays, expiring, shopping] = await Promise.all([
+    healthOn ? daySchedule(pool, today) : [],
+    crmOn ? listPeople(pool, { birthdayWithinDays: 14, sort: "birthday" }, now) : [],
+    documentsOn ? countExpiringDocuments(pool, today) : null,
+    healthOn ? countOpenShopping(pool) : 0,
+  ]);
+  const duePrises = slots.filter((s) => s.pending > 0 && s.at <= now).reduce((n, s) => n + s.pending, 0);
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
     day,
     events: weekEvents.filter((o) => (o.allDay ? localDate(o.start) <= day && day < localDate(o.end) : localDate(o.start) === day)),
@@ -120,6 +138,11 @@ export default async function CockpitPage() {
     tasksOn && taskCounts["a-trier"] > 0 ? `${taskCounts["a-trier"]} capture${taskCounts["a-trier"] > 1 ? "s" : ""} à trier.` : "",
     mailCounts && mailCounts["a-traiter"] > 0 ? `${mailCounts["a-traiter"]} mail${mailCounts["a-traiter"] > 1 ? "s" : ""} à traiter.` : "",
     proposals.length > 0 ? `${proposals.length} proposition${proposals.length > 1 ? "s" : ""} à valider.` : "",
+    duePrises > 0 ? `${duePrises} prise${duePrises > 1 ? "s" : ""} à confirmer.` : "",
+    birthdays[0]?.nextBirthday?.inDays === 0 ? `Anniversaire aujourd'hui : ${birthdays[0].displayName}.` : "",
+    expiring && expiring.expired > 0
+      ? `${expiring.expired} document${expiring.expired > 1 ? "s" : ""} expiré${expiring.expired > 1 ? "s" : ""}.`
+      : "",
     notifications.length > 0
       ? `${notifications.length} notification${notifications.length > 1 ? "s" : ""} non lue${notifications.length > 1 ? "s" : ""}.`
       : "",
@@ -241,6 +264,61 @@ export default async function CockpitPage() {
           <Link className="lnk" href="/hub">
             Ouvrir le méga hub →
           </Link>
+        </Panel>
+      )}
+
+      {healthOn && slots.length > 0 && (
+        <Panel id="prises" title="Prises du jour" aside={<b>{slots.reduce((n, s) => n + s.pending, 0)} à prendre</b>}>
+          <SlotList
+            date={today}
+            now={now.toISOString()}
+            slots={slots.map((s) => ({ time: s.time, at: s.at.toISOString(), pending: s.pending, total: s.entries.length }))}
+          />
+          <Link className="lnk" href="/sante/prises">
+            Détail des prises →
+          </Link>
+        </Panel>
+      )}
+
+      {crmOn && birthdays.length > 0 && (
+        <Panel id="anniversaires" title="Anniversaires" aside={<b>{birthdays.length}</b>}>
+          <ul className="list" style={{ gap: 6 }}>
+            {birthdays.slice(0, 5).map((p) => (
+              <li key={p.id} className="row">
+                <Link href={`/contacts/${p.id}`}>{p.displayName}</Link>
+                <span className="mono tiny" data-tone={p.nextBirthday!.inDays === 0 ? "warning" : undefined}>
+                  {p.nextBirthday!.inDays === 0 ? "AUJOURD'HUI" : formatDay(p.nextBirthday!.date).toUpperCase()}
+                  {p.nextBirthday!.age ? ` · ${p.nextBirthday!.age} ANS` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Link className="lnk" href="/contacts?vue=anniversaires">
+            Tous les anniversaires →
+          </Link>
+        </Panel>
+      )}
+
+      {((expiring && expiring.expired + expiring.soon > 0) || shopping > 0) && (
+        <Panel id="pratique" title="À ne pas oublier">
+          <ul className="list" style={{ gap: 6 }}>
+            {expiring && expiring.expired + expiring.soon > 0 && (
+              <li className="row">
+                <Link href="/documents?expire=1">Documents à renouveler</Link>
+                <span className="mono tiny" data-tone={expiring.expired ? "critical" : "warning"}>
+                  {expiring.expired ? `${expiring.expired} EXPIRÉ${expiring.expired > 1 ? "S" : ""}` : `${expiring.soon} BIENTÔT`}
+                </span>
+              </li>
+            )}
+            {shopping > 0 && (
+              <li className="row">
+                <Link href="/courses">Liste de courses</Link>
+                <span className="mono tiny">
+                  {shopping} ARTICLE{shopping > 1 ? "S" : ""}
+                </span>
+              </li>
+            )}
+          </ul>
         </Panel>
       )}
 

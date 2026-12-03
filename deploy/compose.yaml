@@ -10,6 +10,7 @@
 #   Tailscale ──► Caddy (HTTPS *.ts.net) ──► web (Next.js) ──► db (PostgreSQL 18)
 #                                             worker ─────────┘     ▲
 #                                             backup (cron) ────────┘ ──► Storage Box (restic)
+#                 Caddy (:8010) ──► paperless (profil « documents », lot 3) ──► db (base « paperless »)
 #
 # Toutes les images sont épinglées sur une version précise : Dependabot propose
 # les mises à jour, appliquées lors du rituel mensuel (docs/runbooks/mises-a-jour.md).
@@ -145,6 +146,8 @@ services:
     secrets: [database_password, restic_password, storagebox_ssh_key]
     volumes:
       - ${SYLAS_DATA_PATH:-./data}/backups:/backups
+      # Fichiers de Paperless (lot 3) : sauvegardés avec sa base s'ils existent.
+      - ${SYLAS_DATA_PATH:-./data}/paperless/media:/paperless/media:ro
     depends_on:
       db:
         condition: service_healthy
@@ -195,6 +198,68 @@ services:
     volumes:
       - ${SYLAS_DATA_PATH:-./data}/uptime-kuma:/app/data
 
+  # ── Documents (lot 3) : Paperless-ngx, profil « documents » ─────────────
+  # Démarrage : docker compose --profile documents up -d
+  # (pas à pas : docs/runbooks/installer-paperless.md). Interface :
+  # https://<domaine>:8010 ; SYLAS lui parle par http://paperless:8000.
+  # Sa base vit dans le PostgreSQL de SYLAS (base et rôle « paperless » à part),
+  # donc dans chaque sauvegarde, avec ses fichiers (data/paperless/media).
+  paperless-db-init:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    profiles: [documents]
+    restart: "no"
+    entrypoint: ["/bin/sh", "/init-db.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: sylas
+      PGDATABASE: sylas
+    secrets: [database_password, paperless_db_password]
+    volumes:
+      - ./paperless/init-db.sh:/init-db.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  paperless-broker:
+    image: valkey/valkey:9.0.8-alpine
+    profiles: [documents]
+    restart: unless-stopped
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/paperless/broker:/data
+
+  paperless:
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.5.1
+    profiles: [documents]
+    restart: unless-stopped
+    environment:
+      PAPERLESS_REDIS: redis://paperless-broker:6379
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBNAME: paperless
+      PAPERLESS_DBUSER: paperless
+      # Paperless lit lui-même les fichiers de secrets (variables *_FILE).
+      PAPERLESS_DBPASS_FILE: /run/secrets/paperless_db_password
+      PAPERLESS_SECRET_KEY_FILE: /run/secrets/paperless_secret_key
+      # Adresse ouverte dans le navigateur ; « paperless » : nom utilisé par le worker de SYLAS.
+      PAPERLESS_URL: https://${SYLAS_DOMAIN:?SYLAS_DOMAIN manque dans deploy/.env}:8010
+      PAPERLESS_ALLOWED_HOSTS: paperless
+      PAPERLESS_TIME_ZONE: ${TZ:-Europe/Brussels}
+      PAPERLESS_OCR_LANGUAGE: ${PAPERLESS_OCR_LANGUAGE:-fra+eng}
+      PAPERLESS_OCR_LANGUAGES: ${PAPERLESS_OCR_LANGUAGES:-}
+      USERMAP_UID: ${PAPERLESS_UID:-1000}
+      USERMAP_GID: ${PAPERLESS_GID:-1000}
+    secrets: [paperless_db_password, paperless_secret_key]
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/paperless/data:/usr/src/paperless/data
+      - ${SYLAS_DATA_PATH:-./data}/paperless/media:/usr/src/paperless/media
+      - ${SYLAS_DATA_PATH:-./data}/paperless/export:/usr/src/paperless/export
+      - ${SYLAS_DATA_PATH:-./data}/paperless/consume:/usr/src/paperless/consume
+    depends_on:
+      paperless-db-init:
+        condition: service_completed_successfully
+      paperless-broker:
+        condition: service_started
+
 volumes:
   tailscale-socket:
 
@@ -215,3 +280,8 @@ secrets:
     file: ./secrets/restic_password
   storagebox_ssh_key:
     file: ./secrets/storagebox_ssh_key
+  # Lot 3 · Paperless-ngx (profil « documents ») : créés aussi par keys:generate.
+  paperless_db_password:
+    file: ./secrets/paperless_db_password
+  paperless_secret_key:
+    file: ./secrets/paperless_secret_key

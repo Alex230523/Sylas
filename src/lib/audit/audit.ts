@@ -69,6 +69,21 @@ export const AUDIT_ACTIONS = [
   "hub.app_updated",
   "hub.task_close_requested",
   "hub.github_connected",
+  // Lot 3 · CRM (contacts iCloud dans les deux sens, ADR 0023)
+  "crm.account_connected",
+  "crm.address_book_updated",
+  "crm.change_retried",
+  "crm.person_deleted",
+  // Lot 3 · Santé : chaque ouverture du dossier (sans contenu, ADR 0024)
+  "health.record_viewed",
+  "health.record_deleted",
+  // Lot 3 · Documents (coffre chiffré et Paperless-ngx, ADR 0025)
+  "documents.vault_uploaded",
+  "documents.vault_downloaded",
+  "documents.vault_deleted",
+  "documents.paperless_connected",
+  "documents.import_requested",
+  "documents.import_retried",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

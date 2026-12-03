@@ -43,7 +43,7 @@ updates:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
 
-  # Images des fichiers compose (Tailscale, Caddy, Uptime Kuma, PostgreSQL).
+  # Images des fichiers compose (Tailscale, Caddy, Uptime Kuma, PostgreSQL, Paperless-ngx, Valkey).
   - package-ecosystem: docker-compose
     directories:
       - /

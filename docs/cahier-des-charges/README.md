@@ -33,9 +33,9 @@ Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. 
 | [Assistant SYLAS](assistant.md)                    | 2, puis chaque lot | 4          | 4       | Livré, en recette (lot 02) |
 | [Centre d'automatisations](automatisations.md)     | 2                  | 3          | 4       | Livré, en recette (lot 02) |
 | [Méga hub business](mega-hub.md)                   | 2                  | 3          | 4       | Livré, en recette (lot 02) |
-| [CRM perso/pro](crm.md)                            | 3                  | 3          | 4       | À venir                    |
-| [Santé](sante.md)                                  | 3                  | 2          | 3       | À venir                    |
-| [Documents et admin](documents.md)                 | 3                  | 2          | 3       | À venir                    |
+| [CRM perso/pro](crm.md)                            | 3                  | 3          | 4       | Livré, en recette (lot 03) |
+| [Santé](sante.md)                                  | 3                  | 2          | 3       | Livré, en recette (lot 03) |
+| [Documents et admin](documents.md)                 | 3                  | 2          | 3       | Livré, en recette (lot 03) |
 | [Finances](finances.md)                            | 4                  | 4          | 3       | À venir                    |
 | [Sport](sport.md)                                  | 5                  | 3          | 3       | À venir                    |
 | [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | À venir                    |

@@ -27,6 +27,10 @@ import { generateDeadlineTasks, pendingDeadlineTasks } from "../domains/tasks/de
 import { listTemplates } from "../domains/tasks/templates";
 import { createTask, getTask, listSchedulableTasks, setTaskStatus, updateTask } from "../domains/tasks/tasks";
 import { prepareUpcomingEvents, PREPARATION_HORIZON_DAYS } from "./event-preparation";
+import { updateExchangeHistory } from "./crm-history";
+import { createGiftTasks, notifyBirthdays, notifyDueContacts, prepareMeetings } from "./crm-reminders";
+import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-reminders";
+import { createRenewalTasks, tidyDocumentImports } from "./document-reminders";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -658,6 +662,90 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return created
         ? { summary: `${plural(created, "tâche créée", "tâches créées")}` }
         : { status: "skipped", summary: "aucune échéance n'entre dans son délai" };
+    },
+  },
+
+  "historique-des-echanges": {
+    async onSchedule(ctx) {
+      const result = await updateExchangeHistory(ctx.pool, ctx.now, { dryRun: ctx.dryRun });
+      if (ctx.dryRun) {
+        return {
+          summary: `examinerait ${plural(result.recorded, "échange récent", "échanges récents")} et reconstruirait ${plural(result.rebuilt, "fiche", "fiches")}`,
+        };
+      }
+      return result.recorded || result.rebuilt
+        ? {
+            summary: `${plural(result.recorded, "échange rangé", "échanges rangés")}, ${plural(result.rebuilt, "fiche reconstruite", "fiches reconstruites")}`,
+          }
+        : { status: "skipped", summary: "aucun nouvel échange" };
+    },
+  },
+
+  "preparation-rendez-vous": {
+    async onSchedule(ctx) {
+      const meetings = await prepareMeetings(ctx.pool, ctx.now, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: `préparerait ${plural(meetings.length, "rendez-vous", "rendez-vous")}`, itemIds: meetings };
+      return meetings.length
+        ? { summary: `${plural(meetings.length, "rendez-vous préparé", "rendez-vous préparés")}`, itemIds: meetings }
+        : { status: "skipped", summary: "aucun rendez-vous avec une personne connue dans l'heure" };
+    },
+  },
+
+  "relances-crm": {
+    async onSchedule(ctx) {
+      const birthdays = await notifyBirthdays(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      const due = await notifyDueContacts(ctx.pool, ctx.actor, ctx.dryRun);
+      const summary = `${plural(birthdays.length, "anniversaire", "anniversaires")}, ${plural(due.length, "relance", "relances")}`;
+      if (ctx.dryRun) return { summary: `signalerait ${summary}`, itemIds: [...birthdays, ...due] };
+      return birthdays.length || due.length
+        ? { summary, itemIds: [...birthdays, ...due] }
+        : { status: "skipped", summary: "aucun anniversaire ni relance aujourd'hui" };
+    },
+  },
+
+  "anniversaire-cadeau": {
+    async onSchedule(ctx) {
+      const people = await createGiftTasks(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: `créerait ${plural(people.length, "tâche", "tâches")} « cadeau »`, itemIds: people };
+      return people.length
+        ? { summary: `${plural(people.length, "tâche « cadeau » créée", "tâches « cadeau » créées")}`, itemIds: people }
+        : { status: "skipped", summary: "aucun anniversaire à préparer" };
+    },
+  },
+
+  "rappels-de-prise": {
+    async onSchedule(ctx) {
+      const slots = await notifyDueSlots(ctx.pool, ctx.now, ctx.actor, ctx.dryRun);
+      const restock = await handleLowStock(ctx.pool, ctx.deps.ai.keyring, ctx.actor, ctx.dryRun);
+      const summary = `${plural(slots.length, "rappel de prise", "rappels de prise")}, ${plural(restock.length, "stock bas", "stocks bas")}`;
+      if (ctx.dryRun) return { summary: `enverrait ${summary}` };
+      // Aucun nom dans le journal : seulement des nombres (ADR 0024).
+      return slots.length || restock.length ? { summary } : { status: "skipped", summary: "aucune prise à rappeler, aucun stock bas" };
+    },
+  },
+
+  "documents-qui-expirent": {
+    async onSchedule(ctx) {
+      const documents = await createRenewalTasks(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      const purged = await tidyDocumentImports(ctx.pool, ctx.dryRun);
+      if (ctx.dryRun)
+        return { summary: `créerait ${plural(documents.length, "tâche « Renouveler »", "tâches « Renouveler »")}`, itemIds: documents };
+      return documents.length
+        ? { summary: plural(documents.length, "tâche « Renouveler » créée", "tâches « Renouveler » créées"), itemIds: documents }
+        : {
+            status: "skipped",
+            summary: `aucun document à renouveler${purged ? ` (${plural(purged, "ancien import effacé", "anciens imports effacés")})` : ""}`,
+          };
+    },
+  },
+
+  "rappels-vaccins": {
+    async onSchedule(ctx) {
+      const vaccines = await createVaccineTasks(ctx.pool, ctx.today, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: `créerait ${plural(vaccines.length, "tâche", "tâches")} de rappel` };
+      return vaccines.length
+        ? { summary: `${plural(vaccines.length, "rappel de vaccin à prévoir", "rappels de vaccin à prévoir")}` }
+        : { status: "skipped", summary: "aucun rappel de vaccin dans les 30 jours" };
     },
   },
 };

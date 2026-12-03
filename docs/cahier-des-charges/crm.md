@@ -1,39 +1,54 @@
 # CRM perso/pro
 
-| Lot | Difficulté | Urgence | État    | Identifiant |
-| --- | ---------- | ------- | ------- | ----------- |
-| 3   | 3/5        | 4/5     | À venir | `crm`       |
+| Lot | Difficulté | Urgence | État                       | Identifiant |
+| --- | ---------- | ------- | -------------------------- | ----------- |
+| 3   | 3/5        | 4/5     | Livré, en recette (lot 03) | `crm`       |
 
 Les personnes et organisations de la vie d'Alex, avec l'historique automatique des échanges.
 
 ## Fonctionnalités
 
-- Personnes et organisations, relations.
-- Historique automatique des échanges (mails, rendez-vous), dernière interaction.
-- Rappels (anniversaires, relances).
-- Champs libres (idées cadeaux…).
-- Filtres multicritères.
+- Personnes et organisations, relations. — **Livré** : contacts iCloud dans les deux sens ([ADR 0023](../decisions/0023-contacts-deux-sens.md)), personnes « locales » sans iCloud, organisations tirées du champ « organisation », relations typées (famille, partenaire, ami, collègue, client, autre).
+- Historique automatique des échanges (mails, rendez-vous), dernière interaction. — **Livré** : mails reçus et envoyés, rendez-vous (invités et personnes reliées), plus les notes d'Alex (appel, message, rencontre, note).
+- Rappels (anniversaires, relances). — **Livré** pour les personnes suivies (importantes, avec un rythme de relance ou des idées cadeaux).
+- Champs libres (idées cadeaux…). — **Livré** : étiquettes, « important », « prendre des nouvelles tous les N jours », idées cadeaux, champs libres, contexte.
+- Filtres multicritères. — **Livré** : recherche (nom, organisation, adresse, numéro), vues Tous, Importants, À relancer, Anniversaires, Sans nouvelles, Récents ; filtres par étiquette et par contexte.
+- Message proposé pour prendre des nouvelles (Claude, sur demande, depuis la fiche). — **Livré**.
 
 ## Données et connecteurs
 
-Contacts iCloud (CardDAV), mails, agenda.
+Contacts iCloud (CardDAV, deux sens, [runbook](../runbooks/brancher-les-contacts-icloud.md)) ; mails et agenda, lus par leurs fonctions publiques.
 
 ## Automatisations
 
-| Automatisation             | Déclencheur → résultat                                                                                 | Lot |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ | --- |
-| Préparation de rendez-vous | 1 h avant un rendez-vous → fiche : qui est la personne, derniers échanges, tâches ouvertes avec elle   | 3   |
-| Relances CRM               | Anniversaire, ou personne importante sans nouvelles depuis un délai choisi → suggestion de message     | 3   |
-| Anniversaire → cadeau      | 3 semaines avant un anniversaire → idées tirées du CRM et de la wishlist de la personne, tâche d'achat | 3   |
+| Automatisation             | Déclencheur → résultat                                                                                                                    | Lot | État                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --- | ---------------------------------------------------- |
+| Historique des échanges    | Toutes les 15 minutes → mails et rendez-vous reliés aux personnes par leurs adresses                                                      | 3   | Livré                                                |
+| Préparation de rendez-vous | 45 à 75 minutes avant un rendez-vous avec une personne du CRM → notification qui ouvre sa fiche (qui elle est, derniers échanges, tâches) | 3   | Livré                                                |
+| Relances CRM               | Anniversaire du jour, ou personne suivie sans nouvelles depuis son délai → notification ; le message se propose sur la fiche              | 3   | Livré                                                |
+| Anniversaire → cadeau      | 3 semaines avant l'anniversaire d'une personne suivie → tâche « Cadeau pour … » avec ses idées cadeaux                                    | 3   | Livré (la wishlist viendra avec l'Inventaire, lot 8) |
 
 ## Éléments
 
-Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `person` (Personne), `organization` (Organisation).
+Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `person` (Personne), `organization` (Organisation). Relation `member_of` (« Membre de »).
 
 ## Liens avec les autres modules
 
-Mails, Agenda, Tâches, Méga hub, Inventaire (wishlist).
+Mails (fiche CRM de l'expéditeur, « Ajouter aux contacts »), Agenda (rendez-vous), Tâches (cadeau, tâches ouvertes avec la personne), Santé (soignants), Cockpit (anniversaires), Méga hub, Inventaire (wishlist, lot 8).
 
-## Contrat du module (à compléter au début de son lot)
+## Notes
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+Ce qui est propre au CRM (étiquettes, relances, idées cadeaux, relations, échanges) ne part jamais dans iCloud. Le message proposé ne transmet à Claude que le prénom, la relation, le contexte, l'occasion, l'âge et le nombre de jours depuis le dernier échange.
+
+## Contrat du module
+
+Détail technique : [src/domains/crm/README.md](../../src/domains/crm/README.md).
+
+- **Tables** (migration 0014) : `crm_address_books`, `crm_people`, `crm_emails`, `crm_organizations`, `crm_relationships`, `crm_interactions`, `crm_contact_outbox`.
+- **Événements émis** : `crm.contact_change_queued`, `crm.contact_change_pushed`, `crm.contact_change_conflicted`, `crm.contact_change_failed`, `crm.interaction_recorded`, plus `item.*`, `link.*` du socle et `connector.sync_*`.
+- **Événements écoutés** : aucun ; les règles tournent à heure fixe ou à intervalle.
+- **Écrans** : `/contacts` (vues, recherche, nouvelle personne), `/contacts/[id]` (préparation, coordonnées, suivi et message, échanges, tâches, relations, liens), `/contacts/organisations`, `/contacts/organisations/[id]`, Réglages › Contacts, widget « Anniversaires » du cockpit, « Fiche CRM » sur la fiche d'un mail.
+- **Routes** : `/api/people` et `/api/people/[id]` (+ `/interactions`, `/relationships`, `/message`), `/api/interactions/[id]`, `/api/relationships/[id]`, `/api/organizations` et `/[id]`, `/api/contacts/connect`, `/api/address-books/[id]`, `/api/contacts/outbox/[id]/retry`.
+- **Connecteurs** : `src/connectors/icloud-carddav.ts` (+ `carddav/`), `src/connectors/contacts-accounts.ts`.
+- **Tests** : `tests/unit/crm.test.ts` (vCard, formats), `tests/integration/crm.integration.ts` (faux CardDAV), `tests/integration/carddav.integration.ts` (vrai Radicale), parcours E2E « contacts ».
+- **Recette** : [VERIFICATION-03.md](../recette/VERIFICATION-03.md).

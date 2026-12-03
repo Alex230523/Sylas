@@ -10,6 +10,9 @@ import { kindLabel } from "@/lib/items/kinds";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { getCalendarEvent } from "@/domains/calendar/events";
+import { getOrganization } from "@/domains/crm/organizations";
+import { getPerson } from "@/domains/crm/people";
+import { getDocument } from "@/domains/documents/documents";
 import { getProject } from "@/domains/tasks/projects";
 import { getTask } from "@/domains/tasks/tasks";
 import { getPool } from "@/server/runtime";
@@ -35,12 +38,18 @@ export default async function ItemPage({
   const pool = getPool();
   const item = await getItem(pool, id);
   if (!item) notFound();
-  // Un élément qui a sa fiche métier (tâche, projet, événement) s'y ouvre ; « ?brut=1 » garde la fiche générique (historique).
+  // Un élément qui a sa fiche métier (tâche, projet, événement, contact…) s'y ouvre ; « ?brut=1 » garde la fiche générique (historique).
   if (!item.archived_at && brut !== "1") {
     if (item.kind === "task" && (await getTask(pool, id))) redirect(`/taches/${id}`);
     if (item.kind === "project" && (await getProject(pool, id))) redirect(`/taches/projets/${id}`);
     if (item.kind === "event" && (await getCalendarEvent(pool, id))) redirect(`/agenda/evenements/${id}`);
     if (item.kind === "mail") redirect(`/mails/${id}`);
+    // Un élément créé avant son module (données de démonstration) n'a pas de fiche : la fiche générique le montre.
+    if (item.kind === "person" && (await getPerson(pool, id))) redirect(`/contacts/${id}`);
+    if (item.kind === "organization" && (await getOrganization(pool, id))) redirect(`/contacts/organisations/${id}`);
+    if (item.kind === "document" && (await getDocument(pool, id))) redirect(`/documents/${id}`);
+    // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
+    if (item.kind === "health_record") redirect("/sante");
   }
   const [links, history] = await Promise.all([listLinks(pool, id), listEvents(pool, { itemId: id, limit: 20 })]);
   const metadataEntries = Object.entries(item.metadata);

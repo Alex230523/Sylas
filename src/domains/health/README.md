@@ -1,0 +1,39 @@
+# `src/domains/health` — module Santé (lot 3)
+
+Compléments et médicaments, prises du jour, problèmes de santé, soignants, rendez-vous médicaux, vaccins, et la liste de courses. Cahier des charges : [docs/cahier-des-charges/sante.md](../../../docs/cahier-des-charges/sante.md). Décision : [ADR 0024](../../../docs/decisions/0024-sante-chiffree.md).
+
+**Zone sensible.** Tout ce qui dit quelque chose est chiffré (`secure.ts`, contexte propre à la ligne et à la colonne) ; les éléments portent un titre générique ; le trousseau n'est passé aux fonctions de lecture que dans la zone santé (connexion de moins de 10 minutes). Sans trousseau, une fonction rend des heures et des nombres, jamais un nom. Rien de ce module ne part chez Claude.
+
+## Fichiers
+
+| Fichier         | Rôle                                                                                                                                                                              | Pur ? |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `format.ts`     | Types et unités, dose (« 2 gélules »), titres génériques, créneaux d'un jour, rythme (« lun., mer. à 08:00 »), jours de stock, heure d'un créneau (« 8 h »)                       | oui   |
+| `secure.ts`     | Contextes de chiffrement (`HEALTH_CONTEXT`) et `seal` / `open`                                                                                                                    | oui   |
+| `treatments.ts` | Traitements : lecture, création, modification, « J'ai racheté », retrait ; épisode de stock bas (`untreatedLowStock`, `markLowStockHandled`, `endLowStockEpisode`)                | non   |
+| `intakes.ts`    | Prises : créneaux du jour (`daySchedule`, avec ou sans noms), prise notée (pris / sauté, stock ajusté, verrou contre le double appui), « C'est pris » pour un créneau, historique | non   |
+| `records.ts`    | Problèmes de santé, vaccins (et rappels à prévoir), soignants (personnes du CRM), rendez-vous (avec événement d'agenda au titre neutre)                                           | non   |
+| `shopping.ts`   | Liste de courses : ajout, coché, retrait, vider ; ligne ajoutée par la règle de stock (une ouverte par traitement)                                                                | non   |
+
+## Tables (migration 0015)
+
+| Table                  | Contenu                                                                                                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `health_treatments`    | Un traitement par élément `health_record` : type, nom et consignes chiffrés, discret, unité, dose, heures, jours, début, fin, stock, seuil, épisode de stock bas, en cours |
+| `health_intakes`       | Une prise : traitement, créneau (heure prévue, ou réelle pour « au besoin »), pris ou sauté                                                                                |
+| `health_conditions`    | Problèmes de santé : titre et notes chiffrés, en cours ou résolu, dates                                                                                                    |
+| `health_practitioners` | Une personne du CRM marquée soignant, spécialité chiffrée                                                                                                                  |
+| `health_appointments`  | Rendez-vous : date, soignant, motif et notes chiffrés, événement de l'agenda relié                                                                                         |
+| `health_vaccines`      | Vaccins : nom et notes chiffrés, date, rappel prévu                                                                                                                        |
+| `shopping_list_items`  | Lignes de la liste de courses : libellé, quantité, ajoutée par Alex ou par SYLAS (traitement relié), cochée                                                                |
+
+## Événements
+
+- **Émis** : `health.intake_recorded` (statut et nombre seulement ; pour un créneau, sans élément), `shopping.list_changed` (action, automatique ou non), plus `item.*` et `link.*` du socle. L'audit note `health.record_viewed` (ouverture de la zone) et `health.record_deleted`, sans contenu.
+- **Écoutés** : aucun. Les règles « Rappels de prise et stock » et « Rappels de vaccin » sont dans `src/automations/health-reminders.ts`.
+
+## Limites
+
+- Le contenu chiffré n'est pas cherchable (voulu).
+- « Retirer » archive l'élément ; le contenu reste chiffré en base en attendant une purge générale des éléments archivés.
+- Les mesures d'Apple Santé arrivent avec le Sport (lot 5).

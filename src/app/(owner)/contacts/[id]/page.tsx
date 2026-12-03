@@ -1,0 +1,337 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { formatAgo, formatDateTime, formatDay } from "@/components/format";
+import { ContextChip, Empty, Panel } from "@/components/hud";
+import { LinkManager } from "@/components/items/link-manager";
+import { PersonForm } from "@/components/crm/person-form";
+import {
+  DeleteInteractionButton,
+  DeletePersonButton,
+  InteractionForm,
+  MessageSuggestion,
+  RelationshipForm,
+  RemoveRelationshipButton,
+} from "@/components/crm/person-actions";
+import { listContexts } from "@/lib/contexts/contexts";
+import { listLinks } from "@/lib/items/links";
+import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
+import { localDate } from "@/lib/time";
+import { getCalendarEvent } from "@/domains/calendar/events";
+import { contactDueOn, formatBirthday, INTERACTION_KINDS, nextBirthday, RELATIONSHIP_KINDS } from "@/domains/crm/format";
+import { listInteractions } from "@/domains/crm/interactions";
+import { getPerson } from "@/domains/crm/people";
+import { listRelationships } from "@/domains/crm/relationships";
+import { getTask, isClosed } from "@/domains/tasks/tasks";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Contact" };
+
+const SYNC_LABEL: Record<string, string> = {
+  local: "Dans SYLAS seulement",
+  synced: "Synchronisée avec iCloud",
+  pending_create: "Création en cours d'envoi vers iCloud",
+  pending_update: "Modification en cours d'envoi vers iCloud",
+  pending_delete: "Suppression en cours d'envoi vers iCloud",
+};
+
+function sourceHref(kind: string, id: string): string {
+  if (kind === "mail") return `/mails/${id}`;
+  if (kind === "event") return `/agenda/evenements/${id}`;
+  return `/elements/${id}`;
+}
+
+/** Échanges à venir (rendez-vous) et passés, par rapport à l'heure de la requête. */
+function splitByNow<T extends { occurredAt: Date }>(list: T[]): { upcoming: T[]; past: T[] } {
+  const now = Date.now();
+  return { upcoming: list.filter((x) => x.occurredAt.getTime() > now), past: list.filter((x) => x.occurredAt.getTime() <= now) };
+}
+
+/**
+ * Fiche d'une personne : coordonnées (celles d'iCloud), suivi propre au CRM,
+ * historique des échanges, relations, tâches ouvertes, et la préparation d'un
+ * rendez-vous quand on vient de sa notification (?rendez-vous=…).
+ */
+export default async function PersonPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ "rendez-vous"?: string }>;
+}) {
+  await requireOwnerPage();
+  const { id } = await params;
+  const query = await searchParams;
+  const pool = getPool();
+  const person = await getPerson(pool, id);
+  if (!person) notFound();
+  const today = localDate();
+  const [interactions, relationships, links, contexts, meeting] = await Promise.all([
+    listInteractions(pool, id, 60),
+    listRelationships(pool, id),
+    listLinks(pool, id),
+    listContexts(pool),
+    query["rendez-vous"] ? getCalendarEvent(pool, query["rendez-vous"]) : Promise.resolve(undefined),
+  ]);
+  const taskLinks = links.filter((l) => l.item.kind === "task" && !l.item.archived);
+  const openTasks = (await Promise.all(taskLinks.map((l) => getTask(pool, l.item.id, today)))).filter(
+    (t): t is NonNullable<typeof t> => Boolean(t) && !isClosed(t!.status),
+  );
+  const birthday = person.birthday ? nextBirthday(person.birthday, today) : null;
+  const dueOn = contactDueOn(
+    person.lastInteractionAt ? localDate(person.lastInteractionAt) : null,
+    person.keepInTouchDays,
+    localDate(person.createdAt),
+  );
+  const { upcoming, past } = splitByNow(interactions);
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="mono tiny muted">
+          <Link href="/contacts">CONTACTS</Link> / PERSONNE
+        </p>
+        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>
+          {person.displayName}
+          {person.important && (
+            <span className="acc">
+              {" "}
+              ★<span className="sr"> (importante)</span>
+            </span>
+          )}
+        </h1>
+        {(person.jobTitle || person.organization) && (
+          <p className="soft">
+            {person.jobTitle}
+            {person.jobTitle && person.organization && " · "}
+            {person.organization &&
+              (person.organizationId ? (
+                <Link href={`/contacts/organisations/${person.organizationId}`}>{person.organization}</Link>
+              ) : (
+                person.organization
+              ))}
+          </p>
+        )}
+        <div className="cluster" style={{ marginTop: 8 }}>
+          <span className="chip">{SYNC_LABEL[person.syncState]}</span>
+          {person.addressBookName && <span className="chip">Carnet « {person.addressBookName} »</span>}
+          {person.contextLabel && <ContextChip label={person.contextLabel} color={person.contextColor} />}
+          {person.tags.map((t) => (
+            <Link key={t} className="chip" href={`/contacts?etiquette=${encodeURIComponent(t)}`}>
+              {t}
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      {meeting && (
+        <section className="panel" aria-labelledby="preparation">
+          <h2 id="preparation" className="lbl">
+            <span>◢ Préparation du rendez-vous</span>
+          </h2>
+          <p>
+            <Link href={`/agenda/evenements/${meeting.id}`}>{meeting.title}</Link> —{" "}
+            <span className="mono">{formatDateTime(meeting.start)}</span>
+            {meeting.location && <span className="soft"> · {meeting.location}</span>}
+          </p>
+          <p className="tiny muted">
+            Dernier échange {formatAgo(person.lastInteractionAt)} · {openTasks.length} tâche(s) ouverte(s) avec{" "}
+            {person.givenName ?? "cette personne"} ci-dessous.
+          </p>
+        </section>
+      )}
+
+      <div className="g">
+        <Panel id="coordonnees" title="Coordonnées" span={6}>
+          <ul className="list" style={{ gap: 8 }}>
+            {person.emails.map((e) => (
+              <li key={`mail-${e.value}`} className="row">
+                <span className="muted">{e.label ?? "mail"}</span>
+                <a href={`mailto:${e.value}`}>{e.value}</a>
+              </li>
+            ))}
+            {person.phones.map((p) => (
+              <li key={`tel-${p.value}`} className="row">
+                <span className="muted">{p.label ?? "téléphone"}</span>
+                <a href={`tel:${p.value.replace(/[^\d+]/g, "")}`} className="mono">
+                  {p.value}
+                </a>
+              </li>
+            ))}
+            {person.birthday && birthday && (
+              <li className="row">
+                <span className="muted">Anniversaire</span>
+                <span>
+                  {formatBirthday(person.birthday)}
+                  <span className="mono tiny muted">
+                    {" "}
+                    · {birthday.inDays === 0 ? "aujourd'hui" : `dans ${birthday.inDays} j`}
+                    {birthday.age ? ` (${birthday.age} ans)` : ""}
+                  </span>
+                </span>
+              </li>
+            )}
+          </ul>
+          {person.emails.length + person.phones.length === 0 && !person.birthday && (
+            <Empty>Ni adresse, ni téléphone, ni anniversaire.</Empty>
+          )}
+          {person.notes && <p style={{ whiteSpace: "pre-wrap", marginTop: 12 }}>{person.notes}</p>}
+        </Panel>
+
+        <Panel id="suivi" title="Suivi" span={6}>
+          <ul className="list" style={{ gap: 8 }}>
+            <li className="row">
+              <span className="muted">Dernier échange</span>
+              <span>{formatAgo(person.lastInteractionAt)}</span>
+            </li>
+            <li className="row">
+              <span className="muted">Prendre des nouvelles</span>
+              <span>
+                {person.keepInTouchDays ? `tous les ${person.keepInTouchDays} jours` : "pas de rappel"}
+                {dueOn && (
+                  <span className="mono tiny muted"> · {dueOn <= today ? "à relancer" : `prochain rappel ${formatDay(dueOn)}`}</span>
+                )}
+              </span>
+            </li>
+            {person.giftIdeas && (
+              <li className="row">
+                <span className="muted">Idées cadeaux</span>
+                <span style={{ whiteSpace: "pre-wrap" }}>{person.giftIdeas}</span>
+              </li>
+            )}
+            {person.customFields.map((f) => (
+              <li key={f.label} className="row">
+                <span className="muted">{f.label}</span>
+                <span style={{ whiteSpace: "pre-wrap" }}>{f.value}</span>
+              </li>
+            ))}
+          </ul>
+          <hr className="divider" />
+          <MessageSuggestion personId={person.id} defaultOccasion={birthday && birthday.inDays <= 1 ? "birthday" : "keep_in_touch"} />
+        </Panel>
+
+        <Panel id="echanges" title="Échanges" aside={<b>{past.length}</b>} span={8}>
+          {upcoming.length > 0 && (
+            <>
+              <p className="lbl tiny">À venir</p>
+              <ul className="list" style={{ gap: 6, marginBottom: 12 }}>
+                {upcoming.map((x) => (
+                  <li key={x.id} className="row">
+                    <span>
+                      <span className="chip">{INTERACTION_KINDS[x.kind]}</span>{" "}
+                      {x.source ? <Link href={sourceHref(x.source.kind, x.source.id)}>{x.source.title}</Link> : x.note}
+                    </span>
+                    <span className="mono tiny muted">{formatDateTime(x.occurredAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {past.length === 0 ? (
+            <Empty>Aucun échange connu : les mails et rendez-vous avec ses adresses apparaissent ici d&apos;eux-mêmes.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {past.map((x) => (
+                <li key={x.id} className="row">
+                  <span style={{ minWidth: 0 }}>
+                    <span className="chip">{INTERACTION_KINDS[x.kind]}</span>{" "}
+                    {x.source ? (
+                      <Link href={sourceHref(x.source.kind, x.source.id)}>{x.source.title}</Link>
+                    ) : (
+                      <span style={{ whiteSpace: "pre-wrap" }}>{x.note}</span>
+                    )}
+                  </span>
+                  <span className="cluster">
+                    <span className="mono tiny muted">{formatDateTime(x.occurredAt)}</span>
+                    {!x.source && <DeleteInteractionButton id={x.id} />}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <hr className="divider" />
+          <InteractionForm personId={person.id} />
+        </Panel>
+
+        <Panel id="taches" title="Tâches ouvertes" aside={<b>{openTasks.length}</b>} span={4}>
+          {openTasks.length === 0 ? (
+            <Empty>Aucune tâche ouverte reliée à cette personne.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {openTasks.map((t) => (
+                <li key={t.id}>
+                  <Link href={`/taches/${t.id}`}>{t.title}</Link>
+                  {t.dueOn && <span className="mono tiny muted"> · {formatDay(t.dueOn)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel id="relations" title="Relations" aside={<b>{relationships.length}</b>} span={6}>
+          {relationships.length === 0 ? (
+            <Empty>Aucune relation enregistrée.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {relationships.map((r) => (
+                <li key={r.id} className="row">
+                  <span>
+                    <span className="chip">{RELATIONSHIP_KINDS[r.kind]}</span> <Link href={`/contacts/${r.other.id}`}>{r.other.name}</Link>
+                    {r.label && <span className="soft"> · {r.label}</span>}
+                  </span>
+                  <RemoveRelationshipButton id={r.id} name={r.other.name} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <hr className="divider" />
+          <RelationshipForm personId={person.id} />
+        </Panel>
+
+        <Panel id="liens" title="Liens" aside={<b>{links.length}</b>} span={6}>
+          <LinkManager
+            itemId={person.id}
+            links={links.map((l) => ({
+              linkId: l.linkId,
+              label: l.label,
+              item: { id: l.item.id, title: l.item.title, kind: l.item.kind, archived: l.item.archived },
+            }))}
+            relations={RELATION_IDS.filter((r) => r !== "member_of").map((r) => ({ id: r, label: RELATIONS[r].label }))}
+          />
+        </Panel>
+      </div>
+
+      <details className="panel">
+        <summary className="lbl" style={{ cursor: "pointer" }}>
+          <span>◢ Modifier la fiche</span>
+        </summary>
+        <div style={{ marginTop: 12 }} className="stack">
+          <PersonForm
+            person={{
+              id: person.id,
+              givenName: person.givenName,
+              familyName: person.familyName,
+              organization: person.organization,
+              jobTitle: person.jobTitle,
+              emails: person.emails,
+              phones: person.phones,
+              birthday: person.birthday,
+              notes: person.notes,
+              contextId: person.contextId,
+              tags: person.tags,
+              important: person.important,
+              keepInTouchDays: person.keepInTouchDays,
+              giftIdeas: person.giftIdeas,
+              customFields: person.customFields,
+            }}
+            contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+            icloudAvailable={person.source === "icloud"}
+            syncedEditable={person.editable}
+          />
+          <hr className="divider" />
+          <DeletePersonButton id={person.id} name={person.displayName} icloud={person.source === "icloud"} />
+        </div>
+      </details>
+    </div>
+  );
+}

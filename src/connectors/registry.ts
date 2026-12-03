@@ -1,7 +1,9 @@
 import { github } from "./github";
 import { gmail } from "./gmail";
 import { icloudCalDav } from "./icloud-caldav";
+import { icloudCardDav } from "./icloud-carddav";
 import { outlook } from "./outlook";
+import { paperless } from "./paperless";
 import { pcmCalendar } from "./pcm-calendar";
 import { sylasContract } from "./sylas-contract";
 import type { ConnectorDefinition } from "./types";
@@ -12,7 +14,8 @@ import type { ConnectorDefinition } from "./types";
  * `CONNECTOR_DEFINITIONS` contient les connecteurs CODÉS : au lot 1, Apple
  * Calendar (iCloud CalDAV, deux sens) et le flux Powerchair Manager (lecture) ;
  * au lot 2, Gmail / Google Workspace et Outlook.com (mails, ADR 0018), les
- * applications du méga hub (contrat SYLAS, ADR 0021) et GitHub (lecture).
+ * applications du méga hub (contrat SYLAS, ADR 0021) et GitHub (lecture) ;
+ * au lot 3, les contacts iCloud (CardDAV, deux sens, ADR 0023) et Paperless-ngx.
  *
  * `CONNECTOR_CATALOG` liste tous les connecteurs prévus par le plan directeur,
  * pour que le centre des connecteurs montre honnêtement ce qui arrive et quand.
@@ -25,6 +28,8 @@ export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
   outlook,
   sylasContract,
   github,
+  icloudCardDav,
+  paperless,
 ];
 
 export type PlannedConnector = {
@@ -68,8 +73,20 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     purpose: "Activité des dépôts (méga hub)",
     caveat: "Jeton « fine-grained » en lecture seule, à renouveler à son expiration.",
   },
-  { kind: "icloud-carddav", label: "Contacts iCloud (CardDAV)", lot: 3, purpose: "Personnes du CRM" },
-  { kind: "paperless", label: "Paperless-ngx", lot: 3, purpose: "Documents, OCR, garanties" },
+  {
+    kind: "icloud-carddav",
+    label: "Contacts iCloud (CardDAV)",
+    lot: 3,
+    purpose: "Personnes du CRM, dans les deux sens",
+    caveat: "Mot de passe d'application Apple (celui de l'agenda peut servir).",
+  },
+  {
+    kind: "paperless",
+    label: "Paperless-ngx",
+    lot: 3,
+    purpose: "Factures, contrats, garanties : OCR et classement (sur le NAS)",
+    caveat: "Jeton d'API créé dans Paperless ; papiers d'identité et documents de santé restent dans le coffre chiffré de SYLAS.",
+  },
   { kind: "actual-budget", label: "Actual Budget", lot: 4, purpose: "Budgets perso, Tigerstorm, Prêt, Volte" },
   {
     kind: "enable-banking",

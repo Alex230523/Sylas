@@ -100,6 +100,22 @@ export const EVENT_SCHEMAS = {
   "hub.task_close_failed": z.object({ connectorId: id, attempts: count }),
   // Lot 2 · Centre d'automatisations (ADR 0020) : une règle d'Alex en échec.
   "automation.rule_failed": z.object({ ruleId: id }),
+  // Lot 3 · CRM : boîte d'envoi vers les contacts iCloud (ADR 0023), échanges notés par Alex.
+  "crm.contact_change_queued": z.object({ operation: calendarOperation }),
+  "crm.contact_change_pushed": z.object({ operation: calendarOperation }),
+  "crm.contact_change_conflicted": z.object({
+    operation: calendarOperation,
+    reason: z.enum(["modified_remotely", "deleted_remotely", "read_only"]),
+  }),
+  "crm.contact_change_failed": z.object({ operation: calendarOperation, attempts: count }),
+  "crm.interaction_recorded": z.object({ kind: z.enum(["meeting", "call", "message", "note"]) }),
+  // Lot 3 · Santé (ADR 0024) : jamais un nom, une dose ni une heure de prise.
+  "health.intake_recorded": z.object({ status: z.enum(["taken", "skipped"]), count: count }),
+  "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),
+  // Lot 3 · Documents (ADR 0025)
+  "document.import_queued": z.object({ source: z.enum(["mail_attachment", "capture"]), destination: z.enum(["vault", "paperless"]) }),
+  "document.import_completed": z.object({ destination: z.enum(["vault", "paperless"]) }),
+  "document.import_failed": z.object({ attempts: count }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -142,6 +158,16 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "hub.task_closed": "Méga hub : tâche fermée dans l'app",
   "hub.task_close_failed": "Méga hub : fermeture en échec",
   "automation.rule_failed": "Automatisation en échec",
+  "crm.contact_change_queued": "Contacts : changement à envoyer",
+  "crm.contact_change_pushed": "Contacts : changement envoyé",
+  "crm.contact_change_conflicted": "Contacts : conflit",
+  "crm.contact_change_failed": "Contacts : envoi en échec",
+  "crm.interaction_recorded": "CRM : échange noté",
+  "health.intake_recorded": "Santé : prise notée",
+  "shopping.list_changed": "Liste de courses modifiée",
+  "document.import_queued": "Document à ranger",
+  "document.import_completed": "Document rangé",
+  "document.import_failed": "Document : rangement en échec",
 };
 
 export function isEventType(value: string): value is EventType {

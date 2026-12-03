@@ -37,3 +37,10 @@
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy uptime-kuma:3001
 }
+
+# Paperless-ngx (lot 3, profil « documents »), sur le même domaine, port 8010.
+# Sans le profil démarré, cette adresse répond une erreur 502 : c'est normal.
+{$SYLAS_DOMAIN}:8010 {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy paperless:8000
+}

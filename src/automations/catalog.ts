@@ -197,6 +197,75 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     schedule: { kind: "interval", minutes: 10 },
     defaultEnabled: true,
   },
+  {
+    id: "historique-des-echanges",
+    name: "Historique des échanges",
+    description:
+      "Les mails reçus d'une personne, ceux qu'Alex lui envoie et les rendez-vous où elle est invitée s'ajoutent à sa fiche du CRM ; une nouvelle fiche reçoit tout son historique.",
+    lot: 3,
+    modules: ["crm"],
+    schedule: { kind: "interval", minutes: 15 },
+    defaultEnabled: true,
+  },
+  {
+    id: "preparation-rendez-vous",
+    name: "Préparation de rendez-vous",
+    description:
+      "Une heure avant un rendez-vous avec une personne connue : une notification qui mène à sa fiche (derniers échanges, tâches ouvertes).",
+    lot: 3,
+    modules: ["crm", "agenda"],
+    schedule: { kind: "interval", minutes: 10 },
+    defaultEnabled: true,
+  },
+  {
+    id: "relances-crm",
+    name: "Relances CRM",
+    description:
+      "Le matin, l'anniversaire d'une personne suivie, ou une personne « à suivre » sans nouvelles depuis le délai choisi : une notification, et sa fiche propose un message.",
+    lot: 3,
+    modules: ["crm"],
+    schedule: { kind: "daily", at: "09:00" },
+    defaultEnabled: true,
+  },
+  {
+    id: "anniversaire-cadeau",
+    name: "Anniversaire → cadeau",
+    description:
+      "Trois semaines avant l'anniversaire d'une personne importante ou qui a des idées cadeaux : une tâche d'achat avec ses idées.",
+    lot: 3,
+    modules: ["crm", "taches"],
+    schedule: { kind: "daily", at: "08:30" },
+    defaultEnabled: true,
+  },
+  {
+    id: "rappels-de-prise",
+    name: "Rappels de prise et stock",
+    description:
+      "À l'heure de chaque prise, une notification sans nom (« Prises de 8 h : 2 à prendre ») ; stock sous le seuil : une tâche « Racheter » et, pour un complément non discret, une ligne sur la liste de courses.",
+    lot: 3,
+    modules: ["sante"],
+    schedule: { kind: "interval", minutes: 5 },
+    defaultEnabled: true,
+  },
+  {
+    id: "rappels-vaccins",
+    name: "Rappels de vaccin",
+    description: "Trente jours avant la date d'un rappel de vaccin : une tâche, sans le nom du vaccin.",
+    lot: 3,
+    modules: ["sante", "taches"],
+    schedule: { kind: "daily", at: "08:10" },
+    defaultEnabled: true,
+  },
+  {
+    id: "documents-qui-expirent",
+    name: "Documents qui expirent",
+    description:
+      "Passeport, carte d'identité, contrat, garantie : quand le délai de rappel d'un document arrive (30 jours avant par défaut), une tâche « Renouveler » avec la date d'expiration pour échéance.",
+    lot: 3,
+    modules: ["documents", "taches"],
+    schedule: { kind: "daily", at: "08:20" },
+    defaultEnabled: true,
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

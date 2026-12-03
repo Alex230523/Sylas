@@ -83,6 +83,47 @@ export function decryptField(keyring: Keyring, payload: string, context: string)
   }
 }
 
+/**
+ * Chiffrement d'un FICHIER (coffre des documents, lot 3) : même clé, même
+ * algorithme et même contexte que les champs, en binaire pour ne pas gonfler
+ * de 33 % un fichier de 20 Mo en base64.
+ *
+ * Format : octet de version (1), longueur de l'identifiant de clé, identifiant
+ * (ASCII), IV (12 octets), tag (16 octets), chiffré.
+ */
+const BYTES_VERSION = 1;
+const TAG_BYTES = 16;
+
+export function encryptBytes(keyring: Keyring, plaintext: Buffer, context: string): Buffer {
+  const key = keyring.keys.get(keyring.activeId);
+  if (!key) throw new Error("clé active introuvable dans le trousseau");
+  const iv = randomBytes(IV_BYTES);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from(context, "utf8"));
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const keyId = Buffer.from(keyring.activeId, "ascii");
+  return Buffer.concat([Buffer.from([BYTES_VERSION, keyId.length]), keyId, iv, cipher.getAuthTag(), ciphertext]);
+}
+
+export function decryptBytes(keyring: Keyring, payload: Buffer, context: string): Buffer {
+  if (payload.length < 2 || payload[0] !== BYTES_VERSION) throw new Error("fichier chiffré illisible (format inconnu)");
+  const keyIdLength = payload[1]!;
+  const headerLength = 2 + keyIdLength + IV_BYTES + TAG_BYTES;
+  if (payload.length < headerLength) throw new Error("fichier chiffré illisible (tronqué)");
+  const keyId = payload.subarray(2, 2 + keyIdLength).toString("ascii");
+  const key = keyring.keys.get(keyId);
+  if (!key) throw new Error(`clé « ${keyId} » absente du trousseau : impossible de déchiffrer`);
+  const ivStart = 2 + keyIdLength;
+  const decipher = createDecipheriv("aes-256-gcm", key, payload.subarray(ivStart, ivStart + IV_BYTES));
+  decipher.setAAD(Buffer.from(context, "utf8"));
+  decipher.setAuthTag(payload.subarray(ivStart + IV_BYTES, headerLength));
+  try {
+    return Buffer.concat([decipher.update(payload.subarray(headerLength)), decipher.final()]);
+  } catch {
+    throw new Error("déchiffrement refusé (fichier altéré ou contexte différent)");
+  }
+}
+
 /** Indique si un chiffré a été produit avec une autre clé que la clé active (à re-chiffrer). */
 export function needsReencryption(keyring: Keyring, payload: string): boolean {
   return payload.split(".")[1] !== keyring.activeId;

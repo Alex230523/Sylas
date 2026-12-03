@@ -2,13 +2,16 @@
 
 Un dossier par module, à partir du lot 1 (noms en anglais ; l'identifiant du module, en français, est celui de `src/lib/modules/registry.ts`).
 
-| Dossier      | Module                         | Lot | Contrat                       |
-| ------------ | ------------------------------ | --- | ----------------------------- |
-| `tasks/`     | Tâches (`taches`)              | 1   | [README](tasks/README.md)     |
-| `calendar/`  | Agenda (`agenda`)              | 1   | [README](calendar/README.md)  |
-| `mail/`      | Mails + tri IA (`mails`)       | 2   | [README](mail/README.md)      |
-| `assistant/` | Assistant SYLAS (`assistant`)  | 2   | [README](assistant/README.md) |
-| `hub/`       | Méga hub business (`mega-hub`) | 2   | [README](hub/README.md)       |
+| Dossier      | Module                           | Lot | Contrat                       |
+| ------------ | -------------------------------- | --- | ----------------------------- |
+| `tasks/`     | Tâches (`taches`)                | 1   | [README](tasks/README.md)     |
+| `calendar/`  | Agenda (`agenda`)                | 1   | [README](calendar/README.md)  |
+| `mail/`      | Mails + tri IA (`mails`)         | 2   | [README](mail/README.md)      |
+| `assistant/` | Assistant SYLAS (`assistant`)    | 2   | [README](assistant/README.md) |
+| `hub/`       | Méga hub business (`mega-hub`)   | 2   | [README](hub/README.md)       |
+| `crm/`       | CRM perso/pro (`crm`)            | 3   | [README](crm/README.md)       |
+| `health/`    | Santé (`sante`)                  | 3   | [README](health/README.md)    |
+| `documents/` | Documents et admin (`documents`) | 3   | [README](documents/README.md) |
 
 Le centre d'automatisations (`automatisations`, lot 2) n'a pas de dossier ici : il relie les modules, il vit dans [`src/automations`](../automations/README.md). L'IA (passerelle, prompts, jeu de test) est dans [`src/ai`](../ai/README.md).
 
@@ -31,4 +34,4 @@ Ajouter un module ne touche pas aux autres : ils communiquent par les **liens** 
 - Mêmes règles que `src/lib` : pas de Next.js ni de React, connexion en paramètre, SQL paramétré, Zod aux entrées.
 - Nouveaux types d'éléments, relations, événements et actions d'audit : dans les catalogues du socle (voir [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 - Les fichiers purs (sans base) sont séparés des autres : un composant client peut les importer (ex. `tasks/quick-add.ts` pour l'aperçu de la saisie rapide).
-- Les données sensibles (santé, papiers) sont chiffrées avec `encryptField` et exigent une connexion récente pour être consultées.
+- Les données sensibles (santé, papiers) sont chiffrées avec `encryptField` (ou `encryptBytes` pour un fichier), avec un contexte propre à leur ligne et à leur colonne, et exigent une connexion récente pour être consultées (ADR 0024, 0025).
