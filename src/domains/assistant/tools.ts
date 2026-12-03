@@ -63,7 +63,11 @@ async function readTool(name: string, input: Record<string, unknown>, ctx: ToolC
           ),
         })
         .parse(input);
-      const results = await searchItems(ctx.pool, { q: p.texte, kind: p.type ?? undefined, limit: 10 });
+      // La zone santé ne part jamais chez Claude (ADR 0024) : ni traitement, ni vaccin, ni rendez-vous médical,
+      // même sous un titre générique (un complément non discret garde son nom en clair dans ses éléments).
+      const results = (await searchItems(ctx.pool, { q: p.texte, kind: p.type ?? undefined, limit: 12 }))
+        .filter((r) => r.kind !== "health_record")
+        .slice(0, 10);
       if (!results.length) return { content: "Aucun résultat." };
       const text = results.map((r) => `- [${r.id}] ${r.kind} : ${r.title}${r.context_label ? ` (${r.context_label})` : ""}`).join("\n");
       // Des titres de mails ou de demandes viennent de l'extérieur.

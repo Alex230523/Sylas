@@ -42,6 +42,8 @@ import {
 } from "@/domains/health/treatments";
 import { getTask, setTaskStatus } from "@/domains/tasks/tasks";
 import { createVaccineTasks, handleLowStock, notifyDueSlots } from "@/automations/health-reminders";
+import { morningAppendix } from "@/domains/assistant/briefings";
+import { executeTool } from "@/domains/assistant/tools";
 import { connectICloud } from "@/connectors/calendar-accounts";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FakeCalendarServer } from "../support/fake-calendar";
@@ -365,6 +367,31 @@ describe("dossier", () => {
     for (const name of SECRET_NAMES) expect(dump).not.toContain(name);
     expect(dump).not.toContain("Neurologie");
     expect(dump).not.toContain("Tout va bien");
+  });
+});
+
+describe("hors de la zone santé", () => {
+  it("le briefing du matin donne les heures de prise, jamais les noms, sans passer par Claude", async () => {
+    const lines = await morningAppendix(db.pool, "2026-12-04");
+    expect(lines[0]).toMatch(/^Prises du jour : 8 h, 21 h \(\d+ prises\)\.$/);
+    expect(lines.join("\n")).not.toMatch(/Vitamine|Magnésium|Somnifère/);
+  });
+
+  it("la recherche de l'assistant ne rend jamais un élément de la zone santé", async () => {
+    const ctx = {
+      pool: db.pool,
+      conversationId: "00000000-0000-4000-8000-000000000000",
+      channel: "web" as const,
+      tainted: false,
+      now: new Date(),
+    };
+    // Un complément non discret : seules ses tâches « Racheter » (hors zone santé, par choix d'Alex) sortent.
+    const vitamin = (await executeTool("chercher", { texte: "Vitamine" }, ctx)).content;
+    expect(vitamin).toContain("task : Racheter : Vitamine D");
+    expect(vitamin).not.toContain("health_record");
+    // Un médicament discret : rien, nulle part.
+    expect((await executeTool("chercher", { texte: "Somnifère" }, ctx)).content).toBe("Aucun résultat.");
+    expect((await executeTool("chercher", { texte: "Traitement" }, ctx)).content).not.toContain("health_record");
   });
 });
 

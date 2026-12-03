@@ -3,7 +3,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import { notify } from "../../lib/notifications/notifications";
-import { addDays, localDate, localTime, startOfLocalDay, startOfWeek } from "../../lib/time";
+import { addDays, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "../../lib/time";
 import { responseText } from "../../ai/claude";
 import { callClaude, type AiDeps } from "../../ai/gateway";
 import { MORNING_SYSTEM, WEEKLY_REVIEW_SYSTEM } from "../../ai/prompts/briefings";
@@ -15,6 +15,10 @@ import { countMailViews, topMails } from "../mail/inbox";
 import { listOpenParcels } from "../mail/parcels";
 import { senderLabel } from "../mail/message";
 import { hubCounts } from "../hub/hub";
+import { listPeople } from "../crm/people";
+import { countExpiringDocuments } from "../documents/documents";
+import { formatSlot } from "../health/format";
+import { daySchedule } from "../health/intakes";
 import { fetchWeather, weatherSentence, type Weather, type WeatherDeps } from "./weather";
 
 /**
@@ -282,6 +286,40 @@ export function morningUserContent(facts: MorningFacts): string {
 export type BriefingDeps = AiDeps & { weather?: WeatherDeps };
 
 /** Briefing du matin (automatisation « Briefing du matin », 6 h 30) : rangé, notifié sur l'iPhone. */
+/**
+ * Lignes que SYLAS ajoute lui-même au briefing du matin, SANS passer par
+ * Claude (lot 3) : les heures de prise (jamais un nom, ADR 0024), les
+ * anniversaires du jour et les documents à renouveler.
+ */
+export async function morningAppendix(pool: Pool, today: string): Promise<string[]> {
+  const [healthOn, crmOn, documentsOn] = await Promise.all([
+    isModuleEnabled(pool, "sante"),
+    isModuleEnabled(pool, "crm"),
+    isModuleEnabled(pool, "documents"),
+  ]);
+  const [slots, birthdays, expiring] = await Promise.all([
+    healthOn ? daySchedule(pool, today) : [],
+    crmOn ? listPeople(pool, { birthdayWithinDays: 0 }, zonedTimeToInstant(today, "12:00")) : [],
+    documentsOn ? countExpiringDocuments(pool, today) : null,
+  ]);
+  const lines: string[] = [];
+  const intakes = slots.reduce((n, s) => n + s.entries.length, 0);
+  if (intakes)
+    lines.push(`Prises du jour : ${slots.map((s) => formatSlot(s.time)).join(", ")} (${intakes} prise${intakes > 1 ? "s" : ""}).`);
+  for (const person of birthdays) {
+    const age = person.nextBirthday?.age;
+    lines.push(`Anniversaire aujourd'hui : ${person.displayName}${age ? ` (${age} ans)` : ""}.`);
+  }
+  if (expiring && expiring.expired + expiring.soon > 0) {
+    const parts = [
+      expiring.expired ? `${expiring.expired} expiré${expiring.expired > 1 ? "s" : ""}` : "",
+      expiring.soon ? `${expiring.soon} à renouveler bientôt` : "",
+    ].filter(Boolean);
+    lines.push(`Documents : ${parts.join(", ")}.`);
+  }
+  return lines;
+}
+
 export async function createMorningBriefing(
   pool: Pool,
   deps: BriefingDeps,
@@ -300,13 +338,15 @@ export async function createMorningBriefing(
     actor: options.actor,
     signal: options.signal,
   });
+  const appendix = await morningAppendix(pool, today);
+  const text = responseText(result.response) || "Rien de particulier aujourd'hui.";
   const briefing = await saveBriefing(
     pool,
     {
       kind: "morning",
       periodStart: today,
       periodEnd: today,
-      content: responseText(result.response) || "Rien de particulier aujourd'hui.",
+      content: appendix.length ? `${text}\n\n${appendix.map((line) => `— ${line}`).join("\n")}` : text,
       // Des chiffres seulement : le texte lui-même suffit pour relire le détail.
       facts: {
         events: facts.agenda?.length ?? null,
