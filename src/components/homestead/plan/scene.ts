@@ -1,0 +1,891 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { LINE_KINDS, type Network } from "@/domains/homestead/plan-format";
+import { heightAt, levelBases, type Point, type Relief } from "@/domains/homestead/plan-geometry";
+import type { PlanFlow, PlanLine } from "@/domains/homestead/plan-networks";
+import type { PlanPart, TerrainSettings } from "@/domains/homestead/plan";
+
+/**
+ * Scène 3D du plan du Homestead (lot 10, ADR 0037), écrite avec Three.js.
+ * Module impératif, chargé seulement par la page du plan (import dynamique) :
+ * il dessine ce qu'on lui donne et remonte les clics ; tout l'état (sélection,
+ * vue, outils) vit dans le composant React qui l'appelle.
+ *
+ * Repère du plan : x vers l'est, y vers le sud, z vers le haut. Three.js a
+ * l'axe Y vers le haut : un point (x, y, z) du plan devient (x, z, y).
+ */
+
+export type Display = "normal" | "ghost" | "hidden";
+export type Tool = "select" | "move" | "place" | "line" | "relief";
+
+export type SceneInput = {
+  terrain: TerrainSettings;
+  relief: Relief | null;
+  parts: PlanPart[];
+  lines: PlanLine[];
+  flows: PlanFlow[];
+  /** Nombre de plantes posées dans chaque partie (bacs). */
+  plantCounts: Record<string, number>;
+  display: Record<string, Display>;
+  view: "plan" | Network;
+  selectedId: string | null;
+  /** « Sans toits » : on voit les pièces. */
+  cutaway: boolean;
+  /** Niveau regardé d'un bâtiment : ceux du dessus disparaissent. */
+  focus: { buildingId: string; level: number } | null;
+  sun: { x: number; y: number; z: number; elevation: number };
+};
+
+export type SceneHandlers = {
+  onSelect: (partId: string | null) => void;
+  onGroundClick: (point: Point) => void;
+  onFinishLine: () => void;
+  onBrush: (point: Point) => void;
+  onBrushEnd: () => void;
+  onMove: (partId: string, x: number, y: number) => void;
+};
+
+const COLORS = {
+  stone: "#D9D3C7",
+  render: "#EFEBE4",
+  wood: "#C9A57A",
+  glass: "#CFE8E4",
+  tile: "#C98B6B",
+  soil: "#7A5A3C",
+  water: "#7FB4F5",
+  metal: "#A7AEB8",
+  gravel: "#D8D2C4",
+  grass: "#A9C89A",
+  solar: "#2A4275",
+} as const;
+const ROOF_TILE = "#C98B6B";
+const ROOF_GREEN = "#9DBB8C";
+const ROOF_FLAT = "#C9C2B6";
+const ACCENT = "#1D4ED8";
+const ARCH = "#6E675D";
+
+const v = (x: number, y: number, z: number) => new THREE.Vector3(x, z, y);
+
+export function webglAvailable(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+type Label = { el: HTMLSpanElement; at: THREE.Vector3 };
+
+export class PlanScene {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+  private world = new THREE.Group();
+  private sunLight = new THREE.DirectionalLight("#FFF4E0", 2);
+  private hemi = new THREE.HemisphereLight("#EEF3FF", "#C8D2BE", 0.9);
+  private ground: THREE.Mesh | null = null;
+  private labelLayer: HTMLDivElement;
+  private labels: Label[] = [];
+  private raycaster = new THREE.Raycaster();
+  private input: SceneInput | null = null;
+  private tool: Tool = "select";
+  private placing: { w: number; d: number; h: number; rotation: number } | null = null;
+  private preview = new THREE.Group();
+  private drawing: Point[] | null = null;
+  private hover: Point | null = null;
+  private down: { x: number; y: number; partId: string | null; ground: Point | null } | null = null;
+  private brushing = false;
+  private dragging: { partId: string; group: THREE.Object3D; start: Point; origin: Point } | null = null;
+  private partGroups = new Map<string, THREE.Object3D>();
+  private observer: ResizeObserver;
+  private framed = false;
+
+  constructor(
+    private container: HTMLElement,
+    private handlers: SceneHandlers,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.domElement.setAttribute("aria-hidden", "true");
+    this.renderer.domElement.style.display = "block";
+    container.appendChild(this.renderer.domElement);
+    this.labelLayer = document.createElement("div");
+    this.labelLayer.className = "plan-labels";
+    this.labelLayer.setAttribute("aria-hidden", "true");
+    container.appendChild(this.labelLayer);
+
+    this.scene.background = new THREE.Color("#EEF2F6");
+    this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 4000);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = false;
+    this.controls.maxPolarAngle = Math.PI * 0.49;
+    this.controls.addEventListener("change", () => this.render());
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.scene.add(this.hemi, this.sunLight, this.sunLight.target, this.world, this.preview);
+
+    const el = this.renderer.domElement;
+    el.addEventListener("pointerdown", this.onPointerDown);
+    el.addEventListener("pointermove", this.onPointerMove);
+    el.addEventListener("pointerup", this.onPointerUp);
+    el.addEventListener("dblclick", this.onDoubleClick);
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(container);
+    this.resize();
+  }
+
+  dispose(): void {
+    this.observer.disconnect();
+    const el = this.renderer.domElement;
+    el.removeEventListener("pointerdown", this.onPointerDown);
+    el.removeEventListener("pointermove", this.onPointerMove);
+    el.removeEventListener("pointerup", this.onPointerUp);
+    el.removeEventListener("dblclick", this.onDoubleClick);
+    this.controls.dispose();
+    clear(this.world);
+    clear(this.preview);
+    this.renderer.dispose();
+    el.remove();
+    this.labelLayer.remove();
+  }
+
+  // ── Entrées ─────────────────────────────────────────────────────────
+
+  update(input: SceneInput): void {
+    this.input = input;
+    this.build();
+    if (!this.framed) {
+      this.frame();
+      this.framed = true;
+    }
+    this.render();
+  }
+
+  setTool(tool: Tool, placing: { w: number; d: number; h: number; rotation: number } | null = null): void {
+    this.tool = tool;
+    this.placing = tool === "place" ? placing : null;
+    this.controls.enabled = true;
+    this.drawPreview();
+    this.render();
+  }
+
+  setDrawing(points: Point[] | null): void {
+    this.drawing = points;
+    this.drawPreview();
+    this.render();
+  }
+
+  /** Pendant un coup de pinceau : seul le sol bouge (le reste suit au relâchement). */
+  setRelief(relief: Relief): void {
+    if (!this.input) return;
+    this.input = { ...this.input, relief };
+    this.buildGround();
+    this.render();
+  }
+
+  /** Vue de trois quarts (par défaut) ou vue du dessus. */
+  frame(mode: "3d" | "top" = "3d"): void {
+    if (!this.input) return;
+    const { width: w, depth: d } = this.input.terrain;
+    const size = Math.max(w, d);
+    const target = v(w / 2, d / 2, 0);
+    this.controls.target.copy(target);
+    if (mode === "top") this.camera.position.set(w / 2, size * 1.35, d / 2 + 0.01);
+    else this.camera.position.set(w / 2 + size * 0.55, size * 0.62, d / 2 + size * 0.95);
+    this.camera.lookAt(target);
+    this.controls.update();
+    this.render();
+  }
+
+  /** Amène la vue sur une partie (choisie dans la liste). */
+  focusPart(partId: string): void {
+    const part = this.input?.parts.find((p) => p.id === partId);
+    if (!part) return;
+    const target = v(part.x + part.w / 2, part.y + part.d / 2, 0);
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    this.controls.target.copy(target);
+    this.camera.position.copy(target.clone().add(offset));
+    this.controls.update();
+    this.render();
+  }
+
+  zoom(factor: number): void {
+    const offset = this.camera.position.clone().sub(this.controls.target).multiplyScalar(factor);
+    this.camera.position.copy(this.controls.target.clone().add(offset));
+    this.controls.update();
+    this.render();
+  }
+
+  // ── Construction ────────────────────────────────────────────────────
+
+  private groundAt(x: number, y: number): number {
+    if (!this.input) return 0;
+    return heightAt(this.input.relief, this.input.terrain.reliefStep, x, y);
+  }
+
+  private build(): void {
+    const input = this.input!;
+    clear(this.world);
+    this.partGroups.clear();
+    this.labels.forEach((l) => l.el.remove());
+    this.labels = [];
+    this.ground = null;
+    this.buildGround();
+    this.placeSun();
+    const dim = input.view !== "plan";
+    const tops = input.parts.filter((p) => !p.parentId);
+    for (const part of tops) {
+      const display = input.display[part.id] ?? "normal";
+      if (display === "hidden") continue;
+      const group = this.buildPart(part, display, dim);
+      group.userData.partId = part.id;
+      this.world.add(group);
+      this.partGroups.set(part.id, group);
+      if (part.kind !== "tree" && part.kind !== "path" && part.kind !== "hedge") {
+        this.addLabel(
+          part.name,
+          v(part.x + part.w / 2, part.y + part.d / 2, this.groundAt(part.x + part.w / 2, part.y + part.d / 2) + part.h + 1.4),
+          part.id,
+        );
+      }
+    }
+    if (input.cutaway || input.focus) this.buildRooms();
+    for (const line of input.lines) {
+      if (dim ? line.network === input.view : line.kind === "rigole") this.buildLine(line, dim);
+    }
+    if (dim) this.buildNodes(input.view as Network);
+  }
+
+  private buildGround(): void {
+    const input = this.input!;
+    const { width: w, depth: d, reliefStep: step } = input.terrain;
+    if (this.ground) {
+      this.world.remove(this.ground);
+      this.ground.geometry.dispose();
+      (this.ground.material as THREE.Material).dispose();
+    }
+    const cols = Math.floor(w / step);
+    const rows = Math.floor(d / step);
+    const geometry = new THREE.PlaneGeometry(cols * step, rows * step, cols, rows);
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate((cols * step) / 2, 0, (rows * step) / 2);
+    const pos = geometry.attributes.position!;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, this.groundAt(pos.getX(i), pos.getZ(i)));
+    geometry.computeVertexNormals();
+    const underground = input.focus !== null && input.focus.level < 0;
+    const material = new THREE.MeshLambertMaterial({ color: "#DCE6D2", transparent: underground, opacity: underground ? 0.3 : 1 });
+    this.ground = new THREE.Mesh(geometry, material);
+    this.ground.receiveShadow = true;
+    this.ground.userData.ground = true;
+    this.world.add(this.ground);
+    // Contours du vrai terrain, quand il y en a.
+    if (input.terrain.outline) {
+      const pts = input.terrain.outline.map(([x, y]) => v(x, y, this.groundAt(x, y) + 0.05));
+      const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: "#5B6472" }));
+      this.world.add(outline);
+    }
+    // Quadrillage discret tous les 4 m.
+    const gridPts: THREE.Vector3[] = [];
+    for (let x = 4; x < w; x += 4) gridPts.push(v(x, 0, 0.02), v(x, d, 0.02));
+    for (let y = 4; y < d; y += 4) gridPts.push(v(0, y, 0.02), v(w, y, 0.02));
+    if (!input.relief) {
+      const grid = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints(gridPts),
+        new THREE.LineBasicMaterial({ color: "#C9D6C0", transparent: true, opacity: 0.6 }),
+      );
+      this.world.add(grid);
+    }
+  }
+
+  private placeSun(): void {
+    const { sun, terrain } = this.input!;
+    const size = Math.max(terrain.width, terrain.depth);
+    const center = v(terrain.width / 2, terrain.depth / 2, 0);
+    const up = Math.max(sun.z, 0.05);
+    this.sunLight.position.copy(center.clone().add(new THREE.Vector3(sun.x, up, sun.y).normalize().multiplyScalar(size * 1.5)));
+    this.sunLight.target.position.copy(center);
+    const day = sun.elevation > 0;
+    this.sunLight.intensity = day ? 0.6 + 2.2 * Math.sin((Math.min(sun.elevation, 60) * Math.PI) / 180) : 0.12;
+    this.sunLight.color.set(day && sun.elevation < 12 ? "#FFD7A8" : "#FFF4E0");
+    this.hemi.intensity = day ? 0.9 : 0.35;
+    const cam = this.sunLight.shadow.camera;
+    cam.left = cam.bottom = -size * 0.8;
+    cam.right = cam.top = size * 0.8;
+    cam.near = 1;
+    cam.far = size * 4;
+    cam.updateProjectionMatrix();
+  }
+
+  private material(color: string, display: Display, dim: boolean, selected: boolean, opacity = 1): THREE.MeshLambertMaterial {
+    const c = new THREE.Color(color);
+    if (dim && !selected) c.lerp(new THREE.Color("#FFFFFF"), 0.55);
+    const ghost = display === "ghost";
+    const alpha = Math.min(opacity, ghost ? 0.35 : dim && !selected ? 0.55 : 1);
+    const m = new THREE.MeshLambertMaterial({ color: c, transparent: alpha < 1, opacity: alpha, depthWrite: alpha >= 1 });
+    if (selected) m.emissive = new THREE.Color(ACCENT).multiplyScalar(0.22);
+    return m;
+  }
+
+  private mesh(geometry: THREE.BufferGeometry, material: THREE.Material, edges: boolean, selected: boolean, display: Display): THREE.Mesh {
+    const m = new THREE.Mesh(geometry, material);
+    m.castShadow = display === "normal";
+    m.receiveShadow = true;
+    if (edges || selected) {
+      const line = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geometry, 30),
+        new THREE.LineBasicMaterial({
+          color: selected ? ACCENT : display === "ghost" ? "#475569" : "#8A8478",
+          transparent: !selected,
+          opacity: selected ? 1 : 0.35,
+        }),
+      );
+      m.add(line);
+    }
+    return m;
+  }
+
+  private buildPart(part: PlanPart, display: Display, dim: boolean): THREE.Group {
+    const input = this.input!;
+    const selected = input.selectedId === part.id;
+    const g = new THREE.Group();
+    const cx = part.x + part.w / 2;
+    const cy = part.y + part.d / 2;
+    g.position.copy(v(cx, cy, this.groundAt(cx, cy)));
+    g.rotation.y = -(part.rotation * Math.PI) / 180;
+    const { w, d, h } = part;
+    const mat = (color: string, opacity = 1) => this.material(color, display, dim, selected, opacity);
+    const box = (bw: number, bh: number, bd: number, color: string, x = 0, y = 0, z = 0, edges = true, opacity = 1) => {
+      const m = this.mesh(new THREE.BoxGeometry(bw, bh, bd), mat(color, opacity), edges, selected, display);
+      m.position.set(x, y + bh / 2, z);
+      g.add(m);
+      return m;
+    };
+    const color = COLORS[part.material];
+
+    switch (part.kind) {
+      case "building": {
+        const levels = [...part.levels].sort((a, b) => a.level - b.level);
+        const bases = levelBases(levels);
+        const focus = input.focus?.buildingId === part.id ? input.focus.level : null;
+        const see = input.cutaway || focus !== null;
+        let top = 0;
+        for (const l of levels) {
+          if (focus !== null && l.level > focus) continue;
+          if (l.level < 0 && !see) continue;
+          const base = bases.get(l.level)!;
+          box(w, l.heightM, d, color, 0, base, 0, true, see ? 0.18 : 1);
+          if (l.level === 0 && part.arches && !see) this.arches(g, w, d, Math.min(2.2, l.heightM * 0.75), part.arches, 0, mat(ARCH));
+          top = Math.max(top, base + l.heightM);
+        }
+        if (!see) this.roof(g, part, top, mat);
+        break;
+      }
+      case "outdoor_room": {
+        box(w, 0.08, d, "#E2DCD1", 0, 0, 0, false);
+        const gw = Math.min(2.4, Math.min(w, d) / 4);
+        const gal: [number, number, number, number][] = [
+          [w, gw, 0, -d / 2 + gw / 2],
+          [w, gw, 0, d / 2 - gw / 2],
+          [gw, d - 2 * gw, -w / 2 + gw / 2, 0],
+          [gw, d - 2 * gw, w / 2 - gw / 2, 0],
+        ];
+        for (const [bw, bd, x, z] of gal) {
+          box(bw, h, bd, color, x, 0, z);
+          box(bw + 0.3, 0.18, bd + 0.3, ROOF_TILE, x, h, z, false);
+          const sub = new THREE.Group();
+          sub.position.set(x, 0, z);
+          this.arches(
+            sub,
+            bw,
+            bd,
+            Math.min(2, h * 0.75),
+            Math.max(1, Math.round((part.arches || 4) * (Math.max(bw, bd) / Math.max(w, d)))),
+            0,
+            mat(ARCH),
+          );
+          g.add(sub);
+        }
+        break;
+      }
+      case "kiosk":
+      case "pergola": {
+        box(w, 0.15, d, "#E2DCD1", 0, 0, 0, false);
+        for (const [x, z] of [
+          [-w / 2 + 0.2, -d / 2 + 0.2],
+          [w / 2 - 0.2, -d / 2 + 0.2],
+          [w / 2 - 0.2, d / 2 - 0.2],
+          [-w / 2 + 0.2, d / 2 - 0.2],
+        ] as [number, number][]) {
+          const post = this.mesh(new THREE.CylinderGeometry(0.12, 0.12, h, 8), mat(COLORS.wood), false, selected, display);
+          post.position.set(x, h / 2, z);
+          g.add(post);
+        }
+        if (part.kind === "kiosk") this.roof(g, { ...part, roof: "pyramid" }, h, mat);
+        else for (let x = -w / 2; x <= w / 2 + 0.01; x += 0.6) box(0.08, 0.12, d + 0.4, COLORS.wood, x, h, 0, false);
+        break;
+      }
+      case "garden_bed": {
+        box(w, h, d, COLORS.wood);
+        box(w - 0.2, 0.02, d - 0.2, "#5E4630", 0, h, 0, false);
+        const n = Math.min(14, input.plantCounts[part.id] ?? 0);
+        for (let i = 0; i < n; i++) {
+          const plant = this.mesh(
+            new THREE.SphereGeometry(0.28, 10, 8),
+            mat(i % 3 === 1 ? "#D9584A" : "#5E9A5E"),
+            false,
+            selected,
+            display,
+          );
+          plant.position.set(-w / 2 + ((i + 0.5) * w) / n, h + 0.25, 0);
+          g.add(plant);
+        }
+        break;
+      }
+      case "greenhouse":
+        box(w, h, d, COLORS.glass, 0, 0, 0, true, 0.35);
+        this.roof(g, part, h, (c) => mat(c === ROOF_TILE ? COLORS.glass : c, 0.4));
+        break;
+      case "tree":
+      case "orchard": {
+        const trees: [number, number, number, number][] =
+          part.kind === "tree"
+            ? [[0, 0, w, h]]
+            : [
+                [-w / 3, -d / 4, 3, 4],
+                [0, -d / 4, 3, 4],
+                [w / 3, -d / 4, 3, 4],
+                [-w / 3, d / 4, 3, 4],
+                [0, d / 4, 3, 4],
+                [w / 3, d / 4, 3, 4],
+              ];
+        if (part.kind === "orchard") box(w, 0.04, d, COLORS.grass, 0, 0, 0, false);
+        for (const [x, z, tw, th] of trees) {
+          const trunk = this.mesh(new THREE.CylinderGeometry(0.15, 0.22, th * 0.4, 8), mat("#7A5A3A"), false, selected, display);
+          trunk.position.set(x, th * 0.2, z);
+          g.add(trunk);
+          const cypress = th / tw >= 2.5;
+          const foliage = this.mesh(new THREE.SphereGeometry(0.5, 14, 10), mat(cypress ? "#4F7A55" : "#9DB48A"), false, selected, display);
+          foliage.scale.set(tw * (cypress ? 0.45 : 1), th * (cypress ? 0.9 : 0.55), tw * (cypress ? 0.45 : 1));
+          foliage.position.set(x, cypress ? th * 0.55 : th * 0.62, z);
+          g.add(foliage);
+        }
+        break;
+      }
+      case "hedge":
+        box(w, h, d, "#6FA36A");
+        break;
+      case "pool":
+      case "pond":
+      case "water_treatment": {
+        box(w, h, d, COLORS.stone);
+        const water = part.kind === "water_treatment" ? "#9FD3C0" : COLORS.water;
+        box(Math.max(0.2, w - 0.6), 0.02, Math.max(0.2, d - 0.6), water, 0, h, 0, false, 0.9);
+        if (part.kind !== "pond") {
+          for (let i = 0; i < 6; i++) {
+            const reed = this.mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 5), mat("#6FA36A"), false, selected, display);
+            reed.position.set(-w / 2 + 0.5 + (i % 3) * 0.4, h + 0.5, d / 2 - 0.5 - Math.floor(i / 3) * 0.4);
+            g.add(reed);
+          }
+        }
+        break;
+      }
+      case "fountain":
+      case "well":
+      case "tank": {
+        const r = Math.min(w, d) / 2;
+        const body = this.mesh(
+          new THREE.CylinderGeometry(r, r, h, 24),
+          mat(part.kind === "tank" ? COLORS.metal : COLORS.stone),
+          true,
+          selected,
+          display,
+        );
+        body.position.y = h / 2;
+        g.add(body);
+        if (part.kind !== "tank") {
+          const water = this.mesh(
+            new THREE.CylinderGeometry(r * 0.8, r * 0.8, 0.02, 24),
+            mat(part.kind === "well" ? "#3B5B7A" : COLORS.water),
+            false,
+            selected,
+            display,
+          );
+          water.position.y = h + 0.01;
+          g.add(water);
+        }
+        if (part.kind === "fountain") {
+          const column = this.mesh(new THREE.CylinderGeometry(0.15, 0.2, h + 0.9, 10), mat(COLORS.stone), false, selected, display);
+          column.position.y = (h + 0.9) / 2;
+          g.add(column);
+        }
+        break;
+      }
+      case "solar": {
+        const rows = Math.max(1, Math.round(d / 2));
+        for (let i = 0; i < rows; i++) {
+          const panel = this.mesh(new THREE.BoxGeometry(w, 0.05, Math.min(1.8, d / rows)), mat(COLORS.solar), true, selected, display);
+          panel.rotation.x = 0.44;
+          panel.position.set(0, 0.8, -d / 2 + (i + 0.5) * (d / rows));
+          g.add(panel);
+        }
+        break;
+      }
+      case "path":
+      case "terrace":
+        box(w, h, d, color, 0, 0, 0, false);
+        break;
+      default:
+        box(w, h, d, color);
+        if (part.roof !== "none") this.roof(g, part, h, mat);
+    }
+    g.traverse((o) => (o.userData.partId = part.id));
+    return g;
+  }
+
+  /** Arcades dessinées sur les faces sud (+Z) et est (+X) d'un volume. */
+  private arches(g: THREE.Object3D, w: number, d: number, height: number, n: number, base: number, material: THREE.Material): void {
+    const archWidth = (span: number) => Math.min(1.6, (span / n) * 0.6);
+    const shape = (aw: number) => {
+      const s = new THREE.Shape();
+      const straight = Math.max(0.2, height - aw / 2);
+      s.moveTo(-aw / 2, 0);
+      s.lineTo(-aw / 2, straight);
+      s.absarc(0, straight, aw / 2, Math.PI, 0, true);
+      s.lineTo(aw / 2, 0);
+      return new THREE.ShapeGeometry(s, 12);
+    };
+    for (let i = 0; i < n; i++) {
+      const front = new THREE.Mesh(shape(archWidth(w)), material);
+      front.position.set(-w / 2 + ((i + 0.5) * w) / n, base, d / 2 + 0.02);
+      g.add(front);
+      const side = new THREE.Mesh(shape(archWidth(d)), material);
+      side.rotation.y = Math.PI / 2;
+      side.position.set(w / 2 + 0.02, base, d / 2 - ((i + 0.5) * d) / n);
+      g.add(side);
+    }
+  }
+
+  private roof(g: THREE.Group, part: Pick<PlanPart, "w" | "d" | "roof">, top: number, mat: (color: string) => THREE.Material): void {
+    const { w, d, roof } = part;
+    const o = 0.4;
+    if (roof === "none") return;
+    if (roof === "flat" || roof === "green") {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.3, roof === "green" ? 0.3 : 0.2, d + 0.3),
+        mat(roof === "green" ? ROOF_GREEN : ROOF_FLAT),
+      );
+      m.position.y = top + 0.12;
+      m.castShadow = true;
+      g.add(m);
+      return;
+    }
+    if (roof === "pyramid" || roof === "hip") {
+      const size = Math.max(w, d) / 2 + o;
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(size * Math.SQRT2, roof === "pyramid" ? 1.8 : Math.min(w, d) * 0.3, 4),
+        mat(ROOF_TILE),
+      );
+      cone.rotation.y = Math.PI / 4;
+      cone.scale.set((w / 2 + o) / size, 1, (d / 2 + o) / size);
+      cone.position.y = top + cone.geometry.parameters.height / 2;
+      cone.castShadow = true;
+      g.add(cone);
+      return;
+    }
+    const alongX = w >= d;
+    const span = (alongX ? d : w) + 2 * o;
+    const length = (alongX ? w : d) + 2 * o;
+    const rise = roof === "shed" ? Math.min(1.2, span * 0.15) : Math.min(2.6, span * 0.3);
+    const s = new THREE.Shape();
+    s.moveTo(-span / 2, 0);
+    s.lineTo(span / 2, 0);
+    s.lineTo(roof === "shed" ? span / 2 : 0, rise);
+    if (roof === "shed") s.lineTo(-span / 2, 0.15);
+    s.closePath();
+    const geometry = new THREE.ExtrudeGeometry(s, { depth: length, bevelEnabled: false });
+    geometry.translate(0, 0, -length / 2);
+    if (alongX) geometry.rotateY(Math.PI / 2);
+    const m = new THREE.Mesh(geometry, mat(ROOF_TILE));
+    m.position.y = top;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+
+  private buildRooms(): void {
+    const input = this.input!;
+    for (const room of input.parts.filter((p) => p.parentId)) {
+      const building = input.parts.find((p) => p.id === room.parentId);
+      if (!building || (input.display[building.id] ?? "normal") === "hidden") continue;
+      const focus = input.focus?.buildingId === building.id ? input.focus.level : null;
+      if (focus !== null && room.level !== focus) continue;
+      if (focus === null && !input.cutaway) continue;
+      if (focus === null && room.level < 0) continue;
+      const level = building.levels.find((l) => l.level === room.level);
+      if (!level) continue;
+      const base =
+        (levelBases(building.levels).get(room.level) ?? 0) + this.groundAt(building.x + building.w / 2, building.y + building.d / 2);
+      const display = input.display[room.id] ?? "normal";
+      if (display === "hidden") continue;
+      const selected = input.selectedId === room.id;
+      const g = new THREE.Group();
+      g.position.copy(v(room.x + room.w / 2, room.y + room.d / 2, base));
+      g.rotation.y = -(room.rotation * Math.PI) / 180;
+      const floor = this.mesh(
+        new THREE.BoxGeometry(room.w - 0.1, 0.06, room.d - 0.1),
+        this.material("#D8CFC2", display, input.view !== "plan", selected),
+        false,
+        selected,
+        display,
+      );
+      floor.position.y = 0.03;
+      g.add(floor);
+      const walls = this.mesh(
+        new THREE.BoxGeometry(room.w - 0.15, level.heightM * 0.9, room.d - 0.15),
+        this.material(COLORS[room.material], display, input.view !== "plan", selected, 0.55),
+        true,
+        selected,
+        display,
+      );
+      walls.position.y = (level.heightM * 0.9) / 2;
+      g.add(walls);
+      g.traverse((o) => (o.userData.partId = room.id));
+      this.world.add(g);
+      this.partGroups.set(room.id, g);
+      this.addLabel(room.name, v(room.x + room.w / 2, room.y + room.d / 2, base + level.heightM + 0.4), room.id);
+    }
+  }
+
+  private buildLine(line: PlanLine, dim: boolean): void {
+    const kind = LINE_KINDS[line.kind];
+    const radius = line.kind === "rigole" ? 0.14 : dim ? 0.16 : 0.1;
+    const lift = line.kind === "rigole" && !dim ? 0.03 : 0.2;
+    const pts = line.points.map(([x, y]) => v(x, y, this.groundAt(x, y) + lift));
+    const material = new THREE.MeshLambertMaterial({ color: kind.color });
+    // Les sortes « en tirets » (eaux usées, réseau public…) sont coupées en tronçons, comme sur la légende.
+    const dash = kind.dash ? Math.max(0.4, kind.dash[0]! / 5) : null;
+    const pieces: THREE.Vector3[][] = [];
+    if (!dash) pieces.push(pts);
+    else {
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1]!;
+        const b = pts[i]!;
+        const len = a.distanceTo(b);
+        for (let t = 0; t < len; t += dash * 2) {
+          pieces.push([a.clone().lerp(b, t / len), a.clone().lerp(b, Math.min(1, (t + dash) / len))]);
+        }
+      }
+    }
+    for (const piece of pieces) {
+      if (piece.length < 2) continue;
+      const path = new THREE.CurvePath<THREE.Vector3>();
+      for (let i = 1; i < piece.length; i++) path.add(new THREE.LineCurve3(piece[i - 1]!, piece[i]!));
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(2, piece.length * 4), radius, 6, false), material);
+      tube.userData.lineId = line.id;
+      this.world.add(tube);
+    }
+  }
+
+  private buildNodes(network: Network): void {
+    const input = this.input!;
+    const byPart = new Map<string, { produce: number; consume: number; store: number }>();
+    for (const f of input.flows) {
+      if (f.network !== network) continue;
+      const part = input.parts.find((p) => p.id === f.partId);
+      const id = part?.parentId ?? f.partId;
+      const cur = byPart.get(id) ?? { produce: 0, consume: 0, store: 0 };
+      cur[f.direction] += f.direction === "store" ? (f.capacity ?? 0) : f.perDay;
+      byPart.set(id, cur);
+    }
+    for (const [id, sums] of byPart) {
+      const part = input.parts.find((p) => p.id === id);
+      if (!part || (input.display[id] ?? "normal") === "hidden") continue;
+      const color = sums.produce > sums.consume ? "#D97706" : sums.store > 0 && sums.consume === 0 ? "#7C3AED" : ACCENT;
+      const node = new THREE.Mesh(
+        new THREE.SphereGeometry(0.7, 16, 12),
+        new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(0.25) }),
+      );
+      const cx = part.x + part.w / 2;
+      const cy = part.y + part.d / 2;
+      node.position.copy(v(cx, cy, this.groundAt(cx, cy) + part.h + 0.9));
+      node.userData.partId = id;
+      this.world.add(node);
+    }
+  }
+
+  private addLabel(text: string, at: THREE.Vector3, partId: string): void {
+    const el = document.createElement("span");
+    el.className = "plan-label";
+    if (this.input?.selectedId === partId) el.dataset.selected = "";
+    el.textContent = text;
+    this.labelLayer.appendChild(el);
+    this.labels.push({ el, at });
+  }
+
+  private drawPreview(): void {
+    clear(this.preview);
+    if (this.tool === "place" && this.placing && this.hover) {
+      const { w, d, h } = this.placing;
+      const [x, y] = this.hover;
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.35 }),
+      );
+      m.position.copy(v(x + w / 2, y + d / 2, this.groundAt(x + w / 2, y + d / 2) + h / 2));
+      m.rotation.y = -(this.placing.rotation * Math.PI) / 180;
+      this.preview.add(m);
+    }
+    if (this.tool === "line" && this.drawing) {
+      const pts = [...this.drawing, ...(this.hover ? [this.hover] : [])].map(([x, y]) => v(x, y, this.groundAt(x, y) + 0.25));
+      if (pts.length >= 2) {
+        this.preview.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: ACCENT })));
+      }
+      for (const p of pts) {
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshBasicMaterial({ color: ACCENT }));
+        dot.position.copy(p);
+        this.preview.add(dot);
+      }
+    }
+  }
+
+  // ── Rendu ───────────────────────────────────────────────────────────
+
+  private resize(): void {
+    const width = this.container.clientWidth || 800;
+    const height = this.container.clientHeight || 500;
+    this.renderer.setSize(width, height, false);
+    this.renderer.domElement.style.width = "100%";
+    this.renderer.domElement.style.height = "100%";
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.render();
+  }
+
+  private render(): void {
+    this.renderer.render(this.scene, this.camera);
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    for (const { el, at } of this.labels) {
+      const p = at.clone().project(this.camera);
+      const visible = p.z < 1 && p.x > -1.1 && p.x < 1.1 && p.y > -1.1 && p.y < 1.1;
+      el.style.display = visible ? "" : "none";
+      if (visible) el.style.transform = `translate(-50%, -100%) translate(${((p.x + 1) / 2) * width}px, ${((1 - p.y) / 2) * height}px)`;
+    }
+  }
+
+  // ── Souris et doigt ─────────────────────────────────────────────────
+
+  private pick(event: PointerEvent | MouseEvent): { partId: string | null; ground: Point | null } {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.world.children, true);
+    let partId: string | null = null;
+    let ground: Point | null = null;
+    for (const hit of hits) {
+      if (!partId && hit.object.userData.partId && !(hit.object instanceof THREE.LineSegments))
+        partId = hit.object.userData.partId as string;
+      if (!ground && hit.object.userData.ground) ground = [hit.point.x, hit.point.z];
+      if (partId && ground) break;
+    }
+    if (!ground) {
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const p = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(plane, p)) ground = [p.x, p.z];
+    }
+    return { partId, ground };
+  }
+
+  private snap(p: Point): Point {
+    return [Math.round(p[0] * 2) / 2, Math.round(p[1] * 2) / 2];
+  }
+
+  private onPointerDown = (event: PointerEvent): void => {
+    const hit = this.pick(event);
+    this.down = { x: event.clientX, y: event.clientY, ...hit };
+    if (this.tool === "relief" && hit.ground) {
+      this.brushing = true;
+      this.controls.enabled = false;
+      this.handlers.onBrush(hit.ground);
+    }
+    if (this.tool === "move" && hit.partId && hit.partId === this.input?.selectedId && hit.ground) {
+      const group = this.partGroups.get(hit.partId);
+      const part = this.input.parts.find((p) => p.id === hit.partId);
+      if (group && part && !part.parentId) {
+        this.controls.enabled = false;
+        this.dragging = { partId: hit.partId, group, start: hit.ground, origin: [part.x, part.y] };
+      }
+    }
+  };
+
+  private onPointerMove = (event: PointerEvent): void => {
+    if (this.tool === "select" && !this.brushing && !this.dragging) return;
+    const { ground } = this.pick(event);
+    if (!ground) return;
+    if (this.brushing) {
+      this.handlers.onBrush(ground);
+      return;
+    }
+    if (this.dragging) {
+      const part = this.input!.parts.find((p) => p.id === this.dragging!.partId)!;
+      const [dx, dy] = this.snap([ground[0] - this.dragging.start[0], ground[1] - this.dragging.start[1]]);
+      const cx = this.dragging.origin[0] + dx + part.w / 2;
+      const cy = this.dragging.origin[1] + dy + part.d / 2;
+      this.dragging.group.position.copy(v(cx, cy, this.groundAt(cx, cy)));
+      this.render();
+      return;
+    }
+    this.hover = this.snap(ground);
+    this.drawPreview();
+    this.render();
+  };
+
+  private onPointerUp = (event: PointerEvent): void => {
+    const start = this.down;
+    this.down = null;
+    if (this.brushing) {
+      this.brushing = false;
+      this.controls.enabled = true;
+      this.handlers.onBrushEnd();
+      return;
+    }
+    if (this.dragging) {
+      const drag = this.dragging;
+      this.dragging = null;
+      this.controls.enabled = true;
+      const { ground } = this.pick(event);
+      if (ground) {
+        const [dx, dy] = this.snap([ground[0] - drag.start[0], ground[1] - drag.start[1]]);
+        if (dx || dy) this.handlers.onMove(drag.partId, drag.origin[0] + dx, drag.origin[1] + dy);
+      }
+      return;
+    }
+    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+    if (this.tool === "place" || this.tool === "line") {
+      if (start.ground) this.handlers.onGroundClick(this.snap(start.ground));
+      return;
+    }
+    this.handlers.onSelect(start.partId);
+  };
+
+  private onDoubleClick = (): void => {
+    if (this.tool === "line") this.handlers.onFinishLine();
+  };
+}
+
+function clear(group: THREE.Object3D): void {
+  for (const child of [...group.children]) {
+    group.remove(child);
+    child.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      mesh.geometry?.dispose?.();
+      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(material)) material.forEach((m) => m.dispose());
+      else material?.dispose?.();
+    });
+  }
+}

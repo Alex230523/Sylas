@@ -17,6 +17,33 @@ import { z } from "zod";
  * disparaît avec lui.
  */
 const id = z.string().min(1);
+// Sortes de parties et réseaux du plan 3D (miroir de src/domains/homestead/plan-format.ts, vérifié par un test).
+export const PART_KINDS_FOR_EVENTS = [
+  "building",
+  "room",
+  "outdoor_room",
+  "kiosk",
+  "pergola",
+  "terrace",
+  "path",
+  "garden_bed",
+  "greenhouse",
+  "orchard",
+  "tree",
+  "hedge",
+  "coop",
+  "pool",
+  "pond",
+  "fountain",
+  "well",
+  "tank",
+  "water_treatment",
+  "solar",
+  "battery",
+  "compost",
+  "other",
+] as const;
+export const NETWORKS_FOR_EVENTS = ["water", "power", "heat", "waste"] as const;
 const count = z.number().int().nonnegative();
 const taskStatus = z.enum(["inbox", "todo", "in_progress", "waiting", "someday", "done", "cancelled"]);
 const calendarOperation = z.enum(["create", "update", "delete"]);
@@ -201,6 +228,20 @@ export const EVENT_SCHEMAS = {
   "homestead.listing_added": z.object({ source: z.enum(["manual", "mail"]) }),
   "homestead.listing_rated": z.object({ status: z.enum(["new", "to_visit", "favorite", "rejected"]) }),
   "homestead.alert_read": z.object({ listings: count }),
+  // Lot 10 · Plan 3D du Homestead (ADR 0037) : jamais un nom de partie, une mesure ni un prix.
+  "homestead.plan_changed": z.object({ what: z.enum(["terrain", "relief"]) }),
+  "homestead.part_changed": z.object({
+    action: z.enum(["created", "updated", "archived", "restored", "level_added", "level_removed"]),
+    kind: z.enum(PART_KINDS_FOR_EVENTS),
+  }),
+  "homestead.line_changed": z.object({ action: z.enum(["created", "updated", "removed"]), network: z.enum(NETWORKS_FOR_EVENTS) }),
+  "homestead.flow_changed": z.object({ action: z.enum(["created", "updated", "removed"]), network: z.enum(NETWORKS_FOR_EVENTS) }),
+  "homestead.maintenance_changed": z.object({ action: z.enum(["created", "updated", "removed", "done"]) }),
+  "homestead.maintenance_due": z.object({
+    trigger: z.enum(["calendar", "sensor"]),
+    action: z.enum(["task", "notify", "service"]),
+  }),
+  "homestead.heat_option_changed": z.object({ action: z.enum(["created", "updated", "removed", "chosen"]) }),
   // Lot 8 · Inventaire (ADR 0034) : jamais un titre, un nom, un prix ni un numéro de série.
   "inventory.book_added": z.object({
     source: z.enum(["sylas", "openlibrary", "notion"]),
@@ -330,6 +371,13 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "homestead.listing_added": "Homestead : annonce de terrain",
   "homestead.listing_rated": "Homestead : annonce triée",
   "homestead.alert_read": "Homestead : alerte immobilière lue",
+  "homestead.plan_changed": "Homestead : terrain ou relief",
+  "homestead.part_changed": "Homestead : partie du plan 3D",
+  "homestead.line_changed": "Homestead : rigole, tuyau ou câble",
+  "homestead.flow_changed": "Homestead : flux estimé",
+  "homestead.maintenance_changed": "Homestead : règle d'entretien",
+  "homestead.maintenance_due": "Homestead : entretien à faire",
+  "homestead.heat_option_changed": "Homestead : option de chauffage",
   "inventory.book_added": "Inventaire : livre ajouté",
   "inventory.book_status": "Inventaire : lecture",
   "inventory.object_saved": "Inventaire : objet",

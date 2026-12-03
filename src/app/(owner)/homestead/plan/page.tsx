@@ -1,0 +1,32 @@
+import { PlanStudio } from "@/components/homestead/plan/studio";
+import { HomesteadTabs } from "@/components/notes/tabs";
+import { loadPlanView } from "@/domains/homestead/plan-view";
+import { localDate } from "@/lib/time";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Plan 3D du Homestead" };
+export const dynamic = "force-dynamic";
+
+/**
+ * Plan 3D du Homestead (lot 10, ADR 0037) : le terrain, ses bâtiments et
+ * pièces, ses pièces extérieures, le potager et les réseaux (eau, électricité,
+ * chaleur, déchets). Tout le plan part au navigateur en une lecture ; la page
+ * ne fait que le passer à l'atelier.
+ */
+export default async function HomesteadPlanPage() {
+  await requireOwnerPage();
+  const view = await loadPlanView(getPool());
+  return (
+    <div className="stack">
+      <div>
+        <h1 className="page-title">Plan 3D</h1>
+        <p className="page-intro">
+          Le homestead en volume : clique une partie pour ouvrir ses fenêtres, change de vue pour suivre chaque réseau.
+        </p>
+      </div>
+      <HomesteadTabs current="/homestead/plan" />
+      <PlanStudio view={view} today={localDate()} />
+    </div>
+  );
+}

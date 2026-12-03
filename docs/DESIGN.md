@@ -58,6 +58,10 @@ Graphiques (lot 4, `.chart`, `.chart-tick`, `.chart-value`, `.chart-tip`) : une 
 
 Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom aux couleurs de SYLAS.
 
+## Plan 3D du Homestead (lot 10)
+
+La scène suit le guide esthétique de la page Notion « Projet Homestead » (« gris, bois, verdure, arches, cours d'eau ») en version **méditerranéenne douce** : pierre grise `#D9D3C7`, enduit clair `#EFEBE4`, bois `#C9A57A`, tuiles `#C98B6B`, toits végétalisés `#9DBB8C`, eau `#7FB4F5`, feuillages vert olive, sol `#DCE6D2`, ombres douces du soleil. Ces matières vivent dans `src/components/homestead/plan/scene.ts` (WebGL ne lit pas le CSS) ; la partie choisie prend la couleur d'accent. En vue réseau, le reste s'efface (plus clair, translucide) et les lignes du réseau ressortent, chaque sorte avec sa couleur **et** son trait (plein, tirets), toujours accompagnée d'une légende écrite. Les fenêtres flottantes sont des cartes blanches à ombre portée ; sur téléphone, elles s'empilent sous la vue.
+
 ## Mouvement
 
 L'orbe respire doucement. `prefers-reduced-motion` coupe toutes les animations.

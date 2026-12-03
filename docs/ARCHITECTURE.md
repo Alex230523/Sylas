@@ -402,6 +402,30 @@ Nouvelle portée de jeton `streameo` ; nouvelle mesure d'objectif `films`.
         media.playback_finished (film) ─► historique, récap de l'année, objectif « films », trophée « Cinéphile » (10, 25, 50…)
 ```
 
+## Modèle de données (lot 10)
+
+| Table                    | Migration | Rôle                                                                                                                                     |
+| ------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `homestead_plan`         | 0026      | Une ligne : dimensions et contours du terrain, position, nord, annonce reliée, relief (cm tous les 2 m), besoin de chaleur               |
+| `homestead_parts`        | 0026      | Une partie posée (23 sortes) : dimensions en mètres, rotation, toit, matière, arcades, zone de Home Assistant, espace du lot 7, archivée |
+| `homestead_levels`       | 0026      | Les niveaux d'un bâtiment (−3 à 6) : nom, hauteur ; une pièce est une partie avec un parent et un niveau                                 |
+| `homestead_lines`        | 0026      | Les lignes des réseaux (rigoles, tuyaux, câbles, conduits) : sorte, points, parties reliées                                              |
+| `homestead_flows`        | 0026      | Ce qu'une partie consomme, produit ou stocke par jour, sur un réseau, avec le capteur de Home Assistant qui le mesure                    |
+| `homestead_maintenance`  | 0026      | Règles d'entretien d'une partie : au calendrier ou sur capteur ; tâche, notification ou geste ; dernière fois, en alerte                 |
+| `homestead_heat_options` | 0026      | Chauffages à comparer : installation, rendement, part gratuite, prix de l'énergie, choisi                                                |
+| `homestead_windows`      | 0026      | Place et fermeture des fenêtres flottantes d'une partie                                                                                  |
+
+### Plan 3D du Homestead ([ADR 0037](decisions/0037-plan-3d-du-homestead.md))
+
+```
+ /homestead/plan ─► loadPlanView (une lecture) ─► studio.tsx ─► import dynamique de scene.ts (Three.js) ─► WebGL
+        clic sur une partie ─► fenêtres (Aperçu, Énergie, Eau, Entretien, Actions, À faire, Budget, Plantes) ─► place retenue
+        vue réseau ─► networkTotals + breakdownByPart (dans le navigateur) ─► bilan à gauche, détail pièce par pièce
+ partie « à planifier » ─► espace du lot 7 (état, phase, budget, dépenses d'Actual, étapes) : rien n'est recopié
+ 7 h 40 et home.synced ─► « Entretien du Homestead » ─► règle due au calendrier ou capteur qui PASSE hors limites
+        ─► tâche, notification (sans la mesure) ou geste vérifié par runHomeService (jamais serrure, alarme, porte)
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```

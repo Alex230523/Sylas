@@ -12,9 +12,13 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e
  */
 const folder = process.env.SYLAS_E2E_CAPTURES;
 
-test("captures d'écran des lots 1 à 9 (données de démonstration)", async ({ browser }) => {
+test("captures d'écran des lots 1 à 10 (données de démonstration)", async ({ browser }) => {
   test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
   test.setTimeout(240_000);
+  // Le plan 3D de démonstration remplace celui posé par le parcours du lot 10.
+  const reset = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  await reset.query(`DELETE FROM homestead_lines; DELETE FROM homestead_heat_options; DELETE FROM homestead_parts`);
+  await reset.end();
   // La clé du serveur de test : la santé et le coffre de démonstration se lisent à l'écran.
   execFileSync(process.execPath, ["--import", "tsx", "scripts/demo-seed.ts"], {
     env: { ...process.env, DATABASE_URL: process.env.SYLAS_E2E_DATABASE_URL!, SYLAS_ENCRYPTION_KEYS: E2E_ENCRYPTION_KEYS },
@@ -157,5 +161,33 @@ test("captures d'écran des lots 1 à 9 (données de démonstration)", async ({ 
     await page.goto(path);
     await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });
   }
+  // Plan 3D (lot 10) : la vue se dessine après le chargement, puis chaque vue réseau.
+  const plan = async (name: string) => {
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });
+  };
+  await page.goto("/homestead/plan");
+  await page.getByRole("button", { name: "Ouvrir Maison principale (démo)" }).click();
+  await plan("J0-iphone-plan");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/homestead/plan");
+  await plan("I0-plan");
+  await page.getByRole("button", { name: "Ouvrir Piscine naturelle (démo)" }).click();
+  await plan("I1-plan-piscine");
+  await page.getByRole("button", { name: "Fermer tout" }).click();
+  await page.getByRole("button", { name: "Sans toits" }).click();
+  await page.getByRole("button", { name: "Ouvrir Maison principale (démo)" }).click();
+  await plan("I2-plan-maison-sans-toits");
+  for (const [name, view] of [
+    ["I3-plan-electricite", "Électricité"],
+    ["I4-plan-eau", "Eau"],
+    ["I5-plan-chaleur", "Chaleur"],
+  ] as const) {
+    await page.getByRole("group", { name: "Vue" }).getByRole("button", { name: view }).click();
+    await plan(name);
+  }
+  await page.getByRole("group", { name: "Vue" }).getByRole("button", { name: "Plan" }).click();
+  await page.getByRole("button", { name: "Modifier le plan" }).click();
+  await plan("I6-plan-edition");
   await context.close();
 });

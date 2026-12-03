@@ -94,3 +94,9 @@ export async function readUpload(request: Request, maxBytes: number): Promise<Up
   }
   return upload;
 }
+
+/** Identifiant d'une adresse (/…/:id) : un identifiant mal formé vaut « introuvable », pas une erreur de base. */
+export function uuidParam(value: string): string {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) throw new AppError("NOT_FOUND", "introuvable");
+  return value;
+}

@@ -40,5 +40,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0034 | [Inventaire : l'ISBN chez Open Library, le scan dans le navigateur, la liste pour l'assurance imprimée](0034-inventaire.md)                   | Acceptée                     |
 | 0035 | [Maison et Streameo : Home Assistant sur le NAS, rien n'ouvre la maison, Streameo envoie ses lectures](0035-maison-et-streameo.md)            | Acceptée                     |
 | 0036 | [Thème « clair et calme » à la place du cockpit HUD sombre](0036-theme-clair-et-calme.md)                                                     | Acceptée                     |
+| 0037 | [Plan 3D du Homestead : Three.js chargé à part, le plan relié aux espaces, des réseaux estimés puis mesurés](0037-plan-3d-du-homestead.md)    | Acceptée                     |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

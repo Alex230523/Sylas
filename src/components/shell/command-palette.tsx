@@ -57,6 +57,7 @@ const COMMANDS: readonly Command[] = [
   { id: "modeles-notes", label: "Modèles de notes", hint: "Page", href: "/notes/modeles" },
   { id: "citations", label: "Citations et citation du jour", hint: "Page", href: "/notes/citations" },
   { id: "homestead", label: "Homestead : espaces, systèmes, budget", hint: "Page", href: "/homestead" },
+  { id: "plan-homestead", label: "Plan 3D du Homestead", hint: "Page", href: "/homestead/plan" },
   { id: "potager", label: "Calendrier potager", hint: "Page", href: "/homestead/potager" },
   { id: "terrains", label: "Terrains : annonces et critères", hint: "Page", href: "/homestead/terrains" },
   { id: "dossier-homestead", label: "Dossier de transmission du Homestead", hint: "Page", href: "/homestead/dossier" },
