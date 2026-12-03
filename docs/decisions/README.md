@@ -2,32 +2,34 @@
 
 Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est construit ainsi. Une décision n'est jamais effacée : si elle change, une nouvelle fiche la remplace et l'ancienne passe au statut « Remplacée par NNNN ».
 
-| N°   | Décision                                                                                                       | Statut   |
-| ---- | -------------------------------------------------------------------------------------------------------------- | -------- |
-| 0001 | [Même stack et même méthode que Powerchair Manager](0001-stack-et-methode.md)                                  | Acceptée |
-| 0002 | [Un cœur indépendant de Next.js](0002-coeur-independant.md)                                                    | Acceptée |
-| 0003 | [PostgreSQL 18 sans ORM, migrations SQL numérotées](0003-postgresql-sans-orm.md)                               | Acceptée |
-| 0004 | [Éléments universels, liens et contextes](0004-elements-et-liens.md)                                           | Acceptée |
-| 0005 | [Journal d'événements et journal d'audit](0005-journal-d-evenements.md)                                        | Acceptée |
-| 0006 | [Connecteurs : le NAS va chercher, un cadre commun](0006-connecteurs.md)                                       | Acceptée |
-| 0007 | [Secrets hors de Git, chiffrement des champs sensibles](0007-secrets-et-chiffrement.md)                        | Acceptée |
-| 0008 | [Authentification : propriétaire unique, passkey + TOTP](0008-authentification.md)                             | Acceptée |
-| 0009 | [Hébergement sur le NAS, accès uniquement par Tailscale](0009-hebergement-nas-tailscale.md)                    | Acceptée |
-| 0010 | [Sauvegardes 3-2-1 avec test de restauration automatique](0010-sauvegardes.md)                                 | Acceptée |
-| 0011 | [PWA et notifications Web Push plutôt qu'une app native](0011-pwa-et-notifications.md)                         | Acceptée |
-| 0012 | [Design system HUD sans bibliothèque d'interface](0012-interface-hud.md)                                       | Acceptée |
-| 0013 | [Trois niveaux de tests, bases jetables, passkey virtuelle](0013-strategie-de-tests.md)                        | Acceptée |
-| 0014 | [Agenda synchronisé dans les deux sens avec Apple Calendar](0014-agenda-deux-sens.md)                          | Acceptée |
-| 0015 | [Jetons de capture pour les Raccourcis iOS](0015-jetons-de-capture.md)                                         | Acceptée |
-| 0016 | [Import Notion par l'API, en lecture seule et rejouable](0016-import-notion.md)                                | Acceptée |
-| 0017 | [Claude par l'API, derrière une passerelle unique](0017-ia-claude.md)                                          | Acceptée |
-| 0018 | [Mails : API Gmail et Microsoft Graph, archive locale, tri sans outil](0018-mails.md)                          | Acceptée |
-| 0019 | [L'assistant lit et propose ; Alex valide](0019-assistant.md)                                                  | Acceptée |
-| 0020 | [Centre d'automatisations : règles en code, état en base](0020-automatisations.md)                             | Acceptée |
-| 0021 | [Le contrat SYLAS : une petite API que chaque application expose](0021-contrat-sylas.md)                       | Acceptée |
-| 0022 | [La voix de SYLAS : celle du navigateur sur le Mac, Siri sur l'iPhone](0022-voix-gratuites.md)                 | Acceptée |
-| 0023 | [Contacts iCloud synchronisés dans les deux sens, CRM propre à SYLAS](0023-contacts-deux-sens.md)              | Acceptée |
-| 0024 | [Santé : tout chiffré, rien en clair hors de la zone santé, rien chez Claude](0024-sante-chiffree.md)          | Acceptée |
-| 0025 | [Documents : un coffre chiffré dans SYLAS, Paperless-ngx pour le reste](0025-documents-coffre-et-paperless.md) | Acceptée |
+| N°   | Décision                                                                                                              | Statut   |
+| ---- | --------------------------------------------------------------------------------------------------------------------- | -------- |
+| 0001 | [Même stack et même méthode que Powerchair Manager](0001-stack-et-methode.md)                                         | Acceptée |
+| 0002 | [Un cœur indépendant de Next.js](0002-coeur-independant.md)                                                           | Acceptée |
+| 0003 | [PostgreSQL 18 sans ORM, migrations SQL numérotées](0003-postgresql-sans-orm.md)                                      | Acceptée |
+| 0004 | [Éléments universels, liens et contextes](0004-elements-et-liens.md)                                                  | Acceptée |
+| 0005 | [Journal d'événements et journal d'audit](0005-journal-d-evenements.md)                                               | Acceptée |
+| 0006 | [Connecteurs : le NAS va chercher, un cadre commun](0006-connecteurs.md)                                              | Acceptée |
+| 0007 | [Secrets hors de Git, chiffrement des champs sensibles](0007-secrets-et-chiffrement.md)                               | Acceptée |
+| 0008 | [Authentification : propriétaire unique, passkey + TOTP](0008-authentification.md)                                    | Acceptée |
+| 0009 | [Hébergement sur le NAS, accès uniquement par Tailscale](0009-hebergement-nas-tailscale.md)                           | Acceptée |
+| 0010 | [Sauvegardes 3-2-1 avec test de restauration automatique](0010-sauvegardes.md)                                        | Acceptée |
+| 0011 | [PWA et notifications Web Push plutôt qu'une app native](0011-pwa-et-notifications.md)                                | Acceptée |
+| 0012 | [Design system HUD sans bibliothèque d'interface](0012-interface-hud.md)                                              | Acceptée |
+| 0013 | [Trois niveaux de tests, bases jetables, passkey virtuelle](0013-strategie-de-tests.md)                               | Acceptée |
+| 0014 | [Agenda synchronisé dans les deux sens avec Apple Calendar](0014-agenda-deux-sens.md)                                 | Acceptée |
+| 0015 | [Jetons de capture pour les Raccourcis iOS](0015-jetons-de-capture.md)                                                | Acceptée |
+| 0016 | [Import Notion par l'API, en lecture seule et rejouable](0016-import-notion.md)                                       | Acceptée |
+| 0017 | [Claude par l'API, derrière une passerelle unique](0017-ia-claude.md)                                                 | Acceptée |
+| 0018 | [Mails : API Gmail et Microsoft Graph, archive locale, tri sans outil](0018-mails.md)                                 | Acceptée |
+| 0019 | [L'assistant lit et propose ; Alex valide](0019-assistant.md)                                                         | Acceptée |
+| 0020 | [Centre d'automatisations : règles en code, état en base](0020-automatisations.md)                                    | Acceptée |
+| 0021 | [Le contrat SYLAS : une petite API que chaque application expose](0021-contrat-sylas.md)                              | Acceptée |
+| 0022 | [La voix de SYLAS : celle du navigateur sur le Mac, Siri sur l'iPhone](0022-voix-gratuites.md)                        | Acceptée |
+| 0023 | [Contacts iCloud synchronisés dans les deux sens, CRM propre à SYLAS](0023-contacts-deux-sens.md)                     | Acceptée |
+| 0024 | [Santé : tout chiffré, rien en clair hors de la zone santé, rien chez Claude](0024-sante-chiffree.md)                 | Acceptée |
+| 0025 | [Documents : un coffre chiffré dans SYLAS, Paperless-ngx pour le reste](0025-documents-coffre-et-paperless.md)        | Acceptée |
+| 0026 | [Finances : Actual Budget tient les comptes, SYLAS lit et n'écrit que les catégories](0026-finances-actual-budget.md) | Acceptée |
+| 0027 | [Classement des transactions : Claude pose seul quand il est sûr, propose sinon](0027-classement-par-claude.md)       | Acceptée |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

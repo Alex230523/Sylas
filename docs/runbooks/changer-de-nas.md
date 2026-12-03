@@ -31,14 +31,21 @@ sudo rmdir data/paperless/media
 sudo mv data/backups/restauration-paperless/paperless/media data/paperless/media
 ```
 
-Puis tout démarrer (avec `--profile documents` si Paperless est installé, ou `COMPOSE_PROFILES=documents` dans `.env`) :
+Si Actual Budget était installé (lot 4), ses données, extraites puis mises à leur place (le dossier `data/actual` n'existe pas encore) :
+
+```bash
+docker compose run --rm backup restore-actual.sh latest
+sudo mv data/backups/restauration-actual/actual data/actual
+```
+
+Puis tout démarrer (avec `--profile documents` et `--profile finances` pour Paperless et Actual, ou `COMPOSE_PROFILES=documents,finances` dans `.env`) :
 
 ```bash
 docker compose up -d
 docker compose --profile documents exec paperless document_index reindex   # Paperless seulement
 ```
 
-L'adresse de Paperless dans SYLAS ne change pas ; si le nom Tailscale a changé, rebrancher Paperless avec sa nouvelle adresse dans le navigateur (Réglages › Documents).
+L'adresse de Paperless dans SYLAS ne change pas ; si le nom Tailscale a changé, rebrancher Paperless avec sa nouvelle adresse dans le navigateur (Réglages › Documents). Même chose pour Actual (Réglages › Finances) ; et dans Enable Banking, l'adresse de retour (`https://<nouveau domaine>:8020/enablebanking/auth_callback`) doit suivre, sinon relier un compte échoue.
 
 ## 4. Vérifier
 

@@ -7,9 +7,9 @@
 Le service `backup` lance `restore-test.sh` le 1er de chaque mois à 4 h 47 :
 
 1. `restic check` sur 5 % des données du dépôt (intégrité) ;
-2. récupération des **derniers dumps depuis la Storage Box** (pas la copie locale) : celui de SYLAS et, depuis le lot 3, celui de Paperless-ngx ;
+2. récupération des **derniers dumps depuis la Storage Box** (pas la copie locale) : celui de SYLAS et, depuis le lot 3, celui de Paperless-ngx ; depuis le lot 4, les données d'Actual Budget ;
 3. restauration dans un PostgreSQL **jetable** démarré dans le conteneur (la base de production n'est pas touchée) ;
-4. contrôles : repère du socle, nombre de migrations, éléments, événements, audit, compte, recherche française ; pour Paperless, ses tables et le nombre de ses fichiers dans l'instantané (comptés sans être téléchargés) ;
+4. contrôles : repère du socle, nombre de migrations, éléments, événements, audit, compte, recherche française ; pour Paperless, ses tables et le nombre de ses fichiers dans l'instantané (comptés sans être téléchargés) ; pour Actual, l'intégrité de chaque base SQLite (`PRAGMA integrity_check`) et le nombre de budgets ;
 5. résultat dans `backup_runs` : le cockpit (panneau Système) l'affiche ; la santé du système alerte si aucun test n'a réussi depuis 100 jours.
 
 À la demande :
@@ -45,7 +45,12 @@ Le vrai scénario « le NAS a brûlé ». Sur un ordinateur avec Docker (le Mac 
    docker compose run --rm backup restore-paperless.sh latest --confirmer
    sudo find data/backups/restauration-paperless/paperless/media/documents/originals -type f | wc -l   # autant que dans Paperless
    ```
-7. Noter la date et le résultat dans l'historique ci-dessous, puis `docker compose down -v` et supprimer le dossier.
+7. Si Actual Budget est installé (lot 4) : ses données, avec leurs bases contrôlées.
+   ```bash
+   docker compose run --rm backup restore-actual.sh latest     # « N base(s) intègre(s) »
+   sudo find data/backups/restauration-actual/actual/user-files -name 'file-*.blob' | wc -l   # autant que de budgets
+   ```
+8. Noter la date et le résultat dans l'historique ci-dessous, puis `docker compose down -v` et supprimer le dossier.
 
 Ce test prouve que **Bitwarden + la Storage Box suffisent** pour tout retrouver.
 

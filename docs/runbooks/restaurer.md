@@ -2,7 +2,7 @@
 
 À utiliser quand des données sont perdues ou abîmées et qu'il faut revenir à l'état d'une sauvegarde. **Tout ce qui a été fait depuis cette sauvegarde est perdu** : choisir l'instantané avec soin.
 
-SYLAS et Paperless-ngx (lot 3) se restaurent séparément : la base de SYLAS avec les étapes 1 à 4, Paperless avec la section [Paperless-ngx](#paperless-ngx). Si les deux sont abîmés, restaurer les deux **depuis le même instantané**.
+SYLAS, Paperless-ngx (lot 3) et Actual Budget (lot 4) se restaurent séparément : la base de SYLAS avec les étapes 1 à 4, Paperless avec la section [Paperless-ngx](#paperless-ngx), Actual avec la section [Actual Budget](#actual-budget). Si plusieurs sont abîmés, les restaurer **depuis le même instantané**.
 
 ## 1. Choisir la sauvegarde
 
@@ -95,6 +95,37 @@ Revenir en arrière : Paperless arrêté, remettre `media-avant-restauration` à
 ```bash
 docker compose run --rm backup restore-paperless.sh /backups/local/avant-restauration-paperless-2026-12-03T101500.dump --confirmer
 ```
+
+## Actual Budget
+
+Chaque sauvegarde contient `data/actual` : le compte du serveur, les budgets et les réglages d'Enable Banking. Le test de restauration du mois vérifie chaque base (« Actual : N base(s) intègre(s) »).
+
+1. Arrêter Actual et le worker (la copie de travail des budgets, en mémoire, disparaît avec lui) :
+   ```bash
+   docker compose --profile finances stop actual
+   docker compose stop worker
+   ```
+2. Extraire l'instantané (rien n'est remplacé ; chaque base est contrôlée) :
+   ```bash
+   docker compose run --rm backup restore-actual.sh latest      # ou un identifiant d'instantané
+   ```
+   Le script s'arrête sur une base abîmée : essayer alors un instantané plus ancien.
+3. Mettre les données restaurées à leur place, en gardant l'actuel :
+   ```bash
+   sudo mv data/actual data/actual-avant-restauration
+   sudo mv data/backups/restauration-actual/actual data/actual
+   ```
+4. Relancer :
+   ```bash
+   docker compose --profile finances up -d actual
+   docker compose up -d worker
+   ```
+5. Ouvrir `https://<SYLAS_DOMAIN>:8020` : se reconnecter si Actual le demande. Un navigateur qui gardait une copie plus récente d'un budget peut y renvoyer ses changements : c'est voulu après une perte. La synchro bancaire suivante reprend les transactions des derniers jours ; SYLAS relit chaque budget dans les 15 minutes (ce qui n'existe plus dans Actual est archivé). Si Actual refuse le mot de passe de SYLAS (changé après la sauvegarde) : Réglages › Finances › Mot de passe d'Actual.
+6. Une fois tout vérifié : supprimer `data/actual-avant-restauration` et `data/backups/restauration-actual`.
+
+Revenir en arrière : Actual arrêté, remettre `data/actual-avant-restauration` à la place de `data/actual`, relancer.
+
+Pour défaire une erreur dans un budget (une catégorie supprimée…), mieux vaut la corriger dans Actual : restaurer ramène **tout** le serveur à la date de l'instantané.
 
 ## Si la base ne démarre plus du tout
 

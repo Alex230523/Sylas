@@ -5,7 +5,7 @@ Le NAS **va chercher** les données (iCloud, Outlook, Gmail, applications du mé
 | Fichier                                         | Rôle                                                                                                                                                                                                                |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `types.ts`                                      | Contrat `ConnectorDefinition` (`sync`, et `push` facultatif pour écrire vers la source), `SyncContext`, `ConnectorAuthError`                                                                                        |
-| `registry.ts`                                   | `CONNECTOR_DEFINITIONS` (codés : `icloud-caldav`, `pcm-calendar`, `gmail`, `outlook-graph`, `sylas-contract`, `github`, `icloud-carddav`, `paperless`) et `CONNECTOR_CATALOG`                                       |
+| `registry.ts`                                   | `CONNECTOR_DEFINITIONS` (codés : `icloud-caldav`, `pcm-calendar`, `gmail`, `outlook-graph`, `sylas-contract`, `github`, `icloud-carddav`, `paperless`, `actual-budget`) et `CONNECTOR_CATALOG`                      |
 | `store.ts`                                      | Table `connectors` : configuration, secrets chiffrés, état, demandes de synchronisation, historique                                                                                                                 |
 | `runner.ts`                                     | `runConnectorSync` (verrou, transaction, suivi, événements, délai de 5 minutes) et `runConnectorPush` (même verrou)                                                                                                 |
 | `icloud-caldav.ts`                              | Apple Calendar dans les deux sens (lot 1, ADR 0014) : lecture par `pullCalendars`, envoi par `pushOutbox`                                                                                                           |
@@ -25,6 +25,10 @@ Le NAS **va chercher** les données (iCloud, Outlook, Gmail, applications du mé
 | `contacts-accounts.ts`                          | Lot 3 : brancher les contacts depuis Réglages › Contacts (identifiants essayés avant d'être gardés, ou repris de l'agenda)                                                                                          |
 | `paperless.ts`, `paperless/api.ts`              | Lot 3 : Paperless-ngx (ADR 0025, API v10) : fiches modifiées seulement, contrôle complet toutes les 6 heures, envoi des fichiers et suivi des tâches ; jeton réservé à l'adresse configurée                         |
 | `documents-accounts.ts`                         | Lot 3 : brancher Paperless (jeton essayé avant d'être gardé) ; fichier d'un document Paperless ouvert depuis SYLAS                                                                                                  |
+| `actual-budget.ts`                              | Lot 4 : un budget d'Actual Budget (ADR 0026) : lecture par `pullBudget`, envoi des catégories et synchro bancaire par `pushBudget` ; mot de passe refusé ou budget disparu → « à réautoriser »                      |
+| `actual/api.ts`                                 | Lot 4 : adaptateur `ActualRemote` sur `@actual-app/api` (worker seulement) : chargée à la demande, un budget à la fois (verrou de processus), copie de travail en `tmpfs`, erreurs d'Actual traduites               |
+| `actual/server.ts`                              | Lot 4 : API HTTP du serveur d'Actual pour le branchement (version, connexion, liste des budgets, déconnexion) ; adresse http(s) sans identifiants, pas de redirection suivie                                        |
+| `finance-accounts.ts`                           | Lot 4 : suivre des budgets (mot de passe essayé), changer le mot de passe, l'entité d'un budget, la date d'un consentement bancaire                                                                                 |
 
 ## Écrire un connecteur
 
@@ -40,7 +44,7 @@ Le runner s'occupe du reste : transaction (rien d'importé à moitié), suivi da
 
 ## Règles
 
-- **Lecture seule** par défaut ; toute écriture vers la source attend une action validée par Alex, et se fait sans risque de doublon ni d'écrasement : contrôle de version (ETag) pour l'agenda, vérification chez le fournisseur avant de renvoyer un mail, clé d'idempotence (`requestId`) pour les applications du méga hub.
+- **Lecture seule** par défaut ; toute écriture vers la source attend une action validée par Alex, et se fait sans risque de doublon ni d'écrasement : contrôle de version (ETag) pour l'agenda, vérification chez le fournisseur avant de renvoyer un mail, clé d'idempotence (`requestId`) pour les applications du méga hub, catégorie relue dans Actual avant d'écrire (lot 4).
 - Droits minimaux demandés à chaque source.
 - Jamais de secret ni de contenu complet (corps de mail) dans les logs ou les messages d'erreur.
 - Respecter `ctx.signal` (abandon après 5 minutes).

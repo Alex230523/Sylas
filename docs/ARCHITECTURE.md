@@ -14,6 +14,7 @@
  │                         backup (cron) ─────────────────────┘── restic ──► Storage Box │
  │                         uptime-kuma                                       (Hetzner)  │
  │  caddy :8010 ──► paperless (profil « documents », lot 3) ──► db (base « paperless ») │
+ │  caddy :8020 ──► actual (profil « finances », lot 4) ◄── worker (http://actual:5006) │
  └──────────────────────────────────────────────────────────────────────────────────────┘
         ▲ Le worker va chercher les données (iCloud, Outlook, Gmail, applications du méga hub,
           GitHub, banques, Strava…) et appelle Claude et Open-Meteo : rien n'entre de
@@ -28,6 +29,7 @@
 | `backup`                        | `deploy/backup`             | Dump nocturne, envoi chiffré (restic), test de restauration mensuel                                           |
 | `db`                            | image pgvector              | La seule source de vérité (et, à part, la base de Paperless)                                                  |
 | `paperless`, `paperless-broker` | image Paperless-ngx, Valkey | Lot 3, profil `documents` : OCR et classement des factures, contrats, garanties ; SYLAS lui parle par son API |
+| `actual`                        | image Actual Budget         | Lot 4, profil `finances` : budgets et banques (Enable Banking) ; le worker lit et écrit par `@actual-app/api` |
 
 Déploiement : [deploy/README.md](../deploy/README.md). Décision : [ADR 0009](decisions/0009-hebergement-nas-tailscale.md).
 
@@ -220,6 +222,29 @@ Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu
  Paperless ─► connecteur paperless (15 min) : fiches modifiées ; contrôle complet toutes les 6 h (suppressions)
 ```
 
+## Modèle de données (lot 04)
+
+| Table                     | Migration | Rôle                                                                                                                                            |
+| ------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `finance_budgets`         | 0017      | Un budget d'Actual suivi (= un connecteur `actual-budget`) : synchro bancaire demandée et son échec, version du serveur                         |
+| `finance_accounts`        | 0017      | Comptes : solde, hors budget, synchro bancaire (source, état), date et durée du consentement noté par Alex                                      |
+| `finance_categories`      | 0017      | Catégories et groupes, dans l'ordre d'Actual                                                                                                    |
+| `finance_transactions`    | 0017      | Une ligne catégorisable par élément `transaction` : montant (centimes), bénéficiaire, catégorie et qui l'a posée, proposition de Claude, avance |
+| `finance_category_outbox` | 0017      | Catégories à écrire dans Actual, avec la catégorie attendue (conflit : Actual gagne)                                                            |
+| `finance_budget_months`   | 0017      | Budget du mois en cours et du précédent, par catégorie                                                                                          |
+| `finance_settings`        | 0017      | Classement par Claude (interrupteurs, seuil, plafond) et intervalle de la synchro bancaire                                                      |
+
+### Finances ([ADR 0026](decisions/0026-finances-actual-budget.md), [ADR 0027](decisions/0027-classement-par-claude.md))
+
+```
+ banque ─► Enable Banking ─► actual (règles d'Actual) ◄── push (8 h) : synchro bancaire demandée
+                               │
+ worker : connecteur actual-budget (15 min) ─► @actual-app/api (tmpfs) ─► finance_* + éléments « transaction »
+        tâche finance-classify (5 min) ─► Claude Haiku ─► sûr et ≤ 500 € : appliqué │ sinon : proposé
+ Alex : /finances (à classer, patrimoine) ─► catégorie ─► finance_category_outbox ─► push : relit Actual, écrit (Actual gagne)
+ web : Réglages › Finances ─► API HTTP du serveur d'Actual (mot de passe essayé, budgets) ; jamais la bibliothèque
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```
@@ -328,22 +353,35 @@ Routes API du lot 03 :
 | `/api/documents/paperless`                                                            | POST                     | Brancher Paperless (jeton essayé, connexion récente)                                                    |
 | `/api/capture/document`                                                               | POST                     | Raccourci « Range ce ticket » (jeton de portée « documents », sans session ni Origin)                   |
 
+Routes API du lot 04 :
+
+| Route                                                                | Méthodes  | Rôle                                                                                            |
+| -------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------- |
+| `/api/finances/actual/essai`, `/api/finances/actual`                 | POST      | Essayer le mot de passe d'Actual et lister ses budgets ; suivre des budgets (connexion récente) |
+| `/api/finances/actual/mot-de-passe`                                  | PUT       | Nouveau mot de passe d'Actual, essayé puis recopié (connexion récente)                          |
+| `/api/finances/budgets/[id]`                                         | PATCH     | Entité (contexte) d'un budget ; ses transactions suivent                                        |
+| `/api/finances/comptes`                                              | PATCH     | Date et durée du consentement bancaire d'un compte                                              |
+| `/api/finances/reglages`                                             | PATCH     | Classement par Claude, seuil, plafond, synchro bancaire                                         |
+| `/api/finances/transactions/[id]/categorie`                          | PUT       | Catégorie choisie par Alex                                                                      |
+| `/api/finances/transactions/[id]/proposition`, `/annuler`, `/avance` | POST, PUT | Accepter ou écarter la proposition de Claude ; annuler son classement ; avance pour une entité  |
+
 ## Worker
 
 `scripts/worker.ts` assemble des tâches planifiées (`src/lib/jobs/scheduler.ts` : jamais deux exécutions simultanées d'une même tâche, une erreur n'arrête pas les autres) :
 
-| Tâche                  | Fréquence      | Code                                                                                                                                                                                              |
-| ---------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `heartbeat`            | 30 s           | `worker_heartbeats` ; le web en déduit si le worker vit                                                                                                                                           |
-| `system-health`        | 5 min          | `src/lib/system/health.ts` : base, disque, sauvegarde, test de restauration, connecteurs ; alerte aux changements d'état                                                                          |
-| `connectors`           | 1 min          | `src/connectors/runner.ts` pour chaque connecteur dû (envoi des changements locaux d'abord, puis lecture)                                                                                         |
-| `connector-push`       | 30 s + réveil  | Boîtes d'envoi des connecteurs : Apple Calendar, contacts iCloud, mails (réponses, rangement, pièces jointes à ranger), fermetures du méga hub, fichiers envoyés à Paperless (`runConnectorPush`) |
-| `mail-triage`          | 2 min + réveil | Tri des mails en attente (`src/domains/mail/triage.ts`)                                                                                                                                           |
-| `automations-events`   | 30 s + réveil  | Règles qui réagissent au journal (`processAutomationEvents`)                                                                                                                                      |
-| `automations-schedule` | 1 min          | Règles programmées ou demandées (« Lancer maintenant ») : briefing, revue, digest, préparation, échéances…                                                                                        |
-| `calendar-occurrences` | 24 h           | Prolonge la fenêtre des occurrences des séries répétées                                                                                                                                           |
-| `notifications-push`   | 30 s + réveil  | Lit le journal, pousse les alertes `warning`/`critical`                                                                                                                                           |
-| `housekeeping`         | 24 h           | Vieilles notifications lues, suivis de synchronisation et d'automatisations, états OAuth, propositions expirées, sessions                                                                         |
+| Tâche                  | Fréquence      | Code                                                                                                                                                                                                                                       |
+| ---------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `heartbeat`            | 30 s           | `worker_heartbeats` ; le web en déduit si le worker vit                                                                                                                                                                                    |
+| `system-health`        | 5 min          | `src/lib/system/health.ts` : base, disque, sauvegarde, test de restauration, connecteurs ; alerte aux changements d'état                                                                                                                   |
+| `connectors`           | 1 min          | `src/connectors/runner.ts` pour chaque connecteur dû (envoi des changements locaux d'abord, puis lecture)                                                                                                                                  |
+| `connector-push`       | 30 s + réveil  | Boîtes d'envoi des connecteurs : Apple Calendar, contacts iCloud, mails (réponses, rangement, pièces jointes à ranger), fermetures du méga hub, fichiers envoyés à Paperless, catégories et synchro bancaire d'Actual (`runConnectorPush`) |
+| `mail-triage`          | 2 min + réveil | Tri des mails en attente (`src/domains/mail/triage.ts`)                                                                                                                                                                                    |
+| `finance-classify`     | 5 min + réveil | Classement des transactions par Claude (`src/domains/finances/classify.ts`), réveillé quand une lecture d'Actual apporte des transactions                                                                                                  |
+| `automations-events`   | 30 s + réveil  | Règles qui réagissent au journal (`processAutomationEvents`)                                                                                                                                                                               |
+| `automations-schedule` | 1 min          | Règles programmées ou demandées (« Lancer maintenant ») : briefing, revue, digest, préparation, échéances…                                                                                                                                 |
+| `calendar-occurrences` | 24 h           | Prolonge la fenêtre des occurrences des séries répétées                                                                                                                                                                                    |
+| `notifications-push`   | 30 s + réveil  | Lit le journal, pousse les alertes `warning`/`critical`                                                                                                                                                                                    |
+| `housekeeping`         | 24 h           | Vieilles notifications lues, suivis de synchronisation et d'automatisations, états OAuth, propositions expirées, sessions                                                                                                                  |
 
 Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec reconnexion automatique ; ce n'est qu'un raccourci, la lecture périodique reste la garantie. Au démarrage, le worker installe le catalogue des règles et place le curseur des automatisations au bout du journal (`startAutomations`). Les tâches d'un module coupé ne tournent pas.
 

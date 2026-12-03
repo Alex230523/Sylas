@@ -31,7 +31,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 - **Secours : mot de passe toujours suivi du code TOTP** ou d'un des 10 codes de récupération à usage unique. Le mot de passe seul n'ouvre aucune session.
 - Le cockpit ne s'ouvre qu'avec **passkey ET TOTP configurés** (`requireOwnerPage`).
 - Sessions de 12 h sans activité (`SYLAS_SESSION_HOURS`), prolongées au plus tous les quarts d'heure, sans cache dans le cookie (une session fermée l'est immédiatement).
-- **Connexion récente** (moins de 10 minutes) exigée pour ajouter une passkey, lister les sessions, enregistrer une clé Claude ou une application OAuth, brancher ou débrancher une boîte mail, une application du méga hub ou GitHub, et plus tard pour les finances, la santé et l'export complet (`requireOwnerApi({ recentAuth: true })`). Envoyer une réponse à un mail ne la demande pas (contrairement à ce que prévoyait le lot 0) : une reconnexion toutes les 10 minutes rendrait la boîte inutilisable ; l'envoi reste un clic explicite sur un brouillon relu, dans une session passkey + TOTP, et chaque envoi est tracé ([ADR 0018](decisions/0018-mails.md)).
+- **Connexion récente** (moins de 10 minutes) exigée pour ajouter une passkey, lister les sessions, enregistrer une clé Claude ou une application OAuth, brancher ou débrancher une boîte mail, une application du méga hub ou GitHub, ouvrir le dossier de santé ou le coffre (lot 3), brancher Actual Budget ou changer son mot de passe (lot 4), et plus tard pour l'export complet (`requireOwnerApi({ recentAuth: true })`). Envoyer une réponse à un mail ne la demande pas (contrairement à ce que prévoyait le lot 0) : une reconnexion toutes les 10 minutes rendrait la boîte inutilisable ; l'envoi reste un clic explicite sur un brouillon relu, dans une session passkey + TOTP, et chaque envoi est tracé ([ADR 0018](decisions/0018-mails.md)).
 - Limitation des tentatives en base : 5 essais par minute pour le mot de passe et les codes ; verrouillage du second facteur après 10 échecs (15 minutes).
 - **Connexion inhabituelle** : une session ouverte depuis une adresse jamais vue envoie une alerte sur l'iPhone (`src/lib/auth/sign-in-alerts.ts`).
 - **Accès d'urgence** : uniquement depuis la console du NAS (`npm run owner:recovery`), tracé et signalé ([runbook](runbooks/acces-d-urgence.md)).
@@ -39,7 +39,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 ## Données
 
 - **Secrets jamais dans Git** : `.env.local` en développement ; sur le NAS, un fichier par secret dans `deploy/secrets` (dossier 700), monté en lecture seule dans `/run/secrets` et lu via `NOM_FILE`. Copie de chaque secret dans Bitwarden ([runbook clés et secrets](runbooks/cles-et-secrets.md)).
-- **Chiffrement des champs sensibles** ([ADR 0007](decisions/0007-secrets-et-chiffrement.md)) : AES-256-GCM, trousseau de clés avec rotation (`SYLAS_ENCRYPTION_KEYS`), contexte lié à l'emplacement (un secret chiffré pour un connecteur ne se déchiffre pas pour un autre). Au lot 00 : les secrets des connecteurs. Au lot 2 : la clé Claude, les secrets des applications OAuth, les jetons des boîtes mail, les clés des applications du méga hub et le jeton GitHub. Au lot 3 : le contenu du dossier de santé (champ par champ), les fichiers du coffre des documents (format binaire, `encryptBytes`), leurs titres et noms de fichiers, les fichiers en attente d'import, les identifiants des contacts iCloud et le jeton de Paperless.
+- **Chiffrement des champs sensibles** ([ADR 0007](decisions/0007-secrets-et-chiffrement.md)) : AES-256-GCM, trousseau de clés avec rotation (`SYLAS_ENCRYPTION_KEYS`), contexte lié à l'emplacement (un secret chiffré pour un connecteur ne se déchiffre pas pour un autre). Au lot 00 : les secrets des connecteurs. Au lot 2 : la clé Claude, les secrets des applications OAuth, les jetons des boîtes mail, les clés des applications du méga hub et le jeton GitHub. Au lot 3 : le contenu du dossier de santé (champ par champ), les fichiers du coffre des documents (format binaire, `encryptBytes`), leurs titres et noms de fichiers, les fichiers en attente d'import, les identifiants des contacts iCloud et le jeton de Paperless. Au lot 4 : le mot de passe d'Actual Budget et le mot de passe de chiffrement d'un budget chiffré.
 - **Journal d'audit** en ajout seul : PostgreSQL refuse `UPDATE`, `DELETE` et `TRUNCATE` sur `audit_log`. On y trouve connexions, réglages, interrupteurs, synchronisations demandées, accès d'urgence ; jamais de secret.
 - **Journal d'événements** immuable, sans contenu personnel dans les charges utiles.
 - **Notifications push** : titre court et lien interne seulement ; l'écran verrouillé de l'iPhone les affiche.
@@ -65,7 +65,14 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
   - envois bornés en taille **pendant** la lecture (20 Mo par fichier) ;
   - Paperless : jeton d'API essayé avant d'être gardé, chiffré, envoyé seulement à l'adresse configurée ; Paperless joignable par Tailscale seulement (`:8010`) ; sa base est à part, avec un rôle qui ne peut pas ouvrir celle de SYLAS ;
   - Raccourci « Range ce ticket » : jeton de portée **« documents »** qui ne permet que de déposer (20 par minute), jamais de lire, jamais une catégorie sensible.
-- **Lot 2 — services appelés depuis le NAS** : `api.anthropic.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`, `login.microsoftonline.com`, `graph.microsoft.com`, `api.open-meteo.com` (coordonnées arrondies au kilomètre, rien d'autre), `api.github.com`, et l'adresse de chaque application branchée. Toujours en sortie : rien n'entre.
+- **Lot 4 — finances** ([ADR 0026](decisions/0026-finances-actual-budget.md), [ADR 0027](decisions/0027-classement-par-claude.md)) :
+  - les banques ne parlent qu'à Actual (Enable Banking, accès en **lecture**, 90 jours au plus) ; SYLAS ne voit jamais un identifiant bancaire ; Actual joignable par Tailscale seulement (`:8020`), connexion par mot de passe seulement (`ACTUAL_ALLOWED_LOGIN_METHODS=password`) ;
+  - mot de passe d'Actual essayé avant d'être gardé, chiffré, envoyé seulement à l'adresse configurée (sans redirection suivie) ; la session ouverte pour lister les budgets est refermée ;
+  - le web ne charge jamais la bibliothèque d'Actual ; le worker garde sa copie de travail des budgets **en mémoire** (`tmpfs`), jamais sur le disque ;
+  - SYLAS n'écrit dans Actual que la **catégorie** d'une transaction, après avoir relu l'actuelle (Actual gagne en cas de conflit) ;
+  - Claude reçoit bénéficiaire, libellé, note, montant, date et nom du compte, **entre balises** (contenu non fiable, aucun outil) ; jamais un numéro de compte ni un solde ; la passerelle masque en plus IBAN et numéros de carte ; ce qu'il pose seul est borné (confiance, plafond) et annulable ;
+  - journal et audit sans montant ni bénéficiaire.
+- **Lot 2 — services appelés depuis le NAS** : `api.anthropic.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`, `login.microsoftonline.com`, `graph.microsoft.com`, `api.open-meteo.com` (coordonnées arrondies au kilomètre, rien d'autre), `api.github.com`, et l'adresse de chaque application branchée. Au lot 4, Actual appelle Enable Banking (`api.enablebanking.com`) ; SYLAS, lui, ne parle qu'à Actual sur le réseau du NAS. Toujours en sortie : rien n'entre.
 
 ## Navigateur
 
@@ -75,7 +82,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 
 ## Sauvegardes ([ADR 0010](decisions/0010-sauvegardes.md))
 
-Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie chiffrée hors site (restic → Hetzner Storage Box). Depuis le lot 3, la base de Paperless et ses fichiers font partie de la même sauvegarde ; le coffre des documents est dans la base de SYLAS (chiffré). Test de restauration automatique chaque mois dans un PostgreSQL jetable (bases de SYLAS et de Paperless, dont les fichiers sont comptés dans l'instantané), et restauration complète sur une machine vierge chaque trimestre ([runbook](runbooks/tester-la-restauration.md)). La santé du système alerte si une sauvegarde échoue, date de plus de 26 h, ou si aucun test n'a réussi depuis 100 jours.
+Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie chiffrée hors site (restic → Hetzner Storage Box). Depuis le lot 3, la base de Paperless et ses fichiers font partie de la même sauvegarde ; le coffre des documents est dans la base de SYLAS (chiffré). Depuis le lot 4, les données d'Actual Budget (`data/actual`) aussi, et le test mensuel vérifie l'intégrité de chacune de ses bases. Test de restauration automatique chaque mois dans un PostgreSQL jetable (bases de SYLAS et de Paperless, dont les fichiers sont comptés dans l'instantané), et restauration complète sur une machine vierge chaque trimestre ([runbook](runbooks/tester-la-restauration.md)). La santé du système alerte si une sauvegarde échoue, date de plus de 26 h, ou si aucun test n'a réussi depuis 100 jours.
 
 ## À faire par Alex (hors code)
 
@@ -85,6 +92,7 @@ Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie 
 - [ ] Désigner un proche de confiance pour l'accès d'urgence ([runbook](runbooks/acces-d-urgence.md)).
 - [ ] Lot 2 : limite de dépense mensuelle dans la Claude Console ; clé Claude, secrets OAuth Google et Microsoft, clés SYLAS des applications et jeton GitHub copiés dans Bitwarden.
 - [ ] Lot 3 : secrets de Paperless (`paperless_db_password`, `paperless_secret_key`), mot de passe du compte Paperless et mot de passe d'application des contacts (s'il est propre) copiés dans Bitwarden.
+- [ ] Lot 4 : mot de passe d'Actual Budget, mots de passe de chiffrement des budgets (s'il y en a), Application ID et fichier de clé d'Enable Banking copiés dans Bitwarden.
 
 ## Signaler un problème
 
