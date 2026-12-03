@@ -1,0 +1,202 @@
+import Link from "next/link";
+import { formatDay, formatTime } from "@/components/format";
+import { Empty, Panel } from "@/components/hud";
+import { ReconfirmIdentity } from "@/components/auth/reconfirm";
+import { audit } from "@/lib/audit/audit";
+import { isRecentAuth } from "@/lib/auth/owner";
+import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
+import { addDays, localDate } from "@/lib/time";
+import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
+import { readMetric } from "@/domains/health/metrics";
+import { describeReadiness } from "@/domains/sport/readiness";
+import { getReadiness } from "@/domains/sport/readiness-store";
+import { getKeyring, getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Mesures" };
+
+const SCALARS: { kind: ScalarMetricKind; label: string }[] = [
+  { kind: "hrv", label: "VFC" },
+  { kind: "resting_hr", label: "Pouls au repos" },
+  { kind: "steps", label: "Pas" },
+  { kind: "mindful", label: "Pleine conscience" },
+  { kind: "active_energy", label: "Énergie active" },
+];
+
+const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+
+/**
+ * Mesures d'Apple Santé (lot 5, ADR 0024 et 0028) : sommeil, variabilité
+ * cardiaque, pouls au repos, pas, pleine conscience, énergie active et
+ * poids. Zone santé : connexion de moins de 10 minutes, chaque ouverture
+ * notée à l'audit (sans contenu). Les valeurs sont chiffrées dans la base.
+ */
+export default async function MeasuresPage() {
+  const session = await requireOwnerPage();
+  const pool = getPool();
+  if (!isRecentAuth(session.sessionCreatedAt)) {
+    return (
+      <div className="stack">
+        <div>
+          <h1 className="page-title">Mesures</h1>
+          <p className="page-intro">
+            Zone protégée : les mesures d&apos;Apple Santé ne s&apos;affichent qu&apos;après une confirmation de moins de 10 minutes.
+          </p>
+        </div>
+        <section className="panel" aria-labelledby="zone-protegee">
+          <h2 id="zone-protegee" className="lbl">
+            <span>◢ Reconfirmer ton identité</span>
+          </h2>
+          <ReconfirmIdentity />
+        </section>
+      </div>
+    );
+  }
+
+  await audit(pool, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "mesures" } });
+  const keyring = getKeyring();
+  const today = localDate();
+  const from = addDays(today, -29);
+  const [sleep, weight, readiness, ...scalars] = await Promise.all([
+    readMetric(pool, keyring, "sleep", from, today),
+    readMetric(pool, keyring, "weight", addDays(today, -365), today),
+    getReadiness(pool, today),
+    ...SCALARS.map((s) => readMetric(pool, keyring, s.kind, from, today)),
+  ]);
+  const byKind = new Map(SCALARS.map((s, i) => [s.kind, new Map(scalars[i]!.map((p) => [p.day, p.value]))]));
+  const sleepByDay = new Map(sleep.map((p) => [p.day, p.value]));
+  const days = Array.from({ length: 30 }, (_, i) => addDays(today, -i)).filter(
+    (day) => sleepByDay.has(day) || SCALARS.some((s) => byKind.get(s.kind)!.has(day)),
+  );
+  const week = (values: { day: string; value: number }[]) => average(values.filter((v) => v.day > addDays(today, -7)).map((v) => v.value));
+  const month = (values: { day: string; value: number }[]) => average(values.map((v) => v.value));
+  const sleepHours = sleep.map((p) => ({ day: p.day, value: p.value.asleepHours }));
+  const closesAt = new Date(session.sessionCreatedAt.getTime() + RECENT_AUTH_SECONDS * 1000);
+  const trend = [
+    { label: "Sommeil", week: week(sleepHours), month: month(sleepHours), format: (v: number) => formatHours(v) },
+    { label: "VFC", week: week(scalars[0]!), month: month(scalars[0]!), format: (v: number) => formatMetric("hrv", v) },
+    { label: "Pouls au repos", week: week(scalars[1]!), month: month(scalars[1]!), format: (v: number) => formatMetric("resting_hr", v) },
+  ];
+
+  return (
+    <div className="stack">
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Mesures</h1>
+          <p className="page-intro">
+            Zone ouverte jusqu&apos;à <span className="mono">{formatTime(closesAt)}</span>. Mesures envoyées par Apple Santé ; rien ne part
+            chez Claude ni dans une notification.
+          </p>
+        </div>
+        <div className="cluster">
+          <Link className="lnk" href="/sante">
+            Dossier de santé →
+          </Link>
+          <Link className="lnk" href="/reglages/sport">
+            Brancher Apple Santé →
+          </Link>
+        </div>
+      </div>
+
+      <div className="g">
+        <Panel id="forme" title="Forme du jour" span={6}>
+          <p>
+            {readiness ? describeReadiness(readiness) : "Pas encore calculée aujourd'hui (elle l'est à la réception des mesures du matin)."}
+          </p>
+          <ul className="list" style={{ gap: 6, marginTop: 12 }}>
+            {trend.map((t) => (
+              <li key={t.label} className="row">
+                <span>{t.label}</span>
+                <span className="mono tiny">
+                  7 j : {t.week === null ? "—" : t.format(t.week)} · 30 j : {t.month === null ? "—" : t.format(t.month)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="tiny soft" style={{ marginTop: 12 }}>
+            Version allégée proposée après une nuit de moins de 6 h, une VFC sous 80 % de sa moyenne de 28 jours, ou un pouls au repos 5 bpm
+            au-dessus. Ce n&apos;est pas un avis médical.
+          </p>
+        </Panel>
+
+        <Panel
+          id="poids"
+          title="Poids"
+          span={6}
+          aside={
+            <b>
+              {weight.length} pesée{weight.length > 1 ? "s" : ""} sur un an
+            </b>
+          }
+        >
+          {weight.length === 0 ? (
+            <Empty>Aucune pesée reçue.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {[...weight]
+                .reverse()
+                .slice(0, 12)
+                .map((w) => (
+                  <li key={w.day} className="row">
+                    <span>{formatDay(w.day)}</span>
+                    <span className="mono">{formatMetric("weight", w.value)}</span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </Panel>
+
+        <section className="panel s12" aria-labelledby="t-jours">
+          <h2 id="t-jours" className="lbl">
+            <span>◢ 30 derniers jours</span>
+            <b>{days.length}</b>
+          </h2>
+          {days.length === 0 ? (
+            <Empty>Aucune mesure reçue ces 30 derniers jours.</Empty>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <caption className="sr">Mesures des 30 derniers jours</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Jour</th>
+                    <th scope="col" className="num">
+                      Sommeil
+                    </th>
+                    {SCALARS.map((s) => (
+                      <th key={s.kind} scope="col" className="num">
+                        {s.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {days.map((day) => {
+                    const night = sleepByDay.get(day);
+                    return (
+                      <tr key={day}>
+                        <td className="mono tiny">{formatDay(day)}</td>
+                        <td className="num mono tiny">
+                          {night ? formatHours(night.asleepHours) : "—"}
+                          {night?.deepHours ? <div className="muted">profond {formatHours(night.deepHours)}</div> : null}
+                        </td>
+                        {SCALARS.map((s) => {
+                          const value = byKind.get(s.kind)!.get(day);
+                          return (
+                            <td key={s.kind} className="num mono tiny">
+                              {value === undefined ? "—" : formatMetric(s.kind, value)}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

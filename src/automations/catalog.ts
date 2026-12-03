@@ -296,6 +296,56 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     schedule: { kind: "daily", at: "08:50" },
     defaultEnabled: true,
   },
+  {
+    id: "seance-enregistree",
+    name: "Séance enregistrée seule",
+    description:
+      "Une séance arrive d'Apple Santé, d'une arrivée à la salle confirmée ou d'une saisie : records notés, médailles gagnées, objectifs mis à jour (notifiés quand ils sont atteints). La rotation avance d'elle-même.",
+    lot: 5,
+    modules: ["sport"],
+    events: ["sport.workout_recorded"],
+    defaultEnabled: true,
+  },
+  {
+    id: "seance-adaptee",
+    name: "Séance adaptée à la forme",
+    description:
+      "Après une nuit courte, une variabilité cardiaque en baisse ou un pouls au repos plus haut que d'habitude, un jour d'entraînement : la version allégée de la séance est proposée (une notification sans détail de santé).",
+    lot: 5,
+    modules: ["sport", "sante"],
+    schedule: { kind: "daily", at: "09:00" },
+    defaultEnabled: true,
+  },
+  {
+    id: "entretien-du-materiel",
+    name: "Entretien du matériel",
+    description:
+      "Quand un vélo ou une paire de chaussures atteint son intervalle de kilomètres (révision, chaîne, pneus…), une tâche de rappel ; la cocher remet le compteur à zéro.",
+    lot: 5,
+    modules: ["sport", "taches"],
+    schedule: { kind: "daily", at: "08:05" },
+    defaultEnabled: true,
+  },
+  {
+    id: "habitudes-automatiques",
+    name: "Habitudes cochées seules",
+    description:
+      "Une habitude reliée à une règle (séance de sport, nuit assez longue, pas, pleine conscience) se coche seule quand la règle est remplie, aujourd'hui ou hier. Une habitude décochée à la main le reste.",
+    lot: 5,
+    modules: ["journal"],
+    schedule: { kind: "daily", at: "22:00" },
+    defaultEnabled: true,
+  },
+  {
+    id: "journal-du-soir",
+    name: "Journal du soir",
+    description:
+      "Le soir, SYLAS note la journée (rendez-vous, lieux, séances, tâches faites, habitudes) dans le journal ; si tu n'as encore rien écrit, une notification t'y invite.",
+    lot: 5,
+    modules: ["journal"],
+    schedule: { kind: "daily", at: "21:30" },
+    defaultEnabled: true,
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

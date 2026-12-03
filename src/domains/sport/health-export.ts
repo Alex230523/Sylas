@@ -1,0 +1,412 @@
+import { createHash } from "node:crypto";
+import { addDays, localDate, zonedParts, TIME_ZONE } from "../../lib/time";
+import type { DailyMetric, MetricKind, ScalarMetricKind } from "../health/measures";
+import { normalizeSport, type Sport } from "./format";
+
+/**
+ * Lecture d'un envoi de Health Auto Export (app iOS qui exporte Apple Santé
+ * vers une adresse REST), ADR 0028. Fonction pure : elle ne touche pas à la
+ * base, elle transforme le JSON reçu en séances et en mesures journalières
+ * propres, en ignorant (et en comptant) ce qu'elle ne comprend pas.
+ *
+ * Format (help.healthyapps.dev, « Export format ») :
+ *
+ *   { "data": { "workouts": [ … ], "metrics": [ { "name", "units", "data": [ … ] } ] } }
+ *
+ * - dates « yyyy-MM-dd HH:mm:ss Z » (ex. « 2026-12-03 07:12:45 +0100 ») ;
+ * - séances « version 2 » : id, name, start, end, duration (secondes),
+ *   distance {qty, units}, activeEnergyBurned, heartRate {min, avg, max},
+ *   avgHeartRate, maxHeartRate, elevationUp, location, isIndoor ; la
+ *   « version 1 » n'a ni id ni duration et dit activeEnergy ;
+ * - mesures en snake_case : sleep_analysis (agrégé : totalSleep, asleep,
+ *   core, deep, rem, awake, inBed, sleepStart, sleepEnd ; ou par phases avec
+ *   `value`), heart_rate_variability (ms), resting_heart_rate, weight_&_body_mass,
+ *   step_count, mindful_minutes, active_energy.
+ *
+ * Réglage conseillé (runbook brancher-apple-sante.md) : données agrégées par
+ * jour. Une mesure reçue REMPLACE celle du même jour : un envoi doit donc
+ * contenir la journée entière (période « 7 derniers jours » ou « aujourd'hui »).
+ */
+export type HealthWorkout = {
+  /** Identifiant Apple Santé, ou empreinte du nom et des heures (version 1 sans identifiant). */
+  healthId: string;
+  name: string;
+  sport: Sport;
+  startedAt: Date;
+  endedAt: Date | null;
+  durationSeconds: number | null;
+  distanceM: number | null;
+  activeKcal: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+  elevationGainM: number | null;
+  indoor: boolean | null;
+};
+
+export type ParsedHealthExport = { workouts: HealthWorkout[]; metrics: DailyMetric[]; ignored: number };
+
+type Json = Record<string, unknown>;
+
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(?:([+-])(\d{2}):?(\d{2})|Z)?$/;
+
+/** « 2026-12-03 07:12:45 +0100 » (ou ISO 8601) → instant ; null si illisible. */
+export function parseHealthDate(value: unknown): Date | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  const m = DATE_RE.exec(text);
+  if (m) {
+    const [, y, mo, d, h, mi, s, sign, oh, om] = m;
+    const offset = sign ? `${sign}${oh}:${om}` : "Z";
+    const date = new Date(`${y}-${mo}-${d}T${h}:${mi}:${s ?? "00"}${offset}`);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const date = new Date(`${text}T12:00:00Z`);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  return null;
+}
+
+function num(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+/** Quantité d'un objet {qty, units} (ou d'un nombre seul). */
+function quantity(value: unknown): { qty: number; units: string } | null {
+  if (isObject(value)) {
+    const qty = num(value.qty);
+    return qty === null ? null : { qty, units: typeof value.units === "string" ? value.units.trim().toLowerCase() : "" };
+  }
+  const qty = num(value);
+  return qty === null ? null : { qty, units: "" };
+}
+
+function toMeters(q: { qty: number; units: string } | null): number | null {
+  if (!q) return null;
+  const factor: Record<string, number> = { km: 1000, mi: 1609.344, m: 1, yd: 0.9144, ft: 0.3048, "": 1000 };
+  const f = factor[q.units];
+  return f === undefined ? null : q.qty * f;
+}
+
+function toKcal(q: { qty: number; units: string } | null): number | null {
+  if (!q) return null;
+  if (q.units === "kj") return q.qty / 4.184;
+  if (q.units === "kcal" || q.units === "cal" || q.units === "") return q.qty;
+  return null;
+}
+
+function toElevationMeters(q: { qty: number; units: string } | null): number | null {
+  if (!q) return null;
+  if (q.units === "ft") return q.qty * 0.3048;
+  if (q.units === "m" || q.units === "") return q.qty;
+  return null;
+}
+
+function toSeconds(value: unknown): number | null {
+  const n = num(value);
+  if (n !== null) return n;
+  const q = quantity(value);
+  if (!q) return null;
+  const factor: Record<string, number> = { s: 1, sec: 1, min: 60, hr: 3600, h: 3600 };
+  const f = factor[q.units];
+  return f === undefined ? null : q.qty * f;
+}
+
+const bounded = (value: number | null, min: number, max: number): number | null =>
+  value !== null && value >= min && value <= max ? value : null;
+
+function heartRates(w: Json): { avg: number | null; max: number | null } {
+  const hr = isObject(w.heartRate) ? w.heartRate : null;
+  let avg = quantity(hr?.avg)?.qty ?? quantity(w.avgHeartRate)?.qty ?? null;
+  let max = quantity(hr?.max)?.qty ?? quantity(w.maxHeartRate)?.qty ?? null;
+  // Version 1 : seulement la série heartRateData ({qty} ou {Avg, Max}).
+  if ((avg === null || max === null) && Array.isArray(w.heartRateData) && w.heartRateData.length) {
+    const points = w.heartRateData.filter(isObject);
+    const avgs = points.map((p) => num(p.Avg) ?? num(p.qty)).filter((n): n is number => n !== null);
+    const maxes = points.map((p) => num(p.Max) ?? num(p.qty)).filter((n): n is number => n !== null);
+    if (avg === null && avgs.length) avg = avgs.reduce((a, b) => a + b, 0) / avgs.length;
+    if (max === null && maxes.length) max = Math.max(...maxes);
+  }
+  return { avg: bounded(avg === null ? null : Math.round(avg), 20, 250), max: bounded(max === null ? null : Math.round(max), 20, 250) };
+}
+
+function energy(w: Json): number | null {
+  const raw = w.activeEnergyBurned ?? w.activeEnergy;
+  if (Array.isArray(raw)) {
+    const total = raw.map((p) => toKcal(quantity(p))).filter((n): n is number => n !== null);
+    return total.length ? total.reduce((a, b) => a + b, 0) : null;
+  }
+  return toKcal(quantity(raw));
+}
+
+function parseWorkout(w: unknown): HealthWorkout | null {
+  if (!isObject(w) || typeof w.name !== "string" || !w.name.trim()) return null;
+  const startedAt = parseHealthDate(w.start);
+  if (!startedAt) return null;
+  const endedAt = parseHealthDate(w.end);
+  if (endedAt && endedAt < startedAt) return null;
+  const name = w.name.trim().slice(0, 120);
+  let duration = toSeconds(w.duration);
+  if (duration === null && endedAt) duration = (endedAt.getTime() - startedAt.getTime()) / 1000;
+  if (duration !== null && (duration < 0 || duration > 172_800)) return null;
+  const id =
+    typeof w.id === "string" && w.id.trim()
+      ? w.id.trim().slice(0, 200)
+      : `hae:${createHash("sha256")
+          .update(`${name}|${String(w.start)}|${String(w.end ?? "")}`)
+          .digest("hex")
+          .slice(0, 40)}`;
+  const location = typeof w.location === "string" ? w.location.toLowerCase() : null;
+  const indoor =
+    typeof w.isIndoor === "boolean"
+      ? w.isIndoor
+      : location
+        ? location === "indoor"
+        : /indoor|intérieur|interieur|tapis/i.test(name) || null;
+  const { avg, max } = heartRates(w);
+  const distance = toMeters(quantity(w.distance));
+  const kcal = energy(w);
+  const elevation = toElevationMeters(quantity(w.elevationUp));
+  return {
+    healthId: id,
+    name,
+    sport: normalizeSport(name),
+    startedAt,
+    endedAt,
+    durationSeconds: duration === null ? null : Math.round(duration),
+    distanceM: distance !== null && distance > 0 ? bounded(Math.round(distance), 0, 2_000_000) : null,
+    activeKcal: kcal !== null && kcal > 0 ? bounded(Math.round(kcal), 0, 20_000) : null,
+    avgHr: avg,
+    maxHr: max,
+    elevationGainM: elevation !== null && elevation > 0 ? bounded(Math.round(elevation), 0, 20_000) : null,
+    indoor,
+  };
+}
+
+/** « weight_&_body_mass », « Heart Rate Variability (SDNN) » → nom canonique. */
+export function canonicalMetricName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+const METRIC_NAMES: Record<string, MetricKind> = {
+  sleep_analysis: "sleep",
+  heart_rate_variability: "hrv",
+  heart_rate_variability_sdnn: "hrv",
+  resting_heart_rate: "resting_hr",
+  weight_body_mass: "weight",
+  body_mass: "weight",
+  weight: "weight",
+  step_count: "steps",
+  steps: "steps",
+  mindful_minutes: "mindful",
+  mindful_session: "mindful",
+  active_energy: "active_energy",
+  active_energy_burned: "active_energy",
+};
+
+/** Valeur d'un point convertie dans l'unité de SYLAS ; null si l'unité est inconnue ou la valeur absurde. */
+function scalarValue(kind: ScalarMetricKind, qty: number, units: string): number | null {
+  const u = units.trim().toLowerCase();
+  switch (kind) {
+    case "hrv":
+      return bounded(u === "s" ? qty * 1000 : qty, 1, 400);
+    case "resting_hr":
+      return bounded(qty, 20, 220);
+    case "weight": {
+      const kg = u === "lb" || u === "lbs" ? qty * 0.45359237 : u === "g" ? qty / 1000 : qty;
+      return bounded(kg, 20, 400);
+    }
+    case "steps":
+      return bounded(qty, 0, 300_000);
+    case "mindful": {
+      const minutes = u === "s" || u === "sec" ? qty / 60 : u === "hr" || u === "h" ? qty * 60 : qty;
+      return bounded(minutes, 0, 1440);
+    }
+    case "active_energy":
+      return bounded(u === "kj" ? qty / 4.184 : qty, 0, 30_000);
+  }
+}
+
+/** Jour local d'une date (fuseau de SYLAS). */
+function dayOf(date: Date, timeZone: string): string {
+  return localDate(date, timeZone);
+}
+
+/** Jour d'une nuit : une phase qui se termine après 18 h compte pour la nuit suivante. */
+function sleepDayOf(end: Date, timeZone: string): string {
+  const day = localDate(end, timeZone);
+  return zonedParts(end, timeZone).hour >= 18 ? addDays(day, 1) : day;
+}
+
+const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
+
+type SleepAccumulator = {
+  asleep: number;
+  inBed: number | null;
+  deep: number | null;
+  rem: number | null;
+  core: number | null;
+  awake: number | null;
+  start: Date | null;
+  end: Date | null;
+};
+
+const addOpt = (a: number | null, b: number | null) => (b === null ? a : (a ?? 0) + b);
+
+function parseSleep(points: unknown[], timeZone: string): { nights: Map<string, SleepAccumulator>; ignored: number } {
+  const nights = new Map<string, SleepAccumulator>();
+  let ignored = 0;
+  const night = (day: string) => {
+    let acc = nights.get(day);
+    if (!acc) {
+      acc = { asleep: 0, inBed: null, deep: null, rem: null, core: null, awake: null, start: null, end: null };
+      nights.set(day, acc);
+    }
+    return acc;
+  };
+  for (const p of points) {
+    if (!isObject(p)) {
+      ignored++;
+      continue;
+    }
+    if (typeof p.value === "string") {
+      // Phases non agrégées : une ligne par phase (Core, Deep, REM, Awake, In Bed…).
+      const start = parseHealthDate(p.startDate ?? p.start);
+      const end = parseHealthDate(p.endDate ?? p.end);
+      const hours = num(p.qty) ?? (start && end ? (end.getTime() - start.getTime()) / 3_600_000 : null);
+      if (!end || hours === null || hours < 0 || hours > 24) {
+        ignored++;
+        continue;
+      }
+      const acc = night(sleepDayOf(end, timeZone));
+      const stage = p.value.toLowerCase();
+      if (stage === "in bed") acc.inBed = addOpt(acc.inBed, hours);
+      else if (stage === "awake") acc.awake = addOpt(acc.awake, hours);
+      else {
+        acc.asleep += hours;
+        if (stage === "deep") acc.deep = addOpt(acc.deep, hours);
+        else if (stage === "rem") acc.rem = addOpt(acc.rem, hours);
+        else if (stage === "core") acc.core = addOpt(acc.core, hours);
+      }
+      if (start && (!acc.start || start < acc.start)) acc.start = start;
+      if (!acc.end || end > acc.end) acc.end = end;
+      continue;
+    }
+    // Nuit agrégée (« Summarize Data ») : totalSleep ou asleep, et les phases.
+    const asleep = num(p.totalSleep) ?? num(p.asleep);
+    const end = parseHealthDate(p.sleepEnd) ?? parseHealthDate(p.inBedEnd);
+    const date = parseHealthDate(p.date);
+    if (asleep === null || asleep < 0 || asleep > 24 || (!end && !date)) {
+      ignored++;
+      continue;
+    }
+    const acc = night(end ? localDate(end, timeZone) : dayOf(date!, timeZone));
+    acc.asleep += asleep;
+    acc.inBed = addOpt(acc.inBed, num(p.inBed));
+    acc.deep = addOpt(acc.deep, num(p.deep));
+    acc.rem = addOpt(acc.rem, num(p.rem));
+    acc.core = addOpt(acc.core, num(p.core));
+    acc.awake = addOpt(acc.awake, num(p.awake));
+    const start = parseHealthDate(p.sleepStart) ?? parseHealthDate(p.inBedStart);
+    if (start && (!acc.start || start < acc.start)) acc.start = start;
+    if (end && (!acc.end || end > acc.end)) acc.end = end;
+  }
+  return { nights, ignored };
+}
+
+/**
+ * Transforme un envoi de Health Auto Export en séances et en mesures d'un jour.
+ * Plusieurs points d'un même jour sont regroupés : moyenne pour la VFC et le
+ * pouls au repos, dernière pesée pour le poids, somme pour les pas, la pleine
+ * conscience et l'énergie active.
+ */
+export function parseHealthExport(body: unknown, options: { timeZone?: string } = {}): ParsedHealthExport {
+  const timeZone = options.timeZone ?? TIME_ZONE;
+  const data = isObject(body) && isObject(body.data) ? body.data : isObject(body) ? body : {};
+  let ignored = 0;
+
+  const workouts: HealthWorkout[] = [];
+  const seen = new Set<string>();
+  for (const raw of Array.isArray(data.workouts) ? data.workouts : []) {
+    const workout = parseWorkout(raw);
+    if (!workout || seen.has(workout.healthId)) {
+      ignored++;
+      continue;
+    }
+    seen.add(workout.healthId);
+    workouts.push(workout);
+  }
+
+  const metrics: DailyMetric[] = [];
+  const scalars = new Map<string, { kind: ScalarMetricKind; day: string; values: number[]; last: { at: number; value: number } | null }>();
+  for (const metric of Array.isArray(data.metrics) ? data.metrics : []) {
+    if (!isObject(metric) || typeof metric.name !== "string" || !Array.isArray(metric.data)) {
+      ignored++;
+      continue;
+    }
+    const kind = METRIC_NAMES[canonicalMetricName(metric.name)];
+    if (!kind) {
+      ignored += metric.data.length || 1;
+      continue;
+    }
+    if (kind === "sleep") {
+      const { nights, ignored: skipped } = parseSleep(metric.data, timeZone);
+      ignored += skipped;
+      for (const [day, acc] of nights) {
+        if (acc.asleep <= 0 && acc.inBed === null) continue;
+        metrics.push({
+          kind: "sleep",
+          day,
+          value: {
+            asleepHours: round(Math.min(acc.asleep, 24), 2),
+            inBedHours: acc.inBed === null ? null : round(acc.inBed, 2),
+            deepHours: acc.deep === null ? null : round(acc.deep, 2),
+            remHours: acc.rem === null ? null : round(acc.rem, 2),
+            coreHours: acc.core === null ? null : round(acc.core, 2),
+            awakeHours: acc.awake === null ? null : round(acc.awake, 2),
+            start: acc.start?.toISOString() ?? null,
+            end: acc.end?.toISOString() ?? null,
+          },
+        });
+      }
+      continue;
+    }
+    const units = typeof metric.units === "string" ? metric.units : "";
+    for (const point of metric.data) {
+      const date = isObject(point) ? parseHealthDate(point.date) : null;
+      const qty = isObject(point) ? num(point.qty) : null;
+      const value = date && qty !== null ? scalarValue(kind, qty, units) : null;
+      if (!date || value === null) {
+        ignored++;
+        continue;
+      }
+      const day = dayOf(date, timeZone);
+      const key = `${kind}|${day}`;
+      const entry = scalars.get(key) ?? { kind, day, values: [], last: null };
+      entry.values.push(value);
+      if (!entry.last || date.getTime() >= entry.last.at) entry.last = { at: date.getTime(), value };
+      scalars.set(key, entry);
+    }
+  }
+  for (const entry of scalars.values()) {
+    const sum = entry.values.reduce((a, b) => a + b, 0);
+    const value =
+      entry.kind === "weight"
+        ? round(entry.last!.value, 2)
+        : entry.kind === "hrv" || entry.kind === "resting_hr"
+          ? round(sum / entry.values.length, 1)
+          : entry.kind === "steps"
+            ? Math.round(sum)
+            : round(sum, 1);
+    metrics.push({ kind: entry.kind, day: entry.day, value });
+  }
+  metrics.sort((a, b) => a.day.localeCompare(b.day) || a.kind.localeCompare(b.kind));
+  return { workouts, metrics, ignored };
+}

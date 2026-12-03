@@ -1,0 +1,96 @@
+import { withTransaction, type Queryable } from "../../lib/db";
+import type { Actor } from "../../lib/audit/audit";
+import type { Keyring } from "../../lib/crypto/field-encryption";
+import { emitEvent } from "../../lib/events/events";
+import { saveDailyMetrics } from "../health/metrics";
+import { parseHealthExport } from "./health-export";
+import { upsertHealthWorkouts } from "./workouts";
+
+/**
+ * Réception d'un envoi de Health Auto Export (POST /api/capture/sante, jeton
+ * de portée « sante », ADR 0028) : séances rangées dans le journal du sport,
+ * mesures chiffrées dans le module Santé, une ligne de réception sans contenu.
+ * Tout ou rien, dans une transaction.
+ */
+export type HealthReceipt = {
+  workouts: { created: number; updated: number; merged: number };
+  metrics: number;
+  ignored: number;
+  /** Phrase courte pour la réponse HTTP (l'app ne l'affiche pas, mais elle aide au réglage). */
+  message: string;
+};
+
+/** Réceptions gardées 60 jours (centre des connecteurs, Réglages › Sport). */
+export const RECEIPT_RETENTION_DAYS = 60;
+
+export async function ingestHealthExport(
+  db: Queryable,
+  keyring: Keyring,
+  body: unknown,
+  options: { automation?: string | null; actor?: Actor } = {},
+): Promise<HealthReceipt> {
+  const actor = options.actor ?? "owner";
+  const parsed = parseHealthExport(body);
+  return withTransaction(db, async (client) => {
+    const workouts = await upsertHealthWorkouts(client, parsed.workouts, actor);
+    const metrics = await saveDailyMetrics(client, keyring, parsed.metrics);
+    await client.query(
+      `INSERT INTO apple_health_receipts (automation, workouts_created, workouts_updated, metrics_saved, ignored) VALUES ($1, $2, $3, $4, $5)`,
+      [options.automation?.slice(0, 120) || null, workouts.created + workouts.merged, workouts.updated, metrics, parsed.ignored],
+    );
+    await client.query(`DELETE FROM apple_health_receipts WHERE received_at < now() - make_interval(days => $1)`, [RECEIPT_RETENTION_DAYS]);
+    await emitEvent(client, {
+      type: "sport.health_received",
+      actor,
+      payload: { workouts: workouts.created + workouts.merged + workouts.updated, metrics, ignored: parsed.ignored },
+    });
+    if (metrics) {
+      const kinds = [...new Set(parsed.metrics.map((m) => m.kind))].sort();
+      await emitEvent(client, { type: "health.metrics_received", actor, payload: { count: metrics, kinds } });
+    }
+    const parts = [
+      workouts.created + workouts.merged ? `${workouts.created + workouts.merged} séance(s) nouvelle(s)` : "",
+      workouts.updated ? `${workouts.updated} mise(s) à jour` : "",
+      metrics ? `${metrics} mesure(s)` : "",
+    ].filter(Boolean);
+    return {
+      workouts: { created: workouts.created, updated: workouts.updated, merged: workouts.merged },
+      metrics,
+      ignored: parsed.ignored,
+      message: parts.length ? `Reçu : ${parts.join(", ")}.` : "Reçu : rien de nouveau.",
+    };
+  });
+}
+
+export type ReceiptRow = {
+  receivedAt: Date;
+  automation: string | null;
+  workoutsCreated: number;
+  workoutsUpdated: number;
+  metricsSaved: number;
+  ignored: number;
+};
+
+export async function listReceipts(db: Queryable, limit = 10): Promise<ReceiptRow[]> {
+  return (
+    await db.query<{
+      received_at: Date;
+      automation: string | null;
+      workouts_created: number;
+      workouts_updated: number;
+      metrics_saved: number;
+      ignored: number;
+    }>(
+      `SELECT received_at, automation, workouts_created, workouts_updated, metrics_saved, ignored
+         FROM apple_health_receipts ORDER BY received_at DESC LIMIT $1`,
+      [limit],
+    )
+  ).rows.map((r) => ({
+    receivedAt: r.received_at,
+    automation: r.automation,
+    workoutsCreated: r.workouts_created,
+    workoutsUpdated: r.workouts_updated,
+    metricsSaved: r.metrics_saved,
+    ignored: r.ignored,
+  }));
+}

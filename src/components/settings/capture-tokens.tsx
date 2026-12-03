@@ -13,7 +13,7 @@ import { api } from "../use-api";
 export type TokenRow = {
   id: string;
   label: string;
-  scope: "capture" | "assistant" | "documents";
+  scope: "capture" | "assistant" | "documents" | "sante" | "sport";
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -24,6 +24,8 @@ const SCOPE_LABELS: Record<TokenRow["scope"], string> = {
   capture: "capture",
   assistant: "assistant (Dis Siri, SYLAS)",
   documents: "documents (Range ce ticket)",
+  sante: "Apple Santé (Health Auto Export)",
+  sport: "arrivée à la salle",
 };
 
 export function CaptureTokens({
@@ -31,11 +33,15 @@ export function CaptureTokens({
   endpoint,
   siriEndpoint,
   documentsEndpoint,
+  healthEndpoint,
+  arrivalEndpoint,
 }: {
   tokens: TokenRow[];
   endpoint: string;
   siriEndpoint: string;
   documentsEndpoint: string;
+  healthEndpoint: string;
+  arrivalEndpoint: string;
 }) {
   const { busy, error, run } = useAction();
   const [created, setCreated] = useState<string | null>(null);
@@ -120,6 +126,8 @@ export function CaptureTokens({
             <option value="capture">Capture (ajouter une tâche à trier)</option>
             <option value="assistant">Assistant (Dis Siri, SYLAS)</option>
             <option value="documents">Documents (Range ce ticket)</option>
+            <option value="sante">Apple Santé (séances et mesures)</option>
+            <option value="sport">Sport (arrivée à la salle)</option>
           </select>
         </label>
         <button type="submit" className="btn primary" disabled={busy}>
@@ -128,7 +136,8 @@ export function CaptureTokens({
       </form>
       <p className="tiny muted">
         Capture : <code className="mono">{endpoint}</code> · Assistant : <code className="mono">{siriEndpoint}</code> · Documents :{" "}
-        <code className="mono">{documentsEndpoint}</code>
+        <code className="mono">{documentsEndpoint}</code> · Apple Santé : <code className="mono">{healthEndpoint}</code> · Arrivée à la
+        salle : <code className="mono">{arrivalEndpoint}</code>
       </p>
     </div>
   );

@@ -29,6 +29,13 @@
  *   boîte d'envoi des catégories, synchro bancaire demandée toutes les 8 h) ;
  * - classement des transactions par Claude, toutes les 5 minutes et dès
  *   qu'une synchro apporte des transactions (ADR 0027).
+ *
+ * Ajouts du lot 5 (sport et journal) :
+ * - Strava est un connecteur (activités des 7 derniers jours, toutes les
+ *   30 minutes) ; son cache est purgé chaque heure, branché ou non (ADR 0028) ;
+ * - les règles du sport et du journal tournent dans le centre
+ *   d'automatisations (séance enregistrée, forme du jour, entretien,
+ *   habitudes cochées seules, journal du soir).
  * Les tâches d'un module coupé (Réglages › Modules) ne tournent pas.
  *
  * Arrêt propre sur SIGTERM (docker compose stop) : les tâches en cours finissent.
@@ -49,6 +56,7 @@ import { isModuleEnabled } from "../src/lib/modules/settings";
 import { extendOccurrenceWindows } from "../src/domains/calendar/events";
 import { triagePending } from "../src/domains/mail/triage";
 import { classifyPending } from "../src/domains/finances/classify";
+import { purgeStravaCache } from "../src/domains/sport/strava";
 import { expireOldProposals } from "../src/domains/assistant/proposals";
 import { processAutomationEvents, runDueAutomations, startAutomations, type EngineDeps } from "../src/automations/engine";
 
@@ -203,6 +211,15 @@ const jobs: Job[] = [
         const id = String(event.payload.notificationId);
         await pushNotificationIfNeeded(client, id, sendPush);
       });
+    },
+  },
+  {
+    // Cache Strava : 7 jours au plus (politique de l'API Strava, ADR 0028), même si Strava est débranché ou coupé.
+    name: "strava-cache",
+    everyMs: 60 * 60_000,
+    run: async () => {
+      const purged = await purgeStravaCache(pool);
+      if (purged.activities || purged.gear) logger.info("cache Strava purgé", { ...purged });
     },
   },
   {

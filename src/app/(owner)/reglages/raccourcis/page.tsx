@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Panel } from "@/components/hud";
 import { CaptureTokens } from "@/components/settings/capture-tokens";
 import { publicUrl } from "@/lib/env";
@@ -18,6 +19,8 @@ export default async function ShortcutsPage() {
   const endpoint = new URL("/api/capture", publicUrl()).href;
   const siriEndpoint = new URL("/api/assistant/siri", publicUrl()).href;
   const documentsEndpoint = new URL("/api/capture/document", publicUrl()).href;
+  const healthEndpoint = new URL("/api/capture/sante", publicUrl()).href;
+  const arrivalEndpoint = new URL("/api/capture/sport", publicUrl()).href;
   return (
     <div className="stack">
       <div>
@@ -25,7 +28,9 @@ export default async function ShortcutsPage() {
         <p className="page-intro">
           Trois Raccourcis : « Note dans SYLAS » range une phrase en tâche « à trier » ; « SYLAS » pose une question à l&apos;assistant, qui
           répond à voix haute et ne fait que des propositions à valider ; « Range ce ticket » envoie une photo ou un PDF dans Documents.
-          Chaque jeton n&apos;ouvre que sa porte ; SYLAS reste joignable uniquement par Tailscale.
+          Deux portées de plus pour le sport (mode d&apos;emploi dans <Link href="/reglages/sport">Réglages › Sport</Link>) : « Apple Santé
+          » pour Health Auto Export, « Sport » pour l&apos;arrivée à la salle. Chaque jeton n&apos;ouvre que sa porte ; SYLAS reste
+          joignable uniquement par Tailscale.
         </p>
       </div>
       <div className="g">
@@ -34,6 +39,8 @@ export default async function ShortcutsPage() {
             endpoint={endpoint}
             siriEndpoint={siriEndpoint}
             documentsEndpoint={documentsEndpoint}
+            healthEndpoint={healthEndpoint}
+            arrivalEndpoint={arrivalEndpoint}
             tokens={tokens.map((t) => ({
               id: t.id,
               label: t.label,

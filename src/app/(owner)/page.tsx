@@ -9,6 +9,8 @@ import { MailList } from "@/components/mail/mail-list";
 import { QuickAdd } from "@/components/tasks/quick-add";
 import { TaskList } from "@/components/tasks/task-list";
 import { SlotList } from "@/components/health/slots";
+import { HabitChecklist } from "@/components/journal/journal-forms";
+import { PendingWorkoutActions } from "@/components/sport/workout-forms";
 import { toTaskItem } from "@/components/tasks/to-item";
 import { addDays, localDate, localTime, startOfLocalDay, startOfWeek } from "@/lib/time";
 import { listOccurrences } from "@/domains/calendar/events";
@@ -35,6 +37,12 @@ import { daySchedule } from "@/domains/health/intakes";
 import { countOpenShopping } from "@/domains/health/shopping";
 import { formatCents } from "@/domains/finances/format";
 import { listBudgets } from "@/domains/finances/overview";
+import { describeFrequency } from "@/domains/journal/format";
+import { isWritten } from "@/domains/journal/entries";
+import { habitBoard } from "@/domains/journal/habits";
+import { readinessSuggestsLight } from "@/domains/sport/readiness";
+import { getReadiness } from "@/domains/sport/readiness-store";
+import { listWorkouts, rotationState } from "@/domains/sport/workouts";
 import { weatherBaseUrl } from "@/lib/env";
 import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
@@ -48,7 +56,8 @@ export const metadata = { title: "Cockpit" };
  * propositions à valider, mails à traiter, colis, méga hub (lot 2) ; agenda
  * du jour et de la semaine, trois priorités, capture rapide (lot 1) ; prises
  * du jour (sans aucun nom), anniversaires, documents à renouveler, courses
- * (lot 3) ; santé du système, notifications, journal, contextes, sécurité,
+ * (lot 3) ; finances (lot 4) ; séance du jour, habitudes et journal du soir
+ * (lot 5) ; santé du système, notifications, événements, contextes, sécurité,
  * feuille de route (socle). Un widget n'apparaît que si son module est actif.
  */
 export default async function CockpitPage() {
@@ -97,6 +106,8 @@ export default async function CockpitPage() {
   const healthOn = modules.find((m) => m.id === "sante")?.enabled ?? false;
   const documentsOn = modules.find((m) => m.id === "documents")?.enabled ?? false;
   const financesOn = modules.find((m) => m.id === "finances")?.enabled ?? false;
+  const sportOn = modules.find((m) => m.id === "sport")?.enabled ?? false;
+  const journalOn = modules.find((m) => m.id === "journal")?.enabled ?? false;
   // Lot 2 : chaque widget ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
   const [briefing, weather, proposals, mails, mailCounts, parcels, hub, hubTop] = await Promise.all([
     assistantOn ? getBriefing(pool, "morning", today) : null,
@@ -118,6 +129,17 @@ export default async function CockpitPage() {
     // Lot 4 : soldes et transactions à classer (rien n'est demandé à Actual ici).
     financesOn ? listBudgets(pool) : [],
   ]);
+  // Lot 5 : la séance du jour (rotation, forme du jour sans aucune mesure), les habitudes et le journal du soir.
+  const [rotation, readiness, weekWorkouts, habits, written] = await Promise.all([
+    sportOn ? rotationState(pool, today) : null,
+    sportOn ? getReadiness(pool, today) : null,
+    sportOn ? listWorkouts(pool, { from: monday, to: today, status: "done" }) : [],
+    journalOn ? habitBoard(pool, today) : [],
+    journalOn ? isWritten(pool, today) : true,
+  ]);
+  const plan = rotation?.plan ?? null;
+  const lightSession = Boolean(readiness && readinessSuggestsLight(readiness.level));
+  const habitsLeft = habits.filter((h) => h.scheduled && h.state === "none").length;
   const toClassify = budgets.reduce((n, b) => n + b.toClassify, 0);
   const duePrises = slots.filter((s) => s.pending > 0 && s.at <= now).reduce((n, s) => n + s.pending, 0);
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
@@ -146,6 +168,9 @@ export default async function CockpitPage() {
     proposals.length > 0 ? `${proposals.length} proposition${proposals.length > 1 ? "s" : ""} à valider.` : "",
     duePrises > 0 ? `${duePrises} prise${duePrises > 1 ? "s" : ""} à confirmer.` : "",
     toClassify > 0 ? `${toClassify} transaction${toClassify > 1 ? "s" : ""} à classer.` : "",
+    plan?.kind === "planned" ? `Séance prévue : ${plan.routine.name}${lightSession ? " (version allégée proposée)" : ""}.` : "",
+    rotation && rotation.pending.length > 0 ? "Une arrivée à la salle attend ta confirmation." : "",
+    habitsLeft > 0 ? `${habitsLeft} habitude${habitsLeft > 1 ? "s" : ""} à cocher.` : "",
     birthdays[0]?.nextBirthday?.inDays === 0 ? `Anniversaire aujourd'hui : ${birthdays[0].displayName}.` : "",
     expiring && expiring.expired > 0
       ? `${expiring.expired} document${expiring.expired > 1 ? "s" : ""} expiré${expiring.expired > 1 ? "s" : ""}.`
@@ -329,6 +354,74 @@ export default async function CockpitPage() {
         </Panel>
       )}
 
+      {sportOn && rotation && (
+        <Panel id="sport" title="Sport" aside={<Link href="/sport">Tout voir</Link>}>
+          <div className="stack" style={{ gap: 8 }}>
+            {plan?.kind === "none" && <Empty>Pas encore de rotation : crée tes séances dans Sport › Plan.</Empty>}
+            {plan?.kind === "planned" && (
+              <p>
+                Séance prévue : <strong>{plan.routine.name}</strong>
+              </p>
+            )}
+            {plan?.kind === "next" && (
+              <p>
+                Prochaine séance : <strong>{plan.routine.name}</strong>
+              </p>
+            )}
+            {plan?.kind === "rest" && (
+              <p>
+                Repos. Prochaine séance : <strong>{plan.routine.name}</strong>, {formatDay(plan.nextDay)}.
+              </p>
+            )}
+            {plan?.kind === "done" && <p>Séance du jour faite{plan.routine ? ` : ${plan.routine.name}` : ""}. ✓</p>}
+            {lightSession && plan && (plan.kind === "planned" || plan.kind === "next") && (
+              <p className="tiny warn">Version allégée proposée aujourd&apos;hui.</p>
+            )}
+            {rotation.pending.slice(0, 1).map((w) => (
+              <div key={w.id} className="stack" style={{ gap: 4 }}>
+                <p className="tiny">
+                  Arrivée à {w.place ?? "la salle"} à {formatTime(w.arrivedAt ?? w.startedAt)} : à confirmer.
+                </p>
+                <PendingWorkoutActions id={w.id} label={`arrivée de ${formatTime(w.arrivedAt ?? w.startedAt)}`} />
+              </div>
+            ))}
+            <p className="mono tiny muted">
+              {weekWorkouts.length} SÉANCE{weekWorkouts.length > 1 ? "S" : ""} CETTE SEMAINE
+            </p>
+          </div>
+        </Panel>
+      )}
+
+      {journalOn && (
+        <Panel id="journal-du-jour" title="Journal du jour" aside={<Link href="/journal">{written ? "Écrit" : "À écrire"}</Link>}>
+          {habits.length === 0 ? (
+            <Empty>
+              Aucune habitude. <Link href="/journal/habitudes">Crée-les</Link> ou importe-les de Notion.
+            </Empty>
+          ) : (
+            <HabitChecklist
+              day={today}
+              habits={habits
+                .filter((h) => h.scheduled)
+                .slice(0, 6)
+                .map((h) => ({
+                  id: h.habit.id,
+                  name: h.habit.name,
+                  state: h.state,
+                  automatic: h.automatic,
+                  scheduled: h.scheduled,
+                  detail: [describeFrequency(h.habit), h.streak.value ? `série de ${h.streak.value} ${h.streak.unit}` : ""]
+                    .filter(Boolean)
+                    .join(" · "),
+                }))}
+            />
+          )}
+          <Link className="lnk" href="/journal">
+            {written ? "Relire le journal du jour →" : "Écrire le journal du jour →"}
+          </Link>
+        </Panel>
+      )}
+
       {budgets.length > 0 && (
         <Panel id="finances" title="Finances" aside={<Link href="/finances">Tout voir</Link>}>
           <ul className="list" style={{ gap: 6 }}>
@@ -504,7 +597,7 @@ export default async function CockpitPage() {
         )}
       </Panel>
 
-      <Panel id="journal" title="Journal" aside="Événements" span={5}>
+      <Panel id="evenements" title="Événements" aside="Journal de SYLAS" span={5}>
         {events.length === 0 ? (
           <Empty>Le journal est vide. Chaque élément créé, lien ajouté ou synchronisation y laissera une ligne.</Empty>
         ) : (
@@ -518,7 +611,7 @@ export default async function CockpitPage() {
             ))}
           </ol>
         )}
-        <Link className="lnk" href="/journal">
+        <Link className="lnk" href="/reglages/journaux">
           Tout le journal →
         </Link>
       </Panel>

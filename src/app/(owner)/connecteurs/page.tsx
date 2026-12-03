@@ -3,6 +3,8 @@ import { formatAgo, formatDateTime } from "@/components/format";
 import { StatusDot, type Status } from "@/components/hud";
 import { CONNECTOR_CATALOG, findDefinition } from "@/connectors/registry";
 import { listConnectors, type ConnectorRow } from "@/connectors/store";
+import { listReceipts } from "@/domains/sport/apple-health";
+import { listCaptureTokens } from "@/domains/tasks/capture";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -17,22 +19,26 @@ const STATUS: Record<ConnectorRow["status"], { status: Status; label: string }> 
 
 /**
  * Centre des connecteurs (ADR 0006) : état de chaque source branchée
- * (dernière synchronisation, erreur, fin de consentement) et liste de ceux qui
- * arrivent avec les prochains lots.
+ * (dernière synchronisation, erreur, fin de consentement), les sources qui
+ * ENVOIENT à SYLAS avec un jeton (Apple Santé, lot 5) et la liste de ceux
+ * qui arrivent avec les prochains lots.
  */
 export default async function ConnectorsPage() {
   await requireOwnerPage();
-  const connectors = await listConnectors(getPool());
+  const pool = getPool();
+  const [connectors, receipts, tokens] = await Promise.all([listConnectors(pool), listReceipts(pool, 1), listCaptureTokens(pool)]);
   const configuredKinds = new Set(connectors.map((c) => c.kind));
-  const planned = CONNECTOR_CATALOG.filter((c) => !configuredKinds.has(c.kind));
+  const inbound = CONNECTOR_CATALOG.filter((c) => c.inboundScope);
+  const planned = CONNECTOR_CATALOG.filter((c) => !configuredKinds.has(c.kind) && !c.inboundScope);
 
   return (
     <div className="stack">
       <div>
         <h1 className="page-title">Centre des connecteurs</h1>
         <p className="page-intro">
-          C&apos;est toujours le NAS qui va chercher les données : aucune source n&apos;écrit directement dans SYLAS. Les accès sont
-          chiffrés en base, en lecture seule dès que possible. Après trois échecs d&apos;affilée, la santé du système envoie une alerte.
+          Le NAS va chercher les données ; seuls Apple Santé et les Raccourcis iOS envoient eux-mêmes, avec un jeton qui ne permet que
+          d&apos;ajouter. Les accès sont chiffrés en base, en lecture seule dès que possible. Après trois échecs d&apos;affilée, la santé du
+          système envoie une alerte.
         </p>
       </div>
 
@@ -90,6 +96,49 @@ export default async function ConnectorsPage() {
             </table>
           </div>
         )}
+      </section>
+
+      <section className="panel" aria-labelledby="t-inbound">
+        <h2 id="t-inbound" className="lbl">
+          <span>◢ Envoient à SYLAS</span>
+          <b>{inbound.length}</b>
+        </h2>
+        <div className="table-wrap">
+          <table className="table">
+            <caption className="sr">Sources qui envoient à SYLAS avec un jeton</caption>
+            <thead>
+              <tr>
+                <th scope="col">Source</th>
+                <th scope="col">Dernier envoi</th>
+                <th scope="col">Jetons actifs</th>
+                <th scope="col">À savoir</th>
+              </tr>
+            </thead>
+            <tbody>
+              {inbound.map((c) => {
+                const active = tokens.filter((t) => t.scope === c.inboundScope && !t.revokedAt).length;
+                const last = c.kind === "health-auto-export" ? (receipts[0]?.receivedAt ?? null) : null;
+                return (
+                  <tr key={c.kind}>
+                    <td>
+                      {c.label}
+                      <div className="mono tiny muted">lot {c.lot}</div>
+                    </td>
+                    <td>
+                      {last ? (
+                        <StatusDot status="ok" label={formatAgo(last).toUpperCase()} />
+                      ) : (
+                        <StatusDot status="unknown" label={active ? "RIEN REÇU" : "PAS DE JETON"} />
+                      )}
+                    </td>
+                    <td className="mono tiny">{active}</td>
+                    <td className="tiny muted">{c.caveat ?? "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section className="panel" aria-labelledby="t-planned">

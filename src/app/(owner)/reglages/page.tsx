@@ -33,6 +33,16 @@ const SECTIONS = [
     title: "Finances",
     text: "Actual Budget (un budget par entité), accès bancaires, classement des transactions par Claude.",
   },
+  {
+    href: "/reglages/sport",
+    title: "Sport",
+    text: "Apple Santé (Health Auto Export), arrivée à la salle par un Raccourci, Strava affiché.",
+  },
+  {
+    href: "/reglages/journaux",
+    title: "Journaux de SYLAS",
+    text: "Journal d'événements et journal d'audit : ce qui s'est passé, qui a fait quoi.",
+  },
 ] as const;
 
 export default async function SettingsPage() {

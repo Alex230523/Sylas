@@ -612,3 +612,18 @@ export async function listSchedulableTasks(db: Queryable, today = localDate(), l
   const horizon = addDays(today, 14);
   return tasks.filter((t) => !t.plannedOn || t.plannedOn < today || t.plannedOn > horizon).slice(0, limit);
 }
+
+/**
+ * Titres des tâches faites un jour donné, les plus récentes d'abord (journal
+ * du soir, lot 5). `from` et `to` bornent la journée locale en instants.
+ */
+export async function listCompletedBetween(db: Queryable, from: Date, to: Date, limit = 10): Promise<string[]> {
+  return (
+    await db.query<{ title: string }>(
+      `SELECT i.title FROM tasks t JOIN items i ON i.id = t.item_id
+        WHERE t.status = 'done' AND t.completed_at >= $1 AND t.completed_at < $2 AND i.archived_at IS NULL
+        ORDER BY t.completed_at DESC LIMIT $3`,
+      [from, to, limit],
+    )
+  ).rows.map((r) => r.title);
+}

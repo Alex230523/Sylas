@@ -20,6 +20,11 @@ import { ConnectorAuthError } from "./types";
  * L'adresse de retour (redirect URI) est https://<SYLAS_URL>/api/mail/oauth/retour :
  * le navigateur d'Alex y revient par Tailscale, le fournisseur n'a jamais
  * besoin de joindre SYLAS.
+ *
+ * Lot 5 : Strava (activités affichées, ADR 0028) passe par le même chemin,
+ * avec ses particularités : pas de PKCE (non documenté chez Strava), portées
+ * séparées par des virgules, application rangée dans Réglages › Sport et
+ * retour sur /api/sport/strava/retour.
  */
 export const OAUTH_PROVIDERS = {
   google: {
@@ -43,10 +48,33 @@ export const OAUTH_PROVIDERS = {
     ],
     extra: { response_mode: "query", prompt: "select_account" } as Record<string, string>,
   },
+  strava: {
+    label: "Strava",
+    authorizeUrl: "https://www.strava.com/oauth/authorize",
+    tokenUrl: "https://www.strava.com/oauth/token",
+    // Lecture seule : activités (privées comprises) et profil (vélos et chaussures). Jamais d'écriture.
+    scopes: ["read", "activity:read_all", "profile:read_all"],
+    extra: { approval_prompt: "auto" } as Record<string, string>,
+  },
 } as const;
 
 export type OAuthProvider = keyof typeof OAUTH_PROVIDERS;
 export const OAUTH_PROVIDER_IDS = Object.keys(OAUTH_PROVIDERS) as [OAuthProvider, ...OAuthProvider[]];
+
+/** Fournisseurs des boîtes mail (Réglages › Mails). */
+export const MAIL_OAUTH_PROVIDERS = ["google", "microsoft"] as const;
+export type MailOAuthProvider = (typeof MAIL_OAUTH_PROVIDERS)[number];
+
+export function isMailProvider(provider: OAuthProvider): provider is MailOAuthProvider {
+  return (MAIL_OAUTH_PROVIDERS as readonly string[]).includes(provider);
+}
+
+/** Ce qui change d'un fournisseur à l'autre en dehors des adresses. */
+const PROVIDER_RULES: Record<OAuthProvider, { pkce: boolean; scopeSeparator: string; settings: string }> = {
+  google: { pkce: true, scopeSeparator: " ", settings: "Réglages › Mails" },
+  microsoft: { pkce: true, scopeSeparator: " ", settings: "Réglages › Mails" },
+  strava: { pkce: false, scopeSeparator: ",", settings: "Réglages › Sport" },
+};
 
 /** Adresses des points d'entrée (remplacées par un faux serveur dans les tests). */
 export type OAuthEndpoints = { authorizeUrl: string; tokenUrl: string };
@@ -65,16 +93,24 @@ type Meta = { ipAddress?: string | null; userAgent?: string | null };
 
 // ── Applications OAuth (Réglages › Mails) ───────────────────────────────
 
-export const oauthAppInputSchema = z.object({
+/** Application d'un fournisseur, tous fournisseurs confondus (les routes restreignent). */
+export const oauthAppSchema = z.object({
   provider: z.enum(OAUTH_PROVIDER_IDS),
-  clientId: z.string().trim().min(8).max(300),
+  // Strava : un nombre de quelques chiffres ; Google et Microsoft : 8 caractères au moins (schéma de Réglages › Mails).
+  clientId: z.string().trim().min(1).max(300),
   clientSecret: z.string().trim().min(8).max(500),
   // Microsoft : date d'expiration du secret, affichée dans Azure (rappel 30 jours avant).
   secretExpiresOn: z.iso.date().nullish(),
 });
 
-export type OAuthAppStatus = {
-  provider: OAuthProvider;
+/** Réglages › Mails : seulement Google et Microsoft. */
+export const oauthAppInputSchema = oauthAppSchema.extend({
+  provider: z.enum(MAIL_OAUTH_PROVIDERS),
+  clientId: z.string().trim().min(8).max(300),
+});
+
+export type OAuthAppStatus<P extends OAuthProvider = OAuthProvider> = {
+  provider: P;
   label: string;
   configured: boolean;
   clientId: string | null;
@@ -82,13 +118,16 @@ export type OAuthAppStatus = {
   secretExpiresOn: string | null;
 };
 
-export async function listOAuthApps(db: Queryable): Promise<OAuthAppStatus[]> {
+export async function listOAuthApps<P extends OAuthProvider = MailOAuthProvider>(
+  db: Queryable,
+  providers: readonly P[] = MAIL_OAUTH_PROVIDERS as unknown as readonly P[],
+): Promise<OAuthAppStatus<P>[]> {
   const rows = (
     await db.query<{ provider: OAuthProvider; client_id: string; client_secret_hint: string; secret_expires_on: string | null }>(
       `SELECT provider, client_id, client_secret_hint, secret_expires_on FROM oauth_apps`,
     )
   ).rows;
-  return OAUTH_PROVIDER_IDS.map((provider) => {
+  return providers.map((provider) => {
     const row = rows.find((r) => r.provider === provider);
     return {
       provider,
@@ -104,11 +143,11 @@ export async function listOAuthApps(db: Queryable): Promise<OAuthAppStatus[]> {
 export async function saveOAuthApp(
   db: Queryable,
   keyring: Keyring,
-  input: z.input<typeof oauthAppInputSchema>,
+  input: z.input<typeof oauthAppSchema>,
   actor: Actor,
   meta: Meta = {},
 ): Promise<void> {
-  const data = oauthAppInputSchema.parse(input);
+  const data = oauthAppSchema.parse(input);
   await withTransaction(db, async (client) => {
     await client.query(
       `INSERT INTO oauth_apps (provider, client_id, client_secret_encrypted, client_secret_hint, secret_expires_on)
@@ -123,7 +162,12 @@ export async function saveOAuthApp(
         data.secretExpiresOn ?? null,
       ],
     );
-    await audit(client, { actor, action: "mail.oauth_app_saved", target: data.provider, ...meta });
+    await audit(client, {
+      actor,
+      action: data.provider === "strava" ? "sport.strava_app_saved" : "mail.oauth_app_saved",
+      target: data.provider,
+      ...meta,
+    });
   });
 }
 
@@ -137,7 +181,7 @@ export async function readOAuthApp(db: Queryable, keyring: Keyring, provider: OA
       [provider],
     )
   ).rows[0];
-  if (!row) throw new ConnectorAuthError(`application ${OAUTH_PROVIDERS[provider].label} absente : Réglages › Mails`);
+  if (!row) throw new ConnectorAuthError(`application ${OAUTH_PROVIDERS[provider].label} absente : ${PROVIDER_RULES[provider].settings}`);
   return { clientId: row.client_id, clientSecret: decryptField(keyring, row.client_secret_encrypted, secretContext(provider)) };
 }
 
@@ -187,14 +231,14 @@ export async function startAuthorization(
   );
   const endpoints = input.endpoints ?? defaultEndpoints(input.provider);
   const url = new URL(endpoints.authorizeUrl);
+  const rules = PROVIDER_RULES[input.provider];
   url.search = new URLSearchParams({
     client_id: app.clientId,
     response_type: "code",
     redirect_uri: input.redirectUri,
-    scope: OAUTH_PROVIDERS[input.provider].scopes.join(" "),
+    scope: OAUTH_PROVIDERS[input.provider].scopes.join(rules.scopeSeparator),
     state,
-    code_challenge: pkceChallenge(verifier),
-    code_challenge_method: "S256",
+    ...(rules.pkce ? { code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" } : {}),
     ...OAUTH_PROVIDERS[input.provider].extra,
   }).toString();
   return { authorizeUrl: url.toString() };
@@ -243,7 +287,21 @@ const tokenResponseSchema = z.object({
   scope: z.string().optional(),
 });
 
+/** Code d'erreur d'une réponse de jeton : `error` (OAuth), ou `errors[0]` (Strava : {resource, field, code}). */
+function tokenErrorCode(data: { error?: unknown; errors?: unknown }): string | null {
+  if (typeof data.error === "string") return data.error;
+  const first = Array.isArray(data.errors) ? (data.errors[0] as { field?: unknown; code?: unknown } | undefined) : undefined;
+  if (first && typeof first.code === "string") {
+    // Strava : jeton de rafraîchissement, code ou application refusés = l'équivalent d'invalid_grant.
+    return first.code === "invalid" && ["refresh_token", "code", "client_id", "client_secret"].includes(String(first.field))
+      ? "invalid_grant"
+      : first.code;
+  }
+  return null;
+}
+
 async function tokenRequest(
+  provider: OAuthProvider,
   endpoints: OAuthEndpoints,
   body: Record<string, string>,
   doFetch: typeof fetch,
@@ -260,12 +318,14 @@ async function tokenRequest(
   } catch {
     throw new Error("fournisseur OAuth injoignable (erreur réseau)");
   }
-  const data = (await response.json().catch(() => ({}))) as { error?: unknown };
+  const data = (await response.json().catch(() => ({}))) as { error?: unknown; errors?: unknown };
   if (!response.ok) {
-    const code = typeof data.error === "string" ? data.error : `HTTP ${response.status}`;
+    const code = tokenErrorCode(data) ?? `HTTP ${response.status}`;
     // invalid_grant : accès révoqué, mot de passe changé, ou jeton expiré (application Google « en test »).
     if (code === "invalid_grant" || code === "invalid_client" || code === "unauthorized_client" || response.status === 401) {
-      throw new ConnectorAuthError(`accès refusé par le fournisseur (${code}) : reconnecte le compte dans Réglages › Mails`);
+      throw new ConnectorAuthError(
+        `accès refusé par le fournisseur (${code}) : reconnecte le compte dans ${PROVIDER_RULES[provider].settings}`,
+      );
     }
     throw new Error(`échange de jeton refusé (${code})`);
   }
@@ -285,6 +345,7 @@ export async function exchangeCode(input: {
 }): Promise<OAuthSecrets> {
   const now = input.now ?? new Date();
   const tokens = await tokenRequest(
+    input.provider,
     input.endpoints ?? defaultEndpoints(input.provider),
     {
       grant_type: "authorization_code",
@@ -292,7 +353,7 @@ export async function exchangeCode(input: {
       redirect_uri: input.redirectUri,
       client_id: input.app.clientId,
       client_secret: input.app.clientSecret,
-      code_verifier: input.codeVerifier,
+      ...(PROVIDER_RULES[input.provider].pkce ? { code_verifier: input.codeVerifier } : {}),
     },
     input.fetch ?? fetch,
   );
@@ -332,6 +393,7 @@ export async function ensureAccessToken(input: {
     return { accessToken: input.secrets.accessToken, secrets: input.secrets };
   }
   const tokens = await tokenRequest(
+    input.provider,
     input.endpoints ?? defaultEndpoints(input.provider),
     {
       grant_type: "refresh_token",

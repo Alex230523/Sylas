@@ -9,10 +9,11 @@ import { createGraphApi } from "./microsoft/graph-api";
 import {
   consumeAuthorization,
   exchangeCode,
+  isMailProvider,
   readOAuthApp,
   startAuthorization,
+  type MailOAuthProvider,
   type OAuthEndpoints,
-  type OAuthProvider,
   type OAuthSecrets,
 } from "./oauth";
 import { getConnector, requestSync, saveConnector, setConnectorEnabled } from "./store";
@@ -24,7 +25,7 @@ import { getConnector, requestSync, saveConnector, setConnectorEnabled } from ".
  * Les jetons sont chiffrés par saveConnector ; l'audit ne note jamais l'adresse
  * ni un jeton, seulement le fournisseur et le connecteur.
  */
-export const MAIL_KINDS: Record<OAuthProvider, string> = { google: "gmail", microsoft: "outlook-graph" };
+export const MAIL_KINDS: Record<MailOAuthProvider, string> = { google: "gmail", microsoft: "outlook-graph" };
 
 /** Nombre de jours de mails déjà reçus que l'IA trie au premier import (le reste n'est qu'archivé). */
 export const INITIAL_TRIAGE_DAYS = 7;
@@ -85,7 +86,7 @@ function addressSlug(address: string): string {
 }
 
 /** Adresse du compte autorisé, lue chez le fournisseur avec le jeton tout neuf. */
-async function accountAddress(provider: OAuthProvider, secrets: OAuthSecrets, deps: MailConnectDeps): Promise<string> {
+async function accountAddress(provider: MailOAuthProvider, secrets: OAuthSecrets, deps: MailConnectDeps): Promise<string> {
   const getToken = async () => secrets.accessToken!;
   if (provider === "google") {
     const gmail = createGmailApi({ baseUrl: deps.gmailBaseUrl, fetch: deps.fetch, getToken });
@@ -106,12 +107,16 @@ export async function finishMailConnection(
   const now = deps.now ?? new Date();
   if (!input.state) throw new AppError("INVALID_INPUT", "retour d'autorisation invalide");
   const pending = await consumeAuthorization(pool, keyring, input.state, now);
+  const provider = pending.provider;
+  // Un retour d'autorisation d'un autre fournisseur (Strava) ne branche jamais une boîte mail.
+  if (!isMailProvider(provider))
+    throw new AppError("INVALID_INPUT", "retour d'autorisation inattendu : recommence depuis Réglages › Mails");
   if (input.error || !input.code) {
     throw new AppError("INVALID_INPUT", input.error === "access_denied" ? "accès refusé chez le fournisseur" : "autorisation interrompue");
   }
-  const app = await readOAuthApp(pool, keyring, pending.provider);
+  const app = await readOAuthApp(pool, keyring, provider);
   const secrets = await exchangeCode({
-    provider: pending.provider,
+    provider,
     app,
     code: input.code,
     codeVerifier: pending.codeVerifier,
@@ -120,8 +125,8 @@ export async function finishMailConnection(
     fetch: deps.fetch,
     now,
   });
-  const address = await accountAddress(pending.provider, secrets, deps);
-  const kind = MAIL_KINDS[pending.provider];
+  const address = await accountAddress(provider, secrets, deps);
+  const kind = MAIL_KINDS[provider];
 
   return withTransaction(pool, async (client) => {
     const existing = pending.account.connectorId
@@ -139,9 +144,9 @@ export async function finishMailConnection(
     const id = existingRow?.id ?? `mail-${addressSlug(address)}`;
     const previous = existingRow ? mailAccountConfigSchema.safeParse(existingRow.config) : null;
     const config: MailAccountConfig = previous?.success
-      ? { ...previous.data, provider: pending.provider, address }
+      ? { ...previous.data, provider, address }
       : mailAccountConfigSchema.parse({
-          provider: pending.provider,
+          provider,
           address,
           triageFrom: new Date(now.getTime() - INITIAL_TRIAGE_DAYS * 86_400_000).toISOString(),
         });
@@ -161,7 +166,7 @@ export async function finishMailConnection(
       actor: options.actor,
       action: "mail.account_connected",
       target: id,
-      details: { provider: pending.provider, reconnected: Boolean(existingRow) },
+      details: { provider, reconnected: Boolean(existingRow) },
       ...options.meta,
     });
     return { connectorId: id, created: !existingRow };
