@@ -28,6 +28,7 @@ Le cœur commun de SYLAS, en **TypeScript pur** : aucune importation de Next.js,
 | `modules/`                   | Catalogue des 20 modules et interrupteurs                                                                                                   |
 | `system/health.ts`           | Sondes de la santé du système et alertes aux changements d'état                                                                             |
 | `jobs/scheduler.ts`          | Planificateur du worker                                                                                                                     |
+| `patch.ts`                   | `patchOf` : schéma de modification sans valeurs par défaut (un champ absent reste absent) — lot 7                                           |
 | `qr.ts`                      | Encodeur QR sans dépendance (repris de Powerchair Manager), pour le secret TOTP                                                             |
 
 ## Règles

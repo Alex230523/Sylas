@@ -5,6 +5,7 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { archiveItem, createItem, updateItem } from "../../lib/items/items";
 import { linkItems } from "../../lib/items/links";
+import { patchOf } from "../../lib/patch";
 import { createTask } from "../tasks/tasks";
 import {
   CYCLES,
@@ -77,7 +78,7 @@ export const plantInputSchema = z.object({
     .transform((v) => v || null),
   spaceId: z.uuid().nullish(),
 });
-export const plantPatchSchema = plantInputSchema.partial().refine((p) => Object.keys(p).length > 0, "rien à modifier");
+export const plantPatchSchema = patchOf(plantInputSchema);
 
 type PlantRow = {
   item_id: string;

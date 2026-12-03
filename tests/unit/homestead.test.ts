@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { plantPatchSchema } from "@/domains/homestead/plants";
+import { spacePatchSchema } from "@/domains/homestead/spaces";
 import { isAlertSender } from "@/domains/homestead/land";
 import {
   CYCLES,
@@ -119,5 +121,15 @@ describe("terrains", () => {
     expect(isAlertSender("pirate@immoweb.be.example.test", senders)).toBe(false);
     expect(isAlertSender("pirate@fauximmoweb.be", senders)).toBe(false);
     expect(isAlertSender(undefined, senders)).toBe(false);
+  });
+});
+
+describe("schémas de modification", () => {
+  it("un champ absent reste absent : pas de valeur par défaut dans un PATCH", () => {
+    expect(spacePatchSchema.parse({ notes: "Note fictive" })).toEqual({ notes: "Note fictive" });
+    expect(plantPatchSchema.parse({ name: "Tomate fictive" })).toEqual({ name: "Tomate fictive" });
+    expect(spacePatchSchema.parse({ status: "works" })).toEqual({ status: "works" });
+    expect(() => spacePatchSchema.parse({})).toThrow(/rien à modifier/);
+    expect(() => spacePatchSchema.parse({ phase: 12 })).toThrow();
   });
 });

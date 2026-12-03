@@ -113,6 +113,10 @@ describe("espaces et éléments", () => {
 
     await updateSpace(db.pool, roof, { status: "works", phase: 3 }, "owner");
     expect((await getSpace(db.pool, roof))!).toMatchObject({ status: "works", phase: 3 });
+    // Un PATCH partiel ne remet pas les autres champs à leur valeur par défaut.
+    const before = (await getSpace(db.pool, roof))!;
+    await updateSpace(db.pool, roof, { notes: "Note fictive" }, "owner");
+    expect((await getSpace(db.pool, roof))!).toMatchObject({ status: "works", phase: 3, priority: before.priority, zones: before.zones });
     await expect(updateSpace(db.pool, roof, { zones: ["inconnue" as never] }, "owner")).rejects.toThrow();
     const changed = await listEvents(db.pool, { type: "homestead.space_changed", limit: 10 });
     expect(changed.length).toBeGreaterThanOrEqual(3);

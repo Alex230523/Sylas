@@ -5,6 +5,7 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { archiveItem, createItem, getItem, updateItem } from "../../lib/items/items";
 import { linkItems, unlinkItems } from "../../lib/items/links";
+import { patchOf } from "../../lib/patch";
 import { addDays, localDate } from "../../lib/time";
 import { spendingBetween, transactionsByIds, type TransactionRow } from "../finances/overview";
 import {
@@ -71,7 +72,7 @@ export const spaceInputSchema = z.object({
   phase: z.number().int().min(1).max(9).default(1),
   budget: euros,
 });
-export const spacePatchSchema = spaceInputSchema.partial().refine((p) => Object.keys(p).length > 0, "rien à modifier");
+export const spacePatchSchema = patchOf(spaceInputSchema);
 
 export const elementInputSchema = z.object({
   name,
