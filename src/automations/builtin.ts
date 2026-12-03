@@ -42,6 +42,8 @@ import {
   trophySweep,
   yearRecap,
 } from "./memory-reminders";
+import { gardenCalendar, queueLandFromEvent, readLandAlerts, summarizeMemos } from "./knowledge-reminders";
+import { GARDEN_ACTIONS } from "../domains/homestead/format";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -932,6 +934,67 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return run.written.length
         ? { summary: parts.join(", ") }
         : { status: "skipped", summary: parts.join(", ") || "aucun voyage fini sans carnet" };
+    },
+  },
+
+  // ── Lot 7 · Notes et Homestead (ADR 0032, 0033) ────────────────────────
+
+  "compte-rendu-reunion": {
+    async onEvent(ctx) {
+      // Le mémo est déjà en file (receiveMemo) : l'événement ne fait que réveiller la règle.
+      if (ctx.event.type !== "note.memo_received" || !ctx.event.itemId) return null;
+      return { summary: ctx.dryRun ? "rédigerait le compte rendu du mémo" : "1 mémo à résumer", itemIds: [ctx.event.itemId] };
+    },
+    async onSchedule(ctx) {
+      const run = await summarizeMemos(ctx.pool, ctx.deps.ai, ctx.actor, ctx.today, ctx.dryRun);
+      if (ctx.dryRun) return { summary: `résumerait ${plural(run.waiting, "mémo", "mémos")} avec Claude Sonnet` };
+      const parts = [
+        run.summarized.length ? plural(run.summarized.length, "compte rendu rédigé", "comptes rendus rédigés") : "",
+        run.proposals ? plural(run.proposals, "tâche proposée", "tâches proposées") : "",
+        run.failed ? plural(run.failed, "mémo sans compte rendu", "mémos sans compte rendu") : "",
+        run.waiting ? plural(run.waiting, "mémo en attente de l'IA", "mémos en attente de l'IA") : "",
+      ].filter(Boolean);
+      return parts.length ? { summary: parts.join(", "), itemIds: run.summarized } : { status: "skipped", summary: "aucun mémo à résumer" };
+    },
+  },
+
+  "annonces-terrain": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (event.type !== "mail.triaged" || !event.itemId) return null;
+      if (ctx.dryRun) return null;
+      return (await queueLandFromEvent(client, event, ctx.now))
+        ? { summary: "1 alerte immobilière à lire", itemIds: [event.itemId] }
+        : null;
+    },
+    async onSchedule(ctx) {
+      const run = await readLandAlerts(ctx.pool, ctx.deps.ai, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: `lirait ${plural(run.waiting, "alerte", "alertes")} avec Claude Haiku` };
+      const parts = [
+        run.listings.length ? plural(run.listings.length, "nouvelle annonce", "nouvelles annonces") : "",
+        run.existing ? plural(run.existing, "annonce déjà connue", "annonces déjà connues") : "",
+        run.failed ? plural(run.failed, "lecture à refaire", "lectures à refaire") : "",
+        run.waiting ? plural(run.waiting, "alerte en attente de l'IA", "alertes en attente de l'IA") : "",
+      ].filter(Boolean);
+      return parts.length ? { summary: parts.join(", "), itemIds: run.listings } : { status: "skipped", summary: "aucune alerte à lire" };
+    },
+  },
+
+  "calendrier-potager": {
+    async onSchedule(ctx) {
+      const { reminders, created } = await gardenCalendar(ctx.pool, ctx.actor, ctx.today, ctx.dryRun);
+      const details = reminders.map((r) => `${GARDEN_ACTIONS[r.action].verb} : ${r.plants.join(", ")}`);
+      if (ctx.dryRun)
+        return {
+          summary: created.length ? plural(created.length, "rappel à créer", "rappels à créer") : "rien de nouveau ce mois-ci",
+          details,
+        };
+      return created.length
+        ? {
+            summary: plural(created.length, "rappel du potager", "rappels du potager"),
+            itemIds: created.flatMap((r) => (r.taskId ? [r.taskId] : [])),
+          }
+        : { status: "skipped", summary: reminders.length ? "rappels du mois déjà faits" : "rien à semer, planter ou récolter ce mois-ci" };
     },
   },
 };

@@ -410,6 +410,40 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
     ai: "carnet",
   },
+  {
+    id: "compte-rendu-reunion",
+    name: "Compte rendu de réunion",
+    description:
+      "Un mémo vocal dicté après une réunion (Raccourci « Mémo pour SYLAS », transcrit sur l'iPhone) devient une note rattachée à la réunion ; Claude Sonnet en rédige le compte rendu et les décisions, et te propose les tâches à valider dans l'Assistant.",
+    lot: 7,
+    modules: ["notes"],
+    events: ["note.memo_received"],
+    schedule: { kind: "interval", minutes: 5 },
+    defaultEnabled: true,
+    ai: "compte-rendu",
+  },
+  {
+    id: "annonces-terrain",
+    name: "Annonces de terrain",
+    description:
+      "Les alertes mail des sites immobiliers suivis (Homestead › Terrains) sont lues par Claude Haiku, sans outil : chaque annonce est rangée, sans doublon, et notée sur tes critères (prix, surface, puis isolement, accès et climat quand tu les as notés).",
+    lot: 7,
+    modules: ["homestead", "mails"],
+    events: ["mail.triaged"],
+    schedule: { kind: "interval", minutes: 15 },
+    defaultEnabled: true,
+    ai: "terrains",
+  },
+  {
+    id: "calendrier-potager",
+    name: "Calendrier potager",
+    description:
+      "Au début du mois, une tâche par geste (semer, planter, récolter) avec les plantes concernées, d'après leurs mois dans Homestead › Potager.",
+    lot: 7,
+    modules: ["homestead"],
+    schedule: { kind: "daily", at: "08:20" },
+    defaultEnabled: true,
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

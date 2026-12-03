@@ -23,8 +23,8 @@ import {
  * Les parcours, dans l'ordre (projets dépendants) : `socle` (lots 0 et 1 :
  * installation, connexion, tâches, agenda), `lot-2` (mails, assistant,
  * automatisations, méga hub), `lot-3` (contacts, santé, documents), `lot-4`
- * (finances), `lot-5` (sport, mesures d'Apple Santé, journal) et `lot-6`
- * (voyages, Immich, Hall of Fame), qui reprennent la session du propriétaire
+ * (finances), `lot-5` (sport, mesures d'Apple Santé, journal), `lot-6`
+ * (voyages, Immich, Hall of Fame) et `lot-7` (notes, mémos, Homestead), qui reprennent la session du propriétaire
  * enregistrée à la fin du premier. Les
  * faux services (Claude, Open-Meteo, application du hub, Actual Budget) sont
  * lancés par tests/support/e2e-run.ts.
@@ -64,8 +64,9 @@ export default defineConfig({
     { name: "lot-4", testMatch: "lot-04.spec.ts", dependencies: ["lot-3"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-5", testMatch: "lot-05.spec.ts", dependencies: ["lot-4"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-6", testMatch: "lot-06.spec.ts", dependencies: ["lot-5"], use: { ...devices["Desktop Chrome"] } },
+    { name: "lot-7", testMatch: "lot-07.spec.ts", dependencies: ["lot-6"], use: { ...devices["Desktop Chrome"] } },
     // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
-    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-6"], use: { ...devices["Desktop Chrome"] } },
+    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-7"], use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
     // Même serveur autonome que l'image Docker (scripts/serve-standalone.mjs).

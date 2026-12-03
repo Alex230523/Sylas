@@ -15,6 +15,13 @@
  *
  *   NOTION_TOKEN_FILE=… npm run import:notion -- --habitudes <id de la base « Habit Tracker »> [--appliquer]
  *
+ * Lot 7 : notes, citations et Homestead (une option par base, toutes facultatives) :
+ *
+ *   NOTION_TOKEN_FILE=… npm run import:notion -- \
+ *     --notes <base « Notes »> --ressources <base « Resources »> --citations <base « Citations »> \
+ *     --espaces <base « Rooms - Homestead »> --elements <base « Catégories élément »> \
+ *     --plantes <base « Plantes et arbre »> [--appliquer] [--details]
+ *
  * Sans --appliquer, c'est un ESSAI : le script montre ce qu'il importerait,
  * sans rien écrire. Les identifiants sont les 32 caractères à la fin du lien
  * Notion (« Copier le lien »).
@@ -26,6 +33,7 @@ import { NotionClient } from "../src/connectors/notion/client";
 import { applyImportPlan, buildImportPlan, summarizePlan, type PlannedProject } from "../src/connectors/notion/importer";
 import { applyHabitsPlan, buildHabitsPlan } from "../src/connectors/notion/habits";
 import { countTasks, type PlannedTask } from "../src/connectors/notion/plan";
+import { applyKnowledgePlan, buildKnowledgePlan, type KnowledgeSources } from "../src/connectors/notion/knowledge";
 
 const ID = /([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})(?:[?#].*)?$/i;
 
@@ -64,6 +72,12 @@ async function main() {
       "task-manager": { type: "string", multiple: true },
       "base-taches": { type: "string", multiple: true },
       habitudes: { type: "string", multiple: true },
+      notes: { type: "string", multiple: true },
+      ressources: { type: "string", multiple: true },
+      citations: { type: "string", multiple: true },
+      espaces: { type: "string", multiple: true },
+      elements: { type: "string", multiple: true },
+      plantes: { type: "string", multiple: true },
       appliquer: { type: "boolean", default: false },
       "inclure-faites": { type: "boolean", default: false },
       details: { type: "boolean", default: false },
@@ -75,10 +89,19 @@ async function main() {
     taskDatabases: (values["base-taches"] ?? []).map(notionId),
   };
   const habitDatabases = (values.habitudes ?? []).map(notionId);
+  const knowledge: KnowledgeSources = {
+    notes: (values.notes ?? []).map(notionId),
+    resources: (values.ressources ?? []).map(notionId),
+    quotes: (values.citations ?? []).map(notionId),
+    rooms: (values.espaces ?? []).map(notionId),
+    elements: (values.elements ?? []).map(notionId),
+    plants: (values.plantes ?? []).map(notionId),
+  };
+  const knowledgeWanted = Object.values(knowledge).some((ids) => ids.length > 0);
   const tasksWanted = Boolean(sources.sectionPages.length || sources.taskManagers.length || sources.taskDatabases.length);
-  if (!tasksWanted && !habitDatabases.length) {
+  if (!tasksWanted && !habitDatabases.length && !knowledgeWanted) {
     console.error(
-      "Rien à importer : indique au moins --page, --task-manager, --base-taches ou --habitudes (voir docs/runbooks/importer-depuis-notion.md).",
+      "Rien à importer : indique au moins --page, --task-manager, --base-taches, --habitudes, --notes, --ressources, --citations, --espaces, --elements ou --plantes (voir docs/runbooks/importer-depuis-notion.md).",
     );
     process.exit(2);
   }
@@ -90,6 +113,7 @@ async function main() {
 
   const notion = new NotionClient(token);
   if (habitDatabases.length) await importHabits(notion, habitDatabases, values.appliquer, values.details);
+  if (knowledgeWanted) await importKnowledge(notion, knowledge, values.appliquer, values.details);
   if (!tasksWanted) return;
 
   console.log("Lecture de Notion (lecture seule)…");
@@ -152,6 +176,43 @@ async function importHabits(notion: NotionClient, databases: string[], apply: bo
       added += counts.checks;
     }
     console.log(`Habitudes importées : ${created} créée(s), ${existing} déjà présente(s) ; ${added} coche(s) ajoutée(s).`);
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Notes, citations et Homestead (lot 7). */
+async function importKnowledge(notion: NotionClient, sources: KnowledgeSources, apply: boolean, details: boolean) {
+  console.log("Lecture des notes, citations et du Homestead (lecture seule)…");
+  const plan = await buildKnowledgePlan(notion, sources);
+  console.log(
+    `Trouvé : ${plan.notes.length} note(s), ${plan.quotes.length} citation(s), ${plan.spaces.length} espace(s), ` +
+      `${plan.elements.length} élément(s), ${plan.plants.length} plante(s). ` +
+      `${plan.ignoredBlocks} bloc(s) sans équivalent (images, fichiers, sous-pages) restent dans Notion.`,
+  );
+  if (plan.unknown.length) {
+    console.log("Valeurs que SYLAS ne connaît pas (laissées vides, à compléter à la main) :");
+    for (const value of plan.unknown) console.log(`  ? ${value}`);
+  }
+  if (details) {
+    for (const note of plan.notes)
+      console.log(`  ✎ ${note.title}${note.category ? ` (${note.category})` : ""}${note.pinned ? " · épinglée" : ""}`);
+    for (const space of plan.spaces) console.log(`  ▣ ${space.name} — phase ${space.phase}, ${space.zones.join(", ") || "sans zone"}`);
+    for (const element of plan.elements) console.log(`  ◆ ${element.name} — ${element.spaces.length} espace(s)`);
+    for (const plant of plan.plants) console.log(`  ✿ ${plant.name}`);
+    console.log(`  « » ${plan.quotes.length} citation(s)`);
+  }
+  if (!apply) {
+    console.log("Essai terminé pour les notes et le Homestead : rien n'a été écrit. Relance avec --appliquer pour importer.");
+    return;
+  }
+  const pool = createPool({ connectionString: databaseUrl(), applicationName: "sylas-import-notion", max: 2 });
+  try {
+    const counts = await applyKnowledgePlan(pool, plan, "owner");
+    console.log(
+      `Import terminé : ${counts.notes} note(s), ${counts.quotes} citation(s), ${counts.spaces} espace(s), ` +
+        `${counts.elements} élément(s), ${counts.plants} plante(s) créés ; ${counts.existing} déjà présent(s), laissé(s) tels quels.`,
+    );
   } finally {
     await pool.end();
   }

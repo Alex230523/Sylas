@@ -16,6 +16,7 @@
  │  caddy :8010 ──► paperless (profil « documents », lot 3) ──► db (base « paperless ») │
  │  caddy :8020 ──► actual (profil « finances », lot 4) ◄── worker (http://actual:5006) │
  │  caddy :8030 ──► immich (profil « photos », lot 6) ◄── worker, web (vignettes)       │
+ │  embeddings (profil « notes », lot 7, sans port) ◄── worker, web (recherche par le sens) │
  └──────────────────────────────────────────────────────────────────────────────────────┘
         ▲ Le worker va chercher les données (iCloud, Outlook, Gmail, applications du méga hub,
           GitHub, banques, Strava, Immich…) et appelle Claude et Open-Meteo : rien n'entre de
@@ -315,6 +316,37 @@ Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu
  sport.record_set / medal_earned / skill_progressed / goal_achieved, travel.country_discovered, hof.bucket_checked,
  hof.goal_achieved ─► « Trophées automatiques » ─► trophée (code unique) ; 7 h 15 : visites, objectifs, rattrapage
  1er du mois ─► idée du mois (Claude Haiku parmi b1…bN, ou SYLAS) ; 31 décembre ─► récap + texte du cadre (Sonnet)
+```
+
+## Modèle de données (lot 07)
+
+| Table                                    | Migration | Rôle                                                                                                                        |
+| ---------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `notes`                                  | 0022      | Une note par élément `note` : document à blocs revalidé (JSON), texte brut et plein texte français, catégorie, modèle, mémo |
+| `note_chunks`                            | 0022      | Morceaux d'une note et leur vecteur (`real[]`, modèle) pour la recherche par le sens ; fonction `sylas_dot`                 |
+| `quotes`                                 | 0022      | Une citation par élément `quote` : texte, auteur, thème, langue                                                             |
+| `homestead_spaces`, `homestead_elements` | 0023      | Espaces (zones, état, priorité, phase, budget) et éléments à prévoir (coût, état), éléments `homestead_item`                |
+| `homestead_element_spaces`               | 0023      | Les espaces d'un élément                                                                                                    |
+| `plants`, `garden_reminders`             | 0023      | Plantes (élément `plant`, mois de semis, plantation, récolte…) ; rappels du potager déjà créés (mois × geste)               |
+| `land_criteria`, `land_listings`         | 0023      | Critères d'Alex (une ligne) ; annonces de terrain (élément `land_listing`, adresse unique, notes d'Alex)                    |
+| `land_extractions`                       | 0023      | File des alertes mail à lire par Claude                                                                                     |
+
+### Notes ([ADR 0032](decisions/0032-notes-blocs-et-recherche-locale.md))
+
+```
+ navigateur (TipTap) ─► PATCH /api/notes/<id> (JSON) ─► parseNoteDoc (liste fermée) ─► notes + liens « mentions »
+ worker (2 min) ─► notes changées (empreinte SHA-256) ─► morceaux ─► embeddings (TEI, NAS) ─► note_chunks
+ « Par le sens » ─► /api/notes/sens ─► vecteur de la question ─► sylas_dot sur note_chunks ─► notes proches
+ iPhone : dictée ─► Raccourci ─► /api/capture/note (jeton « notes ») ─► note rattachée à la réunion
+        note.memo_received ─► Claude Sonnet (sans outil) ─► compte rendu + décisions ; tâches = propositions
+```
+
+### Homestead ([ADR 0033](decisions/0033-homestead.md))
+
+```
+ espaces × zones (eau, énergie, nourriture, déchets…) × phases ─► budget ; transactions d'Actual reliées (part_of) ─► dépensé
+ 8 h 20 ─► plantes du mois ─► une tâche par geste (semer, planter, récolter), une fois par mois (garden_reminders)
+ mail trié d'un site suivi ─► land_extractions ─► Claude Haiku (sans outil) ─► annonces (adresse unique) ─► note sur 100
 ```
 
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))

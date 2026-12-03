@@ -33,7 +33,7 @@ export const TOKEN_PREFIX = "sylas_cap_";
  * ne fait que recevoir les envois de Health Auto Export (séances et
  * mesures), « sport » ne fait que noter une arrivée à la salle (ADR 0028).
  */
-export const TOKEN_SCOPES = ["capture", "assistant", "documents", "sante", "sport"] as const;
+export const TOKEN_SCOPES = ["capture", "assistant", "documents", "sante", "sport", "notes"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 export type CaptureToken = {

@@ -2,7 +2,7 @@
  * npm run demo:seed — données de démonstration pour le développement et la CI.
  *
  * Tout est FICTIF (source « demo », domaines example.test) :
- * - quelques éléments des modules à venir (organisation, note, objectif) ;
+ * - quelques éléments des modules à venir (organisation, objectif) ;
  * - lot 1 : un agenda de démonstration (connecteur coupé, deux calendriers
  *   locaux), des événements de la semaine, un projet et des tâches dans
  *   toutes les vues (aujourd'hui, à trier, en attente, un jour…) ;
@@ -29,7 +29,11 @@
  *   sortie, une bucket list avec une ligne cochée, trois objectifs de
  *   l'année, un trophée à soi et ceux gagnés seuls (« Trophées
  *   automatiques »), le récap de l'année et l'idée du mois. Sans Immich :
- *   pas de photos.
+ *   pas de photos ;
+ * - lot 7 : des notes (dont une épinglée qui en mentionne une autre, et un
+ *   modèle), des citations, un Homestead (espaces sur les quatre systèmes,
+ *   éléments, plantes et la tâche du potager du mois), des critères et trois
+ *   annonces de terrain, dont une notée.
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -82,6 +86,12 @@ import { createTrophy } from "../src/domains/halloffame/trophies";
 import { yearStats, saveYearRecap } from "../src/domains/halloffame/recap";
 import { fallbackIdea, getMonthlyIdea, ideaCandidates, saveMonthlyIdea } from "../src/domains/halloffame/ideas";
 import { trophySweep } from "../src/automations/memory-reminders";
+import { nodes } from "../src/domains/notes/doc";
+import { createNote, updateNote } from "../src/domains/notes/notes";
+import { createQuote } from "../src/domains/notes/quotes";
+import { createElement, createSpace } from "../src/domains/homestead/spaces";
+import { createPlant, gardenReminders } from "../src/domains/homestead/plants";
+import { createListing, saveCriteria, updateListing } from "../src/domains/homestead/land";
 
 if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
   console.error("demo:seed refuse de tourner en production (données fictives).");
@@ -91,16 +101,9 @@ if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) 
 const pool = new pg.Pool({ connectionString: databaseUrl(), application_name: "sylas-demo-seed" });
 const today = localDate();
 
-// ── Éléments sans fiche métier (notes, objectifs) et une organisation, rattachée au CRM (lot 3) ──
+// ── Éléments sans fiche métier (objectifs) et une organisation, rattachée au CRM (lot 3) ──
 const items: { key: string; kind: ItemKind; title: string; summary?: string; contextId: string; occurredAt?: Date }[] = [
   { key: "federation", kind: "organization", title: "Fédération (démo)", contextId: "tigerstorm" },
-  {
-    key: "terrain",
-    kind: "note",
-    title: "Grille de critères du terrain",
-    summary: "Surface, prix, isolement, accès, risques climatiques.",
-    contextId: "homestead",
-  },
   { key: "atom", kind: "goal", title: "Atom Run 8 km", summary: "Objectif 4:20/km (exemple).", contextId: "perso" },
 ];
 
@@ -694,6 +697,9 @@ try {
   // Lot 6 : voyages, billets, bucket list, objectifs, trophées, récap (sans Immich : pas de photos).
   created += await seedDemoMemory();
 
+  // Lot 7 : notes, citations, Homestead et terrains.
+  created += await seedDemoKnowledge();
+
   let linked = 0;
   for (const link of [
     { from: "mail-licences", to: "federation", relation: "involves" as const },
@@ -1267,6 +1273,172 @@ async function seedDemoMemory(): Promise<number> {
     const idea = fallbackIdea(await ideaCandidates(pool, month), month);
     if (idea)
       await saveMonthlyIdea(pool, { month, goalId: idea.id, reason: "Choisie par SYLAS (démonstration).", source: "sylas" }, "system");
+  }
+  return created;
+}
+
+/**
+ * Notes et Homestead de démonstration (lot 7). Tout passe par les fonctions
+ * des modules (mentions reliées, rappel du potager par la vraie fonction de
+ * la règle) ; la première note, marquée « démo », rend l'ensemble rejouable.
+ */
+async function seedDemoKnowledge(): Promise<number> {
+  if ((await pool.query(`SELECT 1 FROM items WHERE source = 'demo' AND external_id = 'demo-note-terrain'`)).rowCount) return 0;
+  const month = Number(today.slice(5, 7));
+  const around = (offset: number) => ((month - 1 + offset + 12) % 12) + 1;
+  let created = 0;
+
+  // Homestead : un espace par système vital, puis la maison et l'atelier.
+  const space = async (name: string, input: Omit<Parameters<typeof createSpace>[1], "name">) => {
+    created++;
+    return createSpace(pool, { name, ...input }, "system");
+  };
+  const potager = await space("Potager (démo)", {
+    zones: ["jardin", "nourriture"],
+    phase: 1,
+    priority: "high",
+    status: "works",
+    budget: 1500,
+  });
+  const eau = await space("Récupération d'eau de pluie (démo)", {
+    zones: ["eau"],
+    phase: 1,
+    priority: "extreme",
+    status: "funding",
+    budget: 4000,
+  });
+  const toit = await space("Toiture solaire (démo)", { zones: ["energie", "maison"], phase: 2, status: "planning", budget: 18_000 });
+  const compost = await space("Compost et toilettes sèches (démo)", { zones: ["dechets", "jardin"], phase: 2, budget: 600 });
+  await space("Atelier bois (démo)", { zones: ["atelier"], phase: 3, priority: "low" });
+  for (const [name, cost, status, spaceIds] of [
+    ["Cuve enterrée 10 000 L (démo)", 2500, "chosen", [eau]],
+    ["Bacs de culture en mélèze (démo)", 320, "bought", [potager]],
+    ["Panneaux solaires 6 kWc (démo)", 9000, "idea", [toit]],
+    ["Pompe et filtre (démo)", 650, "idea", [eau, potager]],
+    ["Bacs à compost (démo)", 180, "installed", [compost]],
+  ] as const) {
+    await createElement(pool, { name, cost, status, spaceIds: [...spaceIds] }, "system");
+    created++;
+  }
+  const plants: Parameters<typeof createPlant>[1][] = [
+    {
+      name: "Tomate cerise (démo)",
+      status: "to_buy",
+      cycle: "annual",
+      sowMonths: [around(0), around(1)],
+      plantMonths: [around(2)],
+      harvestMonths: [around(4), around(5)],
+      uses: ["edible"],
+    },
+    {
+      name: "Framboisier (démo)",
+      status: "established",
+      cycle: "perennial",
+      harvestMonths: [around(0), around(1)],
+      uses: ["edible", "melliferous"],
+    },
+    { name: "Pommier (démo)", status: "planted", cycle: "tree", plantMonths: [11, 12], harvestMonths: [9, 10], uses: ["edible", "shade"] },
+    {
+      name: "Ail (démo)",
+      status: "to_buy",
+      cycle: "annual",
+      plantMonths: [around(0)],
+      harvestMonths: [around(8)],
+      uses: ["edible", "repellent"],
+    },
+    { name: "Phacélie (démo)", status: "idea", cycle: "annual", sowMonths: [around(0)], uses: ["melliferous", "soil"] },
+  ];
+  for (const plant of plants) {
+    await createPlant(pool, { ...plant, spaceId: potager }, "system");
+    created++;
+  }
+  // La vraie fonction de la règle « Calendrier potager » : les tâches de ce mois.
+  created += (await gardenReminders(pool, today, "system")).filter((r) => r.created).length;
+
+  // Terrains : critères, trois annonces fictives, une notée.
+  await saveCriteria(pool, { maxPrice: 150_000, minSurface: 5000, alertSenders: ["immoweb.be", "zimmo.be", "immovlan.be"] }, "system");
+  const listing = async (url: string, locality: string, price: number, surfaceM2: number) => {
+    created++;
+    return (await createListing(pool, { url, locality, price, surfaceM2, site: "immo.example.test" }, "system")).id;
+  };
+  const best = await listing("https://immo.example.test/terrain/ciney-demo", "Ciney (démo)", 95_000, 8500);
+  await updateListing(pool, best, { status: "to_visit", isolation: 4, access: 4, climate: 5 }, "system");
+  await listing("https://immo.example.test/terrain/durbuy-demo", "Durbuy (démo)", 135_000, 6200);
+  await listing("https://immo.example.test/terrain/gedinne-demo", "Gedinne (démo)", 70_000, 12_000);
+
+  // Notes : la grille du terrain (épinglée), une note qui la mentionne, un modèle.
+  const grid = await createNote(
+    pool,
+    {
+      title: "Grille de critères du terrain (démo)",
+      category: "Homestead",
+      body: {
+        type: "doc",
+        content: [
+          nodes.heading(2, "Indispensable"),
+          nodes.bullets(["Au moins 5 000 m²", "Source ou nappe accessible", "Pas de zone inondable"]),
+          nodes.heading(2, "À vérifier sur place"),
+          nodes.tasks(["Orientation plein sud du potager", "Accès en hiver", "Distance du premier voisin"]),
+        ],
+      },
+    },
+    "system",
+  );
+  await pool.query(`UPDATE items SET source = 'demo', external_id = 'demo-note-terrain' WHERE id = $1`, [grid]);
+  await updateNote(pool, grid, { pinned: true }, "system");
+  await createNote(
+    pool,
+    {
+      title: "Visite à Ciney : impressions (démo)",
+      category: "Homestead",
+      body: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "Repris point par point la " },
+              { type: "mention", attrs: { id: grid, label: "Grille de critères du terrain (démo)" } },
+              { type: "text", text: ". Terrain calme, bonne exposition, chemin à empierrer." },
+            ],
+          },
+        ],
+      },
+    },
+    "system",
+  );
+  await createNote(
+    pool,
+    {
+      title: "Idées de lecture (démo)",
+      category: "Lecture",
+      body: { type: "doc", content: [nodes.paragraph("Permaculture, autonomie en eau, construction en bois.")] },
+    },
+    "system",
+  );
+  await createNote(
+    pool,
+    {
+      title: "Revue de la semaine",
+      isTemplate: true,
+      body: { type: "doc", content: [nodes.heading(2, "Ce qui a marché"), nodes.heading(2, "À changer")] },
+    },
+    "system",
+  );
+  created += 4;
+
+  // Citations d'auteurs anciens (domaine public).
+  for (const quote of [
+    {
+      text: "Ce n'est pas parce que les choses sont difficiles que nous n'osons pas, c'est parce que nous n'osons pas qu'elles sont difficiles.",
+      author: "Sénèque",
+      theme: "Courage",
+    },
+    { text: "Il faut cultiver notre jardin.", author: "Voltaire", theme: "Sagesse" },
+    { text: "Rien n'est permanent, sauf le changement.", author: "Héraclite", theme: "Stoïcisme" },
+  ]) {
+    await createQuote(pool, { ...quote, language: "fr" }, "system");
+    created++;
   }
   return created;
 }

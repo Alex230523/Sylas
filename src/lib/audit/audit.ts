@@ -117,6 +117,14 @@ export const AUDIT_ACTIONS = [
   // Lot 6 · Hall of Fame (ADR 0031)
   "hof.ticket_removed",
   "hof.trophy_removed",
+  // Lot 7 · Notes et Homestead (ADR 0032, 0033) : jamais un texte ni un prix.
+  "notes.note_removed",
+  "notes.quote_removed",
+  "homestead.space_removed",
+  "homestead.element_removed",
+  "homestead.plant_removed",
+  "homestead.listing_removed",
+  "homestead.criteria_saved",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

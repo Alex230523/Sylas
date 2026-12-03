@@ -41,8 +41,8 @@ Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. 
 | [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | Livré, en recette (lot 05) |
 | [Hall of Fame et objectifs](hall-of-fame.md)       | 6                  | 3          | 2       | Livré, en recette (lot 06) |
 | [Voyages et souvenirs](voyages.md)                 | 6                  | 4          | 2       | Livré, en recette (lot 06) |
-| [Notes](notes.md)                                  | 7                  | 4          | 3       | À venir                    |
-| [Homestead](homestead.md)                          | 7                  | 3          | 2       | À venir                    |
+| [Notes](notes.md)                                  | 7                  | 4          | 3       | Livré, en recette (lot 07) |
+| [Homestead](homestead.md)                          | 7                  | 3          | 2       | Livré, en recette (lot 07) |
 | [Inventaire digital](inventaire.md)                | 8                  | 2          | 2       | À venir                    |
 | [Maison connectée et Streameo](maison-streameo.md) | 9                  | 3          | 1       | À venir                    |
 

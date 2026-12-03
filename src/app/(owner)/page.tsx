@@ -47,6 +47,11 @@ import { getMonthlyIdea } from "@/domains/halloffame/ideas";
 import { listTrophies } from "@/domains/halloffame/trophies";
 import { countdown, formatDateRange } from "@/domains/travel/format";
 import { listTrips } from "@/domains/travel/trips";
+import { listNotes } from "@/domains/notes/notes";
+import { quoteOfDay } from "@/domains/notes/quotes";
+import { GARDEN_ACTIONS, MONTHS, gardenWork } from "@/domains/homestead/format";
+import { listListings } from "@/domains/homestead/land";
+import { listPlants } from "@/domains/homestead/plants";
 import { weatherBaseUrl } from "@/lib/env";
 import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
@@ -62,8 +67,9 @@ export const metadata = { title: "Cockpit" };
  * du jour (sans aucun nom), anniversaires, documents à renouveler, courses
  * (lot 3) ; finances (lot 4) ; séance du jour, habitudes et journal du soir
  * (lot 5) ; prochain voyage, derniers trophées et idée du mois (lot 6) ;
- * santé du système, notifications, événements, contextes, sécurité,
- * feuille de route (socle). Un widget n'apparaît que si son module est actif.
+ * citation du jour et notes épinglées, travaux du potager et nouveaux
+ * terrains (lot 7) ; santé du système, notifications, événements, contextes,
+ * sécurité, feuille de route (socle). Un widget n'apparaît que si son module est actif.
  */
 export default async function CockpitPage() {
   const session = await requireOwnerPage();
@@ -115,6 +121,8 @@ export default async function CockpitPage() {
   const journalOn = modules.find((m) => m.id === "journal")?.enabled ?? false;
   const travelOn = modules.find((m) => m.id === "voyages")?.enabled ?? false;
   const hallOn = modules.find((m) => m.id === "hall-of-fame")?.enabled ?? false;
+  const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
+  const homesteadOn = modules.find((m) => m.id === "homestead")?.enabled ?? false;
   // Lot 2 : chaque widget ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
   const [briefing, weather, proposals, mails, mailCounts, parcels, hub, hubTop] = await Promise.all([
     assistantOn ? getBriefing(pool, "morning", today) : null,
@@ -150,6 +158,17 @@ export default async function CockpitPage() {
     hallOn ? listTrophies(pool, { limit: 3 }) : [],
     hallOn ? getMonthlyIdea(pool, today.slice(0, 7)) : null,
   ]);
+  // Lot 7 : la citation du jour, les notes épinglées, le potager du mois et les terrains à regarder.
+  const [quote, recentNotes, plants, listings] = await Promise.all([
+    notesOn ? quoteOfDay(pool, today) : null,
+    notesOn ? listNotes(pool, { limit: 5 }) : [],
+    homesteadOn ? listPlants(pool) : [],
+    homesteadOn ? listListings(pool) : [],
+  ]);
+  const pinnedNotes = recentNotes.filter((n) => n.pinned).slice(0, 3);
+  const month = Number(today.slice(5, 7));
+  const garden = gardenWork(plants, month);
+  const newListings = listings.filter((l) => l.status === "new").length;
   const nextTrip = trips.find((t) => t.status === "ongoing") ?? trips.find((t) => t.status === "upcoming") ?? null;
   const plan = rotation?.plan ?? null;
   const lightSession = Boolean(readiness && readinessSuggestsLight(readiness.level));
@@ -477,6 +496,68 @@ export default async function CockpitPage() {
               {idea && (
                 <li className="tiny soft">
                   Idée du mois : <Link href="/hall-of-fame/bucket-list">{idea.title}</Link>
+                </li>
+              )}
+            </ul>
+          )}
+        </Panel>
+      )}
+
+      {notesOn && (
+        <Panel id="notes" title="Notes" aside={<Link href="/notes">Tout voir</Link>}>
+          <div className="stack" style={{ gap: 10 }}>
+            {quote ? (
+              <figure className="quote">
+                <blockquote>{quote.text}</blockquote>
+                {quote.author && <figcaption className="tiny soft">— {quote.author}</figcaption>}
+              </figure>
+            ) : (
+              <Empty>
+                Pas encore de citation. <Link href="/notes/citations">En ajouter</Link>.
+              </Empty>
+            )}
+            {pinnedNotes.length > 0 && (
+              <ul className="list" style={{ gap: 6 }}>
+                {pinnedNotes.map((n) => (
+                  <li key={n.id}>
+                    <Link href={`/notes/${n.id}`}>{n.title}</Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Panel>
+      )}
+
+      {homesteadOn && (
+        <Panel id="homestead" title="Homestead" aside={<Link href="/homestead">Tout voir</Link>}>
+          {plants.length === 0 && listings.length === 0 ? (
+            <Empty>
+              Rien encore : <Link href="/homestead/potager">ajoute une plante</Link> ou <Link href="/homestead/terrains">un terrain</Link>.
+            </Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {(Object.keys(GARDEN_ACTIONS) as (keyof typeof GARDEN_ACTIONS)[]).map((action) =>
+                garden[action].length > 0 ? (
+                  <li key={action} className="row">
+                    <span>
+                      {GARDEN_ACTIONS[action].verb} en {MONTHS[month - 1]}
+                    </span>
+                    <Link className="mono tiny" href="/homestead/potager">
+                      {garden[action].length} PLANTE{garden[action].length > 1 ? "S" : ""}
+                    </Link>
+                  </li>
+                ) : null,
+              )}
+              {garden.sow.length + garden.plant.length + garden.harvest.length === 0 && (
+                <li className="tiny soft">Rien à semer, planter ni récolter en {MONTHS[month - 1]}.</li>
+              )}
+              {newListings > 0 && (
+                <li className="row">
+                  <span>Terrains à regarder</span>
+                  <Link className="mono tiny" href="/homestead/terrains">
+                    {newListings} NOUVEAU{newListings > 1 ? "X" : ""}
+                  </Link>
                 </li>
               )}
             </ul>
