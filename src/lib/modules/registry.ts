@@ -141,9 +141,9 @@ export const MODULES: readonly ModuleDefinition[] = [
     lot: 4,
     difficulty: 4,
     urgency: 3,
-    status: "à venir",
+    status: "en recette",
     toggleable: true,
-    summary: "Actual Budget (un budget par entité), Enable Banking, catégorisation, abonnements, patrimoine.",
+    summary: "Actual Budget (un budget par entité), Enable Banking, catégories proposées par Claude, revue du mois, patrimoine.",
   },
   {
     id: "sport",

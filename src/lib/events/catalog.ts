@@ -116,6 +116,14 @@ export const EVENT_SCHEMAS = {
   "document.import_queued": z.object({ source: z.enum(["mail_attachment", "capture"]), destination: z.enum(["vault", "paperless"]) }),
   "document.import_completed": z.object({ destination: z.enum(["vault", "paperless"]) }),
   "document.import_failed": z.object({ attempts: count }),
+  // Lot 4 · Finances (ADR 0026, 0027) : jamais un montant, un bénéficiaire ni une catégorie.
+  "finance.category_queued": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
+  "finance.category_pushed": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
+  "finance.category_conflicted": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
+  "finance.category_failed": z.object({ attempts: count }),
+  "finance.suggestion_made": z.object({ status: z.enum(["proposed", "applied", "failed"]) }),
+  "finance.bank_sync_requested": z.object({ newTransactions: count, failed: z.boolean() }),
+  "finance.advance_marked": z.object({ contextId: z.string().nullable() }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -168,6 +176,13 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "document.import_queued": "Document à ranger",
   "document.import_completed": "Document rangé",
   "document.import_failed": "Document : rangement en échec",
+  "finance.category_queued": "Finances : catégorie à écrire dans Actual",
+  "finance.category_pushed": "Finances : catégorie écrite dans Actual",
+  "finance.category_conflicted": "Finances : catégorie déjà changée dans Actual",
+  "finance.category_failed": "Finances : écriture dans Actual en échec",
+  "finance.suggestion_made": "Finances : catégorie proposée",
+  "finance.bank_sync_requested": "Finances : synchro bancaire",
+  "finance.advance_marked": "Finances : avance à rembourser",
 };
 
 export function isEventType(value: string): value is EventType {

@@ -11,6 +11,8 @@ import type { NextConfig } from "next";
  */
 const config: NextConfig = {
   output: "standalone",
+  // API d'Actual Budget (lot 4) : moteur SQLite natif, réservé au worker ; jamais empaquetée pour le web.
+  serverExternalPackages: ["@actual-app/api"],
   poweredByHeader: false,
   reactStrictMode: true,
   distDir: process.env.SYLAS_BUILD_DIR ?? ".next",
