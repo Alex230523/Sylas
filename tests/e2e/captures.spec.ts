@@ -12,7 +12,7 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e
  */
 const folder = process.env.SYLAS_E2E_CAPTURES;
 
-test("captures d'écran des lots 1 à 5 (données de démonstration)", async ({ browser }) => {
+test("captures d'écran des lots 1 à 6 (données de démonstration)", async ({ browser }) => {
   test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
   test.setTimeout(240_000);
   // La clé du serveur de test : la santé et le coffre de démonstration se lisent à l'écran.
@@ -23,6 +23,9 @@ test("captures d'écran des lots 1 à 5 (données de démonstration)", async ({ 
   // Zones protégées (santé, coffre) : connexion « récente », comme après Face ID.
   const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  // La fiche du voyage de démonstration (lot 6).
+  const trip = (await pool.query<{ id: string }>(`SELECT id FROM items WHERE source = 'demo' AND external_id = 'demo-voyage-lisbonne'`))
+    .rows[0]?.id;
   await pool.end();
   const context = await browser.newContext({
     baseURL: E2E_BASE_URL,
@@ -71,10 +74,23 @@ test("captures d'écran des lots 1 à 5 (données de démonstration)", async ({ 
     ["86-sante-mesures", "/sante/mesures"],
     ["87-journal", "/journal"],
     ["88-journal-habitudes", "/journal/habitudes"],
+    ["A0-voyages", "/voyages"],
+    ["A1-voyage", trip ? `/voyages/${trip}` : "/voyages"],
+    ["A2-carte", "/voyages/carte"],
+    ["A3-lieux", "/voyages/lieux"],
+    ["A4-hall-of-fame", "/hall-of-fame"],
+    ["A5-billets", "/hall-of-fame/billets"],
+    ["A6-objectifs", "/hall-of-fame/objectifs"],
+    ["A7-bucket-list", "/hall-of-fame/bucket-list"],
+    ["A8-frise", "/hall-of-fame/frise"],
+    ["A9-recap", "/hall-of-fame/recap"],
+    ["AA-reglages-photos", "/reglages/photos"],
   ] as const;
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [name, path] of desktop) {
     await page.goto(path);
+    // La carte (lot 6) se dessine après le chargement : attendre ses tuiles quand le fond est posé.
+    if (path === "/voyages/carte" && process.env.SYLAS_E2E_MAP_DIR) await page.waitForTimeout(3000);
     await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -93,6 +109,10 @@ test("captures d'écran des lots 1 à 5 (données de démonstration)", async ({ 
     ["71-iphone-transactions", "/finances/transactions?vue=a-classer"],
     ["90-iphone-sport", "/sport"],
     ["91-iphone-journal", "/journal"],
+    ["B0-iphone-voyages", "/voyages"],
+    ["B1-iphone-voyage", trip ? `/voyages/${trip}` : "/voyages"],
+    ["B2-iphone-hall-of-fame", "/hall-of-fame"],
+    ["B3-iphone-billets", "/hall-of-fame/billets"],
   ] as const) {
     await page.goto(path);
     await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });

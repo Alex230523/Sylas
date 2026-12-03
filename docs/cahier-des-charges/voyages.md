@@ -1,41 +1,61 @@
 # Voyages et souvenirs
 
-| Lot | Difficulté | Urgence | État    | Identifiant |
-| --- | ---------- | ------- | ------- | ----------- |
-| 6   | 4/5        | 2/5     | À venir | `voyages`   |
+| Lot | Difficulté | Urgence | État                       | Identifiant |
+| --- | ---------- | ------- | -------------------------- | ----------- |
+| 6   | 4/5        | 2/5     | Livré, en recette (lot 06) | `voyages`   |
 
 Préparer, vivre et garder chaque voyage, avec la grande carte des lieux visités.
 
 ## Fonctionnalités
 
-- Planificateur : itinéraire, réservations, budget, checklist.
-- Grande carte avec un pin par lieu visité.
-- Billets et photos rattachés seuls.
-- Carnet de voyage.
+- Planificateur : itinéraire, réservations, budget, checklist. — **Livré** ([ADR 0030](../decisions/0030-voyages-immich-et-carte.md)) : voyages en idée (sans dates), à venir, en cours ou passés ; itinéraire d'étapes (un lieu chacune, existant ou nouveau, avec ses dates et ses notes, dans l'ordre) ; billets et réservations du Hall of Fame rattachés seuls par leurs dates ; budget comparé aux dépenses des Finances reliées au voyage ; checklist type (papiers, assurance, logement, transport, sac, maison) en tâches datées avant le départ.
+- Grande carte avec un pin par lieu visité. — **Livré** : carte hors ligne (MapLibre et un fichier PMTiles déposé sur le NAS), pins des lieux visités et prévus, pays visités ; sans fond de carte, la liste des lieux.
+- Billets et photos rattachés seuls. — **Livré** : billets par leurs dates ; photos d'Immich par le jour local de la prise de vue (métadonnées seulement, vignettes servies par SYLAS), regroupées en lieux ville par ville, photo de couverture choisie seule ou par Alex.
+- Carnet de voyage. — **Livré** : brouillon rédigé par Claude Sonnet à la fin du voyage, à partir des faits seulement ; Alex le réécrit, son texte n'est jamais remplacé.
 
 ## Données et connecteurs
 
-Mails de réservation, Immich (GPS des photos), finances.
+- **Immich** (profil Docker `photos` sur le NAS, clé d'API `asset.read` + `asset.view`) : métadonnées des photos des voyages (jour, GPS, ville, pays), vignettes. Pas à pas : [installer-immich.md](../runbooks/installer-immich.md).
+- **Fond de carte** : fichier PMTiles de Protomaps, polices et pictogrammes, dans `data/carte` du NAS. Pas à pas : [carte-sur-le-nas.md](../runbooks/carte-sur-le-nas.md).
+- **Mails de réservation** : par le Hall of Fame (« Réservation → tout se range », [ADR 0031](../decisions/0031-hall-of-fame.md)).
+- **Finances** : transactions reliées au voyage (lecture seule).
 
 ## Automatisations
 
-| Automatisation   | Déclencheur → résultat                                                                                                 | Lot |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- | --- |
-| Carnet de voyage | Fin d'un voyage → photos Immich, lieux, dépenses et billets regroupés, résumé rédigé par l'IA, pins ajoutés à la carte | 6   |
-| Mode absence     | Voyage en cours → maison en mode absence, réponse automatique de mail proposée                                         | 9   |
+| Automatisation   | Déclencheur → résultat                                                                                                 | Lot | État  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- | --- | ----- |
+| Carnet de voyage | Fin d'un voyage → photos Immich, lieux, dépenses et billets regroupés, résumé rédigé par l'IA, pins ajoutés à la carte | 6   | Livré |
+| Mode absence     | Voyage en cours → maison en mode absence, réponse automatique de mail proposée                                         | 9   |       |
+
+Les photos sont lues par le connecteur « Immich » (toutes les heures, cinq voyages par passage) ; la règle « Carnet de voyage » (10 h) attend leur lecture trois jours au plus, et écrit sans photos si Immich n'est pas branché. Les visites des lieux (premier et dernier jour) sont notées chaque matin par « Trophées automatiques ».
 
 ## Éléments
 
-Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `trip` (Voyage), `place` (Lieu).
+Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `trip` (Voyage), `place` (Lieu). Les photos ne sont **pas** des éléments.
 
 ## Liens avec les autres modules
 
-Mails, Agenda, Finances, Hall of Fame, Maison connectée.
+Hall of Fame (billets, trophées « nouveau pays », objectifs de l'année), Tâches (checklist, lien `prepares`), Finances (dépenses, lien `part_of`), Agenda (événements créés par une réservation), Mails (réservations), Cockpit (voyage en cours ou prochain, compte à rebours), Maison connectée (mode absence, lot 9).
+
+## Notes
+
+Les photos restent dans Immich : SYLAS n'en garde que les métadonnées, et la clé d'Immich ne quitte jamais le serveur. La carte ne demande rien à Internet. Le carnet part chez Claude sous forme de faits (dates, étapes, nombres de photos par ville, dépenses par catégorie, billets) ; jamais une photo ni une coordonnée.
 
 ## Points ouverts
 
-- Ajouter de la RAM au NAS avant Immich (plan : au lot 6).
+- RAM du NAS : Immich demande au moins 6 Go libres ; à ajouter avant d'activer le profil `photos`.
+- Mode absence : avec la maison connectée (lot 9).
+- Pas de reconnaissance de visages ni de recherche dans les photos depuis SYLAS : c'est le rôle d'Immich.
 
-## Contrat du module (à compléter au début de son lot)
+## Contrat du module
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+Détail technique : [src/domains/travel/README.md](../../src/domains/travel/README.md).
+
+- **Tables** (migration 0020) : `places`, `trips`, `trip_stops`, `trip_photos`.
+- **Événements émis** : `travel.country_discovered`, `travel.photos_read`, `travel.journal_drafted`, plus `item.*`, `link.*` et `connector.sync_*`.
+- **Événements écoutés** : aucun ; le carnet est programmé (10 h) et les visites sont notées par « Trophées automatiques » (7 h 15).
+- **Écrans** : `/voyages`, `/voyages/[id]`, `/voyages/carte`, `/voyages/lieux`, Réglages › Photos et carte (`/reglages/photos`), panneau « Voyages » du cockpit.
+- **Routes** : `/api/voyages` (+ `/[id]`, `/[id]/etapes`, `/[id]/etapes/[etapeId]`, `/[id]/checklist`, `/[id]/depenses`, `/[id]/depenses/[transactionId]`, `/[id]/photos`, `/[id]/couverture`, `/[id]/carnet`), `/api/voyages/lieux` (+ `/[id]`), `/api/voyages/photos/[assetId]`, `/api/voyages/immich`, `/api/carte/[...chemin]`.
+- **Connecteurs** : `src/connectors/immich.ts`, `immich/api.ts`, `photos-accounts.ts`.
+- **Tests** : `tests/unit/voyages.test.ts`, `tests/integration/voyages.integration.ts` (faux Immich), parcours E2E « lot-6 ».
+- **Recette** : [VERIFICATION-06.md](../recette/VERIFICATION-06.md).

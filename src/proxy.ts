@@ -45,7 +45,7 @@ export const config = {
   matcher: [
     {
       // Pages uniquement : pas les API, les fichiers statiques ni les préchargements.
-      source: "/((?!api|_next/static|_next/image|favicon.ico|sw.js|icon|apple-touch-icon|manifest.webmanifest).*)",
+      source: "/((?!api|_next/static|_next/image|favicon.ico|sw.js|carte/|icon|apple-touch-icon|manifest.webmanifest).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

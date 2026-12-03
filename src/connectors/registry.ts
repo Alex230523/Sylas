@@ -3,6 +3,7 @@ import { github } from "./github";
 import { gmail } from "./gmail";
 import { icloudCalDav } from "./icloud-caldav";
 import { icloudCardDav } from "./icloud-carddav";
+import { immich } from "./immich";
 import { outlook } from "./outlook";
 import { paperless } from "./paperless";
 import { pcmCalendar } from "./pcm-calendar";
@@ -19,7 +20,8 @@ import type { ConnectorDefinition } from "./types";
  * applications du méga hub (contrat SYLAS, ADR 0021) et GitHub (lecture) ;
  * au lot 3, les contacts iCloud (CardDAV, deux sens, ADR 0023) et Paperless-ngx ;
  * au lot 4, Actual Budget (un connecteur par budget, ADR 0026) ; au lot 5,
- * Strava (affichage seul, cache de 7 jours, ADR 0028). Apple Santé n'est pas
+ * Strava (affichage seul, cache de 7 jours, ADR 0028) ; au lot 6, Immich
+ * (photos des voyages, métadonnées seulement, ADR 0030). Apple Santé n'est pas
  * un connecteur : Health Auto Export ENVOIE ses données avec un jeton de
  * capture (portée « sante »), comme les Raccourcis iOS (ADR 0015).
  *
@@ -38,6 +40,7 @@ export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
   paperless,
   actualBudget,
   strava,
+  immich,
 ];
 
 export type PlannedConnector = {
@@ -119,7 +122,13 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     caveat: "L'app de l'iPhone envoie elle-même (jeton de portée « Apple Santé »), seulement quand l'iPhone est déverrouillé.",
     inboundScope: "sante",
   },
-  { kind: "immich", label: "Immich", lot: 6, purpose: "Photos et lieux des voyages" },
+  {
+    kind: "immich",
+    label: "Immich",
+    lot: 6,
+    purpose: "Photos des voyages : jours, villes et pins de la carte (les images restent dans Immich)",
+    caveat: "Sur le NAS (profil « photos ») ; clé d'API limitée à asset.read et asset.view. Compter 4 Go de RAM de plus pour Immich.",
+  },
   { kind: "home-assistant", label: "Home Assistant", lot: 9, purpose: "Maison connectée, mode absence" },
   { kind: "streameo", label: "Streameo", lot: 9, purpose: "Historique vidéo et reprise de lecture" },
 ];

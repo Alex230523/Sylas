@@ -1,0 +1,135 @@
+import Link from "next/link";
+import { Empty, Panel } from "@/components/hud";
+import { TravelTabs } from "@/components/memory/tabs";
+import { TripForm } from "@/components/memory/trip-forms";
+import { localDate } from "@/lib/time";
+import { countryName } from "@/domains/travel/countries";
+import { countdown, formatDateRange, nightsBetween, TRIP_STATUS_LABELS } from "@/domains/travel/format";
+import { mapData } from "@/domains/travel/map";
+import { listTrips, type Trip } from "@/domains/travel/trips";
+import { immichStatus } from "@/connectors/photos-accounts";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Voyages" };
+
+function TripLine({ trip, today }: { trip: Trip; today: string }) {
+  const dates = trip.startsOn && trip.endsOn ? formatDateRange(trip.startsOn, trip.endsOn) : "pas encore de dates";
+  const details = [
+    trip.startsOn && trip.endsOn
+      ? `${nightsBetween(trip.startsOn, trip.endsOn)} nuit${nightsBetween(trip.startsOn, trip.endsOn) > 1 ? "s" : ""}`
+      : "",
+    trip.countries.map(countryName).join(", "),
+    trip.photos ? `${trip.photos} photo${trip.photos > 1 ? "s" : ""}` : "",
+    trip.journalSource === "alex" ? "carnet écrit" : trip.journalSource === "claude" ? "brouillon de carnet" : "",
+  ].filter(Boolean);
+  return (
+    <li className="stack" style={{ gap: 2 }}>
+      <div className="row">
+        <Link href={`/voyages/${trip.id}`}>{trip.title}</Link>
+        <span className="mono tiny" data-tone={trip.status === "ongoing" ? "warning" : undefined}>
+          {trip.status === "upcoming" && trip.startsOn
+            ? countdown(today, trip.startsOn).toUpperCase()
+            : TRIP_STATUS_LABELS[trip.status].toUpperCase()}
+        </span>
+      </div>
+      <p className="tiny soft" style={{ margin: 0 }}>
+        {trip.destination ? `${trip.destination} · ` : ""}
+        {dates}
+        {details.length ? ` · ${details.join(" · ")}` : ""}
+      </p>
+    </li>
+  );
+}
+
+/**
+ * Voyages (lot 6, ADR 0030) : en cours, à venir, idées et voyages passés ;
+ * la carte, les lieux, et le formulaire d'un nouveau voyage.
+ */
+export default async function TravelPage() {
+  await requireOwnerPage();
+  const pool = getPool();
+  const today = localDate();
+  const [trips, map, immich] = await Promise.all([listTrips(pool, today), mapData(pool, today), immichStatus(pool)]);
+  const ongoing = trips.filter((t) => t.status === "ongoing");
+  const upcoming = trips.filter((t) => t.status === "upcoming");
+  const ideas = trips.filter((t) => t.status === "idea");
+  const past = trips.filter((t) => t.status === "past");
+  const visited = map.pins.filter((p) => p.visited).length;
+
+  return (
+    <div className="stack">
+      <div>
+        <h1 className="page-title">Voyages</h1>
+        <p className="page-intro">
+          Prépare, vis et garde chaque voyage : itinéraire, billets, budget, checklist, puis les photos d&apos;Immich, les pins de la carte
+          et le carnet que Claude t&apos;écrit à la fin.
+        </p>
+      </div>
+      <TravelTabs current="/voyages" />
+      {!immich.connected && (
+        <p className="alert" data-tone="warning">
+          Immich n&apos;est pas branché : les photos et les pins des voyages viendront quand il le sera (
+          <Link href="/reglages/photos">Réglages › Photos</Link>).
+        </p>
+      )}
+      <div className="g">
+        {ongoing.length > 0 && (
+          <Panel id="en-cours" title="En cours" span={12}>
+            <ul className="list" style={{ gap: 10 }}>
+              {ongoing.map((t) => (
+                <TripLine key={t.id} trip={t} today={today} />
+              ))}
+            </ul>
+          </Panel>
+        )}
+        <Panel id="a-venir" title="À venir" aside={<b>{upcoming.length}</b>} span={6}>
+          {upcoming.length === 0 ? (
+            <Empty>Aucun voyage prévu. Une réservation reçue par mail en créera un, ou ajoute-le ci-dessous.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 10 }}>
+              {upcoming.map((t) => (
+                <TripLine key={t.id} trip={t} today={today} />
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel id="idees" title="Idées" aside={<b>{ideas.length}</b>} span={6}>
+          {ideas.length === 0 ? (
+            <Empty>Pas d&apos;idée de voyage en attente. Un voyage sans dates reste une idée.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 10 }}>
+              {ideas.map((t) => (
+                <TripLine key={t.id} trip={t} today={today} />
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel id="passes" title="Voyages passés" aside={<b>{past.length}</b>} span={8}>
+          {past.length === 0 ? (
+            <Empty>Aucun voyage passé pour l&apos;instant.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 10 }}>
+              {past.map((t) => (
+                <TripLine key={t.id} trip={t} today={today} />
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel id="carte" title="Carte" aside={<Link href="/voyages/carte">Ouvrir</Link>} span={4}>
+          <p className="big">
+            {map.countries.length}
+            <small> pays visité{map.countries.length > 1 ? "s" : ""}</small>
+          </p>
+          <p className="tiny soft">
+            {visited} lieu{visited > 1 ? "x" : ""} sur la carte
+            {map.pins.length > visited ? `, ${map.pins.length - visited} prévu${map.pins.length - visited > 1 ? "s" : ""}` : ""}.
+          </p>
+        </Panel>
+        <Panel id="nouveau" title="Nouveau voyage" span={12}>
+          <TripForm today={today} />
+        </Panel>
+      </div>
+    </div>
+  );
+}

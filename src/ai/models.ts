@@ -89,6 +89,10 @@ export const PURPOSES = {
   assistant: { label: "Assistant (chat, Siri)", model: MODELS.sonnet, effort: "medium" },
   message: { label: "Messages proposés (CRM)", model: MODELS.sonnet, effort: "low" },
   transactions: { label: "Classement des transactions", model: MODELS.haiku, effort: "low" },
+  reservations: { label: "Lecture des réservations", model: MODELS.haiku, effort: "low" },
+  carnet: { label: "Carnet de voyage", model: MODELS.sonnet, effort: "low" },
+  "idee-du-mois": { label: "Idée du mois", model: MODELS.haiku, effort: "low" },
+  recap: { label: "Récap de l'année", model: MODELS.sonnet, effort: "low" },
 } as const satisfies Record<string, { label: string; model: ModelId; effort: Effort }>;
 
 export type Purpose = keyof typeof PURPOSES;

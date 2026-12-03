@@ -43,6 +43,10 @@ import { habitBoard } from "@/domains/journal/habits";
 import { readinessSuggestsLight } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
 import { listWorkouts, rotationState } from "@/domains/sport/workouts";
+import { getMonthlyIdea } from "@/domains/halloffame/ideas";
+import { listTrophies } from "@/domains/halloffame/trophies";
+import { countdown, formatDateRange } from "@/domains/travel/format";
+import { listTrips } from "@/domains/travel/trips";
 import { weatherBaseUrl } from "@/lib/env";
 import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
@@ -57,7 +61,8 @@ export const metadata = { title: "Cockpit" };
  * du jour et de la semaine, trois priorités, capture rapide (lot 1) ; prises
  * du jour (sans aucun nom), anniversaires, documents à renouveler, courses
  * (lot 3) ; finances (lot 4) ; séance du jour, habitudes et journal du soir
- * (lot 5) ; santé du système, notifications, événements, contextes, sécurité,
+ * (lot 5) ; prochain voyage, derniers trophées et idée du mois (lot 6) ;
+ * santé du système, notifications, événements, contextes, sécurité,
  * feuille de route (socle). Un widget n'apparaît que si son module est actif.
  */
 export default async function CockpitPage() {
@@ -108,6 +113,8 @@ export default async function CockpitPage() {
   const financesOn = modules.find((m) => m.id === "finances")?.enabled ?? false;
   const sportOn = modules.find((m) => m.id === "sport")?.enabled ?? false;
   const journalOn = modules.find((m) => m.id === "journal")?.enabled ?? false;
+  const travelOn = modules.find((m) => m.id === "voyages")?.enabled ?? false;
+  const hallOn = modules.find((m) => m.id === "hall-of-fame")?.enabled ?? false;
   // Lot 2 : chaque widget ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
   const [briefing, weather, proposals, mails, mailCounts, parcels, hub, hubTop] = await Promise.all([
     assistantOn ? getBriefing(pool, "morning", today) : null,
@@ -137,6 +144,13 @@ export default async function CockpitPage() {
     journalOn ? habitBoard(pool, today) : [],
     journalOn ? isWritten(pool, today) : true,
   ]);
+  // Lot 6 : le voyage en cours ou le prochain, les derniers trophées et l'idée du mois.
+  const [trips, lastTrophies, idea] = await Promise.all([
+    travelOn ? listTrips(pool, today) : [],
+    hallOn ? listTrophies(pool, { limit: 3 }) : [],
+    hallOn ? getMonthlyIdea(pool, today.slice(0, 7)) : null,
+  ]);
+  const nextTrip = trips.find((t) => t.status === "ongoing") ?? trips.find((t) => t.status === "upcoming") ?? null;
   const plan = rotation?.plan ?? null;
   const lightSession = Boolean(readiness && readinessSuggestsLight(readiness.level));
   const habitsLeft = habits.filter((h) => h.scheduled && h.state === "none").length;
@@ -171,6 +185,9 @@ export default async function CockpitPage() {
     plan?.kind === "planned" ? `Séance prévue : ${plan.routine.name}${lightSession ? " (version allégée proposée)" : ""}.` : "",
     rotation && rotation.pending.length > 0 ? "Une arrivée à la salle attend ta confirmation." : "",
     habitsLeft > 0 ? `${habitsLeft} habitude${habitsLeft > 1 ? "s" : ""} à cocher.` : "",
+    nextTrip?.status === "upcoming" && nextTrip.startsOn && nextTrip.startsOn <= addDays(today, 30)
+      ? `Départ pour ${nextTrip.title} ${countdown(today, nextTrip.startsOn)}.`
+      : "",
     birthdays[0]?.nextBirthday?.inDays === 0 ? `Anniversaire aujourd'hui : ${birthdays[0].displayName}.` : "",
     expiring && expiring.expired > 0
       ? `${expiring.expired} document${expiring.expired > 1 ? "s" : ""} expiré${expiring.expired > 1 ? "s" : ""}.`
@@ -419,6 +436,51 @@ export default async function CockpitPage() {
           <Link className="lnk" href="/journal">
             {written ? "Relire le journal du jour →" : "Écrire le journal du jour →"}
           </Link>
+        </Panel>
+      )}
+
+      {travelOn && (
+        <Panel id="voyages" title="Voyages" aside={<Link href="/voyages">Tout voir</Link>}>
+          {nextTrip ? (
+            <div className="stack" style={{ gap: 6 }}>
+              <p>
+                {nextTrip.status === "ongoing" ? "En voyage : " : "Prochain voyage : "}
+                <Link href={`/voyages/${nextTrip.id}`}>{nextTrip.title}</Link>
+              </p>
+              {nextTrip.startsOn && nextTrip.endsOn && (
+                <p className="mono tiny muted">
+                  {formatDateRange(nextTrip.startsOn, nextTrip.endsOn).toUpperCase()}
+                  {nextTrip.status === "upcoming" ? ` · ${countdown(today, nextTrip.startsOn).toUpperCase()}` : ""}
+                </p>
+              )}
+            </div>
+          ) : (
+            <Empty>
+              Aucun voyage prévu. <Link href="/voyages">Prépare le prochain</Link>.
+            </Empty>
+          )}
+        </Panel>
+      )}
+
+      {hallOn && (
+        <Panel id="hall-of-fame" title="Hall of Fame" aside={<Link href="/hall-of-fame">Tout voir</Link>}>
+          {lastTrophies.length === 0 && !idea ? (
+            <Empty>Pas encore de trophée : le premier record ou le premier nouveau pays en apportera.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {lastTrophies.map((t) => (
+                <li key={t.id} className="row">
+                  <Link href={`/hall-of-fame#trophee-${t.id}`}>{t.title}</Link>
+                  <span className="mono tiny">{formatDay(t.earnedOn).toUpperCase()}</span>
+                </li>
+              ))}
+              {idea && (
+                <li className="tiny soft">
+                  Idée du mois : <Link href="/hall-of-fame/bucket-list">{idea.title}</Link>
+                </li>
+              )}
+            </ul>
+          )}
         </Panel>
       )}
 

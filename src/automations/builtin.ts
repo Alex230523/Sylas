@@ -33,6 +33,15 @@ import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-rem
 import { createRenewalTasks, tidyDocumentImports } from "./document-reminders";
 import { createConsentTasks, createFiscalTasks, createMonthlyReviewTask } from "./finance-reminders";
 import { afterWorkoutRecorded, autoHabits, checkReadiness, eveningJournal, maintenanceTasks } from "./sport-reminders";
+import {
+  monthlyIdea,
+  queueBookingFromEvent,
+  readBookings,
+  travelJournals,
+  trophyFromEvent,
+  trophySweep,
+  yearRecap,
+} from "./memory-reminders";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -843,6 +852,86 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       if (ctx.dryRun)
         return { summary: result.notified ? "noterait la journée et t'inviterait à écrire" : "noterait la journée (déjà écrite)" };
       return { summary: result.notified ? "journée notée, invitation envoyée" : "journée notée" };
+    },
+  },
+
+  // ── Lot 6 · Mémoire de vie (ADR 0030, 0031) ───────────────────────────
+
+  "reservation-rangee": {
+    async onEvent(ctx) {
+      const { event, client } = ctx;
+      if (event.type !== "mail.triaged" || event.payload.type !== "billet" || !event.itemId) return null;
+      if (ctx.dryRun) return { summary: "mettrait la réservation en file de lecture", itemIds: [event.itemId] };
+      return (await queueBookingFromEvent(client, event, ctx.now))
+        ? { summary: "1 réservation à lire", itemIds: [event.itemId] }
+        : { status: "skipped", summary: "mail ancien ou déjà en file", itemIds: [event.itemId] };
+    },
+    async onSchedule(ctx) {
+      const run = await readBookings(ctx.pool, ctx.deps.ai, ctx.actor, ctx.dryRun);
+      if (ctx.dryRun) return { summary: `lirait ${plural(run.waiting, "réservation", "réservations")} avec Claude Haiku` };
+      const parts = [
+        run.proposed.length ? plural(run.proposed.length, "billet proposé", "billets proposés") : "",
+        run.notBooking ? plural(run.notBooking, "mail sans billet", "mails sans billet") : "",
+        run.failed ? plural(run.failed, "lecture à refaire", "lectures à refaire") : "",
+        run.waiting ? plural(run.waiting, "réservation en attente de l'IA", "réservations en attente de l'IA") : "",
+      ].filter(Boolean);
+      return parts.length
+        ? { summary: parts.join(", "), itemIds: run.proposed }
+        : { status: "skipped", summary: "aucune réservation à lire" };
+    },
+  },
+
+  "trophees-automatiques": {
+    async onEvent(ctx) {
+      const won = await trophyFromEvent(ctx.client, ctx.event, ctx.actor, ctx.today, ctx.dryRun);
+      if (!won) return null;
+      if (ctx.dryRun) return { summary: "gagnerait 1 trophée", details: [won.award.title] };
+      return { summary: "1 trophée gagné", itemIds: won.trophyId ? [won.trophyId] : [] };
+    },
+    async onSchedule(ctx) {
+      const sweep = await trophySweep(ctx.pool, ctx.actor, ctx.today, ctx.dryRun);
+      const parts = [
+        sweep.visits ? plural(sweep.visits, "voyage mis sur la carte", "voyages mis sur la carte") : "",
+        sweep.goals ? plural(sweep.goals, "objectif de l'année atteint", "objectifs de l'année atteints") : "",
+        sweep.awarded.length ? plural(sweep.awarded.length, "trophée gagné", "trophées gagnés") : "",
+      ].filter(Boolean);
+      if (ctx.dryRun) return { summary: parts.length ? `ferait : ${parts.join(", ")}` : "rien à faire", details: sweep.awarded };
+      return parts.length ? { summary: parts.join(", ") } : { status: "skipped", summary: "aucun trophée nouveau" };
+    },
+  },
+
+  "idee-du-mois": {
+    async onSchedule(ctx) {
+      const run = await monthlyIdea(ctx.pool, ctx.deps.ai, ctx.actor, ctx.today, ctx.dryRun);
+      if (!run.proposed) return { status: "skipped", summary: run.reason ?? "rien à proposer" };
+      if (ctx.dryRun) return { summary: "proposerait une ligne de la bucket list (Claude Haiku)" };
+      return { summary: run.source === "claude" ? "idée du mois proposée par Claude" : "idée du mois choisie par SYLAS" };
+    },
+  },
+
+  "recap-annuel": {
+    async onSchedule(ctx) {
+      const run = await yearRecap(ctx.pool, ctx.deps.ai, ctx.actor, ctx.today, ctx.dryRun);
+      if (run.year === null) return { status: "skipped", summary: run.reason ?? "rien à calculer" };
+      if (ctx.dryRun) return { summary: `calculerait le récap de ${run.year}` };
+      return { summary: `récap de ${run.year} calculé${run.source === "claude" ? ", cadre proposé par Claude" : ""}` };
+    },
+  },
+
+  "carnet-de-voyage": {
+    async onSchedule(ctx) {
+      const run = await travelJournals(ctx.pool, ctx.deps.ai, ctx.actor, ctx.today, ctx.dryRun);
+      const parts = [
+        run.written.length
+          ? plural(run.written.length, ctx.dryRun ? "carnet à écrire" : "carnet écrit", ctx.dryRun ? "carnets à écrire" : "carnets écrits")
+          : "",
+        run.waiting ? plural(run.waiting, "voyage attend ses photos", "voyages attendent leurs photos") : "",
+        run.skipped ? plural(run.skipped, "voyage sans matière", "voyages sans matière") : "",
+      ].filter(Boolean);
+      if (ctx.dryRun) return { summary: parts.length ? parts.join(", ") : "aucun voyage fini sans carnet", details: run.written };
+      return run.written.length
+        ? { summary: parts.join(", ") }
+        : { status: "skipped", summary: parts.join(", ") || "aucun voyage fini sans carnet" };
     },
   },
 };

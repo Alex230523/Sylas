@@ -2,7 +2,7 @@
 
 À utiliser quand des données sont perdues ou abîmées et qu'il faut revenir à l'état d'une sauvegarde. **Tout ce qui a été fait depuis cette sauvegarde est perdu** : choisir l'instantané avec soin.
 
-SYLAS, Paperless-ngx (lot 3) et Actual Budget (lot 4) se restaurent séparément : la base de SYLAS avec les étapes 1 à 4, Paperless avec la section [Paperless-ngx](#paperless-ngx), Actual avec la section [Actual Budget](#actual-budget). Si plusieurs sont abîmés, les restaurer **depuis le même instantané**.
+SYLAS, Paperless-ngx (lot 3), Actual Budget (lot 4) et Immich (lot 6) se restaurent séparément : la base de SYLAS avec les étapes 1 à 4, Paperless avec la section [Paperless-ngx](#paperless-ngx), Actual avec la section [Actual Budget](#actual-budget), Immich avec la section [Immich](#immich). Si plusieurs sont abîmés, les restaurer **depuis le même instantané**.
 
 ## 1. Choisir la sauvegarde
 
@@ -126,6 +126,45 @@ Chaque sauvegarde contient `data/actual` : le compte du serveur, les budgets et 
 Revenir en arrière : Actual arrêté, remettre `data/actual-avant-restauration` à la place de `data/actual`, relancer.
 
 Pour défaire une erreur dans un budget (une catégorie supprimée…), mieux vaut la corriger dans Actual : restaurer ramène **tout** le serveur à la date de l'instantané.
+
+## Immich
+
+Chaque sauvegarde contient `data/immich/library` (lot 6, si `BACKUP_IMMICH=1`) : les originaux des photos et vidéos, et l'export de la base d'Immich qu'Immich écrit chaque nuit dans `library/backups` (albums, visages, réglages). Les vignettes et vidéos réencodées n'y sont pas : Immich les refait après la restauration. Les métadonnées lues par SYLAS (photos des voyages) sont dans la base de SYLAS, restaurée à part.
+
+1. Arrêter Immich (sa base reste allumée) :
+   ```bash
+   docker compose --profile photos stop immich-server immich-machine-learning
+   ```
+2. Extraire l'instantané (rien n'est remplacé ; le dernier export de la base est contrôlé) :
+   ```bash
+   docker compose run --rm backup restore-immich.sh latest      # ou un identifiant d'instantané
+   ```
+   Le script nomme l'export de la base qu'il a trouvé (`library/backups/immich-db-backup-….sql.gz`).
+3. Mettre la photothèque restaurée à sa place, en gardant l'actuelle :
+   ```bash
+   sudo mv data/immich/library data/immich/library-avant-restauration
+   sudo mv data/backups/restauration-immich/library data/immich/library
+   ```
+4. Recharger la base d'Immich depuis cet export (base neuve, l'ancienne gardée de côté) :
+   ```bash
+   docker compose --profile photos stop immich-db
+   sudo mv data/immich/postgres data/immich/postgres-avant-restauration
+   docker compose --profile photos up -d immich-db      # attendre « healthy » : docker compose ps immich-db
+   gunzip --stdout data/immich/library/backups/immich-db-backup-<date>.sql.gz \
+     | sed "s/SELECT pg_catalog.set_config('search_path', '', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
+     | docker compose --profile photos exec -T immich-db psql --dbname=postgres --username=immich
+   ```
+   (`sudo` devant `gunzip` si le fichier appartient à root.)
+5. Relancer Immich :
+   ```bash
+   docker compose --profile photos up -d
+   ```
+   Ouvrir `https://<SYLAS_DOMAIN>:8030` : albums et photos sont là ; les vignettes se refont en arrière-plan (Administration › Tâches). La clé de SYLAS fait partie de la base restaurée : si elle a été créée après la sauvegarde, en recréer une et la rebrancher ([installer-immich.md](installer-immich.md#changer-la-clé)).
+6. Une fois tout vérifié : supprimer `data/immich/library-avant-restauration`, `data/immich/postgres-avant-restauration` et `data/backups/restauration-immich`.
+
+Revenir en arrière : Immich arrêté (`docker compose --profile photos stop`), remettre les deux dossiers `-avant-restauration` à leur place, relancer.
+
+Une photo supprimée par erreur se retrouve d'abord dans la **corbeille d'Immich** (30 jours) : pas besoin de restaurer pour elle.
 
 ## Si la base ne démarre plus du tout
 

@@ -8,7 +8,7 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 | [Mises à jour et rituel mensuel](mises-a-jour.md)                      | Chaque mois, et pour déployer un lot validé                                              |
 | [Clés et secrets](cles-et-secrets.md)                                  | Savoir où est chaque secret, le sauvegarder, le changer                                  |
 | [Tester la restauration](tester-la-restauration.md)                    | Chaque mois (automatique) et chaque trimestre (machine vierge)                           |
-| [Restaurer](restaurer.md)                                              | Données perdues ou abîmées : revenir à une sauvegarde                                    |
+| [Restaurer](restaurer.md)                                              | Données perdues ou abîmées : revenir à une sauvegarde (SYLAS, Paperless, Actual, Immich) |
 | [Changer de NAS](changer-de-nas.md)                                    | NAS mort, volé, ou remplacé                                                              |
 | [Téléphone perdu](telephone-perdu.md)                                  | iPhone perdu, volé ou vendu                                                              |
 | [Accès d'urgence](acces-d-urgence.md)                                  | Plus aucun moyen de se connecter ; un proche doit accéder à SYLAS                        |
@@ -27,3 +27,5 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 | [Brancher Apple Santé](brancher-apple-sante.md)                        | Lot 5 : Health Auto Export, séances et mesures vers SYLAS, jeton « Apple Santé »         |
 | [Raccourci « Arrivée à la Basic-Fit »](raccourci-basic-fit.md)         | Lot 5 : la séance du jour préparée en arrivant à la salle, jeton « Sport »               |
 | [Brancher Strava](brancher-strava.md)                                  | Lot 5 : application Strava d'Alex, affichage seulement, débrancher                       |
+| [Installer Immich](installer-immich.md)                                | Lot 6 : profil « photos », sauvegarde de l'iPhone, clé de SYLAS, mise à jour             |
+| [Carte sur le NAS](carte-sur-le-nas.md)                                | Lot 6 : fond de carte hors ligne (PMTiles), polices et icônes, rafraîchir chaque année   |

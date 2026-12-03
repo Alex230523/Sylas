@@ -1,0 +1,312 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { CSSProperties } from "react";
+import { formatDay, formatDue } from "@/components/format";
+import { Empty, Panel } from "@/components/hud";
+import {
+  ChecklistButton,
+  CoverButton,
+  JournalEditor,
+  RereadPhotosButton,
+  StopActions,
+  StopForm,
+  TransactionLinkButton,
+  TripEditForm,
+} from "@/components/memory/trip-forms";
+import { localDate } from "@/lib/time";
+import { formatCents, formatSignedCents } from "@/domains/finances/format";
+import { ticketLabel } from "@/domains/halloffame/format";
+import { listTickets } from "@/domains/halloffame/tickets";
+import { isClosed } from "@/domains/tasks/tasks";
+import { countriesByName, countryName } from "@/domains/travel/countries";
+import { countdown, formatDateRange, nightsBetween, PLACE_KIND_LABELS, TRIP_STATUS_LABELS } from "@/domains/travel/format";
+import { listTripPhotos } from "@/domains/travel/photos";
+import { listPlaces } from "@/domains/travel/places";
+import { getTrip, tripChecklist, tripSpending } from "@/domains/travel/trips";
+import { immichStatus } from "@/connectors/photos-accounts";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Voyage" };
+
+const PHOTOS_SHOWN = 60;
+
+/**
+ * Fiche d'un voyage (lot 6) : itinéraire, billets, budget et dépenses
+ * reliées, checklist, photos d'Immich et carnet.
+ */
+export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireOwnerPage();
+  const { id } = await params;
+  const pool = getPool();
+  const today = localDate();
+  const trip = await getTrip(pool, id, today);
+  if (!trip) notFound();
+  const [spending, checklist, photos, tickets, places, immich] = await Promise.all([
+    tripSpending(pool, id, today),
+    tripChecklist(pool, id),
+    listTripPhotos(pool, id, PHOTOS_SHOWN),
+    listTickets(pool, { tripId: id }, today),
+    listPlaces(pool),
+    immichStatus(pool),
+  ]);
+  const countries = countriesByName();
+  const dated = Boolean(trip.startsOn && trip.endsOn);
+  const nights = dated ? nightsBetween(trip.startsOn!, trip.endsOn!) : 0;
+  const budgetShare = trip.budgetCents ? Math.min(100, Math.round((spending.spentCents / trip.budgetCents) * 100)) : null;
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="mono tiny muted">
+          <Link href="/voyages">VOYAGES</Link> / {TRIP_STATUS_LABELS[trip.status].toUpperCase()}
+        </p>
+        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{trip.title}</h1>
+        <div className="cluster">
+          <span className="chip">{TRIP_STATUS_LABELS[trip.status]}</span>
+          {dated && (
+            <span className="chip">
+              {formatDateRange(trip.startsOn!, trip.endsOn!)} · {nights} nuit{nights > 1 ? "s" : ""}
+            </span>
+          )}
+          {trip.status === "upcoming" && trip.startsOn && <span className="chip">Départ {countdown(today, trip.startsOn)}</span>}
+          {trip.destination && <span className="chip">{trip.destination}</span>}
+          {trip.countries.map((c) => (
+            <span key={c} className="chip">
+              {countryName(c)}
+            </span>
+          ))}
+        </div>
+      </div>
+      {trip.coverAssetId && (
+        // eslint-disable-next-line @next/next/no-img-element -- l'image vient d'Immich par une route privée : next/image n'apporte rien ici
+        <img
+          className="cover"
+          src={`/api/voyages/photos/${trip.coverAssetId}?taille=apercu`}
+          alt={`Photo de couverture du voyage « ${trip.title} »`}
+        />
+      )}
+      <div className="g">
+        <Panel id="itineraire" title="Itinéraire" aside={<b>{trip.itinerary.length}</b>} span={7}>
+          {trip.itinerary.length === 0 ? (
+            <Empty>Aucune étape. Ajoute les villes du voyage ; pour un voyage passé, les photos d&apos;Immich les ajoutent seules.</Empty>
+          ) : (
+            <ol className="list" style={{ gap: 10 }}>
+              {trip.itinerary.map((stop, index) => (
+                <li key={stop.id} className="stack" style={{ gap: 2 }}>
+                  <div className="row" style={{ flexWrap: "wrap" }}>
+                    <span>
+                      {index + 1}. {stop.name}
+                      <span className="tiny soft">
+                        {" "}
+                        · {PLACE_KIND_LABELS[stop.kind]}
+                        {stop.countryCode ? ` · ${countryName(stop.countryCode)}` : ""}
+                      </span>
+                    </span>
+                    <StopActions
+                      tripId={trip.id}
+                      stopId={stop.id}
+                      label={stop.name}
+                      first={index === 0}
+                      last={index === trip.itinerary.length - 1}
+                    />
+                  </div>
+                  <p className="tiny soft" style={{ margin: 0 }}>
+                    {stop.arriveOn ? `du ${formatDay(stop.arriveOn)}` : "dates à préciser"}
+                    {stop.leaveOn && stop.leaveOn !== stop.arriveOn ? ` au ${formatDay(stop.leaveOn)}` : ""}
+                    {stop.latitude === null ? " · sans coordonnées (pas de pin)" : ""}
+                    {stop.notes ? ` · ${stop.notes}` : ""}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          )}
+          <details style={{ marginTop: 12 }}>
+            <summary className="lnk">Ajouter une étape</summary>
+            <div style={{ marginTop: 8 }}>
+              <StopForm
+                tripId={trip.id}
+                places={places.map((p) => ({ id: p.id, label: `${p.name}${p.countryCode ? ` (${countryName(p.countryCode)})` : ""}` }))}
+                countries={countries}
+              />
+            </div>
+          </details>
+        </Panel>
+
+        <Panel id="billets" title="Billets et réservations" aside={<b>{tickets.length}</b>} span={5}>
+          {tickets.length === 0 ? (
+            <Empty>
+              Aucun billet. Une réservation reçue par mail se range d&apos;un clic ; sinon,{" "}
+              <Link href="/hall-of-fame/billets">ajoute-la</Link>.
+            </Empty>
+          ) : (
+            <ul className="list" style={{ gap: 8 }}>
+              {tickets.map((t) => (
+                <li key={t.id} className="row">
+                  <Link href={`/hall-of-fame/billets#billet-${t.id}`}>{t.title}</Link>
+                  <span className="mono tiny">
+                    {ticketLabel(t.category).toUpperCase()} · {formatDay(t.startsOn)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel id="budget" title="Budget" aside={<b>{formatCents(spending.spentCents)}</b>} span={5}>
+          <div className="stack" style={{ gap: 8 }}>
+            {trip.budgetCents !== null ? (
+              <>
+                <p className="tiny">
+                  {formatCents(spending.spentCents)} dépensés sur {formatCents(trip.budgetCents)} prévus
+                  {spending.spentCents > trip.budgetCents ? ` · ${formatCents(spending.spentCents - trip.budgetCents)} de dépassement` : ""}
+                </p>
+                <div className="bar" role="img" aria-label={`${budgetShare} % du budget dépensé`}>
+                  <span style={{ "--value": `${budgetShare}%` } as CSSProperties} />
+                </div>
+              </>
+            ) : (
+              <p className="tiny soft">Pas de budget prévu (Modifier le voyage).</p>
+            )}
+            {spending.linked.length > 0 && (
+              <ul className="list" style={{ gap: 6 }}>
+                {spending.linked.map((t) => (
+                  <li key={t.itemId} className="row">
+                    <span>
+                      <Link href={`/finances/transactions/${t.itemId}`}>{t.title}</Link>
+                      <span className="tiny soft"> · {formatDay(t.bookedOn)}</span>
+                    </span>
+                    <span className="cluster">
+                      <span className="mono tiny">{formatSignedCents(t.amountCents)}</span>
+                      <TransactionLinkButton tripId={trip.id} transactionId={t.itemId} label={t.title} linked />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {spending.suggestions.length > 0 && (
+              <details>
+                <summary className="lnk">
+                  {spending.suggestions.length} dépense{spending.suggestions.length > 1 ? "s" : ""} pendant le voyage, à relier ?
+                </summary>
+                <ul className="list" style={{ gap: 6, marginTop: 8 }}>
+                  {spending.suggestions.map((t) => (
+                    <li key={t.itemId} className="row">
+                      <span>
+                        {t.title}
+                        <span className="tiny soft"> · {formatDay(t.bookedOn)}</span>
+                      </span>
+                      <span className="cluster">
+                        <span className="mono tiny">{formatSignedCents(t.amountCents)}</span>
+                        <TransactionLinkButton tripId={trip.id} transactionId={t.itemId} label={t.title} linked={false} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        </Panel>
+
+        <Panel id="checklist" title="Checklist" aside={<b>{checklist.filter((t) => !isClosed(t.status)).length} à faire</b>} span={7}>
+          {checklist.length === 0 ? (
+            <Empty>Aucune tâche reliée au voyage.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 8 }}>
+              {checklist.map((task) => {
+                const due = task.dueOn ? formatDue(task.dueOn, task.dueTime, today) : null;
+                return (
+                  <li key={task.id} className="row">
+                    <Link href={`/taches/${task.id}`}>{isClosed(task.status) ? <s>{task.title}</s> : task.title}</Link>
+                    <span className="mono tiny">{isClosed(task.status) ? "FAIT" : (due?.label.toUpperCase() ?? "")}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {dated && trip.status !== "past" && (
+            <div style={{ marginTop: 12 }}>
+              <ChecklistButton tripId={trip.id} />
+            </div>
+          )}
+        </Panel>
+
+        <Panel id="photos" title="Photos" aside={<b>{trip.photos}</b>} span={12}>
+          <div className="stack">
+            {!dated ? (
+              <Empty>Les photos se rattachent par leurs dates : donne des dates au voyage.</Empty>
+            ) : photos.length === 0 ? (
+              <Empty>
+                {immich.connected
+                  ? trip.photosSyncedAt
+                    ? "Aucune photo dans Immich à ces dates."
+                    : "Les photos de ces dates arrivent au prochain passage du connecteur Immich."
+                  : "Immich n'est pas branché (Réglages › Photos)."}
+              </Empty>
+            ) : (
+              <ul className="photos">
+                {photos.map((photo) => (
+                  <li key={photo.assetId} data-cover={photo.assetId === trip.coverAssetId ? "" : undefined}>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- vignette d'Immich par une route privée */}
+                    <img
+                      src={`/api/voyages/photos/${photo.assetId}?taille=vignette`}
+                      alt={`${photo.video ? "Vidéo" : "Photo"} du ${formatDay(photo.localDay)}${photo.city ? ` à ${photo.city}` : ""}`}
+                      loading="lazy"
+                      width={112}
+                      height={112}
+                    />
+                    {photo.assetId !== trip.coverAssetId && (
+                      <span className="photo-tag">
+                        <CoverButton tripId={trip.id} assetId={photo.assetId} label={`photo du ${formatDay(photo.localDay)}`} />
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {trip.photos > photos.length && (
+              <p className="tiny soft">
+                Les {photos.length} premières sur {trip.photos}
+                {immich.publicUrl ? (
+                  <>
+                    {" "}
+                    · <a href={immich.publicUrl}>tout voir dans Immich</a>
+                  </>
+                ) : null}
+                .
+              </p>
+            )}
+            {dated && <RereadPhotosButton tripId={trip.id} />}
+          </div>
+        </Panel>
+
+        <Panel
+          id="carnet"
+          title="Carnet de voyage"
+          aside={<b>{trip.journalSource === "alex" ? "Écrit" : trip.journalSource === "claude" ? "Brouillon" : "Vide"}</b>}
+          span={12}
+        >
+          <JournalEditor tripId={trip.id} text={trip.journal} source={trip.journalSource} />
+          {!trip.journal && trip.status !== "past" && (
+            <p className="tiny soft">
+              À la fin du voyage, Claude écrit un brouillon à partir des étapes, des photos, des billets et des dépenses.
+            </p>
+          )}
+        </Panel>
+
+        <Panel id="modifier" title="Modifier le voyage" span={12}>
+          <TripEditForm
+            trip={{
+              id: trip.id,
+              title: trip.title,
+              destination: trip.destination,
+              startsOn: trip.startsOn,
+              endsOn: trip.endsOn,
+              budgetCents: trip.budgetCents,
+            }}
+          />
+        </Panel>
+      </div>
+    </div>
+  );
+}

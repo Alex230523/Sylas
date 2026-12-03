@@ -33,5 +33,7 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0027 | [Classement des transactions : Claude pose seul quand il est sûr, propose sinon](0027-classement-par-claude.md)       | Acceptée |
 | 0028 | [Sport : Apple Santé tient le journal des séances, Strava est seulement affiché](0028-sport-apple-sante-et-strava.md) | Acceptée |
 | 0029 | [Journal et habitudes : la journée notée par SYLAS, les mots d'Alex chiffrés](0029-journal-et-habitudes.md)           | Acceptée |
+| 0030 | [Voyages : les photos restent dans Immich, la carte vit sur le NAS](0030-voyages-immich-et-carte.md)                  | Acceptée |
+| 0031 | [Hall of Fame : les trophées se gagnent seuls, les réservations se rangent d'un clic](0031-hall-of-fame.md)           | Acceptée |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

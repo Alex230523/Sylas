@@ -257,7 +257,11 @@ export async function setSkillStep(db: Queryable, id: string, input: z.input<typ
           [id, step, on],
         );
       }
-      await emitEvent(client, { type: "sport.skill_progressed", actor, payload: { step: data.step + 1, steps: skill.steps.length } });
+      await emitEvent(client, {
+        type: "sport.skill_progressed",
+        actor,
+        payload: { step: data.step + 1, steps: skill.steps.length, skillId: id },
+      });
     } else {
       await client.query(`DELETE FROM sport_skill_steps WHERE skill_id = $1 AND step > $2`, [id, data.step]);
     }

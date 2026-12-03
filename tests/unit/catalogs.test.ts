@@ -93,12 +93,15 @@ describe("modules du plan directeur", () => {
   it("résout l'interrupteur : socle toujours actif, module à venir jamais", () => {
     const resolved = resolveModules([
       { module_id: "socle", enabled: false },
-      { module_id: "hall-of-fame", enabled: true },
+      { module_id: "notes", enabled: true },
       { module_id: "agenda", enabled: false },
     ]);
     expect(resolved.find((m) => m.id === "socle")?.enabled).toBe(true);
-    // Le Hall of Fame (lot 6) n'a pas encore de code : impossible de l'activer.
-    expect(resolved.find((m) => m.id === "hall-of-fame")?.enabled).toBe(false);
+    // Les notes (lot 7) n'ont pas encore de code : impossible de les activer.
+    expect(resolved.find((m) => m.id === "notes")?.enabled).toBe(false);
+    // Lot 6 en recette : le Hall of Fame et les voyages existent et sont actifs par défaut.
+    expect(resolved.find((m) => m.id === "hall-of-fame")?.enabled).toBe(true);
+    expect(resolved.find((m) => m.id === "voyages")?.enabled).toBe(true);
     // Lot 5 en recette : le sport et le journal existent et sont actifs par défaut.
     expect(resolved.find((m) => m.id === "sport")?.enabled).toBe(true);
     expect(resolved.find((m) => m.id === "journal")?.enabled).toBe(true);
@@ -122,7 +125,7 @@ describe("modules du plan directeur", () => {
 });
 
 describe("connecteurs", () => {
-  it("code les connecteurs des lots 1 à 5, tous présents au catalogue", () => {
+  it("code les connecteurs des lots 1 à 6, tous présents au catalogue", () => {
     expect(CONNECTOR_DEFINITIONS.map((d) => d.kind)).toEqual([
       "icloud-caldav",
       "pcm-calendar",
@@ -134,8 +137,9 @@ describe("connecteurs", () => {
       "paperless",
       "actual-budget",
       "strava",
+      "immich",
     ]);
-    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(5);
+    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(6);
     // Apple Santé n'est pas un connecteur : Health Auto Export envoie avec un jeton de capture (ADR 0028).
     expect(CONNECTOR_CATALOG.find((c) => c.kind === "health-auto-export")?.inboundScope).toBe("sante");
     expect(CONNECTOR_DEFINITIONS.some((d) => d.kind === "health-auto-export")).toBe(false);

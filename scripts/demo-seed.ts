@@ -23,7 +23,13 @@
  *   Santé » (passées au vrai code de réception), un vélo avec un entretien
  *   bientôt dû, des chaussures, deux objectifs, une compétence, trois
  *   habitudes cochées ; avec la clé de chiffrement, deux semaines de mesures
- *   (nuit courte ce matin : version allégée proposée) et six jours de journal.
+ *   (nuit courte ce matin : version allégée proposée) et six jours de journal ;
+ * - lot 6 : un voyage passé à Lisbonne (étapes, billets, carnet), un voyage au
+ *   Japon à préparer (checklist, budget), une idée de voyage, des billets de
+ *   sortie, une bucket list avec une ligne cochée, trois objectifs de
+ *   l'année, un trophée à soi et ceux gagnés seuls (« Trophées
+ *   automatiques »), le récap de l'année et l'idée du mois. Sans Immich :
+ *   pas de photos.
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -67,6 +73,15 @@ import { computeAndStoreReadiness } from "../src/domains/sport/readiness-store";
 import { listWorkouts, upsertHealthWorkouts } from "../src/domains/sport/workouts";
 import { autoCheckHabits, checkHabit, createHabit, listHabits } from "../src/domains/journal/habits";
 import { isWritten, saveEntry } from "../src/domains/journal/entries";
+import { createTrip, addStop } from "../src/domains/travel/trips";
+import { saveJournal } from "../src/domains/travel/journal";
+import { createTicket } from "../src/domains/halloffame/tickets";
+import { addBucketItem, setBucketDone } from "../src/domains/halloffame/bucket";
+import { createLifeGoal } from "../src/domains/halloffame/goals";
+import { createTrophy } from "../src/domains/halloffame/trophies";
+import { yearStats, saveYearRecap } from "../src/domains/halloffame/recap";
+import { fallbackIdea, getMonthlyIdea, ideaCandidates, saveMonthlyIdea } from "../src/domains/halloffame/ideas";
+import { trophySweep } from "../src/automations/memory-reminders";
 
 if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
   console.error("demo:seed refuse de tourner en production (données fictives).");
@@ -676,6 +691,9 @@ try {
   // Lot 5 : sport (séances par le vrai code de réception d'Apple Santé) et journal ; mesures et textes chiffrés, sautés sans clé.
   created += await seedDemoSport(keyring);
 
+  // Lot 6 : voyages, billets, bucket list, objectifs, trophées, récap (sans Immich : pas de photos).
+  created += await seedDemoMemory();
+
   let linked = 0;
   for (const link of [
     { from: "mail-licences", to: "federation", relation: "involves" as const },
@@ -1073,6 +1091,182 @@ async function seedDemoSport(keyring: Keyring | null): Promise<number> {
       await saveEntry(pool, keyring, day(offset), { mood, text }, "system");
       created++;
     }
+  }
+  return created;
+}
+
+/**
+ * Voyages et Hall of Fame de démonstration (lot 6). Tout passe par les
+ * fonctions des modules (billets rattachés seuls au voyage de leurs dates,
+ * trophées gagnés par la vraie règle « Trophées automatiques ») ; le voyage
+ * passé, marqué « démo », rend l'ensemble rejouable sans doublon.
+ */
+async function seedDemoMemory(): Promise<number> {
+  const day = (offset: number) => addDays(today, offset);
+  const year = Number(today.slice(0, 4));
+  const mark = (itemId: string, externalId: string) =>
+    pool.query(`UPDATE items SET source = 'demo', external_id = $2 WHERE id = $1`, [itemId, externalId]);
+  if ((await pool.query(`SELECT 1 FROM items WHERE source = 'demo' AND external_id = 'demo-voyage-lisbonne'`)).rowCount) return 0;
+  let created = 0;
+
+  // Un voyage passé, dans l'année si possible (récap) : étapes, billets, carnet.
+  const start = day(-150).slice(0, 4) === String(year) ? day(-150) : day(-20);
+  const lisbon = await createTrip(
+    pool,
+    { title: "Lisbonne (démo)", destination: "Lisbonne et Sintra", startsOn: start, endsOn: addDays(start, 5), budget: 900 },
+    "system",
+    today,
+  );
+  await mark(lisbon, "demo-voyage-lisbonne");
+  await addStop(
+    pool,
+    lisbon,
+    {
+      place: { name: "Lisbonne (démo)", city: "Lisbonne", countryCode: "PT", latitude: 38.7223, longitude: -9.1393 },
+      arriveOn: start,
+      leaveOn: addDays(start, 3),
+      notes: "Alfama, tram 28, pastéis de nata.",
+    },
+    "system",
+    today,
+  );
+  await addStop(
+    pool,
+    lisbon,
+    {
+      place: { name: "Sintra (démo)", city: "Sintra", countryCode: "PT", latitude: 38.8029, longitude: -9.3817 },
+      arriveOn: addDays(start, 3),
+      leaveOn: addDays(start, 5),
+    },
+    "system",
+    today,
+  );
+  await createTicket(
+    pool,
+    {
+      title: "Vol Bruxelles → Lisbonne (démo)",
+      category: "flight",
+      venue: "Bruxelles-National",
+      city: "Lisbonne",
+      countryCode: "PT",
+      startsOn: start,
+      startsTime: "07:15",
+      price: 129,
+    },
+    "system",
+  );
+  await createTicket(
+    pool,
+    {
+      title: "Concert de fado (démo)",
+      category: "concert",
+      venue: "Coliseu (démo)",
+      city: "Lisbonne",
+      countryCode: "PT",
+      startsOn: addDays(start, 2),
+      startsTime: "21:30",
+      price: 35,
+    },
+    "system",
+  );
+  await saveJournal(
+    pool,
+    lisbon,
+    "Six jours entre Lisbonne et Sintra. Le tram 28 au lever du jour, un concert de fado au Coliseu, et la brume sur le palais de Pena le dernier matin.",
+    "system",
+  );
+  created += 4;
+
+  // Un voyage à préparer (checklist type, budget) et une idée sans dates.
+  const japan = await createTrip(
+    pool,
+    { title: "Japon (démo)", destination: "Tokyo et Kyoto", startsOn: day(45), endsOn: day(59), budget: 4000, checklist: true },
+    "system",
+    today,
+  );
+  await addStop(
+    pool,
+    japan,
+    {
+      place: { name: "Tokyo (démo)", city: "Tokyo", countryCode: "JP", latitude: 35.6762, longitude: 139.6503 },
+      arriveOn: day(45),
+      leaveOn: day(52),
+    },
+    "system",
+    today,
+  );
+  await addStop(
+    pool,
+    japan,
+    {
+      place: { name: "Kyoto (démo)", city: "Kyoto", countryCode: "JP", latitude: 35.0116, longitude: 135.7681 },
+      arriveOn: day(52),
+      leaveOn: day(59),
+    },
+    "system",
+    today,
+  );
+  await createTrip(pool, { title: "Islande en hiver (démo)", destination: "Reykjavik, aurores boréales" }, "system", today);
+  created += 2;
+
+  // Billets de sortie : un film passé, un concert à venir.
+  await createTicket(
+    pool,
+    {
+      title: "Film au Cinéma Galeries (démo)",
+      category: "cinema",
+      city: "Bruxelles",
+      countryCode: "BE",
+      startsOn: day(-12),
+      startsTime: "20:15",
+      price: 11,
+    },
+    "system",
+  );
+  await createTicket(
+    pool,
+    {
+      title: "Concert à Forest National (démo)",
+      category: "concert",
+      city: "Bruxelles",
+      countryCode: "BE",
+      startsOn: day(25),
+      startsTime: "20:00",
+      price: 58,
+    },
+    "system",
+  );
+  created += 2;
+
+  // Bucket list : une ligne vécue pendant le voyage, les autres à vivre.
+  const fado = await addBucketItem(pool, "Écouter du fado à Lisbonne (démo)", "system");
+  await setBucketDone(pool, fado, true, "system", addDays(start, 2));
+  for (const line of ["Voir une aurore boréale (démo)", "Marcher sur le Kumano Kodo (démo)", "Plonger avec des raies manta (démo)"])
+    await addBucketItem(pool, line, "system");
+  created += 4;
+
+  // Objectifs de l'année (mesurés seuls) et un trophée à soi.
+  await createLifeGoal(pool, { title: "Visiter 3 pays (démo)", year, metric: "countries", target: 3 }, "system");
+  await createLifeGoal(
+    pool,
+    { title: "Six concerts dans l'année (démo)", year, metric: "tickets", ticketCategory: "concert", target: 6 },
+    "system",
+  );
+  await createLifeGoal(pool, { title: "Cocher une ligne de la bucket list (démo)", year, metric: "bucket", target: 1 }, "system");
+  await createTrophy(pool, { title: "Brevet de plongée Open Water (démo)", category: "vie", earnedOn: day(-90) }, "system");
+  created += 4;
+
+  // La vraie règle : visites notées, objectifs réévalués, trophées rattrapés (Portugal, bucket list, objectif atteint).
+  const sweep = await trophySweep(pool, "automation:trophees-automatiques", today, false);
+  created += sweep.awarded.length;
+
+  // Récap de l'année (texte du cadre composé par SYLAS) et idée du mois (choisie sans IA).
+  await saveYearRecap(pool, year, await yearStats(pool, year, today), null, "system");
+  const month = today.slice(0, 7);
+  if (!(await getMonthlyIdea(pool, month))) {
+    const idea = fallbackIdea(await ideaCandidates(pool, month), month);
+    if (idea)
+      await saveMonthlyIdea(pool, { month, goalId: idea.id, reason: "Choisie par SYLAS (démonstration).", source: "sylas" }, "system");
   }
   return created;
 }

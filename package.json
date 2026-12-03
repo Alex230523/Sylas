@@ -8,7 +8,9 @@
     "node": ">=22.15.0 <23"
   },
   "scripts": {
+    "predev": "node scripts/copy-map-worker.mjs",
     "dev": "next dev --hostname localhost",
+    "prebuild": "node scripts/copy-map-worker.mjs",
     "build": "next build",
     "start": "node scripts/serve-standalone.mjs",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
@@ -36,11 +38,14 @@
   "dependencies": {
     "@actual-app/api": "26.11.0",
     "@better-auth/passkey": "1.7.28",
+    "@protomaps/basemaps": "5.7.2",
     "better-auth": "1.7.28",
     "htmlparser2": "12.0.0",
     "ical.js": "2.2.1",
+    "maplibre-gl": "6.20.0",
     "next": "16.4.6",
     "pg": "8.23.1",
+    "pmtiles": "4.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sanitize-html": "2.18.1",

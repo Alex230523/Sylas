@@ -230,3 +230,12 @@ export function logLevel(env: EnvSource = process.env): LogLevel {
   if (value === "debug" || value === "info" || value === "warn" || value === "error") return value;
   throw new ConfigError("LOG_LEVEL doit valoir debug, info, warn ou error.");
 }
+
+/**
+ * Dossier de la carte hors ligne (lot 6, ADR 0030) : fond de carte PMTiles,
+ * polices et icônes posés sur le NAS (runbook carte-sur-le-nas.md). Absent :
+ * la page Carte montre la liste des lieux et explique comment l'installer.
+ */
+export function mapDirectory(env: EnvSource = process.env): string | undefined {
+  return readSetting(env, "SYLAS_MAP_DIR") || undefined;
+}

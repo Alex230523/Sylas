@@ -385,6 +385,39 @@ export async function listTransactions(
   return { rows: rows.map(toRow), total, page, pages };
 }
 
+/**
+ * Transactions désignées par leurs éléments, par date : les dépenses qu'un
+ * autre module a reliées (un voyage, lot 6). Ce module reste le seul à lire ses tables.
+ */
+export async function transactionsByIds(db: Queryable, itemIds: readonly string[]): Promise<TransactionRow[]> {
+  const ids = itemIds.filter((id) => z.uuid().safeParse(id).success);
+  if (!ids.length) return [];
+  return (
+    await db.query<RawTransaction>(`${TRANSACTION_SELECT} WHERE t.item_id = ANY($1::uuid[]) ORDER BY t.booked_on, t.item_id`, [ids])
+  ).rows.map(toRow);
+}
+
+/**
+ * Dépenses des budgets perso entre deux jours (bornes comprises) : sorties
+ * réelles, sans virements, soldes d'ouverture ni comptes hors budget. Le
+ * module Voyages propose ainsi de relier ce qui a été payé pendant un voyage.
+ */
+export async function spendingBetween(db: Queryable, from: string, to: string, limit = 50): Promise<TransactionRow[]> {
+  const budgets = await personalBudgetIds(db);
+  if (!budgets.length) return [];
+  return (
+    await db.query<RawTransaction>(
+      `${TRANSACTION_SELECT}
+        WHERE t.connector_id = ANY($1::text[]) AND t.booked_on BETWEEN $2::date AND $3::date
+          AND t.amount_cents < 0 AND NOT t.transfer AND NOT t.starting_balance AND NOT coalesce(a.off_budget, false)
+          AND i.archived_at IS NULL
+        ORDER BY t.booked_on, t.amount_cents, t.item_id
+        LIMIT $4`,
+      [budgets, from, to, Math.min(Math.max(1, limit), 200)],
+    )
+  ).rows.map(toRow);
+}
+
 export type TransactionDetail = TransactionRow & {
   contextId: string | null;
   publicUrl: string | null;

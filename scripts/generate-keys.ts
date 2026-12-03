@@ -43,6 +43,7 @@ const secrets: Record<string, string> = {
   // installé n'ajoute que ces deux fichiers : les secrets existants ne sont jamais écrasés.
   paperless_db_password: token(32),
   paperless_secret_key: token(48),
+  immich_db_password: token(32),
 };
 
 const filesIndex = process.argv.indexOf("--files");

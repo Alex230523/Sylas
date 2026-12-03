@@ -50,5 +50,6 @@ export default defineConfig([
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
-  globalIgnores([".next*/**", ".local/**", "playwright-report/**", "test-results/**", "next-env.d.ts", "public/sw.js"]),
+  // public/carte : le worker de MapLibre, copié depuis node_modules avant chaque build (scripts/copy-map-worker.mjs).
+  globalIgnores([".next*/**", ".local/**", "playwright-report/**", "test-results/**", "next-env.d.ts", "public/sw.js", "public/carte/**"]),
 ]);
