@@ -56,6 +56,11 @@ import { listBooks } from "@/domains/inventory/books";
 import { warrantyState } from "@/domains/inventory/format";
 import { listLoans } from "@/domains/inventory/loans";
 import { listObjects } from "@/domains/inventory/objects";
+import { homeSummary } from "@/domains/home/entities";
+import { activeAwayPlans } from "@/domains/home/away";
+import { listResume } from "@/domains/streameo/watch";
+import { mediaLabel } from "@/domains/streameo/format";
+import { homeAssistantReady } from "@/connectors/home-accounts";
 import { weatherBaseUrl } from "@/lib/env";
 import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
@@ -128,6 +133,7 @@ export default async function CockpitPage() {
   const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
   const homesteadOn = modules.find((m) => m.id === "homestead")?.enabled ?? false;
   const inventoryOn = modules.find((m) => m.id === "inventaire")?.enabled ?? false;
+  const homeOn = modules.find((m) => m.id === "maison-streameo")?.enabled ?? false;
   // Lot 2 : chaque widget ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
   const [briefing, weather, proposals, mails, mailCounts, parcels, hub, hubTop] = await Promise.all([
     assistantOn ? getBriefing(pool, "morning", today) : null,
@@ -176,6 +182,13 @@ export default async function CockpitPage() {
     inventoryOn ? listLoans(pool, { open: true }) : [],
     inventoryOn ? listObjects(pool) : [],
   ]);
+  // Lot 9 : la maison (copie de Home Assistant), la reprise de Streameo, les modes absence prévus.
+  const [homeReady, house, resume, awayPlans] = await Promise.all([
+    homeOn ? homeAssistantReady(pool) : false,
+    homeOn ? homeSummary(pool) : null,
+    homeOn ? listResume(pool) : [],
+    homeOn ? activeAwayPlans(pool, today) : [],
+  ]);
   const lateLoans = openLoans.filter((l) => l.dueOn && l.dueOn < today);
   const endingWarranties = inventoryObjects.filter((o) => warrantyState(o.warrantyUntil, today) === "ending");
   const pinnedNotes = recentNotes.filter((n) => n.pinned).slice(0, 3);
@@ -214,6 +227,7 @@ export default async function CockpitPage() {
     proposals.length > 0 ? `${proposals.length} proposition${proposals.length > 1 ? "s" : ""} à valider.` : "",
     duePrises > 0 ? `${duePrises} prise${duePrises > 1 ? "s" : ""} à confirmer.` : "",
     lateLoans.length > 0 ? `${lateLoans.length} prêt${lateLoans.length > 1 ? "s" : ""} en retard.` : "",
+    house && house.openings > 0 ? `${house.openings} ouverture${house.openings > 1 ? "s" : ""} à la maison (porte, fenêtre ou volet).` : "",
     toClassify > 0 ? `${toClassify} transaction${toClassify > 1 ? "s" : ""} à classer.` : "",
     plan?.kind === "planned" ? `Séance prévue : ${plan.routine.name}${lightSession ? " (version allégée proposée)" : ""}.` : "",
     rotation && rotation.pending.length > 0 ? "Une arrivée à la salle attend ta confirmation." : "",
@@ -609,6 +623,41 @@ export default async function CockpitPage() {
         </Panel>
       )}
 
+      {homeOn && (homeReady || resume.length > 0 || awayPlans.length > 0) && (
+        <Panel id="maison" title="Maison et Streameo" aside={<Link href="/maison">Tout voir</Link>}>
+          <ul className="list" style={{ gap: 6 }}>
+            {house && homeReady && (
+              <li className="row">
+                <span>Lumières allumées</span>
+                <Link className="mono tiny" href="/maison">
+                  {house.lightsOn}
+                </Link>
+              </li>
+            )}
+            {house && homeReady && house.openings > 0 && (
+              <li className="row">
+                <span>Ouvertures</span>
+                <Link className="mono tiny" href="/maison" data-tone="warning">
+                  {house.openings}
+                </Link>
+              </li>
+            )}
+            {awayPlans.slice(0, 1).map((p) => (
+              <li key={p.tripId} className="row">
+                <span>Mode absence</span>
+                <Link href="/maison#absence">{p.tripTitle}</Link>
+              </li>
+            ))}
+            {resume.slice(0, 2).map((w) => (
+              <li key={w.id} className="row">
+                <span>Reprendre</span>
+                <Link href="/streameo">{mediaLabel(w)}</Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       {budgets.length > 0 && (
         <Panel id="finances" title="Finances" aside={<Link href="/finances">Tout voir</Link>}>
           <ul className="list" style={{ gap: 6 }}>
@@ -857,7 +906,8 @@ export default async function CockpitPage() {
             </thead>
             <tbody>
               {modules
-                .filter((m) => m.lot <= (nextLot ?? 1) + 1)
+                // Tous les lots livrés : la liste entière.
+                .filter((m) => m.lot <= (nextLot ?? 99) + 1)
                 .map((m) => (
                   <tr key={m.id}>
                     <td className="mono">{m.lot}</td>

@@ -11,6 +11,8 @@ import { sportLabel } from "../sport/format";
 import { getWorkout } from "../sport/workouts";
 import { countryName } from "../travel/countries";
 import { getPlace, personalContextId } from "../travel/places";
+import { FILM_MILESTONES } from "../streameo/format";
+import { filmMilestoneDays } from "../streameo/watch";
 import { TROPHY_CATEGORIES, type TrophyCategory } from "./format";
 
 /**
@@ -211,6 +213,7 @@ export const TROPHY_EVENTS = [
   "travel.country_discovered",
   "hof.bucket_checked",
   "hof.goal_achieved",
+  "media.playback_finished",
 ] as const;
 
 export type TrophyEvent = { type: string; itemId: string | null; payload: Record<string, unknown>; occurredAt: Date };
@@ -306,7 +309,20 @@ export async function trophyForEvent(db: Queryable, event: TrophyEvent): Promise
         sourceItemId: event.itemId,
       };
     }
+    case "media.playback_finished": {
+      // Un film vu pour la première fois peut faire passer un palier (10, 25, 50… films différents).
+      if (event.payload.kind !== "movie" || event.payload.firstTime !== true) return null;
+      const { count, reachedOn } = await filmMilestoneDays(db, FILM_MILESTONES);
+      const milestone = FILM_MILESTONES.find((m) => m === count);
+      if (!milestone) return null;
+      return filmTrophy(milestone, localDate(reachedOn.get(milestone) ?? event.occurredAt));
+    }
     default:
       return null;
   }
+}
+
+/** Trophée d'un palier de films vus sur Streameo (code unique : jamais deux fois). */
+export function filmTrophy(milestone: number, earnedOn: string): TrophyAward {
+  return { code: `films-${milestone}`, category: "culture", title: `Cinéphile : ${milestone} films sur Streameo`, earnedOn };
 }

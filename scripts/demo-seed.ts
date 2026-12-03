@@ -37,7 +37,10 @@
  * - lot 8 : une bibliothèque (un livre lu, un en cours, un à lire, un en
  *   wishlist), des objets rangés par pièce (dont une garantie qui finit
  *   bientôt), deux envies, un livre prêté et un objet prêté en retard. Sans
- *   Open Library : pas de couvertures.
+ *   Open Library : pas de couvertures ;
+ * - lot 9 : une maison de démonstration (copie d'appareils par pièce, avec
+ *   des scènes, Home Assistant marqué coupé : aucun serveur derrière) et des
+ *   lectures Streameo (deux profils, un film à reprendre, un historique).
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -100,6 +103,8 @@ import { createBook } from "../src/domains/inventory/books";
 import { createObject } from "../src/domains/inventory/objects";
 import { createWish } from "../src/domains/inventory/wishes";
 import { openLoan } from "../src/domains/inventory/loans";
+import { replaceSnapshot, updateHomeSettings } from "../src/domains/home/entities";
+import { ingestPlayback } from "../src/domains/streameo/watch";
 
 if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
   console.error("demo:seed refuse de tourner en production (données fictives).");
@@ -710,6 +715,9 @@ try {
 
   // Lot 8 : livres, objets, envies et prêts.
   created += await seedDemoInventory();
+
+  // Lot 9 : maison (copie d'appareils, Home Assistant coupé) et lectures Streameo.
+  created += await seedDemoHome();
 
   let linked = 0;
   for (const link of [
@@ -1536,4 +1544,99 @@ async function seedDemoInventory(): Promise<number> {
     await openLoan(client, drill, { personName: "Cousin (démo)", lentOn: addDays(today, -30), dueOn: addDays(today, -3) }, "system", today);
     return created;
   });
+}
+
+/**
+ * Maison et Streameo de démonstration (lot 9). La maison est une COPIE posée
+ * par la vraie fonction de lecture, sous un connecteur Home Assistant coupé
+ * (aucun serveur derrière : un geste répond « pas branché ») ; il n'est pas
+ * posé si un vrai Home Assistant est déjà branché. Les lectures passent par
+ * la vraie réception du contrat Streameo v1 ; leurs identifiants rendent
+ * l'ensemble rejouable.
+ */
+async function seedDemoHome(): Promise<number> {
+  if ((await pool.query(`SELECT 1 FROM media_events_seen WHERE event_id = 'demo-streameo-1'`)).rowCount) return 0;
+  let created = 0;
+  if (!(await pool.query(`SELECT 1 FROM connectors WHERE id = 'home-assistant'`)).rowCount) {
+    await pool.query(
+      `INSERT INTO connectors (id, kind, label, config, enabled, sync_interval_minutes)
+       VALUES ('home-assistant', 'home-assistant', 'Home Assistant (démo)', $1, false, 5)`,
+      [JSON.stringify({ baseUrl: "http://homeassistant:8123", publicUrl: null, version: "2026.11.3" })],
+    );
+    const at = new Date().toISOString();
+    const st = (entity_id: string, state: string, attributes: Record<string, unknown>) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: at,
+    });
+    const states = [
+      st("light.salon_demo", "on", { friendly_name: "Lampadaire du salon (démo)", brightness: 128 }),
+      st("light.cuisine_demo", "off", { friendly_name: "Plafonnier cuisine (démo)" }),
+      st("switch.cafetiere_demo", "off", { friendly_name: "Cafetière (démo)" }),
+      st("climate.salon_demo", "heat", {
+        friendly_name: "Thermostat (démo)",
+        current_temperature: 20.5,
+        temperature: 21,
+        hvac_modes: ["off", "heat"],
+      }),
+      st("cover.volet_demo", "open", { friendly_name: "Volet du salon (démo)", current_position: 100, device_class: "shutter" }),
+      st("lock.entree_demo", "locked", { friendly_name: "Porte d'entrée (démo)" }),
+      st("sensor.bureau_demo", "19.5", {
+        friendly_name: "Température du bureau (démo)",
+        device_class: "temperature",
+        unit_of_measurement: "°C",
+      }),
+      st("binary_sensor.fenetre_demo", "off", { friendly_name: "Fenêtre de la chambre (démo)", device_class: "window" }),
+      st("scene.soiree_demo", "unknown", { friendly_name: "Soirée film (démo)" }),
+      st("scene.absence_demo", "unknown", { friendly_name: "Absence (démo)" }),
+      st("automation.reveil_demo", "on", { friendly_name: "Réveil en douceur (démo)" }),
+    ];
+    const areas = new Map([
+      ["light.salon_demo", "Salon"],
+      ["climate.salon_demo", "Salon"],
+      ["cover.volet_demo", "Salon"],
+      ["light.cuisine_demo", "Cuisine"],
+      ["switch.cafetiere_demo", "Cuisine"],
+      ["sensor.bureau_demo", "Bureau"],
+      ["binary_sensor.fenetre_demo", "Chambre"],
+      ["lock.entree_demo", "Entrée"],
+    ]);
+    created += (await replaceSnapshot(pool, states, areas, "system")).entities;
+    await updateHomeSettings(pool, { movieScene: "scene.soiree_demo", awayScene: "scene.absence_demo" }, "system");
+  }
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const alex = { id: "demo-alex", name: "Alex" };
+  const invite = { id: "demo-invite", name: "Invité" };
+  const film = (id: string, title: string, year: number, minutes: number) => ({
+    id,
+    kind: "movie" as const,
+    title: `${title} (démo)`,
+    year,
+    durationSeconds: minutes * 60,
+  });
+  const f1 = film("demo-film-1", "La Traversée", 2023, 112);
+  const f2 = film("demo-film-2", "Nuit d'orage", 2019, 98);
+  const f3 = film("demo-film-3", "Le Jardin d'hiver", 2024, 121);
+  const ep = (n: number) => ({
+    id: `demo-ep-${n}`,
+    kind: "episode" as const,
+    title: `Épisode ${n} (démo)`,
+    seriesTitle: "Les Voisins (démo)",
+    season: 1,
+    episode: n,
+    durationSeconds: 45 * 60,
+  });
+  const events = [
+    { id: "demo-streameo-1", type: "started", at: ago(72), profile: alex, media: f1, positionSeconds: 0 },
+    { id: "demo-streameo-2", type: "finished", at: ago(70), profile: alex, media: f1, positionSeconds: f1.durationSeconds },
+    { id: "demo-streameo-3", type: "finished", at: ago(48), profile: alex, media: f2, positionSeconds: f2.durationSeconds },
+    { id: "demo-streameo-4", type: "finished", at: ago(30), profile: alex, media: ep(1), positionSeconds: 2700 },
+    { id: "demo-streameo-5", type: "finished", at: ago(29), profile: alex, media: ep(2), positionSeconds: 2700 },
+    { id: "demo-streameo-6", type: "progress", at: ago(20), profile: alex, media: ep(3), positionSeconds: 1200 },
+    { id: "demo-streameo-7", type: "paused", at: ago(3), profile: alex, media: f3, positionSeconds: 3100 },
+    { id: "demo-streameo-8", type: "finished", at: ago(26), profile: invite, media: f2, positionSeconds: f2.durationSeconds },
+  ];
+  created += (await ingestPlayback(pool, { events }, "system")).accepted;
+  return created;
 }

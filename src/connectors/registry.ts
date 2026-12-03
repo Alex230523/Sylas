@@ -1,5 +1,6 @@
 import { actualBudget } from "./actual-budget";
 import { github } from "./github";
+import { homeAssistant } from "./home-assistant";
 import { gmail } from "./gmail";
 import { icloudCalDav } from "./icloud-caldav";
 import { icloudCardDav } from "./icloud-carddav";
@@ -21,9 +22,11 @@ import type { ConnectorDefinition } from "./types";
  * au lot 3, les contacts iCloud (CardDAV, deux sens, ADR 0023) et Paperless-ngx ;
  * au lot 4, Actual Budget (un connecteur par budget, ADR 0026) ; au lot 5,
  * Strava (affichage seul, cache de 7 jours, ADR 0028) ; au lot 6, Immich
- * (photos des voyages, métadonnées seulement, ADR 0030). Apple Santé n'est pas
+ * (photos des voyages, métadonnées seulement, ADR 0030) ; au lot 9, Home
+ * Assistant (maison connectée, ADR 0035). Apple Santé n'est pas
  * un connecteur : Health Auto Export ENVOIE ses données avec un jeton de
- * capture (portée « sante »), comme les Raccourcis iOS (ADR 0015).
+ * capture (portée « sante »), comme les Raccourcis iOS (ADR 0015) ; Streameo
+ * non plus (portée « streameo », lot 9).
  *
  * `CONNECTOR_CATALOG` liste tous les connecteurs prévus par le plan directeur,
  * pour que le centre des connecteurs montre honnêtement ce qui arrive et quand.
@@ -41,6 +44,7 @@ export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
   actualBudget,
   strava,
   immich,
+  homeAssistant,
 ];
 
 export type PlannedConnector = {
@@ -129,8 +133,21 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     purpose: "Photos des voyages : jours, villes et pins de la carte (les images restent dans Immich)",
     caveat: "Sur le NAS (profil « photos ») ; clé d'API limitée à asset.read et asset.view. Compter 4 Go de RAM de plus pour Immich.",
   },
-  { kind: "home-assistant", label: "Home Assistant", lot: 9, purpose: "Maison connectée, mode absence" },
-  { kind: "streameo", label: "Streameo", lot: 9, purpose: "Historique vidéo et reprise de lecture" },
+  {
+    kind: "home-assistant",
+    label: "Home Assistant",
+    lot: 9,
+    purpose: "Maison connectée : appareils par pièce, scènes, soirée film et mode absence",
+    caveat: "Sur le NAS (profil « maison ») ; jeton longue durée chiffré. Serrures, alarme et portes motorisées : lues, jamais pilotées.",
+  },
+  {
+    kind: "streameo",
+    label: "Streameo",
+    lot: 9,
+    purpose: "Profils, reprise de lecture et historique (contrat Streameo v1)",
+    caveat: "Streameo envoie lui-même ses événements de lecture (jeton de portée « Streameo ») ; aucune image ni vidéo n'est gardée.",
+    inboundScope: "streameo",
+  },
 ];
 
 export function findDefinition(kind: string): ConnectorDefinition<unknown, unknown> | undefined {

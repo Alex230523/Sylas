@@ -10,6 +10,7 @@ La petite API qu'une application d'Alex (Powerchair Manager, Prêt, Volte, toute
 | [ADR 0021](../../docs/decisions/0021-contrat-sylas.md)                          | Pourquoi ce contrat, et les solutions écartées                                                    |
 | [Runbook « brancher une application »](../../docs/runbooks/brancher-une-app.md) | Le pas à pas d'Alex, une fois l'application prête                                                 |
 | [Cahier des charges du méga hub](../../docs/cahier-des-charges/mega-hub.md)     | Ce que SYLAS fait des données (liste unifiée, urgence, point hebdo)                               |
+| [STREAMEO.md](STREAMEO.md) et [`streameo.ts`](streameo.ts)                      | Lot 9 : le contrat **Streameo v1**, à part : là, c'est Streameo qui envoie ses lectures à SYLAS   |
 
 Si ce README et `contrat.ts` divergent, `contrat.ts` a raison, et ce README est à corriger.
 

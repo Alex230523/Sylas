@@ -1,0 +1,34 @@
+# `src/domains/home` — module Maison (lot 9)
+
+La maison connectée : la copie des appareils de Home Assistant, les réglages des règles, les modes absence des voyages. Cahier des charges : [docs/cahier-des-charges/maison-streameo.md](../../../docs/cahier-des-charges/maison-streameo.md). Décision : [ADR 0035](../../../docs/decisions/0035-maison-et-streameo.md).
+
+TypeScript pur comme tout le cœur (ADR 0002). Le module ne parle pas lui-même à Home Assistant : la lecture est le connecteur `src/connectors/home-assistant.ts`, les gestes partent de `src/connectors/home-accounts.ts` (`runHomeService`, qui appelle `checkServiceCall` d'ici), la réponse automatique de `src/connectors/mail-auto-reply.ts`. Les règles sont dans `src/automations/home-reminders.ts`. L'Assistant l'importe pour la proposition `set_away_mode`.
+
+## Fichiers
+
+| Fichier       | Rôle                                                                                                                                                                           | Pur ? |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `format.ts`   | Ce qui est gardé (`keepEntity`, attributs bornés), ce qui se pilote (`CONTROL`, `controlRefusal`), les gestes et leurs paramètres (`checkServiceCall`), libellés, pièces, soir | oui   |
+| `entities.ts` | Copie de la maison (`replaceSnapshot`, `applyStates`), liste, épingles, résumé du cockpit ; réglages des règles (scènes, boîtes, texte de la réponse)                          | non   |
+| `away.ts`     | Mode absence : schéma de la proposition, phrase montrée à Alex, plan enregistré à la validation, étapes du jour (`planSteps`), annulation, voyages à proposer                  | non   |
+
+## Tables (migration 0025)
+
+| Table             | Contenu                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `home_entities`   | Un appareil par ligne : identifiant Home Assistant, domaine, nom, pièce, état, attributs bornés (4 Ko), épinglé                          |
+| `home_settings`   | Une ligne : scènes de la soirée (début, fin) et du mode absence (départ, retour), boîtes et texte de la réponse, dernières scènes posées |
+| `home_away_plans` | Un plan par voyage validé : dates, scènes, boîtes, texte ; ce qui a déjà été fait (réponses posées, scènes posées), annulation           |
+
+## Événements
+
+- **Émis** : `home.synced` (nombres), `home.action` (domaine, service, source), `home.favorite_changed`, `home.away_planned` (nombres), `home.away_reply_set`, `home.away_scene_applied` (départ ou retour), `home.away_cancelled`. Jamais un nom d'appareil, un état ni une pièce.
+- **Audit** : `home.connected`, `home.disconnected`, `home.settings_saved`, `home.away_cancelled`.
+- **Écoutés** : aucun ici ; `home.away_planned` réveille la règle « Mode absence ».
+
+## Règles
+
+- **Jamais** une serrure, l'alarme ni une porte motorisée (garage, portail, porte) : `controlRefusal` les refuse, et le serveur repose la question à chaque geste.
+- Jamais `person`, `device_tracker` ni `camera` dans la copie : ni positions ni images.
+- Un geste n'est jamais rejoué ; la copie est relue au passage suivant du worker.
+- Valider un mode absence n'appelle rien : la règle exécute le plan selon les dates.

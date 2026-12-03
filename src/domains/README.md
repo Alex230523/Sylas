@@ -17,6 +17,11 @@ Un dossier par module, à partir du lot 1 (noms en anglais ; l'identifiant du mo
 | `journal/`    | Journal et habitudes (`journal`)           | 5   | [README](journal/README.md)    |
 | `travel/`     | Voyages et souvenirs (`voyages`)           | 6   | [README](travel/README.md)     |
 | `halloffame/` | Hall of Fame et objectifs (`hall-of-fame`) | 6   | [README](halloffame/README.md) |
+| `notes/`      | Notes (`notes`)                            | 7   | [README](notes/README.md)      |
+| `homestead/`  | Homestead (`homestead`)                    | 7   | [README](homestead/README.md)  |
+| `inventory/`  | Inventaire digital (`inventaire`)          | 8   | [README](inventory/README.md)  |
+| `home/`       | Maison connectée (`maison-streameo`)       | 9   | [README](home/README.md)       |
+| `streameo/`   | Streameo (`maison-streameo`)               | 9   | [README](streameo/README.md)   |
 
 Le centre d'automatisations (`automatisations`, lot 2) n'a pas de dossier ici : il relie les modules, il vit dans [`src/automations`](../automations/README.md). L'IA (passerelle, prompts, jeu de test) est dans [`src/ai`](../ai/README.md).
 

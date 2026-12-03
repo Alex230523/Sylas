@@ -13,7 +13,7 @@ Sur [console.cloud.google.com](https://console.cloud.google.com), avec le compte
 3. **Google Auth Platform** (ou « Écran de consentement OAuth ») :
    - **Branding** : nom de l'application `SYLAS`, adresse d'assistance et de contact : celle d'Alex. Pas de logo (sinon Google exige une vérification).
    - **Audience** : type **Externe** (une seule application pour le Gmail personnel du club et le Workspace de Prêt). Ajouter les deux adresses comme **utilisateurs de test** pour le premier essai.
-   - **Accès aux données** : ajouter la portée `https://www.googleapis.com/auth/gmail.modify` (lire, ranger, envoyer ; jamais supprimer définitivement).
+   - **Accès aux données** : ajouter la portée `https://www.googleapis.com/auth/gmail.modify` (lire, ranger, envoyer ; jamais supprimer définitivement) et, depuis le lot 9, `https://www.googleapis.com/auth/gmail.settings.basic` (la réponse automatique des voyages, rien d'autre). Une boîte branchée avant le lot 9 se reconnecte une fois pour l'accorder.
 4. **Clients** → **Créer un client** : type **Application Web**, nom `SYLAS NAS`, **URI de redirection autorisé** : l'adresse affichée dans SYLAS › Réglages › Mails, panneau « Application Google » (`https://sylas.<tailnet>.ts.net/api/mail/oauth/retour`).
 5. Copier l'**ID client** et le **code secret du client** dans Bitwarden (élément « SYLAS — Google OAuth »).
 6. **Audience** → **Publier l'application** (passer « En production »). Sans cette étape, Google coupe l'accès au bout de **7 jours**. Google affichera ensuite un avertissement « application non validée » à la connexion : c'est normal pour une application personnelle (moins de 100 utilisateurs) ; aucune vérification n'est nécessaire.

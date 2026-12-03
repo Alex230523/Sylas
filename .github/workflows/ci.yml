@@ -186,6 +186,14 @@ jobs:
           echo "photo d'essai" | sudo tee data/immich/library/upload/essai/IMG_0001.jpg > /dev/null
           echo "vignette" | sudo tee data/immich/library/thumbs/essai/IMG_0001.webp > /dev/null
           echo "-- export d'essai" | gzip | sudo tee data/immich/library/backups/immich-db-backup-20261203T020000.sql.gz > /dev/null
+      - name: Configuration de Home Assistant (lot 9, sans l'image Home Assistant)
+        working-directory: deploy
+        run: |
+          # La configuration (sauvegardée) et l'historique (jamais sauvegardé : il se refait).
+          sudo mkdir -p data/homeassistant/.storage
+          echo "homeassistant:" | sudo tee data/homeassistant/configuration.yaml > /dev/null
+          echo '{"data": {}}' | sudo tee data/homeassistant/.storage/core.area_registry > /dev/null
+          echo "historique" | sudo tee data/homeassistant/home-assistant_v2.db > /dev/null
       - name: Sauvegarde puis test de restauration (dépôt restic local)
         working-directory: deploy
         run: |
@@ -195,7 +203,7 @@ jobs:
           test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT count(*) FROM backup_runs WHERE status = 'ok'")" = "2"
           $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind = 'restore_test'" | grep -qF "Paperless : 1 table(s), 1 fichier(s)"
           $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind = 'restore_test'" | grep -qF "Actual : 1 base(s) intègre(s), 0 budget(s)"
-          $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind <> 'restore_test'" | grep -qF "+ Paperless + Actual + Immich"
+          $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind <> 'restore_test'" | grep -qF "+ Paperless + Actual + Immich + Home Assistant"
       - name: Restauration réelle de Paperless (base neuve, puis échange)
         working-directory: deploy
         run: |
@@ -227,6 +235,13 @@ jobs:
           sudo test -f data/backups/restauration-immich/library/backups/immich-db-backup-20261203T020000.sql.gz
           # Les vignettes ne sont pas sauvegardées : Immich les refait.
           if sudo test -e data/backups/restauration-immich/library/thumbs/essai/IMG_0001.webp; then exit 1; fi
+      - name: Restauration de Home Assistant (extraction contrôlée)
+        working-directory: deploy
+        run: |
+          $COMPOSE run --rm backup restore-homeassistant.sh latest
+          sudo test -f data/backups/restauration-homeassistant/homeassistant/.storage/core.area_registry
+          # L'historique n'est pas sauvegardé.
+          if sudo test -e data/backups/restauration-homeassistant/homeassistant/home-assistant_v2.db; then exit 1; fi
       - name: Journaux des conteneurs
         if: always()
         working-directory: deploy

@@ -59,3 +59,11 @@
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy immich-server:2283
 }
+
+# Home Assistant (lot 9, profil « maison »), sur le même domaine, port 8040 : l'application
+# iPhone Home Assistant s'y connecte aussi (par Tailscale). Home Assistant doit faire
+# confiance à Caddy (configuration.yaml, « http: trusted_proxies ») : voir le runbook.
+{$SYLAS_DOMAIN}:8040 {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy homeassistant:8123
+}

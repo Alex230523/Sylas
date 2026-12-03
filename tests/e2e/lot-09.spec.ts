@@ -1,0 +1,192 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createPool, type Pool } from "../../src/lib/db";
+import { parseKeyring } from "../../src/lib/crypto/field-encryption";
+import { addDays, localDate } from "../../src/lib/time";
+import { awayMode, movieEvening } from "../../src/automations/home-reminders";
+import { createTrip } from "../../src/domains/travel/trips";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { FAKE_HA_TOKEN, FakeHomeAssistant } from "../support/fake-home-assistant";
+import { expectNoA11yViolations } from "./a11y";
+
+/**
+ * Parcours du lot 9 (maison connectée et Streameo) : Home Assistant branché
+ * à un faux serveur depuis Réglages › Maison, la page Maison (allumer, régler,
+ * lancer une scène ; serrure, alarme et garage seulement lus), les scènes des
+ * règles ; Streameo qui envoie ses lectures avec un jeton de portée
+ * « streameo » (reprise, historique) ; la soirée Streameo et le mode absence
+ * (proposition validée dans l'Assistant, puis annulée). Les règles sont le
+ * travail du worker : le test les joue avec le vrai code. Données fictives.
+ */
+const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+const today = localDate();
+
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+let pool: Pool;
+let ha: FakeHomeAssistant;
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+  });
+  page = await context.newPage();
+  pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  ha = await new FakeHomeAssistant().start();
+});
+
+test.afterAll(async () => {
+  await ha?.stop();
+  await pool?.end();
+  await page?.context().close();
+});
+
+/** Le panneau d'une pièce (ou d'un groupe) de la page Maison. */
+const panel = (title: string) => page.locator("section.panel").filter({ has: page.getByRole("heading", { name: title }) });
+
+test("Home Assistant : branché depuis les réglages, la maison par pièce, gestes permis et appareils seulement lus", async () => {
+  await page.goto("/maison");
+  await expect(page.getByRole("heading", { name: "Maison", level: 1 })).toBeVisible();
+  await expect(page.getByText("Home Assistant n'est pas encore branché.", { exact: false })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Un secret : connexion « récente » exigée, comme après Face ID.
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.goto("/reglages/maison");
+  await expectNoA11yViolations(page);
+  await page.getByLabel("Adresse de Home Assistant sur le NAS").fill(ha.url);
+  await page.getByLabel("Jeton d'accès longue durée").fill(FAKE_HA_TOKEN);
+  await page.getByRole("button", { name: "Brancher Home Assistant" }).click();
+  await expect(page.getByText("Home Assistant 2026.11.3 branché : 14 appareils lus.")).toBeVisible();
+
+  await page.goto("/maison");
+  const salon = panel("Salon");
+  await expect(salon.getByText("Lampe du salon").first()).toBeVisible();
+  await expectNoA11yViolations(page);
+  await salon.getByRole("button", { name: "Allumer : Lampe du salon" }).click();
+  await expect(salon.getByRole("button", { name: "Éteindre : Lampe du salon" })).toBeVisible();
+  expect(ha.calls.at(-1)).toEqual({ domain: "light", service: "turn_on", body: { entity_id: "light.salon" } });
+
+  // Un curseur ne se « remplit » pas : on pose sa valeur comme le ferait la souris.
+  await salon.getByLabel(/Luminosité .* : Lampe du salon/).evaluate((el: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "30");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await salon.getByRole("button", { name: "Régler la luminosité : Lampe du salon" }).click();
+  await expect.poll(() => ha.calls.at(-1)?.body).toEqual({ brightness_pct: 30, entity_id: "light.salon" });
+  await salon.getByRole("button", { name: "+0,5 °C : Thermostat salon" }).click();
+  await expect.poll(() => ha.calls.at(-1)?.body).toEqual({ temperature: 21.5, entity_id: "climate.salon" });
+
+  // Serrure, alarme et garage : lus, jamais pilotés.
+  await expect(page.getByText("Les serrures et l'alarme ne se pilotent pas depuis SYLAS : ouvre Home Assistant.").first()).toBeVisible();
+  await expect(panel("Garage").getByRole("button", { name: /Ouvrir : Porte du garage/ })).toHaveCount(0);
+  const forbidden = await page.request.post("/api/maison/action", {
+    data: { entityId: "lock.porte_entree", service: "unlock" },
+    headers: { origin: E2E_BASE_URL },
+  });
+  expect(forbidden.status()).toBe(403);
+
+  // Une scène, et l'épingle en tête de page.
+  await panel("Scènes").getByRole("button", { name: "Lancer : Absence" }).click();
+  await expect.poll(() => ha.calls.at(-1)?.body).toEqual({ entity_id: "scene.absence" });
+  await panel("Cuisine").getByRole("button", { name: "Épingler : Cafetière" }).click();
+  await expect(panel("Épinglés").getByText("Cafetière").first()).toBeVisible();
+});
+
+test("réglages des règles : scènes de la soirée et du mode absence", async () => {
+  await page.goto("/reglages/maison");
+  await page.getByLabel("Scène quand un film commence (le soir)").selectOption({ label: "Soirée film" });
+  await page.getByLabel("Scène au départ").selectOption({ label: "Absence" });
+  await page.getByLabel("Scène le jour du retour").selectOption({ label: "Retour" });
+  await page.getByRole("button", { name: "Enregistrer les réglages" }).click();
+  await expect(page.getByText("Réglages enregistrés.")).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("Streameo : un jeton de portée « streameo », les lectures envoyées, la reprise et l'historique, la soirée", async () => {
+  await page.goto("/streameo");
+  await expect(page.getByRole("heading", { name: "Streameo", level: 1 })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/reglages/raccourcis");
+  await page.getByLabel("Nom de l'appareil").fill("Streameo (e2e)");
+  await page.getByLabel("Portée").selectOption("streameo");
+  await page.getByRole("button", { name: "Créer un jeton" }).click();
+  const token = (await page.locator("code.token").textContent())!.trim();
+  await page.getByRole("button", { name: "J'ai copié le jeton" }).click();
+
+  const send = (events: unknown[], bearer = token) =>
+    page.request.post("/api/capture/streameo", { data: { events }, headers: { authorization: `Bearer ${bearer}` } });
+  const profile = { id: "p-alex", name: "Alex" };
+  const film = { id: "film-e2e", kind: "movie", title: "Film fictif e2e", durationSeconds: 6000 };
+  const episode = {
+    id: "ep-e2e",
+    kind: "episode",
+    title: "Le départ",
+    seriesTitle: "Série fictive",
+    season: 1,
+    episode: 2,
+    durationSeconds: 2700,
+  };
+  const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+
+  expect((await send([{ id: "x", type: "started", at: at(1), profile, media: film }], "sylas_cap_inconnu")).status()).toBe(401);
+  const sent = await send([
+    { id: "e2e-1", type: "started", at: at(50), profile, media: episode },
+    { id: "e2e-2", type: "finished", at: at(5), profile, media: episode, positionSeconds: 2700 },
+    { id: "e2e-3", type: "progress", at: at(2), profile, media: film, positionSeconds: 1800 },
+  ]);
+  expect(await sent.json()).toEqual({ ok: true, accepted: 3, duplicates: 0 });
+  expect(
+    await (await send([{ id: "e2e-3", type: "progress", at: at(2), profile, media: film, positionSeconds: 1800 }])).json(),
+  ).toMatchObject({
+    duplicates: 1,
+  });
+
+  await page.goto("/streameo");
+  const resume = panel("Reprendre");
+  await expect(resume.getByText("Film fictif e2e").first()).toBeVisible();
+  await expect(resume.getByRole("progressbar", { name: "Vu à 30 % : Film fictif e2e" })).toBeVisible();
+  await expect(panel("Historique").getByText("Série fictive — S1 · É2 : Le départ").first()).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Soirée : un film lancé en direct pose la scène choisie (le test fixe « le soir »).
+  await send([{ id: "e2e-4", type: "started", at: at(0), profile, media: film, positionSeconds: 1800 }]);
+  const calls = ha.calls.length;
+  const run = await movieEvening(pool, keyring, "automation:soiree-streameo", new Date(), false, { evening: () => true });
+  expect(run.applied).toEqual(["start"]);
+  expect(ha.calls.slice(calls)).toEqual([{ domain: "scene", service: "turn_on", body: { entity_id: "scene.soiree_film" } }]);
+  await page.goto("/maison");
+  await expect(panel("Salon").getByText("ALLUMÉ · 20 %")).toBeVisible();
+});
+
+test("mode absence : proposé avant le voyage, validé dans l'Assistant, visible dans Maison, annulé", async () => {
+  await createTrip(pool, { title: "Voyage fictif e2e", startsOn: addDays(today, 1), endsOn: addDays(today, 4) }, "owner");
+  const run = await awayMode(pool, keyring, "automation:mode-absence", today, false);
+  expect(run.proposed).toEqual(["Voyage fictif e2e"]);
+
+  await page.goto("/assistant");
+  const card = page.locator(".proposal", { hasText: "Mode absence pour « Voyage fictif e2e »" });
+  await expect(card).toBeVisible();
+  await expectNoA11yViolations(page);
+  await card.getByRole("button", { name: /^Valider/ }).click();
+  await expect
+    .poll(
+      async () => (await pool.query<{ status: string }>(`SELECT status FROM ai_proposals WHERE kind = 'set_away_mode'`)).rows[0]?.status,
+    )
+    .toBe("accepted");
+
+  await page.goto("/maison");
+  const absence = panel("Mode absence");
+  await expect(absence.getByRole("link", { name: "Voyage fictif e2e" })).toBeVisible();
+  await expect(absence.getByText(/absence au départ · retour prévu/)).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await absence.getByRole("button", { name: "Annuler le mode absence : Voyage fictif e2e" }).click();
+  await expect.poll(async () => (await pool.query(`SELECT 1 FROM home_away_plans WHERE cancelled_at IS NOT NULL`)).rowCount).toBe(1);
+  await page.reload();
+  await expect(panel("Mode absence").getByText("Aucun voyage en mode absence.", { exact: false })).toBeVisible();
+  await expectNoA11yViolations(page);
+});

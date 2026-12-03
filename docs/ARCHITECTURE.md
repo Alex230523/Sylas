@@ -371,6 +371,37 @@ Les objectifs du Hall of Fame gagnent la mesure `books` (livres lus).
  /inventaire/assurance ─► page imprimable par pièce ─► impression du navigateur (PDF)
 ```
 
+## Modèle de données (lot 09)
+
+| Table                                 | Migration | Rôle                                                                                                                     |
+| ------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `home_entities`                       | 0025      | Copie des appareils de Home Assistant (domaine, nom, pièce, état, attributs bornés, épinglé), relue toutes les 5 minutes |
+| `home_settings`                       | 0025      | Une ligne : scènes de la soirée et du mode absence, boîtes et texte de la réponse automatique                            |
+| `home_away_plans`                     | 0025      | Mode absence validé d'un voyage : dates, scènes, boîtes, étapes faites                                                   |
+| `media_profiles`, `media_watch`       | 0025      | Profils de Streameo ; une ligne par profil × vidéo (fiche, position, en cours ou finie)                                  |
+| `media_finishes`                      | 0025      | Chaque visionnage fini (historique, récap de l'année)                                                                    |
+| `media_events_seen`, `media_settings` | 0025      | Identifiants des événements reçus (doublons, 30 jours) ; adresse de Streameo                                             |
+
+Nouvelle portée de jeton `streameo` ; nouvelle mesure d'objectif `films`.
+
+### Maison ([ADR 0035](decisions/0035-maison-et-streameo.md))
+
+```
+ worker (5 min) ─► Home Assistant GET /api/states + POST /api/template (pièces) ─► home_entities (copie, jamais person/device_tracker/camera)
+ page Maison ─► POST /api/maison/action ─► runHomeService : appareil connu ? domaine pilotable ? service permis ? paramètres bornés ?
+                                         (serrure, alarme, porte motorisée : toujours non) ─► POST /api/services/<domaine>/<service>
+ voyage dans 3 jours ─► proposition set_away_mode ─► Alex valide ─► home_away_plans
+        règle « Mode absence » ─► réponse automatique programmée (Gmail, Outlook) ; scène d'absence le 1er jour ; scène du retour le dernier
+```
+
+### Streameo (contrat Streameo v1)
+
+```
+ Streameo ─► POST /api/capture/streameo (jeton « streameo », 100 événements, idempotent) ─► media_watch, media_finishes
+        media.playback_started (en direct, le soir) ─► règle « Soirée Streameo » ─► scène choisie dans Home Assistant
+        media.playback_finished (film) ─► historique, récap de l'année, objectif « films », trophée « Cinéphile » (10, 25, 50…)
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```

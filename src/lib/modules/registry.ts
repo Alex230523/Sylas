@@ -221,9 +221,10 @@ export const MODULES: readonly ModuleDefinition[] = [
     lot: 9,
     difficulty: 3,
     urgency: 1,
-    status: "à venir",
+    status: "en recette",
     toggleable: true,
-    summary: "Home Assistant (scènes, mode absence) et Streameo (profils, reprise de lecture).",
+    summary:
+      "Home Assistant (appareils par pièce, scènes, soirée film, mode absence) et Streameo (profils, reprise de lecture, historique).",
   },
 ];
 

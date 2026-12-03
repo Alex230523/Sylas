@@ -32,8 +32,10 @@ export const TOKEN_PREFIX = "sylas_cap_";
  * « documents » (lot 3) ne fait que déposer un document. Lot 5 : « sante »
  * ne fait que recevoir les envois de Health Auto Export (séances et
  * mesures), « sport » ne fait que noter une arrivée à la salle (ADR 0028).
+ * Lot 7 : « notes » ne fait que déposer un mémo. Lot 9 : « streameo » ne fait
+ * que recevoir les événements de lecture de Streameo (ADR 0035).
  */
-export const TOKEN_SCOPES = ["capture", "assistant", "documents", "sante", "sport", "notes"] as const;
+export const TOKEN_SCOPES = ["capture", "assistant", "documents", "sante", "sport", "notes", "streameo"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 export type CaptureToken = {

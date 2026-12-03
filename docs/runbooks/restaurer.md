@@ -2,7 +2,7 @@
 
 À utiliser quand des données sont perdues ou abîmées et qu'il faut revenir à l'état d'une sauvegarde. **Tout ce qui a été fait depuis cette sauvegarde est perdu** : choisir l'instantané avec soin.
 
-SYLAS, Paperless-ngx (lot 3), Actual Budget (lot 4) et Immich (lot 6) se restaurent séparément : la base de SYLAS avec les étapes 1 à 4, Paperless avec la section [Paperless-ngx](#paperless-ngx), Actual avec la section [Actual Budget](#actual-budget), Immich avec la section [Immich](#immich). Si plusieurs sont abîmés, les restaurer **depuis le même instantané**.
+SYLAS, Paperless-ngx (lot 3), Actual Budget (lot 4), Immich (lot 6) et Home Assistant (lot 9) se restaurent séparément : la base de SYLAS avec les étapes 1 à 4, Paperless avec la section [Paperless-ngx](#paperless-ngx), Actual avec la section [Actual Budget](#actual-budget), Immich avec la section [Immich](#immich), Home Assistant avec la section [Home Assistant](#home-assistant). Si plusieurs sont abîmés, les restaurer **depuis le même instantané**.
 
 ## 1. Choisir la sauvegarde
 
@@ -165,6 +165,26 @@ Chaque sauvegarde contient `data/immich/library` (lot 6, si `BACKUP_IMMICH=1`) :
 Revenir en arrière : Immich arrêté (`docker compose --profile photos stop`), remettre les deux dossiers `-avant-restauration` à leur place, relancer.
 
 Une photo supprimée par erreur se retrouve d'abord dans la **corbeille d'Immich** (30 jours) : pas besoin de restaurer pour elle.
+
+## Home Assistant
+
+Chaque sauvegarde contient `data/homeassistant` (lot 9, si le profil « maison » est installé) : appareils, pièces, scènes, automatisations, comptes et jetons. Son **historique** (base `home-assistant_v2.db`) n'y est pas : les courbes repartent de zéro. La copie de la maison dans SYLAS se refait seule au passage suivant du worker.
+
+1. Arrêter Home Assistant :
+   ```bash
+   docker compose --profile maison stop homeassistant
+   ```
+2. Extraire la configuration de l'instantané, à côté (rien n'est remplacé) :
+   ```bash
+   docker compose run --rm backup restore-homeassistant.sh latest      # ou un identifiant d'instantané
+   ```
+3. La mettre à sa place, en gardant l'actuelle :
+   ```bash
+   sudo mv data/homeassistant data/homeassistant-avant-restauration
+   sudo mv data/backups/restauration-homeassistant/homeassistant data/homeassistant
+   docker compose --profile maison up -d
+   ```
+4. Ouvrir `https://<SYLAS_DOMAIN>:8040` et la page Maison de SYLAS. Si le jeton de SYLAS a été créé après la sauvegarde, en recréer un ([installer-home-assistant.md](installer-home-assistant.md#changer-le-jeton-débrancher)). Une fois tout vérifié : supprimer `data/homeassistant-avant-restauration` et `data/backups/restauration-homeassistant`.
 
 ## Si la base ne démarre plus du tout
 

@@ -221,6 +221,21 @@ export const EVENT_SCHEMAS = {
   "inventory.loan_overdue": z.object({ direction: z.enum(["out", "in"]) }),
   "inventory.warranty_reminded": z.object({}),
   "import.notion_inventory_completed": z.object({ books: count, wishes: count, existing: count }),
+  // Lot 9 · Maison connectée et Streameo (ADR 0035) : ni nom d'appareil, ni état, ni titre de vidéo.
+  "home.synced": z.object({ entities: count, removed: count }),
+  "home.action": z.object({
+    domain: z.string().regex(/^[a-z_]+$/),
+    service: z.string().regex(/^[a-z_]+$/),
+    source: z.enum(["alex", "automation"]),
+  }),
+  "home.favorite_changed": z.object({ favorite: z.boolean() }),
+  "home.away_planned": z.object({ mailboxes: count, scenes: count }),
+  "home.away_reply_set": z.object({}),
+  "home.away_scene_applied": z.object({ step: z.enum(["away", "back"]) }),
+  "home.away_cancelled": z.object({}),
+  "media.playback_started": z.object({ kind: z.enum(["movie", "episode", "video"]), live: z.boolean() }),
+  "media.playback_finished": z.object({ kind: z.enum(["movie", "episode", "video"]), firstTime: z.boolean() }),
+  "media.watch_forgotten": z.object({}),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -326,6 +341,16 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "inventory.loan_overdue": "Inventaire : prêt en retard",
   "inventory.warranty_reminded": "Inventaire : fin de garantie",
   "import.notion_inventory_completed": "Import Notion : bibliothèque et wishlist",
+  "home.synced": "Maison : appareils relus",
+  "home.action": "Maison : action",
+  "home.favorite_changed": "Maison : appareil épinglé",
+  "home.away_planned": "Maison : mode absence prévu",
+  "home.away_reply_set": "Maison : réponse automatique posée",
+  "home.away_scene_applied": "Maison : scène d'absence ou de retour",
+  "home.away_cancelled": "Maison : mode absence annulé",
+  "media.playback_started": "Streameo : lecture lancée",
+  "media.playback_finished": "Streameo : vidéo finie",
+  "media.watch_forgotten": "Streameo : lecture oubliée",
 };
 
 export function isEventType(value: string): value is EventType {

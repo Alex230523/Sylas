@@ -22,6 +22,7 @@ export default async function ShortcutsPage() {
   const healthEndpoint = new URL("/api/capture/sante", publicUrl()).href;
   const arrivalEndpoint = new URL("/api/capture/sport", publicUrl()).href;
   const memoEndpoint = new URL("/api/capture/note", publicUrl()).href;
+  const streameoEndpoint = new URL("/api/capture/streameo", publicUrl()).href;
   return (
     <div className="stack">
       <div>
@@ -43,6 +44,7 @@ export default async function ShortcutsPage() {
             healthEndpoint={healthEndpoint}
             arrivalEndpoint={arrivalEndpoint}
             memoEndpoint={memoEndpoint}
+            streameoEndpoint={streameoEndpoint}
             tokens={tokens.map((t) => ({
               id: t.id,
               label: t.label,

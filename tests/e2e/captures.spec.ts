@@ -12,7 +12,7 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e
  */
 const folder = process.env.SYLAS_E2E_CAPTURES;
 
-test("captures d'écran des lots 1 à 8 (données de démonstration)", async ({ browser }) => {
+test("captures d'écran des lots 1 à 9 (données de démonstration)", async ({ browser }) => {
   test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
   test.setTimeout(240_000);
   // La clé du serveur de test : la santé et le coffre de démonstration se lisent à l'écran.
@@ -113,6 +113,10 @@ test("captures d'écran des lots 1 à 8 (données de démonstration)", async ({ 
     ["E4-wishlist", "/inventaire/wishlist"],
     ["E5-prets", "/inventaire/prets"],
     ["E6-assurance", "/inventaire/assurance"],
+    ["G0-maison", "/maison"],
+    ["G1-streameo", "/streameo"],
+    ["G2-reglages-maison", "/reglages/maison"],
+    ["G3-reglages-streameo", "/reglages/streameo"],
   ] as const;
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [name, path] of desktop) {
@@ -147,6 +151,8 @@ test("captures d'écran des lots 1 à 8 (données de démonstration)", async ({ 
     ["D3-iphone-potager", "/homestead/potager"],
     ["F0-iphone-inventaire", "/inventaire"],
     ["F1-iphone-livres", "/inventaire/livres"],
+    ["H0-iphone-maison", "/maison"],
+    ["H1-iphone-streameo", "/streameo"],
   ] as const) {
     await page.goto(path);
     await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });

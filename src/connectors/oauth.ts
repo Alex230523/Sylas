@@ -32,7 +32,8 @@ export const OAUTH_PROVIDERS = {
     authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
     // gmail.modify : lire, ranger (libellés) et envoyer ; jamais supprimer définitivement.
-    scopes: ["https://www.googleapis.com/auth/gmail.modify"],
+    // gmail.settings.basic (lot 9) : la réponse automatique d'un voyage, et rien d'autre des réglages qui compte ici.
+    scopes: ["https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/gmail.settings.basic"],
     // offline + consent : Google ne donne le jeton de rafraîchissement qu'ainsi.
     extra: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" } as Record<string, string>,
   },
@@ -45,6 +46,8 @@ export const OAUTH_PROVIDERS = {
       "https://graph.microsoft.com/User.Read",
       "https://graph.microsoft.com/Mail.ReadWrite",
       "https://graph.microsoft.com/Mail.Send",
+      // Lot 9 : la réponse automatique d'un voyage.
+      "https://graph.microsoft.com/MailboxSettings.ReadWrite",
     ],
     extra: { response_mode: "query", prompt: "select_account" } as Record<string, string>,
   },
@@ -59,6 +62,36 @@ export const OAUTH_PROVIDERS = {
 } as const;
 
 export type OAuthProvider = keyof typeof OAUTH_PROVIDERS;
+
+/**
+ * Portées d'une boîte Outlook branchée avant le lot 9. Microsoft refuse un
+ * renouvellement qui demande une portée jamais accordée (consentement exigé) :
+ * une boîte d'avant le lot 9 se renouvelle donc avec ses portées d'origine, et
+ * la réponse automatique lui demande d'être rebranchée.
+ */
+export const MICROSOFT_LOT2_SCOPES = [
+  "offline_access",
+  "https://graph.microsoft.com/User.Read",
+  "https://graph.microsoft.com/Mail.ReadWrite",
+  "https://graph.microsoft.com/Mail.Send",
+] as const;
+
+/** Portées demandées au renouvellement Microsoft : celles accordées, sinon celles du lot 2. */
+export function microsoftRefreshScope(grantedScope: string | null | undefined): string {
+  const granted = (grantedScope ?? "").split(/\s+/).filter(Boolean);
+  const scopes = granted.length ? granted : [...MICROSOFT_LOT2_SCOPES];
+  if (!scopes.includes("offline_access")) scopes.unshift("offline_access");
+  return [...new Set(scopes)].join(" ");
+}
+
+/** La portée est-elle accordée ? `null` : on ne sait pas (boîte branchée avant que SYLAS ne la note). */
+export function hasGrantedScope(grantedScope: string | null | undefined, scope: string): boolean | null {
+  if (!grantedScope) return null;
+  const short = scope.replace(/^https:\/\/graph\.microsoft\.com\//, "");
+  return grantedScope
+    .split(/\s+/)
+    .some((s) => s === scope || s === short || s.toLowerCase() === scope.toLowerCase() || s.toLowerCase() === short.toLowerCase());
+}
 export const OAUTH_PROVIDER_IDS = Object.keys(OAUTH_PROVIDERS) as [OAuthProvider, ...OAuthProvider[]];
 
 /** Fournisseurs des boîtes mail (Réglages › Mails). */
@@ -273,6 +306,8 @@ export const oauthSecretsSchema = z.object({
   accessToken: z.string().min(10).nullish(),
   /** Fin de validité du jeton d'accès (ISO 8601). */
   accessTokenExpiresAt: z.iso.datetime().nullish(),
+  /** Portées accordées par le fournisseur (notées depuis le lot 9). */
+  grantedScope: z.string().max(2000).nullish(),
 });
 export type OAuthSecrets = z.infer<typeof oauthSecretsSchema>;
 
@@ -367,6 +402,7 @@ export async function exchangeCode(input: {
     refreshToken: tokens.refresh_token,
     accessToken: tokens.access_token,
     accessTokenExpiresAt: new Date(now.getTime() + tokens.expires_in * 1000).toISOString(),
+    grantedScope: tokens.scope?.slice(0, 2000) ?? null,
   };
 }
 
@@ -400,7 +436,7 @@ export async function ensureAccessToken(input: {
       refresh_token: input.secrets.refreshToken,
       client_id: input.app.clientId,
       client_secret: input.app.clientSecret,
-      ...(input.provider === "microsoft" ? { scope: OAUTH_PROVIDERS.microsoft.scopes.join(" ") } : {}),
+      ...(input.provider === "microsoft" ? { scope: microsoftRefreshScope(input.secrets.grantedScope) } : {}),
     },
     input.fetch ?? fetch,
     input.signal,
@@ -409,6 +445,7 @@ export async function ensureAccessToken(input: {
     refreshToken: tokens.refresh_token ?? input.secrets.refreshToken,
     accessToken: tokens.access_token,
     accessTokenExpiresAt: new Date(now.getTime() + tokens.expires_in * 1000).toISOString(),
+    grantedScope: tokens.scope?.slice(0, 2000) ?? input.secrets.grantedScope ?? null,
   };
   await input.saveSecrets(secrets);
   return { accessToken: secrets.accessToken!, secrets };

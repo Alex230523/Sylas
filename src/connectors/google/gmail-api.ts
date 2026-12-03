@@ -92,6 +92,27 @@ export function createGmailApi(options: Omit<BearerFetchOptions, "baseUrl" | "se
       return data?.messages?.[0]?.id ?? null;
     },
 
+    /**
+     * Réponse automatique (lot 9) : `settings/vacation`, portée gmail.settings.basic.
+     * `startTime` / `endTime` en millisecondes depuis 1970 ; sans réglage, la réponse est coupée.
+     */
+    async setVacation(settings: { enable: boolean; subject?: string; body?: string; startTime?: number; endTime?: number }): Promise<void> {
+      await request("/settings/vacation", {
+        method: "PUT",
+        body: settings.enable
+          ? {
+              enableAutoReply: true,
+              responseSubject: settings.subject ?? "",
+              responseBodyPlainText: settings.body ?? "",
+              restrictToContacts: false,
+              restrictToDomain: false,
+              ...(settings.startTime ? { startTime: String(settings.startTime) } : {}),
+              ...(settings.endTime ? { endTime: String(settings.endTime) } : {}),
+            }
+          : { enableAutoReply: false },
+      });
+    },
+
     async attachment(messageId: string, attachmentId: string): Promise<{ data: string; size: number } | null> {
       const { status, data } = await request<{ data: string; size: number }>(
         `/messages/${encode(messageId)}/attachments/${encode(attachmentId)}`,

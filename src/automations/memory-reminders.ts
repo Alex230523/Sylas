@@ -22,7 +22,9 @@ import { evaluateLifeGoals, listLifeGoals } from "../domains/halloffame/goals";
 import { fallbackIdea, getMonthlyIdea, ideaCandidates, saveMonthlyIdea } from "../domains/halloffame/ideas";
 import { getYearRecap, saveYearRecap, yearStats } from "../domains/halloffame/recap";
 import { listTickets } from "../domains/halloffame/tickets";
-import { awardTrophy, listTrophies, trophyForEvent, TROPHY_EVENTS, type TrophyAward } from "../domains/halloffame/trophies";
+import { awardTrophy, filmTrophy, listTrophies, trophyForEvent, TROPHY_EVENTS, type TrophyAward } from "../domains/halloffame/trophies";
+import { FILM_MILESTONES } from "../domains/streameo/format";
+import { filmMilestoneDays } from "../domains/streameo/watch";
 import { immichEnabled } from "../domains/travel/photos";
 import { countryName } from "../domains/travel/countries";
 import { hasJournalMaterial, journalFacts, saveJournalDraft, tripsAwaitingJournal } from "../domains/travel/journal";
@@ -239,6 +241,10 @@ export async function trophySweep(pool: Pool, actor: Actor, today: string, dryRu
         sourceItemId: goal.id,
       });
     }
+  }
+  // Lot 9 : paliers de films vus sur Streameo.
+  for (const [milestone, day] of (await filmMilestoneDays(pool, FILM_MILESTONES)).reachedOn) {
+    missing.push(filmTrophy(milestone, localDate(day)));
   }
   for (const award of missing) {
     if (takenCodes.has(award.code)) continue;

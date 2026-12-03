@@ -45,6 +45,7 @@ import {
 import { gardenCalendar, queueLandFromEvent, readLandAlerts, summarizeMemos } from "./knowledge-reminders";
 import { GARDEN_ACTIONS } from "../domains/homestead/format";
 import { overdueLoanReminders, warrantyReminders } from "./inventory-reminders";
+import { awayMode, movieEvening, type HomeDeps } from "./home-reminders";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -62,7 +63,7 @@ import { overdueLoanReminders, warrantyReminders } from "./inventory-reminders";
  * créée ») : les éléments touchés sont dans `itemIds`, et les détails lisibles
  * (`details`) ne servent qu'à l'affichage immédiat d'un essai.
  */
-export type AutomationDeps = { ai: AiDeps; weather?: WeatherDeps; logger?: Logger };
+export type AutomationDeps = { ai: AiDeps; weather?: WeatherDeps; logger?: Logger; home?: HomeDeps };
 
 export type RunContext = {
   pool: Pool;
@@ -996,6 +997,32 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
             itemIds: created.flatMap((r) => (r.taskId ? [r.taskId] : [])),
           }
         : { status: "skipped", summary: reminders.length ? "rappels du mois déjà faits" : "rien à semer, planter ou récolter ce mois-ci" };
+    },
+  },
+
+  "soiree-streameo": {
+    wakeOn: (event) => event.type === "media.playback_started" || event.type === "media.playback_finished",
+    async onSchedule(ctx) {
+      const run = await movieEvening(ctx.pool, ctx.deps.ai.keyring, ctx.actor, ctx.now, ctx.dryRun, ctx.deps.home);
+      if (run.skipped) return { status: "skipped", summary: run.skipped };
+      if (!run.applied.length) return { status: "skipped", summary: "aucun film lancé ou fini à l'instant" };
+      const what = run.applied.includes("start") ? "scène de la soirée posée" : "scène de fin de film posée";
+      return { summary: ctx.dryRun ? `poserait la ${what.replace(" posée", "")}` : what };
+    },
+  },
+
+  "mode-absence": {
+    wakeOn: (event) => event.type === "home.away_planned",
+    async onSchedule(ctx) {
+      const run = await awayMode(ctx.pool, ctx.deps.ai.keyring, ctx.actor, ctx.today, ctx.dryRun, ctx.deps.home);
+      const parts = [
+        run.proposed.length ? plural(run.proposed.length, "voyage proposé", "voyages proposés") : null,
+        run.replies ? plural(run.replies, "réponse automatique posée", "réponses automatiques posées") : null,
+        run.scenes ? plural(run.scenes, "scène posée", "scènes posées") : null,
+        run.failures.length ? plural(run.failures.length, "étape en échec", "étapes en échec") : null,
+      ].filter(Boolean);
+      if (!parts.length) return { status: "skipped", summary: "aucun voyage en vue" };
+      return { summary: parts.join(", "), details: ctx.dryRun ? run.proposed : run.failures };
     },
   },
 

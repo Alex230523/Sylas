@@ -10,6 +10,7 @@ import { countriesVisitedBetween, visitedCountries } from "../travel/places";
 import { listTrips } from "../travel/trips";
 import { bucketDoneBetween } from "./bucket";
 import { booksReadBetween } from "../inventory/books";
+import { filmsFinishedBetween } from "../streameo/watch";
 import { defaultFrameText, type RecapStats } from "./format";
 import { ticketCountsBetween } from "./tickets";
 import { countTrophiesBetween } from "./trophies";
@@ -37,6 +38,7 @@ export async function yearStats(db: Queryable, year: number, today = localDate()
       trophies: 0,
       bucketDone: 0,
       booksRead: 0,
+      filmsWatched: 0,
     };
   }
   const countries = await countriesVisitedBetween(db, from, to);
@@ -62,6 +64,8 @@ export async function yearStats(db: Queryable, year: number, today = localDate()
     bucketDone: await bucketDoneBetween(db, from, to),
     // Lot 8 : les livres finis dans l'année (Inventaire).
     booksRead: await booksReadBetween(db, from, to),
+    // Lot 9 : les films finis dans l'année (Streameo).
+    filmsWatched: await filmsFinishedBetween(db, from, to),
   };
 }
 

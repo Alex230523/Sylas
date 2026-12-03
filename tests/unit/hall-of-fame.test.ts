@@ -21,6 +21,7 @@ const stats: RecapStats = {
   trophies: 9,
   bucketDone: 2,
   booksRead: 0,
+  filmsWatched: 0,
 };
 
 describe("objectifs et progression", () => {

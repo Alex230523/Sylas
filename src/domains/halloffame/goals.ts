@@ -80,6 +80,8 @@ export function metricValue(
       return stats.bucketDone;
     case "books":
       return stats.booksRead;
+    case "films":
+      return stats.filmsWatched;
     case "manual":
       return options.manualValue;
   }

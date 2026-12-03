@@ -13,7 +13,7 @@ Sur [entra.microsoft.com](https://entra.microsoft.com) (ou le portail Azure), av
 3. URI de redirection : plateforme **Web**, adresse affichée dans SYLAS › Réglages › Mails, panneau « Application Microsoft » (`https://sylas.<tailnet>.ts.net/api/mail/oauth/retour`) → **S'inscrire**.
 4. Copier l'**ID d'application (client)** dans Bitwarden (élément « SYLAS — Microsoft OAuth »).
 5. **Certificats et secrets › Nouveau secret client** : description `SYLAS NAS`, expiration **24 mois** (le maximum). Copier tout de suite la **Valeur** (pas l'« ID de secret ») dans Bitwarden, avec sa date de fin : Microsoft ne la remontre plus.
-6. **API autorisées › Ajouter une autorisation › Microsoft Graph › Autorisations déléguées** : `offline_access`, `User.Read`, `Mail.ReadWrite`, `Mail.Send`. (Le consentement est donné par Alex à la connexion.)
+6. **API autorisées › Ajouter une autorisation › Microsoft Graph › Autorisations déléguées** : `offline_access`, `User.Read`, `Mail.ReadWrite`, `Mail.Send` et, depuis le lot 9, `MailboxSettings.ReadWrite` (la réponse automatique des voyages). Une boîte branchée avant le lot 9 se reconnecte une fois pour l'accorder ; sans cela, elle continue de marcher, sans réponse automatique. (Le consentement est donné par Alex à la connexion.)
 
 ## 2. La donner à SYLAS
 
