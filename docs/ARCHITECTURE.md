@@ -15,22 +15,24 @@
  │                         uptime-kuma                                       (Hetzner)  │
  │  caddy :8010 ──► paperless (profil « documents », lot 3) ──► db (base « paperless ») │
  │  caddy :8020 ──► actual (profil « finances », lot 4) ◄── worker (http://actual:5006) │
+ │  caddy :8030 ──► immich (profil « photos », lot 6) ◄── worker, web (vignettes)       │
  └──────────────────────────────────────────────────────────────────────────────────────┘
         ▲ Le worker va chercher les données (iCloud, Outlook, Gmail, applications du méga hub,
-          GitHub, banques, Strava…) et appelle Claude et Open-Meteo : rien n'entre de
+          GitHub, banques, Strava, Immich…) et appelle Claude et Open-Meteo : rien n'entre de
           l'extérieur, aucun port n'est ouvert. Les Raccourcis et Health Auto Export de
           l'iPhone postent par Tailscale, avec un jeton de capture.
 ```
 
-| Processus                       | Code                        | Rôle                                                                                                          |
-| ------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `web`                           | `src/app` + `src/server`    | Pages, routes API, authentification (Better Auth), PWA                                                        |
-| `worker`                        | `scripts/worker.ts`         | Battement de cœur, santé, connecteurs et envois, tri des mails, automatisations, notifications push, ménage   |
-| `migrate`                       | `scripts/migrate.ts`        | Applique les migrations en attente puis s'arrête ; web et worker attendent qu'il ait réussi                   |
-| `backup`                        | `deploy/backup`             | Dump nocturne, envoi chiffré (restic), test de restauration mensuel                                           |
-| `db`                            | image pgvector              | La seule source de vérité (et, à part, la base de Paperless)                                                  |
-| `paperless`, `paperless-broker` | image Paperless-ngx, Valkey | Lot 3, profil `documents` : OCR et classement des factures, contrats, garanties ; SYLAS lui parle par son API |
-| `actual`                        | image Actual Budget         | Lot 4, profil `finances` : budgets et banques (Enable Banking) ; le worker lit et écrit par `@actual-app/api` |
+| Processus                       | Code                                       | Rôle                                                                                                                     |
+| ------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `web`                           | `src/app` + `src/server`                   | Pages, routes API, authentification (Better Auth), PWA                                                                   |
+| `worker`                        | `scripts/worker.ts`                        | Battement de cœur, santé, connecteurs et envois, tri des mails, automatisations, notifications push, ménage              |
+| `migrate`                       | `scripts/migrate.ts`                       | Applique les migrations en attente puis s'arrête ; web et worker attendent qu'il ait réussi                              |
+| `backup`                        | `deploy/backup`                            | Dump nocturne, envoi chiffré (restic), test de restauration mensuel                                                      |
+| `db`                            | image pgvector                             | La seule source de vérité (et, à part, la base de Paperless)                                                             |
+| `paperless`, `paperless-broker` | image Paperless-ngx, Valkey                | Lot 3, profil `documents` : OCR et classement des factures, contrats, garanties ; SYLAS lui parle par son API            |
+| `actual`                        | image Actual Budget                        | Lot 4, profil `finances` : budgets et banques (Enable Banking) ; le worker lit et écrit par `@actual-app/api`            |
+| `immich-*`                      | images Immich, Valkey, PostgreSQL d'Immich | Lot 6, profil `photos` : photothèque ; le worker en lit les métadonnées, le web en sert les vignettes (clé côté serveur) |
 
 Déploiement : [deploy/README.md](../deploy/README.md). Décision : [ADR 0009](decisions/0009-hebergement-nas-tailscale.md).
 
@@ -280,6 +282,39 @@ Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu
         21 h 30 (ou première écriture) ─► photographiée, chiffrée (journal_entries.facts_encrypted)
  Alex : humeur (en clair) + texte (chiffré) ; rappel du soir sans contenu si rien n'est écrit
  séance ou mesures reçues, et 22 h ─► habitudes cochées seules (une coche d'Alex gagne toujours)
+```
+
+## Modèle de données (lot 06)
+
+| Table                          | Migration | Rôle                                                                                                                              |
+| ------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `places`                       | 0020      | Un lieu par élément `place` : pays (ISO), coordonnées, premier et dernier jour de visite, source (à la main, Immich, réservation) |
+| `trips`, `trip_stops`          | 0020      | Un voyage par élément `trip` (dates ou idée, budget, carnet, couverture) ; ses étapes, dans l'ordre                               |
+| `trip_photos`                  | 0020      | Métadonnées des photos d'Immich (jour local, GPS, ville, pays) ; les images restent dans Immich                                   |
+| `tickets`                      | 0021      | Un billet par élément `ticket` (15 sortes) : jour, lieu, prix, voyage, événement de l'agenda, mail d'origine (un billet par mail) |
+| `booking_extractions`          | 0021      | Lecture des mails « billet » par Claude, validée, et la proposition faite à Alex                                                  |
+| `trophies`                     | 0021      | Un trophée par élément `trophy` ; code unique pour un trophée automatique                                                         |
+| `life_goals`                   | 0021      | Objectifs de l'année (élément `goal`) : mesure calculée ou tenue à la main, cible, état                                           |
+| `year_recaps`, `monthly_ideas` | 0021      | Chiffres de l'année et texte du cadre ; idée du mois (une ligne de la bucket list)                                                |
+
+### Voyages ([ADR 0030](decisions/0030-voyages-immich-et-carte.md))
+
+```
+ iPhone ─► app Immich ─► immich-server (NAS) ◄── connecteur immich (1 h, 5 voyages par passage, clé asset.read + asset.view)
+        métadonnées des photos des jours du voyage ─► trip_photos ─► lieux par ville (places), étapes si aucune
+ navigateur ─► /api/voyages/photos/<id> (photo d'un voyage connu) ─► web ─► Immich (clé ajoutée côté serveur)
+ navigateur ─► /api/carte/... (Range) ─► data/carte (monde.pmtiles, polices, icônes) : carte sans Internet
+ fin du voyage (10 h) ─► faits (étapes, photos par ville, dépenses, billets) ─► Claude Sonnet ─► brouillon du carnet
+```
+
+### Hall of Fame ([ADR 0031](decisions/0031-hall-of-fame.md))
+
+```
+ mail trié « billet » ─► booking_extractions ─► Claude Haiku (sans outil) ─► lecture validée ─► proposition file_booking
+        Alex valide ─► billet + événement de l'agenda + voyage créé ou rejoint + PDF vers Documents (une transaction)
+ sport.record_set / medal_earned / skill_progressed / goal_achieved, travel.country_discovered, hof.bucket_checked,
+ hof.goal_achieved ─► « Trophées automatiques » ─► trophée (code unique) ; 7 h 15 : visites, objectifs, rattrapage
+ 1er du mois ─► idée du mois (Claude Haiku parmi b1…bN, ou SYLAS) ; 31 décembre ─► récap + texte du cadre (Sonnet)
 ```
 
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))

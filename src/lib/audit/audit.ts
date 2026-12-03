@@ -109,6 +109,14 @@ export const AUDIT_ACTIONS = [
   // Lot 5 · Journal et habitudes (ADR 0029) : jamais le texte ni le nom d'une habitude.
   "journal.habit_saved",
   "journal.habit_archived",
+  // Lot 6 · Voyages et Immich (ADR 0030) : jamais un lieu ni une clé d'API.
+  "travel.trip_removed",
+  "travel.place_removed",
+  "photos.immich_connected",
+  "photos.immich_disconnected",
+  // Lot 6 · Hall of Fame (ADR 0031)
+  "hof.ticket_removed",
+  "hof.trophy_removed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

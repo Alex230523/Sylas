@@ -2,16 +2,16 @@
 
 Tout ce qu'il faut pour faire tourner SYLAS sur le NAS UGREEN, avec Docker Compose, joignable **uniquement** par Tailscale. Pas à pas complet : [docs/runbooks/installer-sur-le-nas.md](../docs/runbooks/installer-sur-le-nas.md).
 
-| Fichier           | Rôle                                                                                                                                               |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `compose.yaml`    | Les services : `db`, `migrate`, `web`, `worker`, `backup`, `tailscale`, `caddy`, `uptime-kuma` ; profils `documents` (lot 3) et `finances` (lot 4) |
-| `.env.example`    | Réglages non secrets (domaine Tailscale, Storage Box…) → copier en `.env`                                                                          |
-| `secrets/`        | **Jamais dans Git.** Un fichier par secret, créé par `generate-keys` ([cles-et-secrets](../docs/runbooks/cles-et-secrets.md))                      |
-| `Caddyfile`       | HTTPS avec le certificat `*.ts.net` de Tailscale, en-têtes, relais vers `web`, Uptime Kuma, Paperless-ngx et Actual Budget                         |
-| `backup/`         | Image et scripts des sauvegardes : `backup.sh`, `restore-test.sh`, `restore.sh`, `restore-paperless.sh`, `restore-actual.sh`, planification cron   |
-| `paperless/`      | `init-db.sh` : base et rôle de Paperless-ngx dans le PostgreSQL de SYLAS (lot 3)                                                                   |
-| `compose.ci.yaml` | Surcharge de la CI : pile sans Tailscale ni Caddy, dépôt restic local                                                                              |
-| `data/`           | Créé au démarrage (chemin `SYLAS_DATA_PATH`) : base, sauvegardes locales, état Tailscale, Caddy, Uptime Kuma, Paperless, Actual                    |
+| Fichier           | Rôle                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `compose.yaml`    | Les services : `db`, `migrate`, `web`, `worker`, `backup`, `tailscale`, `caddy`, `uptime-kuma` ; profils `documents` (lot 3), `finances` (lot 4) et `photos` (lot 6)     |
+| `.env.example`    | Réglages non secrets (domaine Tailscale, Storage Box…) → copier en `.env`                                                                                                |
+| `secrets/`        | **Jamais dans Git.** Un fichier par secret, créé par `generate-keys` ([cles-et-secrets](../docs/runbooks/cles-et-secrets.md))                                            |
+| `Caddyfile`       | HTTPS avec le certificat `*.ts.net` de Tailscale, en-têtes, relais vers `web`, Uptime Kuma, Paperless-ngx, Actual Budget et Immich                                       |
+| `backup/`         | Image et scripts des sauvegardes : `backup.sh`, `restore-test.sh`, `restore.sh`, `restore-paperless.sh`, `restore-actual.sh`, `restore-immich.sh`, planification cron    |
+| `paperless/`      | `init-db.sh` : base et rôle de Paperless-ngx dans le PostgreSQL de SYLAS (lot 3)                                                                                         |
+| `compose.ci.yaml` | Surcharge de la CI : pile sans Tailscale ni Caddy, dépôt restic local                                                                                                    |
+| `data/`           | Créé au démarrage (chemin `SYLAS_DATA_PATH`) : base, sauvegardes locales, état Tailscale, Caddy, Uptime Kuma, Paperless, Actual, Immich, `carte/` (fond de carte, lot 6) |
 
 ## Les services
 
@@ -23,7 +23,7 @@ Tout ce qu'il faut pour faire tourner SYLAS sur le NAS UGREEN, avec Docker Compo
 | `worker`      | `sylas-worker` (construite)         | Tâches de fond ; voit le dossier des données en lecture seule (sonde disque) ; copie de travail des budgets d'Actual en mémoire (`tmpfs` `/run/sylas-actual`) |
 | `backup`      | `sylas-backup` (construite)         | cron : sauvegarde à 3 h 17, test de restauration le 1er du mois à 4 h 47                                                                                      |
 | `tailscale`   | `tailscale/tailscale`               | La seule porte d'entrée ; machine `sylas` du tailnet                                                                                                          |
-| `caddy`       | `caddy`                             | Dans le réseau de Tailscale : HTTPS sur `<SYLAS_DOMAIN>`, `:3001`, `:8010` et `:8020`                                                                         |
+| `caddy`       | `caddy`                             | Dans le réseau de Tailscale : HTTPS sur `<SYLAS_DOMAIN>`, `:3001`, `:8010`, `:8020` et `:8030`                                                                |
 | `uptime-kuma` | `louislam/uptime-kuma`              | Surveillance (sonde sur `/api/health`, mot-clé `"worker":"ok"`)                                                                                               |
 
 Profil `documents` (lot 3, facultatif : `docker compose --profile documents …`) :
@@ -40,6 +40,15 @@ Profil `finances` (lot 4, facultatif : `docker compose --profile finances …`) 
 | -------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `actual` | `actualbudget/actual-server` | Budgets et banques (Enable Banking) ; interface sur `https://<SYLAS_DOMAIN>:8020` par Caddy ; SYLAS lui parle par `http://actual:5006` ; même version que `@actual-app/api` |
 
+Profil `photos` (lot 6, facultatif : `docker compose --profile photos …` ; au moins 6 Go de RAM libres) :
+
+| Service                   | Image                                         | Rôle                                                                                                                                  |
+| ------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `immich-server`           | `ghcr.io/immich-app/immich-server`            | Photothèque ; interface (et app iPhone) sur `https://<SYLAS_DOMAIN>:8030` par Caddy ; SYLAS lui parle par `http://immich-server:2283` |
+| `immich-machine-learning` | `ghcr.io/immich-app/immich-machine-learning`  | Visages et recherche ; même version que le serveur                                                                                    |
+| `immich-redis`            | `valkey/valkey` (par empreinte)               | File de tâches d'Immich ; aucun port publié                                                                                           |
+| `immich-db`               | `ghcr.io/immich-app/postgres` (par empreinte) | Base d'Immich (PostgreSQL 14 + VectorChord), à part de celle de SYLAS ; exportée chaque nuit dans `data/immich/library/backups`       |
+
 Toutes les images tierces sont **épinglées** sur une version ; Dependabot propose les mises à jour ([mises-a-jour](../docs/runbooks/mises-a-jour.md)).
 
 ## Commandes courantes (dans ce dossier)
@@ -53,9 +62,10 @@ docker compose run --rm backup restore-test.sh           # test de restauration 
 docker compose run --rm worker npm run owner:status      # état du compte
 docker compose --profile documents up -d                 # Paperless-ngx (lot 3)
 docker compose --profile finances up -d                  # Actual Budget (lot 4)
+docker compose --profile photos up -d                    # Immich (lot 6)
 ```
 
-Restaurer : [restaurer.md](../docs/runbooks/restaurer.md) (Paperless et Actual compris). Changer de NAS : [changer-de-nas.md](../docs/runbooks/changer-de-nas.md). Installer Paperless : [installer-paperless.md](../docs/runbooks/installer-paperless.md). Installer Actual Budget : [installer-actual-budget.md](../docs/runbooks/installer-actual-budget.md).
+Restaurer : [restaurer.md](../docs/runbooks/restaurer.md) (Paperless, Actual et Immich compris). Changer de NAS : [changer-de-nas.md](../docs/runbooks/changer-de-nas.md). Installer Paperless : [installer-paperless.md](../docs/runbooks/installer-paperless.md). Installer Actual Budget : [installer-actual-budget.md](../docs/runbooks/installer-actual-budget.md). Installer Immich : [installer-immich.md](../docs/runbooks/installer-immich.md). Poser la carte : [carte-sur-le-nas.md](../docs/runbooks/carte-sur-le-nas.md).
 
 ## Sécurité du déploiement
 

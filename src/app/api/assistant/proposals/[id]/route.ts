@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { acceptProposal, rejectProposal } from "@/domains/assistant/proposals";
 import { assertSameOrigin, failure, json, readJson, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
+import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerApi } from "@/server/session";
 
 /**
@@ -22,7 +22,7 @@ export async function POST(request: Request, { params }: Context) {
     const { decision } = await readJson(request, z.object({ decision: z.enum(["accept", "reject"]) }));
     const proposal =
       decision === "accept"
-        ? await acceptProposal(getPool(), id, "owner", requestMeta(request))
+        ? await acceptProposal(getPool(), id, "owner", requestMeta(request), getKeyring())
         : await rejectProposal(getPool(), id, "owner", requestMeta(request));
     return json({ proposal });
   } catch (error) {

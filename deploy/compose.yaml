@@ -11,6 +11,7 @@
 #                                             worker ─────────┘     ▲
 #                                             backup (cron) ────────┘ ──► Storage Box (restic)
 #                 Caddy (:8010) ──► paperless (profil « documents », lot 3) ──► db (base « paperless »)
+#                 Caddy (:8030) ──► immich-server (profil « photos », lot 6) ──► immich-db (sa propre base)
 #
 # Toutes les images sont épinglées sur une version précise : Dependabot propose
 # les mises à jour, appliquées lors du rituel mensuel (docs/runbooks/mises-a-jour.md).
@@ -94,7 +95,11 @@ services:
       VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private_key
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       SYLAS_SESSION_HOURS: ${SYLAS_SESSION_HOURS:-12}
+      # Lot 6 : carte hors ligne (fond PMTiles, polices, icônes), voir docs/runbooks/carte-sur-le-nas.md.
+      SYLAS_MAP_DIR: /carte
     secrets: [database_password, better_auth_secret, sylas_encryption_keys, sylas_setup_token, vapid_private_key]
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/carte:/carte:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -147,6 +152,8 @@ services:
       STORAGEBOX_USER: ${STORAGEBOX_USER:-}
       STORAGEBOX_HOST: ${STORAGEBOX_HOST:-}
       BACKUP_KEEP_LOCAL_DAYS: ${BACKUP_KEEP_LOCAL_DAYS:-7}
+      # 0 : ne pas envoyer la photothèque d'Immich vers la Storage Box (place comptée à part).
+      BACKUP_IMMICH: ${BACKUP_IMMICH:-1}
       TZ: ${TZ:-Europe/Brussels}
     secrets: [database_password, restic_password, storagebox_ssh_key]
     volumes:
@@ -155,6 +162,8 @@ services:
       - ${SYLAS_DATA_PATH:-./data}/paperless/media:/paperless/media:ro
       # Budgets d'Actual (lot 4) : sauvegardés s'ils existent.
       - ${SYLAS_DATA_PATH:-./data}/actual:/actual:ro
+      # Photothèque d'Immich (lot 6), avec les dumps de sa base qu'Immich écrit chaque nuit dans backups/.
+      - ${SYLAS_DATA_PATH:-./data}/immich/library:/immich/library:ro
     depends_on:
       db:
         condition: service_healthy
@@ -288,6 +297,70 @@ services:
       - ${SYLAS_DATA_PATH:-./data}/actual:/data
     <<: *hardening
 
+  # ── Photos (lot 6) : Immich, profil « photos » ──────────────────────────
+  # Démarrage : docker compose --profile photos up -d
+  # (pas à pas : docs/runbooks/installer-immich.md). Interface :
+  # https://<domaine>:8030 ; SYLAS lui parle par http://immich-server:2283 avec
+  # une clé d'API limitée à asset.read et asset.view. Immich garde sa propre
+  # base (PostgreSQL 14 avec VectorChord, image d'Immich) et l'exporte chaque
+  # nuit dans data/immich/library/backups, sauvegardé avec la photothèque.
+  # Compter environ 4 Go de RAM de plus (reconnaissance des visages et recherche).
+  # Versions de la docker-compose.yml d'Immich v3.4.0 : serveur et IA vont ensemble
+  # (tests/unit/deploy-images.test.ts).
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:v3.4.0
+    profiles: [photos]
+    restart: unless-stopped
+    environment:
+      DB_HOSTNAME: immich-db
+      DB_USERNAME: immich
+      DB_DATABASE_NAME: immich
+      DB_PASSWORD_FILE: /run/secrets/immich_db_password
+      REDIS_HOSTNAME: immich-redis
+      TZ: ${TZ:-Europe/Brussels}
+    secrets: [immich_db_password]
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/immich/library:/data
+      - /etc/localtime:/etc/localtime:ro
+    depends_on:
+      - immich-redis
+      - immich-db
+
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:v3.4.0
+    profiles: [photos]
+    restart: unless-stopped
+    environment:
+      MACHINE_LEARNING_MODEL_REVISION: v2
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/immich/model-cache:/cache
+
+  immich-redis:
+    image: docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
+    profiles: [photos]
+    restart: unless-stopped
+    healthcheck:
+      test: redis-cli ping | grep -q PONG || exit 1
+
+  immich-db:
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    profiles: [photos]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: immich
+      POSTGRES_DB: immich
+      POSTGRES_PASSWORD_FILE: /run/secrets/immich_db_password
+      POSTGRES_INITDB_ARGS: --data-checksums
+    secrets: [immich_db_password]
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/immich/postgres:/var/lib/postgresql/data
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U immich -d immich"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   tailscale-socket:
 
@@ -313,3 +386,6 @@ secrets:
     file: ./secrets/paperless_db_password
   paperless_secret_key:
     file: ./secrets/paperless_secret_key
+  # Lot 6 · Immich (profil « photos ») : créé aussi par keys:generate.
+  immich_db_password:
+    file: ./secrets/immich_db_password

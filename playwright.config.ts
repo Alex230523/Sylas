@@ -23,8 +23,9 @@ import {
  * Les parcours, dans l'ordre (projets dépendants) : `socle` (lots 0 et 1 :
  * installation, connexion, tâches, agenda), `lot-2` (mails, assistant,
  * automatisations, méga hub), `lot-3` (contacts, santé, documents), `lot-4`
- * (finances) et `lot-5` (sport, mesures d'Apple Santé, journal), qui
- * reprennent la session du propriétaire enregistrée à la fin du premier. Les
+ * (finances), `lot-5` (sport, mesures d'Apple Santé, journal) et `lot-6`
+ * (voyages, Immich, Hall of Fame), qui reprennent la session du propriétaire
+ * enregistrée à la fin du premier. Les
  * faux services (Claude, Open-Meteo, application du hub, Actual Budget) sont
  * lancés par tests/support/e2e-run.ts.
  *
@@ -49,7 +50,11 @@ export default defineConfig({
     locale: "fr-BE",
     timezoneId: "Europe/Brussels",
     trace: "retain-on-failure",
-    launchOptions: process.env.SYLAS_E2E_CHROME ? { executablePath: process.env.SYLAS_E2E_CHROME } : {},
+    launchOptions: {
+      ...(process.env.SYLAS_E2E_CHROME ? { executablePath: process.env.SYLAS_E2E_CHROME } : {}),
+      // WebGL logiciel (SwiftShader) pour la carte du lot 6 dans un navigateur sans écran.
+      args: ["--enable-unsafe-swiftshader"],
+    },
   },
   projects: [
     { name: "socle", testMatch: "socle.spec.ts", use: { ...devices["Desktop Chrome"] } },
@@ -58,8 +63,9 @@ export default defineConfig({
     { name: "lot-3", testMatch: "lot-03.spec.ts", dependencies: ["lot-2"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-4", testMatch: "lot-04.spec.ts", dependencies: ["lot-3"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-5", testMatch: "lot-05.spec.ts", dependencies: ["lot-4"], use: { ...devices["Desktop Chrome"] } },
+    { name: "lot-6", testMatch: "lot-06.spec.ts", dependencies: ["lot-5"], use: { ...devices["Desktop Chrome"] } },
     // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
-    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-5"], use: { ...devices["Desktop Chrome"] } },
+    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-6"], use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
     // Même serveur autonome que l'image Docker (scripts/serve-standalone.mjs).
@@ -87,6 +93,9 @@ export default defineConfig({
       SYLAS_ANTHROPIC_BASE_URL: E2E_FAKE_AI_URL,
       SYLAS_WEATHER_BASE_URL: E2E_FAKE_WEATHER_URL,
       ANTHROPIC_API_KEY: "",
+      // Lot 6 : sans fond de carte, Voyages › Carte montre la liste des lieux ; avec
+      // SYLAS_E2E_MAP_DIR=<dossier> (runbook carte-sur-le-nas.md), le parcours vérifie la carte elle-même.
+      SYLAS_MAP_DIR: process.env.SYLAS_E2E_MAP_DIR ?? "",
       LOG_LEVEL: "warn",
     },
   },

@@ -8,6 +8,8 @@ import { isLocalDate, localDate, localTime } from "../../lib/time";
 import { createLocalEvent } from "../calendar/events";
 import { createTask } from "../tasks/tasks";
 import { requestTaskClose } from "../hub/close";
+import { describeFileBooking, fileBooking, fileBookingSchema } from "../halloffame/bookings";
+import type { Keyring } from "../../lib/crypto/field-encryption";
 import { planTaskInCalendar } from "../../automations/plan-task";
 
 /**
@@ -20,7 +22,7 @@ import { planTaskInCalendar } from "../../automations/plan-task";
  *   validés, jamais reprise du texte de l'IA (qui pourrait la déguiser) ;
  * - une proposition non décidée expire après 14 jours.
  */
-export const PROPOSAL_KINDS = ["create_task", "create_event", "close_app_task", "plan_task"] as const;
+export const PROPOSAL_KINDS = ["create_task", "create_event", "close_app_task", "plan_task", "file_booking"] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export type ProposalSource = "assistant" | "siri" | "automation";
 
@@ -51,6 +53,8 @@ export const PROPOSAL_SCHEMAS = {
   }),
   close_app_task: z.object({ itemId: z.uuid() }),
   plan_task: z.object({ taskId: z.uuid(), date, time, durationMinutes: z.number().int().min(5).max(720) }),
+  // Lot 6 · « Réservation → tout se range » (ADR 0031) : billet, agenda, voyage, PDF.
+  file_booking: fileBookingSchema,
 } as const;
 
 export type ProposalPayload<K extends ProposalKind> = z.infer<(typeof PROPOSAL_SCHEMAS)[K]>;
@@ -158,6 +162,8 @@ export async function describeProposal(db: Queryable, kind: ProposalKind, payloa
       if (!title) throw new AppError("INVALID_INPUT", "tâche inconnue");
       return `Bloquer ${p.durationMinutes} min le ${frenchDay(p.date)} à ${clock(p.time)} pour « ${title} »`;
     }
+    case "file_booking":
+      return describeFileBooking(db, PROPOSAL_SCHEMAS.file_booking.parse(payload));
   }
 }
 
@@ -222,7 +228,7 @@ type Meta = { ipAddress?: string | null; userAgent?: string | null };
  * échoue (tâche déjà fermée, calendrier en lecture seule…), la proposition
  * passe « échouée » avec la raison, et rien n'est à moitié fait.
  */
-export async function acceptProposal(pool: Pool, id: string, actor: Actor, meta: Meta = {}): Promise<Proposal> {
+export async function acceptProposal(pool: Pool, id: string, actor: Actor, meta: Meta = {}, keyring?: Keyring): Promise<Proposal> {
   const current = await getProposal(pool, id);
   if (!current) throw new AppError("NOT_FOUND");
   if (current.status !== "proposed") throw new AppError("CONFLICT", "cette proposition a déjà été décidée");
@@ -230,7 +236,7 @@ export async function acceptProposal(pool: Pool, id: string, actor: Actor, meta:
     return await withTransaction(pool, async (client) => {
       const locked = (await client.query<Row>(`SELECT ${COLUMNS} FROM ai_proposals WHERE id = $1 FOR UPDATE`, [id])).rows[0];
       if (!locked || locked.status !== "proposed") throw new AppError("CONFLICT", "cette proposition a déjà été décidée");
-      const resultItemId = await execute(client, locked.kind, locked.payload, actor);
+      const resultItemId = await execute(client, locked.kind, locked.payload, actor, keyring);
       const row = (
         await client.query<Row>(
           `UPDATE ai_proposals SET status = 'accepted', decided_at = now(), result_item_id = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
@@ -270,7 +276,13 @@ export async function acceptProposal(pool: Pool, id: string, actor: Actor, meta:
   }
 }
 
-async function execute(client: Queryable, kind: ProposalKind, raw: Record<string, unknown>, actor: Actor): Promise<string | null> {
+async function execute(
+  client: Queryable,
+  kind: ProposalKind,
+  raw: Record<string, unknown>,
+  actor: Actor,
+  keyring?: Keyring,
+): Promise<string | null> {
   switch (kind) {
     case "create_task": {
       const p = PROPOSAL_SCHEMAS.create_task.parse(raw);
@@ -319,6 +331,11 @@ async function execute(client: Queryable, kind: ProposalKind, raw: Record<string
         actor,
       );
       return event.id;
+    }
+    case "file_booking": {
+      // Les PDF rangés dans Documents sont chiffrés en attendant leur téléchargement : il faut le trousseau.
+      if (!keyring) throw new AppError("UNAVAILABLE", "trousseau indisponible pour ranger les pièces jointes");
+      return fileBooking(client, keyring, PROPOSAL_SCHEMAS.file_booking.parse(raw), actor);
     }
   }
 }

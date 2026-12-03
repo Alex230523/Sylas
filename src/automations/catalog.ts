@@ -346,6 +346,70 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     schedule: { kind: "daily", at: "21:30" },
     defaultEnabled: true,
   },
+  {
+    id: "reservation-rangee",
+    name: "Réservation → tout se range",
+    description:
+      "Un mail de billet ou de réservation (ciné, concert, vol, hôtel) est lu par Claude Haiku, sans outil ; SYLAS te propose de tout ranger d'un clic : le billet, l'événement dans l'agenda, le voyage créé ou rejoint, le PDF dans Documents.",
+    lot: 6,
+    modules: ["hall-of-fame", "mails"],
+    events: ["mail.triaged"],
+    schedule: { kind: "interval", minutes: 10 },
+    defaultEnabled: true,
+    ai: "reservations",
+  },
+  {
+    id: "trophees-automatiques",
+    name: "Trophées automatiques",
+    description:
+      "Record battu, médaille (100e séance…), compétence maîtrisée, objectif atteint, nouveau pays, ligne de la bucket list cochée : un trophée dans le Hall of Fame. Chaque matin, les visites des voyages commencés et les objectifs de l'année sont mis à jour.",
+    lot: 6,
+    modules: ["hall-of-fame"],
+    events: [
+      "sport.record_set",
+      "sport.medal_earned",
+      "sport.skill_progressed",
+      "sport.goal_achieved",
+      "travel.country_discovered",
+      "hof.bucket_checked",
+      "hof.goal_achieved",
+    ],
+    schedule: { kind: "daily", at: "07:15" },
+    defaultEnabled: true,
+  },
+  {
+    id: "idee-du-mois",
+    name: "Idée du mois",
+    description:
+      "Le 1er du mois, une ligne de ta bucket list choisie selon la saison et tes week-ends libres (Claude Haiku ; sans IA, SYLAS choisit seul).",
+    lot: 6,
+    modules: ["hall-of-fame"],
+    schedule: { kind: "daily", at: "09:00" },
+    defaultEnabled: true,
+    ai: "idee-du-mois",
+  },
+  {
+    id: "recap-annuel",
+    name: "Récap annuel",
+    description:
+      "Le 31 décembre : ton année en chiffres (pays, voyages, concerts, séances, trophées) et le texte à graver sur le cadre hexagonal de l'année, proposé par Claude Sonnet.",
+    lot: 6,
+    modules: ["hall-of-fame"],
+    schedule: { kind: "daily", at: "20:00" },
+    defaultEnabled: true,
+    ai: "recap",
+  },
+  {
+    id: "carnet-de-voyage",
+    name: "Carnet de voyage",
+    description:
+      "À la fin d'un voyage : photos d'Immich, lieux, billets et dépenses regroupés, pins ajoutés à la carte, et un brouillon du carnet rédigé par Claude Sonnet, que tu réécris à ta façon.",
+    lot: 6,
+    modules: ["voyages"],
+    schedule: { kind: "daily", at: "10:00" },
+    defaultEnabled: true,
+    ai: "carnet",
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

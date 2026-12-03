@@ -35,6 +35,18 @@ describe("images épinglées", () => {
     expect(/ACTUAL_API_VERSION = "([\w.-]+)"/.exec(read("src/connectors/finance-accounts.ts"))?.[1]).toBe(image);
   });
 
+  it("garde le serveur et l'IA d'Immich à la même version, épinglée (lot 6)", () => {
+    // Immich publie ses deux images ensemble : une version différente casse la recherche et les visages.
+    const compose = read("deploy/compose.yaml");
+    const server = /immich-app\/immich-server:(v[\w.-]+)/.exec(compose)?.[1];
+    const ml = /immich-app\/immich-machine-learning:(v[\w.-]+)/.exec(compose)?.[1];
+    expect(server, "deploy/compose.yaml : ghcr.io/immich-app/immich-server:<version>").toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(ml).toBe(server);
+    // Base et cache : images épinglées par leur empreinte, comme dans la docker-compose.yml d'Immich.
+    expect(compose).toMatch(/immich-app\/postgres:[\w.-]+@sha256:[0-9a-f]{64}/);
+    expect(compose).toMatch(/valkey\/valkey:[\w.-]+@sha256:[0-9a-f]{64}/);
+  });
+
   it("construit les images avec la version de Node.js de .nvmrc", () => {
     const major = read(".nvmrc").trim();
     const image = /ARG NODE_IMAGE=node:(\d+)/.exec(read("Dockerfile"))?.[1];

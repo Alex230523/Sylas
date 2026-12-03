@@ -5,6 +5,7 @@ package-lock.json
 playwright-report/
 test-results/
 public/sw.js
+public/carte/
 db/migrations/
 .next-e2e/
 coverage/

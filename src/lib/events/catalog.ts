@@ -24,6 +24,24 @@ const mailFolder = z.enum(["inbox", "sent", "archive", "drafts", "spam", "trash"
 const mailType = z.enum(["action", "info", "facture", "billet", "commande", "newsletter"]);
 const parcelStatus = z.enum(["ordered", "shipped", "delivered", "returned", "cancelled"]);
 const proposalSource = z.enum(["assistant", "siri", "automation"]);
+const ticketCategory = z.enum([
+  "cinema",
+  "concert",
+  "theatre",
+  "show",
+  "sport",
+  "festival",
+  "museum",
+  "restaurant",
+  "flight",
+  "train",
+  "bus",
+  "boat",
+  "hotel",
+  "rental",
+  "other",
+]);
+const trophyCategory = z.enum(["sport", "voyage", "culture", "bucket", "objectif", "vie"]);
 
 export const EVENT_SCHEMAS = {
   "item.created": z.object({ kind: z.string(), source: z.string() }),
@@ -137,7 +155,8 @@ export const EVENT_SCHEMAS = {
   "sport.goal_achieved": z.object({ kind: z.enum(["volume", "race"]) }),
   "sport.medal_earned": z.object({ code: z.string() }),
   "sport.record_set": z.object({ kinds: z.array(z.string()) }),
-  "sport.skill_progressed": z.object({ step: count, steps: count }),
+  // skillId : ajouté au lot 6 (trophée « Compétence maîtrisée ») ; absent des événements plus anciens.
+  "sport.skill_progressed": z.object({ step: count, steps: count, skillId: id.optional() }),
   "sport.maintenance_done": z.object({ automatic: z.boolean() }),
   // Lot 5 · Mesures d'Apple Santé (module Santé, ADR 0024) : des types de mesure et un nombre, jamais une valeur.
   "health.metrics_received": z.object({ count: count, kinds: z.array(z.string()) }),
@@ -148,6 +167,18 @@ export const EVENT_SCHEMAS = {
   "habit.changed": z.object({ habitId: id, action: z.enum(["created", "updated", "archived"]) }),
   // Lot 5 · Import du Habits Tracker de Notion (scripts/import-notion.ts --habitudes).
   "import.notion_habits_completed": z.object({ habits: count, checks: count, existing: count }),
+  // Lot 6 · Voyages (ADR 0030) : jamais un lieu, un pays, une ville ni le texte du carnet (l'élément suffit).
+  "travel.country_discovered": z.object({}),
+  "travel.photos_read": z.object({ photos: count, places: count }),
+  "travel.journal_drafted": z.object({ automatic: z.boolean() }),
+  // Lot 6 · Hall of Fame (ADR 0031) : jamais un titre, un lieu ni un prix.
+  "hof.ticket_filed": z.object({ category: ticketCategory, source: z.enum(["manual", "mail"]) }),
+  "hof.booking_read": z.object({ outcome: z.enum(["proposed", "not_booking", "failed"]) }),
+  "hof.trophy_earned": z.object({ category: trophyCategory, automatic: z.boolean() }),
+  "hof.bucket_checked": z.object({ done: z.boolean() }),
+  "hof.goal_achieved": z.object({ metric: z.string() }),
+  "hof.recap_computed": z.object({ year: z.number().int().min(2000).max(2100) }),
+  "hof.idea_proposed": z.object({ source: z.enum(["claude", "sylas"]) }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -223,6 +254,16 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "habit.checked": "Habitude cochée",
   "habit.changed": "Habitude modifiée",
   "import.notion_habits_completed": "Import Notion : habitudes",
+  "travel.country_discovered": "Voyages : nouveau pays",
+  "travel.photos_read": "Voyages : photos lues dans Immich",
+  "travel.journal_drafted": "Voyages : carnet rédigé",
+  "hof.ticket_filed": "Hall of Fame : billet rangé",
+  "hof.booking_read": "Hall of Fame : réservation lue",
+  "hof.trophy_earned": "Hall of Fame : trophée gagné",
+  "hof.bucket_checked": "Hall of Fame : bucket list",
+  "hof.goal_achieved": "Hall of Fame : objectif de l'année atteint",
+  "hof.recap_computed": "Hall of Fame : récap de l'année",
+  "hof.idea_proposed": "Hall of Fame : idée du mois",
 };
 
 export function isEventType(value: string): value is EventType {

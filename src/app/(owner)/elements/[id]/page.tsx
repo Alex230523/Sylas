@@ -16,6 +16,11 @@ import { getDocument } from "@/domains/documents/documents";
 import { getTransaction } from "@/domains/finances/overview";
 import { getProject } from "@/domains/tasks/projects";
 import { getTask } from "@/domains/tasks/tasks";
+import { getBucketItem } from "@/domains/halloffame/bucket";
+import { getTicket } from "@/domains/halloffame/tickets";
+import { getTrophy } from "@/domains/halloffame/trophies";
+import { getPlace } from "@/domains/travel/places";
+import { getTrip } from "@/domains/travel/trips";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -52,6 +57,14 @@ export default async function ItemPage({
     if (item.kind === "transaction" && (await getTransaction(pool, id))) redirect(`/finances/transactions/${id}`);
     // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
     if (item.kind === "health_record") redirect("/sante");
+    // Lot 6 : voyages, lieux, billets, trophées, objectifs.
+    if (item.kind === "trip" && (await getTrip(pool, id))) redirect(`/voyages/${id}`);
+    if (item.kind === "place" && (await getPlace(pool, id))) redirect(`/voyages/lieux#lieu-${id}`);
+    if (item.kind === "ticket" && (await getTicket(pool, id))) redirect(`/hall-of-fame/billets#billet-${id}`);
+    if (item.kind === "trophy" && (await getTrophy(pool, id))) redirect(`/hall-of-fame#trophee-${id}`);
+    if (item.kind === "goal" && (await getBucketItem(pool, id))) redirect("/hall-of-fame/bucket-list");
+    if (item.kind === "goal" && item.metadata.module === "hall-of-fame") redirect("/hall-of-fame/objectifs");
+    if (item.kind === "goal" && item.metadata.module === "sport") redirect("/sport/progres");
   }
   const [links, history] = await Promise.all([listLinks(pool, id), listEvents(pool, { itemId: id, limit: 20 })]);
   const metadataEntries = Object.entries(item.metadata);

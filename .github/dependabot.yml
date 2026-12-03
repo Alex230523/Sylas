@@ -43,7 +43,7 @@ updates:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
 
-  # Images des fichiers compose (Tailscale, Caddy, Uptime Kuma, PostgreSQL, Paperless-ngx, Valkey).
+  # Images des fichiers compose (Tailscale, Caddy, Uptime Kuma, PostgreSQL, Paperless-ngx, Valkey, Actual, Immich).
   - package-ecosystem: docker-compose
     directories:
       - /
@@ -57,3 +57,8 @@ updates:
       # la CI ; tests/unit/deploy-images.test.ts le vérifie.
       postgres:
         patterns: ["pgvector/pgvector"]
+      # Immich (lot 6) : serveur et machine learning vont ensemble (même
+      # version) ; sa base suit le docker-compose.yml de la version d'Immich.
+      # Lire les notes de version avant de fusionner (runbook installer-immich.md).
+      immich:
+        patterns: ["*immich*"]

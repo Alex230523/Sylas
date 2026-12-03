@@ -1,0 +1,304 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createPool, type Pool } from "../../src/lib/db";
+import { parseKeyring } from "../../src/lib/crypto/field-encryption";
+import { createItem } from "../../src/lib/items/items";
+import { createLogger } from "../../src/lib/logger";
+import { addDays, localDate } from "../../src/lib/time";
+import { readBookings, trophySweep } from "../../src/automations/memory-reminders";
+import { immichConnector } from "../../src/connectors/immich";
+import { IMMICH_CONNECTOR_ID } from "../../src/connectors/photos-accounts";
+import { runConnectorSync } from "../../src/connectors/runner";
+import { getConnector } from "../../src/connectors/store";
+import { queueBookingRead } from "../../src/domains/halloffame/bookings";
+import { createTrip } from "../../src/domains/travel/trips";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
+import { FAKE_IMMICH_KEY, FakeImmich } from "../support/fake-immich";
+import { expectNoA11yViolations } from "./a11y";
+
+/**
+ * Parcours du lot 6 (mémoire de vie) : un voyage préparé (checklist,
+ * itinéraire, carnet) ; un billet qui rejoint seul le voyage de ses dates ;
+ * la bucket list, un trophée gagné et un trophée à soi ; un objectif de
+ * l'année, la frise et le récap avec son cadre ; Immich branché à un faux
+ * serveur, les photos d'un voyage passé et leurs vignettes ; la carte sans
+ * fond posé ; enfin un mail de réservation lu par Claude (faux serveur) et
+ * rangé d'un clic. Le connecteur et les règles sont le travail du worker :
+ * le test les joue avec le vrai code. Données fictives.
+ */
+const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+const today = localDate();
+const year = Number(today.slice(0, 4));
+const ai = new FakeAnthropicRemote(E2E_FAKE_AI_URL);
+const logger = createLogger("error", {}, () => {});
+
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+let pool: Pool;
+let immich: FakeImmich;
+let tripUrl = "";
+
+/** Ouvre un bloc repliable (<details>) d'après son résumé, s'il est fermé. */
+async function openDetails(summary: string) {
+  const details = page.locator("details", { has: page.locator("summary", { hasText: summary }) }).first();
+  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) await details.locator("summary").click();
+  return details;
+}
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+  });
+  page = await context.newPage();
+  pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  immich = await new FakeImmich().start();
+});
+
+test.afterAll(async () => {
+  await immich?.stop();
+  await pool?.end();
+  await page?.context().close();
+});
+
+test("voyage : préparé avec sa checklist, son itinéraire et son carnet", async () => {
+  await page.goto("/voyages");
+  await expect(page.getByRole("heading", { name: "Voyages", level: 1 })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByLabel("Nom du voyage").fill("Porto (e2e)");
+  await page.getByLabel("Premier jour").fill(addDays(today, 30));
+  await page.getByLabel("Dernier jour").fill(addDays(today, 34));
+  await page.getByLabel("Budget en euros (facultatif)").fill("800");
+  await page.getByRole("button", { name: "Créer le voyage" }).click();
+  await page.waitForURL(/\/voyages\/[0-9a-f-]{36}$/);
+  tripUrl = new URL(page.url()).pathname;
+  await expect(page.getByRole("heading", { name: "Porto (e2e)", level: 1 })).toBeVisible();
+  const checklist = page.getByRole("region", { name: /Checklist/ });
+  await expect(checklist.getByRole("link", { name: "Vérifier la validité des papiers d'identité — Porto (e2e)" })).toBeVisible();
+  await expect(checklist.getByText("6 à faire")).toBeVisible();
+
+  const add = await openDetails("Ajouter une étape");
+  await add.getByLabel("Nom du lieu").fill("Porto");
+  await add.getByLabel("Pays").selectOption("PT");
+  await add.getByLabel(/Coordonnées/).fill("41.15, -8.61");
+  await add.getByLabel("Arrivée").fill(addDays(today, 30));
+  await add.getByRole("button", { name: "Ajouter l'étape" }).click();
+  await expect(page.getByText("Étape ajoutée.")).toBeVisible();
+  const itinerary = page.getByRole("region", { name: /Itinéraire/ });
+  await expect(itinerary.getByText("1. Porto")).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Carnet de voyage" }).fill("Je pars voir les azulejos et le Douro.");
+  await page.getByRole("button", { name: "Enregistrer le carnet" }).click();
+  await expect(page.getByText("Carnet enregistré.")).toBeVisible();
+  await expect(page.getByRole("region", { name: /Carnet de voyage/ }).getByText("Écrit")).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("billets, bucket list et trophées", async () => {
+  await page.goto("/hall-of-fame/billets");
+  await expect(page.getByRole("heading", { name: "Billets", level: 1 })).toBeVisible();
+  const form = page.getByRole("region", { name: /Ranger un billet/ });
+  await form.getByLabel("Billet").fill("Concert à la Casa da Música (e2e)");
+  await form.getByLabel("Sorte").selectOption("concert");
+  await form.getByLabel("Jour").fill(addDays(today, 32));
+  await form.getByLabel("Heure (facultatif)").fill("21:00");
+  await form.getByLabel("Ville", { exact: true }).fill("Porto");
+  await form.getByLabel("Pays").selectOption("PT");
+  await form.getByRole("button", { name: "Ranger le billet" }).click();
+  await expect(page.getByText("Billet rangé.")).toBeVisible();
+  const upcoming = page.getByRole("region", { name: /À venir/ });
+  // Le billet a rejoint seul le voyage de ses dates.
+  await expect(upcoming.getByRole("link", { name: "Porto (e2e)" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.goto(tripUrl);
+  await expect(
+    page.getByRole("region", { name: /Billets et réservations/ }).getByRole("link", { name: "Concert à la Casa da Música (e2e)" }),
+  ).toBeVisible();
+
+  await page.goto("/hall-of-fame/bucket-list");
+  await page.getByLabel("Nouvelle ligne").fill("Voir une aurore boréale (e2e)");
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await expect(page.getByText("Ligne ajoutée.")).toBeVisible();
+  await page.getByRole("checkbox", { name: "Voir une aurore boréale (e2e)" }).check();
+  await expect(page.getByRole("region", { name: /Vécu/ }).getByRole("checkbox", { name: "Voir une aurore boréale (e2e)" })).toBeChecked();
+  await expectNoA11yViolations(page);
+
+  // La règle « Trophées automatiques » (worker) en fait un trophée.
+  await trophySweep(pool, "automation:trophees-automatiques", today, false);
+  await page.goto("/hall-of-fame");
+  await expect(page.getByRole("heading", { name: "Hall of Fame", level: 1 })).toBeVisible();
+  await expect(page.getByText("Bucket list : Voir une aurore boréale (e2e)", { exact: true })).toBeVisible();
+  const own = page.getByRole("region", { name: /Ajouter un trophée/ });
+  await own.getByLabel("Trophée").fill("Permis de conduire (e2e)");
+  await own.getByRole("button", { name: "Ajouter le trophée" }).click();
+  await expect(page.getByText("Trophée ajouté.")).toBeVisible();
+  await expect(page.getByRole("region", { name: /^◢ Trophées/ }).getByText("Permis de conduire (e2e)", { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("objectif de l'année, frise de vie et récap avec son cadre", async () => {
+  await page.goto("/hall-of-fame/objectifs");
+  await page.getByLabel("Objectif", { exact: true }).fill("Cocher une ligne de la bucket list (e2e)");
+  await page.getByLabel("Mesure").selectOption("bucket");
+  await page.getByLabel("Cible").fill("1");
+  await page.getByRole("button", { name: "Ajouter l'objectif" }).click();
+  await expect(page.getByText("Objectif ajouté.")).toBeVisible();
+  await expect(page.getByText(/^1 sur 1 lignes · 100 %$/)).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/hall-of-fame/frise");
+  await expect(page.getByRole("heading", { name: "Frise de vie", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Bucket list : Voir une aurore boréale (e2e)" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/hall-of-fame/recap");
+  await expect(page.getByRole("heading", { name: `Récap ${year}`, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: `Calculer le récap de ${year}` }).click();
+  await expect(page.getByText("Récap calculé.")).toBeVisible();
+  await page.getByLabel(/Texte à graver/).fill(`${year}\nPorto\nUne aurore boréale`);
+  await page.getByRole("button", { name: "Enregistrer le texte" }).click();
+  await expect(page.getByText("Texte du cadre enregistré.")).toBeVisible();
+  await expect(page.getByLabel(`Texte du cadre ${year}`)).toContainText("Une aurore boréale");
+  await expectNoA11yViolations(page);
+});
+
+test("Immich : branché, photos d'un voyage passé et leurs vignettes ; la carte", async () => {
+  // Une clé d'API est un secret : connexion de moins de 10 minutes, comme après Face ID.
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.goto("/reglages/photos");
+  await expect(page.getByRole("heading", { name: "Photos et carte", level: 1 })).toBeVisible();
+  await page.getByLabel("Adresse d'Immich sur le NAS").fill(immich.url);
+  await page.getByLabel("Clé d'API (asset.read et asset.view)").fill(FAKE_IMMICH_KEY);
+  await page.getByRole("button", { name: "Brancher Immich" }).click();
+  await expect(page.getByText(/^Immich 3\.4\.0 branché/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Débrancher Immich" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  const start = addDays(today, -40);
+  const trip = await createTrip(pool, { title: "Lisbonne (e2e)", startsOn: start, endsOn: addDays(start, 3) }, "owner", today);
+  const asset = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  immich.assets = [
+    {
+      id: asset(1),
+      takenAt: `${start}T10:00:00Z`,
+      localDateTime: `${start}T11:00:00`,
+      latitude: 38.7139,
+      longitude: -9.1394,
+      city: "Lisbon",
+      state: "Lisbon",
+      country: "Portugal",
+      favorite: true,
+    },
+    {
+      id: asset(2),
+      takenAt: `${addDays(start, 1)}T15:00:00Z`,
+      localDateTime: `${addDays(start, 1)}T16:00:00`,
+      latitude: 38.6916,
+      longitude: -9.2159,
+      city: "Lisbon",
+      state: "Lisbon",
+      country: "Portugal",
+    },
+  ];
+  const connector = (await getConnector(pool, IMMICH_CONNECTOR_ID))!;
+  expect((await runConnectorSync(pool, keyring, connector, immichConnector(), logger, "manual")).status).toBe("ok");
+
+  await page.goto(`/voyages/${trip}`);
+  const photos = page.getByRole("region", { name: /^◢ Photos/ });
+  await expect(photos.getByRole("img")).toHaveCount(2);
+  // La vignette passe par SYLAS (la clé d'Immich ne quitte pas le serveur) et s'affiche.
+  await expect(photos.getByRole("img").first()).toHaveJSProperty("naturalWidth", 2);
+  await expect(page.getByRole("img", { name: "Photo de couverture du voyage « Lisbonne (e2e) »" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Itinéraire/ }).getByText("1. Lisbon")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  if (process.env.SYLAS_E2E_MAP_DIR) {
+    // Fond de carte posé : MapLibre lit le PMTiles par morceaux (206), avec les icônes du thème, et pose les pins.
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const tiles = page.waitForResponse((r) => r.url().endsWith("/api/carte/monde.pmtiles") && r.status() === 206);
+    const sprite = page.waitForResponse((r) => r.url().includes("/api/carte/sprites/v4/dark") && r.status() === 200);
+    await page.goto("/voyages/carte");
+    await Promise.all([tiles, sprite]);
+    const map = page.getByRole("region", { name: "Carte des lieux visités et prévus" });
+    await expect(map.locator("canvas")).toBeVisible();
+    await expect(map.getByRole("button", { name: "Lisbon", exact: true })).toBeVisible();
+    await expect(map.getByRole("button", { name: "Porto (prévu)" })).toBeVisible();
+    await map.getByRole("button", { name: "Lisbon", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Ouvrir" })).toHaveAttribute("href", `/voyages/${trip}`);
+    expect(errors).toEqual([]);
+  } else {
+    await page.goto("/voyages/carte");
+    await expect(page.getByText(/La carte hors ligne n'est pas encore posée/)).toBeVisible();
+  }
+  const visited = page.getByRole("region", { name: /Lieux visités/ });
+  await expect(visited.getByRole("cell", { name: "Lisbon", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Pays visités/ }).getByText("Portugal")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/voyages/lieux");
+  await expect(page.getByRole("heading", { name: "Lieux", level: 1 })).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("réservation : un mail de billet lu par Claude, rangé d'un clic", async () => {
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, config) VALUES ('mail-e2e-billets', 'gmail', 'Gmail (e2e)', false, '{"address":"alex@example.test","provider":"google"}')
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  const departure = addDays(today, 60);
+  const mail = await createItem(
+    pool,
+    { kind: "mail", title: "Votre billet de train", contextId: "perso", source: "mail-e2e-billets", externalId: "billet-e2e-1" },
+    "connector:mail-e2e-billets",
+  );
+  await pool.query(
+    `INSERT INTO mail_messages (item_id, connector_id, provider_id, folder, from_name, from_address, subject, body_text, received_at)
+     VALUES ($1, 'mail-e2e-billets', 'billet-e2e-1', 'inbox', 'Rail fictif', 'billets@rail.example.test', 'Votre billet de train', $2, now())`,
+    [mail.id, `Bruxelles-Midi → Amsterdam le ${departure} à 08:52. Total 49,00 EUR.`],
+  );
+  await pool.query(`INSERT INTO mail_triage (item_id, status, type, urgency, method) VALUES ($1, 'done', 'billet', 1, 'ai')`, [mail.id]);
+  await queueBookingRead(pool, mail.id);
+  await ai.queue(
+    reply.json({
+      isBooking: true,
+      category: "train",
+      title: "Train Bruxelles → Amsterdam",
+      venue: "Bruxelles-Midi",
+      city: "Amsterdam",
+      country: "Netherlands",
+      destination: "Amsterdam",
+      startsOn: departure,
+      startsTime: "08:52",
+      endsOn: "",
+      endsTime: "",
+      price: 49,
+      currency: "EUR",
+    }),
+  );
+  const run = await readBookings(
+    pool,
+    { keyring, env: { SYLAS_ANTHROPIC_BASE_URL: E2E_FAKE_AI_URL } },
+    "automation:reservation-rangee",
+    false,
+  );
+  expect(run.proposed).toEqual([mail.id]);
+
+  await page.goto("/assistant");
+  const card = page.locator(".proposal", { hasText: "Ranger le billet « Train Bruxelles → Amsterdam »" });
+  await expect(card).toBeVisible();
+  await expectNoA11yViolations(page);
+  await card.getByRole("button", { name: /^Valider/ }).click();
+  // La carte passe « validée » puis quitte la liste au rafraîchissement : on attend le fait, en base.
+  await expect
+    .poll(async () => (await pool.query<{ status: string }>(`SELECT status FROM ai_proposals WHERE kind = 'file_booking'`)).rows[0]?.status)
+    .toBe("accepted");
+
+  await page.goto("/hall-of-fame/billets");
+  const ticket = page.getByRole("region", { name: /À venir/ }).locator("li", { hasText: "Train Bruxelles → Amsterdam" });
+  await expect(ticket.getByRole("link", { name: "mail d'origine" })).toBeVisible();
+  await expect(ticket).toContainText("Amsterdam, Pays-Bas");
+});

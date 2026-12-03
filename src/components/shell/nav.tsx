@@ -14,6 +14,8 @@ const LINKS = [
   { href: "/finances", label: "Finances" },
   { href: "/sport", label: "Sport" },
   { href: "/journal", label: "Journal" },
+  { href: "/voyages", label: "Voyages" },
+  { href: "/hall-of-fame", label: "Hall of Fame" },
   { href: "/assistant", label: "Assistant" },
   { href: "/hub", label: "Méga hub" },
   { href: "/automatisations", label: "Automatisations" },

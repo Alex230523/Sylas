@@ -39,6 +39,11 @@ const SECTIONS = [
     text: "Apple Santé (Health Auto Export), arrivée à la salle par un Raccourci, Strava affiché.",
   },
   {
+    href: "/reglages/photos",
+    title: "Photos et carte",
+    text: "Immich (photos des voyages, sur le NAS) et la carte du monde hors ligne.",
+  },
+  {
     href: "/reglages/journaux",
     title: "Journaux de SYLAS",
     text: "Journal d'événements et journal d'audit : ce qui s'est passé, qui a fait quoi.",

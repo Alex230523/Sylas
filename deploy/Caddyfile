@@ -52,3 +52,10 @@
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy actual:5006
 }
+
+# Immich (lot 6, profil « photos »), sur le même domaine, port 8030 : l'application
+# iPhone d'Immich s'y connecte aussi (par Tailscale). Pas de limite de taille d'envoi.
+{$SYLAS_DOMAIN}:8030 {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy immich-server:2283
+}

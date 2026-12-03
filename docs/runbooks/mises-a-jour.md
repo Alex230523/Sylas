@@ -4,7 +4,7 @@
 
 1. **Santé** : cockpit › Système — tout est vert ? Sinon, commencer par là.
 2. **Sauvegardes** : le test de restauration automatique du 1er a réussi (cockpit, ou `docker compose logs backup`).
-3. **Dépendances** : sur GitHub, fusionner les pull requests de Dependabot dont la CI est verte. Lire les notes de version des mises à jour majeures (Next.js, Better Auth, PostgreSQL, Tailscale, Caddy, Paperless-ngx) avant de fusionner.
+3. **Dépendances** : sur GitHub, fusionner les pull requests de Dependabot dont la CI est verte. Lire les notes de version des mises à jour majeures (Next.js, Better Auth, PostgreSQL, Tailscale, Caddy, Paperless-ngx, Immich, MapLibre) avant de fusionner.
 4. **Déployer** sur le NAS (section suivante).
 5. **NAS** : mises à jour d'UGOS Pro, état des disques (SMART), onduleur.
 6. **Connecteurs** (à partir du lot 1) : centre des connecteurs, consentements qui expirent.
@@ -29,6 +29,7 @@ docker compose logs --tail=50 migrate web worker
 
 - Les migrations s'appliquent seules (service `migrate`) ; web et worker ne démarrent que si elles réussissent.
 - Paperless-ngx (lot 3) suit avec `COMPOSE_PROFILES=documents` dans `.env` ; il applique lui-même les migrations de sa base au démarrage. Lire ses notes de version avant de fusionner sa mise à jour.
+- Immich (lot 6) suit avec `photos` dans `COMPOSE_PROFILES`. Dependabot regroupe ses images (groupe `immich`) : serveur et machine learning à la même version, base selon le `docker-compose.yml` de cette version d'Immich. Immich casse parfois entre deux versions : lire ses notes de version avant de fusionner, et vérifier après coup qu'une fiche de voyage montre ses photos ([installer-immich.md](installer-immich.md#mettre-immich-à-jour)).
 - Avant une mise à jour majeure de PostgreSQL (19…), suivre une procédure dédiée (dump puis restauration) : une nouvelle version majeure ne relit pas les fichiers de l'ancienne.
 - En cas de problème : `git checkout <version précédente>` puis rebâtir. Une migration déjà appliquée ne se défait pas : restaurer la sauvegarde de la nuit si nécessaire ([restaurer.md](restaurer.md)).
 

@@ -10,7 +10,7 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | 03  | [CRM, santé, documents](LOT-03.md) | CRM perso/pro, Santé, Documents et admin                            | Livré, en recette |
 | 04  | [Finances](LOT-04.md)              | Finances (Actual Budget, Enable Banking)                            | Livré, en recette |
 | 05  | [Sport et journal](LOT-05.md)      | Sport, Journal et habitudes                                         | Livré, en recette |
-| 06  | Mémoire de vie                     | Hall of Fame et objectifs, Voyages et souvenirs                     | À venir           |
+| 06  | [Mémoire de vie](LOT-06.md)        | Hall of Fame et objectifs, Voyages et souvenirs                     | Livré, en recette |
 | 07  | Notes et Homestead                 | Notes (recherche par le sens), Homestead                            | À venir           |
 | 08  | Inventaire                         | Inventaire digital                                                  | À venir           |
 | 09  | Maison connectée et Streameo       | Maison connectée et Streameo                                        | À venir           |

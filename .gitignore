@@ -12,6 +12,9 @@ deploy/secrets/
 *.pem
 *.key
 
+# Worker de la carte, copié depuis node_modules avant chaque build (scripts/copy-map-worker.mjs)
+public/carte/
+
 # Base PostgreSQL embarquée et fichiers de travail locaux
 .local/
 

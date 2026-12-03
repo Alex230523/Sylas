@@ -7,8 +7,10 @@
 #    lot 3 : aussi la base de Paperless-ngx si elle existe (profil « documents ») ;
 # 2. vérification que les dumps se relisent (pg_restore --list) ;
 # 3. envoi chiffré vers le dépôt restic (Storage Box Hetzner, SFTP port 23),
-#    avec les fichiers de Paperless (/paperless/media) et les budgets d'Actual
-#    (/actual, lot 4) s'il y en a ;
+#    avec les fichiers de Paperless (/paperless/media), les budgets d'Actual
+#    (/actual, lot 4) et la photothèque d'Immich (/immich/library, lot 6, avec
+#    les dumps de sa base qu'Immich y écrit lui-même ; sans les vignettes ni
+#    les vidéos réencodées, qu'Immich refait) s'il y en a ;
 # 4. ménage : dumps locaux de plus de BACKUP_KEEP_LOCAL_DAYS jours, et le
 #    dimanche, politique de rétention restic (7 jours, 8 semaines, 24 mois, 10 ans) ;
 # 5. résultat enregistré dans backup_runs (vu par la santé du système).
@@ -63,12 +65,18 @@ fi
 if [ -d /actual ] && [ -n "$(ls -A /actual 2> /dev/null)" ]; then
   paths+=(/actual)
 fi
+# Lot 6 : photothèque d'Immich (originaux, profils et dumps de sa base dans backups/).
+excludes=()
+if [ "${BACKUP_IMMICH:-1}" != "0" ] && [ -d /immich/library ] && [ -n "$(ls -A /immich/library 2> /dev/null)" ]; then
+  paths+=(/immich/library)
+  excludes+=(--exclude /immich/library/thumbs --exclude /immich/library/encoded-video)
+fi
 
 step="envoi vers restic"
 ensure_restic_repository
 # Chemins supplémentaires à sauvegarder (lots futurs : documents…), séparés par des espaces.
 # shellcheck disable=SC2086
-summary="$(restic backup --json --host sylas --tag "$RESTIC_TAG" --tag "$kind" "${paths[@]}" ${BACKUP_EXTRA_PATHS:-} | jq -c 'select(.message_type == "summary")')"
+summary="$(restic backup --json --host sylas --tag "$RESTIC_TAG" --tag "$kind" "${excludes[@]}" "${paths[@]}" ${BACKUP_EXTRA_PATHS:-} | jq -c 'select(.message_type == "summary")')"
 snapshot="$(jq -r '.snapshot_id // empty' <<< "$summary")"
 [ -n "$snapshot" ]
 log "instantané restic : ${snapshot}"
@@ -87,5 +95,6 @@ saved() { local p; for p in "${paths[@]}"; do [ "$p" = "$1" ] && return 0; done;
 extra=""
 if [ -n "${paperless_dump:-}" ] || saved /paperless/media; then extra=" + Paperless"; fi
 if saved /actual; then extra="${extra} + Actual"; fi
+if saved /immich/library; then extra="${extra} + Immich"; fi
 run_finish "$run_id" ok "$snapshot" "$size" "dump de ${size} octets${extra}, instantané ${snapshot:0:8}"
 log "sauvegarde réussie"
