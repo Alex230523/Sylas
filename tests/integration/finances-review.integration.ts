@@ -42,10 +42,14 @@ let ai: FakeAnthropic;
 const keyring = parseKeyring(`test:${generateKey()}`);
 const logger = createLogger("error", {}, () => {});
 const budget = new FakeActualBudget();
-const definition = actualBudgetConnector(() => budget.remote());
+const NOW = new Date("2026-12-03T10:00:00Z");
+// Horloge figée du budget (mois lus : novembre et décembre 2026), quel que soit le jour où les tests tournent.
+const definition = actualBudgetConnector(
+  () => budget.remote(),
+  () => NOW,
+);
 const SYNC_ID = "9e8d7c6b-perso-revue-0000-000000000001";
 const connectorId = actualConnectorId(SYNC_ID);
-const NOW = new Date("2026-12-03T10:00:00Z");
 const aiDeps = () => ({ keyring, env: { SYLAS_ANTHROPIC_BASE_URL: ai.url } });
 const thisMonth = `${new Date().toISOString().slice(0, 7)}-01`;
 

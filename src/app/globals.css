@@ -665,6 +665,15 @@ p {
     display: none;
   }
 }
+/* L'inverse : ce qui remplace une colonne masquée sur téléphone (ex. la date d'une transaction). */
+.table .narrow-only {
+  display: none;
+}
+@media (max-width: 700px) {
+  .table .narrow-only {
+    display: inline;
+  }
+}
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -688,6 +697,47 @@ p {
 .table .num {
   text-align: right;
   font-family: var(--font-mono);
+}
+
+/* ── Graphiques (lot 4 : patrimoine) ───────────────────────────────────────
+ * Une série : trait de 2 px dans l'accent ; axes et grille en filets du ton
+ * des bordures ; le texte garde les encres du texte, jamais la couleur de la
+ * série. Le réticule et la bulle suivent le pointeur et le clavier. */
+.chart {
+  position: relative;
+  width: 100%;
+  touch-action: pan-y;
+}
+.chart-tick {
+  fill: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.chart-value {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.chart-tip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+  padding: 6px 10px;
+  background: var(--panel-raised);
+  border: 1px solid var(--border-strong);
+  pointer-events: none;
+  font-size: 12px;
+}
+.chart-tip strong {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text);
+}
+.chart-tip span {
+  color: var(--muted);
 }
 
 /* ── Palette de commandes (⌘K) ──────────────────────────────────────────── */

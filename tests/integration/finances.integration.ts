@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { getItem } from "@/lib/items/items";
+import { localDate } from "@/lib/time";
 import { createLogger } from "@/lib/logger";
 import { listNotifications } from "@/lib/notifications/notifications";
 import { actualBudgetConnector } from "@/connectors/actual-budget";
@@ -30,7 +31,14 @@ let server: FakeActualServer;
 const keyring = parseKeyring(`test:${generateKey()}`);
 const logger = createLogger("error", {}, () => {});
 const budget = new FakeActualBudget();
-let clock = new Date("2026-12-03T09:00:00Z");
+/**
+ * Horloge des tests : une heure après l'heure réelle, puis avancée à la main.
+ * Une écriture mise en boîte d'envoi est due dès l'heure de la base (now()) :
+ * une horloge restée derrière (figée au démarrage, ou à une date fixe) la
+ * rendrait « pas encore due ».
+ */
+let clock = new Date(Date.now() + 3_600_000);
+const MONTH = localDate(clock).slice(0, 7);
 const definition = actualBudgetConnector(
   () => budget.remote(),
   () => clock,
@@ -102,7 +110,7 @@ beforeAll(async () => {
     startingBalance: true,
     categoryId: "cat-salaire",
   });
-  budget.months.set("2026-12", [{ categoryId: "cat-courses", budgeted: 40_000, spent: -4250, balance: 35_750 }]);
+  budget.months.set(MONTH, [{ categoryId: "cat-courses", budgeted: 40_000, spent: -4250, balance: 35_750 }]);
 });
 
 afterAll(async () => {
@@ -176,7 +184,7 @@ describe("lecture d'un budget", () => {
       { remote_id: "placements", balance_cents: "1200000", off_budget: true },
     ]);
     const months = (await db.pool.query(`SELECT month::text, category_remote_id, budgeted_cents::text FROM finance_budget_months`)).rows;
-    expect(months).toEqual([{ month: "2026-12-01", category_remote_id: "cat-courses", budgeted_cents: "40000" }]);
+    expect(months).toEqual([{ month: `${MONTH}-01`, category_remote_id: "cat-courses", budgeted_cents: "40000" }]);
     // Rejouer ne change rien.
     expect(await sync()).toMatchObject({ status: "ok", created: 0, updated: 0 });
   });

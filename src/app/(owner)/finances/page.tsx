@@ -1,0 +1,250 @@
+import Link from "next/link";
+import { formatAgo, formatDay } from "@/components/format";
+import { ContextChip, Empty, Panel, StatusDot, type Status } from "@/components/hud";
+import { NetWorthChart } from "@/components/finances/net-worth-chart";
+import { TransactionTable } from "@/components/finances/transaction-table";
+import { addDays, localDate } from "@/lib/time";
+import { bankSyncStatusLabel, formatCents, formatSignedCents, monthLabel } from "@/domains/finances/format";
+import {
+  listBudgets,
+  listCategories,
+  listTransactions,
+  monthBudget,
+  netWorthSeries,
+  overspent,
+  personalBudgetIds,
+  type BudgetSummary,
+} from "@/domains/finances/overview";
+import { getFinanceSettings } from "@/domains/finances/settings";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Finances" };
+
+function budgetStatus(b: BudgetSummary): { status: Status; label: string } {
+  if (!b.enabled) return { status: "unknown", label: "Coupé" };
+  if (b.status === "needs_auth") return { status: "critical", label: "Mot de passe refusé" };
+  if (b.status === "error") return { status: "critical", label: "En panne" };
+  if (b.bankSyncError) return { status: "warning", label: "Banque en échec" };
+  if (b.status === "never") return { status: "unknown", label: "Première lecture…" };
+  return { status: "ok", label: "À jour" };
+}
+
+/**
+ * Finances (lot 4, ADR 0026) : Actual Budget tient les comptes ; SYLAS montre
+ * ce qui demande Alex (à classer, propositions de Claude), le patrimoine net,
+ * les dépassements du mois et l'état des banques.
+ */
+export default async function FinancesPage() {
+  await requireOwnerPage();
+  const pool = getPool();
+  const today = localDate();
+  const month = `${today.slice(0, 7)}-01`;
+  const [budgets, toClassify, settings, personal] = await Promise.all([
+    listBudgets(pool),
+    listTransactions(pool, { view: "a-classer" }),
+    getFinanceSettings(pool),
+    personalBudgetIds(pool),
+  ]);
+  const [series, categoryLists, budgetLines] = await Promise.all([
+    netWorthSeries(pool, personal, today, 12),
+    Promise.all(budgets.map(async (b) => [b.connectorId, await listCategories(pool, b.connectorId)] as const)),
+    Promise.all(budgets.map(async (b) => ({ budget: b, lines: overspent(await monthBudget(pool, b.connectorId, month)) }))),
+  ]);
+  const categories = new Map(categoryLists);
+  const problems = budgets.filter((b) => budgetStatus(b).status === "critical" || b.failedWrites > 0 || b.bankSyncError);
+  const soon = budgets.filter((b) => b.nextConsentExpiry && b.nextConsentExpiry <= addDays(today, 14));
+  const publicUrl = budgets.find((b) => b.publicUrl)?.publicUrl ?? null;
+  const worth = series.at(-1)?.worthCents ?? null;
+  const yearAgo = series[0]?.worthCents ?? null;
+  const overspentCount = budgetLines.reduce((n, b) => n + b.lines.length, 0);
+  const personalNames = budgets.filter((b) => personal.includes(b.connectorId)).map((b) => b.name);
+
+  return (
+    <div className="stack">
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <h1 className="page-title">Finances</h1>
+          <p className="page-intro">
+            Actual Budget tient les comptes (un budget par entité, banques reliées par Enable Banking). Ici : ce qui attend ton clic, les
+            propositions de Claude, le patrimoine et les dépassements du mois.
+          </p>
+        </div>
+        <div className="cluster">
+          <Link className="lnk" href="/finances/transactions">
+            Transactions →
+          </Link>
+          <Link className="lnk" href="/finances/revue">
+            Revue du mois →
+          </Link>
+          {publicUrl && (
+            <a className="lnk" href={publicUrl} target="_blank" rel="noreferrer">
+              Ouvrir Actual →
+            </a>
+          )}
+          <Link className="lnk" href="/reglages/finances">
+            Réglages →
+          </Link>
+        </div>
+      </div>
+
+      {problems.map((b) => (
+        <p key={b.connectorId} className="alert" data-tone="critical">
+          {b.name} : {budgetStatus(b).label.toLowerCase()}
+          {b.bankSyncError ? ` (${b.bankSyncError})` : ""}
+          {b.failedWrites
+            ? ` · ${b.failedWrites} catégorie${b.failedWrites > 1 ? "s" : ""} non écrite${b.failedWrites > 1 ? "s" : ""} dans Actual`
+            : ""}
+          . <Link href={budgetStatus(b).status === "critical" ? "/reglages/finances" : "/connecteurs"}>Voir</Link>
+        </p>
+      ))}
+      {soon.map((b) => (
+        <p key={`consent-${b.connectorId}`} className="alert" data-tone="warning">
+          {b.name} : l&apos;accès à la banque prend fin {formatDay(b.nextConsentExpiry!)}. Relie le compte à nouveau dans Actual, puis note
+          la date dans <Link href="/reglages/finances#comptes">Réglages › Finances</Link>.
+        </p>
+      ))}
+
+      {budgets.length === 0 ? (
+        <Panel id="commencer" title="Commencer" span={12}>
+          <Empty>
+            Aucun budget suivi. Démarre Actual sur le NAS (profil « finances »), crée tes budgets Perso, Tigerstorm et Prêt, puis
+            branche-les dans <Link href="/reglages/finances">Réglages › Finances</Link>. Pas à pas :
+            docs/runbooks/installer-actual-budget.md.
+          </Empty>
+        </Panel>
+      ) : (
+        <div className="g">
+          <Panel id="patrimoine" title="Patrimoine net" span={8} aside={<span className="tiny">{personalNames.join(", ")}</span>}>
+            {worth === null ? (
+              <Empty>Pas encore de comptes lus.</Empty>
+            ) : (
+              <div className="stack">
+                <p className="big">
+                  {formatCents(worth)}
+                  {yearAgo !== null && series.length > 1 && (
+                    <small>
+                      {" "}
+                      {formatSignedCents(worth - yearAgo)} depuis fin {monthLabel(series[0]!.month)}
+                    </small>
+                  )}
+                </p>
+                {series.length > 1 && <NetWorthChart points={series} label="Patrimoine net en fin de mois, 12 derniers mois" />}
+                <p className="tiny soft">
+                  Tous les comptes du budget, épargne et placements « hors budget » compris. Calculé depuis les transactions : une
+                  correction dans Actual corrige aussi le passé.
+                </p>
+              </div>
+            )}
+          </Panel>
+
+          <Panel id="budgets" title="Budgets" span={4} aside={<b>{budgets.length}</b>}>
+            <ul className="list" style={{ gap: 12 }}>
+              {budgets.map((b) => {
+                const state = budgetStatus(b);
+                return (
+                  <li key={b.connectorId} className="stack" style={{ gap: 4 }}>
+                    <div className="row" style={{ alignItems: "center" }}>
+                      <span className="cluster" style={{ gap: 6 }}>
+                        <b>{b.name}</b>
+                        {b.contextLabel && <ContextChip label={b.contextLabel} color={b.contextColor} />}
+                      </span>
+                      <span className="mono">{formatCents(b.balanceCents)}</span>
+                    </div>
+                    <div className="row tiny" style={{ alignItems: "center" }}>
+                      <StatusDot status={state.status} label={state.label} />
+                      <span className="muted">lu {formatAgo(b.lastSyncAt?.toISOString() ?? null)}</span>
+                    </div>
+                    {b.toClassify > 0 && (
+                      <Link className="tiny" href={`/finances/transactions?budget=${b.connectorId}&vue=a-classer`}>
+                        {b.toClassify} à classer
+                        {b.proposals ? `, dont ${b.proposals} proposée${b.proposals > 1 ? "s" : ""} par Claude` : ""}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+
+          <Panel id="a-classer" title="À classer" span={12} aside={<b>{toClassify.total}</b>}>
+            {toClassify.total === 0 ? (
+              <Empty>Tout est classé.</Empty>
+            ) : (
+              <div className="stack">
+                <TransactionTable
+                  rows={toClassify.rows.slice(0, 10)}
+                  categories={categories}
+                  caption="Transactions à classer"
+                  showBudget={budgets.length > 1}
+                />
+                {toClassify.total > 10 && (
+                  <Link className="lnk" href="/finances/transactions?vue=a-classer">
+                    Les {toClassify.total} transactions à classer →
+                  </Link>
+                )}
+              </div>
+            )}
+            <p className="tiny soft" style={{ marginTop: 12 }}>
+              {settings.aiClassify
+                ? settings.autoClassify
+                  ? `Claude classe seul quand il est sûr (${Math.round(settings.autoMinConfidence * 100)} % et ${formatCents(settings.autoMaxAmountCents)} au plus) ; sinon il propose.`
+                  : "Claude propose, tu décides."
+                : "Claude ne classe rien (coupé dans les réglages)."}{" "}
+              <Link href="/finances/transactions?vue=claude">Ce qu&apos;il a classé seul</Link>
+            </p>
+          </Panel>
+
+          <Panel id="depassements" title={`Dépassements · ${monthLabel(month)}`} span={6} aside={<b>{overspentCount}</b>}>
+            {overspentCount === 0 ? (
+              <Empty>Aucune catégorie dépassée ce mois-ci.</Empty>
+            ) : (
+              <ul className="list" style={{ gap: 6 }}>
+                {budgetLines.flatMap(({ budget, lines }) =>
+                  lines.map((l) => (
+                    <li key={`${budget.connectorId}-${l.categoryId}`} className="row">
+                      <span>
+                        {l.group} › {l.name}
+                        {budgets.length > 1 && <span className="tiny muted"> · {budget.name}</span>}
+                      </span>
+                      <span className="mono" data-tone="warning">
+                        {formatCents(l.balanceCents)}
+                      </span>
+                    </li>
+                  )),
+                )}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel id="banques" title="Banques" span={6}>
+            <ul className="list" style={{ gap: 6 }}>
+              {budgets.map((b) => (
+                <li key={b.connectorId} className="row">
+                  <span>
+                    {b.name}
+                    <span className="tiny muted">
+                      {" "}
+                      · {b.linkedAccounts} compte{b.linkedAccounts > 1 ? "s" : ""} relié{b.linkedAccounts > 1 ? "s" : ""}
+                    </span>
+                  </span>
+                  <span className="tiny mono">
+                    {b.bankSyncError
+                      ? bankSyncStatusLabel("failed")
+                      : b.bankSyncRequestedAt
+                        ? `demandée ${formatAgo(b.bankSyncRequestedAt.toISOString())}`
+                        : "—"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="tiny soft" style={{ marginTop: 12 }}>
+              SYLAS demande la synchro bancaire à Actual toutes les {settings.bankSyncHours || "—"} heures ; les banques limitent à quatre
+              accès par jour. <Link href="/reglages/finances#comptes">Dates des accès bancaires</Link>
+            </p>
+          </Panel>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -33,6 +33,8 @@ import { listPeople } from "@/domains/crm/people";
 import { countExpiringDocuments } from "@/domains/documents/documents";
 import { daySchedule } from "@/domains/health/intakes";
 import { countOpenShopping } from "@/domains/health/shopping";
+import { formatCents } from "@/domains/finances/format";
+import { listBudgets } from "@/domains/finances/overview";
 import { weatherBaseUrl } from "@/lib/env";
 import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
@@ -94,6 +96,7 @@ export default async function CockpitPage() {
   const crmOn = modules.find((m) => m.id === "crm")?.enabled ?? false;
   const healthOn = modules.find((m) => m.id === "sante")?.enabled ?? false;
   const documentsOn = modules.find((m) => m.id === "documents")?.enabled ?? false;
+  const financesOn = modules.find((m) => m.id === "finances")?.enabled ?? false;
   // Lot 2 : chaque widget ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
   const [briefing, weather, proposals, mails, mailCounts, parcels, hub, hubTop] = await Promise.all([
     assistantOn ? getBriefing(pool, "morning", today) : null,
@@ -107,12 +110,15 @@ export default async function CockpitPage() {
   ]);
   // Lot 3 : les prises se lisent SANS le trousseau (aucun nom), les anniversaires des 14 prochains jours.
   const now = new Date();
-  const [slots, birthdays, expiring, shopping] = await Promise.all([
+  const [slots, birthdays, expiring, shopping, budgets] = await Promise.all([
     healthOn ? daySchedule(pool, today) : [],
     crmOn ? listPeople(pool, { birthdayWithinDays: 14, sort: "birthday" }, now) : [],
     documentsOn ? countExpiringDocuments(pool, today) : null,
     healthOn ? countOpenShopping(pool) : 0,
+    // Lot 4 : soldes et transactions à classer (rien n'est demandé à Actual ici).
+    financesOn ? listBudgets(pool) : [],
   ]);
+  const toClassify = budgets.reduce((n, b) => n + b.toClassify, 0);
   const duePrises = slots.filter((s) => s.pending > 0 && s.at <= now).reduce((n, s) => n + s.pending, 0);
   const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
     day,
@@ -139,6 +145,7 @@ export default async function CockpitPage() {
     mailCounts && mailCounts["a-traiter"] > 0 ? `${mailCounts["a-traiter"]} mail${mailCounts["a-traiter"] > 1 ? "s" : ""} à traiter.` : "",
     proposals.length > 0 ? `${proposals.length} proposition${proposals.length > 1 ? "s" : ""} à valider.` : "",
     duePrises > 0 ? `${duePrises} prise${duePrises > 1 ? "s" : ""} à confirmer.` : "",
+    toClassify > 0 ? `${toClassify} transaction${toClassify > 1 ? "s" : ""} à classer.` : "",
     birthdays[0]?.nextBirthday?.inDays === 0 ? `Anniversaire aujourd'hui : ${birthdays[0].displayName}.` : "",
     expiring && expiring.expired > 0
       ? `${expiring.expired} document${expiring.expired > 1 ? "s" : ""} expiré${expiring.expired > 1 ? "s" : ""}.`
@@ -318,6 +325,29 @@ export default async function CockpitPage() {
                 </span>
               </li>
             )}
+          </ul>
+        </Panel>
+      )}
+
+      {budgets.length > 0 && (
+        <Panel id="finances" title="Finances" aside={<Link href="/finances">Tout voir</Link>}>
+          <ul className="list" style={{ gap: 6 }}>
+            {budgets.map((b) => (
+              <li key={b.connectorId} className="row">
+                <span>
+                  {b.name}
+                  {b.toClassify > 0 && (
+                    <Link className="tiny" href={`/finances/transactions?budget=${b.connectorId}&vue=a-classer`}>
+                      {" "}
+                      · {b.toClassify} à classer
+                    </Link>
+                  )}
+                </span>
+                <span className="mono tiny" data-tone={b.status === "needs_auth" || b.status === "error" ? "critical" : undefined}>
+                  {b.status === "needs_auth" || b.status === "error" ? "EN PANNE" : formatCents(b.balanceCents)}
+                </span>
+              </li>
+            ))}
           </ul>
         </Panel>
       )}

@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import type { ActualTransaction } from "./remote";
 
 /**
- * Fonctions pures des finances : montants, mois, empreinte d'une transaction,
- * consentements bancaires. Montants en CENTIMES (entiers), comme Actual.
+ * Fonctions pures des finances : montants, mois, titres, consentements
+ * bancaires. Montants en CENTIMES (entiers), comme Actual. Sans dépendance à
+ * Node : les écrans (composants client) s'en servent aussi.
  */
 const EURO = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR" });
 
@@ -58,25 +58,6 @@ export function monthLabel(month: string): string {
 export function transactionTitle(tx: Pick<ActualTransaction, "payee" | "importedPayee" | "notes">): string {
   const title = (tx.payee || tx.importedPayee || tx.notes || "Transaction").replace(/\s+/g, " ").trim();
   return title.slice(0, 500) || "Transaction";
-}
-
-/** Empreinte des champs lus dans Actual : une transaction inchangée n'est pas réécrite. */
-export function transactionFingerprint(tx: ActualTransaction): string {
-  const fields = [
-    tx.accountId,
-    tx.parentId,
-    tx.date,
-    tx.amount,
-    tx.payee,
-    tx.importedPayee,
-    tx.notes,
-    tx.categoryId,
-    tx.transfer,
-    tx.startingBalance,
-    tx.cleared,
-    tx.reconciled,
-  ];
-  return createHash("sha256").update(JSON.stringify(fields)).digest("base64url").slice(0, 32);
 }
 
 /** Fin d'un consentement bancaire (AAAA-MM-JJ) : date donnée + durée. */

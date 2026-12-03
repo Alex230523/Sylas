@@ -13,10 +13,10 @@ import {
   monthOf,
   needsCategory,
   parseEuros,
-  transactionFingerprint,
   transactionTitle,
 } from "@/domains/finances/format";
 import type { ActualTransaction } from "@/domains/finances/remote";
+import { transactionFingerprint } from "@/domains/finances/fingerprint";
 import { decide, MIN_PROPOSAL_CONFIDENCE } from "@/domains/finances/classify";
 import { fiscalRemindersDue } from "@/domains/finances/fiscal";
 import { findSubscriptions, type PaymentRow } from "@/domains/finances/subscriptions";

@@ -18,6 +18,13 @@ export const E2E_ENCRYPTION_KEYS = "e2e:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwd
 export const E2E_FAKE_AI_URL = "http://127.0.0.1:3101";
 export const E2E_FAKE_WEATHER_URL = "http://127.0.0.1:3102";
 export const E2E_FAKE_APP_URL = "http://127.0.0.1:3103";
+/** Faux serveur d'Actual Budget (lot 4) : son API HTTP de branchement (version, connexion, budgets). */
+export const E2E_FAKE_ACTUAL_URL = "http://127.0.0.1:3104";
+/** Budgets que ce faux serveur annonce (fictifs). */
+export const E2E_ACTUAL_BUDGETS = {
+  perso: { groupId: "e2e-perso-0000-0000-000000000001", name: "Perso (e2e)" },
+  tigerstorm: { groupId: "e2e-tigerstorm-0000-000000000002", name: "Tigerstorm (e2e)" },
+} as const;
 
 /**
  * Session du propriétaire, enregistrée à la fin de tests/e2e/socle.spec.ts et

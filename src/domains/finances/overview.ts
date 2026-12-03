@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Queryable } from "../../lib/db";
 import { addDays } from "../../lib/time";
 import { addMonths, consentExpiry, monthEnd } from "./format";
+import { getTask } from "../tasks/tasks";
 import { findSubscriptions, type Subscription } from "./subscriptions";
 
 /**
@@ -23,6 +24,7 @@ export type BudgetSummary = {
   name: string;
   contextId: string | null;
   contextLabel: string | null;
+  contextColor: string | null;
   enabled: boolean;
   status: string;
   lastSyncAt: Date | null;
@@ -53,6 +55,7 @@ export async function listBudgets(db: Queryable): Promise<BudgetSummary[]> {
       config: { budgetName?: string; publicUrl?: string | null };
       context_id: string | null;
       context_label: string | null;
+      context_color: string | null;
       enabled: boolean;
       status: string;
       last_sync_at: Date | null;
@@ -69,7 +72,7 @@ export async function listBudgets(db: Queryable): Promise<BudgetSummary[]> {
       pending: string;
       failed: string;
     }>(
-      `SELECT c.id, c.config, c.context_id, ctx.label AS context_label, c.enabled, c.status, c.last_sync_at, c.last_error,
+      `SELECT c.id, c.config, c.context_id, ctx.label AS context_label, ctx.color AS context_color, c.enabled, c.status, c.last_sync_at, c.last_error,
               b.server_version, b.bank_sync_requested_at, b.bank_sync_error,
               (SELECT count(*) FROM finance_accounts a WHERE a.connector_id = c.id AND NOT a.closed) AS accounts,
               (SELECT count(*) FROM finance_accounts a WHERE a.connector_id = c.id AND NOT a.closed AND a.bank_sync_source IS NOT NULL) AS linked,
@@ -96,6 +99,7 @@ export async function listBudgets(db: Queryable): Promise<BudgetSummary[]> {
     name: r.config.budgetName ?? r.id,
     contextId: r.context_id,
     contextLabel: r.context_label,
+    contextColor: r.context_color,
     enabled: r.enabled,
     status: r.status,
     lastSyncAt: r.last_sync_at,
@@ -407,20 +411,17 @@ export async function getTransaction(db: Queryable, itemId: string): Promise<Tra
       [itemId],
     )
   ).rows[0];
-  const task = (
-    await db.query<{ id: string; title: string; status: string }>(
-      `SELECT i.id, i.title, ts.status FROM finance_transactions t
-         JOIN items i ON i.id = t.advance_task_id JOIN tasks ts ON ts.item_id = i.id
-        WHERE t.item_id = $1`,
-      [itemId],
-    )
-  ).rows[0];
+  // La tâche de remboursement, lue par le module Tâches (jamais dans sa table).
+  const taskId = (
+    await db.query<{ advance_task_id: string | null }>(`SELECT advance_task_id FROM finance_transactions WHERE item_id = $1`, [itemId])
+  ).rows[0]?.advance_task_id;
+  const task = taskId ? await getTask(db, taskId) : undefined;
   return {
     ...toRow(raw),
     contextId: raw.context_id,
     publicUrl: raw.config.publicUrl ?? null,
     lastWriteProblem: problem?.status ?? null,
-    advanceTask: task ?? null,
+    advanceTask: task ? { id: task.id, title: task.title, status: task.status } : null,
   };
 }
 
@@ -542,6 +543,31 @@ export async function detectSubscriptions(db: Queryable, connectorId: string, to
     })),
     today,
   );
+}
+
+/**
+ * Chiffres de la tâche « Revue des finances » : budgets suivis et actifs,
+ * transactions à classer, et classées seules par Claude entre `from` et `to`
+ * (dates AAAA-MM-JJ, `to` exclu).
+ */
+export async function reviewCounts(
+  db: Queryable,
+  from: string,
+  to: string,
+): Promise<{ budgets: number; toClassify: number; autoApplied: number }> {
+  const row = (
+    await db.query<{ budgets: string; to_classify: string; auto: string }>(
+      `SELECT (SELECT count(*) FROM connectors WHERE kind = 'actual-budget' AND enabled) AS budgets,
+              (SELECT count(*) FROM finance_transactions t
+                 LEFT JOIN finance_accounts a ON a.connector_id = t.connector_id AND a.remote_id = t.account_remote_id
+                WHERE ${NEEDS_CATEGORY}) AS to_classify,
+              (SELECT count(*) FROM finance_transactions
+                WHERE category_source = 'claude' AND suggestion_status = 'applied'
+                  AND suggested_at >= $1::date AND suggested_at < $2::date) AS auto`,
+      [from, to],
+    )
+  ).rows[0];
+  return { budgets: num(row?.budgets), toClassify: num(row?.to_classify), autoApplied: num(row?.auto) };
 }
 
 export type BudgetReview = {

@@ -4,7 +4,7 @@ import { audit, type Actor } from "../../lib/audit/audit";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { addDays } from "../../lib/time";
-import { createTaskLinkedTo, isClosed, setTaskStatus } from "../tasks/tasks";
+import { createTaskLinkedTo, getTask, isClosed, setTaskStatus } from "../tasks/tasks";
 import { formatCents } from "./format";
 
 /**
@@ -41,14 +41,12 @@ export async function markAdvance(
         account_name: string | null;
         advance_context_id: string | null;
         advance_task_id: string | null;
-        task_status: string | null;
       }>(
         `SELECT t.amount_cents::text, t.booked_on::text, i.title, a.name AS account_name,
-                t.advance_context_id, t.advance_task_id, ts.status AS task_status
+                t.advance_context_id, t.advance_task_id
            FROM finance_transactions t
            JOIN items i ON i.id = t.item_id
            LEFT JOIN finance_accounts a ON a.connector_id = t.connector_id AND a.remote_id = t.account_remote_id
-           LEFT JOIN tasks ts ON ts.item_id = t.advance_task_id
           WHERE t.item_id = $1
           FOR UPDATE OF t`,
         [itemId],
@@ -67,9 +65,10 @@ export async function markAdvance(
       label = context.label;
     }
 
-    // L'ancienne tâche, si elle attend encore, n'a plus lieu d'être.
-    if (tx.advance_task_id && tx.task_status && !isClosed(tx.task_status)) {
-      await setTaskStatus(client, tx.advance_task_id, "cancelled", actor);
+    // L'ancienne tâche, si elle attend encore, n'a plus lieu d'être (lue par le module Tâches, pas dans sa table).
+    const previous = tx.advance_task_id ? await getTask(client, tx.advance_task_id) : undefined;
+    if (previous && !isClosed(previous.status)) {
+      await setTaskStatus(client, previous.id, "cancelled", actor);
     }
 
     let taskId: string | null = null;

@@ -3,7 +3,8 @@ import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { archiveExternalItem, createItem } from "../../lib/items/items";
 import { localDate, zonedTimeToInstant } from "../../lib/time";
-import { addMonths, consentExpiry, formatSignedCents, monthOf, transactionFingerprint, transactionTitle } from "./format";
+import { addMonths, consentExpiry, formatSignedCents, monthOf, transactionTitle } from "./format";
+import { transactionFingerprint } from "./fingerprint";
 import type { ActualAccount, ActualBudgetSession, ActualCategory, ActualTransaction } from "./remote";
 
 /**

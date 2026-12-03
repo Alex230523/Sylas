@@ -54,8 +54,9 @@ export default defineConfig({
     // Les parcours suivants reprennent la session enregistrée par « socle » (E2E_OWNER_STATE).
     { name: "lot-2", testMatch: "lot-02.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-3", testMatch: "lot-03.spec.ts", dependencies: ["lot-2"], use: { ...devices["Desktop Chrome"] } },
+    { name: "lot-4", testMatch: "lot-04.spec.ts", dependencies: ["lot-3"], use: { ...devices["Desktop Chrome"] } },
     // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
-    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-3"], use: { ...devices["Desktop Chrome"] } },
+    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-4"], use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
     // Même serveur autonome que l'image Docker (scripts/serve-standalone.mjs).
