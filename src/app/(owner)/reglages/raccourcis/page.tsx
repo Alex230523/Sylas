@@ -21,6 +21,7 @@ export default async function ShortcutsPage() {
   const documentsEndpoint = new URL("/api/capture/document", publicUrl()).href;
   const healthEndpoint = new URL("/api/capture/sante", publicUrl()).href;
   const arrivalEndpoint = new URL("/api/capture/sport", publicUrl()).href;
+  const memoEndpoint = new URL("/api/capture/note", publicUrl()).href;
   return (
     <div className="stack">
       <div>
@@ -41,6 +42,7 @@ export default async function ShortcutsPage() {
             documentsEndpoint={documentsEndpoint}
             healthEndpoint={healthEndpoint}
             arrivalEndpoint={arrivalEndpoint}
+            memoEndpoint={memoEndpoint}
             tokens={tokens.map((t) => ({
               id: t.id,
               label: t.label,

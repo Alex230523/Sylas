@@ -1,42 +1,59 @@
 # Notes
 
-| Lot | Difficulté | Urgence | État    | Identifiant |
-| --- | ---------- | ------- | ------- | ----------- |
-| 7   | 4/5        | 3/5     | À venir | `notes`     |
+| Lot | Difficulté | Urgence | État                       | Identifiant |
+| --- | ---------- | ------- | -------------------------- | ----------- |
+| 7   | 4/5        | 3/5     | Livré, en recette (lot 07) | `notes`     |
 
 Un éditeur à blocs où chaque note peut pointer vers n'importe quel élément de SYLAS.
 
 ## Fonctionnalités
 
-- Éditeur à blocs type Notion.
-- [[liens]] vers n'importe quel élément, rétroliens.
-- Catégories et modèles.
-- Notes de réunion créées depuis l'agenda.
-- Mémo vocal transcrit.
-- Recherche par le sens (pgvector).
+- Éditeur à blocs type Notion. — **Livré** ([ADR 0032](../decisions/0032-notes-blocs-et-recherche-locale.md)) : titres, listes, cases à cocher, citations, code, séparateurs, liens ; « / » ouvre les blocs ; enregistrement automatique 1,5 s après la dernière frappe ; le serveur revalide tout le document.
+- [[liens]] vers n'importe quel élément, rétroliens. — **Livré** : « [[ » cherche un élément (tâche, projet, voyage, contact, note…), la mention devient un lien « Mentionne » ; chaque note montre ce qui la mentionne.
+- Catégories et modèles. — **Livré** : catégorie libre (proposée), filtre par catégorie ; quatre modèles fournis (réunion, lecture, projet, idée) et toute note marquée « modèle ».
+- Notes de réunion créées depuis l'agenda. — **Livré** : « Prendre des notes » sur un événement ouvre sa note (une seule par événement).
+- Mémo vocal transcrit. — **Livré** : dicté sur l'iPhone (Raccourci « Mémo pour SYLAS »), rangé avec la réunion en cours ou qui vient de finir, puis compte rendu.
+- Recherche par le sens. — **Livré** : service local d'empreintes sur le NAS (profil « notes ») ; sans lui, la recherche par mots (plein texte français) reste.
+- Citation du jour. — **Livré** : citations (auteur, thème, langue), une par jour au cockpit.
 
 ## Données et connecteurs
 
-Import Notion (Resources & Notes, Citation du jour).
+Import Notion : bases « Notes » et « Resources » (pages et leur contenu), base des citations (`npm run import:notion -- --notes … --ressources … --citations …`, runbook [importer-depuis-notion.md](../runbooks/importer-depuis-notion.md)). Text Embeddings Inference sur le NAS (runbook [recherche-par-le-sens.md](../runbooks/recherche-par-le-sens.md)).
 
 ## Automatisations
 
-| Automatisation          | Déclencheur → résultat                                                                             | Lot |
-| ----------------------- | -------------------------------------------------------------------------------------------------- | --- |
-| Compte rendu de réunion | Mémo vocal après une réunion → transcription, compte rendu et tâches extraites, liés à l'événement | 7   |
+| Automatisation          | Déclencheur → résultat                                                                             | Lot | État  |
+| ----------------------- | -------------------------------------------------------------------------------------------------- | --- | ----- |
+| Compte rendu de réunion | Mémo vocal après une réunion → transcription, compte rendu et tâches extraites, liés à l'événement | 7   | Livré |
+
+La transcription est faite par l'iPhone ; Claude Sonnet lit le mémo **sans outil** et les tâches sont **proposées** dans l'Assistant.
 
 ## Éléments
 
-Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `note` (Note).
+Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `note` (Note), `quote` (Citation).
 
 ## Liens avec les autres modules
 
-Tous les modules (par les liens universels), Agenda, Tâches.
+Tous les modules (par les [[mentions]] et les liens universels), Agenda (notes de réunion), Assistant (tâches proposées), Homestead (dossier de transmission : notes de catégorie « Homestead »), Cockpit (citation du jour, notes épinglées).
 
 ## Notes
 
-Les [[liens]] s'appuieront directement sur `item_links` ; la recherche par le sens ajoutera un index pgvector à `items` (l'image PostgreSQL l'inclut déjà).
+Les notes ne sont pas chiffrées : elles se cherchent. Rien de sensible n'a à y être (Santé, coffre et Journal sont chiffrés). Le texte d'une note ne part que vers le service d'empreintes du NAS ; seul le texte d'un mémo part chez Claude.
 
-## Contrat du module (à compléter au début de son lot)
+## Points ouverts
 
-Tables, événements émis et écoutés, écrans, connecteurs, tests et critères de recette — voir [src/domains/README.md](../../src/domains/README.md).
+- Pièces jointes et images dans une note : pas au lot 7 (Documents les range).
+- Partage d'une note : non prévu (SYLAS n'a qu'un utilisateur).
+
+## Contrat du module
+
+Détail technique : [src/domains/notes/README.md](../../src/domains/notes/README.md).
+
+- **Tables** (migration 0022) : `notes`, `note_chunks`, `quotes` ; portée `notes` des jetons de capture ; fonction `sylas_dot`.
+- **Événements émis** : `note.saved`, `note.memo_received`, `note.memo_summarized`, `import.notion_knowledge_completed`, plus `item.*` et `link.*`.
+- **Événements écoutés** : `note.memo_received` (« Compte rendu de réunion »).
+- **Écrans** : `/notes`, `/notes/[id]`, `/notes/modeles`, `/notes/citations`, `/reglages/notes`, bouton « Prendre des notes » de `/agenda/evenements/[id]`, panneau « Notes » du cockpit.
+- **Routes** : `/api/notes` (+ `/[id]`, `/[id]/compte-rendu`, `/reunion`, `/mentions`, `/sens`), `/api/citations` (+ `/[id]`), `/api/capture/note` (jeton de portée `notes`).
+- **Prompt** : `src/ai/prompts/meeting-summary.ts` (usage « compte-rendu », Sonnet).
+- **Worker** : tâche « notes-embeddings » toutes les 2 minutes (si le service est configuré).
+- **Tests** : `tests/unit/notes.test.ts`, `tests/integration/notes.integration.ts`, parcours E2E « lot-7 ».

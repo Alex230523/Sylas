@@ -44,6 +44,11 @@ const SECTIONS = [
     text: "Immich (photos des voyages, sur le NAS) et la carte du monde hors ligne.",
   },
   {
+    href: "/reglages/notes",
+    title: "Notes",
+    text: "Recherche par le sens (service local d'empreintes) et Raccourci « Mémo pour SYLAS ».",
+  },
+  {
     href: "/reglages/journaux",
     title: "Journaux de SYLAS",
     text: "Journal d'événements et journal d'audit : ce qui s'est passé, qui a fait quoi.",

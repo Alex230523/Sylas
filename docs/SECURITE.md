@@ -85,7 +85,16 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
   - mails de réservation : lus par Claude **sans aucun outil**, encadrés comme contenu non fiable, réponse validée par un schéma ; rien n'est créé avant le clic d'Alex sur la proposition ; la référence de réservation n'est pas gardée ;
   - Claude reçoit pour le carnet des faits (dates, étapes, nombres de photos, dépenses par catégorie, billets), pour le cadre de l'année des chiffres, pour l'idée du mois les titres de la bucket list : jamais une photo, une coordonnée ni un mail ;
   - événements et audit sans titre, lieu ni montant (`travel.country_discovered` ne dit même pas quel pays).
-- **Lot 2 — services appelés depuis le NAS** : `api.anthropic.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`, `login.microsoftonline.com`, `graph.microsoft.com`, `api.open-meteo.com` (coordonnées arrondies au kilomètre, rien d'autre), `api.github.com`, et l'adresse de chaque application branchée. Au lot 4, Actual appelle Enable Banking (`api.enablebanking.com`) ; SYLAS, lui, ne parle qu'à Actual sur le réseau du NAS. Au lot 5 : `www.strava.com` (jetons, révocation) et l'API de Strava (`www.strava.com/api/v3`, puis `api-v3.strava.com` en 2027). Au lot 6 : rien de nouveau dehors (Immich est sur le NAS ; la carte est un fichier posé sur le NAS). Toujours en sortie : rien n'entre (Health Auto Export et les Raccourcis postent depuis l'iPhone, par Tailscale).
+- **Lot 7 — notes et Homestead** ([ADR 0032](decisions/0032-notes-blocs-et-recherche-locale.md), [ADR 0033](decisions/0033-homestead.md)) :
+  - le document d'une note est **revalidé par le serveur** bloc par bloc (liste fermée de blocs et de marques, 20 000 nœuds, 512 Ko) ; un lien n'accepte que http(s), mailto ou une adresse interne (jamais `javascript:` ni `data:`) ; une mention n'est qu'un identifiant UUID ; l'éditeur rend les libellés des suggestions par `textContent` ;
+  - les notes ne sont **pas chiffrées** (elles se cherchent) : rien de sensible n'a à y être, la santé, le coffre et le journal le sont ;
+  - recherche par le sens **sur le NAS** : le service d'empreintes (profil `notes`) n'a aucun port publié, ne parle qu'au web et au worker, et sa réponse est vérifiée (taille, forme, nombres finis) ; aucun texte de note ne part vers un service extérieur ;
+  - mémo vocal : transcrit sur l'iPhone (l'audio ne part pas), déposé avec un jeton de portée `notes` qui **ne lit rien**, 20 mémos par minute, 256 Ko ; Claude Sonnet le lit **sans outil**, encadré comme contenu non fiable ; les tâches sont des **propositions** ;
+  - alertes immobilières : lues seulement si l'expéditeur appartient à un domaine choisi par Alex (sous-domaine exact, `immoweb.be.example.test` refusé), par Claude Haiku **sans outil** ; seules des adresses http(s) et des nombres bornés sont gardés ; une annonce rangée ne déclenche rien ;
+  - les dépenses d'un espace sont **lues** dans les Finances, jamais écrites dans Actual ;
+  - l'import Notion lit seulement (intégration en lecture) et ne modifie jamais ce qui existe déjà dans SYLAS ;
+  - événements et audit sans titre, texte, lieu ni prix.
+- **Lot 2 — services appelés depuis le NAS** : `api.anthropic.com`, `oauth2.googleapis.com`, `gmail.googleapis.com`, `login.microsoftonline.com`, `graph.microsoft.com`, `api.open-meteo.com` (coordonnées arrondies au kilomètre, rien d'autre), `api.github.com`, et l'adresse de chaque application branchée. Au lot 4, Actual appelle Enable Banking (`api.enablebanking.com`) ; SYLAS, lui, ne parle qu'à Actual sur le réseau du NAS. Au lot 5 : `www.strava.com` (jetons, révocation) et l'API de Strava (`www.strava.com/api/v3`, puis `api-v3.strava.com` en 2027). Au lot 6 : rien de nouveau dehors (Immich est sur le NAS ; la carte est un fichier posé sur le NAS). Au lot 7 : `huggingface.co`, une seule fois, pour télécharger le modèle du service d'empreintes ; ensuite rien (le texte des notes reste sur le NAS). Toujours en sortie : rien n'entre (Health Auto Export et les Raccourcis postent depuis l'iPhone, par Tailscale).
 
 ## Navigateur
 
@@ -108,6 +117,7 @@ Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie 
 - [ ] Lot 4 : mot de passe d'Actual Budget, mots de passe de chiffrement des budgets (s'il y en a), Application ID et fichier de clé d'Enable Banking copiés dans Bitwarden.
 - [ ] Lot 5 : jetons « Apple Santé » et « Sport », Client ID et Client Secret de l'application Strava copiés dans Bitwarden ; Health Auto Export sans tracés GPS.
 - [ ] Lot 6 : secret `immich_db_password` et mot de passe du compte Immich copiés dans Bitwarden ; clé d'API de SYLAS créée avec `asset.read` et `asset.view` seulement ; place de la Storage Box vérifiée pour les photos.
+- [ ] Lot 7 : jeton « Notes » copié dans Bitwarden ; intégration Notion `SYLAS import` révoquée une fois l'import terminé.
 
 ## Signaler un problème
 

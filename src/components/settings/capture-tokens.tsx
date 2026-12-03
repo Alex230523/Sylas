@@ -13,7 +13,7 @@ import { api } from "../use-api";
 export type TokenRow = {
   id: string;
   label: string;
-  scope: "capture" | "assistant" | "documents" | "sante" | "sport";
+  scope: "capture" | "assistant" | "documents" | "sante" | "sport" | "notes";
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -26,6 +26,7 @@ const SCOPE_LABELS: Record<TokenRow["scope"], string> = {
   documents: "documents (Range ce ticket)",
   sante: "Apple Santé (Health Auto Export)",
   sport: "arrivée à la salle",
+  notes: "mémo vocal (notes)",
 };
 
 export function CaptureTokens({
@@ -35,6 +36,7 @@ export function CaptureTokens({
   documentsEndpoint,
   healthEndpoint,
   arrivalEndpoint,
+  memoEndpoint,
 }: {
   tokens: TokenRow[];
   endpoint: string;
@@ -42,6 +44,7 @@ export function CaptureTokens({
   documentsEndpoint: string;
   healthEndpoint: string;
   arrivalEndpoint: string;
+  memoEndpoint: string;
 }) {
   const { busy, error, run } = useAction();
   const [created, setCreated] = useState<string | null>(null);
@@ -128,6 +131,7 @@ export function CaptureTokens({
             <option value="documents">Documents (Range ce ticket)</option>
             <option value="sante">Apple Santé (séances et mesures)</option>
             <option value="sport">Sport (arrivée à la salle)</option>
+            <option value="notes">Notes (mémo vocal après une réunion)</option>
           </select>
         </label>
         <button type="submit" className="btn primary" disabled={busy}>
@@ -137,7 +141,7 @@ export function CaptureTokens({
       <p className="tiny muted">
         Capture : <code className="mono">{endpoint}</code> · Assistant : <code className="mono">{siriEndpoint}</code> · Documents :{" "}
         <code className="mono">{documentsEndpoint}</code> · Apple Santé : <code className="mono">{healthEndpoint}</code> · Arrivée à la
-        salle : <code className="mono">{arrivalEndpoint}</code>
+        salle : <code className="mono">{arrivalEndpoint}</code> · Mémo vocal : <code className="mono">{memoEndpoint}</code>
       </p>
     </div>
   );

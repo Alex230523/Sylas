@@ -93,12 +93,15 @@ describe("modules du plan directeur", () => {
   it("résout l'interrupteur : socle toujours actif, module à venir jamais", () => {
     const resolved = resolveModules([
       { module_id: "socle", enabled: false },
-      { module_id: "notes", enabled: true },
+      { module_id: "inventaire", enabled: true },
       { module_id: "agenda", enabled: false },
     ]);
     expect(resolved.find((m) => m.id === "socle")?.enabled).toBe(true);
-    // Les notes (lot 7) n'ont pas encore de code : impossible de les activer.
-    expect(resolved.find((m) => m.id === "notes")?.enabled).toBe(false);
+    // L'inventaire (lot 8) n'a pas encore de code : impossible de l'activer.
+    expect(resolved.find((m) => m.id === "inventaire")?.enabled).toBe(false);
+    // Lot 7 en recette : les notes et le Homestead existent et sont actifs par défaut.
+    expect(resolved.find((m) => m.id === "notes")?.enabled).toBe(true);
+    expect(resolved.find((m) => m.id === "homestead")?.enabled).toBe(true);
     // Lot 6 en recette : le Hall of Fame et les voyages existent et sont actifs par défaut.
     expect(resolved.find((m) => m.id === "hall-of-fame")?.enabled).toBe(true);
     expect(resolved.find((m) => m.id === "voyages")?.enabled).toBe(true);

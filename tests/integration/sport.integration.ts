@@ -3,7 +3,7 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listEvents } from "@/lib/events/events";
 import { getItem } from "@/lib/items/items";
 import { listNotifications } from "@/lib/notifications/notifications";
-import { addDays, localDate, weekdayOf } from "@/lib/time";
+import { addDays, localDate, weekdayOf, zonedTimeToInstant } from "@/lib/time";
 import { morningAppendix } from "@/domains/assistant/briefings";
 import { readMetric, readSleepHours } from "@/domains/health/metrics";
 import { saveDailyMetrics } from "@/domains/health/metrics";
@@ -170,7 +170,9 @@ describe("Apple Santé (Health Auto Export)", () => {
 });
 
 describe("arrivée à la salle et rotation", () => {
-  const arrival = new Date(Date.now() - 2 * 3_600_000);
+  // Ancrée à 9 h aujourd'hui (Bruxelles), pas à l'heure du test : lancées après 16 h, les arrivées « +8 h »
+  // tombaient le lendemain, et l'objectif « Dix séances » (compté jusqu'à aujourd'hui) en perdait une.
+  const arrival = zonedTimeToInstant(today, "09:00");
 
   it("note une séance à confirmer avec la séance suivante de la rotation, une seule fois", async () => {
     const first = await recordArrival(db.pool, { lieu: "Basic-Fit Exemple" }, "owner", { now: arrival });
@@ -202,14 +204,14 @@ describe("arrivée à la salle et rotation", () => {
     expect(state.pending).toEqual([]);
     expect(state.routines.map((r) => r.id)).toEqual([routineA, routineB]);
     // La suivante est B, quel que soit le jour.
-    const next = await recordArrival(db.pool, {}, "owner", { now: new Date(Date.now() + 4 * 3_600_000) });
+    const next = await recordArrival(db.pool, {}, "owner", { now: new Date(arrival.getTime() + 4 * 3_600_000) });
     expect(next.routine?.id).toBe(routineB);
     await dismissWorkout(db.pool, next.workout.id, "owner");
     expect(await getWorkout(db.pool, next.workout.id)).toBeNull();
   });
 
   it("une arrivée confirmée à la main est faite ; une écartée ne fait pas avancer la rotation", async () => {
-    const later = await recordArrival(db.pool, {}, "owner", { now: new Date(Date.now() + 8 * 3_600_000) });
+    const later = await recordArrival(db.pool, {}, "owner", { now: new Date(arrival.getTime() + 8 * 3_600_000) });
     expect(later.routine?.id).toBe(routineB);
     const done = await confirmWorkout(db.pool, later.workout.id, { durationMinutes: 50 }, "owner");
     expect(done).toMatchObject({ status: "done", durationSeconds: 3000, title: "Séance B — Tirage" });

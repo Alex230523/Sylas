@@ -179,6 +179,28 @@ export const EVENT_SCHEMAS = {
   "hof.goal_achieved": z.object({ metric: z.string() }),
   "hof.recap_computed": z.object({ year: z.number().int().min(2000).max(2100) }),
   "hof.idea_proposed": z.object({ source: z.enum(["claude", "sylas"]) }),
+  // Lot 7 · Notes (ADR 0032) : des nombres, jamais le titre ni le texte d'une note ou d'un mémo.
+  "note.saved": z.object({ created: z.boolean(), words: count, links: count }),
+  "note.memo_received": z.object({}),
+  "note.memo_summarized": z.object({ tasks: count }),
+  // Lot 7 · Imports Notion des notes, citations et du Homestead.
+  "import.notion_knowledge_completed": z.object({
+    notes: count,
+    quotes: count,
+    spaces: count,
+    elements: count,
+    plants: count,
+    existing: count,
+  }),
+  // Lot 7 · Homestead (ADR 0033) : jamais un nom, un lieu ni un prix.
+  "homestead.space_changed": z.object({
+    action: z.enum(["created", "updated"]),
+    status: z.enum(["idea", "planning", "funding", "works", "done"]),
+  }),
+  "homestead.garden_reminded": z.object({ action: z.enum(["sow", "plant", "harvest"]), plants: count }),
+  "homestead.listing_added": z.object({ source: z.enum(["manual", "mail"]) }),
+  "homestead.listing_rated": z.object({ status: z.enum(["new", "to_visit", "favorite", "rejected"]) }),
+  "homestead.alert_read": z.object({ listings: count }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -264,6 +286,15 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "hof.goal_achieved": "Hall of Fame : objectif de l'année atteint",
   "hof.recap_computed": "Hall of Fame : récap de l'année",
   "hof.idea_proposed": "Hall of Fame : idée du mois",
+  "note.saved": "Notes : note enregistrée",
+  "note.memo_received": "Notes : mémo vocal reçu",
+  "note.memo_summarized": "Notes : compte rendu rédigé",
+  "import.notion_knowledge_completed": "Import Notion : notes et Homestead",
+  "homestead.space_changed": "Homestead : espace",
+  "homestead.garden_reminded": "Homestead : rappel du potager",
+  "homestead.listing_added": "Homestead : annonce de terrain",
+  "homestead.listing_rated": "Homestead : annonce triée",
+  "homestead.alert_read": "Homestead : alerte immobilière lue",
 };
 
 export function isEventType(value: string): value is EventType {

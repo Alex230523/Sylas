@@ -12,7 +12,7 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e
  */
 const folder = process.env.SYLAS_E2E_CAPTURES;
 
-test("captures d'écran des lots 1 à 6 (données de démonstration)", async ({ browser }) => {
+test("captures d'écran des lots 1 à 7 (données de démonstration)", async ({ browser }) => {
   test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
   test.setTimeout(240_000);
   // La clé du serveur de test : la santé et le coffre de démonstration se lisent à l'écran.
@@ -26,6 +26,14 @@ test("captures d'écran des lots 1 à 6 (données de démonstration)", async ({ 
   // La fiche du voyage de démonstration (lot 6).
   const trip = (await pool.query<{ id: string }>(`SELECT id FROM items WHERE source = 'demo' AND external_id = 'demo-voyage-lisbonne'`))
     .rows[0]?.id;
+  // La note épinglée et l'espace « Potager » de démonstration (lot 7).
+  const note = (await pool.query<{ id: string }>(`SELECT id FROM items WHERE source = 'demo' AND external_id = 'demo-note-terrain'`))
+    .rows[0]?.id;
+  const space = (
+    await pool.query<{ id: string }>(
+      `SELECT id FROM items WHERE kind = 'homestead_item' AND title = 'Potager (démo)' AND archived_at IS NULL LIMIT 1`,
+    )
+  ).rows[0]?.id;
   await pool.end();
   const context = await browser.newContext({
     baseURL: E2E_BASE_URL,
@@ -85,6 +93,16 @@ test("captures d'écran des lots 1 à 6 (données de démonstration)", async ({ 
     ["A8-frise", "/hall-of-fame/frise"],
     ["A9-recap", "/hall-of-fame/recap"],
     ["AA-reglages-photos", "/reglages/photos"],
+    ["C0-notes", "/notes"],
+    ["C1-note", note ? `/notes/${note}` : "/notes"],
+    ["C2-modeles", "/notes/modeles"],
+    ["C3-citations", "/notes/citations"],
+    ["C4-reglages-notes", "/reglages/notes"],
+    ["C5-homestead", "/homestead"],
+    ["C6-espace", space ? `/homestead/espaces/${space}` : "/homestead"],
+    ["C7-potager", "/homestead/potager"],
+    ["C8-terrains", "/homestead/terrains"],
+    ["C9-dossier", "/homestead/dossier"],
   ] as const;
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [name, path] of desktop) {
@@ -113,6 +131,10 @@ test("captures d'écran des lots 1 à 6 (données de démonstration)", async ({ 
     ["B1-iphone-voyage", trip ? `/voyages/${trip}` : "/voyages"],
     ["B2-iphone-hall-of-fame", "/hall-of-fame"],
     ["B3-iphone-billets", "/hall-of-fame/billets"],
+    ["D0-iphone-notes", "/notes"],
+    ["D1-iphone-note", note ? `/notes/${note}` : "/notes"],
+    ["D2-iphone-homestead", "/homestead"],
+    ["D3-iphone-potager", "/homestead/potager"],
   ] as const) {
     await page.goto(path);
     await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });

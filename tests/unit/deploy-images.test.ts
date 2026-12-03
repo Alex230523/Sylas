@@ -47,6 +47,18 @@ describe("images épinglées", () => {
     expect(compose).toMatch(/valkey\/valkey:[\w.-]+@sha256:[0-9a-f]{64}/);
   });
 
+  it("sert les empreintes des notes depuis le NAS, sans port publié, avec le modèle que SYLAS attend (lot 7)", () => {
+    const compose = read("deploy/compose.yaml");
+    const service = /\n {2}embeddings:\n([\s\S]*?)(?=\n {2}\S|\nvolumes:)/.exec(compose)?.[1] ?? "";
+    expect(service, "deploy/compose.yaml : service « embeddings »").toMatch(/text-embeddings-inference:cpu-\d+\.\d+/);
+    expect(service).toContain("profiles: [notes]");
+    // Le texte des notes ne doit être joignable que par web et worker.
+    expect(service).not.toMatch(/\bports:/);
+    // Changer de modèle recalcule toutes les empreintes : le service et la valeur par défaut vont ensemble.
+    const model = /"--model-id", "([^"]+)"/.exec(service)?.[1];
+    expect(read("src/lib/env.ts")).toContain(`?? "${model}"`);
+  });
+
   it("construit les images avec la version de Node.js de .nvmrc", () => {
     const major = read(".nvmrc").trim();
     const image = /ARG NODE_IMAGE=node:(\d+)/.exec(read("Dockerfile"))?.[1];

@@ -26,7 +26,7 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
         <header className="header">
           <div className="brand">
             <strong>SYLAS</strong>
-            <span className="mono muted tiny">SYSTÈME PERSONNEL · LOT 6</span>
+            <span className="mono muted tiny">SYSTÈME PERSONNEL · LOT 7</span>
           </div>
           <CommandPalette />
           <div className="status-line">

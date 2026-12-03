@@ -239,3 +239,24 @@ export function logLevel(env: EnvSource = process.env): LogLevel {
 export function mapDirectory(env: EnvSource = process.env): string | undefined {
   return readSetting(env, "SYLAS_MAP_DIR") || undefined;
 }
+
+/**
+ * Service local d'empreintes (lot 7, ADR 0032) : Text Embeddings Inference sur
+ * le NAS (profil Docker « notes »), pour la recherche « par le sens » dans les
+ * notes. Absent : la recherche par le sens est coupée, la recherche par mots
+ * reste.
+ */
+export function embeddingsService(env: EnvSource = process.env): { url: string; model: string } | undefined {
+  const url = readSetting(env, "SYLAS_EMBEDDINGS_URL");
+  if (!url) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new ConfigError("SYLAS_EMBEDDINGS_URL doit être une adresse http(s), par exemple http://embeddings:80.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new ConfigError("SYLAS_EMBEDDINGS_URL doit être une adresse http(s), par exemple http://embeddings:80.");
+  }
+  return { url: url.replace(/\/+$/, ""), model: readSetting(env, "SYLAS_EMBEDDINGS_MODEL") ?? "intfloat/multilingual-e5-small" };
+}

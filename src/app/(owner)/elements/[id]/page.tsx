@@ -23,6 +23,8 @@ import { getPlace } from "@/domains/travel/places";
 import { getTrip } from "@/domains/travel/trips";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { getNote } from "@/domains/notes/notes";
+import { getSpace } from "@/domains/homestead/spaces";
 
 export const metadata = { title: "Élément" };
 
@@ -65,6 +67,13 @@ export default async function ItemPage({
     if (item.kind === "goal" && (await getBucketItem(pool, id))) redirect("/hall-of-fame/bucket-list");
     if (item.kind === "goal" && item.metadata.module === "hall-of-fame") redirect("/hall-of-fame/objectifs");
     if (item.kind === "goal" && item.metadata.module === "sport") redirect("/sport/progres");
+    // Lot 7 : notes, citations, Homestead.
+    if (item.kind === "note" && (await getNote(pool, id))) redirect(`/notes/${id}`);
+    if (item.kind === "quote") redirect("/notes/citations");
+    if (item.kind === "plant") redirect("/homestead/potager");
+    if (item.kind === "land_listing") redirect("/homestead/terrains");
+    if (item.kind === "homestead_item" && item.metadata.sub === "space" && (await getSpace(pool, id))) redirect(`/homestead/espaces/${id}`);
+    if (item.kind === "homestead_item" && item.metadata.sub === "element") redirect("/homestead#elements");
   }
   const [links, history] = await Promise.all([listLinks(pool, id), listEvents(pool, { itemId: id, limit: 20 })]);
   const metadataEntries = Object.entries(item.metadata);

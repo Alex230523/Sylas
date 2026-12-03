@@ -42,7 +42,7 @@
  */
 import os from "node:os";
 import { createPool } from "../src/lib/db";
-import { databaseUrl, encryptionKeyring, healthThresholds, logLevel, vapidConfig, weatherBaseUrl } from "../src/lib/env";
+import { databaseUrl, embeddingsService, encryptionKeyring, healthThresholds, logLevel, vapidConfig, weatherBaseUrl } from "../src/lib/env";
 import { createLogger } from "../src/lib/logger";
 import { createScheduler, type Job } from "../src/lib/jobs/scheduler";
 import { drainEvents } from "../src/lib/events/consume";
@@ -53,6 +53,8 @@ import { dueConnectors, listConnectors } from "../src/connectors/store";
 import { findDefinition } from "../src/connectors/registry";
 import { runConnectorPush, runConnectorSync } from "../src/connectors/runner";
 import { isModuleEnabled } from "../src/lib/modules/settings";
+import { createTeiEmbedder, EmbeddingsUnavailableError } from "../src/connectors/embeddings/tei";
+import { embedPendingNotes } from "../src/domains/notes/semantic";
 import { extendOccurrenceWindows } from "../src/domains/calendar/events";
 import { triagePending } from "../src/domains/mail/triage";
 import { classifyPending } from "../src/domains/finances/classify";
@@ -220,6 +222,23 @@ const jobs: Job[] = [
     run: async () => {
       const purged = await purgeStravaCache(pool);
       if (purged.activities || purged.gear) logger.info("cache Strava purgé", { ...purged });
+    },
+  },
+  {
+    // Lot 7 · Recherche par le sens (ADR 0032) : empreintes des notes modifiées, par le service local du NAS.
+    name: "notes-embeddings",
+    everyMs: 2 * 60_000,
+    run: async () => {
+      const service = embeddingsService();
+      if (!service || !(await moduleOn("notes"))) return;
+      try {
+        const done = await embedPendingNotes(pool, createTeiEmbedder(service), 20);
+        if (done) logger.info("empreintes des notes calculées", { notes: done });
+      } catch (error) {
+        // Service arrêté ou en train de charger son modèle : on réessaie au prochain passage.
+        if (error instanceof EmbeddingsUnavailableError) logger.warn("service d'empreintes indisponible", { reason: error.message });
+        else throw error;
+      }
     },
   },
   {

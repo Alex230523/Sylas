@@ -27,6 +27,10 @@ export const ITEM_KINDS = {
   trophy: { label: "Trophée", module: "hall-of-fame" },
   goal: { label: "Objectif", module: "hall-of-fame" },
   homestead_item: { label: "Homestead", module: "homestead" },
+  // Lot 7 · plante du potager et annonce de terrain (ADR 0033), citation (notes, ADR 0032).
+  plant: { label: "Plante", module: "homestead" },
+  land_listing: { label: "Terrain", module: "homestead" },
+  quote: { label: "Citation", module: "notes" },
   object: { label: "Objet", module: "inventaire" },
   book: { label: "Livre", module: "inventaire" },
   app_task: { label: "Tâche d'app", module: "mega-hub" },

@@ -6,6 +6,9 @@ import { EventEditor, LinkedTaskForm } from "@/components/calendar/event-form";
 import { listLinks } from "@/lib/items/links";
 import { addDays, localDate, localTime } from "@/lib/time";
 import { getCalendarEvent } from "@/domains/calendar/events";
+import { MeetingNoteButton } from "@/components/notes/note-forms";
+import { meetingNotesFor } from "@/domains/notes/notes";
+import { listModules } from "@/lib/modules/settings";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -25,7 +28,10 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const pool = getPool();
   const event = await getCalendarEvent(pool, id);
   if (!event) notFound();
-  const links = await listLinks(pool, id);
+  const [links, modules] = await Promise.all([listLinks(pool, id), listModules(pool)]);
+  // Lot 7 : la note de réunion de l'événement, si le module Notes est actif.
+  const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
+  const meetingNoteId = notesOn ? ((await meetingNotesFor(pool, [id])).get(id) ?? null) : null;
   const related = links.filter((l) => ["prepares", "follows_up", "planned_in"].includes(l.relation) && !l.outgoing);
   const startDate = localDate(event.start);
   const lastDay = event.allDay ? addDays(localDate(event.end), -1) : localDate(event.end);
@@ -45,6 +51,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           {event.status === "cancelled" && <span className="chip">Annulé</span>}
           {event.recurring && <span className="chip">Répété</span>}
           <span className="mono tiny muted">{SYNC_LABELS[event.syncState]}</span>
+          {notesOn && <MeetingNoteButton eventId={event.id} existing={meetingNoteId} />}
         </div>
         <p style={{ marginTop: 10 }}>
           {event.allDay

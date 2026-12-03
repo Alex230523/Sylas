@@ -1,6 +1,6 @@
-# Importer depuis Notion (tâches, habitudes)
+# Importer depuis Notion (tâches, habitudes, notes et Homestead)
 
-Quand : une fois au démarrage du lot 1 (tâches), une fois au lot 5 (habitudes), puis autant de fois que voulu (l'import est **rejouable** : il n'ajoute que les nouveautés, ne modifie ni ne supprime rien dans SYLAS, et ne touche jamais à Notion). Décisions : [ADR 0016](../decisions/0016-import-notion.md), [ADR 0029](../decisions/0029-journal-et-habitudes.md) pour les habitudes.
+Quand : une fois au démarrage du lot 1 (tâches), une fois au lot 5 (habitudes), une fois au lot 7 (notes, citations, Homestead), puis autant de fois que voulu (l'import est **rejouable** : il n'ajoute que les nouveautés, ne modifie ni ne supprime rien dans SYLAS, et ne touche jamais à Notion). Décisions : [ADR 0016](../decisions/0016-import-notion.md), [ADR 0029](../decisions/0029-journal-et-habitudes.md) pour les habitudes, [ADR 0032](../decisions/0032-notes-blocs-et-recherche-locale.md) et [ADR 0033](../decisions/0033-homestead.md) pour les notes et le Homestead.
 
 ## 1. Créer une intégration Notion en lecture seule
 
@@ -19,6 +19,12 @@ Dans Notion, **Copier le lien** de chaque élément ; l'identifiant est la suite
 | Base « Task Manager » (une page par projet)     | `--task-manager` |
 | Base « Tasks Manager » de Projects & Tasks      | `--base-taches`  |
 | Base « Habits Tracker » (lot 5)                 | `--habitudes`    |
+| Base « Notes » (lot 7)                          | `--notes`        |
+| Base « Resources » (lot 7)                      | `--ressources`   |
+| Base des citations (lot 7)                      | `--citations`    |
+| Base « Rooms - Homestead » (lot 7)              | `--espaces`      |
+| Base « Catégories élément » (lot 7)             | `--elements`     |
+| Base « Plantes et arbre » (lot 7)               | `--plantes`      |
 
 ## 3. Essai (rien n'est écrit)
 
@@ -62,3 +68,24 @@ docker compose run --rm -v "$PWD/secrets/notion_token:/run/secrets/notion_token:
 ```
 
 L'essai liste chaque habitude avec son nombre de jours cochés et sa période ; relancer avec `--appliquer` pour importer. Ensuite, dans **Journal › Habitudes** : régler la fréquence (certains jours, un nombre de fois par semaine) et, si utile, une règle pour qu'elle se coche seule (séance de sport, nuit, pas, pleine conscience). Une habitude importée garde la mention « importée de Notion » ; rejouer l'import n'ajoute que les nouveaux jours.
+
+## Notes, citations et Homestead (lot 7)
+
+Choix d'Alex : **Resources & Notes**, les **citations** (la page « Citation du jour » n'est qu'un affichage : c'est la base des citations qui s'importe), et le **Homestead** (Rooms, Catégories élément, Plantes et arbre). Partager ces bases avec l'intégration `SYLAS import` (Connexions) si elles ne sont pas sous « Second Brain ».
+
+```sh
+docker compose run --rm -v "$PWD/secrets/notion_token:/run/secrets/notion_token:ro" \
+  -e NOTION_TOKEN_FILE=/run/secrets/notion_token worker \
+  npm run import:notion -- --notes <id> --ressources <id> --citations <id> \
+    --espaces <id> --elements <id> --plantes <id> --details
+```
+
+Ce que l'essai annonce :
+
+- le nombre de notes, citations, espaces, éléments et plantes trouvés ;
+- les **blocs sans équivalent** (images, fichiers, sous-pages, bases intégrées) : ils restent dans Notion ;
+- les **valeurs inconnues** (« Zone : Serre ») : une option d'une liste de Notion que SYLAS ne connaît pas. Elle est laissée vide ; la compléter à la main dans SYLAS après l'import (ou ajouter la valeur dans le code si elle doit exister).
+
+Relancer avec `--appliquer`. Une note garde son contenu (titres, listes, cases, citations, code, en texte simple), son étiquette (Notes) ou son type (Resources) comme catégorie, et le statut « Pinned » l'épingle ; le lien d'une ressource est placé en tête. Les relations Catégories → Rooms et Plantes → Espace deviennent les espaces des éléments et des plantes. Les mois de semis, plantation et récolte, l'exposition, le sol, les résistances, la toxicité et les usages sont repris.
+
+Rejouer l'import n'ajoute que les nouvelles pages : ce qui a déjà été importé n'est ni recréé ni modifié, même si Notion a changé entre-temps.

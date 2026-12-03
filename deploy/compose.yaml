@@ -12,6 +12,7 @@
 #                                             backup (cron) ────────┘ ──► Storage Box (restic)
 #                 Caddy (:8010) ──► paperless (profil « documents », lot 3) ──► db (base « paperless »)
 #                 Caddy (:8030) ──► immich-server (profil « photos », lot 6) ──► immich-db (sa propre base)
+#                 web, worker ──► embeddings (profil « notes », lot 7 : recherche par le sens, sans port publié)
 #
 # Toutes les images sont épinglées sur une version précise : Dependabot propose
 # les mises à jour, appliquées lors du rituel mensuel (docs/runbooks/mises-a-jour.md).
@@ -97,6 +98,8 @@ services:
       SYLAS_SESSION_HOURS: ${SYLAS_SESSION_HOURS:-12}
       # Lot 6 : carte hors ligne (fond PMTiles, polices, icônes), voir docs/runbooks/carte-sur-le-nas.md.
       SYLAS_MAP_DIR: /carte
+      # Lot 7 : service local d'empreintes (profil « notes ») ; vide = recherche par mots seulement.
+      SYLAS_EMBEDDINGS_URL: ${SYLAS_EMBEDDINGS_URL:-}
     secrets: [database_password, better_auth_secret, sylas_encryption_keys, sylas_setup_token, vapid_private_key]
     volumes:
       - ${SYLAS_DATA_PATH:-./data}/carte:/carte:ro
@@ -125,6 +128,8 @@ services:
       SYLAS_BACKUP_MAX_AGE_HOURS: ${SYLAS_BACKUP_MAX_AGE_HOURS:-26}
       # Lot 4 : copie de travail des budgets d'Actual, en mémoire seulement (jamais sur le disque du NAS).
       SYLAS_ACTUAL_CACHE_DIR: /run/sylas-actual
+      # Lot 7 : le worker calcule les empreintes des notes (toutes les 2 minutes).
+      SYLAS_EMBEDDINGS_URL: ${SYLAS_EMBEDDINGS_URL:-}
     secrets: [database_password, sylas_encryption_keys, vapid_private_key]
     volumes:
       - ${SYLAS_DATA_PATH:-./data}:/data:ro
@@ -360,6 +365,26 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  # ── Notes (lot 7) : recherche par le sens, profil « notes » ──────────────
+  # Démarrage : docker compose --profile notes up -d, puis SYLAS_EMBEDDINGS_URL=http://embeddings
+  # dans deploy/.env (pas à pas : docs/runbooks/recherche-par-le-sens.md).
+  # Text Embeddings Inference (Hugging Face, Apache 2.0), sur le processeur : le
+  # texte des notes ne quitte jamais le NAS. Aucun port publié : seuls web et
+  # worker lui parlent, sur le réseau interne de Docker. Le modèle (~470 Mo) est
+  # téléchargé une fois au premier démarrage, puis gardé dans data/embeddings.
+  # Environ 1 Go de RAM.
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10
+    profiles: [notes]
+    restart: unless-stopped
+    command: ["--model-id", "intfloat/multilingual-e5-small", "--max-client-batch-size", "32"]
+    environment:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/embeddings:/data
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   tailscale-socket:

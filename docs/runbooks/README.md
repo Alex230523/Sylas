@@ -13,7 +13,7 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 | [Téléphone perdu](telephone-perdu.md)                                  | iPhone perdu, volé ou vendu                                                              |
 | [Accès d'urgence](acces-d-urgence.md)                                  | Plus aucun moyen de se connecter ; un proche doit accéder à SYLAS                        |
 | [Connecter Apple Calendar](connecter-apple-calendar.md)                | Lot 1 : brancher iCloud et Powerchair Manager, ou réautoriser                            |
-| [Importer depuis Notion](importer-depuis-notion.md)                    | Lot 1 : reprendre les tâches de Notion ; lot 5 : les habitudes (rejouable)               |
+| [Importer depuis Notion](importer-depuis-notion.md)                    | Lot 1 : tâches ; lot 5 : habitudes ; lot 7 : notes, citations, Homestead (rejouable)     |
 | [Raccourci « Note dans SYLAS »](raccourci-siri.md)                     | Lot 1 : capturer une tâche avec Siri ou la feuille de partage                            |
 | [Clé Claude et plafond de dépense](cle-claude-et-budget.md)            | Lot 2 : donner une clé à SYLAS, changer de clé, plafond atteint, jeu de test du tri      |
 | [Brancher Gmail et le Workspace de Prêt](brancher-gmail.md)            | Lot 2 : application Google, autorisation du Workspace, boîtes Google, réautoriser        |
@@ -29,3 +29,5 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 | [Brancher Strava](brancher-strava.md)                                  | Lot 5 : application Strava d'Alex, affichage seulement, débrancher                       |
 | [Installer Immich](installer-immich.md)                                | Lot 6 : profil « photos », sauvegarde de l'iPhone, clé de SYLAS, mise à jour             |
 | [Carte sur le NAS](carte-sur-le-nas.md)                                | Lot 6 : fond de carte hors ligne (PMTiles), polices et icônes, rafraîchir chaque année   |
+| [Recherche par le sens](recherche-par-le-sens.md)                      | Lot 7 : profil « notes », service d'empreintes local, vérifier, mise à jour              |
+| [Raccourci « Mémo pour SYLAS »](raccourci-memo.md)                     | Lot 7 : dicter un mémo après une réunion, jeton « Notes », compte rendu                  |

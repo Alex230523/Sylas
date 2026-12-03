@@ -1704,3 +1704,244 @@ details > summary.lnk {
   display: grid;
   align-content: center;
 }
+
+/* ── Lot 7 : notes (éditeur à blocs), citations, Homestead ─────────────── */
+.note-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  border: 1px solid var(--border);
+  padding: 4px;
+  background: var(--panel-raised);
+}
+.tool {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  cursor: pointer;
+}
+.tool:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.tool[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tool-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 4px;
+  background: var(--border-strong);
+}
+.editor {
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+}
+.editor-body {
+  min-height: 320px;
+  padding: 16px 18px;
+  line-height: 1.65;
+  font-size: 15px;
+  outline: none;
+}
+.editor:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.editor-body > * + * {
+  margin-top: 0.6em;
+}
+.editor-body h1,
+.editor-body h2,
+.editor-body h3 {
+  line-height: 1.3;
+  margin: 1em 0 0.3em;
+}
+.editor-body h1 {
+  font-size: 22px;
+}
+.editor-body h2 {
+  font-size: 18px;
+}
+.editor-body h3 {
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-soft);
+}
+.editor-body p {
+  margin: 0;
+}
+.editor-body ul,
+.editor-body ol {
+  padding-left: 22px;
+  margin: 0;
+}
+.editor-body ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 2px;
+}
+.editor-body ul[data-type="taskList"] li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.editor-body ul[data-type="taskList"] li > label {
+  margin-top: 0;
+}
+/* 24 px au moins : cible minimale de WCAG 2.2 (2.5.8). */
+.editor-body ul[data-type="taskList"] li > label input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.editor-body ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.editor-body blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  color: var(--text-soft);
+}
+.editor-body pre {
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-x: auto;
+}
+.editor-body code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--accent-strong);
+}
+.editor-body hr {
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+  margin: 1.2em 0;
+}
+.editor-body a {
+  color: var(--accent);
+}
+.editor-body p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+.mention {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px dashed var(--accent);
+}
+.suggest {
+  position: absolute;
+  z-index: 50;
+  width: 300px;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--panel-raised);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 16px var(--glow);
+}
+.suggest li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.suggest li[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+}
+.suggest-empty {
+  color: var(--muted);
+  cursor: default;
+}
+.quote {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.quote blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.garden td,
+.garden th {
+  text-align: center;
+  min-width: 34px;
+}
+.garden td:first-child,
+.garden th:first-child {
+  text-align: left;
+}
+.garden th[aria-current="date"],
+.garden td[data-current] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-strong);
+}
+.listing {
+  border: 1px solid var(--border);
+  padding: 12px;
+}
+.dossier-block + .dossier-block {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+
+/* Le dossier de transmission du Homestead s'imprime en clair, sans habillage. */
+@media print {
+  :root {
+    --bg: #ffffff;
+    --panel: #ffffff;
+    --panel-raised: #ffffff;
+    --text: #111111;
+    --text-soft: #333333;
+    --muted: #555555;
+    --border: #cccccc;
+    --border-strong: #999999;
+    --accent: #0e7490;
+    color-scheme: light;
+  }
+  body {
+    background: var(--bg);
+  }
+  .no-print,
+  .nav,
+  .header {
+    display: none !important;
+  }
+  .dossier-block {
+    break-inside: avoid;
+  }
+}
