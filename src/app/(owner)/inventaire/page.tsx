@@ -100,7 +100,7 @@ export default async function InventoryPage() {
                     <span className="tiny soft">{l.direction === "out" ? `Chez ${l.personName}` : `De ${l.personName}`}</span>
                   </span>
                   <span className="mono tiny" data-tone={l.dueOn && l.dueOn < today ? "critical" : undefined}>
-                    {l.dueOn ? formatDay(l.dueOn).toUpperCase() : "—"}
+                    {l.dueOn ? formatDay(l.dueOn) : "—"}
                   </span>
                 </li>
               ))}
@@ -119,7 +119,7 @@ export default async function InventoryPage() {
               {ending.map((o) => (
                 <li key={o.id} className="row">
                   <Link href={`/inventaire/objets/${o.id}`}>{o.name}</Link>
-                  <span className="mono tiny">{formatDay(o.warrantyUntil!).toUpperCase()}</span>
+                  <span className="mono tiny">{formatDay(o.warrantyUntil!)}</span>
                 </li>
               ))}
             </ul>
@@ -137,8 +137,8 @@ export default async function InventoryPage() {
                 <li key={d.id} className="row">
                   <Link href={`/documents/${d.id}`}>{d.title}</Link>
                   <span className="mono tiny" data-tone={d.expiresOn! < today ? "critical" : undefined}>
-                    {d.expiresOn! < today ? "EXPIRÉ · " : ""}
-                    {formatDay(d.expiresOn!).toUpperCase()}
+                    {d.expiresOn! < today ? "Expiré · " : ""}
+                    {formatDay(d.expiresOn!)}
                   </span>
                 </li>
               ))}

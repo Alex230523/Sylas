@@ -183,10 +183,10 @@ export default async function SportSettingsPage({ searchParams }: { searchParams
                 }
                 label={
                   connector.status === "ok"
-                    ? `LU ${formatAgo(connector.last_success_at).toUpperCase()}`
+                    ? `Lu ${formatAgo(connector.last_success_at)}`
                     : connector.status === "never"
-                      ? "PREMIÈRE LECTURE"
-                      : "À REBRANCHER"
+                      ? "Première lecture"
+                      : "À rebrancher"
                 }
               />
             ) : (

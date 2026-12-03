@@ -23,7 +23,7 @@ export default async function OrganizationPage({ params }: { params: Promise<{ i
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/contacts">CONTACTS</Link> / <Link href="/contacts/organisations">ORGANISATIONS</Link>
+          <Link href="/contacts">Contacts</Link> / <Link href="/contacts/organisations">Organisations</Link>
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{organization.name}</h1>
         <div className="cluster">

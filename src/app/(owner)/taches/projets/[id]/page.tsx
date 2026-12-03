@@ -33,11 +33,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/taches">TÂCHES</Link> / <Link href="/taches/projets">PROJETS</Link>
+          <Link href="/taches">Tâches</Link> / <Link href="/taches/projets">Projets</Link>
           {project.parentProjectId && (
             <>
               {" "}
-              / <Link href={`/taches/projets/${project.parentProjectId}`}>{project.parentTitle?.toUpperCase()}</Link>
+              / <Link href={`/taches/projets/${project.parentProjectId}`}>{project.parentTitle}</Link>
             </>
           )}
         </p>
@@ -53,13 +53,13 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       <div className="g">
         <section className="panel s8" aria-labelledby="taches-projet">
           <h2 id="taches-projet" className="lbl">
-            <span>◢ Tâches</span>
+            <span>Tâches</span>
           </h2>
           <div className="stack" style={{ gap: 20 }}>
             {tasks.length === 0 && <p className="empty">Pas encore de tâche dans ce projet.</p>}
             {headings.map((heading) => (
               <div key={heading || "sans-rubrique"} className="stack">
-                {heading && <h3 className="mono tiny muted">{heading.toUpperCase()}</h3>}
+                {heading && <h3 className="mono tiny muted">{heading}</h3>}
                 <TaskList
                   tasks={tasks.filter((t) => (t.heading ?? "") === heading).map(toTaskItem)}
                   today={today}

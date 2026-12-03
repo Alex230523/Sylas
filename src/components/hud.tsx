@@ -1,13 +1,14 @@
 import type { CSSProperties, ReactNode } from "react";
 
 /**
- * Briques visuelles du cockpit HUD (classes définies dans src/app/globals.css).
+ * Briques visuelles de SYLAS, thème « clair et calme » (classes de src/app/globals.css).
+ * Le fichier garde son nom d'origine (cockpit HUD, ADR 0012) pour ne pas changer les imports.
  * Composants serveur sans état : utilisables partout.
  */
 
 type Span = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 12;
 
-/** Widget du cockpit : cadre à coins lumineux et étiquette « ◢ TITRE ». */
+/** Carte titrée du cockpit : fond blanc, coins arrondis, titre en h2 relié par aria-labelledby. */
 export function Panel({
   id,
   title,
@@ -24,7 +25,7 @@ export function Panel({
   return (
     <section className={`panel s${span}`} aria-labelledby={`t-${id}`} id={id}>
       <h2 id={`t-${id}`} className="lbl">
-        <span>◢ {title}</span>
+        <span>{title}</span>
         {aside !== undefined && <span>{aside}</span>}
       </h2>
       {children}
@@ -57,7 +58,7 @@ export function ContextChip({ label, color }: { label: string; color?: string | 
 
 export type OrbState = "idle" | "listening" | "thinking" | "speaking";
 
-/** L'orbe de SYLAS : respire au repos, s'anime quand il réfléchit ou parle. */
+/** L'orbe de SYLAS : un disque bleu qui respire au repos et s'anime quand il réfléchit ou parle. */
 export function Orb({ state = "idle", small = false }: { state?: OrbState; small?: boolean }) {
   return <div className={small ? "orb small" : "orb"} data-state={state} aria-hidden="true" />;
 }

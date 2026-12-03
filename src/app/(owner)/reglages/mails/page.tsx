@@ -77,7 +77,7 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
       </Panel>
       <section className="panel" aria-labelledby="boites">
         <h2 id="boites" className="lbl">
-          <span>◢ Boîtes branchées</span>
+          <span>Boîtes branchées</span>
           <span>{accounts.length}</span>
         </h2>
         {accounts.length === 0 ? (

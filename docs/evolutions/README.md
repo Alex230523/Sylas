@@ -6,7 +6,9 @@ Chaque fiche dit : le périmètre, ce qui a changé (code, données, interface),
 
 ## Livrées
 
-Aucune pour l'instant.
+| Date       | Évolution                                                        | Pull request |
+| ---------- | ---------------------------------------------------------------- | ------------ |
+| 2026-12-03 | [Thème « clair et calme »](2026-12-03-a-theme-clair-et-calme.md) | à venir      |
 
 ## À planifier
 
@@ -15,4 +17,3 @@ Aucune pour l'instant.
 | Passer à la LTS suivante de Node.js    | Node.js 22 n'est plus maintenu après avril 2027 ([ADR 0001](../decisions/0001-stack-et-methode.md))     | Avant mars 2027                         |
 | Export complet en formats ouverts      | Principe de portabilité du plan directeur (JSON, Markdown, ICS, CSV), zone sensible                     | Lot 1 ou évolution                      |
 | Outil de re-chiffrement après rotation | Retirer une ancienne clé de `SYLAS_ENCRYPTION_KEYS` ([cles-et-secrets](../runbooks/cles-et-secrets.md)) | Avec le premier connecteur réel (lot 1) |
-| Thème clair                            | Lecture en plein jour ([DESIGN.md](../DESIGN.md))                                                       | Après la maquette iPhone                |

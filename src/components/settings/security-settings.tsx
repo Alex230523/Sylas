@@ -198,7 +198,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
 
       <section className="panel s6" aria-labelledby="t-passkeys">
         <h2 id="t-passkeys" className="lbl">
-          <span>◢ Passkeys</span>
+          <span>Passkeys</span>
           <b>{passkeys?.length ?? "…"}</b>
         </h2>
         <p className="soft" style={{ marginBottom: 12 }}>
@@ -237,7 +237,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
 
       <section className="panel s6" aria-labelledby="t-totp">
         <h2 id="t-totp" className="lbl">
-          <span>◢ Code de secours (TOTP)</span>
+          <span>Code de secours (TOTP)</span>
           <b>{twoFactorEnabled ? "Actif" : "Inactif"}</b>
         </h2>
         {!twoFactorEnabled && !enrollment && (
@@ -318,7 +318,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
 
       <section className="panel s8" aria-labelledby="t-sessions">
         <h2 id="t-sessions" className="lbl">
-          <span>◢ Sessions ouvertes</span>
+          <span>Sessions ouvertes</span>
           <b>{sessions?.length ?? "—"}</b>
         </h2>
         {sessions === null ? (
@@ -382,7 +382,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
 
       <section className="panel s4" aria-labelledby="t-password">
         <h2 id="t-password" className="lbl">
-          <span>◢ Mot de passe</span>
+          <span>Mot de passe</span>
         </h2>
         <form onSubmit={submitHandler(changePassword)} className="stack">
           <label className="field">

@@ -68,7 +68,7 @@ export default async function PlacesPage() {
                         · {PLACE_KIND_LABELS[p.kind]} · {SOURCE_LABELS[p.source]}
                       </span>
                     </span>
-                    <span className="mono tiny">{p.firstVisitedOn ? formatDay(p.firstVisitedOn) : "PRÉVU"}</span>
+                    <span className="mono tiny">{p.firstVisitedOn ? formatDay(p.firstVisitedOn) : "Prévu"}</span>
                   </div>
                   {p.latitude === null && (
                     <p className="tiny soft" style={{ margin: 0 }}>

@@ -54,7 +54,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/finances">FINANCES</Link> / TRANSACTIONS
+          <Link href="/finances">Finances</Link> / transactions
         </p>
         <h1 className="page-title">Transactions</h1>
         <p className="page-intro">
@@ -124,7 +124,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 
       <section className="panel" aria-labelledby="liste">
         <h2 id="liste" className="lbl">
-          <span>◢ {VIEW_LABELS[view]}</span>
+          <span>{VIEW_LABELS[view]}</span>
           <span>{result.total}</span>
         </h2>
         {result.rows.length === 0 ? (

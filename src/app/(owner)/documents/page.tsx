@@ -145,7 +145,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
 
       <section className="panel" aria-labelledby="liste">
         <h2 id="liste" className="lbl">
-          <span>◢ {search.expire === "1" ? "À renouveler" : "Documents"}</span>
+          <span>{search.expire === "1" ? "À renouveler" : "Documents"}</span>
           <span>{total}</span>
         </h2>
         {documents.length === 0 ? (

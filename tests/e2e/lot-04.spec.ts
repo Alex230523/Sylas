@@ -96,8 +96,8 @@ test("réglages : Actual branché en deux temps, mot de passe essayé, budgets c
   await expectNoA11yViolations(page);
 
   await page.getByLabel("Adresse d'Actual sur le NAS").fill(E2E_FAKE_ACTUAL_URL);
-  // « exact » : le panneau « Mot de passe d'Actual » porte presque le même nom.
-  const password = page.getByLabel("Mot de passe d'Actual", { exact: true });
+  // Le panneau « Mot de passe d'Actual » porte le même nom que le champ : viser le champ par son rôle.
+  const password = page.getByRole("textbox", { name: "Mot de passe d'Actual", exact: true });
   await password.fill("pas-le-bon");
   await page.getByRole("button", { name: "Essayer et voir les budgets" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "mot de passe refusé par Actual" })).toBeVisible();

@@ -62,7 +62,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
 
       <section className="panel" aria-labelledby="t-liste">
         <h2 id="t-liste" className="lbl">
-          <span>◢ Journal</span>
+          <span>Journal</span>
           <b>{workouts.length}</b>
         </h2>
         {workouts.length === 0 ? (

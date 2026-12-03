@@ -29,7 +29,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/inventaire/livres">LIVRES</Link> / {BOOK_STATUSES[book.status].toUpperCase()}
+          <Link href="/inventaire/livres">Livres</Link> / {BOOK_STATUSES[book.status]}
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 4px" }}>{book.title}</h1>
         <p className="soft">

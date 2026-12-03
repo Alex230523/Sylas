@@ -79,7 +79,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
         {apps.map((app) => (
           <section key={app.connectorId} className="panel s4" aria-labelledby={`app-${app.appId}`}>
             <h2 id={`app-${app.appId}`} className="lbl">
-              <span>◢ {app.label}</span>
+              <span>{app.label}</span>
               <StatusDot
                 status={CONNECTOR_STATUS[app.status] ?? "unknown"}
                 label={app.lastSuccessAt ? formatAgo(app.lastSuccessAt) : "jamais lu"}
@@ -101,7 +101,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
               <dl className="metrics">
                 {app.metrics.map((m) => (
                   <div key={m.key}>
-                    <dt className="mono tiny muted">{m.label.toUpperCase()}</dt>
+                    <dt className="mono tiny muted">{m.label}</dt>
                     <dd className="mono">
                       {new Intl.NumberFormat("fr-BE").format(m.value)}
                       {m.unit ? ` ${m.unit}` : ""}{" "}
@@ -132,7 +132,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
 
       <section className="panel" aria-labelledby="liste-hub">
         <h2 id="liste-hub" className="lbl">
-          <span>◢ {VIEW_LABELS[view]}</span>
+          <span>{VIEW_LABELS[view]}</span>
           <span>{entries.length}</span>
         </h2>
         {entries.length === 0 ? (
@@ -145,8 +145,8 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
                 <li key={e.itemId} className="row" style={{ alignItems: "center", flexWrap: "wrap" }}>
                   <div style={{ minWidth: 0, flex: "1 1 320px" }}>
                     <p className="mono tiny muted">
-                      {e.appLabel.toUpperCase()} · {e.kind === "task" ? "TÂCHE" : e.origin === "mail" ? "DEMANDE (MAIL)" : "DEMANDE"} ·
-                      PRIORITÉ {PRIORITY_LABELS[e.priority].toUpperCase()}
+                      {e.appLabel} · {e.kind === "task" ? "Tâche" : e.origin === "mail" ? "Demande (mail)" : "Demande"} · priorité{" "}
+                      {PRIORITY_LABELS[e.priority]}
                     </p>
                     {e.url ? (
                       <a href={e.url} target="_blank" rel="noopener noreferrer">
@@ -184,14 +184,14 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
       <div className="g">
         <section className="panel s6" aria-labelledby="point-hebdo" id="point-hebdo">
           <h2 id="point-hebdo" className="lbl">
-            <span>◢ Point hebdo</span>
+            <span>Point hebdo</span>
             {weekly && <ListenButton text={weekly.content} />}
           </h2>
           {weekly ? <div className="prose">{weekly.content}</div> : <Empty>Le premier point arrive lundi à 7 h 30.</Empty>}
         </section>
         <section className="panel s6" aria-labelledby="github">
           <h2 id="github" className="lbl">
-            <span>◢ GitHub</span>
+            <span>GitHub</span>
             <span>{github.length}</span>
           </h2>
           {github.length === 0 ? (
@@ -203,7 +203,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
               {github.map((a) => (
                 <li key={`${a.repo}-${a.kind}-${a.url}`}>
                   <span className="mono tiny muted">
-                    {GITHUB_KIND[a.kind]?.toUpperCase()} · {a.repo} ·{" "}
+                    {GITHUB_KIND[a.kind]} · {a.repo} ·{" "}
                   </span>
                   <a href={a.url} target="_blank" rel="noopener noreferrer">
                     {a.title}

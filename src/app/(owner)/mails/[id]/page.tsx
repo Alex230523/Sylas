@@ -151,7 +151,7 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
 
       <section className="panel" aria-labelledby="contenu">
         <h2 id="contenu" className="lbl">
-          <span>◢ Contenu</span>
+          <span>Contenu</span>
           <span>{mail.attachments.length ? `${mail.attachments.length} pièce(s) jointe(s)` : ""}</span>
         </h2>
         <MailBody id={id} hasHtml={Boolean(mail.bodyHtml)} text={mail.bodyText} />
@@ -182,7 +182,7 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
       {mail.folder !== "sent" && (
         <section className="panel" aria-labelledby="reponse">
           <h2 id="reponse" className="lbl">
-            <span>◢ Répondre</span>
+            <span>Répondre</span>
             <span>depuis {mail.accountAddress}</span>
           </h2>
           <ReplyComposer

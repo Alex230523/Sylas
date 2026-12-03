@@ -43,7 +43,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href={`/agenda?semaine=${startDate}`}>AGENDA</Link> / {event.calendarName.toUpperCase()}
+          <Link href={`/agenda?semaine=${startDate}`}>Agenda</Link> / {event.calendarName}
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{event.title}</h1>
         <div className="cluster">

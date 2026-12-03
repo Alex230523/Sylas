@@ -122,7 +122,7 @@ export default async function HallOfFamePage() {
               {[...byYear.entries()].map(([y, list]) => (
                 <section key={y} className="stack" aria-labelledby={`annee-${y}`} style={{ gap: 8 }}>
                   <h3 id={`annee-${y}`} className="mono tiny muted" style={{ margin: 0 }}>
-                    {y} · {list.length} TROPHÉE{list.length > 1 ? "S" : ""}
+                    {y} · {list.length} trophée{list.length > 1 ? "s" : ""}
                   </h3>
                   <ul className="trophies">
                     {list.map((t) => (

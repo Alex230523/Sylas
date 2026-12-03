@@ -277,7 +277,7 @@ test("une course d'Apple Santé sur les chaussures par défaut, corrigée, et un
   await goal.getByLabel("Cible").fill("100");
   await goal.getByLabel("Du", { exact: true }).fill(addDays(today, -7));
   await goal.getByRole("button", { name: "Ajouter l'objectif" }).click();
-  const goals = page.getByRole("region", { name: /◢ Objectifs/ });
+  const goals = page.getByRole("region", { name: /^Objectifs/ });
   await expect(goals.getByRole("link", { name: "100 km de course" })).toBeVisible();
   await expect(goals.getByRole("img", { name: "8 % atteint" })).toBeVisible();
   await expectNoA11yViolations(page);
@@ -367,7 +367,7 @@ test("habitudes et journal du soir : une habitude cochée seule, l'humeur et le 
 
 test("cockpit du lot 5, puis Strava jusqu'à sa porte : application enregistrée, accès refusé", async () => {
   await page.goto("/");
-  const sport = page.getByRole("region", { name: /◢ Sport/ });
+  const sport = page.getByRole("region", { name: /^Sport/ });
   await expect(sport.getByText(/Séance du jour faite : A — Poussée\. ✓/)).toBeVisible();
   const journal = page.getByRole("region", { name: /Journal du jour/ });
   await expect(journal.getByRole("link", { name: "Écrit" })).toBeVisible();
@@ -380,7 +380,7 @@ test("cockpit du lot 5, puis Strava jusqu'à sa porte : application enregistrée
   const health = page.getByRole("region", { name: /Apple Santé/ });
   await expect(health.getByRole("table", { name: "Derniers envois d'Apple Santé" }).getByRole("row")).toHaveCount(3);
   await expect(health.getByText(/Mesures reçues : .*sommeil \(1 jour/)).toBeVisible();
-  const strava = page.getByRole("region", { name: /◢ Strava/ });
+  const strava = page.getByRole("region", { name: /^Strava/ });
   await expect(strava.getByText("non branché")).toBeVisible();
   await expectNoA11yViolations(page);
 

@@ -33,7 +33,7 @@ export default async function TimelinePage() {
               {entries.map((e, i) => (
                 <li key={`${e.kind}-${e.href}-${i}`} data-kind={e.kind}>
                   <span className="mono tiny muted">
-                    {formatDay(e.day).toUpperCase()} · {TIMELINE_KIND_LABELS[e.kind].toUpperCase()}
+                    {formatDay(e.day)} · {TIMELINE_KIND_LABELS[e.kind]}
                   </span>
                   <div>
                     <Link href={e.href}>{e.title}</Link>

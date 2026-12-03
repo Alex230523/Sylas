@@ -38,7 +38,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/documents">DOCUMENTS</Link> / {CATEGORIES[document.category].toUpperCase()}
+          <Link href="/documents">Documents</Link> / {CATEGORIES[document.category]}
         </p>
         <h1 className="page-title">{document.title}</h1>
         <div className="cluster">

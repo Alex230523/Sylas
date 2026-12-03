@@ -57,8 +57,8 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
       <div className="g">
         <section className="panel s8" aria-labelledby="conversation-titre">
           <h2 id="conversation-titre" className="lbl">
-            <span>◢ {current ? current.conversation.title : "Nouvelle conversation"}</span>
-            {current?.conversation.channel === "siri" && <span>SIRI</span>}
+            <span>{current ? current.conversation.title : "Nouvelle conversation"}</span>
+            {current?.conversation.channel === "siri" && <span>Siri</span>}
           </h2>
           <Chat
             key={current?.conversation.id ?? "nouvelle"}
@@ -78,7 +78,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         <div className="s4 stack">
           <section className="panel" aria-labelledby="propositions-titre" id="propositions">
             <h2 id="propositions-titre" className="lbl">
-              <span>◢ Propositions à valider</span>
+              <span>Propositions à valider</span>
               <span>{others.length}</span>
             </h2>
             {others.length === 0 ? (
@@ -96,7 +96,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
           </section>
           <section className="panel" aria-labelledby="historique-titre">
             <h2 id="historique-titre" className="lbl">
-              <span>◢ Conversations</span>
+              <span>Conversations</span>
               <span>{conversations.length}</span>
             </h2>
             {conversations.length === 0 ? (

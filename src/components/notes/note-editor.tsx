@@ -14,7 +14,7 @@ import { suggestionPopup, type PopupItem } from "./suggestion-popup";
 
 /**
  * Éditeur à blocs des notes (lot 7, ADR 0032) : TipTap, sans bibliothèque
- * d'interface (barre d'outils et listes aux couleurs du HUD).
+ * d'interface (barre d'outils et listes aux couleurs de SYLAS).
  *
  * - « / » ouvre les blocs (titres, listes, cases à cocher, citation, code…) ;
  * - « [[ » ouvre la recherche d'un élément de SYLAS : la mention devient un

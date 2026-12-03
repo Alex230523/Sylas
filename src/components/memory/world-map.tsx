@@ -66,7 +66,7 @@ export function WorldMap({ pins }: { pins: MapPinView[] }) {
               attribution: "© OpenStreetMap · Protomaps",
             },
           },
-          layers: basemaps.layers("protomaps", basemaps.namedFlavor("dark"), { lang: "fr" }),
+          layers: basemaps.layers("protomaps", basemaps.namedFlavor("light"), { lang: "fr" }),
         },
         center: [4.35, 50.85],
         zoom: 1.4,

@@ -36,7 +36,7 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
   const row = (n: NoteSummary) => (
     <li key={n.id} className="stack" style={{ gap: 2 }}>
       <span>
-        {n.pinned && <span className="mono tiny">ÉPINGLÉE · </span>}
+        {n.pinned && <span className="mono tiny">Épinglée · </span>}
         <Link href={`/notes/${n.id}`}>{n.title}</Link>
         {n.category && (
           <span className="chip" style={{ marginLeft: 8 }}>
@@ -46,8 +46,8 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
       </span>
       {n.excerpt && <span className="tiny soft">{n.excerpt}</span>}
       <span className="mono tiny muted">
-        {formatAgo(n.updatedAt).toUpperCase()} · {n.words} MOT{n.words > 1 ? "S" : ""}
-        {SOURCE_LABELS[n.source] ? ` · ${SOURCE_LABELS[n.source]!.toUpperCase()}` : ""}
+        {formatAgo(n.updatedAt)} · {n.words} mot{n.words > 1 ? "s" : ""}
+        {SOURCE_LABELS[n.source] ? ` · ${SOURCE_LABELS[n.source]!}` : ""}
       </span>
     </li>
   );

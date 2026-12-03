@@ -20,7 +20,7 @@ export default async function ShoppingPage() {
       </div>
       <section className="panel" aria-labelledby="courses">
         <h2 id="courses" className="lbl">
-          <span>◢ À acheter</span>
+          <span>À acheter</span>
           <span>{items.filter((i) => !i.done).length}</span>
         </h2>
         <ShoppingList items={items.map((i) => ({ id: i.id, label: i.label, quantity: i.quantity, addedBy: i.addedBy, done: i.done }))} />

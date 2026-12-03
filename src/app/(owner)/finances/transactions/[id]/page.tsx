@@ -39,7 +39,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/finances">FINANCES</Link> / <Link href="/finances/transactions">TRANSACTIONS</Link>
+          <Link href="/finances">Finances</Link> / <Link href="/finances/transactions">Transactions</Link>
         </p>
         <h1 className="page-title">{tx.title}</h1>
         <p className="big">{formatSignedCents(tx.amountCents)}</p>

@@ -93,7 +93,7 @@ export default async function ObjectsPage({
           ) : (
             [...byRoom.entries()].map(([room, list]) => (
               <section key={room} aria-label={room} className="stack" style={{ gap: 6, marginTop: 12 }}>
-                <h3 className="mono tiny muted">{room.toUpperCase()}</h3>
+                <h3 className="mono tiny muted">{room}</h3>
                 <ul className="list" style={{ gap: 8 }}>
                   {list.map((o) => {
                     const warranty = warrantyState(o.warrantyUntil, today);
@@ -111,7 +111,7 @@ export default async function ObjectsPage({
                         <span className="mono tiny" data-tone={warranty === "ending" ? "warning" : undefined}>
                           {o.valueCents !== null || o.priceCents !== null ? formatCents(insuredValue(o)) : "—"}
                           {warranty === "active" || warranty === "ending"
-                            ? ` · ${WARRANTY_LABELS[warranty].toUpperCase()} ${formatDay(o.warrantyUntil!).toUpperCase()}`
+                            ? ` · ${WARRANTY_LABELS[warranty]} ${formatDay(o.warrantyUntil!)}`
                             : ""}
                         </span>
                       </li>

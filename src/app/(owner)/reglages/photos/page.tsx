@@ -23,7 +23,7 @@ export default async function PhotoSettingsPage() {
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/reglages">RÉGLAGES</Link> / PHOTOS ET CARTE
+          <Link href="/reglages">Réglages</Link> / photos et carte
         </p>
         <h1 className="page-title">Photos et carte</h1>
         <p className="page-intro">

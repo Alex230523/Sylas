@@ -42,7 +42,7 @@ export default async function QuotesPage() {
             <div className="stack">
               {themes.map((theme) => (
                 <section key={theme} className="stack" style={{ gap: 6 }} aria-label={theme}>
-                  <h2 className="mono tiny muted">{theme.toUpperCase()}</h2>
+                  <h2 className="mono tiny muted">{theme}</h2>
                   <ul className="list" style={{ gap: 8 }}>
                     {quotes
                       .filter((q) => (q.theme ?? "Sans thème") === theme)

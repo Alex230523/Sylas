@@ -49,7 +49,7 @@ export default async function AutomationsPage() {
     return (
       <article key={rule.id} id={rule.id} className="panel rule" aria-labelledby={`regle-${rule.id}`}>
         <h3 id={`regle-${rule.id}`} className="lbl">
-          <span>◢ {rule.name}</span>
+          <span>{rule.name}</span>
           <span>
             {rule.lastStatus ? `${STATUS[rule.lastStatus]} ${formatAgo(rule.lastRunAt)}` : "jamais passée"}
             {rule.catalog ? ` · lot ${rule.catalog.lot}` : " · règle à toi"}
@@ -81,7 +81,7 @@ export default async function AutomationsPage() {
                 <li key={run.id}>
                   <span className="mono tiny muted">{formatDateTime(run.startedAt)}</span>{" "}
                   <span className="mono tiny" data-tone={run.status === "error" ? "critical" : undefined}>
-                    {STATUS[run.status].toUpperCase()}
+                    {STATUS[run.status]}
                   </span>{" "}
                   <span className="tiny muted">({TRIGGER[run.trigger]})</span> {run.summary ?? ""}
                   {run.error && <span className="tiny warn"> — {run.error}</span>}
@@ -121,7 +121,7 @@ export default async function AutomationsPage() {
       )}
       <section aria-labelledby="fournies" className="stack">
         <h2 id="fournies" className="lbl">
-          <span>◢ Règles de SYLAS</span>
+          <span>Règles de SYLAS</span>
           <span>
             {builtin.filter((r) => r.enabled).length} allumée(s) sur {builtin.length}
           </span>
@@ -137,20 +137,20 @@ export default async function AutomationsPage() {
       </section>
       <section aria-labelledby="miennes" className="stack">
         <h2 id="miennes" className="lbl">
-          <span>◢ Mes règles</span>
+          <span>Mes règles</span>
           <span>{custom.length}</span>
         </h2>
         {custom.map(card)}
         <section className="panel" aria-labelledby="nouvelle-regle">
           <h3 id="nouvelle-regle" className="lbl">
-            <span>◢ Nouvelle règle « quand… alors… »</span>
+            <span>Nouvelle règle « quand… alors… »</span>
           </h3>
           <CustomRuleForm contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))} />
         </section>
       </section>
       <section className="panel" aria-labelledby="ailleurs">
         <h2 id="ailleurs" className="lbl">
-          <span>◢ Automatisations réglées ailleurs</span>
+          <span>Automatisations réglées ailleurs</span>
         </h2>
         <ul className="list" style={{ gap: 8 }}>
           {OTHER_AUTOMATIONS.map((a) => (

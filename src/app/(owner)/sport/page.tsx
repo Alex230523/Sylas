@@ -72,7 +72,7 @@ export default async function SportPage() {
       )}
 
       <div className="g">
-        <Panel id="aujourdhui" title="Aujourd'hui" span={6} aside={<b>{formatDay(today).toUpperCase()}</b>}>
+        <Panel id="aujourdhui" title="Aujourd'hui" span={6} aside={<b>{formatDay(today)}</b>}>
           <div className="stack">
             {plan.kind === "none" && (
               <Empty>

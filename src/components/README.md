@@ -1,6 +1,6 @@
 # `src/components` — interface React
 
-Composants de l'interface, dans le style HUD décrit dans [docs/DESIGN.md](../../docs/DESIGN.md). Composants serveur par défaut ; `"use client"` seulement pour l'interactif.
+Composants de l'interface, dans le style « clair et calme » décrit dans [docs/DESIGN.md](../../docs/DESIGN.md). Composants serveur par défaut ; `"use client"` seulement pour l'interactif.
 
 | Dossier / fichier                         | Rôle                                                                                                                                                                                                                                                          |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -8,7 +8,8 @@ import localFont from "next/font/local";
  * Fichiers variables du sous-ensemble « latin » de Fontsource, qui couvre tout
  * le français (é, è, ç, œ, «  », €).
  * - Inter : texte de l'interface.
- * - JetBrains Mono : chiffres, étiquettes et heures (chasse fixe du HUD).
+ * - JetBrains Mono : code, jetons et codes à usage unique (--font-code) ; les
+ *   chiffres utilisent Inter en largeur égale depuis le thème clair (ADR 0036).
  */
 export const inter = localFont({
   src: "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",

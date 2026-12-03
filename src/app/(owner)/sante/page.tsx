@@ -47,7 +47,7 @@ export default async function HealthPage() {
         </div>
         <section className="panel" aria-labelledby="zone-protegee">
           <h2 id="zone-protegee" className="lbl">
-            <span>◢ Reconfirmer ton identité</span>
+            <span>Reconfirmer ton identité</span>
           </h2>
           <ReconfirmIdentity />
           <p className="tiny muted" style={{ marginTop: 12 }}>
@@ -148,7 +148,7 @@ export default async function HealthPage() {
           <hr className="divider" />
           <details>
             <summary className="lbl" style={{ cursor: "pointer" }}>
-              <span>◢ Ajouter un traitement</span>
+              <span>Ajouter un traitement</span>
             </summary>
             <div style={{ marginTop: 12 }}>
               <TreatmentForm today={today} />

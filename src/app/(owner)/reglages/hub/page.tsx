@@ -39,7 +39,7 @@ export default async function HubSettingsPage() {
       </Panel>
       <section className="panel" aria-labelledby="apps">
         <h2 id="apps" className="lbl">
-          <span>◢ Applications branchées</span>
+          <span>Applications branchées</span>
           <span>{apps.length}</span>
         </h2>
         {apps.length === 0 ? (

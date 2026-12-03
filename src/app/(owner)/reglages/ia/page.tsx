@@ -82,7 +82,7 @@ export default async function AiSettingsPage() {
       </div>
       <section className="panel" aria-labelledby="appels">
         <h2 id="appels" className="lbl">
-          <span>◢ Derniers appels</span>
+          <span>Derniers appels</span>
           <span>sans leur contenu</span>
         </h2>
         {calls.length === 0 ? (

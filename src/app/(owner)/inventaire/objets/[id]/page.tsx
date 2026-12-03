@@ -41,7 +41,7 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/inventaire/objets">OBJETS</Link> / {(object.room ?? "SANS PIÈCE").toUpperCase()}
+          <Link href="/inventaire/objets">Objets</Link> / {object.room ?? "Sans pièce"}
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 4px" }}>{object.name}</h1>
         <p className="soft">

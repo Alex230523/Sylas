@@ -548,7 +548,7 @@ Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec re
 - App Router de Next.js 16 ; toutes les pages sont dynamiques (données personnelles, CSP à nonce).
 - Groupes de routes : `(public)` pour `/connexion` et `/installation`, `(owner)` pour tout le reste.
 - Composants serveur par défaut ; composants client seulement pour l'interactif (`"use client"`).
-- Design system HUD sans bibliothèque : [DESIGN.md](DESIGN.md).
+- Design system « clair et calme » sans bibliothèque : [DESIGN.md](DESIGN.md) (ADR 0012 et 0036).
 - PWA : `src/app/manifest.ts` et `public/sw.js` (notifications seulement, aucune donnée en cache).
 
 ## Tests

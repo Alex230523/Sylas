@@ -110,7 +110,7 @@ export default async function GardenPage() {
                   <details>
                     <summary className="row">
                       <span>{p.name}</span>
-                      <span className="mono tiny">{label(PLANT_STATUSES, p.status).toUpperCase()}</span>
+                      <span className="mono tiny">{label(PLANT_STATUSES, p.status)}</span>
                     </summary>
                     <div className="stack" style={{ marginTop: 8 }}>
                       <PlantForm

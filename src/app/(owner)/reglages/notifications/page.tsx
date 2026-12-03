@@ -29,13 +29,13 @@ export default async function NotificationsSettingsPage() {
       <div className="g">
         <section className="panel s6" aria-labelledby="t-device">
           <h2 id="t-device" className="lbl">
-            <span>◢ Cet appareil</span>
+            <span>Cet appareil</span>
           </h2>
           <PushSettings vapidPublicKey={vapid?.publicKey ?? null} />
         </section>
         <section className="panel s6" aria-labelledby="t-devices">
           <h2 id="t-devices" className="lbl">
-            <span>◢ Appareils abonnés</span>
+            <span>Appareils abonnés</span>
             <b>{devices.length}</b>
           </h2>
           {devices.length === 0 ? (

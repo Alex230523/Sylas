@@ -116,7 +116,7 @@ export function ContextsEditor({ contexts }: { contexts: ContextRow[] }) {
               body: {
                 id: String(data.get("id") ?? ""),
                 label: String(data.get("label") ?? ""),
-                color: String(data.get("color") ?? "#8A8A93"),
+                color: String(data.get("color") ?? "#8a8a93"),
               },
             }),
           );
@@ -141,7 +141,7 @@ export function ContextsEditor({ contexts }: { contexts: ContextRow[] }) {
         </label>
         <label className="field">
           <span>Couleur</span>
-          <input name="color" type="color" defaultValue="#8A8A93" style={{ width: 44, height: 44, background: "transparent", border: 0 }} />
+          <input name="color" type="color" defaultValue="#8a8a93" style={{ width: 44, height: 44, background: "transparent", border: 0 }} />
         </label>
         <button type="submit" className="btn primary" disabled={busy} style={{ alignSelf: "flex-end" }}>
           Créer

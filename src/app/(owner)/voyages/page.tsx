@@ -28,9 +28,7 @@ function TripLine({ trip, today }: { trip: Trip; today: string }) {
       <div className="row">
         <Link href={`/voyages/${trip.id}`}>{trip.title}</Link>
         <span className="mono tiny" data-tone={trip.status === "ongoing" ? "warning" : undefined}>
-          {trip.status === "upcoming" && trip.startsOn
-            ? countdown(today, trip.startsOn).toUpperCase()
-            : TRIP_STATUS_LABELS[trip.status].toUpperCase()}
+          {trip.status === "upcoming" && trip.startsOn ? countdown(today, trip.startsOn) : TRIP_STATUS_LABELS[trip.status]}
         </span>
       </div>
       <p className="tiny soft" style={{ margin: 0 }}>

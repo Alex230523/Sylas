@@ -46,7 +46,7 @@ function EntityRow({ entity }: { entity: HomeEntity }) {
           <span className="tiny soft"> · {DOMAIN_LABELS[entity.domain] ?? entity.domain}</span>
         </span>
         <span className="mono tiny" data-tone={entity.state === "unavailable" ? "warning" : undefined}>
-          {v.stateLabel.toUpperCase()}
+          {v.stateLabel}
         </span>
       </div>
       <div className="cluster" style={{ justifyContent: "space-between" }}>
@@ -176,7 +176,7 @@ export default async function HomePage() {
                       {e.name}
                       {e.area ? <span className="tiny soft"> · {e.area}</span> : null}
                     </span>
-                    <span className="mono tiny">{stateLabel(e).toUpperCase()}</span>
+                    <span className="mono tiny">{stateLabel(e)}</span>
                   </li>
                 ))}
               </ul>

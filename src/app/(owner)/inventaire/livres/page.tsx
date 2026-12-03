@@ -80,10 +80,10 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
                     <Link href={`/inventaire/livres/${b.id}`}>{b.title}</Link>
                     <span className="tiny soft">{b.authors.join(", ") || "Auteur inconnu"}</span>
                     <span className="mono tiny muted">
-                      {BOOK_STATUSES[b.status as BookStatus].toUpperCase()}
+                      {BOOK_STATUSES[b.status as BookStatus]}
                       {b.rating ? ` · ${"★".repeat(b.rating)}` : ""}
-                      {b.finishedOn ? ` · FINI ${formatDay(b.finishedOn).toUpperCase()}` : ""}
-                      {b.loanedTo ? ` · PRÊTÉ À ${b.loanedTo.toUpperCase()}` : ""}
+                      {b.finishedOn ? ` · fini ${formatDay(b.finishedOn)}` : ""}
+                      {b.loanedTo ? ` · prêté à ${b.loanedTo}` : ""}
                     </span>
                     <div className="cluster">
                       {b.status === "to_read" && <BookStatusButton id={b.id} status="reading" label="Je commence" title={b.title} />}

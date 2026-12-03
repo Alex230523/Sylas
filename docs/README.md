@@ -8,7 +8,7 @@
 | [GUIDE-LOCAL.md](GUIDE-LOCAL.md)         | Développeurs       | Installation locale pas à pas, base de données, tests, dépannage                    |
 | [ARCHITECTURE.md](ARCHITECTURE.md)       | Développeurs       | Processus, couches, modèle de données, journal d'événements, parcours d'une requête |
 | [SECURITE.md](SECURITE.md)               | Développeurs, Alex | Menaces, accès, authentification, chiffrement, audit, sauvegardes                   |
-| [DESIGN.md](DESIGN.md)                   | Développeurs       | Design system HUD : couleurs, typographie, composants, accessibilité                |
+| [DESIGN.md](DESIGN.md)                   | Développeurs       | Design system « clair et calme » : couleurs, typographie, composants, accessibilité |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Développeurs       | Méthode, définition de « terminé », recettes de code courantes                      |
 | [../AGENTS.md](../AGENTS.md)             | Agents de code     | Règles du projet pour Claude Code et les autres agents                              |
 

@@ -36,9 +36,9 @@ export default async function LoansPage() {
         </span>
         <span className="cluster">
           <span className="mono tiny" data-tone={state === "overdue" ? "critical" : state === "due_soon" ? "warning" : undefined}>
-            {STATE_LABELS[state].toUpperCase()}
-            {l.dueOn && !l.returnedOn ? ` · ${formatDay(l.dueOn).toUpperCase()}` : ""}
-            {l.returnedOn ? ` · ${formatDay(l.returnedOn).toUpperCase()}` : ""}
+            {STATE_LABELS[state]}
+            {l.dueOn && !l.returnedOn ? ` · ${formatDay(l.dueOn)}` : ""}
+            {l.returnedOn ? ` · ${formatDay(l.returnedOn)}` : ""}
           </span>
           {!l.returnedOn && <LoanReturn loanId={l.id} label={l.itemTitle} />}
         </span>

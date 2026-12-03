@@ -32,7 +32,7 @@ export default async function HomeSettingsPage() {
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/reglages">RÉGLAGES</Link> / MAISON
+          <Link href="/reglages">Réglages</Link> / maison
         </p>
         <h1 className="page-title">Maison</h1>
         <p className="page-intro">

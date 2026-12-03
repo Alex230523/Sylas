@@ -40,17 +40,17 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/taches">TÂCHES</Link>
+          <Link href="/taches">Tâches</Link>
           {task.projectId && (
             <>
               {" "}
-              / <Link href={`/taches/projets/${task.projectId}`}>{task.projectTitle?.toUpperCase()}</Link>
+              / <Link href={`/taches/projets/${task.projectId}`}>{task.projectTitle}</Link>
             </>
           )}
           {task.parentTaskId && (
             <>
               {" "}
-              / <Link href={`/taches/${task.parentTaskId}`}>{task.parentTitle?.toUpperCase()}</Link>
+              / <Link href={`/taches/${task.parentTaskId}`}>{task.parentTitle}</Link>
             </>
           )}
         </p>

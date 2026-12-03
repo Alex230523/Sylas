@@ -77,8 +77,8 @@ export default async function LandPage({ searchParams }: { searchParams: Promise
                       </span>
                     </div>
                     <p className="mono tiny muted">
-                      {label(LISTING_STATUSES, l.status).toUpperCase()} · {l.source === "mail" ? "ALERTE" : "SAISIE"} ·{" "}
-                      {formatDay(localDate(l.createdAt) <= today ? localDate(l.createdAt) : today).toUpperCase()}
+                      {label(LISTING_STATUSES, l.status)} · {l.source === "mail" ? "Alerte" : "Saisie"} ·{" "}
+                      {formatDay(localDate(l.createdAt) <= today ? localDate(l.createdAt) : today)}
                     </p>
                     <ListingRating
                       id={l.id}
