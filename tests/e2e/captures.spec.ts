@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { test } from "@playwright/test";
-import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { createPool } from "../../src/lib/db";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 
 /**
  * Captures d'écran pour la recette et la documentation, sur les données de
@@ -11,13 +12,18 @@ import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
  */
 const folder = process.env.SYLAS_E2E_CAPTURES;
 
-test("captures d'écran des lots 1 et 2 (données de démonstration)", async ({ browser }) => {
+test("captures d'écran des lots 1 à 3 (données de démonstration)", async ({ browser }) => {
   test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
+  // La clé du serveur de test : la santé et le coffre de démonstration se lisent à l'écran.
   execFileSync(process.execPath, ["--import", "tsx", "scripts/demo-seed.ts"], {
-    env: { ...process.env, DATABASE_URL: process.env.SYLAS_E2E_DATABASE_URL! },
+    env: { ...process.env, DATABASE_URL: process.env.SYLAS_E2E_DATABASE_URL!, SYLAS_ENCRYPTION_KEYS: E2E_ENCRYPTION_KEYS },
     stdio: "ignore",
   });
+  // Zones protégées (santé, coffre) : connexion « récente », comme après Face ID.
+  const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await pool.end();
   const context = await browser.newContext({
     baseURL: E2E_BASE_URL,
     locale: "fr-BE",
@@ -43,6 +49,15 @@ test("captures d'écran des lots 1 et 2 (données de démonstration)", async ({ 
     ["26-reglages-ia", "/reglages/ia"],
     ["27-reglages-mails", "/reglages/mails"],
     ["28-reglages-hub", "/reglages/hub"],
+    ["40-contacts", "/contacts"],
+    ["41-contacts-anniversaires", "/contacts?vue=anniversaires"],
+    ["42-organisations", "/contacts/organisations"],
+    ["43-sante", "/sante"],
+    ["44-sante-prises", "/sante/prises"],
+    ["45-courses", "/courses"],
+    ["46-documents", "/documents"],
+    ["47-reglages-contacts", "/reglages/contacts"],
+    ["48-reglages-documents", "/reglages/documents"],
   ] as const;
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [name, path] of desktop) {
@@ -57,6 +72,10 @@ test("captures d'écran des lots 1 et 2 (données de démonstration)", async ({ 
     ["30-iphone-mails", "/mails"],
     ["31-iphone-assistant", "/assistant"],
     ["32-iphone-hub", "/hub"],
+    ["50-iphone-prises", "/sante/prises"],
+    ["51-iphone-courses", "/courses"],
+    ["52-iphone-contacts", "/contacts"],
+    ["53-iphone-documents", "/documents"],
   ] as const) {
     await page.goto(path);
     await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });

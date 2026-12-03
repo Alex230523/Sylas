@@ -302,7 +302,7 @@ export function PersonForm({
             ))}
           </select>
         </label>
-        <label className="check" style={{ alignSelf: "end" }}>
+        <label className="toggle" style={{ alignSelf: "end" }}>
           <input type="checkbox" name="important" defaultChecked={person.important} /> Personne importante
         </label>
       </div>
@@ -320,7 +320,7 @@ export function PersonForm({
         disabled={false}
       />
       {!editing && (
-        <label className="check">
+        <label className="toggle">
           <input type="checkbox" name="inICloud" defaultChecked={icloudAvailable} disabled={!icloudAvailable} /> Créer aussi la fiche dans
           les contacts iCloud{!icloudAvailable && " (contacts iCloud non branchés)"}
         </label>

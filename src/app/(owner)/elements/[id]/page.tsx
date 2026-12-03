@@ -10,6 +10,9 @@ import { kindLabel } from "@/lib/items/kinds";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { getCalendarEvent } from "@/domains/calendar/events";
+import { getOrganization } from "@/domains/crm/organizations";
+import { getPerson } from "@/domains/crm/people";
+import { getDocument } from "@/domains/documents/documents";
 import { getProject } from "@/domains/tasks/projects";
 import { getTask } from "@/domains/tasks/tasks";
 import { getPool } from "@/server/runtime";
@@ -41,9 +44,10 @@ export default async function ItemPage({
     if (item.kind === "project" && (await getProject(pool, id))) redirect(`/taches/projets/${id}`);
     if (item.kind === "event" && (await getCalendarEvent(pool, id))) redirect(`/agenda/evenements/${id}`);
     if (item.kind === "mail") redirect(`/mails/${id}`);
-    if (item.kind === "person") redirect(`/contacts/${id}`);
-    if (item.kind === "organization") redirect(`/contacts/organisations/${id}`);
-    if (item.kind === "document") redirect(`/documents/${id}`);
+    // Un élément créé avant son module (données de démonstration) n'a pas de fiche : la fiche générique le montre.
+    if (item.kind === "person" && (await getPerson(pool, id))) redirect(`/contacts/${id}`);
+    if (item.kind === "organization" && (await getOrganization(pool, id))) redirect(`/contacts/organisations/${id}`);
+    if (item.kind === "document" && (await getDocument(pool, id))) redirect(`/documents/${id}`);
     // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
     if (item.kind === "health_record") redirect("/sante");
   }

@@ -130,7 +130,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
             ))}
           </select>
         </label>
-        <label className="check">
+        <label className="toggle">
           <input type="checkbox" name="expire" value="1" defaultChecked={search.expire === "1"} /> À renouveler
         </label>
         <button type="submit" className="btn">
@@ -158,8 +158,12 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                 <tr>
                   <th scope="col">Document</th>
                   <th scope="col">Catégorie</th>
-                  <th scope="col">Rangement</th>
-                  <th scope="col">Date</th>
+                  <th scope="col" className="wide-only">
+                    Rangement
+                  </th>
+                  <th scope="col" className="wide-only">
+                    Date
+                  </th>
                   <th scope="col">Expiration</th>
                 </tr>
               </thead>
@@ -179,11 +183,11 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                         )}
                       </td>
                       <td>{CATEGORIES[d.category as Category]}</td>
-                      <td className="tiny">
+                      <td className="tiny wide-only">
                         {d.storage === "vault" ? "Coffre chiffré" : "Paperless"}
                         {d.sizeBytes ? <span className="muted"> · {formatSize(d.sizeBytes)}</span> : null}
                       </td>
-                      <td className="mono tiny">{d.documentDate ? formatDay(d.documentDate) : "—"}</td>
+                      <td className="mono tiny wide-only">{d.documentDate ? formatDay(d.documentDate) : "—"}</td>
                       <td className="tiny">
                         {d.expiresOn ? (
                           <span className="due mono" data-tone={state === "expired" ? "late" : state === "soon" ? "today" : undefined}>

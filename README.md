@@ -42,7 +42,7 @@ L'écran d'installation demande le `SYLAS_SETUP_TOKEN` de `.env.local`, crée le
 | `npm run db:local`                                    | PostgreSQL 18 embarqué pour le développement (sans Docker)                                                                                     |
 | `npm run db:migrate` / `db:status` / `db:new <sujet>` | Migrations SQL : appliquer, état, nouvelle migration                                                                                           |
 | `npm run db:check-auth`                               | Vérifie que le schéma correspond à ce qu'attend Better Auth                                                                                    |
-| `npm run demo:seed`                                   | Données fictives : agenda, tâches, boîte mail, méga hub, assistant de démonstration (refusé en production)                                     |
+| `npm run demo:seed`                                   | Données fictives : agenda, tâches, boîte mail, méga hub, assistant, contacts, santé et coffre de démonstration (refusé en production)          |
 | `npm run ai:eval -- …`                                | Jeu de test du tri des mails contre la vraie API Claude ([runbook](docs/runbooks/cle-claude-et-budget.md))                                     |
 | `npm run import:notion -- …`                          | Import des tâches de Notion, en lecture seule ([runbook](docs/runbooks/importer-depuis-notion.md))                                             |
 | `npm run keys:generate`                               | Secrets neufs (`-- --files deploy/secrets` pour le NAS)                                                                                        |

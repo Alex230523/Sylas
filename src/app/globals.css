@@ -659,6 +659,12 @@ p {
 .table-wrap {
   overflow-x: auto;
 }
+/* Colonne secondaire : masquée sur téléphone pour que l'essentiel (ex. l'expiration) reste visible sans défiler. */
+@media (max-width: 700px) {
+  .table .wide-only {
+    display: none;
+  }
+}
 .table {
   width: 100%;
   border-collapse: collapse;

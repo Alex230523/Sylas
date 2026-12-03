@@ -28,7 +28,7 @@ export function ContactsConnectForm({ connected, calendarConnected }: { connecte
       })}
     >
       {calendarConnected && (
-        <label className="check">
+        <label className="toggle">
           <input type="checkbox" checked={reuse} onChange={(e) => setReuse(e.target.checked)} /> Utiliser l&apos;identifiant Apple et le mot
           de passe d&apos;application de l&apos;agenda
         </label>

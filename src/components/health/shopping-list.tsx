@@ -11,12 +11,13 @@ export function ShoppingList({ items }: { items: ShoppingRow[] }) {
   const { busy, error, notice, run } = useAction();
   const open = items.filter((i) => !i.done);
   const done = items.filter((i) => i.done);
+  // Case non contrôlée : elle bascule tout de suite au clic ; la clé (état compris) la recrée après le rafraîchissement.
   const row = (item: ShoppingRow) => (
-    <li key={item.id} className="row" style={{ alignItems: "center" }}>
-      <label className="check">
+    <li key={`${item.id}-${item.done}`} className="row" style={{ alignItems: "center" }}>
+      <label className="toggle">
         <input
           type="checkbox"
-          checked={item.done}
+          defaultChecked={item.done}
           disabled={busy}
           onChange={(e) => void run(() => api(`/api/shopping/${item.id}`, { method: "PATCH", body: { done: e.target.checked } }))}
         />{" "}

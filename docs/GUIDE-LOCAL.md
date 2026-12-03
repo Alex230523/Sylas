@@ -46,7 +46,7 @@ Recopier dans `.env.local` les valeurs affichées (`BETTER_AUTH_SECRET`, `SYLAS_
 npm run db:migrate       # applique db/migrations
 npm run db:status        # état de chaque migration
 npm run db:check-auth    # schéma conforme à Better Auth ?
-npm run demo:seed        # données fictives : éléments reliés, agenda, tâches, mails triés, méga hub, assistant (rejouable sans doublon)
+npm run demo:seed        # données fictives : éléments reliés, agenda, tâches, mails triés, méga hub, assistant, contacts, santé, coffre (rejouable sans doublon)
 ```
 
 ## 6. Lancer SYLAS

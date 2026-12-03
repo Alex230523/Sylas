@@ -149,7 +149,7 @@ export function TreatmentForm({ treatment, today }: { treatment?: TreatmentFormD
           Jours (aucun coché = tous les jours)
         </legend>
         {WEEKDAY_LABELS.map((label, i) => (
-          <label key={label} className="check">
+          <label key={label} className="toggle">
             <input type="checkbox" name={`weekday-${i}`} defaultChecked={treatment?.weekdays.includes(i) ?? false} /> {label}
           </label>
         ))}
@@ -190,7 +190,7 @@ export function TreatmentForm({ treatment, today }: { treatment?: TreatmentFormD
           id={`details-${prefix}`}
         />
       </label>
-      <label className="check">
+      <label className="toggle">
         <input
           type="checkbox"
           checked={discreet}
@@ -202,7 +202,7 @@ export function TreatmentForm({ treatment, today }: { treatment?: TreatmentFormD
         Discret : le nom n&apos;apparaît jamais hors de la zone santé (tâches, liste de courses)
       </label>
       {editing && (
-        <label className="check">
+        <label className="toggle">
           <input type="checkbox" name="active" defaultChecked={treatment!.active} /> En cours (décocher pour arrêter les rappels)
         </label>
       )}
@@ -427,7 +427,7 @@ export function AppointmentForm({ practitioners, today }: { practitioners: Optio
         <span>Motif (reste chiffré dans SYLAS)</span>
         <input className="input" name="reason" maxLength={500} />
       </label>
-      <label className="check">
+      <label className="toggle">
         <input type="checkbox" checked={inCalendar} onChange={(e) => setInCalendar(e.target.checked)} /> Ajouter à Apple Calendar
       </label>
       {inCalendar && (
