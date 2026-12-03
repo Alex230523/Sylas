@@ -52,6 +52,10 @@ import { quoteOfDay } from "@/domains/notes/quotes";
 import { GARDEN_ACTIONS, MONTHS, gardenWork } from "@/domains/homestead/format";
 import { listListings } from "@/domains/homestead/land";
 import { listPlants } from "@/domains/homestead/plants";
+import { listBooks } from "@/domains/inventory/books";
+import { warrantyState } from "@/domains/inventory/format";
+import { listLoans } from "@/domains/inventory/loans";
+import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
 import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
@@ -68,7 +72,7 @@ export const metadata = { title: "Cockpit" };
  * (lot 3) ; finances (lot 4) ; séance du jour, habitudes et journal du soir
  * (lot 5) ; prochain voyage, derniers trophées et idée du mois (lot 6) ;
  * citation du jour et notes épinglées, travaux du potager et nouveaux
- * terrains (lot 7) ; santé du système, notifications, événements, contextes,
+ * terrains (lot 7) ; lecture en cours, prêts et garanties (lot 8) ; santé du système, notifications, événements, contextes,
  * sécurité, feuille de route (socle). Un widget n'apparaît que si son module est actif.
  */
 export default async function CockpitPage() {
@@ -123,6 +127,7 @@ export default async function CockpitPage() {
   const hallOn = modules.find((m) => m.id === "hall-of-fame")?.enabled ?? false;
   const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
   const homesteadOn = modules.find((m) => m.id === "homestead")?.enabled ?? false;
+  const inventoryOn = modules.find((m) => m.id === "inventaire")?.enabled ?? false;
   // Lot 2 : chaque widget ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
   const [briefing, weather, proposals, mails, mailCounts, parcels, hub, hubTop] = await Promise.all([
     assistantOn ? getBriefing(pool, "morning", today) : null,
@@ -165,6 +170,14 @@ export default async function CockpitPage() {
     homesteadOn ? listPlants(pool) : [],
     homesteadOn ? listListings(pool) : [],
   ]);
+  // Lot 8 : le livre en cours, les prêts ouverts et les garanties qui finissent.
+  const [readingBooks, openLoans, inventoryObjects] = await Promise.all([
+    inventoryOn ? listBooks(pool, { status: "reading" }) : [],
+    inventoryOn ? listLoans(pool, { open: true }) : [],
+    inventoryOn ? listObjects(pool) : [],
+  ]);
+  const lateLoans = openLoans.filter((l) => l.dueOn && l.dueOn < today);
+  const endingWarranties = inventoryObjects.filter((o) => warrantyState(o.warrantyUntil, today) === "ending");
   const pinnedNotes = recentNotes.filter((n) => n.pinned).slice(0, 3);
   const month = Number(today.slice(5, 7));
   const garden = gardenWork(plants, month);
@@ -200,6 +213,7 @@ export default async function CockpitPage() {
     mailCounts && mailCounts["a-traiter"] > 0 ? `${mailCounts["a-traiter"]} mail${mailCounts["a-traiter"] > 1 ? "s" : ""} à traiter.` : "",
     proposals.length > 0 ? `${proposals.length} proposition${proposals.length > 1 ? "s" : ""} à valider.` : "",
     duePrises > 0 ? `${duePrises} prise${duePrises > 1 ? "s" : ""} à confirmer.` : "",
+    lateLoans.length > 0 ? `${lateLoans.length} prêt${lateLoans.length > 1 ? "s" : ""} en retard.` : "",
     toClassify > 0 ? `${toClassify} transaction${toClassify > 1 ? "s" : ""} à classer.` : "",
     plan?.kind === "planned" ? `Séance prévue : ${plan.routine.name}${lightSession ? " (version allégée proposée)" : ""}.` : "",
     rotation && rotation.pending.length > 0 ? "Une arrivée à la salle attend ta confirmation." : "",
@@ -562,6 +576,36 @@ export default async function CockpitPage() {
               )}
             </ul>
           )}
+        </Panel>
+      )}
+
+      {inventoryOn && (readingBooks.length > 0 || openLoans.length > 0 || endingWarranties.length > 0) && (
+        <Panel id="inventaire" title="Inventaire" aside={<Link href="/inventaire">Tout voir</Link>}>
+          <ul className="list" style={{ gap: 6 }}>
+            {readingBooks.slice(0, 2).map((b) => (
+              <li key={b.id} className="row">
+                <span>En cours</span>
+                <Link href={`/inventaire/livres/${b.id}`}>{b.title}</Link>
+              </li>
+            ))}
+            {openLoans.length > 0 && (
+              <li className="row">
+                <span>Prêts en cours</span>
+                <Link className="mono tiny" href="/inventaire/prets" data-tone={lateLoans.length ? "critical" : undefined}>
+                  {openLoans.length}
+                  {lateLoans.length ? ` · ${lateLoans.length} EN RETARD` : ""}
+                </Link>
+              </li>
+            )}
+            {endingWarranties.length > 0 && (
+              <li className="row">
+                <span>Garanties qui finissent</span>
+                <Link className="mono tiny" href="/inventaire#garanties">
+                  {endingWarranties.length}
+                </Link>
+              </li>
+            )}
+          </ul>
         </Panel>
       )}
 

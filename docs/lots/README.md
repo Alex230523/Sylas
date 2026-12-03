@@ -12,7 +12,7 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | 05  | [Sport et journal](LOT-05.md)      | Sport, Journal et habitudes                                         | Livré, en recette |
 | 06  | [Mémoire de vie](LOT-06.md)        | Hall of Fame et objectifs, Voyages et souvenirs                     | Livré, en recette |
 | 07  | [Notes et Homestead](LOT-07.md)    | Notes (recherche par le sens), Homestead                            | Livré, en recette |
-| 08  | Inventaire                         | Inventaire digital                                                  | À venir           |
+| 08  | [Inventaire](LOT-08.md)            | Inventaire digital                                                  | Livré, en recette |
 | 09  | Maison connectée et Streameo       | Maison connectée et Streameo                                        | À venir           |
 
 Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.

@@ -27,8 +27,9 @@ const config: NextConfig = {
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
           {
             key: "Permissions-Policy",
-            // Micro : SYLAS seulement (dictée à l'assistant, lot 2) ; rien pour un contenu intégré.
-            value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
+            // Micro : SYLAS seulement (dictée à l'assistant, lot 2) ; caméra : SYLAS seulement (scan des
+            // codes-barres des livres, lot 8, image lue dans le navigateur et jamais envoyée) ; rien pour un contenu intégré.
+            value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
           },
         ],
       },

@@ -1,0 +1,115 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Empty, Panel } from "@/components/hud";
+import { formatDay } from "@/components/format";
+import { bookFormatOptions, bookStatusOptions } from "@/components/inventory/choices";
+import { BookEdit, ImageUpload, LoanForm, LoanReturn, RemoveButton } from "@/components/inventory/forms";
+import { localDate } from "@/lib/time";
+import { listPeople } from "@/domains/crm/people";
+import { getBook } from "@/domains/inventory/books";
+import { BOOK_STATUSES, formatIsbn } from "@/domains/inventory/format";
+import { listLoans } from "@/domains/inventory/loans";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Livre" };
+
+/** Un livre : fiche, couverture, état de lecture et note, prêts. */
+export default async function BookPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireOwnerPage();
+  const { id } = await params;
+  const pool = getPool();
+  const book = await getBook(pool, id);
+  if (!book) notFound();
+  const [loans, people] = await Promise.all([listLoans(pool, { itemId: id }), listPeople(pool, { sort: "name" })]);
+  const open = loans.find((l) => !l.returnedOn);
+  const today = localDate();
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="mono tiny muted">
+          <Link href="/inventaire/livres">LIVRES</Link> / {BOOK_STATUSES[book.status].toUpperCase()}
+        </p>
+        <h1 style={{ fontSize: 24, margin: "6px 0 4px" }}>{book.title}</h1>
+        <p className="soft">
+          {book.authors.join(", ") || "Auteur inconnu"}
+          {book.publisher ? ` · ${book.publisher}` : ""}
+          {book.publishedYear ? ` · ${book.publishedYear}` : ""}
+          {book.isbn13 ? <span className="mono tiny"> · ISBN {formatIsbn(book.isbn13)}</span> : null}
+        </p>
+      </div>
+      <div className="g">
+        <Panel id="fiche" title="Fiche" span={8}>
+          <BookEdit
+            book={{
+              id: book.id,
+              title: book.title,
+              authors: book.authors,
+              isbn13: book.isbn13,
+              publisher: book.publisher,
+              publishedYear: book.publishedYear,
+              pages: book.pages,
+              format: book.format,
+              status: book.status,
+              rating: book.rating,
+              startedOn: book.startedOn,
+              finishedOn: book.finishedOn,
+              shelf: book.shelf,
+              notes: book.notes,
+            }}
+            statuses={bookStatusOptions}
+            formats={bookFormatOptions}
+          />
+        </Panel>
+        <Panel id="couverture" title="Couverture" span={4}>
+          <div className="stack">
+            {book.hasCover ? (
+              // eslint-disable-next-line @next/next/no-img-element -- image servie par SYLAS
+              <img
+                className="cover"
+                src={`/api/inventaire/livres/${book.id}/couverture`}
+                alt={`Couverture de « ${book.title} »`}
+                width={160}
+                height={240}
+              />
+            ) : (
+              <Empty>Pas de couverture.</Empty>
+            )}
+            <ImageUpload path={`/api/inventaire/livres/${book.id}/couverture`} label="Changer la couverture" hasImage={book.hasCover} />
+          </div>
+        </Panel>
+        <Panel id="pret" title="Prêt" span={8}>
+          {open ? (
+            <div className="cluster">
+              <span>
+                {open.direction === "out" ? `Prêté à ${open.personName}` : `Emprunté à ${open.personName}`} le {formatDay(open.lentOn)}
+                {open.dueOn ? `, retour prévu le ${formatDay(open.dueOn)}` : ""}.
+              </span>
+              <LoanReturn loanId={open.id} label={book.title} />
+            </div>
+          ) : (
+            <LoanForm itemId={book.id} people={people.map((p) => ({ id: p.id, label: p.displayName }))} today={today} />
+          )}
+          {loans.filter((l) => l.returnedOn).length > 0 && (
+            <p className="tiny soft" style={{ marginTop: 8 }}>
+              Déjà prêté :{" "}
+              {loans
+                .filter((l) => l.returnedOn)
+                .map((l) => `${l.personName} (${formatDay(l.lentOn)})`)
+                .join(", ")}
+            </p>
+          )}
+        </Panel>
+        <Panel id="actions" title="Actions" span={4}>
+          <RemoveButton
+            path={`/api/inventaire/livres/${book.id}`}
+            label="Retirer le livre"
+            confirm="Retirer ce livre de la bibliothèque ?"
+            then="/inventaire/livres"
+          />
+        </Panel>
+      </div>
+    </div>
+  );
+}

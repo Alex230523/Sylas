@@ -38,3 +38,25 @@ export function HomesteadTabs({ current }: { current: (typeof HOMESTEAD_TABS)[nu
     </nav>
   );
 }
+
+/** Onglets de l'Inventaire (lot 8). */
+const INVENTORY_TABS = [
+  { href: "/inventaire", label: "Vue d'ensemble" },
+  { href: "/inventaire/livres", label: "Livres" },
+  { href: "/inventaire/objets", label: "Objets" },
+  { href: "/inventaire/wishlist", label: "Wishlist" },
+  { href: "/inventaire/prets", label: "Prêts" },
+  { href: "/inventaire/assurance", label: "Pour l'assurance" },
+] as const;
+
+export function InventoryTabs({ current }: { current: (typeof INVENTORY_TABS)[number]["href"] | null }) {
+  return (
+    <nav className="tabs" aria-label="Inventaire">
+      {INVENTORY_TABS.map((tab) => (
+        <Link key={tab.href} href={tab.href} aria-current={tab.href === current ? "page" : undefined}>
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

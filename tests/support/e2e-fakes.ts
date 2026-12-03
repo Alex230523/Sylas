@@ -2,7 +2,15 @@ import { FakeAnthropic } from "./fake-anthropic";
 import { FakeContractApp } from "./fake-app";
 import { FakeWeather } from "./fake-weather";
 import { FakeActualServer } from "./fake-actual";
-import { E2E_ACTUAL_BUDGETS, E2E_FAKE_ACTUAL_URL, E2E_FAKE_AI_URL, E2E_FAKE_APP_URL, E2E_FAKE_WEATHER_URL } from "./e2e-settings";
+import { FakeOpenLibrary } from "./fake-openlibrary";
+import {
+  E2E_ACTUAL_BUDGETS,
+  E2E_FAKE_ACTUAL_URL,
+  E2E_FAKE_AI_URL,
+  E2E_FAKE_APP_URL,
+  E2E_FAKE_OPENLIBRARY_URL,
+  E2E_FAKE_WEATHER_URL,
+} from "./e2e-settings";
 
 /**
  * Faux services des tests de bout en bout (lot 2), démarrés par
@@ -18,7 +26,8 @@ import { E2E_ACTUAL_BUDGETS, E2E_FAKE_ACTUAL_URL, E2E_FAKE_AI_URL, E2E_FAKE_APP_
  *   (tâches = « À faire » de sa console, pas de `close_task`) ;
  * - un faux serveur d'Actual Budget (lot 4) : l'API HTTP du branchement
  *   (mot de passe, liste des budgets). La lecture d'un budget, faite par le
- *   worker, est jouée par le test lui-même (tests/e2e/lot-04.spec.ts).
+ *   worker, est jouée par le test lui-même (tests/e2e/lot-04.spec.ts) ;
+ * - une fausse Open Library (lot 8) : fiches et couvertures de livres fictifs.
  *
  * Ports fixes (tests/support/e2e-settings.ts) : le serveur de SYLAS lancé par
  * Playwright les reçoit dans son environnement.
@@ -64,9 +73,11 @@ export async function startE2eFakes(): Promise<{ stop: () => Promise<void> }> {
   ];
   await actual.start(Number(new URL(E2E_FAKE_ACTUAL_URL).port));
 
+  const openLibrary = await new FakeOpenLibrary().start(Number(new URL(E2E_FAKE_OPENLIBRARY_URL).port));
+
   return {
     stop: async () => {
-      await Promise.all([ai.stop(), weather.stop(), app.stop(), actual.stop()]);
+      await Promise.all([ai.stop(), weather.stop(), app.stop(), actual.stop(), openLibrary.stop()]);
     },
   };
 }

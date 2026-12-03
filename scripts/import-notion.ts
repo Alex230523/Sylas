@@ -22,6 +22,10 @@
  *     --espaces <base « Rooms - Homestead »> --elements <base « Catégories élément »> \
  *     --plantes <base « Plantes et arbre »> [--appliquer] [--details]
  *
+ * Lot 8 : bibliothèque et wishlist :
+ *
+ *   NOTION_TOKEN_FILE=… npm run import:notion -- --bibliotheque <base « Library »> --wishlist <base « My wishlist »> [--appliquer]
+ *
  * Sans --appliquer, c'est un ESSAI : le script montre ce qu'il importerait,
  * sans rien écrire. Les identifiants sont les 32 caractères à la fin du lien
  * Notion (« Copier le lien »).
@@ -34,6 +38,7 @@ import { applyImportPlan, buildImportPlan, summarizePlan, type PlannedProject } 
 import { applyHabitsPlan, buildHabitsPlan } from "../src/connectors/notion/habits";
 import { countTasks, type PlannedTask } from "../src/connectors/notion/plan";
 import { applyKnowledgePlan, buildKnowledgePlan, type KnowledgeSources } from "../src/connectors/notion/knowledge";
+import { applyInventoryPlan, buildInventoryPlan, type InventorySources } from "../src/connectors/notion/inventory";
 
 const ID = /([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})(?:[?#].*)?$/i;
 
@@ -78,6 +83,8 @@ async function main() {
       espaces: { type: "string", multiple: true },
       elements: { type: "string", multiple: true },
       plantes: { type: "string", multiple: true },
+      bibliotheque: { type: "string", multiple: true },
+      wishlist: { type: "string", multiple: true },
       appliquer: { type: "boolean", default: false },
       "inclure-faites": { type: "boolean", default: false },
       details: { type: "boolean", default: false },
@@ -98,10 +105,15 @@ async function main() {
     plants: (values.plantes ?? []).map(notionId),
   };
   const knowledgeWanted = Object.values(knowledge).some((ids) => ids.length > 0);
+  const inventory: InventorySources = {
+    library: (values.bibliotheque ?? []).map(notionId),
+    wishlist: (values.wishlist ?? []).map(notionId),
+  };
+  const inventoryWanted = inventory.library.length > 0 || inventory.wishlist.length > 0;
   const tasksWanted = Boolean(sources.sectionPages.length || sources.taskManagers.length || sources.taskDatabases.length);
-  if (!tasksWanted && !habitDatabases.length && !knowledgeWanted) {
+  if (!tasksWanted && !habitDatabases.length && !knowledgeWanted && !inventoryWanted) {
     console.error(
-      "Rien à importer : indique au moins --page, --task-manager, --base-taches, --habitudes, --notes, --ressources, --citations, --espaces, --elements ou --plantes (voir docs/runbooks/importer-depuis-notion.md).",
+      "Rien à importer : indique au moins --page, --task-manager, --base-taches, --habitudes, --notes, --ressources, --citations, --espaces, --elements, --plantes, --bibliotheque ou --wishlist (voir docs/runbooks/importer-depuis-notion.md).",
     );
     process.exit(2);
   }
@@ -114,6 +126,7 @@ async function main() {
   const notion = new NotionClient(token);
   if (habitDatabases.length) await importHabits(notion, habitDatabases, values.appliquer, values.details);
   if (knowledgeWanted) await importKnowledge(notion, knowledge, values.appliquer, values.details);
+  if (inventoryWanted) await importInventory(notion, inventory, values.appliquer, values.details);
   if (!tasksWanted) return;
 
   console.log("Lecture de Notion (lecture seule)…");
@@ -212,6 +225,35 @@ async function importKnowledge(notion: NotionClient, sources: KnowledgeSources, 
     console.log(
       `Import terminé : ${counts.notes} note(s), ${counts.quotes} citation(s), ${counts.spaces} espace(s), ` +
         `${counts.elements} élément(s), ${counts.plants} plante(s) créés ; ${counts.existing} déjà présent(s), laissé(s) tels quels.`,
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Bibliothèque et wishlist (lot 8). */
+async function importInventory(notion: NotionClient, sources: InventorySources, apply: boolean, details: boolean) {
+  console.log("Lecture de la bibliothèque et de la wishlist (lecture seule)…");
+  const plan = await buildInventoryPlan(notion, sources);
+  console.log(`Trouvé : ${plan.books.length} livre(s), ${plan.wishes.length} envie(s). Les images de Notion ne sont pas reprises.`);
+  if (plan.unknown.length) {
+    console.log("Valeurs que SYLAS ne connaît pas (remplacées par la valeur par défaut) :");
+    for (const value of plan.unknown) console.log(`  ? ${value}`);
+  }
+  if (details) {
+    for (const book of plan.books)
+      console.log(`  📖 ${book.title}${book.authors.length ? ` — ${book.authors.join(", ")}` : ""} (${book.status})`);
+    for (const wish of plan.wishes) console.log(`  ✦ ${wish.name} (${wish.priority})`);
+  }
+  if (!apply) {
+    console.log("Essai terminé pour la bibliothèque et la wishlist : rien n'a été écrit. Relance avec --appliquer pour importer.");
+    return;
+  }
+  const pool = createPool({ connectionString: databaseUrl(), applicationName: "sylas-import-notion", max: 2 });
+  try {
+    const counts = await applyInventoryPlan(pool, plan, "owner");
+    console.log(
+      `Import terminé : ${counts.books} livre(s), ${counts.wishes} envie(s) créés ; ${counts.existing} déjà présent(s), laissé(s) tels quels.`,
     );
   } finally {
     await pool.end();

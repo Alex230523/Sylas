@@ -25,6 +25,8 @@ import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 import { getNote } from "@/domains/notes/notes";
 import { getSpace } from "@/domains/homestead/spaces";
+import { getBook } from "@/domains/inventory/books";
+import { getObject } from "@/domains/inventory/objects";
 
 export const metadata = { title: "Élément" };
 
@@ -74,6 +76,10 @@ export default async function ItemPage({
     if (item.kind === "land_listing") redirect("/homestead/terrains");
     if (item.kind === "homestead_item" && item.metadata.sub === "space" && (await getSpace(pool, id))) redirect(`/homestead/espaces/${id}`);
     if (item.kind === "homestead_item" && item.metadata.sub === "element") redirect("/homestead#elements");
+    // Lot 8 : inventaire.
+    if (item.kind === "book" && (await getBook(pool, id))) redirect(`/inventaire/livres/${id}`);
+    if (item.kind === "object" && (await getObject(pool, id))) redirect(`/inventaire/objets/${id}`);
+    if (item.kind === "wish") redirect("/inventaire/wishlist");
   }
   const [links, history] = await Promise.all([listLinks(pool, id), listEvents(pool, { itemId: id, limit: 20 })]);
   const metadataEntries = Object.entries(item.metadata);

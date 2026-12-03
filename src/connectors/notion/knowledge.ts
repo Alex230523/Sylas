@@ -361,7 +361,7 @@ export function readPlantPage(page: NotionPage, unknown: string[]): PlannedPlant
 
 // ── Lecture de Notion ────────────────────────────────────────────────────
 
-async function pagesOf(client: NotionClient, databaseId: string): Promise<NotionPage[]> {
+export async function pagesOf(client: NotionClient, databaseId: string): Promise<NotionPage[]> {
   const pages: NotionPage[] = [];
   for (const source of await client.dataSources(databaseId)) {
     for (const page of await client.queryDataSource(source.id)) if (!page.in_trash) pages.push(page);

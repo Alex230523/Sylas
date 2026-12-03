@@ -20,7 +20,7 @@ const stats: RecapStats = {
   sportKm: 1234.4,
   trophies: 9,
   bucketDone: 2,
-  booksRead: null,
+  booksRead: 0,
 };
 
 describe("objectifs et progression", () => {

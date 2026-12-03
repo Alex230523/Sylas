@@ -78,6 +78,8 @@ export function metricValue(
       return stats.trophies;
     case "bucket":
       return stats.bucketDone;
+    case "books":
+      return stats.booksRead;
     case "manual":
       return options.manualValue;
   }

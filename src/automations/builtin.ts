@@ -44,6 +44,7 @@ import {
 } from "./memory-reminders";
 import { gardenCalendar, queueLandFromEvent, readLandAlerts, summarizeMemos } from "./knowledge-reminders";
 import { GARDEN_ACTIONS } from "../domains/homestead/format";
+import { overdueLoanReminders, warrantyReminders } from "./inventory-reminders";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -995,6 +996,38 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
             itemIds: created.flatMap((r) => (r.taskId ? [r.taskId] : [])),
           }
         : { status: "skipped", summary: reminders.length ? "rappels du mois déjà faits" : "rien à semer, planter ou récolter ce mois-ci" };
+    },
+  },
+
+  "fin-de-garantie": {
+    async onSchedule(ctx) {
+      const run = await warrantyReminders(ctx.pool, ctx.actor, ctx.today, ctx.dryRun);
+      if (ctx.dryRun) {
+        return {
+          summary: run.objects.length
+            ? plural(run.objects.length, "garantie à rappeler", "garanties à rappeler")
+            : "aucune garantie qui finit",
+          details: run.objects,
+        };
+      }
+      return run.created.length
+        ? { summary: plural(run.created.length, "garantie qui finit", "garanties qui finissent"), itemIds: run.created }
+        : { status: "skipped", summary: "aucune garantie qui finit dans les 30 jours" };
+    },
+  },
+
+  "prets-en-retard": {
+    async onSchedule(ctx) {
+      const run = await overdueLoanReminders(ctx.pool, ctx.actor, ctx.today, ctx.dryRun);
+      if (ctx.dryRun) {
+        return {
+          summary: run.loans.length ? plural(run.loans.length, "prêt en retard", "prêts en retard") : "aucun prêt en retard",
+          details: run.loans,
+        };
+      }
+      return run.notified.length
+        ? { summary: plural(run.notified.length, "prêt en retard signalé", "prêts en retard signalés"), itemIds: run.notified }
+        : { status: "skipped", summary: "aucun nouveau prêt en retard" };
     },
   },
 };

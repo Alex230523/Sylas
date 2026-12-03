@@ -20,6 +20,8 @@ export const E2E_FAKE_WEATHER_URL = "http://127.0.0.1:3102";
 export const E2E_FAKE_APP_URL = "http://127.0.0.1:3103";
 /** Faux serveur d'Actual Budget (lot 4) : son API HTTP de branchement (version, connexion, budgets). */
 export const E2E_FAKE_ACTUAL_URL = "http://127.0.0.1:3104";
+/** Fausse Open Library (lot 8) : fiches et couvertures de livres fictifs. */
+export const E2E_FAKE_OPENLIBRARY_URL = "http://127.0.0.1:3105";
 /** Budgets que ce faux serveur annonce (fictifs). */
 export const E2E_ACTUAL_BUDGETS = {
   perso: { groupId: "e2e-perso-0000-0000-000000000001", name: "Perso (e2e)" },

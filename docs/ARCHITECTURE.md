@@ -349,6 +349,28 @@ Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu
  mail trié d'un site suivi ─► land_extractions ─► Claude Haiku (sans outil) ─► annonces (adresse unique) ─► note sur 100
 ```
 
+## Modèle de données (lot 08)
+
+| Table               | Migration | Rôle                                                                                                                              |
+| ------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `books`             | 0024      | Un livre par élément `book` : ISBN-13 unique, auteurs, état et dates de lecture, note, format, couverture (500 Ko au plus)        |
+| `inventory_objects` | 0024      | Un objet par élément `object` : catégorie, pièce, collection, marque, modèle, série, prix, valeur, garantie, photo (5 Mo au plus) |
+| `wishes`            | 0024      | Une envie par élément `wish` : prix, adresse web, priorité, catégorie, obtention et objet créé                                    |
+| `loans`             | 0024      | Prêts d'un livre ou d'un objet (prêté ou emprunté), fiche du CRM ou nom, dates, tâche de rappel ; un seul prêt ouvert par élément |
+
+Les objectifs du Hall of Fame gagnent la mesure `books` (livres lus).
+
+### Inventaire ([ADR 0034](decisions/0034-inventaire.md))
+
+```
+ iPhone ou Mac : caméra ─► ZXing (dans la page) ─► EAN-13 978/979 ─► POST /api/inventaire/livres/isbn (ISBN seul)
+        serveur ─► Open Library (fiche, puis couverture vérifiée) ─► books (+ couverture en base) ; panne ─► fiche à la main
+ objet ─► facture (coffre ou Paperless, attached_to) ; achat (transaction d'Actual, paid_by) ; photo en base
+ prêt avec date ─► tâche « Récupérer … » (involves objet et personne) ; « C'est rendu » ─► tâche faite
+ 8 h 25 ─► garanties qui finissent dans 30 jours ─► une tâche par date de fin ; 18 h 05 ─► prêts en retard ─► notification sans nom
+ /inventaire/assurance ─► page imprimable par pièce ─► impression du navigateur (PDF)
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```

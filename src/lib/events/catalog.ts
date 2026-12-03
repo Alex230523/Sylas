@@ -201,6 +201,26 @@ export const EVENT_SCHEMAS = {
   "homestead.listing_added": z.object({ source: z.enum(["manual", "mail"]) }),
   "homestead.listing_rated": z.object({ status: z.enum(["new", "to_visit", "favorite", "rejected"]) }),
   "homestead.alert_read": z.object({ listings: count }),
+  // Lot 8 · Inventaire (ADR 0034) : jamais un titre, un nom, un prix ni un numéro de série.
+  "inventory.book_added": z.object({
+    source: z.enum(["sylas", "openlibrary", "notion"]),
+    format: z.enum(["paper", "ebook", "audio"]),
+    status: z.enum(["wishlist", "to_read", "reading", "read", "abandoned"]),
+  }),
+  "inventory.book_status": z.object({ status: z.enum(["wishlist", "to_read", "reading", "read", "abandoned"]) }),
+  "inventory.object_saved": z.object({
+    action: z.enum(["created", "updated"]),
+    category: z.string().regex(/^[a-z]+$/),
+    source: z.enum(["sylas", "wishlist"]),
+  }),
+  "inventory.image_changed": z.object({ kind: z.enum(["cover", "photo"]), removed: z.boolean() }),
+  "inventory.wish_saved": z.object({ action: z.enum(["created", "updated"]), priority: z.enum(["high", "medium", "low", "someday"]) }),
+  "inventory.wish_obtained": z.object({ toInventory: z.boolean() }),
+  "inventory.loan_opened": z.object({ direction: z.enum(["out", "in"]), withTask: z.boolean() }),
+  "inventory.loan_closed": z.object({ direction: z.enum(["out", "in"]), late: z.boolean() }),
+  "inventory.loan_overdue": z.object({ direction: z.enum(["out", "in"]) }),
+  "inventory.warranty_reminded": z.object({}),
+  "import.notion_inventory_completed": z.object({ books: count, wishes: count, existing: count }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -295,6 +315,17 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "homestead.listing_added": "Homestead : annonce de terrain",
   "homestead.listing_rated": "Homestead : annonce triée",
   "homestead.alert_read": "Homestead : alerte immobilière lue",
+  "inventory.book_added": "Inventaire : livre ajouté",
+  "inventory.book_status": "Inventaire : lecture",
+  "inventory.object_saved": "Inventaire : objet",
+  "inventory.image_changed": "Inventaire : couverture ou photo",
+  "inventory.wish_saved": "Inventaire : envie",
+  "inventory.wish_obtained": "Inventaire : envie obtenue",
+  "inventory.loan_opened": "Inventaire : prêt",
+  "inventory.loan_closed": "Inventaire : retour de prêt",
+  "inventory.loan_overdue": "Inventaire : prêt en retard",
+  "inventory.warranty_reminded": "Inventaire : fin de garantie",
+  "import.notion_inventory_completed": "Import Notion : bibliothèque et wishlist",
 };
 
 export function isEventType(value: string): value is EventType {

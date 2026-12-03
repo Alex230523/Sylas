@@ -1,0 +1,175 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Empty, Panel } from "@/components/hud";
+import { formatDay } from "@/components/format";
+import { objectCategoryOptions } from "@/components/inventory/choices";
+import { ImageUpload, LinkPicker, LoanForm, LoanReturn, ObjectForm, RemoveButton, UnlinkButton } from "@/components/inventory/forms";
+import { localDate } from "@/lib/time";
+import { listPeople } from "@/domains/crm/people";
+import { CATEGORIES } from "@/domains/documents/format";
+import { formatCents } from "@/domains/finances/format";
+import { OBJECT_CATEGORIES, WARRANTY_LABELS, warrantyState } from "@/domains/inventory/format";
+import { listLoans } from "@/domains/inventory/loans";
+import { documentCandidates, getObject, objectDocuments, objectPlaces, objectPurchase } from "@/domains/inventory/objects";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Objet" };
+
+/** Un objet : fiche, photo, facture et garantie (Documents), achat (Finances), prêts. */
+export default async function ObjectPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireOwnerPage();
+  const { id } = await params;
+  const pool = getPool();
+  const object = await getObject(pool, id);
+  if (!object) notFound();
+  const today = localDate();
+  const [places, documents, candidates, purchase, loans, people] = await Promise.all([
+    objectPlaces(pool),
+    objectDocuments(pool, id),
+    documentCandidates(pool),
+    objectPurchase(pool, id, today),
+    listLoans(pool, { itemId: id }),
+    listPeople(pool, { sort: "name" }),
+  ]);
+  const linkedDocs = new Set(documents.map((d) => d.id));
+  const open = loans.find((l) => !l.returnedOn);
+  const warranty = warrantyState(object.warrantyUntil, today);
+  const categoryLabel = (c: string) => CATEGORIES[c as keyof typeof CATEGORIES] ?? c;
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="mono tiny muted">
+          <Link href="/inventaire/objets">OBJETS</Link> / {(object.room ?? "SANS PIÈCE").toUpperCase()}
+        </p>
+        <h1 style={{ fontSize: 24, margin: "6px 0 4px" }}>{object.name}</h1>
+        <p className="soft">
+          {OBJECT_CATEGORIES[object.category]}
+          {[object.brand, object.model].filter(Boolean).length ? ` · ${[object.brand, object.model].filter(Boolean).join(" ")}` : ""}
+          {" · "}
+          <span data-tone={warranty === "ending" || warranty === "expired" ? "warning" : undefined}>
+            {WARRANTY_LABELS[warranty]}
+            {object.warrantyUntil ? ` (${formatDay(object.warrantyUntil)})` : ""}
+          </span>
+        </p>
+      </div>
+      <div className="g">
+        <Panel id="fiche" title="Fiche" span={8}>
+          <ObjectForm
+            object={{
+              id: object.id,
+              name: object.name,
+              notes: object.notes,
+              category: object.category,
+              room: object.room,
+              collection: object.collection,
+              brand: object.brand,
+              model: object.model,
+              serial: object.serial,
+              quantity: object.quantity,
+              purchasedOn: object.purchasedOn,
+              price: object.priceCents === null ? null : object.priceCents / 100,
+              value: object.valueCents === null ? null : object.valueCents / 100,
+              warrantyUntil: object.warrantyUntil,
+            }}
+            categories={objectCategoryOptions}
+            rooms={places.rooms}
+            collections={places.collections}
+          />
+        </Panel>
+        <Panel id="photo" title="Photo" span={4}>
+          <div className="stack">
+            {object.hasPhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element -- image servie par SYLAS
+              <img className="photo" src={`/api/inventaire/objets/${object.id}/photo`} alt={`Photo de « ${object.name} »`} />
+            ) : (
+              <Empty>Pas de photo : utile en cas de sinistre.</Empty>
+            )}
+            <ImageUpload
+              path={`/api/inventaire/objets/${object.id}/photo`}
+              label="Prendre ou choisir une photo"
+              hasImage={object.hasPhoto}
+            />
+          </div>
+        </Panel>
+        <Panel id="documents" title="Facture et garantie" aside={<b>{documents.length}</b>} span={6}>
+          {documents.length === 0 ? (
+            <Empty>Aucun document relié. Range d&apos;abord la facture dans Documents, puis relie-la ici.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {documents.map((d) => (
+                <li key={d.id} className="row">
+                  <span>
+                    <Link href={`/documents/${d.id}`}>{d.title}</Link>
+                    <span className="tiny soft"> · {categoryLabel(d.category)}</span>
+                  </span>
+                  <UnlinkButton path={`/api/inventaire/objets/${object.id}/documents/${d.id}`} label={d.title} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <LinkPicker
+            path={`/api/inventaire/objets/${object.id}/documents`}
+            field="documentId"
+            label="Document des Documents"
+            button="Relier"
+            options={candidates
+              .filter((c) => !linkedDocs.has(c.id))
+              .map((c) => ({ id: c.id, label: `${c.title} (${categoryLabel(c.category)})` }))}
+          />
+        </Panel>
+        <Panel id="achat" title="Achat" span={6}>
+          {purchase.linked.length === 0 ? (
+            <Empty>Aucune transaction reliée.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {purchase.linked.map((t) => (
+                <li key={t.itemId} className="row">
+                  <span>
+                    {t.title} <span className="tiny soft">· {formatDay(t.bookedOn)}</span>
+                  </span>
+                  <span className="cluster">
+                    <span className="mono tiny">{formatCents(Math.abs(t.amountCents))}</span>
+                    <UnlinkButton path={`/api/inventaire/objets/${object.id}/achat/${t.itemId}`} label={t.title} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <LinkPicker
+            path={`/api/inventaire/objets/${object.id}/achat`}
+            field="transactionId"
+            label="Transaction proche de l'achat"
+            button="Relier"
+            options={purchase.suggestions.map((t) => ({
+              id: t.itemId,
+              label: `${t.title} · ${t.bookedOn} · ${formatCents(Math.abs(t.amountCents))}`,
+            }))}
+          />
+        </Panel>
+        <Panel id="pret" title="Prêt" span={8}>
+          {open ? (
+            <div className="cluster">
+              <span>
+                {open.direction === "out" ? `Prêté à ${open.personName}` : `Emprunté à ${open.personName}`} le {formatDay(open.lentOn)}
+                {open.dueOn ? `, retour prévu le ${formatDay(open.dueOn)}` : ""}.
+              </span>
+              <LoanReturn loanId={open.id} label={object.name} />
+            </div>
+          ) : (
+            <LoanForm itemId={object.id} people={people.map((p) => ({ id: p.id, label: p.displayName }))} today={today} />
+          )}
+        </Panel>
+        <Panel id="actions" title="Actions" span={4}>
+          <RemoveButton
+            path={`/api/inventaire/objets/${object.id}`}
+            label="Retirer l'objet"
+            confirm="Retirer cet objet de l'inventaire ?"
+            then="/inventaire/objets"
+          />
+        </Panel>
+      </div>
+    </div>
+  );
+}

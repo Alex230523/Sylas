@@ -260,3 +260,29 @@ export function embeddingsService(env: EnvSource = process.env): { url: string; 
   }
   return { url: url.replace(/\/+$/, ""), model: readSetting(env, "SYLAS_EMBEDDINGS_MODEL") ?? "intfloat/multilingual-e5-small" };
 }
+
+/**
+ * Lot 8 : Open Library, pour la fiche et la couverture d'un livre scanné
+ * (ADR 0034). Par défaut le service public ; « off » coupe la recherche (la
+ * fiche se remplit alors à la main). Les tests pointent vers un faux serveur.
+ */
+export function openLibraryService(env: EnvSource = process.env): { baseUrl: string; coversUrl: string } | undefined {
+  const base = readSetting(env, "SYLAS_OPENLIBRARY_URL") ?? "https://openlibrary.org";
+  if (base.toLowerCase() === "off") return undefined;
+  const covers =
+    readSetting(env, "SYLAS_OPENLIBRARY_COVERS_URL") ?? (base === "https://openlibrary.org" ? "https://covers.openlibrary.org" : base);
+  for (const [name, value] of [
+    ["SYLAS_OPENLIBRARY_URL", base],
+    ["SYLAS_OPENLIBRARY_COVERS_URL", covers],
+  ] as const) {
+    let parsed: URL;
+    try {
+      parsed = new URL(value);
+    } catch {
+      throw new ConfigError(`${name} doit être une adresse http(s) (ou « off »).`);
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:")
+      throw new ConfigError(`${name} doit être une adresse http(s) (ou « off »).`);
+  }
+  return { baseUrl: base.replace(/\/+$/, ""), coversUrl: covers.replace(/\/+$/, "") };
+}

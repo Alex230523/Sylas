@@ -1,4 +1,4 @@
-# Importer depuis Notion (tâches, habitudes, notes et Homestead)
+# Importer depuis Notion (tâches, habitudes, notes, Homestead et inventaire)
 
 Quand : une fois au démarrage du lot 1 (tâches), une fois au lot 5 (habitudes), une fois au lot 7 (notes, citations, Homestead), puis autant de fois que voulu (l'import est **rejouable** : il n'ajoute que les nouveautés, ne modifie ni ne supprime rien dans SYLAS, et ne touche jamais à Notion). Décisions : [ADR 0016](../decisions/0016-import-notion.md), [ADR 0029](../decisions/0029-journal-et-habitudes.md) pour les habitudes, [ADR 0032](../decisions/0032-notes-blocs-et-recherche-locale.md) et [ADR 0033](../decisions/0033-homestead.md) pour les notes et le Homestead.
 
@@ -25,6 +25,8 @@ Dans Notion, **Copier le lien** de chaque élément ; l'identifiant est la suite
 | Base « Rooms - Homestead » (lot 7)              | `--espaces`      |
 | Base « Catégories élément » (lot 7)             | `--elements`     |
 | Base « Plantes et arbre » (lot 7)               | `--plantes`      |
+| Base « Library » ou « My Library » (lot 8)      | `--bibliotheque` |
+| Base « Wishlist » (lot 8)                       | `--wishlist`     |
 
 ## 3. Essai (rien n'est écrit)
 
@@ -89,3 +91,17 @@ Ce que l'essai annonce :
 Relancer avec `--appliquer`. Une note garde son contenu (titres, listes, cases, citations, code, en texte simple), son étiquette (Notes) ou son type (Resources) comme catégorie, et le statut « Pinned » l'épingle ; le lien d'une ressource est placé en tête. Les relations Catégories → Rooms et Plantes → Espace deviennent les espaces des éléments et des plantes. Les mois de semis, plantation et récolte, l'exposition, le sol, les résistances, la toxicité et les usages sont repris.
 
 Rejouer l'import n'ajoute que les nouvelles pages : ce qui a déjà été importé n'est ni recréé ni modifié, même si Notion a changé entre-temps.
+
+## Bibliothèque et wishlist (lot 8)
+
+Choix d'Alex : **Library** et **Wishlist**. La base « Library » contient plusieurs sources de données (livres, auteurs, genres, notes) : SYLAS ne lit que celle des livres (celle qui a un état et des auteurs, des pages ou un format) ; les auteurs et les genres reliés sont lus par leur titre. La base « My Library », plus simple (listes au lieu de relations), se lit de la même façon avec la même option. Partager ces bases avec l'intégration `SYLAS import` si besoin.
+
+```sh
+docker compose run --rm -v "$PWD/secrets/notion_token:/run/secrets/notion_token:ro" \
+  -e NOTION_TOKEN_FILE=/run/secrets/notion_token worker \
+  npm run import:notion -- --bibliotheque <id> --wishlist <id> --details
+```
+
+L'essai annonce le nombre de livres et d'envies, et les **valeurs inconnues** (un état de lecture, un format ou une priorité que SYLAS ne connaît pas) : l'état devient « à lire » (ou « lu » si une date de lecture existe), le format « papier », la priorité « moyenne ». Relancer avec `--appliquer`.
+
+Ce qui est repris : titre, auteurs, état (« Want to read » → à lire, « Wishlist » → wishlist, « Currently reading » / « Reading » → en cours, « Read » / « Finished » → lu), format, note (étoiles), pages, année de parution, dates de lecture (ou l'année de fin, posée au 31 décembre), genres (dans les notes). Pour la wishlist : nom, description, prix, priorité (« Alex très heureux » → haute, « Quand je serai riche » → un jour…), catégorie, lien. **Les images de Notion ne sont pas reprises** (leurs adresses expirent) : scanner le livre dans SYLAS lui donne sa couverture. Un livre importé n'a pas d'ISBN ; le scanner ensuite crée un second livre (l'ISBN n'est pas connu de la fiche importée) : dans ce cas, ajouter l'ISBN à la fiche importée plutôt que scanner.

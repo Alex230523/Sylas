@@ -18,6 +18,7 @@ const LINKS = [
   { href: "/hall-of-fame", label: "Hall of Fame" },
   { href: "/notes", label: "Notes" },
   { href: "/homestead", label: "Homestead" },
+  { href: "/inventaire", label: "Inventaire" },
   { href: "/assistant", label: "Assistant" },
   { href: "/hub", label: "Méga hub" },
   { href: "/automatisations", label: "Automatisations" },

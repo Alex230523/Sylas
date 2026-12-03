@@ -444,6 +444,27 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     schedule: { kind: "daily", at: "08:20" },
     defaultEnabled: true,
   },
+  // Lot 8 · Inventaire (ADR 0034) : rien ne part chez Claude.
+  {
+    id: "fin-de-garantie",
+    name: "Fin de garantie",
+    description:
+      "Un objet dont la garantie finit dans moins de 30 jours donne une tâche « Vérifier … avant la fin de garantie », une semaine avant la date, une seule fois.",
+    lot: 8,
+    modules: ["inventaire"],
+    schedule: { kind: "daily", at: "08:25" },
+    defaultEnabled: true,
+  },
+  {
+    id: "prets-en-retard",
+    name: "Prêts en retard",
+    description:
+      "Un livre ou un objet prêté (ou emprunté) dont la date de retour est passée : une notification, une fois. La tâche de rappel existe depuis le prêt.",
+    lot: 8,
+    modules: ["inventaire"],
+    schedule: { kind: "daily", at: "18:05" },
+    defaultEnabled: true,
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

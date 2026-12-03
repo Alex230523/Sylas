@@ -33,7 +33,11 @@
  * - lot 7 : des notes (dont une épinglée qui en mentionne une autre, et un
  *   modèle), des citations, un Homestead (espaces sur les quatre systèmes,
  *   éléments, plantes et la tâche du potager du mois), des critères et trois
- *   annonces de terrain, dont une notée.
+ *   annonces de terrain, dont une notée ;
+ * - lot 8 : une bibliothèque (un livre lu, un en cours, un à lire, un en
+ *   wishlist), des objets rangés par pièce (dont une garantie qui finit
+ *   bientôt), deux envies, un livre prêté et un objet prêté en retard. Sans
+ *   Open Library : pas de couvertures.
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -92,6 +96,10 @@ import { createQuote } from "../src/domains/notes/quotes";
 import { createElement, createSpace } from "../src/domains/homestead/spaces";
 import { createPlant, gardenReminders } from "../src/domains/homestead/plants";
 import { createListing, saveCriteria, updateListing } from "../src/domains/homestead/land";
+import { createBook } from "../src/domains/inventory/books";
+import { createObject } from "../src/domains/inventory/objects";
+import { createWish } from "../src/domains/inventory/wishes";
+import { openLoan } from "../src/domains/inventory/loans";
 
 if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
   console.error("demo:seed refuse de tourner en production (données fictives).");
@@ -699,6 +707,9 @@ try {
 
   // Lot 7 : notes, citations, Homestead et terrains.
   created += await seedDemoKnowledge();
+
+  // Lot 8 : livres, objets, envies et prêts.
+  created += await seedDemoInventory();
 
   let linked = 0;
   for (const link of [
@@ -1441,4 +1452,88 @@ async function seedDemoKnowledge(): Promise<number> {
     created++;
   }
   return created;
+}
+
+/**
+ * Inventaire de démonstration (lot 8). Tout passe par les fonctions du
+ * module (dates de lecture, prêts avec leur tâche de rappel) ; le premier
+ * livre, marqué « démo », rend l'ensemble rejouable.
+ */
+async function seedDemoInventory(): Promise<number> {
+  if ((await pool.query(`SELECT 1 FROM items WHERE source = 'demo' AND external_id = 'demo-livre-lu'`)).rowCount) return 0;
+  return withTransaction(pool, async (client) => {
+    let created = 0;
+    const book = async (externalId: string | null, input: Parameters<typeof createBook>[1]) => {
+      const { id } = await createBook(client, input, "system", { today });
+      if (externalId) await markDemo(client, id, externalId);
+      created++;
+      return id;
+    };
+    await book("demo-livre-lu", {
+      title: "Le Jardin d'hiver (démo)",
+      authors: ["Autrice Exemple"],
+      publisher: "Éditions Exemple",
+      publishedYear: 2019,
+      pages: 280,
+      status: "read",
+      rating: 5,
+      startedOn: addDays(today, -75),
+      finishedOn: addDays(today, -60),
+      shelf: "Salon",
+    });
+    await book(null, {
+      title: "Manuel du potager (démo)",
+      authors: ["Auteur Fictif"],
+      pages: 190,
+      status: "reading",
+      startedOn: addDays(today, -6),
+    });
+    const lent = await book(null, {
+      title: "Traité de menuiserie (démo)",
+      authors: ["Auteur Fictif", "Autrice Exemple"],
+      status: "to_read",
+    });
+    await book(null, { title: "Roman d'été (démo)", authors: ["Autrice Exemple"], format: "ebook", status: "wishlist" });
+
+    const object = async (input: Parameters<typeof createObject>[1]) => {
+      created++;
+      return createObject(client, input, "system");
+    };
+    const drill = await object({
+      name: "Perceuse visseuse (démo)",
+      category: "outil",
+      room: "Garage",
+      brand: "Marque Exemple",
+      model: "PX-18",
+      serial: "DEMO-0001",
+      purchasedOn: addDays(today, -700),
+      price: 129,
+      value: 90,
+      warrantyUntil: addDays(today, 20),
+    });
+    await object({
+      name: "Téléviseur (démo)",
+      category: "electronique",
+      room: "Salon",
+      brand: "Marque Exemple",
+      purchasedOn: addDays(today, -400),
+      price: 640,
+      value: 450,
+    });
+    await object({ name: "Canapé (démo)", category: "mobilier", room: "Salon", price: 900, value: 600 });
+    await object({ name: "Vélo de route (démo)", category: "vehicule", room: "Garage", collection: "Sport", value: 1200 });
+    await object({ name: "Lampe ancienne (démo)", category: "art", room: "Bureau", collection: "Héritage" });
+
+    await createWish(
+      client,
+      { name: "Casque antibruit (démo)", price: 199, priority: "high", url: "https://boutique.example.test/casque" },
+      "system",
+    );
+    await createWish(client, { name: "Tente 3 places (démo)", price: 350, priority: "someday", category: "Voyage" }, "system");
+    created += 2;
+
+    await openLoan(client, lent, { personName: "Voisin (démo)", lentOn: addDays(today, -10), dueOn: addDays(today, 20) }, "system", today);
+    await openLoan(client, drill, { personName: "Cousin (démo)", lentOn: addDays(today, -30), dueOn: addDays(today, -3) }, "system", today);
+    return created;
+  });
 }
