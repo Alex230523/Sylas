@@ -49,6 +49,16 @@ const SECTIONS = [
     text: "Recherche par le sens (service local d'empreintes) et Raccourci « Mémo pour SYLAS ».",
   },
   {
+    href: "/reglages/maison",
+    title: "Maison",
+    text: "Home Assistant (sur le NAS), scènes de la soirée Streameo et du mode absence, réponse automatique des voyages.",
+  },
+  {
+    href: "/reglages/streameo",
+    title: "Streameo",
+    text: "Adresse de Streameo et contrat : ce que Streameo envoie à SYLAS, avec quel jeton.",
+  },
+  {
     href: "/reglages/journaux",
     title: "Journaux de SYLAS",
     text: "Journal d'événements et journal d'audit : ce qui s'est passé, qui a fait quoi.",

@@ -81,6 +81,7 @@ export const LIFE_GOAL_METRICS = [
   "trophies",
   "bucket",
   "books",
+  "films",
   "manual",
 ] as const;
 export type LifeGoalMetric = (typeof LIFE_GOAL_METRICS)[number];
@@ -95,6 +96,7 @@ export const LIFE_GOAL_LABELS: Record<LifeGoalMetric, { label: string; unit: str
   trophies: { label: "Trophées gagnés", unit: "trophées" },
   bucket: { label: "Lignes de la bucket list cochées", unit: "lignes" },
   books: { label: "Livres lus (Inventaire)", unit: "livres" },
+  films: { label: "Films vus (Streameo)", unit: "films" },
   manual: { label: "Compté à la main", unit: "" },
 };
 
@@ -158,6 +160,8 @@ export type RecapStats = {
   bucketDone: number;
   /** Livres lus dans l'année : module Inventaire (lot 8, livres « lu » avec une date de fin). */
   booksRead: number;
+  /** Films différents finis dans l'année sur Streameo (lot 9). */
+  filmsWatched: number;
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
@@ -178,6 +182,7 @@ export function defaultFrameText(stats: RecapStats): string {
   if (stats.sportSessions) lines.push(plural(stats.sportSessions, "séance", "séances"));
   if (stats.sportKm >= 1) lines.push(`${Math.round(stats.sportKm).toLocaleString("fr-BE")} km`);
   if (stats.booksRead) lines.push(plural(stats.booksRead, "livre", "livres"));
+  if (stats.filmsWatched) lines.push(plural(stats.filmsWatched, "film sur Streameo", "films sur Streameo"));
   if (stats.trophies) lines.push(plural(stats.trophies, "trophée", "trophées"));
   if (stats.bucketDone) lines.push(plural(stats.bucketDone, "rêve coché", "rêves cochés"));
   return lines.join("\n").slice(0, 400);

@@ -2,17 +2,17 @@
 
 Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme sur Powerchair Manager. Chaque lot livré a sa note (`LOT-XX.md`) : périmètre, décisions, modèle de données, limites. Les modules et automatisations de chaque lot sont détaillés dans le [cahier des charges](../cahier-des-charges/README.md).
 
-| Lot | Sujet                              | Modules                                                             | État              |
-| --- | ---------------------------------- | ------------------------------------------------------------------- | ----------------- |
-| 00  | [Socle et sécurité](LOT-00.md)     | Socle et sécurité (+ automatisation « Santé du système »)           | Livré, en recette |
-| 01  | [Agenda et tâches](LOT-01.md)      | Cockpit, Agenda, Tâches                                             | Livré, en recette |
-| 02  | [Mails et IA](LOT-02.md)           | Mails + tri IA, Assistant SYLAS, Centre d'automatisations, Méga hub | Livré, en recette |
-| 03  | [CRM, santé, documents](LOT-03.md) | CRM perso/pro, Santé, Documents et admin                            | Livré, en recette |
-| 04  | [Finances](LOT-04.md)              | Finances (Actual Budget, Enable Banking)                            | Livré, en recette |
-| 05  | [Sport et journal](LOT-05.md)      | Sport, Journal et habitudes                                         | Livré, en recette |
-| 06  | [Mémoire de vie](LOT-06.md)        | Hall of Fame et objectifs, Voyages et souvenirs                     | Livré, en recette |
-| 07  | [Notes et Homestead](LOT-07.md)    | Notes (recherche par le sens), Homestead                            | Livré, en recette |
-| 08  | [Inventaire](LOT-08.md)            | Inventaire digital                                                  | Livré, en recette |
-| 09  | Maison connectée et Streameo       | Maison connectée et Streameo                                        | À venir           |
+| Lot | Sujet                                     | Modules                                                             | État              |
+| --- | ----------------------------------------- | ------------------------------------------------------------------- | ----------------- |
+| 00  | [Socle et sécurité](LOT-00.md)            | Socle et sécurité (+ automatisation « Santé du système »)           | Livré, en recette |
+| 01  | [Agenda et tâches](LOT-01.md)             | Cockpit, Agenda, Tâches                                             | Livré, en recette |
+| 02  | [Mails et IA](LOT-02.md)                  | Mails + tri IA, Assistant SYLAS, Centre d'automatisations, Méga hub | Livré, en recette |
+| 03  | [CRM, santé, documents](LOT-03.md)        | CRM perso/pro, Santé, Documents et admin                            | Livré, en recette |
+| 04  | [Finances](LOT-04.md)                     | Finances (Actual Budget, Enable Banking)                            | Livré, en recette |
+| 05  | [Sport et journal](LOT-05.md)             | Sport, Journal et habitudes                                         | Livré, en recette |
+| 06  | [Mémoire de vie](LOT-06.md)               | Hall of Fame et objectifs, Voyages et souvenirs                     | Livré, en recette |
+| 07  | [Notes et Homestead](LOT-07.md)           | Notes (recherche par le sens), Homestead                            | Livré, en recette |
+| 08  | [Inventaire](LOT-08.md)                   | Inventaire digital                                                  | Livré, en recette |
+| 09  | [Maison connectée et Streameo](LOT-09.md) | Maison connectée et Streameo                                        | Livré, en recette |
 
 Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.

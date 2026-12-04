@@ -9,6 +9,7 @@ import { createLocalEvent } from "../calendar/events";
 import { createTask } from "../tasks/tasks";
 import { requestTaskClose } from "../hub/close";
 import { describeFileBooking, fileBooking, fileBookingSchema } from "../halloffame/bookings";
+import { awayPlanSchema, describeAwayPlan, recordAwayPlan } from "../home/away";
 import type { Keyring } from "../../lib/crypto/field-encryption";
 import { planTaskInCalendar } from "../../automations/plan-task";
 
@@ -22,7 +23,7 @@ import { planTaskInCalendar } from "../../automations/plan-task";
  *   validés, jamais reprise du texte de l'IA (qui pourrait la déguiser) ;
  * - une proposition non décidée expire après 14 jours.
  */
-export const PROPOSAL_KINDS = ["create_task", "create_event", "close_app_task", "plan_task", "file_booking"] as const;
+export const PROPOSAL_KINDS = ["create_task", "create_event", "close_app_task", "plan_task", "file_booking", "set_away_mode"] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export type ProposalSource = "assistant" | "siri" | "automation";
 
@@ -55,6 +56,8 @@ export const PROPOSAL_SCHEMAS = {
   plan_task: z.object({ taskId: z.uuid(), date, time, durationMinutes: z.number().int().min(5).max(720) }),
   // Lot 6 · « Réservation → tout se range » (ADR 0031) : billet, agenda, voyage, PDF.
   file_booking: fileBookingSchema,
+  // Lot 9 · « Mode absence » (ADR 0035) : scènes de Home Assistant et réponse automatique, exécutées ensuite par la règle.
+  set_away_mode: awayPlanSchema,
 } as const;
 
 export type ProposalPayload<K extends ProposalKind> = z.infer<(typeof PROPOSAL_SCHEMAS)[K]>;
@@ -164,6 +167,8 @@ export async function describeProposal(db: Queryable, kind: ProposalKind, payloa
     }
     case "file_booking":
       return describeFileBooking(db, PROPOSAL_SCHEMAS.file_booking.parse(payload));
+    case "set_away_mode":
+      return describeAwayPlan(db, PROPOSAL_SCHEMAS.set_away_mode.parse(payload));
   }
 }
 
@@ -337,6 +342,9 @@ async function execute(
       if (!keyring) throw new AppError("UNAVAILABLE", "trousseau indisponible pour ranger les pièces jointes");
       return fileBooking(client, keyring, PROPOSAL_SCHEMAS.file_booking.parse(raw), actor);
     }
+    case "set_away_mode":
+      // Seulement le plan : la règle « Mode absence » pose ensuite scènes et réponses, hors de cette transaction.
+      return recordAwayPlan(client, PROPOSAL_SCHEMAS.set_away_mode.parse(raw), actor);
   }
 }
 

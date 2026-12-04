@@ -19,6 +19,8 @@ const LINKS = [
   { href: "/notes", label: "Notes" },
   { href: "/homestead", label: "Homestead" },
   { href: "/inventaire", label: "Inventaire" },
+  { href: "/maison", label: "Maison" },
+  { href: "/streameo", label: "Streameo" },
   { href: "/assistant", label: "Assistant" },
   { href: "/hub", label: "Méga hub" },
   { href: "/automatisations", label: "Automatisations" },

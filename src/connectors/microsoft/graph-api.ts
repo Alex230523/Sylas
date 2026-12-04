@@ -125,6 +125,30 @@ export function createGraphApi(options: Omit<BearerFetchOptions, "baseUrl" | "se
       return status !== 404;
     },
 
+    /**
+     * Réponse automatique (lot 9) : `mailboxSettings`, portée MailboxSettings.ReadWrite.
+     * Programmée entre deux instants (UTC), ou coupée.
+     */
+    async setAutomaticReplies(settings: { enable: boolean; message?: string; start?: Date; end?: Date }): Promise<void> {
+      const at = (d: Date) => ({ dateTime: d.toISOString().replace("Z", ""), timeZone: "UTC" });
+      await request("/me/mailboxSettings", {
+        method: "PATCH",
+        body: {
+          automaticRepliesSetting: settings.enable
+            ? {
+                status: settings.start && settings.end ? "scheduled" : "alwaysEnabled",
+                externalAudience: "all",
+                internalReplyMessage: settings.message ?? "",
+                externalReplyMessage: settings.message ?? "",
+                ...(settings.start && settings.end
+                  ? { scheduledStartDateTime: at(settings.start), scheduledEndDateTime: at(settings.end) }
+                  : {}),
+              }
+            : { status: "disabled" },
+        },
+      });
+    },
+
     async attachment(messageId: string, attachmentId: string): Promise<{ contentBytes: string; name: string; contentType: string } | null> {
       const { status, data } = await request<{ contentBytes?: string; name?: string; contentType?: string }>(
         `/me/messages/${encode(messageId)}/attachments/${encode(attachmentId)}`,

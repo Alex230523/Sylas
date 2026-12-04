@@ -13,7 +13,7 @@ import { api } from "../use-api";
 export type TokenRow = {
   id: string;
   label: string;
-  scope: "capture" | "assistant" | "documents" | "sante" | "sport" | "notes";
+  scope: "capture" | "assistant" | "documents" | "sante" | "sport" | "notes" | "streameo";
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -27,6 +27,7 @@ const SCOPE_LABELS: Record<TokenRow["scope"], string> = {
   sante: "Apple Santé (Health Auto Export)",
   sport: "arrivée à la salle",
   notes: "mémo vocal (notes)",
+  streameo: "Streameo (lectures)",
 };
 
 export function CaptureTokens({
@@ -37,6 +38,7 @@ export function CaptureTokens({
   healthEndpoint,
   arrivalEndpoint,
   memoEndpoint,
+  streameoEndpoint,
 }: {
   tokens: TokenRow[];
   endpoint: string;
@@ -45,6 +47,7 @@ export function CaptureTokens({
   healthEndpoint: string;
   arrivalEndpoint: string;
   memoEndpoint: string;
+  streameoEndpoint: string;
 }) {
   const { busy, error, run } = useAction();
   const [created, setCreated] = useState<string | null>(null);
@@ -132,6 +135,7 @@ export function CaptureTokens({
             <option value="sante">Apple Santé (séances et mesures)</option>
             <option value="sport">Sport (arrivée à la salle)</option>
             <option value="notes">Notes (mémo vocal après une réunion)</option>
+            <option value="streameo">Streameo (lectures envoyées par Streameo)</option>
           </select>
         </label>
         <button type="submit" className="btn primary" disabled={busy}>
@@ -141,7 +145,8 @@ export function CaptureTokens({
       <p className="tiny muted">
         Capture : <code className="mono">{endpoint}</code> · Assistant : <code className="mono">{siriEndpoint}</code> · Documents :{" "}
         <code className="mono">{documentsEndpoint}</code> · Apple Santé : <code className="mono">{healthEndpoint}</code> · Arrivée à la
-        salle : <code className="mono">{arrivalEndpoint}</code> · Mémo vocal : <code className="mono">{memoEndpoint}</code>
+        salle : <code className="mono">{arrivalEndpoint}</code> · Mémo vocal : <code className="mono">{memoEndpoint}</code> · Streameo :{" "}
+        <code className="mono">{streameoEndpoint}</code>
       </p>
     </div>
   );

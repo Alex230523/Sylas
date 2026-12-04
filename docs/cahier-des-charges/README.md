@@ -44,7 +44,7 @@ Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. 
 | [Notes](notes.md)                                  | 7                  | 4          | 3       | Livré, en recette (lot 07) |
 | [Homestead](homestead.md)                          | 7                  | 3          | 2       | Livré, en recette (lot 07) |
 | [Inventaire digital](inventaire.md)                | 8                  | 2          | 2       | Livré, en recette (lot 08) |
-| [Maison connectée et Streameo](maison-streameo.md) | 9                  | 3          | 1       | À venir                    |
+| [Maison connectée et Streameo](maison-streameo.md) | 9                  | 3          | 1       | Livré, en recette (lot 09) |
 
 ## Automatisations
 

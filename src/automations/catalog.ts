@@ -362,7 +362,7 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     id: "trophees-automatiques",
     name: "Trophées automatiques",
     description:
-      "Record battu, médaille (100e séance…), compétence maîtrisée, objectif atteint, nouveau pays, ligne de la bucket list cochée : un trophée dans le Hall of Fame. Chaque matin, les visites des voyages commencés et les objectifs de l'année sont mis à jour.",
+      "Record battu, médaille (100e séance…), compétence maîtrisée, objectif atteint, nouveau pays, ligne de la bucket list cochée, palier de films vus sur Streameo (10, 25, 50…) : un trophée dans le Hall of Fame. Chaque matin, les visites des voyages commencés et les objectifs de l'année sont mis à jour.",
     lot: 6,
     modules: ["hall-of-fame"],
     events: [
@@ -373,6 +373,7 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
       "travel.country_discovered",
       "hof.bucket_checked",
       "hof.goal_achieved",
+      "media.playback_finished",
     ],
     schedule: { kind: "daily", at: "07:15" },
     defaultEnabled: true,
@@ -464,6 +465,30 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     modules: ["inventaire"],
     schedule: { kind: "daily", at: "18:05" },
     defaultEnabled: true,
+  },
+  {
+    id: "soiree-streameo",
+    name: "Soirée Streameo",
+    description:
+      "Un film ou un épisode lancé sur Streameo le soir (17 h à 5 h) pose la scène choisie dans Home Assistant (lumières tamisées) ; à la fin du film, la scène de fin si tu en as choisi une. Le film fini rejoint l'historique et compte pour les trophées.",
+    lot: 9,
+    modules: ["maison-streameo"],
+    events: ["media.playback_started", "media.playback_finished"],
+    schedule: { kind: "interval", minutes: 60 },
+    defaultEnabled: true,
+    outbound: "Home Assistant (scène choisie dans Réglages › Maison)",
+  },
+  {
+    id: "mode-absence",
+    name: "Mode absence",
+    description:
+      "Un voyage qui part dans les 3 jours : SYLAS te PROPOSE la scène d'absence au départ, celle du retour le dernier jour et la réponse automatique des boîtes choisies, programmée sur les dates du voyage. Rien ne se fait sans ta validation.",
+    lot: 9,
+    modules: ["maison-streameo", "voyages"],
+    events: ["home.away_planned"],
+    schedule: { kind: "daily", at: "07:30" },
+    defaultEnabled: true,
+    outbound: "Home Assistant et boîtes mail (après validation de la proposition)",
   },
 ];
 

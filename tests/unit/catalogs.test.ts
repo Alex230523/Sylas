@@ -90,15 +90,18 @@ describe("modules du plan directeur", () => {
     for (const kind of Object.values(ITEM_KINDS)) expect(findModule(kind.module), kind.module).toBeDefined();
   });
 
-  it("résout l'interrupteur : socle toujours actif, module à venir jamais", () => {
+  it("résout l'interrupteur : socle toujours actif, les autres comme Alex les a réglés", () => {
     const resolved = resolveModules([
       { module_id: "socle", enabled: false },
       { module_id: "maison-streameo", enabled: true },
       { module_id: "agenda", enabled: false },
     ]);
     expect(resolved.find((m) => m.id === "socle")?.enabled).toBe(true);
-    // Maison connectée et Streameo (lot 9) n'ont pas encore de code : impossible de les activer.
-    expect(resolved.find((m) => m.id === "maison-streameo")?.enabled).toBe(false);
+    // Lot 9 en recette : la maison et Streameo existent, et le réglage d'Alex est suivi.
+    expect(resolved.find((m) => m.id === "maison-streameo")?.enabled).toBe(true);
+    expect(resolved.find((m) => m.id === "agenda")?.enabled).toBe(false);
+    // Tous les lots du plan directeur sont livrés : plus aucun module « à venir ».
+    expect(MODULES.filter((m) => m.status === "à venir").map((m) => m.id)).toEqual([]);
     // Lot 8 en recette : l'inventaire existe et est actif par défaut.
     expect(resolved.find((m) => m.id === "inventaire")?.enabled).toBe(true);
     // Lot 7 en recette : les notes et le Homestead existent et sont actifs par défaut.
@@ -143,8 +146,11 @@ describe("connecteurs", () => {
       "actual-budget",
       "strava",
       "immich",
+      "home-assistant",
     ]);
-    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(6);
+    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(9);
+    // Streameo n'est pas un connecteur non plus : il envoie ses lectures avec un jeton de portée « streameo » (ADR 0035).
+    expect(CONNECTOR_CATALOG.find((c) => c.kind === "streameo")?.inboundScope).toBe("streameo");
     // Apple Santé n'est pas un connecteur : Health Auto Export envoie avec un jeton de capture (ADR 0028).
     expect(CONNECTOR_CATALOG.find((c) => c.kind === "health-auto-export")?.inboundScope).toBe("sante");
     expect(CONNECTOR_DEFINITIONS.some((d) => d.kind === "health-auto-export")).toBe(false);

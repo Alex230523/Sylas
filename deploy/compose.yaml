@@ -13,6 +13,7 @@
 #                 Caddy (:8010) ──► paperless (profil « documents », lot 3) ──► db (base « paperless »)
 #                 Caddy (:8030) ──► immich-server (profil « photos », lot 6) ──► immich-db (sa propre base)
 #                 web, worker ──► embeddings (profil « notes », lot 7 : recherche par le sens, sans port publié)
+#                 Caddy (:8040) ──► homeassistant (profil « maison », lot 9) ◄── web, worker (jeton longue durée)
 #
 # Toutes les images sont épinglées sur une version précise : Dependabot propose
 # les mises à jour, appliquées lors du rituel mensuel (docs/runbooks/mises-a-jour.md).
@@ -171,6 +172,8 @@ services:
       - ${SYLAS_DATA_PATH:-./data}/actual:/actual:ro
       # Photothèque d'Immich (lot 6), avec les dumps de sa base qu'Immich écrit chaque nuit dans backups/.
       - ${SYLAS_DATA_PATH:-./data}/immich/library:/immich/library:ro
+      # Lot 9 : configuration de Home Assistant (sans son historique, voir backup.sh).
+      - ${SYLAS_DATA_PATH:-./data}/homeassistant:/homeassistant:ro
     depends_on:
       db:
         condition: service_healthy
@@ -385,6 +388,28 @@ services:
       HF_HUB_DISABLE_TELEMETRY: "1"
     volumes:
       - ${SYLAS_DATA_PATH:-./data}/embeddings:/data
+    security_opt:
+      - no-new-privileges:true
+
+  # ── Maison (lot 9) : Home Assistant, profil « maison » ──────────────────
+  # Démarrage : docker compose --profile maison up -d (pas à pas :
+  # docs/runbooks/installer-home-assistant.md). Interface :
+  # https://<domaine>:8040 (Caddy) ; SYLAS lui parle par http://homeassistant:8123
+  # avec un jeton d'accès longue durée. Réseau Docker ordinaire (pas « host ») :
+  # rien n'est publié sur le réseau de la maison ; un appareil que Home Assistant
+  # ne découvre pas seul s'ajoute par son adresse. Une clé Zigbee ou Z-Wave se
+  # donne avec « devices » (voir le runbook). Environ 500 Mo de RAM.
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.11.3
+    profiles: [maison]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Brussels}
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/homeassistant:/config
+      - /etc/localtime:/etc/localtime:ro
+    # devices:
+    #   - /dev/serial/by-id/usb-…:/dev/ttyUSB0
     security_opt:
       - no-new-privileges:true
 

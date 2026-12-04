@@ -10,7 +10,8 @@
 #    avec les fichiers de Paperless (/paperless/media), les budgets d'Actual
 #    (/actual, lot 4) et la photothèque d'Immich (/immich/library, lot 6, avec
 #    les dumps de sa base qu'Immich y écrit lui-même ; sans les vignettes ni
-#    les vidéos réencodées, qu'Immich refait) s'il y en a ;
+#    les vidéos réencodées, qu'Immich refait) et la configuration de Home
+#    Assistant (/homeassistant, lot 9, sans son historique) s'il y en a ;
 # 4. ménage : dumps locaux de plus de BACKUP_KEEP_LOCAL_DAYS jours, et le
 #    dimanche, politique de rétention restic (7 jours, 8 semaines, 24 mois, 10 ans) ;
 # 5. résultat enregistré dans backup_runs (vu par la santé du système).
@@ -72,6 +73,13 @@ if [ "${BACKUP_IMMICH:-1}" != "0" ] && [ -d /immich/library ] && [ -n "$(ls -A /
   excludes+=(--exclude /immich/library/thumbs --exclude /immich/library/encoded-video)
 fi
 
+# Lot 9 : configuration de Home Assistant (appareils, pièces, scènes, automatisations, comptes).
+# Son historique (base SQLite du « recorder », ouverte en écriture) n'est pas copié : il se refait.
+if [ -d /homeassistant ] && [ -n "$(ls -A /homeassistant 2> /dev/null)" ]; then
+  paths+=(/homeassistant)
+  excludes+=(--exclude '/homeassistant/home-assistant_v2.db*' --exclude /homeassistant/tts --exclude /homeassistant/backups)
+fi
+
 step="envoi vers restic"
 ensure_restic_repository
 # Chemins supplémentaires à sauvegarder (lots futurs : documents…), séparés par des espaces.
@@ -96,5 +104,6 @@ extra=""
 if [ -n "${paperless_dump:-}" ] || saved /paperless/media; then extra=" + Paperless"; fi
 if saved /actual; then extra="${extra} + Actual"; fi
 if saved /immich/library; then extra="${extra} + Immich"; fi
+if saved /homeassistant; then extra="${extra} + Home Assistant"; fi
 run_finish "$run_id" ok "$snapshot" "$size" "dump de ${size} octets${extra}, instantané ${snapshot:0:8}"
 log "sauvegarde réussie"

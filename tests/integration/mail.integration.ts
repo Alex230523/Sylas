@@ -125,7 +125,9 @@ describe("branchement d'une boîte Gmail (OAuth)", () => {
     expect(url.searchParams.get("client_id")).toBe(fake.clients.google.id);
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("access_type")).toBe("offline");
-    expect(url.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/gmail.modify");
+    expect(url.searchParams.get("scope")).toBe(
+      "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic",
+    );
     expect(url.searchParams.get("redirect_uri")).toBe(redirectUri);
 
     const { code, state } = fake.approve(authorizeUrl, "google");

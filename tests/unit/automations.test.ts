@@ -106,8 +106,9 @@ describe("catalogue des automatisations", () => {
       if (rule.schedule) expect(handler!.onSchedule, rule.id).toBeDefined();
       if (rule.events?.length) expect(Boolean(handler!.onEvent || handler!.wakeOn), rule.id).toBe(true);
       expect(Boolean(rule.schedule || rule.events?.length), rule.id).toBe(true);
-      // Ce qui agit hors de SYLAS est coupé par défaut ou validé par Alex (propositions).
-      if (rule.outbound && rule.defaultEnabled) expect(["semaine-planifiee"]).toContain(rule.id);
+      // Ce qui agit hors de SYLAS est coupé par défaut ou validé par Alex : propositions (semaine, mode absence),
+      // ou scène choisie par Alex lui-même dans Réglages › Maison (soirée Streameo : rien sans scène choisie).
+      if (rule.outbound && rule.defaultEnabled) expect(["semaine-planifiee", "mode-absence", "soiree-streameo"]).toContain(rule.id);
     }
     expect(Object.keys(BUILTIN_HANDLERS).sort()).toEqual([...ids].sort());
   });

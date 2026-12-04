@@ -2,16 +2,16 @@
 
 Tout ce qu'il faut pour faire tourner SYLAS sur le NAS UGREEN, avec Docker Compose, joignable **uniquement** par Tailscale. Pas à pas complet : [docs/runbooks/installer-sur-le-nas.md](../docs/runbooks/installer-sur-le-nas.md).
 
-| Fichier           | Rôle                                                                                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `compose.yaml`    | Les services : `db`, `migrate`, `web`, `worker`, `backup`, `tailscale`, `caddy`, `uptime-kuma` ; profils `documents` (lot 3), `finances` (lot 4) et `photos` (lot 6)     |
-| `.env.example`    | Réglages non secrets (domaine Tailscale, Storage Box…) → copier en `.env`                                                                                                |
-| `secrets/`        | **Jamais dans Git.** Un fichier par secret, créé par `generate-keys` ([cles-et-secrets](../docs/runbooks/cles-et-secrets.md))                                            |
-| `Caddyfile`       | HTTPS avec le certificat `*.ts.net` de Tailscale, en-têtes, relais vers `web`, Uptime Kuma, Paperless-ngx, Actual Budget et Immich                                       |
-| `backup/`         | Image et scripts des sauvegardes : `backup.sh`, `restore-test.sh`, `restore.sh`, `restore-paperless.sh`, `restore-actual.sh`, `restore-immich.sh`, planification cron    |
-| `paperless/`      | `init-db.sh` : base et rôle de Paperless-ngx dans le PostgreSQL de SYLAS (lot 3)                                                                                         |
-| `compose.ci.yaml` | Surcharge de la CI : pile sans Tailscale ni Caddy, dépôt restic local                                                                                                    |
-| `data/`           | Créé au démarrage (chemin `SYLAS_DATA_PATH`) : base, sauvegardes locales, état Tailscale, Caddy, Uptime Kuma, Paperless, Actual, Immich, `carte/` (fond de carte, lot 6) |
+| Fichier           | Rôle                                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compose.yaml`    | Les services : `db`, `migrate`, `web`, `worker`, `backup`, `tailscale`, `caddy`, `uptime-kuma` ; profils `documents` (lot 3), `finances` (lot 4) et `photos` (lot 6)                              |
+| `.env.example`    | Réglages non secrets (domaine Tailscale, Storage Box…) → copier en `.env`                                                                                                                         |
+| `secrets/`        | **Jamais dans Git.** Un fichier par secret, créé par `generate-keys` ([cles-et-secrets](../docs/runbooks/cles-et-secrets.md))                                                                     |
+| `Caddyfile`       | HTTPS avec le certificat `*.ts.net` de Tailscale, en-têtes, relais vers `web`, Uptime Kuma, Paperless-ngx, Actual Budget et Immich                                                                |
+| `backup/`         | Image et scripts des sauvegardes : `backup.sh`, `restore-test.sh`, `restore.sh`, `restore-paperless.sh`, `restore-actual.sh`, `restore-immich.sh`, `restore-homeassistant.sh`, planification cron |
+| `paperless/`      | `init-db.sh` : base et rôle de Paperless-ngx dans le PostgreSQL de SYLAS (lot 3)                                                                                                                  |
+| `compose.ci.yaml` | Surcharge de la CI : pile sans Tailscale ni Caddy, dépôt restic local                                                                                                                             |
+| `data/`           | Créé au démarrage (chemin `SYLAS_DATA_PATH`) : base, sauvegardes locales, état Tailscale, Caddy, Uptime Kuma, Paperless, Actual, Immich, `carte/` (fond de carte, lot 6)                          |
 
 ## Les services
 
