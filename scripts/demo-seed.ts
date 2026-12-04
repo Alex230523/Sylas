@@ -1983,8 +1983,8 @@ async function seedDemoFinds(): Promise<number> {
       spaceId: spaces.get("Potager (démo)") ?? null,
       pros: "Mille insectes par heure",
     }),
-    await find({ title: "Mur de polaroids dans l'entrée (démo)", kind: "idea", theme: "decor", status: "shortlisted" }),
-    await find({ title: "Couloir gothique sous verrière (démo)", kind: "idea", theme: "building", status: "to_review" }),
+    await find({ title: "Mur de cartes anciennes dans l'entrée (démo)", kind: "idea", theme: "decor", status: "shortlisted" }),
+    await find({ title: "Galerie couverte en tuiles (démo)", kind: "idea", theme: "building", status: "to_review" }),
     await find({ title: "Stations de charge dans chaque pièce (démo)", kind: "idea", theme: "tech", status: "to_review" }),
     await find({
       title: "Plan intérieur en ligne (démo)",

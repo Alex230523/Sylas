@@ -4,7 +4,17 @@
 
 Sur la machine de développement (Node.js 22.23, PostgreSQL 18.6 embarqué, Chrome for Testing), branche `lot-11-trouvailles` :
 
-RÉSULTATS
+| Contrôle                            | Commande                                              | Résultat                                                                                                                                                                                                                        |
+| ----------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint, mise en forme, types          | `npm run check`                                       | Aucune erreur                                                                                                                                                                                                                   |
+| Tests unitaires                     | `npm test`                                            | 33 fichiers, 362 tests réussis (17 nouveaux : lien et texte séparés, lien nettoyé, adresses publiques seulement, aperçu et image vérifiée, redirections refusées, proposition de Claude, lecture du catalogue de Notion)        |
+| Tests d'intégration (PostgreSQL 18) | `npm run test:integration`                            | 34 fichiers, 362 tests réussis (11 nouveaux : `homestead-finds.integration.ts`)                                                                                                                                                 |
+| Construction de production          | `npm run build` (dans `npm run test:e2e`)             | Réussie ; une page (`/homestead/trouvailles`) et cinq routes API ajoutées                                                                                                                                                       |
+| Parcours de bout en bout + axe      | `npm run test:e2e`                                    | 67 tests réussis (5 nouveaux parcours du lot 11) ; aucune violation WCAG 2.2 AA sur Trouvailles (ordinateur et téléphone)                                                                                                       |
+| Données de démonstration            | `npm run demo:seed`                                   | Dix trouvailles rangées (équipements, idées, liens utiles, avec pour et contre, espaces et besoins), une trouvaille partagée avec sa proposition, une idée dictée ; un lieu de démonstration avec pays, type de lieu et risques |
+| Écrans                              | Captures grand écran et iPhone (`SYLAS_E2E_CAPTURES`) | Trouvailles (À trier avec une proposition, recherche, thèmes, cartes), filtre « Eau », et sur iPhone la page entière sans débordement                                                                                           |
+| Dépendances                         | —                                                     | Aucune nouvelle dépendance                                                                                                                                                                                                      |
+| Intégration continue                | GitHub Actions                                        | CI_RESULT                                                                                                                                                                                                                       |
 
 Ce que les tests prouvent notamment :
 

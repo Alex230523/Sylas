@@ -14,7 +14,7 @@ describe("trouvailles : ce qu'Alex colle, partage ou dicte", () => {
       url: "https://eau-claire.example.test/piscine?taille=8",
       text: "pour la piscine",
     });
-    expect(splitInput("un mur de polaroids dans l'entrée")).toEqual({ url: null, text: "un mur de polaroids dans l'entrée" });
+    expect(splitInput("un mur de cartes anciennes dans l'entrée")).toEqual({ url: null, text: "un mur de cartes anciennes dans l'entrée" });
     expect(splitInput("Regarde ça : https://example.test/a, c'est beau")).toEqual({
       url: "https://example.test/a",
       text: "Regarde ça : c'est beau",
@@ -270,7 +270,7 @@ describe("import du catalogue Notion du Homestead", () => {
         item("Lieu cible : Europe du Sud"),
       ]),
       block("callout", "", [block("heading_3", "Design & Inspiration")]),
-      item("Couloir gothique, toit en vitraux"),
+      item("Galerie couverte, toit en tuiles"),
       block("heading_3", "🛠️ Outils de Design"),
       item("Plan intérieur : https://plan.example.test"),
       block("heading_2", "⚡ Énergie"),
@@ -287,7 +287,7 @@ describe("import du catalogue Notion du Homestead", () => {
     const summary = result.finds.map((f) => [f.kind, f.title, f.theme, f.shelf]);
     expect(summary).toEqual([
       ["resource", "Planif", "design", null],
-      ["idea", "Couloir gothique, toit en vitraux", null, null],
+      ["idea", "Galerie couverte, toit en tuiles", null, null],
       ["resource", "Plan intérieur", "design", null],
       ["product", "Batterie fictive", "energy", "Batteries — Maison"],
       ["product", "Alambic fictif", "other", null],

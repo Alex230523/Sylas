@@ -80,7 +80,7 @@ afterAll(async () => {
 
 describe("ajout rapide", () => {
   it("une phrase arrive « à trier » ; un lien déjà connu n'est pas recréé et complète les notes", async () => {
-    const idea = await captureFind(db.pool, { input: "un mur de polaroids dans l'entrée" }, "voice", "owner");
+    const idea = await captureFind(db.pool, { input: "un mur de cartes anciennes dans l'entrée" }, "voice", "owner");
     expect(idea.created).toBe(true);
     expect(await getFind(db.pool, idea.id)).toMatchObject({
       status: "inbox",
@@ -88,7 +88,7 @@ describe("ajout rapide", () => {
       capturedVia: "voice",
       previewStatus: "skipped",
       proposalStatus: "pending",
-      title: "un mur de polaroids dans l'entrée",
+      title: "un mur de cartes anciennes dans l'entrée",
     });
 
     const first = await captureFind(db.pool, { input: "https://lagon.example.test/piscine?utm_source=insta" }, "share", "owner");
@@ -109,7 +109,7 @@ describe("ajout rapide", () => {
         { via: "share", link: true },
       ]),
     );
-    expect(JSON.stringify(events.map((e) => e.payload))).not.toMatch(/polaroid|lagon/);
+    expect(JSON.stringify(events.map((e) => e.payload))).not.toMatch(/cartes anciennes|lagon/);
     expect((await findCounts(db.pool)).inbox).toBe(2);
   });
 
@@ -137,7 +137,15 @@ describe("aperçu et proposition", () => {
       "https://lagon.example.test/piscine": { title: "Piscine naturelle sans chlore", description: "Lagon fictif", image: jpeg },
     });
     ai.queue.push(
-      reply.json({ kind: "idea", theme: "decor", title: "Mur de polaroids à l'entrée", space: 0, element: 0, price: null, summary: "" }),
+      reply.json({
+        kind: "idea",
+        theme: "decor",
+        title: "Mur de cartes anciennes à l'entrée",
+        space: 0,
+        element: 0,
+        price: null,
+        summary: "",
+      }),
       reply.json({
         kind: "product",
         theme: "water",
@@ -224,7 +232,7 @@ describe("retrouver", () => {
     expect(await titles({ q: "batteries" })).toContain("Batterie murale fictive");
     expect(await titles({ q: "sans chlore" })).toEqual(["Lagon fictif"]);
     expect(await titles({ theme: "water" })).toEqual(["Lagon fictif"]);
-    expect(await titles({ kind: "idea" })).toEqual(expect.arrayContaining(["Mur de polaroids à l'entrée"]));
+    expect(await titles({ kind: "idea" })).toEqual(expect.arrayContaining(["Mur de cartes anciennes à l'entrée"]));
     expect(await titles({ spaceId: cuisine })).toEqual(["Batterie murale fictive"]);
     expect(await titles({ status: "inbox" })).toEqual([]);
     // Les retenues passent devant.
