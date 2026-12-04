@@ -1,4 +1,4 @@
-# `src/domains/homestead` — module Homestead (lots 7 et 10)
+# `src/domains/homestead` — module Homestead (lots 7, 10 et 11)
 
 Le projet d'autonomie : espaces × systèmes vitaux × phases × budget, éléments à prévoir, dépenses reliées aux finances, potager, recherche de terrain, dossier de transmission. Cahier des charges : [docs/cahier-des-charges/homestead.md](../../../docs/cahier-des-charges/homestead.md). Décision : [ADR 0033](../../../docs/decisions/0033-homestead.md).
 
@@ -28,28 +28,43 @@ Repère : mètres, x vers l'est, y vers le sud, z vers le haut, origine au coin 
 | `maintenance.ts`   | Règles d'entretien : création (geste vérifié), « fait », règles dues, mesures à vérifier, alerte, tâche ouverte                                                                | non   |
 | `plan-view.ts`     | Tout ce que la page affiche, en une lecture : plan, réseaux, entretien avec la mesure, chauffage comparé, étapes, plantes, appareils par zone                                  | non   |
 
+### Trouvailles (lot 11, [ADR 0038](../../../docs/decisions/0038-trouvailles-du-homestead.md))
+
+Équipements et fournisseurs, idées et liens utiles pour la maison, ajoutés en un geste (champ unique, partage ou dictée de l'iPhone) puis rangés sur proposition de Claude. La page est `src/app/(owner)/homestead/trouvailles`, les cartes dans `src/components/homestead/finds.tsx`, l'aperçu des liens dans `src/connectors/link-preview.ts`, la règle dans `src/automations/homestead-finds.ts`, l'import dans `src/connectors/notion/homestead-finds.ts`.
+
+| Fichier           | Rôle                                                                                                                                                                                                               | Pur ? |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `finds-format.ts` | Sortes, états, quinze thèmes (et leurs mots pour reconnaître un titre de Notion), lien nettoyé (`cleanUrl`), site, séparation lien / texte d'un ajout (`splitInput`), titre provisoire, pour ou contre d'une ligne | oui   |
+| `finds.ts`        | Ajout rapide (sans doublon de lien), création, modification, validation d'une proposition, retrait ; recherche et filtres, « À trier », compteurs, image ; files de l'aperçu et des propositions pour le worker    | non   |
+
 ## Tables (migration 0023)
 
-| Table                      | Contenu                                                                                                                       |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `homestead_spaces`         | Un espace par élément `homestead_item` (`metadata.sub = "space"`) : zones, état, priorité, phase (1 à 9), budget              |
-| `homestead_elements`       | Un élément par `homestead_item` (`metadata.sub = "element"`) : état, coût, adresse web                                        |
-| `homestead_element_spaces` | Les espaces d'un élément                                                                                                      |
-| `plants`                   | Une plante par élément `plant` : cycle, difficulté, état, mois de semis, plantation et récolte, exposition, sol, résistances… |
-| `garden_reminders`         | Les rappels déjà créés (mois × geste) : jamais deux fois la même tâche                                                        |
-| `land_criteria`            | Une seule ligne : prix maximum, surface minimum, domaines des sites dont les alertes sont lues                                |
-| `land_listings`            | Une annonce par élément `land_listing` : adresse (unique), site, commune, prix, surface, état, notes d'Alex, mail d'origine   |
-| `land_extractions`         | File des alertes mail à lire : état, essais, nombre d'annonces, erreur                                                        |
+| Table                      | Contenu                                                                                                                                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `homestead_spaces`         | Un espace par élément `homestead_item` (`metadata.sub = "space"`) : zones, état, priorité, phase (1 à 9), budget                                                                                                 |
+| `homestead_elements`       | Un élément par `homestead_item` (`metadata.sub = "element"`) : état, coût, adresse web                                                                                                                           |
+| `homestead_element_spaces` | Les espaces d'un élément                                                                                                                                                                                         |
+| `plants`                   | Une plante par élément `plant` : cycle, difficulté, état, mois de semis, plantation et récolte, exposition, sol, résistances…                                                                                    |
+| `garden_reminders`         | Les rappels déjà créés (mois × geste) : jamais deux fois la même tâche                                                                                                                                           |
+| `land_criteria`            | Une seule ligne : prix maximum, surface minimum, domaines des sites dont les alertes sont lues                                                                                                                   |
+| `land_listings`            | Une annonce par élément `land_listing` : adresse (unique), site, commune, prix, surface, état, notes d'Alex, mail d'origine ; depuis le lot 11, pays, type de lieu, distance et risques auxquels le lieu résiste |
+| `land_extractions`         | File des alertes mail à lire : état, essais, nombre d'annonces, erreur                                                                                                                                           |
 
 ## Tables du plan 3D (migration 0026)
 
 `homestead_plan`, `homestead_parts`, `homestead_levels`, `homestead_lines`, `homestead_flows`, `homestead_maintenance`, `homestead_heat_options`, `homestead_windows` : voir [ARCHITECTURE.md](../../../docs/ARCHITECTURE.md#modèle-de-données-lot-10).
 
+## Table des trouvailles (migration 0027)
+
+| Table             | Contenu                                                                                                                                                                                                                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `homestead_finds` | Une trouvaille par élément `homestead_find` : sorte (vide tant qu'« à trier »), état, thème, rayon, espace et besoin, lien (unique), site, prix, pour et contre, canal et texte d'origine ; aperçu (état, essais, titre, description, image ≤ 500 Ko) ; proposition de Claude (état, essais, contenu) |
+
 ## Événements
 
-- **Émis** : `homestead.space_changed` (créé ou modifié, état), `homestead.garden_reminded` (geste, nombre de plantes), `homestead.listing_added` (source), `homestead.listing_rated` (état), `homestead.alert_read` (nombre d'annonces), plus `item.*` et `link.*`. Plan 3D : `homestead.plan_changed`, `part_changed`, `line_changed`, `flow_changed`, `maintenance_changed`, `maintenance_due`, `heat_option_changed` (la sorte ou le réseau seulement). Jamais un nom, un lieu, une mesure ni un prix.
-- **Audit** : `homestead.space_removed`, `homestead.element_removed`, `homestead.plant_removed`, `homestead.listing_removed`, `homestead.criteria_saved`, `homestead.part_removed`, `homestead.maintenance_removed`.
-- **Écoutés** : `mail.triaged` → « Annonces de terrain ». « Calendrier potager » est programmée (8 h 20). `home.synced` → « Entretien du Homestead » (aussi chaque matin à 7 h 40).
+- **Émis** : `homestead.space_changed` (créé ou modifié, état), `homestead.garden_reminded` (geste, nombre de plantes), `homestead.listing_added` (source), `homestead.listing_rated` (état), `homestead.alert_read` (nombre d'annonces), plus `item.*` et `link.*`. Plan 3D : `homestead.plan_changed`, `part_changed`, `line_changed`, `flow_changed`, `maintenance_changed`, `maintenance_due`, `heat_option_changed` (la sorte ou le réseau seulement). Trouvailles : `homestead.find_captured` (canal, avec ou sans lien), `homestead.find_changed` (geste, sorte), `import.notion_finds_completed` (des nombres). Jamais un nom, un lieu, une mesure ni un prix.
+- **Audit** : `homestead.space_removed`, `homestead.element_removed`, `homestead.plant_removed`, `homestead.listing_removed`, `homestead.criteria_saved`, `homestead.part_removed`, `homestead.maintenance_removed`, `homestead.find_removed`.
+- **Écoutés** : `mail.triaged` → « Annonces de terrain ». « Calendrier potager » est programmée (8 h 20). `home.synced` → « Entretien du Homestead » (aussi chaque matin à 7 h 40). `homestead.find_captured` et `import.notion_finds_completed` → « Trouvailles du Homestead » (aussi toutes les 10 minutes).
 
 ## Règles
 
@@ -60,3 +75,6 @@ Repère : mètres, x vers l'est, y vers le sud, z vers le haut, origine au coin 
 - Une partie du plan se planifie par son espace : état, phase, budget et dépenses ne sont jamais recopiés dans la partie. Retirer une partie l'archive (avec ses pièces) ; son espace reste.
 - Une pièce suit son bâtiment (déplacement, archivage) ; la hauteur d'un bâtiment se calcule depuis ses niveaux ; on n'enlève qu'un niveau vide et au bord.
 - Une règle d'entretien qui lance un geste est vérifiée à l'écriture (`checkServiceCall`) puis à l'exécution (`runHomeService`) : jamais serrure, alarme ni porte motorisée. Sur capteur, elle n'agit qu'au passage hors limites ; une valeur illisible ne conclut rien.
+- Un lien n'existe qu'une fois parmi les trouvailles : un second ajout du même lien complète les notes de la fiche existante. Un lien est nettoyé (suivi, ancre) et refusé s'il porte un identifiant ou n'est pas http(s).
+- Une trouvaille « à trier » n'a pas encore de sorte ; elle n'en sort que rangée par Alex (proposition validée ou choix à la main). Claude ne range jamais seul.
+- L'aperçu d'un lien ne contacte que des adresses publiques ; son image n'est gardée que si ses octets sont un JPEG, un PNG ou un WebP.

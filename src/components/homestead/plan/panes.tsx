@@ -124,6 +124,8 @@ export function PaneContent({ pane, ...props }: PaneProps & { pane: Pane }) {
       return <Budget {...props} />;
     case "plants":
       return <Plants {...props} />;
+    case "finds":
+      return <Finds {...props} />;
   }
 }
 
@@ -627,6 +629,48 @@ function Budget({ part }: PaneProps) {
       )}
       <Link className="lnk" href={`/homestead/espaces/${part.spaceId}`}>
         Budget et éléments de l&apos;espace
+      </Link>
+    </div>
+  );
+}
+
+const FIND_STATUS_LABELS: Record<string, string> = {
+  to_review: "à regarder",
+  shortlisted: "retenu",
+  chosen: "choisi",
+  owned: "déjà à moi",
+};
+
+/** Trouvailles de l'espace (lot 11) : équipements, idées et liens qui lui sont rattachés. */
+function Finds({ part, view }: PaneProps) {
+  const finds = part.spaceId ? (view.finds[part.spaceId] ?? []) : [];
+  const more = part.spaceId ? `/homestead/trouvailles?espace=${part.spaceId}` : "/homestead/trouvailles";
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {finds.length === 0 ? (
+        <p className="tiny muted">Aucune trouvaille rattachée à cet espace.</p>
+      ) : (
+        <ul className="list" style={{ gap: 6 }}>
+          {finds.slice(0, 12).map((f) => (
+            <li key={f.id} className="row">
+              <span style={{ minWidth: 0 }}>
+                {f.url ? (
+                  <a href={f.url} rel="noreferrer noopener" target="_blank">
+                    {f.title}
+                    <span className="sr"> (nouvel onglet)</span>
+                  </a>
+                ) : (
+                  f.title
+                )}
+                {f.site && <span className="tiny muted"> · {f.site}</span>}
+              </span>
+              <span className="tiny muted">{FIND_STATUS_LABELS[f.status] ?? ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link className="lnk" href={more}>
+        {finds.length > 12 ? `Les ${finds.length} trouvailles de l'espace` : "Trouvailles de l'espace"}
       </Link>
     </div>
   );

@@ -40,6 +40,8 @@ export type PlanView = {
   steps: Record<string, { id: string; title: string; status: string; dueOn: string | null }[]>;
   /** Plantes de chaque espace (bacs, serre, verger). */
   plants: Record<string, { id: string; name: string; status: string; sow: number[]; plant: number[]; harvest: number[] }[]>;
+  /** Trouvailles (lot 11) par espace : celles posées sur l'espace et celles de ses besoins. */
+  finds: Record<string, PlanFind[]>;
   /** Appareils de Home Assistant par zone (pour les parties reliées à une zone). */
   entities: Record<string, PlanEntity[]>;
   /** Valeur actuelle du capteur de chaque flux relié. */
@@ -57,6 +59,39 @@ export function heatedArea(parts: PlanPart[]): number {
       .filter((p) => p.kind === "building")
       .reduce((sum, p) => sum + p.w * p.d * Math.max(1, p.levels.filter((l) => l.level >= 0).length), 0),
   );
+}
+
+export type PlanFind = {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+  site: string | null;
+  url: string | null;
+  hasImage: boolean;
+};
+
+/** Trouvailles rangées, rattachées à un espace directement ou par leur besoin (élément). */
+async function findsBySpace(db: Queryable): Promise<PlanView["finds"]> {
+  const rows = (
+    await db.query<PlanFind & { space_id: string }>(
+      `SELECT DISTINCT ON (s.space_id, f.item_id) s.space_id, f.item_id AS id, i.title, f.kind, f.status, f.site, f.url,
+              f.preview_image IS NOT NULL AS "hasImage"
+         FROM homestead_finds f
+         JOIN items i ON i.id = f.item_id AND i.archived_at IS NULL
+         JOIN LATERAL (
+           SELECT f.space_id WHERE f.space_id IS NOT NULL
+           UNION SELECT es.space_id FROM homestead_element_spaces es WHERE es.element_id = f.element_id
+         ) s ON true
+        WHERE f.status NOT IN ('inbox', 'rejected')`,
+    )
+  ).rows;
+  const order: Record<string, number> = { chosen: 0, owned: 1, shortlisted: 2, to_review: 3 };
+  const out: PlanView["finds"] = {};
+  for (const { space_id, ...find } of rows) (out[space_id] ??= []).push(find);
+  for (const list of Object.values(out))
+    list.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.title.localeCompare(b.title, "fr"));
+  return out;
 }
 
 export async function loadPlanView(db: Queryable): Promise<PlanView> {
@@ -139,6 +174,7 @@ export async function loadPlanView(db: Queryable): Promise<PlanView> {
     panes,
     steps,
     plants: plantsBySpace,
+    finds: await findsBySpace(db),
     entities: byArea,
     flowReal,
     freeSpaces: spaces.filter((s) => !linked.has(s.id) && !archivedLinked.has(s.id)).map((s) => ({ id: s.id, name: s.name })),

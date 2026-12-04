@@ -22,7 +22,17 @@ import { plainText, type NotionPage } from "./client";
  * - le reste (puces, paragraphes, images) n'est pas importé : il est compté
  *   pour qu'Alex sache ce qui reste dans Notion.
  */
-export type BlockNode = { id: string; type: string; text: string; checked: boolean; children: BlockNode[] };
+export type BlockNode = {
+  id: string;
+  type: string;
+  text: string;
+  checked: boolean;
+  children: BlockNode[];
+  /** Liens du texte (texte affiché + adresse), lus pour le catalogue du Homestead (lot 11). */
+  links?: { text: string; href: string }[];
+  /** Le premier passage en gras (souvent le nom d'un produit). */
+  strong?: string;
+};
 
 export type Section = { kind: "urgent" | "later" | "lore" | "todo" | "heading"; label: string } | null;
 

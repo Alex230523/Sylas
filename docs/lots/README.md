@@ -15,5 +15,6 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | 08  | [Inventaire](LOT-08.md)                   | Inventaire digital                                                  | Livré, en recette |
 | 09  | [Maison connectée et Streameo](LOT-09.md) | Maison connectée et Streameo                                        | Livré, en recette |
 | 10  | [Plan 3D du Homestead](LOT-10.md)         | Homestead (plan 3D, réseaux, entretien)                             | Livré, en recette |
+| 11  | [Trouvailles du Homestead](LOT-11.md)     | Homestead (catalogue, idées, liens, ajout rapide)                   | Livré, en recette |
 
 Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.

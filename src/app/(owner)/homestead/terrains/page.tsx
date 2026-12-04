@@ -6,7 +6,7 @@ import { CriteriaForm, ListingForm, ListingRating, RemoveButton } from "@/compon
 import { HomesteadTabs } from "@/components/notes/tabs";
 import { localDate } from "@/lib/time";
 import { formatCents } from "@/domains/finances/format";
-import { label, LISTING_STATUSES, surfaceLabel } from "@/domains/homestead/format";
+import { label, LISTING_STATUSES, RESILIENCE, SETTLEMENTS, surfaceLabel } from "@/domains/homestead/format";
 import { getCriteria, listListings } from "@/domains/homestead/land";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -76,8 +76,22 @@ export default async function LandPage({ searchParams }: { searchParams: Promise
                         </span>
                       </span>
                     </div>
+                    {(l.country || l.settlement || l.distance || l.resilientTo.length > 0) && (
+                      <p className="tiny">
+                        {[
+                          l.country,
+                          l.settlement ? label(SETTLEMENTS, l.settlement) : null,
+                          l.distance ? `depuis Bruxelles : ${l.distance}` : null,
+                          l.resilientTo.length
+                            ? `résiste à : ${l.resilientTo.map((r) => label(RESILIENCE, r).toLowerCase()).join(", ")}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    )}
                     <p className="mono tiny muted">
-                      {label(LISTING_STATUSES, l.status)} · {l.source === "mail" ? "Alerte" : "Saisie"} ·{" "}
+                      {label(LISTING_STATUSES, l.status)} · {l.source === "mail" ? "Alerte" : l.source === "notion" ? "Notion" : "Saisie"} ·{" "}
                       {formatDay(localDate(l.createdAt) <= today ? localDate(l.createdAt) : today)}
                     </p>
                     <ListingRating
@@ -88,6 +102,14 @@ export default async function LandPage({ searchParams }: { searchParams: Promise
                       isolation={l.isolation}
                       access={l.access}
                       climate={l.climate}
+                      place={{
+                        country: l.country,
+                        settlement: l.settlement,
+                        distance: l.distance,
+                        resilientTo: l.resilientTo,
+                        settlements: Object.entries(SETTLEMENTS).map(([value, text]) => ({ id: value, label: text })),
+                        risks: Object.entries(RESILIENCE).map(([value, text]) => ({ id: value, label: text })),
+                      }}
                     />
                     <div>
                       <RemoveButton

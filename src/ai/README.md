@@ -25,6 +25,7 @@ Tout ce qui parle à Claude : la passerelle unique, le client de l'API, les mod�
 | `prompts/year-frame.ts`       | Lot 6 : texte du cadre de l'année (`cadre-v1`) : chiffres de l'année, huit lignes de 32 caractères au plus                                                                                                             |
 | `prompts/meeting-summary.ts`  | Lot 7 : compte rendu d'un mémo de réunion (`compte-rendu-v1`), **sans outil** : mémo encadré comme donnée non fiable, compte rendu, décisions, tâches d'Alex (8 au plus, proposées), validation Zod                    |
 | `prompts/land-alert.ts`       | Lot 7 : lecture d'une alerte immobilière (`terrains-v1`), **sans outil** : mail encadré comme donnée non fiable, 20 annonces au plus, adresses http(s) et nombres bornés seulement                                     |
+| `prompts/homestead-find.ts`   | Lot 11 : rangement d'une trouvaille (`trouvailles-v1`), **sans outil** : texte d'Alex et titre de la page encadrés comme donnée non fiable, espaces et besoins sous des numéros, prix borné ; Alex valide              |
 | `eval/triage-cases.ts`        | Jeu de test du tri : 100 mails **fictifs** et ce que le tri doit en dire                                                                                                                                               |
 | `eval/score.ts`               | Notation par critère et seuils (pur) ; lancé par `npm run ai:eval` (`scripts/ai-eval.ts`)                                                                                                                              |
 
@@ -49,6 +50,7 @@ Chaque appel déclare un usage (`PURPOSES`, `models.ts`), qui fixe le modèle, l
 | `idee-du-mois` | Haiku 5.5  | Idée du mois (lot 6)                      |
 | `compte-rendu` | Sonnet 5.5 | Compte rendu d'un mémo de réunion (lot 7) |
 | `terrains`     | Haiku 5.5  | Lecture des alertes immobilières (lot 7)  |
+| `trouvailles`  | Haiku 5.5  | Rangement des trouvailles (lot 11)        |
 | `carnet`       | Sonnet 5.5 | Carnet de voyage (lot 6)                  |
 | `recap`        | Sonnet 5.5 | Texte du cadre de l'année (lot 6)         |
 

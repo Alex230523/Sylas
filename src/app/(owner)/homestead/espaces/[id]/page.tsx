@@ -7,6 +7,8 @@ import { ElementForm, RemoveButton, SpaceForm, SpendingLink } from "@/components
 import { formatCents } from "@/domains/finances/format";
 import { ELEMENT_STATUSES, label, monthsLabel, PLANT_STATUSES, SPACE_STATUSES, ZONES } from "@/domains/homestead/format";
 import { listPlants } from "@/domains/homestead/plants";
+import { listFinds } from "@/domains/homestead/finds";
+import { FIND_KINDS, FIND_STATUSES } from "@/domains/homestead/finds-format";
 import { getSpace, listElements, listSpaces, spaceSpending } from "@/domains/homestead/spaces";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -20,11 +22,12 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
   const pool = getPool();
   const space = await getSpace(pool, id);
   if (!space) notFound();
-  const [elements, plants, spending, spaces] = await Promise.all([
+  const [elements, plants, spending, spaces, finds] = await Promise.all([
     listElements(pool, id),
     listPlants(pool, id),
     spaceSpending(pool, id),
     listSpaces(pool),
+    listFinds(pool, { spaceId: id, limit: 50 }),
   ]);
   const spaceOptions = spaces.map((s) => ({ id: s.id, label: s.name }));
   const budget = space.budgetCents;
@@ -134,6 +137,35 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
             )}
             <ElementForm spaces={spaceOptions} statuses={elementStatuses} defaultSpaceId={space.id} />
           </div>
+        </Panel>
+        <Panel id="trouvailles" title="Trouvailles" aside={<b>{finds.length}</b>} span={6}>
+          {finds.length === 0 ? (
+            <Empty>Aucune trouvaille rattachée à cet espace ou à ses éléments.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {finds.map((f) => (
+                <li key={f.id} className="row">
+                  <span>
+                    {f.url ? (
+                      <a href={f.url} rel="noreferrer noopener" target="_blank">
+                        {f.title}
+                        <span className="sr"> (nouvel onglet)</span>
+                      </a>
+                    ) : (
+                      f.title
+                    )}
+                    {f.site && <span className="tiny muted"> · {f.site}</span>}
+                  </span>
+                  <span className="mono tiny">
+                    {f.kind ? FIND_KINDS[f.kind] : ""} · {FIND_STATUSES[f.status]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="tiny" style={{ marginTop: 8 }}>
+            <Link href={`/homestead/trouvailles?espace=${space.id}`}>Chercher dans les trouvailles de l&apos;espace</Link>
+          </p>
         </Panel>
         <Panel id="reglages" title="Modifier l'espace" span={6}>
           <div className="stack">

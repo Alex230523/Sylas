@@ -426,6 +426,29 @@ Nouvelle portée de jeton `streameo` ; nouvelle mesure d'objectif `films`.
         ─► tâche, notification (sans la mesure) ou geste vérifié par runHomeService (jamais serrure, alarme, porte)
 ```
 
+## Modèle de données (lot 11)
+
+| Table             | Migration | Rôle                                                                                                                                                                                                                    |
+| ----------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `homestead_finds` | 0027      | Une trouvaille (élément `homestead_find`) : sorte, état, thème, rayon, espace et besoin, lien (unique), site, prix, pour et contre, canal ; aperçu du lien (titre, description, image ≤ 500 Ko) ; proposition de Claude |
+| `land_listings`   | 0027      | Complétée : pays, type de lieu (isolé, hameau, village, ville), distance, risques auxquels le lieu résiste ; source « notion »                                                                                          |
+
+Les contraintes de `capture_tokens` (portée « homestead ») et de `homestead_windows` (fenêtre « finds ») acceptent les nouvelles valeurs.
+
+### Trouvailles du Homestead ([ADR 0038](decisions/0038-trouvailles-du-homestead.md))
+
+```
+ champ unique (Trouvailles, vue d'ensemble, palette) ─► POST /api/homestead/trouvailles ─┐
+ iPhone « Pour le Homestead » / « Dis Siri, Homestead » ─► POST /api/capture/homestead ──┤ (jeton « homestead », dépôt seul)
+                                                                                         ▼
+        captureFind : lien nettoyé, déjà connu ? → notes complétées ; sinon « À trier » ─► homestead.find_captured
+ worker « Trouvailles du Homestead » (événement, ou toutes les 10 min)
+        1. aperçu : le NAS lit la page (adresses publiques seulement) ─► titre, description, image vérifiée
+        2. proposition : Claude Haiku SANS outil (<trouvaille> + espaces et besoins numérotés) ─► sorte, thème, titre, espace…
+ /homestead/trouvailles « À trier » ─► Alex corrige ou valide ─► POST /[id]/valider ─► rangée
+ import Notion (--catalogue, --equipements, --lieux) ─► trouvailles déjà rangées, notes, annonces ─► aperçus seulement
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```

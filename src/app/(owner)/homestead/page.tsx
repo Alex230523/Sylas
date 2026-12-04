@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
 import { spaceChoices, elementStatuses } from "@/components/homestead/choices";
 import { ElementForm, SpaceForm } from "@/components/homestead/forms";
+import { QuickAddFind } from "@/components/homestead/finds";
+import { findCounts } from "@/domains/homestead/finds";
 import { HomesteadTabs } from "@/components/notes/tabs";
 import { formatCents } from "@/domains/finances/format";
 import { ELEMENT_STATUSES, label, PRIORITIES, SPACE_STATUSES, ZONES } from "@/domains/homestead/format";
@@ -19,7 +21,7 @@ export const metadata = { title: "Homestead" };
 export default async function HomesteadPage() {
   await requireOwnerPage();
   const pool = getPool();
-  const [spaces, elements] = await Promise.all([listSpaces(pool), listElements(pool)]);
+  const [spaces, elements, finds] = await Promise.all([listSpaces(pool), listElements(pool), findCounts(pool)]);
   const { byZone, totals } = overview(spaces);
   const phases = [...new Set(spaces.map((s) => s.phase))].sort((a, b) => a - b);
   const spaceOptions = spaces.map((s) => ({ id: s.id, label: s.name }));
@@ -32,6 +34,13 @@ export default async function HomesteadPage() {
         <p className="page-intro">Le projet d&apos;autonomie : chaque espace, ses systèmes, sa phase et son budget.</p>
       </div>
       <HomesteadTabs current="/homestead" />
+      <QuickAddFind />
+      <p className="tiny">
+        <Link href="/homestead/trouvailles">
+          {finds.total} trouvaille{finds.total > 1 ? "s" : ""} rangée{finds.total > 1 ? "s" : ""}
+          {finds.inbox ? ` · ${finds.inbox} à trier` : ""}
+        </Link>
+      </p>
       <div className="g">
         <Panel id="chiffres" title="En chiffres" span={4}>
           <ul className="list" style={{ gap: 6 }}>

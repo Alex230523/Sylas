@@ -2438,3 +2438,92 @@ tr[aria-current="true"] td {
     cursor: default;
   }
 }
+
+/* ── Trouvailles du Homestead (lot 11, ADR 0038) ─────────────────────── */
+.quick-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: end;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.quick-add .btn {
+  min-height: 44px;
+}
+.quick-add .alert {
+  flex-basis: 100%;
+  margin: 0;
+}
+.find-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+.find-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 12px;
+  background: var(--panel);
+  min-width: 0;
+}
+.find-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+.find-title {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.find-notes {
+  margin: 0;
+  white-space: pre-line;
+  color: var(--text-soft);
+}
+.find-proscons {
+  gap: 2px;
+}
+.find-card summary {
+  cursor: pointer;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.find-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: end;
+}
+.find-filters .field {
+  min-width: 150px;
+  flex: 1;
+}
+.find-themes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 8px;
+}
+.find-themes .chip {
+  min-height: 32px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 12.5px;
+  text-decoration: none;
+  background: var(--panel);
+}
+.find-themes .chip[aria-current="page"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}

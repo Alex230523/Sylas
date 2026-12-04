@@ -47,6 +47,8 @@ import { GARDEN_ACTIONS } from "../domains/homestead/format";
 import { overdueLoanReminders, warrantyReminders } from "./inventory-reminders";
 import { awayMode, movieEvening, type HomeDeps } from "./home-reminders";
 import { homesteadMaintenance } from "./homestead-maintenance";
+import { processFinds } from "./homestead-finds";
+import type { LinkPreviewer } from "../connectors/link-preview";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -64,7 +66,14 @@ import { homesteadMaintenance } from "./homestead-maintenance";
  * créée ») : les éléments touchés sont dans `itemIds`, et les détails lisibles
  * (`details`) ne servent qu'à l'affichage immédiat d'un essai.
  */
-export type AutomationDeps = { ai: AiDeps; weather?: WeatherDeps; logger?: Logger; home?: HomeDeps };
+export type AutomationDeps = {
+  ai: AiDeps;
+  weather?: WeatherDeps;
+  logger?: Logger;
+  home?: HomeDeps;
+  /** Aperçu des liens (lot 11) ; absent = lu depuis l'environnement, `null` = coupé. */
+  linkPreview?: LinkPreviewer | null;
+};
 
 export type RunContext = {
   pool: Pool;
@@ -1009,6 +1018,27 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       if (!run.applied.length) return { status: "skipped", summary: "aucun film lancé ou fini à l'instant" };
       const what = run.applied.includes("start") ? "scène de la soirée posée" : "scène de fin de film posée";
       return { summary: ctx.dryRun ? `poserait la ${what.replace(" posée", "")}` : what };
+    },
+  },
+
+  "trouvailles-homestead": {
+    wakeOn: (event) => event.type === "homestead.find_captured" || event.type === "import.notion_finds_completed",
+    async onSchedule(ctx) {
+      const run = await processFinds(ctx.pool, ctx.deps.ai, ctx.actor, ctx.dryRun, ctx.deps.linkPreview);
+      if (ctx.dryRun)
+        return {
+          summary: run.planned ? plural(run.planned, "trouvaille à préparer", "trouvailles à préparer") : "aucune trouvaille à préparer",
+        };
+      const parts = [
+        run.previews ? plural(run.previews, "aperçu de lien", "aperçus de lien") : "",
+        run.proposals.length ? plural(run.proposals.length, "rangement proposé", "rangements proposés") : "",
+        run.previewFailures ? plural(run.previewFailures, "lien illisible", "liens illisibles") : "",
+        run.failed ? plural(run.failed, "proposition à refaire", "propositions à refaire") : "",
+        run.waiting ? plural(run.waiting, "trouvaille en attente de l'IA", "trouvailles en attente de l'IA") : "",
+      ].filter(Boolean);
+      return parts.length
+        ? { summary: parts.join(", "), itemIds: run.proposals }
+        : { status: "skipped", summary: "aucune trouvaille à préparer" };
     },
   },
 

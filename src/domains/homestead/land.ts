@@ -5,7 +5,17 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { archiveItem, createItem, updateItem } from "../../lib/items/items";
 import { linkItems } from "../../lib/items/links";
-import { LISTING_STATUS_IDS, listingScore, surfaceLabel, type Criteria, type ListingStatus } from "./format";
+import {
+  LISTING_STATUS_IDS,
+  RESILIENCE_IDS,
+  SETTLEMENT_IDS,
+  listingScore,
+  surfaceLabel,
+  type Criteria,
+  type ListingStatus,
+  type Resilience,
+  type Settlement,
+} from "./format";
 import { homeContextId } from "./spaces";
 
 /**
@@ -33,8 +43,12 @@ export type Listing = {
   isolation: number | null;
   access: number | null;
   climate: number | null;
-  source: "manual" | "mail";
+  source: "manual" | "mail" | "notion";
   mailItemId: string | null;
+  country: string | null;
+  resilientTo: Resilience[];
+  distance: string | null;
+  settlement: Settlement | null;
   createdAt: Date;
   score: number | null;
   known: number;
@@ -97,13 +111,17 @@ type ListingRow = {
   isolation: number | null;
   access: number | null;
   climate: number | null;
-  source: "manual" | "mail";
+  source: "manual" | "mail" | "notion";
   mail_item_id: string | null;
+  country: string | null;
+  resilient_to: Resilience[];
+  distance: string | null;
+  settlement: Settlement | null;
   created_at: Date;
 };
 
 const SELECT = `SELECT l.item_id, i.title, i.summary, l.url, l.site, l.locality, l.price_cents::text, l.surface_m2, l.status, l.isolation,
-                       l.access, l.climate, l.source, l.mail_item_id, i.created_at
+                       l.access, l.climate, l.source, l.mail_item_id, l.country, l.resilient_to, l.distance, l.settlement, i.created_at
                   FROM land_listings l JOIN items i ON i.id = l.item_id`;
 
 function toListing(r: ListingRow, criteria: Criteria): Listing {
@@ -122,6 +140,10 @@ function toListing(r: ListingRow, criteria: Criteria): Listing {
     climate: r.climate,
     source: r.source,
     mailItemId: r.mail_item_id,
+    country: r.country,
+    resilientTo: r.resilient_to,
+    distance: r.distance,
+    settlement: r.settlement,
     createdAt: r.created_at,
   };
   const { score, known } = listingScore(listing, criteria);
@@ -160,6 +182,20 @@ export const listingInputSchema = z.object({
     .max(5000)
     .nullish()
     .transform((v) => v || null),
+  country: z
+    .string()
+    .trim()
+    .max(80)
+    .nullish()
+    .transform((v) => v || null),
+  resilientTo: z.array(z.enum(RESILIENCE_IDS)).max(RESILIENCE_IDS.length).optional(),
+  distance: z
+    .string()
+    .trim()
+    .max(200)
+    .nullish()
+    .transform((v) => v || null),
+  settlement: z.enum(SETTLEMENT_IDS).nullish(),
 });
 
 export const listingPatchSchema = listingInputSchema
@@ -179,7 +215,7 @@ export async function createListing(
   db: Queryable,
   input: z.input<typeof listingInputSchema>,
   actor: Actor,
-  options: { mailItemId?: string | null } = {},
+  options: { mailItemId?: string | null; externalId?: string; status?: ListingStatus } = {},
 ): Promise<{ id: string; created: boolean }> {
   const data = listingInputSchema.parse(input);
   return withTransaction(db, async (client) => {
@@ -188,14 +224,22 @@ export async function createListing(
       const existing = (await client.query<{ item_id: string }>(`SELECT item_id FROM land_listings WHERE url = $1`, [data.url])).rows[0];
       if (existing) return { id: existing.item_id, created: false };
     }
+    const source = options.mailItemId ? "mail" : options.externalId ? "notion" : "manual";
     const item = await createItem(
       client,
-      { kind: "land_listing", title: data.title ?? defaultTitle(data), summary: data.notes, contextId: await homeContextId(client) },
+      {
+        kind: "land_listing",
+        title: data.title ?? defaultTitle(data),
+        summary: data.notes,
+        contextId: await homeContextId(client),
+        ...(options.externalId ? { source: "notion", externalId: options.externalId } : {}),
+      },
       actor,
     );
     await client.query(
-      `INSERT INTO land_listings (item_id, url, site, locality, price_cents, surface_m2, mail_item_id, source)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      `INSERT INTO land_listings (item_id, url, site, locality, price_cents, surface_m2, mail_item_id, source, status, country, resilient_to,
+                                  distance, settlement)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         item.id,
         data.url ?? null,
@@ -204,7 +248,12 @@ export async function createListing(
         data.price === null || data.price === undefined ? null : Math.round(data.price * 100),
         data.surfaceM2 ?? null,
         options.mailItemId ?? null,
-        options.mailItemId ? "mail" : "manual",
+        source,
+        options.status ?? "new",
+        data.country ?? null,
+        data.resilientTo ?? [],
+        data.distance ?? null,
+        data.settlement ?? null,
       ],
     );
     if (options.mailItemId) await linkItems(client, { fromItemId: item.id, toItemId: options.mailItemId, relation: "created_from" }, actor);
@@ -212,7 +261,7 @@ export async function createListing(
       type: "homestead.listing_added",
       actor,
       itemId: item.id,
-      payload: { source: options.mailItemId ? "mail" : "manual" },
+      payload: { source },
     });
     return { id: item.id, created: true };
   });
@@ -235,7 +284,7 @@ export async function updateListing(db: Queryable, id: string, patch: z.input<ty
     const pick = <K extends keyof typeof data>(key: K, fallback: unknown) => (data[key] === undefined ? fallback : data[key]);
     await client.query(
       `UPDATE land_listings SET url = $2, site = $3, locality = $4, price_cents = $5, surface_m2 = $6, status = $7, isolation = $8, access = $9,
-              climate = $10 WHERE item_id = $1`,
+              climate = $10, country = $11, resilient_to = $12, distance = $13, settlement = $14 WHERE item_id = $1`,
       [
         id,
         pick("url", current.url) ?? null,
@@ -247,6 +296,10 @@ export async function updateListing(db: Queryable, id: string, patch: z.input<ty
         pick("isolation", current.isolation) ?? null,
         pick("access", current.access) ?? null,
         pick("climate", current.climate) ?? null,
+        pick("country", current.country) ?? null,
+        pick("resilientTo", current.resilient_to) ?? [],
+        pick("distance", current.distance) ?? null,
+        pick("settlement", current.settlement) ?? null,
       ],
     );
     if (data.status && data.status !== current.status) {

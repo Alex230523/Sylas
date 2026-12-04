@@ -1,6 +1,6 @@
 # Importer depuis Notion (tâches, habitudes, notes, Homestead et inventaire)
 
-Quand : une fois au démarrage du lot 1 (tâches), une fois au lot 5 (habitudes), une fois au lot 7 (notes, citations, Homestead), puis autant de fois que voulu (l'import est **rejouable** : il n'ajoute que les nouveautés, ne modifie ni ne supprime rien dans SYLAS, et ne touche jamais à Notion). Décisions : [ADR 0016](../decisions/0016-import-notion.md), [ADR 0029](../decisions/0029-journal-et-habitudes.md) pour les habitudes, [ADR 0032](../decisions/0032-notes-blocs-et-recherche-locale.md) et [ADR 0033](../decisions/0033-homestead.md) pour les notes et le Homestead.
+Quand : une fois au démarrage du lot 1 (tâches), une fois au lot 5 (habitudes), une fois au lot 7 (notes, citations, Homestead), une fois au lot 11 (catalogue, équipements et lieux du Homestead), puis autant de fois que voulu (l'import est **rejouable** : il n'ajoute que les nouveautés, ne modifie ni ne supprime rien dans SYLAS, et ne touche jamais à Notion). Décisions : [ADR 0016](../decisions/0016-import-notion.md), [ADR 0029](../decisions/0029-journal-et-habitudes.md) pour les habitudes, [ADR 0032](../decisions/0032-notes-blocs-et-recherche-locale.md) et [ADR 0033](../decisions/0033-homestead.md) pour les notes et le Homestead, [ADR 0038](../decisions/0038-trouvailles-du-homestead.md) pour les trouvailles.
 
 ## 1. Créer une intégration Notion en lecture seule
 
@@ -27,6 +27,9 @@ Dans Notion, **Copier le lien** de chaque élément ; l'identifiant est la suite
 | Base « Plantes et arbre » (lot 7)               | `--plantes`      |
 | Base « Library » ou « My Library » (lot 8)      | `--bibliotheque` |
 | Base « Wishlist » (lot 8)                       | `--wishlist`     |
+| Page « Projet Homestead » (lot 11)              | `--catalogue`    |
+| Base « Éléments - Homestead » (lot 11)          | `--equipements`  |
+| Base « Recherche d'endroit » (lot 11)           | `--lieux`        |
 
 ## 3. Essai (rien n'est écrit)
 
@@ -105,3 +108,30 @@ docker compose run --rm -v "$PWD/secrets/notion_token:/run/secrets/notion_token:
 L'essai annonce le nombre de livres et d'envies, et les **valeurs inconnues** (un état de lecture, un format ou une priorité que SYLAS ne connaît pas) : l'état devient « à lire » (ou « lu » si une date de lecture existe), le format « papier », la priorité « moyenne ». Relancer avec `--appliquer`.
 
 Ce qui est repris : titre, auteurs, état (« Want to read » → à lire, « Wishlist » → wishlist, « Currently reading » / « Reading » → en cours, « Read » / « Finished » → lu), format, note (étoiles), pages, année de parution, dates de lecture (ou l'année de fin, posée au 31 décembre), genres (dans les notes). Pour la wishlist : nom, description, prix, priorité (« Alex très heureux » → haute, « Quand je serai riche » → un jour…), catégorie, lien. **Les images de Notion ne sont pas reprises** (leurs adresses expirent) : scanner le livre dans SYLAS lui donne sa couverture. Un livre importé n'a pas d'ISBN ; le scanner ensuite crée un second livre (l'ISBN n'est pas connu de la fiche importée) : dans ce cas, ajouter l'ISBN à la fiche importée plutôt que scanner.
+
+## Catalogue, équipements et lieux du Homestead (lot 11)
+
+Choix d'Alex : **tout le reste du Homestead** ([ADR 0038](../decisions/0038-trouvailles-du-homestead.md)). Trois sources, à partager avec l'intégration `SYLAS import` si besoin :
+
+- `--catalogue` : la **page** « Projet Homestead » (pas une base). SYLAS lit ses sections : le catalogue par thème (énergie, eau, jardin… ; un sous-titre devient le « rayon »), la boîte à idées et « Design & Inspiration » (des idées), les outils et ressources (des liens utiles), le guide esthétique et les idées de vente (deux notes) ;
+- `--equipements` : la base « Éléments - Homestead » (équipements repérés, rattachés à leur catégorie, c'est-à-dire aux éléments importés au lot 7 : importer le lot 7 d'abord) ;
+- `--lieux` : la base « Recherche d'endroit » (lieux visités ou à visiter), qui va dans **Homestead › Terrains**.
+
+```sh
+docker compose run --rm -v "$PWD/secrets/notion_token:/run/secrets/notion_token:ro" \
+  -e NOTION_TOKEN_FILE=/run/secrets/notion_token worker \
+  npm run import:notion -- --catalogue <id> --equipements <id> --lieux <id> --details
+```
+
+L'essai annonce le nombre d'équipements, d'idées, de liens utiles, de lieux et de notes ; les **doublons fusionnés** (un même lien ou un même nom cité deux fois) ; les **blocs sans équivalent** (images, fichiers : ils restent dans Notion) et les **valeurs inconnues** (une section dont le titre ne ressemble à aucun thème, un statut ou un risque que SYLAS ne connaît pas). Une section inconnue range ses lignes dans le thème « Autres » ; les retrouver avec le filtre de thème et les reclasser. `--details` liste chaque fiche avec son thème et son rayon. Relancer avec `--appliquer`.
+
+Ce qui est repris :
+
+- **Catalogue** : le nom (en gras dans Notion) ou le texte de la ligne, le lien (nettoyé des paramètres de suivi), le thème et le rayon, l'état « À regarder » ; les sous-lignes qui commencent par ✅ (ou « + ») deviennent les pour, par ❌ les contre, les autres les notes.
+- **Équipements** : nom, lien, statut (« À regarder », « Shortlisté » → retenu, « Pas choisi » → écarté, « Déjà utilisé » → déjà à moi), catégorie (le besoin du lot 7).
+- **Lieux** : nom, pays, statut (« À visiter », « Shortlist »…), prix, surface, distance, type de lieu (isolé, hameau, village, ville) et les risques auxquels il résiste.
+- Le **guide esthétique** devient une note épinglée (catégorie « Homestead ») ; les **idées de vente**, une note de catégorie « Idées business ».
+
+Après l'import, la règle « Trouvailles du Homestead » lit l'**aperçu** (titre, image) de chaque lien importé, 25 par passage toutes les dix minutes : un catalogue de 150 liens a ses images en une heure environ. Les fiches importées sont déjà rangées : Claude ne propose rien pour elles.
+
+Rejouer l'import n'ajoute que les nouvelles lignes (une fiche garde son identifiant Notion ; un lien déjà présent, même ajouté depuis l'iPhone, n'est pas recréé).

@@ -26,6 +26,12 @@
  *
  *   NOTION_TOKEN_FILE=… npm run import:notion -- --bibliotheque <base « Library »> --wishlist <base « My wishlist »> [--appliquer]
  *
+ * Lot 11 : le reste du Homestead (catalogue de la page, équipements, lieux), après le lot 7
+ * (les équipements se rattachent aux éléments déjà importés) :
+ *
+ *   NOTION_TOKEN_FILE=… npm run import:notion -- --catalogue <page « Projet Homestead »> \
+ *     --equipements <base « Éléments - Homestead »> --lieux <base « Recherche d'endroit - Homestead »> [--appliquer] [--details]
+ *
  * Sans --appliquer, c'est un ESSAI : le script montre ce qu'il importerait,
  * sans rien écrire. Les identifiants sont les 32 caractères à la fin du lien
  * Notion (« Copier le lien »).
@@ -39,6 +45,8 @@ import { applyHabitsPlan, buildHabitsPlan } from "../src/connectors/notion/habit
 import { countTasks, type PlannedTask } from "../src/connectors/notion/plan";
 import { applyKnowledgePlan, buildKnowledgePlan, type KnowledgeSources } from "../src/connectors/notion/knowledge";
 import { applyInventoryPlan, buildInventoryPlan, type InventorySources } from "../src/connectors/notion/inventory";
+import { applyFindsPlan, buildFindsPlan, type FindsSources } from "../src/connectors/notion/homestead-finds";
+import { FIND_KINDS, FIND_THEMES } from "../src/domains/homestead/finds-format";
 
 const ID = /([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})(?:[?#].*)?$/i;
 
@@ -85,6 +93,9 @@ async function main() {
       plantes: { type: "string", multiple: true },
       bibliotheque: { type: "string", multiple: true },
       wishlist: { type: "string", multiple: true },
+      catalogue: { type: "string", multiple: true },
+      equipements: { type: "string", multiple: true },
+      lieux: { type: "string", multiple: true },
       appliquer: { type: "boolean", default: false },
       "inclure-faites": { type: "boolean", default: false },
       details: { type: "boolean", default: false },
@@ -110,10 +121,16 @@ async function main() {
     wishlist: (values.wishlist ?? []).map(notionId),
   };
   const inventoryWanted = inventory.library.length > 0 || inventory.wishlist.length > 0;
+  const finds: FindsSources = {
+    catalogue: (values.catalogue ?? []).map(notionId),
+    equipments: (values.equipements ?? []).map(notionId),
+    places: (values.lieux ?? []).map(notionId),
+  };
+  const findsWanted = Object.values(finds).some((ids) => ids.length > 0);
   const tasksWanted = Boolean(sources.sectionPages.length || sources.taskManagers.length || sources.taskDatabases.length);
-  if (!tasksWanted && !habitDatabases.length && !knowledgeWanted && !inventoryWanted) {
+  if (!tasksWanted && !habitDatabases.length && !knowledgeWanted && !inventoryWanted && !findsWanted) {
     console.error(
-      "Rien à importer : indique au moins --page, --task-manager, --base-taches, --habitudes, --notes, --ressources, --citations, --espaces, --elements, --plantes, --bibliotheque ou --wishlist (voir docs/runbooks/importer-depuis-notion.md).",
+      "Rien à importer : indique au moins --page, --task-manager, --base-taches, --habitudes, --notes, --ressources, --citations, --espaces, --elements, --plantes, --bibliotheque, --wishlist, --catalogue, --equipements ou --lieux (voir docs/runbooks/importer-depuis-notion.md).",
     );
     process.exit(2);
   }
@@ -127,6 +144,7 @@ async function main() {
   if (habitDatabases.length) await importHabits(notion, habitDatabases, values.appliquer, values.details);
   if (knowledgeWanted) await importKnowledge(notion, knowledge, values.appliquer, values.details);
   if (inventoryWanted) await importInventory(notion, inventory, values.appliquer, values.details);
+  if (findsWanted) await importFinds(notion, finds, values.appliquer, values.details);
   if (!tasksWanted) return;
 
   console.log("Lecture de Notion (lecture seule)…");
@@ -189,6 +207,46 @@ async function importHabits(notion: NotionClient, databases: string[], apply: bo
       added += counts.checks;
     }
     console.log(`Habitudes importées : ${created} créée(s), ${existing} déjà présente(s) ; ${added} coche(s) ajoutée(s).`);
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Catalogue, équipements et lieux du Homestead (lot 11). */
+async function importFinds(notion: NotionClient, sources: FindsSources, apply: boolean, details: boolean) {
+  console.log("Lecture du catalogue, des équipements et des lieux du Homestead (lecture seule)…");
+  const plan = await buildFindsPlan(notion, sources);
+  const byKind = (kind: keyof typeof FIND_KINDS) => plan.finds.filter((f) => f.kind === kind).length;
+  console.log(
+    `Trouvé : ${byKind("product")} équipement(s), ${byKind("idea")} idée(s), ${byKind("resource")} lien(s) utile(s), ` +
+      `${plan.places.length} lieu(x), ${plan.notes.length} note(s). ${plan.duplicates} doublon(s) fusionné(s) ; ` +
+      `${plan.ignored} bloc(s) sans équivalent (images, fichiers) restent dans Notion.`,
+  );
+  if (plan.unknown.length) {
+    console.log("Valeurs que SYLAS ne connaît pas (laissées vides ou rangées dans « Autres ») :");
+    for (const value of plan.unknown) console.log(`  ? ${value}`);
+  }
+  if (details) {
+    for (const find of plan.finds) {
+      const theme = find.theme ? FIND_THEMES[find.theme].label : "sans thème";
+      console.log(
+        `  ${find.kind === "product" ? "◆" : find.kind === "idea" ? "✦" : "↗"} ${find.title} — ${theme}${find.shelf ? ` › ${find.shelf}` : ""}`,
+      );
+    }
+    for (const place of plan.places) console.log(`  ⌂ ${place.title}${place.country ? ` (${place.country})` : ""}`);
+    for (const note of plan.notes) console.log(`  ✎ ${note.title}`);
+  }
+  if (!apply) {
+    console.log("Essai terminé pour le catalogue du Homestead : rien n'a été écrit. Relance avec --appliquer pour importer.");
+    return;
+  }
+  const pool = createPool({ connectionString: databaseUrl(), applicationName: "sylas-import-notion", max: 2 });
+  try {
+    const counts = await applyFindsPlan(pool, plan, "owner");
+    console.log(
+      `Import terminé : ${counts.finds} trouvaille(s), ${counts.places} lieu(x), ${counts.notes} note(s) créés ; ` +
+        `${counts.existing} déjà présent(s), laissé(s) tels quels. Les images des liens arrivent dans l'heure qui suit (règle « Trouvailles du Homestead », 25 liens toutes les 10 minutes).`,
+    );
   } finally {
     await pool.end();
   }

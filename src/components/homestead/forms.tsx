@@ -396,6 +396,7 @@ export function ListingRating({
   isolation,
   access,
   climate,
+  place,
 }: {
   id: string;
   title: string;
@@ -404,6 +405,15 @@ export function ListingRating({
   isolation: number | null;
   access: number | null;
   climate: number | null;
+  /** Lot 11 : pays, type de lieu, distance et risques (repris de Notion « Recherche d'endroit »). */
+  place?: {
+    country: string | null;
+    settlement: string | null;
+    distance: string | null;
+    resilientTo: string[];
+    settlements: Option[];
+    risks: Option[];
+  };
 }) {
   const { busy, error, notice, run } = useAction();
   const rating = (value: FormDataEntryValue | null) => (text(value) ? Number(text(value)) : null);
@@ -421,6 +431,14 @@ export function ListingRating({
                 isolation: rating(data.get("isolation")),
                 access: rating(data.get("access")),
                 climate: rating(data.get("climate")),
+                ...(place
+                  ? {
+                      country: optional(data.get("country")),
+                      settlement: optional(data.get("settlement")),
+                      distance: optional(data.get("distance")),
+                      resilientTo: strings(data.getAll("resilientTo")),
+                    }
+                  : {}),
               },
             }),
           "Annonce enregistrée.",
@@ -437,6 +455,25 @@ export function ListingRating({
         value={climate === null ? "" : String(climate)}
         empty="—"
       />
+      {place && (
+        <details style={{ flexBasis: "100%" }}>
+          <summary className="tiny">
+            Le lieu<span className="sr"> : {title}</span>
+          </summary>
+          <div className="form-grid" style={{ marginTop: 8 }}>
+            <label className="field">
+              <span>Pays</span>
+              <input className="input" name="country" defaultValue={place.country ?? ""} maxLength={80} />
+            </label>
+            <Select label="Type de lieu" name="settlement" options={place.settlements} value={place.settlement} empty="—" />
+            <label className="field">
+              <span>Distance de Bruxelles et transport</span>
+              <input className="input" name="distance" defaultValue={place.distance ?? ""} maxLength={200} />
+            </label>
+            <Checkboxes legend="Résiste à" name="resilientTo" options={place.risks} checked={place.resilientTo} />
+          </div>
+        </details>
+      )}
       <button type="submit" className="btn small" disabled={busy}>
         Enregistrer<span className="sr"> : {title}</span>
       </button>
