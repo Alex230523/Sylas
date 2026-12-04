@@ -1,0 +1,226 @@
+/**
+ * Plan 3D du Homestead (lot 10) : géométrie pure — emprises tournées, terrain,
+ * relief en grille, niveaux d'un bâtiment, pente des rigoles. Partagée par le
+ * serveur (validation) et la page (dessin, outils de relief).
+ *
+ * Repère : mètres, x vers l'est, y vers le sud, z vers le haut.
+ */
+export type Point = [number, number];
+
+export type Box = { x: number; y: number; w: number; d: number; rotation: number };
+
+/** Coins de l'emprise d'une partie, tournée autour de son centre (sens des aiguilles d'une montre vu du ciel). */
+export function footprint(box: Box): Point[] {
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.d / 2;
+  const a = (box.rotation * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const corners: Point[] = [
+    [box.x, box.y],
+    [box.x + box.w, box.y],
+    [box.x + box.w, box.y + box.d],
+    [box.x, box.y + box.d],
+  ];
+  return corners.map(([x, y]) => {
+    const dx = x - cx;
+    const dy = y - cy;
+    return [round(cx + dx * cos - dy * sin), round(cy + dx * sin + dy * cos)];
+  });
+}
+
+function round(n: number): number {
+  return Math.round(n * 1000) / 1000;
+}
+
+export function center(box: Box): Point {
+  return [box.x + box.w / 2, box.y + box.d / 2];
+}
+
+/** Aire d'un polygone (formule du lacet), en m². */
+export function polygonArea(points: Point[]): number {
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x1, y1] = points[i]!;
+    const [x2, y2] = points[(i + 1) % points.length]!;
+    sum += x1 * y2 - x2 * y1;
+  }
+  return Math.abs(sum) / 2;
+}
+
+export function pointInPolygon([x, y]: Point, polygon: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i]!;
+    const [xj, yj] = polygon[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export type Terrain = { width: number; depth: number; outline: Point[] | null };
+
+/** Contour du terrain : le vrai, sinon le rectangle. */
+export function terrainOutline(terrain: Terrain): Point[] {
+  return (
+    terrain.outline ?? [
+      [0, 0],
+      [terrain.width, 0],
+      [terrain.width, terrain.depth],
+      [0, terrain.depth],
+    ]
+  );
+}
+
+/** La partie tient-elle sur le terrain ? (un coin posé sur la limite compte comme dedans) */
+export function insideTerrain(box: Box, terrain: Terrain): boolean {
+  const outline = terrainOutline(terrain);
+  const eps = 0.01;
+  return footprint(box).every(([x, y]) => {
+    if (!terrain.outline) return x >= -eps && y >= -eps && x <= terrain.width + eps && y <= terrain.depth + eps;
+    return pointInPolygon([x, y], outline) || outline.some(([ox, oy]) => Math.hypot(ox - x, oy - y) < 0.05);
+  });
+}
+
+// ── Relief ────────────────────────────────────────────────────────────
+
+/** Relief : hauteurs en centimètres, `relief[rangée][colonne]`, un point tous les `step` mètres. */
+export type Relief = number[][];
+
+export const MAX_RELIEF_CELLS = 40_000;
+
+export function reliefSize(width: number, depth: number, step: number): { cols: number; rows: number } {
+  return { cols: Math.floor(width / step) + 1, rows: Math.floor(depth / step) + 1 };
+}
+
+export function flatRelief(width: number, depth: number, step: number): Relief {
+  const { cols, rows } = reliefSize(width, depth, step);
+  return Array.from({ length: rows }, () => Array.from({ length: cols }, () => 0));
+}
+
+/** Vrai si le relief a la taille attendue pour ce terrain et ce pas. */
+export function reliefFits(relief: Relief, width: number, depth: number, step: number): boolean {
+  const { cols, rows } = reliefSize(width, depth, step);
+  return relief.length === rows && relief.every((row) => row.length === cols);
+}
+
+/** Hauteur du sol (m) en un point, interpolée entre les quatre points de grille voisins. */
+export function heightAt(relief: Relief | null, step: number, x: number, y: number): number {
+  if (!relief || !relief.length) return 0;
+  const rows = relief.length;
+  const cols = relief[0]!.length;
+  const gx = Math.min(Math.max(x / step, 0), cols - 1);
+  const gy = Math.min(Math.max(y / step, 0), rows - 1);
+  const x0 = Math.floor(gx);
+  const y0 = Math.floor(gy);
+  const x1 = Math.min(x0 + 1, cols - 1);
+  const y1 = Math.min(y0 + 1, rows - 1);
+  const fx = gx - x0;
+  const fy = gy - y0;
+  const h = (r: number, c: number) => (relief[r]?.[c] ?? 0) / 100;
+  const top = h(y0, x0) * (1 - fx) + h(y0, x1) * fx;
+  const bottom = h(y1, x0) * (1 - fx) + h(y1, x1) * fx;
+  return top * (1 - fy) + bottom * fy;
+}
+
+export type BrushMode = "raise" | "lower" | "flatten" | "smooth";
+
+/**
+ * Coup de pinceau sur le relief (outil « Modeler le relief ») : monte, creuse,
+ * aplanit à la hauteur du centre ou adoucit, avec un effet qui diminue vers le
+ * bord du cercle. Renvoie une nouvelle grille ; l'ancienne n'est pas touchée.
+ */
+export function brush(relief: Relief, step: number, at: Point, options: { radius: number; mode: BrushMode; amountCm?: number }): Relief {
+  const { radius, mode } = options;
+  const amount = options.amountCm ?? 20;
+  const target = Math.round(heightAt(relief, step, at[0], at[1]) * 100);
+  return relief.map((row, r) =>
+    row.map((value, c) => {
+      const dist = Math.hypot(c * step - at[0], r * step - at[1]);
+      if (dist > radius) return value;
+      const weight = 1 - dist / radius;
+      let next = value;
+      if (mode === "raise") next = value + amount * weight;
+      else if (mode === "lower") next = value - amount * weight;
+      else if (mode === "flatten") next = value + (target - value) * Math.min(1, weight * 1.5);
+      else {
+        const around = [relief[r - 1]?.[c], relief[r + 1]?.[c], row[c - 1], row[c + 1]].filter((v): v is number => v !== undefined);
+        const mean = around.reduce((a, b) => a + b, value) / (around.length + 1);
+        next = value + (mean - value) * weight;
+      }
+      return Math.max(-5000, Math.min(5000, Math.round(next)));
+    }),
+  );
+}
+
+// ── Rigoles ───────────────────────────────────────────────────────────
+
+export type SlopeReport = {
+  /** Dénivelé du premier au dernier point (m, positif = ça descend). */
+  drop: number;
+  length: number;
+  /** Pente moyenne en %. */
+  slopePct: number;
+  /** Tronçons où l'eau devrait remonter (index du tronçon, montée en cm). */
+  uphill: { segment: number; riseCm: number }[];
+};
+
+/**
+ * Une rigole coule de son premier à son dernier point : chaque tronçon doit
+ * descendre (une montée de plus de 2 cm est signalée) — l'eau ne remonte pas.
+ */
+export function rigoleSlope(points: Point[], relief: Relief | null, step: number): SlopeReport {
+  const heights = points.map(([x, y]) => heightAt(relief, step, x, y));
+  let length = 0;
+  const uphill: SlopeReport["uphill"] = [];
+  for (let i = 1; i < points.length; i++) {
+    length += Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]);
+    const rise = heights[i]! - heights[i - 1]!;
+    if (rise > 0.02) uphill.push({ segment: i - 1, riseCm: Math.round(rise * 100) });
+  }
+  const drop = heights[0]! - heights[heights.length - 1]!;
+  return { drop: round(drop), length: round(length), slopePct: length ? Math.round((drop / length) * 1000) / 10 : 0, uphill };
+}
+
+export function polylineLength(points: Point[]): number {
+  let length = 0;
+  for (let i = 1; i < points.length; i++) length += Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]);
+  return round(length);
+}
+
+// ── Niveaux ───────────────────────────────────────────────────────────
+
+export type Level = { level: number; name: string; heightM: number };
+
+/** Altitude (m, depuis le sol) du plancher de chaque niveau : les étages au-dessus, les sous-sols en dessous. */
+export function levelBases(levels: Level[]): Map<number, number> {
+  const sorted = [...levels].sort((a, b) => a.level - b.level);
+  const bases = new Map<number, number>();
+  let z = 0;
+  for (const l of sorted.filter((l) => l.level >= 0)) {
+    bases.set(l.level, z);
+    z += l.heightM;
+  }
+  z = 0;
+  for (const l of sorted.filter((l) => l.level < 0).reverse()) {
+    z -= l.heightM;
+    bases.set(l.level, z);
+  }
+  return bases;
+}
+
+/** Hauteur hors sol d'un bâtiment : ses niveaux du rez-de-chaussée vers le haut. */
+export function aboveGroundHeight(levels: Level[]): number {
+  return levels.filter((l) => l.level >= 0).reduce((sum, l) => sum + l.heightM, 0);
+}
+
+/** Prochain niveau libre au-dessus (étage) ou en dessous (sous-sol), dans les limites -3 à 6. */
+export function nextLevel(levels: Level[], direction: "up" | "down"): number | null {
+  const existing = levels.map((l) => l.level);
+  if (direction === "up") {
+    const next = existing.length ? Math.max(...existing.filter((l) => l >= 0), -1) + 1 : 0;
+    return next <= 6 ? next : null;
+  }
+  const next = Math.min(...existing.filter((l) => l < 0), 0) - 1;
+  return next >= -3 ? next : null;
+}

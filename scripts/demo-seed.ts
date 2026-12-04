@@ -96,7 +96,11 @@ import { trophySweep } from "../src/automations/memory-reminders";
 import { nodes } from "../src/domains/notes/doc";
 import { createNote, updateNote } from "../src/domains/notes/notes";
 import { createQuote } from "../src/domains/notes/quotes";
-import { createElement, createSpace } from "../src/domains/homestead/spaces";
+import { createElement, createSpace, listSpaces, updateSpace } from "../src/domains/homestead/spaces";
+import { addLevel, createPart, getTerrain, saveRelief } from "../src/domains/homestead/plan";
+import { createFlow, createHeatOption, createLine } from "../src/domains/homestead/plan-networks";
+import { createMaintenance } from "../src/domains/homestead/maintenance";
+import { flatRelief } from "../src/domains/homestead/plan-geometry";
 import { createPlant, gardenReminders } from "../src/domains/homestead/plants";
 import { createListing, saveCriteria, updateListing } from "../src/domains/homestead/land";
 import { createBook } from "../src/domains/inventory/books";
@@ -718,6 +722,9 @@ try {
 
   // Lot 9 : maison (copie d'appareils, Home Assistant coupé) et lectures Streameo.
   created += await seedDemoHome();
+
+  // Lot 10 : le plan 3D du Homestead (après la maison : les pièces se relient à ses zones).
+  created += await seedDemoPlan();
 
   let linked = 0;
   for (const link of [
@@ -1591,6 +1598,10 @@ async function seedDemoHome(): Promise<number> {
       st("scene.soiree_demo", "unknown", { friendly_name: "Soirée film (démo)" }),
       st("scene.absence_demo", "unknown", { friendly_name: "Absence (démo)" }),
       st("automation.reveil_demo", "on", { friendly_name: "Réveil en douceur (démo)" }),
+      st("sensor.piscine_ph_demo", "7.8", { friendly_name: "pH de la piscine (démo)", unit_of_measurement: "pH" }),
+      st("switch.pompe_piscine_demo", "on", { friendly_name: "Pompe de filtration (démo)" }),
+      st("light.kiosque_demo", "off", { friendly_name: "Guirlandes du kiosque (démo)" }),
+      st("automation.filtration_demo", "on", { friendly_name: "Filtration la nuit (démo)" }),
     ];
     const areas = new Map([
       ["light.salon_demo", "Salon"],
@@ -1601,6 +1612,10 @@ async function seedDemoHome(): Promise<number> {
       ["sensor.bureau_demo", "Bureau"],
       ["binary_sensor.fenetre_demo", "Chambre"],
       ["lock.entree_demo", "Entrée"],
+      ["sensor.piscine_ph_demo", "Piscine"],
+      ["switch.pompe_piscine_demo", "Piscine"],
+      ["automation.filtration_demo", "Piscine"],
+      ["light.kiosque_demo", "Jardin"],
     ]);
     created += (await replaceSnapshot(pool, states, areas, "system")).entities;
     await updateHomeSettings(pool, { movieScene: "scene.soiree_demo", awayScene: "scene.absence_demo" }, "system");
@@ -1638,5 +1653,256 @@ async function seedDemoHome(): Promise<number> {
     { id: "demo-streameo-8", type: "finished", at: ago(26), profile: invite, media: f2, positionSeconds: f2.durationSeconds },
   ];
   created += (await ingestPlayback(pool, { events }, "system")).accepted;
+  return created;
+}
+
+/**
+ * Plan 3D de démonstration (lot 10) : une maison méditerranéenne sur trois
+ * niveaux, une annexe, une bibliothèque, un cloître et sa fontaine, un
+ * kiosque, le potager, la serre, le verger, l'eau (citerne, piscine
+ * naturelle, phyto-épuration, rigoles) et l'énergie (panneaux, batterie).
+ * Tout passe par les fonctions du module ; un plan déjà posé n'est pas touché.
+ */
+async function seedDemoPlan(): Promise<number> {
+  if ((await pool.query(`SELECT 1 FROM homestead_parts LIMIT 1`)).rowCount) return 0;
+  let created = 0;
+  const spaces = new Map((await listSpaces(pool)).map((s) => [s.name, s.id]));
+  const part = async (input: Parameters<typeof createPart>[1]) => {
+    created++;
+    return createPart(pool, input, "system");
+  };
+  const spaceOf = async (partId: string) =>
+    (await pool.query<{ space_id: string | null }>(`SELECT space_id FROM homestead_parts WHERE id = $1`, [partId])).rows[0]!.space_id!;
+
+  // Un terrain qui descend doucement vers le sud (2,2 m sur 44 m) : les rigoles coulent.
+  const terrain = await getTerrain(pool);
+  const relief = flatRelief(terrain.width, terrain.depth, terrain.reliefStep).map((row, r) =>
+    row.map(() => Math.round((terrain.depth - r * terrain.reliefStep) * 5)),
+  );
+  await saveRelief(pool, relief, "system");
+
+  const maison = await part({
+    kind: "building",
+    name: "Maison principale (démo)",
+    x: 8,
+    y: 6,
+    w: 16,
+    d: 10,
+    roof: "hip",
+    arches: 5,
+    phase: 1,
+  });
+  await addLevel(pool, maison, "up", "system");
+  await addLevel(pool, maison, "down", "system");
+  await updateSpace(pool, await spaceOf(maison), { status: "done", budget: 240_000 }, "system");
+  const room = (name: string, level: number, x: number, y: number, w: number, d: number, haArea: string | null = null) =>
+    part({ kind: "room", name, parentId: maison, level, x, y, w, d, haArea, plan: false });
+  const cuisine = await room("Cuisine (démo)", 0, 8.5, 6.5, 6, 5, "Cuisine");
+  const sejour = await room("Séjour (démo)", 0, 14.5, 6.5, 9, 9, "Salon");
+  await room("Cellier (démo)", 0, 8.5, 11.5, 6, 4);
+  const chambre = await room("Chambre (démo)", 1, 8.5, 6.5, 7, 5, "Chambre");
+  const bureau = await room("Bureau (démo)", 1, 15.5, 6.5, 8, 5, "Bureau");
+  await room("Salle de bain (démo)", 1, 8.5, 11.5, 6, 4);
+  await room("Cave (démo)", -1, 8.5, 6.5, 15, 9);
+
+  const annexe = await part({
+    kind: "building",
+    name: "Annexe (démo)",
+    x: 30,
+    y: 6,
+    w: 8,
+    d: 6,
+    roof: "gable",
+    material: "wood",
+    phase: 2,
+  });
+  await updateSpace(pool, await spaceOf(annexe), { status: "works", budget: 35_000 }, "system");
+  await part({
+    kind: "building",
+    name: "Bibliothèque (démo)",
+    x: 41,
+    y: 8,
+    w: 8,
+    d: 7,
+    roof: "hip",
+    material: "stone",
+    arches: 3,
+    phase: 4,
+  });
+  const cloitre = await part({ kind: "outdoor_room", name: "Cloître (démo)", x: 8, y: 21, w: 14, d: 14, phase: 3 });
+  await updateSpace(pool, await spaceOf(cloitre), { status: "planning", budget: 60_000 }, "system");
+  await part({ kind: "fountain", name: "Fontaine du cloître (démo)", x: 14, y: 27 });
+  const kiosque = await part({ kind: "kiosk", name: "Kiosque (démo)", x: 29, y: 24, haArea: "Jardin", phase: 3 });
+  await part({ kind: "path", name: "Allée d'entrée (démo)", x: 26, y: 0, w: 2, d: 22 });
+  const potager = spaces.get("Potager (démo)") ?? null;
+  const bacs = [
+    await part({ kind: "garden_bed", name: "Bac 1 (démo)", x: 40, y: 30, spaceId: potager }),
+    await part({ kind: "garden_bed", name: "Bac 2 (démo)", x: 40, y: 33, plan: false }),
+    await part({ kind: "garden_bed", name: "Bac 3 (démo)", x: 40, y: 36, plan: false }),
+  ];
+  const serre = await part({ kind: "greenhouse", name: "Serre (démo)", x: 52, y: 27, phase: 2 });
+  await part({ kind: "orchard", name: "Verger (démo)", x: 50, y: 5, w: 12, d: 10, phase: 2 });
+  for (const [x, y] of [
+    [3, 3],
+    [3, 9],
+    [3, 15],
+    [24, 3],
+  ] as const) {
+    await part({ kind: "tree", name: "Cyprès (démo)", x, y, w: 1.6, d: 1.6, h: 7 });
+  }
+  await part({ kind: "tree", name: "Olivier (démo)", x: 33, y: 16, w: 4, d: 4, h: 4 });
+  const citerne = await part({
+    kind: "tank",
+    name: "Citerne (démo)",
+    x: 22,
+    y: 18,
+    spaceId: spaces.get("Récupération d'eau de pluie (démo)") ?? null,
+  });
+  const piscine = await part({ kind: "pool", name: "Piscine naturelle (démo)", x: 26, y: 33, haArea: "Piscine", phase: 3, steps: true });
+  const phyto = await part({ kind: "water_treatment", name: "Phyto-épuration (démo)", x: 3, y: 37 });
+  const solaire = await part({
+    kind: "solar",
+    name: "Panneaux solaires (démo)",
+    x: 50,
+    y: 38,
+    spaceId: spaces.get("Toiture solaire (démo)") ?? null,
+  });
+  const batterie = await part({ kind: "battery", name: "Batterie (démo)", x: 38.5, y: 9 });
+  const compost = await part({
+    kind: "compost",
+    name: "Compost (démo)",
+    x: 35,
+    y: 40,
+    spaceId: spaces.get("Compost et toilettes sèches (démo)") ?? null,
+  });
+
+  // Estimations par jour, pièce par pièce.
+  const flow = async (input: Parameters<typeof createFlow>[1]) => {
+    created++;
+    await createFlow(pool, input, "system");
+  };
+  await flow({ partId: cuisine, network: "power", direction: "consume", name: "Cuisson et froid", perDay: 4.2 });
+  await flow({ partId: sejour, network: "power", direction: "consume", name: "Éclairage et écran", perDay: 1.5 });
+  await flow({ partId: chambre, network: "power", direction: "consume", name: "Éclairage", perDay: 0.4 });
+  await flow({ partId: bureau, network: "power", direction: "consume", name: "Ordinateur et NAS", perDay: 1.8 });
+  await flow({ partId: maison, network: "heat", direction: "consume", name: "Chauffage (moyenne d'hiver)", perDay: 38 });
+  await flow({ partId: maison, network: "water", direction: "consume", name: "Eau de la maison", perDay: 280 });
+  await flow({ partId: cuisine, network: "waste", direction: "produce", name: "Épluchures", perDay: 1.2 });
+  await flow({ partId: compost, network: "waste", direction: "consume", name: "Compostage", perDay: 1.2 });
+  await flow({ partId: kiosque, network: "power", direction: "consume", name: "Guirlandes et lampadaires", perDay: 0.3 });
+  await flow({ partId: piscine, network: "power", direction: "consume", name: "Pompe de filtration", perDay: 1.8 });
+  await flow({ partId: piscine, network: "water", direction: "consume", name: "Évaporation", perDay: 40 });
+  await flow({ partId: solaire, network: "power", direction: "produce", name: "Production moyenne", perDay: 16 });
+  await flow({ partId: batterie, network: "power", direction: "store", name: "Batterie", capacity: 15 });
+  await flow({ partId: citerne, network: "water", direction: "produce", name: "Pluie récupérée", perDay: 220 });
+  await flow({ partId: citerne, network: "water", direction: "store", name: "Réserve", capacity: 10_000 });
+  await flow({ partId: phyto, network: "water", direction: "produce", name: "Eau épurée", perDay: 250 });
+  await flow({ partId: serre, network: "water", direction: "consume", name: "Arrosage", perDay: 30 });
+  for (const bac of bacs) await flow({ partId: bac, network: "water", direction: "consume", name: "Arrosage", perDay: 20 });
+
+  // Réseaux tracés.
+  for (const [kind, points] of [
+    [
+      "rigole",
+      [
+        [15, 29],
+        [15, 36],
+        [24, 38],
+        [39, 38],
+      ],
+    ],
+    [
+      "rigole",
+      [
+        [23, 21],
+        [30, 22],
+        [38, 31],
+      ],
+    ],
+    [
+      "rain",
+      [
+        [20, 16],
+        [23, 19],
+      ],
+    ],
+    [
+      "grey",
+      [
+        [10, 16],
+        [7, 37],
+      ],
+    ],
+    [
+      "treated",
+      [
+        [9, 40],
+        [26, 36],
+      ],
+    ],
+    [
+      "irrigation",
+      [
+        [24, 21],
+        [40, 31],
+      ],
+    ],
+    [
+      "production",
+      [
+        [52, 38],
+        [39, 10],
+      ],
+    ],
+    [
+      "distribution",
+      [
+        [38.5, 10],
+        [24, 11],
+      ],
+    ],
+    [
+      "compost",
+      [
+        [37, 40],
+        [43, 38],
+      ],
+    ],
+  ] as const) {
+    await createLine(pool, { kind, points: points.map((p) => [p[0], p[1]] as [number, number]) }, "system");
+    created++;
+  }
+
+  // Entretien : la piscine au calendrier et sur capteur, la citerne deux fois par an.
+  await createMaintenance(
+    pool,
+    { partId: piscine, title: "Nettoyer le skimmer", trigger: "calendar", everyDays: 7, months: [5, 6, 7, 8, 9] },
+    "system",
+  );
+  await createMaintenance(
+    pool,
+    {
+      partId: piscine,
+      title: "Corriger le pH",
+      trigger: "sensor",
+      entityId: "sensor.piscine_ph_demo",
+      minValue: 7,
+      maxValue: 7.6,
+      action: "notify",
+    },
+    "system",
+  );
+  await createMaintenance(
+    pool,
+    { partId: citerne, title: "Nettoyer le filtre de la citerne", trigger: "calendar", everyDays: 180 },
+    "system",
+  );
+  created += 3;
+
+  // Chauffage : trois options à comparer.
+  await createHeatOption(pool, { kind: "heat_pump", name: "Pompe à chaleur air-eau", install: 12_000 }, "system");
+  await createHeatOption(pool, { kind: "wood_stove", name: "Poêle de masse (bois du terrain)", install: 9_000, freeShare: 60 }, "system");
+  await createHeatOption(pool, { kind: "geothermal", name: "Géothermie", install: 26_000 }, "system");
+  created += 3;
   return created;
 }

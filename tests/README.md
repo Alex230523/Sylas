@@ -18,7 +18,7 @@ npm run test:e2e                                # construit SYLAS dans .next-e2e
 SYLAS_E2E_SKIP_BUILD=1 npm run test:e2e         # relance sans reconstruire
 SYLAS_E2E_CHROME=/usr/bin/google-chrome npm run test:e2e   # Chrome déjà installé (réseau filtré)
 npm run test:e2e -- --headed                    # voir le navigateur
-SYLAS_E2E_CAPTURES=/tmp/captures npm run test:e2e   # + captures d'écran des lots 1 à 9 (données de démonstration)
+SYLAS_E2E_CAPTURES=/tmp/captures npm run test:e2e   # + captures d'écran des lots 1 à 10 (données de démonstration)
 npm run test:e2e -- --project lot-2             # le parcours du lot 2 (le socle passe d'abord, il ouvre la session)
 ```
 
@@ -28,7 +28,7 @@ npm run test:e2e -- --project lot-2             # le parcours du lot 2 (le socle
 
 ## Les parcours de bout en bout
 
-Dix projets Playwright, dans l'ordre (`playwright.config.ts`) : `socle` enregistre la session du propriétaire à la fin (`test-results/e2e-proprietaire.json`) ; `lot-2` à `lot-9` la reprennent (le lot 6 démarre son faux Immich lui-même ; avec `SYLAS_E2E_MAP_DIR=<dossier>`, il vérifie aussi la carte dessinée sur un fond posé ; le lot 7 tourne sans service d'empreintes et vérifie que l'écran le dit) ; `captures` (seulement avec `SYLAS_E2E_CAPTURES`) remplit la base de démonstration et photographie les écrans. Avant Playwright, `tests/support/e2e-run.ts` crée la base jetable et démarre les **faux services** du lot 2 sur des ports fixes : Claude (3101, commandé à distance par le test : réponses préparées, compteur), Open-Meteo (3102) une application du contrat SYLAS qui se présente comme Powerchair Manager avec toutes les capacités, fermeture comprise (3103 ; le vrai PCM est en lecture seule), et, depuis le lot 4, l'API HTTP d'un serveur d'Actual Budget avec deux budgets fictifs (3104), et depuis le lot 8 une fausse Open Library (3105 : deux livres, une couverture servie après une redirection). Aucun appel ne sort de la machine.
+Onze projets Playwright, dans l'ordre (`playwright.config.ts`) : `socle` enregistre la session du propriétaire à la fin (`test-results/e2e-proprietaire.json`) ; `lot-2` à `lot-10` la reprennent (le lot 6 démarre son faux Immich lui-même ; avec `SYLAS_E2E_MAP_DIR=<dossier>`, il vérifie aussi la carte dessinée sur un fond posé ; le lot 7 tourne sans service d'empreintes et vérifie que l'écran le dit) ; `captures` (seulement avec `SYLAS_E2E_CAPTURES`) remplit la base de démonstration et photographie les écrans. Avant Playwright, `tests/support/e2e-run.ts` crée la base jetable et démarre les **faux services** du lot 2 sur des ports fixes : Claude (3101, commandé à distance par le test : réponses préparées, compteur), Open-Meteo (3102) une application du contrat SYLAS qui se présente comme Powerchair Manager avec toutes les capacités, fermeture comprise (3103 ; le vrai PCM est en lecture seule), et, depuis le lot 4, l'API HTTP d'un serveur d'Actual Budget avec deux budgets fictifs (3104), et depuis le lot 8 une fausse Open Library (3105 : deux livres, une couverture servie après une redirection). Aucun appel ne sort de la machine.
 
 Pas de worker pendant ces tests : quand un parcours a besoin de lui (tri, règles, synchronisation d'une application), le test appelle les mêmes fonctions du cœur que lui.
 

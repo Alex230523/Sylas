@@ -490,6 +490,19 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
     outbound: "Home Assistant et boîtes mail (après validation de la proposition)",
   },
+  // Lot 10 · Plan 3D du Homestead (ADR 0037) : rien ne part chez Claude.
+  {
+    id: "entretien-homestead",
+    name: "Entretien du Homestead",
+    description:
+      "Les règles d'entretien posées sur le plan 3D : chaque matin, celles au calendrier qui sont dues deviennent une tâche ; à chaque relecture de Home Assistant, une mesure qui sort de ses limites (pH de la piscine, niveau de la citerne…) crée une tâche, te prévient ou fait le geste choisi, une seule fois tant qu'elle n'est pas revenue dans les limites.",
+    lot: 10,
+    modules: ["homestead"],
+    events: ["home.synced"],
+    schedule: { kind: "daily", at: "07:40" },
+    defaultEnabled: true,
+    outbound: "Home Assistant (seulement pour les gestes choisis dans une règle)",
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

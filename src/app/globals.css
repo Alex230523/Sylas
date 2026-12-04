@@ -1991,3 +1991,450 @@ details > summary.lnk {
   border: 1px solid var(--accent);
   background: var(--bg);
 }
+
+/* ── Plan 3D du Homestead (lot 10, ADR 0037) ─────────────────────────
+   La vue 3D au centre, un cadre « réseau » à gauche, le mode édition à
+   droite, et les fenêtres flottantes posées par-dessus la vue. Sur
+   téléphone, tout s'empile : la vue en haut, les fenêtres en dessous. */
+.plan-studio {
+  display: grid;
+  gap: 12px;
+}
+.plan-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 6px 10px;
+}
+.plan-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.plan-tools .tool {
+  border-radius: 8px;
+}
+.plan-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.plan-inline .select {
+  min-height: 40px;
+}
+.plan-edit-toggle {
+  margin-left: auto;
+  min-height: 44px;
+}
+.plan-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.plan-body[data-side] {
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+.plan-body[data-edit] {
+  grid-template-columns: minmax(0, 1fr) 330px;
+}
+.plan-body[data-side][data-edit] {
+  grid-template-columns: 280px minmax(0, 1fr) 320px;
+}
+.plan-side {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  max-height: min(78vh, 820px);
+  overflow: auto;
+}
+.plan-side-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.plan-side-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.plan-side summary,
+.plan-pane summary {
+  cursor: pointer;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+}
+.plan-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+.plan-totals div {
+  background: var(--panel-raised);
+  border-radius: var(--radius-small);
+  padding: 8px 10px;
+}
+.plan-totals dt {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.plan-totals dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.plan-breakdown,
+.plan-breakdown-rooms {
+  gap: 2px;
+}
+.plan-breakdown-rooms {
+  padding-left: 12px;
+  border-left: 2px solid var(--accent-line);
+  margin: 2px 0 6px 8px;
+}
+.plan-row {
+  width: 100%;
+  min-height: 36px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.plan-row:hover {
+  background: var(--panel-raised);
+}
+.plan-row[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.plan-legend li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.plan-heat th,
+.plan-heat td {
+  font-size: 12.5px;
+}
+.plan-stage-wrap {
+  position: relative;
+  min-width: 0;
+}
+.plan-stage {
+  position: relative;
+  height: min(74vh, 780px);
+  min-height: 420px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--panel-raised);
+  touch-action: none;
+}
+.plan-stage[data-tool="place"],
+.plan-stage[data-tool="line"] {
+  cursor: crosshair;
+}
+.plan-stage[data-tool="relief"] {
+  cursor: cell;
+}
+.plan-stage[data-tool="move"] {
+  cursor: move;
+}
+.plan-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  margin: 0;
+  text-align: center;
+}
+.plan-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.plan-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+.plan-label[data-selected] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.plan-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+  max-width: calc(100% - 24px);
+}
+.plan-sun,
+.plan-levels {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 4px 10px;
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.08);
+}
+.plan-sun input[type="range"] {
+  width: 140px;
+}
+.plan-panes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.plan-panes > * {
+  pointer-events: auto;
+}
+.plan-panes-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  align-items: center;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 4px 10px;
+  max-width: 50%;
+  font-size: 13px;
+  /* Le bandeau reste au-dessus d'une fenêtre qu'on aurait posée sur lui. */
+  z-index: 2;
+}
+.plan-studio button.chip {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.plan-studio button.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.plan-catalog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.plan-pane {
+  position: absolute;
+  width: 320px;
+  /* La hauteur vient de la rangée (studio.tsx), pour que les fenêtres ne se cachent pas. */
+  max-height: 46%;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  box-shadow: 0 10px 30px rgba(16, 24, 40, 0.12);
+}
+.plan-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.plan-pane-head:active {
+  cursor: grabbing;
+}
+.plan-pane-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.plan-pane-grip {
+  min-width: 32px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: inherit;
+}
+.plan-pane-close,
+.plan-x {
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.plan-pane-close:hover,
+.plan-x:hover {
+  background: var(--panel-raised);
+  color: var(--text);
+}
+.plan-pane-body {
+  overflow: auto;
+  padding: 10px 12px 12px;
+  font-size: 13.5px;
+}
+.plan-pane button.lnk,
+.plan-side button.lnk {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  min-height: 32px;
+}
+.plan-months {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px 6px;
+}
+.plan-months label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-height: 28px;
+}
+.plan-months-strip {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2px;
+  font-size: 10px;
+  text-align: center;
+}
+.plan-months-strip span {
+  border-radius: 4px;
+  background: var(--panel-raised);
+  color: var(--muted);
+}
+.plan-months-strip span[data-sow] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.plan-months-strip span[data-harvest] {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+.plan-dims {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.plan-level {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px auto auto auto;
+  gap: 4px;
+  align-items: center;
+}
+tr[aria-current="true"] th,
+tr[aria-current="true"] td {
+  background: var(--accent-soft);
+}
+@media (max-width: 1100px) {
+  .plan-body[data-side],
+  .plan-body[data-edit],
+  .plan-body[data-side][data-edit] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plan-side {
+    max-height: none;
+  }
+}
+/* Sur téléphone : consultation seulement, fenêtres empilées sous la vue. */
+@media (max-width: 700px) {
+  .plan-edit-toggle {
+    display: none;
+  }
+  /* La liste des parties tient dans l'écran : nom, état, « Ouvrir ». */
+  .plan-wide {
+    display: none;
+  }
+  .plan-stage {
+    height: 58vh;
+    min-height: 320px;
+  }
+  .plan-overlay {
+    position: static;
+    transform: none;
+    margin-top: 8px;
+    max-width: none;
+    justify-content: flex-start;
+  }
+  .plan-panes,
+  .plan-panes-bar {
+    position: static;
+    transform: none;
+    max-width: none;
+  }
+  .plan-panes {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .plan-pane {
+    position: static;
+    width: auto;
+    /* Empilées sur téléphone : la hauteur de rangée posée en ligne ne vaut plus. */
+    max-height: none !important;
+  }
+  .plan-pane-head {
+    cursor: default;
+  }
+}

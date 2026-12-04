@@ -46,6 +46,7 @@ import { gardenCalendar, queueLandFromEvent, readLandAlerts, summarizeMemos } fr
 import { GARDEN_ACTIONS } from "../domains/homestead/format";
 import { overdueLoanReminders, warrantyReminders } from "./inventory-reminders";
 import { awayMode, movieEvening, type HomeDeps } from "./home-reminders";
+import { homesteadMaintenance } from "./homestead-maintenance";
 
 /**
  * Code des automatisations fournies par SYLAS (catalogue : catalog.ts).
@@ -1008,6 +1009,26 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       if (!run.applied.length) return { status: "skipped", summary: "aucun film lancé ou fini à l'instant" };
       const what = run.applied.includes("start") ? "scène de la soirée posée" : "scène de fin de film posée";
       return { summary: ctx.dryRun ? `poserait la ${what.replace(" posée", "")}` : what };
+    },
+  },
+
+  "entretien-homestead": {
+    wakeOn: (event) => event.type === "home.synced",
+    async onSchedule(ctx) {
+      const run = await homesteadMaintenance(ctx.pool, ctx.deps.ai.keyring, ctx.actor, ctx.today, ctx.dryRun, ctx.deps.home?.create);
+      if (ctx.dryRun)
+        return {
+          summary: run.planned.length ? plural(run.planned.length, "entretien à lancer", "entretiens à lancer") : "aucun entretien dû",
+          details: run.planned,
+        };
+      const parts = [
+        run.tasks.length ? plural(run.tasks.length, "tâche d'entretien", "tâches d'entretien") : null,
+        run.notified ? plural(run.notified, "notification", "notifications") : null,
+        run.services ? plural(run.services, "geste de Home Assistant", "gestes de Home Assistant") : null,
+        run.failures.length ? plural(run.failures.length, "entretien en échec", "entretiens en échec") : null,
+      ].filter(Boolean);
+      if (!parts.length) return { status: "skipped", summary: "aucun entretien dû" };
+      return { summary: parts.join(", "), details: run.failures };
     },
   },
 

@@ -22,6 +22,7 @@ export function NotesTabs({ current }: { current: (typeof NOTES_TABS)[number]["h
 /** Onglets du Homestead (lot 7). */
 const HOMESTEAD_TABS = [
   { href: "/homestead", label: "Vue d'ensemble" },
+  { href: "/homestead/plan", label: "Plan 3D" },
   { href: "/homestead/potager", label: "Potager" },
   { href: "/homestead/terrains", label: "Terrains" },
   { href: "/homestead/dossier", label: "Dossier de transmission" },
