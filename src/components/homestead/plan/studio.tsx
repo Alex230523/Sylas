@@ -10,6 +10,7 @@ import {
   NETWORK_IDS,
   PANES,
   PART_KINDS,
+  paneHeight,
   panesFor,
   type Network,
   type Pane,
@@ -49,7 +50,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
   const [season, setSeason] = useState(2);
   const [hour, setHour] = useState(15);
   const [webgl, setWebgl] = useState<"loading" | "ok" | "none">("loading");
-  const [stageWidth, setStageWidth] = useState(1100);
+  const [stage, setStage] = useState({ width: 1100, height: 720 });
   const [positions, setPositions] = useState<Positions>(() =>
     Object.fromEntries(
       Object.entries(view.panes).map(([id, list]) => [
@@ -151,7 +152,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setStageWidth(el.clientWidth || 1100));
+    const observer = new ResizeObserver(() => setStage({ width: el.clientWidth || 1100, height: el.clientHeight || 720 }));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -224,7 +225,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
   const paneState = (pane: Pane, index: number): PaneState => {
     const saved = selected ? positions[selected.id]?.[pane] : undefined;
     if (saved) return saved;
-    return { ...defaultPanePosition(index, stageWidth), hidden: false };
+    return { ...defaultPanePosition(index, stage.width, stage.height, panes.length), hidden: false };
   };
   const savePanes = (partId: string, next: Partial<Record<Pane, PaneState>>) => {
     const list = panes.map((pane, i) => ({ pane, ...(next[pane] ?? paneState(pane, i)) }));
@@ -426,6 +427,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
                     state={state}
                     onMove={(x, y, done) => setPane(pane, i, { x, y }, done)}
                     onClose={() => setPane(pane, i, { hidden: true }, true)}
+                    maxHeight={paneHeight(stage.height, panes.length) - 8}
                   >
                     <PaneContent pane={pane} part={selected} view={view} run={run} busy={busy} onSelect={select} />
                   </FloatingPane>
@@ -519,8 +521,12 @@ function PartsTable({
             <thead>
               <tr>
                 <th scope="col">Partie</th>
-                <th scope="col">Sorte</th>
-                <th scope="col">Où</th>
+                <th scope="col" className="plan-wide">
+                  Sorte
+                </th>
+                <th scope="col" className="plan-wide">
+                  Où
+                </th>
                 <th scope="col">État</th>
                 <th scope="col">
                   <span className="sr">Ouvrir</span>
@@ -533,8 +539,8 @@ function PartsTable({
                   <th scope="row" style={p.parentId ? { paddingLeft: 24, fontWeight: 400 } : undefined}>
                     {p.name}
                   </th>
-                  <td>{PART_KINDS[p.kind].label}</td>
-                  <td className="mono tiny">{p.parentId ? levelName(p.level) : `${p.x} ; ${p.y} m`}</td>
+                  <td className="plan-wide">{PART_KINDS[p.kind].label}</td>
+                  <td className="mono tiny plan-wide">{p.parentId ? levelName(p.level) : `${p.x} ; ${p.y} m`}</td>
                   <td className="tiny">
                     {p.space ? `${label(SPACE_STATUSES, p.space.status)} · phase ${p.space.phase}` : "—"}
                     {display[p.id] === "hidden" && " · caché à ce moment"}

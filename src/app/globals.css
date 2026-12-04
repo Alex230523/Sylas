@@ -2246,6 +2246,8 @@ details > summary.lnk {
   padding: 4px 10px;
   max-width: 50%;
   font-size: 13px;
+  /* Le bandeau reste au-dessus d'une fenêtre qu'on aurait posée sur lui. */
+  z-index: 2;
 }
 .plan-studio button.chip {
   min-height: 32px;
@@ -2268,6 +2270,7 @@ details > summary.lnk {
 .plan-pane {
   position: absolute;
   width: 320px;
+  /* La hauteur vient de la rangée (studio.tsx), pour que les fenêtres ne se cachent pas. */
   max-height: 46%;
   display: flex;
   flex-direction: column;
@@ -2399,6 +2402,10 @@ tr[aria-current="true"] td {
   .plan-edit-toggle {
     display: none;
   }
+  /* La liste des parties tient dans l'écran : nom, état, « Ouvrir ». */
+  .plan-wide {
+    display: none;
+  }
   .plan-stage {
     height: 58vh;
     min-height: 320px;
@@ -2424,7 +2431,8 @@ tr[aria-current="true"] td {
   .plan-pane {
     position: static;
     width: auto;
-    max-height: none;
+    /* Empilées sur téléphone : la hauteur de rangée posée en ligne ne vaut plus. */
+    max-height: none !important;
   }
   .plan-pane-head {
     cursor: default;

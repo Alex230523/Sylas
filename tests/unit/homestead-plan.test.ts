@@ -3,6 +3,7 @@ import {
   amountLabel,
   catalog,
   defaultPanePosition,
+  paneHeight,
   levelName,
   lineKindsOf,
   LINE_KINDS,
@@ -73,8 +74,10 @@ describe("plan 3D : catalogue", () => {
     expect(panesFor("tree", false)).toEqual(["overview", "energy", "care", "actions"]);
     expect(panesFor("garden_bed", true)).toEqual(["overview", "energy", "care", "actions", "todo", "budget", "plants", "water"]);
     expect(panesFor("pool", true)).toContain("water");
-    expect(defaultPanePosition(0, 1200)).toEqual({ x: 16, y: 16 });
-    expect(defaultPanePosition(3, 1200)).toEqual({ x: 864, y: 246 });
+    expect(defaultPanePosition(0, 1200)).toEqual({ x: 16, y: 60 });
+    // Six fenêtres dans une vue de 720 px : trois rangées de 196 px.
+    expect(defaultPanePosition(3, 1200, 720, 6)).toEqual({ x: 864, y: 256 });
+    expect(paneHeight(300, 8)).toBe(120);
   });
 
   it("nomme les niveaux et les quantités", () => {

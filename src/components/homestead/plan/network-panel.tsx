@@ -103,10 +103,7 @@ export function NetworkPanel({
             <li key={row.partId}>
               <button type="button" className="plan-row" aria-pressed={selectedId === row.partId} onClick={() => onSelect(row.partId)}>
                 <span>{row.name}</span>
-                <span className="mono tiny">
-                  {row.produce > 0 && `+${row.produce} `}
-                  {row.consume > 0 && `−${row.consume}`} {unit}
-                </span>
+                <span className="mono tiny">{signed(row.produce, row.consume, unit)}</span>
               </button>
               {row.levels && (selectedId === row.partId || row.levels.some((l) => l.rooms.some((r) => r.partId === selectedId))) && (
                 <ul className="list plan-breakdown-rooms">
@@ -123,10 +120,7 @@ export function NetworkPanel({
                               onClick={() => onSelect(room.partId)}
                             >
                               <span>{room.name}</span>
-                              <span className="mono tiny">
-                                {room.produce > 0 && `+${room.produce} `}
-                                {room.consume > 0 && `−${room.consume}`} {unit}
-                              </span>
+                              <span className="mono tiny">{signed(room.produce, room.consume, unit)}</span>
                             </button>
                           </li>
                         ))}
@@ -190,6 +184,14 @@ export function NetworkPanel({
       {network === "heat" && <HeatComparisonPanel view={view} run={run} busy={busy} />}
     </aside>
   );
+}
+
+/** « +16 −4,2 kWh », ou un tiret quand rien n'est estimé. */
+function signed(produce: number, consume: number, unit: string): string {
+  const parts = [produce > 0 ? `+${produce.toLocaleString("fr-BE")}` : "", consume > 0 ? `−${consume.toLocaleString("fr-BE")}` : ""].filter(
+    Boolean,
+  );
+  return parts.length ? `${parts.join(" ")} ${unit}` : "—";
 }
 
 function lineLength(points: [number, number][]): number {

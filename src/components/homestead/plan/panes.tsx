@@ -36,6 +36,7 @@ export function FloatingPane({
   state,
   onMove,
   onClose,
+  maxHeight,
   children,
 }: {
   pane: Pane;
@@ -43,6 +44,7 @@ export function FloatingPane({
   state: PaneState;
   onMove: (x: number, y: number, done: boolean) => void;
   onClose: () => void;
+  maxHeight?: number;
   children: ReactNode;
 }) {
   const drag = useRef<{ dx: number; dy: number } | null>(null);
@@ -71,7 +73,7 @@ export function FloatingPane({
     onMove(state.x + delta[0]!, state.y + delta[1]!, true);
   };
   return (
-    <section className="plan-pane" aria-label={title} data-pane={pane} style={{ left: state.x, top: state.y }}>
+    <section className="plan-pane" aria-label={title} data-pane={pane} style={{ left: state.x, top: state.y, maxHeight }}>
       <header className="plan-pane-head" onPointerDown={start} onPointerMove={move} onPointerUp={end}>
         <button type="button" className="plan-pane-grip" aria-label={`Déplacer la fenêtre ${title} (flèches du clavier)`} onKeyDown={keys}>
           <span aria-hidden="true">⠿</span>
@@ -229,7 +231,7 @@ function Flows({ part, view, run, busy, networks }: PaneProps & { networks: Netw
                         {f.partId !== part.id && <span className="tiny muted"> · {names.get(f.partId)}</span>}
                         <span className="tiny muted"> · {FLOW_DIRECTIONS[f.direction].toLowerCase()}</span>
                       </span>
-                      <span className="mono tiny">
+                      <span className="mono tiny" style={{ whiteSpace: "nowrap" }}>
                         {f.direction === "store" ? amountLabel(network, f.capacity ?? 0) : amountLabel(network, f.perDay)}
                         {real && ` · mesuré ${real.state}${real.unit ? ` ${real.unit}` : ""}`}
                         <button

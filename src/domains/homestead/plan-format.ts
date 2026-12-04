@@ -270,11 +270,23 @@ export function panesFor(kind: PartKind, planned: boolean): Pane[] {
   return panes;
 }
 
-/** Position par défaut d'une fenêtre : en colonne de part et d'autre de la vue. */
-export function defaultPanePosition(index: number, viewWidth: number): { x: number; y: number } {
+/**
+ * Position par défaut d'une fenêtre : en colonne de part et d'autre de la vue,
+ * sous le bandeau du haut ; les rangées se partagent la hauteur de la vue
+ * (`paneHeight`), pour que les fenêtres ne se cachent pas l'une l'autre.
+ */
+export function defaultPanePosition(index: number, viewWidth: number, viewHeight = 720, count = 8): { x: number; y: number } {
   const column = index % 2;
   const row = Math.floor(index / 2);
-  return { x: column === 0 ? 16 : Math.max(340, viewWidth - 336), y: 16 + row * 230 };
+  return { x: column === 0 ? 16 : Math.max(340, viewWidth - 336), y: 60 + row * paneHeight(viewHeight, count) };
+}
+
+/** Bandeau du haut (60 px) et réglages du soleil et des niveaux en bas de la vue (70 px), laissés libres. */
+const PANES_RESERVED = 130;
+
+/** Hauteur d'une rangée de fenêtres (la fenêtre fait 8 px de moins, son contenu défile). */
+export function paneHeight(viewHeight: number, count: number): number {
+  return Math.max(120, Math.floor((viewHeight - PANES_RESERVED) / Math.max(1, Math.ceil(count / 2))));
 }
 
 // ── Niveaux ───────────────────────────────────────────────────────────

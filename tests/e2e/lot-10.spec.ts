@@ -92,7 +92,7 @@ test("plan 3D : les fenêtres se ferment, se déplacent au clavier, et leur plac
   await page.keyboard.press("ArrowDown");
   await expect
     .poll(async () => (await pool.query(`SELECT x, y, hidden FROM homestead_windows WHERE pane = 'overview'`)).rows[0])
-    .toEqual({ x: 32, y: 32, hidden: false });
+    .toEqual({ x: 32, y: 76, hidden: false });
   await expect
     .poll(async () => (await pool.query(`SELECT hidden FROM homestead_windows WHERE pane = 'budget'`)).rows[0]?.hidden)
     .toBe(true);
@@ -136,6 +136,8 @@ test("plan 3D : consommation estimée et entretien d'une partie, lus dans la vue
 
 test("plan 3D : une rigole tracée et sa pente, deux chauffages comparés", async () => {
   await page.getByRole("button", { name: "Fermer tout" }).click();
+  // Le rechargement du deuxième parcours a quitté le mode édition.
+  await page.getByRole("button", { name: "Modifier le plan" }).click();
   await editor().getByRole("button", { name: "Tracer" }).click();
   await clickStage(-220, 160);
   await clickStage(-60, 200);

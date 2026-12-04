@@ -195,7 +195,7 @@ export class PlanScene {
     const target = v(w / 2, d / 2, 0);
     this.controls.target.copy(target);
     if (mode === "top") this.camera.position.set(w / 2, size * 1.35, d / 2 + 0.01);
-    else this.camera.position.set(w / 2 + size * 0.55, size * 0.62, d / 2 + size * 0.95);
+    else this.camera.position.set(w / 2 + size * 0.4, size * 0.5, d / 2 + size * 0.72);
     this.camera.lookAt(target);
     this.controls.update();
     this.render();
