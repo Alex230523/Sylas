@@ -503,6 +503,20 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
     outbound: "Home Assistant (seulement pour les gestes choisis dans une règle)",
   },
+  // Lot 11 · Trouvailles du Homestead (ADR 0038).
+  {
+    id: "trouvailles-homestead",
+    name: "Trouvailles du Homestead",
+    description:
+      "Une trouvaille ajoutée (champ unique, partage ou dictée de l'iPhone) : le NAS lit le titre et l'image de son lien, puis Claude Haiku, sans outil, propose sa sorte, son thème et son espace. Tu valides dans Homestead › Trouvailles. Les liens importés de Notion reçoivent aussi leur image.",
+    lot: 11,
+    modules: ["homestead"],
+    events: ["homestead.find_captured", "import.notion_finds_completed"],
+    schedule: { kind: "interval", minutes: 10 },
+    defaultEnabled: true,
+    ai: "trouvailles",
+    outbound: "Les sites des liens partagés (lecture de leur titre et de leur image)",
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

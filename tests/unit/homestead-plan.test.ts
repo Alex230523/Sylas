@@ -72,7 +72,7 @@ describe("plan 3D : catalogue", () => {
 
   it("les fenêtres d'une partie : planifiée → à faire et budget ; bac → plantes et eau", () => {
     expect(panesFor("tree", false)).toEqual(["overview", "energy", "care", "actions"]);
-    expect(panesFor("garden_bed", true)).toEqual(["overview", "energy", "care", "actions", "todo", "budget", "plants", "water"]);
+    expect(panesFor("garden_bed", true)).toEqual(["overview", "energy", "care", "actions", "todo", "budget", "finds", "plants", "water"]);
     expect(panesFor("pool", true)).toContain("water");
     expect(defaultPanePosition(0, 1200)).toEqual({ x: 16, y: 60 });
     // Six fenêtres dans une vue de 720 px : trois rangées de 196 px.

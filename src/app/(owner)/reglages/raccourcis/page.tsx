@@ -11,7 +11,8 @@ export const metadata = { title: "Raccourcis iOS" };
 /**
  * Raccourcis iOS : « Dis Siri, note dans SYLAS… » (capture, lot 1),
  * « Dis Siri, SYLAS » (assistant, lot 2) et « Range ce ticket » (documents,
- * lot 3) ; jetons à portée et mode d'emploi.
+ * lot 3), « Pour le Homestead » et « Dis Siri, Homestead » (trouvailles,
+ * lot 11) ; jetons à portée et mode d'emploi.
  */
 export default async function ShortcutsPage() {
   await requireOwnerPage();
@@ -23,6 +24,7 @@ export default async function ShortcutsPage() {
   const arrivalEndpoint = new URL("/api/capture/sport", publicUrl()).href;
   const memoEndpoint = new URL("/api/capture/note", publicUrl()).href;
   const streameoEndpoint = new URL("/api/capture/streameo", publicUrl()).href;
+  const homesteadEndpoint = new URL("/api/capture/homestead", publicUrl()).href;
   return (
     <div className="stack">
       <div>
@@ -45,6 +47,7 @@ export default async function ShortcutsPage() {
             arrivalEndpoint={arrivalEndpoint}
             memoEndpoint={memoEndpoint}
             streameoEndpoint={streameoEndpoint}
+            homesteadEndpoint={homesteadEndpoint}
             tokens={tokens.map((t) => ({
               id: t.id,
               label: t.label,
@@ -96,6 +99,31 @@ export default async function ShortcutsPage() {
             « Dis Siri, SYLAS » → « Qu&apos;est-ce que j&apos;ai demain ? ». Une question dans les dix minutes poursuit la même conversation
             (lisible dans Assistant). Une action demandée devient une proposition à valider dans SYLAS. Pas à pas :
             docs/runbooks/siri-assistant.md.
+          </p>
+        </Panel>
+        <Panel id="homestead" title="« Pour le Homestead » et « Dis Siri, Homestead »" span={12}>
+          <ol className="steps">
+            <li>Créer un jeton de portée « Homestead » (plus haut).</li>
+            <li>
+              Raccourcis → « + » → nommer le Raccourci « Pour le Homestead » ; l&apos;afficher dans la feuille de partage (liens, texte). Il
+              apparaît dans Safari, Instagram, TikTok, Amazon…
+            </li>
+            <li>
+              Action « Obtenir le contenu de l&apos;URL » : URL <code className="mono">{homesteadEndpoint}</code>, méthode POST, en-tête{" "}
+              <code className="mono">Authorization</code> = <code className="mono">Bearer</code> + le jeton, corps JSON avec le champ{" "}
+              <code className="mono">texte</code> = l&apos;entrée partagée.
+            </li>
+            <li>
+              « Obtenir la valeur du dictionnaire » pour la clé <code className="mono">message</code>, puis « Afficher la notification ».
+            </li>
+            <li>
+              Pour la voix : dupliquer le Raccourci, le nommer « Homestead », remplacer l&apos;entrée par « Dicter le texte » et ajouter le
+              champ <code className="mono">source</code> = <code className="mono">dictee</code>.
+            </li>
+          </ol>
+          <p className="tiny muted" style={{ marginTop: 12 }}>
+            La trouvaille arrive dans Homestead › Trouvailles › À trier ; SYLAS lit le titre et l&apos;image du lien, Claude propose où la
+            ranger, tu valides. Ce jeton ne permet jamais de lire tes trouvailles. Pas à pas : docs/runbooks/raccourci-homestead.md.
           </p>
         </Panel>
         <Panel id="range-ce-ticket" title="« Range ce ticket »" span={12}>

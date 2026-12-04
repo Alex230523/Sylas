@@ -257,6 +257,7 @@ export const PANES = {
   budget: "Budget",
   plants: "Plantes",
   water: "Eau",
+  finds: "Équipements et idées",
 } as const;
 export type Pane = keyof typeof PANES;
 export const PANE_IDS = Object.keys(PANES) as [Pane, ...Pane[]];
@@ -264,7 +265,8 @@ export const PANE_IDS = Object.keys(PANES) as [Pane, ...Pane[]];
 /** Fenêtres qui s'ouvrent pour une partie (toutes, sauf celles qui n'ont rien à dire). */
 export function panesFor(kind: PartKind, planned: boolean): Pane[] {
   const panes: Pane[] = ["overview", "energy", "care", "actions"];
-  if (planned) panes.push("todo", "budget");
+  // Les trouvailles (lot 11) se rangent par espace : une partie sans espace n'en a pas.
+  if (planned) panes.push("todo", "budget", "finds");
   if (kind === "garden_bed" || kind === "greenhouse" || kind === "orchard") panes.push("plants");
   if (PART_KINDS[kind].group === "water" || kind === "garden_bed") panes.push("water");
   return panes;

@@ -12,7 +12,7 @@
 export const NOTION_VERSION = "2026-03-11";
 const API = "https://api.notion.com/v1";
 
-export type RichText = { plain_text?: string };
+export type RichText = { plain_text?: string; href?: string | null; annotations?: { bold?: boolean } };
 
 export type NotionBlock = {
   id: string;

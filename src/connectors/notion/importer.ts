@@ -6,7 +6,7 @@ import { listContexts } from "../../lib/contexts/contexts";
 import { foldText } from "../../domains/tasks/quick-add";
 import { createProject } from "../../domains/tasks/projects";
 import { createTask } from "../../domains/tasks/tasks";
-import { plainText, type NotionBlock, type NotionClient } from "./client";
+import { plainText, type NotionBlock, type NotionClient, type RichText } from "./client";
 import {
   countTasks,
   pageTitle,
@@ -59,6 +59,20 @@ function blockText(block: NotionBlock): string {
   return plainText(data?.rich_text);
 }
 
+/** Liens et premier passage en gras d'un bloc (le reste de la mise en forme n'est pas gardé). */
+function richParts(block: NotionBlock): Pick<BlockNode, "links" | "strong"> {
+  const rich = (block[block.type] as { rich_text?: RichText[] } | undefined)?.rich_text;
+  if (!Array.isArray(rich)) return {};
+  const links = rich
+    .filter((r) => typeof r.href === "string" && /^https?:\/\//i.test(r.href))
+    .map((r) => ({ text: (r.plain_text ?? "").replace(/\s+/g, " ").trim(), href: r.href! }));
+  const strong = rich
+    .find((r) => r.annotations?.bold && (r.plain_text ?? "").trim())
+    ?.plain_text?.replace(/\s+/g, " ")
+    .trim();
+  return { ...(links.length ? { links } : {}), ...(strong ? { strong } : {}) };
+}
+
 /** Arbre des blocs d'une page (les sous-pages et sous-bases ne sont pas ouvertes ici). */
 export async function loadBlockTree(client: NotionClient, blockId: string, depth = 0): Promise<BlockNode[]> {
   const out: BlockNode[] = [];
@@ -70,6 +84,7 @@ export async function loadBlockTree(client: NotionClient, blockId: string, depth
       text: blockText(block),
       checked: Boolean((block.to_do as { checked?: boolean } | undefined)?.checked),
       children: [],
+      ...richParts(block),
     };
     if (block.has_children && !["child_page", "child_database"].includes(block.type) && depth < MAX_DEPTH) {
       node.children = await loadBlockTree(client, block.id, depth + 1);

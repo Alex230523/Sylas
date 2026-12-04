@@ -12,12 +12,14 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e
  */
 const folder = process.env.SYLAS_E2E_CAPTURES;
 
-test("captures d'écran des lots 1 à 10 (données de démonstration)", async ({ browser }) => {
+test("captures d'écran des lots 1 à 11 (données de démonstration)", async ({ browser }) => {
   test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
   test.setTimeout(240_000);
   // Le plan 3D de démonstration remplace celui posé par le parcours du lot 10.
   const reset = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
   await reset.query(`DELETE FROM homestead_lines; DELETE FROM homestead_heat_options; DELETE FROM homestead_parts`);
+  // Les trouvailles du parcours du lot 11 laissent la place à celles de la démonstration.
+  await reset.query(`UPDATE items SET archived_at = now() WHERE kind = 'homestead_find' AND archived_at IS NULL`);
   await reset.end();
   // La clé du serveur de test : la santé et le coffre de démonstration se lisent à l'écran.
   execFileSync(process.execPath, ["--import", "tsx", "scripts/demo-seed.ts"], {
@@ -189,5 +191,13 @@ test("captures d'écran des lots 1 à 10 (données de démonstration)", async ({
   await page.getByRole("group", { name: "Vue" }).getByRole("button", { name: "Plan" }).click();
   await page.getByRole("button", { name: "Modifier le plan" }).click();
   await plan("I6-plan-edition");
+  // Trouvailles (lot 11) : la boîte « À trier » et la recherche.
+  await page.goto("/homestead/trouvailles");
+  await page.screenshot({ path: `${folder}/K0-trouvailles.png`, fullPage: true });
+  await page.goto("/homestead/trouvailles?theme=water");
+  await page.screenshot({ path: `${folder}/K1-trouvailles-eau.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/homestead/trouvailles");
+  await page.screenshot({ path: `${folder}/L0-iphone-trouvailles.png`, fullPage: true });
   await context.close();
 });

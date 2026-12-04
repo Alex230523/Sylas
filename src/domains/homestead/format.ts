@@ -75,6 +75,27 @@ export const USES = {
 } as const;
 
 export const LISTING_STATUSES = { new: "Nouvelle", to_visit: "À visiter", favorite: "Favorite", rejected: "Écartée" } as const;
+
+/** Ce à quoi un lieu résiste (choix d'Alex, repris de la base Notion « Recherche d'endroit », lot 11). */
+export const RESILIENCE = {
+  flood: "Inondation",
+  mudslide: "Coulées de boue",
+  drought: "Sécheresse",
+  heatwave: "Canicule",
+  wildfire: "Feux de forêt",
+  storm: "Tempêtes",
+  clay: "Argiles",
+  landslide: "Glissement de terrain",
+  sea_rise: "Montée des eaux",
+  hail: "Grêle",
+} as const;
+export type Resilience = keyof typeof RESILIENCE;
+export const RESILIENCE_IDS = Object.keys(RESILIENCE) as [Resilience, ...Resilience[]];
+
+/** Où est le lieu : isolé, hameau, village, ville (ce n'est pas la note d'isolement de 1 à 5). */
+export const SETTLEMENTS = { isolated: "Isolé", hamlet: "Hameau", village: "Village", town: "Ville" } as const;
+export type Settlement = keyof typeof SETTLEMENTS;
+export const SETTLEMENT_IDS = Object.keys(SETTLEMENTS) as [Settlement, ...Settlement[]];
 export type ListingStatus = keyof typeof LISTING_STATUSES;
 export const LISTING_STATUS_IDS = Object.keys(LISTING_STATUSES) as [ListingStatus, ...ListingStatus[]];
 

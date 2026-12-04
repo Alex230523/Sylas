@@ -126,6 +126,7 @@ export const AUDIT_ACTIONS = [
   "homestead.listing_removed",
   "homestead.criteria_saved",
   "homestead.part_removed",
+  "homestead.find_removed",
   "homestead.maintenance_removed",
   // Lot 8 · Inventaire (ADR 0034).
   "inventory.book_removed",

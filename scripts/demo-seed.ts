@@ -103,6 +103,7 @@ import { createMaintenance } from "../src/domains/homestead/maintenance";
 import { flatRelief } from "../src/domains/homestead/plan-geometry";
 import { createPlant, gardenReminders } from "../src/domains/homestead/plants";
 import { createListing, saveCriteria, updateListing } from "../src/domains/homestead/land";
+import { captureFind, createFind, recordProposal } from "../src/domains/homestead/finds";
 import { createBook } from "../src/domains/inventory/books";
 import { createObject } from "../src/domains/inventory/objects";
 import { createWish } from "../src/domains/inventory/wishes";
@@ -725,6 +726,8 @@ try {
 
   // Lot 10 : le plan 3D du Homestead (après la maison : les pièces se relient à ses zones).
   created += await seedDemoPlan();
+  // Lot 11 : les trouvailles (après le plan : la piscine a son espace).
+  created += await seedDemoFinds();
 
   let linked = 0;
   for (const link of [
@@ -1388,7 +1391,20 @@ async function seedDemoKnowledge(): Promise<number> {
     return (await createListing(pool, { url, locality, price, surfaceM2, site: "immo.example.test" }, "system")).id;
   };
   const best = await listing("https://immo.example.test/terrain/ciney-demo", "Ciney (démo)", 95_000, 8500);
-  await updateListing(pool, best, { status: "to_visit", isolation: 4, access: 4, climate: 5 }, "system");
+  await updateListing(
+    pool,
+    best,
+    {
+      status: "to_visit",
+      isolation: 4,
+      access: 4,
+      climate: 5,
+      country: "Belgique",
+      settlement: "hamlet",
+      resilientTo: ["flood", "heatwave"],
+    },
+    "system",
+  );
   await listing("https://immo.example.test/terrain/durbuy-demo", "Durbuy (démo)", 135_000, 6200);
   await listing("https://immo.example.test/terrain/gedinne-demo", "Gedinne (démo)", 70_000, 12_000);
 
@@ -1905,4 +1921,100 @@ async function seedDemoPlan(): Promise<number> {
   await createHeatOption(pool, { kind: "geothermal", name: "Géothermie", install: 26_000 }, "system");
   created += 3;
   return created;
+}
+
+/**
+ * Trouvailles de démonstration (lot 11) : quelques équipements, idées et
+ * liens rangés par thème et par espace, et deux trouvailles « à trier » dont
+ * une avec la proposition de Claude (posée telle quelle : rien ne part chez
+ * Claude pendant le semis). Des liens fictifs : aucun aperçu ne se lit.
+ */
+async function seedDemoFinds(): Promise<number> {
+  if ((await pool.query(`SELECT 1 FROM homestead_finds f JOIN items i ON i.id = f.item_id WHERE i.archived_at IS NULL LIMIT 1`)).rowCount)
+    return 0;
+  const spaces = new Map((await listSpaces(pool)).map((s) => [s.name, s.id]));
+  const find = async (input: Parameters<typeof createFind>[1]) => (await createFind(pool, input, "system")).id;
+  const ids = [
+    await find({
+      title: "Lagon naturel (démo)",
+      kind: "product",
+      theme: "water",
+      status: "shortlisted",
+      spaceId: spaces.get("Piscine naturelle (démo)") ?? null,
+      url: "https://lagon.example.test/",
+      pros: "Sans chlore\nIntégré au paysage",
+      cons: "Entretien biologique\nGrande surface",
+      notes: "Piscine naturelle à filtration par les plantes.",
+    }),
+    await find({
+      title: "Batterie murale 13,5 kWh (démo)",
+      kind: "product",
+      theme: "energy",
+      shelf: "Batteries — Maison",
+      status: "to_review",
+      spaceId: spaces.get("Toiture solaire (démo)") ?? null,
+      url: "https://batterie.example.test/",
+      price: 10_500,
+      pros: "Application complète",
+      cons: "Installateur certifié obligatoire",
+    }),
+    await find({
+      title: "Poêle de masse (démo)",
+      kind: "product",
+      theme: "climate",
+      status: "chosen",
+      url: "https://poele.example.test/",
+      pros: "Bois du terrain\nChaleur douce toute la journée",
+    }),
+    await find({
+      title: "Composteur 48 h (démo)",
+      kind: "product",
+      theme: "garden",
+      status: "to_review",
+      spaceId: spaces.get("Compost et toilettes sèches (démo)") ?? null,
+      url: "https://compost.example.test/",
+      cons: "Prix élevé",
+    }),
+    await find({
+      title: "Abri à chauves-souris (démo)",
+      kind: "product",
+      theme: "garden",
+      status: "owned",
+      spaceId: spaces.get("Potager (démo)") ?? null,
+      pros: "Mille insectes par heure",
+    }),
+    await find({ title: "Mur de cartes anciennes dans l'entrée (démo)", kind: "idea", theme: "decor", status: "shortlisted" }),
+    await find({ title: "Galerie couverte en tuiles (démo)", kind: "idea", theme: "building", status: "to_review" }),
+    await find({ title: "Stations de charge dans chaque pièce (démo)", kind: "idea", theme: "tech", status: "to_review" }),
+    await find({
+      title: "Plan intérieur en ligne (démo)",
+      kind: "resource",
+      theme: "design",
+      status: "to_review",
+      url: "https://plan.example.test/",
+    }),
+    await find({
+      title: "Primes à la rénovation (démo)",
+      kind: "resource",
+      theme: "other",
+      status: "to_review",
+      url: "https://primes.example.test/",
+    }),
+  ];
+  const inbox = await captureFind(pool, { input: "https://sauna.example.test/panoramique un sauna avec vue" }, "share", "system");
+  await pool.query(`UPDATE homestead_finds SET preview_status = 'skipped' WHERE item_id = $1`, [inbox.id]);
+  await recordProposal(pool, inbox.id, {
+    proposal: {
+      kind: "product",
+      theme: "wellness",
+      title: "Sauna panoramique (démo)",
+      spaceId: spaces.get("Piscine naturelle (démo)") ?? null,
+      elementId: null,
+      priceCents: null,
+      summary: "Un sauna en bois avec une grande vitre, à côté de la piscine.",
+    },
+  });
+  const idea = await captureFind(pool, { input: "un projecteur d'aurore boréale pour la chambre" }, "voice", "system");
+  await pool.query(`UPDATE homestead_finds SET proposal_status = 'skipped' WHERE item_id = $1`, [idea.id]);
+  return ids.length + 2;
 }

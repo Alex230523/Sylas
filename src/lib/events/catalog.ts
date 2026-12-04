@@ -225,7 +225,7 @@ export const EVENT_SCHEMAS = {
     status: z.enum(["idea", "planning", "funding", "works", "done"]),
   }),
   "homestead.garden_reminded": z.object({ action: z.enum(["sow", "plant", "harvest"]), plants: count }),
-  "homestead.listing_added": z.object({ source: z.enum(["manual", "mail"]) }),
+  "homestead.listing_added": z.object({ source: z.enum(["manual", "mail", "notion"]) }),
   "homestead.listing_rated": z.object({ status: z.enum(["new", "to_visit", "favorite", "rejected"]) }),
   "homestead.alert_read": z.object({ listings: count }),
   // Lot 10 · Plan 3D du Homestead (ADR 0037) : jamais un nom de partie, une mesure ni un prix.
@@ -242,6 +242,12 @@ export const EVENT_SCHEMAS = {
     action: z.enum(["task", "notify", "service"]),
   }),
   "homestead.heat_option_changed": z.object({ action: z.enum(["created", "updated", "removed", "chosen"]) }),
+  // Lot 11 · Trouvailles du Homestead (ADR 0038) : jamais un titre, un lien ni un prix.
+  "homestead.find_captured": z.object({ via: z.enum(["app", "share", "voice"]), link: z.boolean() }),
+  "homestead.find_changed": z.object({
+    action: z.enum(["created", "updated", "sorted"]),
+    kind: z.enum(["product", "idea", "resource"]),
+  }),
   // Lot 8 · Inventaire (ADR 0034) : jamais un titre, un nom, un prix ni un numéro de série.
   "inventory.book_added": z.object({
     source: z.enum(["sylas", "openlibrary", "notion"]),
@@ -262,6 +268,7 @@ export const EVENT_SCHEMAS = {
   "inventory.loan_overdue": z.object({ direction: z.enum(["out", "in"]) }),
   "inventory.warranty_reminded": z.object({}),
   "import.notion_inventory_completed": z.object({ books: count, wishes: count, existing: count }),
+  "import.notion_finds_completed": z.object({ finds: count, places: count, notes: count, existing: count }),
   // Lot 9 · Maison connectée et Streameo (ADR 0035) : ni nom d'appareil, ni état, ni titre de vidéo.
   "home.synced": z.object({ entities: count, removed: count }),
   "home.action": z.object({
@@ -366,6 +373,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "note.memo_received": "Notes : mémo vocal reçu",
   "note.memo_summarized": "Notes : compte rendu rédigé",
   "import.notion_knowledge_completed": "Import Notion : notes et Homestead",
+  "import.notion_finds_completed": "Import Notion : trouvailles et lieux du Homestead",
   "homestead.space_changed": "Homestead : espace",
   "homestead.garden_reminded": "Homestead : rappel du potager",
   "homestead.listing_added": "Homestead : annonce de terrain",
@@ -378,6 +386,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "homestead.maintenance_changed": "Homestead : règle d'entretien",
   "homestead.maintenance_due": "Homestead : entretien à faire",
   "homestead.heat_option_changed": "Homestead : option de chauffage",
+  "homestead.find_captured": "Homestead : trouvaille ajoutée",
+  "homestead.find_changed": "Homestead : trouvaille rangée",
   "inventory.book_added": "Inventaire : livre ajouté",
   "inventory.book_status": "Inventaire : lecture",
   "inventory.object_saved": "Inventaire : objet",

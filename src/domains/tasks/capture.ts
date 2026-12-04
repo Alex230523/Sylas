@@ -35,7 +35,7 @@ export const TOKEN_PREFIX = "sylas_cap_";
  * Lot 7 : « notes » ne fait que déposer un mémo. Lot 9 : « streameo » ne fait
  * que recevoir les événements de lecture de Streameo (ADR 0035).
  */
-export const TOKEN_SCOPES = ["capture", "assistant", "documents", "sante", "sport", "notes", "streameo"] as const;
+export const TOKEN_SCOPES = ["capture", "assistant", "documents", "sante", "sport", "notes", "streameo", "homestead"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 export type CaptureToken = {

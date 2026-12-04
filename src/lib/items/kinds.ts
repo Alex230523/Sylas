@@ -30,6 +30,8 @@ export const ITEM_KINDS = {
   // Lot 7 · plante du potager et annonce de terrain (ADR 0033), citation (notes, ADR 0032).
   plant: { label: "Plante", module: "homestead" },
   land_listing: { label: "Terrain", module: "homestead" },
+  // Lot 11 · trouvaille du Homestead : équipement, idée ou lien utile (ADR 0038).
+  homestead_find: { label: "Trouvaille", module: "homestead" },
   quote: { label: "Citation", module: "notes" },
   object: { label: "Objet", module: "inventaire" },
   book: { label: "Livre", module: "inventaire" },

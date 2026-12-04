@@ -13,7 +13,7 @@ import { api } from "../use-api";
 export type TokenRow = {
   id: string;
   label: string;
-  scope: "capture" | "assistant" | "documents" | "sante" | "sport" | "notes" | "streameo";
+  scope: "capture" | "assistant" | "documents" | "sante" | "sport" | "notes" | "streameo" | "homestead";
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -28,6 +28,7 @@ const SCOPE_LABELS: Record<TokenRow["scope"], string> = {
   sport: "arrivée à la salle",
   notes: "mémo vocal (notes)",
   streameo: "Streameo (lectures)",
+  homestead: "Homestead (partage et dictée)",
 };
 
 export function CaptureTokens({
@@ -39,6 +40,7 @@ export function CaptureTokens({
   arrivalEndpoint,
   memoEndpoint,
   streameoEndpoint,
+  homesteadEndpoint,
 }: {
   tokens: TokenRow[];
   endpoint: string;
@@ -48,6 +50,7 @@ export function CaptureTokens({
   arrivalEndpoint: string;
   memoEndpoint: string;
   streameoEndpoint: string;
+  homesteadEndpoint: string;
 }) {
   const { busy, error, run } = useAction();
   const [created, setCreated] = useState<string | null>(null);
@@ -136,6 +139,7 @@ export function CaptureTokens({
             <option value="sport">Sport (arrivée à la salle)</option>
             <option value="notes">Notes (mémo vocal après une réunion)</option>
             <option value="streameo">Streameo (lectures envoyées par Streameo)</option>
+            <option value="homestead">Homestead (partage et dictée des trouvailles)</option>
           </select>
         </label>
         <button type="submit" className="btn primary" disabled={busy}>
@@ -146,7 +150,7 @@ export function CaptureTokens({
         Capture : <code className="mono">{endpoint}</code> · Assistant : <code className="mono">{siriEndpoint}</code> · Documents :{" "}
         <code className="mono">{documentsEndpoint}</code> · Apple Santé : <code className="mono">{healthEndpoint}</code> · Arrivée à la
         salle : <code className="mono">{arrivalEndpoint}</code> · Mémo vocal : <code className="mono">{memoEndpoint}</code> · Streameo :{" "}
-        <code className="mono">{streameoEndpoint}</code>
+        <code className="mono">{streameoEndpoint}</code> · Homestead : <code className="mono">{homesteadEndpoint}</code>
       </p>
     </div>
   );

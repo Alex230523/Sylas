@@ -66,7 +66,7 @@ src/
 │                   Open Library, import Notion de la bibliothèque (lot 8) ; Home Assistant (lot 9)
 ├── domains/        Modules métier, un dossier par module : tasks/, calendar/ (lot 1) ;
 │                   mail/, assistant/, hub/ (lot 2) ; crm/, health/, documents/ (lot 3) ;
-│                   finances/ (lot 4) ; sport/, journal/ (lot 5) ; travel/, halloffame/ (lot 6) ; notes/, homestead/ (lots 7 et 10) ;
+│                   finances/ (lot 4) ; sport/, journal/ (lot 5) ; travel/, halloffame/ (lot 6) ; notes/, homestead/ (lots 7, 10 et 11) ;
 │                   inventory/ (lot 8) ; home/, streameo/ (lot 9)
 ├── automations/    Centre d'automatisations : moteur, règles de SYLAS et d'Alex
 └── ai/             Claude : passerelle unique, prompts versionnés, jeu de test du tri
