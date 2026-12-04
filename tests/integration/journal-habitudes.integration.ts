@@ -62,7 +62,8 @@ describe("habitudes", () => {
     gym = await createHabit(db.pool, { name: "Sport fictif", autoRule: { kind: "workout", sport: null, minMinutes: 30 } }, "owner");
     const sleep = await createHabit(db.pool, { name: "Dormir fictif", autoRule: { kind: "sleep", minHours: 7 } }, "owner");
     await updateHabit(db.pool, reading, { name: "Lecture fictive", autoRule: { kind: "steps", min: 5000 } }, "owner");
-    await createManualWorkout(db.pool, { sport: "strength", day: today, time: "07:00", durationMinutes: 45 }, "owner");
+    // 0 h 30 : jamais « dans le futur », même si la suite tourne juste après minuit (une séance à 7 h échouait avant 6 h).
+    await createManualWorkout(db.pool, { sport: "strength", day: today, time: "00:30", durationMinutes: 45 }, "owner");
     await saveDailyMetrics(db.pool, keyring, [
       {
         kind: "sleep",
