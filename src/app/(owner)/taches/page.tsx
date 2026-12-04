@@ -73,13 +73,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       </nav>
       <section className="panel" aria-labelledby="vue-titre">
         <h2 id="vue-titre" className="lbl">
-          <span>◢ {VIEW_LABELS[view]}</span>
+          <span>{VIEW_LABELS[view]}</span>
           <span>{tasks.length}</span>
         </h2>
         <div className="stack" style={{ gap: 20 }}>
           {groups.map((group) => (
             <div key={group.label || "tout"} className="stack">
-              {group.label && <h3 className="mono tiny muted">{group.label.toUpperCase()}</h3>}
+              {group.label && <h3 className="mono tiny muted">{group.label}</h3>}
               <TaskList tasks={group.tasks.map(toTaskItem)} today={today} empty={EMPTY[view]} triage={view === "a-trier"} />
             </div>
           ))}

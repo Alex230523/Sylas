@@ -75,7 +75,7 @@ export default async function HomesteadPage() {
                     <tr key={z.zone}>
                       <th scope="row">
                         {ZONES[z.zone].label}
-                        {ZONES[z.zone].system && <span className="mono tiny muted"> · SYSTÈME</span>}
+                        {ZONES[z.zone].system && <span className="mono tiny muted"> · système</span>}
                       </th>
                       <td className="mono">{z.spaces}</td>
                       <td className="mono">{z.done}</td>
@@ -95,7 +95,7 @@ export default async function HomesteadPage() {
             <div className="stack">
               {phases.map((phase) => (
                 <section key={phase} className="stack" style={{ gap: 6 }} aria-label={`Phase ${phase}`}>
-                  <h2 className="mono tiny muted">PHASE {phase}</h2>
+                  <h2 className="mono tiny muted">Phase {phase}</h2>
                   <ul className="list" style={{ gap: 8 }}>
                     {spaces
                       .filter((s) => s.phase === phase)
@@ -106,7 +106,7 @@ export default async function HomesteadPage() {
                             <span className="tiny muted"> · {s.zones.map((z) => ZONES[z].label).join(", ") || "sans zone"}</span>
                           </span>
                           <span className="mono tiny">
-                            {label(SPACE_STATUSES, s.status).toUpperCase()} · {label(PRIORITIES, s.priority).toUpperCase()}
+                            {label(SPACE_STATUSES, s.status)} · {label(PRIORITIES, s.priority)}
                             {s.budgetCents !== null ? ` · ${formatCents(s.budgetCents)}` : ""}
                           </span>
                         </li>
@@ -145,7 +145,7 @@ export default async function HomesteadPage() {
                     </span>
                   </span>
                   <span className="mono tiny">
-                    {label(ELEMENT_STATUSES, e.status).toUpperCase()}
+                    {label(ELEMENT_STATUSES, e.status)}
                     {e.costCents !== null ? ` · ${formatCents(e.costCents)}` : ""}
                   </span>
                 </li>

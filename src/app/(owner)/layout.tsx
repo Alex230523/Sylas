@@ -26,17 +26,17 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
         <header className="header">
           <div className="brand">
             <strong>SYLAS</strong>
-            <span className="mono muted tiny">SYSTÈME PERSONNEL · LOT 9</span>
+            <span className="mono muted tiny">Système personnel</span>
           </div>
           <CommandPalette />
           <div className="status-line">
             <span>
               <span className="dot" aria-hidden="true" />
-              BASE EN LIGNE
+              Base en ligne
             </span>
             <span>
               <span className="dot" data-status={privateAccess ? "ok" : "unknown"} aria-hidden="true" />
-              {privateAccess ? "TAILSCALE" : "ACCÈS LOCAL"}
+              {privateAccess ? "Tailscale" : "Accès local"}
             </span>
             <Clock initial={new Date().toISOString()} />
           </div>

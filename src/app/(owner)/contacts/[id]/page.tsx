@@ -89,7 +89,7 @@ export default async function PersonPage({
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/contacts">CONTACTS</Link> / PERSONNE
+          <Link href="/contacts">Contacts</Link> / personne
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>
           {person.displayName}
@@ -127,7 +127,7 @@ export default async function PersonPage({
       {meeting && (
         <section className="panel" aria-labelledby="preparation">
           <h2 id="preparation" className="lbl">
-            <span>◢ Préparation du rendez-vous</span>
+            <span>Préparation du rendez-vous</span>
           </h2>
           <p>
             <Link href={`/agenda/evenements/${meeting.id}`}>{meeting.title}</Link> —{" "}
@@ -303,7 +303,7 @@ export default async function PersonPage({
 
       <details className="panel">
         <summary className="lbl" style={{ cursor: "pointer" }}>
-          <span>◢ Modifier la fiche</span>
+          <span>Modifier la fiche</span>
         </summary>
         <div style={{ marginTop: 12 }} className="stack">
           <PersonForm

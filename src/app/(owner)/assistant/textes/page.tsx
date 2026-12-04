@@ -55,7 +55,7 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
           <article key={t.id} className="panel" aria-labelledby={`texte-${t.id}`}>
             <h2 id={`texte-${t.id}`} className="lbl">
               <span>
-                ◢{" "}
+                {" "}
                 {t.periodStart === t.periodEnd
                   ? formatDayLong(t.periodStart)
                   : `Du ${formatDayLong(t.periodStart)} au ${formatDayLong(t.periodEnd)}`}

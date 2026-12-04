@@ -37,7 +37,7 @@ export default async function FinanceReviewPage({ searchParams }: { searchParams
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
         <div>
           <p className="mono tiny muted">
-            <Link href="/finances">FINANCES</Link> / REVUE
+            <Link href="/finances">Finances</Link> / revue
           </p>
           <h1 className="page-title">Revue de {monthLabel(month)}</h1>
           <p className="page-intro">

@@ -52,7 +52,7 @@ export default async function ModulesPage() {
                     ) : (
                       <StatusDot
                         status={m.status === "à venir" ? "unknown" : m.status === "en recette" ? "warning" : "ok"}
-                        label={m.status.toUpperCase()}
+                        label={m.status}
                       />
                     )}
                   </td>

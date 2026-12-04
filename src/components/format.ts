@@ -14,9 +14,13 @@ export function formatTime(date: Date | string): string {
 }
 
 export function formatLongDate(date: Date): string {
-  return new Intl.DateTimeFormat("fr-BE", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: TIME_ZONE })
-    .format(date)
-    .toUpperCase();
+  return new Intl.DateTimeFormat("fr-BE", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: TIME_ZONE,
+  }).format(date);
 }
 
 /** « il y a 5 min », « il y a 3 h », « il y a 2 j ». */

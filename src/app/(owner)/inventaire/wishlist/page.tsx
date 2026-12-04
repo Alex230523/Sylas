@@ -64,7 +64,7 @@ export default async function WishlistPage() {
               ))}
             </ul>
           )}
-          {open.length > 0 && <p className="mono tiny muted">TOTAL DES ENVIES CHIFFRÉES : {formatCents(total)}</p>}
+          {open.length > 0 && <p className="mono tiny muted">Total des envies chiffrées : {formatCents(total)}</p>}
         </Panel>
         <Panel id="ajouter" title="Ajouter une envie" span={4}>
           <WishForm priorities={wishPriorityOptions} />
@@ -75,7 +75,7 @@ export default async function WishlistPage() {
               {obtained.map((w) => (
                 <li key={w.id} className="row">
                   <span>{w.objectId ? <Link href={`/inventaire/objets/${w.objectId}`}>{w.name}</Link> : w.name}</span>
-                  <span className="mono tiny">{formatDay(w.obtainedOn!).toUpperCase()}</span>
+                  <span className="mono tiny">{formatDay(w.obtainedOn!)}</span>
                 </li>
               ))}
             </ul>

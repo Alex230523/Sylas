@@ -131,7 +131,7 @@ export default async function ContactsPage({
 
       <section className="panel" aria-labelledby="liste-contacts">
         <h2 id="liste-contacts" className="lbl">
-          <span>◢ {VIEWS[view].label}</span>
+          <span>{VIEWS[view].label}</span>
           <span>{people.length}</span>
         </h2>
         {people.length === 0 ? (
@@ -185,7 +185,7 @@ export default async function ContactsPage({
 
       <details className="panel" open={params.nouvelle === "1"}>
         <summary className="lbl" style={{ cursor: "pointer" }}>
-          <span>◢ Nouvelle personne</span>
+          <span>Nouvelle personne</span>
         </summary>
         <div style={{ marginTop: 12 }}>
           <PersonForm contexts={contexts.map((c) => ({ id: c.id, label: c.label }))} icloudAvailable={book !== null} />

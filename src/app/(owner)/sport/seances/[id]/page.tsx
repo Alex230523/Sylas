@@ -62,7 +62,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/sport">SPORT</Link> / <Link href="/sport/seances">SÉANCES</Link>
+          <Link href="/sport">Sport</Link> / <Link href="/sport/seances">Séances</Link>
         </p>
         <h1 className="page-title">{workout.title}</h1>
         <p className="tiny soft">

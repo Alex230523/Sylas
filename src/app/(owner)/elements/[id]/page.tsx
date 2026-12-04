@@ -88,7 +88,7 @@ export default async function ItemPage({
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/">COCKPIT</Link> / {kindLabel(item.kind).toUpperCase()}
+          <Link href="/">Cockpit</Link> / {kindLabel(item.kind)}
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{item.title}</h1>
         <div className="cluster">
@@ -146,7 +146,7 @@ export default async function ItemPage({
               {history.map((e) => (
                 <li key={e.id}>
                   <span className="muted">{formatDateTime(e.occurred_at)}</span>
-                  <span className="acc">{(isEventType(e.type) ? EVENT_LABELS[e.type] : e.type).toUpperCase()}</span>
+                  <span className="acc">{isEventType(e.type) ? EVENT_LABELS[e.type] : e.type}</span>
                   <span className="muted">{e.actor}</span>
                 </li>
               ))}

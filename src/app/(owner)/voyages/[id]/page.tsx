@@ -59,7 +59,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/voyages">VOYAGES</Link> / {TRIP_STATUS_LABELS[trip.status].toUpperCase()}
+          <Link href="/voyages">Voyages</Link> / {TRIP_STATUS_LABELS[trip.status]}
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{trip.title}</h1>
         <div className="cluster">
@@ -145,7 +145,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                 <li key={t.id} className="row">
                   <Link href={`/hall-of-fame/billets#billet-${t.id}`}>{t.title}</Link>
                   <span className="mono tiny">
-                    {ticketLabel(t.category).toUpperCase()} · {formatDay(t.startsOn)}
+                    {ticketLabel(t.category)} · {formatDay(t.startsOn)}
                   </span>
                 </li>
               ))}
@@ -218,7 +218,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                 return (
                   <li key={task.id} className="row">
                     <Link href={`/taches/${task.id}`}>{isClosed(task.status) ? <s>{task.title}</s> : task.title}</Link>
-                    <span className="mono tiny">{isClosed(task.status) ? "FAIT" : (due?.label.toUpperCase() ?? "")}</span>
+                    <span className="mono tiny">{isClosed(task.status) ? "Fait" : (due?.label ?? "")}</span>
                   </li>
                 );
               })}

@@ -45,7 +45,7 @@ export default async function MeasuresPage() {
         </div>
         <section className="panel" aria-labelledby="zone-protegee">
           <h2 id="zone-protegee" className="lbl">
-            <span>◢ Reconfirmer ton identité</span>
+            <span>Reconfirmer ton identité</span>
           </h2>
           <ReconfirmIdentity />
         </section>
@@ -148,7 +148,7 @@ export default async function MeasuresPage() {
 
         <section className="panel s12" aria-labelledby="t-jours">
           <h2 id="t-jours" className="lbl">
-            <span>◢ 30 derniers jours</span>
+            <span>30 derniers jours</span>
             <b>{days.length}</b>
           </h2>
           {days.length === 0 ? (

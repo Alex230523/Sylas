@@ -54,7 +54,7 @@ L'écran d'installation demande le `SYLAS_SETUP_TOKEN` de `.env.local`, crée le
 ```
 src/
 ├── app/            Pages et routes API Next.js (minces : elles appellent le cœur)
-├── components/     Interface React (design system HUD)
+├── components/     Interface React (design system « clair et calme »)
 ├── server/         Colle entre Next.js et le cœur : session, runtime, outils HTTP
 ├── proxy.ts        Politique de sécurité du contenu (nonce par requête)
 ├── lib/            Le socle, sans Next.js : base, auth, chiffrement, éléments, liens,

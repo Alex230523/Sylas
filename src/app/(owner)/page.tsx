@@ -283,7 +283,7 @@ export default async function CockpitPage() {
           span={8}
           aside={briefing ? <ListenButton text={briefing.content} /> : <span>6 h 30</span>}
         >
-          {weather && <p className="mono tiny soft">{weatherSentence(weather).toUpperCase()}</p>}
+          {weather && <p className="mono tiny soft">{weatherSentence(weather)}</p>}
           {briefing ? (
             <div className="prose">{briefing.content}</div>
           ) : (
@@ -326,10 +326,10 @@ export default async function CockpitPage() {
                 <span>{p.title}</span>
                 <span className="mono tiny">
                   {p.status === "delivered" && p.returnUntil
-                    ? `RETOUR ≤ ${formatDay(p.returnUntil).toUpperCase()}`
+                    ? `Retour ≤ ${formatDay(p.returnUntil)}`
                     : p.expectedOn
-                      ? `ATTENDU ${formatDay(p.expectedOn).toUpperCase()}`
-                      : "EN ROUTE"}
+                      ? `Attendu ${formatDay(p.expectedOn)}`
+                      : "En route"}
                 </span>
               </li>
             ))}
@@ -351,7 +351,7 @@ export default async function CockpitPage() {
             <ul className="list" style={{ gap: 8 }}>
               {hubTop.map((e) => (
                 <li key={e.itemId}>
-                  <span className="mono tiny muted">{e.appLabel.toUpperCase()} · </span>
+                  <span className="mono tiny muted">{e.appLabel} · </span>
                   {e.title}
                 </li>
               ))}
@@ -383,7 +383,7 @@ export default async function CockpitPage() {
               <li key={p.id} className="row">
                 <Link href={`/contacts/${p.id}`}>{p.displayName}</Link>
                 <span className="mono tiny" data-tone={p.nextBirthday!.inDays === 0 ? "warning" : undefined}>
-                  {p.nextBirthday!.inDays === 0 ? "AUJOURD'HUI" : formatDay(p.nextBirthday!.date).toUpperCase()}
+                  {p.nextBirthday!.inDays === 0 ? "Aujourd'hui" : formatDay(p.nextBirthday!.date)}
                   {p.nextBirthday!.age ? ` · ${p.nextBirthday!.age} ANS` : ""}
                 </span>
               </li>
@@ -402,7 +402,7 @@ export default async function CockpitPage() {
               <li className="row">
                 <Link href="/documents?expire=1">Documents à renouveler</Link>
                 <span className="mono tiny" data-tone={expiring.expired ? "critical" : "warning"}>
-                  {expiring.expired ? `${expiring.expired} EXPIRÉ${expiring.expired > 1 ? "S" : ""}` : `${expiring.soon} BIENTÔT`}
+                  {expiring.expired ? `${expiring.expired} expiré${expiring.expired > 1 ? "s" : ""}` : `${expiring.soon} bientôt`}
                 </span>
               </li>
             )}
@@ -410,7 +410,7 @@ export default async function CockpitPage() {
               <li className="row">
                 <Link href="/courses">Liste de courses</Link>
                 <span className="mono tiny">
-                  {shopping} ARTICLE{shopping > 1 ? "S" : ""}
+                  {shopping} article{shopping > 1 ? "s" : ""}
                 </span>
               </li>
             )}
@@ -450,7 +450,7 @@ export default async function CockpitPage() {
               </div>
             ))}
             <p className="mono tiny muted">
-              {weekWorkouts.length} SÉANCE{weekWorkouts.length > 1 ? "S" : ""} CETTE SEMAINE
+              {weekWorkouts.length} séance{weekWorkouts.length > 1 ? "s" : ""} cette semaine
             </p>
           </div>
         </Panel>
@@ -496,8 +496,8 @@ export default async function CockpitPage() {
               </p>
               {nextTrip.startsOn && nextTrip.endsOn && (
                 <p className="mono tiny muted">
-                  {formatDateRange(nextTrip.startsOn, nextTrip.endsOn).toUpperCase()}
-                  {nextTrip.status === "upcoming" ? ` · ${countdown(today, nextTrip.startsOn).toUpperCase()}` : ""}
+                  {formatDateRange(nextTrip.startsOn, nextTrip.endsOn)}
+                  {nextTrip.status === "upcoming" ? ` · ${countdown(today, nextTrip.startsOn)}` : ""}
                 </p>
               )}
             </div>
@@ -518,7 +518,7 @@ export default async function CockpitPage() {
               {lastTrophies.map((t) => (
                 <li key={t.id} className="row">
                   <Link href={`/hall-of-fame#trophee-${t.id}`}>{t.title}</Link>
-                  <span className="mono tiny">{formatDay(t.earnedOn).toUpperCase()}</span>
+                  <span className="mono tiny">{formatDay(t.earnedOn)}</span>
                 </li>
               ))}
               {idea && (
@@ -572,7 +572,7 @@ export default async function CockpitPage() {
                       {GARDEN_ACTIONS[action].verb} en {MONTHS[month - 1]}
                     </span>
                     <Link className="mono tiny" href="/homestead/potager">
-                      {garden[action].length} PLANTE{garden[action].length > 1 ? "S" : ""}
+                      {garden[action].length} plante{garden[action].length > 1 ? "s" : ""}
                     </Link>
                   </li>
                 ) : null,
@@ -584,7 +584,7 @@ export default async function CockpitPage() {
                 <li className="row">
                   <span>Terrains à regarder</span>
                   <Link className="mono tiny" href="/homestead/terrains">
-                    {newListings} NOUVEAU{newListings > 1 ? "X" : ""}
+                    {newListings} nouveau{newListings > 1 ? "x" : ""}
                   </Link>
                 </li>
               )}
@@ -673,7 +673,7 @@ export default async function CockpitPage() {
                   )}
                 </span>
                 <span className="mono tiny" data-tone={b.status === "needs_auth" || b.status === "error" ? "critical" : undefined}>
-                  {b.status === "needs_auth" || b.status === "error" ? "EN PANNE" : formatCents(b.balanceCents)}
+                  {b.status === "needs_auth" || b.status === "error" ? "En panne" : formatCents(b.balanceCents)}
                 </span>
               </li>
             ))}
@@ -682,7 +682,7 @@ export default async function CockpitPage() {
       )}
 
       {agendaOn && (
-        <Panel id="aujourdhui" title="Aujourd'hui" aside={<b>{formatDay(today).toUpperCase()}</b>}>
+        <Panel id="aujourdhui" title="Aujourd'hui" aside={<b>{formatDay(today)}</b>}>
           {todayEvents.length === 0 ? (
             <Empty>
               Aucun événement aujourd&apos;hui
@@ -699,7 +699,7 @@ export default async function CockpitPage() {
                   </Link>
                   <span className="mono tiny" style={{ whiteSpace: "nowrap" }}>
                     {o.contextLabel && <ContextChip label={o.contextLabel} color={o.contextColor} />}{" "}
-                    {o.allDay ? "JOURNÉE" : localTime(o.start)}
+                    {o.allDay ? "Journée" : localTime(o.start)}
                   </span>
                 </li>
               ))}
@@ -739,7 +739,7 @@ export default async function CockpitPage() {
           <ol className="week-strip">
             {week.map(({ day, events: dayEvents }) => (
               <li key={day} data-today={day === today || undefined}>
-                <span className="mono tiny">{formatDay(day).toUpperCase()}</span>
+                <span className="mono tiny">{formatDay(day)}</span>
                 <span className="big" style={{ fontSize: 22 }}>
                   {dayEvents.length}
                   <span className="sr"> événement{dayEvents.length > 1 ? "s" : ""}</span>
@@ -841,7 +841,7 @@ export default async function CockpitPage() {
             {events.map((e) => (
               <li key={e.id}>
                 <span className="muted">{formatTime(e.occurred_at)}</span>
-                <span className="acc">{(isEventType(e.type) ? EVENT_LABELS[e.type] : e.type).toUpperCase()}</span>
+                <span className="acc">{isEventType(e.type) ? EVENT_LABELS[e.type] : e.type}</span>
                 <span>{e.item_title ?? describePayload(e.payload)}</span>
               </li>
             ))}
@@ -876,7 +876,7 @@ export default async function CockpitPage() {
             <span>Second facteur (TOTP)</span>
             <StatusDot
               status={session.security.twoFactorEnabled ? "ok" : "critical"}
-              label={session.security.twoFactorEnabled ? "ACTIF" : "INACTIF"}
+              label={session.security.twoFactorEnabled ? "Actif" : "Inactif"}
             />
           </li>
           <li className="row">
@@ -915,7 +915,7 @@ export default async function CockpitPage() {
                     <td>
                       <StatusDot
                         status={m.status === "à venir" ? "unknown" : m.status === "en recette" ? "warning" : "ok"}
-                        label={m.status.toUpperCase()}
+                        label={m.status}
                       />
                     </td>
                   </tr>

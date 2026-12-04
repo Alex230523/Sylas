@@ -224,7 +224,7 @@ export function Chat({
         )}
         {messages.map((m) => (
           <div key={m.id} className="msg" data-role={m.role}>
-            <p className="mono tiny muted">{m.role === "user" ? "TOI" : "SYLAS"}</p>
+            <p className="mono tiny muted">{m.role === "user" ? "Toi" : "SYLAS"}</p>
             {m.text && <div className="prose">{m.text}</div>}
             {consulted(m.toolsUsed) && <p className="tiny muted">A consulté : {consulted(m.toolsUsed)}</p>}
           </div>

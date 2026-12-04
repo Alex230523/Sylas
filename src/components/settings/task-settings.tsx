@@ -166,7 +166,7 @@ export function TemplatesEditor({ templates, contexts }: { templates: TemplateDa
           }
         })}
       >
-        <h3 className="mono tiny muted">NOUVEAU MODÈLE</h3>
+        <h3 className="mono tiny muted">Nouveau modèle</h3>
         <div className="form-grid">
           <label className="field">
             <span>Nom</span>
@@ -314,7 +314,7 @@ export function DeadlinesEditor({
           if (ok) form.reset();
         })}
       >
-        <h3 className="mono tiny muted">NOUVELLE ÉCHÉANCE</h3>
+        <h3 className="mono tiny muted">Nouvelle échéance</h3>
         <div className="form-grid">
           <label className="field">
             <span>Intitulé</span>

@@ -11,10 +11,10 @@ import { requireOwnerPage } from "@/server/session";
 export const metadata = { title: "Connecteurs" };
 
 const STATUS: Record<ConnectorRow["status"], { status: Status; label: string }> = {
-  never: { status: "unknown", label: "JAMAIS SYNCHRONISÉ" },
+  never: { status: "unknown", label: "Jamais synchronisé" },
   ok: { status: "ok", label: "OK" },
-  error: { status: "critical", label: "EN ÉCHEC" },
-  needs_auth: { status: "warning", label: "À RÉAUTORISER" },
+  error: { status: "critical", label: "En échec" },
+  needs_auth: { status: "warning", label: "À réautoriser" },
 };
 
 /**
@@ -44,7 +44,7 @@ export default async function ConnectorsPage() {
 
       <section className="panel" aria-labelledby="t-configured">
         <h2 id="t-configured" className="lbl">
-          <span>◢ Branchés</span>
+          <span>Branchés</span>
           <b>{connectors.length}</b>
         </h2>
         {connectors.length === 0 ? (
@@ -81,7 +81,7 @@ export default async function ConnectorsPage() {
                       {c.enabled ? (
                         <StatusDot status={STATUS[c.status].status} label={STATUS[c.status].label} />
                       ) : (
-                        <StatusDot status="unknown" label="COUPÉ" />
+                        <StatusDot status="unknown" label="Coupé" />
                       )}
                     </td>
                     <td className="mono tiny">{formatAgo(c.last_success_at)}</td>
@@ -100,7 +100,7 @@ export default async function ConnectorsPage() {
 
       <section className="panel" aria-labelledby="t-inbound">
         <h2 id="t-inbound" className="lbl">
-          <span>◢ Envoient à SYLAS</span>
+          <span>Envoient à SYLAS</span>
           <b>{inbound.length}</b>
         </h2>
         <div className="table-wrap">
@@ -126,9 +126,9 @@ export default async function ConnectorsPage() {
                     </td>
                     <td>
                       {last ? (
-                        <StatusDot status="ok" label={formatAgo(last).toUpperCase()} />
+                        <StatusDot status="ok" label={formatAgo(last)} />
                       ) : (
-                        <StatusDot status="unknown" label={active ? "RIEN REÇU" : "PAS DE JETON"} />
+                        <StatusDot status="unknown" label={active ? "Rien reçu" : "Pas de jeton"} />
                       )}
                     </td>
                     <td className="mono tiny">{active}</td>
@@ -143,7 +143,7 @@ export default async function ConnectorsPage() {
 
       <section className="panel" aria-labelledby="t-planned">
         <h2 id="t-planned" className="lbl">
-          <span>◢ Prévus par le plan directeur</span>
+          <span>Prévus par le plan directeur</span>
           <b>{planned.length}</b>
         </h2>
         <div className="table-wrap">

@@ -374,7 +374,7 @@ test("« Dis Siri, SYLAS » : jeton de portée assistant, réponse à lire à vo
 test("automatisations : règles de SYLAS, essai à blanc, briefing lancé, règle « quand… alors… »", async () => {
   await page.goto("/automatisations");
   await expect(page.getByRole("heading", { name: "Automatisations", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "◢ Briefing du matin", level: 3 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Briefing du matin/, level: 3 })).toBeVisible();
   await expectNoA11yViolations(page);
 
   // Essai à blanc : rien n'est modifié ni envoyé.
@@ -453,7 +453,7 @@ test("cockpit : briefing du matin avec la météo, mails, colis et méga hub", a
   await page.goto("/");
   const briefing = page.getByRole("region", { name: /Briefing du matin/ });
   await expect(briefing.getByText("Bonjour Alex. Une feuille de match à renvoyer avant vendredi, et un colis en route.")).toBeVisible();
-  await expect(briefing.getByText(/BRUXELLES : 7 °C, COUVERT/)).toBeVisible();
+  await expect(briefing.getByText(/Bruxelles : 7 °C, couvert/i)).toBeVisible();
   await expect(briefing.getByRole("button", { name: "Écouter" })).toBeVisible();
   await expect(
     page.getByRole("region", { name: /Mails à traiter/ }).getByRole("link", { name: "Feuille de match à renvoyer avant vendredi" }),

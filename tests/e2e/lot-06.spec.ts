@@ -135,7 +135,7 @@ test("billets, bucket list et trophées", async () => {
   await own.getByLabel("Trophée").fill("Permis de conduire (e2e)");
   await own.getByRole("button", { name: "Ajouter le trophée" }).click();
   await expect(page.getByText("Trophée ajouté.")).toBeVisible();
-  await expect(page.getByRole("region", { name: /^◢ Trophées/ }).getByText("Permis de conduire (e2e)", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Trophées/ }).getByText("Permis de conduire (e2e)", { exact: true })).toBeVisible();
   await expectNoA11yViolations(page);
 });
 
@@ -207,7 +207,7 @@ test("Immich : branché, photos d'un voyage passé et leurs vignettes ; la carte
   expect((await runConnectorSync(pool, keyring, connector, immichConnector(), logger, "manual")).status).toBe("ok");
 
   await page.goto(`/voyages/${trip}`);
-  const photos = page.getByRole("region", { name: /^◢ Photos/ });
+  const photos = page.getByRole("region", { name: /^Photos/ });
   await expect(photos.getByRole("img")).toHaveCount(2);
   // La vignette passe par SYLAS (la clé d'Immich ne quitte pas le serveur) et s'affiche.
   await expect(photos.getByRole("img").first()).toHaveJSProperty("naturalWidth", 2);

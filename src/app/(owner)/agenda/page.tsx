@@ -91,7 +91,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       {writable.length > 0 && (
         <details className="panel">
           <summary className="lbl" style={{ cursor: "pointer", marginBottom: 0, minHeight: 44, alignItems: "center" }}>
-            <span>◢ Nouvel événement</span>
+            <span>Nouvel événement</span>
           </summary>
           <div style={{ marginTop: 14 }}>
             <EventCreateForm

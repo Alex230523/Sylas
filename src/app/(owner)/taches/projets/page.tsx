@@ -21,7 +21,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/taches">TÂCHES</Link> / PROJETS
+          <Link href="/taches">Tâches</Link> / projets
         </p>
         <h1 className="page-title">Projets</h1>
         <p className="page-intro">Un projet regroupe des tâches, rangées par rubriques. Un sous-projet suffit pour les gros chantiers.</p>
@@ -34,7 +34,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       </section>
       <section className="panel" aria-labelledby="liste-projets">
         <h2 id="liste-projets" className="lbl">
-          <span>◢ Projets</span>
+          <span>Projets</span>
           <Link href={termines === "1" ? "/taches/projets" : "/taches/projets?termines=1"}>
             {termines === "1" ? "Masquer les terminés" : "Voir les terminés"}
           </Link>

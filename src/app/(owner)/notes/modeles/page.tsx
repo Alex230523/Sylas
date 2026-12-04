@@ -28,7 +28,7 @@ export default async function NoteTemplatesPage() {
             {BUILTIN_TEMPLATE_IDS.map((id) => (
               <li key={id} className="row">
                 <span>{BUILTIN_TEMPLATES[id].title}</span>
-                <span className="mono tiny">{BUILTIN_TEMPLATES[id].category.toUpperCase()}</span>
+                <span className="mono tiny">{BUILTIN_TEMPLATES[id].category}</span>
               </li>
             ))}
           </ul>

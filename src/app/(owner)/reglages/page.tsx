@@ -74,7 +74,7 @@ export default async function SettingsPage() {
         {SECTIONS.map((s) => (
           <Link key={s.href} href={s.href} className="panel s6" style={{ color: "inherit" }}>
             <h2 className="lbl">
-              <span>◢ {s.title}</span>
+              <span>{s.title}</span>
               <b>→</b>
             </h2>
             <p className="soft">{s.text}</p>

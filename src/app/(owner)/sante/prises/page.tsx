@@ -36,14 +36,14 @@ export default async function IntakesPage() {
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/sante">SANTÉ</Link> / PRISES
+          <Link href="/sante">Santé</Link> / prises
         </p>
         <h1 className="page-title">Prises du jour</h1>
         <p className="page-intro">{formatLongDate(now)}</p>
       </div>
       <section className="panel" aria-labelledby="creneaux">
         <h2 id="creneaux" className="lbl">
-          <span>◢ Créneaux</span>
+          <span>Créneaux</span>
           <span>{slots.reduce((n, s) => n + s.pending, 0)} à prendre</span>
         </h2>
         {slots.length === 0 ? (
@@ -68,7 +68,7 @@ export default async function IntakesPage() {
         asNeeded.length > 0 && (
           <section className="panel" aria-labelledby="au-besoin">
             <h2 id="au-besoin" className="lbl">
-              <span>◢ Au besoin</span>
+              <span>Au besoin</span>
             </h2>
             <ul className="list">
               {asNeeded.map((t) => (
@@ -85,7 +85,7 @@ export default async function IntakesPage() {
       ) : (
         <section className="panel" aria-labelledby="detail">
           <h2 id="detail" className="lbl">
-            <span>◢ Voir le détail</span>
+            <span>Voir le détail</span>
           </h2>
           <p className="tiny soft">Les noms ne s&apos;affichent qu&apos;après une confirmation de moins de 10 minutes.</p>
           <ReconfirmIdentity />

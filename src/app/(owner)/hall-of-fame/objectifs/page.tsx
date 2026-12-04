@@ -59,7 +59,7 @@ export default async function LifeGoalsPage({ searchParams }: { searchParams: Pr
                       </span>
                     </span>
                     <span className="mono tiny" data-tone={g.pace === "behind" ? "warning" : undefined}>
-                      {g.status === "active" ? PACE_LABELS[g.pace].toUpperCase() : STATUS[g.status].toUpperCase()}
+                      {g.status === "active" ? PACE_LABELS[g.pace] : STATUS[g.status]}
                       {g.achievedOn ? ` · ${formatDay(g.achievedOn)}` : ""}
                     </span>
                   </div>

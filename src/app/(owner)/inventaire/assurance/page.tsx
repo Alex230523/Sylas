@@ -52,7 +52,7 @@ export default async function InsurancePage() {
         rooms.map((room) => (
           <section key={room.room} className="dossier-block" aria-label={room.room}>
             <h2 className="mono tiny" style={{ letterSpacing: "0.08em" }}>
-              {room.room.toUpperCase()} · {formatCents(room.valueCents)}
+              {room.room} · {formatCents(room.valueCents)}
             </h2>
             <div className="table-wrap">
               {/* Mêmes largeurs de colonnes pour chaque pièce : la liste imprimée se lit d'un seul coup d'œil. */}

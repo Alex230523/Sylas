@@ -121,7 +121,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
           )}
           <section className="panel" aria-labelledby="vue-mails">
             <h2 id="vue-mails" className="lbl">
-              <span>◢ {q ? `Recherche « ${q} »` : MAIL_VIEW_LABELS[view]}</span>
+              <span>{q ? `Recherche « ${q} »` : MAIL_VIEW_LABELS[view]}</span>
               <span>{mails.length}</span>
             </h2>
             <MailList mails={mails} today={today} empty={q ? "Aucun mail ne contient ces mots." : EMPTY[view]} />
@@ -132,7 +132,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
       {(view === "commandes" || parcels.length > 0) && (
         <section className="panel" aria-labelledby="colis-titre" id="colis">
           <h2 id="colis-titre" className="lbl">
-            <span>◢ Colis suivis</span>
+            <span>Colis suivis</span>
             <span>{parcels.length}</span>
           </h2>
           {parcels.length === 0 ? (

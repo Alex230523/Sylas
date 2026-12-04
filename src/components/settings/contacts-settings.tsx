@@ -117,7 +117,7 @@ export function AddressBooksTable({ books }: { books: AddressBookRow[] }) {
                 </td>
                 <td>
                   {b.isDefault ? (
-                    <span className="mono tiny acc">PAR DÉFAUT</span>
+                    <span className="mono tiny acc">Par défaut</span>
                   ) : (
                     b.writable &&
                     b.syncEnabled && (

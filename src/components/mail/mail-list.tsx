@@ -41,10 +41,10 @@ export function MailList({
               <span className="mono tiny muted">{formatAgo(m.receivedAt)}</span>
               {m.triage.status === "pending" && <span className="mono tiny muted">tri en attente</span>}
               {m.triage.status === "failed" && <span className="mono tiny warn">tri en échec</span>}
-              {m.triage.type && <span className="mono tiny">{MAIL_TYPE_LABELS[m.triage.type].toUpperCase()}</span>}
+              {m.triage.type && <span className="mono tiny">{MAIL_TYPE_LABELS[m.triage.type]}</span>}
               {m.triage.urgency && m.triage.urgency >= 3 && (
                 <span className="mono tiny" data-tone={m.triage.urgency === 4 ? "critical" : "warning"}>
-                  {URGENCY_LABELS[m.triage.urgency]!.toUpperCase()}
+                  {URGENCY_LABELS[m.triage.urgency]!}
                 </span>
               )}
               {due && (
@@ -53,7 +53,7 @@ export function MailList({
                 </span>
               )}
               {!compact && m.contextLabel && <ContextChip label={m.contextLabel} color={m.contextColor} />}
-              {m.hasAttachments && <span className="mono tiny muted">PJ</span>}
+              {m.hasAttachments && <span className="mono tiny muted">Pj</span>}
             </div>
           </li>
         );

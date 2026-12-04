@@ -43,7 +43,7 @@ SYLAS est la plateforme de gestion personnelle d'Alex, hébergée sur son NAS et
 
 ## Interface
 
-- Design system HUD de [docs/DESIGN.md](docs/DESIGN.md) : classes de `src/app/globals.css`, composants de `src/components/hud.tsx`. Pas de bibliothèque d'interface.
+- Design system « clair et calme » de [docs/DESIGN.md](docs/DESIGN.md) : classes de `src/app/globals.css`, composants de `src/components/hud.tsx`. Pas de bibliothèque d'interface.
 - Accessibilité : WCAG 2.2 AA (axe dans les tests de bout en bout), un `h1` par page, focus visible, cibles de 44 px.
 - Formulaires : `onSubmit={submitHandler(fn)}` (src/components/forms.ts), jamais `action={fn}` qui vide les champs après une erreur.
 

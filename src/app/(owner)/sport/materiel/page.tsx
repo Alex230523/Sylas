@@ -84,7 +84,7 @@ export default async function EquipmentPage() {
                           <span>
                             {m.label}{" "}
                             <span className="mono tiny" data-tone={STATE[m.state].tone}>
-                              {STATE[m.state].label.toUpperCase()}
+                              {STATE[m.state].label}
                             </span>
                           </span>
                           <MaintenanceActions id={m.id} label={`${m.label} (${e.name})`} />

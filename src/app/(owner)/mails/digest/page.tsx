@@ -34,7 +34,7 @@ export default async function DigestPage() {
         digests.map((d) => (
           <article key={d.id} className="panel" aria-labelledby={`digest-${d.id}`}>
             <h2 id={`digest-${d.id}`} className="lbl">
-              <span>◢ Semaine du {formatDayLong(d.periodStart)}</span>
+              <span>Semaine du {formatDayLong(d.periodStart)}</span>
               <span>{typeof d.facts.newsletters === "number" ? `${d.facts.newsletters} envois` : ""}</span>
             </h2>
             <div className="prose">{d.content}</div>

@@ -33,7 +33,7 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
   return (
     <div className="stack">
       <p className="mono tiny muted">
-        <Link href="/homestead">HOMESTEAD</Link> / PHASE {space.phase} / {label(SPACE_STATUSES, space.status).toUpperCase()}
+        <Link href="/homestead">Homestead</Link> / phase {space.phase} / {label(SPACE_STATUSES, space.status)}
       </p>
       <h1 className="page-title">{space.name}</h1>
       <p className="cluster">
@@ -104,7 +104,7 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
                     {p.name}
                     <span className="tiny muted"> · récolte {monthsLabel(p.harvestMonths)}</span>
                   </span>
-                  <span className="mono tiny">{label(PLANT_STATUSES, p.status).toUpperCase()}</span>
+                  <span className="mono tiny">{label(PLANT_STATUSES, p.status)}</span>
                 </li>
               ))}
             </ul>
@@ -119,7 +119,7 @@ export default async function SpacePage({ params }: { params: Promise<{ id: stri
                     <span>{e.name}</span>
                     <span className="cluster">
                       <span className="mono tiny">
-                        {label(ELEMENT_STATUSES, e.status).toUpperCase()}
+                        {label(ELEMENT_STATUSES, e.status)}
                         {e.costCents !== null ? ` · ${formatCents(e.costCents)}` : ""}
                       </span>
                       <RemoveButton

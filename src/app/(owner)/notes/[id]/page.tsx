@@ -44,8 +44,8 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
   return (
     <div className="stack">
       <p className="mono tiny muted">
-        <Link href={note.isTemplate ? "/notes/modeles" : "/notes"}>{note.isTemplate ? "MODÈLES" : "NOTES"}</Link> /{" "}
-        {note.isTemplate ? "MODÈLE" : (note.category ?? "SANS CATÉGORIE").toUpperCase()}
+        <Link href={note.isTemplate ? "/notes/modeles" : "/notes"}>{note.isTemplate ? "Modèles" : "Notes"}</Link> /{" "}
+        {note.isTemplate ? "Modèle" : (note.category ?? "Sans catégorie")}
       </p>
       <h1 className="sr">{note.title}</h1>
       {note.memoStatus && (
@@ -57,7 +57,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
         <Panel
           id="note"
           title={note.isTemplate ? "Modèle" : "Note"}
-          aside={<span className="mono tiny">MODIFIÉE {formatDateTime(note.updatedAt).toUpperCase()}</span>}
+          aside={<span className="mono tiny">Modifiée {formatDateTime(note.updatedAt)}</span>}
           span={8}
         >
           <NoteEditor
@@ -72,7 +72,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
               <p>
                 <Link href={`/elements/${event.id}`}>{event.title}</Link>
               </p>
-              {event.occurred_at && <p className="mono tiny muted">{formatDateTime(event.occurred_at).toUpperCase()}</p>}
+              {event.occurred_at && <p className="mono tiny muted">{formatDateTime(event.occurred_at)}</p>}
             </Panel>
           )}
           <Panel id="liens" title="Mentionne" aside={<b>{mentions.length}</b>} span={12}>
@@ -83,7 +83,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
                 {mentions.map((l) => (
                   <li key={l.linkId} className="row">
                     <Link href={`/elements/${l.item.id}`}>{l.item.title}</Link>
-                    <span className="mono tiny">{kindLabel(l.item.kind).toUpperCase()}</span>
+                    <span className="mono tiny">{kindLabel(l.item.kind)}</span>
                   </li>
                 ))}
               </ul>
@@ -97,7 +97,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
                 {incoming.map((b) => (
                   <li key={b.id} className="row">
                     <Link href={`/elements/${b.id}`}>{b.title}</Link>
-                    <span className="mono tiny">{kindLabel(b.kind).toUpperCase()}</span>
+                    <span className="mono tiny">{kindLabel(b.kind)}</span>
                   </li>
                 ))}
               </ul>
@@ -112,7 +112,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
                       <span className="tiny muted">{l.label} : </span>
                       <Link href={`/elements/${l.item.id}`}>{l.item.title}</Link>
                     </span>
-                    <span className="mono tiny">{kindLabel(l.item.kind).toUpperCase()}</span>
+                    <span className="mono tiny">{kindLabel(l.item.kind)}</span>
                   </li>
                 ))}
               </ul>

@@ -1,7 +1,7 @@
 # 0012 — Design system HUD sans bibliothèque d'interface
 
 - **Date** : 2026-10-31
-- **Statut** : Acceptée
+- **Statut** : Remplacée en partie par [0036](0036-theme-clair-et-calme.md) le 2026-12-03 (la direction visuelle ; le design maison sans bibliothèque, les polices locales et l'accessibilité tiennent toujours)
 - **Lot** : 00
 
 ## Contexte

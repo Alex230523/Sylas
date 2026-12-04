@@ -109,7 +109,7 @@ export function WeekPlanner({
           </div>
           <div className="week-allday">
             <span className="week-gutter mono tiny muted" aria-hidden="true">
-              JOURNÉE
+              Journée
             </span>
             {days.map((day) => (
               <div key={day} role="group" aria-label={`${formatDay(day)}, journée entière`} className="week-allday-cell">
@@ -174,7 +174,7 @@ export function WeekPlanner({
             return (
               <li key={day}>
                 <h3 className="mono tiny" data-today={day === today || undefined}>
-                  {formatDay(day).toUpperCase()}
+                  {formatDay(day)}
                 </h3>
                 {items.length ? (
                   <ul className="list" style={{ gap: 6 }}>
@@ -195,7 +195,7 @@ export function WeekPlanner({
 
       <aside className="panel planner-tasks" aria-labelledby="a-placer">
         <h2 id="a-placer" className="lbl">
-          <span>◢ Tâches à placer</span>
+          <span>Tâches à placer</span>
           <span>{tasks.length}</span>
         </h2>
         {!canPlan && <p className="empty">Connecte Apple Calendar (Réglages › Agenda) pour placer des tâches dans la semaine.</p>}

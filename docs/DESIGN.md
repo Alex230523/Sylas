@@ -1,46 +1,52 @@
-# Design system « HUD »
+# Design system « clair et calme »
 
-Direction choisie le 31 octobre 2026 (maquette « SYLAS — Cockpit HUD ») : un cockpit façon salle de contrôle, sur fond presque noir, avec un **seul** accent cyan électrique, des chiffres en police à chasse fixe, et SYLAS incarné par une orbe lumineuse.
+Direction choisie le 3 décembre 2026 parmi quatre pistes (canvas « SYLAS — pistes de style », piste A) : fond gris très clair, cartes blanches arrondies, **un seul** accent bleu, une seule police en casse normale. Elle remplace le cockpit HUD sombre du 31 octobre 2026 ([ADR 0036](decisions/0036-theme-clair-et-calme.md), qui remplace en partie l'[ADR 0012](decisions/0012-interface-hud.md)).
 
-Tout est dans `src/app/globals.css` (jetons et classes) et `src/components/hud.tsx` (composants). Pas de bibliothèque d'interface : le CSS reste lisible, sans dépendance qui vieillit.
+Tout est dans `src/app/globals.css` (jetons et classes) et `src/components/hud.tsx` (composants ; le fichier garde son nom d'origine pour ne pas changer les imports). Pas de bibliothèque d'interface : le CSS reste lisible, sans dépendance qui vieillit.
 
 ## Couleurs (`:root`)
 
-| Jeton               | Valeur             | Usage                                                        |
-| ------------------- | ------------------ | ------------------------------------------------------------ |
-| `--bg`              | `#0A0A0C`          | Fond de l'application                                        |
-| `--panel`           | `#0F1013`          | Fond des panneaux                                            |
-| `--panel-raised`    | `#15161A`          | Survol, éléments surélevés                                   |
-| `--text`            | `#EDEDF0`          | Texte principal                                              |
-| `--text-soft`       | `#B4B4BC`          | Texte secondaire                                             |
-| `--muted`           | `#8A8A93`          | Étiquettes, métadonnées                                      |
-| `--accent`          | `#22D3EE`          | **Le seul accent** : ce qui est actif, sélectionné ou urgent |
-| `--warn`            | `#F5A524`          | À surveiller (santé « warning »)                             |
-| `--danger`          | `#F87171`          | Critique, suppression                                        |
-| `--success`         | `#4ADE80`          | Rétabli, réussi                                              |
-| `--border(-strong)` | blanc à 9 % / 16 % | Lignes fines des panneaux                                    |
+| Jeton                            | Valeur               | Usage                                                        |
+| -------------------------------- | -------------------- | ------------------------------------------------------------ |
+| `--bg`                           | `#F6F7F9`            | Fond de l'application                                        |
+| `--panel`                        | `#FFFFFF`            | Fond des cartes, des champs, de la barre de navigation       |
+| `--panel-raised`                 | `#F3F4F6`            | Survol, jauges vides                                         |
+| `--text`                         | `#111827`            | Texte principal, titres des cartes                           |
+| `--text-soft`                    | `#374151`            | Texte secondaire, liens de navigation                        |
+| `--muted`                        | `#5B6472`            | Étiquettes, métadonnées, heures                              |
+| `--accent`                       | `#1D4ED8`            | **Le seul accent** : ce qui est actif, sélectionné ou urgent |
+| `--accent-soft`, `--accent-line` | `#EEF2FF`, `#C7D2FE` | Fond et bord de ce qui est actif (page courante, alerte)     |
+| `--warn` (+ `-soft`, `-line`)    | `#B45309`            | À surveiller                                                 |
+| `--danger` (+ `-soft`, `-line`)  | `#B91C1C`            | Critique, suppression                                        |
+| `--success`                      | `#047857`            | Rétabli, réussi                                              |
+| `--border`, `--border-strong`    | `#E4E7EC`, `#D0D5DD` | Bord des cartes ; bord des champs et des boutons             |
+| `--shadow`                       | ombre de 1 px        | Pose les cartes sur le fond, sans relief marqué              |
+| `--orb-light`, `--orb-mid`       | `#93C5FD`, `#3B82F6` | Dégradé de l'orbe, seulement là                              |
 
 Les couleurs des contextes (pastilles) viennent de la table `contexts` et ne servent qu'aux pastilles et aux bords d'agenda : jamais pour du texte courant.
 
-Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur `--bg` ≈ 5,8:1 ; `--text-soft` ≈ 9,6:1 ; `--accent` ≈ 11:1 ; `--danger` ≈ 7,2:1.
+Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur blanc 6,0:1 et sur `--bg` 5,6:1 ; `--accent` sur blanc 6,7:1 et sur `--accent-soft` 6,0:1 ; `--warn` sur blanc 5,0:1 et sur `--warn-soft` 4,8:1 ; `--danger` 6,5:1 ; `--success` 5,5:1.
 
 ## Typographie
 
-- **Inter** (variable) pour l'interface, **JetBrains Mono** pour les chiffres, heures, étiquettes et identifiants (classe `.mono`).
+- **Inter** (variable) pour tout, **en casse normale** : pas de capitales espacées, pas de `toUpperCase()` sur un libellé. Les chiffres (montants, heures, compteurs) prennent la classe `.mono` : Inter en chiffres de largeur égale, pour que les colonnes restent alignées.
+- **JetBrains Mono** (`--font-code`) seulement pour le code, les jetons affichés et la saisie d'un code à usage unique.
 - Servies par SYLAS (`src/app/fonts.ts`, `next/font/local`) : aucun appel à Google Fonts.
-- Étiquettes de panneau en petites capitales espacées (`.lbl`), précédées de `◢`.
+- Titre de carte : `h2.lbl`, 14 px, graisse 600, couleur du texte ; un complément à droite (date, compteur) en 12 px gris.
 
-## Grille et panneaux
+## Grille et cartes
 
-- `.g` : grille de 12 colonnes ; `.s2` à `.s12` : largeur d'un panneau. Sur iPhone, une seule colonne, les plus urgents en haut.
-- `.panel` : lignes fines, coins marqués (`--radius: 0`), titre `h2.lbl`. Composant `<Panel id title aside span>` : le titre est relié au panneau (`aria-labelledby`).
-- Salle de contrôle : 12 à 16 panneaux visibles d'un coup sur grand écran à terme ; le cockpit du lot 00 n'affiche que des données réelles du socle.
+- `.g` : grille de 12 colonnes, espacement de 20 px ; `.s2` à `.s12` : largeur d'une carte. Sur iPhone, une seule colonne, les plus urgentes en haut.
+- `.panel` : carte blanche, bord de 1 px, coins de 14 px (`--radius`), ombre légère, 20 px de marge intérieure. Composant `<Panel id title aside span>` : le titre est relié à la carte (`aria-labelledby`).
+- Barre de navigation (`.nav`) : pastilles sur une bande blanche arrondie ; la page active en bleu sur `--accent-soft`.
+- Boutons (`.btn`) : fond blanc, bord gris, coins de 10 px ; `.primary` plein bleu, texte blanc ; `.danger` texte et bord rouges. Champs (`.input`, `.select`) : mêmes coins, anneau bleu pâle au focus.
+- Alertes (`.alert[data-tone]`) : fond pâle et bord de la couleur du ton.
 
 ## Composants (`src/components/hud.tsx`)
 
 | Composant     | Rôle                                                                  |
 | ------------- | --------------------------------------------------------------------- |
-| `Panel`       | Panneau titré du cockpit                                              |
+| `Panel`       | Carte titrée du cockpit et des pages                                  |
 | `StatusDot`   | Pastille d'état `ok` / `warning` / `critical` / `unknown`, avec texte |
 | `ContextChip` | Pastille d'un contexte (couleur + nom)                                |
 | `Orb`         | L'orbe SYLAS : respire au repos (`idle`), s'anime quand il réfléchit  |
@@ -48,20 +54,22 @@ Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur `--bg` ≈ 5,8:1 
 
 Classes utilitaires : `.stack` (pile verticale), `.cluster` (ligne qui passe à la ligne), `.btn` (`.primary`, `.small`, `.danger`), `.input`, `.field`, `.chip`, `.alert[data-tone]`, `.table` (colonne secondaire masquée sur téléphone : `.wide-only` ; ce qui la remplace, visible seulement sur téléphone : `.narrow-only`), `.list`, `.row`, `.tiny`, `.muted`, `.soft`, `.sr` (lecteurs d'écran seulement).
 
-Graphiques (lot 4, `.chart`, `.chart-tick`, `.chart-value`, `.chart-tip`) : une série = un trait de 2 px dans l'accent, un voile à 10 %, un point final cerclé de la couleur du panneau, la valeur de fin écrite à côté ; grille et axes en filets du ton des bordures ; le texte garde les encres du texte, jamais la couleur de la série. Survol ou flèches du clavier : un réticule et une bulle (valeur d'abord, mois ensuite) ; « Voir les valeurs » ouvre le tableau, pour lire sans survol. Exemple : `src/components/finances/net-worth-chart.tsx`.
+Graphiques (lot 4, `.chart`, `.chart-tick`, `.chart-value`, `.chart-tip`) : une série = un trait de 2 px dans l'accent, un voile à 10 %, un point final cerclé de la couleur de la carte, la valeur de fin écrite à côté ; grille et axes en filets du ton des bordures ; le texte garde les encres du texte, jamais la couleur de la série. Survol ou flèches du clavier : un réticule et une bulle (valeur d'abord, mois ensuite) ; « Voir les valeurs » ouvre le tableau, pour lire sans survol. Exemple : `src/components/finances/net-worth-chart.tsx`.
+
+Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom aux couleurs de SYLAS.
 
 ## Mouvement
 
-L'orbe et les points d'état respirent doucement. `prefers-reduced-motion` coupe toutes les animations.
+L'orbe respire doucement. `prefers-reduced-motion` coupe toutes les animations.
 
 ## Accessibilité (WCAG 2.2 AA)
 
-- Un `h1` par page (caché visuellement sur le cockpit) ; titres de panneaux en `h2`.
-- Lien « Aller au contenu », focus toujours visible (contour cyan), cibles d'au moins 44 px.
+- Un `h1` par page (caché visuellement sur le cockpit) ; titres de cartes en `h2`.
+- Lien « Aller au contenu », focus toujours visible (contour bleu), cibles d'au moins 44 px.
 - Palette ⌘K : motif combobox + listbox de l'ARIA APG, entièrement au clavier.
 - Les états ne reposent jamais sur la couleur seule : texte ou icône à côté.
 - Les tests de bout en bout passent axe (règles WCAG 2.0/2.1/2.2 A et AA) sur l'installation, la connexion, le cockpit et la fiche d'un élément. axe ne remplace pas un essai avec VoiceOver.
 
 ## À venir
 
-Thème clair pour le plein jour (jetons à redéfinir sous `[data-theme="light"]`), version iPhone de la maquette, orbe qui pulse au rythme de la voix (lot 2).
+Version iPhone de la maquette dans ce style ; un thème sombre facultatif (jetons à redéfinir sous `[data-theme="dark"]`) ; orbe qui pulse au rythme de la voix.

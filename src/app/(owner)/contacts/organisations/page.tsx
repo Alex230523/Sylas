@@ -18,7 +18,7 @@ export default async function OrganizationsPage() {
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href="/contacts">CONTACTS</Link> / ORGANISATIONS
+          <Link href="/contacts">Contacts</Link> / organisations
         </p>
         <h1 className="page-title">Organisations</h1>
         <p className="page-intro">
@@ -28,7 +28,7 @@ export default async function OrganizationsPage() {
       </div>
       <section className="panel" aria-labelledby="liste-organisations">
         <h2 id="liste-organisations" className="lbl">
-          <span>◢ Organisations</span>
+          <span>Organisations</span>
           <span>{organizations.length}</span>
         </h2>
         {organizations.length === 0 ? (

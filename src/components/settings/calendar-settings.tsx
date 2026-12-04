@@ -181,7 +181,7 @@ export function CalendarsTable({ calendars, contexts }: { calendars: CalendarRow
                 </td>
                 <td>
                   {c.isDefault ? (
-                    <span className="mono tiny acc">PAR DÉFAUT</span>
+                    <span className="mono tiny acc">Par défaut</span>
                   ) : (
                     c.writable &&
                     c.syncEnabled && (

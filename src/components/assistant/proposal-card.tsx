@@ -38,7 +38,7 @@ export function ProposalCard({ proposal, onDecided }: { proposal: ProposalView; 
   return (
     <div className="proposal" data-status={current.status}>
       <p className="mono tiny muted">
-        {SOURCE[current.source].toUpperCase()} · {STATUS[current.status].toUpperCase()}
+        {SOURCE[current.source]} · {STATUS[current.status]}
       </p>
       <p>{current.summary}</p>
       {current.status === "failed" && current.error && <p className="tiny warn">Impossible : {current.error}</p>}

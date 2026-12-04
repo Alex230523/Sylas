@@ -121,7 +121,7 @@ test("ajoute une passkey, ce qui ouvre le cockpit", async () => {
   await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
   await expect(page.getByRole("heading", { name: "Cockpit", level: 1 })).toBeAttached();
   for (const panel of ["SYLAS", "Système", "Notifications", "Événements", "Contextes", "Sécurité", "Feuille de route", "Connecteurs"]) {
-    await expect(page.getByRole("heading", { name: `◢ ${panel}`, level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: new RegExp(`^${panel}`), level: 2 })).toBeVisible();
   }
   await expect(page.getByText(`${OWNER.name}.`, { exact: false }).first()).toBeVisible();
   await expectNoA11yViolations(page);
@@ -155,7 +155,7 @@ test("se reconnecte avec la passkey, sans email ni mot de passe", async () => {
   await expect(page).toHaveURL(/\/connexion$/);
   await page.getByRole("button", { name: "Se connecter avec une passkey" }).click();
   await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
-  await expect(page.getByRole("heading", { name: "◢ Système", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Système/, level: 2 })).toBeVisible();
 });
 
 test("se reconnecte avec le mot de passe, toujours suivi du code TOTP", async () => {
@@ -272,7 +272,7 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
 
   await page.goto("/agenda");
   await expect(page.getByRole("heading", { name: "Agenda", level: 1 })).toBeVisible();
-  await page.getByText("◢ Nouvel événement").click();
+  await page.getByText("Nouvel événement").click();
   await page.getByLabel("Titre").fill("Réunion e2e");
   await page.getByLabel("Heure de début").fill("10:00");
   await page.getByLabel("Heure de fin").fill("11:00");
