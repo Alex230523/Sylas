@@ -16,6 +16,7 @@ import {
   type BookStatus,
   type ImageType,
 } from "./format";
+import { BINDING_IDS, BOOK_GENRE_IDS, type Binding, type BookGenre } from "./library-format";
 
 /**
  * Bibliothèque (lot 8, ADR 0034). Un livre est un élément `book` ; sa fiche
@@ -37,6 +38,13 @@ export type Book = {
   startedOn: string | null;
   finishedOn: string | null;
   shelf: string | null;
+  /** Lot 12 : genre validé, proposition en attente, reliure et mesures saisies. */
+  genre: BookGenre | null;
+  genreProposal: BookGenre | null;
+  genreSource: "openlibrary" | "claude" | null;
+  binding: Binding;
+  heightCm: number | null;
+  thicknessMm: number | null;
   hasCover: boolean;
   source: string;
   loanedTo: string | null;
@@ -80,6 +88,10 @@ export const bookInputSchema = z.object({
   startedOn: date.nullish(),
   finishedOn: date.nullish(),
   shelf: text(100),
+  genre: z.enum(BOOK_GENRE_IDS).nullish(),
+  binding: z.enum(BINDING_IDS).default("paperback"),
+  heightCm: z.number().min(5).max(80).nullish(),
+  thicknessMm: z.number().min(1).max(300).nullish(),
 });
 export const bookPatchSchema = patchOf(bookInputSchema);
 
@@ -98,6 +110,12 @@ type Row = {
   started_on: string | null;
   finished_on: string | null;
   shelf: string | null;
+  genre: BookGenre | null;
+  genre_proposal: BookGenre | null;
+  genre_source: "openlibrary" | "claude" | null;
+  binding: Binding;
+  height_cm: string | null;
+  thickness_mm: string | null;
   has_cover: boolean;
   source: string;
   loaned_to: string | null;
@@ -105,7 +123,8 @@ type Row = {
 };
 
 const SELECT = `SELECT b.item_id, i.title, i.summary, b.isbn13, b.authors, b.publisher, b.published_year, b.pages, b.format, b.status, b.rating,
-       b.started_on::text, b.finished_on::text, b.shelf, (b.cover IS NOT NULL) AS has_cover, i.source, i.created_at,
+       b.started_on::text, b.finished_on::text, b.shelf, b.genre, b.genre_proposal, b.genre_source, b.binding, b.height_cm::text,
+       b.thickness_mm::text, (b.cover IS NOT NULL) AS has_cover, i.source, i.created_at,
        (SELECT l.person_name FROM loans l WHERE l.item_id = b.item_id AND l.returned_on IS NULL AND l.direction = 'out') AS loaned_to
   FROM books b JOIN items i ON i.id = b.item_id`;
 
@@ -125,6 +144,12 @@ function toBook(r: Row): Book {
     startedOn: r.started_on,
     finishedOn: r.finished_on,
     shelf: r.shelf,
+    genre: r.genre,
+    genreProposal: r.genre_proposal,
+    genreSource: r.genre_source,
+    binding: r.binding,
+    heightCm: r.height_cm === null ? null : Number(r.height_cm),
+    thicknessMm: r.thickness_mm === null ? null : Number(r.thickness_mm),
     hasCover: r.has_cover,
     source: r.source,
     loanedTo: r.loaned_to,
@@ -190,7 +215,14 @@ export async function createBook(
   db: Queryable,
   input: z.input<typeof bookInputSchema>,
   actor: Actor,
-  options: { source?: "sylas" | "openlibrary" | "notion"; externalId?: string; cover?: BookCover | null; today?: string } = {},
+  options: {
+    source?: "sylas" | "openlibrary" | "notion";
+    externalId?: string;
+    cover?: BookCover | null;
+    today?: string;
+    /** Sujets d'Open Library (lot 12), pour proposer un genre. */
+    subjects?: string[] | null;
+  } = {},
 ): Promise<{ id: string; created: boolean }> {
   const data = bookInputSchema.parse(input);
   const today = options.today ?? localDate();
@@ -216,8 +248,9 @@ export async function createBook(
       actor,
     );
     await client.query(
-      `INSERT INTO books (item_id, isbn13, authors, publisher, published_year, pages, format, status, rating, started_on, finished_on, shelf, cover, cover_type)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      `INSERT INTO books (item_id, isbn13, authors, publisher, published_year, pages, format, status, rating, started_on, finished_on, shelf, cover,
+                          cover_type, genre, binding, height_cm, thickness_mm, subjects)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
       [
         item.id,
         data.isbn,
@@ -233,6 +266,11 @@ export async function createBook(
         data.shelf,
         options.cover?.bytes ?? null,
         options.cover?.type ?? null,
+        data.genre ?? null,
+        data.binding,
+        data.heightCm ?? null,
+        data.thicknessMm ?? null,
+        options.subjects ? options.subjects.map((x) => x.slice(0, 200)).slice(0, 30) : null,
       ],
     );
     await emitEvent(client, {
@@ -280,7 +318,9 @@ export async function updateBook(
     }
     await client.query(
       `UPDATE books SET isbn13 = $2, authors = $3, publisher = $4, published_year = $5, pages = $6, format = $7, status = $8, rating = $9,
-              started_on = $10, finished_on = $11, shelf = $12 WHERE item_id = $1`,
+              started_on = $10, finished_on = $11, shelf = $12, genre = $13, binding = $14, height_cm = $15, thickness_mm = $16,
+              genre_proposal = CASE WHEN $13::text IS NOT NULL THEN NULL ELSE genre_proposal END
+        WHERE item_id = $1`,
       [
         id,
         data.isbn !== undefined ? data.isbn : book.isbn13,
@@ -294,8 +334,15 @@ export async function updateBook(
         dates.startedOn,
         dates.finishedOn,
         data.shelf !== undefined ? data.shelf : book.shelf,
+        data.genre !== undefined ? (data.genre ?? null) : book.genre,
+        data.binding ?? book.binding,
+        data.heightCm !== undefined ? (data.heightCm ?? null) : book.heightCm,
+        data.thicknessMm !== undefined ? (data.thicknessMm ?? null) : book.thicknessMm,
       ],
     );
+    if (data.genre && data.genre !== book.genre) {
+      await emitEvent(client, { type: "inventory.genre_set", actor, itemId: id, payload: { via: "manual", count: 1 } });
+    }
     if (status !== book.status) {
       await emitEvent(client, { type: "inventory.book_status", actor, itemId: id, payload: { status } });
     }
@@ -304,7 +351,8 @@ export async function updateBook(
 
 export async function setBookCover(db: Queryable, id: string, cover: BookCover | null, actor: Actor): Promise<void> {
   await withTransaction(db, async (client) => {
-    const found = await client.query(`UPDATE books SET cover = $2, cover_type = $3 WHERE item_id = $1`, [
+    // Nouvelle couverture : la couleur du dos sera recalculée par le navigateur.
+    const found = await client.query(`UPDATE books SET cover = $2, cover_type = $3, spine_color = NULL WHERE item_id = $1`, [
       id,
       cover?.bytes ?? null,
       cover?.type ?? null,

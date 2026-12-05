@@ -42,6 +42,7 @@ export const PART_KINDS_FOR_EVENTS = [
   "battery",
   "compost",
   "other",
+  "furniture",
 ] as const;
 export const NETWORKS_FOR_EVENTS = ["water", "power", "heat", "waste"] as const;
 const count = z.number().int().nonnegative();
@@ -229,10 +230,12 @@ export const EVENT_SCHEMAS = {
   "homestead.listing_rated": z.object({ status: z.enum(["new", "to_visit", "favorite", "rejected"]) }),
   "homestead.alert_read": z.object({ listings: count }),
   // Lot 10 · Plan 3D du Homestead (ADR 0037) : jamais un nom de partie, une mesure ni un prix.
-  "homestead.plan_changed": z.object({ what: z.enum(["terrain", "relief"]) }),
+  "homestead.plan_changed": z.object({ what: z.enum(["terrain", "relief", "home"]) }),
   "homestead.part_changed": z.object({
     action: z.enum(["created", "updated", "archived", "restored", "level_added", "level_removed"]),
     kind: z.enum(PART_KINDS_FOR_EVENTS),
+    // Lot 12 : la maison (« home » : le logement d'aujourd'hui).
+    site: z.enum(["homestead", "home"]).optional(),
   }),
   "homestead.line_changed": z.object({ action: z.enum(["created", "updated", "removed"]), network: z.enum(NETWORKS_FOR_EVENTS) }),
   "homestead.flow_changed": z.object({ action: z.enum(["created", "updated", "removed"]), network: z.enum(NETWORKS_FOR_EVENTS) }),
@@ -255,6 +258,15 @@ export const EVENT_SCHEMAS = {
     status: z.enum(["wishlist", "to_read", "reading", "read", "abandoned"]),
   }),
   "inventory.book_status": z.object({ status: z.enum(["wishlist", "to_read", "reading", "read", "abandoned"]) }),
+  // Lot 12 · Bibliothèque en 3D (ADR 0039) : des nombres et des sortes, jamais un titre, un genre de livre précis ni un nom de meuble.
+  "inventory.shelves_changed": z.object({ action: z.enum(["layout", "resized", "labeled"]), site: z.enum(["homestead", "home"]) }),
+  "inventory.placement_changed": z.object({
+    action: z.enum(["placed", "moved", "removed", "scanned", "applied"]),
+    site: z.enum(["homestead", "home"]),
+    count: z.number().int().min(0),
+  }),
+  "inventory.genre_proposed": z.object({ source: z.enum(["openlibrary", "claude"]) }),
+  "inventory.genre_set": z.object({ via: z.enum(["proposal", "manual"]), count: z.number().int().min(0) }),
   "inventory.object_saved": z.object({
     action: z.enum(["created", "updated"]),
     category: z.string().regex(/^[a-z]+$/),
@@ -390,6 +402,10 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "homestead.find_changed": "Homestead : trouvaille rangée",
   "inventory.book_added": "Inventaire : livre ajouté",
   "inventory.book_status": "Inventaire : lecture",
+  "inventory.shelves_changed": "Inventaire : étagères d'un meuble",
+  "inventory.placement_changed": "Inventaire : livres rangés",
+  "inventory.genre_proposed": "Inventaire : genre proposé",
+  "inventory.genre_set": "Inventaire : genre validé",
   "inventory.object_saved": "Inventaire : objet",
   "inventory.image_changed": "Inventaire : couverture ou photo",
   "inventory.wish_saved": "Inventaire : envie",

@@ -22,6 +22,8 @@ export type BookLookup = {
   publishedYear: number | null;
   pages: number | null;
   hasCover: boolean;
+  /** Sujets du catalogue (lot 12) : ils servent à proposer un genre. */
+  subjects: string[];
 };
 
 export class OpenLibraryUnavailableError extends Error {
@@ -43,6 +45,7 @@ const bookSchema = z.object({
   publish_date: z.string().optional(),
   number_of_pages: z.number().optional(),
   cover: z.record(z.string(), z.string()).optional(),
+  subjects: z.array(z.object({ name: z.string() })).optional(),
 });
 
 /** Année d'une date d'Open Library (« 2003 », « March 2003 », « 12 mars 2003 »). */
@@ -73,6 +76,10 @@ export function parseBooksApi(raw: unknown, isbn13: string): BookLookup | null {
     publishedYear: yearOf(b.publish_date),
     pages,
     hasCover: Boolean(b.cover && Object.keys(b.cover).length),
+    subjects: (b.subjects ?? [])
+      .map((x) => x.name.replace(/\s+/g, " ").trim().slice(0, 200))
+      .filter(Boolean)
+      .slice(0, 30),
   };
 }
 

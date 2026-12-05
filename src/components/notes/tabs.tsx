@@ -45,6 +45,7 @@ export function HomesteadTabs({ current }: { current: (typeof HOMESTEAD_TABS)[nu
 const INVENTORY_TABS = [
   { href: "/inventaire", label: "Vue d'ensemble" },
   { href: "/inventaire/livres", label: "Livres" },
+  { href: "/inventaire/bibliotheque", label: "Bibliothèque" },
   { href: "/inventaire/objets", label: "Objets" },
   { href: "/inventaire/wishlist", label: "Wishlist" },
   { href: "/inventaire/prets", label: "Prêts" },
@@ -55,6 +56,24 @@ export function InventoryTabs({ current }: { current: (typeof INVENTORY_TABS)[nu
   return (
     <nav className="tabs" aria-label="Inventaire">
       {INVENTORY_TABS.map((tab) => (
+        <Link key={tab.href} href={tab.href} aria-current={tab.href === current ? "page" : undefined}>
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Onglets de la Maison (lot 9) : les appareils, et le plan de « Chez moi » (lot 12). */
+const HOME_TABS = [
+  { href: "/maison", label: "Appareils" },
+  { href: "/maison/plan", label: "Plan 3D" },
+] as const;
+
+export function HomeTabs({ current }: { current: (typeof HOME_TABS)[number]["href"] }) {
+  return (
+    <nav className="tabs" aria-label="Maison">
+      {HOME_TABS.map((tab) => (
         <Link key={tab.href} href={tab.href} aria-current={tab.href === current ? "page" : undefined}>
           {tab.label}
         </Link>

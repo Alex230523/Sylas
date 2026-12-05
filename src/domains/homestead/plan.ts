@@ -5,7 +5,20 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { createTaskLinkedTo, getTask, type Task } from "../tasks/tasks";
 import { createSpace, getSpace, homeContextId, listSpaces, updateSpace, type Space } from "./spaces";
-import { kindDefaults, levelName, MATERIAL_IDS, PANE_IDS, PART_KIND_IDS, ROOF_IDS, STANDARD_STEPS, type PartKind } from "./plan-format";
+import { defaultLayout, layoutSchema, currentLayout, writeLayout } from "./furniture";
+import {
+  FURNITURE_HOSTS,
+  kindDefaults,
+  levelName,
+  MATERIAL_IDS,
+  PANE_IDS,
+  PART_KIND_IDS,
+  ROOF_IDS,
+  SITE_IDS,
+  STANDARD_STEPS,
+  type PartKind,
+  type Site,
+} from "./plan-format";
 import {
   aboveGroundHeight,
   flatRelief,
@@ -146,6 +159,38 @@ export async function updateTerrain(db: Queryable, input: z.input<typeof terrain
   });
 }
 
+/**
+ * L'emprise d'une maison du plan : le terrain du Homestead, ou le rectangle de
+ * « Chez moi » (lot 12) — sans contours, relief, position ni chauffage.
+ */
+export async function getSiteTerrain(db: Queryable, site: Site): Promise<TerrainSettings> {
+  if (site === "homestead") return getTerrain(db);
+  const r = (await db.query<{ width_m: string; depth_m: string }>(`SELECT width_m::text, depth_m::text FROM home_plan WHERE id`)).rows[0];
+  if (!r) throw new AppError("UNAVAILABLE", "plan de « Chez moi » absent (migration 0028 non appliquée)");
+  return {
+    width: Number(r.width_m),
+    depth: Number(r.depth_m),
+    outline: null,
+    listingId: null,
+    latitude: null,
+    longitude: null,
+    northDeg: 0,
+    reliefStep: 2,
+    heatNeedKwh: null,
+  };
+}
+
+export const homeTerrainSchema = z.object({ width: z.number().min(4).max(200), depth: z.number().min(4).max(200) });
+
+/** Taille de « Chez moi » (le logement d'aujourd'hui). */
+export async function updateHomeTerrain(db: Queryable, input: z.input<typeof homeTerrainSchema>, actor: Actor): Promise<void> {
+  const data = homeTerrainSchema.parse(input);
+  await withTransaction(db, async (client) => {
+    await client.query(`UPDATE home_plan SET width_m = $1, depth_m = $2, updated_at = now() WHERE id`, [data.width, data.depth]);
+    await emitEvent(client, { type: "homestead.plan_changed", actor, payload: { what: "home" } });
+  });
+}
+
 export async function getRelief(db: Queryable): Promise<Relief | null> {
   return (await db.query<{ relief: Relief | null }>(`SELECT relief FROM homestead_plan WHERE id`)).rows[0]?.relief ?? null;
 }
@@ -176,6 +221,8 @@ export type SpaceSummary = Pick<Space, "status" | "phase" | "priority" | "budget
 
 export type PlanPart = {
   id: string;
+  /** La maison (lot 12) : le Homestead, ou « Chez moi ». */
+  site: Site;
   kind: PartKind;
   name: string;
   spaceId: string | null;
@@ -200,6 +247,7 @@ export type PlanPart = {
 
 type PartRow = {
   id: string;
+  site: Site;
   kind: PartKind;
   name: string;
   space_id: string | null;
@@ -219,7 +267,7 @@ type PartRow = {
   archived_at: Date | null;
 };
 
-const PART_SELECT = `SELECT id, kind, name, space_id, parent_id, level, x::text, y::text, w::text, d::text, h::text, rotation, roof, material,
+const PART_SELECT = `SELECT id, site, kind, name, space_id, parent_id, level, x::text, y::text, w::text, d::text, h::text, rotation, roof, material,
   arches, ha_area, notes, archived_at FROM homestead_parts`;
 
 async function levelsOf(db: Queryable, partIds: string[]): Promise<Map<string, Level[]>> {
@@ -243,6 +291,7 @@ function toPart(r: PartRow, levels: Level[], spaces: Map<string, Space>): PlanPa
   const space = r.space_id ? spaces.get(r.space_id) : undefined;
   return {
     id: r.id,
+    site: r.site,
     kind: r.kind,
     name: r.name,
     spaceId: space ? r.space_id : null,
@@ -275,10 +324,12 @@ function toPart(r: PartRow, levels: Level[], spaces: Map<string, Space>): PlanPa
   };
 }
 
-export async function listParts(db: Queryable, options: { archived?: boolean } = {}): Promise<PlanPart[]> {
+export async function listParts(db: Queryable, options: { archived?: boolean; site?: Site } = {}): Promise<PlanPart[]> {
   const rows = (
     await db.query<PartRow>(
-      `${PART_SELECT} WHERE ${options.archived ? "archived_at IS NOT NULL" : "archived_at IS NULL"} ORDER BY parent_id NULLS FIRST, created_at, id`,
+      `${PART_SELECT} WHERE ${options.archived ? "archived_at IS NOT NULL" : "archived_at IS NULL"} AND site = $1
+        ORDER BY parent_id NULLS FIRST, created_at, id`,
+      [options.site ?? "homestead"],
     )
   ).rows;
   const levels = await levelsOf(
@@ -308,6 +359,7 @@ const dims = {
 };
 
 export const partInputSchema = z.object({
+  site: z.enum(SITE_IDS).default("homestead"),
   kind: z.enum(PART_KIND_IDS),
   name: z.string().trim().min(1).max(120),
   ...dims,
@@ -329,6 +381,8 @@ export const partInputSchema = z.object({
   phase: z.number().int().min(1).max(9).default(1),
   /** Créer les étapes types (recherche, plan, devis, permis, travaux, finitions). */
   steps: z.boolean().default(false),
+  /** Découpe d'un meuble (lot 12) ; par défaut, d'après sa taille. */
+  layout: layoutSchema.optional(),
 });
 
 export const partPatchSchema = z
@@ -346,8 +400,12 @@ export const partPatchSchema = z
   .partial()
   .refine((p) => Object.keys(p).length > 0, "rien à modifier");
 
-async function assertOnTerrain(db: Queryable, box: { x: number; y: number; w: number; d: number; rotation: number }): Promise<void> {
-  const t = await getTerrain(db);
+async function assertOnTerrain(
+  db: Queryable,
+  box: { x: number; y: number; w: number; d: number; rotation: number },
+  site: Site,
+): Promise<void> {
+  const t = await getSiteTerrain(db, site);
   if (!insideTerrain(box, { width: t.width, depth: t.depth, outline: t.outline })) {
     throw new AppError("INVALID_INPUT", "la partie dépasse du terrain");
   }
@@ -377,26 +435,37 @@ export async function createPart(db: Queryable, input: z.input<typeof partInputS
   const defaults = kindDefaults(data.kind);
   const box = { x: data.x, y: data.y, w: data.w ?? defaults.w, d: data.d ?? defaults.d, rotation: data.rotation };
   return withTransaction(db, async (client) => {
-    await assertOnTerrain(client, box);
+    await assertOnTerrain(client, box, data.site);
     let level = 0;
     if (data.kind === "room") {
       if (!data.parentId) throw new AppError("INVALID_INPUT", "une pièce appartient à un bâtiment");
-      await lockBuilding(client, data.parentId);
+      const building = await lockBuilding(client, data.parentId);
+      if (building.site !== data.site) throw new AppError("INVALID_INPUT", "la pièce et son bâtiment sont dans la même maison");
       const levels = (await levelsOf(client, [data.parentId])).get(data.parentId) ?? [];
       if (!levels.some((l) => l.level === data.level)) throw new AppError("INVALID_INPUT", "ce niveau n'existe pas dans le bâtiment");
       level = data.level;
+    } else if (data.kind === "furniture") {
+      if (!data.parentId) throw new AppError("INVALID_INPUT", "un meuble se pose dans une pièce");
+      const host = (await client.query<PartRow>(`${PART_SELECT} WHERE id = $1 AND archived_at IS NULL FOR UPDATE`, [data.parentId]))
+        .rows[0];
+      if (!host || !FURNITURE_HOSTS.includes(host.kind)) throw new AppError("NOT_FOUND", "pièce introuvable pour ce meuble");
+      if (host.site !== data.site) throw new AppError("INVALID_INPUT", "le meuble et sa pièce sont dans la même maison");
+      level = host.level;
     } else if (data.parentId) {
-      throw new AppError("INVALID_INPUT", "seule une pièce appartient à un bâtiment");
+      throw new AppError("INVALID_INPUT", "seuls une pièce et un meuble ont un parent");
+    }
+    if (data.site === "home" && (data.spaceId || data.plan || data.steps)) {
+      throw new AppError("INVALID_INPUT", "« Chez moi » ne se planifie pas (pas d'espace, de budget ni d'étapes)");
     }
     let spaceId = data.spaceId ?? null;
     if (spaceId) await assertSpaceFree(client, spaceId, null);
-    else if (data.plan ?? defaults.plan) {
+    else if (data.site === "homestead" && (data.plan ?? defaults.plan)) {
       spaceId = await createSpace(client, { name: data.name, zones: [...defaults.zones], phase: data.phase }, actor);
     }
     const id = (
       await client.query<{ id: string }>(
-        `INSERT INTO homestead_parts (kind, name, space_id, parent_id, level, x, y, w, d, h, rotation, roof, material, arches, ha_area, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+        `INSERT INTO homestead_parts (kind, name, space_id, parent_id, level, x, y, w, d, h, rotation, roof, material, arches, ha_area, notes, site)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
         [
           data.kind,
           data.name,
@@ -414,9 +483,14 @@ export async function createPart(db: Queryable, input: z.input<typeof partInputS
           data.arches ?? defaults.arches ?? 0,
           data.haArea ?? null,
           data.notes || null,
+          data.site,
         ],
       )
     ).rows[0]!.id;
+    if (data.kind === "furniture") {
+      const furniture = { w: box.w, d: box.d, h: data.h ?? defaults.h };
+      await writeLayout(client, id, furniture, data.layout ?? defaultLayout(furniture));
+    }
     if (data.kind === "building") {
       await client.query(`INSERT INTO homestead_levels (part_id, level, name, height_m) VALUES ($1, 0, $2, $3)`, [
         id,
@@ -426,7 +500,7 @@ export async function createPart(db: Queryable, input: z.input<typeof partInputS
       await syncBuildingHeight(client, id);
     }
     if (spaceId && data.steps) await addStandardSteps(client, spaceId, data.name, actor);
-    await emitEvent(client, { type: "homestead.part_changed", actor, payload: { action: "created", kind: data.kind } });
+    await emitEvent(client, { type: "homestead.part_changed", actor, payload: { action: "created", kind: data.kind, site: data.site } });
     return id;
   });
 }
@@ -478,8 +552,9 @@ export async function updatePart(db: Queryable, id: string, patch: z.input<typeo
       rotation: data.rotation ?? row.rotation,
     };
     if (data.x !== undefined || data.y !== undefined || data.w !== undefined || data.d !== undefined || data.rotation !== undefined) {
-      await assertOnTerrain(client, box);
+      await assertOnTerrain(client, box, row.site);
     }
+    if (row.site === "home" && data.spaceId) throw new AppError("INVALID_INPUT", "« Chez moi » ne se planifie pas");
     if (data.level !== undefined && data.level !== row.level) {
       if (row.kind !== "room" || !row.parent_id) throw new AppError("INVALID_INPUT", "seule une pièce change de niveau");
       const levels = (await levelsOf(client, [row.parent_id])).get(row.parent_id) ?? [];
@@ -488,13 +563,20 @@ export async function updatePart(db: Queryable, id: string, patch: z.input<typeo
     if (data.h !== undefined && row.kind === "building")
       throw new AppError("INVALID_INPUT", "la hauteur d'un bâtiment vient de ses niveaux");
     if (data.spaceId) await assertSpaceFree(client, data.spaceId, id);
-    // Déplacer un bâtiment déplace ses pièces avec lui.
-    if (row.kind === "building" && (data.x !== undefined || data.y !== undefined)) {
+    // Déplacer un bâtiment déplace ses pièces et leurs meubles ; déplacer une pièce, ses meubles.
+    if (row.kind !== "furniture" && (data.x !== undefined || data.y !== undefined)) {
       const dx = box.x - Number(row.x);
       const dy = box.y - Number(row.y);
       if (dx || dy)
-        await client.query(`UPDATE homestead_parts SET x = x + $2, y = y + $3, updated_at = now() WHERE parent_id = $1`, [id, dx, dy]);
+        await client.query(
+          `UPDATE homestead_parts SET x = x + $2, y = y + $3, updated_at = now()
+            WHERE parent_id = $1 OR parent_id IN (SELECT c.id FROM homestead_parts c WHERE c.parent_id = $1)`,
+          [id, dx, dy],
+        );
     }
+    // Une pièce qui change de niveau emporte ses meubles.
+    if (data.level !== undefined && data.level !== row.level)
+      await client.query(`UPDATE homestead_parts SET level = $2 WHERE parent_id = $1 AND kind = 'furniture'`, [id, data.level]);
     await client.query(
       `UPDATE homestead_parts SET
          name = coalesce($2, name), x = $3, y = $4, w = $5, d = $6, h = coalesce($7, h), rotation = $8,
@@ -526,10 +608,15 @@ export async function updatePart(db: Queryable, id: string, patch: z.input<typeo
         data.spaceId ?? null,
       ],
     );
+    // Un meuble redimensionné garde sa découpe ; ses étagères prennent les nouvelles mesures.
+    if (row.kind === "furniture" && (data.w !== undefined || data.d !== undefined || data.h !== undefined)) {
+      const dims = { w: box.w, d: box.d, h: data.h ?? Number(row.h) };
+      await writeLayout(client, id, dims, (await currentLayout(client, id)) ?? defaultLayout(dims));
+    }
     // Le nom d'une partie planifiée est celui de son espace : les deux restent d'accord.
     const spaceId = data.spaceId !== undefined ? data.spaceId : row.space_id;
     if (data.name && spaceId && (await getSpace(client, spaceId))) await updateSpace(client, spaceId, { name: data.name }, actor);
-    await emitEvent(client, { type: "homestead.part_changed", actor, payload: { action: "updated", kind: row.kind } });
+    await emitEvent(client, { type: "homestead.part_changed", actor, payload: { action: "updated", kind: row.kind, site: row.site } });
   });
 }
 
@@ -537,30 +624,46 @@ export async function updatePart(db: Queryable, id: string, patch: z.input<typeo
 export async function archivePart(db: Queryable, id: string, actor: Actor): Promise<void> {
   await withTransaction(db, async (client) => {
     const row = (
-      await client.query<{ kind: PartKind }>(`SELECT kind FROM homestead_parts WHERE id = $1 AND archived_at IS NULL FOR UPDATE`, [id])
+      await client.query<{ kind: PartKind; site: Site }>(
+        `SELECT kind, site FROM homestead_parts WHERE id = $1 AND archived_at IS NULL FOR UPDATE`,
+        [id],
+      )
     ).rows[0];
     if (!row) throw new AppError("NOT_FOUND", "partie introuvable");
-    await client.query(`UPDATE homestead_parts SET archived_at = now() WHERE (id = $1 OR parent_id = $1) AND archived_at IS NULL`, [id]);
+    // Avec ses pièces et leurs meubles ; les livres gardent leur place, retrouvée si on remet la partie.
+    await client.query(
+      `UPDATE homestead_parts SET archived_at = now()
+        WHERE (id = $1 OR parent_id = $1 OR parent_id IN (SELECT c.id FROM homestead_parts c WHERE c.parent_id = $1)) AND archived_at IS NULL`,
+      [id],
+    );
     await audit(client, { actor, action: "homestead.part_removed", target: id, details: { kind: row.kind } });
-    await emitEvent(client, { type: "homestead.part_changed", actor, payload: { action: "archived", kind: row.kind } });
+    await emitEvent(client, { type: "homestead.part_changed", actor, payload: { action: "archived", kind: row.kind, site: row.site } });
   });
 }
 
 export async function restorePart(db: Queryable, id: string, actor: Actor): Promise<void> {
   await withTransaction(db, async (client) => {
     const row = (
-      await client.query<{ kind: PartKind; parent_id: string | null }>(
-        `SELECT kind, parent_id FROM homestead_parts WHERE id = $1 AND archived_at IS NOT NULL FOR UPDATE`,
+      await client.query<{ kind: PartKind; parent_id: string | null; site: Site }>(
+        `SELECT kind, parent_id, site FROM homestead_parts WHERE id = $1 AND archived_at IS NOT NULL FOR UPDATE`,
         [id],
       )
     ).rows[0];
     if (!row) throw new AppError("NOT_FOUND", "partie archivée introuvable");
     if (row.parent_id) {
       const parent = await client.query(`SELECT 1 FROM homestead_parts WHERE id = $1 AND archived_at IS NULL`, [row.parent_id]);
-      if (!parent.rowCount) throw new AppError("CONFLICT", "remets d'abord le bâtiment de cette pièce");
+      if (!parent.rowCount)
+        throw new AppError(
+          "CONFLICT",
+          row.kind === "furniture" ? "remets d'abord la pièce de ce meuble" : "remets d'abord le bâtiment de cette pièce",
+        );
     }
-    await client.query(`UPDATE homestead_parts SET archived_at = NULL, updated_at = now() WHERE id = $1 OR parent_id = $1`, [id]);
-    await emitEvent(client, { type: "homestead.part_changed", actor, payload: { action: "restored", kind: row.kind } });
+    await client.query(
+      `UPDATE homestead_parts SET archived_at = NULL, updated_at = now()
+        WHERE id = $1 OR parent_id = $1 OR parent_id IN (SELECT c.id FROM homestead_parts c WHERE c.parent_id = $1)`,
+      [id],
+    );
+    await emitEvent(client, { type: "homestead.part_changed", actor, payload: { action: "restored", kind: row.kind, site: row.site } });
   });
 }
 

@@ -9,6 +9,9 @@ import { listPeople } from "@/domains/crm/people";
 import { getBook } from "@/domains/inventory/books";
 import { BOOK_STATUSES, formatIsbn } from "@/domains/inventory/format";
 import { listLoans } from "@/domains/inventory/loans";
+import { placesOf } from "@/domains/inventory/library";
+import { BOOK_GENRES, shelfName } from "@/domains/inventory/library-format";
+import { SITES } from "@/domains/homestead/plan-format";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -21,7 +24,11 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
   const pool = getPool();
   const book = await getBook(pool, id);
   if (!book) notFound();
-  const [loans, people] = await Promise.all([listLoans(pool, { itemId: id }), listPeople(pool, { sort: "name" })]);
+  const [loans, people, places] = await Promise.all([
+    listLoans(pool, { itemId: id }),
+    listPeople(pool, { sort: "name" }),
+    placesOf(pool, id),
+  ]);
   const open = loans.find((l) => !l.returnedOn);
   const today = localDate();
 
@@ -57,6 +64,10 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
               finishedOn: book.finishedOn,
               shelf: book.shelf,
               notes: book.notes,
+              genre: book.genre,
+              binding: book.binding,
+              heightCm: book.heightCm,
+              thicknessMm: book.thicknessMm,
             }}
             statuses={bookStatusOptions}
             formats={bookFormatOptions}
@@ -78,6 +89,43 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
             )}
             <ImageUpload path={`/api/inventaire/livres/${book.id}/couverture`} label="Changer la couverture" hasImage={book.hasCover} />
           </div>
+        </Panel>
+        <Panel id="emplacements" title="Emplacements" span={8}>
+          {book.format !== "paper" || book.status === "wishlist" ? (
+            <p className="tiny muted">Seuls les livres papier que tu possèdes se rangent sur une étagère.</p>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {(["home", "homestead"] as const).map((site) => {
+                const place = places.find((p) => p.site === site);
+                return (
+                  <li key={site} className="row">
+                    <span>
+                      <b>{SITES[site]}</b> :{" "}
+                      {place ? (
+                        <>
+                          <Link href={`/inventaire/bibliotheque/meuble/${place.furnitureId}`}>{place.furnitureName}</Link>
+                          {place.roomName ? ` (${place.roomName})` : ""} · {shelfName(place, place.columns)}, rang {place.position + 1}
+                        </>
+                      ) : (
+                        <span className="muted">pas encore rangé</span>
+                      )}
+                    </span>
+                    {!place && (
+                      <Link className="tiny" href={`/inventaire/bibliotheque?maison=${site}#a-ranger`}>
+                        Ranger
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {book.genreProposal && !book.genre && (
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              Genre proposé : {BOOK_GENRES[book.genreProposal]} — à valider dans la{" "}
+              <Link href="/inventaire/bibliotheque#genres">bibliothèque</Link>.
+            </p>
+          )}
         </Panel>
         <Panel id="pret" title="Prêt" span={8}>
           {open ? (

@@ -48,11 +48,12 @@ describe("plan 3D : catalogue", () => {
     expect([...NETWORKS_FOR_EVENTS].sort()).toEqual([...NETWORK_IDS].sort());
   });
 
-  it("le catalogue d'ajout range chaque sorte dans un groupe, sauf la pièce (elle s'ajoute dans un bâtiment)", () => {
+  it("le catalogue d'ajout range chaque sorte dans un groupe, sauf la pièce (dans un bâtiment) et le meuble (dans une pièce)", () => {
     const kinds = catalog().flatMap((g) => g.kinds.map((k) => k.kind));
     expect(kinds).not.toContain("room");
+    expect(kinds).not.toContain("furniture");
     expect(kinds).toEqual(expect.arrayContaining(["outdoor_room", "kiosk", "fountain", "well", "pool", "garden_bed", "solar"]));
-    expect(new Set(kinds).size).toBe(PART_KIND_IDS.length - 1);
+    expect(new Set(kinds).size).toBe(PART_KIND_IDS.length - 2);
   });
 
   it("chaque sorte a des dimensions plausibles", () => {

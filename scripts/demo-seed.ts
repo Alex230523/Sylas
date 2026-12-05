@@ -40,7 +40,11 @@
  *   Open Library : pas de couvertures ;
  * - lot 9 : une maison de démonstration (copie d'appareils par pièce, avec
  *   des scènes, Home Assistant marqué coupé : aucun serveur derrière) et des
- *   lectures Streameo (deux profils, un film à reprendre, un historique).
+ *   lectures Streameo (deux profils, un film à reprendre, un historique) ;
+ * - lot 12 : « Chez moi » (un appartement, un salon et un bureau, deux
+ *   meubles) et une salle de lecture au Homestead ; une quinzaine de livres
+ *   avec leur genre (deux propositions à valider), rangés par le pré-tri dans
+ *   les deux maisons.
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -97,7 +101,11 @@ import { nodes } from "../src/domains/notes/doc";
 import { createNote, updateNote } from "../src/domains/notes/notes";
 import { createQuote } from "../src/domains/notes/quotes";
 import { createElement, createSpace, listSpaces, updateSpace } from "../src/domains/homestead/spaces";
-import { addLevel, createPart, getTerrain, saveRelief } from "../src/domains/homestead/plan";
+import { addLevel, createPart, getTerrain, saveRelief, updateHomeTerrain } from "../src/domains/homestead/plan";
+import { updateShelf, listShelves } from "../src/domains/homestead/furniture";
+import { applyShelving } from "../src/domains/inventory/library";
+import { recordGenreProposal } from "../src/domains/inventory/genres";
+import type { Binding, BookGenre } from "../src/domains/inventory/library-format";
 import { createFlow, createHeatOption, createLine } from "../src/domains/homestead/plan-networks";
 import { createMaintenance } from "../src/domains/homestead/maintenance";
 import { flatRelief } from "../src/domains/homestead/plan-geometry";
@@ -728,6 +736,8 @@ try {
   created += await seedDemoPlan();
   // Lot 11 : les trouvailles (après le plan : la piscine a son espace).
   created += await seedDemoFinds();
+  // Lot 12 : « Chez moi », les meubles et les livres rangés (après les livres du lot 8 et le plan du lot 10).
+  created += await seedDemoLibrary();
 
   let linked = 0;
   for (const link of [
@@ -1680,7 +1690,7 @@ async function seedDemoHome(): Promise<number> {
  * Tout passe par les fonctions du module ; un plan déjà posé n'est pas touché.
  */
 async function seedDemoPlan(): Promise<number> {
-  if ((await pool.query(`SELECT 1 FROM homestead_parts LIMIT 1`)).rowCount) return 0;
+  if ((await pool.query(`SELECT 1 FROM homestead_parts WHERE site = 'homestead' LIMIT 1`)).rowCount) return 0;
   let created = 0;
   const spaces = new Map((await listSpaces(pool)).map((s) => [s.name, s.id]));
   const part = async (input: Parameters<typeof createPart>[1]) => {
@@ -1929,6 +1939,119 @@ async function seedDemoPlan(): Promise<number> {
  * une avec la proposition de Claude (posée telle quelle : rien ne part chez
  * Claude pendant le semis). Des liens fictifs : aucun aperçu ne se lit.
  */
+/**
+ * Lot 12 : « Chez moi » (un appartement de démonstration, son salon, son
+ * bureau, deux meubles), une salle de lecture dans la bibliothèque du
+ * Homestead, des livres de genres variés, puis le pré-tri dans les deux
+ * maisons. Ne tourne que si « Chez moi » est encore vide.
+ */
+async function seedDemoLibrary(): Promise<number> {
+  if ((await pool.query(`SELECT 1 FROM homestead_parts WHERE site = 'home' LIMIT 1`)).rowCount) return 0;
+  let created = 0;
+  const part = async (input: Parameters<typeof createPart>[1]) => {
+    created++;
+    return createPart(pool, input, "system");
+  };
+  await updateHomeTerrain(pool, { width: 16, depth: 12 }, "system");
+  const flat = await part({ site: "home", kind: "building", name: "Appartement (démo)", x: 1, y: 1, w: 14, d: 10, roof: "flat" });
+  const salon = await part({ site: "home", kind: "room", name: "Salon (démo)", parentId: flat, x: 1, y: 1, w: 8, d: 6 });
+  const bureau = await part({ site: "home", kind: "room", name: "Bureau (démo)", parentId: flat, x: 9, y: 1, w: 6, d: 5 });
+  const salonCase = await part({
+    site: "home",
+    kind: "furniture",
+    name: "Bibliothèque du salon (démo)",
+    parentId: salon,
+    x: 1.3,
+    y: 1.2,
+    w: 1.6,
+    d: 0.32,
+    h: 2,
+    layout: { columns: 2, rows: 6 },
+  });
+  await part({
+    site: "home",
+    kind: "furniture",
+    name: "Étagère du bureau (démo)",
+    parentId: bureau,
+    x: 9.3,
+    y: 1.2,
+    w: 0.8,
+    d: 0.3,
+    h: 1.2,
+    layout: { columns: 1, rows: 3 },
+  });
+  // Au Homestead : une salle de lecture dans la bibliothèque, et sa grande bibliothèque.
+  const library = (
+    await pool.query<{ id: string }>(`SELECT id FROM homestead_parts WHERE name = 'Bibliothèque (démo)' AND site = 'homestead'`)
+  ).rows[0]?.id;
+  if (library) {
+    const reading = await part({
+      kind: "room",
+      name: "Salle de lecture (démo)",
+      parentId: library,
+      x: 41.5,
+      y: 8.5,
+      w: 7,
+      d: 6,
+      plan: false,
+    });
+    await part({
+      kind: "furniture",
+      name: "Grande bibliothèque (démo)",
+      parentId: reading,
+      x: 41.8,
+      y: 8.7,
+      w: 2.4,
+      d: 0.35,
+      h: 2.4,
+      layout: { columns: 3, rows: 7 },
+    });
+  }
+
+  // Des livres de genres variés (couleurs de dos fixées : la démo n'a pas de couvertures).
+  const books: [string, string, number, BookGenre, Binding, string][] = [
+    ["Les Marées d'automne (démo)", "Autrice Exemple", 320, "novel", "paperback", "#2f4a63"],
+    ["Le Cinquième Témoin (démo)", "Auteur Fictif", 410, "crime", "pocket", "#7c3b3b"],
+    ["Brume sur le quai (démo)", "Autrice Exemple", 290, "crime", "pocket", "#3e5e5a"],
+    ["Les Lunes de verre (démo)", "Auteur Fictif", 520, "sf", "paperback", "#4e3f63"],
+    ["Histoire des jardins (démo)", "Historienne Exemple", 380, "history", "hardcover", "#6b5440"],
+    ["Petite philosophie du feu (démo)", "Penseur Fictif", 180, "philosophy", "pocket", "#8a6a2e"],
+    ["Cuisine du potager (démo)", "Cheffe Exemple", 240, "cooking", "large", "#5b6b3a"],
+    ["L'Autonomie au quotidien (démo)", "Auteur Fictif", 300, "nature", "paperback", "#3f6b45"],
+    ["Bâtir en pierre sèche (démo)", "Maçon Exemple", 220, "practical", "hardcover", "#7a4e3a"],
+    ["Voyage en Méditerranée (démo)", "Autrice Exemple", 260, "travel", "paperback", "#2e5a7a"],
+    ["Carnets d'architecture (démo)", "Architecte Fictive", 200, "art", "large", "#4a4a4a"],
+    ["Le Gardien du phare (démo)", "Dessinatrice Exemple", 64, "comics", "comic", "#b5651d"],
+  ];
+  const ids: string[] = [];
+  for (const [title, author, pages, genre, binding, color] of books) {
+    const { id } = await createBook(pool, { title, authors: [author], pages, genre, binding, status: "read" }, "system", { today });
+    await pool.query(`UPDATE books SET spine_color = $2 WHERE item_id = $1`, [id, color]);
+    ids.push(id);
+    created++;
+  }
+  // Deux livres sans genre, avec une proposition à valider (comme le ferait le worker).
+  for (const [title, author, proposal, source] of [
+    ["Le Silence des sources (démo)", "Auteur Fictif", "novel", "claude"],
+    ["Plantes compagnes (démo)", "Botaniste Exemple", "nature", "openlibrary"],
+  ] as const) {
+    const { id } = await createBook(pool, { title, authors: [author], pages: 200, status: "to_read" }, "system", { today });
+    await recordGenreProposal(pool, id, { genre: proposal, source }, "system");
+    created++;
+  }
+  // Les livres du lot 8 ont aussi leur genre.
+  await pool.query(
+    `UPDATE books b SET genre = CASE WHEN i.title LIKE 'Manuel du potager%' THEN 'nature' WHEN i.title LIKE 'Traité de menuiserie%' THEN 'practical' ELSE 'novel' END
+       FROM items i WHERE i.id = b.item_id AND i.source = 'demo' AND b.genre IS NULL AND b.genre_proposal IS NULL`,
+  );
+  // La première colonne du salon : les romans en haut.
+  const [top] = await listShelves(pool, { partIds: [salonCase] });
+  if (top) await updateShelf(pool, top.id, { genre: "novel" }, "system");
+  await applyShelving(pool, { site: "home", keepPlaced: false }, "system");
+  await applyShelving(pool, { site: "homestead", keepPlaced: false }, "system");
+  return created;
+}
+
 async function seedDemoFinds(): Promise<number> {
   if ((await pool.query(`SELECT 1 FROM homestead_finds f JOIN items i ON i.id = f.item_id WHERE i.archived_at IS NULL LIMIT 1`)).rowCount)
     return 0;

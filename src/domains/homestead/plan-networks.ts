@@ -88,7 +88,8 @@ export async function listLines(db: Queryable): Promise<PlanLine[]> {
 async function assertParts(db: Queryable, ids: (string | null | undefined)[]): Promise<void> {
   for (const id of ids) {
     if (!id) continue;
-    const ok = await db.query(`SELECT 1 FROM homestead_parts WHERE id = $1 AND archived_at IS NULL`, [id]);
+    // Les réseaux sont ceux du Homestead : une partie de « Chez moi » (lot 12) n'en a pas.
+    const ok = await db.query(`SELECT 1 FROM homestead_parts WHERE id = $1 AND archived_at IS NULL AND site = 'homestead'`, [id]);
     if (!ok.rowCount) throw new AppError("NOT_FOUND", "partie introuvable");
   }
 }
@@ -217,7 +218,7 @@ export async function listFlows(db: Queryable): Promise<PlanFlow[]> {
     await db.query<FlowRow>(
       `SELECT f.id, f.part_id, f.network, f.direction, f.name, f.per_day::text, f.capacity::text, f.ha_entity_id
          FROM homestead_flows f JOIN homestead_parts p ON p.id = f.part_id
-        WHERE p.archived_at IS NULL ORDER BY f.created_at, f.id`,
+        WHERE p.archived_at IS NULL AND p.site = 'homestead' ORDER BY f.created_at, f.id`,
     )
   ).rows.map(toFlow);
 }

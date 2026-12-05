@@ -2527,3 +2527,60 @@ tr[aria-current="true"] td {
   color: var(--accent);
   background: var(--accent-soft);
 }
+
+/* ── Bibliothèque en 3D (lot 12) ─────────────────────────────────────────── */
+.bookcase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+.bookcase-stage-wrap {
+  position: relative;
+  min-width: 0;
+}
+.bookcase-stage {
+  position: relative;
+  height: min(70vh, 640px);
+  min-height: 360px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--panel-raised);
+  touch-action: none;
+}
+.bookcase-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bookcase-tools {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border-radius: 10px;
+  padding: 2px;
+}
+.bookcase-list {
+  margin: 0;
+  padding-left: 1.6em;
+  columns: 2 260px;
+  column-gap: 24px;
+}
+.bookcase-list li {
+  break-inside: avoid;
+  padding: 2px 0;
+}
+.bookcase-list .lnk {
+  text-align: left;
+}
+@media (max-width: 860px) {
+  .bookcase {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bookcase-stage {
+    height: 52vh;
+    min-height: 300px;
+  }
+}
