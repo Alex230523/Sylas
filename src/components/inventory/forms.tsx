@@ -431,7 +431,8 @@ export function CategorySelect({
   return (
     <label className="field">
       <span>{label}</span>
-      <select className="select" name={name} defaultValue={value ?? fallback}>
+      {/* Un nom court : sans lui, le menu porterait le texte de toutes ses options. */}
+      <select className="select" name={name} defaultValue={value ?? fallback} aria-label={label}>
         {groups.map((g) =>
           g.children.length ? (
             <optgroup key={g.id} label={g.label}>

@@ -92,7 +92,7 @@ test("objets : une sous-catégorie, un objet fragile avec ses mesures", async ()
   await expectNoA11yViolations(page);
 
   const form = page.getByRole("region", { name: "Ajouter un objet" });
-  await form.getByLabel("Objet").fill("Pendule 12B");
+  await form.getByLabel("Objet", { exact: true }).fill("Pendule 12B");
   await form.getByLabel("Catégorie").selectOption({ label: "Pendules 12B" });
   await form.getByLabel("Largeur").fill("28");
   await form.getByLabel("Hauteur").fill("40");
