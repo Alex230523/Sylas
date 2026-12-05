@@ -4,7 +4,17 @@
 
 Sur la machine de développement (Node.js 22.23, PostgreSQL 18.6 embarqué, Chrome for Testing), branche `lot-12-bibliotheque-3d` :
 
-RÉSULTATS
+| Contrôle                            | Commande                                              | Résultat                                                                                                                                                                                                                         |
+| ----------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint, mise en forme, types          | `npm run check`                                       | Aucune erreur                                                                                                                                                                                                                    |
+| Tests unitaires                     | `npm test`                                            | 34 fichiers, 380 tests réussis (18 nouveaux : genres d'après les sujets, Claude et son schéma, mesures d'un livre, découpe d'un meuble, place prise, rangs, pré-tri par genre)                                                   |
+| Tests d'intégration (PostgreSQL 18) | `npm run test:integration`                            | 35 fichiers, 371 tests réussis (9 nouveaux : `library.integration.ts`)                                                                                                                                                           |
+| Construction de production          | `npm run build`                                       | Réussie ; trois pages (`/maison/plan`, `/inventaire/bibliotheque`, un meuble) et neuf routes API ajoutées                                                                                                                        |
+| Parcours de bout en bout + axe      | `npm run test:e2e`                                    | 72 tests réussis (5 nouveaux parcours du lot 12) ; aucune violation WCAG 2.2 AA (bibliothèque, meuble, plan de « Chez moi », fiche d'un livre, téléphone)                                                                        |
+| Données de démonstration            | `npm run demo:seed`                                   | « Chez moi » (un appartement, un salon, un bureau, deux meubles), une salle de lecture et sa grande bibliothèque au Homestead, quatorze livres de genres variés dont deux propositions à valider, pré-trié dans les deux maisons |
+| Écrans                              | Captures grand écran et iPhone (`SYLAS_E2E_CAPTURES`) | Bibliothèque des deux maisons, un meuble de près (3D et liste), le plan de « Chez moi » avec la fenêtre « Rangement », la bibliothèque sur iPhone                                                                                |
+| Dépendances                         | —                                                     | Aucune nouvelle dépendance                                                                                                                                                                                                       |
+| Intégration continue                | GitHub Actions                                        | CI_RESULT                                                                                                                                                                                                                        |
 
 Ce que les tests prouvent notamment :
 
