@@ -105,7 +105,7 @@ export default async function MovingPage() {
 
       {plan.loose.length > 0 && (
         <Panel id="a-part" title="Voyagent tels quels" aside={<b>{plan.loose.length}</b>} span={12}>
-          <ul className="list" style={{ gap: 6 }}>
+          <ul className="list inline-links" style={{ gap: 6 }}>
             {plan.loose.map((l) => (
               <li key={l.id}>
                 <Link href={`/inventaire/objets/${l.id}`}>{l.title}</Link>
@@ -121,7 +121,7 @@ export default async function MovingPage() {
 
       {plan.furniture.length > 0 && (
         <Panel id="meubles" title="Meubles qui déménagent" aside={<b>{plan.furniture.length}</b>} span={12}>
-          <ul className="list" style={{ gap: 6 }}>
+          <ul className="list inline-links" style={{ gap: 6 }}>
             {plan.furniture.map((f) => (
               <li key={f.objectId}>
                 <Link href={`/inventaire/objets/${f.objectId}`}>{f.name}</Link>
@@ -140,7 +140,7 @@ export default async function MovingPage() {
           <p className="tiny muted">
             À ranger dans la <Link href="/inventaire/bibliotheque?maison=homestead">bibliothèque du Homestead</Link>, à vendre ou à donner.
           </p>
-          <ul className="list" style={{ gap: 4 }}>
+          <ul className="list inline-links" style={{ gap: 4 }}>
             {plan.noDestination.slice(0, 200).map((n) => (
               <li key={n.id}>
                 <Link href={n.kind === "book" ? `/inventaire/livres/${n.id}` : `/inventaire/objets/${n.id}`}>{n.title}</Link>

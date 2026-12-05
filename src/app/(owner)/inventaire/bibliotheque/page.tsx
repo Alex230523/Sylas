@@ -166,7 +166,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
             <summary>
               Voir les {view.unplacedObjects.length} objet{view.unplacedObjects.length > 1 ? "s" : ""}
             </summary>
-            <ul className="list" style={{ gap: 8, marginTop: 8 }}>
+            <ul className="list inline-links" style={{ gap: 8, marginTop: 8 }}>
               {view.unplacedObjects.slice(0, 100).map((o) => (
                 <li key={o.id} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
                   <span style={{ minWidth: 0 }}>
