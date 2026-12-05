@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
-import { GenreProposals, PlaceBook, ShelvingProposal } from "@/components/inventory/library-panels";
+import { GenreProposals, PlaceItem, ShelvingProposal } from "@/components/inventory/library-panels";
 import { InventoryTabs } from "@/components/notes/tabs";
-import { SITES, type Site } from "@/domains/homestead/plan-format";
+import { FURNITURE_STYLES, SITES, type Site } from "@/domains/homestead/plan-format";
 import { genreCounts, genreProposals } from "@/domains/inventory/genres";
 import { libraryView, shelfTargets } from "@/domains/inventory/library";
 import { getPool } from "@/server/runtime";
@@ -40,7 +40,8 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
       <div>
         <h1 className="page-title">Bibliothèque</h1>
         <p className="page-intro">
-          Chaque livre à sa place : meuble, étagère, rang. Range-les chez toi aujourd&apos;hui, et prévois leur place au Homestead.
+          Chaque livre et chaque objet à sa place : meuble, étagère, rang. Range-les chez toi aujourd&apos;hui, et prévois leur place au
+          Homestead (le <Link href="/inventaire/demenagement">déménagement</Link> en découle).
         </p>
       </div>
       <InventoryTabs current="/inventaire/bibliotheque" />
@@ -55,7 +56,9 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
       <div className="g">
         <Panel id="ranges" title="Rangés" aside={<b>{view.placed}</b>} span={4}>
           <p className="tiny muted">
-            {view.furniture.length} meuble{view.furniture.length > 1 ? "s" : ""}
+            livre{view.placed > 1 ? "s" : ""}
+            {view.placedObjects ? `, et ${view.placedObjects} objet${view.placedObjects > 1 ? "s" : ""}` : ""} · {view.furniture.length}{" "}
+            meuble{view.furniture.length > 1 ? "s" : ""}
             {capacity ? ` · ${Math.round((used / capacity) * 100)} % de la place prise` : ""}
           </p>
         </Panel>
@@ -92,7 +95,8 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
                             {f.name}
                           </Link>
                           <p className="tiny muted">
-                            {f.columns} × {f.rows} étagères · {f.books} livre{f.books > 1 ? "s" : ""} · {Math.round(f.w * 100)} ×{" "}
+                            {FURNITURE_STYLES[f.style].label} · {f.books} livre{f.books > 1 ? "s" : ""}
+                            {f.objects ? `, ${f.objects} objet${f.objects > 1 ? "s" : ""}` : ""} · {Math.round(f.w * 100)} ×{" "}
                             {Math.round(f.h * 100)} cm
                           </p>
                           <div className="bar" role="img" aria-label={`${f.name} : rempli à ${percent} %`}>
@@ -141,13 +145,46 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
                   <Link href={`/inventaire/livres/${b.id}`}>{b.title}</Link>
                   <span className="tiny muted"> · {b.authors[0] ?? "auteur inconnu"}</span>
                 </span>
-                {targets.length > 0 && <PlaceBook bookId={b.id} title={b.title} targets={targets} />}
+                {targets.length > 0 && <PlaceItem itemId={b.id} title={b.title} targets={targets} />}
               </li>
             ))}
             {view.unplaced.length > 100 && (
               <li className="tiny muted">Et {view.unplaced.length - 100} autre(s) : le pré-tri les range d&apos;un coup.</li>
             )}
           </ul>
+        )}
+      </Panel>
+
+      <Panel id="objets-a-ranger" title="Objets à ranger" aside={<b>{view.unplacedObjects.length}</b>} span={12}>
+        <p className="tiny muted">
+          Une pendule, un vase, une boîte : un objet se pose comme un livre (sa largeur compte). Le pré-tri ne les déplace jamais.
+        </p>
+        {view.unplacedObjects.length === 0 ? (
+          <Empty>Aucun objet sans place ici.</Empty>
+        ) : (
+          <details>
+            <summary>
+              Voir les {view.unplacedObjects.length} objet{view.unplacedObjects.length > 1 ? "s" : ""}
+            </summary>
+            <ul className="list inline-links" style={{ gap: 8, marginTop: 8 }}>
+              {view.unplacedObjects.slice(0, 100).map((o) => (
+                <li key={o.id} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                  <span style={{ minWidth: 0 }}>
+                    <Link href={`/inventaire/objets/${o.id}`}>{o.title}</Link>
+                    <span className="tiny muted">
+                      {" "}
+                      · {o.category ?? "sans catégorie"} · {Math.round(o.thicknessMm / 10)} cm{o.estimated ? " (estimé)" : ""}
+                      {o.fragile ? " · fragile" : ""}
+                    </span>
+                  </span>
+                  {targets.length > 0 && <PlaceItem itemId={o.id} title={o.title} targets={targets} />}
+                </li>
+              ))}
+              {view.unplacedObjects.length > 100 && (
+                <li className="tiny muted">Et {view.unplacedObjects.length - 100} autre(s) : cherche-les dans Objets.</li>
+              )}
+            </ul>
+          </details>
         )}
       </Panel>
     </div>

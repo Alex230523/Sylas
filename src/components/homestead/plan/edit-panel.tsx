@@ -4,6 +4,8 @@ import Link from "next/link";
 import {
   catalog,
   FURNITURE_HOSTS,
+  FURNITURE_STYLE_IDS,
+  FURNITURE_STYLES,
   LINE_KINDS,
   lineKindsOf,
   MATERIALS,
@@ -221,6 +223,7 @@ export function PartEditor({
   busy,
   onDeleted,
   layout,
+  objects = [],
 }: {
   part: PlanPart;
   view: PlanView;
@@ -229,9 +232,12 @@ export function PartEditor({
   onDeleted: () => void;
   /** Découpe actuelle d'un meuble (lot 12). */
   layout?: { columns: number; rows: number } | null;
+  /** Objets de l'inventaire qu'un meuble peut être (lot 12B). */
+  objects?: { id: string; name: string }[];
 }) {
   const isBuilding = part.kind === "building";
   const isFurniture = part.kind === "furniture";
+  const surface = isFurniture && FURNITURE_STYLES[part.furnitureStyle ?? "bookcase"].surface;
   const home = view.site === "home";
   const linkable = view.freeSpaces;
   return (
@@ -257,8 +263,14 @@ export function PartEditor({
           const space = String(data.get("spaceId") ?? "keep");
           if (space !== "keep") patch.spaceId = space === "" ? null : space;
           if (isFurniture) {
+            // Ni toit, ni matière, ni arcades pour un meuble : leurs champs ne sont pas affichés.
             delete patch.roof;
+            delete patch.material;
             delete patch.arches;
+            const style = String(data.get("furnitureStyle") ?? "");
+            if (style && style !== part.furnitureStyle) patch.furnitureStyle = style;
+            const objectId = String(data.get("objectId") ?? "");
+            if (objectId !== (part.objectId ?? "")) patch.objectId = objectId || null;
           }
           for (const k of Object.keys(patch)) if (patch[k] === undefined) delete patch[k];
           await run(() => api(`/api/homestead/plan/parties/${part.id}`, { method: "PATCH", body: patch }), "Enregistré.");
@@ -293,6 +305,40 @@ export function PartEditor({
             <input className="input" name="rotation" inputMode="numeric" defaultValue={String(part.rotation)} required />
           </label>
         </div>
+        {isFurniture && (
+          <div className="form-grid">
+            <label className="field">
+              <span>Forme</span>
+              <select className="select" name="furnitureStyle" defaultValue={part.furnitureStyle ?? "bookcase"}>
+                {FURNITURE_STYLE_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {FURNITURE_STYLES[id].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>C&apos;est un objet de l&apos;inventaire</span>
+              <select className="select" name="objectId" defaultValue={part.objectId ?? ""}>
+                <option value="">Non</option>
+                {part.objectId && !objects.some((o) => o.id === part.objectId) && (
+                  <option value={part.objectId}>{part.objectName ?? "Objet relié"}</option>
+                )}
+                {objects.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+        {isFurniture && part.objectId && (
+          <p className="tiny inline-links">
+            Ce meuble est <Link href={`/inventaire/objets/${part.objectId}`}>{part.objectName ?? "un objet de l'inventaire"}</Link> (valeur,
+            photo, facture).
+          </p>
+        )}
         {!isFurniture && (
           <div className="form-grid">
             <label className="field">
@@ -372,7 +418,7 @@ export function PartEditor({
         </div>
       </form>
       {isBuilding && <Levels part={part} view={view} run={run} busy={busy} />}
-      {isFurniture && <FurnitureLayout part={part} layout={layout ?? null} run={run} busy={busy} />}
+      {isFurniture && <FurnitureLayout part={part} layout={layout ?? null} surface={surface} run={run} busy={busy} />}
       {FURNITURE_HOSTS.includes(part.kind) && <AddFurniture part={part} view={view} run={run} busy={busy} />}
     </div>
   );
@@ -382,32 +428,46 @@ export function PartEditor({
 function AddFurniture({ part, view, run, busy }: { part: PlanPart; view: PlanView; run: Run; busy: boolean }) {
   const count = view.parts.filter((p) => p.parentId === part.id && p.kind === "furniture").length;
   return (
-    <button
-      type="button"
-      className="btn small"
-      disabled={busy}
-      onClick={() =>
-        run(
+    <form
+      className="cluster"
+      style={{ gap: 6, alignItems: "flex-end" }}
+      onSubmit={submitHandler(async (data) => {
+        const styleId = String(data.get("furnitureStyle") ?? "bookcase") as keyof typeof FURNITURE_STYLES;
+        const style = FURNITURE_STYLES[styleId] ?? FURNITURE_STYLES.bookcase;
+        await run(
           () =>
             api("/api/homestead/plan/parties", {
               body: {
                 site: view.site,
                 kind: "furniture",
+                furnitureStyle: styleId,
                 name: `Meuble ${count + 1}`,
                 parentId: part.id,
                 x: part.x + 0.2 + count * 1.0,
                 y: part.y + 0.2,
-                w: Math.min(PART_KINDS.furniture.w, Math.max(0.3, part.w - 0.4)),
-                d: PART_KINDS.furniture.d,
-                h: PART_KINDS.furniture.h,
+                w: Math.min(style.w, Math.max(0.3, part.w - 0.4)),
+                d: Math.min(style.d, Math.max(0.2, part.d - 0.4)),
+                h: style.h,
               },
             }),
-          "Meuble ajouté (découpé en étagères d'après sa taille).",
-        )
-      }
+          style.surface ? "Meuble ajouté (on pose les objets sur son dessus)." : "Meuble ajouté (découpé en étagères d'après sa taille).",
+        );
+      })}
     >
-      Ajouter un meuble
-    </button>
+      <label className="field">
+        <span>Forme du meuble</span>
+        <select className="select" name="furnitureStyle" defaultValue="bookcase">
+          {FURNITURE_STYLE_IDS.map((id) => (
+            <option key={id} value={id}>
+              {FURNITURE_STYLES[id].label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="btn small" disabled={busy}>
+        Ajouter un meuble
+      </button>
+    </form>
   );
 }
 
@@ -415,14 +475,26 @@ function AddFurniture({ part, view, run, busy }: { part: PlanPart; view: PlanVie
 function FurnitureLayout({
   part,
   layout,
+  surface,
   run,
   busy,
 }: {
   part: PlanPart;
   layout: { columns: number; rows: number } | null;
+  surface: boolean;
   run: Run;
   busy: boolean;
 }) {
+  if (surface)
+    return (
+      <section className="stack" style={{ gap: 6 }} aria-label="Dessus">
+        <h3 className="plan-side-sub">Dessus</h3>
+        <p className="tiny muted">Ce meuble n&apos;a que son dessus : on y pose des objets (une lampe, une pendule).</p>
+        <Link className="btn small" href={`/inventaire/bibliotheque/meuble/${part.id}`}>
+          Ouvrir le meuble
+        </Link>
+      </section>
+    );
   return (
     <section className="stack" style={{ gap: 6 }} aria-label="Étagères">
       <h3 className="plan-side-sub">Étagères</h3>

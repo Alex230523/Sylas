@@ -30,11 +30,11 @@ Repère : mètres, x vers l'est, y vers le sud, z vers le haut, origine au coin 
 
 ### Meubles et « Chez moi » (lot 12, [ADR 0039](../../../docs/decisions/0039-bibliotheque-3d.md))
 
-Les parties portent leur maison (`site` : `homestead` ou `home`). « Chez moi », le logement d'aujourd'hui, réutilise tout l'atelier (bâtiments, niveaux, pièces) avec sa propre emprise (`home_plan`), sans relief, réseaux, entretien, chauffage ni espace du lot 7. Un meuble (`furniture`) se pose dans une pièce, une pièce extérieure, un kiosque ou une « autre » partie de la même maison, suit sa pièce et part avec elle.
+Les parties portent leur maison (`site` : `homestead` ou `home`). « Chez moi », le logement d'aujourd'hui, réutilise tout l'atelier (bâtiments, niveaux, pièces) avec sa propre emprise (`home_plan`), sans relief, réseaux, entretien, chauffage ni espace du lot 7. Un meuble (`furniture`) se pose dans une pièce, une pièce extérieure, un kiosque ou une « autre » partie de la même maison, suit sa pièce et part avec elle. Lot 12B ([ADR 0040](../../../docs/decisions/0040-objets-meubles-demenagement.md)) : un meuble a une forme (`furniture_style` : bibliothèque, commode, table, siège, lit, autre ; `FURNITURE_STYLES` dans `plan-format.ts`) — une table, un siège, un lit n'ont qu'un dessus — et peut être un objet de l'inventaire (`object_id`, une fois par maison).
 
-| Fichier        | Rôle                                                                                                                                                                  | Pur ? |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `furniture.ts` | Étagères d'un meuble (`furniture_shelves`) : découpe en colonnes × étagères à vraies mesures, redécoupe qui garde les cases restantes, genre et hauteur d'une étagère | non   |
+| Fichier        | Rôle                                                                                                                                                                                                            | Pur ? |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `furniture.ts` | Étagères d'un meuble (`furniture_shelves`) : découpe en colonnes × étagères à vraies mesures (ou, lot 12B, le seul dessus d'une table), redécoupe qui garde les cases restantes, genre et hauteur d'une étagère | non   |
 
 Les livres rangés sur ces étagères sont dans `src/domains/inventory/library.ts`.
 

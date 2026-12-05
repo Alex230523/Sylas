@@ -10,7 +10,7 @@ import { getBook } from "@/domains/inventory/books";
 import { BOOK_STATUSES, formatIsbn } from "@/domains/inventory/format";
 import { listLoans } from "@/domains/inventory/loans";
 import { placesOf } from "@/domains/inventory/library";
-import { BOOK_GENRES, shelfName } from "@/domains/inventory/library-format";
+import { BOOK_GENRES } from "@/domains/inventory/library-format";
 import { SITES } from "@/domains/homestead/plan-format";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -104,7 +104,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
                       {place ? (
                         <>
                           <Link href={`/inventaire/bibliotheque/meuble/${place.furnitureId}`}>{place.furnitureName}</Link>
-                          {place.roomName ? ` (${place.roomName})` : ""} · {shelfName(place, place.columns)}, rang {place.position + 1}
+                          {place.roomName ? ` (${place.roomName})` : ""} · {place.shelf}, rang {place.position + 1}
                         </>
                       ) : (
                         <span className="muted">pas encore rangé</span>

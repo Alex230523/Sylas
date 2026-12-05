@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { LINE_KINDS, type Network } from "@/domains/homestead/plan-format";
+import { FURNITURE_STYLES, LINE_KINDS, type Network } from "@/domains/homestead/plan-format";
 import { heightAt, levelBases, type Point, type Relief } from "@/domains/homestead/plan-geometry";
 import type { PlanFlow, PlanLine } from "@/domains/homestead/plan-networks";
 import type { PlanPart, TerrainSettings } from "@/domains/homestead/plan";
 import { fallbackSpineColor } from "@/domains/inventory/library-format";
+import type { FurnitureFronts, FrontSpine } from "@/domains/inventory/library";
 
 /**
  * Scène 3D du plan du Homestead (lot 10, ADR 0037), écrite avec Three.js.
@@ -28,7 +29,7 @@ export type SceneInput = {
   /** Nombre de plantes posées dans chaque partie (bacs). */
   plantCounts: Record<string, number>;
   /** Le devant des meubles (lot 12) : étagères et couleur des dos, de gauche à droite. */
-  fronts?: Record<string, { col: number; row: number; spines: { color: string | null; mm: number }[] }[]>;
+  fronts?: FurnitureFronts;
   display: Record<string, Display>;
   view: "plan" | Network;
   selectedId: string | null;
@@ -674,7 +675,9 @@ export class PlanScene {
   /**
    * Un meuble (lot 12) : un caisson de bois dont la face avant (vers le sud,
    * avant rotation) montre ses étagères et le dos des livres rangés, à leur
-   * couleur et à leur épaisseur.
+   * couleur et à leur épaisseur. Lot 12B : sa forme — une commode fermée
+   * (tiroirs), une table sur ses pieds, un siège avec son dossier, un lit avec
+   * sa tête — et les objets posés sur un dessus.
    */
   private buildFurniture(part: PlanPart, base: number): void {
     const input = this.input!;
@@ -686,18 +689,65 @@ export class PlanScene {
     g.position.copy(v(part.x + part.w / 2, part.y + part.d / 2, base));
     g.rotation.y = -(part.rotation * Math.PI) / 180;
     const wood = this.material(COLORS.wood, display, dim, selected);
-    const front = this.material("#FFFFFF", display, dim, selected);
-    const texture = furnitureTexture(part, input.fronts?.[part.id] ?? []);
-    if (texture) front.map = texture;
-    const box = this.mesh(
-      new THREE.BoxGeometry(part.w, part.h, part.d),
-      [wood, wood, wood, wood, front, wood] as unknown as THREE.Material,
-      true,
-      selected,
-      display,
-    );
-    box.position.y = part.h / 2;
-    g.add(box);
+    const dark = this.material("#8A6A4A", display, dim, selected);
+    const style = part.furnitureStyle ?? "bookcase";
+    const fronts = input.fronts?.[part.id] ?? [];
+    const add = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material | THREE.Material[]) => {
+      const m = this.mesh(new THREE.BoxGeometry(w, h, d), material as THREE.Material, true, selected, display);
+      m.position.set(x, y, z);
+      g.add(m);
+      return m;
+    };
+    const { w, h, d } = part;
+    if (style === "bookcase" || style === "cabinet") {
+      const front = this.material("#FFFFFF", display, dim, selected);
+      const texture = style === "cabinet" ? cabinetTexture(part, Math.max(1, fronts.length)) : furnitureTexture(part, fronts);
+      if (texture) front.map = texture;
+      add(w, h, d, 0, h / 2, 0, [wood, wood, wood, wood, front, wood]);
+    } else if (style === "table") {
+      const top = Math.min(0.05, h * 0.1);
+      add(w, top, d, 0, h - top / 2, 0, wood);
+      const leg = Math.min(0.07, w / 8, d / 8);
+      for (const [sx, sz] of [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ] as const)
+        add(leg, h - top, leg, sx * (w / 2 - leg), (h - top) / 2, sz * (d / 2 - leg), dark);
+    } else if (style === "seat") {
+      const seat = h * 0.5;
+      add(w, seat, d, 0, seat / 2, 0, this.material("#9C8F7E", display, dim, selected));
+      add(w, h - seat, Math.min(0.15, d / 4), 0, seat + (h - seat) / 2, -d / 2 + Math.min(0.15, d / 4) / 2, dark);
+    } else if (style === "bed") {
+      const frame = Math.max(0.15, h * 0.6);
+      add(w, frame, d, 0, frame / 2, 0, wood);
+      add(
+        w * 0.96,
+        Math.max(0.05, h - frame),
+        d * 0.92,
+        0,
+        frame + Math.max(0.05, h - frame) / 2,
+        d * 0.03,
+        this.material("#F3EEE2", display, dim, selected),
+      );
+      add(w, Math.max(h + 0.4, 0.9), 0.06, 0, Math.max(h + 0.4, 0.9) / 2, -d / 2 + 0.03, dark);
+    } else {
+      add(w, h, d, 0, h / 2, 0, wood);
+    }
+    // Ce qui est posé sur un dessus : un bloc par objet (un livre : un trait), de gauche à droite.
+    if (FURNITURE_STYLES[style].surface) {
+      const spines = fronts.flatMap((f) => f.spines);
+      let x = -w / 2 + 0.02;
+      for (const [i, spine] of spines.entries()) {
+        const sw = Math.max(0.01, spine.mm / 1000);
+        if (x + sw > w / 2) break;
+        const sh = spine.object ? Math.max(0.03, (spine.ratio ?? 0.4) * 0.6) : 0.22;
+        const color = spine.object ? "#B9B2A6" : (spine.color ?? fallbackSpineColor(String(i)));
+        add(sw, sh, Math.min(d * 0.6, 0.3), x + sw / 2, h + sh / 2, 0, this.material(color, display, dim, selected));
+        x += sw + 0.01;
+      }
+    }
     g.traverse((o) => (o.userData.partId = part.id));
     this.world.add(g);
     this.partGroups.set(part.id, g);
@@ -936,13 +986,40 @@ function clear(group: THREE.Object3D): void {
   }
 }
 
+/** Face avant d'une commode (lot 12B) : des tiroirs, une poignée chacun ; ce qu'elle range ne se voit pas. */
+function cabinetTexture(part: Pick<PlanPart, "w" | "h">, drawers: number): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const width = 256;
+  const height = Math.max(64, Math.min(1024, Math.round((width * part.h) / Math.max(0.2, part.w))));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#B08D62";
+  ctx.fillRect(0, 0, width, height);
+  const rows = Math.min(6, Math.max(2, drawers));
+  const gap = 6;
+  const dh = (height - gap * (rows + 1)) / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = gap + r * (dh + gap);
+    ctx.fillStyle = "#9C7A52";
+    ctx.fillRect(gap, y, width - gap * 2, dh);
+    ctx.fillStyle = "#4A3828";
+    ctx.fillRect(width / 2 - 14, y + dh / 2 - 3, 28, 6);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 /**
  * Face avant d'un meuble, dessinée dans un canevas : planches, montants, et un
  * trait par livre (sa couleur, sa largeur à l'échelle de l'étagère).
  */
 function furnitureTexture(
   part: Pick<PlanPart, "w" | "h">,
-  shelves: { col: number; row: number; spines: { color: string | null; mm: number }[] }[],
+  shelves: { col: number; row: number; spines: FrontSpine[] }[],
 ): THREE.CanvasTexture | null {
   if (typeof document === "undefined" || !shelves.length) return null;
   const columns = Math.max(...shelves.map((s) => s.col)) + 1;
@@ -970,8 +1047,9 @@ function furnitureTexture(
     s.spines.forEach((spine, i) => {
       const w = Math.max(1, spine.mm * scale);
       if (x + w > x0 + cellW) return;
-      ctx.fillStyle = spine.color ?? fallbackSpineColor(String(i));
-      const h = cellH * (0.7 + ((i * 37) % 20) / 100);
+      // Un objet : un bloc clair à sa hauteur ; un livre : un dos à sa couleur.
+      ctx.fillStyle = spine.object ? "#D8D2C4" : (spine.color ?? fallbackSpineColor(String(i)));
+      const h = spine.object ? cellH * Math.max(0.15, spine.ratio ?? 0.5) : cellH * (0.7 + ((i * 37) % 20) / 100);
       ctx.fillRect(x, y0 + cellH - h, w - 0.5, h);
       x += w;
     });

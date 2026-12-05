@@ -95,6 +95,9 @@ export const OBJECT_CATEGORIES = {
   musique: "Instrument de musique",
   jeu: "Jeu, console",
   collection: "Objet de collection",
+  // Lot 12B : premiers niveaux ajoutés ; les catégories se modifient dans Inventaire › Objets › Catégories.
+  antiquite: "Antiquité",
+  utilitaire: "Utilitaire",
   autre: "Autre",
 } as const;
 export type ObjectCategory = keyof typeof OBJECT_CATEGORIES;

@@ -67,7 +67,7 @@ Dans le dossier `deploy/` du NAS, après la fusion et `git pull` : `docker compo
 
 ## Ce qui n'est pas dans cette partie
 
-- **Les objets** dans les meubles, les **catégories à deux niveaux** modifiables, le **plan de déménagement** carton par carton : lot 12B.
+- **Les objets** dans les meubles, les **catégories à deux niveaux** modifiables, le **plan de déménagement** carton par carton : [lot 12B](LOT-12B.md).
 - **Des étagères de largeurs différentes** dans un même meuble : la découpe est régulière ; la hauteur d'une étagère se change à part.
 - **Lire la couleur des dos sur le serveur** : pas de décodage d'image sur le NAS (voir l'ADR).
 

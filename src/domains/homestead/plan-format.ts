@@ -189,6 +189,23 @@ export function kindDefaults(kind: PartKind): KindDefaults {
   return PART_KINDS[kind];
 }
 
+/**
+ * Formes d'un meuble (lot 12B, ADR 0040) : ce que la 3D dessine, ses mesures
+ * de départ (mètres) et sa découpe proposée. Une bibliothèque est ouverte
+ * (on voit les dos) ; une commode est fermée (tiroirs, portes) ; une table,
+ * un siège et un lit n'ont qu'un dessus, où l'on pose des objets.
+ */
+export const FURNITURE_STYLES = {
+  bookcase: { label: "Bibliothèque, étagère", w: 0.9, d: 0.32, h: 2, surface: false },
+  cabinet: { label: "Commode, buffet, armoire", w: 1.2, d: 0.5, h: 0.9, surface: false },
+  table: { label: "Table, bureau, console", w: 1.6, d: 0.9, h: 0.75, surface: true },
+  seat: { label: "Siège, canapé", w: 0.9, d: 0.85, h: 0.9, surface: true },
+  bed: { label: "Lit", w: 1.6, d: 2, h: 0.5, surface: true },
+  other: { label: "Autre meuble", w: 1, d: 0.5, h: 1, surface: true },
+} as const;
+export type FurnitureStyle = keyof typeof FURNITURE_STYLES;
+export const FURNITURE_STYLE_IDS = Object.keys(FURNITURE_STYLES) as [FurnitureStyle, ...FurnitureStyle[]];
+
 /** Ce qui peut accueillir un meuble. */
 export const FURNITURE_HOSTS: readonly PartKind[] = ["room", "outdoor_room", "kiosk", "other"];
 

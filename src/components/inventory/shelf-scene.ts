@@ -5,22 +5,41 @@ import { BOARD_CM, fallbackSpineColor } from "@/domains/inventory/library-format
 /**
  * Un meuble vu de près, en 3D (lot 12, ADR 0039) : ses étagères et le dos de
  * chaque livre — couleur tirée de la couverture, épaisseur d'après les pages,
- * hauteur d'après la reliure, titre écrit sur le dos. Un clic choisit un
- * livre ; le glisser sur une autre étagère (ou entre deux livres) le déplace.
+ * hauteur d'après la reliure, titre écrit sur le dos. Lot 12B : les objets
+ * (une boîte à leurs mesures, leur photo en façade) et les meubles qui n'ont
+ * qu'un dessus (table, siège, lit). Un clic choisit un livre ou un objet ; le
+ * glisser sur une autre étagère (ou entre deux voisins) le déplace.
  *
  * Module impératif chargé à part (import dynamique) : il dessine ce qu'on lui
  * donne et remonte les gestes ; l'état vit dans le composant React.
  * Unités : mètres ; x vers la droite, y vers le haut, z vers soi.
  */
-export type SceneBook = { id: string; title: string; thicknessMm: number; heightCm: number; color: string | null };
+/** Un livre, ou (lot 12B) un objet : une boîte à ses mesures, sa photo en façade. */
+export type SceneBook = {
+  id: string;
+  kind: "book" | "object";
+  title: string;
+  thicknessMm: number;
+  heightCm: number;
+  depthCm: number | null;
+  color: string | null;
+  hasPhoto: boolean;
+};
 export type SceneShelf = { id: string; col: number; row: number; widthCm: number; heightCm: number; depthCm: number; books: SceneBook[] };
-export type ShelfSceneInput = { furniture: { w: number; h: number; d: number }; shelves: SceneShelf[]; selectedId: string | null };
+export type ShelfSceneInput = {
+  furniture: { w: number; h: number; d: number };
+  /** Lot 12B : une table, un siège, un lit n'ont que leur dessus. */
+  surface: boolean;
+  shelves: SceneShelf[];
+  selectedId: string | null;
+};
 export type ShelfSceneHandlers = {
   onSelect: (bookId: string | null) => void;
   onMove: (bookId: string, shelfId: string, position: number) => void;
 };
 
 const WOOD = "#B08D62";
+const OBJECT = "#B9B2A6";
 const INSIDE = "#6B5440";
 const ACCENT = "#1D4ED8";
 const BOARD = BOARD_CM / 100;
@@ -143,9 +162,11 @@ export class ShelfScene {
   frameAll(): void {
     const f = this.input?.furniture;
     if (!f) return;
-    const size = Math.max(f.w, f.h);
-    this.controls.target.set(0, f.h / 2, 0);
-    this.camera.position.set(0, f.h / 2, size * 2.2 + f.d);
+    // Un meuble à dessus se regarde un peu d'en haut, ce qui est posé dessus au centre.
+    const top = this.input?.surface ? f.h + 0.3 : f.h;
+    const size = Math.max(f.w, top);
+    this.controls.target.set(0, top / 2 + (this.input?.surface ? 0.2 : 0), 0);
+    this.camera.position.set(0, top / 2 + (this.input?.surface ? size * 0.8 : 0), size * 2.2 + f.d);
     this.controls.update();
   }
 
@@ -176,38 +197,83 @@ export class ShelfScene {
       this.world.add(m);
       return m;
     };
-    add(new THREE.BoxGeometry(w, h, BOARD), inside, 0, h / 2, -d / 2 + BOARD / 2);
+    if (input.surface) {
+      // Le dessus (une planche), et quatre pieds : assez pour reconnaître une table, un lit, un siège.
+      add(new THREE.BoxGeometry(w, BOARD * 2, d), wood, 0, h - BOARD, 0);
+      const leg = 0.05;
+      for (const [sx, sz] of [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ] as const)
+        add(new THREE.BoxGeometry(leg, h - BOARD * 2, leg), inside, sx * (w / 2 - leg), (h - BOARD * 2) / 2, sz * (d / 2 - leg));
+    } else {
+      add(new THREE.BoxGeometry(w, h, BOARD), inside, 0, h / 2, -d / 2 + BOARD / 2);
+    }
     const columns = Math.max(1, ...input.shelves.map((s) => s.col + 1));
     const rows = Math.max(1, ...input.shelves.map((s) => s.row + 1));
-    const cellW = (w - BOARD * (columns + 1)) / columns;
-    const cellH = (h - BOARD * (rows + 1)) / rows;
-    for (let c = 0; c <= columns; c++) add(new THREE.BoxGeometry(BOARD, h, d), wood, -w / 2 + BOARD / 2 + c * (cellW + BOARD), h / 2, 0);
-    for (let r = 0; r <= rows; r++) add(new THREE.BoxGeometry(w, BOARD, d), wood, 0, h - BOARD / 2 - r * (cellH + BOARD), 0);
+    const cellW = input.surface ? w : (w - BOARD * (columns + 1)) / columns;
+    const cellH = input.surface ? Math.max(0.2, (input.shelves[0]?.heightCm ?? 60) / 100) : (h - BOARD * (rows + 1)) / rows;
+    if (!input.surface) {
+      for (let c = 0; c <= columns; c++) add(new THREE.BoxGeometry(BOARD, h, d), wood, -w / 2 + BOARD / 2 + c * (cellW + BOARD), h / 2, 0);
+      for (let r = 0; r <= rows; r++) add(new THREE.BoxGeometry(w, BOARD, d), wood, 0, h - BOARD / 2 - r * (cellH + BOARD), 0);
+    }
 
     for (const shelf of input.shelves) {
-      const x0 = -w / 2 + BOARD + shelf.col * (cellW + BOARD);
-      const y1 = h - BOARD - shelf.row * (cellH + BOARD);
+      const x0 = input.surface ? -w / 2 : -w / 2 + BOARD + shelf.col * (cellW + BOARD);
+      const y1 = input.surface ? h + cellH : h - BOARD - shelf.row * (cellH + BOARD);
       const y0 = y1 - cellH;
       this.cells.push({ shelf, x0, x1: x0 + cellW, y0, y1 });
       let x = x0;
+      // Sur un dessus, on pose au milieu de la profondeur ; dans une étagère, contre le bord avant.
+      const front = input.surface ? 0 : d / 2 - BOARD;
       for (const [i, book] of shelf.books.entries()) {
         const t = Math.max(0.002, book.thicknessMm / 1000);
         const bh = Math.min(book.heightCm / 100, cellH * 1.4);
-        const bd = Math.min(d - BOARD * 2, Math.max(0.1, bh * 0.68));
-        const color = book.color ?? fallbackSpineColor(book.title + i);
-        const side = new THREE.MeshLambertMaterial({ color });
-        const pages = new THREE.MeshLambertMaterial({ color: "#F3EEE2" });
-        const spine = new THREE.MeshLambertMaterial({ map: spineTexture(book, color) });
+        const room = input.surface ? d : d - BOARD * 2;
+        const bd =
+          book.kind === "object"
+            ? Math.min(room, Math.max(0.03, book.depthCm !== null ? book.depthCm / 100 : t * 0.8))
+            : Math.min(room, Math.max(0.1, bh * 0.68));
         const selected = input.selectedId === book.id;
-        if (selected) for (const m of [side, spine]) m.emissive = new THREE.Color(ACCENT).multiplyScalar(0.25);
-        // Faces : +x, -x, haut, bas, devant (le dos du livre), derrière.
-        const mesh = add(
-          new THREE.BoxGeometry(t, bh, bd),
-          [side, side, pages, pages, spine, side] as unknown as THREE.Material,
-          x + t / 2,
-          y0 + bh / 2,
-          d / 2 - BOARD - bd / 2 + (selected ? 0.04 : 0),
-        );
+        const z = (input.surface ? 0 : front - bd / 2) + (selected ? 0.04 : 0);
+        let mesh: THREE.Mesh;
+        if (book.kind === "object") {
+          const body = new THREE.MeshLambertMaterial({ color: OBJECT });
+          const face = new THREE.MeshLambertMaterial({ color: OBJECT });
+          if (book.hasPhoto) {
+            // La photo de l'objet sur sa face avant : servie par SYLAS, chargée une fois.
+            new THREE.TextureLoader().load(`/api/inventaire/objets/${book.id}/photo`, (texture) => {
+              texture.colorSpace = THREE.SRGBColorSpace;
+              face.map = texture;
+              face.color.set("#FFFFFF");
+              face.needsUpdate = true;
+            });
+          }
+          if (selected) for (const m of [body, face]) m.emissive = new THREE.Color(ACCENT).multiplyScalar(0.25);
+          mesh = add(
+            new THREE.BoxGeometry(t, bh, bd),
+            [body, body, body, body, face, body] as unknown as THREE.Material,
+            x + t / 2,
+            y0 + bh / 2,
+            z,
+          );
+        } else {
+          const color = book.color ?? fallbackSpineColor(book.title + i);
+          const side = new THREE.MeshLambertMaterial({ color });
+          const pages = new THREE.MeshLambertMaterial({ color: "#F3EEE2" });
+          const spine = new THREE.MeshLambertMaterial({ map: spineTexture(book, color) });
+          if (selected) for (const m of [side, spine]) m.emissive = new THREE.Color(ACCENT).multiplyScalar(0.25);
+          // Faces : +x, -x, haut, bas, devant (le dos du livre), derrière.
+          mesh = add(
+            new THREE.BoxGeometry(t, bh, bd),
+            [side, side, pages, pages, spine, side] as unknown as THREE.Material,
+            x + t / 2,
+            y0 + bh / 2,
+            z,
+          );
+        }
         mesh.userData.bookId = book.id;
         this.books.set(book.id, mesh);
         x += t;
@@ -223,7 +289,7 @@ export class ShelfScene {
   /** Point visé sur le plan du devant du meuble. */
   private onFront(event: PointerEvent): THREE.Vector3 | null {
     this.raycaster.setFromCamera(this.pointer(event), this.camera);
-    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -(this.input?.furniture.d ?? 0.3) / 2);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), this.input?.surface ? 0 : -(this.input?.furniture.d ?? 0.3) / 2);
     return this.raycaster.ray.intersectPlane(plane, new THREE.Vector3());
   }
 

@@ -12,7 +12,9 @@ import type { SceneShelf, ShelfScene } from "./shelf-scene";
 
 /**
  * Un meuble de près (lot 12, ADR 0039) : la vue 3D de ses étagères, et la même
- * chose en liste (lisible au clavier et au lecteur d'écran). Choisir un livre
+ * chose en liste (lisible au clavier et au lecteur d'écran). Lot 12B : les
+ * objets s'y rangent comme les livres, et une table, un siège ou un lit n'ont
+ * que leur dessus. Choisir un livre
  * (clic dans la vue ou dans la liste) ouvre sa fiche de rangement : déplacer
  * vers une autre étagère, à un rang précis, ou retirer. Glisser un dos dans la
  * vue fait la même chose. Le mode « Je range cette étagère » pose chaque livre
@@ -20,6 +22,11 @@ import type { SceneShelf, ShelfScene } from "./shelf-scene";
  */
 export type BookcaseBook = {
   id: string;
+  /** Lot 12B : un objet se range comme un livre (sa largeur compte). */
+  kind: "book" | "object";
+  category: string | null;
+  depthCm: number | null;
+  fragile: boolean;
   title: string;
   authors: string[];
   genre: string | null;
@@ -47,7 +54,7 @@ export function Bookcase({
   targets,
   site,
 }: {
-  furniture: { id: string; name: string; w: number; h: number; d: number };
+  furniture: { id: string; name: string; w: number; h: number; d: number; surface: boolean };
   shelves: BookcaseShelf[];
   /** Toutes les étagères de la maison, pour déplacer un livre ailleurs. */
   targets: Target[];
@@ -63,7 +70,7 @@ export function Bookcase({
     shelves.flatMap((s) => s.books.map((b, i) => ({ ...b, shelf: s, position: i }))).find((b) => b.id === selectedId) ?? null;
 
   const move = (bookId: string, shelfId: string, position: number | null) =>
-    run(() => api("/api/inventaire/rangement", { body: { itemId: bookId, shelfId, position } }), "Livre déplacé.");
+    run(() => api("/api/inventaire/rangement", { body: { itemId: bookId, shelfId, position } }), "Déplacé.");
   const handlers = useRef({ onSelect: (_id: string | null) => {}, onMove: (_b: string, _s: string, _p: number) => {} });
   // La scène appelle toujours la dernière version des gestionnaires (pas de scène recréée à chaque rendu).
   const latest: typeof handlers.current = { onSelect: (id) => setSelectedId(id), onMove: (b, s, p) => void move(b, s, p) };
@@ -96,19 +103,29 @@ export function Bookcase({
     if (webgl !== "ok" || !sceneRef.current) return;
     const sceneShelves: SceneShelf[] = shelves.map((s) => ({
       ...s,
-      books: s.books.map((b) => ({ id: b.id, title: b.title, thicknessMm: b.thicknessMm, heightCm: b.heightCm, color: b.spineColor })),
+      books: s.books.map((b) => ({
+        id: b.id,
+        kind: b.kind,
+        title: b.title,
+        thicknessMm: b.thicknessMm,
+        heightCm: b.heightCm,
+        depthCm: b.depthCm,
+        color: b.spineColor,
+        hasPhoto: b.kind === "object" && b.hasCover,
+      })),
     }));
-    sceneRef.current.update({ furniture, shelves: sceneShelves, selectedId });
+    sceneRef.current.update({ furniture, surface: furniture.surface, shelves: sceneShelves, selectedId });
   }, [webgl, furniture, shelves, selectedId]);
 
-  useSpineColors(shelves.flatMap((s) => s.books));
+  useSpineColors(shelves.flatMap((s) => s.books).filter((b) => b.kind === "book"));
+  const shelfLabel = (s: { col: number; row: number }) => shelfName(s, columns, furniture.surface);
 
   return (
     <div className="stack">
       <Feedback error={error} notice={notice} />
       <div className="bookcase">
         <div className="bookcase-stage-wrap">
-          <div className="bookcase-stage" ref={stageRef} role="img" aria-label={`Vue 3D de ${furniture.name} et de ses livres`}>
+          <div className="bookcase-stage" ref={stageRef} role="img" aria-label={`Vue 3D de ${furniture.name} et de ce qui y est rangé`}>
             {webgl === "none" && (
               <p className="plan-fallback">Ce navigateur n&apos;affiche pas la 3D : la liste ci-dessous reste utilisable.</p>
             )}
@@ -126,12 +143,15 @@ export function Bookcase({
             </button>
           </div>
         </div>
-        <aside className="bookcase-side panel" aria-label="Livre choisi">
+        <aside className="bookcase-side panel" aria-label="Livre ou objet choisi">
           {selected ? (
             <div className="stack" style={{ gap: 8 }}>
               <h2 className="plan-side-sub">{selected.title}</h2>
               <p className="tiny muted">
-                {selected.authors.join(", ") || "Auteur inconnu"} · {shelfName(selected.shelf, columns)}, rang {selected.position + 1}
+                {selected.kind === "object"
+                  ? `${selected.category ?? "Objet"}${selected.fragile ? " · fragile" : ""}`
+                  : selected.authors.join(", ") || "Auteur inconnu"}{" "}
+                · {shelfLabel(selected.shelf)}, rang {selected.position + 1}
                 {selected.genre ? ` · ${BOOK_GENRES[selected.genre as keyof typeof BOOK_GENRES]}` : ""}
               </p>
               <form
@@ -168,7 +188,7 @@ export function Bookcase({
                       if (
                         await run(
                           () => api("/api/inventaire/rangement", { method: "DELETE", body: { itemId: selected.id, site } }),
-                          "Livre retiré de l'étagère (à ranger).",
+                          "Retiré de l'étagère (à ranger).",
                         )
                       )
                         setSelectedId(null);
@@ -176,28 +196,38 @@ export function Bookcase({
                   >
                     Retirer de l&apos;étagère
                   </button>
-                  <Link className="btn small" href={`/inventaire/livres/${selected.id}`}>
-                    Fiche du livre
+                  <Link
+                    className="btn small"
+                    href={selected.kind === "object" ? `/inventaire/objets/${selected.id}` : `/inventaire/livres/${selected.id}`}
+                  >
+                    {selected.kind === "object" ? "Fiche de l'objet" : "Fiche du livre"}
                   </Link>
                 </div>
               </form>
             </div>
           ) : (
             <p className="tiny muted">
-              Choisis un livre (dans la vue ou la liste) pour le déplacer. Tu peux aussi glisser un dos dans la vue.
+              Choisis un livre ou un objet (dans la vue ou la liste) pour le déplacer. Tu peux aussi le glisser dans la vue.
             </p>
           )}
         </aside>
       </div>
 
-      <ShelfScan furnitureId={furniture.id} shelves={shelves} columns={columns} />
+      {!furniture.surface && <ShelfScan furnitureId={furniture.id} shelves={shelves} columns={columns} />}
 
       <section className="stack" aria-labelledby="etageres-titre">
         <h2 id="etageres-titre" className="plan-side-title">
-          Étagères
+          {furniture.surface ? "Dessus" : "Étagères"}
         </h2>
         {shelves.map((s) => (
-          <ShelfBlock key={s.id} shelf={s} columns={columns} selectedId={selectedId} onSelect={setSelectedId} />
+          <ShelfBlock
+            key={s.id}
+            shelf={s}
+            name={shelfLabel(s)}
+            surface={furniture.surface}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+          />
         ))}
       </section>
     </div>
@@ -206,17 +236,18 @@ export function Bookcase({
 
 function ShelfBlock({
   shelf,
-  columns,
+  name,
+  surface,
   selectedId,
   onSelect,
 }: {
   shelf: BookcaseShelf;
-  columns: number;
+  name: string;
+  surface: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
   const { busy, error, run } = useAction();
-  const name = shelfName(shelf, columns);
   const percent = shelf.fill.capacityMm ? Math.round((shelf.fill.usedMm / shelf.fill.capacityMm) * 100) : 0;
   return (
     <article className="panel stack" style={{ gap: 8 }} aria-label={name}>
@@ -228,25 +259,27 @@ function ShelfBlock({
           {shelf.widthCm} × {shelf.heightCm} cm · {Math.round(shelf.fill.usedMm / 10)} / {Math.round(shelf.fill.capacityMm / 10)} cm (
           {percent} %)
         </span>
-        <label className="plan-inline">
-          <span>Genre</span>
-          <select
-            className="select"
-            aria-label={`Genre de ${name}`}
-            defaultValue={shelf.genre ?? ""}
-            disabled={busy}
-            onChange={(e) =>
-              void run(() => api(`/api/inventaire/etageres/${shelf.id}`, { method: "PATCH", body: { genre: e.target.value || null } }))
-            }
-          >
-            <option value="">Libre</option>
-            {BOOK_GENRE_IDS.map((g) => (
-              <option key={g} value={g}>
-                {BOOK_GENRES[g]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!surface && (
+          <label className="plan-inline">
+            <span>Genre</span>
+            <select
+              className="select"
+              aria-label={`Genre de ${name}`}
+              defaultValue={shelf.genre ?? ""}
+              disabled={busy}
+              onChange={(e) =>
+                void run(() => api(`/api/inventaire/etageres/${shelf.id}`, { method: "PATCH", body: { genre: e.target.value || null } }))
+              }
+            >
+              <option value="">Libre</option>
+              {BOOK_GENRE_IDS.map((g) => (
+                <option key={g} value={g}>
+                  {BOOK_GENRES[g]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <form
           className="plan-inline"
           onSubmit={submitHandler(async (data) => {
@@ -255,7 +288,7 @@ function ShelfBlock({
           })}
         >
           <label className="plan-inline">
-            <span>Hauteur (cm)</span>
+            <span>{surface ? "Hauteur libre (cm)" : "Hauteur (cm)"}</span>
             <input className="input" name="height" inputMode="decimal" defaultValue={String(shelf.heightCm)} style={{ width: 72 }} />
           </label>
           <button type="submit" className="btn small" disabled={busy}>
@@ -271,7 +304,7 @@ function ShelfBlock({
       {(shelf.fill.overflowMm > 0 || shelf.fill.tooTall > 0) && (
         <p className="tiny" data-tone="warning">
           {shelf.fill.overflowMm > 0 && `Déborde de ${Math.round(shelf.fill.overflowMm / 10)} cm. `}
-          {shelf.fill.tooTall > 0 && `${shelf.fill.tooTall} livre(s) plus haut(s) que l'étagère.`}
+          {shelf.fill.tooTall > 0 && `${shelf.fill.tooTall} livre(s) ou objet(s) plus haut(s) que l'étagère.`}
         </p>
       )}
       {shelf.books.length === 0 ? (
@@ -283,7 +316,7 @@ function ShelfBlock({
               <button type="button" className="lnk" aria-pressed={selectedId === b.id} onClick={() => onSelect(b.id)}>
                 {b.title}
               </button>
-              <span className="tiny muted"> · {b.authors[0] ?? "auteur inconnu"}</span>
+              <span className="tiny muted"> · {b.kind === "object" ? (b.category ?? "objet") : (b.authors[0] ?? "auteur inconnu")}</span>
             </li>
           ))}
         </ol>

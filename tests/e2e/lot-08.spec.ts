@@ -100,7 +100,7 @@ test("objets : fiche, photo, prêt avec rappel dans Tâches, retour", async () =
   await page.getByLabel("Objet", { exact: true }).fill("Perceuse e2e fictive");
   // Un <select> enveloppé dans son <label> porte aussi le texte de ses options : on vise le formulaire d'ajout.
   const add = page.locator("form").filter({ has: page.getByRole("button", { name: "Ajouter l'objet" }) });
-  await add.getByLabel("Catégorie").selectOption("outil");
+  await add.getByLabel("Catégorie").selectOption({ label: "Outil" });
   await page.getByLabel("Pièce (facultatif)").fill("Garage");
   await page.getByLabel("Marque (facultatif)").fill("Marque Exemple");
   await page.getByLabel("Valeur pour l'assurance en euros (facultatif)").fill("150");

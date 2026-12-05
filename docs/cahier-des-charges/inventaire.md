@@ -1,8 +1,8 @@
 # Inventaire digital
 
-| Lot | Difficulté | Urgence | État                                                     | Identifiant  |
-| --- | ---------- | ------- | -------------------------------------------------------- | ------------ |
-| 8   | 2/5        | 2/5     | Livré, en recette (lot 08) ; bibliothèque en 3D : lot 12 | `inventaire` |
+| Lot | Difficulté | Urgence | État                                                             | Identifiant  |
+| --- | ---------- | ------- | ---------------------------------------------------------------- | ------------ |
+| 8   | 2/5        | 2/5     | Livré, en recette (lot 08) ; bibliothèque en 3D : lots 12 et 12B | `inventaire` |
 
 Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 
@@ -22,7 +22,15 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 - Une digitalisation 3D de la bibliothèque. — **Livré** : un meuble vu de près, avec le dos de chaque livre (couleur de la couverture, épaisseur, hauteur d'après la reliure, titre) ; la même chose en liste ; dans le plan, la face avant des meubles montre leurs livres.
 - Pré-trier. — **Livré** : genre proposé par Open Library, ou par Claude si c'est flou, validé par Alex ; rangement proposé par genre (aperçu, puis « Appliquer ») ; étagère marquée d'un genre.
 - Ranger vite. — **Livré** : scanner une étagère de gauche à droite (chaque livre se pose au bout) ; glisser un dos dans la vue 3D ; déplacer vers une étagère et un rang ; ranger un livre « à ranger » d'un menu.
-- Les objets dans les meubles, les catégories en deux niveaux, le plan de déménagement. — **Lot 12B**.
+
+### Objets dans les meubles et déménagement (lot 12B, [ADR 0040](../decisions/0040-objets-meubles-demenagement.md))
+
+- L'inventaire divisé en catégories (art, antiquité, utilitaire…). — **Livré** : deux niveaux (Antiquité › Horlogerie, Art › Peinture, Utilitaire › Cuisine), modifiables (ajouter, renommer, ordonner, retirer sans perdre d'objet) ; filtre par catégorie (sous-catégories comprises).
+- Les objets rangés comme les livres. — **Livré** : mesures (cm) et « fragile » sur la fiche ; un objet se pose sur une étagère ou un dessus (sa largeur compte), depuis sa fiche ou la bibliothèque ; il apparaît en 3D (sa photo en façade) ; le pré-tri ne le déplace jamais.
+- Des meubles qui ne sont pas des bibliothèques. — **Livré** : forme d'un meuble (commode, table, siège, lit) ; une table n'a que son dessus ; un meuble peut être un objet de l'inventaire (la commode Louis XV, sa valeur et sa facture), chez moi et au Homestead.
+- Le plan de déménagement. — **Livré** : carton par carton, d'un meuble d'aujourd'hui à un meuble du Homestead, dans l'ordre d'arrivée ; fragiles emballés seuls ; objets trop grands à part ; meubles qui déménagent ; ce qui n'a pas de place prévue ; étiquettes imprimables.
+- Les bandes dessinées (séries et tomes, tomes manquants, scénariste et dessinateur, catalogue de la BnF, rayon à part). — **Lot 12C**.
+- Des meubles plus détaillés (scan 3D à l'iPhone, modèle proposé d'après une photo). — **Lot 12D**.
 
 ## Données et connecteurs
 
@@ -51,6 +59,8 @@ Documents (factures, papiers d'identité), Finances (achat relié), CRM (prêts)
 Papiers d'identité : champs chiffrés (coffre), jamais envoyés à Claude. Depuis le lot 12, seuls le titre et les auteurs d'un livre au genre flou partent chez Claude ; rien d'autre de l'inventaire.
 
 Lot 12 — tables : `furniture_shelves`, `placements`, `home_plan` ; `books` gagne genre, proposition, sujets, reliure, mesures et couleur du dos ; `homestead_parts` gagne `site` et la sorte `furniture` (migration 0028). Événements : `inventory.shelves_changed`, `inventory.placement_changed`, `inventory.genre_proposed`, `inventory.genre_set`. Pages : `/inventaire/bibliotheque`, `/inventaire/bibliotheque/meuble/[id]`, `/maison/plan`. Routes : `/api/inventaire/rangement` (POST, DELETE), `/scan`, `/proposition`, `/appliquer`, `/api/inventaire/etageres/[id]`, `/api/inventaire/livres/genres`, `/api/inventaire/livres/couleurs`, `/api/homestead/plan/parties/[id]/etageres`, `/api/maison/plan`. Tests : `tests/unit/library.test.ts`, `tests/integration/library.integration.ts`, parcours E2E « lot-12 ».
+
+Lot 12B — table : `object_categories` ; `inventory_objects` gagne `category_id`, mesures et `fragile` ; `homestead_parts` gagne `furniture_style` et `object_id` (migration 0029). Événement : `inventory.categories_changed`. Page : `/inventaire/demenagement`. Routes : `/api/inventaire/categories` (POST), `/api/inventaire/categories/[id]` (PATCH, DELETE). Tests : `tests/unit/objects-moving.test.ts`, `tests/integration/objects-moving.integration.ts`, parcours E2E « lot-12b ».
 
 ## Points ouverts
 

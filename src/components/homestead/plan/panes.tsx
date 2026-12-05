@@ -5,9 +5,11 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointer
 import { formatCents } from "@/domains/finances/format";
 import { label, PLANT_STATUSES, PRIORITIES, SPACE_STATUSES } from "@/domains/homestead/format";
 import { cadenceLabel, rangeLabel } from "@/domains/homestead/plan-calc";
+import type { FurnitureFronts } from "@/domains/inventory/library";
 import {
   amountLabel,
   FLOW_DIRECTIONS,
+  FURNITURE_STYLES,
   MATERIALS,
   NETWORKS,
   PANES,
@@ -90,7 +92,7 @@ export function FloatingPane({
 
 // ── Contenu des fenêtres ──────────────────────────────────────────────
 
-type Fronts = Record<string, { col: number; row: number; spines: { color: string | null; mm: number }[] }[]>;
+type Fronts = FurnitureFronts;
 type PaneProps = { part: PlanPart; view: PlanView; fronts?: Fronts; run: Run; busy: boolean; onSelect: (id: string) => void };
 
 const num = (data: FormData, key: string) => {
@@ -141,7 +143,9 @@ function Storage({ part, view, fronts = {}, onSelect }: PaneProps) {
     <ul className="list" style={{ gap: 8 }}>
       {furniture.map((f) => {
         const shelves = fronts[f.id] ?? [];
-        const books = shelves.reduce((n, s) => n + s.spines.length, 0);
+        const books = shelves.reduce((n, s) => n + s.spines.filter((x) => !x.object).length, 0);
+        const objects = shelves.reduce((n, s) => n + s.spines.filter((x) => x.object).length, 0);
+        const style = FURNITURE_STYLES[f.furnitureStyle ?? "bookcase"];
         const usedMm = shelves.reduce((n, s) => n + s.spines.reduce((m, b) => m + b.mm, 0), 0);
         const columns = shelves.length ? Math.max(...shelves.map((s) => s.col)) + 1 : 1;
         const capacityMm = shelves.length * ((f.w * 1000) / columns - 20);
@@ -157,9 +161,16 @@ function Storage({ part, view, fronts = {}, onSelect }: PaneProps) {
                 </button>
               )}
               <span className="tiny muted">
-                {shelves.length} étagère{shelves.length > 1 ? "s" : ""} · {books} livre{books > 1 ? "s" : ""}
+                {style.surface ? style.label : `${shelves.length} étagère${shelves.length > 1 ? "s" : ""}`} · {books} livre
+                {books > 1 ? "s" : ""}
+                {objects ? `, ${objects} objet${objects > 1 ? "s" : ""}` : ""}
               </span>
             </div>
+            {f.objectId && (
+              <span className="tiny inline-links">
+                C&apos;est <Link href={`/inventaire/objets/${f.objectId}`}>{f.objectName ?? "un objet de l'inventaire"}</Link>
+              </span>
+            )}
             <div className="bar" role="img" aria-label={`${f.name} : rempli à ${Math.round(ratio * 100)} %`}>
               <span style={{ ["--value" as string]: `${Math.round(ratio * 100)}%` }} />
             </div>

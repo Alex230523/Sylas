@@ -18,6 +18,7 @@ import {
 import { brush, flatRelief, type Point, type Relief } from "@/domains/homestead/plan-geometry";
 import type { PlanPart } from "@/domains/homestead/plan";
 import type { PlanView } from "@/domains/homestead/plan-view";
+import type { FurnitureFronts } from "@/domains/inventory/library";
 import { DEFAULT_LOCATION, SEASON_DAYS, solarPosition, sunDirection, sunInstant } from "@/domains/homestead/sun";
 import { Feedback, useAction } from "../../use-action";
 import { api } from "../../use-api";
@@ -37,10 +38,19 @@ import type { PlanScene, SceneInput } from "./scene";
 type Mode = "plan" | Network;
 type Positions = Record<string, Partial<Record<Pane, PaneState>>>;
 
-/** Le devant des meubles (lot 12) : pour chaque meuble, ses étagères et la couleur des dos de gauche à droite. */
-export type FurnitureFronts = Record<string, { col: number; row: number; spines: { color: string | null; mm: number }[] }[]>;
-
-export function PlanStudio({ view, today, fronts = {} }: { view: PlanView; today: string; fronts?: FurnitureFronts }) {
+export function PlanStudio({
+  view,
+  today,
+  fronts = {},
+  objects = [],
+}: {
+  view: PlanView;
+  today: string;
+  /** Le devant des meubles (lot 12) : pour chaque meuble, ses étagères et ce qui y est rangé, de gauche à droite. */
+  fronts?: FurnitureFronts;
+  /** Objets de l'inventaire qu'un meuble peut être (lot 12B). */
+  objects?: { id: string; name: string }[];
+}) {
   const home = view.site === "home";
   const { busy, error, notice, run, setError } = useAction();
   const [mode, setMode] = useState<Mode>("plan");
@@ -487,6 +497,7 @@ export function PlanStudio({ view, today, fronts = {} }: { view: PlanView; today
                   run={run}
                   busy={busy}
                   onDeleted={() => select(null)}
+                  objects={objects}
                   layout={
                     fronts[selected.id]?.length
                       ? {

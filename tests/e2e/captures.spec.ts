@@ -218,5 +218,18 @@ test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({
   await page.getByRole("button", { name: "Sans toits" }).click();
   await page.getByRole("button", { name: "Ouvrir Bibliothèque du salon (démo)" }).click();
   await bookcase("M3-plan-chez-moi");
+  // Objets dans les meubles et déménagement (lot 12B) : une commode qui est une antiquité, une table, les cartons.
+  await page.getByRole("button", { name: "Ouvrir Commode du salon (démo)" }).click();
+  await bookcase("P0-plan-commode");
+  await page.goto("/inventaire/bibliotheque?maison=home");
+  await page.getByRole("link", { name: "Commode du salon (démo)" }).click();
+  await bookcase("P1-commode-de-pres");
+  await page.goto("/inventaire/demenagement");
+  await page.screenshot({ path: `${folder}/P2-demenagement.png`, fullPage: true });
+  await page.goto("/inventaire/objets");
+  await page.screenshot({ path: `${folder}/P3-objets-categories.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/inventaire/demenagement");
+  await page.screenshot({ path: `${folder}/P4-iphone-demenagement.png`, fullPage: true });
   await context.close();
 });

@@ -267,6 +267,11 @@ export const EVENT_SCHEMAS = {
   }),
   "inventory.genre_proposed": z.object({ source: z.enum(["openlibrary", "claude"]) }),
   "inventory.genre_set": z.object({ via: z.enum(["proposal", "manual"]), count: z.number().int().min(0) }),
+  // Lot 12B : des niveaux et des nombres, jamais un nom de catégorie ni d'objet.
+  "inventory.categories_changed": z.object({
+    action: z.enum(["created", "updated", "removed"]),
+    level: z.union([z.literal(1), z.literal(2)]),
+  }),
   "inventory.object_saved": z.object({
     action: z.enum(["created", "updated"]),
     category: z.string().regex(/^[a-z]+$/),
@@ -406,6 +411,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "inventory.placement_changed": "Inventaire : livres rangés",
   "inventory.genre_proposed": "Inventaire : genre proposé",
   "inventory.genre_set": "Inventaire : genre validé",
+  "inventory.categories_changed": "Inventaire : catégories des objets",
   "inventory.object_saved": "Inventaire : objet",
   "inventory.image_changed": "Inventaire : couverture ou photo",
   "inventory.wish_saved": "Inventaire : envie",
