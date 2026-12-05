@@ -84,7 +84,7 @@ test("bibliothèque : ranger à la main, valider un genre, pré-trier par genre"
     { title: "Jardin e2e", authors: ["Botaniste Exemple"], pages: 180 },
     { title: "Scanné e2e", authors: ["Autrice Exemple"], pages: 200, isbn: ISBN, genre: "novel" },
   ]) {
-    expect((await page.request.post("/api/inventaire/livres", { data: book })).ok()).toBe(true);
+    expect((await page.request.post("/api/inventaire/livres", { data: book, headers: { origin: E2E_BASE_URL } })).ok()).toBe(true);
   }
   // Ce que ferait le worker : une proposition de genre à valider.
   await pool.query(
@@ -103,7 +103,9 @@ test("bibliothèque : ranger à la main, valider un genre, pré-trier par genre"
   const toShelve = page.getByRole("region", { name: /^À ranger/ }).last();
   await toShelve.getByLabel("Étagère pour Roman e2e").selectOption({ label: "Meuble 1 (Pièce 1) — Colonne 1, étagère 1" });
   await toShelve.getByRole("button", { name: "Ranger : Roman e2e" }).click();
-  await expect(status("Rangé.")).toBeVisible();
+  // Le livre rangé quitte la liste « À ranger » (et sa ligne avec elle) ; le compteur « Rangés » le compte.
+  await expect(toShelve.getByLabel("Étagère pour Roman e2e")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Rangés 1" })).toBeVisible();
 
   const genres = page.getByRole("region", { name: /Genres proposés/ });
   await expect(genres.getByLabel("Genre de Jardin e2e")).toHaveValue("nature");
@@ -159,7 +161,7 @@ test("un meuble de près : la 3D et la liste, déplacer un livre, le genre d'une
 
   await page.getByText("Je range une étagère (scanner de gauche à droite)").click();
   const scan = page.locator("details").filter({ hasText: "Je range une étagère" });
-  await scan.getByLabel("Étagère", { exact: true }).selectOption({ label: "Colonne 2, étagère 4" });
+  await scan.getByRole("combobox").selectOption({ label: "Colonne 2, étagère 4" });
   await scan.getByLabel("ISBN").fill(ISBN);
   await scan.getByRole("button", { name: "Poser au bout" }).click();
   await expect(scan.getByRole("listitem").first()).toContainText(/Scanné e2e → rang \d+/);

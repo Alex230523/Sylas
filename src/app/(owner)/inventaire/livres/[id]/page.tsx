@@ -99,7 +99,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
                 const place = places.find((p) => p.site === site);
                 return (
                   <li key={site} className="row">
-                    <span>
+                    <span className="inline-links">
                       <b>{SITES[site]}</b> :{" "}
                       {place ? (
                         <>
