@@ -70,8 +70,9 @@ export default defineConfig({
     { name: "lot-9", testMatch: "lot-09.spec.ts", dependencies: ["lot-8"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-10", testMatch: "lot-10.spec.ts", dependencies: ["lot-9"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-11", testMatch: "lot-11.spec.ts", dependencies: ["lot-10"], use: { ...devices["Desktop Chrome"] } },
+    { name: "lot-12", testMatch: "lot-12.spec.ts", dependencies: ["lot-11"], use: { ...devices["Desktop Chrome"] } },
     // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
-    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-11"], use: { ...devices["Desktop Chrome"] } },
+    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-12"], use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
     // Même serveur autonome que l'image Docker (scripts/serve-standalone.mjs).

@@ -1,8 +1,8 @@
 # Inventaire digital
 
-| Lot | Difficulté | Urgence | État                       | Identifiant  |
-| --- | ---------- | ------- | -------------------------- | ------------ |
-| 8   | 2/5        | 2/5     | Livré, en recette (lot 08) | `inventaire` |
+| Lot | Difficulté | Urgence | État                                                     | Identifiant  |
+| --- | ---------- | ------- | -------------------------------------------------------- | ------------ |
+| 8   | 2/5        | 2/5     | Livré, en recette (lot 08) ; bibliothèque en 3D : lot 12 | `inventaire` |
 
 Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 
@@ -14,18 +14,29 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 - Prêts d'objets. — **Livré** : livre ou objet, prêté ou emprunté, à une fiche du CRM ou à un nom ; tâche de rappel à la date de retour ; « C'est rendu » ; historique.
 - Papiers d'identité et leurs échéances. — **Livré** : ils restent dans le coffre chiffré (Documents, catégorie « identité », rappel d'échéance) ; l'Inventaire les montre et renvoie vers le coffre.
 
+### Bibliothèque en 3D (lot 12, [ADR 0039](../decisions/0039-bibliotheque-3d.md))
+
+- Chaque livre a son emplacement dans un meuble, dans les deux maisons. — **Livré** : meuble › étagère › rang, une place « Chez moi » (aujourd'hui) et une place prévue au Homestead ; la fiche d'un livre dit les deux.
+- Le logement d'aujourd'hui en 3D. — **Livré** : Maison › Plan 3D, le même atelier que le Homestead (logement, niveaux, pièces, meubles), sans relief, réseaux ni planification.
+- Des meubles à vraies mesures. — **Livré** : découpe en colonnes × étagères (cm), place prise calculée (épaisseur d'après les pages), alerte quand une étagère déborde ou qu'un livre est trop haut.
+- Une digitalisation 3D de la bibliothèque. — **Livré** : un meuble vu de près, avec le dos de chaque livre (couleur de la couverture, épaisseur, hauteur d'après la reliure, titre) ; la même chose en liste ; dans le plan, la face avant des meubles montre leurs livres.
+- Pré-trier. — **Livré** : genre proposé par Open Library, ou par Claude si c'est flou, validé par Alex ; rangement proposé par genre (aperçu, puis « Appliquer ») ; étagère marquée d'un genre.
+- Ranger vite. — **Livré** : scanner une étagère de gauche à droite (chaque livre se pose au bout) ; glisser un dos dans la vue 3D ; déplacer vers une étagère et un rang ; ranger un livre « à ranger » d'un menu.
+- Les objets dans les meubles, les catégories en deux niveaux, le plan de déménagement. — **Lot 12B**.
+
 ## Données et connecteurs
 
 Open Library (fiche et couverture par l'ISBN, `SYLAS_OPENLIBRARY_URL`), Documents (coffre et Paperless), Finances (transactions d'Actual), CRM (fiches des personnes). Import Notion : « Library » (ou « My Library ») et « Wishlist » (`npm run import:notion -- --bibliotheque … --wishlist …`).
 
 ## Automatisations
 
-| Automatisation  | Déclencheur → résultat                                                                  | Lot | État  |
-| --------------- | --------------------------------------------------------------------------------------- | --- | ----- |
-| Fin de garantie | Garantie qui finit dans moins de 30 jours → tâche une semaine avant, une fois par date  | 8   | Livré |
-| Prêts en retard | Date de retour passée → notification une fois (sans titre ni nom), la tâche existe déjà | 8   | Livré |
+| Automatisation   | Déclencheur → résultat                                                                                                                                                             | Lot | État  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ----- |
+| Fin de garantie  | Garantie qui finit dans moins de 30 jours → tâche une semaine avant, une fois par date                                                                                             | 8   | Livré |
+| Prêts en retard  | Date de retour passée → notification une fois (sans titre ni nom), la tâche existe déjà                                                                                            | 8   | Livré |
+| Genre des livres | Livre ajouté ou importé (et toutes les 15 minutes) → genre proposé d'après Open Library (ISBN seul), sinon par Claude Haiku (titre et auteurs seulement, sans outil) ; Alex valide | 12  | Livré |
 
-Aucune ne demande rien à Claude.
+Seule « Genre des livres » demande quelque chose à Claude (usage « genres »).
 
 ## Éléments
 
@@ -37,12 +48,15 @@ Documents (factures, papiers d'identité), Finances (achat relié), CRM (prêts)
 
 ## Notes
 
-Papiers d'identité : champs chiffrés (coffre), jamais envoyés à Claude. Rien de l'inventaire n'est envoyé à Claude.
+Papiers d'identité : champs chiffrés (coffre), jamais envoyés à Claude. Depuis le lot 12, seuls le titre et les auteurs d'un livre au genre flou partent chez Claude ; rien d'autre de l'inventaire.
+
+Lot 12 — tables : `furniture_shelves`, `placements`, `home_plan` ; `books` gagne genre, proposition, sujets, reliure, mesures et couleur du dos ; `homestead_parts` gagne `site` et la sorte `furniture` (migration 0028). Événements : `inventory.shelves_changed`, `inventory.placement_changed`, `inventory.genre_proposed`, `inventory.genre_set`. Pages : `/inventaire/bibliotheque`, `/inventaire/bibliotheque/meuble/[id]`, `/maison/plan`. Routes : `/api/inventaire/rangement` (POST, DELETE), `/scan`, `/proposition`, `/appliquer`, `/api/inventaire/etageres/[id]`, `/api/inventaire/livres/genres`, `/api/inventaire/livres/couleurs`, `/api/homestead/plan/parties/[id]/etageres`, `/api/maison/plan`. Tests : `tests/unit/library.test.ts`, `tests/integration/library.integration.ts`, parcours E2E « lot-12 ».
 
 ## Points ouverts
 
 - Pas de recherche de livre par titre chez Open Library : l'ISBN est sans ambiguïté, le titre non.
 - Pas de suivi de prix des envies : les boutiques l'interdisent souvent.
+- Les étagères d'un meuble ont toutes la même hauteur à la création ; la hauteur d'une étagère se change à part (beaux livres). Redimensionner le meuble remet les hauteurs égales.
 
 ## Contrat du module
 

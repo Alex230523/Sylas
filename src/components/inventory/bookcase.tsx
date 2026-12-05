@@ -247,6 +247,21 @@ function ShelfBlock({
             ))}
           </select>
         </label>
+        <form
+          className="plan-inline"
+          onSubmit={submitHandler(async (data) => {
+            const value = Number(String(data.get("height") ?? "").replace(",", "."));
+            if (value > 0) await run(() => api(`/api/inventaire/etageres/${shelf.id}`, { method: "PATCH", body: { heightCm: value } }));
+          })}
+        >
+          <label className="plan-inline">
+            <span>Hauteur (cm)</span>
+            <input className="input" name="height" inputMode="decimal" defaultValue={String(shelf.heightCm)} style={{ width: 72 }} />
+          </label>
+          <button type="submit" className="btn small" disabled={busy}>
+            OK<span className="sr"> : hauteur de {name}</span>
+          </button>
+        </form>
       </div>
       {error && (
         <p role="alert" className="alert" data-tone="critical">

@@ -109,6 +109,16 @@ export function PlanStudio({ view, today, fronts = {} }: { view: PlanView; today
     if (await run(() => api("/api/homestead/plan/lignes", { body: { kind: edit.kind, points } }), "Ligne tracée.")) setLinePoints([]);
   };
 
+  // Une partie posée près d'un bord est ramenée dans le terrain ; chez moi (lot 12), un logement par défaut tient dans l'emprise.
+  const placeBox = (kind: keyof typeof PART_KINDS, point: Point) => {
+    const k = PART_KINDS[kind];
+    const w = Math.min(k.w, view.terrain.width - 1);
+    const d = Math.min(k.d, view.terrain.depth - 1);
+    const x = Math.max(0, Math.min(point[0], view.terrain.width - w));
+    const y = Math.max(0, Math.min(point[1], view.terrain.depth - d));
+    return home ? { x, y, w, d } : { x, y };
+  };
+
   const latest: typeof handlers.current = {
     onSelect: (id) => {
       if (edit.tool === "move" && !id) return;
@@ -126,7 +136,7 @@ export function PlanStudio({ view, today, fronts = {} }: { view: PlanView; today
       const ok = await run(async () => {
         id = (
           await api<{ id: string }>("/api/homestead/plan/parties", {
-            body: { site: view.site, kind, name: `${PART_KINDS[kind].label} ${count + 1}`, x: point[0], y: point[1] },
+            body: { site: view.site, kind, name: `${PART_KINDS[kind].label} ${count + 1}`, ...placeBox(kind, point) },
           })
         ).id;
       }, "Partie posée.");
