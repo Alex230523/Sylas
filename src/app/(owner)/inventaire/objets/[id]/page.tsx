@@ -2,13 +2,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Empty, Panel } from "@/components/hud";
 import { formatDay } from "@/components/format";
-import { objectCategoryOptions } from "@/components/inventory/choices";
+import { PlaceItem } from "@/components/inventory/library-panels";
 import { ImageUpload, LinkPicker, LoanForm, LoanReturn, ObjectForm, RemoveButton, UnlinkButton } from "@/components/inventory/forms";
 import { localDate } from "@/lib/time";
 import { listPeople } from "@/domains/crm/people";
 import { CATEGORIES } from "@/domains/documents/format";
 import { formatCents } from "@/domains/finances/format";
+import { SITES } from "@/domains/homestead/plan-format";
+import { categoryGroups, listCategories } from "@/domains/inventory/categories";
 import { OBJECT_CATEGORIES, WARRANTY_LABELS, warrantyState } from "@/domains/inventory/format";
+import { furnitureOfObject, placesOf, shelfTargets } from "@/domains/inventory/library";
 import { listLoans } from "@/domains/inventory/loans";
 import { documentCandidates, getObject, objectDocuments, objectPlaces, objectPurchase } from "@/domains/inventory/objects";
 import { getPool } from "@/server/runtime";
@@ -24,14 +27,21 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
   const object = await getObject(pool, id);
   if (!object) notFound();
   const today = localDate();
-  const [places, documents, candidates, purchase, loans, people] = await Promise.all([
-    objectPlaces(pool),
-    objectDocuments(pool, id),
-    documentCandidates(pool),
-    objectPurchase(pool, id, today),
-    listLoans(pool, { itemId: id }),
-    listPeople(pool, { sort: "name" }),
-  ]);
+  const [places, documents, candidates, purchase, loans, people, tree, shelfPlaces, asFurniture, homeTargets, homesteadTargets] =
+    await Promise.all([
+      objectPlaces(pool),
+      objectDocuments(pool, id),
+      documentCandidates(pool),
+      objectPurchase(pool, id, today),
+      listLoans(pool, { itemId: id }),
+      listPeople(pool, { sort: "name" }),
+      listCategories(pool),
+      placesOf(pool, id),
+      furnitureOfObject(pool, id),
+      shelfTargets(pool, "home"),
+      shelfTargets(pool, "homestead"),
+    ]);
+  const targets = { home: homeTargets, homestead: homesteadTargets };
   const linkedDocs = new Set(documents.map((d) => d.id));
   const open = loans.find((l) => !l.returnedOn);
   const warranty = warrantyState(object.warrantyUntil, today);
@@ -45,7 +55,8 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 4px" }}>{object.name}</h1>
         <p className="soft">
-          {OBJECT_CATEGORIES[object.category]}
+          {object.categoryPath ?? OBJECT_CATEGORIES[object.category]}
+          {object.fragile ? " · fragile" : ""}
           {[object.brand, object.model].filter(Boolean).length ? ` · ${[object.brand, object.model].filter(Boolean).join(" ")}` : ""}
           {" · "}
           <span data-tone={warranty === "ending" || warranty === "expired" ? "warning" : undefined}>
@@ -62,6 +73,11 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
               name: object.name,
               notes: object.notes,
               category: object.category,
+              categoryId: object.categoryId,
+              widthCm: object.widthCm,
+              heightCm: object.heightCm,
+              depthCm: object.depthCm,
+              fragile: object.fragile,
               room: object.room,
               collection: object.collection,
               brand: object.brand,
@@ -73,7 +89,7 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
               value: object.valueCents === null ? null : object.valueCents / 100,
               warrantyUntil: object.warrantyUntil,
             }}
-            categories={objectCategoryOptions}
+            categories={categoryGroups(tree)}
             rooms={places.rooms}
             collections={places.collections}
           />
@@ -92,6 +108,41 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
               hasImage={object.hasPhoto}
             />
           </div>
+        </Panel>
+        <Panel id="emplacements" title="Emplacements" span={12}>
+          <ul className="list" style={{ gap: 8 }}>
+            {(["home", "homestead"] as const).map((site) => {
+              const furniture = asFurniture.find((f) => f.site === site);
+              const place = shelfPlaces.find((p) => p.site === site);
+              return (
+                <li key={site} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                  <span className="inline-links">
+                    <b>{SITES[site]}</b> :{" "}
+                    {furniture ? (
+                      <>
+                        c&apos;est le meuble <Link href={`/inventaire/bibliotheque/meuble/${furniture.id}`}>{furniture.name}</Link>
+                        {furniture.roomName ? ` (${furniture.roomName})` : ""}
+                      </>
+                    ) : place ? (
+                      <>
+                        <Link href={`/inventaire/bibliotheque/meuble/${place.furnitureId}`}>{place.furnitureName}</Link>
+                        {place.roomName ? ` (${place.roomName})` : ""} · {place.shelf}, rang {place.position + 1}
+                      </>
+                    ) : (
+                      <span className="muted">pas encore rangé</span>
+                    )}
+                  </span>
+                  {!furniture && !place && targets[site].length > 0 && (
+                    <PlaceItem itemId={object.id} title={`${object.name} (${SITES[site]})`} targets={targets[site]} />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="tiny muted" style={{ marginTop: 8 }}>
+            Un meuble de valeur (une commode, une table ancienne) peut être cet objet : dans le plan 3D, choisis le meuble puis « C&apos;est
+            un objet de l&apos;inventaire ».
+          </p>
         </Panel>
         <Panel id="documents" title="Facture et garantie" aside={<b>{documents.length}</b>} span={6}>
           {documents.length === 0 ? (

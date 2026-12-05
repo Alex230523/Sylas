@@ -8,6 +8,8 @@ import { createSpace, getSpace, homeContextId, listSpaces, updateSpace, type Spa
 import { defaultLayout, layoutSchema, currentLayout, writeLayout } from "./furniture";
 import {
   FURNITURE_HOSTS,
+  FURNITURE_STYLE_IDS,
+  FURNITURE_STYLES,
   kindDefaults,
   levelName,
   MATERIAL_IDS,
@@ -16,6 +18,7 @@ import {
   ROOF_IDS,
   SITE_IDS,
   STANDARD_STEPS,
+  type FurnitureStyle,
   type PartKind,
   type Site,
 } from "./plan-format";
@@ -243,6 +246,10 @@ export type PlanPart = {
   /** Niveaux d'un bâtiment (vide pour les autres parties). */
   levels: Level[];
   space: SpaceSummary | null;
+  /** Lot 12B : forme d'un meuble, et l'objet de l'inventaire qu'il est (la commode Louis XV). */
+  furnitureStyle: FurnitureStyle | null;
+  objectId: string | null;
+  objectName: string | null;
 };
 
 type PartRow = {
@@ -265,10 +272,14 @@ type PartRow = {
   ha_area: string | null;
   notes: string | null;
   archived_at: Date | null;
+  furniture_style: FurnitureStyle | null;
+  object_id: string | null;
+  object_name: string | null;
 };
 
 const PART_SELECT = `SELECT id, site, kind, name, space_id, parent_id, level, x::text, y::text, w::text, d::text, h::text, rotation, roof, material,
-  arches, ha_area, notes, archived_at FROM homestead_parts`;
+  arches, ha_area, notes, archived_at, furniture_style, object_id,
+  (SELECT oi.title FROM items oi WHERE oi.id = homestead_parts.object_id AND oi.archived_at IS NULL) AS object_name FROM homestead_parts`;
 
 async function levelsOf(db: Queryable, partIds: string[]): Promise<Map<string, Level[]>> {
   const map = new Map<string, Level[]>();
@@ -310,6 +321,9 @@ function toPart(r: PartRow, levels: Level[], spaces: Map<string, Space>): PlanPa
     notes: r.notes,
     archived: r.archived_at !== null,
     levels,
+    furnitureStyle: r.furniture_style,
+    objectId: r.object_name === null ? null : r.object_id,
+    objectName: r.object_name,
     space: space
       ? {
           status: space.status,
@@ -383,6 +397,10 @@ export const partInputSchema = z.object({
   steps: z.boolean().default(false),
   /** Découpe d'un meuble (lot 12) ; par défaut, d'après sa taille. */
   layout: layoutSchema.optional(),
+  /** Forme d'un meuble (lot 12B) ; par défaut, une bibliothèque. */
+  furnitureStyle: z.enum(FURNITURE_STYLE_IDS).optional(),
+  /** Le meuble est cet objet de l'inventaire (lot 12B). */
+  objectId: z.uuid().nullish(),
 });
 
 export const partPatchSchema = z
@@ -396,6 +414,8 @@ export const partPatchSchema = z
     haArea: z.string().trim().min(1).max(100).nullable(),
     notes: z.string().trim().max(2000).nullable(),
     spaceId: z.uuid().nullable(),
+    furnitureStyle: z.enum(FURNITURE_STYLE_IDS),
+    objectId: z.uuid().nullable(),
   })
   .partial()
   .refine((p) => Object.keys(p).length > 0, "rien à modifier");
@@ -430,9 +450,43 @@ async function syncBuildingHeight(db: Queryable, buildingId: string): Promise<vo
   await db.query(`UPDATE homestead_parts SET h = $2, updated_at = now() WHERE id = $1`, [buildingId, h]);
 }
 
+/**
+ * Relie un meuble à l'objet de l'inventaire qu'il est (lot 12B). Un objet est
+ * un meuble au plus par maison (chez moi aujourd'hui, au Homestead demain : le
+ * déménagement les relie) ; devenu meuble, il quitte les étagères où il était posé.
+ */
+async function linkFurnitureObject(db: Queryable, partId: string, objectId: string | null): Promise<void> {
+  if (objectId) {
+    const found = await db.query(
+      `SELECT 1 FROM inventory_objects o JOIN items i ON i.id = o.item_id WHERE o.item_id = $1 AND i.archived_at IS NULL`,
+      [objectId],
+    );
+    if (!found.rowCount) throw new AppError("NOT_FOUND", "objet introuvable dans l'inventaire");
+    const taken = await db.query(
+      `SELECT 1 FROM homestead_parts WHERE object_id = $1 AND id <> $2 AND site = (SELECT site FROM homestead_parts WHERE id = $2)`,
+      [objectId, partId],
+    );
+    if (taken.rowCount) throw new AppError("CONFLICT", "cet objet est déjà un autre meuble de cette maison");
+    const left = (
+      await db.query<{ shelf_id: string; site: Site }>(`DELETE FROM placements WHERE item_id = $1 RETURNING shelf_id, site`, [objectId])
+    ).rows;
+    // Les voisins se resserrent, comme quand on retire un objet à la main.
+    for (const l of left)
+      await db.query(
+        `UPDATE placements p SET position = o.rank - 1
+           FROM (SELECT item_id, row_number() OVER (ORDER BY position, placed_at) AS rank FROM placements WHERE shelf_id = $1 AND site = $2) o
+          WHERE p.item_id = o.item_id AND p.site = $2`,
+        [l.shelf_id, l.site],
+      );
+  }
+  await db.query(`UPDATE homestead_parts SET object_id = $2 WHERE id = $1`, [partId, objectId]);
+}
+
 export async function createPart(db: Queryable, input: z.input<typeof partInputSchema>, actor: Actor): Promise<string> {
   const data = partInputSchema.parse(input);
-  const defaults = kindDefaults(data.kind);
+  const style = data.kind === "furniture" ? FURNITURE_STYLES[data.furnitureStyle ?? "bookcase"] : null;
+  // Un meuble prend les mesures de départ de sa forme (une table n'a pas celles d'une bibliothèque).
+  const defaults = style ? { ...kindDefaults(data.kind), w: style.w, d: style.d, h: style.h } : kindDefaults(data.kind);
   const box = { x: data.x, y: data.y, w: data.w ?? defaults.w, d: data.d ?? defaults.d, rotation: data.rotation };
   return withTransaction(db, async (client) => {
     await assertOnTerrain(client, box, data.site);
@@ -454,6 +508,8 @@ export async function createPart(db: Queryable, input: z.input<typeof partInputS
     } else if (data.parentId) {
       throw new AppError("INVALID_INPUT", "seuls une pièce et un meuble ont un parent");
     }
+    if (data.kind !== "furniture" && (data.furnitureStyle || data.objectId))
+      throw new AppError("INVALID_INPUT", "seul un meuble a une forme ou un objet de l'inventaire");
     if (data.site === "home" && (data.spaceId || data.plan || data.steps)) {
       throw new AppError("INVALID_INPUT", "« Chez moi » ne se planifie pas (pas d'espace, de budget ni d'étapes)");
     }
@@ -489,7 +545,10 @@ export async function createPart(db: Queryable, input: z.input<typeof partInputS
     ).rows[0]!.id;
     if (data.kind === "furniture") {
       const furniture = { w: box.w, d: box.d, h: data.h ?? defaults.h };
-      await writeLayout(client, id, furniture, data.layout ?? defaultLayout(furniture));
+      const styleId = data.furnitureStyle ?? "bookcase";
+      await client.query(`UPDATE homestead_parts SET furniture_style = $2 WHERE id = $1`, [id, styleId]);
+      await writeLayout(client, id, furniture, data.layout ?? defaultLayout(furniture, styleId));
+      if (data.objectId) await linkFurnitureObject(client, id, data.objectId);
     }
     if (data.kind === "building") {
       await client.query(`INSERT INTO homestead_levels (part_id, level, name, height_m) VALUES ($1, 0, $2, $3)`, [
@@ -563,6 +622,11 @@ export async function updatePart(db: Queryable, id: string, patch: z.input<typeo
     if (data.h !== undefined && row.kind === "building")
       throw new AppError("INVALID_INPUT", "la hauteur d'un bâtiment vient de ses niveaux");
     if (data.spaceId) await assertSpaceFree(client, data.spaceId, id);
+    if (row.kind !== "furniture" && (data.furnitureStyle !== undefined || data.objectId !== undefined))
+      throw new AppError("INVALID_INPUT", "seul un meuble a une forme ou un objet de l'inventaire");
+    if (data.furnitureStyle !== undefined)
+      await client.query(`UPDATE homestead_parts SET furniture_style = $2 WHERE id = $1`, [id, data.furnitureStyle]);
+    if (data.objectId !== undefined) await linkFurnitureObject(client, id, data.objectId);
     // Déplacer un bâtiment déplace ses pièces et leurs meubles ; déplacer une pièce, ses meubles.
     if (row.kind !== "furniture" && (data.x !== undefined || data.y !== undefined)) {
       const dx = box.x - Number(row.x);
@@ -609,9 +673,14 @@ export async function updatePart(db: Queryable, id: string, patch: z.input<typeo
       ],
     );
     // Un meuble redimensionné garde sa découpe ; ses étagères prennent les nouvelles mesures.
-    if (row.kind === "furniture" && (data.w !== undefined || data.d !== undefined || data.h !== undefined)) {
+    // Lot 12B : une nouvelle forme reprend la découpe proposée pour elle (une table n'a que son dessus).
+    const restyled = data.furnitureStyle !== undefined && data.furnitureStyle !== row.furniture_style;
+    if (row.kind === "furniture" && (restyled || data.w !== undefined || data.d !== undefined || data.h !== undefined)) {
       const dims = { w: box.w, d: box.d, h: data.h ?? Number(row.h) };
-      await writeLayout(client, id, dims, (await currentLayout(client, id)) ?? defaultLayout(dims));
+      const style = data.furnitureStyle ?? row.furniture_style ?? "bookcase";
+      await writeLayout(client, id, dims, (restyled ? null : await currentLayout(client, id)) ?? defaultLayout(dims, style), {
+        resetHeights: restyled,
+      });
     }
     // Le nom d'une partie planifiée est celui de son espace : les deux restent d'accord.
     const spaceId = data.spaceId !== undefined ? data.spaceId : row.space_id;

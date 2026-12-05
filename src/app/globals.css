@@ -2585,3 +2585,65 @@ tr[aria-current="true"] td {
     min-height: 300px;
   }
 }
+
+/* ── Lot 12B : catégories et déménagement ───────────────────────────────── */
+.category-children {
+  padding-left: 20px;
+  border-left: 2px solid var(--border);
+}
+.carton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--gap);
+}
+/* Une étiquette par carton : lisible à un mètre, sans couleur indispensable (« Fragile » est écrit). */
+.carton {
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--panel);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  break-inside: avoid;
+}
+.carton[data-fragile] {
+  border-color: var(--danger);
+  border-style: dashed;
+}
+.carton-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.carton-number {
+  font-size: 20px;
+  font-weight: 700;
+}
+.carton-fragile {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--danger);
+}
+.carton-route {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+.carton-items {
+  margin: 0;
+  padding-left: 1.4em;
+  font-size: 13px;
+}
+@media print {
+  .carton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .carton {
+    page-break-inside: avoid;
+  }
+}

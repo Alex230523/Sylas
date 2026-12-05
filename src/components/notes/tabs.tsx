@@ -46,6 +46,7 @@ const INVENTORY_TABS = [
   { href: "/inventaire", label: "Vue d'ensemble" },
   { href: "/inventaire/livres", label: "Livres" },
   { href: "/inventaire/bibliotheque", label: "Bibliothèque" },
+  { href: "/inventaire/demenagement", label: "Déménagement" },
   { href: "/inventaire/objets", label: "Objets" },
   { href: "/inventaire/wishlist", label: "Wishlist" },
   { href: "/inventaire/prets", label: "Prêts" },

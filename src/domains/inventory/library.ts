@@ -4,9 +4,10 @@ import type { Actor } from "../../lib/audit/audit";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { getShelf, listShelves, type Shelf } from "../homestead/furniture";
-import { SITE_IDS, type Site } from "../homestead/plan-format";
+import { FURNITURE_STYLES, SITE_IDS, type FurnitureStyle, type Site } from "../homestead/plan-format";
 import {
   bookDimensions,
+  objectFootprint,
   proposeShelving,
   reorder,
   shelfFill,
@@ -15,6 +16,7 @@ import {
   type BookGenre,
   type ShelvingProposal,
 } from "./library-format";
+import { furnitureLabel, movingPlan, type MovingFurniture, type MovingItem, type MovingPlace, type MovingPlan } from "./moving-format";
 import { addBookByIsbn, type BookSource } from "./scan";
 
 /**
@@ -26,19 +28,33 @@ import { addBookByIsbn, type BookSource } from "./scan";
  * numériques, ni audio).
  */
 
-export type ShelfBook = {
+/**
+ * Ce qui se pose sur une étagère : un livre, ou (lot 12B, ADR 0040) un objet
+ * de l'inventaire — une pendule, un vase, une boîte. Pour un objet,
+ * `thicknessMm` est sa largeur sur l'étagère.
+ */
+export type ShelfItem = {
   id: string;
+  kind: "book" | "object";
   title: string;
   authors: string[];
   genre: BookGenre | null;
-  binding: Binding;
+  binding: Binding | null;
   heightCm: number;
   thicknessMm: number;
+  /** Profondeur d'un objet (cm), quand elle est connue. */
+  depthCm: number | null;
   estimated: boolean;
   spineColor: string | null;
+  /** Couverture d'un livre, photo d'un objet. */
   hasCover: boolean;
-  status: string;
+  status: string | null;
+  /** « Antiquité › Horlogerie » pour un objet. */
+  category: string | null;
+  fragile: boolean;
 };
+/** Nom d'avant le lot 12B, gardé pour les appelants qui ne rangent que des livres. */
+export type ShelfBook = ShelfItem;
 
 type BookRow = {
   item_id: string;
@@ -60,7 +76,7 @@ const BOOK_FIELDS = `b.item_id, i.title, b.authors, b.genre, b.binding, b.pages,
 /** Les livres qui se rangent : sur papier, possédés, pas retirés. */
 const SHELVABLE = `i.archived_at IS NULL AND b.format = 'paper' AND b.status <> 'wishlist'`;
 
-function toShelfBook(r: BookRow): ShelfBook {
+function toShelfBook(r: BookRow): ShelfItem {
   const dims = bookDimensions({
     binding: r.binding,
     pages: r.pages,
@@ -69,16 +85,61 @@ function toShelfBook(r: BookRow): ShelfBook {
   });
   return {
     id: r.item_id,
+    kind: "book",
     title: r.title,
     authors: r.authors,
     genre: r.genre,
     binding: r.binding,
     heightCm: dims.heightCm,
     thicknessMm: dims.thicknessMm,
+    depthCm: null,
     estimated: dims.estimated,
     spineColor: r.spine_color,
     hasCover: r.has_cover,
     status: r.status,
+    category: null,
+    fragile: false,
+  };
+}
+
+type ObjectRow = {
+  item_id: string;
+  title: string;
+  width_cm: string | null;
+  height_cm: string | null;
+  depth_cm: string | null;
+  has_photo: boolean;
+  fragile: boolean;
+  category_path: string | null;
+};
+
+const OBJECT_FIELDS = `o.item_id, i.title, o.width_cm::text, o.height_cm::text, o.depth_cm::text, (o.photo IS NOT NULL) AS has_photo, o.fragile,
+  (SELECT coalesce(pc.name || ' › ', '') || c.name FROM object_categories c LEFT JOIN object_categories pc ON pc.id = c.parent_id
+    WHERE c.id = o.category_id) AS category_path`;
+
+/** Les objets qui se rangent : pas retirés, et qui ne sont pas eux-mêmes un meuble du plan. */
+const OBJECT_SHELVABLE = `i.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM homestead_parts hp WHERE hp.object_id = o.item_id)`;
+
+const num = (v: string | null) => (v === null ? null : Number(v));
+
+function toShelfObject(r: ObjectRow): ShelfItem {
+  const foot = objectFootprint({ widthCm: num(r.width_cm), heightCm: num(r.height_cm) });
+  return {
+    id: r.item_id,
+    kind: "object",
+    title: r.title,
+    authors: [],
+    genre: null,
+    binding: null,
+    heightCm: foot.heightCm,
+    thicknessMm: foot.widthMm,
+    depthCm: num(r.depth_cm),
+    estimated: foot.estimated,
+    spineColor: null,
+    hasCover: r.has_photo,
+    status: null,
+    category: r.category_path,
+    fragile: r.fragile,
   };
 }
 
@@ -87,6 +148,9 @@ function toShelfBook(r: BookRow): ShelfBook {
 export type FurnitureSummary = {
   id: string;
   name: string;
+  /** Lot 12B : sa forme, et l'objet de l'inventaire qu'il est. */
+  style: FurnitureStyle;
+  objectId: string | null;
   roomId: string | null;
   roomName: string | null;
   w: number;
@@ -95,12 +159,15 @@ export type FurnitureSummary = {
   columns: number;
   rows: number;
   books: number;
+  /** Lot 12B : objets posés dans ce meuble. */
+  objects: number;
   usedMm: number;
   capacityMm: number;
 };
 
 export type ShelfView = Shelf & {
-  books: ShelfBook[];
+  /** Livres et objets, de gauche à droite. */
+  books: ShelfItem[];
   fill: ReturnType<typeof shelfFill>;
 };
 
@@ -110,15 +177,28 @@ export type LibraryView = {
   /** Livres rangés dans cette maison. */
   placed: number;
   /** Livres sur papier sans place dans cette maison (ou dans un meuble retiré). */
-  unplaced: ShelfBook[];
+  unplaced: ShelfItem[];
+  /** Lot 12B : objets rangés dans cette maison, et objets sans place. */
+  placedObjects: number;
+  unplacedObjects: ShelfItem[];
 };
 
-type FurnitureRow = { id: string; name: string; room_id: string | null; room_name: string | null; w: string; d: string; h: string };
+type FurnitureRow = {
+  id: string;
+  name: string;
+  room_id: string | null;
+  room_name: string | null;
+  w: string;
+  d: string;
+  h: string;
+  furniture_style: FurnitureStyle | null;
+  object_id: string | null;
+};
 
 async function furnitureRows(db: Queryable, site: Site, partIds?: string[]): Promise<FurnitureRow[]> {
   return (
     await db.query<FurnitureRow>(
-      `SELECT f.id, f.name, r.id AS room_id, r.name AS room_name, f.w::text, f.d::text, f.h::text
+      `SELECT f.id, f.name, r.id AS room_id, r.name AS room_name, f.w::text, f.d::text, f.h::text, f.furniture_style, f.object_id
          FROM homestead_parts f LEFT JOIN homestead_parts r ON r.id = f.parent_id
         WHERE f.kind = 'furniture' AND f.site = $1 AND f.archived_at IS NULL AND ($2::uuid[] IS NULL OR f.id = ANY($2::uuid[]))
         ORDER BY r.name NULLS LAST, f.name, f.id`,
@@ -127,20 +207,35 @@ async function furnitureRows(db: Queryable, site: Site, partIds?: string[]): Pro
   ).rows;
 }
 
-/** Les livres rangés sur ces étagères, par étagère, de gauche à droite. */
-async function booksOnShelves(db: Queryable, site: Site, shelfIds: string[]): Promise<Map<string, ShelfBook[]>> {
-  const map = new Map<string, ShelfBook[]>();
+/** Les livres et objets rangés sur ces étagères, par étagère, de gauche à droite. */
+async function itemsOnShelves(db: Queryable, site: Site, shelfIds: string[]): Promise<Map<string, ShelfItem[]>> {
+  const map = new Map<string, ShelfItem[]>();
   if (!shelfIds.length) return map;
-  const rows = (
-    await db.query<BookRow & { shelf_id: string }>(
-      `SELECT p.shelf_id, ${BOOK_FIELDS}
+  type Placed = { shelf_id: string; position: number; placed_at: Date };
+  const books = (
+    await db.query<BookRow & Placed>(
+      `SELECT p.shelf_id, p.position, p.placed_at, ${BOOK_FIELDS}
          FROM placements p JOIN books b ON b.item_id = p.item_id JOIN items i ON i.id = b.item_id
-        WHERE p.site = $1 AND p.shelf_id = ANY($2::uuid[]) AND i.archived_at IS NULL
-        ORDER BY p.shelf_id, p.position, p.placed_at`,
+        WHERE p.site = $1 AND p.shelf_id = ANY($2::uuid[]) AND i.archived_at IS NULL`,
       [site, shelfIds],
     )
-  ).rows;
-  for (const r of rows) map.set(r.shelf_id, [...(map.get(r.shelf_id) ?? []), toShelfBook(r)]);
+  ).rows.map((r) => ({ ...r, item: toShelfBook(r) }));
+  const objects = (
+    await db.query<ObjectRow & Placed>(
+      `SELECT p.shelf_id, p.position, p.placed_at, ${OBJECT_FIELDS}
+         FROM placements p JOIN inventory_objects o ON o.item_id = p.item_id JOIN items i ON i.id = o.item_id
+        WHERE p.site = $1 AND p.shelf_id = ANY($2::uuid[]) AND i.archived_at IS NULL`,
+      [site, shelfIds],
+    )
+  ).rows.map((r) => ({ ...r, item: toShelfObject(r) }));
+  const all = [...books, ...objects].sort(
+    (a, b) =>
+      a.shelf_id.localeCompare(b.shelf_id) ||
+      a.position - b.position ||
+      a.placed_at.getTime() - b.placed_at.getTime() ||
+      a.item.id.localeCompare(b.item.id),
+  );
+  for (const r of all) map.set(r.shelf_id, [...(map.get(r.shelf_id) ?? []), r.item]);
   return map;
 }
 
@@ -148,7 +243,7 @@ async function booksOnShelves(db: Queryable, site: Site, shelfIds: string[]): Pr
 export async function libraryView(db: Queryable, site: Site): Promise<LibraryView> {
   const furniture = await furnitureRows(db, site);
   const shelves = await listShelves(db, { site });
-  const books = await booksOnShelves(
+  const books = await itemsOnShelves(
     db,
     site,
     shelves.map((s) => s.id),
@@ -158,16 +253,20 @@ export async function libraryView(db: Queryable, site: Site): Promise<LibraryVie
     let used = 0;
     let capacity = 0;
     let count = 0;
+    let objects = 0;
     for (const s of own) {
       const list = books.get(s.id) ?? [];
       const fill = shelfFill(s, list);
       used += fill.usedMm;
       capacity += fill.capacityMm;
-      count += list.length;
+      count += list.filter((b) => b.kind === "book").length;
+      objects += list.filter((b) => b.kind === "object").length;
     }
     return {
       id: f.id,
       name: f.name,
+      style: f.furniture_style ?? "bookcase",
+      objectId: f.object_id,
       roomId: f.room_id,
       roomName: f.room_name,
       w: Number(f.w),
@@ -176,6 +275,7 @@ export async function libraryView(db: Queryable, site: Site): Promise<LibraryVie
       columns: own.length ? Math.max(...own.map((s) => s.col)) + 1 : 0,
       rows: own.length ? Math.max(...own.map((s) => s.row)) + 1 : 0,
       books: count,
+      objects,
       usedMm: used,
       capacityMm: capacity,
     };
@@ -191,7 +291,25 @@ export async function libraryView(db: Queryable, site: Site): Promise<LibraryVie
       [site],
     )
   ).rows.map(toShelfBook);
-  return { site, furniture: summaries, placed: summaries.reduce((n, f) => n + f.books, 0), unplaced };
+  const unplacedObjects = (
+    await db.query<ObjectRow>(
+      `SELECT ${OBJECT_FIELDS} FROM inventory_objects o JOIN items i ON i.id = o.item_id
+        WHERE ${OBJECT_SHELVABLE}
+          AND NOT EXISTS (
+            SELECT 1 FROM placements p JOIN furniture_shelves s ON s.id = p.shelf_id JOIN homestead_parts f ON f.id = s.part_id
+             WHERE p.item_id = o.item_id AND p.site = $1 AND f.archived_at IS NULL)
+        ORDER BY i.title LIMIT 2000`,
+      [site],
+    )
+  ).rows.map(toShelfObject);
+  return {
+    site,
+    furniture: summaries,
+    placed: summaries.reduce((n, f) => n + f.books, 0),
+    unplaced,
+    placedObjects: summaries.reduce((n, f) => n + f.objects, 0),
+    unplacedObjects,
+  };
 }
 
 export type FurnitureView = {
@@ -216,7 +334,7 @@ export async function furnitureView(db: Queryable, partId: string): Promise<Furn
   if (!summary) return null;
   const all = await listShelves(db, { site });
   const shelves = all.filter((s) => s.partId === partId);
-  const books = await booksOnShelves(
+  const books = await itemsOnShelves(
     db,
     site,
     shelves.map((s) => s.id),
@@ -232,34 +350,41 @@ export async function furnitureView(db: Queryable, partId: string): Promise<Furn
       id: f.id,
       name: f.name,
       roomName: f.roomName,
-      shelves: all.filter((s) => s.partId === f.id).map((s) => ({ id: s.id, label: shelfName(s, f.columns) })),
+      shelves: all
+        .filter((s) => s.partId === f.id)
+        .map((s) => ({ id: s.id, label: shelfName(s, f.columns, FURNITURE_STYLES[f.style].surface) })),
     })),
   };
 }
 
+/** Ce que montre le devant d'une étagère sur le plan : un trait par livre, un bloc par objet (`ratio` : sa hauteur sur celle de l'étagère). */
+export type FrontSpine = { color: string | null; mm: number; object?: boolean; ratio?: number };
+export type FurnitureFronts = Record<string, { col: number; row: number; spines: FrontSpine[] }[]>;
+
 /** Pour le plan 3D : la couleur des dos de chaque étagère, de gauche à droite (le devant des meubles). */
-export async function furnitureFronts(
-  db: Queryable,
-  site: Site,
-): Promise<Record<string, { col: number; row: number; spines: { color: string | null; mm: number }[] }[]>> {
+export async function furnitureFronts(db: Queryable, site: Site): Promise<FurnitureFronts> {
   const shelves = await listShelves(db, { site });
-  const books = await booksOnShelves(
+  const books = await itemsOnShelves(
     db,
     site,
     shelves.map((s) => s.id),
   );
-  const out: Record<string, { col: number; row: number; spines: { color: string | null; mm: number }[] }[]> = {};
+  const out: FurnitureFronts = {};
   for (const s of shelves) {
     (out[s.partId] ??= []).push({
       col: s.col,
       row: s.row,
-      spines: (books.get(s.id) ?? []).map((b) => ({ color: b.spineColor, mm: b.thicknessMm })),
+      spines: (books.get(s.id) ?? []).map((b) =>
+        b.kind === "object"
+          ? { color: null, mm: b.thicknessMm, object: true, ratio: Math.min(1, b.heightCm / Math.max(1, s.heightCm)) }
+          : { color: b.spineColor, mm: b.thicknessMm },
+      ),
     });
   }
   return out;
 }
 
-/** Où est un livre, dans chaque maison. */
+/** Où est un livre (ou un objet), dans chaque maison. `shelf` : « Colonne 2, étagère 3 », « Dessus ». */
 export async function placesOf(
   db: Queryable,
   itemId: string,
@@ -273,9 +398,10 @@ export async function placesOf(
     row: number;
     columns: number;
     position: number;
+    shelf: string;
   }[]
 > {
-  return (
+  const rows = (
     await db.query<{
       site: Site;
       furnitureId: string;
@@ -285,9 +411,10 @@ export async function placesOf(
       row: number;
       columns: number;
       position: number;
+      style: FurnitureStyle | null;
     }>(
       `SELECT p.site, f.id AS "furnitureId", f.name AS "furnitureName", r.name AS "roomName", s.col, s.row, p.position,
-              (SELECT max(x.col) + 1 FROM furniture_shelves x WHERE x.part_id = f.id)::int AS columns
+              f.furniture_style AS style, (SELECT max(x.col) + 1 FROM furniture_shelves x WHERE x.part_id = f.id)::int AS columns
          FROM placements p JOIN furniture_shelves s ON s.id = p.shelf_id JOIN homestead_parts f ON f.id = s.part_id
          LEFT JOIN homestead_parts r ON r.id = f.parent_id
         WHERE p.item_id = $1 AND f.archived_at IS NULL
@@ -295,6 +422,7 @@ export async function placesOf(
       [itemId],
     )
   ).rows;
+  return rows.map(({ style, ...r }) => ({ ...r, shelf: shelfName(r, r.columns, FURNITURE_STYLES[style ?? "bookcase"].surface) }));
 }
 
 // ── Ranger ───────────────────────────────────────────────────────────────
@@ -333,14 +461,26 @@ async function assertShelvable(db: Queryable, itemId: string): Promise<string> {
       [itemId],
     )
   ).rows[0];
-  if (!row) throw new AppError("NOT_FOUND", "livre introuvable");
-  if (row.format !== "paper") throw new AppError("INVALID_INPUT", "seul un livre papier se range sur une étagère");
-  if (row.status === "wishlist") throw new AppError("INVALID_INPUT", "une envie n'est pas encore à toi : rien à ranger");
-  return row.title;
+  if (row) {
+    if (row.format !== "paper") throw new AppError("INVALID_INPUT", "seul un livre papier se range sur une étagère");
+    if (row.status === "wishlist") throw new AppError("INVALID_INPUT", "une envie n'est pas encore à toi : rien à ranger");
+    return row.title;
+  }
+  // Lot 12B : un objet de l'inventaire se range comme un livre, sauf s'il est lui-même un meuble du plan.
+  const object = (
+    await db.query<{ title: string; furniture: boolean }>(
+      `SELECT i.title, EXISTS (SELECT 1 FROM homestead_parts hp WHERE hp.object_id = o.item_id) AS furniture
+         FROM inventory_objects o JOIN items i ON i.id = o.item_id WHERE o.item_id = $1 AND i.archived_at IS NULL`,
+      [itemId],
+    )
+  ).rows[0];
+  if (!object) throw new AppError("NOT_FOUND", "livre ou objet introuvable");
+  if (object.furniture) throw new AppError("INVALID_INPUT", "cet objet est un meuble du plan : il ne se pose pas sur une étagère");
+  return object.title;
 }
 
 /**
- * Pose un livre sur une étagère, au rang voulu (ou au bout). S'il était déjà
+ * Pose un livre (ou un objet) sur une étagère, au rang voulu (ou au bout). S'il était déjà
  * rangé dans cette maison, il quitte sa place : ses anciens voisins se
  * resserrent. Rend son rang final.
  */
@@ -388,7 +528,7 @@ export async function placeItem(
 
 export const unplaceSchema = z.object({ itemId: z.uuid(), site: z.enum(SITE_IDS) });
 
-/** Retire un livre de son étagère (il redevient « à ranger » dans cette maison). */
+/** Retire un livre ou un objet de son étagère (il redevient « à ranger » dans cette maison). */
 export async function unplaceItem(db: Queryable, input: z.input<typeof unplaceSchema>, actor: Actor): Promise<void> {
   const data = unplaceSchema.parse(input);
   await withTransaction(db, async (client) => {
@@ -399,7 +539,7 @@ export async function unplaceItem(db: Queryable, input: z.input<typeof unplaceSc
         data.site,
       ])
     ).rows[0];
-    if (!before) throw new AppError("NOT_FOUND", "ce livre n'est pas rangé dans cette maison");
+    if (!before) throw new AppError("NOT_FOUND", "rien de rangé à ce nom dans cette maison");
     await writeOrder(client, before.shelf_id, data.site, await shelfOrder(client, before.shelf_id, data.site));
     await emitEvent(client, {
       type: "inventory.placement_changed",
@@ -433,7 +573,7 @@ export async function scanToShelf(
   const scan = await addBookByIsbn(db, source, data.isbn, { status: "to_read", format: "paper" }, actor);
   if (!scan.found) return scan;
   const position = await placeItem(db, { itemId: scan.id, shelfId: shelf.id, position: null }, actor, "scanned");
-  const list = (await booksOnShelves(db, shelf.site, [shelf.id])).get(shelf.id) ?? [];
+  const list = (await itemsOnShelves(db, shelf.site, [shelf.id])).get(shelf.id) ?? [];
   const fill = shelfFill(shelf, list);
   const book = list.find((b) => b.id === scan.id);
   return {
@@ -455,12 +595,13 @@ export const shelvingSchema = z.object({ site: z.enum(SITE_IDS), keepPlaced: z.b
 export async function shelvingProposal(
   db: Queryable,
   input: z.input<typeof shelvingSchema>,
-): Promise<ShelvingProposal & { shelves: Shelf[]; books: Map<string, ShelfBook> }> {
+): Promise<ShelvingProposal & { shelves: Shelf[]; books: Map<string, ShelfItem> }> {
   const data = shelvingSchema.parse(input);
-  const furniture = await furnitureRows(db, data.site);
+  // Le pré-tri ne range des livres que dans les bibliothèques (pas sur un lit ni dans une commode).
+  const furniture = (await furnitureRows(db, data.site)).filter((f) => (f.furniture_style ?? "bookcase") === "bookcase");
   const order = new Map(furniture.map((f, i) => [f.id, i]));
   const shelves = (await listShelves(db, { site: data.site })).filter((s) => order.has(s.partId));
-  const rows = (
+  const all = (
     await db.query<BookRow & { shelf_id: string | null }>(
       `SELECT ${BOOK_FIELDS},
               (SELECT p.shelf_id FROM placements p JOIN furniture_shelves s ON s.id = p.shelf_id JOIN homestead_parts f ON f.id = s.part_id
@@ -470,7 +611,22 @@ export async function shelvingProposal(
       [data.site],
     )
   ).rows;
+  // Un livre posé ailleurs que dans une bibliothèque (sur une table, dans une commode) y reste, si Alex garde les places.
+  const shelfIds = new Set(shelves.map((s) => s.id));
+  const rows = (data.keepPlaced ? all.filter((r) => !r.shelf_id || shelfIds.has(r.shelf_id)) : all).map((r) =>
+    r.shelf_id && !shelfIds.has(r.shelf_id) ? { ...r, shelf_id: null } : r,
+  );
   const books = new Map(rows.map((r) => [r.item_id, toShelfBook(r)]));
+  // Les objets posés restent où Alex les a mis : le pré-tri compte leur place.
+  const fixed = [
+    ...(
+      await itemsOnShelves(
+        db,
+        data.site,
+        shelves.map((s) => s.id),
+      )
+    ).entries(),
+  ].flatMap(([shelfId, list]) => list.filter((i) => i.kind === "object").map((i) => ({ shelfId, widthMm: i.thicknessMm })));
   const proposal = proposeShelving(
     shelves.map((s) => ({ ...s, furnitureOrder: order.get(s.partId)! })),
     rows.map((r) => {
@@ -485,7 +641,7 @@ export async function shelvingProposal(
         shelfId: r.shelf_id,
       };
     }),
-    { keepPlaced: data.keepPlaced },
+    { keepPlaced: data.keepPlaced, fixed },
   );
   return { ...proposal, shelves, books };
 }
@@ -493,7 +649,8 @@ export async function shelvingProposal(
 /**
  * Applique la proposition (recalculée au moment d'appliquer, sur les mêmes
  * règles) : les étagères reçoivent leur genre, les livres leur place.
- * Sans `keepPlaced`, tous les livres de la maison sont d'abord retirés.
+ * Sans `keepPlaced`, tous les livres de la maison sont d'abord retirés (les
+ * objets, jamais).
  */
 export async function applyShelving(
   db: Queryable,
@@ -507,7 +664,14 @@ export async function applyShelving(
     for (const label of proposal.labels)
       await client.query(`UPDATE furniture_shelves SET genre = $2 WHERE id = $1`, [label.shelfId, label.genre]);
     if (!data.keepPlaced) {
-      await client.query(`DELETE FROM placements p USING books b WHERE p.item_id = b.item_id AND p.site = $1`, [data.site]);
+      // Seuls les livres sont retirés ; les objets gardent leur place, resserrée à gauche.
+      const touched = (
+        await client.query<{ shelf_id: string }>(
+          `DELETE FROM placements p USING books b WHERE p.item_id = b.item_id AND p.site = $1 RETURNING p.shelf_id`,
+          [data.site],
+        )
+      ).rows.map((r) => r.shelf_id);
+      for (const shelfId of new Set(touched)) await writeOrder(client, shelfId, data.site, await shelfOrder(client, shelfId, data.site));
     }
     for (const p of proposal.placements) {
       await client.query(
@@ -557,6 +721,119 @@ export async function shelfTargets(db: Queryable, site: Site): Promise<{ id: str
   return furniture.flatMap((f) => {
     const own = shelves.filter((s) => s.partId === f.id);
     const columns = own.length ? Math.max(...own.map((s) => s.col)) + 1 : 1;
-    return own.map((s) => ({ id: s.id, label: `${f.name}${f.room_name ? ` (${f.room_name})` : ""} — ${shelfName(s, columns)}` }));
+    const surface = FURNITURE_STYLES[f.furniture_style ?? "bookcase"].surface;
+    return own.map((s) => ({ id: s.id, label: `${f.name}${f.room_name ? ` (${f.room_name})` : ""} — ${shelfName(s, columns, surface)}` }));
   });
+}
+
+// ── Déménagement (lot 12B) ───────────────────────────────────────────────
+
+/**
+ * Le plan de déménagement : tout ce qui a une place chez moi et/ou au
+ * Homestead, mis en cartons par `movingPlan`. Rien n'est écrit.
+ */
+export async function movingPlanView(db: Queryable): Promise<MovingPlan> {
+  const places = (
+    await db.query<{
+      item_id: string;
+      site: Site;
+      position: number;
+      col: number;
+      row: number;
+      furniture_id: string;
+      furniture_name: string;
+      room_name: string | null;
+      furniture_style: FurnitureStyle | null;
+      columns: number;
+    }>(
+      `SELECT p.item_id, p.site, p.position, s.col, s.row, f.id AS furniture_id, f.name AS furniture_name, r.name AS room_name,
+              f.furniture_style, (SELECT max(x.col) + 1 FROM furniture_shelves x WHERE x.part_id = f.id)::int AS columns
+         FROM placements p JOIN furniture_shelves s ON s.id = p.shelf_id JOIN homestead_parts f ON f.id = s.part_id
+         LEFT JOIN homestead_parts r ON r.id = f.parent_id
+        WHERE f.archived_at IS NULL`,
+    )
+  ).rows;
+  const ids = [...new Set(places.map((p) => p.item_id))];
+  const items = new Map<string, ShelfItem>();
+  if (ids.length) {
+    for (const r of (
+      await db.query<BookRow>(
+        `SELECT ${BOOK_FIELDS} FROM books b JOIN items i ON i.id = b.item_id WHERE ${SHELVABLE} AND b.item_id = ANY($1::uuid[])`,
+        [ids],
+      )
+    ).rows)
+      items.set(r.item_id, toShelfBook(r));
+    for (const r of (
+      await db.query<ObjectRow>(
+        `SELECT ${OBJECT_FIELDS} FROM inventory_objects o JOIN items i ON i.id = o.item_id WHERE ${OBJECT_SHELVABLE} AND o.item_id = ANY($1::uuid[])`,
+        [ids],
+      )
+    ).rows)
+      items.set(r.item_id, toShelfObject(r));
+  }
+  const placeOf = (r: (typeof places)[number]): MovingPlace => ({
+    furnitureId: r.furniture_id,
+    furnitureName: r.furniture_name,
+    roomName: r.room_name,
+    shelfLabel: shelfName(r, r.columns, FURNITURE_STYLES[r.furniture_style ?? "bookcase"].surface),
+    col: r.col,
+    row: r.row,
+    position: r.position,
+  });
+  const movingItems: MovingItem[] = [...items.values()].map((item) => {
+    const home = places.find((p) => p.item_id === item.id && p.site === "home");
+    const there = places.find((p) => p.item_id === item.id && p.site === "homestead");
+    return {
+      id: item.id,
+      kind: item.kind,
+      title: item.title,
+      widthMm: item.thicknessMm,
+      heightCm: item.heightCm,
+      depthCm: item.depthCm,
+      fragile: item.fragile,
+      from: home ? placeOf(home) : null,
+      to: there ? placeOf(there) : null,
+    };
+  });
+  const linked = (
+    await db.query<{ object_id: string; title: string; site: Site; name: string; room_name: string | null }>(
+      `SELECT f.object_id, i.title, f.site, f.name, r.name AS room_name
+         FROM homestead_parts f JOIN items i ON i.id = f.object_id LEFT JOIN homestead_parts r ON r.id = f.parent_id
+        WHERE f.kind = 'furniture' AND f.object_id IS NOT NULL AND f.archived_at IS NULL AND i.archived_at IS NULL`,
+    )
+  ).rows;
+  const furniture = new Map<string, MovingFurniture>();
+  for (const l of linked) {
+    const entry = furniture.get(l.object_id) ?? { objectId: l.object_id, name: l.title, from: null, to: null };
+    const label = furnitureLabel({ furnitureName: l.name, roomName: l.room_name });
+    if (l.site === "home") entry.from = label;
+    else entry.to = label;
+    furniture.set(l.object_id, entry);
+  }
+  return movingPlan(movingItems, [...furniture.values()]);
+}
+
+/** Les meubles du plan qui sont cet objet (lot 12B) : chez moi, au Homestead. */
+export async function furnitureOfObject(
+  db: Queryable,
+  objectId: string,
+): Promise<{ id: string; site: Site; name: string; roomName: string | null }[]> {
+  return (
+    await db.query<{ id: string; site: Site; name: string; roomName: string | null }>(
+      `SELECT f.id, f.site, f.name, r.name AS "roomName" FROM homestead_parts f LEFT JOIN homestead_parts r ON r.id = f.parent_id
+        WHERE f.object_id = $1 AND f.archived_at IS NULL ORDER BY f.site`,
+      [objectId],
+    )
+  ).rows;
+}
+
+/** Les objets qu'un meuble du plan peut être : le mobilier et les antiquités d'abord, puis les autres. */
+export async function furnitureObjectChoices(db: Queryable): Promise<{ id: string; name: string }[]> {
+  return (
+    await db.query<{ id: string; name: string }>(
+      `SELECT o.item_id AS id, i.title AS name FROM inventory_objects o JOIN items i ON i.id = o.item_id
+        WHERE i.archived_at IS NULL
+        ORDER BY (o.category IN ('mobilier', 'antiquite')) DESC, lower(i.title) LIMIT 1000`,
+    )
+  ).rows;
 }

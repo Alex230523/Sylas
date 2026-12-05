@@ -88,7 +88,7 @@ export default async function InsurancePage() {
                       <td>
                         {o.name}
                         {o.quantity > 1 ? ` (×${o.quantity})` : ""}
-                        <div className="tiny soft">{OBJECT_CATEGORIES[o.category]}</div>
+                        <div className="tiny soft">{o.categoryPath ?? OBJECT_CATEGORIES[o.category]}</div>
                       </td>
                       <td className="tiny">
                         {[o.brand, o.model].filter(Boolean).join(" ") || "—"}

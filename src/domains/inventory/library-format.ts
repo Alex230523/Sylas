@@ -133,6 +133,27 @@ export function bookDimensions(book: BookSize): { heightCm: number; thicknessMm:
   };
 }
 
+/** Largeur supposée d'un objet dont on ne connaît pas les mesures (lot 12B), en millimètres. */
+export const UNKNOWN_OBJECT_WIDTH_MM = 150;
+/** Hauteur supposée d'un objet sans mesures, en centimètres. */
+export const UNKNOWN_OBJECT_HEIGHT_CM = 20;
+
+/**
+ * Place d'un objet sur une étagère (lot 12B) : sa largeur occupe l'étagère
+ * comme l'épaisseur d'un livre. Sans mesures, une estimation prudente.
+ */
+export function objectFootprint(object: { widthCm: number | null; heightCm: number | null }): {
+  widthMm: number;
+  heightCm: number;
+  estimated: boolean;
+} {
+  return {
+    widthMm: object.widthCm === null ? UNKNOWN_OBJECT_WIDTH_MM : Math.max(2, Math.round(object.widthCm * 10)),
+    heightCm: object.heightCm ?? UNKNOWN_OBJECT_HEIGHT_CM,
+    estimated: object.widthCm === null || object.heightCm === null,
+  };
+}
+
 /** Couleur d'un dos sans couverture : une teinte calme tirée du titre (toujours la même pour un livre). */
 export function fallbackSpineColor(title: string): string {
   const palette = ["#7A4E3A", "#2F4A63", "#5B6B3A", "#8A6A2E", "#4E3F63", "#3E5E5A", "#7C3B3B", "#4A4A4A", "#6B5440", "#2E5A7A"];
@@ -175,8 +196,18 @@ export function shelfCells(furniture: { w: number; d: number; h: number }, layou
   return cells;
 }
 
+/** Hauteur libre supposée au-dessus d'une table ou d'un lit (lot 12B), en centimètres. */
+export const SURFACE_FREE_CM = 60;
+
+/** Le dessus d'une table, d'un siège ou d'un lit (lot 12B) : une seule « étagère », toute la surface, 60 cm libres au-dessus. */
+export function surfaceCell(furniture: { w: number; d: number }): ShelfCell {
+  const round = (n: number) => Math.round(n * 10) / 10;
+  return { col: 0, row: 0, widthCm: round(furniture.w * 100), heightCm: SURFACE_FREE_CM, depthCm: round(furniture.d * 100) };
+}
+
 /** « Colonne 2, étagère 3 » (comptées à partir de 1, du haut et de la gauche). */
-export function shelfName(shelf: { col: number; row: number }, columns: number): string {
+export function shelfName(shelf: { col: number; row: number }, columns: number, surface = false): string {
+  if (surface) return "Dessus";
   return columns > 1 ? `Colonne ${shelf.col + 1}, étagère ${shelf.row + 1}` : `Étagère ${shelf.row + 1}`;
 }
 
@@ -241,16 +272,24 @@ const shelfOrder = (a: ShelvingShelf, b: ShelvingShelf) => a.furnitureOrder - b.
  * 4. un livre plus haut que l'étagère passe à la suivante du même genre ;
  *    sans place, il reste « à ranger », avec sa raison.
  * `keepPlaced` : les livres déjà rangés ne bougent pas et leur place est comptée.
+ * `fixed` : ce qui reste toujours en place (les objets, lot 12B), compté de même ;
+ * les livres proposés se posent après eux.
  */
 export function proposeShelving(
   shelvesInput: readonly ShelvingShelf[],
   booksInput: readonly ShelvingBook[],
-  options: { keepPlaced: boolean },
+  options: { keepPlaced: boolean; fixed?: readonly { shelfId: string; widthMm: number }[] },
 ): ShelvingProposal {
   const shelves = [...shelvesInput].sort(shelfOrder);
   const free = new Map(shelves.map((s) => [s.id, s.widthCm * 10]));
   const next = new Map(shelves.map((s) => [s.id, 0]));
   const genreOf = new Map(shelves.map((s) => [s.id, s.genre]));
+  // Lot 12B : les objets posés ne bougent jamais au pré-tri ; ils prennent leur place, et leur étagère n'est plus « libre ».
+  for (const f of options.fixed ?? []) {
+    if (!free.has(f.shelfId)) continue;
+    free.set(f.shelfId, free.get(f.shelfId)! - f.widthMm);
+    next.set(f.shelfId, next.get(f.shelfId)! + 1);
+  }
   const kept = options.keepPlaced ? booksInput.filter((b) => b.shelfId && free.has(b.shelfId)) : [];
   for (const b of kept) {
     free.set(b.shelfId!, free.get(b.shelfId!)! - b.thicknessMm);

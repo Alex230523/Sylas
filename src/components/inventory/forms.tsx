@@ -396,6 +396,11 @@ export type ObjectValues = {
   name: string;
   notes: string | null;
   category: string;
+  categoryId: string | null;
+  widthCm: number | null;
+  heightCm: number | null;
+  depthCm: number | null;
+  fragile: boolean;
   room: string | null;
   collection: string | null;
   brand: string | null;
@@ -408,6 +413,46 @@ export type ObjectValues = {
   warrantyUntil: string | null;
 };
 
+/** Catégories à deux niveaux (lot 12B) : un groupe par catégorie, ses sous-catégories dedans. */
+export type CategoryGroup = { id: string; label: string; children: Option[] };
+
+export function CategorySelect({
+  groups,
+  value,
+  name = "categoryId",
+  label = "Catégorie",
+}: {
+  groups: CategoryGroup[];
+  value?: string | null;
+  name?: string;
+  label?: string;
+}) {
+  const fallback = groups.find((g) => g.label === "Autre")?.id ?? groups[0]?.id ?? "";
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <select className="select" name={name} defaultValue={value ?? fallback}>
+        {groups.map((g) =>
+          g.children.length ? (
+            <optgroup key={g.id} label={g.label}>
+              <option value={g.id}>{g.label} (sans précision)</option>
+              {g.children.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </optgroup>
+          ) : (
+            <option key={g.id} value={g.id}>
+              {g.label}
+            </option>
+          ),
+        )}
+      </select>
+    </label>
+  );
+}
+
 export function ObjectForm({
   object,
   categories,
@@ -415,7 +460,7 @@ export function ObjectForm({
   collections,
 }: {
   object?: ObjectValues;
-  categories: Option[];
+  categories: CategoryGroup[];
   rooms: string[];
   collections: string[];
 }) {
@@ -429,7 +474,11 @@ export function ObjectForm({
         const body = {
           name: text(data.get("name")),
           notes: optional(data.get("notes")),
-          category: text(data.get("category")),
+          categoryId: optional(data.get("categoryId")),
+          widthCm: amount(data.get("widthCm")),
+          heightCm: amount(data.get("heightCm")),
+          depthCm: amount(data.get("depthCm")),
+          fragile: data.get("fragile") === "on",
           room: optional(data.get("room")),
           collection: optional(data.get("collection")),
           brand: optional(data.get("brand")),
@@ -456,7 +505,7 @@ export function ObjectForm({
         <span>Objet</span>
         <input className="input" name="name" required maxLength={200} defaultValue={object?.name} placeholder="Perceuse-visseuse" />
       </label>
-      <Select label="Catégorie" name="category" options={categories} value={object?.category ?? "autre"} />
+      <CategorySelect groups={categories} value={object?.categoryId} />
       <label className="field">
         <span>Pièce (facultatif)</span>
         <input
@@ -520,6 +569,25 @@ export function ObjectForm({
       <label className="field">
         <span>Garantie jusqu&apos;au (facultatif)</span>
         <input className="input" name="warrantyUntil" type="date" defaultValue={object?.warrantyUntil ?? ""} />
+      </label>
+      <fieldset className="form-grid" style={{ gridColumn: "1 / -1" }}>
+        <legend>Mesures en cm (facultatif : la place sur une étagère, le carton au déménagement)</legend>
+        <label className="field">
+          <span>Largeur</span>
+          <input className="input" name="widthCm" inputMode="decimal" defaultValue={object?.widthCm ?? ""} />
+        </label>
+        <label className="field">
+          <span>Hauteur</span>
+          <input className="input" name="heightCm" inputMode="decimal" defaultValue={object?.heightCm ?? ""} />
+        </label>
+        <label className="field">
+          <span>Profondeur</span>
+          <input className="input" name="depthCm" inputMode="decimal" defaultValue={object?.depthCm ?? ""} />
+        </label>
+      </fieldset>
+      <label className="cluster" style={{ gap: 6 }}>
+        <input type="checkbox" name="fragile" defaultChecked={object?.fragile ?? false} />
+        <span>Fragile (emballé seul au déménagement)</span>
       </label>
       <label className="field" style={{ gridColumn: "1 / -1" }}>
         <span>Notes (facultatif)</span>

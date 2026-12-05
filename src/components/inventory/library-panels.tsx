@@ -9,7 +9,7 @@ import { api } from "../use-api";
 /**
  * Panneaux de la bibliothèque (lot 12, ADR 0039) : les genres proposés à
  * valider, la proposition de rangement par genre, et le rangement d'un livre
- * « à ranger » sur une étagère choisie.
+ * (ou, lot 12B, d'un objet) « à ranger » sur une étagère choisie.
  */
 type Proposal = { id: string; title: string; authors: string[]; proposal: string; source: "openlibrary" | "claude" };
 
@@ -145,15 +145,15 @@ export function ShelvingProposal({ site, furniture }: { site: "home" | "homestea
   );
 }
 
-/** Ranger un livre « à ranger » : choisir l'étagère, il se pose au bout. */
-export function PlaceBook({ bookId, title, targets }: { bookId: string; title: string; targets: { id: string; label: string }[] }) {
+/** Ranger un livre ou un objet « à ranger » : choisir l'étagère, il se pose au bout. */
+export function PlaceItem({ itemId, title, targets }: { itemId: string; title: string; targets: { id: string; label: string }[] }) {
   const { busy, error, run } = useAction();
   return (
     <form
       className="cluster"
       style={{ gap: 6 }}
       onSubmit={submitHandler(async (data) => {
-        await run(() => api("/api/inventaire/rangement", { body: { itemId: bookId, shelfId: String(data.get("shelfId")) } }), "Rangé.");
+        await run(() => api("/api/inventaire/rangement", { body: { itemId, shelfId: String(data.get("shelfId")) } }), "Rangé.");
       })}
     >
       <select className="select" name="shelfId" aria-label={`Étagère pour ${title}`} required defaultValue="">

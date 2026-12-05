@@ -473,6 +473,25 @@ Les contraintes de `capture_tokens` (portée « homestead ») et de `homestead_w
  navigateur : couverture → un pixel → POST /api/inventaire/livres/couleurs (une fois par livre)
 ```
 
+## Modèle de données (lot 12B)
+
+| Table               | Migration | Rôle                                                                                                                                    |
+| ------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `object_categories` | 0029      | Catégories des objets, deux niveaux (déclencheur) ; les catégories du lot 8 gardent leur code ; nom unique sous un même parent          |
+| `inventory_objects` | 0029      | Gagne `category_id` (la catégorie choisie), largeur, hauteur, profondeur (cm) et `fragile` ; `category` garde le code du premier niveau |
+| `homestead_parts`   | 0029      | Gagne `furniture_style` (bibliothèque, commode, table, siège, lit, autre) et `object_id` (le meuble est cet objet, une fois par maison) |
+
+### Objets dans les meubles et déménagement ([ADR 0040](decisions/0040-objets-meubles-demenagement.md))
+
+```
+ Inventaire › Objets ─ catégories (POST/PATCH/DELETE /api/inventaire/categories) ─ object_categories
+   fiche d'un objet › Emplacements ─ POST /api/inventaire/rangement (même table placements que les livres)
+ Plan 3D › meuble ─ forme (furniture_style) ─ dessus (une case) ou étagères ─ « c'est un objet » (object_id)
+ pré-tri ─ les objets posés restent (fixed) ; les livres seulement dans les bibliothèques
+ Inventaire › Déménagement ─ movingPlanView : placements chez moi + au Homestead
+   → movingPlan (pur) : un carton par trajet, ~70 cm de dos, fragiles seuls, > 50 cm tel quel → étiquettes
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```

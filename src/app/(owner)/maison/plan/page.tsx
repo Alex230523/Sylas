@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PlanStudio } from "@/components/homestead/plan/studio";
 import { HomeTabs } from "@/components/notes/tabs";
 import { loadPlanView } from "@/domains/homestead/plan-view";
-import { furnitureFronts } from "@/domains/inventory/library";
+import { furnitureFronts, furnitureObjectChoices } from "@/domains/inventory/library";
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -17,7 +17,11 @@ export const dynamic = "force-dynamic";
  */
 export default async function HomePlanPage() {
   await requireOwnerPage();
-  const [view, fronts] = await Promise.all([loadPlanView(getPool(), "home"), furnitureFronts(getPool(), "home")]);
+  const [view, fronts, objects] = await Promise.all([
+    loadPlanView(getPool(), "home"),
+    furnitureFronts(getPool(), "home"),
+    furnitureObjectChoices(getPool()),
+  ]);
   return (
     <div className="stack">
       <div>
@@ -28,7 +32,7 @@ export default async function HomePlanPage() {
         </p>
       </div>
       <HomeTabs current="/maison/plan" />
-      <PlanStudio view={view} today={localDate()} fronts={fronts} />
+      <PlanStudio view={view} today={localDate()} fronts={fronts} objects={objects} />
     </div>
   );
 }

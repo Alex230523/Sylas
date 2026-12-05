@@ -1,4 +1,4 @@
-# `src/domains/inventory` — module Inventaire (lots 8 et 12)
+# `src/domains/inventory` — module Inventaire (lots 8, 12 et 12B)
 
 Bibliothèque, objets (valeur, garantie, photo, facture, achat), wishlist et prêts. Cahier des charges : [docs/cahier-des-charges/inventaire.md](../../../docs/cahier-des-charges/inventaire.md). Décision : [ADR 0034](../../../docs/decisions/0034-inventaire.md).
 
@@ -6,17 +6,19 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module **lit** les Documents (
 
 ## Fichiers
 
-| Fichier             | Rôle                                                                                                                                                                                                                                          | Pur ? |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `format.ts`         | ISBN (10 → 13, clés de contrôle), états et formats des livres, dates de lecture, catégories d'objets, état d'une garantie, totaux pour l'assurance, priorités des envies, état d'un prêt, type d'image d'après ses octets, libellés de Notion | oui   |
-| `books.ts`          | Livres : ajout (un ISBN = un livre), modification (dates de lecture posées au changement d'état), couverture, retrait, liste et recherche, comptes, livres lus sur une période                                                                | non   |
-| `scan.ts`           | « Ajouter par l'ISBN » : livre existant, ou fiche et couverture lues par la source (Open Library), ou raison de la fiche à la main (inconnu, indisponible, coupé)                                                                             | non   |
-| `objects.ts`        | Objets : création, modification, photo, retrait, liste (pièce, collection, recherche), factures reliées (`attached_to`), achat relié (`paid_by`) et achats proposés, garanties à rappeler                                                     | non   |
-| `wishes.ts`         | Envies : création, modification, retrait, « Je l'ai » (objet créé et relié, `created_from`)                                                                                                                                                   | non   |
-| `loans.ts`          | Prêts : ouvrir (tâche de rappel reliée à l'objet et à la personne), rendre (tâche cochée), en retard                                                                                                                                          | non   |
-| `library-format.ts` | Lot 12 : genres et leur lecture dans les sujets d'Open Library, reliures et mesures estimées d'un livre, découpe d'un meuble en étagères, place prise, proposition de rangement par genre (`proposeShelving`), rangs (`reorder`)              | oui   |
-| `library.ts`        | Lot 12 : où est chaque livre dans chaque maison — vue d'une maison et d'un meuble, poser / déplacer / retirer (rangs sans trou), scanner une étagère, proposition puis application du pré-tri, couleur des dos, menus d'étagères              | non   |
-| `genres.ts`         | Lot 12 : file du worker (livres sans genre), sujets d'Open Library, propositions de genre, validation par Alex                                                                                                                                | non   |
+| Fichier             | Rôle                                                                                                                                                                                                                                                | Pur ? |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `format.ts`         | ISBN (10 → 13, clés de contrôle), états et formats des livres, dates de lecture, catégories d'objets, état d'une garantie, totaux pour l'assurance, priorités des envies, état d'un prêt, type d'image d'après ses octets, libellés de Notion       | oui   |
+| `books.ts`          | Livres : ajout (un ISBN = un livre), modification (dates de lecture posées au changement d'état), couverture, retrait, liste et recherche, comptes, livres lus sur une période                                                                      | non   |
+| `scan.ts`           | « Ajouter par l'ISBN » : livre existant, ou fiche et couverture lues par la source (Open Library), ou raison de la fiche à la main (inconnu, indisponible, coupé)                                                                                   | non   |
+| `objects.ts`        | Objets : création, modification, photo, retrait, liste (pièce, collection, recherche), factures reliées (`attached_to`), achat relié (`paid_by`) et achats proposés, garanties à rappeler                                                           | non   |
+| `wishes.ts`         | Envies : création, modification, retrait, « Je l'ai » (objet créé et relié, `created_from`)                                                                                                                                                         | non   |
+| `loans.ts`          | Prêts : ouvrir (tâche de rappel reliée à l'objet et à la personne), rendre (tâche cochée), en retard                                                                                                                                                | non   |
+| `library-format.ts` | Lot 12 : genres et leur lecture dans les sujets d'Open Library, reliures et mesures estimées d'un livre, découpe d'un meuble en étagères, place prise, proposition de rangement par genre (`proposeShelving`), rangs (`reorder`)                    | oui   |
+| `library.ts`        | Lots 12 et 12B : où est chaque livre (et objet) dans chaque maison — vue d'une maison et d'un meuble, poser / déplacer / retirer (rangs sans trou), scanner une étagère, proposition puis application du pré-tri, couleur des dos, menus d'étagères | non   |
+| `genres.ts`         | Lot 12 : file du worker (livres sans genre), sujets d'Open Library, propositions de genre, validation par Alex                                                                                                                                      | non   |
+| `categories.ts`     | Lot 12B : catégories des objets à deux niveaux — arbre et comptes, chemin (« Antiquité › Horlogerie »), résolution d'une catégorie (identifiant ou code d'origine), ajout, renommage, ordre, retrait sans perte d'objet                             | non   |
+| `moving-format.ts`  | Lot 12B : plan de déménagement (`movingPlan`) — cartons par trajet, ordre d'arrivée, ~70 cm de dos, fragiles seuls, objets trop grands, meubles, sans place prévue                                                                                  | oui   |
 
 ## Tables (migration 0024)
 
@@ -30,9 +32,11 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module **lit** les Documents (
 
 Lot 12 (migration 0028) : `books` gagne `genre`, `genre_proposal`, `genre_source`, `genre_attempts`, `subjects`, `binding`, `height_cm`, `thickness_mm`, `spine_color`.
 
+Lot 12B (migration 0029) : nouvelle table `object_categories` (deux niveaux) ; `inventory_objects` gagne `category_id`, `width_cm`, `height_cm`, `depth_cm`, `fragile` ; les meubles du plan (`homestead_parts`) gagnent `furniture_style` et `object_id`.
+
 ## Événements
 
-- **Émis** : `inventory.book_added` (source, format, état), `inventory.book_status`, `inventory.object_saved`, `inventory.image_changed` (couverture ou photo), `inventory.wish_saved`, `inventory.wish_obtained`, `inventory.loan_opened` (sens, avec ou sans date), `inventory.loan_closed` (en retard ou non), `inventory.loan_overdue`, `inventory.warranty_reminded`, `import.notion_inventory_completed`, et au lot 12 `inventory.shelves_changed`, `inventory.placement_changed`, `inventory.genre_proposed`, `inventory.genre_set`, plus `item.*` et `link.*`. Jamais un titre, un nom, un prix ni un numéro de série (ni un genre de livre précis ni un nom de meuble).
+- **Émis** : `inventory.book_added` (source, format, état), `inventory.book_status`, `inventory.object_saved`, `inventory.image_changed` (couverture ou photo), `inventory.wish_saved`, `inventory.wish_obtained`, `inventory.loan_opened` (sens, avec ou sans date), `inventory.loan_closed` (en retard ou non), `inventory.loan_overdue`, `inventory.warranty_reminded`, `import.notion_inventory_completed`, et au lot 12 `inventory.shelves_changed`, `inventory.placement_changed`, `inventory.genre_proposed`, `inventory.genre_set`, au lot 12B `inventory.categories_changed` (action, niveau), plus `item.*` et `link.*`. Jamais un titre, un nom, un prix ni un numéro de série (ni un genre de livre précis ni un nom de meuble).
 - **Audit** : `inventory.book_removed`, `inventory.object_removed`, `inventory.wish_removed`.
 - **Écoutés** : `inventory.book_added` et `import.notion_inventory_completed` réveillent « Genre des livres » (lot 12, aussi toutes les 15 minutes). « Fin de garantie » (8 h 25) et « Prêts en retard » (18 h 05) sont programmées.
 
@@ -45,3 +49,5 @@ Lot 12 (migration 0028) : `books` gagne `genre`, `genre_proposal`, `genre_source
 - Rien de l'inventaire n'est envoyé à Claude, sauf (lot 12) le titre et les auteurs d'un livre au genre flou, pour proposer un genre ; Alex valide, et un genre choisi à la main n'est jamais remplacé.
 - Seuls les livres papier possédés (ni envie, ni numérique, ni audio) se rangent sur une étagère ; un livre a au plus une place par maison.
 - La couleur d'un dos vient du navigateur (couverture réduite à un pixel) ; une couverture changée l'efface.
+- Lot 12B : un objet se range comme un livre (sa largeur compte ; 15 × 20 cm supposés sans mesures). Le pré-tri ne déplace jamais un objet et ne range des livres que dans les bibliothèques. Un objet qui est un meuble du plan ne se pose pas sur une étagère.
+- Lot 12B : retirer une catégorie ne perd aucun objet (sous-catégorie → sa catégorie ; catégorie → « Autre ») ; « Autre » ne se retire pas. `category` garde le code du premier niveau pour les filtres, les événements, l'import et la wishlist.

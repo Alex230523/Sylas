@@ -103,7 +103,7 @@ import { createQuote } from "../src/domains/notes/quotes";
 import { createElement, createSpace, listSpaces, updateSpace } from "../src/domains/homestead/spaces";
 import { addLevel, createPart, getTerrain, saveRelief, updateHomeTerrain } from "../src/domains/homestead/plan";
 import { updateShelf, listShelves } from "../src/domains/homestead/furniture";
-import { applyShelving } from "../src/domains/inventory/library";
+import { applyShelving, placeItem } from "../src/domains/inventory/library";
 import { recordGenreProposal } from "../src/domains/inventory/genres";
 import type { Binding, BookGenre } from "../src/domains/inventory/library-format";
 import { createFlow, createHeatOption, createLine } from "../src/domains/homestead/plan-networks";
@@ -738,6 +738,8 @@ try {
   created += await seedDemoFinds();
   // Lot 12 : « Chez moi », les meubles et les livres rangés (après les livres du lot 8 et le plan du lot 10).
   created += await seedDemoLibrary();
+  // Lot 12B : antiquités et objets rangés, meubles qui sont des objets, déménagement (après la bibliothèque).
+  created += await seedDemoObjectsInFurniture();
 
   let linked = 0;
   for (const link of [
@@ -2049,6 +2051,155 @@ async function seedDemoLibrary(): Promise<number> {
   if (top) await updateShelf(pool, top.id, { genre: "novel" }, "system");
   await applyShelving(pool, { site: "home", keepPlaced: false }, "system");
   await applyShelving(pool, { site: "homestead", keepPlaced: false }, "system");
+  return created;
+}
+
+/**
+ * Lot 12B : une commode Louis XV qui est un objet (chez moi et, prévue, au
+ * Homestead), une table de ferme, des antiquités et objets posés sur les
+ * étagères et les dessus, et leur place prévue au Homestead — de quoi remplir
+ * le plan de déménagement (cartons, fragiles, objet trop grand, sans place).
+ */
+async function seedDemoObjectsInFurniture(): Promise<number> {
+  if ((await pool.query(`SELECT 1 FROM homestead_parts WHERE object_id IS NOT NULL LIMIT 1`)).rowCount) return 0;
+  const salon = (await pool.query<{ id: string }>(`SELECT id FROM homestead_parts WHERE name = 'Salon (démo)' AND site = 'home'`)).rows[0]
+    ?.id;
+  const bureau = (await pool.query<{ id: string }>(`SELECT id FROM homestead_parts WHERE name = 'Bureau (démo)' AND site = 'home'`)).rows[0]
+    ?.id;
+  const reading = (await pool.query<{ id: string }>(`SELECT id FROM homestead_parts WHERE name = 'Salle de lecture (démo)'`)).rows[0]?.id;
+  if (!salon || !bureau) return 0;
+  let created = 0;
+  const sub = async (top: string, name: string) =>
+    (
+      await pool.query<{ id: string }>(
+        `SELECT c.id FROM object_categories c JOIN object_categories p ON p.id = c.parent_id WHERE p.code = $1 AND c.name = $2`,
+        [top, name],
+      )
+    ).rows[0]?.id ?? null;
+  const object = async (input: Parameters<typeof createObject>[1]) => {
+    created++;
+    return createObject(pool, input, "system");
+  };
+  const commode = await object({
+    name: "Commode Louis XV (démo)",
+    categoryId: await sub("antiquite", "Mobilier ancien"),
+    widthCm: 120,
+    heightCm: 88,
+    depthCm: 55,
+    value: 3200,
+    room: "Salon",
+  });
+  const table = await object({
+    name: "Table de ferme (démo)",
+    categoryId: await sub("mobilier", "Tables"),
+    widthCm: 180,
+    heightCm: 76,
+    depthCm: 85,
+    value: 450,
+    room: "Bureau",
+  });
+  const clock = await object({
+    name: "Pendule de cheminée (démo)",
+    categoryId: await sub("antiquite", "Horlogerie"),
+    widthCm: 28,
+    heightCm: 40,
+    depthCm: 14,
+    fragile: true,
+    value: 900,
+  });
+  const vase = await object({
+    name: "Vase en faïence (démo)",
+    categoryId: await sub("antiquite", "Céramique et porcelaine"),
+    widthCm: 16,
+    heightCm: 26,
+    depthCm: 16,
+    fragile: true,
+    value: 180,
+  });
+  const grinder = await object({
+    name: "Moulin à café ancien (démo)",
+    categoryId: await sub("utilitaire", "Cuisine"),
+    widthCm: 14,
+    heightCm: 22,
+    depthCm: 14,
+  });
+  const poster = await object({
+    name: "Affiche de voyage encadrée (démo)",
+    categoryId: await sub("art", "Affiches et estampes"),
+    widthCm: 70,
+    heightCm: 100,
+    depthCm: 3,
+  });
+  const lamp = await object({
+    name: "Lampe de bureau (démo)",
+    categoryId: await sub("mobilier", "Luminaires"),
+    widthCm: 18,
+    heightCm: 45,
+    depthCm: 18,
+  });
+  const part = async (input: Parameters<typeof createPart>[1]) => {
+    created++;
+    return createPart(pool, input, "system");
+  };
+  const homeCommode = await part({
+    site: "home",
+    kind: "furniture",
+    furnitureStyle: "cabinet",
+    objectId: commode,
+    name: "Commode du salon (démo)",
+    parentId: salon,
+    x: 4,
+    y: 1.2,
+    w: 1.2,
+    d: 0.55,
+    h: 0.88,
+  });
+  const homeTable = await part({
+    site: "home",
+    kind: "furniture",
+    furnitureStyle: "table",
+    objectId: table,
+    name: "Table du bureau (démo)",
+    parentId: bureau,
+    x: 11,
+    y: 3,
+    w: 1.8,
+    d: 0.85,
+    h: 0.76,
+  });
+  const homeSalonCase = (
+    await pool.query<{ id: string }>(`SELECT id FROM homestead_parts WHERE name = 'Bibliothèque du salon (démo)' AND site = 'home'`)
+  ).rows[0]?.id;
+  const shelvesOf = async (partId: string) => listShelves(pool, { partIds: [partId] });
+  const put = async (itemId: string, shelfId: string | undefined) => {
+    if (shelfId) await placeItem(pool, { itemId, shelfId, position: null }, "system");
+  };
+  // Chez moi : la pendule et le vase sur la commode (son étagère du haut), le moulin dans la bibliothèque, la lampe sur la table.
+  await put(clock, (await shelvesOf(homeCommode))[0]?.id);
+  await put(vase, (await shelvesOf(homeCommode))[0]?.id);
+  if (homeSalonCase) await put(grinder, (await shelvesOf(homeSalonCase)).at(-1)?.id);
+  await put(lamp, (await shelvesOf(homeTable))[0]?.id);
+  await put(poster, (await shelvesOf(homeCommode)).at(-1)?.id);
+  if (reading) {
+    // Au Homestead : la même commode, prévue dans la salle de lecture, et la place de chaque objet (sauf la lampe).
+    const thereCommode = await part({
+      kind: "furniture",
+      furnitureStyle: "cabinet",
+      objectId: commode,
+      name: "Commode de la salle de lecture (démo)",
+      parentId: reading,
+      x: 45,
+      y: 8.7,
+      w: 1.2,
+      d: 0.55,
+      h: 0.88,
+    });
+    const big = (await pool.query<{ id: string }>(`SELECT id FROM homestead_parts WHERE name = 'Grande bibliothèque (démo)'`)).rows[0]?.id;
+    await put(clock, (await shelvesOf(thereCommode))[0]?.id);
+    await put(vase, (await shelvesOf(thereCommode))[0]?.id);
+    await put(poster, (await shelvesOf(thereCommode)).at(-1)?.id);
+    if (big) await put(grinder, (await shelvesOf(big)).at(-1)?.id);
+  }
   return created;
 }
 

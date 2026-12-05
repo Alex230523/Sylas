@@ -137,12 +137,12 @@ test("un meuble de près : la 3D et la liste, déplacer un livre, le genre d'une
   await expectNoA11yViolations(page);
 
   await first.getByRole("button", { name: "Roman e2e" }).click();
-  const side = page.getByRole("complementary", { name: "Livre choisi" });
+  const side = page.getByRole("complementary", { name: "Livre ou objet choisi" });
   await expect(side.getByRole("heading", { name: "Roman e2e" })).toBeVisible();
   await side.getByLabel("Déplacer vers").selectOption({ label: "Meuble 1 (Pièce 1) — Colonne 2, étagère 1" });
   await side.getByLabel(/^Rang/).fill("1");
   await side.getByRole("button", { name: "Déplacer" }).click();
-  await expect(status("Livre déplacé.")).toBeVisible();
+  await expect(status("Déplacé.")).toBeVisible();
   const target = page.getByRole("article", { name: "Colonne 2, étagère 1" });
   await expect(target.getByRole("listitem").first()).toContainText("Roman e2e");
 

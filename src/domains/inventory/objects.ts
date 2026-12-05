@@ -9,6 +9,7 @@ import { linkItems, unlinkItems } from "../../lib/items/links";
 import { addDays, localDate } from "../../lib/time";
 import { spendingBetween, transactionsByIds, type TransactionRow } from "../finances/overview";
 import { personalContextId } from "./books";
+import { resolveCategory } from "./categories";
 import { OBJECT_CATEGORY_IDS, sniffImage, type ImageType, type ObjectCategory } from "./format";
 
 /**
@@ -23,6 +24,13 @@ export type InventoryObject = {
   name: string;
   notes: string | null;
   category: ObjectCategory;
+  /** Lot 12B : la catégorie choisie (premier ou second niveau) et son chemin (« Antiquité › Horlogerie »). */
+  categoryId: string | null;
+  categoryPath: string | null;
+  widthCm: number | null;
+  heightCm: number | null;
+  depthCm: number | null;
+  fragile: boolean;
   room: string | null;
   collection: string | null;
   brand: string | null;
@@ -53,6 +61,12 @@ export const objectInputSchema = z.object({
   name: z.string().trim().min(1).max(200),
   notes: text(5000),
   category: z.enum(OBJECT_CATEGORY_IDS).default("autre"),
+  /** Lot 12B : la catégorie de la liste modifiable ; elle l'emporte sur `category`. */
+  categoryId: z.uuid().nullish(),
+  widthCm: z.number().min(0.5).max(2000).nullish(),
+  heightCm: z.number().min(0.5).max(2000).nullish(),
+  depthCm: z.number().min(0.5).max(2000).nullish(),
+  fragile: z.boolean().default(false),
   room: text(100),
   collection: text(100),
   brand: text(100),
@@ -71,6 +85,12 @@ type Row = {
   title: string;
   summary: string | null;
   category: ObjectCategory;
+  category_id: string | null;
+  category_path: string | null;
+  width_cm: string | null;
+  height_cm: string | null;
+  depth_cm: string | null;
+  fragile: boolean;
   room: string | null;
   collection: string | null;
   brand: string | null;
@@ -86,7 +106,10 @@ type Row = {
   created_at: Date;
 };
 
-const SELECT = `SELECT o.item_id, i.title, i.summary, o.category, o.room, o.collection, o.brand, o.model, o.serial, o.quantity,
+const SELECT = `SELECT o.item_id, i.title, i.summary, o.category, o.category_id,
+       (SELECT coalesce(p.name || ' › ', '') || c.name FROM object_categories c LEFT JOIN object_categories p ON p.id = c.parent_id
+         WHERE c.id = o.category_id) AS category_path,
+       o.width_cm::text, o.height_cm::text, o.depth_cm::text, o.fragile, o.room, o.collection, o.brand, o.model, o.serial, o.quantity,
        o.purchased_on::text, o.price_cents, o.value_cents, o.warranty_until::text, (o.photo IS NOT NULL) AS has_photo, i.created_at,
        (SELECT l.person_name FROM loans l WHERE l.item_id = o.item_id AND l.returned_on IS NULL AND l.direction = 'out') AS loaned_to
   FROM inventory_objects o JOIN items i ON i.id = o.item_id`;
@@ -97,6 +120,12 @@ function toObject(r: Row): InventoryObject {
     name: r.title,
     notes: r.summary,
     category: r.category,
+    categoryId: r.category_id,
+    categoryPath: r.category_path,
+    widthCm: r.width_cm === null ? null : Number(r.width_cm),
+    heightCm: r.height_cm === null ? null : Number(r.height_cm),
+    depthCm: r.depth_cm === null ? null : Number(r.depth_cm),
+    fragile: r.fragile,
     room: r.room,
     collection: r.collection,
     brand: r.brand,
@@ -118,6 +147,8 @@ export const objectFilterSchema = z.object({
   room: z.string().trim().max(100).optional(),
   collection: z.string().trim().max(100).optional(),
   category: z.enum(OBJECT_CATEGORY_IDS).optional(),
+  /** Lot 12B : une catégorie (et ses sous-catégories) ou une sous-catégorie. */
+  categoryId: z.uuid().optional(),
 });
 
 export async function listObjects(db: Queryable, filter: z.input<typeof objectFilterSchema> = {}): Promise<InventoryObject[]> {
@@ -130,8 +161,9 @@ export async function listObjects(db: Queryable, filter: z.input<typeof objectFi
           AND ($1::text IS NULL OR f_unaccent(lower(i.title || ' ' || coalesce(o.brand, '') || ' ' || coalesce(o.model, '')))
                                   LIKE f_unaccent(lower($1)) ESCAPE '\\')
           AND ($2::text IS NULL OR o.room = $2) AND ($3::text IS NULL OR o.collection = $3) AND ($4::text IS NULL OR o.category = $4)
+          AND ($5::uuid IS NULL OR o.category_id = $5 OR o.category_id IN (SELECT id FROM object_categories WHERE parent_id = $5))
         ORDER BY o.room NULLS LAST, i.title LIMIT 2000`,
-      [like, f.room ?? null, f.collection ?? null, f.category ?? null],
+      [like, f.room ?? null, f.collection ?? null, f.category ?? null, f.categoryId ?? null],
     )
   ).rows.map(toObject);
 }
@@ -170,12 +202,14 @@ export async function createObject(
       { kind: "object", title: data.name, summary: data.notes, contextId: await personalContextId(client) },
       actor,
     );
+    const category = await resolveCategory(client, data);
     await client.query(
-      `INSERT INTO inventory_objects (item_id, category, room, collection, brand, model, serial, quantity, purchased_on, price_cents, value_cents, warranty_until)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      `INSERT INTO inventory_objects (item_id, category, room, collection, brand, model, serial, quantity, purchased_on, price_cents, value_cents,
+                                      warranty_until, category_id, width_cm, height_cm, depth_cm, fragile)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
       [
         item.id,
-        data.category,
+        category.code,
         data.room,
         data.collection,
         data.brand,
@@ -186,13 +220,18 @@ export async function createObject(
         cents(data.price),
         cents(data.value),
         data.warrantyUntil ?? null,
+        category.categoryId,
+        data.widthCm ?? null,
+        data.heightCm ?? null,
+        data.depthCm ?? null,
+        data.fragile,
       ],
     );
     await emitEvent(client, {
       type: "inventory.object_saved",
       actor,
       itemId: item.id,
-      payload: { action: "created", category: data.category, source: options.source ?? "sylas" },
+      payload: { action: "created", category: category.code, source: options.source ?? "sylas" },
     });
     return item.id;
   });
@@ -214,15 +253,20 @@ export async function updateObject(db: Queryable, id: string, patch: z.input<typ
     }
     const pick = <K extends keyof typeof data>(key: K, fallback: unknown) => (data[key] !== undefined ? (data[key] ?? null) : fallback);
     const warrantyUntil = pick("warrantyUntil", current.warrantyUntil) as string | null;
+    const category =
+      data.categoryId !== undefined || data.category !== undefined
+        ? await resolveCategory(client, { categoryId: data.categoryId, category: data.category })
+        : { categoryId: current.categoryId, code: current.category };
     await client.query(
       `UPDATE inventory_objects SET category = $2, room = $3, collection = $4, brand = $5, model = $6, serial = $7, quantity = $8,
               purchased_on = $9, price_cents = $10, value_cents = $11, warranty_until = $12,
               -- Une nouvelle date de fin de garantie rouvre le rappel.
-              warranty_notified_for = CASE WHEN $12::date IS DISTINCT FROM warranty_until THEN NULL ELSE warranty_notified_for END
+              warranty_notified_for = CASE WHEN $12::date IS DISTINCT FROM warranty_until THEN NULL ELSE warranty_notified_for END,
+              category_id = $13, width_cm = $14, height_cm = $15, depth_cm = $16, fragile = $17
         WHERE item_id = $1`,
       [
         id,
-        data.category ?? current.category,
+        category.code,
         pick("room", current.room),
         pick("collection", current.collection),
         pick("brand", current.brand),
@@ -233,13 +277,18 @@ export async function updateObject(db: Queryable, id: string, patch: z.input<typ
         data.price !== undefined ? cents(data.price) : current.priceCents,
         data.value !== undefined ? cents(data.value) : current.valueCents,
         warrantyUntil,
+        category.categoryId,
+        pick("widthCm", current.widthCm),
+        pick("heightCm", current.heightCm),
+        pick("depthCm", current.depthCm),
+        data.fragile ?? current.fragile,
       ],
     );
     await emitEvent(client, {
       type: "inventory.object_saved",
       actor,
       itemId: id,
-      payload: { action: "updated", category: data.category ?? current.category, source: "sylas" },
+      payload: { action: "updated", category: category.code, source: "sylas" },
     });
   });
 }
