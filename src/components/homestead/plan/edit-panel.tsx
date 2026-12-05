@@ -263,7 +263,9 @@ export function PartEditor({
           const space = String(data.get("spaceId") ?? "keep");
           if (space !== "keep") patch.spaceId = space === "" ? null : space;
           if (isFurniture) {
+            // Ni toit, ni matière, ni arcades pour un meuble : leurs champs ne sont pas affichés.
             delete patch.roof;
+            delete patch.material;
             delete patch.arches;
             const style = String(data.get("furnitureStyle") ?? "");
             if (style && style !== part.furnitureStyle) patch.furnitureStyle = style;
