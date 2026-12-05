@@ -12,7 +12,7 @@ import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e
  */
 const folder = process.env.SYLAS_E2E_CAPTURES;
 
-test("captures d'écran des lots 1 à 11 (données de démonstration)", async ({ browser }) => {
+test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({ browser }) => {
   test.skip(!folder, "SYLAS_E2E_CAPTURES non défini");
   test.setTimeout(240_000);
   // Le plan 3D de démonstration remplace celui posé par le parcours du lot 10.
@@ -199,5 +199,24 @@ test("captures d'écran des lots 1 à 11 (données de démonstration)", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/homestead/trouvailles");
   await page.screenshot({ path: `${folder}/L0-iphone-trouvailles.png`, fullPage: true });
+  // Bibliothèque en 3D (lot 12) : les deux maisons, un meuble de près, le plan de « Chez moi ».
+  const bookcase = async (name: string) => {
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true });
+  };
+  await page.goto("/inventaire/bibliotheque?maison=home");
+  await page.screenshot({ path: `${folder}/O0-iphone-bibliotheque.png`, fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/inventaire/bibliotheque?maison=home");
+  await page.screenshot({ path: `${folder}/M0-bibliotheque.png`, fullPage: true });
+  await page.goto("/inventaire/bibliotheque?maison=homestead");
+  await page.screenshot({ path: `${folder}/M1-bibliotheque-homestead.png`, fullPage: true });
+  await page.goto("/inventaire/bibliotheque?maison=home");
+  await page.getByRole("link", { name: "Bibliothèque du salon (démo)" }).click();
+  await bookcase("M2-meuble");
+  await page.goto("/maison/plan");
+  await page.getByRole("button", { name: "Sans toits" }).click();
+  await page.getByRole("button", { name: "Ouvrir Bibliothèque du salon (démo)" }).click();
+  await bookcase("M3-plan-chez-moi");
   await context.close();
 });

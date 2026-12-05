@@ -1,4 +1,4 @@
-# `src/domains/homestead` — module Homestead (lots 7, 10 et 11)
+# `src/domains/homestead` — module Homestead (lots 7, 10, 11 et 12)
 
 Le projet d'autonomie : espaces × systèmes vitaux × phases × budget, éléments à prévoir, dépenses reliées aux finances, potager, recherche de terrain, dossier de transmission. Cahier des charges : [docs/cahier-des-charges/homestead.md](../../../docs/cahier-des-charges/homestead.md). Décision : [ADR 0033](../../../docs/decisions/0033-homestead.md).
 
@@ -27,6 +27,16 @@ Repère : mètres, x vers l'est, y vers le sud, z vers le haut, origine au coin 
 | `plan-networks.ts` | Lignes, flux estimés, options de chauffage                                                                                                                                     | non   |
 | `maintenance.ts`   | Règles d'entretien : création (geste vérifié), « fait », règles dues, mesures à vérifier, alerte, tâche ouverte                                                                | non   |
 | `plan-view.ts`     | Tout ce que la page affiche, en une lecture : plan, réseaux, entretien avec la mesure, chauffage comparé, étapes, plantes, appareils par zone                                  | non   |
+
+### Meubles et « Chez moi » (lot 12, [ADR 0039](../../../docs/decisions/0039-bibliotheque-3d.md))
+
+Les parties portent leur maison (`site` : `homestead` ou `home`). « Chez moi », le logement d'aujourd'hui, réutilise tout l'atelier (bâtiments, niveaux, pièces) avec sa propre emprise (`home_plan`), sans relief, réseaux, entretien, chauffage ni espace du lot 7. Un meuble (`furniture`) se pose dans une pièce, une pièce extérieure, un kiosque ou une « autre » partie de la même maison, suit sa pièce et part avec elle.
+
+| Fichier        | Rôle                                                                                                                                                                  | Pur ? |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `furniture.ts` | Étagères d'un meuble (`furniture_shelves`) : découpe en colonnes × étagères à vraies mesures, redécoupe qui garde les cases restantes, genre et hauteur d'une étagère | non   |
+
+Les livres rangés sur ces étagères sont dans `src/domains/inventory/library.ts`.
 
 ### Trouvailles (lot 11, [ADR 0038](../../../docs/decisions/0038-trouvailles-du-homestead.md))
 
@@ -62,7 +72,7 @@ Repère : mètres, x vers l'est, y vers le sud, z vers le haut, origine au coin 
 
 ## Événements
 
-- **Émis** : `homestead.space_changed` (créé ou modifié, état), `homestead.garden_reminded` (geste, nombre de plantes), `homestead.listing_added` (source), `homestead.listing_rated` (état), `homestead.alert_read` (nombre d'annonces), plus `item.*` et `link.*`. Plan 3D : `homestead.plan_changed`, `part_changed`, `line_changed`, `flow_changed`, `maintenance_changed`, `maintenance_due`, `heat_option_changed` (la sorte ou le réseau seulement). Trouvailles : `homestead.find_captured` (canal, avec ou sans lien), `homestead.find_changed` (geste, sorte), `import.notion_finds_completed` (des nombres). Jamais un nom, un lieu, une mesure ni un prix.
+- **Émis** : `homestead.space_changed` (créé ou modifié, état), `homestead.garden_reminded` (geste, nombre de plantes), `homestead.listing_added` (source), `homestead.listing_rated` (état), `homestead.alert_read` (nombre d'annonces), plus `item.*` et `link.*`. Plan 3D : `homestead.plan_changed`, `part_changed`, `line_changed`, `flow_changed`, `maintenance_changed`, `maintenance_due`, `heat_option_changed` (la sorte ou le réseau seulement). Trouvailles : `homestead.find_captured` (canal, avec ou sans lien), `homestead.find_changed` (geste, sorte), `import.notion_finds_completed` (des nombres). Depuis le lot 12, `homestead.part_changed` dit aussi la maison, et `homestead.plan_changed` peut dire « home » (taille de « Chez moi »). Jamais un nom, un lieu, une mesure ni un prix.
 - **Audit** : `homestead.space_removed`, `homestead.element_removed`, `homestead.plant_removed`, `homestead.listing_removed`, `homestead.criteria_saved`, `homestead.part_removed`, `homestead.maintenance_removed`, `homestead.find_removed`.
 - **Écoutés** : `mail.triaged` → « Annonces de terrain ». « Calendrier potager » est programmée (8 h 20). `home.synced` → « Entretien du Homestead » (aussi chaque matin à 7 h 40). `homestead.find_captured` et `import.notion_finds_completed` → « Trouvailles du Homestead » (aussi toutes les 10 minutes).
 

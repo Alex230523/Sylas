@@ -517,6 +517,19 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     ai: "trouvailles",
     outbound: "Les sites des liens partagés (lecture de leur titre et de leur image)",
   },
+  {
+    id: "genres-livres",
+    name: "Genre des livres",
+    description:
+      "Un livre sans genre : SYLAS lit ses sujets dans Open Library (par l'ISBN seul) ; si c'est flou, Claude Haiku, sans outil, propose un genre d'après le titre et l'auteur. Tu valides dans Inventaire › Bibliothèque ; le pré-tri range ensuite par genre.",
+    lot: 12,
+    modules: ["inventaire"],
+    events: ["inventory.book_added", "import.notion_inventory_completed"],
+    schedule: { kind: "interval", minutes: 15 },
+    defaultEnabled: true,
+    ai: "genres",
+    outbound: "Open Library (l'ISBN seul, pour les sujets du livre)",
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

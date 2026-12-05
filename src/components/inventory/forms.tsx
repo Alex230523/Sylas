@@ -5,6 +5,7 @@ import { useState } from "react";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api, upload } from "../use-api";
+import { bindingOptions, bookGenreOptions } from "./choices";
 import { IsbnScanner } from "./isbn-scanner";
 
 /**
@@ -214,7 +215,14 @@ export type BookEditValues = {
   finishedOn: string | null;
   shelf: string | null;
   notes: string | null;
+  /** Lot 12 : genre, reliure et mesures (vides : estimées). */
+  genre: string | null;
+  binding: string;
+  heightCm: number | null;
+  thicknessMm: number | null;
 };
+
+const decimal = (value: FormDataEntryValue | null) => (text(value) ? Number(text(value).replace(",", ".")) : null);
 
 export function BookEdit({ book, statuses, formats }: { book: BookEditValues; statuses: Option[]; formats: Option[] }) {
   const { busy, error, notice, run } = useAction();
@@ -243,6 +251,10 @@ export function BookEdit({ book, statuses, formats }: { book: BookEditValues; st
                 finishedOn: optional(data.get("finishedOn")),
                 shelf: optional(data.get("shelf")),
                 notes: optional(data.get("notes")),
+                genre: optional(data.get("genre")),
+                binding: text(data.get("binding")),
+                heightCm: decimal(data.get("heightCm")),
+                thicknessMm: decimal(data.get("thicknessMm")),
               },
             }),
           "Livre enregistré.",
@@ -274,8 +286,18 @@ export function BookEdit({ book, statuses, formats }: { book: BookEditValues; st
         <span>Fini le</span>
         <input className="input" name="finishedOn" type="date" defaultValue={book.finishedOn ?? ""} />
       </label>
+      <Select label="Genre" name="genre" options={bookGenreOptions} value={book.genre} empty="Pas encore choisi" />
+      <Select label="Reliure (donne la hauteur)" name="binding" options={bindingOptions} value={book.binding} />
       <label className="field">
-        <span>Étagère (facultatif)</span>
+        <span>Hauteur (cm, vide : d&apos;après la reliure)</span>
+        <input className="input" name="heightCm" inputMode="decimal" defaultValue={book.heightCm ?? ""} />
+      </label>
+      <label className="field">
+        <span>Épaisseur (mm, vide : d&apos;après les pages)</span>
+        <input className="input" name="thicknessMm" inputMode="decimal" defaultValue={book.thicknessMm ?? ""} />
+      </label>
+      <label className="field">
+        <span>Repère libre (facultatif)</span>
         <input className="input" name="shelf" maxLength={100} defaultValue={book.shelf ?? ""} placeholder="Salon, étagère du haut" />
       </label>
       <label className="field">

@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import {
   catalog,
+  FURNITURE_HOSTS,
   LINE_KINDS,
   lineKindsOf,
   MATERIALS,
@@ -12,6 +14,7 @@ import {
   levelName,
   type LineKind,
   type PartKind,
+  type Site,
 } from "@/domains/homestead/plan-format";
 import type { BrushMode } from "@/domains/homestead/plan-geometry";
 import type { PlanPart } from "@/domains/homestead/plan";
@@ -55,7 +58,9 @@ export function ToolPanel({
   onSaveRelief,
   onResetRelief,
   busy,
+  site = "homestead",
 }: {
+  site?: Site;
   edit: EditTool;
   setEdit: (tool: EditTool) => void;
   linePoints: number;
@@ -75,22 +80,27 @@ export function ToolPanel({
         <button type="button" className="tool" aria-pressed={edit.tool === "move"} onClick={() => setEdit({ tool: "move" })}>
           Déplacer
         </button>
-        <button
-          type="button"
-          className="tool"
-          aria-pressed={edit.tool === "line"}
-          onClick={() => setEdit({ tool: "line", kind: "rigole" })}
-        >
-          Tracer
-        </button>
-        <button
-          type="button"
-          className="tool"
-          aria-pressed={edit.tool === "relief"}
-          onClick={() => setEdit({ tool: "relief", mode: "raise", radius: 6 })}
-        >
-          Relief
-        </button>
+        {/* « Chez moi » (lot 12) n'a ni réseaux ni relief. */}
+        {site === "homestead" && (
+          <>
+            <button
+              type="button"
+              className="tool"
+              aria-pressed={edit.tool === "line"}
+              onClick={() => setEdit({ tool: "line", kind: "rigole" })}
+            >
+              Tracer
+            </button>
+            <button
+              type="button"
+              className="tool"
+              aria-pressed={edit.tool === "relief"}
+              onClick={() => setEdit({ tool: "relief", mode: "raise", radius: 6 })}
+            >
+              Relief
+            </button>
+          </>
+        )}
       </div>
       {edit.tool === "move" && <p className="tiny muted">Choisis une partie, puis fais-la glisser sur le terrain (pas de 50 cm).</p>}
       {edit.tool === "place" && (
@@ -177,24 +187,26 @@ export function ToolPanel({
       <details open={edit.tool === "select" || edit.tool === "place"}>
         <summary>Ajouter une partie</summary>
         <div className="stack" style={{ gap: 8, marginTop: 8 }}>
-          {catalog().map((group) => (
-            <div key={group.group}>
-              <p className="tiny muted">{group.label}</p>
-              <div className="plan-catalog">
-                {group.kinds.map((k) => (
-                  <button
-                    key={k.kind}
-                    type="button"
-                    className="chip"
-                    aria-pressed={edit.tool === "place" && edit.kind === k.kind}
-                    onClick={() => setEdit({ tool: "place", kind: k.kind })}
-                  >
-                    {k.label}
-                  </button>
-                ))}
+          {catalog(site)
+            .filter((group) => group.kinds.length)
+            .map((group) => (
+              <div key={group.group}>
+                <p className="tiny muted">{group.label}</p>
+                <div className="plan-catalog">
+                  {group.kinds.map((k) => (
+                    <button
+                      key={k.kind}
+                      type="button"
+                      className="chip"
+                      aria-pressed={edit.tool === "place" && edit.kind === k.kind}
+                      onClick={() => setEdit({ tool: "place", kind: k.kind })}
+                    >
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
         </div>
       </details>
     </div>
@@ -208,14 +220,19 @@ export function PartEditor({
   run,
   busy,
   onDeleted,
+  layout,
 }: {
   part: PlanPart;
   view: PlanView;
   run: Run;
   busy: boolean;
   onDeleted: () => void;
+  /** Découpe actuelle d'un meuble (lot 12). */
+  layout?: { columns: number; rows: number } | null;
 }) {
   const isBuilding = part.kind === "building";
+  const isFurniture = part.kind === "furniture";
+  const home = view.site === "home";
   const linkable = view.freeSpaces;
   return (
     <div className="stack" style={{ gap: 10 }}>
@@ -239,6 +256,10 @@ export function PartEditor({
           if (!isBuilding) patch.h = num(data, "h");
           const space = String(data.get("spaceId") ?? "keep");
           if (space !== "keep") patch.spaceId = space === "" ? null : space;
+          if (isFurniture) {
+            delete patch.roof;
+            delete patch.arches;
+          }
           for (const k of Object.keys(patch)) if (patch[k] === undefined) delete patch[k];
           await run(() => api(`/api/homestead/plan/parties/${part.id}`, { method: "PATCH", body: patch }), "Enregistré.");
         })}
@@ -272,32 +293,34 @@ export function PartEditor({
             <input className="input" name="rotation" inputMode="numeric" defaultValue={String(part.rotation)} required />
           </label>
         </div>
-        <div className="form-grid">
-          <label className="field">
-            <span>Toit</span>
-            <select className="select" name="roof" defaultValue={part.roof}>
-              {Object.entries(ROOFS).map(([id, t]) => (
-                <option key={id} value={id}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Matière</span>
-            <select className="select" name="material" defaultValue={part.material}>
-              {Object.entries(MATERIALS).map(([id, t]) => (
-                <option key={id} value={id}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Arcades</span>
-            <input className="input" name="arches" inputMode="numeric" defaultValue={String(part.arches)} />
-          </label>
-        </div>
+        {!isFurniture && (
+          <div className="form-grid">
+            <label className="field">
+              <span>Toit</span>
+              <select className="select" name="roof" defaultValue={part.roof}>
+                {Object.entries(ROOFS).map(([id, t]) => (
+                  <option key={id} value={id}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Matière</span>
+              <select className="select" name="material" defaultValue={part.material}>
+                {Object.entries(MATERIALS).map(([id, t]) => (
+                  <option key={id} value={id}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Arcades</span>
+              <input className="input" name="arches" inputMode="numeric" defaultValue={String(part.arches)} />
+            </label>
+          </div>
+        )}
         <label className="field">
           <span>Zone de Home Assistant</span>
           <input className="input" name="haArea" list="plan-areas" defaultValue={part.haArea ?? ""} maxLength={100} />
@@ -307,18 +330,20 @@ export function PartEditor({
             ))}
           </datalist>
         </label>
-        <label className="field">
-          <span>Espace du Homestead</span>
-          <select className="select" name="spaceId" defaultValue="keep">
-            <option value="keep">{part.spaceId ? "Garder l'espace relié" : "Aucun (garder)"}</option>
-            {part.spaceId && <option value="">Délier l&apos;espace</option>}
-            {linkable.map((s) => (
-              <option key={s.id} value={s.id}>
-                Relier à « {s.name} »
-              </option>
-            ))}
-          </select>
-        </label>
+        {!home && !isFurniture && (
+          <label className="field">
+            <span>Espace du Homestead</span>
+            <select className="select" name="spaceId" defaultValue="keep">
+              <option value="keep">{part.spaceId ? "Garder l'espace relié" : "Aucun (garder)"}</option>
+              {part.spaceId && <option value="">Délier l&apos;espace</option>}
+              {linkable.map((s) => (
+                <option key={s.id} value={s.id}>
+                  Relier à « {s.name} »
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="field">
           <span>Notes</span>
           <textarea className="textarea" name="notes" defaultValue={part.notes ?? ""} maxLength={2000} />
@@ -347,7 +372,105 @@ export function PartEditor({
         </div>
       </form>
       {isBuilding && <Levels part={part} view={view} run={run} busy={busy} />}
+      {isFurniture && <FurnitureLayout part={part} layout={layout ?? null} run={run} busy={busy} />}
+      {FURNITURE_HOSTS.includes(part.kind) && <AddFurniture part={part} view={view} run={run} busy={busy} />}
     </div>
+  );
+}
+
+/** Lot 12 : un meuble se pose dans une pièce, contre son mur nord, à 20 cm du coin. */
+function AddFurniture({ part, view, run, busy }: { part: PlanPart; view: PlanView; run: Run; busy: boolean }) {
+  const count = view.parts.filter((p) => p.parentId === part.id && p.kind === "furniture").length;
+  return (
+    <button
+      type="button"
+      className="btn small"
+      disabled={busy}
+      onClick={() =>
+        run(
+          () =>
+            api("/api/homestead/plan/parties", {
+              body: {
+                site: view.site,
+                kind: "furniture",
+                name: `Meuble ${count + 1}`,
+                parentId: part.id,
+                x: part.x + 0.2 + count * 1.0,
+                y: part.y + 0.2,
+                w: Math.min(PART_KINDS.furniture.w, Math.max(0.3, part.w - 0.4)),
+                d: PART_KINDS.furniture.d,
+                h: PART_KINDS.furniture.h,
+              },
+            }),
+          "Meuble ajouté (découpé en étagères d'après sa taille).",
+        )
+      }
+    >
+      Ajouter un meuble
+    </button>
+  );
+}
+
+/** Lot 12 : la découpe d'un meuble en colonnes et étagères, et le lien vers sa vue de près. */
+function FurnitureLayout({
+  part,
+  layout,
+  run,
+  busy,
+}: {
+  part: PlanPart;
+  layout: { columns: number; rows: number } | null;
+  run: Run;
+  busy: boolean;
+}) {
+  return (
+    <section className="stack" style={{ gap: 6 }} aria-label="Étagères">
+      <h3 className="plan-side-sub">Étagères</h3>
+      <form
+        className="cluster"
+        style={{ gap: 6, alignItems: "flex-end" }}
+        onSubmit={submitHandler(async (data) => {
+          await run(
+            () =>
+              api(`/api/homestead/plan/parties/${part.id}/etageres`, {
+                method: "PUT",
+                body: { columns: num(data, "columns"), rows: num(data, "rows") },
+              }),
+            "Découpe enregistrée. Les livres des cases retirées sont de nouveau « à ranger ».",
+          );
+        })}
+      >
+        <label className="field">
+          <span>Colonnes</span>
+          <input
+            className="input"
+            name="columns"
+            inputMode="numeric"
+            defaultValue={String(layout?.columns ?? 1)}
+            required
+            style={{ width: 80 }}
+          />
+        </label>
+        <label className="field">
+          <span>Étagères par colonne</span>
+          <input
+            className="input"
+            name="rows"
+            inputMode="numeric"
+            defaultValue={String(layout?.rows ?? 6)}
+            required
+            style={{ width: 80 }}
+          />
+        </label>
+        <button type="submit" className="btn small" disabled={busy}>
+          Redécouper
+        </button>
+      </form>
+      <p className="tiny muted">Les cases qui restent gardent leurs livres.</p>
+      <Link className="btn small" href={`/inventaire/bibliotheque/meuble/${part.id}`}>
+        Ouvrir le meuble
+      </Link>
+    </section>
   );
 }
 
@@ -415,6 +538,7 @@ function Levels({ part, view, run, busy }: { part: PlanPart; view: PlanView; run
                     () =>
                       api("/api/homestead/plan/parties", {
                         body: {
+                          site: view.site,
                           kind: "room",
                           name: `Pièce ${roomsOn(l.level) + 1}`,
                           parentId: part.id,
@@ -452,7 +576,38 @@ function Levels({ part, view, run, busy }: { part: PlanPart; view: PlanView; run
 
 const outlineText = (outline: [number, number][] | null) => (outline ? outline.map(([x, y]) => `${x} ${y}`).join("; ") : "");
 
+/** « Chez moi » (lot 12) : un rectangle, sans contours, relief ni position. */
+function HomeTerrainEditor({ view, run, busy }: { view: PlanView; run: Run; busy: boolean }) {
+  return (
+    <form
+      className="stack"
+      style={{ gap: 6 }}
+      onSubmit={submitHandler(async (data) => {
+        await run(
+          () => api("/api/maison/plan", { method: "PUT", body: { width: num(data, "width"), depth: num(data, "depth") } }),
+          "Taille enregistrée.",
+        );
+      })}
+    >
+      <div className="plan-dims">
+        <label className="field">
+          <span>Largeur (m)</span>
+          <input className="input" name="width" inputMode="decimal" defaultValue={String(view.terrain.width)} required />
+        </label>
+        <label className="field">
+          <span>Profondeur (m)</span>
+          <input className="input" name="depth" inputMode="decimal" defaultValue={String(view.terrain.depth)} required />
+        </label>
+      </div>
+      <button type="submit" className="btn small" disabled={busy}>
+        Enregistrer la taille
+      </button>
+    </form>
+  );
+}
+
 export function TerrainEditor({ view, run, busy }: { view: PlanView; run: Run; busy: boolean }) {
+  if (view.site === "home") return <HomeTerrainEditor view={view} run={run} busy={busy} />;
   const t = view.terrain;
   return (
     <form

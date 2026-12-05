@@ -4,6 +4,7 @@ import { LINE_KINDS, type Network } from "@/domains/homestead/plan-format";
 import { heightAt, levelBases, type Point, type Relief } from "@/domains/homestead/plan-geometry";
 import type { PlanFlow, PlanLine } from "@/domains/homestead/plan-networks";
 import type { PlanPart, TerrainSettings } from "@/domains/homestead/plan";
+import { fallbackSpineColor } from "@/domains/inventory/library-format";
 
 /**
  * Scène 3D du plan du Homestead (lot 10, ADR 0037), écrite avec Three.js.
@@ -26,6 +27,8 @@ export type SceneInput = {
   flows: PlanFlow[];
   /** Nombre de plantes posées dans chaque partie (bacs). */
   plantCounts: Record<string, number>;
+  /** Le devant des meubles (lot 12) : étagères et couleur des dos, de gauche à droite. */
+  fronts?: Record<string, { col: number; row: number; spines: { color: string | null; mm: number }[] }[]>;
   display: Record<string, Display>;
   view: "plan" | Network;
   selectedId: string | null;
@@ -252,6 +255,12 @@ export class PlanScene {
           part.id,
         );
       }
+    }
+    // Les meubles d'une pièce extérieure ou d'un kiosque se voient toujours ; ceux d'une pièce, avec elle.
+    for (const furniture of input.parts.filter((p) => p.kind === "furniture")) {
+      const host = input.parts.find((p) => p.id === furniture.parentId);
+      if (host && !host.parentId && (input.display[host.id] ?? "normal") !== "hidden")
+        this.buildFurniture(furniture, this.groundAt(host.x + host.w / 2, host.y + host.d / 2));
     }
     if (input.cutaway || input.focus) this.buildRooms();
     for (const line of input.lines) {
@@ -618,7 +627,7 @@ export class PlanScene {
 
   private buildRooms(): void {
     const input = this.input!;
-    for (const room of input.parts.filter((p) => p.parentId)) {
+    for (const room of input.parts.filter((p) => p.parentId && p.kind === "room")) {
       const building = input.parts.find((p) => p.id === room.parentId);
       if (!building || (input.display[building.id] ?? "normal") === "hidden") continue;
       const focus = input.focus?.buildingId === building.id ? input.focus.level : null;
@@ -657,7 +666,41 @@ export class PlanScene {
       this.world.add(g);
       this.partGroups.set(room.id, g);
       this.addLabel(room.name, v(room.x + room.w / 2, room.y + room.d / 2, base + level.heightM + 0.4), room.id);
+      for (const furniture of input.parts.filter((p) => p.parentId === room.id && p.kind === "furniture"))
+        this.buildFurniture(furniture, base + 0.06);
     }
+  }
+
+  /**
+   * Un meuble (lot 12) : un caisson de bois dont la face avant (vers le sud,
+   * avant rotation) montre ses étagères et le dos des livres rangés, à leur
+   * couleur et à leur épaisseur.
+   */
+  private buildFurniture(part: PlanPart, base: number): void {
+    const input = this.input!;
+    const display = input.display[part.id] ?? "normal";
+    if (display === "hidden") return;
+    const selected = input.selectedId === part.id;
+    const dim = input.view !== "plan";
+    const g = new THREE.Group();
+    g.position.copy(v(part.x + part.w / 2, part.y + part.d / 2, base));
+    g.rotation.y = -(part.rotation * Math.PI) / 180;
+    const wood = this.material(COLORS.wood, display, dim, selected);
+    const front = this.material("#FFFFFF", display, dim, selected);
+    const texture = furnitureTexture(part, input.fronts?.[part.id] ?? []);
+    if (texture) front.map = texture;
+    const box = this.mesh(
+      new THREE.BoxGeometry(part.w, part.h, part.d),
+      [wood, wood, wood, wood, front, wood] as unknown as THREE.Material,
+      true,
+      selected,
+      display,
+    );
+    box.position.y = part.h / 2;
+    g.add(box);
+    g.traverse((o) => (o.userData.partId = part.id));
+    this.world.add(g);
+    this.partGroups.set(part.id, g);
   }
 
   private buildLine(line: PlanLine, dim: boolean): void {
@@ -884,8 +927,56 @@ function clear(group: THREE.Object3D): void {
       const mesh = o as THREE.Mesh;
       mesh.geometry?.dispose?.();
       const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(material)) material.forEach((m) => m.dispose());
-      else material?.dispose?.();
+      const list = Array.isArray(material) ? material : material ? [material] : [];
+      for (const m of list) {
+        (m as THREE.MeshLambertMaterial).map?.dispose();
+        m.dispose();
+      }
     });
   }
+}
+
+/**
+ * Face avant d'un meuble, dessinée dans un canevas : planches, montants, et un
+ * trait par livre (sa couleur, sa largeur à l'échelle de l'étagère).
+ */
+function furnitureTexture(
+  part: Pick<PlanPart, "w" | "h">,
+  shelves: { col: number; row: number; spines: { color: string | null; mm: number }[] }[],
+): THREE.CanvasTexture | null {
+  if (typeof document === "undefined" || !shelves.length) return null;
+  const columns = Math.max(...shelves.map((s) => s.col)) + 1;
+  const rows = Math.max(...shelves.map((s) => s.row)) + 1;
+  const width = 256;
+  const height = Math.max(64, Math.min(1024, Math.round((width * part.h) / Math.max(0.2, part.w))));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const board = Math.max(2, Math.round((width * 0.02) / Math.max(0.2, part.w)));
+  ctx.fillStyle = "#B08D62";
+  ctx.fillRect(0, 0, width, height);
+  const cellW = (width - board * (columns + 1)) / columns;
+  const cellH = (height - board * (rows + 1)) / rows;
+  for (const s of shelves) {
+    const x0 = board + s.col * (cellW + board);
+    const y0 = board + s.row * (cellH + board);
+    ctx.fillStyle = "#5E4A36";
+    ctx.fillRect(x0, y0, cellW, cellH);
+    // Largeur de la case en mm ≈ largeur du meuble / colonnes.
+    const scale = cellW / ((part.w * 1000) / columns);
+    let x = x0;
+    s.spines.forEach((spine, i) => {
+      const w = Math.max(1, spine.mm * scale);
+      if (x + w > x0 + cellW) return;
+      ctx.fillStyle = spine.color ?? fallbackSpineColor(String(i));
+      const h = cellH * (0.7 + ((i * 37) % 20) / 100);
+      ctx.fillRect(x, y0 + cellH - h, w - 0.5, h);
+      x += w;
+    });
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }

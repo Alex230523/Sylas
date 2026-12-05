@@ -16,6 +16,7 @@ import {
   type Pane,
 } from "@/domains/homestead/plan-format";
 import { brush, flatRelief, type Point, type Relief } from "@/domains/homestead/plan-geometry";
+import type { PlanPart } from "@/domains/homestead/plan";
 import type { PlanView } from "@/domains/homestead/plan-view";
 import { DEFAULT_LOCATION, SEASON_DAYS, solarPosition, sunDirection, sunInstant } from "@/domains/homestead/sun";
 import { Feedback, useAction } from "../../use-action";
@@ -36,7 +37,11 @@ import type { PlanScene, SceneInput } from "./scene";
 type Mode = "plan" | Network;
 type Positions = Record<string, Partial<Record<Pane, PaneState>>>;
 
-export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
+/** Le devant des meubles (lot 12) : pour chaque meuble, ses étagères et la couleur des dos de gauche à droite. */
+export type FurnitureFronts = Record<string, { col: number; row: number; spines: { color: string | null; mm: number }[] }[]>;
+
+export function PlanStudio({ view, today, fronts = {} }: { view: PlanView; today: string; fronts?: FurnitureFronts }) {
+  const home = view.site === "home";
   const { busy, error, notice, run, setError } = useAction();
   const [mode, setMode] = useState<Mode>("plan");
   const [moment, setMoment] = useState<Moment>("all");
@@ -104,6 +109,16 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
     if (await run(() => api("/api/homestead/plan/lignes", { body: { kind: edit.kind, points } }), "Ligne tracée.")) setLinePoints([]);
   };
 
+  // Une partie posée près d'un bord est ramenée dans le terrain ; chez moi (lot 12), un logement par défaut tient dans l'emprise.
+  const placeBox = (kind: keyof typeof PART_KINDS, point: Point) => {
+    const k = PART_KINDS[kind];
+    const w = Math.min(k.w, view.terrain.width - 1);
+    const d = Math.min(k.d, view.terrain.depth - 1);
+    const x = Math.max(0, Math.min(point[0], view.terrain.width - w));
+    const y = Math.max(0, Math.min(point[1], view.terrain.depth - d));
+    return home ? { x, y, w, d } : { x, y };
+  };
+
   const latest: typeof handlers.current = {
     onSelect: (id) => {
       if (edit.tool === "move" && !id) return;
@@ -121,7 +136,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
       const ok = await run(async () => {
         id = (
           await api<{ id: string }>("/api/homestead/plan/parties", {
-            body: { kind, name: `${PART_KINDS[kind].label} ${count + 1}`, x: point[0], y: point[1] },
+            body: { site: view.site, kind, name: `${PART_KINDS[kind].label} ${count + 1}`, ...placeBox(kind, point) },
           })
         ).id;
       }, "Partie posée.");
@@ -198,6 +213,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
       lines: view.lines,
       flows: view.flows,
       plantCounts,
+      fronts,
       display,
       view: mode,
       selectedId,
@@ -206,7 +222,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
       sun: { ...sun.direction, elevation: sun.position.elevation },
     };
     scene.update(input);
-  }, [webgl, view, parts, reliefDraft, plantCounts, display, mode, selectedId, cutaway, building, focusLevel, sun]);
+  }, [webgl, view, parts, reliefDraft, plantCounts, fronts, display, mode, selectedId, cutaway, building, focusLevel, sun]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -221,7 +237,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
   }, [linePoints, edit, editing, webgl]);
 
   // ── Fenêtres ────────────────────────────────────────────────────────
-  const panes: Pane[] = selected ? panesFor(selected.kind, Boolean(selected.spaceId)) : [];
+  const panes: Pane[] = selected ? panesFor(selected.kind, Boolean(selected.spaceId), view.site) : [];
   const paneState = (pane: Pane, index: number): PaneState => {
     const saved = selected ? positions[selected.id]?.[pane] : undefined;
     if (saved) return saved;
@@ -268,35 +284,39 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
   return (
     <div className="plan-studio">
       <div className="plan-toolbar">
-        <div className="plan-tools" role="group" aria-label="Vue">
-          <button type="button" className="tool" aria-pressed={mode === "plan"} onClick={() => setMode("plan")}>
-            Plan
-          </button>
-          {NETWORK_IDS.map((n) => (
-            <button key={n} type="button" className="tool" aria-pressed={mode === n} onClick={() => setMode(n)}>
-              {NETWORKS[n].label}
+        {!home && (
+          <div className="plan-tools" role="group" aria-label="Vue">
+            <button type="button" className="tool" aria-pressed={mode === "plan"} onClick={() => setMode("plan")}>
+              Plan
             </button>
-          ))}
-        </div>
-        <label className="plan-inline">
-          <span>Moment</span>
-          <select
-            className="select"
-            value={momentValue}
-            onChange={(e) => {
-              const v = e.target.value;
-              setMoment(v === "today" || v === "all" ? v : Number(v.slice(6)));
-            }}
-          >
-            <option value="all">Tout le projet</option>
-            <option value="today">Aujourd&apos;hui (le reste en fantôme)</option>
-            {phases.map((p) => (
-              <option key={p} value={`phase-${p}`}>
-                Jusqu&apos;à la phase {p}
-              </option>
+            {NETWORK_IDS.map((n) => (
+              <button key={n} type="button" className="tool" aria-pressed={mode === n} onClick={() => setMode(n)}>
+                {NETWORKS[n].label}
+              </button>
             ))}
-          </select>
-        </label>
+          </div>
+        )}
+        {!home && (
+          <label className="plan-inline">
+            <span>Moment</span>
+            <select
+              className="select"
+              value={momentValue}
+              onChange={(e) => {
+                const v = e.target.value;
+                setMoment(v === "today" || v === "all" ? v : Number(v.slice(6)));
+              }}
+            >
+              <option value="all">Tout le projet</option>
+              <option value="today">Aujourd&apos;hui (le reste en fantôme)</option>
+              {phases.map((p) => (
+                <option key={p} value={`phase-${p}`}>
+                  Jusqu&apos;à la phase {p}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button type="button" className="tool" aria-pressed={cutaway} onClick={() => setCutaway(!cutaway)}>
           Sans toits
         </button>
@@ -343,36 +363,38 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
           </div>
 
           <div className="plan-overlay">
-            <div className="plan-sun">
-              <label className="plan-inline">
-                <span>Soleil</span>
-                <select className="select" value={season} onChange={(e) => setSeason(Number(e.target.value))}>
-                  {SEASON_DAYS.map((d, i) => (
-                    <option key={d.id} value={i}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="plan-inline">
-                <span className="mono">{`${Math.floor(hour)}h${hour % 1 ? "30" : "00"}`}</span>
-                <input
-                  type="range"
-                  min={5}
-                  max={22}
-                  step={0.5}
-                  value={hour}
-                  onChange={(e) => setHour(Number(e.target.value))}
-                  aria-label="Heure du soleil"
-                />
-              </label>
-              <span className="tiny muted">
-                {sun.position.elevation > 0
-                  ? `hauteur ${Math.round(sun.position.elevation)}°, azimut ${Math.round(sun.position.azimuth)}°`
-                  : "sous l'horizon"}
-                {!location && " · position de Bruxelles"}
-              </span>
-            </div>
+            {!home && (
+              <div className="plan-sun">
+                <label className="plan-inline">
+                  <span>Soleil</span>
+                  <select className="select" value={season} onChange={(e) => setSeason(Number(e.target.value))}>
+                    {SEASON_DAYS.map((d, i) => (
+                      <option key={d.id} value={i}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="plan-inline">
+                  <span className="mono">{`${Math.floor(hour)}h${hour % 1 ? "30" : "00"}`}</span>
+                  <input
+                    type="range"
+                    min={5}
+                    max={22}
+                    step={0.5}
+                    value={hour}
+                    onChange={(e) => setHour(Number(e.target.value))}
+                    aria-label="Heure du soleil"
+                  />
+                </label>
+                <span className="tiny muted">
+                  {sun.position.elevation > 0
+                    ? `hauteur ${Math.round(sun.position.elevation)}°, azimut ${Math.round(sun.position.azimuth)}°`
+                    : "sous l'horizon"}
+                  {!location && " · position de Bruxelles"}
+                </span>
+              </div>
+            )}
             {building && building.levels.length > 1 && (
               <div className="plan-levels" role="group" aria-label={`Niveaux de ${building.name}`}>
                 <button type="button" className="tool" aria-pressed={focusLevel === null} onClick={() => setFocusLevel(null)}>
@@ -429,7 +451,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
                     onClose={() => setPane(pane, i, { hidden: true }, true)}
                     maxHeight={paneHeight(stage.height, panes.length) - 8}
                   >
-                    <PaneContent pane={pane} part={selected} view={view} run={run} busy={busy} onSelect={select} />
+                    <PaneContent pane={pane} part={selected} view={view} fronts={fronts} run={run} busy={busy} onSelect={select} />
                   </FloatingPane>
                 );
               })}
@@ -441,6 +463,7 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
           <aside className="plan-side" aria-label="Modifier le plan">
             <h2 className="plan-side-title">Modifier</h2>
             <ToolPanel
+              site={view.site}
               edit={edit}
               setEdit={(t) => {
                 setEdit(t);
@@ -457,13 +480,28 @@ export function PlanStudio({ view, today }: { view: PlanView; today: string }) {
             {selected ? (
               <section className="stack" style={{ gap: 6 }} aria-label={`Propriétés de ${selected.name}`}>
                 <h3 className="plan-side-sub">{selected.name}</h3>
-                <PartEditor key={selected.id} part={selected} view={view} run={run} busy={busy} onDeleted={() => select(null)} />
+                <PartEditor
+                  key={selected.id}
+                  part={selected}
+                  view={view}
+                  run={run}
+                  busy={busy}
+                  onDeleted={() => select(null)}
+                  layout={
+                    fronts[selected.id]?.length
+                      ? {
+                          columns: Math.max(...fronts[selected.id]!.map((f) => f.col)) + 1,
+                          rows: Math.max(...fronts[selected.id]!.map((f) => f.row)) + 1,
+                        }
+                      : null
+                  }
+                />
               </section>
             ) : (
               <p className="tiny muted">Choisis une partie dans la vue ou dans la liste pour la modifier.</p>
             )}
             <details>
-              <summary>Terrain</summary>
+              <summary>{home ? "Taille du logement" : "Terrain"}</summary>
               <div style={{ marginTop: 8 }}>
                 <TerrainEditor view={view} run={run} busy={busy} />
               </div>
@@ -504,17 +542,22 @@ function PartsTable({
   onSelect: (id: string) => void;
 }) {
   const tops = view.parts.filter((p) => !p.parentId);
-  const rows = tops.flatMap((p) => [
-    p,
-    ...view.parts.filter((r) => r.parentId === p.id).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name, "fr")),
-  ]);
+  const childrenOf = (id: string) =>
+    view.parts.filter((r) => r.parentId === id).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name, "fr"));
+  // Bâtiment, puis ses pièces, puis les meubles de chaque pièce (lot 12).
+  const rows = tops.flatMap((p) => [p, ...childrenOf(p.id).flatMap((r) => [r, ...childrenOf(r.id)])]);
+  const depth = (p: PlanPart) => (!p.parentId ? 0 : view.parts.find((x) => x.id === p.parentId)?.parentId ? 2 : 1);
   return (
     <section className="panel" aria-labelledby="parties-titre">
       <h2 id="parties-titre" className="plan-side-title">
         Parties du plan <span className="mono tiny muted">{tops.length}</span>
       </h2>
       {rows.length === 0 ? (
-        <p className="empty">Le terrain est vide. Passe en mode « Modifier le plan » pour poser la maison, le cloître, le potager…</p>
+        <p className="empty">
+          {view.site === "home"
+            ? "Le plan est vide. Passe en mode « Modifier le plan » pour poser ton logement, puis ses pièces et ses meubles."
+            : "Le terrain est vide. Passe en mode « Modifier le plan » pour poser la maison, le cloître, le potager…"}
+        </p>
       ) : (
         <div className="table-wrap">
           <table className="table">
@@ -536,7 +579,7 @@ function PartsTable({
             <tbody>
               {rows.map((p) => (
                 <tr key={p.id} aria-current={selectedId === p.id ? "true" : undefined}>
-                  <th scope="row" style={p.parentId ? { paddingLeft: 24, fontWeight: 400 } : undefined}>
+                  <th scope="row" style={p.parentId ? { paddingLeft: 24 * depth(p), fontWeight: 400 } : undefined}>
                     {p.name}
                   </th>
                   <td className="plan-wide">{PART_KINDS[p.kind].label}</td>

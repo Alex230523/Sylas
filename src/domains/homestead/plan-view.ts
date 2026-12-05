@@ -4,8 +4,10 @@ import { controlRefusal } from "../home/format";
 import { listListings } from "./land";
 import { listMaintenance, type MaintenanceRule } from "./maintenance";
 import { listPlants } from "./plants";
+import type { Site } from "./plan-format";
 import {
   getRelief,
+  getSiteTerrain,
   getTerrain,
   listParts,
   panePositions,
@@ -27,6 +29,8 @@ import { listSpaces } from "./spaces";
 export type PlanEntity = { entityId: string; name: string; domain: string; state: string; unit: string | null; controllable: boolean };
 
 export type PlanView = {
+  /** La maison dessinée (lot 12) : le Homestead, ou « Chez moi ». */
+  site: Site;
   terrain: TerrainSettings;
   relief: Relief | null;
   parts: PlanPart[];
@@ -94,7 +98,55 @@ async function findsBySpace(db: Queryable): Promise<PlanView["finds"]> {
   return out;
 }
 
-export async function loadPlanView(db: Queryable): Promise<PlanView> {
+/**
+ * « Chez moi » (lot 12) : le même atelier, sans relief, réseaux, entretien,
+ * chauffage ni planification — le logement, ses pièces et ses meubles.
+ */
+async function loadHomeView(db: Queryable): Promise<PlanView> {
+  const [terrain, parts, archivedParts, panes, entities] = await Promise.all([
+    getSiteTerrain(db, "home"),
+    listParts(db, { site: "home" }),
+    listParts(db, { site: "home", archived: true }),
+    panePositions(db),
+    listEntities(db),
+  ]);
+  const active = new Set(parts.map((p) => p.id));
+  const byArea: PlanView["entities"] = {};
+  for (const e of entities) {
+    if (!e.area) continue;
+    (byArea[e.area] ??= []).push({
+      entityId: e.entityId,
+      name: e.name,
+      domain: e.domain,
+      state: e.state,
+      unit: e.attributes.unit ?? null,
+      controllable: controlRefusal(e) === null,
+    });
+  }
+  return {
+    site: "home",
+    terrain,
+    relief: null,
+    parts,
+    archived: archivedParts.filter((p) => !p.parentId || active.has(p.parentId)).map((p) => ({ id: p.id, name: p.name, kind: p.kind })),
+    lines: [],
+    flows: [],
+    rules: [],
+    heat: { options: [], needKwh: 0, estimated: true, heatedM2: 0, comparison: [] },
+    panes,
+    steps: {},
+    plants: {},
+    finds: {},
+    entities: byArea,
+    flowReal: {},
+    freeSpaces: [],
+    areas: [...new Set(entities.map((e) => e.area).filter((a): a is string => Boolean(a)))].sort((a, b) => a.localeCompare(b, "fr")),
+    listings: [],
+  };
+}
+
+export async function loadPlanView(db: Queryable, site: Site = "homestead"): Promise<PlanView> {
+  if (site === "home") return loadHomeView(db);
   const [terrain, relief, parts, archivedParts, lines, flows, rules, options, panes, plants, entities, spaces, listings] =
     await Promise.all([
       getTerrain(db),
@@ -153,6 +205,7 @@ export async function loadPlanView(db: Queryable): Promise<PlanView> {
   const active = new Set(parts.map((p) => p.id));
   const archivedLinked = new Set(archivedParts.map((p) => p.spaceId).filter(Boolean));
   return {
+    site: "homestead",
     terrain,
     relief,
     parts,

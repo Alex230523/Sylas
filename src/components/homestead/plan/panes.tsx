@@ -90,7 +90,8 @@ export function FloatingPane({
 
 // ── Contenu des fenêtres ──────────────────────────────────────────────
 
-type PaneProps = { part: PlanPart; view: PlanView; run: Run; busy: boolean; onSelect: (id: string) => void };
+type Fronts = Record<string, { col: number; row: number; spines: { color: string | null; mm: number }[] }[]>;
+type PaneProps = { part: PlanPart; view: PlanView; fronts?: Fronts; run: Run; busy: boolean; onSelect: (id: string) => void };
 
 const num = (data: FormData, key: string) => {
   const v = String(data.get(key) ?? "").replace(",", ".");
@@ -126,7 +127,50 @@ export function PaneContent({ pane, ...props }: PaneProps & { pane: Pane }) {
       return <Plants {...props} />;
     case "finds":
       return <Finds {...props} />;
+    case "storage":
+      return <Storage {...props} />;
   }
+}
+
+/** Lot 12 : ce qu'un meuble range (ou les meubles d'une pièce), et le lien vers sa vue de près. */
+function Storage({ part, view, fronts = {}, onSelect }: PaneProps) {
+  const furniture = part.kind === "furniture" ? [part] : view.parts.filter((p) => p.parentId === part.id && p.kind === "furniture");
+  if (!furniture.length)
+    return <p className="tiny muted">Aucun meuble ici. En mode « Modifier le plan », choisis la pièce puis « Ajouter un meuble ».</p>;
+  return (
+    <ul className="list" style={{ gap: 8 }}>
+      {furniture.map((f) => {
+        const shelves = fronts[f.id] ?? [];
+        const books = shelves.reduce((n, s) => n + s.spines.length, 0);
+        const usedMm = shelves.reduce((n, s) => n + s.spines.reduce((m, b) => m + b.mm, 0), 0);
+        const columns = shelves.length ? Math.max(...shelves.map((s) => s.col)) + 1 : 1;
+        const capacityMm = shelves.length * ((f.w * 1000) / columns - 20);
+        const ratio = capacityMm > 0 ? Math.min(1, usedMm / capacityMm) : 0;
+        return (
+          <li key={f.id} className="stack" style={{ gap: 4 }}>
+            <div className="row">
+              {part.kind === "furniture" ? (
+                <b>{f.name}</b>
+              ) : (
+                <button type="button" className="lnk" onClick={() => onSelect(f.id)}>
+                  {f.name}
+                </button>
+              )}
+              <span className="tiny muted">
+                {shelves.length} étagère{shelves.length > 1 ? "s" : ""} · {books} livre{books > 1 ? "s" : ""}
+              </span>
+            </div>
+            <div className="bar" role="img" aria-label={`${f.name} : rempli à ${Math.round(ratio * 100)} %`}>
+              <span style={{ ["--value" as string]: `${Math.round(ratio * 100)}%` }} />
+            </div>
+            <Link className="tiny" href={`/inventaire/bibliotheque/meuble/${f.id}`}>
+              Ouvrir {f.name}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 function Overview({ part, view, onSelect }: PaneProps) {

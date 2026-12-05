@@ -136,6 +136,7 @@ describe("Open Library", () => {
       publishedYear: 1972,
       pages: 320,
       hasCover: true,
+      subjects: [],
     });
     expect(parseBooksApi({}, "9782070368228")).toBeNull();
     expect(parseBooksApi({ "ISBN:9782070368228": { title: "" } }, "9782070368228")).toBeNull();

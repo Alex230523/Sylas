@@ -1,4 +1,4 @@
-# `src/domains/inventory` — module Inventaire (lot 8)
+# `src/domains/inventory` — module Inventaire (lots 8 et 12)
 
 Bibliothèque, objets (valeur, garantie, photo, facture, achat), wishlist et prêts. Cahier des charges : [docs/cahier-des-charges/inventaire.md](../../../docs/cahier-des-charges/inventaire.md). Décision : [ADR 0034](../../../docs/decisions/0034-inventaire.md).
 
@@ -6,29 +6,35 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module **lit** les Documents (
 
 ## Fichiers
 
-| Fichier      | Rôle                                                                                                                                                                                                                                          | Pur ? |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `format.ts`  | ISBN (10 → 13, clés de contrôle), états et formats des livres, dates de lecture, catégories d'objets, état d'une garantie, totaux pour l'assurance, priorités des envies, état d'un prêt, type d'image d'après ses octets, libellés de Notion | oui   |
-| `books.ts`   | Livres : ajout (un ISBN = un livre), modification (dates de lecture posées au changement d'état), couverture, retrait, liste et recherche, comptes, livres lus sur une période                                                                | non   |
-| `scan.ts`    | « Ajouter par l'ISBN » : livre existant, ou fiche et couverture lues par la source (Open Library), ou raison de la fiche à la main (inconnu, indisponible, coupé)                                                                             | non   |
-| `objects.ts` | Objets : création, modification, photo, retrait, liste (pièce, collection, recherche), factures reliées (`attached_to`), achat relié (`paid_by`) et achats proposés, garanties à rappeler                                                     | non   |
-| `wishes.ts`  | Envies : création, modification, retrait, « Je l'ai » (objet créé et relié, `created_from`)                                                                                                                                                   | non   |
-| `loans.ts`   | Prêts : ouvrir (tâche de rappel reliée à l'objet et à la personne), rendre (tâche cochée), en retard                                                                                                                                          | non   |
+| Fichier             | Rôle                                                                                                                                                                                                                                          | Pur ? |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `format.ts`         | ISBN (10 → 13, clés de contrôle), états et formats des livres, dates de lecture, catégories d'objets, état d'une garantie, totaux pour l'assurance, priorités des envies, état d'un prêt, type d'image d'après ses octets, libellés de Notion | oui   |
+| `books.ts`          | Livres : ajout (un ISBN = un livre), modification (dates de lecture posées au changement d'état), couverture, retrait, liste et recherche, comptes, livres lus sur une période                                                                | non   |
+| `scan.ts`           | « Ajouter par l'ISBN » : livre existant, ou fiche et couverture lues par la source (Open Library), ou raison de la fiche à la main (inconnu, indisponible, coupé)                                                                             | non   |
+| `objects.ts`        | Objets : création, modification, photo, retrait, liste (pièce, collection, recherche), factures reliées (`attached_to`), achat relié (`paid_by`) et achats proposés, garanties à rappeler                                                     | non   |
+| `wishes.ts`         | Envies : création, modification, retrait, « Je l'ai » (objet créé et relié, `created_from`)                                                                                                                                                   | non   |
+| `loans.ts`          | Prêts : ouvrir (tâche de rappel reliée à l'objet et à la personne), rendre (tâche cochée), en retard                                                                                                                                          | non   |
+| `library-format.ts` | Lot 12 : genres et leur lecture dans les sujets d'Open Library, reliures et mesures estimées d'un livre, découpe d'un meuble en étagères, place prise, proposition de rangement par genre (`proposeShelving`), rangs (`reorder`)              | oui   |
+| `library.ts`        | Lot 12 : où est chaque livre dans chaque maison — vue d'une maison et d'un meuble, poser / déplacer / retirer (rangs sans trou), scanner une étagère, proposition puis application du pré-tri, couleur des dos, menus d'étagères              | non   |
+| `genres.ts`         | Lot 12 : file du worker (livres sans genre), sujets d'Open Library, propositions de genre, validation par Alex                                                                                                                                | non   |
 
 ## Tables (migration 0024)
 
-| Table               | Contenu                                                                                                                                                           |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `books`             | Un livre par élément `book` : ISBN-13 (unique), auteurs, éditeur, année, pages, format, état, note, dates de lecture, étagère, couverture (500 Ko au plus)        |
-| `inventory_objects` | Un objet par élément `object` : catégorie, pièce, collection, marque, modèle, série, quantité, achat, prix, valeur, garantie (et dernier rappel), photo (5 Mo)    |
-| `wishes`            | Une envie par élément `wish` : prix, adresse web, priorité, catégorie, date d'obtention et objet créé                                                             |
-| `loans`             | Les prêts : élément prêté, sens (prêté, emprunté), fiche du CRM ou nom, dates, tâche de rappel, dernier avertissement de retard ; un seul prêt ouvert par élément |
+| Table               | Contenu                                                                                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `books`             | Un livre par élément `book` : ISBN-13 (unique), auteurs, éditeur, année, pages, format, état, note, dates de lecture, étagère, couverture (500 Ko au plus)                   |
+| `inventory_objects` | Un objet par élément `object` : catégorie, pièce, collection, marque, modèle, série, quantité, achat, prix, valeur, garantie (et dernier rappel), photo (5 Mo)               |
+| `wishes`            | Une envie par élément `wish` : prix, adresse web, priorité, catégorie, date d'obtention et objet créé                                                                        |
+| `loans`             | Les prêts : élément prêté, sens (prêté, emprunté), fiche du CRM ou nom, dates, tâche de rappel, dernier avertissement de retard ; un seul prêt ouvert par élément            |
+| `placements` (0028) | Lot 12 : la place d'un élément dans une maison (`home` ou `homestead`) : étagère (`furniture_shelves`, voir `src/domains/homestead/furniture.ts`) et rang de gauche à droite |
+
+Lot 12 (migration 0028) : `books` gagne `genre`, `genre_proposal`, `genre_source`, `genre_attempts`, `subjects`, `binding`, `height_cm`, `thickness_mm`, `spine_color`.
 
 ## Événements
 
-- **Émis** : `inventory.book_added` (source, format, état), `inventory.book_status`, `inventory.object_saved`, `inventory.image_changed` (couverture ou photo), `inventory.wish_saved`, `inventory.wish_obtained`, `inventory.loan_opened` (sens, avec ou sans date), `inventory.loan_closed` (en retard ou non), `inventory.loan_overdue`, `inventory.warranty_reminded`, `import.notion_inventory_completed`, plus `item.*` et `link.*`. Jamais un titre, un nom, un prix ni un numéro de série.
+- **Émis** : `inventory.book_added` (source, format, état), `inventory.book_status`, `inventory.object_saved`, `inventory.image_changed` (couverture ou photo), `inventory.wish_saved`, `inventory.wish_obtained`, `inventory.loan_opened` (sens, avec ou sans date), `inventory.loan_closed` (en retard ou non), `inventory.loan_overdue`, `inventory.warranty_reminded`, `import.notion_inventory_completed`, et au lot 12 `inventory.shelves_changed`, `inventory.placement_changed`, `inventory.genre_proposed`, `inventory.genre_set`, plus `item.*` et `link.*`. Jamais un titre, un nom, un prix ni un numéro de série (ni un genre de livre précis ni un nom de meuble).
 - **Audit** : `inventory.book_removed`, `inventory.object_removed`, `inventory.wish_removed`.
-- **Écoutés** : aucun. « Fin de garantie » (8 h 25) et « Prêts en retard » (18 h 05) sont programmées.
+- **Écoutés** : `inventory.book_added` et `import.notion_inventory_completed` réveillent « Genre des livres » (lot 12, aussi toutes les 15 minutes). « Fin de garantie » (8 h 25) et « Prêts en retard » (18 h 05) sont programmées.
 
 ## Règles
 
@@ -36,4 +42,6 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module **lit** les Documents (
 - Un ISBN déjà présent rend le livre existant ; l'ajout prend un verrou consultatif pour que deux scans simultanés n'en fassent pas deux.
 - Un livre importé de Notion garde ses dates telles quelles (« lu » sans date ne devient pas « lu aujourd'hui »).
 - Les schémas de modification passent par `patchOf` : un champ absent reste absent.
-- Rien de l'inventaire n'est envoyé à Claude.
+- Rien de l'inventaire n'est envoyé à Claude, sauf (lot 12) le titre et les auteurs d'un livre au genre flou, pour proposer un genre ; Alex valide, et un genre choisi à la main n'est jamais remplacé.
+- Seuls les livres papier possédés (ni envie, ni numérique, ni audio) se rangent sur une étagère ; un livre a au plus une place par maison.
+- La couleur d'un dos vient du navigateur (couverture réduite à un pixel) ; une couverture changée l'efface.

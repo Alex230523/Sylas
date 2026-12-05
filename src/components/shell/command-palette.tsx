@@ -65,6 +65,8 @@ const COMMANDS: readonly Command[] = [
   { id: "dossier-homestead", label: "Dossier de transmission du Homestead", hint: "Page", href: "/homestead/dossier" },
   { id: "inventaire", label: "Inventaire : vue d'ensemble", hint: "Page", href: "/inventaire" },
   { id: "livres", label: "Livres : scanner, bibliothèque", hint: "Page", href: "/inventaire/livres" },
+  { id: "bibliotheque", label: "Bibliothèque : où est chaque livre (meubles, étagères)", hint: "Page", href: "/inventaire/bibliotheque" },
+  { id: "plan-chez-moi", label: "Plan 3D de chez moi : pièces et meubles", hint: "Page", href: "/maison/plan" },
   { id: "objets", label: "Objets : valeur, garanties", hint: "Page", href: "/inventaire/objets" },
   { id: "wishlist", label: "Wishlist", hint: "Page", href: "/inventaire/wishlist" },
   { id: "prets", label: "Prêts de livres et d'objets", hint: "Page", href: "/inventaire/prets" },

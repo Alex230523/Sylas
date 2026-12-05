@@ -449,6 +449,30 @@ Les contraintes de `capture_tokens` (portée « homestead ») et de `homestead_w
  import Notion (--catalogue, --equipements, --lieux) ─► trouvailles déjà rangées, notes, annonces ─► aperçus seulement
 ```
 
+## Modèle de données (lot 12)
+
+| Table               | Migration | Rôle                                                                                                                                        |
+| ------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `homestead_parts`   | 0028      | Gagne `site` (`homestead` ou `home`) et la sorte `furniture` (un meuble, enfant d'une pièce) ; « Chez moi » ne se planifie pas (contrainte) |
+| `home_plan`         | 0028      | L'emprise de « Chez moi » (une ligne : largeur et profondeur)                                                                               |
+| `furniture_shelves` | 0028      | Les cases d'un meuble : colonne, étagère, largeur, hauteur et profondeur utiles (cm), genre accueilli                                       |
+| `placements`        | 0028      | La place d'un élément dans une maison : étagère et rang ; une par élément et par maison                                                     |
+| `books`             | 0028      | Gagne genre (validé, proposé, source, essais), sujets d'Open Library, reliure, hauteur et épaisseur saisies, couleur du dos                 |
+
+### Bibliothèque en 3D ([ADR 0039](decisions/0039-bibliotheque-3d.md))
+
+```
+ Maison › Plan 3D (« Chez moi »)  ─┐                       Homestead › Plan 3D ─┐
+   logement, pièces, meubles       ├─ homestead_parts (site) ─ furniture_shelves ┤
+ Inventaire › Bibliothèque ────────┴─ placements (livre, maison, étagère, rang) ─┘
+   meuble de près : vue 3D (shelf-scene.ts) + liste ─ POST/DELETE /api/inventaire/rangement
+   « je range une étagère » ─ POST /rangement/scan (ISBN → livre existant ou Open Library → au bout)
+   pré-tri ─ POST /rangement/proposition (aperçu, rien d'écrit) → POST /rangement/appliquer
+ worker « Genre des livres » : Open Library (ISBN seul) → sinon Claude Haiku SANS outil (titre, auteurs)
+   → proposition → Alex valide (POST /api/inventaire/livres/genres)
+ navigateur : couverture → un pixel → POST /api/inventaire/livres/couleurs (une fois par livre)
+```
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```

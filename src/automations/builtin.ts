@@ -48,6 +48,7 @@ import { overdueLoanReminders, warrantyReminders } from "./inventory-reminders";
 import { awayMode, movieEvening, type HomeDeps } from "./home-reminders";
 import { homesteadMaintenance } from "./homestead-maintenance";
 import { processFinds } from "./homestead-finds";
+import { proposeGenres, type SubjectSource } from "./book-genres";
 import type { LinkPreviewer } from "../connectors/link-preview";
 
 /**
@@ -73,6 +74,8 @@ export type AutomationDeps = {
   home?: HomeDeps;
   /** Aperçu des liens (lot 11) ; absent = lu depuis l'environnement, `null` = coupé. */
   linkPreview?: LinkPreviewer | null;
+  /** Sujets des livres (lot 12) ; absent = Open Library d'après l'environnement, `null` = coupé. */
+  books?: SubjectSource | null;
 };
 
 export type RunContext = {
@@ -1039,6 +1042,24 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return parts.length
         ? { summary: parts.join(", "), itemIds: run.proposals }
         : { status: "skipped", summary: "aucune trouvaille à préparer" };
+    },
+  },
+
+  "genres-livres": {
+    wakeOn: (event) => event.type === "inventory.book_added" || event.type === "import.notion_inventory_completed",
+    async onSchedule(ctx) {
+      const run = await proposeGenres(ctx.pool, ctx.deps.ai, ctx.actor, ctx.dryRun, ctx.deps.books);
+      if (ctx.dryRun)
+        return { summary: run.planned ? plural(run.planned, "livre sans genre", "livres sans genre") : "aucun livre sans genre" };
+      const proposed = run.fromOpenLibrary + run.fromClaude.length;
+      const parts = [
+        proposed ? plural(proposed, "genre proposé", "genres proposés") : "",
+        run.failed ? plural(run.failed, "genre à redemander", "genres à redemander") : "",
+        run.waiting ? plural(run.waiting, "livre en attente de l'IA", "livres en attente de l'IA") : "",
+      ].filter(Boolean);
+      return parts.length
+        ? { summary: parts.join(", "), itemIds: run.fromClaude }
+        : { status: "skipped", summary: "aucun livre sans genre" };
     },
   },
 

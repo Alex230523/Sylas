@@ -1,6 +1,7 @@
 import { PlanStudio } from "@/components/homestead/plan/studio";
 import { HomesteadTabs } from "@/components/notes/tabs";
 import { loadPlanView } from "@/domains/homestead/plan-view";
+import { furnitureFronts } from "@/domains/inventory/library";
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function HomesteadPlanPage() {
   await requireOwnerPage();
-  const view = await loadPlanView(getPool());
+  const [view, fronts] = await Promise.all([loadPlanView(getPool()), furnitureFronts(getPool(), "homestead")]);
   return (
     <div className="stack">
       <div>
@@ -26,7 +27,7 @@ export default async function HomesteadPlanPage() {
         </p>
       </div>
       <HomesteadTabs current="/homestead/plan" />
-      <PlanStudio view={view} today={localDate()} />
+      <PlanStudio view={view} today={localDate()} fronts={fronts} />
     </div>
   );
 }

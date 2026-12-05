@@ -9,6 +9,15 @@ import type { Zone } from "./format";
  * (profondeur), z vers le haut, origine au coin nord-ouest.
  */
 
+/**
+ * Les deux maisons du plan 3D (lot 12, ADR 0039) : le Homestead (le projet)
+ * et « Chez moi » (le logement d'aujourd'hui, dessiné avec le même outil, sans
+ * relief, réseaux ni planification).
+ */
+export const SITES = { homestead: "Homestead", home: "Chez moi" } as const;
+export type Site = keyof typeof SITES;
+export const SITE_IDS = Object.keys(SITES) as [Site, ...Site[]];
+
 export const PART_GROUPS = {
   buildings: "Bâtiments",
   outdoor: "Pièces extérieures",
@@ -170,6 +179,8 @@ export const PART_KINDS = {
   battery: { label: "Batterie", group: "energy", w: 1.2, d: 0.8, h: 1.8, roof: "none", material: "metal", plan: true, zones: ["energie"] },
   compost: { label: "Compost", group: "energy", w: 3, d: 1.5, h: 1.1, roof: "none", material: "wood", plan: false, zones: ["dechets"] },
   other: { label: "Autre", group: "buildings", w: 4, d: 4, h: 2.5, roof: "flat", material: "render", plan: false, zones: [] },
+  // Lot 12 : un meuble (bibliothèque, étagère, commode) posé dans une pièce ; ses étagères ont leurs propres mesures.
+  furniture: { label: "Meuble", group: "buildings", w: 0.9, d: 0.32, h: 2, roof: "none", material: "wood", plan: false, zones: [] },
 } as const satisfies Record<string, KindDefaults>;
 export type PartKind = keyof typeof PART_KINDS;
 export const PART_KIND_IDS = Object.keys(PART_KINDS) as [PartKind, ...PartKind[]];
@@ -178,12 +189,23 @@ export function kindDefaults(kind: PartKind): KindDefaults {
   return PART_KINDS[kind];
 }
 
-/** Les sortes qu'on ajoute depuis le catalogue (une pièce s'ajoute depuis son bâtiment). */
-export function catalog(): { group: PartGroup; label: string; kinds: { kind: PartKind; label: string }[] }[] {
+/** Ce qui peut accueillir un meuble. */
+export const FURNITURE_HOSTS: readonly PartKind[] = ["room", "outdoor_room", "kiosk", "other"];
+
+/** Sortes posées sur le plan de « Chez moi » : le logement, ses pièces et ses meubles. */
+const HOME_KINDS: readonly PartKind[] = ["building", "outdoor_room", "terrace", "other"];
+
+/**
+ * Les sortes qu'on ajoute depuis le catalogue (une pièce s'ajoute depuis son
+ * bâtiment, un meuble depuis sa pièce) ; « Chez moi » n'a que le logement.
+ */
+export function catalog(site: Site = "homestead"): { group: PartGroup; label: string; kinds: { kind: PartKind; label: string }[] }[] {
   return (Object.keys(PART_GROUPS) as PartGroup[]).map((group) => ({
     group,
     label: PART_GROUPS[group],
-    kinds: PART_KIND_IDS.filter((k) => PART_KINDS[k].group === group && k !== "room").map((kind) => ({
+    kinds: PART_KIND_IDS.filter(
+      (k) => PART_KINDS[k].group === group && k !== "room" && k !== "furniture" && (site === "homestead" || HOME_KINDS.includes(k)),
+    ).map((kind) => ({
       kind,
       label: PART_KINDS[kind].label,
     })),
@@ -258,13 +280,18 @@ export const PANES = {
   plants: "Plantes",
   water: "Eau",
   finds: "Équipements et idées",
+  storage: "Rangement",
 } as const;
 export type Pane = keyof typeof PANES;
 export const PANE_IDS = Object.keys(PANES) as [Pane, ...Pane[]];
 
 /** Fenêtres qui s'ouvrent pour une partie (toutes, sauf celles qui n'ont rien à dire). */
-export function panesFor(kind: PartKind, planned: boolean): Pane[] {
+export function panesFor(kind: PartKind, planned: boolean, site: Site = "homestead"): Pane[] {
+  // Un meuble montre ce qu'il range ; « Chez moi » n'a ni réseaux ni budget.
+  if (kind === "furniture") return ["overview", "storage"];
+  if (site === "home") return FURNITURE_HOSTS.includes(kind) ? ["overview", "storage", "actions"] : ["overview", "actions"];
   const panes: Pane[] = ["overview", "energy", "care", "actions"];
+  if (FURNITURE_HOSTS.includes(kind)) panes.push("storage");
   // Les trouvailles (lot 11) se rangent par espace : une partie sans espace n'en a pas.
   if (planned) panes.push("todo", "budget", "finds");
   if (kind === "garden_bed" || kind === "greenhouse" || kind === "orchard") panes.push("plants");

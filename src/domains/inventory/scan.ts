@@ -21,6 +21,7 @@ export type BookSource = {
     publishedYear: number | null;
     pages: number | null;
     hasCover: boolean;
+    subjects?: string[];
   } | null>;
   cover(isbn13: string): Promise<{ bytes: Buffer; type: ImageType } | null>;
 };
@@ -71,7 +72,7 @@ export async function addBookByIsbn(
       format: options.format ?? "paper",
     },
     actor,
-    { source: "openlibrary", cover },
+    { source: "openlibrary", cover, subjects: lookup.subjects ?? [] },
   );
   return { found: true, created, id, title: lookup.title };
 }
