@@ -41,6 +41,10 @@
 
 Détail : [ARCHITECTURE.md](../ARCHITECTURE.md#modèle-de-données-lot-12b), [src/domains/inventory/README.md](../../src/domains/inventory/README.md).
 
+## Corrigé au passage
+
+- **Plan 3D** : les propriétés d'un meuble (nom, mesures, notes) ne s'enregistraient pas (« Saisie invalide. ») : le formulaire envoyait une matière vide, champ qu'un meuble n'affiche pas. Le parcours du lot 12B l'a trouvé.
+
 ## Nouvelles dépendances
 
 Aucune.
