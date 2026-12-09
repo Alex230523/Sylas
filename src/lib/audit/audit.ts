@@ -44,6 +44,7 @@ export const AUDIT_ACTIONS = [
   "calendar.account_connected",
   "calendar.calendar_updated",
   "calendar.change_retried",
+  "calendar.conflict_resolved",
   "imports.notion_applied",
   // Lot 2 · IA (chaque appel à Claude est audité, sans contenu : ADR 0017)
   "ai.called",

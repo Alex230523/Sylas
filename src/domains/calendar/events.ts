@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AppError } from "../../lib/errors";
 import { withTransaction, type PoolClient, type Queryable } from "../../lib/db";
-import type { Actor } from "../../lib/audit/audit";
+import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { archiveExternalItem, createItem, updateItem, upsertExternalItem } from "../../lib/items/items";
 import { addDays, isLocalDate, localDate, localTime, startOfLocalDay, zonedTimeToInstant } from "../../lib/time";
@@ -535,6 +535,122 @@ export async function eventOccurrences(db: Queryable, id: string, from: Date, li
       [id, from, limit],
     )
   ).rows;
+}
+
+// ── Conflits avec Apple Calendar ─────────────────────────────────────────
+
+/** Une version d'un événement, telle que l'écran la compare. */
+export type ConflictVersion = { title: string; location: string | null; notes: string | null; start: Date; end: Date; allDay: boolean };
+
+/**
+ * Un conflit à trancher : SYLAS a modifié (ou supprimé) l'événement pendant
+ * qu'Apple Calendar le modifiait aussi. La version d'Apple Calendar a été
+ * gardée ; la modification de SYLAS attend dans la boîte d'envoi, en conflit.
+ */
+export type EventConflict = {
+  id: string;
+  operation: "update" | "delete";
+  at: Date;
+  /** Ta modification dans SYLAS (absente pour une suppression). */
+  mine: ConflictVersion | null;
+  /** La version d'Apple Calendar, gardée pour l'instant. */
+  theirs: ConflictVersion;
+};
+
+const versionOf = (ics: string): ConflictVersion => {
+  const e = parseEventObject(ics);
+  return { title: e.summary, location: e.location, notes: e.description, start: e.start, end: e.end, allDay: e.allDay };
+};
+
+/** Le conflit ouvert d'un événement (moins de 30 jours, rien modifié depuis), ou rien. */
+export async function eventConflict(db: Queryable, eventId: string): Promise<EventConflict | null> {
+  if (!z.uuid().safeParse(eventId).success) return null;
+  const row = (
+    await db.query<{ id: string; operation: "update" | "delete"; ics: string | null; processed_at: Date; current: string }>(
+      `SELECT o.id::text, o.operation, o.ics, o.processed_at, e.ics AS current
+         FROM calendar_outbox o JOIN calendar_events e ON e.item_id = o.event_item_id JOIN items i ON i.id = e.item_id
+        WHERE o.event_item_id = $1 AND o.status = 'conflict' AND o.last_error = 'modified_remotely'
+          AND o.operation IN ('update', 'delete') AND o.processed_at > now() - interval '30 days' AND i.archived_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM calendar_outbox n WHERE n.event_item_id = o.event_item_id AND n.id > o.id)
+        ORDER BY o.id DESC LIMIT 1`,
+      [eventId],
+    )
+  ).rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    operation: row.operation,
+    at: row.processed_at,
+    mine: row.ics ? versionOf(row.ics) : null,
+    theirs: versionOf(row.current),
+  };
+}
+
+export const conflictChoiceSchema = z.object({ conflictId: z.string().regex(/^\d{1,18}$/), choice: z.enum(["theirs", "mine"]) });
+
+/**
+ * Tranche un conflit. « theirs » : on garde Apple Calendar (rien ne part).
+ * « mine » : la modification de SYLAS est reprise par-dessus la version
+ * d'Apple Calendar (titre, lieu, notes, et l'horaire d'un événement simple)
+ * et repart vers Apple Calendar ; une suppression est refaite.
+ */
+export async function resolveConflict(
+  db: Queryable,
+  eventId: string,
+  input: z.input<typeof conflictChoiceSchema>,
+  actor: Actor,
+  now = new Date(),
+): Promise<void> {
+  const data = conflictChoiceSchema.parse(input);
+  await withTransaction(db, async (client) => {
+    const row = (
+      await client.query<{ operation: "update" | "delete"; ics: string | null }>(
+        `SELECT operation, ics FROM calendar_outbox
+          WHERE id = $1 AND event_item_id = $2 AND status = 'conflict' AND last_error = 'modified_remotely'
+            AND NOT EXISTS (SELECT 1 FROM calendar_outbox n WHERE n.event_item_id = $2 AND n.id > calendar_outbox.id)
+          FOR UPDATE`,
+        [data.conflictId, eventId],
+      )
+    ).rows[0];
+    if (!row) throw new AppError("NOT_FOUND", "ce conflit est déjà réglé (ou l'événement a changé depuis)");
+    await client.query(`UPDATE calendar_outbox SET status = 'done', last_error = $2 WHERE id = $1`, [
+      data.conflictId,
+      data.choice === "theirs" ? "resolved_theirs" : "resolved_mine",
+    ]);
+    if (data.choice === "mine") {
+      if (row.operation === "delete") {
+        await deleteLocalEvent(client, eventId, actor);
+      } else {
+        const current = await lockEvent(client, eventId);
+        const mine = parseEventObject(row.ics!);
+        // L'horaire d'une série ne se change pas depuis SYLAS (ses exceptions en dépendent) : titre, lieu et notes seulement.
+        const timing = !current.recurring && !mine.recurring ? { start: mine.start, end: mine.end, allDay: mine.allDay } : {};
+        const ics = patchEventObject(
+          current.ics,
+          { summary: mine.summary, location: mine.location, description: mine.description, ...timing },
+          now,
+        );
+        const span = parseEventObject(ics);
+        await updateItem(client, eventId, { title: span.summary, summary: span.description, occurredAt: span.start }, actor, {
+          emit: false,
+        });
+        await client.query(
+          `UPDATE calendar_events SET ics = $2, starts_at = $3, ends_at = $4, all_day = $5, location = $6, sync_state = 'pending_update'
+            WHERE item_id = $1`,
+          [eventId, ics, span.start, span.end, span.allDay, span.location],
+        );
+        await recomputeOccurrences(client, eventId, ics, now);
+        await emitEvent(client, { type: "item.updated", actor, itemId: eventId, payload: { fields: ["conflict"] } });
+        await queueChange(client, current, "update", ics, actor);
+      }
+    }
+    await audit(client, {
+      actor,
+      action: "calendar.conflict_resolved",
+      target: eventId,
+      details: { choice: data.choice, operation: row.operation },
+    });
+  });
 }
 
 // ── Lectures pour les écrans et les automatisations ──────────────────────

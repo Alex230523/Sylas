@@ -14,6 +14,9 @@ import {
   needsCategory,
   parseEuros,
   transactionTitle,
+  buildBudgetHistory,
+  formatWholeCents,
+  shortMonthLabel,
 } from "@/domains/finances/format";
 import type { ActualTransaction } from "@/domains/finances/remote";
 import { transactionFingerprint } from "@/domains/finances/fingerprint";
@@ -235,5 +238,54 @@ describe("rappels fiscaux", () => {
     const unknown = fiscalRemindersDue("2028-05-02")[0]!;
     expect(unknown.notes).toContain("Vérifie la date limite");
     expect(fiscalRemindersDue("2027-12-03")[0]!.notes).toContain("vérifie-le");
+  });
+});
+
+describe("historique du budget", () => {
+  const months = ["2026-10-01", "2026-11-01", "2026-12-01"];
+  const record = (categoryId: string, name: string, month: string, budgeted: number, spent: number, balance: number) => ({
+    connectorId: "actual-perso",
+    categoryId,
+    name,
+    group: "Vie courante",
+    month,
+    budgetedCents: budgeted,
+    spentCents: spent,
+    balanceCents: balance,
+  });
+
+  it("une ligne par catégorie, une case par mois, dépenses en positif, dépassement comme Actual", () => {
+    const history = buildBudgetHistory(months, [
+      record("courses", "Courses", "2026-10-01", 40_000, -52_000, -12_000),
+      record("courses", "Courses", "2026-12-01", 40_000, -4250, 35_750),
+      record("transport", "Transport", "2026-11-01", 5000, -1200, 3800),
+      record("transport", "Transport", "2026-09-01", 5000, -9900, -4900), // hors période
+      record("vide", "Cadeaux", "2026-11-01", 0, 0, 0), // rien de prévu ni dépensé : pas de ligne
+    ]);
+    expect(history.rows.map((r) => r.name)).toEqual(["Courses", "Transport"]);
+    expect(history.rows[0]!.cells).toEqual([
+      { spentCents: 52_000, budgetedCents: 40_000, overspent: true },
+      null,
+      { spentCents: 4250, budgetedCents: 40_000, overspent: false },
+    ]);
+    expect(history.totals).toEqual([
+      { spentCents: 52_000, budgetedCents: 40_000, overspent: true },
+      { spentCents: 1200, budgetedCents: 5000, overspent: false },
+      { spentCents: 4250, budgetedCents: 40_000, overspent: false },
+    ]);
+    // Un remboursement plus gros que les dépenses : la case devient négative, sans dépassement.
+    expect(buildBudgetHistory(months, [record("courses", "Courses", "2026-12-01", 0, 3000, 3000)]).rows[0]!.cells[2]).toEqual({
+      spentCents: -3000,
+      budgetedCents: 0,
+      overspent: false,
+    });
+    expect(buildBudgetHistory(months, []).totals).toEqual([null, null, null]);
+  });
+
+  it("libellés courts d'un tableau dense", () => {
+    expect(shortMonthLabel("2026-01-01")).toBe("janv. 26");
+    expect(shortMonthLabel("2026-08-01")).toBe("août 26");
+    expect(formatWholeCents(123_456)).toMatch(/^1\s?235\s€$/u);
+    expect(formatWholeCents(-4950)).toMatch(/^−50\s€$/u);
   });
 });

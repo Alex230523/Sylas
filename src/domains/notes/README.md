@@ -14,7 +14,7 @@ TypeScript pur comme tout le cœur (ADR 0002). L'éditeur (TipTap) vit dans `src
 | `notes.ts`                    | Notes : création (vide, depuis un modèle, importée), modification (mentions tenues à jour), retrait, liste et plein texte, catégories, note de réunion (une par événement), rétroliens, mentions             | non               |
 | `memo.ts`                     | Mémo vocal : réunion en cours, réception (note rattachée), file du compte rendu, compte rendu ajouté à la note, échecs et relance                                                                            | non               |
 | `quotes.ts`                   | Citations : ajout (ou import), liste, retrait, citation du jour (stable dans la journée)                                                                                                                     | non               |
-| `semantic.ts`                 | Recherche par le sens : port `Embedder`, notes à recalculer (empreinte du texte), morceaux et vecteurs, recherche, état                                                                                      | non               |
+| `semantic.ts`                 | Recherche par le sens : port `Embedder`, notes à recalculer (empreinte du texte), morceaux et vecteurs, recherche (par l'index pgvector s'il existe, sinon complète), état                                   | non               |
 
 ## Tables (migration 0022)
 
@@ -42,5 +42,5 @@ La fonction SQL `sylas_dot(real[], real[])` donne le produit scalaire de deux ve
 
 ## Limites
 
-- La recherche par le sens compare tous les morceaux à chaque question (pas d'index) : très bien jusqu'à quelques milliers de notes.
+- Là où pgvector est installé (NAS, CI), un index HNSW (migration 0031) donne les 200 morceaux les plus proches de la question, regroupés ensuite par note. Il ne couvre que les vecteurs de 384 dimensions (multilingual-e5-small) ; ailleurs (PostgreSQL embarqué du poste de dev, autre modèle), la recherche compare tous les morceaux, avec le même résultat.
 - Les blocs de Notion sans équivalent (images, fichiers, sous-pages, bases) ne sont pas importés : ils restent dans Notion, et l'essai les compte.

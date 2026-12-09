@@ -454,3 +454,66 @@ export function JournalEditor({
     </form>
   );
 }
+
+export type EdgeSide = { count: number; day: string; dayLabel: string };
+
+/**
+ * Photos prises la veille du départ ou le lendemain du retour, dans une
+ * ville du voyage : SYLAS ne les range pas d'office, il propose d'élargir
+ * les dates (les photos sont relues dans la foulée).
+ */
+export function EdgePhotosNotice({
+  tripId,
+  startsOn,
+  endsOn,
+  before,
+  after,
+}: {
+  tripId: string;
+  startsOn: string;
+  endsOn: string;
+  before: EdgeSide | null;
+  after: EdgeSide | null;
+}) {
+  const { busy, error, notice, run } = useAction();
+  const widen = (dates: { startsOn: string; endsOn: string }) =>
+    void run(async () => {
+      await api(`/api/voyages/${tripId}`, { method: "PATCH", body: dates });
+      await api(`/api/voyages/${tripId}/photos`, { method: "POST" });
+    }, "Dates élargies : les photos seront relues dans la minute.");
+  const plural = (n: number) => (n > 1 ? `${n} photos` : "1 photo");
+  return (
+    <div className="alert stack" role="note" style={{ gap: 8 }}>
+      {before && (
+        <p style={{ margin: 0 }}>
+          {plural(before.count)} de la veille du départ ({before.dayLabel}) {before.count > 1 ? "ont été prises" : "a été prise"} dans une
+          ville du voyage.
+        </p>
+      )}
+      {after && (
+        <p style={{ margin: 0 }}>
+          {plural(after.count)} du lendemain du retour ({after.dayLabel}) {after.count > 1 ? "ont été prises" : "a été prise"} dans une
+          ville du voyage.
+        </p>
+      )}
+      <div className="cluster">
+        {before && (
+          <button type="button" className="btn small" disabled={busy} onClick={() => widen({ startsOn: before.day, endsOn })}>
+            Commencer le voyage le {before.dayLabel}
+          </button>
+        )}
+        {after && (
+          <button type="button" className="btn small" disabled={busy} onClick={() => widen({ startsOn, endsOn: after.day })}>
+            Finir le voyage le {after.dayLabel}
+          </button>
+        )}
+        {before && after && (
+          <button type="button" className="btn small" disabled={busy} onClick={() => widen({ startsOn: before.day, endsOn: after.day })}>
+            Les deux
+          </button>
+        )}
+      </div>
+      <Feedback error={error} notice={notice} />
+    </div>
+  );
+}

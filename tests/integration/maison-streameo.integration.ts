@@ -69,7 +69,7 @@ describe("Home Assistant", () => {
     await expect(connect()).rejects.toThrow(/ne répond pas/);
     ha.down = false;
 
-    expect(await connect()).toEqual({ version: "2026.11.3", entities: 14 });
+    expect(await connect()).toEqual({ version: "2026.11.3", entities: 15 });
     expect(await homeAssistantStatus(db.pool)).toMatchObject({ connected: true, enabled: true, version: "2026.11.3" });
     const ids = (await listEntities(db.pool)).map((e) => e.entityId);
     expect(ids).not.toContain("person.alex");
@@ -130,7 +130,7 @@ describe("Home Assistant", () => {
     );
     expect(outcome.status).toBe("ok");
     expect(await getEntity(db.pool, "switch.cafetiere")).toBeNull();
-    expect((await listEvents(db.pool, { type: "home.synced", limit: 1 }))[0]!.payload).toEqual({ entities: 13, removed: 1 });
+    expect((await listEvents(db.pool, { type: "home.synced", limit: 1 }))[0]!.payload).toEqual({ entities: 14, removed: 1 });
   });
 
   it("n'accepte que des scènes et des boîtes connues dans les réglages", async () => {

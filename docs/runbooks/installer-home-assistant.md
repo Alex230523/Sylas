@@ -46,7 +46,7 @@ docker compose restart homeassistant
 ## 3. Le compte et la maison
 
 1. Ouvrir `https://<SYLAS_DOMAIN>:8040` (par Tailscale). Le premier écran crée le **compte propriétaire** : un mot de passe long, gardé dans Bitwarden (élément « SYLAS — Home Assistant »). Activer la double authentification dans le profil.
-2. Ajouter les appareils (Paramètres › Appareils et services), ranger chacun dans sa **pièce** : SYLAS les montre par pièce.
+2. Ajouter les appareils (Paramètres › Appareils et services), ranger chacun dans sa **pièce** : SYLAS les montre par pièce. Pas à pas, et le lien avec l'électricité ou l'eau du plan : [ajouter-un-appareil-connecte.md](ajouter-un-appareil-connecte.md).
 3. Créer les **scènes** utiles aux règles (Paramètres › Automatisations et scènes › Scènes) : par exemple « Soirée film » (salon tamisé à 20 %), « Absence » (chauffage en hors-gel, lumières éteintes), « Retour » (chauffage normal).
 4. Sur l'iPhone : application **Home Assistant**, adresse `https://<SYLAS_DOMAIN>:8040` (Tailscale allumé). C'est par là, et seulement par là, qu'on ouvre la porte ou qu'on désarme l'alarme.
 

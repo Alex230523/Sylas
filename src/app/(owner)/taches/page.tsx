@@ -56,9 +56,6 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             Urgence calculée (échéance × importance). Une phrase suffit : « Payer l&apos;assurance le 15/11 #perso !haute ».
           </p>
         </div>
-        <Link className="lnk" href="/taches/projets">
-          Projets →
-        </Link>
       </div>
       <section className="panel" aria-label="Saisie rapide">
         <QuickAdd today={today} contexts={contexts} categories={categories} destination={view === "a-trier" ? "inbox" : "todo"} />

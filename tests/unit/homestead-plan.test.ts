@@ -310,3 +310,16 @@ describe("plan 3D : entretien", () => {
     expect(rangeLabel(20, null, "%")).toBe("au moins 20 %");
   });
 });
+
+describe("réseau d'un capteur d'après son unité", () => {
+  it("propose l'électricité, l'eau ou les déchets, et rien pour une température", async () => {
+    const { networkForUnit } = await import("@/domains/homestead/plan-format");
+    expect(networkForUnit("kWh")).toBe("power");
+    expect(networkForUnit(" W ")).toBe("power");
+    expect(networkForUnit("m³")).toBe("water");
+    expect(networkForUnit("L/min")).toBe("water");
+    expect(networkForUnit("kg")).toBe("waste");
+    expect(networkForUnit("°C")).toBeNull();
+    expect(networkForUnit(null)).toBeNull();
+  });
+});

@@ -5,7 +5,8 @@ import { ContextChip, Empty, Panel } from "@/components/hud";
 import { EventEditor, LinkedTaskForm } from "@/components/calendar/event-form";
 import { listLinks } from "@/lib/items/links";
 import { addDays, localDate, localTime, startOfLocalDay } from "@/lib/time";
-import { eventOccurrences, getCalendarEvent } from "@/domains/calendar/events";
+import { eventConflict, eventOccurrences, getCalendarEvent, type ConflictVersion } from "@/domains/calendar/events";
+import { ConflictPanel } from "@/components/calendar/conflict-panel";
 import { MeetingNoteButton } from "@/components/notes/note-forms";
 import { meetingNotesFor } from "@/domains/notes/notes";
 import { listModules } from "@/lib/modules/settings";
@@ -40,7 +41,19 @@ export default async function EventPage({
   const dayAgo = startOfLocalDay(addDays(localDate(), -1));
   const occurrences = event.recurring ? await eventOccurrences(pool, id, askedValid && asked < dayAgo ? asked : dayAgo) : [];
   const selected = askedValid ? (occurrences.find((o) => o.start.getTime() === asked.getTime())?.start.toISOString() ?? null) : null;
-  const [links, modules] = await Promise.all([listLinks(pool, id), listModules(pool)]);
+  const [links, modules, conflict] = await Promise.all([listLinks(pool, id), listModules(pool), eventConflict(pool, id)]);
+  const when = (v: ConflictVersion) =>
+    v.allDay
+      ? formatDayLong(localDate(v.start))
+      : `${formatDateTime(v.start)} → ${localDate(v.end) === localDate(v.start) ? localTime(v.end) : formatDateTime(v.end)}`;
+  const conflictRows = conflict?.mine
+    ? [
+        { label: "Titre", mine: conflict.mine.title, theirs: conflict.theirs.title },
+        { label: "Quand", mine: when(conflict.mine), theirs: when(conflict.theirs) },
+        { label: "Lieu", mine: conflict.mine.location ?? "", theirs: conflict.theirs.location ?? "" },
+        { label: "Notes", mine: conflict.mine.notes ?? "", theirs: conflict.theirs.notes ?? "" },
+      ]
+    : [];
   // Lot 7 : la note de réunion de l'événement, si le module Notes est actif.
   const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
   const meetingNoteId = notesOn ? ((await meetingNotesFor(pool, [id])).get(id) ?? null) : null;
@@ -74,6 +87,11 @@ export default async function EventPage({
           {event.location && ` · ${event.location}`}
         </p>
       </div>
+      {conflict && (
+        <Panel id="conflit" title="Conflit avec Apple Calendar" span={12}>
+          <ConflictPanel eventId={event.id} conflictId={conflict.id} operation={conflict.operation} rows={conflictRows} />
+        </Panel>
+      )}
       <div className="g">
         <Panel id="modifier" title="Modifier" span={7}>
           <EventEditor

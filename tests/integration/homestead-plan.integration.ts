@@ -27,7 +27,7 @@ import {
 import { createFlow, createHeatOption, createLine, listLines, removeLine, updateHeatOption } from "@/domains/homestead/plan-networks";
 import { createMaintenance, getMaintenance, listMaintenance, markMaintenanceDone } from "@/domains/homestead/maintenance";
 import { loadPlanView } from "@/domains/homestead/plan-view";
-import { flatRelief } from "@/domains/homestead/plan-geometry";
+import { flatRelief, rotateAround } from "@/domains/homestead/plan-geometry";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -168,6 +168,38 @@ describe("parties, niveaux et pièces", () => {
     expect((await loadPlanView(db.pool)).archived).toEqual([]);
   });
 
+  it("tourner un bâtiment fait tourner ses pièces et leurs meubles autour de son centre, et revenir les remet en place", async () => {
+    const before = (await getPart(db.pool, maison))!;
+    const salon = await createPart(
+      db.pool,
+      { kind: "room", name: "Salon", parentId: maison, level: 0, x: before.x + 1, y: before.y + 1, w: 4, d: 3 },
+      "owner",
+    );
+    const meuble = await createPart(
+      db.pool,
+      { kind: "furniture", name: "Bibliothèque", parentId: salon, x: before.x + 1.2, y: before.y + 1.2, w: 1, d: 0.4 },
+      "owner",
+    );
+    const room0 = (await getPart(db.pool, salon))!;
+    await updatePart(db.pool, maison, { rotation: 90 }, "owner");
+    const pivot: [number, number] = [before.x + before.w / 2, before.y + before.d / 2];
+    const room = (await getPart(db.pool, salon))!;
+    expect({ x: room.x, y: room.y, rotation: room.rotation }).toEqual(
+      (({ x, y, rotation }) => ({ x, y, rotation }))(rotateAround({ ...room0, rotation: 0 }, pivot, 90)),
+    );
+    expect((await getPart(db.pool, meuble))!.rotation).toBe(90);
+    // Tourner la pièce seule fait tourner son meuble, pas le bâtiment.
+    await updatePart(db.pool, salon, { rotation: 100 }, "owner");
+    expect((await getPart(db.pool, meuble))!.rotation).toBe(100);
+    expect((await getPart(db.pool, maison))!.rotation).toBe(90);
+    await updatePart(db.pool, salon, { rotation: 90 }, "owner");
+    await updatePart(db.pool, maison, { rotation: 0 }, "owner");
+    const back = (await getPart(db.pool, salon))!;
+    expect({ x: back.x, y: back.y, rotation: back.rotation }).toEqual({ x: room0.x, y: room0.y, rotation: 0 });
+    expect((await getPart(db.pool, meuble))!.rotation).toBe(0);
+    await archivePart(db.pool, salon, "owner");
+  });
+
   it("retient la place des fenêtres d'une partie", async () => {
     await savePanes(db.pool, maison, [
       { pane: "overview", x: 20, y: 30 },
@@ -236,6 +268,20 @@ describe("entretien", () => {
         ('lock.porte', 'lock', 'Porte', 'Entrée', 'locked', '{}'),
         ('switch.appoint', 'switch', 'Appoint piscine', 'Jardin', 'off', '{}')`,
     );
+  });
+
+  it("liste les compteurs de Home Assistant à relier, ceux qui mesurent un réseau d'abord", async () => {
+    await db.pool.query(
+      `INSERT INTO home_entities (entity_id, domain, name, area, state, attributes) VALUES
+        ('sensor.compteur_eau', 'sensor', 'Compteur d''eau', NULL, '12.5', '{"unit": "m³"}'),
+        ('sensor.temperature_serre', 'sensor', 'Température serre', 'Jardin', '18', '{"unit": "°C"}')`,
+    );
+    const meters = (await loadPlanView(db.pool)).meters;
+    expect(meters.map((m) => [m.entityId, m.network])).toEqual([
+      ["sensor.compteur_eau", "water"],
+      ["sensor.temperature_serre", null],
+    ]);
+    await db.pool.query(`DELETE FROM home_entities WHERE entity_id IN ('sensor.compteur_eau', 'sensor.temperature_serre')`);
   });
 
   it("refuse un geste sur une serrure, accepte un interrupteur", async () => {

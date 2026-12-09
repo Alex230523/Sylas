@@ -38,9 +38,6 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/assistant/textes">
-            Briefings et revues →
-          </Link>
           <Link className="btn" href="/assistant">
             Nouvelle conversation
           </Link>

@@ -35,4 +35,9 @@ Le risque principal : écraser une modification faite sur l'iPhone, ou en perdre
 - **Lecture seule** (SYLAS lit, Alex modifie sur l'iPhone) : plus simple, mais ne permet ni « glisser une tâche dans un créneau » ni de corriger un événement depuis le grand écran.
 - **SYLAS gagne toujours** (écriture sans If-Match) : écraserait les changements faits sur l'iPhone entre deux synchronisations.
 - **Demander à Alex de choisir à chaque conflit** : interface lourde pour un cas rare ; la notification + la version d'Apple Calendar conservée suffisent.
+
+## Mise à jour du 9 décembre 2026
+
+La version d'Apple Calendar reste celle qui s'affiche, sans rien demander. Mais perdre la modification faite dans SYLAS s'est révélé trop cher : elle est gardée dans la boîte d'envoi, et la fiche de l'événement propose pendant 30 jours de la reprendre ([évolution](../evolutions/2026-12-09-e-agenda-conflit.md)). Reprendre réapplique le titre, le lieu, les notes et l'horaire (sauf pour une série) **sur** la version d'Apple Calendar, puis renvoie le tout avec une nouvelle écriture conditionnelle : les alarmes et invités ajoutés sur l'iPhone sont gardés.
+
 - **Collection sync (sync-token)** : plus économe, mais support inégal selon les serveurs ; la comparaison ctag + ETag marche partout et reste légère pour quelques milliers d'événements.

@@ -14,6 +14,7 @@ Les transactions arrivent seules, l'IA les classe, Alex valide en un quart d'heu
 - Abonnements et hausses de prix. — **Livré en partie** : abonnements détectés dans la revue du mois (mensuels et annuels, montant stable) ; l'alerte sur une hausse de prix reste à faire.
 - Objectifs d'épargne, patrimoine net mensuel. — **Patrimoine livré** (calculé depuis les transactions, graphique sur 12 mois) ; les objectifs d'épargne se tiennent dans Actual (catégories d'épargne).
 - Factures rapprochées des transactions. — **À venir** : un lien manuel (fiche d'une transaction › Liens) existe déjà ; le rapprochement automatique avec Paperless viendra avec l'Inventaire.
+- Historique du budget. — **Livré** (9 décembre 2026) : sur la page Finances, les douze derniers mois des budgets perso, catégorie de dépense par catégorie (dépensé / prévu, cases dépassées surlignées). Chaque mois passé est la photo gardée à sa fin ; un budget suivi depuis peu reçoit d'un coup ses douze derniers mois.
 - Revue mensuelle guidée, rappels fiscaux belges. — **Livré** : tâche « Revue des finances » au début du mois et page `/finances/revue` ; attestations (mars), déclaration (mai, date limite de l'année quand elle est connue), épargne-pension (décembre).
 - Avances faites pour une ASBL. — **Livré** : une dépense marquée « avance » crée la tâche « Se faire rembourser » dans le contexte de l'entité.
 
@@ -23,16 +24,16 @@ Actual Budget 26.12.0 (`@actual-app/api` dans le worker, API HTTP du serveur au 
 
 ## Automatisations
 
-| Automatisation              | Déclencheur → résultat                                                                                                 | Lot | État                         |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --- | ---------------------------- |
-| Budgets synchronisés        | Toutes les 15 minutes → comptes, catégories, transactions et budget du mois copiés dans SYLAS                          | 4   | Livré                        |
-| Synchro bancaire            | Toutes les 8 heures → Actual interroge les banques (Enable Banking) ; un échec est notifié une fois par jour           | 4   | Livré                        |
-| Classement des transactions | Transaction sans catégorie → Claude pose seul quand il est sûr, sinon propose                                          | 4   | Livré                        |
-| Consentements bancaires     | 14 jours avant la fin d'un accès bancaire, ou quand Actual demande de relier un compte → tâche avec la marche à suivre | 4   | Livré                        |
-| Revue mensuelle             | Début du mois → tâche de 20 minutes « Revue des finances »                                                             | 4   | Livré                        |
-| Rappels fiscaux             | Mars, mai, décembre → attestations, déclaration, épargne-pension                                                       | 4   | Livré                        |
-| Abonnements et hausses      | Paiement régulier détecté → liste dans la revue ; alerte si le montant augmente                                        | 4   | Liste livrée, alerte à venir |
-| Relier une transaction      | Transaction → voyage, objet ou phase Homestead concernés                                                               | 6+  | À venir (lien manuel)        |
+| Automatisation              | Déclencheur → résultat                                                                                                        | Lot | État                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --- | ---------------------------- |
+| Budgets synchronisés        | Toutes les 15 minutes → comptes, catégories, transactions et budget du mois (douze mois au premier passage) copiés dans SYLAS | 4   | Livré                        |
+| Synchro bancaire            | Toutes les 8 heures → Actual interroge les banques (Enable Banking) ; un échec est notifié une fois par jour                  | 4   | Livré                        |
+| Classement des transactions | Transaction sans catégorie → Claude pose seul quand il est sûr, sinon propose                                                 | 4   | Livré                        |
+| Consentements bancaires     | 14 jours avant la fin d'un accès bancaire, ou quand Actual demande de relier un compte → tâche avec la marche à suivre        | 4   | Livré                        |
+| Revue mensuelle             | Début du mois → tâche de 20 minutes « Revue des finances »                                                                    | 4   | Livré                        |
+| Rappels fiscaux             | Mars, mai, décembre → attestations, déclaration, épargne-pension                                                              | 4   | Livré                        |
+| Abonnements et hausses      | Paiement régulier détecté → liste dans la revue ; alerte si le montant augmente                                               | 4   | Liste livrée, alerte à venir |
+| Relier une transaction      | Transaction → voyage, objet ou phase Homestead concernés                                                                      | 6+  | À venir (lien manuel)        |
 
 ## Éléments
 

@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { formatAgo, formatDay } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
-import { CancelAway, EntityControls, FavoriteToggle, RefreshHome, type EntityView } from "@/components/home/controls";
+import { CancelAway, EntityControls, FavoriteToggle, LinkMeterForm, RefreshHome, type EntityView } from "@/components/home/controls";
 import { activeAwayPlans } from "@/domains/home/away";
 import { homeSummary, listEntities } from "@/domains/home/entities";
 import { byArea, controlRefusal, DOMAIN_LABELS, stateLabel, type HomeEntity } from "@/domains/home/format";
 import { homeAssistantStatus } from "@/connectors/home-accounts";
+import { listParts } from "@/domains/homestead/plan";
+import { listFlows } from "@/domains/homestead/plan-networks";
+import { NETWORKS, networkForUnit } from "@/domains/homestead/plan-format";
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -61,12 +64,22 @@ export default async function HomePage() {
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
-  const [status, entities, summary, plans] = await Promise.all([
+  const [status, entities, summary, plans, parts, flows] = await Promise.all([
     homeAssistantStatus(pool),
     listEntities(pool),
     homeSummary(pool),
     activeAwayPlans(pool, today),
+    listParts(pool, { site: "homestead" }),
+    listFlows(pool),
   ]);
+  // Les parties où un flux peut aller : celles du terrain (pas une pièce ni un meuble).
+  const planParts = parts.filter((p) => !p.parentId).map((p) => ({ id: p.id, label: p.name }));
+  const partName = new Map(parts.map((p) => [p.id, p.name]));
+  const linkedTo = new Map<string, string[]>();
+  for (const f of flows) {
+    if (!f.haEntityId) continue;
+    linkedTo.set(f.haEntityId, [...(linkedTo.get(f.haEntityId) ?? []), `${NETWORKS[f.network].label} · ${partName.get(f.partId) ?? "?"}`]);
+  }
   const scenes = entities.filter((e) => e.domain === "scene");
   const favorites = entities.filter((e) => e.favorite && e.domain !== "scene");
   const sensors = entities.filter((e) => ["sensor", "binary_sensor", "weather"].includes(e.domain));
@@ -169,21 +182,65 @@ export default async function HomePage() {
 
           {sensors.length > 0 && (
             <Panel id="capteurs" title="Capteurs" aside={<b>{sensors.length}</b>} span={6}>
-              <ul className="list" style={{ gap: 6 }}>
-                {sensors.map((e) => (
-                  <li key={e.entityId} className="row">
-                    <span>
-                      {e.name}
-                      {e.area ? <span className="tiny soft"> · {e.area}</span> : null}
-                    </span>
-                    <span className="mono tiny">{stateLabel(e)}</span>
-                  </li>
-                ))}
+              <ul className="list" style={{ gap: 8 }}>
+                {sensors.map((e) => {
+                  const network = e.domain === "sensor" ? networkForUnit(e.attributes.unit) : null;
+                  const linked = linkedTo.get(e.entityId) ?? [];
+                  return (
+                    <li key={e.entityId} className="stack" style={{ gap: 4 }}>
+                      <div className="row">
+                        <span>
+                          {e.name}
+                          {e.area ? <span className="tiny soft"> · {e.area}</span> : null}
+                        </span>
+                        <span className="mono tiny">{stateLabel(e)}</span>
+                      </div>
+                      {linked.length > 0 && <span className="tiny soft">Relié au plan : {linked.join(", ")}</span>}
+                      {network && linked.length === 0 && (
+                        <details>
+                          <summary className="tiny" style={{ cursor: "pointer" }}>
+                            Relier au plan<span className="sr"> : {e.name}</span>
+                          </summary>
+                          <div style={{ marginTop: 6 }}>
+                            <LinkMeterForm
+                              entityId={e.entityId}
+                              name={e.name}
+                              network={network}
+                              networkLabel={NETWORKS[network].label}
+                              parts={planParts}
+                            />
+                          </div>
+                        </details>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </Panel>
           )}
         </div>
       )}
+
+      <Panel id="relier" title="Ajouter un appareil connecté">
+        <ol className="stack" style={{ gap: 8, paddingLeft: "1.2em", margin: 0 }}>
+          <li>
+            <b>Dans Home Assistant</b> : Paramètres › Appareils et services › Ajouter une intégration (Shelly, Zigbee, compteur Linky ou P1,
+            compteur d&apos;eau…), puis donne une pièce à l&apos;appareil.
+          </li>
+          <li>
+            <b>Dans SYLAS, rien à faire</b> : la maison est relue toutes les 5 minutes (ou « Relire la maison » ci-dessus) ; l&apos;appareil
+            apparaît dans sa pièce, et ses mesures dans « Capteurs ».
+          </li>
+          <li>
+            <b>Pour l&apos;électricité ou l&apos;eau</b> : un compteur en kWh, en W ou en litres propose « Relier au plan » (ci-dessus, dans
+            Capteurs). Choisis la partie du Homestead et le sens : le plan montre alors la valeur mesurée à côté de l&apos;estimation.
+            Depuis le plan 3D, c&apos;est la même liste dans la fenêtre Énergie ou Eau d&apos;une partie.
+          </li>
+        </ol>
+        <p className="tiny soft" style={{ marginTop: 8 }}>
+          Une partie du plan reliée à une pièce de Home Assistant (Aperçu › zone) montre aussi ses appareils, dans sa fenêtre « Actions ».
+        </p>
+      </Panel>
 
       <Panel id="absence" title="Mode absence" aside={<b>{plans.length}</b>}>
         {plans.length === 0 ? (
