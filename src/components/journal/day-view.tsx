@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { formatDay } from "../format";
 import { Empty, Panel } from "../hud";
-import { JournalTabs } from "../sport/tabs";
 import { CaptureDayButton, EntryEditor, HabitChecklist } from "./journal-forms";
 import { addDays } from "@/lib/time";
 import { describeFrequency, describeStreak, longDay, moodLabel } from "@/domains/journal/format";
@@ -110,7 +109,6 @@ export function JournalDayView({ data }: { data: JournalDayData }) {
           )}
         </nav>
       </div>
-      <JournalTabs current={isToday ? "/journal" : null} />
 
       <div className="g">
         <Panel

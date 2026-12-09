@@ -38,7 +38,8 @@ Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur blanc 6,0:1 et su
 
 - `.g` : grille de 12 colonnes, espacement de 20 px ; `.s2` à `.s12` : largeur d'une carte. Sur iPhone, une seule colonne, les plus urgentes en haut.
 - `.panel` : carte blanche, bord de 1 px, coins de 14 px (`--radius`), ombre légère, 20 px de marge intérieure. Composant `<Panel id title aside span>` : le titre est relié à la carte (`aria-labelledby`).
-- Barre de navigation (`.nav`) : pastilles sur une bande blanche arrondie ; la page active en bleu sur `--accent-soft`.
+- Barre de navigation (`.nav`) : pastilles sur une bande blanche arrondie ; le cockpit, puis six sections (Organisation, Santé et forme, Argent et papiers, Maison, Souvenirs et loisirs, SYLAS) qui ouvrent un menu sous la barre (`.nav-panel` : modules en gras, leurs pages en dessous). La section de la page courante en bleu, celle qui est ouverte sur `--accent-soft`.
+- Onglets d'un module (`.tabs.module-tabs`) : sous la barre, posés par la mise en page d'après le plan du site (`src/components/shell/sitemap.ts`) ; une page ne pose plus ses onglets elle-même.
 - Boutons (`.btn`) : fond blanc, bord gris, coins de 10 px ; `.primary` plein bleu, texte blanc ; `.danger` texte et bord rouges. Champs (`.input`, `.select`) : mêmes coins, anneau bleu pâle au focus.
 - Alertes (`.alert[data-tone]`) : fond pâle et bord de la couleur du ton.
 

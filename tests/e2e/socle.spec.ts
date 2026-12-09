@@ -151,6 +151,39 @@ test("la palette ⌘K ouvre une page et retrouve un élément sans accents", asy
   await expectNoA11yViolations(page);
 });
 
+test("le menu : six sections déroulantes, puis les onglets du module", async () => {
+  await page.goto("/");
+  const menu = page.getByRole("navigation", { name: "Navigation principale" });
+  const health = menu.getByRole("button", { name: /Santé et forme/ });
+  await expect(health).toHaveAttribute("aria-expanded", "false");
+  await health.click();
+  await expect(health).toHaveAttribute("aria-expanded", "true");
+  await expectNoA11yViolations(page);
+  // Échap ferme le menu et rend le focus au bouton.
+  await page.keyboard.press("Escape");
+  await expect(health).toHaveAttribute("aria-expanded", "false");
+  await expect(health).toBeFocused();
+  await health.click();
+  await menu.getByRole("link", { name: "Séances" }).click();
+  await expect(page).toHaveURL(/\/sport\/seances$/);
+  // Le menu se ferme, la section de la page est marquée, et le module montre ses onglets.
+  await expect(menu.getByRole("link", { name: "Séances" })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: /Santé et forme \(section de la page\)/ })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Sport" });
+  await expect(tabs.getByRole("link", { name: "Séances" })).toHaveAttribute("aria-current", "page");
+  await tabs.getByRole("link", { name: "Progrès" }).click();
+  await expect(page).toHaveURL(/\/sport\/progres$/);
+
+  // Le plan du Homestead s'ouvre directement sur un réseau depuis le menu.
+  await menu.getByRole("button", { name: /^Maison/ }).click();
+  await menu.getByRole("link", { name: "Électricité" }).click();
+  await expect(page).toHaveURL(/\/homestead\/plan\?vue=electricite$/);
+  await expect(page.getByRole("group", { name: "Vue" }).getByRole("button", { name: "Électricité" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 test("se reconnecte avec la passkey, sans email ni mot de passe", async () => {
   await signOutWithPalette();
   await page.goto("/");

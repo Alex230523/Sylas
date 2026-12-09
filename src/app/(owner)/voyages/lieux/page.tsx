@@ -1,7 +1,6 @@
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PlaceActions, PlaceForm } from "@/components/memory/place-forms";
-import { TravelTabs } from "@/components/memory/tabs";
 import { localDate } from "@/lib/time";
 import { countriesByName, countryName } from "@/domains/travel/countries";
 import { PLACE_KIND_LABELS } from "@/domains/travel/format";
@@ -39,7 +38,6 @@ export default async function PlacesPage() {
           Les villes et les endroits de tes voyages. Ajoute un lieu ancien avec son jour de visite pour qu&apos;il compte sur la carte.
         </p>
       </div>
-      <TravelTabs current="/voyages/lieux" />
       <div className="g">
         <Panel id="ajouter" title="Ajouter un lieu" span={12}>
           <PlaceForm countries={countries} today={today} />

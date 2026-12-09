@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
-import { TravelTabs } from "@/components/memory/tabs";
 import { TripForm } from "@/components/memory/trip-forms";
 import { localDate } from "@/lib/time";
 import { countryName } from "@/domains/travel/countries";
@@ -64,7 +63,6 @@ export default async function TravelPage() {
           et le carnet que Claude t&apos;écrit à la fin.
         </p>
       </div>
-      <TravelTabs current="/voyages" />
       {!immich.connected && (
         <p className="alert" data-tone="warning">
           Immich n&apos;est pas branché : les photos et les pins des voyages viendront quand il le sera (

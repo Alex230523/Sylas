@@ -1,7 +1,6 @@
 import { formatDateTime } from "@/components/format";
 import { Panel } from "@/components/hud";
 import { FrameEditor, RecapButton } from "@/components/memory/hall-forms";
-import { HallTabs } from "@/components/memory/tabs";
 import { localDate } from "@/lib/time";
 import { defaultFrameText, TICKET_LABELS, type TicketCategory } from "@/domains/halloffame/format";
 import { getYearRecap, listRecaps, yearStats } from "@/domains/halloffame/recap";
@@ -42,7 +41,6 @@ export default async function RecapPage({ searchParams }: { searchParams: Promis
               : "Pas encore calculé."}
         </p>
       </div>
-      <HallTabs current="/hall-of-fame/recap" />
       <nav className="cluster" aria-label="Années">
         {years.map((y) => (
           <a key={y} className="btn small" href={`/hall-of-fame/recap?annee=${y}`} aria-current={y === year ? "page" : undefined}>

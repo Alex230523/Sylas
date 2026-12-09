@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { Clock } from "@/components/shell/clock";
-import { Nav } from "@/components/shell/nav";
+import { ModuleTabs, Nav } from "@/components/shell/nav";
 import { unreadCount } from "@/lib/notifications/notifications";
 import { getPool } from "@/server/runtime";
 import { getOwnerSession } from "@/server/session";
@@ -42,6 +42,7 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
           </div>
         </header>
         <Nav unread={unread} />
+        <ModuleTabs />
         <main id="main">{children}</main>
       </div>
     </div>

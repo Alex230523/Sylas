@@ -1,0 +1,247 @@
+/**
+ * Plan du site : les sections du menu, leurs modules et les pages de chaque
+ * module. Une seule source pour le menu (sections déroulantes) et les
+ * onglets d'un module : avant, chaque module tenait sa liste d'onglets, et
+ * le menu alignait vingt-deux entrées sur une ligne.
+ */
+export type SitePage = {
+  href: string;
+  label: string;
+  /** Sous-parties d'une page (les vues du plan 3D, par exemple) : dans le menu seulement. */
+  parts?: readonly { href: string; label: string }[];
+};
+export type SiteModule = { id: string; label: string; href: string; pages: readonly SitePage[] };
+export type SiteSection = { id: string; label: string; modules: readonly SiteModule[] };
+
+const single = (id: string, label: string, href: string): SiteModule => ({ id, label, href, pages: [{ href, label }] });
+
+const PLAN_PARTS = [
+  { href: "/homestead/plan", label: "Plan" },
+  { href: "/homestead/plan?vue=eau", label: "Eau" },
+  { href: "/homestead/plan?vue=electricite", label: "Électricité" },
+  { href: "/homestead/plan?vue=chaleur", label: "Chaleur" },
+  { href: "/homestead/plan?vue=dechets", label: "Déchets" },
+] as const;
+
+export const SITE: readonly SiteSection[] = [
+  {
+    id: "organisation",
+    label: "Organisation",
+    modules: [
+      {
+        id: "taches",
+        label: "Tâches",
+        href: "/taches",
+        pages: [
+          { href: "/taches", label: "Aujourd'hui" },
+          { href: "/taches/projets", label: "Projets" },
+        ],
+      },
+      single("agenda", "Agenda", "/agenda"),
+      {
+        id: "mails",
+        label: "Mails",
+        href: "/mails",
+        pages: [
+          { href: "/mails", label: "À traiter" },
+          { href: "/mails/digest", label: "Newsletters" },
+        ],
+      },
+      {
+        id: "contacts",
+        label: "Contacts",
+        href: "/contacts",
+        pages: [
+          { href: "/contacts", label: "Personnes" },
+          { href: "/contacts/organisations", label: "Organisations" },
+        ],
+      },
+      {
+        id: "notes",
+        label: "Notes",
+        href: "/notes",
+        pages: [
+          { href: "/notes", label: "Notes" },
+          { href: "/notes/graphe", label: "Graphe" },
+          { href: "/notes/modeles", label: "Modèles" },
+          { href: "/notes/citations", label: "Citations" },
+        ],
+      },
+      single("courses", "Courses", "/courses"),
+    ],
+  },
+  {
+    id: "sante",
+    label: "Santé et forme",
+    modules: [
+      {
+        id: "sante",
+        label: "Santé",
+        href: "/sante",
+        pages: [
+          { href: "/sante", label: "Dossier" },
+          { href: "/sante/prises", label: "Prises" },
+          { href: "/sante/mesures", label: "Mesures" },
+        ],
+      },
+      {
+        id: "sport",
+        label: "Sport",
+        href: "/sport",
+        pages: [
+          { href: "/sport", label: "Aujourd'hui" },
+          { href: "/sport/seances", label: "Séances" },
+          { href: "/sport/plan", label: "Plan" },
+          { href: "/sport/progres", label: "Progrès" },
+          { href: "/sport/materiel", label: "Matériel" },
+        ],
+      },
+      {
+        id: "journal",
+        label: "Journal",
+        href: "/journal",
+        pages: [
+          { href: "/journal", label: "Aujourd'hui" },
+          { href: "/journal/habitudes", label: "Habitudes" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "argent",
+    label: "Argent et papiers",
+    modules: [
+      {
+        id: "finances",
+        label: "Finances",
+        href: "/finances",
+        pages: [
+          { href: "/finances", label: "Vue d'ensemble" },
+          { href: "/finances/transactions", label: "Transactions" },
+          { href: "/finances/revue", label: "Revue du mois" },
+        ],
+      },
+      single("documents", "Documents", "/documents"),
+    ],
+  },
+  {
+    id: "maison",
+    label: "Maison",
+    modules: [
+      {
+        id: "maison",
+        label: "Chez moi",
+        href: "/maison",
+        pages: [
+          { href: "/maison", label: "Appareils" },
+          { href: "/maison/plan", label: "Plan 3D" },
+        ],
+      },
+      {
+        id: "inventaire",
+        label: "Inventaire",
+        href: "/inventaire",
+        pages: [
+          { href: "/inventaire", label: "Vue d'ensemble" },
+          { href: "/inventaire/livres", label: "Livres" },
+          { href: "/inventaire/bibliotheque", label: "Bibliothèque" },
+          { href: "/inventaire/demenagement", label: "Déménagement" },
+          { href: "/inventaire/objets", label: "Objets" },
+          { href: "/inventaire/wishlist", label: "Wishlist" },
+          { href: "/inventaire/prets", label: "Prêts" },
+          { href: "/inventaire/assurance", label: "Pour l'assurance" },
+        ],
+      },
+      {
+        id: "homestead",
+        label: "Homestead",
+        href: "/homestead",
+        pages: [
+          { href: "/homestead", label: "Vue d'ensemble" },
+          { href: "/homestead/plan", label: "Plan 3D", parts: PLAN_PARTS },
+          { href: "/homestead/trouvailles", label: "Trouvailles" },
+          { href: "/homestead/potager", label: "Potager" },
+          { href: "/homestead/terrains", label: "Terrains" },
+          { href: "/homestead/dossier", label: "Dossier de transmission" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "souvenirs",
+    label: "Souvenirs et loisirs",
+    modules: [
+      {
+        id: "voyages",
+        label: "Voyages",
+        href: "/voyages",
+        pages: [
+          { href: "/voyages", label: "Voyages" },
+          { href: "/voyages/carte", label: "Carte" },
+          { href: "/voyages/lieux", label: "Lieux" },
+        ],
+      },
+      {
+        id: "hall-of-fame",
+        label: "Hall of Fame",
+        href: "/hall-of-fame",
+        pages: [
+          { href: "/hall-of-fame", label: "Trophées" },
+          { href: "/hall-of-fame/billets", label: "Billets" },
+          { href: "/hall-of-fame/objectifs", label: "Objectifs" },
+          { href: "/hall-of-fame/bucket-list", label: "Bucket list" },
+          { href: "/hall-of-fame/frise", label: "Frise" },
+          { href: "/hall-of-fame/recap", label: "Récap" },
+        ],
+      },
+      single("streameo", "Streameo", "/streameo"),
+    ],
+  },
+  {
+    id: "sylas",
+    label: "SYLAS",
+    modules: [
+      {
+        id: "assistant",
+        label: "Assistant",
+        href: "/assistant",
+        pages: [
+          { href: "/assistant", label: "Parler à SYLAS" },
+          { href: "/assistant/textes", label: "Briefings et revues" },
+        ],
+      },
+      single("hub", "Méga hub", "/hub"),
+      single("automatisations", "Automatisations", "/automatisations"),
+      single("connecteurs", "Connecteurs", "/connecteurs"),
+      single("reglages", "Réglages", "/reglages"),
+    ],
+  },
+];
+
+/** Le chemin (sans requête) est-il celui de `href` ou une page en dessous ? */
+function within(pathname: string, href: string): boolean {
+  const path = href.split("?")[0]!;
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+/** Le module de la page courante : celui dont l'adresse est le plus long début du chemin. */
+export function moduleOf(pathname: string): { section: SiteSection; module: SiteModule } | null {
+  let best: { section: SiteSection; module: SiteModule; length: number } | null = null;
+  for (const section of SITE) {
+    for (const mod of section.modules) {
+      for (const href of [mod.href, ...mod.pages.map((p) => p.href)]) {
+        if (within(pathname, href) && (!best || href.length > best.length)) best = { section, module: mod, length: href.length };
+      }
+    }
+  }
+  return best && { section: best.section, module: best.module };
+}
+
+/** L'onglet courant d'un module : la page dont l'adresse est le plus long début du chemin (une fiche reste sous sa liste). */
+export function currentPage(module: SiteModule, pathname: string): SitePage | null {
+  let best: SitePage | null = null;
+  for (const page of module.pages) {
+    if (within(pathname, page.href) && (!best || page.href.length > best.href.length)) best = page;
+  }
+  return best;
+}

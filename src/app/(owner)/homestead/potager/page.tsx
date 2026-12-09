@@ -1,7 +1,6 @@
 import { Empty, Panel } from "@/components/hud";
 import { plantChoices } from "@/components/homestead/choices";
 import { PlantForm, RemoveButton } from "@/components/homestead/forms";
-import { HomesteadTabs } from "@/components/notes/tabs";
 import { localDate } from "@/lib/time";
 import { GARDEN_ACTIONS, gardenWork, label, MONTHS, PLANT_STATUSES, type GardenAction } from "@/domains/homestead/format";
 import { listPlants } from "@/domains/homestead/plants";
@@ -32,7 +31,6 @@ export default async function GardenPage() {
         <h1 className="page-title">Potager</h1>
         <p className="page-intro">Quand semer, planter et récolter. Au début de chaque mois, SYLAS en fait des tâches.</p>
       </div>
-      <HomesteadTabs current="/homestead/potager" />
       <div className="g">
         <Panel id="ce-mois" title={`En ${MONTHS[month - 1]}`} span={4}>
           {(Object.keys(GARDEN_ACTIONS) as GardenAction[]).every((a) => work[a].length === 0) ? (

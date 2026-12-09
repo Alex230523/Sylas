@@ -8,6 +8,7 @@ import {
   levelName,
   NETWORKS,
   NETWORK_IDS,
+  NETWORK_SLUGS,
   PANES,
   PART_KINDS,
   paneHeight,
@@ -43,8 +44,11 @@ export function PlanStudio({
   today,
   fronts = {},
   objects = [],
+  initialMode = "plan",
 }: {
   view: PlanView;
+  /** La vue demandée par l'adresse (`?vue=eau`) : le plan ou un réseau. */
+  initialMode?: Mode;
   today: string;
   /** Le devant des meubles (lot 12) : pour chaque meuble, ses étagères et ce qui y est rangé, de gauche à droite. */
   fronts?: FurnitureFronts;
@@ -53,7 +57,21 @@ export function PlanStudio({
 }) {
   const home = view.site === "home";
   const { busy, error, notice, run, setError } = useAction();
-  const [mode, setMode] = useState<Mode>("plan");
+  const [mode, setModeState] = useState<Mode>(initialMode);
+  // Une autre vue choisie dans le menu (même page, autre adresse) : on la suit.
+  const [askedMode, setAskedMode] = useState(initialMode);
+  if (askedMode !== initialMode) {
+    setAskedMode(initialMode);
+    setModeState(initialMode);
+  }
+  // L'adresse suit la vue : un rechargement ou un lien partagé rouvre la même.
+  const setMode = (next: Mode) => {
+    setModeState(next);
+    const url = new URL(window.location.href);
+    if (next === "plan") url.searchParams.delete("vue");
+    else url.searchParams.set("vue", NETWORK_SLUGS[next]);
+    window.history.replaceState(null, "", url);
+  };
   const [moment, setMoment] = useState<Moment>("all");
   const [cutaway, setCutaway] = useState(false);
   const [focusLevel, setFocusLevel] = useState<number | null>(null);

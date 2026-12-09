@@ -1,5 +1,5 @@
 import { PlanStudio } from "@/components/homestead/plan/studio";
-import { HomesteadTabs } from "@/components/notes/tabs";
+import { networkFromSlug } from "@/domains/homestead/plan-format";
 import { loadPlanView } from "@/domains/homestead/plan-view";
 import { furnitureFronts, furnitureObjectChoices } from "@/domains/inventory/library";
 import { localDate } from "@/lib/time";
@@ -15,8 +15,9 @@ export const dynamic = "force-dynamic";
  * chaleur, déchets). Tout le plan part au navigateur en une lecture ; la page
  * ne fait que le passer à l'atelier.
  */
-export default async function HomesteadPlanPage() {
+export default async function HomesteadPlanPage({ searchParams }: { searchParams: Promise<{ vue?: string }> }) {
   await requireOwnerPage();
+  const network = networkFromSlug((await searchParams).vue);
   const [view, fronts, objects] = await Promise.all([
     loadPlanView(getPool()),
     furnitureFronts(getPool(), "homestead"),
@@ -30,8 +31,7 @@ export default async function HomesteadPlanPage() {
           Le homestead en volume : clique une partie pour ouvrir ses fenêtres, change de vue pour suivre chaque réseau.
         </p>
       </div>
-      <HomesteadTabs current="/homestead/plan" />
-      <PlanStudio view={view} today={localDate()} fronts={fronts} objects={objects} />
+      <PlanStudio view={view} today={localDate()} fronts={fronts} objects={objects} initialMode={network ?? "plan"} />
     </div>
   );
 }
