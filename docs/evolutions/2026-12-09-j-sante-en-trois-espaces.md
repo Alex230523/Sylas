@@ -12,7 +12,7 @@ Demande d'Alex : séparer la santé perso (historique des prises de sang et des 
 - **Dossier médical** (`/sante/dossier`, l'ancienne page `/sante`) : consultations et leur historique, prises de sang (ajout par copier-coller du compte rendu, tableau des valeurs avec repère « bas » / « haut », une courbe par analyse mesurée deux fois ou plus avec la zone normale en fond), problèmes de santé, soignants, traitements, prises des 14 derniers jours.
 - **Génome** (`/sante/genome`) : envoi du fichier brut (23andMe, AncestryDNA, MyHeritage, FamilyTreeDNA, 40 Mo au plus), gardé réduit à « rsid génotype », compressé et chiffré ; marqueurs suivis avec leur génotype. SYLAS n'interprète rien.
 - **Cœur** : `dossier.ts`, `lab-format.ts` et `genome-format.ts` (purs) dans `src/domains/health/` ; routes `PUT /api/medical/profile`, `POST /api/medical/lab-reports`, `DELETE /api/medical/lab-reports/:id`, `POST|DELETE /api/medical/genome`, `POST /api/medical/genome/markers`, `DELETE /api/medical/genome/markers/:id`, toutes en connexion récente.
-- **Données** : migration `0030_sante_dossier_et_genome` (fiche, prises de sang et leurs valeurs, génome, marqueurs), tout chiffré avec un contexte propre à la ligne.
+- **Données** : migration `0032_sante_dossier_et_genome` (fiche, prises de sang et leurs valeurs, génome, marqueurs), tout chiffré avec un contexte propre à la ligne.
 - **Graphiques** : `TrendChart` accepte une valeur quelconque avec son unité et une zone normale ; nouveau `BarChart` (totaux par semaine), en HTML pour que le texte garde sa taille sur téléphone.
 - **Journal** : événement `health.record_changed` (partie et geste, jamais le contenu) ; audit `health.genome_uploaded`, `health.genome_deleted`.
 

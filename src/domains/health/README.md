@@ -31,11 +31,11 @@ Compléments et médicaments, prises du jour, problèmes de santé, soignants, r
 | `health_appointments`   | Rendez-vous : date, soignant, motif et notes chiffrés, événement de l'agenda relié                                                                                         |
 | `health_vaccines`       | Vaccins : nom et notes chiffrés, date, rappel prévu                                                                                                                        |
 | `shopping_list_items`   | Lignes de la liste de courses : libellé, quantité, ajoutée par Alex ou par SYLAS (traitement relié), cochée                                                                |
-| `health_profile`        | (migration 0030) La fiche de base : une ligne, un JSON chiffré (`health:profile:data`)                                                                                     |
-| `health_lab_reports`    | (migration 0030) Une prise de sang par élément `health_record` (« Prise de sang ») : date, soignant, laboratoire et notes chiffrés                                         |
-| `health_lab_results`    | (migration 0030) Une valeur : analyse, valeur, unité et norme dans un JSON chiffré lié à la ligne                                                                          |
-| `health_genome`         | (migration 0030) Le génome : fournisseur chiffré, date du test, nombre de variants, « rsid génotype » compressé puis chiffré                                               |
-| `health_genome_markers` | (migration 0030) Marqueurs suivis : rsid, libellé, note et génotype chiffrés                                                                                               |
+| `health_profile`        | (migration 0032) La fiche de base : une ligne, un JSON chiffré (`health:profile:data`)                                                                                     |
+| `health_lab_reports`    | (migration 0032) Une prise de sang par élément `health_record` (« Prise de sang ») : date, soignant, laboratoire et notes chiffrés                                         |
+| `health_lab_results`    | (migration 0032) Une valeur : analyse, valeur, unité et norme dans un JSON chiffré lié à la ligne                                                                          |
+| `health_genome`         | (migration 0032) Le génome : fournisseur chiffré, date du test, nombre de variants, « rsid génotype » compressé puis chiffré                                               |
+| `health_genome_markers` | (migration 0032) Marqueurs suivis : rsid, libellé, note et génotype chiffrés                                                                                               |
 | `health_metrics`        | (migration 0018, lot 5) Une mesure d'Apple Santé par sorte et par jour : valeur chiffrée (contexte `health:metric:<id>:value`), reçue quand                                |
 
 ## Événements
