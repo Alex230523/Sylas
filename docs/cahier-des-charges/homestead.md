@@ -25,7 +25,7 @@ Depuis le 9 décembre 2026, le menu Maison › Homestead › Plan 3D ouvre direc
 - Terrain : un rectangle, puis les vrais contours ; relief modelable. — **Livré** : dimensions, contours en points, position (pour le soleil), nord, annonce reliée ; pinceau monter, creuser, aplanir, adoucir.
 - Points d'eau et rigoles, avec avertissement quand une rigole remonte. — **Livré** : lignes tracées point par point ; pente calculée sur le relief.
 - Curseur du soleil (heure et saison). — **Livré** : 21 décembre, mars, juin, septembre ; de 5 h à 22 h.
-- Vues réseau Eau, Électricité, Chaleur, Déchets : bilan global à gauche, détail pièce par pièce. — **Livré** : estimations par jour (consomme, produit, stocke), capteur de Home Assistant relié quand il existe ; légende écrite.
+- Vues réseau Eau, Électricité, Chaleur, Déchets : bilan global à gauche, détail pièce par pièce. — **Livré** : estimations par jour (consomme, produit, stocke), capteur de Home Assistant relié quand il existe ; légende écrite. Depuis le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-l-appareils-connectes-relies-au-plan.md)), le capteur se **choisit dans une liste** (ceux dont l'unité va avec le réseau en tête, nom repris), et un compteur se relie aussi depuis la page Maison (« Relier au plan ») ; marche à suivre : [ajouter-un-appareil-connecte.md](../runbooks/ajouter-un-appareil-connecte.md).
 - Comparer les chauffages. — **Livré** : options sur dix ans (installation et énergie), besoin estimé ou saisi.
 - Entretien au calendrier et sur capteur (piscine, citerne…). — **Livré** : tâche, notification ou geste vérifié de Home Assistant.
 - iPhone : consultation seulement. — **Livré** : vue, fenêtres empilées, gestes et « fait » ; pas d'édition.

@@ -112,10 +112,19 @@ test("plan 3D : consommation estimée et entretien d'une partie, lus dans la vue
   const panes = page.getByRole("region", { name: "Fenêtres de Maison (test)" });
   const energy = panes.getByRole("region", { name: "Énergie" });
   await energy.getByText("Ajouter une estimation").click();
+  // Le compteur se choisit dans la liste de Home Assistant (conseillé pour l'électricité, d'après son unité) ; son nom vient avec.
+  const meter = energy.getByLabel("Appareil de Home Assistant (facultatif)");
+  await expect(meter.locator("optgroup", { has: page.locator('option[value="sensor.compteur_electricite"]') })).toHaveAttribute(
+    "label",
+    "Conseillés pour : Électricité",
+  );
+  await meter.selectOption("sensor.compteur_electricite");
+  await expect(energy.getByLabel("Nom")).toHaveValue("Compteur électrique");
   await energy.getByLabel("Nom").fill("Lampadaires de l'allée (test)");
   await energy.getByLabel("Par jour").fill("0,5");
   await energy.getByRole("button", { name: "Ajouter" }).click();
   await expect(energy.getByText("Lampadaires de l'allée (test)")).toBeVisible();
+  await expect(energy.getByText(/mesuré 1234\.5 kWh/)).toBeVisible();
 
   const care = panes.getByRole("region", { name: "Entretien et automatisations" });
   await care.getByText("Ajouter une condition d'entretien").click();
@@ -192,4 +201,19 @@ test("plan 3D : sur téléphone, consultation et fenêtres empilées sous la vue
   await expect(overview).toHaveCSS("position", "static");
   await expectNoA11yViolations(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
+});
+
+test("maison : un compteur de Home Assistant se relie au plan sans taper d'identifiant", async () => {
+  // Délié d'abord : on refait le lien depuis la page Maison, en deux choix.
+  await pool.query(`UPDATE homestead_flows SET ha_entity_id = NULL WHERE ha_entity_id = 'sensor.compteur_electricite'`);
+  await page.goto("/maison");
+  await expect(page.getByRole("region", { name: "Ajouter un appareil connecté" })).toBeVisible();
+  const sensors = page.getByRole("region", { name: /Capteurs/ });
+  await sensors.getByText("Relier au plan").click();
+  await sensors.getByLabel("Partie du plan pour Compteur électrique").selectOption({ label: "Maison (test)" });
+  await sensors.getByRole("button", { name: /Relier à : Électricité/ }).click();
+  await expect(sensors.getByText("Relié au plan : Électricité · Maison (test)")).toBeVisible();
+  // Une température n'est ni de l'électricité ni de l'eau : rien à relier.
+  await expect(sensors.getByText("Relier au plan")).toHaveCount(0);
+  await expectNoA11yViolations(page);
 });

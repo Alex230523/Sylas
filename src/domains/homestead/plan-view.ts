@@ -4,7 +4,7 @@ import { controlRefusal } from "../home/format";
 import { listListings } from "./land";
 import { listMaintenance, type MaintenanceRule } from "./maintenance";
 import { listPlants } from "./plants";
-import type { Site } from "./plan-format";
+import { networkForUnit, type Network, type Site } from "./plan-format";
 import {
   getRelief,
   getSiteTerrain,
@@ -20,6 +20,23 @@ import { compareHeatOptions, estimateHeatNeed, type HeatComparison } from "./pla
 import type { Relief } from "./plan-geometry";
 import { listFlows, listHeatOptions, listLines, type HeatOption, type PlanFlow, type PlanLine } from "./plan-networks";
 import { listSpaces } from "./spaces";
+
+/** Les capteurs avec une unité, ceux qui suggèrent un réseau d'abord, puis par nom. */
+function metersOf(entities: Awaited<ReturnType<typeof listEntities>>): PlanView["meters"] {
+  return entities
+    .filter((e) => e.domain === "sensor" && e.attributes.unit)
+    .map((e) => ({
+      entityId: e.entityId,
+      name: e.name,
+      domain: e.domain,
+      state: e.state,
+      unit: e.attributes.unit ?? null,
+      controllable: false,
+      area: e.area,
+      network: networkForUnit(e.attributes.unit),
+    }))
+    .sort((a, b) => Number(b.network !== null) - Number(a.network !== null) || a.name.localeCompare(b.name, "fr"));
+}
 
 /**
  * Tout ce que la page du plan 3D affiche, en une lecture (lot 10). Le plan
@@ -48,6 +65,12 @@ export type PlanView = {
   finds: Record<string, PlanFind[]>;
   /** Appareils de Home Assistant par zone (pour les parties reliées à une zone). */
   entities: Record<string, PlanEntity[]>;
+  /**
+   * Les capteurs de Home Assistant qui mesurent quelque chose (une unité), et
+   * le réseau que leur unité suggère : on les choisit dans une liste pour les
+   * relier au plan, sans taper d'identifiant.
+   */
+  meters: (PlanEntity & { area: string | null; network: Network | null })[];
   /** Valeur actuelle du capteur de chaque flux relié. */
   flowReal: Record<string, { state: string; unit: string | null }>;
   /** Espaces du lot 7 pas encore posés sur le plan (pour les relier). */
@@ -138,6 +161,7 @@ async function loadHomeView(db: Queryable): Promise<PlanView> {
     plants: {},
     finds: {},
     entities: byArea,
+    meters: metersOf(entities),
     flowReal: {},
     freeSpaces: [],
     areas: [...new Set(entities.map((e) => e.area).filter((a): a is string => Boolean(a)))].sort((a, b) => a.localeCompare(b, "fr")),
@@ -229,6 +253,7 @@ export async function loadPlanView(db: Queryable, site: Site = "homestead"): Pro
     plants: plantsBySpace,
     finds: await findsBySpace(db),
     entities: byArea,
+    meters: metersOf(entities),
     flowReal,
     freeSpaces: spaces.filter((s) => !linked.has(s.id) && !archivedLinked.has(s.id)).map((s) => ({ id: s.id, name: s.name })),
     areas: [...new Set(entities.map((e) => e.area).filter((a): a is string => Boolean(a)))].sort((a, b) => a.localeCompare(b, "fr")),

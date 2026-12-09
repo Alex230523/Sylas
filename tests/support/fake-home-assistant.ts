@@ -49,6 +49,11 @@ export function fakeHouse(): { states: State[]; areas: Record<string, string> } 
         unit_of_measurement: "°C",
       }),
       s("sensor.uptime", "12", { friendly_name: "Uptime", device_class: "duration" }),
+      s("sensor.compteur_electricite", "1234.5", {
+        friendly_name: "Compteur électrique",
+        device_class: "energy",
+        unit_of_measurement: "kWh",
+      }),
       s("binary_sensor.fenetre_chambre", "on", { friendly_name: "Fenêtre chambre", device_class: "window" }),
       s("scene.soiree_film", "2026-12-01T20:00:00+00:00", { friendly_name: "Soirée film" }),
       s("scene.absence", "unknown", { friendly_name: "Absence" }),
@@ -67,6 +72,7 @@ export function fakeHouse(): { states: State[]; areas: Record<string, string> } 
       "sensor.temperature_bureau": "Bureau",
       "binary_sensor.fenetre_chambre": "Chambre",
       "cover.garage": "Garage",
+      "sensor.compteur_electricite": "Garage",
     },
   };
 }

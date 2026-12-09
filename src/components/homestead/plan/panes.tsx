@@ -267,6 +267,19 @@ function Flows({ part, view, run, busy, networks }: PaneProps & { networks: Netw
   const names = new Map(view.parts.map((p) => [p.id, p.name]));
   const flows = view.flows.filter((f) => ids.has(f.partId) && networks.includes(f.network));
   const [direction, setDirection] = useState<"consume" | "produce" | "store">("consume");
+  const [network, setNetwork] = useState<Network>(networks.includes("power") ? "power" : networks[0]!);
+  const [name, setName] = useState("");
+  const [sensor, setSensor] = useState("");
+  // Les capteurs dont l'unité va avec le réseau choisi d'abord ; les autres restent choisissables (un kWh de chaleur, par exemple).
+  const suggested = view.meters.filter((m) => m.network === network);
+  const others = view.meters.filter((m) => m.network !== network);
+  const pickSensor = (id: string) => {
+    setSensor(id);
+    const meter = view.meters.find((m) => m.entityId === id);
+    if (!meter) return;
+    if (!name.trim()) setName(meter.name);
+    if (meter.network && networks.includes(meter.network)) setNetwork(meter.network);
+  };
   return (
     <div className="stack" style={{ gap: 8 }}>
       {networks.map((network) => {
@@ -320,27 +333,67 @@ function Flows({ part, view, run, busy, networks }: PaneProps & { networks: Netw
               api("/api/homestead/plan/flux", {
                 body: {
                   partId: part.id,
-                  network: networks.length === 1 ? networks[0] : data.get("network"),
+                  network,
                   direction: data.get("direction"),
-                  name: data.get("name"),
+                  name: name.trim(),
                   perDay: num(data, "perDay") ?? 0,
                   capacity: direction === "store" ? num(data, "capacity") : null,
                   haEntityId: str(data, "haEntityId"),
                 },
               }),
             );
-            if (ok) form.reset();
+            if (ok) {
+              form.reset();
+              setName("");
+              setSensor("");
+            }
           })}
         >
+          {view.meters.length > 0 ? (
+            <label className="field">
+              <span>Appareil de Home Assistant (facultatif)</span>
+              <select className="select" name="haEntityId" value={sensor} onChange={(e) => pickSensor(e.target.value)}>
+                <option value="">Aucun : une estimation seulement</option>
+                {suggested.length > 0 && (
+                  <optgroup label={`Conseillés pour : ${NETWORKS[network].label}`}>
+                    {suggested.map((m) => (
+                      <option key={m.entityId} value={m.entityId}>
+                        {m.name} · {m.state} {m.unit}
+                        {m.area ? ` · ${m.area}` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {others.length > 0 && (
+                  <optgroup label="Autres capteurs">
+                    {others.map((m) => (
+                      <option key={m.entityId} value={m.entityId}>
+                        {m.name} · {m.state} {m.unit}
+                        {m.area ? ` · ${m.area}` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </label>
+          ) : null}
           <label className="field">
             <span>Nom</span>
-            <input className="input" name="name" required maxLength={120} placeholder="Lampadaires de l'allée" />
+            <input
+              className="input"
+              name="name"
+              required
+              maxLength={120}
+              placeholder="Lampadaires de l'allée"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </label>
           <div className="form-grid">
             {networks.length > 1 && (
               <label className="field">
                 <span>Réseau</span>
-                <select className="select" name="network" defaultValue="power">
+                <select className="select" name="network" value={network} onChange={(e) => setNetwork(e.target.value as Network)}>
                   {networks.map((n) => (
                     <option key={n} value={n}>
                       {NETWORKS[n].label}
@@ -376,10 +429,12 @@ function Flows({ part, view, run, busy, networks }: PaneProps & { networks: Netw
               </label>
             )}
           </div>
-          <label className="field">
-            <span>Capteur de Home Assistant (facultatif)</span>
-            <input className="input" name="haEntityId" placeholder="sensor.allee_energie" pattern="[a-z0-9_]+\.[a-z0-9_]+" />
-          </label>
+          {view.meters.length === 0 && (
+            <p className="tiny muted">
+              Pour relier un compteur, branche-le d&apos;abord dans Home Assistant : il apparaît ici tout seul (
+              <Link href="/maison#relier">comment faire</Link>).
+            </p>
+          )}
           <button type="submit" className="btn small" disabled={busy}>
             Ajouter
           </button>

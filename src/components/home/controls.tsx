@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
@@ -254,5 +255,71 @@ export function CancelAway({ tripId, title }: { tripId: string; title: string })
       </button>
       <Feedback error={error} notice={notice} />
     </>
+  );
+}
+
+/**
+ * « Relier au plan » : un compteur de Home Assistant (kWh, litres…) devient
+ * un flux d'une partie du plan du Homestead, sur le réseau que son unité
+ * suggère. Rien à taper : la partie et le sens se choisissent.
+ */
+export function LinkMeterForm({
+  entityId,
+  name,
+  networkLabel,
+  network,
+  parts,
+}: {
+  entityId: string;
+  name: string;
+  networkLabel: string;
+  network: string;
+  parts: { id: string; label: string }[];
+}) {
+  const { busy, error, notice, run } = useAction();
+  if (!parts.length) {
+    return (
+      <p className="tiny muted">
+        Pose d&apos;abord une partie sur le <Link href="/homestead/plan">plan du Homestead</Link>.
+      </p>
+    );
+  }
+  return (
+    <form
+      className="cluster"
+      style={{ gap: 6, alignItems: "flex-end" }}
+      onSubmit={submitHandler(async (data) => {
+        await run(
+          () =>
+            api("/api/homestead/plan/flux", {
+              body: { partId: data.get("partId"), network, direction: data.get("direction"), name, perDay: 0, haEntityId: entityId },
+            }),
+          `Relié : ${networkLabel.toLowerCase()} de la partie choisie.`,
+        );
+      })}
+    >
+      <label className="field">
+        <span>Partie du plan</span>
+        <select className="select" name="partId" required aria-label={`Partie du plan pour ${name}`}>
+          {parts.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Sens</span>
+        <select className="select" name="direction" defaultValue="consume" aria-label={`Sens pour ${name}`}>
+          <option value="consume">Consomme</option>
+          <option value="produce">Produit</option>
+        </select>
+      </label>
+      <button type="submit" className="btn small" disabled={busy}>
+        Relier à : {networkLabel}
+        <span className="sr"> ({name})</span>
+      </button>
+      <Feedback error={error} notice={notice} />
+    </form>
   );
 }
