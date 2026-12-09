@@ -74,12 +74,6 @@ export default async function FinancesPage() {
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/finances/transactions">
-            Transactions →
-          </Link>
-          <Link className="lnk" href="/finances/revue">
-            Revue du mois →
-          </Link>
           {publicUrl && (
             <a className="lnk" href={publicUrl} target="_blank" rel="noreferrer">
               Ouvrir Actual →

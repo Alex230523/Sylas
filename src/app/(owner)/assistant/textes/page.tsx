@@ -30,9 +30,6 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
   return (
     <div className="stack">
       <div>
-        <Link className="lnk" href="/assistant">
-          ← Assistant
-        </Link>
         <h1 className="page-title">Textes de SYLAS</h1>
         <p className="page-intro">
           Écrits par Claude à partir de tes données, sans aucun outil d&apos;action.{" "}

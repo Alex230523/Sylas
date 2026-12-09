@@ -67,9 +67,6 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/mails/digest">
-            Digest des newsletters →
-          </Link>
           <Link className="lnk" href="/reglages/mails">
             Boîtes branchées →
           </Link>
