@@ -14,7 +14,7 @@ Compléments, médicaments, rendez-vous et dossier de santé, chiffrés dans la 
 - Vaccins. — **Livré** (date, rappel prévu, notes).
 - Documents médicaux. — **Livré** dans le coffre chiffré du module Documents (catégorie « Santé »).
 - Liste de courses. — **Livré**, dans SYLAS seulement (choix d'Alex au début du lot, pas dans Rappels d'Apple).
-- Mesures d'Apple Santé. — **Livré au lot 5** ([ADR 0028](../decisions/0028-sport-apple-sante-et-strava.md)) : sommeil (et ses phases), variabilité cardiaque, pouls au repos, poids, pas, pleine conscience, énergie active, regroupés par jour et chiffrés ; écran `/sante/mesures` (zone protégée) avec la forme du jour, les moyennes sur 7 et 30 jours, les pesées et les 30 derniers jours.
+- Mesures d'Apple Santé. — **Livré au lot 5** ([ADR 0028](../decisions/0028-sport-apple-sante-et-strava.md)) : sommeil (et ses phases), variabilité cardiaque, pouls au repos, poids, pas, pleine conscience, énergie active, regroupés par jour et chiffrés ; écran `/sante/mesures` (zone protégée) avec la forme du jour, les moyennes sur 7 et 30 jours, les pesées et les 30 derniers jours. Depuis le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-d-graphiques-des-mesures.md)) : des courbes du sommeil, de la VFC et du pouls au repos (30 ou 90 jours) et du poids (un an), avec leurs valeurs en tableau.
 
 ## Données et connecteurs
 

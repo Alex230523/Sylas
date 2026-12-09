@@ -2704,3 +2704,79 @@ tr[aria-current="true"] td {
   align-items: center;
   gap: 4px;
 }
+/* ── Petits graphiques d'évolution (ADR 0042) ────────────────────────────── */
+.trend-chart {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.trend-chart-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.trend-chart-plot {
+  position: relative;
+  min-width: 0;
+  touch-action: pan-y;
+}
+.trend-chart-plot svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+.trend-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.trend-axis {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.trend-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.trend-dot {
+  fill: var(--accent);
+}
+/* Le dernier point (et celui qu'on survole) : un anneau de la couleur du fond le détache de la courbe. */
+.trend-last {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.trend-cross {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.trend-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.trend-table summary {
+  min-height: 24px;
+}
+.trend-grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: var(--gap);
+}

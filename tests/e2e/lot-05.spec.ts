@@ -297,6 +297,15 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   const table = page.getByRole("table", { name: "Mesures des 30 derniers jours" });
   await expect(table.getByRole("cell", { name: /^5 h 12/ })).toBeVisible();
   await expect(table.getByRole("cell", { name: "41 ms" })).toBeVisible();
+  // Les courbes : une par mesure, résumée pour un lecteur d'écran, avec ses valeurs en tableau.
+  const curves = page.getByRole("region", { name: "Évolution" });
+  await expect(curves.getByRole("img", { name: /^Sommeil, du .* : \d+ jours? mesurés?, de .* moyenne/ })).toBeVisible();
+  await expect(curves.getByRole("img", { name: /^Poids, sur un an.*dernière valeur 78,4 kg/ })).toBeVisible();
+  await curves.getByText("Voir les valeurs").first().click();
+  await expect(curves.getByRole("table", { name: "Sommeil" }).getByRole("cell", { name: /^5 h 12/ })).toBeVisible();
+  await curves.getByRole("link", { name: "90 jours" }).click();
+  await page.waitForURL(/periode=90/);
+  await expect(curves.getByRole("link", { name: "90 jours" })).toHaveAttribute("aria-current", "page");
   await expectNoA11yViolations(page);
 
   // En base, rien de lisible ; à l'audit, l'ouverture sans aucune valeur.

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
+import { TrendChart } from "@/components/charts/trend-chart";
 import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
@@ -31,7 +32,9 @@ const average = (values: number[]) => (values.length ? values.reduce((a, b) => a
  * poids. Zone santé : connexion de moins de 10 minutes, chaque ouverture
  * notée à l'audit (sans contenu). Les valeurs sont chiffrées dans la base.
  */
-export default async function MeasuresPage() {
+const PERIODS = { "30": 30, "90": 90 } as const;
+
+export default async function MeasuresPage({ searchParams }: { searchParams: Promise<{ periode?: string }> }) {
   const session = await requireOwnerPage();
   const pool = getPool();
   if (!isRecentAuth(session.sessionCreatedAt)) {
@@ -57,10 +60,17 @@ export default async function MeasuresPage() {
   const keyring = getKeyring();
   const today = localDate();
   const from = addDays(today, -29);
-  const [sleep, weight, readiness, ...scalars] = await Promise.all([
+  // Les courbes : 30 ou 90 jours (le tableau garde les 30 derniers jours, le poids une année).
+  const asked = (await searchParams).periode;
+  const span = asked && asked in PERIODS ? PERIODS[asked as keyof typeof PERIODS] : 30;
+  const chartFrom = addDays(today, -(span - 1));
+  const [sleep, weight, readiness, sleepChart, hrvChart, rhrChart, ...scalars] = await Promise.all([
     readMetric(pool, keyring, "sleep", from, today),
     readMetric(pool, keyring, "weight", addDays(today, -365), today),
     getReadiness(pool, today),
+    readMetric(pool, keyring, "sleep", chartFrom, today),
+    readMetric(pool, keyring, "hrv", chartFrom, today),
+    readMetric(pool, keyring, "resting_hr", chartFrom, today),
     ...SCALARS.map((s) => readMetric(pool, keyring, s.kind, from, today)),
   ]);
   const byKind = new Map(SCALARS.map((s, i) => [s.kind, new Map(scalars[i]!.map((p) => [p.day, p.value]))]));
@@ -97,6 +107,33 @@ export default async function MeasuresPage() {
           </Link>
         </div>
       </div>
+
+      <section className="panel stack" aria-labelledby="t-courbes">
+        <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+          <h2 id="t-courbes" className="lbl">
+            <span>Évolution</span>
+          </h2>
+          <nav className="tabs" aria-label="Période des courbes">
+            {(["30", "90"] as const).map((p) => (
+              <Link key={p} href={`/sante/mesures?periode=${p}`} aria-current={span === PERIODS[p] ? "page" : undefined}>
+                {p} jours
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <div className="trend-grid-cards">
+          <TrendChart
+            title="Sommeil"
+            kind="sleep_hours"
+            points={sleepChart.map((p) => ({ day: p.day, value: p.value.asleepHours }))}
+            from={chartFrom}
+            to={today}
+          />
+          <TrendChart title="Variabilité cardiaque (VFC)" kind="hrv" points={hrvChart} from={chartFrom} to={today} />
+          <TrendChart title="Pouls au repos" kind="resting_hr" points={rhrChart} from={chartFrom} to={today} />
+          <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
+        </div>
+      </section>
 
       <div className="g">
         <Panel id="forme" title="Forme du jour" span={6}>
