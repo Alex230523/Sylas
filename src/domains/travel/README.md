@@ -6,26 +6,26 @@ TypeScript pur comme tout le cœur (ADR 0002). Les photos restent dans Immich : 
 
 ## Fichiers
 
-| Fichier        | Rôle                                                                                                                                                                                                          | Pur ? |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `countries.ts` | Les 249 codes ISO 3166-1 et le Kosovo, nommés en français (`Intl.DisplayNames`) ; code retrouvé depuis un nom anglais (Immich), français, néerlandais ou officiel                                             | oui   |
-| `format.ts`    | État d'un voyage (idée, à venir, en cours, passé) calculé depuis les dates, nuits, dates en français, compte à rebours, sortes de lieux, checklist type et ses échéances                                      | oui   |
-| `geo.ts`       | Distance, arrondi des coordonnées, photos regroupées par ville (centre, premier et dernier jour), cadre d'un ensemble de points                                                                               | oui   |
-| `places.ts`    | Lieux : création, modification, retrait, liste (par pays, visités), visites notées (premier et dernier jour, `travel.country_discovered`), lieux tirés des photos, pays visités (sur une période ou toujours) | non   |
-| `trips.ts`     | Voyages : liste, fiche, création (avec la checklist), modification, retrait ; étapes (ajout, ordre, retrait) ; voyages couvrant une date ; visites notées ; checklist (tâches) ; dépenses (Finances)          | non   |
-| `photos.ts`    | Photos d'Immich : fenêtre de recherche, tri par jour local, plafond (favorites d'abord), couverture, enregistrement d'une lecture, voyages à relire, photos et jours d'un voyage, photo connue ou non         | non   |
-| `journal.ts`   | Carnet : faits du voyage pour Claude, brouillon (jamais par-dessus Alex), texte d'Alex, voyages qui attendent leur carnet                                                                                     | non   |
-| `map.ts`       | Données de la carte : pins (visités, prévus) et pays                                                                                                                                                          | non   |
-| `map-files.ts` | Fichiers de la carte hors ligne : chemins autorisés, lecture par morceaux (`Range`), état du fond posé sur le NAS                                                                                             | non   |
+| Fichier        | Rôle                                                                                                                                                                                                                                                             | Pur ? |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `countries.ts` | Les 249 codes ISO 3166-1 et le Kosovo, nommés en français (`Intl.DisplayNames`) ; code retrouvé depuis un nom anglais (Immich), français, néerlandais ou officiel                                                                                                | oui   |
+| `format.ts`    | État d'un voyage (idée, à venir, en cours, passé) calculé depuis les dates, nuits, dates en français, compte à rebours, sortes de lieux, checklist type et ses échéances                                                                                         | oui   |
+| `geo.ts`       | Distance, arrondi des coordonnées, photos regroupées par ville (centre, premier et dernier jour), cadre d'un ensemble de points                                                                                                                                  | oui   |
+| `places.ts`    | Lieux : création, modification, retrait, liste (par pays, visités), visites notées (premier et dernier jour, `travel.country_discovered`), lieux tirés des photos, pays visités (sur une période ou toujours)                                                    | non   |
+| `trips.ts`     | Voyages : liste, fiche, création (avec la checklist), modification, retrait ; étapes (ajout, ordre, retrait) ; voyages couvrant une date ; visites notées ; checklist (tâches) ; dépenses (Finances)                                                             | non   |
+| `photos.ts`    | Photos d'Immich : fenêtre de recherche (un jour de plus de chaque côté), tri par jour local, photos au bord des dates, plafond (favorites d'abord), couverture, enregistrement d'une lecture, voyages à relire, photos et jours d'un voyage, photo connue ou non | non   |
+| `journal.ts`   | Carnet : faits du voyage pour Claude, brouillon (jamais par-dessus Alex), texte d'Alex, voyages qui attendent leur carnet                                                                                                                                        | non   |
+| `map.ts`       | Données de la carte : pins (visités, prévus) et pays                                                                                                                                                                                                             | non   |
+| `map-files.ts` | Fichiers de la carte hors ligne : chemins autorisés, lecture par morceaux (`Range`), état du fond posé sur le NAS                                                                                                                                                | non   |
 
 ## Tables (migration 0020)
 
-| Table         | Contenu                                                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `places`      | Un lieu par élément `place` : sorte, ville, région, pays (ISO), coordonnées, premier et dernier jour de visite, source (`manual`, `immich`, `booking`), clé Immich |
-| `trips`       | Un voyage par élément `trip` : destination, dates (ou aucune), budget en centimes, carnet et sa source (`claude`, `alex`), couverture, dernière lecture des photos |
-| `trip_stops`  | Les étapes, dans l'ordre : lieu, arrivée, départ, notes                                                                                                            |
-| `trip_photos` | Métadonnées des photos d'Immich : identifiant, prise de vue, jour local, GPS, ville, région, pays (nom et code), vidéo, favorite                                   |
+| Table         | Contenu                                                                                                                                                                                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `places`      | Un lieu par élément `place` : sorte, ville, région, pays (ISO), coordonnées, premier et dernier jour de visite, source (`manual`, `immich`, `booking`), clé Immich                                                                           |
+| `trips`       | Un voyage par élément `trip` : destination, dates (ou aucune), budget en centimes, carnet et sa source (`claude`, `alex`), couverture, dernière lecture des photos, photos au bord des dates (veille et lendemain, dans une ville du voyage) |
+| `trip_stops`  | Les étapes, dans l'ordre : lieu, arrivée, départ, notes                                                                                                                                                                                      |
+| `trip_photos` | Métadonnées des photos d'Immich : identifiant, prise de vue, jour local, GPS, ville, région, pays (nom et code), vidéo, favorite                                                                                                             |
 
 La checklist est faite de tâches (lien `prepares`) et les dépenses de transactions des Finances (lien `part_of`) : rien n'est recopié.
 

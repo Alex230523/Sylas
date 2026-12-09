@@ -10,7 +10,7 @@ Préparer, vivre et garder chaque voyage, avec la grande carte des lieux visité
 
 - Planificateur : itinéraire, réservations, budget, checklist. — **Livré** ([ADR 0030](../decisions/0030-voyages-immich-et-carte.md)) : voyages en idée (sans dates), à venir, en cours ou passés ; itinéraire d'étapes (un lieu chacune, existant ou nouveau, avec ses dates et ses notes, dans l'ordre) ; billets et réservations du Hall of Fame rattachés seuls par leurs dates ; budget comparé aux dépenses des Finances reliées au voyage ; checklist type (papiers, assurance, logement, transport, sac, maison) en tâches datées avant le départ.
 - Grande carte avec un pin par lieu visité. — **Livré** : carte hors ligne (MapLibre et un fichier PMTiles déposé sur le NAS), pins des lieux visités et prévus, pays visités ; sans fond de carte, la liste des lieux.
-- Billets et photos rattachés seuls. — **Livré** : billets par leurs dates ; photos d'Immich par le jour local de la prise de vue (métadonnées seulement, vignettes servies par SYLAS), regroupées en lieux ville par ville, photo de couverture choisie seule ou par Alex.
+- Billets et photos rattachés seuls. — **Livré** : billets par leurs dates ; photos d'Immich par le jour local de la prise de vue (métadonnées seulement, vignettes servies par SYLAS), regroupées en lieux ville par ville, photo de couverture choisie seule ou par Alex. Les photos de la veille du départ et du lendemain du retour prises dans une ville du voyage (fuseau, vol de nuit, date saisie d'un jour trop court) ne sont pas rangées d'office : la fiche du voyage les compte et propose d'élargir ses dates d'un clic.
 - Carnet de voyage. — **Livré** : brouillon rédigé par Claude Sonnet à la fin du voyage, à partir des faits seulement ; Alex le réécrit, son texte n'est jamais remplacé.
 
 ## Données et connecteurs
@@ -51,7 +51,7 @@ Les photos restent dans Immich : SYLAS n'en garde que les métadonnées, et la c
 
 Détail technique : [src/domains/travel/README.md](../../src/domains/travel/README.md).
 
-- **Tables** (migration 0020) : `places`, `trips`, `trip_stops`, `trip_photos`.
+- **Tables** (migration 0020) : `places`, `trips`, `trip_stops`, `trip_photos` ; migration 0030 : photos au bord des dates (`trips.edge_photos_before`, `edge_photos_after`).
 - **Événements émis** : `travel.country_discovered`, `travel.photos_read`, `travel.journal_drafted`, plus `item.*`, `link.*` et `connector.sync_*`.
 - **Événements écoutés** : aucun ; le carnet est programmé (10 h) et les visites sont notées par « Trophées automatiques » (7 h 15).
 - **Écrans** : `/voyages`, `/voyages/[id]`, `/voyages/carte`, `/voyages/lieux`, Réglages › Photos et carte (`/reglages/photos`), panneau « Voyages » du cockpit.

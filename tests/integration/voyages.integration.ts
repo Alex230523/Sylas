@@ -293,6 +293,8 @@ describe("Immich", () => {
 
     const trip = (await getTrip(db.pool, porto, today))!;
     expect(trip.coverAssetId).toBe(asset(2));
+    // La photo n° 7 (Porto, 5 mai à 0 h 30 heure locale) est au lendemain du retour : comptée, pas rangée.
+    expect(trip.edgePhotos).toEqual({ before: 0, after: 1 });
     expect(trip.itinerary.map((s) => [s.name, s.arriveOn, s.leaveOn])).toEqual([
       ["Porto", "2026-05-01", "2026-05-02"],
       ["Vila Nova de Gaia", "2026-05-03", "2026-05-03"],
@@ -315,6 +317,22 @@ describe("Immich", () => {
     expect(await count(`SELECT count(*)::int AS n FROM trip_photos WHERE trip_id = $1`, [porto])).toBe(4);
     expect((await getTrip(db.pool, porto, today))!.coverAssetId).toBe(asset3);
     await expect(setTripCover(db.pool, porto, "00000000-0000-4000-8000-000000000099", "owner")).rejects.toThrow(/introuvable/);
+  });
+
+  it("compte les photos au bord des dates, puis les range quand Alex élargit le voyage", async () => {
+    const edge = await createTrip(db.pool, { title: "Porto au bord", startsOn: "2026-05-02", endsOn: "2026-05-04" }, "owner", today);
+    await sync();
+    let trip = (await getTrip(db.pool, edge, today))!;
+    // La veille (1er mai à Porto) et le lendemain (5 mai à Porto) : comptées, pas rangées.
+    expect(trip.photos).toBe(3);
+    expect(trip.edgePhotos).toEqual({ before: 1, after: 1 });
+    await updateTrip(db.pool, edge, { startsOn: "2026-05-01", endsOn: "2026-05-05" }, "owner");
+    expect((await getTrip(db.pool, edge, today))!.edgePhotos).toEqual({ before: 0, after: 0 });
+    await sync();
+    trip = (await getTrip(db.pool, edge, today))!;
+    expect(trip.photos).toBe(5);
+    expect(trip.edgePhotos).toEqual({ before: 0, after: 0 });
+    await removeTrip(db.pool, edge, "owner");
   });
 
   it("sert une vignette connue seulement, et jamais autre chose qu'une image", async () => {

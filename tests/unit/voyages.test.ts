@@ -4,7 +4,7 @@ import { COUNTRY_CODES, countriesByName, countryCodeFromName, countryName, isCou
 import { checklistDueOn, countdown, formatDateRange, nightsBetween, tripStatus } from "@/domains/travel/format";
 import { boundsOf, haversineKm, photoCities } from "@/domains/travel/geo";
 import { mapFilePath, MAX_RANGE_BYTES, parseRange } from "@/domains/travel/map-files";
-import { MAX_TRIP_PHOTOS, pickCover, selectTripAssets, tripPhotoWindow, type PhotoAsset } from "@/domains/travel/photos";
+import { edgePhotoCounts, MAX_TRIP_PHOTOS, pickCover, selectTripAssets, tripPhotoWindow, type PhotoAsset } from "@/domains/travel/photos";
 
 /** Voyages (lot 6) : pays, dates, géographie, photos et fichiers de la carte. Fonctions pures. */
 const asset = (n: number, day: string, extra: Partial<PhotoAsset> = {}): PhotoAsset => ({
@@ -110,15 +110,33 @@ describe("géographie et photos", () => {
   });
 
   it("cherche dans Immich sur une fenêtre large, puis garde les jours locaux du voyage", () => {
+    // Un jour de plus de chaque côté : les photos au bord des dates se comptent.
     const window = tripPhotoWindow("2026-05-01", "2026-05-04");
-    expect(window.from.toISOString()).toBe("2026-04-30T10:00:00.000Z");
-    expect(window.to.toISOString()).toBe("2026-05-05T12:00:00.000Z");
+    expect(window.from.toISOString()).toBe("2026-04-29T10:00:00.000Z");
+    expect(window.to.toISOString()).toBe("2026-05-06T12:00:00.000Z");
     const kept = selectTripAssets(
       [asset(2, "2026-05-02"), asset(1, "2026-05-01"), asset(1, "2026-05-01"), asset(9, "2026-05-05")],
       "2026-05-01",
       "2026-05-04",
     );
     expect(kept.map((a) => a.localDay)).toEqual(["2026-05-01", "2026-05-02"]);
+  });
+
+  it("compte les photos de la veille et du lendemain prises dans une ville du voyage, pas les autres", () => {
+    const porto = { city: "Porto", country: "Portugal" };
+    const kept = [asset(1, "2026-05-01", porto), asset(2, "2026-05-04", { city: "Braga", country: "Portugal" })];
+    const all = [
+      ...kept,
+      asset(3, "2026-04-30", porto), // veille, à Porto : compte
+      asset(3, "2026-04-30", porto), // la même photo deux fois : une seule
+      asset(4, "2026-04-30", { city: "Bruxelles", country: "Belgique" }), // veille, à la maison : ne compte pas
+      asset(5, "2026-04-30"), // sans ville : ne compte pas
+      asset(6, "2026-05-05", { city: " braga ", country: "PORTUGAL" }), // lendemain, à Braga (casse et espaces ignorés)
+      asset(7, "2026-05-05", { city: "Porto", country: "Brésil" }), // même nom, autre pays : ne compte pas
+      asset(8, "2026-05-06", porto), // deux jours après : hors du bord
+    ];
+    expect(edgePhotoCounts(all, kept, "2026-05-01", "2026-05-04")).toEqual({ before: 1, after: 1 });
+    expect(edgePhotoCounts(all, [], "2026-05-01", "2026-05-04")).toEqual({ before: 0, after: 0 });
   });
 
   it("garde les favorites quand un voyage a trop de photos", () => {

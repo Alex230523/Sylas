@@ -54,13 +54,44 @@ export const MAX_TRIP_PHOTOS = 5000;
 export const assetIdSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, "photo inconnue");
 
 /**
- * Fenêtre de recherche dans Immich pour des jours LOCAUX : de minuit du
- * premier jour à UTC+14 jusqu'à minuit du lendemain du dernier à UTC−12.
- * Large exprès (photos prises à l'autre bout du monde) ; le tri fin se fait
- * ensuite sur le jour local de chaque photo.
+ * Fenêtre de recherche dans Immich pour des jours LOCAUX, élargie d'un jour
+ * de chaque côté (les photos « au bord », voir `edgePhotoCounts`) : de minuit
+ * de la veille du départ à UTC+14 jusqu'à minuit du surlendemain du retour à
+ * UTC−12. Large exprès (photos prises à l'autre bout du monde) ; le tri fin se
+ * fait ensuite sur le jour local de chaque photo.
  */
 export function tripPhotoWindow(startsOn: string, endsOn: string): { from: Date; to: Date } {
-  return { from: new Date(`${startsOn}T00:00:00+14:00`), to: new Date(`${addDays(endsOn, 1)}T00:00:00-12:00`) };
+  return { from: new Date(`${addDays(startsOn, -1)}T00:00:00+14:00`), to: new Date(`${addDays(endsOn, 2)}T00:00:00-12:00`) };
+}
+
+/**
+ * Photos de la veille du départ et du lendemain du retour prises dans une
+ * ville où le voyage a déjà des photos : souvent un fuseau, un vol de nuit
+ * ou une date saisie d'un jour trop court. Elles ne sont pas rangées d'office
+ * (la veille, Alex photographie aussi sa vie de tous les jours) : la fiche du
+ * voyage propose d'élargir ses dates. Une photo sans ville ne compte pas.
+ */
+export function edgePhotoCounts(
+  assets: readonly PhotoAsset[],
+  kept: readonly PhotoAsset[],
+  startsOn: string,
+  endsOn: string,
+): { before: number; after: number } {
+  const place = (a: PhotoAsset) => (a.city ? `${a.city.trim().toLowerCase()}|${(a.country ?? "").trim().toLowerCase()}` : null);
+  const tripPlaces = new Set(kept.map(place).filter((p): p is string => p !== null));
+  const dayBefore = addDays(startsOn, -1);
+  const dayAfter = addDays(endsOn, 1);
+  const seen = new Set<string>();
+  let before = 0;
+  let after = 0;
+  for (const asset of assets) {
+    const key = place(asset);
+    if (seen.has(asset.id) || key === null || !tripPlaces.has(key)) continue;
+    seen.add(asset.id);
+    if (asset.localDay === dayBefore) before++;
+    else if (asset.localDay === dayAfter) after++;
+  }
+  return { before, after };
 }
 
 /** Garde les photos des jours du voyage, sans doublon, favorites d'abord si elles sont trop nombreuses. */
@@ -84,7 +115,15 @@ export function pickCover(assets: readonly PhotoAsset[]): string | null {
   return (pool.find((a) => a.favorite) ?? pool.find((a) => a.latitude !== null) ?? pool[0])?.id ?? null;
 }
 
-export type PhotoReadResult = { photos: number; places: number; newPlaces: number; discovered: number; stopsAdded: number };
+export type PhotoReadResult = {
+  photos: number;
+  places: number;
+  newPlaces: number;
+  discovered: number;
+  stopsAdded: number;
+  /** Photos au bord des dates, dans une ville du voyage (`edgePhotoCounts`). */
+  edge: { before: number; after: number };
+};
 
 /**
  * Range les photos lues dans Immich pour un voyage daté : remplace les
@@ -108,6 +147,7 @@ export async function applyTripPhotos(
     if (!trip) throw new AppError("NOT_FOUND", "voyage introuvable");
     if (!trip.starts_on || !trip.ends_on) throw new AppError("INVALID_INPUT", "un voyage sans dates n'a pas de photos");
     const kept = selectTripAssets(assets, trip.starts_on, trip.ends_on);
+    const edge = edgePhotoCounts(assets, kept, trip.starts_on, trip.ends_on);
 
     await client.query(`DELETE FROM trip_photos WHERE trip_id = $1`, [tripId]);
     if (kept.length) {
@@ -132,10 +172,10 @@ export async function applyTripPhotos(
       );
     }
     const keepCover = trip.cover_asset_id !== null && kept.some((a) => a.id === trip.cover_asset_id);
-    await client.query(`UPDATE trips SET photos_synced_at = now(), cover_asset_id = $2 WHERE item_id = $1`, [
-      tripId,
-      keepCover ? trip.cover_asset_id : pickCover(kept),
-    ]);
+    await client.query(
+      `UPDATE trips SET photos_synced_at = now(), cover_asset_id = $2, edge_photos_before = $3, edge_photos_after = $4 WHERE item_id = $1`,
+      [tripId, keepCover ? trip.cover_asset_id : pickCover(kept), edge.before, edge.after],
+    );
 
     const cities = photoCities(kept);
     let newPlaces = 0;
@@ -170,7 +210,7 @@ export async function applyTripPhotos(
       }
     }
     await emitEvent(client, { type: "travel.photos_read", actor, itemId: tripId, payload: { photos: kept.length, places: cities.length } });
-    return { photos: kept.length, places: cities.length, newPlaces, discovered, stopsAdded };
+    return { photos: kept.length, places: cities.length, newPlaces, discovered, stopsAdded, edge };
   });
 }
 
