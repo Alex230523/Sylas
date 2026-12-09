@@ -109,6 +109,43 @@ test("notes : éditeur à blocs, [[lien]] vers une autre note et rétrolien, rec
   expect(second).not.toBe(first);
 });
 
+test("graphe des notes : les boules, la même chose en liste, le graphe local d'une note", async () => {
+  await page.goto("/notes/graphe");
+  await expect(page.getByRole("heading", { name: "Graphe des notes", level: 1 })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Notes" }).getByRole("link", { name: "Graphe" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("img", { name: /^Graphe de \d+ notes et éléments reliés par [1-9]\d* liens?/ })).toBeVisible();
+  // La toile est bien dessinée (des boules et des traits, pas un cadre vide).
+  const canvas = page.locator(".note-graph-stage canvas");
+  await expect
+    .poll(() =>
+      canvas.evaluate((c: HTMLCanvasElement) => {
+        const data = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+        let painted = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i]) painted++;
+        return painted;
+      }),
+    )
+    .toBeGreaterThan(100);
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("button", { name: "Liste" }).click();
+  const atelier = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "Atelier potager (e2e)", exact: true }) })
+    .first();
+  await expect(atelier.getByRole("link", { name: "Suite de l'atelier (e2e)" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await atelier.getByRole("link", { name: "Atelier potager (e2e)", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Atelier potager (e2e)", level: 1 })).toBeVisible();
+  const local = page.getByRole("region", { name: "Graphe local" });
+  await expect(local.getByRole("img", { name: /^Graphe de 2 notes et éléments reliés par 1 lien/ })).toBeVisible();
+  await expect(local.getByRole("link", { name: "Tout le graphe" })).toBeVisible();
+});
+
 test("citation du jour", async () => {
   await page.goto("/notes/citations");
   await expect(page.getByRole("heading", { name: "Citations", level: 1 })).toBeVisible();

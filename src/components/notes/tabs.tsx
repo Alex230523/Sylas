@@ -3,6 +3,7 @@ import Link from "next/link";
 /** Onglets des Notes (lot 7). */
 const NOTES_TABS = [
   { href: "/notes", label: "Notes" },
+  { href: "/notes/graphe", label: "Graphe" },
   { href: "/notes/modeles", label: "Modèles" },
   { href: "/notes/citations", label: "Citations" },
 ] as const;

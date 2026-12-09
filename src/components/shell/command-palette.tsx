@@ -72,6 +72,7 @@ const COMMANDS: readonly Command[] = [
     href: "/inventaire/bibliotheque",
   },
   { id: "demenagement", label: "Déménagement : cartons vers le Homestead", hint: "Page", href: "/inventaire/demenagement" },
+  { id: "graphe-notes", label: "Graphe des notes : les notes reliées par leurs liens", hint: "Page", href: "/notes/graphe" },
   { id: "plan-chez-moi", label: "Plan 3D de chez moi : pièces et meubles", hint: "Page", href: "/maison/plan" },
   { id: "objets", label: "Objets : valeur, garanties", hint: "Page", href: "/inventaire/objets" },
   { id: "wishlist", label: "Wishlist", hint: "Page", href: "/inventaire/wishlist" },
