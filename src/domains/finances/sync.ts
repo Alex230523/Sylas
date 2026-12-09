@@ -259,9 +259,22 @@ export async function pullBudget(client: PoolClient, budget: ActualBudgetSession
     removed++;
   }
 
-  // Budget du mois en cours et du précédent (écarts du cockpit et de la revue).
+  // Budget du mois en cours et du précédent (écarts du cockpit et de la revue), relus à chaque fois.
+  // Les mois plus anciens restent tels qu'à leur dernière lecture : la photo de fin de mois de l'historique.
+  // Un budget suivi depuis peu reçoit d'un coup ses douze derniers mois (ceux qui manquent seulement).
   const current = monthOf(localDate(now));
-  for (const month of [addMonths(current, -1), current]) {
+  const known = new Set(
+    (
+      await client.query<{ month: string }>(
+        `SELECT DISTINCT month::text FROM finance_budget_months WHERE connector_id = $1 AND month >= $2::date`,
+        [connectorId, addMonths(current, -(BUDGET_HISTORY_MONTHS - 1))],
+      )
+    ).rows.map((r) => r.month),
+  );
+  const missing = Array.from({ length: BUDGET_HISTORY_MONTHS - 2 }, (_, i) => addMonths(current, i - (BUDGET_HISTORY_MONTHS - 1))).filter(
+    (m) => !known.has(m),
+  );
+  for (const month of [...missing, addMonths(current, -1), current]) {
     let lines: Awaited<ReturnType<ActualBudgetSession["budgetMonth"]>>;
     try {
       lines = await budget.budgetMonth(month.slice(0, 7));
@@ -287,6 +300,9 @@ export async function pullBudget(client: PoolClient, budget: ActualBudgetSession
 
   return { created, updated, removed, continueSoon: skipped > 0, consentExpiresAt: await nearestConsentExpiry(client, connectorId) };
 }
+
+/** Mois montrés par l'historique du budget (Finances › Douze derniers mois), le mois en cours compris. */
+export const BUDGET_HISTORY_MONTHS = 12;
 
 /** Fin du plus proche consentement bancaire noté pour ce budget (null : aucun noté). */
 export async function nearestConsentExpiry(client: Queryable, connectorId: string): Promise<Date | null> {
