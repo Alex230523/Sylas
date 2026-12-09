@@ -17,16 +17,16 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module **lit** les Finances (t
 
 Repère : mètres, x vers l'est, y vers le sud, z vers le haut, origine au coin nord-ouest du terrain. La page est dans `src/app/(owner)/homestead/plan`, la scène et les fenêtres dans `src/components/homestead/plan` ; la règle « Entretien du Homestead » dans `src/automations/homestead-maintenance.ts`.
 
-| Fichier            | Rôle                                                                                                                                                                           | Pur ? |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
-| `plan-format.ts`   | Catalogue : 23 sortes de parties et leurs valeurs par défaut, toits, matières, réseaux, sortes de lignes (couleur, trait), chauffages, fenêtres, noms de niveaux, étapes types | oui   |
-| `plan-geometry.ts` | Emprise, contours, surface, point dans le terrain ; relief (taille, hauteur en un point, pinceau) ; pente d'une rigole ; bases des niveaux, niveau suivant                     | oui   |
-| `plan-calc.ts`     | Bilan d'un réseau, détail pièce par pièce, besoin de chaleur, comparaison des chauffages, échéance au calendrier, mesure hors limites, moments du projet                       | oui   |
-| `sun.ts`           | Position du soleil (NOAA simplifié), direction de la lumière dans le repère du plan, jours repères des saisons                                                                 | oui   |
-| `plan.ts`          | Terrain et relief, parties (pose, réglages, retrait, remise ; espace créé ou relié ; étapes), niveaux, place des fenêtres                                                      | non   |
-| `plan-networks.ts` | Lignes, flux estimés, options de chauffage                                                                                                                                     | non   |
-| `maintenance.ts`   | Règles d'entretien : création (geste vérifié), « fait », règles dues, mesures à vérifier, alerte, tâche ouverte                                                                | non   |
-| `plan-view.ts`     | Tout ce que la page affiche, en une lecture : plan, réseaux, entretien avec la mesure, chauffage comparé, étapes, plantes, appareils par zone                                  | non   |
+| Fichier            | Rôle                                                                                                                                                                                                                       | Pur ? |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `plan-format.ts`   | Catalogue : 23 sortes de parties et leurs valeurs par défaut, toits, matières, réseaux, sortes de lignes (couleur, trait), chauffages, fenêtres, noms de niveaux, étapes types                                             | oui   |
+| `plan-geometry.ts` | Emprise, contours, surface, point dans le terrain ; relief (taille, hauteur en un point, pinceau) ; pente d'une rigole ; bases des niveaux, niveau suivant ; rotation autour d'un parent ; forme des toits (pans, pignons) | oui   |
+| `plan-calc.ts`     | Bilan d'un réseau, détail pièce par pièce, besoin de chaleur, comparaison des chauffages, échéance au calendrier, mesure hors limites, moments du projet                                                                   | oui   |
+| `sun.ts`           | Position du soleil (NOAA simplifié), direction de la lumière dans le repère du plan, jours repères des saisons                                                                                                             | oui   |
+| `plan.ts`          | Terrain et relief, parties (pose, réglages, retrait, remise ; espace créé ou relié ; étapes), niveaux, place des fenêtres                                                                                                  | non   |
+| `plan-networks.ts` | Lignes, flux estimés, options de chauffage                                                                                                                                                                                 | non   |
+| `maintenance.ts`   | Règles d'entretien : création (geste vérifié), « fait », règles dues, mesures à vérifier, alerte, tâche ouverte                                                                                                            | non   |
+| `plan-view.ts`     | Tout ce que la page affiche, en une lecture : plan, réseaux, entretien avec la mesure, chauffage comparé, étapes, plantes, appareils par zone                                                                              | non   |
 
 ### Meubles et « Chez moi » (lot 12, [ADR 0039](../../../docs/decisions/0039-bibliotheque-3d.md))
 

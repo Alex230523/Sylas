@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FURNITURE_STYLES, LINE_KINDS, type Network } from "@/domains/homestead/plan-format";
-import { heightAt, levelBases, type Point, type Relief } from "@/domains/homestead/plan-geometry";
+import { heightAt, levelBases, roofShape, type Point, type Relief } from "@/domains/homestead/plan-geometry";
 import type { PlanFlow, PlanLine } from "@/domains/homestead/plan-networks";
 import type { PlanPart, TerrainSettings } from "@/domains/homestead/plan";
 import { fallbackSpineColor } from "@/domains/inventory/library-format";
@@ -391,7 +391,7 @@ export class PlanScene {
           if (l.level === 0 && part.arches && !see) this.arches(g, w, d, Math.min(2.2, l.heightM * 0.75), part.arches, 0, mat(ARCH));
           top = Math.max(top, base + l.heightM);
         }
-        if (!see) this.roof(g, part, top, mat);
+        if (!see) this.roof(g, part, top, mat, color);
         break;
       }
       case "outdoor_room": {
@@ -457,7 +457,7 @@ export class PlanScene {
       }
       case "greenhouse":
         box(w, h, d, COLORS.glass, 0, 0, 0, true, 0.35);
-        this.roof(g, part, h, (c) => mat(c === ROOF_TILE ? COLORS.glass : c, 0.4));
+        this.roof(g, part, h, (c) => mat(c === ROOF_TILE ? COLORS.glass : c, 0.4), COLORS.glass);
         break;
       case "tree":
       case "orchard": {
@@ -550,7 +550,7 @@ export class PlanScene {
         break;
       default:
         box(w, h, d, color);
-        if (part.roof !== "none") this.roof(g, part, h, mat);
+        if (part.roof !== "none") this.roof(g, part, h, mat, color);
     }
     g.traverse((o) => (o.userData.partId = part.id));
     return g;
@@ -579,7 +579,19 @@ export class PlanScene {
     }
   }
 
-  private roof(g: THREE.Group, part: Pick<PlanPart, "w" | "d" | "roof">, top: number, mat: (color: string) => THREE.Material): void {
+  /**
+   * Un toit : plat ou végétal (une dalle), pyramide (kiosque), ou de vrais pans
+   * (`roofShape`) — deux pans avec leurs pignons dans le plan des murs, quatre
+   * pans avec un faîtage plus court, ou un appentis et ses murs. Les pans sont
+   * vus des deux côtés : sous le débord, on voit le dessous du toit.
+   */
+  private roof(
+    g: THREE.Group,
+    part: Pick<PlanPart, "w" | "d" | "roof">,
+    top: number,
+    mat: (color: string) => THREE.Material,
+    wall: string = ROOF_FLAT,
+  ): void {
     const { w, d, roof } = part;
     const o = 0.4;
     if (roof === "none") return;
@@ -593,33 +605,31 @@ export class PlanScene {
       g.add(m);
       return;
     }
-    if (roof === "pyramid" || roof === "hip") {
+    if (roof === "pyramid") {
       const size = Math.max(w, d) / 2 + o;
-      const cone = new THREE.Mesh(
-        new THREE.ConeGeometry(size * Math.SQRT2, roof === "pyramid" ? 1.8 : Math.min(w, d) * 0.3, 4),
-        mat(ROOF_TILE),
-      );
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(size * Math.SQRT2, 1.8, 4), mat(ROOF_TILE));
       cone.rotation.y = Math.PI / 4;
       cone.scale.set((w / 2 + o) / size, 1, (d / 2 + o) / size);
-      cone.position.y = top + cone.geometry.parameters.height / 2;
+      cone.position.y = top + 0.9;
       cone.castShadow = true;
       g.add(cone);
       return;
     }
     const alongX = w >= d;
-    const span = (alongX ? d : w) + 2 * o;
-    const length = (alongX ? w : d) + 2 * o;
-    const rise = roof === "shed" ? Math.min(1.2, span * 0.15) : Math.min(2.6, span * 0.3);
-    const s = new THREE.Shape();
-    s.moveTo(-span / 2, 0);
-    s.lineTo(span / 2, 0);
-    s.lineTo(roof === "shed" ? span / 2 : 0, rise);
-    if (roof === "shed") s.lineTo(-span / 2, 0.15);
-    s.closePath();
-    const geometry = new THREE.ExtrudeGeometry(s, { depth: length, bevelEnabled: false });
-    geometry.translate(0, 0, -length / 2);
-    if (alongX) geometry.rotateY(Math.PI / 2);
-    const m = new THREE.Mesh(geometry, mat(ROOF_TILE));
+    const shape = roofShape(roof, alongX ? w : d, alongX ? d : w, o);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(shape.positions, 3));
+    geometry.setIndex([...shape.slope, ...shape.gable]);
+    geometry.addGroup(0, shape.slope.length, 0);
+    geometry.addGroup(shape.slope.length, shape.gable.length, 1);
+    // Sommets séparés par face : sinon les normales se moyennent au faîtage et le toit paraît arrondi.
+    const faces = geometry.toNonIndexed();
+    geometry.dispose();
+    faces.computeVertexNormals();
+    if (!alongX) faces.rotateY(Math.PI / 2);
+    const tiles = mat(ROOF_TILE);
+    tiles.side = THREE.DoubleSide;
+    const m = new THREE.Mesh(faces, [tiles, mat(wall)]);
     m.position.y = top;
     m.castShadow = true;
     m.receiveShadow = true;
