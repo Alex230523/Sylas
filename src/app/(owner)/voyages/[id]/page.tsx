@@ -280,7 +280,9 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                 .
               </p>
             )}
-            {(edgeBefore || edgeAfter) && (
+            {/* Toujours rendu quand le voyage est daté : après « Finir le voyage le… »,
+                les photos au bord disparaissent, et la confirmation doit rester. */}
+            {dated && (
               <EdgePhotosNotice tripId={trip.id} startsOn={trip.startsOn!} endsOn={trip.endsOn!} before={edgeBefore} after={edgeAfter} />
             )}
             {dated && <RereadPhotosButton tripId={trip.id} />}
