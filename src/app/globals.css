@@ -2697,3 +2697,10 @@ tr[aria-current="true"] td {
   margin: 4px 0 0;
   padding-left: 1.2em;
 }
+/* Des liens serrés en petit corps : chacun garde une cible de 24 px (WCAG 2.2, 2.5.8). */
+.note-graph-links li {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
