@@ -2819,6 +2819,10 @@ tr[aria-current="true"] td {
   stroke: var(--border);
   stroke-width: 1;
 }
+/* Zone normale d'une analyse : derrière la courbe, sans la cacher. */
+.trend-band {
+  fill: color-mix(in srgb, var(--success) 10%, transparent);
+}
 .trend-axis {
   fill: var(--muted);
   font-size: 11px;
@@ -2864,4 +2868,60 @@ tr[aria-current="true"] td {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: var(--gap);
+}
+
+/* ── Barres (totaux par semaine ou par mois) ──────────────────────────────── */
+.bar-chart {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.bar-chart-plot {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  height: 150px;
+  border-bottom: 1px solid var(--border);
+}
+.bar-chart-col {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: end;
+  justify-items: center;
+  min-width: 0;
+}
+.bar-chart-value,
+.bar-chart-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 100%;
+}
+.bar-chart-bar {
+  display: block;
+  width: min(100%, 36px);
+  background: var(--accent);
+  border-radius: 3px 3px 0 0;
+  align-self: end;
+}
+.bar-chart-label {
+  padding-top: 4px;
+}
+
+/* Prise de sang : une valeur hors de la norme se repère par le texte (« bas », « haut ») et par la couleur. */
+.table tr[data-flag="low"] td,
+.table tr[data-flag="high"] td {
+  background: var(--warn-soft);
+}
+.table tr[data-flag="low"] td:last-child,
+.table tr[data-flag="high"] td:last-child {
+  font-weight: 600;
+}
+.lab-rows .input {
+  min-width: 80px;
 }

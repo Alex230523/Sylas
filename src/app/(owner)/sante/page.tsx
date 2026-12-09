@@ -1,77 +1,84 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { formatDateTime, formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
-import { ReconfirmIdentity } from "@/components/auth/reconfirm";
-import {
-  AppointmentForm,
-  AppointmentNotesForm,
-  ConditionForm,
-  DeleteRecordButton,
-  PractitionerForm,
-  RestockForm,
-  TreatmentForm,
-  VaccineForm,
-} from "@/components/health/forms";
+import { BarChart } from "@/components/charts/bar-chart";
+import { TrendChart } from "@/components/charts/trend-chart";
+import { ProfileForm } from "@/components/health/dossier-forms";
+import { DeleteRecordButton, VaccineForm } from "@/components/health/forms";
+import { HealthLocked } from "@/components/health/lock";
 import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
-import { localDate } from "@/lib/time";
-import { formatDose, formatSchedule, TREATMENT_KINDS, UNITS } from "@/domains/health/format";
-import { listIntakeHistory } from "@/domains/health/intakes";
-import { listAppointments, listConditions, listPractitioners, listVaccines } from "@/domains/health/records";
+import { addDays, localDate, startOfWeek } from "@/lib/time";
+import { BLOOD_TYPES, getHealthProfile, listLabReports } from "@/domains/health/dossier";
+import { formatDose, formatSchedule } from "@/domains/health/format";
+import { LAB_FLAG_LABELS, labFlag } from "@/domains/health/lab-format";
+import { readMetric } from "@/domains/health/metrics";
+import { listAppointments, listPractitioners, listVaccines } from "@/domains/health/records";
 import { listTreatments } from "@/domains/health/treatments";
+import { formatDuration, sportLabel } from "@/domains/sport/format";
+import { listWorkouts } from "@/domains/sport/workouts";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Santé" };
 
-/**
- * Dossier de santé (ADR 0024). Zone protégée : il faut une connexion de
- * moins de 10 minutes (Face ID) pour le lire ; chaque ouverture est notée au
- * journal d'audit, sans contenu. Les prises du jour, elles, se confirment
- * sans reconfirmer (/sante/prises), sans montrer de nom.
- */
-export default async function HealthPage() {
-  const session = await requireOwnerPage();
-  const pool = getPool();
-  const today = localDate();
-  if (!isRecentAuth(session.sessionCreatedAt)) {
-    return (
-      <div className="stack">
-        <div>
-          <h1 className="page-title">Santé</h1>
-          <p className="page-intro">
-            Zone protégée : traitements, problèmes de santé, rendez-vous et vaccins ne s&apos;affichent qu&apos;après une confirmation de
-            moins de 10 minutes. Tout y est chiffré dans la base.
-          </p>
-        </div>
-        <section className="panel" aria-labelledby="zone-protegee">
-          <h2 id="zone-protegee" className="lbl">
-            <span>Reconfirmer ton identité</span>
-          </h2>
-          <ReconfirmIdentity />
-          <p className="tiny muted" style={{ marginTop: 12 }}>
-            Sans reconfirmer : <Link href="/sante/prises">confirmer les prises du jour</Link> (sans les noms) ou ouvrir la{" "}
-            <Link href="/courses">liste de courses</Link>.
-          </p>
-        </section>
-      </div>
-    );
-  }
+const ORGAN_DONOR = { yes: "oui", no: "non", unknown: "pas indiqué" } as const;
+const WEEKS = 12;
 
-  await audit(pool, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "dossier" } });
+/**
+ * Santé, tableau de bord : la fiche de base, les vaccins, ce qui vient
+ * (rendez-vous, traitements), la dernière prise de sang, le sport et les
+ * mesures. Le détail est dans le dossier médical ; le génome à part. Zone
+ * protégée comme tout le module (ADR 0024).
+ */
+export default async function HealthDashboardPage() {
+  const session = await requireOwnerPage();
+  if (!isRecentAuth(session.sessionCreatedAt)) {
+    return <HealthLocked title="Santé" what="la santé (fiche, vaccins, traitements, mesures)" />;
+  }
+  const pool = getPool();
   const keyring = getKeyring();
-  const [treatments, conditions, vaccines, appointments, practitioners, history] = await Promise.all([
-    listTreatments(pool, keyring, { includeInactive: true }),
-    listConditions(pool, keyring),
+  const today = localDate();
+  await audit(pool, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "tableau-de-bord" } });
+  const firstWeek = addDays(startOfWeek(today), -7 * (WEEKS - 1));
+  const [profile, vaccines, appointments, practitioners, treatments, labs, workouts, sleep, weight] = await Promise.all([
+    getHealthProfile(pool, keyring),
     listVaccines(pool, keyring),
     listAppointments(pool, keyring),
     listPractitioners(pool, keyring),
-    listIntakeHistory(pool, keyring, 14),
+    listTreatments(pool, keyring),
+    listLabReports(pool, keyring),
+    listWorkouts(pool, { from: firstWeek, to: today, status: "done", limit: 500 }),
+    readMetric(pool, keyring, "sleep", addDays(today, -29), today),
+    readMetric(pool, keyring, "weight", addDays(today, -364), today),
   ]);
   const closesAt = new Date(session.sessionCreatedAt.getTime() + RECENT_AUTH_SECONDS * 1000);
   const upcoming = appointments.filter((a) => localDate(a.startsAt) >= today).reverse();
-  const past = appointments.filter((a) => localDate(a.startsAt) < today);
+  const active = treatments.filter((t) => t.active);
+  const dueSoon = vaccines.filter((v) => v.nextDueOn && v.nextDueOn <= addDays(today, 90));
+  const doctor = practitioners.find((p) => p.personId === profile.doctorId) ?? null;
+  const lastLab = labs[0] ?? null;
+  const outOfRange = lastLab ? lastLab.values.filter((v) => labFlag(v) === "low" || labFlag(v) === "high") : [];
+  const month = workouts.filter((w) => localDate(w.startedAt) > addDays(today, -30));
+  const weeks = Array.from({ length: WEEKS }, (_, i) => addDays(firstWeek, 7 * i));
+  const minutesByWeek = weeks.map((week) => ({
+    label: new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "numeric", timeZone: "UTC" }).format(new Date(`${week}T12:00:00Z`)),
+    longLabel: `semaine du ${formatDay(week)}`,
+    value: Math.round(
+      workouts.filter((w) => startOfWeek(localDate(w.startedAt)) === week).reduce((n, w) => n + (w.durationSeconds ?? 0), 0) / 60,
+    ),
+  }));
+  const facts: [string, string][] = [
+    ["Groupe sanguin", profile.bloodType ?? "—"],
+    ["Allergies", profile.allergies ?? "—"],
+    ["Médecin traitant", doctor?.name ?? "—"],
+    ["Contacts d'urgence", profile.emergencyContacts ?? "—"],
+    ["Mutuelle", profile.insurer ?? "—"],
+    ["Don d'organes", ORGAN_DONOR[profile.organDonor]],
+    ["Taille", profile.heightCm ? `${profile.heightCm} cm` : "—"],
+  ];
 
   return (
     <div className="stack">
@@ -79,17 +86,11 @@ export default async function HealthPage() {
         <div>
           <h1 className="page-title">Santé</h1>
           <p className="page-intro">
-            Zone ouverte jusqu&apos;à <span className="mono">{formatTime(closesAt)}</span>. Rien de ce dossier ne part chez Claude ni dans
-            une notification.
+            Zone ouverte jusqu&apos;à <span className="mono">{formatTime(closesAt)}</span>. L&apos;essentiel d&apos;un coup d&apos;œil ; le
+            détail est dans le <Link href="/sante/dossier">dossier médical</Link>. Rien ne part chez Claude ni dans une notification.
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/sante/prises">
-            Prises du jour →
-          </Link>
-          <Link className="lnk" href="/sante/mesures">
-            Mesures →
-          </Link>
           <Link className="lnk" href="/courses">
             Liste de courses →
           </Link>
@@ -100,160 +101,35 @@ export default async function HealthPage() {
       </div>
 
       <div className="g">
-        <Panel id="traitements" title="Compléments et médicaments" aside={<b>{treatments.filter((t) => t.active).length}</b>} span={12}>
-          {treatments.length === 0 ? (
-            <Empty>Aucun traitement : ajoute ton premier complément ou médicament ci-dessous.</Empty>
-          ) : (
-            <ul className="list">
-              {treatments.map((t) => (
-                <li key={t.id} className="stack" style={{ gap: 6 }}>
-                  <div className="row" style={{ alignItems: "center", flexWrap: "wrap" }}>
-                    <span>
-                      <b>{t.name}</b>
-                      <span className="tiny soft">
-                        {" "}
-                        · {TREATMENT_KINDS[t.kind]} · {formatDose(t.dose, t.unit)} · {formatSchedule(t.times, t.weekdays)}
-                        {!t.active && " · arrêté"}
-                        {t.discreet && " · discret"}
-                      </span>
-                    </span>
-                    <span className="cluster">
-                      {t.stock !== null && (
-                        <span className="due mono tiny" data-tone={t.lowStock ? "late" : "later"}>
-                          Stock {new Intl.NumberFormat("fr-BE").format(t.stock)}
-                          {t.daysLeft !== null && ` · ~${t.daysLeft} j`}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                  {t.details && (
-                    <p className="tiny soft" style={{ whiteSpace: "pre-wrap" }}>
-                      {t.details}
-                    </p>
-                  )}
-                  <details>
-                    <summary className="tiny" style={{ cursor: "pointer" }}>
-                      Modifier, stock, arrêter<span className="sr"> : {t.name}</span>
-                    </summary>
-                    <div className="stack" style={{ marginTop: 8 }}>
-                      <RestockForm id={t.id} unitLabel={UNITS[t.unit][1]} />
-                      <TreatmentForm treatment={{ ...t }} today={today} />
-                      <DeleteRecordButton url={`/api/medical/treatments/${t.id}`} label={`« ${t.name} »`} />
-                    </div>
-                  </details>
-                </li>
-              ))}
-            </ul>
-          )}
-          <hr className="divider" />
-          <details>
-            <summary className="lbl" style={{ cursor: "pointer" }}>
-              <span>Ajouter un traitement</span>
+        <Panel id="fiche" title="Fiche" span={6}>
+          <dl className="facts">
+            {facts.map(([label, text]) => (
+              <Fragment key={label}>
+                <dt>{label}</dt>
+                <dd style={{ whiteSpace: "pre-wrap" }}>{text}</dd>
+              </Fragment>
+            ))}
+          </dl>
+          <details style={{ marginTop: 12 }}>
+            <summary className="tiny" style={{ cursor: "pointer" }}>
+              Modifier la fiche
             </summary>
-            <div style={{ marginTop: 12 }}>
-              <TreatmentForm today={today} />
+            <div style={{ marginTop: 8 }}>
+              <ProfileForm
+                profile={profile}
+                practitioners={practitioners.map((p) => ({ id: p.personId, label: p.name }))}
+                bloodTypes={BLOOD_TYPES}
+              />
             </div>
           </details>
         </Panel>
 
-        <Panel id="rendez-vous" title="Rendez-vous médicaux" aside={<b>{upcoming.length}</b>} span={6}>
-          {upcoming.length === 0 && past.length === 0 && <Empty>Aucun rendez-vous.</Empty>}
-          {upcoming.length > 0 && (
-            <ul className="list" style={{ gap: 6 }}>
-              {upcoming.map((a) => (
-                <li key={a.id} className="row">
-                  <span>
-                    <span className="mono">{formatDateTime(a.startsAt)}</span>
-                    {a.practitioner && <span> · {a.practitioner.name}</span>}
-                    {a.reason && <span className="soft"> · {a.reason}</span>}
-                    {a.eventId && (
-                      <>
-                        {" · "}
-                        <Link href={`/agenda/evenements/${a.eventId}`}>dans l&apos;agenda</Link>
-                      </>
-                    )}
-                  </span>
-                  <DeleteRecordButton url={`/api/medical/appointments/${a.id}`} label="ce rendez-vous" />
-                </li>
-              ))}
-            </ul>
-          )}
-          {past.length > 0 && (
-            <details style={{ marginTop: 8 }}>
-              <summary className="tiny" style={{ cursor: "pointer" }}>
-                Rendez-vous passés ({past.length})
-              </summary>
-              <ul className="list" style={{ gap: 10, marginTop: 8 }}>
-                {past.map((a) => (
-                  <li key={a.id} className="stack" style={{ gap: 4 }}>
-                    <span>
-                      <span className="mono">{formatDay(localDate(a.startsAt))}</span>
-                      {a.practitioner && <span> · {a.practitioner.name}</span>}
-                    </span>
-                    <AppointmentNotesForm id={a.id} reason={a.reason} notes={a.notes} />
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-          <hr className="divider" />
-          <AppointmentForm practitioners={practitioners.map((p) => ({ id: p.personId, label: p.name }))} today={today} />
-        </Panel>
-
-        <Panel id="soignants" title="Soignants" aside={<b>{practitioners.length}</b>} span={6}>
-          {practitioners.length === 0 ? (
-            <Empty>Aucun soignant : choisis-les parmi tes contacts.</Empty>
-          ) : (
-            <ul className="list" style={{ gap: 6 }}>
-              {practitioners.map((p) => (
-                <li key={p.personId} className="row">
-                  <span>
-                    <Link href={`/contacts/${p.personId}`}>{p.name}</Link>
-                    {p.specialty && <span className="soft"> · {p.specialty}</span>}
-                  </span>
-                  <DeleteRecordButton url={`/api/medical/practitioners/${p.personId}`} label={`${p.name} des soignants`} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <hr className="divider" />
-          <PractitionerForm />
-        </Panel>
-
-        <Panel id="problemes" title="Problèmes de santé" aside={<b>{conditions.filter((c) => c.status === "active").length}</b>} span={6}>
-          {conditions.length === 0 ? (
-            <Empty>Rien de noté.</Empty>
-          ) : (
-            <ul className="list" style={{ gap: 8 }}>
-              {conditions.map((c) => (
-                <li key={c.id} className="stack" style={{ gap: 4 }}>
-                  <span>
-                    <b>{c.title}</b>
-                    <span className="tiny soft">
-                      {" "}
-                      · {c.status === "active" ? "en cours" : "résolu"}
-                      {c.startedOn && ` · depuis le ${formatDay(c.startedOn)}`}
-                      {c.endedOn && ` · jusqu'au ${formatDay(c.endedOn)}`}
-                    </span>
-                  </span>
-                  <details>
-                    <summary className="tiny" style={{ cursor: "pointer" }}>
-                      Modifier<span className="sr"> : {c.title}</span>
-                    </summary>
-                    <div className="stack" style={{ marginTop: 8 }}>
-                      <ConditionForm condition={c} />
-                      <DeleteRecordButton url={`/api/medical/conditions/${c.id}`} label={`« ${c.title} »`} />
-                    </div>
-                  </details>
-                </li>
-              ))}
-            </ul>
-          )}
-          <hr className="divider" />
-          <ConditionForm />
-        </Panel>
-
         <Panel id="vaccins" title="Vaccins" aside={<b>{vaccines.length}</b>} span={6}>
+          {dueSoon.length > 0 && (
+            <p className="alert" data-tone="warning">
+              Rappel à prévoir : {dueSoon.map((v) => `${v.name} (${formatDay(v.nextDueOn!)})`).join(", ")}.
+            </p>
+          )}
           {vaccines.length === 0 ? (
             <Empty>Aucun vaccin noté.</Empty>
           ) : (
@@ -282,24 +158,133 @@ export default async function HealthPage() {
             </ul>
           )}
           <hr className="divider" />
-          <VaccineForm />
+          <details>
+            <summary className="lbl" style={{ cursor: "pointer" }}>
+              <span>Ajouter un vaccin</span>
+            </summary>
+            <div style={{ marginTop: 12 }}>
+              <VaccineForm />
+            </div>
+          </details>
         </Panel>
 
-        <Panel id="historique" title="Prises des 14 derniers jours" aside={<b>{history.length}</b>} span={12}>
-          {history.length === 0 ? (
-            <Empty>Aucune prise notée.</Empty>
+        <Panel id="a-venir" title="À venir" span={6}>
+          <h3 className="tiny muted">Rendez-vous</h3>
+          {upcoming.length === 0 ? (
+            <p className="tiny soft">Aucun rendez-vous prévu.</p>
           ) : (
             <ul className="list" style={{ gap: 4 }}>
-              {history.slice(0, 60).map((h) => (
-                <li key={`${h.treatmentId}-${h.at.toISOString()}`} className="row">
-                  <span>
-                    {h.name} <span className="tiny muted">· {h.status === "taken" ? "pris" : "sauté"}</span>
-                  </span>
-                  <span className="mono tiny muted">{formatDateTime(h.at)}</span>
+              {upcoming.slice(0, 4).map((a) => (
+                <li key={a.id}>
+                  <span className="mono">{formatDateTime(a.startsAt)}</span>
+                  {a.practitioner && <span> · {a.practitioner.name}</span>}
+                  {a.reason && <span className="soft"> · {a.reason}</span>}
                 </li>
               ))}
             </ul>
           )}
+          <h3 className="tiny muted" style={{ marginTop: 12 }}>
+            Traitements en cours
+          </h3>
+          {active.length === 0 ? (
+            <p className="tiny soft">Aucun.</p>
+          ) : (
+            <ul className="list" style={{ gap: 4 }}>
+              {active.map((t) => (
+                <li key={t.id}>
+                  <b>{t.name}</b>
+                  <span className="tiny soft">
+                    {" "}
+                    · {formatDose(t.dose, t.unit)} · {formatSchedule(t.times, t.weekdays)}
+                    {t.lowStock && " · stock bas"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="cluster">
+            <Link className="lnk" href="/sante/prises">
+              Prises du jour →
+            </Link>
+            <Link className="lnk" href="/sante/dossier#rendez-vous">
+              Consultations →
+            </Link>
+          </div>
+        </Panel>
+
+        <Panel id="analyses" title="Dernière prise de sang" span={6}>
+          {!lastLab ? (
+            <Empty>
+              Aucune prise de sang. <Link href="/sante/dossier#prises-de-sang">En ajouter une</Link> : coller le compte rendu suffit.
+            </Empty>
+          ) : (
+            <>
+              <p>
+                <b>{formatDay(lastLab.takenOn)}</b>
+                <span className="tiny soft">
+                  {" "}
+                  · {lastLab.values.length} valeur{lastLab.values.length > 1 ? "s" : ""}
+                  {lastLab.lab && ` · ${lastLab.lab}`}
+                </span>
+              </p>
+              {outOfRange.length === 0 ? (
+                <p className="tiny soft">Toutes les valeurs dont la norme est connue sont dans la norme.</p>
+              ) : (
+                <ul className="list" style={{ gap: 4 }}>
+                  {outOfRange.map((v, i) => (
+                    <li key={i} className="row">
+                      <span>{v.analyte}</span>
+                      <span className="mono tiny" data-tone="warning">
+                        {new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 3 }).format(v.value)}
+                        {v.unit && ` ${v.unit}`} · {LAB_FLAG_LABELS[labFlag(v)!]}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Link className="lnk" href="/sante/dossier#prises-de-sang">
+                Toutes les prises de sang et leurs courbes →
+              </Link>
+            </>
+          )}
+        </Panel>
+
+        <Panel id="sport" title="Sport" span={6}>
+          <p>
+            <b>{month.length}</b> séance{month.length > 1 ? "s" : ""} sur 30 jours
+            <span className="tiny soft"> · {formatDuration(month.reduce((n, w) => n + (w.durationSeconds ?? 0), 0))}</span>
+          </p>
+          {workouts[0] && (
+            <p className="tiny soft">
+              Dernière : {sportLabel(workouts[0].sport)} le {formatDay(localDate(workouts[0].startedAt))}
+              {workouts[0].durationSeconds ? ` · ${formatDuration(workouts[0].durationSeconds)}` : ""}
+            </p>
+          )}
+          <BarChart
+            title={`Minutes de sport par semaine (${WEEKS} semaines)`}
+            bars={minutesByWeek}
+            format={(v) => `${v} min`}
+            unitLabel="Minutes"
+          />
+          <Link className="lnk" href="/sport">
+            Ouvrir le sport →
+          </Link>
+        </Panel>
+
+        <Panel id="mesures" title="Mesures" span={6}>
+          <div className="stack">
+            <TrendChart
+              title="Sommeil (30 jours)"
+              kind="sleep_hours"
+              points={sleep.map((p) => ({ day: p.day, value: p.value.asleepHours }))}
+              from={addDays(today, -29)}
+              to={today}
+            />
+            <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
+          </div>
+          <Link className="lnk" href="/sante/mesures">
+            Toutes les mesures →
+          </Link>
         </Panel>
       </div>
     </div>

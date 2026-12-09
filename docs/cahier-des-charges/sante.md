@@ -6,12 +6,18 @@
 
 Compléments, médicaments, rendez-vous et dossier de santé, chiffrés dans la base.
 
+Depuis le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-j-sante-en-trois-espaces.md)), la Santé a trois espaces : le **tableau de bord** (`/sante` : fiche de base, vaccins, à venir, dernière prise de sang, sport, mesures), le **dossier médical** (`/sante/dossier` : consultations, prises de sang, problèmes de santé, soignants, traitements) et le **génome** (`/sante/genome`). Les prises du jour et les mesures gardent leurs pages. Toutes sont dans la zone protégée.
+
 ## Fonctionnalités
 
 - Compléments et médicaments : posologie, rappels, bouton « pris », stock. — **Livré** : quantité par prise et unité, heures (ou « au besoin »), jours de la semaine, début et fin, consignes, stock et seuil, « J'ai racheté », discret ou non ; prises du jour (« C'est pris » pour un créneau, ou pris / sauté un par un) et historique de 14 jours.
 - Problèmes de santé et historique. — **Livré** (en cours ou résolu, dates, notes).
 - Médecins et rendez-vous. — **Livré** : soignants choisis dans le CRM (spécialité chiffrée), rendez-vous avec motif et notes, dans Apple Calendar sous un titre neutre si Alex le veut.
-- Vaccins. — **Livré** (date, rappel prévu, notes).
+- Vaccins. — **Livré** (date, rappel prévu, notes) ; sur le tableau de bord depuis le 9 décembre 2026, avec les rappels des 90 prochains jours.
+- Fiche de base. — **Livré** (9 décembre 2026) : groupe sanguin, allergies, contacts d'urgence, médecin traitant (choisi parmi les soignants), mutuelle, don d'organes, taille, notes ; un seul JSON chiffré.
+- Prises de sang et historique. — **Livré** (9 décembre 2026) : date, soignant qui l'a demandée, laboratoire, notes, et les valeurs (analyse, valeur, unité, norme basse et haute), chacune chiffrée. Le compte rendu se colle (une analyse par ligne) et remplit le tableau ; une valeur hors norme est marquée « bas » ou « haut » ; chaque analyse mesurée au moins deux fois a sa courbe, avec la zone normale en fond.
+- Consultations. — **Livré** : l'historique des rendez-vous passés et de leurs notes, dans le dossier médical.
+- Génome. — **Base livrée** (9 décembre 2026) : le fichier brut d'un test (23andMe, AncestryDNA, MyHeritage, FamilyTreeDNA) réduit à « rsid génotype », compressé et chiffré (le fichier lui-même n'est pas gardé) ; des marqueurs suivis (rsid, libellé, note) dont SYLAS retrouve le génotype. Aucune interprétation, rien chez Claude. À compléter avec Alex.
 - Documents médicaux. — **Livré** dans le coffre chiffré du module Documents (catégorie « Santé »).
 - Liste de courses. — **Livré**, dans SYLAS seulement (choix d'Alex au début du lot, pas dans Rappels d'Apple).
 - Mesures d'Apple Santé. — **Livré au lot 5** ([ADR 0028](../decisions/0028-sport-apple-sante-et-strava.md)) : sommeil (et ses phases), variabilité cardiaque, pouls au repos, poids, pas, pleine conscience, énergie active, regroupés par jour et chiffrés ; écran `/sante/mesures` (zone protégée) avec la forme du jour, les moyennes sur 7 et 30 jours, les pesées et les 30 derniers jours. Depuis le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-d-graphiques-des-mesures.md)) : des courbes du sommeil, de la VFC et du pouls au repos (30 ou 90 jours) et du poids (un an), avec leurs valeurs en tableau.

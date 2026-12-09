@@ -18,6 +18,17 @@ export const HEALTH_CONTEXT = {
   practitionerSpecialty: (personId: string) => `health:practitioner:${personId}:specialty`,
   // Lot 5 : une mesure d'Apple Santé (valeur JSON d'un jour).
   metricValue: (id: string) => `health:metric:${id}:value`,
+  // Fiche, prises de sang et génome (décembre 2026).
+  profile: "health:profile:data",
+  labReportLab: (id: string) => `health:lab:${id}:lab`,
+  labReportNotes: (id: string) => `health:lab:${id}:notes`,
+  labResult: (id: string) => `health:lab-result:${id}:data`,
+  genomeProvider: "health:genome:provider",
+  genomeData: "health:genome:genotypes",
+  markerRsid: (id: string) => `health:marker:${id}:rsid`,
+  markerLabel: (id: string) => `health:marker:${id}:label`,
+  markerNote: (id: string) => `health:marker:${id}:note`,
+  markerGenotype: (id: string) => `health:marker:${id}:genotype`,
 } as const;
 
 export function seal(keyring: Keyring, value: string | null | undefined, context: string): string | null {

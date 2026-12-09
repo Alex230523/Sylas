@@ -10,9 +10,12 @@ import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/heal
  * ligne verticale et la valeur du jour. La même chose en tableau, dépliable.
  * Une seule série par graphique : le titre la nomme, pas de légende.
  */
-export type TrendKind = ScalarMetricKind | "sleep_hours";
+export type TrendKind = ScalarMetricKind | "sleep_hours" | "number";
 
-const format = (kind: TrendKind, v: number) => (kind === "sleep_hours" ? formatHours(v) : formatMetric(kind, v));
+const NUMBER = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 2 });
+/** « number » : une valeur quelconque et son unité (une analyse de sang, par exemple). */
+const formatWith = (kind: TrendKind, unit: string | null, v: number) =>
+  kind === "sleep_hours" ? formatHours(v) : kind === "number" ? `${NUMBER.format(v)}${unit ? ` ${unit}` : ""}` : formatMetric(kind, v);
 const DAY = new Intl.DateTimeFormat("fr-BE", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const SHORT = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "short", timeZone: "UTC" });
 const dayLabel = (day: string, short = false) => (short ? SHORT : DAY).format(new Date(`${day}T12:00:00Z`));
@@ -27,9 +30,15 @@ export function TrendChart({
   from,
   to,
   maxGap = 3,
+  unit = null,
+  band = null,
 }: {
   title: string;
   kind: TrendKind;
+  /** Unité d'une valeur « number ». */
+  unit?: string | null;
+  /** Zone normale (bornes basse et haute, l'une ou l'autre) : une bande claire derrière la courbe. */
+  band?: [number | null, number | null] | null;
   points: { day: string; value: number }[];
   from: string;
   to: string;
@@ -53,7 +62,11 @@ export function TrendChart({
     () => [...points].filter((p) => p.day >= from && p.day <= to).sort((a, b) => a.day.localeCompare(b.day)),
     [points, from, to],
   );
-  const domain = useMemo(() => valueDomain(sorted.map((p) => p.value)), [sorted]);
+  const format = (k: TrendKind, v: number) => formatWith(k, unit, v);
+  const domain = useMemo(
+    () => valueDomain([...sorted.map((p) => p.value), ...[band?.[0], band?.[1]].filter((v): v is number => typeof v === "number")]),
+    [sorted, band],
+  );
   const ticks = niceTicks(domain[0], domain[1], 4).filter((t) => t >= domain[0] && t <= domain[1]);
   const x = (day: string) => scale(Math.max(0, days.indexOf(day)), [0, Math.max(1, days.length - 1)], [PAD.left, width - PAD.right]);
   const y = (v: number) => scale(v, domain, [HEIGHT - PAD.bottom, PAD.top]);
@@ -95,6 +108,15 @@ export function TrendChart({
         onPointerLeave={() => setHover(null)}
       >
         <svg width={width} height={HEIGHT} role="img" aria-label={label}>
+          {band && (band[0] !== null || band[1] !== null) && (
+            <rect
+              className="trend-band"
+              x={PAD.left}
+              width={width - PAD.left - PAD.right}
+              y={y(band[1] ?? domain[1])}
+              height={Math.max(0, y(band[0] ?? domain[0]) - y(band[1] ?? domain[1]))}
+            />
+          )}
           {ticks.map((t) => (
             <g key={t}>
               <line className="trend-grid" x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} />

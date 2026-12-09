@@ -77,6 +77,8 @@ export const AUDIT_ACTIONS = [
   // Lot 3 · Santé : chaque ouverture du dossier (sans contenu, ADR 0024)
   "health.record_viewed",
   "health.record_deleted",
+  "health.genome_uploaded",
+  "health.genome_deleted",
   // Lot 3 · Documents (coffre chiffré et Paperless-ngx, ADR 0025)
   "documents.vault_uploaded",
   "documents.vault_downloaded",

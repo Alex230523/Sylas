@@ -60,7 +60,7 @@ export default async function ItemPage({
     if (item.kind === "document" && (await getDocument(pool, id))) redirect(`/documents/${id}`);
     if (item.kind === "transaction" && (await getTransaction(pool, id))) redirect(`/finances/transactions/${id}`);
     // Un élément de santé n'a pas de fiche à lui : son contenu ne se lit que dans la zone santé.
-    if (item.kind === "health_record") redirect("/sante");
+    if (item.kind === "health_record") redirect("/sante/dossier");
     // Lot 6 : voyages, lieux, billets, trophées, objectifs.
     if (item.kind === "trip" && (await getTrip(pool, id))) redirect(`/voyages/${id}`);
     if (item.kind === "place" && (await getPlace(pool, id))) redirect(`/voyages/lieux#lieu-${id}`);

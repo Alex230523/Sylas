@@ -73,6 +73,8 @@ test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({
     ["41-contacts-anniversaires", "/contacts?vue=anniversaires"],
     ["42-organisations", "/contacts/organisations"],
     ["43-sante", "/sante"],
+    ["43b-dossier-medical", "/sante/dossier"],
+    ["43c-genome", "/sante/genome"],
     ["44-sante-prises", "/sante/prises"],
     ["45-courses", "/courses"],
     ["46-documents", "/documents"],

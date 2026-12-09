@@ -36,6 +36,7 @@ export const GENERIC_TITLES = {
   condition: "Problème de santé",
   vaccine: "Vaccin",
   appointment: "Rendez-vous médical",
+  labReport: "Prise de sang",
 } as const;
 
 export function treatmentItemTitle(name: string, discreet: boolean): string {
