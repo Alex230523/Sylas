@@ -1,7 +1,6 @@
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { BucketForm, BucketLine } from "@/components/memory/hall-forms";
-import { HallTabs } from "@/components/memory/tabs";
 import { localDate } from "@/lib/time";
 import { listBucket } from "@/domains/halloffame/bucket";
 import { monthLabel } from "@/domains/halloffame/format";
@@ -30,7 +29,6 @@ export default async function BucketListPage() {
         <h1 className="page-title">Bucket list</h1>
         <p className="page-intro">Ce que tu veux vivre un jour. Cocher une ligne en fait un trophée.</p>
       </div>
-      <HallTabs current="/hall-of-fame/bucket-list" />
       {idea && (
         <p className="alert">
           Idée de {monthLabel(idea.month)} : <strong>{idea.title}</strong>

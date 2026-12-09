@@ -4,7 +4,6 @@ import { spaceChoices, elementStatuses } from "@/components/homestead/choices";
 import { ElementForm, SpaceForm } from "@/components/homestead/forms";
 import { QuickAddFind } from "@/components/homestead/finds";
 import { findCounts } from "@/domains/homestead/finds";
-import { HomesteadTabs } from "@/components/notes/tabs";
 import { formatCents } from "@/domains/finances/format";
 import { ELEMENT_STATUSES, label, PRIORITIES, SPACE_STATUSES, ZONES } from "@/domains/homestead/format";
 import { listElements, listSpaces, overview } from "@/domains/homestead/spaces";
@@ -33,7 +32,6 @@ export default async function HomesteadPage() {
         <h1 className="page-title">Homestead</h1>
         <p className="page-intro">Le projet d&apos;autonomie : chaque espace, ses systèmes, sa phase et son budget.</p>
       </div>
-      <HomesteadTabs current="/homestead" />
       <QuickAddFind />
       <p className="tiny">
         <Link href="/homestead/trouvailles">

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
 import { PrintButton } from "@/components/inventory/print-button";
-import { InventoryTabs } from "@/components/notes/tabs";
 import { movingPlanView } from "@/domains/inventory/library";
 import { CARTON_CAPACITY_MM, CARTON_MAX_SIDE_CM } from "@/domains/inventory/moving-format";
 import { getPool } from "@/server/runtime";
@@ -29,9 +28,6 @@ export default async function MovingPage() {
           De chez toi au Homestead, carton par carton : chaque carton part d&apos;un meuble et arrive devant un autre, son contenu dans
           l&apos;ordre où il se range. Les places viennent de la <Link href="/inventaire/bibliotheque">bibliothèque</Link> des deux maisons.
         </p>
-      </div>
-      <div className="no-print">
-        <InventoryTabs current="/inventaire/demenagement" />
       </div>
 
       <div className="g no-print">

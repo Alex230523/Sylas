@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { PlanStudio } from "@/components/homestead/plan/studio";
-import { HomeTabs } from "@/components/notes/tabs";
 import { loadPlanView } from "@/domains/homestead/plan-view";
 import { furnitureFronts, furnitureObjectChoices } from "@/domains/inventory/library";
 import { localDate } from "@/lib/time";
@@ -31,7 +30,6 @@ export default async function HomePlanPage() {
           <Link href="/inventaire/bibliotheque?maison=home">bibliothèque</Link> dit où est chaque livre.
         </p>
       </div>
-      <HomeTabs current="/maison/plan" />
       <PlanStudio view={view} today={localDate()} fronts={fronts} objects={objects} />
     </div>
   );

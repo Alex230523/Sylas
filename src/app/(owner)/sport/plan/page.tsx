@@ -1,6 +1,5 @@
 import { Panel } from "@/components/hud";
 import { RoutineEditor, SkillsEditor, TrainingSettings } from "@/components/sport/plan-editor";
-import { SportTabs } from "@/components/sport/tabs";
 import { listRoutines, listSkills, getSportSettings } from "@/domains/sport/plan";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -24,7 +23,6 @@ export default async function PlanPage() {
           sautée ne fait pas avancer la rotation.
         </p>
       </div>
-      <SportTabs current="/sport/plan" />
       <div className="g">
         <Panel
           id="rotation"

@@ -3,7 +3,6 @@ import { Empty, Panel } from "@/components/hud";
 import { formatDay } from "@/components/format";
 import { objectCategoryOptions, wishPriorityOptions } from "@/components/inventory/choices";
 import { RemoveButton, WishForm, WishObtain } from "@/components/inventory/forms";
-import { InventoryTabs } from "@/components/notes/tabs";
 import { formatCents } from "@/domains/finances/format";
 import { WISH_PRIORITIES } from "@/domains/inventory/format";
 import { listWishes } from "@/domains/inventory/wishes";
@@ -26,7 +25,6 @@ export default async function WishlistPage() {
         <h1 className="page-title">Wishlist</h1>
         <p className="page-intro">Ce qui te fait envie. Quand tu l&apos;as, un clic l&apos;ajoute à l&apos;inventaire avec son prix.</p>
       </div>
-      <InventoryTabs current="/inventaire/wishlist" />
       <div className="g">
         <Panel id="envies" title="Envies" aside={<b>{open.length}</b>} span={8}>
           {open.length === 0 ? (

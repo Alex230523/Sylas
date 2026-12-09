@@ -1,6 +1,5 @@
 import { Empty, Panel } from "@/components/hud";
 import { HabitEditor, HabitForm } from "@/components/journal/journal-forms";
-import { JournalTabs } from "@/components/sport/tabs";
 import { formatDay } from "@/components/format";
 import { localDate } from "@/lib/time";
 import { describeAutoRule, describeFrequency, describeStreak } from "@/domains/journal/format";
@@ -31,7 +30,6 @@ export default async function HabitsPage() {
           si tu la décoches, elle le reste.
         </p>
       </div>
-      <JournalTabs current="/journal/habitudes" />
       <div className="g">
         {board.length === 0 && (
           <Panel id="vide" title="Habitudes" span={12}>

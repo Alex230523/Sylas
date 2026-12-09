@@ -555,7 +555,8 @@ legend {
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
-.nav a {
+.nav a,
+.nav .nav-section {
   font-family: var(--font-ui);
   font-size: 14px;
   color: var(--text-soft);
@@ -565,7 +566,8 @@ legend {
   align-items: center;
   border-radius: var(--radius-small);
 }
-.nav a:hover {
+.nav a:hover,
+.nav .nav-section:hover {
   color: var(--text);
   background: var(--panel-raised);
 }
@@ -578,6 +580,87 @@ legend {
   margin-left: 6px;
   color: var(--accent);
 }
+/* Une section est un bouton qui ouvre son menu : même allure qu'un lien du menu. */
+.nav .nav-section {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  gap: 6px;
+}
+.nav .nav-section[data-active] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.nav .nav-section[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.nav-caret {
+  font-size: 11px;
+}
+.nav-shell {
+  margin-bottom: 16px;
+}
+.nav-shell .nav {
+  margin-bottom: 0;
+  /* La barre défile sur téléphone : elle doit contenir les textes pour lecteurs d'écran (position absolue) de ses boutons. */
+  position: relative;
+}
+/* Le menu ouvert se pose sous la barre, dans le flux : rien à recalculer sur téléphone, où la barre défile. */
+.nav-panel {
+  margin-top: 6px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.nav-modules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 24px;
+}
+.nav-modules ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nav-modules a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--text-soft);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+.nav-modules a:hover {
+  color: var(--accent);
+}
+.nav-modules .nav-module {
+  font-weight: 600;
+  color: var(--text);
+  min-height: 40px;
+}
+.nav-modules .nav-module[aria-current] {
+  color: var(--accent);
+}
+.nav-pages {
+  border-left: 2px solid var(--border);
+  padding-left: 10px !important;
+}
+.nav-parts {
+  padding-left: 12px !important;
+}
+.nav-parts a {
+  font-size: 13px;
+  min-height: 28px;
+}
+.module-tabs {
+  margin-bottom: 16px;
+}
 /* Sur téléphone, la navigation défile sur une ligne au lieu d'occuper un écran entier
    (après .nav : à spécificité égale, c'est l'ordre qui décide). */
 @media (max-width: 700px) {
@@ -586,7 +669,8 @@ legend {
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .nav a {
+  .nav a,
+  .nav .nav-section {
     flex: none;
   }
 }
@@ -1957,7 +2041,8 @@ details > summary.lnk {
     background: var(--bg);
   }
   .no-print,
-  .nav,
+  .nav-shell,
+  .module-tabs,
   .header {
     display: none !important;
   }

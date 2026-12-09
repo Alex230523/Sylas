@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
 import { formatDay } from "@/components/format";
 import { LoanReturn } from "@/components/inventory/forms";
-import { InventoryTabs } from "@/components/notes/tabs";
 import { localDate } from "@/lib/time";
 import { loanState, type LoanState } from "@/domains/inventory/format";
 import { listLoans, type Loan } from "@/domains/inventory/loans";
@@ -52,7 +51,6 @@ export default async function LoansPage() {
         <h1 className="page-title">Prêts</h1>
         <p className="page-intro">Avec une date de retour, une tâche te le rappelle ; si la date passe, SYLAS te prévient.</p>
       </div>
-      <InventoryTabs current="/inventaire/prets" />
       <div className="g">
         <Panel id="pretes" title="Je l'ai prêté" aside={<b>{out.length}</b>} span={6}>
           {out.length === 0 ? (

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
 import { NewNote } from "@/components/notes/note-forms";
-import { NotesTabs } from "@/components/notes/tabs";
 import { BUILTIN_TEMPLATES, BUILTIN_TEMPLATE_IDS } from "@/domains/notes/format";
 import { listNotes } from "@/domains/notes/notes";
 import { getPool } from "@/server/runtime";
@@ -21,7 +20,6 @@ export default async function NoteTemplatesPage() {
           Le point de départ d&apos;une nouvelle note. Une note de réunion créée depuis l&apos;agenda part du modèle « Réunion ».
         </p>
       </div>
-      <NotesTabs current="/notes/modeles" />
       <div className="g">
         <Panel id="sylas" title="Modèles de SYLAS" span={6}>
           <ul className="list" style={{ gap: 6 }}>

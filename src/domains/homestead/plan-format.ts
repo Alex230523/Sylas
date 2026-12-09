@@ -240,6 +240,13 @@ export const NETWORKS = {
 export type Network = keyof typeof NETWORKS;
 export const NETWORK_IDS = Object.keys(NETWORKS) as [Network, ...Network[]];
 
+/** La vue du plan dans l'adresse (`/homestead/plan?vue=eau`) : le menu y mène directement. */
+export const NETWORK_SLUGS: Record<Network, string> = { water: "eau", power: "electricite", heat: "chaleur", waste: "dechets" };
+
+export function networkFromSlug(slug: string | null | undefined): Network | null {
+  return (Object.keys(NETWORK_SLUGS) as Network[]).find((n) => NETWORK_SLUGS[n] === slug) ?? null;
+}
+
 /**
  * Sortes de lignes. Les couleurs diffèrent aussi par la clarté et le trait
  * (plein, tirets, points) : une légende écrite les accompagne toujours.

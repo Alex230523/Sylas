@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
 import { FindCard, InboxCard, QuickAddFind, type FindChoices, type FindView } from "@/components/homestead/finds";
-import { HomesteadTabs } from "@/components/notes/tabs";
 import { findCounts, findFilterSchema, inboxFinds, listFinds, type Find } from "@/domains/homestead/finds";
 import { FIND_KINDS, FIND_STATUSES, FIND_THEME_IDS, FIND_THEMES, SORTED_STATUS_IDS } from "@/domains/homestead/finds-format";
 import { listElements, listSpaces } from "@/domains/homestead/spaces";
@@ -81,7 +80,6 @@ export default async function FindsPage({ searchParams }: { searchParams: Search
           ; retrouve tout par un mot, un thème ou un espace.
         </p>
       </div>
-      <HomesteadTabs current="/homestead/trouvailles" />
       <QuickAddFind focusOnHash />
 
       {inbox.length > 0 && (

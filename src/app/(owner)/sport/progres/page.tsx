@@ -3,7 +3,6 @@ import Link from "next/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { GoalActions, GoalForm } from "@/components/sport/progress-editors";
-import { SportTabs } from "@/components/sport/tabs";
 import { VolumeChart } from "@/components/sport/volume-chart";
 import { localDate } from "@/lib/time";
 import { formatDuration, formatInteger, formatKm, SPORT_IDS, SPORTS, sportLabel } from "@/domains/sport/format";
@@ -69,7 +68,6 @@ export default async function ProgressPage() {
           médailles se calculent depuis tes séances.
         </p>
       </div>
-      <SportTabs current="/sport/progres" />
       <div className="g">
         <Panel id="volume" title="Temps d'entraînement par semaine" span={8}>
           {facts.length === 0 ? (

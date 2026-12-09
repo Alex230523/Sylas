@@ -3,7 +3,6 @@ import type { CSSProperties } from "react";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { TrophyForm, TrophyRemove } from "@/components/memory/hall-forms";
-import { HallTabs } from "@/components/memory/tabs";
 import { localDate } from "@/lib/time";
 import { LIFE_GOAL_LABELS, monthLabel, PACE_LABELS, TROPHY_CATEGORIES, TROPHY_LABELS } from "@/domains/halloffame/format";
 import { listLifeGoals } from "@/domains/halloffame/goals";
@@ -46,7 +45,6 @@ export default async function HallOfFamePage() {
           seuls ; ajoute les tiens.
         </p>
       </div>
-      <HallTabs current="/hall-of-fame" />
       <div className="g">
         <Panel id="annee" title={`Année ${year}`} aside={<Link href="/hall-of-fame/recap">Récap</Link>} span={4}>
           <ul className="list" style={{ gap: 6 }}>
