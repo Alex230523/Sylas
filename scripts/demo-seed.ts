@@ -740,6 +740,8 @@ try {
   created += await seedDemoLibrary();
   // Lot 12B : antiquités et objets rangés, meubles qui sont des objets, déménagement (après la bibliothèque).
   created += await seedDemoObjectsInFurniture();
+  // Graphe des notes (ADR 0041) : une douzaine de notes reliées entre elles et à des éléments.
+  created += await seedDemoNoteGraph();
 
   let linked = 0;
   for (const link of [
@@ -2201,6 +2203,66 @@ async function seedDemoObjectsInFurniture(): Promise<number> {
     if (big) await put(grinder, (await shelvesOf(big)).at(-1)?.id);
   }
   return created;
+}
+
+/**
+ * Graphe des notes : des notes du Homestead, de lecture et du quotidien qui se
+ * citent, et qui mentionnent une tâche, un livre et un contact de la
+ * démonstration — de quoi voir des grappes et des notes très reliées.
+ */
+async function seedDemoNoteGraph(): Promise<number> {
+  if ((await pool.query(`SELECT 1 FROM items WHERE source = 'demo' AND external_id = 'demo-note-graphe'`)).rowCount) return 0;
+  const find = async (sql: string) => (await pool.query<{ id: string; title: string }>(sql)).rows[0] ?? null;
+  const grid = await find(`SELECT id, title FROM items WHERE source = 'demo' AND external_id = 'demo-note-terrain'`);
+  const reading = await find(`SELECT id, title FROM items WHERE kind = 'note' AND title = 'Idées de lecture (démo)'`);
+  const task = await find(`SELECT id, title FROM items WHERE kind = 'task' AND archived_at IS NULL ORDER BY created_at LIMIT 1`);
+  const book = await find(`SELECT id, title FROM items WHERE kind = 'book' AND archived_at IS NULL ORDER BY title LIMIT 1`);
+  const person = await find(`SELECT id, title FROM items WHERE kind = 'person' AND archived_at IS NULL ORDER BY title LIMIT 1`);
+  const mention = (t: { id: string; title: string } | null) =>
+    t
+      ? [
+          { type: "mention", attrs: { id: t.id, label: t.title } },
+          { type: "text", text: " " },
+        ]
+      : [];
+  const ids = new Map<string, { id: string; title: string }>();
+  const note = async (key: string, title: string, category: string, text: string, links: ({ id: string; title: string } | null)[]) => {
+    const id = await createNote(
+      pool,
+      {
+        title,
+        category,
+        body: {
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: `${text} ` }, ...links.flatMap(mention)] }],
+        },
+      },
+      "system",
+    );
+    ids.set(key, { id, title });
+    return ids.get(key)!;
+  };
+  const water = await note("eau", "Autonomie en eau (démo)", "Homestead", "Citerne, puits, toilettes sèches. Voir", [grid, reading]);
+  const sun = await note("soleil", "Panneaux solaires (démo)", "Homestead", "Orientation sud, batterie, autoconsommation.", [grid]);
+  const garden = await note("potager", "Potager en buttes (démo)", "Homestead", "Buttes, paillage, arrosage depuis la citerne :", [
+    water,
+    grid,
+    task,
+  ]);
+  const hens = await note("poules", "Poulailler (démo)", "Homestead", "Six poules, rotation avec le potager :", [garden]);
+  const wood = await note("bois", "Chauffage au bois (démo)", "Homestead", "Poêle de masse, réserve de deux hivers.", [sun]);
+  await note("budget", "Budget de l'installation (démo)", "Homestead", "Postes principaux :", [water, sun, garden, hens, wood]);
+  const perma = await note("perma", "Notes de lecture : permaculture (démo)", "Lecture", "Zones, secteurs, buttes.", [
+    book,
+    garden,
+    reading,
+  ]);
+  await note("eau-livre", "Notes de lecture : l'eau (démo)", "Lecture", "Récupération et filtration.", [water, perma]);
+  await note("club", "Saison du club (démo)", "Associatif", "Calendrier, subsides, matériel. Contact :", [person, task]);
+  await note("semaine", "Revue de la semaine du lundi (démo)", "Quotidien", "Ce qui a avancé :", [garden, task]);
+  await note("idees", "Idées en vrac (démo)", "Quotidien", "Une pergola, un four à pain.", []);
+  await pool.query(`UPDATE items SET source = 'demo', external_id = 'demo-note-graphe' WHERE id = $1`, [ids.get("budget")!.id]);
+  return ids.size;
 }
 
 async function seedDemoFinds(): Promise<number> {

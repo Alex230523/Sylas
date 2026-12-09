@@ -44,5 +44,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0038 | [Trouvailles du Homestead : un seul endroit, trois façons d'ajouter, Claude propose et Alex range](0038-trouvailles-du-homestead.md)          | Acceptée                     |
 | 0039 | [Bibliothèque en 3D : deux maisons, des meubles à vraies mesures, une place par livre](0039-bibliotheque-3d.md)                               | Acceptée                     |
 | 0040 | [Objets dans les meubles, catégories à deux niveaux, déménagement carton par carton](0040-objets-meubles-demenagement.md)                     | Acceptée                     |
+| 0041 | [Graphe des notes, sans bibliothèque](0041-graphe-des-notes.md)                                                                               | Acceptée                     |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

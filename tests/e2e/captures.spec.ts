@@ -231,5 +231,14 @@ test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/inventaire/demenagement");
   await page.screenshot({ path: `${folder}/P4-iphone-demenagement.png`, fullPage: true });
+  // Graphe des notes (ADR 0041) : le temps que les boules se posent.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/notes/graphe");
+  await page.waitForTimeout(4000);
+  await page.screenshot({ path: `${folder}/Q0-graphe-des-notes.png`, fullPage: true });
+  await page.goto("/notes");
+  await page.getByRole("link", { name: "Potager en buttes (démo)" }).first().click();
+  await page.waitForTimeout(3000);
+  await page.getByRole("region", { name: "Graphe local" }).screenshot({ path: `${folder}/Q1-graphe-local.png` });
   await context.close();
 });

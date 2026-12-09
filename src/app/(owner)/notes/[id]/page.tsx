@@ -4,10 +4,13 @@ import { formatDateTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { NoteActions } from "@/components/notes/note-forms";
 import { NoteEditor } from "@/components/notes/note-editor";
-import { kindLabel } from "@/lib/items/kinds";
+import { NoteGraphView } from "@/components/notes/note-graph";
+import { ITEM_KINDS, kindLabel } from "@/lib/items/kinds";
 import { getItem } from "@/lib/items/items";
 import { listLinks } from "@/lib/items/links";
 import { SUGGESTED_CATEGORIES } from "@/domains/notes/format";
+import { localGraph } from "@/domains/notes/graph-format";
+import { noteGraph } from "@/domains/notes/graph";
 import { backlinks, getNote, noteCategories } from "@/domains/notes/notes";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -31,12 +34,15 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
   const pool = getPool();
   const note = await getNote(pool, id);
   if (!note) notFound();
-  const [links, incoming, categories, event] = await Promise.all([
+  const [links, incoming, categories, event, graph] = await Promise.all([
     listLinks(pool, id),
     backlinks(pool, id),
     noteCategories(pool),
     note.eventId ? getItem(pool, note.eventId) : Promise.resolve(undefined),
+    note.isTemplate ? Promise.resolve(null) : noteGraph(pool),
   ]);
+  // Le graphe local : la note, ses voisines et les voisines de ses voisines (ADR 0041).
+  const local = graph ? localGraph(graph, note.id, 2) : null;
   const mentions = links.filter((l) => l.relation === "mentions" && l.outgoing && !l.item.archived);
   const others = links.filter((l) => l.relation !== "mentions" && !l.item.archived && l.item.id !== note.eventId);
   const allCategories = [...new Set([...categories.map((c) => c.name), ...SUGGESTED_CATEGORIES])];
@@ -103,6 +109,19 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
               </ul>
             )}
           </Panel>
+          {local && local.edges.length > 0 && (
+            <Panel id="graphe-local" title="Graphe local" span={12}>
+              <NoteGraphView
+                graph={local}
+                centerId={note.id}
+                compact
+                kindLabels={Object.fromEntries(Object.entries(ITEM_KINDS).map(([k, v]) => [k, v.label]))}
+              />
+              <p className="tiny">
+                <Link href="/notes/graphe">Tout le graphe</Link>
+              </p>
+            </Panel>
+          )}
           {others.length > 0 && (
             <Panel id="autres-liens" title="Autres liens" span={12}>
               <ul className="list" style={{ gap: 6 }}>

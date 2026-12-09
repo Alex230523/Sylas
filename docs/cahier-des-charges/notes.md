@@ -10,6 +10,7 @@ Un éditeur à blocs où chaque note peut pointer vers n'importe quel élément 
 
 - Éditeur à blocs type Notion. — **Livré** ([ADR 0032](../decisions/0032-notes-blocs-et-recherche-locale.md)) : titres, listes, cases à cocher, citations, code, séparateurs, liens ; « / » ouvre les blocs ; enregistrement automatique 1,5 s après la dernière frappe ; le serveur revalide tout le document.
 - [[liens]] vers n'importe quel élément, rétroliens. — **Livré** : « [[ » cherche un élément (tâche, projet, voyage, contact, note…), la mention devient un lien « Mentionne » ; chaque note montre ce qui la mentionne.
+- Voir les notes en graphe, comme dans Obsidian. — **Livré** (évolution du 9 décembre 2026, [ADR 0041](../decisions/0041-graphe-des-notes.md)) : Notes › Graphe (boules reliées par les liens, éléments mentionnés, recherche, zoom, la même chose en liste) et un graphe local sur chaque note.
 - Catégories et modèles. — **Livré** : catégorie libre (proposée), filtre par catégorie ; quatre modèles fournis (réunion, lecture, projet, idée) et toute note marquée « modèle ».
 - Notes de réunion créées depuis l'agenda. — **Livré** : « Prendre des notes » sur un événement ouvre sa note (une seule par événement).
 - Mémo vocal transcrit. — **Livré** : dicté sur l'iPhone (Raccourci « Mémo pour SYLAS »), rangé avec la réunion en cours ou qui vient de finir, puis compte rendu.
