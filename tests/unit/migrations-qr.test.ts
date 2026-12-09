@@ -16,10 +16,15 @@ function folder(files: Record<string, string>): string {
 }
 
 describe("migrations du dépôt", () => {
-  it("sont numérotées sans trou ni doublon, à partir de 0001", async () => {
+  // Un trou est permis : deux pull requests ouvertes en même temps prennent
+  // deux numéros différents, et l'ordre de leurs fusions ne doit pas casser
+  // main. Le doublon, lui, est refusé par readMigrationFiles.
+  it("sont numérotées sans doublon, dans l'ordre, à partir de 0001", async () => {
     const files = await readMigrationFiles(MIGRATIONS);
     expect(files.length).toBeGreaterThanOrEqual(7);
-    files.forEach((file, index) => expect(file.name.slice(0, 4)).toBe(String(index + 1).padStart(4, "0")));
+    const numbers = files.map((file) => Number(file.name.slice(0, 4)));
+    expect(numbers[0]).toBe(1);
+    numbers.slice(1).forEach((n, index) => expect(n).toBeGreaterThan(numbers[index]!));
   });
 
   it("ne contiennent ni BEGIN ni COMMIT (le migrateur gère la transaction)", async () => {

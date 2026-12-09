@@ -24,7 +24,7 @@ export type Embedder = {
 /** Sous ce score, un morceau n'est pas montré (bruit). */
 export const MIN_SIMILARITY = 0.3;
 
-/** Taille des vecteurs couverts par l'index pgvector (multilingual-e5-small, migration 0030). */
+/** Taille des vecteurs couverts par l'index pgvector (multilingual-e5-small, migration 0031). */
 export const INDEXED_DIMENSIONS = 384;
 
 /** Morceaux candidats lus dans l'index avant de les regrouper par note : assez pour remplir dix notes. */

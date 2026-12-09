@@ -42,5 +42,5 @@ La fonction SQL `sylas_dot(real[], real[])` donne le produit scalaire de deux ve
 
 ## Limites
 
-- Là où pgvector est installé (NAS, CI), un index HNSW (migration 0030) donne les 200 morceaux les plus proches de la question, regroupés ensuite par note. Il ne couvre que les vecteurs de 384 dimensions (multilingual-e5-small) ; ailleurs (PostgreSQL embarqué du poste de dev, autre modèle), la recherche compare tous les morceaux, avec le même résultat.
+- Là où pgvector est installé (NAS, CI), un index HNSW (migration 0031) donne les 200 morceaux les plus proches de la question, regroupés ensuite par note. Il ne couvre que les vecteurs de 384 dimensions (multilingual-e5-small) ; ailleurs (PostgreSQL embarqué du poste de dev, autre modèle), la recherche compare tous les morceaux, avec le même résultat.
 - Les blocs de Notion sans équivalent (images, fichiers, sous-pages, bases) ne sont pas importés : ils restent dans Notion, et l'essai les compte.

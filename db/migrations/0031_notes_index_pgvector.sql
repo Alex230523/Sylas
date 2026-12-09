@@ -1,4 +1,4 @@
--- 0030_notes_index_pgvector.sql
+-- 0031_notes_index_pgvector.sql
 -- Pourquoi cette migration : la recherche par le sens comparait chaque
 -- question à tous les morceaux de notes (ADR 0032). Là où pgvector est
 -- installé (l'image de production et la CI), un index HNSW sur les vecteurs
