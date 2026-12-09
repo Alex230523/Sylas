@@ -19,7 +19,7 @@ Les transactions arrivent seules, l'IA les classe, Alex valide en un quart d'heu
 
 ## Données et connecteurs
 
-Actual Budget 26.11.0 (`@actual-app/api` dans le worker, API HTTP du serveur au branchement), Enable Banking (dans Actual, PSD2, mode restreint), fichiers bancaires importés dans Actual. Notion « Finance Tracker » : **pas importé** (choix d'Alex).
+Actual Budget 26.12.0 (`@actual-app/api` dans le worker, API HTTP du serveur au branchement), Enable Banking (dans Actual, PSD2, mode restreint), fichiers bancaires importés dans Actual. Notion « Finance Tracker » : **pas importé** (choix d'Alex).
 
 ## Automatisations
 

@@ -125,7 +125,7 @@ describe("branchement", () => {
     await expect(inspectActual(db.pool, { serverUrl: server.url, password: FAKE_ACTUAL_PASSWORD })).rejects.toThrow(/première fois/);
     server.bootstrapped = true;
     const info = await inspectActual(db.pool, { serverUrl: server.url, password: FAKE_ACTUAL_PASSWORD });
-    expect(info).toMatchObject({ version: "26.11.0", apiVersion: "26.11.0" });
+    expect(info).toMatchObject({ version: "26.12.0", apiVersion: "26.12.0" });
     expect(info.budgets).toEqual([
       { syncId: SYNC_ID, name: "Perso", encrypted: false, connectorId: null, contextId: null },
       { syncId: "7a2b-tigerstorm", name: "Tigerstorm", encrypted: true, connectorId: null, contextId: null },

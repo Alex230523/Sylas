@@ -23,7 +23,7 @@ import {
  * Le vrai serveur et la vraie API sont éprouvés à part (actual.integration.ts).
  */
 export class FakeActualBudget {
-  serverVersion: string | null = "26.11.0";
+  serverVersion: string | null = "26.12.0";
   accounts: ActualAccount[] = [];
   categories: ActualCategory[] = [];
   transactions: ActualTransaction[] = [];
@@ -129,7 +129,7 @@ export const FAKE_ACTUAL_PASSWORD = "mot-de-passe-actual-essai";
 /** API HTTP du serveur d'Actual, pour le branchement depuis Réglages › Finances. */
 export class FakeActualServer {
   url = "";
-  version = "26.11.0";
+  version = "26.12.0";
   bootstrapped = true;
   budgets: { groupId: string; name: string; encryptKeyId: string | null; deleted: number }[] = [];
   readonly tokens = new Set<string>();

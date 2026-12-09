@@ -119,7 +119,7 @@ describe.skipIf(!available)("Actual Budget réel (serveur de synchronisation)", 
   it("branche le serveur par son API HTTP : version, budgets, mot de passe refusé", async () => {
     await expect(inspectActualServer({ serverUrl: url, password: "faux" })).rejects.toThrow(/mot de passe refusé/);
     const info = await inspectActualServer({ serverUrl: url, password: PASSWORD });
-    expect(info.version).toBe("26.11.0");
+    expect(info.version).toBe("26.12.0");
     expect(info.budgets).toEqual([{ syncId, name: "Perso essai", encrypted: false }]);
     const followed = await followActualBudgets(
       db.pool,
@@ -205,6 +205,6 @@ describe.skipIf(!available)("Actual Budget réel (serveur de synchronisation)", 
       }),
     ]);
     expect(order).toEqual(["a:début", "a:fin", "b:début", "b:fin"]);
-    expect(await remote.withBudget(syncId, (budget) => budget.serverVersion())).toBe("26.11.0");
+    expect(await remote.withBudget(syncId, (budget) => budget.serverVersion())).toBe("26.12.0");
   });
 });
