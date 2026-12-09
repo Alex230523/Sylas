@@ -70,7 +70,7 @@ Dans le dossier `deploy/` du NAS, après la fusion (lots 03 et 04 d'abord) et `g
 - Une séance de musculation reçue sans arrivée ne prend la rotation que si elle dure au moins 20 minutes (une par jour).
 - Le matériel ne compte que les séances de SYLAS ; le compteur de Strava est affiché à côté, jamais gardé.
 - Le niveau « Standard » de l'API Strava demande un abonnement Strava au développeur depuis juin 2026 ; sans lui, Strava reste débranché.
-- Les mesures n'ont pas de graphique : moyennes sur 7 et 30 jours et tableau des 30 derniers jours.
+- ~~Les mesures n'ont pas de graphique.~~ Corrigé le 9 décembre 2026 : courbes du sommeil, de la VFC, du pouls au repos et du poids ([évolution](../evolutions/2026-12-09-d-graphiques-des-mesures.md)).
 
 ## Recette
 
