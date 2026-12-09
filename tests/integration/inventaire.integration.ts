@@ -388,3 +388,70 @@ describe("import Notion de la bibliothèque et de la wishlist", () => {
     });
   });
 });
+
+describe("scan d'un livre déjà là sans ISBN", () => {
+  it("demande « c'est ce livre-ci ? », puis complète la fiche ou crée un autre livre", async () => {
+    openLibrary.books.set("9782040000011", {
+      title: "La Forêt fictive",
+      authors: ["Camille Exemple"],
+      publisher: "Éditions Exemple",
+      publish_date: "2001",
+      number_of_pages: 210,
+      cover: true,
+    });
+    openLibrary.books.set("9782040000028", { title: "La forêt fictive", authors: ["Camille Exemple"], publish_date: "2015" });
+    // Importé de Notion : un titre (sans article), un auteur abrégé, pas d'ISBN, une note d'Alex.
+    const { id } = await createBook(
+      db.pool,
+      { title: "Forêt fictive", authors: ["C. Exemple"], status: "read", notes: "Offert par un ami." },
+      "owner",
+    );
+
+    const asked = await addBookByIsbn(db.pool, source(), "9782040000011", {}, "owner");
+    expect(asked).toMatchObject({
+      found: false,
+      reason: "maybe_duplicate",
+      isbn13: "9782040000011",
+      lookup: { title: "La Forêt fictive", authors: ["Camille Exemple"] },
+      candidates: [{ id, title: "Forêt fictive" }],
+    });
+
+    // Oui : l'ISBN et ce qui manque complètent la fiche ; ce qu'Alex a saisi reste.
+    expect(await addBookByIsbn(db.pool, source(), "9782040000011", { attachTo: id }, "owner")).toMatchObject({
+      found: true,
+      created: false,
+      id,
+    });
+    expect(await getBook(db.pool, id)).toMatchObject({
+      isbn13: "9782040000011",
+      title: "Forêt fictive",
+      authors: ["C. Exemple"],
+      publisher: "Éditions Exemple",
+      publishedYear: 2001,
+      pages: 210,
+      hasCover: true,
+      status: "read",
+    });
+    // Le même ISBN, ensuite : le livre est reconnu.
+    expect(await addBookByIsbn(db.pool, source(), "9782040000011", {}, "owner")).toMatchObject({ found: true, created: false, id });
+
+    // Une autre édition, alors que la fiche a désormais un ISBN : rien à demander, un nouveau livre.
+    expect(await addBookByIsbn(db.pool, source(), "9782040000028", {}, "owner")).toMatchObject({ found: true, created: true });
+
+    // Non : un autre livre de même titre est créé.
+    const { id: other } = await createBook(db.pool, { title: "Le Puits fictif", authors: [] }, "owner");
+    openLibrary.books.set("9782040000035", { title: "Le Puits fictif", authors: ["Autre Auteur"] });
+    expect(await addBookByIsbn(db.pool, source(), "9782040000035", {}, "owner")).toMatchObject({
+      reason: "maybe_duplicate",
+      candidates: [{ id: other }],
+    });
+    const created = await addBookByIsbn(db.pool, source(), "9782040000035", { newBook: true }, "owner");
+    expect(created).toMatchObject({ found: true, created: true });
+    expect((created as { id: string }).id).not.toBe(other);
+
+    // Une fiche qui a déjà un ISBN ne se complète pas une seconde fois.
+    await expect(addBookByIsbn(db.pool, source(), "9782040000042", { attachTo: id }, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+    const events = await listEvents(db.pool, { type: "item.updated", itemId: id });
+    expect(events.some((e) => JSON.stringify(e.payload) === JSON.stringify({ fields: ["isbn"] }))).toBe(true);
+  });
+});
