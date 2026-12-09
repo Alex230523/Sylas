@@ -17,7 +17,7 @@ import {
   type ShelvingProposal,
 } from "./library-format";
 import { furnitureLabel, movingPlan, type MovingFurniture, type MovingItem, type MovingPlace, type MovingPlan } from "./moving-format";
-import { addBookByIsbn, type BookSource } from "./scan";
+import { addBookByIsbn, type BookSource, type ScanResult } from "./scan";
 
 /**
  * Bibliothèque en 3D (lot 12, ADR 0039) : où est chaque livre, dans chaque
@@ -550,11 +550,17 @@ export async function unplaceItem(db: Queryable, input: z.input<typeof unplaceSc
   });
 }
 
-export const scanShelfSchema = z.object({ shelfId: z.uuid(), isbn: z.string().trim().min(10).max(20) });
+export const scanShelfSchema = z.object({
+  shelfId: z.uuid(),
+  isbn: z.string().trim().min(10).max(20),
+  /** Réponse à « c'est ce livre-ci ? » : un nouveau livre, ou la fiche sans ISBN à compléter. */
+  newBook: z.boolean().optional(),
+  attachTo: z.uuid().optional(),
+});
 
 export type ScanShelfResult =
   | { found: true; id: string; title: string; created: boolean; position: number; overflowMm: number; tooTall: boolean }
-  | { found: false; isbn13: string; reason: "unknown" | "unavailable" | "disabled" };
+  | Extract<ScanResult, { found: false }>;
 
 /**
  * « Je range cette étagère » : Alex scanne les livres de gauche à droite ;
@@ -570,7 +576,13 @@ export async function scanToShelf(
   const data = scanShelfSchema.parse(input);
   const shelf = await getShelf(db, data.shelfId);
   if (!shelf) throw new AppError("NOT_FOUND", "étagère introuvable");
-  const scan = await addBookByIsbn(db, source, data.isbn, { status: "to_read", format: "paper" }, actor);
+  const scan = await addBookByIsbn(
+    db,
+    source,
+    data.isbn,
+    { status: "to_read", format: "paper", newBook: data.newBook, attachTo: data.attachTo },
+    actor,
+  );
   if (!scan.found) return scan;
   const position = await placeItem(db, { itemId: scan.id, shelfId: shelf.id, position: null }, actor, "scanned");
   const list = (await itemsOnShelves(db, shelf.site, [shelf.id])).get(shelf.id) ?? [];
