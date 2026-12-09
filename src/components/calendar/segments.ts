@@ -24,6 +24,8 @@ export function toWeekSegments(occurrences: OccurrenceView[], days: string[]): W
       contextLabel: o.contextLabel,
       contextColor: o.contextColor,
       calendarName: o.calendarName,
+      // Une date d'une série ouvre l'événement sur cette date (pour la supprimer seule).
+      href: o.recurring ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}` : `/agenda/evenements/${o.eventId}`,
     };
     if (o.allDay) {
       const first = localDate(o.start);

@@ -4,14 +4,14 @@ Copie locale des calendriers d'Apple Calendar (iCloud CalDAV) et de Powerchair M
 
 ## Fichiers
 
-| Fichier        | Rôle                                                                                                                                      |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `remote.ts`    | Le « port » : interface `CalendarRemote` attendue d'un serveur (liste, lecture, écritures conditionnelles), `CalendarAuthError`           |
-| `ics.ts`       | iCalendar avec ical.js : lecture, fuseaux, déroulé des séries, création, modification qui préserve le reste, empreinte, découpe d'un flux |
-| `calendars.ts` | Calendriers : liste, découverte (`syncCalendarList`), réglages (contexte, synchronisé, par défaut), choix du calendrier d'écriture        |
-| `events.ts`    | Événements : copie d'un objet reçu, archivage, création/modification/suppression locales (boîte d'envoi), occurrences, lectures           |
-| `sync.ts`      | Lecture incrémentale (`pullCalendars`, `reconcileCalendar`) et envoi (`pushOutbox`, une transaction par changement)                       |
-| `outbox.ts`    | Suivi de la boîte d'envoi (attente, échec, conflit) et « Réessayer »                                                                      |
+| Fichier        | Rôle                                                                                                                                                                                                                                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `remote.ts`    | Le « port » : interface `CalendarRemote` attendue d'un serveur (liste, lecture, écritures conditionnelles), `CalendarAuthError`                                                                                                     |
+| `ics.ts`       | iCalendar avec ical.js : lecture, fuseaux, déroulé des séries, création, modification qui préserve le reste, empreinte, découpe d'un flux ; retirer une date d'une série (EXDATE) ou l'arrêter avant une date (UNTIL) : `cutSeries` |
+| `calendars.ts` | Calendriers : liste, découverte (`syncCalendarList`), réglages (contexte, synchronisé, par défaut), choix du calendrier d'écriture                                                                                                  |
+| `events.ts`    | Événements : copie d'un objet reçu, archivage, création/modification/suppression locales (boîte d'envoi), occurrences, lectures ; supprimer une date d'une série ou la suite (`deleteOccurrence`)                                   |
+| `sync.ts`      | Lecture incrémentale (`pullCalendars`, `reconcileCalendar`) et envoi (`pushOutbox`, une transaction par changement)                                                                                                                 |
+| `outbox.ts`    | Suivi de la boîte d'envoi (attente, échec, conflit) et « Réessayer »                                                                                                                                                                |
 
 L'adaptateur CalDAV réel est dans `src/connectors/caldav/remote.ts` (tsdav) ; les connecteurs dans `src/connectors/icloud-caldav.ts` et `pcm-calendar.ts`.
 

@@ -32,7 +32,7 @@ iCloud CalDAV (mot de passe d'application) — connecteur `icloud-caldav`, deux 
 - Lecture toutes les 10 minutes (Apple Calendar) et toutes les heures (Powerchair Manager), ou « Synchroniser maintenant ».
 - Un changement fait dans SYLAS est visible tout de suite et part vers iCloud en quelques secondes (boîte d'envoi, worker).
 - Écritures conditionnelles (ETag) : en cas de conflit, la version d'Apple Calendar gagne et Alex reçoit une notification.
-- Une série répétée se modifie dans SYLAS pour son titre, son lieu et ses notes ; son horaire (ou celui d'une seule occurrence) se change dans Apple Calendar. La supprimer dans SYLAS supprime toute la série.
+- Une série répétée se modifie dans SYLAS pour son titre, son lieu et ses notes ; son horaire (ou celui d'une seule occurrence) se change dans Apple Calendar. Depuis le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-b-agenda-une-date-d-une-serie.md)), on y supprime au choix une seule date (EXDATE), cette date et les suivantes (UNTIL) ou toute la série ; la date est celle du bloc cliqué dans l'agenda, ou se choisit dans la liste des prochaines.
 - Les événements sont conservés tels quels (alarmes, invités) : SYLAS ne réécrit que ce qu'il modifie.
 
 ## Éléments

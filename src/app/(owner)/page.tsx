@@ -694,7 +694,14 @@ export default async function CockpitPage() {
             <ul className="list" style={{ gap: 10 }}>
               {todayEvents.map((o) => (
                 <li key={`${o.eventId}-${o.start.toISOString()}`} className="row">
-                  <Link href={`/agenda/evenements/${o.eventId}`} style={{ color: o.status === "cancelled" ? "var(--muted)" : undefined }}>
+                  <Link
+                    href={
+                      o.recurring
+                        ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}`
+                        : `/agenda/evenements/${o.eventId}`
+                    }
+                    style={{ color: o.status === "cancelled" ? "var(--muted)" : undefined }}
+                  >
                     {o.status === "cancelled" ? <s>{o.title}</s> : o.title}
                   </Link>
                   <span className="mono tiny" style={{ whiteSpace: "nowrap" }}>

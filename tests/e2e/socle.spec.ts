@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { createPool, withTransaction } from "../../src/lib/db";
 import { createItem } from "../../src/lib/items/items";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
+import { createLocalEvent, recomputeOccurrences } from "../../src/domains/calendar/events";
+import { localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE, E2E_SETUP_TOKEN } from "../support/e2e-settings";
 import { secretFromUri, totpCode } from "../support/totp";
 import { expectNoA11yViolations } from "./a11y";
@@ -300,6 +302,44 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
   await page.getByRole("button", { name: "Ajouter la tâche" }).click();
   await expect(page.getByRole("link", { name: "Imprimer l'ordre du jour" })).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("agenda : une date d'une série se supprime seule", async () => {
+  // Une série hebdomadaire dans le calendrier modifiable du test précédent, comme reçue d'Apple Calendar.
+  const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  const today = localDate();
+  const { id, second } = await withTransaction(pool, async (client) => {
+    const event = await createLocalEvent(
+      client,
+      { title: "Atelier hebdo (e2e)", startDate: today, startTime: "07:00", endTime: "08:00" },
+      "owner",
+    );
+    const ics = (
+      await client.query<{ ics: string }>(`SELECT ics FROM calendar_events WHERE item_id = $1`, [event.id])
+    ).rows[0]!.ics.replace(/(DTEND[^\r\n]*\r\n)/, "$1RRULE:FREQ=WEEKLY;COUNT=4\r\n");
+    await client.query(`UPDATE calendar_events SET ics = $2, recurring = true WHERE item_id = $1`, [event.id, ics]);
+    await recomputeOccurrences(client, event.id, ics);
+    const dates = (
+      await client.query<{ starts_at: Date }>(`SELECT starts_at FROM calendar_occurrences WHERE event_item_id = $1 ORDER BY starts_at`, [
+        event.id,
+      ])
+    ).rows;
+    expect(dates).toHaveLength(4);
+    return { id: event.id, second: dates[1]!.starts_at };
+  });
+
+  // Ouverte depuis l'agenda sur sa deuxième date : c'est celle qui est proposée.
+  await page.goto(`/agenda/evenements/${id}?occurrence=${second.toISOString()}`);
+  await expect(page.getByRole("heading", { name: "Atelier hebdo (e2e)", level: 1 })).toBeVisible();
+  const remove = page.getByRole("group", { name: "Supprimer" });
+  await expect(remove.getByLabel("Date de la série")).toHaveValue(second.toISOString());
+  await expect(remove.getByRole("radio", { name: "Cette date seulement" })).toBeChecked();
+  await expectNoA11yViolations(page);
+  await remove.getByRole("button", { name: "Supprimer cette date" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Date supprimée de la série" })).toBeVisible();
+  await expect.poll(async () => (await pool.query(`SELECT 1 FROM calendar_occurrences WHERE event_item_id = $1`, [id])).rowCount).toBe(3);
+  await expect(remove.getByLabel("Date de la série").locator("option")).toHaveCount(3);
+  await pool.end();
 });
 
 test("raccourci iOS : jeton montré une fois, capture rangée « à trier »", async () => {
