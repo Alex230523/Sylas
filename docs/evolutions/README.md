@@ -11,6 +11,7 @@ Chaque fiche dit : le périmètre, ce qui a changé (code, données, interface),
 | 2026-12-03 | [Thème « clair et calme »](2026-12-03-a-theme-clair-et-calme.md)                             | n° 40        |
 | 2026-12-09 | [Graphe des notes](2026-12-09-a-graphe-des-notes.md)                                         | à venir      |
 | 2026-12-09 | [Agenda : supprimer une seule date d'une série](2026-12-09-b-agenda-une-date-d-une-serie.md) | à venir      |
+| 2026-12-09 | [Notes : index pgvector pour la recherche par le sens](2026-12-09-g-notes-index-pgvector.md) | à venir      |
 
 ## À planifier
 

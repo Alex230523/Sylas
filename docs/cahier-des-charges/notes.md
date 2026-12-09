@@ -50,7 +50,7 @@ Les notes ne sont pas chiffrées : elles se cherchent. Rien de sensible n'a à y
 
 Détail technique : [src/domains/notes/README.md](../../src/domains/notes/README.md).
 
-- **Tables** (migration 0022) : `notes`, `note_chunks`, `quotes` ; portée `notes` des jetons de capture ; fonction `sylas_dot`.
+- **Tables** (migration 0022) : `notes`, `note_chunks`, `quotes` ; portée `notes` des jetons de capture ; fonction `sylas_dot`. Migration 0030 : extension pgvector et index HNSW `note_chunks_embedding_384`, seulement là où pgvector est disponible.
 - **Événements émis** : `note.saved`, `note.memo_received`, `note.memo_summarized`, `import.notion_knowledge_completed`, plus `item.*` et `link.*`.
 - **Événements écoutés** : `note.memo_received` (« Compte rendu de réunion »).
 - **Écrans** : `/notes`, `/notes/[id]`, `/notes/modeles`, `/notes/citations`, `/reglages/notes`, bouton « Prendre des notes » de `/agenda/evenements/[id]`, panneau « Notes » du cockpit.

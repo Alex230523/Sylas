@@ -45,3 +45,7 @@ Contraintes du projet : pas de bibliothèque d'interface (design HUD), dépendan
 - **transformers.js dans le worker** : dépend d'un moteur natif (onnxruntime) et télécharge le modèle à l'exécution ; un service séparé, épinglé et sans port publié, s'isole et se met à jour mieux.
 - **Les empreintes d'un service en ligne** (OpenAI, Voyage) : le texte des notes sortirait du NAS.
 - **Transcrire le mémo sur le NAS (Whisper)** : plusieurs Go et du processeur pour ce que l'iPhone fait déjà ; et l'audio n'a pas à être stocké.
+
+## Mise à jour du 9 décembre 2026
+
+L'index annoncé dans les conséquences est posé, sans attendre le volume : migration 0030, index HNSW de pgvector sur la **conversion** des `real[]` en `vector(384)` (produit scalaire), créé seulement si l'extension est disponible ([évolution](../evolutions/2026-12-09-g-notes-index-pgvector.md)). Les vecteurs restent des `real[]` et `sylas_dot` reste : le PostgreSQL embarqué des tests et du poste de dev garde la comparaison complète, et un test vérifie que les deux chemins donnent le même classement (la CI, qui a pgvector, passe par l'index).
