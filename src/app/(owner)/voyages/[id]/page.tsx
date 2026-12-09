@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
-import { formatDay, formatDue } from "@/components/format";
+import { formatDay, formatDayLong, formatDue } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import {
   ChecklistButton,
   CoverButton,
+  EdgePhotosNotice,
   JournalEditor,
   RereadPhotosButton,
   StopActions,
@@ -13,7 +14,7 @@ import {
   TransactionLinkButton,
   TripEditForm,
 } from "@/components/memory/trip-forms";
-import { localDate } from "@/lib/time";
+import { addDays, localDate } from "@/lib/time";
 import { formatCents, formatSignedCents } from "@/domains/finances/format";
 import { ticketLabel } from "@/domains/halloffame/format";
 import { listTickets } from "@/domains/halloffame/tickets";
@@ -53,6 +54,9 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const countries = countriesByName();
   const dated = Boolean(trip.startsOn && trip.endsOn);
   const nights = dated ? nightsBetween(trip.startsOn!, trip.endsOn!) : 0;
+  const edgeSide = (count: number, day: string) => (count > 0 ? { count, day, dayLabel: formatDayLong(day) } : null);
+  const edgeBefore = dated ? edgeSide(trip.edgePhotos.before, addDays(trip.startsOn!, -1)) : null;
+  const edgeAfter = dated ? edgeSide(trip.edgePhotos.after, addDays(trip.endsOn!, 1)) : null;
   const budgetShare = trip.budgetCents ? Math.min(100, Math.round((spending.spentCents / trip.budgetCents) * 100)) : null;
 
   return (
@@ -275,6 +279,9 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                 ) : null}
                 .
               </p>
+            )}
+            {(edgeBefore || edgeAfter) && (
+              <EdgePhotosNotice tripId={trip.id} startsOn={trip.startsOn!} endsOn={trip.endsOn!} before={edgeBefore} after={edgeAfter} />
             )}
             {dated && <RereadPhotosButton tripId={trip.id} />}
           </div>

@@ -202,6 +202,17 @@ test("Immich : branché, photos d'un voyage passé et leurs vignettes ; la carte
       state: "Lisbon",
       country: "Portugal",
     },
+    // Le lendemain du retour, toujours à Lisbonne : comptée au bord des dates, pas rangée d'office.
+    {
+      id: asset(3),
+      takenAt: `${addDays(start, 4)}T08:00:00Z`,
+      localDateTime: `${addDays(start, 4)}T09:00:00`,
+      latitude: 38.7071,
+      longitude: -9.1355,
+      city: "Lisbon",
+      state: "Lisbon",
+      country: "Portugal",
+    },
   ];
   const connector = (await getConnector(pool, IMMICH_CONNECTOR_ID))!;
   expect((await runConnectorSync(pool, keyring, connector, immichConnector(), logger, "manual")).status).toBe("ok");
@@ -213,7 +224,14 @@ test("Immich : branché, photos d'un voyage passé et leurs vignettes ; la carte
   await expect(photos.getByRole("img").first()).toHaveJSProperty("naturalWidth", 2);
   await expect(page.getByRole("img", { name: "Photo de couverture du voyage « Lisbonne (e2e) »" })).toBeVisible();
   await expect(page.getByRole("region", { name: /Itinéraire/ }).getByText("1. Lisbon")).toBeVisible();
+  await expect(photos.getByText(/1 photo du lendemain du retour/)).toBeVisible();
   await expectNoA11yViolations(page);
+  await photos.getByRole("button", { name: /^Finir le voyage le / }).click();
+  await expect(photos.getByText(/Dates élargies/)).toBeVisible();
+  expect((await runConnectorSync(pool, keyring, connector, immichConnector(), logger, "manual")).status).toBe("ok");
+  await page.reload();
+  await expect(photos.getByRole("img")).toHaveCount(3);
+  await expect(photos.getByText(/lendemain du retour/)).toHaveCount(0);
 
   if (process.env.SYLAS_E2E_MAP_DIR) {
     // Fond de carte posé : MapLibre lit le PMTiles par morceaux (206), avec les icônes du thème, et pose les pins.

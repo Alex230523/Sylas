@@ -34,6 +34,8 @@ export type Trip = {
   journalAt: Date | null;
   coverAssetId: string | null;
   photosSyncedAt: Date | null;
+  /** Photos de la veille et du lendemain prises dans une ville du voyage (dernière lecture d'Immich). */
+  edgePhotos: { before: number; after: number };
   photos: number;
   stops: number;
   /** Pays des étapes et des photos (codes ISO), par ordre alphabétique. */
@@ -71,6 +73,8 @@ type TripRow = {
   journal_at: Date | null;
   cover_asset_id: string | null;
   photos_synced_at: Date | null;
+  edge_photos_before: number;
+  edge_photos_after: number;
   photos: number;
   stops: number;
   countries: string[];
@@ -79,7 +83,7 @@ type TripRow = {
 
 const selectTrip = (extra = "") => `
   SELECT ${extra} t.item_id, i.title, i.context_id, t.destination, t.starts_on::text, t.ends_on::text, t.budget_cents::text, t.currency,
-         t.journal_source, t.journal_at, t.cover_asset_id, t.photos_synced_at, i.created_at,
+         t.journal_source, t.journal_at, t.cover_asset_id, t.photos_synced_at, t.edge_photos_before, t.edge_photos_after, i.created_at,
          (SELECT count(*)::int FROM trip_photos ph WHERE ph.trip_id = t.item_id) AS photos,
          (SELECT count(*)::int FROM trip_stops s WHERE s.trip_id = t.item_id) AS stops,
          coalesce((SELECT array_agg(c ORDER BY c) FROM (
@@ -105,6 +109,7 @@ function toTrip(r: TripRow, today: string): Trip {
     journalAt: r.journal_at,
     coverAssetId: r.cover_asset_id,
     photosSyncedAt: r.photos_synced_at,
+    edgePhotos: { before: r.edge_photos_before, after: r.edge_photos_after },
     photos: r.photos,
     stops: r.stops,
     countries: r.countries,
@@ -326,7 +331,9 @@ export async function updateTrip(db: Queryable, id: string, patch: z.input<typeo
     if (!changed.length) return changed;
     await client.query(
       `UPDATE trips SET destination = $2, starts_on = $3, ends_on = $4, budget_cents = $5, currency = $6,
-              photos_synced_at = CASE WHEN $7 THEN NULL ELSE photos_synced_at END
+              photos_synced_at = CASE WHEN $7 THEN NULL ELSE photos_synced_at END,
+              edge_photos_before = CASE WHEN $7 THEN 0 ELSE edge_photos_before END,
+              edge_photos_after = CASE WHEN $7 THEN 0 ELSE edge_photos_after END
         WHERE item_id = $1`,
       [id, next.destination, next.startsOn, next.endsOn, next.budgetCents, next.currency, datesChanged],
     );
