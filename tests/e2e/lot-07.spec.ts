@@ -160,7 +160,9 @@ test("citation du jour", async () => {
 });
 
 test("réunion : note de l'événement, puis mémo dicté sur l'iPhone et compte rendu proposé", async () => {
-  const start = new Date(Date.now() - 20 * 60_000);
+  // Commencée il y a une minute : la plus récente des réunions en cours, même si un parcours précédent
+  // a planifié un bloc dans l'agenda un peu plus tôt (le mémo se range dans la plus récente).
+  const start = new Date(Date.now() - 60_000);
   const event = await createLocalEvent(
     pool,
     { title: "Point fournisseur (e2e)", startDate: localDate(start), startTime: localTime(start), durationMinutes: 60 },

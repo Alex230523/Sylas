@@ -113,14 +113,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
         )}
       </Panel>
 
-      {proposals.length > 0 && (
-        <Panel id="genres" title="Genres proposés" aside={<b>{proposals.length}</b>} span={12}>
-          <p className="tiny muted">
-            D&apos;après Open Library, ou proposés par Claude (titre et auteur seulement). Corrige si besoin, puis valide.
-          </p>
-          <GenreProposals proposals={proposals} />
-        </Panel>
-      )}
+      <GenreProposals proposals={proposals} />
 
       {view.furniture.length > 0 && (
         <Panel id="proposer" title="Pré-trier par genre" span={12}>
