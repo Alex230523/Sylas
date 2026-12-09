@@ -119,10 +119,18 @@ describe("prises de sang", () => {
     await deleteLabReport(db.pool, first, "owner");
     expect((await listLabReports(db.pool, keyring)).map((r) => r.takenOn)).toEqual(["2026-11-20"]);
     // Recopier le chiffré d'une valeur sur une autre ligne ne se relit pas : le contexte lie la valeur à sa ligne.
-    const rows = (await db.pool.query<{ id: string; data_enc: string }>(`SELECT id, data_enc FROM health_lab_results ORDER BY id`)).rows;
-    await db.pool.query(`UPDATE health_lab_results SET data_enc = $2 WHERE id = $1`, [rows[0]!.id, rows[1]!.data_enc]);
+    // La valeur de la prise de sang restante reçoit le chiffré d'une autre ligne (celle retirée) : la lecture refuse.
+    const kept = (await listLabReports(db.pool, keyring))[0]!.id;
+    const rows = (
+      await db.pool.query<{ id: string; report_item_id: string; data_enc: string }>(
+        `SELECT id, report_item_id, data_enc FROM health_lab_results`,
+      )
+    ).rows;
+    const target = rows.find((r) => r.report_item_id === kept)!;
+    const other = rows.find((r) => r.report_item_id !== kept)!;
+    await db.pool.query(`UPDATE health_lab_results SET data_enc = $2 WHERE id = $1`, [target.id, other.data_enc]);
     await expect(listLabReports(db.pool, keyring)).rejects.toThrow();
-    await db.pool.query(`UPDATE health_lab_results SET data_enc = $2 WHERE id = $1`, [rows[0]!.id, rows[0]!.data_enc]);
+    await db.pool.query(`UPDATE health_lab_results SET data_enc = $2 WHERE id = $1`, [target.id, target.data_enc]);
   });
 });
 
