@@ -224,9 +224,7 @@ export function EventEditor({
           </button>
         )}
       </div>
-      {event.recurring && (
-        <SeriesDelete key={occurrences.map((o) => o.start).join()} eventId={event.id} occurrences={occurrences} selected={selected} />
-      )}
+      {event.recurring && <SeriesDelete eventId={event.id} occurrences={occurrences} selected={selected} />}
     </form>
   );
 }
@@ -246,7 +244,17 @@ function SeriesDelete({
 }) {
   const router = useRouter();
   const { busy, error, notice, run } = useAction();
-  const [date, setDate] = useState(selected ?? occurrences[0]?.start ?? "");
+  // Pas de remontage quand la liste change (une date vient d'être supprimée) : la confirmation resterait
+  // le temps d'un éclair. Une date choisie qui n'existe plus laisse place à la première de la liste.
+  const [picked, setPicked] = useState(selected ?? occurrences[0]?.start ?? "");
+  // Ouverte sur une autre date depuis l'agenda (même page, autre adresse) : cette date est proposée.
+  const [asked, setAsked] = useState(selected);
+  if (selected !== asked) {
+    setAsked(selected);
+    setPicked(selected ?? occurrences[0]?.start ?? "");
+  }
+  const date = occurrences.some((o) => o.start === picked) ? picked : (occurrences[0]?.start ?? "");
+  const setDate = setPicked;
   const [scope, setScope] = useState<"this" | "following" | "all">("this");
   const remove = async () => {
     const query =
