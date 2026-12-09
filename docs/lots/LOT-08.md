@@ -66,7 +66,7 @@ Dans le dossier `deploy/` du NAS, après la fusion (lots 05, 06 et 07 d'abord) e
 
 ## Limites connues
 
-- Un livre importé de Notion n'a pas d'ISBN : le scanner ensuite en crée un second. Ajouter l'ISBN à la fiche importée plutôt que scanner.
+- ~~Un livre importé de Notion n'a pas d'ISBN : le scanner ensuite en crée un second.~~ Corrigé le 9 décembre 2026 : le scan propose la fiche existante et la complète ([évolution](../evolutions/2026-12-09-c-biblio-doublons-au-scan.md)).
 - Les couvertures d'Open Library ne sont pas mises à jour après l'ajout ; on peut les remplacer à la main.
 - La caméra demande HTTPS (c'est le cas derrière Caddy) ; sans caméra, l'ISBN se tape.
 - Le scan n'est pas testé automatiquement (pas de caméra dans le navigateur de test) : il se vérifie sur l'iPhone.

@@ -8,7 +8,7 @@ Bibliothèque, objets, collections, wishlist, prêts et papiers d'identité.
 
 ## Fonctionnalités
 
-- Bibliothèque (scan ISBN). — **Livré** ([ADR 0034](../decisions/0034-inventaire.md)) : scan du code-barres à la caméra (iPhone ou Mac) ou ISBN tapé ; fiche et couverture lues chez Open Library, fiche à la main sinon ; état de lecture, note, dates, étagère ; les livres lus comptent pour le Hall of Fame.
+- Bibliothèque (scan ISBN). — **Livré** ([ADR 0034](../decisions/0034-inventaire.md)) : scan du code-barres à la caméra (iPhone ou Mac) ou ISBN tapé ; fiche et couverture lues chez Open Library, fiche à la main sinon ; état de lecture, note, dates, étagère ; les livres lus comptent pour le Hall of Fame. Depuis le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-c-biblio-doublons-au-scan.md)), un livre déjà là sans ISBN (importé de Notion, saisi à la main) de même titre est proposé au scan : « c'est ce livre-ci ? » ; oui, l'ISBN complète sa fiche ; non, un nouveau livre est créé.
 - Objets et outils avec garantie et valeur pour l'assurance. — **Livré** : pièce, catégorie, marque, modèle, numéro de série, prix, valeur, garantie, photo ; facture reliée (coffre ou Paperless) ; achat relié (Actual) ; page pour l'assurance par pièce, imprimable en PDF.
 - Collections, wishlist. — **Livré** : collection libre sur chaque objet (filtre) ; wishlist avec prix, priorité et lien, « Je l'ai » qui crée l'objet.
 - Prêts d'objets. — **Livré** : livre ou objet, prêté ou emprunté, à une fiche du CRM ou à un nom ; tâche de rappel à la date de retour ; « C'est rendu » ; historique.

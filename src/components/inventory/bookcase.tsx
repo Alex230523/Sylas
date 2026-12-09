@@ -8,6 +8,7 @@ import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import { IsbnScanner } from "./isbn-scanner";
+import { SameBook, type SameBookQuestion } from "./same-book";
 import type { SceneShelf, ShelfScene } from "./shelf-scene";
 
 /**
@@ -327,7 +328,8 @@ function ShelfBlock({
 
 type ScanResult =
   | { found: true; id: string; title: string; created: boolean; position: number; overflowMm: number; tooTall: boolean }
-  | { found: false; isbn13: string; reason: string };
+  | ({ found: false; reason: "maybe_duplicate" } & SameBookQuestion)
+  | { found: false; isbn13: string; reason: "unknown" | "unavailable" | "disabled" };
 
 /** « Je range cette étagère » : scanner de gauche à droite ; chaque livre se pose au bout. */
 function ShelfScan({ furnitureId, shelves, columns }: { furnitureId: string; shelves: BookcaseShelf[]; columns: number }) {
@@ -335,11 +337,18 @@ function ShelfScan({ furnitureId, shelves, columns }: { furnitureId: string; she
   const [shelfId, setShelfId] = useState(shelves[0]?.id ?? "");
   const [log, setLog] = useState<{ text: string; tone?: string }[]>([]);
   const [busy, setBusy] = useState(false);
-  const add = async (isbn: string) => {
+  const [question, setQuestion] = useState<SameBookQuestion | null>(null);
+  const add = async (isbn: string, answer: { attachTo: string } | { newBook: true } | null = null) => {
     if (!shelfId || busy) return;
     setBusy(true);
     try {
-      const r = await api<ScanResult>("/api/inventaire/rangement/scan", { body: { shelfId, isbn } });
+      const r = await api<ScanResult>("/api/inventaire/rangement/scan", { body: { shelfId, isbn, ...answer } });
+      setQuestion(null);
+      if (!r.found && r.reason === "maybe_duplicate") {
+        // Le scan s'arrête le temps de répondre : le livre suivant attendra.
+        setQuestion(r);
+        return;
+      }
       const entry = r.found
         ? {
             text: `${r.title} → rang ${r.position + 1}${r.created ? " (ajouté à la bibliothèque)" : ""}${r.overflowMm ? ` · l'étagère déborde de ${Math.round(r.overflowMm / 10)} cm` : ""}${r.tooTall ? " · trop haut pour cette étagère" : ""}`,
@@ -386,6 +395,7 @@ function ShelfScan({ furnitureId, shelves, columns }: { furnitureId: string; she
           </button>
         </form>
         <IsbnScanner onIsbn={(isbn) => void add(isbn)} />
+        {question && <SameBook question={question} busy={busy} onAnswer={(answer) => void add(question.isbn13, answer)} />}
         {log.length > 0 && (
           <ul className="list" aria-live="polite" style={{ gap: 4 }}>
             {log.map((l, i) => (
