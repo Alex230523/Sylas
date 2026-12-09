@@ -60,7 +60,7 @@ test("Home Assistant : branché depuis les réglages, la maison par pièce, gest
   await page.getByLabel("Adresse de Home Assistant sur le NAS").fill(ha.url);
   await page.getByLabel("Jeton d'accès longue durée").fill(FAKE_HA_TOKEN);
   await page.getByRole("button", { name: "Brancher Home Assistant" }).click();
-  await expect(page.getByText("Home Assistant 2026.11.3 branché : 14 appareils lus.")).toBeVisible();
+  await expect(page.getByText("Home Assistant 2026.11.3 branché : 15 appareils lus.")).toBeVisible();
 
   await page.goto("/maison");
   const salon = panel("Salon");

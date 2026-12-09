@@ -270,6 +270,20 @@ describe("entretien", () => {
     );
   });
 
+  it("liste les compteurs de Home Assistant à relier, ceux qui mesurent un réseau d'abord", async () => {
+    await db.pool.query(
+      `INSERT INTO home_entities (entity_id, domain, name, area, state, attributes) VALUES
+        ('sensor.compteur_eau', 'sensor', 'Compteur d''eau', NULL, '12.5', '{"unit": "m³"}'),
+        ('sensor.temperature_serre', 'sensor', 'Température serre', 'Jardin', '18', '{"unit": "°C"}')`,
+    );
+    const meters = (await loadPlanView(db.pool)).meters;
+    expect(meters.map((m) => [m.entityId, m.network])).toEqual([
+      ["sensor.compteur_eau", "water"],
+      ["sensor.temperature_serre", null],
+    ]);
+    await db.pool.query(`DELETE FROM home_entities WHERE entity_id IN ('sensor.compteur_eau', 'sensor.temperature_serre')`);
+  });
+
   it("refuse un geste sur une serrure, accepte un interrupteur", async () => {
     await expect(
       createMaintenance(
