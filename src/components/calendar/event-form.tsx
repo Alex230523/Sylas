@@ -139,6 +139,8 @@ export function EventCreateForm({ calendars, defaultDate }: { calendars: Option[
 
 export function EventEditor({
   event,
+  occurrences = [],
+  selected = null,
 }: {
   event: {
     id: string;
@@ -153,6 +155,10 @@ export function EventEditor({
     endDate: string;
     endTime: string;
   };
+  /** Prochaines dates d'une série (début ISO, libellé), pour en supprimer une. */
+  occurrences?: { start: string; label: string }[];
+  /** La date ouverte depuis l'agenda. */
+  selected?: string | null;
 }) {
   const router = useRouter();
   const { busy, error, notice, run } = useAction();
@@ -205,18 +211,97 @@ export function EventEditor({
         <button type="submit" className="btn primary" disabled={busy}>
           Enregistrer
         </button>
-        <button
-          type="button"
-          className="btn danger"
-          disabled={busy}
-          onClick={async () => {
-            if (await run(() => api(`/api/calendar/events/${event.id}`, { method: "DELETE" }))) router.push("/agenda");
-          }}
-        >
-          {event.recurring ? "Supprimer toute la série" : "Supprimer"}
+        {!event.recurring && (
+          <button
+            type="button"
+            className="btn danger"
+            disabled={busy}
+            onClick={async () => {
+              if (await run(() => api(`/api/calendar/events/${event.id}`, { method: "DELETE" }))) router.push("/agenda");
+            }}
+          >
+            Supprimer
+          </button>
+        )}
+      </div>
+      {event.recurring && (
+        <SeriesDelete key={occurrences.map((o) => o.start).join()} eventId={event.id} occurrences={occurrences} selected={selected} />
+      )}
+    </form>
+  );
+}
+
+/**
+ * Supprimer dans une série : une date, cette date et les suivantes, ou toute
+ * la série. La date vient de l'agenda (le bloc cliqué), ou se choisit ici.
+ */
+function SeriesDelete({
+  eventId,
+  occurrences,
+  selected,
+}: {
+  eventId: string;
+  occurrences: { start: string; label: string }[];
+  selected: string | null;
+}) {
+  const router = useRouter();
+  const { busy, error, notice, run } = useAction();
+  const [date, setDate] = useState(selected ?? occurrences[0]?.start ?? "");
+  const [scope, setScope] = useState<"this" | "following" | "all">("this");
+  const remove = async () => {
+    const query =
+      scope === "all"
+        ? `?occurrence=${encodeURIComponent(date || new Date().toISOString())}&portee=all`
+        : `?occurrence=${encodeURIComponent(date)}&portee=${scope}`;
+    const ok = await run(
+      () => api(`/api/calendar/events/${eventId}${query}`, { method: "DELETE" }),
+      scope === "this" ? "Date supprimée de la série (Apple Calendar suit)." : undefined,
+    );
+    if (ok) {
+      if (scope === "this") router.refresh();
+      else router.push("/agenda");
+    }
+  };
+  return (
+    <fieldset className="stack series-delete" style={{ gap: 8 }}>
+      <legend>Supprimer</legend>
+      {occurrences.length > 0 && (
+        <label className="field">
+          <span>Date</span>
+          <select className="select" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date de la série">
+            {occurrences.map((o) => (
+              <option key={o.start} value={o.start}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="stack" role="radiogroup" aria-label="Que supprimer" style={{ gap: 4 }}>
+        {(
+          [
+            ["this", "Cette date seulement"],
+            ["following", "Cette date et les suivantes"],
+            ["all", "Toute la série"],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className="cluster" style={{ gap: 6 }}>
+            <input type="radio" name="series-scope" value={value} checked={scope === value} onChange={() => setScope(value)} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      <Feedback error={error} notice={notice} />
+      <div>
+        <button type="button" className="btn danger" disabled={busy || (scope !== "all" && !date)} onClick={() => void remove()}>
+          {scope === "this"
+            ? "Supprimer cette date"
+            : scope === "following"
+              ? "Supprimer à partir de cette date"
+              : "Supprimer toute la série"}
         </button>
       </div>
-    </form>
+    </fieldset>
   );
 }
 

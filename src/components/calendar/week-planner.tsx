@@ -31,6 +31,7 @@ export type WeekSegment = {
   contextLabel: string | null;
   contextColor: string | null;
   calendarName: string;
+  href: string;
 };
 
 export type SchedulableTask = {
@@ -46,7 +47,7 @@ const TASK_MIME = "application/x-sylas-task";
 function EventBlock({ segment, style }: { segment: WeekSegment; style?: CSSProperties }) {
   return (
     <Link
-      href={`/agenda/evenements/${segment.eventId}`}
+      href={segment.href}
       className="event"
       data-cancelled={segment.cancelled || undefined}
       data-pending={segment.pending || undefined}

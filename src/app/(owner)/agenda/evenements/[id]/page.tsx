@@ -4,8 +4,8 @@ import { formatDateTime, formatDayLong } from "@/components/format";
 import { ContextChip, Empty, Panel } from "@/components/hud";
 import { EventEditor, LinkedTaskForm } from "@/components/calendar/event-form";
 import { listLinks } from "@/lib/items/links";
-import { addDays, localDate, localTime } from "@/lib/time";
-import { getCalendarEvent } from "@/domains/calendar/events";
+import { addDays, localDate, localTime, startOfLocalDay } from "@/lib/time";
+import { eventOccurrences, getCalendarEvent } from "@/domains/calendar/events";
 import { MeetingNoteButton } from "@/components/notes/note-forms";
 import { meetingNotesFor } from "@/domains/notes/notes";
 import { listModules } from "@/lib/modules/settings";
@@ -22,12 +22,24 @@ const SYNC_LABELS = {
 } as const;
 
 /** Un événement : détail, modification, tâches de préparation et de suivi. */
-export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EventPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ occurrence?: string }>;
+}) {
   await requireOwnerPage();
   const { id } = await params;
   const pool = getPool();
   const event = await getCalendarEvent(pool, id);
   if (!event) notFound();
+  // Une date d'une série, ouverte depuis l'agenda : on la propose d'office à la suppression.
+  const asked = new Date((await searchParams).occurrence ?? "");
+  const askedValid = !Number.isNaN(asked.getTime());
+  const dayAgo = startOfLocalDay(addDays(localDate(), -1));
+  const occurrences = event.recurring ? await eventOccurrences(pool, id, askedValid && asked < dayAgo ? asked : dayAgo) : [];
+  const selected = askedValid ? (occurrences.find((o) => o.start.getTime() === asked.getTime())?.start.toISOString() ?? null) : null;
   const [links, modules] = await Promise.all([listLinks(pool, id), listModules(pool)]);
   // Lot 7 : la note de réunion de l'événement, si le module Notes est actif.
   const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
@@ -78,6 +90,11 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
               endDate: lastDay,
               endTime: event.allDay ? "10:00" : localTime(event.end),
             }}
+            occurrences={occurrences.map((o) => ({
+              start: o.start.toISOString(),
+              label: event.allDay ? formatDayLong(localDate(o.start)) : formatDateTime(o.start),
+            }))}
+            selected={selected}
           />
         </Panel>
         <Panel id="taches-liees" title="Tâches liées" span={5}>

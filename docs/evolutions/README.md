@@ -6,15 +6,15 @@ Chaque fiche dit : le périmètre, ce qui a changé (code, données, interface),
 
 ## Livrées
 
-| Date       | Évolution                                                        | Pull request |
-| ---------- | ---------------------------------------------------------------- | ------------ |
-| 2026-12-03 | [Thème « clair et calme »](2026-12-03-a-theme-clair-et-calme.md) | n° 40        |
-| 2026-12-09 | [Graphe des notes](2026-12-09-a-graphe-des-notes.md)             | à venir      |
+| Date       | Évolution                                                                                    | Pull request |
+| ---------- | -------------------------------------------------------------------------------------------- | ------------ |
+| 2026-12-03 | [Thème « clair et calme »](2026-12-03-a-theme-clair-et-calme.md)                             | n° 40        |
+| 2026-12-09 | [Graphe des notes](2026-12-09-a-graphe-des-notes.md)                                         | à venir      |
+| 2026-12-09 | [Agenda : supprimer une seule date d'une série](2026-12-09-b-agenda-une-date-d-une-serie.md) | à venir      |
 
 ## À planifier
 
-| Sujet                                  | Pourquoi                                                                                                | Échéance                                |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Passer à la LTS suivante de Node.js    | Node.js 22 n'est plus maintenu après avril 2027 ([ADR 0001](../decisions/0001-stack-et-methode.md))     | Avant mars 2027                         |
-| Export complet en formats ouverts      | Principe de portabilité du plan directeur (JSON, Markdown, ICS, CSV), zone sensible                     | Lot 1 ou évolution                      |
+| Sujet | Pourquoi | Échéance |
+| Passer à la LTS suivante de Node.js | Node.js 22 n'est plus maintenu après avril 2027 ([ADR 0001](../decisions/0001-stack-et-methode.md)) | Avant mars 2027 |
+| Export complet en formats ouverts | Principe de portabilité du plan directeur (JSON, Markdown, ICS, CSV), zone sensible | Lot 1 ou évolution |
 | Outil de re-chiffrement après rotation | Retirer une ancienne clé de `SYLAS_ENCRYPTION_KEYS` ([cles-et-secrets](../runbooks/cles-et-secrets.md)) | Avec le premier connecteur réel (lot 1) |

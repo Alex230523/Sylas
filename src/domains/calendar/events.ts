@@ -6,7 +6,15 @@ import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { archiveExternalItem, createItem, updateItem, upsertExternalItem } from "../../lib/items/items";
 import { addDays, isLocalDate, localDate, localTime, startOfLocalDay, zonedTimeToInstant } from "../../lib/time";
-import { buildEventObject, eventParticipantEmails, expandOccurrences, parseEventObject, patchEventObject, type EventFields } from "./ics";
+import {
+  buildEventObject,
+  cutSeries,
+  eventParticipantEmails,
+  expandOccurrences,
+  parseEventObject,
+  patchEventObject,
+  type EventFields,
+} from "./ics";
 import { writableCalendarFor } from "./calendars";
 import type { RemoteObject } from "./remote";
 
@@ -465,6 +473,68 @@ export async function deleteLocalEvent(db: Queryable, id: string, actor: Actor):
     await client.query(`UPDATE calendar_events SET sync_state = 'pending_delete' WHERE item_id = $1`, [id]);
     await queueChange(client, current, "delete", null, actor);
   });
+}
+
+export const occurrenceDeleteSchema = z.object({
+  /** Début de l'occurrence (instant ISO), tel que l'agenda l'affiche. */
+  occurrence: z.coerce.date(),
+  scope: z.enum(["this", "following", "all"]),
+});
+
+/**
+ * Supprime une date d'une série répétée, cette date et les suivantes, ou
+ * toute la série. Dans SYLAS tout de suite, puis dans Apple Calendar (la
+ * série est modifiée : EXDATE ou UNTIL). Couper « à partir de » la première
+ * date revient à supprimer la série.
+ */
+export async function deleteOccurrence(
+  db: Queryable,
+  id: string,
+  input: z.input<typeof occurrenceDeleteSchema>,
+  actor: Actor,
+  now = new Date(),
+): Promise<{ deleted: "occurrence" | "following" | "series" }> {
+  const data = occurrenceDeleteSchema.parse(input);
+  return withTransaction(db, async (client) => {
+    const current = await lockEvent(client, id);
+    if (!current.recurring) throw new AppError("INVALID_INPUT", "cet événement n'est pas répété : « Supprimer » suffit");
+    if (data.scope === "all") {
+      await deleteLocalEvent(client, id, actor);
+      return { deleted: "series" as const };
+    }
+    let ics: string | null;
+    try {
+      ics = cutSeries(current.ics, data.occurrence, data.scope, now);
+    } catch {
+      throw new AppError("INVALID_INPUT", "cette date ne fait pas partie de la série");
+    }
+    if (ics === null) {
+      await deleteLocalEvent(client, id, actor);
+      return { deleted: "series" as const };
+    }
+    await client.query(
+      `UPDATE calendar_events SET ics = $2,
+              sync_state = CASE WHEN sync_state = 'pending_create' THEN 'pending_create' ELSE 'pending_update' END
+        WHERE item_id = $1`,
+      [id, ics],
+    );
+    await client.query(`UPDATE items SET updated_at = now() WHERE id = $1`, [id]);
+    await recomputeOccurrences(client, id, ics, now);
+    await emitEvent(client, { type: "item.updated", actor, itemId: id, payload: { fields: ["recurrence"] } });
+    await queueChange(client, current, current.sync_state === "pending_create" ? "create" : "update", ics, actor);
+    return { deleted: data.scope === "this" ? ("occurrence" as const) : ("following" as const) };
+  });
+}
+
+/** Les prochaines dates d'une série (à partir de `from`), pour choisir celle à supprimer. */
+export async function eventOccurrences(db: Queryable, id: string, from: Date, limit = 60): Promise<{ start: Date; end: Date }[]> {
+  return (
+    await db.query<{ start: Date; end: Date }>(
+      `SELECT starts_at AS start, ends_at AS "end" FROM calendar_occurrences
+        WHERE event_item_id = $1 AND ends_at >= $2 ORDER BY starts_at LIMIT $3`,
+      [id, from, limit],
+    )
+  ).rows;
 }
 
 // ── Lectures pour les écrans et les automatisations ──────────────────────

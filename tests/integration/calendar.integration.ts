@@ -8,7 +8,14 @@ import { createLogger } from "@/lib/logger";
 import { listNotifications } from "@/lib/notifications/notifications";
 import { withTransaction } from "@/lib/db";
 import { listCalendars, updateCalendar } from "@/domains/calendar/calendars";
-import { createLocalEvent, deleteLocalEvent, getCalendarEvent, listOccurrences, updateLocalEvent } from "@/domains/calendar/events";
+import {
+  createLocalEvent,
+  deleteLocalEvent,
+  deleteOccurrence,
+  getCalendarEvent,
+  listOccurrences,
+  updateLocalEvent,
+} from "@/domains/calendar/events";
 import { pullCalendars, pushOutbox } from "@/domains/calendar/sync";
 import { listOutboxAttention, retryOutboxEntry } from "@/domains/calendar/outbox";
 import { createTask, getTask, listTasks } from "@/domains/tasks/tasks";
@@ -397,5 +404,71 @@ describe("tâche liée", () => {
     expect(await getCalendarEvent(db.pool, event.id)).toBeUndefined();
     expect(await getTask(db.pool, task.id)).toMatchObject({ plannedOn: "2026-11-16" });
     expect((await listLinks(db.pool, task.id)).find((l) => l.relation === "planned_in")!.item.archived).toBe(true);
+  });
+});
+
+describe("supprimer dans une série", () => {
+  const atelier = () =>
+    db.pool.query<{ item_id: string; href: string }>(`SELECT item_id, href FROM calendar_events WHERE uid = 'atelier@example.test'`);
+  const dates = async (id: string) =>
+    (
+      await db.pool.query<{ starts_at: Date }>(`SELECT starts_at FROM calendar_occurrences WHERE event_item_id = $1 ORDER BY starts_at`, [
+        id,
+      ])
+    ).rows.map((r) => r.starts_at.toISOString());
+
+  it("une date seule, puis cette date et les suivantes, envoyées à iCloud ; la première date emporte la série", async () => {
+    server.putDirectly(
+      home,
+      "atelier.ics",
+      sampleEvent({
+        uid: "atelier@example.test",
+        summary: "Atelier",
+        start: "20261102T180000",
+        end: "20261102T193000",
+        rrule: "FREQ=WEEKLY;BYDAY=MO;COUNT=6",
+      }),
+    );
+    await pull();
+    const { item_id: id, href } = (await atelier()).rows[0]!;
+    expect(await dates(id)).toHaveLength(6);
+
+    expect(await deleteOccurrence(db.pool, id, { occurrence: "2026-11-16T17:00:00.000Z", scope: "this" }, "owner")).toEqual({
+      deleted: "occurrence",
+    });
+    expect(await dates(id)).not.toContain("2026-11-16T17:00:00.000Z");
+    expect(await dates(id)).toHaveLength(5);
+    expect((await getCalendarEvent(db.pool, id))!.syncState).toBe("pending_update");
+    await push();
+    expect(server.object(href)!.ics).toMatch(/EXDATE;TZID=Europe\/Brussels:20261116T180000/);
+
+    await deleteOccurrence(db.pool, id, { occurrence: "2026-11-30T17:00:00.000Z", scope: "following" }, "owner");
+    expect(await dates(id)).toEqual(["2026-11-02T17:00:00.000Z", "2026-11-09T17:00:00.000Z", "2026-11-23T17:00:00.000Z"]);
+    await push();
+    expect(server.object(href)!.ics).toMatch(/UNTIL=20261130T165959Z/);
+    // Relu depuis iCloud, la série dit la même chose.
+    await pull();
+    expect(await dates(id)).toHaveLength(3);
+
+    // Une date qui n'est pas dans la série est refusée ; un événement simple aussi.
+    await expect(deleteOccurrence(db.pool, id, { occurrence: "2026-11-03T17:00:00.000Z", scope: "this" }, "owner")).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    const rdv = (await db.pool.query<{ item_id: string }>(`SELECT item_id FROM calendar_events WHERE uid = 'rdv@example.test'`)).rows[0];
+    if (rdv)
+      await expect(
+        deleteOccurrence(db.pool, rdv.item_id, { occurrence: "2026-11-04T09:00:00.000Z", scope: "this" }, "owner"),
+      ).rejects.toMatchObject({
+        code: "INVALID_INPUT",
+      });
+
+    expect(await deleteOccurrence(db.pool, id, { occurrence: "2026-11-02T17:00:00.000Z", scope: "following" }, "owner")).toEqual({
+      deleted: "series",
+    });
+    expect((await getCalendarEvent(db.pool, id))!.syncState).toBe("pending_delete");
+    await push();
+    expect(server.object(href)).toBeUndefined();
+    const events = await listEvents(db.pool, { type: "item.updated" });
+    expect(events.some((e) => e.item_id === id && JSON.stringify(e.payload) === JSON.stringify({ fields: ["recurrence"] }))).toBe(true);
   });
 });

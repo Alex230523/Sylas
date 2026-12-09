@@ -353,3 +353,75 @@ export function isValidEventObject(ics: string): boolean {
     return false;
   }
 }
+
+/** Ce qu'on retire d'une série : une seule date, ou cette date et les suivantes. */
+export type SeriesCut = "this" | "following";
+
+/**
+ * Retire une date d'une série (EXDATE), ou arrête la série avant cette date
+ * (UNTIL), en gardant le reste de l'objet intact. `occurrenceStart` est le
+ * début de l'occurrence tel que SYLAS l'a calculé (une date déplacée compte
+ * par son nouveau début). Rend `null` quand il ne resterait rien : couper à
+ * partir de la première date, c'est supprimer la série.
+ */
+export function cutSeries(ics: string, occurrenceStart: Date, cut: SeriesCut, now = new Date()): string | null {
+  const calendar = parseCalendar(ics);
+  const { master, exceptions } = masterOf(calendar);
+  const event = new ICAL.Event(master);
+  if (!event.isRecurring()) throw new Error("événement non répété");
+  for (const exception of exceptions) event.relateException(exception);
+  const masterTz = tzidOf(master, "dtstart");
+  const iterator = event.iterator();
+  let found: ICAL.Time | null = null;
+  let first: ICAL.Time | null = null;
+  for (let i = 0; i < MAX_ITERATIONS; i++) {
+    const next = iterator.next();
+    if (!next) break;
+    first ??= next.clone();
+    const details = event.getOccurrenceDetails(next);
+    const start = timeToInstant(details.startDate, tzidOf(details.item.component, "dtstart"));
+    const recurrence = timeToInstant(next, masterTz);
+    if (start.getTime() === occurrenceStart.getTime() || recurrence.getTime() === occurrenceStart.getTime()) {
+      found = next.clone();
+      break;
+    }
+    if (start > occurrenceStart && recurrence > occurrenceStart) break;
+  }
+  if (!found) throw new Error("cette date ne fait pas partie de la série");
+  const cutAt = timeToInstant(found, masterTz);
+  // Les exceptions (dates déplacées ou modifiées) qui tombent dans la partie retirée partent avec elle.
+  for (const exception of exceptions) {
+    const rid = exception.getFirstPropertyValue("recurrence-id") as ICAL.Time | null;
+    if (!rid) continue;
+    const at = timeToInstant(rid, tzidOf(exception, "dtstart") ?? masterTz).getTime();
+    if (cut === "this" ? at === cutAt.getTime() : at >= cutAt.getTime()) calendar.removeSubcomponent(exception);
+  }
+  if (cut === "this") {
+    const property = master.addPropertyWithValue("exdate", found);
+    if (!found.isDate && masterTz && found.zone?.tzid !== "UTC") property.setParameter("tzid", masterTz);
+  } else {
+    if (first && timeToInstant(first, masterTz).getTime() >= cutAt.getTime()) return null;
+    const rrule = master.getFirstProperty("rrule");
+    if (rrule) {
+      const recur = rrule.getFirstValue() as ICAL.Recur;
+      // UNTIL est inclusif : la veille pour une journée entière, une seconde avant sinon (en UTC, comme le veut la RFC).
+      if (found.isDate) {
+        const day = addDays(wallDate(found), -1);
+        recur.until = dateValue(day);
+      } else {
+        const before = new Date(cutAt.getTime() - 1000);
+        recur.until = utcStamp(before);
+      }
+      recur.count = null as unknown as number;
+      rrule.setValue(recur);
+    }
+    // Des dates ajoutées à la main (RDATE) après la coupure partent aussi.
+    for (const rdate of master.getAllProperties("rdate")) {
+      const kept = rdate.getValues().filter((v) => !(v instanceof ICAL.Time) || timeToInstant(v, masterTz) < cutAt);
+      if (kept.length === 0) master.removeProperty(rdate);
+      else rdate.setValues(kept);
+    }
+  }
+  touch(master, now, true);
+  return calendar.toString();
+}
