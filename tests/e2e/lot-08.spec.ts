@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { addDays, localDate } from "../../src/lib/time";
 import { overdueLoanReminders } from "../../src/automations/inventory-reminders";
+import { createBook, getBook } from "../../src/domains/inventory/books";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { FAKE_COVER } from "../support/fake-openlibrary";
 import { expectNoA11yViolations } from "./a11y";
@@ -65,6 +66,19 @@ test("livres : ajout par l'ISBN (fiche et couverture d'Open Library), ISBN incon
   await page.getByLabel("ISBN", { exact: true }).fill("9782070368228");
   await page.getByRole("button", { name: "Ajouter par l'ISBN" }).click();
   await expect(page.getByText("Déjà dans la bibliothèque : « Le Jardin fictif ».")).toBeVisible();
+
+  // Un livre déjà là sans ISBN (importé de Notion) : SYLAS demande si c'est lui, et complète sa fiche.
+  const { id: imported } = await createBook(pool, { title: "Livre sans couverture", authors: ["A. Fictif"] }, "owner");
+  await page.getByLabel("ISBN", { exact: true }).fill("9781234567897");
+  await page.getByRole("button", { name: "Ajouter par l'ISBN" }).click();
+  const question = page.getByRole("region", { name: "C'est ce livre-ci ?" });
+  await expect(question).toContainText("Tu as scanné « Livre sans couverture », Auteur Fictif.");
+  await expectNoA11yViolations(page);
+  await question.getByRole("button", { name: "Oui, c'est « Livre sans couverture » (A. Fictif)" }).click();
+  await page.waitForURL(new RegExp(`/inventaire/livres/${imported}$`));
+  await expect(page.getByRole("heading", { name: "Livre sans couverture", level: 1 })).toBeVisible();
+  await expect.poll(async () => (await getBook(pool, imported))?.isbn13).toBe("9781234567897");
+  await page.goto("/inventaire/livres");
 
   // ISBN inconnu d'Open Library : la fiche manuelle s'ouvre, ISBN déjà rempli.
   await page.getByLabel("ISBN", { exact: true }).fill("9780306406157");

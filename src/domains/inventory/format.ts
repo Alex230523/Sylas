@@ -240,3 +240,40 @@ export function wishPriorityFromNotion(value: string | null | undefined): WishPr
   if (v.includes("pourquoi pas") || v === "low" || v === "basse") return "low";
   return null;
 }
+
+/**
+ * Clé d'un titre pour reconnaître le même livre : minuscules, sans accents ni
+ * ponctuation, sans article de tête (« Le Petit Prince » = « petit prince »).
+ */
+export function titleKey(title: string): string {
+  return title
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/^(le|la|les|l|un|une|des|the|a|an)\s+/, "")
+    .replace(/\s+/g, " ");
+}
+
+/** Nom de famille d'un auteur (dernier mot), pour comparer « A. Camus » et « Albert Camus ». */
+function lastName(author: string): string {
+  const parts = titleKey(author).split(" ");
+  return parts.at(-1) ?? "";
+}
+
+/**
+ * Le même livre ? Même titre (sans tenir compte des accents ni de l'article,
+ * ou l'un est le début de l'autre : « Dune » et « Dune : tome 1 »), et au moins
+ * un nom d'auteur en commun quand les deux fiches en ont.
+ */
+export function sameBook(a: { title: string; authors: string[] }, b: { title: string; authors: string[] }): boolean {
+  const ka = titleKey(a.title);
+  const kb = titleKey(b.title);
+  if (!ka || !kb) return false;
+  const titleMatch = ka === kb || (Math.min(ka.length, kb.length) >= 4 && (ka.startsWith(`${kb} `) || kb.startsWith(`${ka} `)));
+  if (!titleMatch) return false;
+  if (!a.authors.length || !b.authors.length) return true;
+  const names = new Set(a.authors.map(lastName).filter(Boolean));
+  return b.authors.some((x) => names.has(lastName(x)));
+}
