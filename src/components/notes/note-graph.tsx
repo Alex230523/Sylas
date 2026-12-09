@@ -134,6 +134,9 @@ function GraphCanvas({
     hover: null as number | null,
     query: "",
     frame: 0,
+    /** Alex a zoomé ou déplacé la vue : on ne la recadre plus tout seul. */
+    moved: false,
+    fit: () => {},
     draw: () => {},
     wake: () => {},
   });
@@ -227,12 +230,14 @@ function GraphCanvas({
           n.id === hot ||
           around?.has(n.id) ||
           (s.query !== "" && match(n)) ||
-          s.view.k >= 1.6 ||
-          (s.view.k >= 1 && n.degree >= 4) ||
-          (compact && graph.nodes.length <= 12);
+          // Sinon, les plus reliées d'abord ; toutes seulement quand il y en a peu et qu'on a zoomé.
+          (s.view.k >= 0.8 && n.degree >= 4) ||
+          (s.view.k >= 2.2 && graph.nodes.length <= 60) ||
+          (compact && graph.nodes.length <= 8);
         if (!show) continue;
         const p = s.points[i]!;
-        const label = n.title.length > 40 ? `${n.title.slice(0, 39)}…` : n.title;
+        const max = n.id === hot ? 60 : 28;
+        const label = n.title.length > max ? `${n.title.slice(0, max - 1)}…` : n.title;
         const y = p.y + s.radii[i]! + 3 / s.view.k;
         ctx.lineWidth = 3 / s.view.k;
         ctx.strokeStyle = palette.bg;
@@ -243,10 +248,22 @@ function GraphCanvas({
       ctx.restore();
     };
 
+    // Cadre la vue sur les boules (avec une marge pour les noms) : le graphe remplit sa toile.
+    s.fit = () => {
+      if (!s.points.length) return;
+      const xs = s.points.map((p) => p.x);
+      const ys = s.points.map((p) => p.y);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      const k = Math.min(2.5, Math.max(0.2, Math.min((w - 120) / Math.max(1, x1 - x0), (h - 100) / Math.max(1, y1 - y0))));
+      s.view = { k, x: -((x0 + x1) / 2) * k, y: -((y0 + y1) / 2) * k };
+    };
     const loop = () => {
       s.frame = 0;
       tick(s.points, s.links, s.alpha);
       s.alpha *= 0.985;
+      if (!s.moved) s.fit();
       s.draw();
       if (s.alpha > 0.02) s.frame = requestAnimationFrame(loop);
     };
@@ -258,6 +275,7 @@ function GraphCanvas({
       // Sans animation : on pose tout d'un coup, puis on dessine.
       for (let i = 0; i < 300 && s.alpha > 0.02; i++, s.alpha *= 0.985) tick(s.points, s.links, s.alpha);
       s.alpha = 0;
+      s.fit();
     }
     resize();
     if (!reduced) s.frame = requestAnimationFrame(loop);
@@ -318,6 +336,7 @@ function GraphCanvas({
       if (pinch && pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         s.view.k = Math.min(4, Math.max(0.2, pinch.k * (Math.hypot(a!.x - b!.x, a!.y - b!.y) / pinch.d)));
+        s.moved = true;
         s.draw();
         return;
       }
@@ -335,6 +354,7 @@ function GraphCanvas({
       } else if (drag.moved) {
         s.view.x += e.movementX;
         s.view.y += e.movementY;
+        s.moved = true;
         s.draw();
       }
     };
@@ -362,6 +382,7 @@ function GraphCanvas({
       s.view.x = mx - ((mx - s.view.x) * k) / s.view.k;
       s.view.y = my - ((my - s.view.y) * k) / s.view.k;
       s.view.k = k;
+      s.moved = true;
       s.draw();
     };
     const leave = () => setHover(null);
@@ -384,12 +405,14 @@ function GraphCanvas({
   const zoom = (factor: number) => {
     const s = state.current;
     s.view.k = Math.min(4, Math.max(0.2, s.view.k * factor));
+    s.moved = true;
     s.draw();
   };
   const recenter = () => {
     const s = state.current;
-    s.view = { x: 0, y: 0, k: 1 };
-    s.wake();
+    s.moved = false;
+    s.fit();
+    s.draw();
   };
 
   return (
