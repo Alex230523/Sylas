@@ -21,7 +21,7 @@ Le schéma de SYLAS est entièrement décrit par les migrations SQL de `migratio
 ## Règles (vérifiées par le migrateur et les tests)
 
 1. **Une migration appliquée ne se modifie jamais.** Le migrateur enregistre l'empreinte SHA-256 de chaque fichier et refuse de continuer si elle change. On corrige avec une **nouvelle** migration : `npm run db:new sujet`.
-2. Nom : `NNNN_sujet_en_minuscules.sql`, numéros consécutifs.
+2. Nom : `NNNN_sujet_en_minuscules.sql`, numéros croissants et uniques. Un trou est permis : deux pull requests ouvertes en même temps prennent chacune son numéro (le suivant du plus grand numéro **de toutes les branches ouvertes**), et elles se fusionnent dans n'importe quel ordre. Le migrateur applique ce qui manque, par nom.
 3. Pas de `BEGIN` / `COMMIT` dans un fichier : toutes les migrations en attente passent dans **une seule transaction** (tout ou rien), sous verrou consultatif.
 4. Chaque fichier commence par un commentaire : ce qu'il fait et pourquoi. Chaque colonne non évidente a son commentaire.
 5. Les contraintes vivent dans la base (CHECK, clés étrangères, index uniques, triggers) : elles protègent les données même si le code se trompe.

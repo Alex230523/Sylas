@@ -1,4 +1,4 @@
--- 0030_sante_dossier_et_genome.sql
+-- 0032_sante_dossier_et_genome.sql
 -- Pourquoi cette migration : la Santé se sépare en trois parties (tableau de
 -- bord, dossier médical, génome). Il manquait la fiche de base (groupe
 -- sanguin, allergies, contacts d'urgence…), les prises de sang et leur
