@@ -482,6 +482,9 @@ export function EdgePhotosNotice({
       await api(`/api/voyages/${tripId}/photos`, { method: "POST" });
     }, "Dates élargies : les photos seront relues dans la minute.");
   const plural = (n: number) => (n > 1 ? `${n} photos` : "1 photo");
+  // Plus rien au bord des dates (souvent juste après l'élargissement) : seule la
+  // confirmation reste, le composant restant monté pour la garder.
+  if (!before && !after) return <Feedback error={error} notice={notice} />;
   return (
     <div className="alert stack" role="note" style={{ gap: 8 }}>
       {before && (
