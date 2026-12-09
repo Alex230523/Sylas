@@ -24,12 +24,12 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import webpush from "web-push";
+import { generateVAPIDKeys } from "web-push";
 import { generateKey } from "../src/lib/crypto/field-encryption";
 
 const now = new Date();
 const keyId = `k${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-const vapid = webpush.generateVAPIDKeys();
+const vapid = generateVAPIDKeys();
 const token = (bytes: number) => randomBytes(bytes).toString("base64url");
 
 const secrets: Record<string, string> = {

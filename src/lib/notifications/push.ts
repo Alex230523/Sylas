@@ -1,5 +1,6 @@
 import { z } from "zod";
-import webpush from "web-push";
+// web-push 4 est un module ESM sans export par défaut : imports nommés.
+import { sendNotification } from "web-push";
 import type { VapidConfig } from "../env";
 import type { Queryable } from "../db";
 import { getNotification, PUSHED_LEVELS, type Notification } from "./notifications";
@@ -35,18 +36,16 @@ export class PushError extends Error {
   }
 }
 
+/** Options d'envoi : un message garde son sens une journée, et réveille l'appareil. Exportées pour le test du chiffrement. */
+export const WEB_PUSH_OPTIONS = { TTL: 60 * 60 * 24, urgency: "high" } as const;
+
 export function webPushSender(config: VapidConfig): PushSender {
   return async (subscription, payload) => {
     try {
-      await webpush.sendNotification(
-        { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
-        payload,
-        {
-          vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
-          TTL: 60 * 60 * 24,
-          urgency: "high",
-        },
-      );
+      await sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, payload, {
+        ...WEB_PUSH_OPTIONS,
+        vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
+      });
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;
       throw new PushError(`envoi refusé (HTTP ${status ?? "?"})`, status === 404 || status === 410);
