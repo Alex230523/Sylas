@@ -10,7 +10,7 @@ Le gestionnaire de tâches de SYLAS, relié à l'agenda, aux mails et aux hubs b
 
 - Catégories en menu déroulant. — **Livré** (Réglages › Tâches ; Administratif, Appels, Courses, Achats, Maison au départ).
 - Urgence calculée (échéance × importance). — **Livré** (barème ci-dessous).
-- Vues Aujourd'hui / Par contexte / En attente / Un jour peut-être. — **Livré**, plus « À trier » (captures), « À venir » (14 jours) et « Faites » (30 jours).
+- Vues Aujourd'hui / Par contexte / En attente / Un jour peut-être. — **Livré**, plus « À trier » (captures), « À venir » (14 jours) et « Faites » (30 jours), qui montre depuis le 9 décembre 2026 les tâches faites par semaine sur 8 semaines (barres).
 - Récurrences et sous-tâches. — **Livré**.
 - Créées et fermées par les mails et les actions d'Alex. — **Livré** (lot 2 : « Mail → tâche », « En attente de réponse », « Tâche fermée par l'action », propositions de l'assistant).
 - Liées aux événements de l'agenda (préparation, suivi). — **Livré** (modèles, tâche liée depuis un événement, créneau).

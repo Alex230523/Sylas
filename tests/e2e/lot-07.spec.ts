@@ -247,6 +247,7 @@ test("Homestead : espace, élément, plante et tâche du mois, terrain noté, do
   await page.goto("/homestead");
   const zones = page.getByRole("region", { name: /Zones et systèmes/ });
   await expect(zones.getByText("Nourriture")).toBeVisible();
+  await expect(zones.getByRole("columnheader", { name: "Avancement du budget" })).toBeVisible();
   await expect(page.getByRole("region", { name: /Espaces par phase/ }).getByRole("link", { name: "Potager (e2e)" })).toBeVisible();
 
   await page.goto("/homestead/potager");

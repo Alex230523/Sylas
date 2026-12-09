@@ -2925,3 +2925,27 @@ tr[aria-current="true"] td {
 .lab-rows .input {
   min-width: 80px;
 }
+
+/* Avancement d'un budget (dépensé sur prévu) : une barre fine et le pourcentage écrit. */
+.progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+}
+.progress-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.progress-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.progress[data-over] .progress-bar > span {
+  background: var(--warn);
+}

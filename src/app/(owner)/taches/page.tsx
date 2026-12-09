@@ -1,11 +1,13 @@
 import Link from "next/link";
+import { BarChart } from "@/components/charts/bar-chart";
+import { formatDay } from "@/components/format";
 import { QuickAdd } from "@/components/tasks/quick-add";
 import { TaskList } from "@/components/tasks/task-list";
 import { toTaskItem } from "@/components/tasks/to-item";
 import { listContexts } from "@/lib/contexts/contexts";
 import { localDate } from "@/lib/time";
 import { listCategories } from "@/domains/tasks/categories";
-import { countTaskViews, listTasks, TASK_VIEWS, VIEW_LABELS, type TaskView } from "@/domains/tasks/tasks";
+import { completedPerWeek, countTaskViews, listTasks, TASK_VIEWS, VIEW_LABELS, type TaskView } from "@/domains/tasks/tasks";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -32,11 +34,12 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const view: TaskView = (TASK_VIEWS as readonly string[]).includes(vue ?? "") ? (vue as TaskView) : "aujourdhui";
   const today = localDate();
   const pool = getPool();
-  const [tasks, counts, contexts, categories] = await Promise.all([
+  const [tasks, counts, contexts, categories, perWeek] = await Promise.all([
     listTasks(pool, { view, today }),
     countTaskViews(pool, today),
     listContexts(pool),
     listCategories(pool),
+    view === "faites" ? completedPerWeek(pool, today, 8) : Promise.resolve([]),
   ]);
 
   const groups =
@@ -71,6 +74,22 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           </Link>
         ))}
       </nav>
+      {view === "faites" && (
+        <section className="panel" aria-label="Rythme">
+          <BarChart
+            title="Tâches faites par semaine (8 semaines)"
+            bars={perWeek.map((w) => ({
+              label: new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "numeric", timeZone: "UTC" }).format(
+                new Date(`${w.week}T12:00:00Z`),
+              ),
+              longLabel: `semaine du ${formatDay(w.week)}`,
+              value: w.count,
+            }))}
+            format={(v) => String(v)}
+            unitLabel="Tâches faites"
+          />
+        </section>
+      )}
       <section className="panel" aria-labelledby="vue-titre">
         <h2 id="vue-titre" className="lbl">
           <span>{VIEW_LABELS[view]}</span>

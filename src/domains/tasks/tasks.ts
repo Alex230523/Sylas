@@ -5,7 +5,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { archiveItem, createItem, updateItem } from "../../lib/items/items";
 import { linkItems } from "../../lib/items/links";
-import { addDays, isLocalDate, localDate } from "../../lib/time";
+import { addDays, isLocalDate, localDate, startOfLocalDay, startOfWeek, TIME_ZONE } from "../../lib/time";
 import { nextDueDate } from "./recurrence";
 import { parseRecurrence } from "./recurrence-rules";
 import { urgencyLevel, urgencyScore, type UrgencyLevel } from "./urgency";
@@ -611,6 +611,27 @@ export async function listSchedulableTasks(db: Queryable, today = localDate(), l
   const tasks = await listTasks(db, { view: "contextes", today, limit: 2000 });
   const horizon = addDays(today, 14);
   return tasks.filter((t) => !t.plannedOn || t.plannedOn < today || t.plannedOn > horizon).slice(0, limit);
+}
+
+/**
+ * Tâches faites par semaine (lundi local), les `weeks` dernières semaines
+ * jusqu'à celle de `today` comprise, semaines vides comprises : le graphique
+ * de la vue « Faites ».
+ */
+export async function completedPerWeek(db: Queryable, today = localDate(), weeks = 8): Promise<{ week: string; count: number }[]> {
+  const last = startOfWeek(today);
+  const first = addDays(last, -7 * (weeks - 1));
+  const rows = (
+    await db.query<{ week: string; count: number }>(
+      `SELECT date_trunc('week', t.completed_at AT TIME ZONE $3)::date::text AS week, count(*)::int AS count
+         FROM tasks t JOIN items i ON i.id = t.item_id
+        WHERE t.status = 'done' AND i.archived_at IS NULL AND t.completed_at >= $1 AND t.completed_at < $2
+        GROUP BY 1`,
+      [startOfLocalDay(first), startOfLocalDay(addDays(last, 7)), TIME_ZONE],
+    )
+  ).rows;
+  const byWeek = new Map(rows.map((r) => [r.week, r.count]));
+  return Array.from({ length: weeks }, (_, i) => addDays(first, 7 * i)).map((week) => ({ week, count: byWeek.get(week) ?? 0 }));
 }
 
 /**
