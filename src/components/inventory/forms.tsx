@@ -7,6 +7,7 @@ import { Feedback, useAction } from "../use-action";
 import { api, upload } from "../use-api";
 import { bindingOptions, bookGenreOptions } from "./choices";
 import { IsbnScanner } from "./isbn-scanner";
+import { SameBook, type SameBookQuestion } from "./same-book";
 
 /**
  * Formulaires de l'Inventaire (lot 8) : livres (scan, ISBN, à la main),
@@ -54,7 +55,8 @@ export function Select({
 
 type ScanResult =
   | { found: true; created: boolean; id: string; title: string }
-  | { found: false; isbn13: string; reason: "unknown" | "unavailable" | "disabled" };
+  | { found: false; isbn13: string; reason: "unknown" | "unavailable" | "disabled" }
+  | ({ found: false; reason: "maybe_duplicate" } & SameBookQuestion);
 
 const NOT_FOUND: Record<string, string> = {
   unknown: "Open Library ne connaît pas ce livre : complète la fiche.",
@@ -66,20 +68,24 @@ const NOT_FOUND: Record<string, string> = {
 export function BookAdd({ statuses, formats }: { statuses: Option[]; formats: Option[] }) {
   const router = useRouter();
   const [manual, setManual] = useState<{ isbn: string; reason: string } | null>(null);
+  const [question, setQuestion] = useState<SameBookQuestion | null>(null);
   const [isbn, setIsbn] = useState("");
   const [status, setStatus] = useState("to_read");
   const { busy, error, notice, run, setNotice } = useAction();
 
-  const lookup = async (value: string) => {
+  const lookup = async (value: string, answer: { attachTo: string } | { newBook: true } | null = null) => {
     // Le message « déjà là » se pose après `run`, qui remet le sien (vide) à la fin de l'action.
     let already = "";
     await run(async () => {
-      const result = await api<ScanResult>("/api/inventaire/livres/isbn", { body: { isbn: value, status } });
+      const result = await api<ScanResult>("/api/inventaire/livres/isbn", { body: { isbn: value, status, ...answer } });
+      setQuestion(null);
       if (result.found) {
         setManual(null);
         setIsbn("");
-        if (result.created) router.push(`/inventaire/livres/${result.id}`);
+        if (result.created || (answer && "attachTo" in answer)) router.push(`/inventaire/livres/${result.id}`);
         else already = `Déjà dans la bibliothèque : « ${result.title} ».`;
+      } else if (result.reason === "maybe_duplicate") {
+        setQuestion(result);
       } else {
         setManual({ isbn: result.isbn13, reason: NOT_FOUND[result.reason]! });
       }
@@ -132,6 +138,7 @@ export function BookAdd({ statuses, formats }: { statuses: Option[]; formats: Op
         </div>
       </form>
       <Feedback error={error} notice={notice} />
+      {question && <SameBook question={question} busy={busy} onAnswer={(answer) => void lookup(question.isbn13, answer)} />}
       {manual && <p className="tiny warn">{manual.reason}</p>}
       <details open={Boolean(manual)}>
         <summary className="tiny">Sans ISBN : remplir la fiche à la main</summary>
