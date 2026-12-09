@@ -6,12 +6,12 @@ Chaque fiche dit : le périmètre, ce qui a changé (code, données, interface),
 
 ## Livrées
 
-| Date       | Évolution                                                                                       | Pull request |
-| ---------- | ----------------------------------------------------------------------------------------------- | ------------ |
-| 2026-12-03 | [Thème « clair et calme »](2026-12-03-a-theme-clair-et-calme.md)                                | n° 40        |
-| 2026-12-09 | [Graphe des notes](2026-12-09-a-graphe-des-notes.md)                                            | n° 48        |
-| 2026-12-09 | [Agenda : supprimer une seule date d'une série](2026-12-09-b-agenda-une-date-d-une-serie.md)    | n° 49        |
-| 2026-12-09 | [Finances : historique du budget sur douze mois](2026-12-09-i-finances-historique-du-budget.md) | à venir      |
+| Date       | Évolution                                                                                    | Pull request |
+| ---------- | -------------------------------------------------------------------------------------------- | ------------ |
+| 2026-12-03 | [Thème « clair et calme »](2026-12-03-a-theme-clair-et-calme.md)                             | n° 40        |
+| 2026-12-09 | [Graphe des notes](2026-12-09-a-graphe-des-notes.md)                                         | à venir      |
+| 2026-12-09 | [Agenda : supprimer une seule date d'une série](2026-12-09-b-agenda-une-date-d-une-serie.md) | à venir      |
+| 2026-12-09 | [Bibliothèque : plus de doublon au scan](2026-12-09-c-biblio-doublons-au-scan.md)            | à venir      |
 
 ## À planifier
 
