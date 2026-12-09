@@ -18,7 +18,7 @@ import { getConnector, readSecrets, requestSync, saveConnector, setConnectorEnab
  */
 export const ACTUAL_DEFAULT_SERVER = "http://actual:5006";
 /** Version de l'API d'Actual de SYLAS (package.json ; tests/unit/deploy-images.test.ts la vérifie). */
-export const ACTUAL_API_VERSION = "26.11.0";
+export const ACTUAL_API_VERSION = "26.12.0";
 
 const contextIdSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 type Meta = { ipAddress?: string | null; userAgent?: string | null };

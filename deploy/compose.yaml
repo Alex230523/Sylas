@@ -294,7 +294,7 @@ services:
   # (Enable Banking) se règle dans Actual. Données : data/actual, sauvegardées.
   # Même version que @actual-app/api (package.json) : tests/unit/deploy-images.test.ts.
   actual:
-    image: actualbudget/actual-server:26.11.0
+    image: actualbudget/actual-server:26.12.0
     profiles: [finances]
     restart: unless-stopped
     environment:

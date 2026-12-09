@@ -53,4 +53,4 @@ Montants en **centimes** (entiers), comme Actual : une dépense est négative, u
 - SYLAS n'écrit que la catégorie : montant, date, note, comptes et règles se changent dans Actual.
 - Le budget du mois n'est gardé que pour le mois en cours et le précédent.
 - La date d'un consentement bancaire est notée par Alex (Actual ne la donne pas).
-- La bibliothèque d'Actual et le serveur doivent avoir la même version (26.11.0).
+- La bibliothèque d'Actual et le serveur doivent avoir la même version (26.12.0).

@@ -775,7 +775,7 @@ async function seedDemoBudget(): Promise<number> {
     ],
   );
   await pool.query(
-    `INSERT INTO finance_budgets (connector_id, server_version, bank_sync_requested_at) VALUES ($1, '26.11.0', now() - interval '3 hours')
+    `INSERT INTO finance_budgets (connector_id, server_version, bank_sync_requested_at) VALUES ($1, '26.12.0', now() - interval '3 hours')
      ON CONFLICT (connector_id) DO NOTHING`,
     [connectorId],
   );
@@ -815,7 +815,7 @@ async function seedDemoBudget(): Promise<number> {
     tx("epargne-2", day(-10), 50_000, "Compte courant (démo)", { accountId: "demo-epargne", transfer: true }),
   ];
   const session: ActualBudgetSession = {
-    serverVersion: async () => "26.11.0",
+    serverVersion: async () => "26.12.0",
     bankSync: async () => ({ newTransactions: 0, errors: [] }),
     accounts: async () => [
       {
