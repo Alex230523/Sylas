@@ -271,11 +271,35 @@ export function PlanStudio({
     if (saved) return saved;
     return { ...defaultPanePosition(index, stage.width, stage.height, panes.length), hidden: false };
   };
+  // Les enregistrements partent un par un, et seul le dernier en attente
+  // compte : deux envois simultanés pouvaient arriver dans le désordre, et la
+  // base gardait alors l'avant-dernière place (deux flèches de suite au clavier).
+  const paneSaves = useRef<{ busy: boolean; queue: Map<string, { method: "PUT" | "DELETE"; body?: unknown }> }>({
+    busy: false,
+    queue: new Map(),
+  });
+  const queuePaneSave = (partId: string, request: { method: "PUT" | "DELETE"; body?: unknown }) => {
+    const saves = paneSaves.current;
+    saves.queue.delete(partId);
+    saves.queue.set(partId, request);
+    if (saves.busy) return;
+    saves.busy = true;
+    void (async () => {
+      for (let entry = saves.queue.entries().next(); !entry.done; entry = saves.queue.entries().next()) {
+        const [id, req] = entry.value;
+        saves.queue.delete(id);
+        await api(`/api/homestead/plan/parties/${id}/fenetres`, req).catch(() =>
+          setError(
+            req.method === "DELETE" ? "Les fenêtres n'ont pas pu être remises en place." : "La place des fenêtres n'a pas pu être retenue.",
+          ),
+        );
+      }
+      saves.busy = false;
+    })();
+  };
   const savePanes = (partId: string, next: Partial<Record<Pane, PaneState>>) => {
     const list = panes.map((pane, i) => ({ pane, ...(next[pane] ?? paneState(pane, i)) }));
-    api(`/api/homestead/plan/parties/${partId}/fenetres`, { method: "PUT", body: list }).catch(() =>
-      setError("La place des fenêtres n'a pas pu être retenue."),
-    );
+    queuePaneSave(partId, { method: "PUT", body: list });
   };
   const setPane = (pane: Pane, index: number, change: Partial<PaneState>, persist: boolean) => {
     if (!selected) return;
@@ -296,9 +320,7 @@ export function PlanStudio({
       delete copy[id];
       return copy;
     });
-    api(`/api/homestead/plan/parties/${id}/fenetres`, { method: "DELETE" }).catch(() =>
-      setError("Les fenêtres n'ont pas pu être remises en place."),
-    );
+    queuePaneSave(id, { method: "DELETE" });
   };
 
   const saveRelief = async () => {
