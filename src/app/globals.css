@@ -758,6 +758,34 @@ legend {
   color: var(--muted);
 }
 
+/* ── Historique du budget (Finances) ───────────────────────────────────── */
+/* Un cadre qui défile porte des textes pour lecteurs d'écran : il doit les contenir. */
+.budget-history {
+  position: relative;
+}
+.budget-history th[scope="row"] {
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.budget-history td {
+  white-space: nowrap;
+}
+.budget-history td[data-over] {
+  background: var(--warn-soft);
+  font-weight: 600;
+}
+.budget-history .history-budgeted {
+  color: var(--muted);
+  font-size: 12px;
+}
+.budget-history tfoot th,
+.budget-history tfoot td {
+  font-weight: 600;
+}
+
 /* ── Palette de commandes (⌘K) ──────────────────────────────────────────── */
 .palette-backdrop {
   position: fixed;
@@ -2703,32 +2731,4 @@ tr[aria-current="true"] td {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-/* ── Historique du budget (Finances) ───────────────────────────────────── */
-/* Un cadre qui défile porte des textes pour lecteurs d'écran : il doit les contenir. */
-.budget-history {
-  position: relative;
-}
-.budget-history th[scope="row"] {
-  white-space: nowrap;
-  color: var(--text);
-  font-size: 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-.budget-history td {
-  white-space: nowrap;
-}
-.budget-history td[data-over] {
-  background: var(--warn-soft);
-  font-weight: 600;
-}
-.budget-history .history-budgeted {
-  color: var(--muted);
-  font-size: 12px;
-}
-.budget-history tfoot th,
-.budget-history tfoot td {
-  font-weight: 600;
 }
