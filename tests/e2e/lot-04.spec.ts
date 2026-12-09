@@ -14,6 +14,7 @@ import {
   E2E_FAKE_AI_URL,
   E2E_OWNER_STATE,
 } from "../support/e2e-settings";
+import { addMonths } from "../../src/domains/finances/format";
 import { FAKE_ACTUAL_PASSWORD, FakeActualBudget } from "../support/fake-actual";
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { expectNoA11yViolations } from "./a11y";
@@ -82,6 +83,10 @@ test.beforeAll(async ({ browser }) => {
   for (const days of [100, 70, 40, 10]) t(`t-musique-${days}`, days, -1099, "Musique en ligne", "cat-loisirs");
   t("t-salaire", 5, 260_000, "Employeur Exemple", "cat-salaire");
   budget.months.set(today.slice(0, 7), [{ categoryId: "cat-courses", budgeted: 30_000, spent: -34_000, balance: -4000 }]);
+  // Deux mois plus tôt : l'historique du budget le reçoit à la première lecture.
+  budget.months.set(addMonths(`${today.slice(0, 7)}-01`, -2).slice(0, 7), [
+    { categoryId: "cat-courses", budgeted: 30_000, spent: -21_000, balance: 9000 },
+  ]);
 });
 
 test.afterAll(async () => {
@@ -158,6 +163,9 @@ test("lecture et classement : le worker range le budget, Claude pose, propose ou
   await expect(worth.getByRole("group", { name: /Patrimoine net en fin de mois/ })).toBeVisible();
   const toClassify = page.getByRole("region", { name: /À classer/ });
   await expect(toClassify.getByText("Claude propose")).toBeVisible();
+  const courses = page.getByRole("region", { name: /Douze derniers mois/ }).getByRole("row", { name: /^Courses/ });
+  await expect(courses).toContainText(/210\s€/);
+  await expect(courses).toContainText(/340\s€ \/ 300\s€ \(dépassé\)/);
   await expectNoA11yViolations(page);
 
   // La proposition de Claude, acceptée d'un clic ; la pharmacie, classée à la main.
