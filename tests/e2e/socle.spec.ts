@@ -274,8 +274,12 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
   await expect(page.getByRole("heading", { name: "Agenda", level: 1 })).toBeVisible();
   await page.getByText("Nouvel événement").click();
   await page.getByLabel("Titre").fill("Réunion e2e");
-  await page.getByLabel("Heure de début").fill("10:00");
-  await page.getByLabel("Heure de fin").fill("11:00");
+  // Douze heures loin de maintenant, le même jour : une réunion à 10 h « en cours » pendant la suite
+  // captait le mémo dicté du lot 7 quand les tests tournaient entre 10 h et 11 h.
+  const hour = Math.min(22, (new Date().getHours() + 12) % 24);
+  const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  await page.getByLabel("Heure de début").fill(hh(hour));
+  await page.getByLabel("Heure de fin").fill(hh(hour + 1));
   await page.getByRole("button", { name: "Créer l'événement" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Événement ajouté" })).toBeVisible();
   const event = page.getByRole("link", { name: /Réunion e2e/ }).first();
