@@ -1,6 +1,5 @@
 import { Empty, Panel } from "@/components/hud";
 import { QuoteForm, QuoteRemove } from "@/components/notes/note-forms";
-import { NotesTabs } from "@/components/notes/tabs";
 import { localDate } from "@/lib/time";
 import { listQuotes, quoteOfDay } from "@/domains/notes/quotes";
 import { getPool } from "@/server/runtime";
@@ -20,7 +19,6 @@ export default async function QuotesPage() {
         <h1 className="page-title">Citations</h1>
         <p className="page-intro">Une citation par jour sur le cockpit, choisie dans cette liste.</p>
       </div>
-      <NotesTabs current="/notes/citations" />
       <div className="g">
         <Panel id="du-jour" title="Citation du jour" span={6}>
           {today ? (

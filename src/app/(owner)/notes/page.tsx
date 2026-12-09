@@ -2,7 +2,6 @@ import Link from "next/link";
 import { formatAgo } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { NewNote, NoteSearch } from "@/components/notes/note-forms";
-import { NotesTabs } from "@/components/notes/tabs";
 import { embeddingsService } from "@/lib/env";
 import { BUILTIN_TEMPLATES, BUILTIN_TEMPLATE_IDS } from "@/domains/notes/format";
 import { listNotes, noteCategories, type NoteSummary } from "@/domains/notes/notes";
@@ -61,7 +60,6 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
           leur compte rendu.
         </p>
       </div>
-      <NotesTabs current="/notes" />
       <div className="g">
         <Panel id="chercher" title="Chercher" span={8}>
           <NoteSearch q={q} semanticAvailable={Boolean(embeddingsService())} />

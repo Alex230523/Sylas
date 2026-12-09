@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
 import { formatDay } from "@/components/format";
-import { InventoryTabs } from "@/components/notes/tabs";
 import { localDate } from "@/lib/time";
 import { listDocuments } from "@/domains/documents/documents";
 import { formatCents } from "@/domains/finances/format";
@@ -44,7 +43,6 @@ export default async function InventoryPage() {
         <h1 className="page-title">Inventaire</h1>
         <p className="page-intro">Tes livres, tes objets et leur valeur, ce que tu as prêté, ce qui te fait envie.</p>
       </div>
-      <InventoryTabs current="/inventaire" />
       <div className="g">
         <Panel id="chiffres" title="En chiffres" span={4}>
           <ul className="list" style={{ gap: 6 }}>

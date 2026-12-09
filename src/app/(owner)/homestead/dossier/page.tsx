@@ -1,4 +1,3 @@
-import { HomesteadTabs } from "@/components/notes/tabs";
 import { PrintButton } from "@/components/print-button";
 import { localDate } from "@/lib/time";
 import { formatCents } from "@/domains/finances/format";
@@ -45,9 +44,6 @@ export default async function HandoverPage() {
 
   return (
     <div className="stack dossier">
-      <div className="no-print">
-        <HomesteadTabs current="/homestead/dossier" />
-      </div>
       <header>
         <h1 className="page-title">Dossier de transmission du Homestead</h1>
         <p className="tiny muted">Établi le {localDate()} par SYLAS. À garder avec les papiers de la maison.</p>

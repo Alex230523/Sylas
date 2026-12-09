@@ -42,7 +42,7 @@ const ISBN = "9782999990128";
 test("chez moi : un logement, une pièce et un meuble dans le même atelier", async () => {
   await page.goto("/maison/plan");
   await expect(page.getByRole("heading", { name: "Plan 3D de chez moi", level: 1 })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Maison" }).getByRole("link", { name: "Plan 3D" })).toHaveAttribute(
+  await expect(page.getByRole("navigation", { name: "Chez moi" }).getByRole("link", { name: "Plan 3D" })).toHaveAttribute(
     "aria-current",
     "page",
   );

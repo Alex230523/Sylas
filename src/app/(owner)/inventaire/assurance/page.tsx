@@ -1,6 +1,5 @@
 import { Empty } from "@/components/hud";
 import { formatDay } from "@/components/format";
-import { InventoryTabs } from "@/components/notes/tabs";
 import { PrintButton } from "@/components/print-button";
 import { localDate } from "@/lib/time";
 import { formatCents } from "@/domains/finances/format";
@@ -26,9 +25,6 @@ export default async function InsurancePage() {
 
   return (
     <div className="stack dossier">
-      <div className="no-print">
-        <InventoryTabs current="/inventaire/assurance" />
-      </div>
       <div className="cluster" style={{ justifyContent: "space-between" }}>
         <div>
           <h1 className="page-title">Inventaire pour l&apos;assurance</h1>

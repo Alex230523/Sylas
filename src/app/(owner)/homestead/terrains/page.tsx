@@ -3,7 +3,6 @@ import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { listingStatuses } from "@/components/homestead/choices";
 import { CriteriaForm, ListingForm, ListingRating, RemoveButton } from "@/components/homestead/forms";
-import { HomesteadTabs } from "@/components/notes/tabs";
 import { localDate } from "@/lib/time";
 import { formatCents } from "@/domains/finances/format";
 import { label, LISTING_STATUSES, RESILIENCE, SETTLEMENTS, surfaceLabel } from "@/domains/homestead/format";
@@ -33,7 +32,6 @@ export default async function LandPage({ searchParams }: { searchParams: Promise
           regardé : la note sur 100 en tient compte.
         </p>
       </div>
-      <HomesteadTabs current="/homestead/terrains" />
       <div className="g">
         <Panel id="annonces" title="Annonces" aside={<b>{listings.length}</b>} span={8}>
           <div className="stack">

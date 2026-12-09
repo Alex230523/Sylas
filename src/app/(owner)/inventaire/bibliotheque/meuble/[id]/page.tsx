@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Bookcase } from "@/components/inventory/bookcase";
-import { InventoryTabs } from "@/components/notes/tabs";
 import { FURNITURE_STYLES, SITES } from "@/domains/homestead/plan-format";
 import { furnitureView, shelfTargets } from "@/domains/inventory/library";
 import { getPool } from "@/server/runtime";
@@ -35,7 +34,6 @@ export default async function FurniturePage({ params }: { params: Promise<{ id: 
           <Link href={view.site === "home" ? "/maison/plan" : "/homestead/plan"}>plan 3D</Link>.
         </p>
       </div>
-      <InventoryTabs current={null} />
       <Bookcase
         furniture={{ id: f.id, name: f.name, w: f.w, h: f.h, d: f.d, surface: FURNITURE_STYLES[f.style].surface }}
         shelves={view.shelves.map((s) => ({

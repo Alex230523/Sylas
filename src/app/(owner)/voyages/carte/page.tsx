@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
-import { TravelTabs } from "@/components/memory/tabs";
 import { WorldMap, type MapPinView } from "@/components/memory/world-map";
 import { mapDirectory } from "@/lib/env";
 import { localDate } from "@/lib/time";
@@ -53,7 +52,6 @@ export default async function MapPage() {
           les lieux prévus.
         </p>
       </div>
-      <TravelTabs current="/voyages/carte" />
       {base.installed ? (
         <WorldMap pins={pins} />
       ) : (

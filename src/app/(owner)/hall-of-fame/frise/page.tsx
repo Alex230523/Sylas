@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
-import { HallTabs } from "@/components/memory/tabs";
 import { localDate } from "@/lib/time";
 import { lifeTimeline, TIMELINE_KIND_LABELS } from "@/domains/halloffame/timeline";
 import { getPool } from "@/server/runtime";
@@ -20,7 +19,6 @@ export default async function TimelinePage() {
         <h1 className="page-title">Frise de vie</h1>
         <p className="page-intro">Tout ce qui a compté, du plus récent au plus ancien.</p>
       </div>
-      <HallTabs current="/hall-of-fame/frise" />
       {years.length === 0 && (
         <Panel id="vide" title="Frise" span={12}>
           <Empty>La frise se remplit avec tes voyages, tes billets, tes trophées et ta bucket list.</Empty>

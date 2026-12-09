@@ -1,5 +1,4 @@
 import { NoteGraphView } from "@/components/notes/note-graph";
-import { NotesTabs } from "@/components/notes/tabs";
 import { ITEM_KINDS } from "@/lib/items/kinds";
 import { noteGraph } from "@/domains/notes/graph";
 import { getPool } from "@/server/runtime";
@@ -21,7 +20,6 @@ export default async function NoteGraphPage() {
           voisines, clique pour l&apos;ouvrir ; glisse pour déplacer, molette ou deux doigts pour zoomer.
         </p>
       </div>
-      <NotesTabs current="/notes/graphe" />
       <NoteGraphView graph={graph} kindLabels={Object.fromEntries(Object.entries(ITEM_KINDS).map(([k, v]) => [k, v.label]))} />
     </div>
   );

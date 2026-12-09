@@ -2,7 +2,6 @@ import Link from "next/link";
 import { formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { TicketActions, TicketForm } from "@/components/memory/hall-forms";
-import { HallTabs } from "@/components/memory/tabs";
 import { localDate } from "@/lib/time";
 import { formatCents } from "@/domains/finances/format";
 import { TICKET_CATEGORIES, TICKET_LABELS, ticketLabel } from "@/domains/halloffame/format";
@@ -106,7 +105,6 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
           <Link href="/assistant#propositions">propositions</Link>).
         </p>
       </div>
-      <HallTabs current="/hall-of-fame/billets" />
       <form className="cluster" style={{ alignItems: "flex-end" }} method="get" aria-label="Filtrer les billets">
         <label className="field">
           <span>Année</span>

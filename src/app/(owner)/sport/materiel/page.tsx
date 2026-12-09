@@ -3,7 +3,6 @@ import Link from "next/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { EquipmentActions, EquipmentForm, MaintenanceActions, MaintenanceForm } from "@/components/sport/progress-editors";
-import { SportTabs } from "@/components/sport/tabs";
 import { localDate } from "@/lib/time";
 import { EQUIPMENT_LABELS, listEquipment } from "@/domains/sport/equipment";
 import { formatKm } from "@/domains/sport/format";
@@ -40,7 +39,6 @@ export default async function EquipmentPage() {
           Quand un entretien arrive à son intervalle, une tâche te le rappelle ; la cocher remet le compteur à zéro.
         </p>
       </div>
-      <SportTabs current="/sport/materiel" />
       <div className="g">
         {equipment.length === 0 && (
           <Panel id="vide" title="Matériel" span={12}>

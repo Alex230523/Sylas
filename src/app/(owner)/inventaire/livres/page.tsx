@@ -3,7 +3,6 @@ import { Empty, Panel } from "@/components/hud";
 import { formatDay } from "@/components/format";
 import { bookFormatOptions, bookStatusOptions } from "@/components/inventory/choices";
 import { BookAdd, BookStatusButton } from "@/components/inventory/forms";
-import { InventoryTabs } from "@/components/notes/tabs";
 import { listBooks } from "@/domains/inventory/books";
 import { BOOK_STATUS_IDS, BOOK_STATUSES, type BookStatus } from "@/domains/inventory/format";
 import { getPool } from "@/server/runtime";
@@ -29,7 +28,6 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
         <h1 className="page-title">Livres</h1>
         <p className="page-intro">Scanne le code-barres au dos d&apos;un livre : SYLAS remplit la fiche et la couverture.</p>
       </div>
-      <InventoryTabs current="/inventaire/livres" />
       <div className="g">
         <Panel id="ajouter" title="Ajouter un livre" span={4}>
           <BookAdd statuses={bookStatusOptions} formats={bookFormatOptions} />

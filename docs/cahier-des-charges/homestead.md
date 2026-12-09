@@ -16,6 +16,8 @@ Le projet d'autonomie : lieux, systèmes, phases et budget.
 
 ### Plan 3D (lot 10, [ADR 0037](../decisions/0037-plan-3d-du-homestead.md))
 
+Depuis le 9 décembre 2026, le menu Maison › Homestead › Plan 3D ouvre directement une vue : Plan, Eau, Électricité, Chaleur ou Déchets (`/homestead/plan?vue=eau`, `electricite`, `chaleur`, `dechets`) ; l'adresse suit la vue choisie dans l'atelier.
+
 - Plan 3D libre du terrain (tourner, zoomer), style méditerranéen doux : pierre grise, enduit clair, bois, arcades, tuiles ou toits végétalisés, cyprès et oliviers. — **Livré** : 23 sortes de parties (bâtiment, pièce, cloître ou cour, kiosque, pergola, terrasse, allée, bac, serre, verger, arbre, haie, poulailler, piscine naturelle, bassin, fontaine, puits, citerne, phyto-épuration, panneaux, batterie, compost, autre).
 - Clic sur une partie → fenêtres flottantes sur les côtés, toutes ouvertes, déplaçables, place retenue. — **Livré** : Aperçu, Énergie, Eau, Entretien et automatisations, Actions (appareils de sa zone Home Assistant), À faire, Budget, Plantes.
 - Ajouter, déplacer, régler, enlever une partie ; planifier une partie (étapes et budget). — **Livré** : sur l'ordinateur (« Modifier le plan ») ; une partie à planifier crée ou reprend son espace (état, phase, budget, dépenses d'Actual) ; étapes types en tâches ; enlever = archiver, remettre d'un clic.

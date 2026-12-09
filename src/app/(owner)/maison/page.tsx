@@ -9,7 +9,6 @@ import { homeAssistantStatus } from "@/connectors/home-accounts";
 import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
-import { HomeTabs } from "@/components/notes/tabs";
 
 export const metadata = { title: "Maison" };
 
@@ -93,7 +92,6 @@ export default async function HomePage() {
           {status.connected && <RefreshHome />}
         </div>
       </div>
-      <HomeTabs current="/maison" />
 
       {!status.connected ? (
         <Panel id="brancher" title="Home Assistant">

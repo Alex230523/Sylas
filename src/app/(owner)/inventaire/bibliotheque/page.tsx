@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
 import { GenreProposals, PlaceItem, ShelvingProposal } from "@/components/inventory/library-panels";
-import { InventoryTabs } from "@/components/notes/tabs";
 import { FURNITURE_STYLES, SITES, type Site } from "@/domains/homestead/plan-format";
 import { genreCounts, genreProposals } from "@/domains/inventory/genres";
 import { libraryView, shelfTargets } from "@/domains/inventory/library";
@@ -44,7 +43,6 @@ export default async function LibraryPage({ searchParams }: { searchParams: Sear
           Homestead (le <Link href="/inventaire/demenagement">déménagement</Link> en découle).
         </p>
       </div>
-      <InventoryTabs current="/inventaire/bibliotheque" />
       <nav className="tabs" aria-label="Maison">
         {(["home", "homestead"] as const).map((s) => (
           <Link key={s} href={`/inventaire/bibliotheque?maison=${s}`} aria-current={s === site ? "page" : undefined}>

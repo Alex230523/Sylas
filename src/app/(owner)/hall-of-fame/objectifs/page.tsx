@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { LifeGoalActions, LifeGoalForm } from "@/components/memory/hall-forms";
-import { HallTabs } from "@/components/memory/tabs";
 import { localDate } from "@/lib/time";
 import { LIFE_GOAL_LABELS, LIFE_GOAL_METRICS, PACE_LABELS, TICKET_CATEGORIES, TICKET_LABELS } from "@/domains/halloffame/format";
 import { listLifeGoals } from "@/domains/halloffame/goals";
@@ -33,7 +32,6 @@ export default async function LifeGoalsPage({ searchParams }: { searchParams: Pr
         <h1 className="page-title">Objectifs {year}</h1>
         <p className="page-intro">Fixe-toi quelques caps pour l&apos;année : SYLAS compte tout seul où tu en es.</p>
       </div>
-      <HallTabs current="/hall-of-fame/objectifs" />
       <nav className="cluster" aria-label="Années">
         {[current - 1, current, current + 1].map((y) => (
           <a key={y} className="btn small" href={`/hall-of-fame/objectifs?annee=${y}`} aria-current={y === year ? "page" : undefined}>

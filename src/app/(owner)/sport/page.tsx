@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { formatAgo, formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
-import { SportTabs } from "@/components/sport/tabs";
 import { PendingWorkoutActions } from "@/components/sport/workout-forms";
 import { addDays, localDate, startOfWeek } from "@/lib/time";
 import { stravaStatus } from "@/connectors/sport-accounts";
@@ -62,7 +61,6 @@ export default async function SportPage() {
           Réglages →
         </Link>
       </div>
-      <SportTabs current="/sport" />
 
       {receipts.length === 0 && (
         <p className="alert">
