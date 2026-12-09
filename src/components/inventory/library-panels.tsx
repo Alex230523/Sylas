@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BOOK_GENRE_IDS, BOOK_GENRES } from "@/domains/inventory/library-format";
 import { submitHandler } from "../forms";
+import { Panel } from "../hud";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
@@ -15,10 +16,45 @@ type Proposal = { id: string; title: string; authors: string[]; proposal: string
 
 const genreLabel = (g: string) => BOOK_GENRES[g as keyof typeof BOOK_GENRES] ?? g;
 
-/** Genres proposés : chaque liste est préremplie ; « Valider » enregistre tout ce qui est affiché. */
+/**
+ * Genres proposés : chaque liste est préremplie ; « Valider » enregistre tout
+ * ce qui est affiché. Le bloc reste en place (avec sa confirmation) quand la
+ * dernière proposition vient d'être validée : sans ça, le rafraîchissement le
+ * retirait avant qu'Alex ait lu « genre(s) validé(s) ».
+ */
 export function GenreProposals({ proposals }: { proposals: Proposal[] }) {
   const { busy, error, notice, run } = useAction();
   const shown = proposals.slice(0, 60);
+  if (!proposals.length && !notice && !error) return null;
+  return (
+    <Panel id="genres" title="Genres proposés" aside={<b>{proposals.length}</b>} span={12}>
+      <p className="tiny muted">
+        D&apos;après Open Library, ou proposés par Claude (titre et auteur seulement). Corrige si besoin, puis valide.
+      </p>
+      {proposals.length ? (
+        <GenreForm shown={shown} total={proposals.length} busy={busy} error={error} notice={notice} run={run} />
+      ) : (
+        <Feedback error={error} notice={notice} />
+      )}
+    </Panel>
+  );
+}
+
+function GenreForm({
+  shown,
+  total,
+  busy,
+  error,
+  notice,
+  run,
+}: {
+  shown: Proposal[];
+  total: number;
+  busy: boolean;
+  error: string;
+  notice: string;
+  run: ReturnType<typeof useAction>["run"];
+}) {
   return (
     <form
       className="stack"
@@ -53,7 +89,7 @@ export function GenreProposals({ proposals }: { proposals: Proposal[] }) {
         <button type="submit" className="btn small primary" disabled={busy}>
           Valider {shown.length > 1 ? `les ${shown.length} genres` : "ce genre"}
         </button>
-        {proposals.length > shown.length && <span className="tiny muted">Les suivants s&apos;afficheront ensuite.</span>}
+        {total > shown.length && <span className="tiny muted">Les suivants s&apos;afficheront ensuite.</span>}
       </div>
     </form>
   );
