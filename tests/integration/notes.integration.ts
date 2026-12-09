@@ -25,7 +25,15 @@ import {
   updateNote,
 } from "@/domains/notes/notes";
 import { createQuote, listQuotes, quoteOfDay, removeQuote } from "@/domains/notes/quotes";
-import { embeddingStatus, embedPendingNotes, semanticSearch, type Embedder } from "@/domains/notes/semantic";
+import {
+  embeddingStatus,
+  embedPendingNotes,
+  INDEX_CANDIDATES,
+  INDEXED_CANDIDATES_SQL,
+  noteVectorIndex,
+  semanticSearch,
+  type Embedder,
+} from "@/domains/notes/semantic";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FakeAnthropic, reply } from "../support/fake-anthropic";
 
@@ -46,7 +54,7 @@ const aiDeps = () => ({ keyring, env: { SYLAS_ANTHROPIC_BASE_URL: ai.url } });
  * Deux textes qui partagent des mots sont proches ; c'est assez pour vérifier
  * le classement sans le vrai modèle.
  */
-function fakeEmbedder(model = "faux-modele"): Embedder & { calls: string[][] } {
+function fakeEmbedder(model = "faux-modele", dimensions = 64): Embedder & { calls: string[][] } {
   const calls: string[][] = [];
   const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   return {
@@ -55,10 +63,10 @@ function fakeEmbedder(model = "faux-modele"): Embedder & { calls: string[][] } {
     async embed(texts, kind) {
       calls.push(texts.map((t) => `${kind}:${t.slice(0, 20)}`));
       return texts.map((text) => {
-        const vector = Array.from({ length: 64 }, () => 0.001);
+        const vector = Array.from({ length: dimensions }, () => 0.001);
         for (const word of fold(text).match(/[a-z]{4,}/g) ?? []) {
           let h = 0;
-          for (const c of word) h = (h * 31 + c.charCodeAt(0)) % 64;
+          for (const c of word) h = (h * 31 + c.charCodeAt(0)) % dimensions;
           vector[h]! += 1;
         }
         return vector;
@@ -332,5 +340,47 @@ describe("recherche par le sens", () => {
     await removeNote(db.pool, garden, "owner");
     expect((await semanticSearch(db.pool, embedder, "semer tomates potager")).map((h) => h.id)).not.toContain(garden);
     expect(await semanticSearch(db.pool, embedder, "   ")).toEqual([]);
+  });
+
+  it("passe par l'index pgvector quand il existe, avec le même résultat que la comparaison complète", async () => {
+    // 384 dimensions : la taille de multilingual-e5-small, celle de l'index (migration 0030).
+    const embedder = fakeEmbedder("faux-384", 384);
+    const notes = [
+      ["Semis de printemps", "Semer tomates courgettes potager arrosage paillage"],
+      ["Entretien du vélo", "Chaîne pneus freins graissage atelier"],
+      ["Recettes d'été", "Tomates basilic courgettes salade gaspacho"],
+    ];
+    for (const [title, text] of notes) {
+      await createNote(db.pool, { title: title!, body: { type: "doc", content: [nodes.paragraph(text!)] } }, "owner");
+    }
+    await embedPendingNotes(db.pool, embedder, 100);
+
+    const question = "quand semer les tomates au potager ?";
+    const indexed = await semanticSearch(db.pool, embedder, question);
+    const scanned = await semanticSearch(db.pool, embedder, question, 10, { useIndex: false });
+    expect(indexed.map((h) => h.id)).toEqual(scanned.map((h) => h.id));
+    indexed.forEach((hit, i) => expect(hit.score).toBeCloseTo(scanned[i]!.score, 5));
+    expect(indexed[0]!.title).toBe("Semis de printemps");
+
+    // L'index existe exactement là où pgvector est installé (CI, production) ; pas sur le PostgreSQL embarqué.
+    const available = (await db.pool.query(`SELECT 1 FROM pg_available_extensions WHERE name = 'vector'`)).rowCount === 1;
+    expect(await noteVectorIndex(db.pool)).toBe(available);
+    if (available) {
+      // La requête porte bien l'expression de l'index (sinon PostgreSQL l'ignorerait sans rien dire).
+      const client = await db.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL enable_seqscan = off");
+        const plan = await client.query<{ "QUERY PLAN": string }>(`EXPLAIN ${INDEXED_CANDIDATES_SQL}`, [
+          Array.from({ length: 384 }, (_, i) => (i === 0 ? 1 : 0)),
+          embedder.model,
+          INDEX_CANDIDATES,
+        ]);
+        expect(plan.rows.map((r) => r["QUERY PLAN"]).join("\n")).toContain("note_chunks_embedding_384");
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    }
   });
 });

@@ -24,6 +24,33 @@ export type Embedder = {
 /** Sous ce score, un morceau n'est pas montré (bruit). */
 export const MIN_SIMILARITY = 0.3;
 
+/** Taille des vecteurs couverts par l'index pgvector (multilingual-e5-small, migration 0031). */
+export const INDEXED_DIMENSIONS = 384;
+
+/** Morceaux candidats lus dans l'index avant de les regrouper par note : assez pour remplir dix notes. */
+export const INDEX_CANDIDATES = 200;
+
+/**
+ * L'index HNSW existe-t-il ? Seulement là où pgvector est installé (production,
+ * CI) ; ailleurs, la recherche compare tous les morceaux, avec le même résultat.
+ */
+export async function noteVectorIndex(db: Queryable): Promise<boolean> {
+  return (await db.query(`SELECT 1 FROM pg_indexes WHERE indexname = 'note_chunks_embedding_384'`)).rowCount === 1;
+}
+
+/**
+ * Les morceaux les plus proches par l'index : la requête porte sur la seule
+ * table des morceaux, avec exactement l'expression et le filtre de l'index
+ * (sinon PostgreSQL ne s'en sert pas). Le score est rendu positif comme
+ * `sylas_dot` (`<#>` donne le produit scalaire négatif).
+ */
+export const INDEXED_CANDIDATES_SQL = `
+  SELECT item_id, text, -(embedding::vector(384) <#> $1::real[]::vector(384)) AS score
+    FROM note_chunks
+   WHERE cardinality(embedding) = 384 AND model = $2
+   ORDER BY embedding::vector(384) <#> $1::real[]::vector(384)
+   LIMIT $3`;
+
 export function textHash(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -96,21 +123,29 @@ export async function embedPendingNotes(db: Queryable, embedder: Embedder, limit
 
 export type SemanticHit = { id: string; title: string; snippet: string; score: number; category: string | null };
 
-/** Les notes dont un morceau est le plus proche de la question, avec ce morceau comme extrait. */
-export async function semanticSearch(db: Queryable, embedder: Embedder, question: string, limit = 10): Promise<SemanticHit[]> {
+type ScoredChunk = { item_id: string; title: string; text: string; score: number; category: string | null };
+
+/**
+ * Les notes dont un morceau est le plus proche de la question, avec ce morceau
+ * comme extrait. Par l'index pgvector quand il existe et que les vecteurs ont
+ * sa taille ; sinon en comparant tous les morceaux. `useIndex: false` force la
+ * comparaison complète (les tests vérifient que les deux chemins s'accordent).
+ */
+export async function semanticSearch(
+  db: Queryable,
+  embedder: Embedder,
+  question: string,
+  limit = 10,
+  options: { useIndex?: boolean } = {},
+): Promise<SemanticHit[]> {
   const q = question.trim().slice(0, 500);
   if (!q) return [];
-  const [vector] = await embedder.embed([q], "query");
-  if (!vector) return [];
-  return (
-    await db.query<{ item_id: string; title: string; text: string; score: number; category: string | null }>(
-      `SELECT DISTINCT ON (c.item_id) c.item_id, i.title, c.text, sylas_dot(c.embedding, $1::real[]) AS score, n.category
-         FROM note_chunks c JOIN notes n ON n.item_id = c.item_id JOIN items i ON i.id = c.item_id
-        WHERE i.archived_at IS NULL AND c.model = $2
-        ORDER BY c.item_id, score DESC`,
-      [normalize(vector), embedder.model],
-    )
-  ).rows
+  const [raw] = await embedder.embed([q], "query");
+  if (!raw) return [];
+  const vector = normalize(raw);
+  const indexed = options.useIndex !== false && vector.length === INDEXED_DIMENSIONS && (await noteVectorIndex(db));
+  const rows = indexed ? await indexedChunks(db, vector, embedder.model) : await scannedChunks(db, vector, embedder.model);
+  return rows
     .filter((r) => r.score >= MIN_SIMILARITY)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
@@ -121,6 +156,40 @@ export async function semanticSearch(db: Queryable, embedder: Embedder, question
       score: r.score,
       category: r.category,
     }));
+}
+
+/** Comparaison complète : le meilleur morceau de chaque note. */
+async function scannedChunks(db: Queryable, vector: number[], model: string): Promise<ScoredChunk[]> {
+  return (
+    await db.query<ScoredChunk>(
+      `SELECT DISTINCT ON (c.item_id) c.item_id, i.title, c.text, sylas_dot(c.embedding, $1::real[]) AS score, n.category
+         FROM note_chunks c JOIN notes n ON n.item_id = c.item_id JOIN items i ON i.id = c.item_id
+        WHERE i.archived_at IS NULL AND c.model = $2
+        ORDER BY c.item_id, score DESC`,
+      [vector, model],
+    )
+  ).rows;
+}
+
+/**
+ * Par l'index : les morceaux candidats, puis le meilleur de chaque note encore
+ * en place. Le parcours itératif de pgvector 0.8 continue tant que le filtre
+ * du modèle écarte des morceaux ; l'ordre « relâché » est retrié ici.
+ */
+async function indexedChunks(db: Queryable, vector: number[], model: string): Promise<ScoredChunk[]> {
+  return withTransaction(db, async (client) => {
+    await client.query(`SET LOCAL hnsw.ef_search = ${INDEX_CANDIDATES}`);
+    await client.query(`SET LOCAL hnsw.iterative_scan = relaxed_order`);
+    return (
+      await client.query<ScoredChunk>(
+        `SELECT DISTINCT ON (c.item_id) c.item_id, i.title, c.text, c.score, n.category
+           FROM (${INDEXED_CANDIDATES_SQL}) c JOIN notes n ON n.item_id = c.item_id JOIN items i ON i.id = c.item_id
+          WHERE i.archived_at IS NULL
+          ORDER BY c.item_id, c.score DESC`,
+        [vector, model, INDEX_CANDIDATES],
+      )
+    ).rows;
+  });
 }
 
 /** Où en est la recherche par le sens (Réglages › Notes). */

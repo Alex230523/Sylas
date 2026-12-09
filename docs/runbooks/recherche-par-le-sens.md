@@ -40,11 +40,11 @@ Sur le NAS, dans `deploy/` :
 
 ## Mémoire et disque
 
-Environ **1 Go de RAM** quand il tourne, ~500 Mo de disque pour le modèle. Les vecteurs sont dans PostgreSQL (`note_chunks`), donc dans les sauvegardes ; le dossier `data/embeddings` n'a pas besoin d'être sauvegardé (le modèle se retélécharge).
+Environ **1 Go de RAM** quand il tourne, ~500 Mo de disque pour le modèle. Les vecteurs sont dans PostgreSQL (`note_chunks`), donc dans les sauvegardes, avec leur index pgvector (migration 0030 : une base sauvegardée se restaure donc sur une image qui a pgvector, comme celle du NAS) ; le dossier `data/embeddings` n'a pas besoin d'être sauvegardé (le modèle se retélécharge).
 
 ## Mise à jour
 
-Dependabot propose la nouvelle image (`ghcr.io/huggingface/text-embeddings-inference:cpu-…`) avec les autres. **Ne pas changer de modèle** sans raison : un autre modèle donne d'autres vecteurs, et le worker recalcule alors toutes les notes (c'est automatique, mais long sur un NAS). Le modèle est écrit à deux endroits qui vont ensemble : `command` du service dans `deploy/compose.yaml` et la valeur par défaut de `SYLAS_EMBEDDINGS_MODEL` (`src/lib/env.ts`) ; `tests/unit/deploy-images.test.ts` vérifie qu'ils sont égaux.
+Dependabot propose la nouvelle image (`ghcr.io/huggingface/text-embeddings-inference:cpu-…`) avec les autres. **Ne pas changer de modèle** sans raison : un autre modèle donne d'autres vecteurs, et le worker recalcule alors toutes les notes (c'est automatique, mais long sur un NAS). Un modèle qui ne fait pas 384 dimensions perd aussi l'index pgvector (la recherche compare alors tous les morceaux) ; il faudrait une migration pour un index à sa taille. Le modèle est écrit à deux endroits qui vont ensemble : `command` du service dans `deploy/compose.yaml` et la valeur par défaut de `SYLAS_EMBEDDINGS_MODEL` (`src/lib/env.ts`) ; `tests/unit/deploy-images.test.ts` vérifie qu'ils sont égaux.
 
 ## Couper
 
