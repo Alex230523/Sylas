@@ -342,6 +342,39 @@ test("agenda : une date d'une série se supprime seule", async () => {
   await pool.end();
 });
 
+test("agenda : un conflit avec Apple Calendar montre les deux versions et se tranche", async () => {
+  // Une modification faite dans SYLAS pendant que l'iPhone modifiait le même événement, comme après un envoi refusé (412).
+  const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  const event = await createLocalEvent(
+    pool,
+    { title: "Dîner (e2e)", startDate: localDate(), startTime: "19:00", endTime: "21:00" },
+    "owner",
+  );
+  const mine = (await pool.query<{ ics: string }>(`SELECT ics FROM calendar_events WHERE item_id = $1`, [event.id])).rows[0]!.ics;
+  await pool.query(
+    `UPDATE calendar_outbox SET status = 'conflict', last_error = 'modified_remotely', operation = 'update', processed_at = now()
+      WHERE event_item_id = $1`,
+    [event.id],
+  );
+  await pool.query(`UPDATE calendar_events SET ics = $2, sync_state = 'synced' WHERE item_id = $1`, [
+    event.id,
+    mine.replace("SUMMARY:Dîner (e2e)", "SUMMARY:Dîner chez les voisins (e2e)"),
+  ]);
+
+  await page.goto(`/agenda/evenements/${event.id}`);
+  const panel = page.getByRole("region", { name: "Conflit avec Apple Calendar" });
+  const title = panel.getByRole("row", { name: /Titre/ });
+  await expect(title).toContainText("Dîner chez les voisins (e2e)");
+  await expect(title).toContainText("Dîner (e2e)");
+  await expectNoA11yViolations(page);
+  await panel.getByRole("button", { name: "Garder la version d'Apple Calendar" }).click();
+  await expect(page.getByRole("region", { name: "Conflit avec Apple Calendar" })).toHaveCount(0);
+  expect((await pool.query(`SELECT last_error FROM calendar_outbox WHERE event_item_id = $1`, [event.id])).rows[0]).toEqual({
+    last_error: "resolved_theirs",
+  });
+  await pool.end();
+});
+
 test("raccourci iOS : jeton montré une fois, capture rangée « à trier »", async () => {
   await page.goto("/reglages/raccourcis");
   await page.getByLabel("Nom de l'appareil").fill("iPhone e2e");

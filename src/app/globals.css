@@ -2704,3 +2704,7 @@ tr[aria-current="true"] td {
   align-items: center;
   gap: 4px;
 }
+/* Conflit avec Apple Calendar : ce qui diffère se repère sans la couleur (gras), et avec. */
+.conflict-table tr[data-differs] td {
+  background: var(--warn-soft);
+}

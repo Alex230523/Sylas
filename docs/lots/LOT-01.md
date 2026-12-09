@@ -56,7 +56,7 @@ Détail par table : [ARCHITECTURE.md](../ARCHITECTURE.md#modèle-de-données-lot
 - iCloud n'accepte les applications tierces que par un **mot de passe d'application** (double authentification du compte Apple obligatoire).
 - Un TZID inconnu de la base des fuseaux (nom Windows d'une invitation Outlook, par exemple) est lu à l'heure de Bruxelles.
 - ~~Une suppression faite dans SYLAS sur un événement répété supprime **toute la série**.~~ Corrigé le 9 décembre 2026 : une date, ou cette date et les suivantes, se suppriment seules ([évolution](../evolutions/2026-12-09-b-agenda-une-date-d-une-serie.md)).
-- Un conflit (même événement modifié des deux côtés avant l'envoi) garde la version d'Apple Calendar : la modification faite dans SYLAS est perdue, et une notification le dit.
+- ~~Un conflit (même événement modifié des deux côtés avant l'envoi) garde la version d'Apple Calendar : la modification faite dans SYLAS est perdue, et une notification le dit.~~ Corrigé le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-e-agenda-conflit.md)) : la modification attend 30 jours sur la fiche de l'événement, qui montre les deux versions côte à côte.
 - Après 10 essais d'envoi en échec (iCloud injoignable), un changement attend un « Réessayer » dans Réglages › Agenda ; il reste visible dans SYLAS en attendant.
 - Le glisser-déposer se fait à la souris (grand écran) ; sur iPhone, le bouton « Planifier » fait la même chose.
 - Le flux de Powerchair Manager est lu toutes les heures (« Synchroniser maintenant » pour forcer).

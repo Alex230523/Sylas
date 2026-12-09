@@ -28,7 +28,8 @@ import {
  * écrire chez le serveur avec If-Match / If-None-Match. En cas de conflit
  * (l'iPhone a modifié l'événement entre-temps), la version du serveur gagne,
  * le changement de SYLAS est mis de côté et Alex reçoit une notification : rien
- * n'est jamais écrasé en silence.
+ * n'est jamais écrasé en silence. Il le retrouve sur la fiche de l'événement
+ * et choisit la version à garder (`resolveConflict`, events.ts).
  */
 export type SyncCounts = { created: number; updated: number; deleted: number; skipped: number };
 
@@ -278,7 +279,9 @@ async function conflict(
   const what = row.operation === "create" ? "La création" : row.operation === "update" ? "La modification" : "La suppression";
   const why =
     reason === "modified_remotely"
-      ? "l'événement a été modifié dans Apple Calendar entre-temps ; la version d'Apple Calendar est gardée."
+      ? row.operation === "create"
+        ? "l'événement a été modifié dans Apple Calendar entre-temps ; la version d'Apple Calendar est gardée."
+        : "l'événement a été modifié dans Apple Calendar entre-temps. La version d'Apple Calendar est gardée pour l'instant ; ta modification t'attend sur la fiche de l'événement, pour la reprendre si tu veux."
       : reason === "deleted_remotely"
         ? "l'événement a été supprimé dans Apple Calendar entre-temps."
         : "ce calendrier est en lecture seule chez iCloud ; il est désormais marqué ainsi dans SYLAS.";
