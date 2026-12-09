@@ -99,3 +99,72 @@ export function bankSyncSourceLabel(source: string | null): string {
 export function needsCategory(tx: { categoryId: string | null; transfer: boolean; startingBalance: boolean }, offBudget: boolean): boolean {
   return !tx.categoryId && !tx.transfer && !tx.startingBalance && !offBudget;
 }
+
+/** Une ligne lue de l'historique du budget : une catégorie de dépense, un mois. */
+export type BudgetMonthRecord = {
+  connectorId: string;
+  categoryId: string;
+  name: string;
+  group: string;
+  month: string;
+  budgetedCents: number;
+  /** Négatif pour une dépense, comme dans Actual. */
+  spentCents: number;
+  balanceCents: number;
+};
+
+export type BudgetHistoryCell = { spentCents: number; budgetedCents: number; overspent: boolean } | null;
+
+export type BudgetHistory = {
+  months: string[];
+  rows: { key: string; name: string; group: string; cells: BudgetHistoryCell[] }[];
+  totals: BudgetHistoryCell[];
+};
+
+/**
+ * Le tableau des douze derniers mois : une ligne par catégorie de dépense
+ * (dans l'ordre reçu), une case par mois. Une case vide (`null`) : SYLAS n'a
+ * pas de photo de ce mois. Les dépenses sont en positif ; « dépassé » suit
+ * Actual (reste négatif, report compris), comme le bloc des dépassements.
+ * Une catégorie sans rien de prévu ni dépensé sur la période n'a pas de ligne.
+ */
+export function buildBudgetHistory(months: readonly string[], records: readonly BudgetMonthRecord[]): BudgetHistory {
+  const index = new Map(months.map((m, i) => [m, i]));
+  const rows = new Map<string, BudgetHistory["rows"][number]>();
+  for (const r of records) {
+    const i = index.get(r.month);
+    if (i === undefined) continue;
+    const key = `${r.connectorId}:${r.categoryId}`;
+    const row = rows.get(key) ?? { key, name: r.name, group: r.group, cells: months.map(() => null) };
+    row.cells[i] = { spentCents: -r.spentCents, budgetedCents: r.budgetedCents, overspent: r.balanceCents < 0 };
+    rows.set(key, row);
+  }
+  const kept = [...rows.values()].filter((row) => row.cells.some((c) => c && (c.spentCents !== 0 || c.budgetedCents !== 0)));
+  const totals = months.map((_, i) => {
+    const cells = kept.map((row) => row.cells[i]).filter((c): c is NonNullable<BudgetHistoryCell> => c !== null);
+    if (!cells.length) return null;
+    return {
+      spentCents: cells.reduce((n, c) => n + c.spentCents, 0),
+      budgetedCents: cells.reduce((n, c) => n + c.budgetedCents, 0),
+      overspent: cells.some((c) => c.overspent),
+    };
+  });
+  return { months: [...months], rows: kept, totals };
+}
+
+/** Mois court pour un en-tête de colonne : « janv. 26 ». */
+export function shortMonthLabel(month: string): string {
+  const [year, m] = month.split("-").map(Number) as [number, number];
+  return `${SHORT_MONTHS[m - 1]} ${String(year).slice(2)}`;
+}
+
+const SHORT_MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+const WHOLE_EURO = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+
+/** Montant arrondi à l'euro, pour un tableau dense (l'historique du budget). */
+export function formatWholeCents(cents: number): string {
+  // Arrondi « au plus loin de zéro » : −49,50 € s'affiche −50 €, comme 49,50 € s'affiche 50 €.
+  const euros = Math.sign(cents) * Math.round(Math.abs(cents) / 100) || 0;
+  return WHOLE_EURO.format(euros).replace("-", "−");
+}

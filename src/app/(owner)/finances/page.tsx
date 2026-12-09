@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { formatAgo, formatDay } from "@/components/format";
 import { ContextChip, Empty, Panel, StatusDot, type Status } from "@/components/hud";
+import { BudgetHistoryTable } from "@/components/finances/budget-history";
 import { NetWorthChart } from "@/components/finances/net-worth-chart";
 import { TransactionTable } from "@/components/finances/transaction-table";
 import { addDays, localDate } from "@/lib/time";
 import { bankSyncStatusLabel, formatCents, formatSignedCents, monthLabel } from "@/domains/finances/format";
 import {
+  budgetHistory,
   listBudgets,
   listCategories,
   listTransactions,
@@ -46,8 +48,9 @@ export default async function FinancesPage() {
     getFinanceSettings(pool),
     personalBudgetIds(pool),
   ]);
-  const [series, categoryLists, budgetLines] = await Promise.all([
+  const [series, history, categoryLists, budgetLines] = await Promise.all([
     netWorthSeries(pool, personal, today, 12),
+    budgetHistory(pool, personal, today, 12),
     Promise.all(budgets.map(async (b) => [b.connectorId, await listCategories(pool, b.connectorId)] as const)),
     Promise.all(budgets.map(async (b) => ({ budget: b, lines: overspent(await monthBudget(pool, b.connectorId, month)) }))),
   ]);
@@ -71,12 +74,6 @@ export default async function FinancesPage() {
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/finances/transactions">
-            Transactions →
-          </Link>
-          <Link className="lnk" href="/finances/revue">
-            Revue du mois →
-          </Link>
           {publicUrl && (
             <a className="lnk" href={publicUrl} target="_blank" rel="noreferrer">
               Ouvrir Actual →
@@ -242,6 +239,19 @@ export default async function FinancesPage() {
               SYLAS demande la synchro bancaire à Actual toutes les {settings.bankSyncHours || "—"} heures ; les banques limitent à quatre
               accès par jour. <Link href="/reglages/finances#comptes">Dates des accès bancaires</Link>
             </p>
+          </Panel>
+
+          <Panel
+            id="historique"
+            title="Douze derniers mois"
+            span={12}
+            aside={<span className="tiny">dépensé / prévu · {personalNames.join(", ")}</span>}
+          >
+            {history.rows.length === 0 ? (
+              <Empty>L&apos;historique se remplit à chaque lecture d&apos;Actual : chaque mois y est gardé tel qu&apos;à sa fin.</Empty>
+            ) : (
+              <BudgetHistoryTable history={history} />
+            )}
           </Panel>
         </div>
       )}

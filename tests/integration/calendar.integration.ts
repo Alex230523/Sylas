@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
+import { listAudit } from "@/lib/audit/audit";
 import { listEvents } from "@/lib/events/events";
 import { listLinks } from "@/lib/items/links";
 import { createLogger } from "@/lib/logger";
@@ -12,8 +13,10 @@ import {
   createLocalEvent,
   deleteLocalEvent,
   deleteOccurrence,
+  eventConflict,
   getCalendarEvent,
   listOccurrences,
+  resolveConflict,
   updateLocalEvent,
 } from "@/domains/calendar/events";
 import { pullCalendars, pushOutbox } from "@/domains/calendar/sync";
@@ -208,6 +211,42 @@ describe("envoi vers Apple Calendar", () => {
     const notifications = await listNotifications(db.pool, { limit: 5 });
     expect(notifications[0]).toMatchObject({ level: "warning", title: expect.stringContaining("changement non appliqué") });
     expect((await listEvents(db.pool, { itemId: event.id })).some((e) => e.type === "calendar.change_conflicted")).toBe(true);
+
+    // La modification de SYLAS n'est pas perdue : la fiche montre les deux versions.
+    const conflict = (await eventConflict(db.pool, event.id))!;
+    expect(conflict).toMatchObject({
+      operation: "update",
+      mine: { title: "Réunion des parents" },
+      theirs: { title: "Réunion parents (salle B)" },
+    });
+    // « Reprendre ma modification » : elle repart, par-dessus la version de l'iPhone, avec le bon ETag.
+    await resolveConflict(db.pool, event.id, { conflictId: conflict.id, choice: "mine" }, "owner", NOW);
+    expect(await eventConflict(db.pool, event.id)).toBeNull();
+    expect((await getCalendarEvent(db.pool, event.id))!).toMatchObject({ title: "Réunion des parents", syncState: "pending_update" });
+    expect((await push()).pushed).toBe(1);
+    expect(server.object(href)!.ics).toContain("SUMMARY:Réunion des parents");
+    await expect(resolveConflict(db.pool, event.id, { conflictId: conflict.id, choice: "theirs" }, "owner")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+
+    // Un second conflit, tranché pour l'iPhone : rien ne part.
+    server.putDirectly(
+      home,
+      href.slice(home.length),
+      server.object(href)!.ics.replace("SUMMARY:Réunion des parents", "SUMMARY:Réunion annulée ?"),
+    );
+    await updateLocalEvent(db.pool, event.id, { location: "École" }, "owner", NOW);
+    expect((await push()).conflict).toBe(1);
+    const second = (await eventConflict(db.pool, event.id))!;
+    expect(second.mine).toMatchObject({ location: "École" });
+    await resolveConflict(db.pool, event.id, { conflictId: second.id, choice: "theirs" }, "owner");
+    expect(await eventConflict(db.pool, event.id)).toBeNull();
+    expect((await getCalendarEvent(db.pool, event.id))!).toMatchObject({ title: "Réunion annulée ?", syncState: "synced" });
+    const audits = await listAudit(db.pool, { limit: 10 });
+    expect(audits.filter((a) => a.action === "calendar.conflict_resolved").map((a) => a.details)).toEqual([
+      { choice: "theirs", operation: "update" },
+      { choice: "mine", operation: "update" },
+    ]);
   });
 
   it("reconnaît une écriture passée dont la réponse s'est perdue", async () => {

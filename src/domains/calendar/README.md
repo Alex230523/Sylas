@@ -40,7 +40,7 @@ worker (30 s, ou réveil LISTEN) → runConnectorPush → sync.ts:pushOutbox
 
 ## Événements émis
 
-`item.*` (socle), `calendar.change_queued`, `calendar.change_pushed`, `calendar.change_conflicted { reason }`, `calendar.change_failed`. Notifications « Agenda : … » en cas de conflit ou d'échec.
+`item.*` (socle), `calendar.change_queued`, `calendar.change_pushed`, `calendar.change_conflicted { reason }`, `calendar.change_failed`. Notifications « Agenda : … » en cas de conflit ou d'échec. Un conflit sur une modification ou une suppression se tranche depuis la fiche de l'événement (`eventConflict`, `resolveConflict` dans `events.ts`, route `POST /api/calendar/events/[id]/conflit`) : la ligne de la boîte d'envoi passe à `done` avec `last_error` = `resolved_theirs` ou `resolved_mine`, et l'audit note `calendar.conflict_resolved`.
 
 ## Tests
 

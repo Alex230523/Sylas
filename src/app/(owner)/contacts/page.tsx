@@ -74,9 +74,6 @@ export default async function ContactsPage({
           </p>
         </div>
         <div className="cluster">
-          <Link className="lnk" href="/contacts/organisations">
-            Organisations →
-          </Link>
           <Link className="lnk" href="/reglages/contacts">
             Réglages des contacts →
           </Link>

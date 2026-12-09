@@ -8,7 +8,7 @@ Home Assistant pour la maison, et Streameo, la plateforme vidéo d'Alex.
 
 ## Fonctionnalités
 
-- Appareils, scènes et automatisations Home Assistant. — **Livré** ([ADR 0035](../decisions/0035-maison-et-streameo.md)) : Home Assistant sur le NAS (profil « maison ») ; appareils par pièce (lumières et luminosité, prises, chauffage et consigne, volets, lecteurs, aspirateurs…), scènes et scripts à lancer, automatisations à activer ou couper, capteurs lus, épinglés en tête. Serrures, alarme et portes motorisées : lues, jamais pilotées.
+- Appareils, scènes et automatisations Home Assistant. — **Livré** ([ADR 0035](../decisions/0035-maison-et-streameo.md)) : Home Assistant sur le NAS (profil « maison ») ; appareils par pièce (lumières et luminosité, prises, chauffage et consigne, volets, lecteurs, aspirateurs…), scènes et scripts à lancer, automatisations à activer ou couper, capteurs lus, épinglés en tête. Serrures, alarme et portes motorisées : lues, jamais pilotées. Depuis le 9 décembre 2026, un compteur (kWh, W, L, m³) se relie à l'électricité ou à l'eau d'une partie du Homestead en deux choix (« Relier au plan ») ; ajouter un appareil : [ajouter-un-appareil-connecte.md](../runbooks/ajouter-un-appareil-connecte.md).
 - Mode absence pendant un voyage. — **Livré** : proposé trois jours avant le départ, validé par Alex : scène d'absence au départ, scène du retour le dernier jour, réponse automatique des boîtes choisies programmée sur les dates du voyage ; annulable.
 - Streameo : profils, reprise de lecture, historique. — **Livré** : contrat Streameo v1 (Streameo envoie ses lectures avec un jeton de portée « streameo ») ; reprise, historique par profil, chiffres de l'année ; films vus au Hall of Fame.
 

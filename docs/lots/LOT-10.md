@@ -54,7 +54,7 @@ Dans le dossier `deploy/` du NAS, après la fusion (n° 40 d'abord) et `git pull
 
 ## Limites connues
 
-- Les toits et les arcades sont génériques ; une pièce ne tourne pas avec un bâtiment tourné.
+- Les arcades sont génériques. ~~Les toits sont génériques ; une pièce ne tourne pas avec un bâtiment tourné.~~ Corrigé le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-h-plan-3d-rotation-et-toits.md)).
 - Le besoin de chaleur estimé (60 kWh/m²/an) suppose une maison bien isolée : à remplacer par le chiffre de l'architecte.
 - Le pinceau du relief touche toute la grille d'un coup : un très grand terrain (plus de 40 000 points) est refusé.
 - La page demande WebGL ; un navigateur sans WebGL ne montre que la liste des parties.

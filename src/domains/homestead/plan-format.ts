@@ -240,6 +240,20 @@ export const NETWORKS = {
 export type Network = keyof typeof NETWORKS;
 export const NETWORK_IDS = Object.keys(NETWORKS) as [Network, ...Network[]];
 
+/**
+ * Le réseau d'un capteur, d'après son unité : un compteur en kWh va à
+ * l'électricité, un en litres ou en m³ à l'eau, un en kg aux déchets. Sert à
+ * proposer le bon réseau quand on relie un appareil de Home Assistant au
+ * plan (le chauffage se mesure aussi en kWh : c'est Alex qui choisit alors).
+ */
+export function networkForUnit(unit: string | null | undefined): Network | null {
+  const u = (unit ?? "").trim().toLowerCase().replace("³", "3");
+  if (["w", "kw", "mw", "wh", "kwh", "mwh", "va", "kva"].includes(u)) return "power";
+  if (["l", "ml", "m3", "gal", "l/min", "l/h", "m3/h", "gal/min"].includes(u)) return "water";
+  if (["kg", "g", "t"].includes(u)) return "waste";
+  return null;
+}
+
 /** La vue du plan dans l'adresse (`/homestead/plan?vue=eau`) : le menu y mène directement. */
 export const NETWORK_SLUGS: Record<Network, string> = { water: "eau", power: "electricite", heat: "chaleur", waste: "dechets" };
 

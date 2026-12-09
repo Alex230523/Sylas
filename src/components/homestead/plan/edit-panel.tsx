@@ -18,7 +18,7 @@ import {
   type PartKind,
   type Site,
 } from "@/domains/homestead/plan-format";
-import type { BrushMode } from "@/domains/homestead/plan-geometry";
+import { placeInParent, type BrushMode } from "@/domains/homestead/plan-geometry";
 import type { PlanPart } from "@/domains/homestead/plan";
 import type { PlanView } from "@/domains/homestead/plan-view";
 import { submitHandler } from "../../forms";
@@ -443,10 +443,12 @@ function AddFurniture({ part, view, run, busy }: { part: PlanPart; view: PlanVie
                 furnitureStyle: styleId,
                 name: `Meuble ${count + 1}`,
                 parentId: part.id,
-                x: part.x + 0.2 + count * 1.0,
-                y: part.y + 0.2,
-                w: Math.min(style.w, Math.max(0.3, part.w - 0.4)),
-                d: Math.min(style.d, Math.max(0.2, part.d - 0.4)),
+                ...placeInParent(part, {
+                  x: part.x + 0.2 + count * 1.0,
+                  y: part.y + 0.2,
+                  w: Math.min(style.w, Math.max(0.3, part.w - 0.4)),
+                  d: Math.min(style.d, Math.max(0.2, part.d - 0.4)),
+                }),
                 h: style.h,
               },
             }),
@@ -615,10 +617,13 @@ function Levels({ part, view, run, busy }: { part: PlanPart; view: PlanView; run
                           name: `Pièce ${roomsOn(l.level) + 1}`,
                           parentId: part.id,
                           level: l.level,
-                          x: part.x + 0.5,
-                          y: part.y + 0.5,
-                          w: Math.min(PART_KINDS.room.w, part.w - 1),
-                          d: Math.min(PART_KINDS.room.d, part.d - 1),
+                          // Dans le repère du bâtiment : une pièce d'un bâtiment tourné est tournée avec lui.
+                          ...placeInParent(part, {
+                            x: part.x + 0.5,
+                            y: part.y + 0.5,
+                            w: Math.min(PART_KINDS.room.w, part.w - 1),
+                            d: Math.min(PART_KINDS.room.d, part.d - 1),
+                          }),
                         },
                       }),
                     "Pièce ajoutée.",

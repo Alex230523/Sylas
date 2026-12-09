@@ -32,4 +32,5 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 | [Recherche par le sens](recherche-par-le-sens.md)                      | Lot 7 : profil « notes », service d'empreintes local, vérifier, mise à jour                               |
 | [Raccourci « Mémo pour SYLAS »](raccourci-memo.md)                     | Lot 7 : dicter un mémo après une réunion, jeton « Notes », compte rendu                                   |
 | [Installer Home Assistant](installer-home-assistant.md)                | Lot 9 : profil « maison », pièces et scènes, jeton de SYLAS, réponse automatique, mise à jour             |
+| [Ajouter un appareil connecté](ajouter-un-appareil-connecte.md)        | Un appareil dans Home Assistant, puis relié à l'électricité ou à l'eau du plan sans taper d'identifiant   |
 | [Brancher Streameo](brancher-streameo.md)                              | Lot 9 : jeton « Streameo », adresse, vérifier la reprise et la soirée                                     |

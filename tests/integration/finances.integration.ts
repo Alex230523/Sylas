@@ -17,6 +17,8 @@ import { runConnectorPush, runConnectorSync } from "@/connectors/runner";
 import { getConnector } from "@/connectors/store";
 import { acceptSuggestion, setTransactionCategory, undoAutoCategory } from "@/domains/finances/categories";
 import { updateFinanceSettings } from "@/domains/finances/settings";
+import { addMonths } from "@/domains/finances/format";
+import { budgetHistory } from "@/domains/finances/overview";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FAKE_ACTUAL_PASSWORD, FakeActualBudget, FakeActualServer } from "../support/fake-actual";
 
@@ -187,6 +189,32 @@ describe("lecture d'un budget", () => {
     expect(months).toEqual([{ month: `${MONTH}-01`, category_remote_id: "cat-courses", budgeted_cents: "40000" }]);
     // Rejouer ne change rien.
     expect(await sync()).toMatchObject({ status: "ok", created: 0, updated: 0 });
+  });
+
+  it("remplit d'un coup les douze derniers mois d'un budget suivi depuis peu, puis garde la photo de chaque mois passé", async () => {
+    const month = (delta: number) => addMonths(`${MONTH}-01`, delta).slice(0, 7);
+    budget.months.set(month(-3), [{ categoryId: "cat-courses", budgeted: 40_000, spent: -52_000, balance: -12_000 }]);
+    budget.months.set(month(-11), [{ categoryId: "cat-transport", budgeted: 5000, spent: -1200, balance: 3800 }]);
+    budget.months.set(month(-13), [{ categoryId: "cat-transport", budgeted: 5000, spent: -9900, balance: -4900 }]);
+    await sync();
+    const history = await budgetHistory(db.pool, [connectorId], localDate(clock));
+    expect(history.months).toHaveLength(12);
+    expect(history.months[0]).toBe(`${month(-11)}-01`);
+    const courses = history.rows.find((r) => r.name === "Courses")!;
+    expect(courses.cells[8]).toEqual({ spentCents: 52_000, budgetedCents: 40_000, overspent: true });
+    expect(courses.cells[11]).toEqual({ spentCents: 4250, budgetedCents: 40_000, overspent: false });
+    expect(courses.cells[7]).toBeNull();
+    const transport = history.rows.find((r) => r.name === "Transport")!;
+    // Le mois −13 est hors de la période : seul le mois −11 compte.
+    expect(transport.cells.filter((c) => c !== null)).toEqual([{ spentCents: 1200, budgetedCents: 5000, overspent: false }]);
+    expect(history.totals[11]).toEqual({ spentCents: 4250, budgetedCents: 40_000, overspent: false });
+
+    // Un mois passé n'est plus relu : il garde la photo prise quand il était le mois précédent.
+    budget.months.set(month(-3), [{ categoryId: "cat-courses", budgeted: 40_000, spent: -1000, balance: 39_000 }]);
+    await sync();
+    const again = await budgetHistory(db.pool, [connectorId], localDate(clock));
+    expect(again.rows.find((r) => r.name === "Courses")!.cells[8]!.spentCents).toBe(52_000);
+    for (const delta of [-3, -11, -13]) budget.months.delete(month(delta));
   });
 
   it("suit ce qu'Alex change dans Actual, et archive ce qui en disparaît", async () => {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Queryable } from "../../lib/db";
 import { addDays } from "../../lib/time";
-import { addMonths, consentExpiry, monthEnd } from "./format";
+import { addMonths, buildBudgetHistory, consentExpiry, monthEnd, type BudgetHistory } from "./format";
 import { getTask } from "../tasks/tasks";
 import { findSubscriptions, type Subscription } from "./subscriptions";
 
@@ -499,6 +499,52 @@ export async function monthBudget(db: Queryable, connectorId: string, month: str
     spentCents: num(r.spent_cents),
     balanceCents: num(r.balance_cents),
   }));
+}
+
+/**
+ * Historique du budget : les `months` derniers mois (le mois en cours compris)
+ * des budgets donnés, catégorie de dépense par catégorie. Ce sont les photos
+ * gardées à chaque lecture d'Actual (`pullBudget`) : un mois passé reste tel
+ * qu'à sa dernière lecture, une fois le mois suivant terminé.
+ */
+export async function budgetHistory(db: Queryable, connectorIds: readonly string[], today: string, months = 12): Promise<BudgetHistory> {
+  const current = `${today.slice(0, 7)}-01`;
+  const list = Array.from({ length: months }, (_, i) => addMonths(current, i - months + 1));
+  if (!connectorIds.length) return buildBudgetHistory(list, []);
+  const rows = (
+    await db.query<{
+      connector_id: string;
+      category_remote_id: string;
+      name: string | null;
+      group_name: string | null;
+      month: string;
+      budgeted_cents: string;
+      spent_cents: string;
+      balance_cents: string;
+    }>(
+      `SELECT m.connector_id, m.category_remote_id, c.name, c.group_name, m.month::text,
+              m.budgeted_cents::text, m.spent_cents::text, m.balance_cents::text
+         FROM finance_budget_months m
+         JOIN finance_categories c ON c.connector_id = m.connector_id AND c.remote_id = m.category_remote_id
+                                  AND NOT c.hidden AND NOT coalesce(c.is_income, false)
+        WHERE m.connector_id = ANY($1::text[]) AND m.month BETWEEN $2::date AND $3::date
+        ORDER BY m.connector_id, c.position, c.name, m.month`,
+      [connectorIds, list[0], current],
+    )
+  ).rows;
+  return buildBudgetHistory(
+    list,
+    rows.map((r) => ({
+      connectorId: r.connector_id,
+      categoryId: r.category_remote_id,
+      name: r.name ?? "?",
+      group: r.group_name ?? "",
+      month: r.month,
+      budgetedCents: num(r.budgeted_cents),
+      spentCents: num(r.spent_cents),
+      balanceCents: num(r.balance_cents),
+    })),
+  );
 }
 
 /** Catégories de dépense en dépassement dans le mois (reste négatif), les plus gros d'abord. */
