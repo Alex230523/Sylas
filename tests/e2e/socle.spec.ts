@@ -262,6 +262,10 @@ test("tâches : saisie rapide en français, vues et case à cocher", async () =>
   await expect(page.getByRole("listitem").filter({ hasText: "Payer la facture d'eau" })).toHaveCount(0);
   await page.getByRole("link", { name: "Faites" }).click();
   await expect(page.getByRole("link", { name: "Payer la facture d'eau" })).toBeVisible();
+  // La vue « Faites » montre le rythme : les tâches faites par semaine, en barres, avec leurs valeurs en tableau.
+  const rhythm = page.getByRole("region", { name: "Rythme" });
+  await expect(rhythm.getByRole("img", { name: /Tâches faites par semaine/ })).toBeVisible();
+  await expectNoA11yViolations(page);
   await page.getByRole("link", { name: /Par contexte/ }).click();
   await expect(page.getByRole("heading", { name: "TIGERSTORM", level: 3 })).toBeVisible();
 });

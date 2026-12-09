@@ -1,0 +1,409 @@
+"use client";
+
+import { useState } from "react";
+import { parseLabText, type LabValue } from "@/domains/health/lab-format";
+import { GENOME_PROVIDERS } from "@/domains/health/genome-format";
+import { submitHandler } from "../forms";
+import { Feedback, useAction } from "../use-action";
+import { api, upload } from "../use-api";
+
+type Option = { id: string; label: string };
+const value = (data: FormData, key: string) => String(data.get(key) ?? "").trim() || null;
+const number = (raw: string) => (raw.trim() === "" ? null : Number(raw.replace(",", ".")));
+
+export type ProfileView = {
+  bloodType: string | null;
+  allergies: string | null;
+  emergencyContacts: string | null;
+  doctorId: string | null;
+  insurer: string | null;
+  organDonor: "yes" | "no" | "unknown";
+  heightCm: number | null;
+  notes: string | null;
+};
+
+/** La fiche de base : groupe sanguin, allergies, contacts d'urgence, médecin traitant… */
+export function ProfileForm({
+  profile,
+  practitioners,
+  bloodTypes,
+}: {
+  profile: ProfileView;
+  practitioners: Option[];
+  bloodTypes: readonly string[];
+}) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="stack"
+      onSubmit={submitHandler(async (data) => {
+        const height = value(data, "heightCm");
+        await run(
+          () =>
+            api("/api/medical/profile", {
+              method: "PUT",
+              body: {
+                bloodType: value(data, "bloodType"),
+                allergies: value(data, "allergies"),
+                emergencyContacts: value(data, "emergencyContacts"),
+                doctorId: value(data, "doctorId"),
+                insurer: value(data, "insurer"),
+                organDonor: value(data, "organDonor") ?? "unknown",
+                heightCm: height ? Number(height) : null,
+                notes: value(data, "notes"),
+              },
+            }),
+          "Fiche enregistrée.",
+        );
+      })}
+    >
+      <div className="form-grid">
+        <label className="field">
+          <span>Groupe sanguin</span>
+          <select className="select" name="bloodType" defaultValue={profile.bloodType ?? ""}>
+            <option value="">Je ne sais pas</option>
+            {bloodTypes.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Taille (cm)</span>
+          <input className="input" name="heightCm" inputMode="numeric" pattern="[0-9]{2,3}" defaultValue={profile.heightCm ?? ""} />
+        </label>
+        <label className="field">
+          <span>Médecin traitant</span>
+          <select className="select" name="doctorId" defaultValue={profile.doctorId ?? ""}>
+            <option value="">Aucun</option>
+            {practitioners.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Don d&apos;organes</span>
+          <select className="select" name="organDonor" defaultValue={profile.organDonor}>
+            <option value="unknown">Pas indiqué</option>
+            <option value="yes">Oui</option>
+            <option value="no">Non</option>
+          </select>
+        </label>
+      </div>
+      <label className="field">
+        <span>Allergies et intolérances</span>
+        <textarea className="textarea" name="allergies" rows={2} maxLength={1000} defaultValue={profile.allergies ?? ""} />
+      </label>
+      <label className="field">
+        <span>Contacts d&apos;urgence</span>
+        <textarea className="textarea" name="emergencyContacts" rows={2} maxLength={1000} defaultValue={profile.emergencyContacts ?? ""} />
+      </label>
+      <label className="field">
+        <span>Mutuelle</span>
+        <input className="input" name="insurer" maxLength={200} defaultValue={profile.insurer ?? ""} />
+      </label>
+      <label className="field">
+        <span>Notes</span>
+        <textarea className="textarea" name="notes" rows={2} maxLength={2000} defaultValue={profile.notes ?? ""} />
+      </label>
+      <Feedback error={error} notice={notice} />
+      <div>
+        <button type="submit" className="btn small" disabled={busy}>
+          Enregistrer la fiche
+        </button>
+      </div>
+    </form>
+  );
+}
+
+type Row = { analyte: string; value: string; unit: string; low: string; high: string };
+const emptyRow = (): Row => ({ analyte: "", value: "", unit: "", low: "", high: "" });
+const toRow = (v: LabValue): Row => ({
+  analyte: v.analyte,
+  value: String(v.value).replace(".", ","),
+  unit: v.unit ?? "",
+  low: v.low === null ? "" : String(v.low).replace(".", ","),
+  high: v.high === null ? "" : String(v.high).replace(".", ","),
+});
+
+/**
+ * Une prise de sang : la date, qui l'a demandée, puis les valeurs. Le plus
+ * rapide est de coller le compte rendu (une analyse par ligne) : SYLAS
+ * remplit le tableau, qu'Alex relit avant d'enregistrer.
+ */
+export function LabReportForm({ practitioners, today }: { practitioners: Option[]; today: string }) {
+  const { busy, error, notice, run, setError } = useAction();
+  const [rows, setRows] = useState<Row[]>([emptyRow()]);
+  const [pasted, setPasted] = useState("");
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const set = (i: number, patch: Partial<Row>) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <form
+      className="stack"
+      onSubmit={submitHandler(async (data, form) => {
+        const values = rows
+          .filter((r) => r.analyte.trim() && r.value.trim())
+          .map((r) => ({
+            analyte: r.analyte.trim(),
+            value: number(r.value),
+            unit: r.unit.trim() || null,
+            low: number(r.low),
+            high: number(r.high),
+          }));
+        if (values.some((v) => v.value === null || Number.isNaN(v.value) || Number.isNaN(v.low) || Number.isNaN(v.high))) {
+          setError("Une valeur n'est pas un nombre : corrige-la dans le tableau.");
+          return;
+        }
+        const ok = await run(
+          () =>
+            api("/api/medical/lab-reports", {
+              body: {
+                takenOn: String(data.get("takenOn")),
+                practitionerId: value(data, "practitionerId"),
+                lab: value(data, "lab"),
+                notes: value(data, "notes"),
+                values,
+              },
+            }),
+          "Prise de sang enregistrée.",
+        );
+        if (ok) {
+          form.reset();
+          setRows([emptyRow()]);
+          setPasted("");
+          setSkipped([]);
+        }
+      })}
+    >
+      <div className="form-grid">
+        <label className="field">
+          <span>Date de la prise de sang</span>
+          <input className="input" type="date" name="takenOn" required max={today} defaultValue={today} />
+        </label>
+        <label className="field">
+          <span>Demandée par</span>
+          <select className="select" name="practitionerId" defaultValue="">
+            <option value="">Personne en particulier</option>
+            {practitioners.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Laboratoire</span>
+          <input className="input" name="lab" maxLength={200} />
+        </label>
+      </div>
+      <label className="field">
+        <span>Coller le compte rendu (une analyse par ligne)</span>
+        <textarea
+          className="textarea mono"
+          rows={4}
+          value={pasted}
+          onChange={(e) => setPasted(e.target.value)}
+          placeholder={"Ferritine 45 µg/L 30-400\nHémoglobine : 14,2 g/dL (13,0 - 17,0)"}
+        />
+      </label>
+      <div>
+        <button
+          type="button"
+          className="btn small"
+          disabled={!pasted.trim()}
+          onClick={() => {
+            const parsed = parseLabText(pasted);
+            const kept = rows.filter((r) => r.analyte.trim() || r.value.trim());
+            setRows([...kept, ...parsed.values.map(toRow)].length ? [...kept, ...parsed.values.map(toRow)] : [emptyRow()]);
+            setSkipped(parsed.skipped);
+          }}
+        >
+          Remplir le tableau
+        </button>
+      </div>
+      {skipped.length > 0 && (
+        <p className="tiny muted" role="status">
+          Lignes non reprises (sans valeur chiffrée) : {skipped.join(" · ")}
+        </p>
+      )}
+      <div className="table-wrap lab-rows">
+        <table className="table">
+          <caption className="sr">Valeurs de la prise de sang</caption>
+          <thead>
+            <tr>
+              <th scope="col">Analyse</th>
+              <th scope="col">Valeur</th>
+              <th scope="col">Unité</th>
+              <th scope="col">Norme basse</th>
+              <th scope="col">Norme haute</th>
+              <th scope="col">
+                <span className="sr">Retirer</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td>
+                  <input
+                    className="input"
+                    aria-label={`Analyse ${i + 1}`}
+                    value={r.analyte}
+                    maxLength={120}
+                    onChange={(e) => set(i, { analyte: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    className="input"
+                    aria-label={`Valeur ${i + 1}`}
+                    inputMode="decimal"
+                    value={r.value}
+                    onChange={(e) => set(i, { value: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    className="input"
+                    aria-label={`Unité ${i + 1}`}
+                    value={r.unit}
+                    maxLength={30}
+                    onChange={(e) => set(i, { unit: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    className="input"
+                    aria-label={`Norme basse ${i + 1}`}
+                    inputMode="decimal"
+                    value={r.low}
+                    onChange={(e) => set(i, { low: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    className="input"
+                    aria-label={`Norme haute ${i + 1}`}
+                    inputMode="decimal"
+                    value={r.high}
+                    onChange={(e) => set(i, { high: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn small"
+                    onClick={() => setRows((list) => (list.length > 1 ? list.filter((_, j) => j !== i) : [emptyRow()]))}
+                  >
+                    ×<span className="sr"> retirer la ligne {i + 1}</span>
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="cluster">
+        <button type="button" className="btn small" onClick={() => setRows((list) => [...list, emptyRow()])}>
+          Ajouter une ligne
+        </button>
+      </div>
+      <label className="field">
+        <span>Notes</span>
+        <textarea className="textarea" name="notes" rows={2} maxLength={5000} />
+      </label>
+      <Feedback error={error} notice={notice} />
+      <div>
+        <button type="submit" className="btn" disabled={busy}>
+          Enregistrer la prise de sang
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Le fichier brut d'un test génétique : envoyé tel quel, SYLAS n'en garde que rsid et génotype. */
+export function GenomeUploadForm({ hasGenome }: { hasGenome: boolean }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="stack"
+      onSubmit={submitHandler(async (data, form) => {
+        const ok = await run(() => upload("/api/medical/genome", data), "Fichier lu et rangé (chiffré).");
+        if (ok) form.reset();
+      })}
+    >
+      <div className="form-grid">
+        <label className="field">
+          <span>Fichier brut (.txt ou .csv, 40 Mo au plus)</span>
+          <input className="input" type="file" name="file" required accept=".txt,.csv,.tsv,text/plain,text/csv" />
+        </label>
+        <label className="field">
+          <span>Fournisseur</span>
+          <select className="select" name="provider" defaultValue="">
+            <option value="">Reconnaître seul</option>
+            {Object.entries(GENOME_PROVIDERS).map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Date du test (facultatif)</span>
+          <input className="input" type="date" name="testedOn" />
+        </label>
+      </div>
+      <Feedback error={error} notice={notice} />
+      <div>
+        <button type="submit" className="btn small" disabled={busy}>
+          {hasGenome ? "Remplacer le fichier" : "Envoyer le fichier"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Suivre un marqueur : son rsid, un libellé à soi, une note. */
+export function MarkerForm() {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="stack"
+      onSubmit={submitHandler(async (data, form) => {
+        const ok = await run(
+          () =>
+            api("/api/medical/genome/markers", {
+              body: { rsid: String(data.get("rsid") ?? ""), label: value(data, "label"), note: value(data, "note") },
+            }),
+          "Marqueur suivi.",
+        );
+        if (ok) form.reset();
+      })}
+    >
+      <div className="form-grid">
+        <label className="field">
+          <span>Identifiant (rsid)</span>
+          <input className="input mono" name="rsid" required placeholder="rs4988235" pattern="[rRiI][sS]?[0-9]+" maxLength={20} />
+        </label>
+        <label className="field">
+          <span>Libellé</span>
+          <input className="input" name="label" maxLength={120} />
+        </label>
+      </div>
+      <label className="field">
+        <span>Note</span>
+        <textarea className="textarea" name="note" rows={2} maxLength={2000} />
+      </label>
+      <Feedback error={error} notice={notice} />
+      <div>
+        <button type="submit" className="btn small" disabled={busy}>
+          Suivre ce marqueur
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -17,6 +17,20 @@ export const metadata = { title: "Homestead" };
  * les zones et systèmes (eau, énergie, nourriture, déchets…) avec leur budget
  * et ce qui est déjà dépensé, et les éléments à prévoir.
  */
+/** Dépensé sur prévu, en barre : le texte dit la même chose (lecteurs d'écran, impression). */
+function Progress({ done, total }: { done: number; total: number }) {
+  if (total <= 0) return <span className="tiny muted">pas de budget</span>;
+  const pct = Math.round((100 * done) / total);
+  return (
+    <span className="progress" data-over={pct > 100 || undefined}>
+      <span className="progress-bar" aria-hidden="true">
+        <span style={{ width: `${Math.min(100, pct)}%` }} />
+      </span>
+      <span className="mono tiny">{pct} %</span>
+    </span>
+  );
+}
+
 export default async function HomesteadPage() {
   await requireOwnerPage();
   const pool = getPool();
@@ -75,6 +89,7 @@ export default async function HomesteadPage() {
                     <th scope="col">Faits</th>
                     <th scope="col">Budget</th>
                     <th scope="col">Dépensé</th>
+                    <th scope="col">Avancement du budget</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -88,6 +103,9 @@ export default async function HomesteadPage() {
                       <td className="mono">{z.done}</td>
                       <td className="mono">{formatCents(z.budgetCents)}</td>
                       <td className="mono">{formatCents(z.spentCents)}</td>
+                      <td>
+                        <Progress done={z.spentCents} total={z.budgetCents} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

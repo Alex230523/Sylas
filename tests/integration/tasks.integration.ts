@@ -4,6 +4,7 @@ import { listLinks } from "@/lib/items/links";
 import { listAudit } from "@/lib/audit/audit";
 import {
   archiveTask,
+  completedPerWeek,
   countTaskViews,
   createTask,
   getTask,
@@ -107,6 +108,19 @@ describe("tâches et vues", () => {
     await setTaskStatus(db.pool, weekly.id, "done", "owner", today);
     const series = (await listTasks(db.pool, { view: "contextes", today })).filter((t) => t.title === "Sortir les poubelles");
     expect(series.length).toBe(2);
+  });
+
+  it("compte les tâches faites par semaine locale, semaines vides comprises", async () => {
+    const weeks = await completedPerWeek(db.pool, "2026-12-09", 3);
+    expect(weeks.map((w) => w.week)).toEqual(["2026-11-23", "2026-11-30", "2026-12-07"]);
+    const before = weeks[2]!.count;
+    const task = await createTask(db.pool, { title: "Tâche faite pour le graphique" }, "owner");
+    await setTaskStatus(db.pool, task.id, "done", "owner", "2026-12-09");
+    // Lundi 7 décembre à 0 h 30, heure de Bruxelles : encore dans la semaine du 7, pas celle du 30 novembre.
+    await db.pool.query(`UPDATE tasks SET completed_at = '2026-12-06T23:30:00Z' WHERE item_id = $1`, [task.id]);
+    const after = await completedPerWeek(db.pool, "2026-12-09", 3);
+    expect(after[2]!.count).toBe(before + 1);
+    expect(after[0]!.count).toBe(0);
   });
 });
 

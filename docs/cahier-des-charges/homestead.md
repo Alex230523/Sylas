@@ -8,7 +8,7 @@ Le projet d'autonomie : lieux, systèmes, phases et budget.
 
 ## Fonctionnalités
 
-- Lieux × systèmes d'autonomie (eau, énergie, nourriture, déchets) × phases × budget. — **Livré** ([ADR 0033](../decisions/0033-homestead.md)) : espaces avec zones (dont les quatre systèmes), état, priorité, phase et budget ; éléments à prévoir (coût, état, adresse) rattachés à un ou plusieurs espaces ; vue zones × budget × dépensé.
+- Lieux × systèmes d'autonomie (eau, énergie, nourriture, déchets) × phases × budget. — **Livré** ([ADR 0033](../decisions/0033-homestead.md)) : espaces avec zones (dont les quatre systèmes), état, priorité, phase et budget ; éléments à prévoir (coût, état, adresse) rattachés à un ou plusieurs espaces ; vue zones × budget × dépensé, avec depuis le 9 décembre 2026 une barre d'avancement du budget par zone (dépassement en orange).
 - Financement relié aux finances. — **Livré** : les dépenses d'Actual (lot 4) se relient à un espace ; SYLAS propose celles des 90 derniers jours.
 - Recherche de terrain notée sur les critères d'Alex. — **Livré** : critères (prix maximum, surface minimum), annonces notées sur 100 (prix, surface, puis isolement, accès et climat notés par Alex), triées (nouvelle, à visiter, favorite, écartée).
 - Calendrier potager. — **Livré** : plantes avec leurs mois de semis, plantation et récolte ; tableau des douze mois ; une tâche par geste chaque mois.

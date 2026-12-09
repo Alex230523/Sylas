@@ -79,9 +79,11 @@ export const SITE: readonly SiteSection[] = [
         label: "Santé",
         href: "/sante",
         pages: [
-          { href: "/sante", label: "Dossier" },
+          { href: "/sante", label: "Tableau de bord" },
+          { href: "/sante/dossier", label: "Dossier médical" },
           { href: "/sante/prises", label: "Prises" },
           { href: "/sante/mesures", label: "Mesures" },
+          { href: "/sante/genome", label: "Génome" },
         ],
       },
       {
