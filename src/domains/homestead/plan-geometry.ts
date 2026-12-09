@@ -224,3 +224,104 @@ export function nextLevel(levels: Level[], direction: "up" | "down"): number | n
   const next = Math.min(...existing.filter((l) => l < 0), 0) - 1;
   return next >= -3 ? next : null;
 }
+
+/**
+ * Une partie tournée autour d'un point (le centre de son bâtiment ou de sa
+ * pièce) : son centre tourne avec, et son angle s'ajoute. Même sens que
+ * `footprint` (aiguilles d'une montre vu du ciel) ; au centimètre près.
+ */
+export function rotateAround(box: Box, pivot: Point, degrees: number): Box {
+  const [cx, cy] = center(box);
+  const a = (degrees * Math.PI) / 180;
+  const dx = cx - pivot[0];
+  const dy = cy - pivot[1];
+  const nx = pivot[0] + dx * Math.cos(a) - dy * Math.sin(a);
+  const ny = pivot[1] + dx * Math.sin(a) + dy * Math.cos(a);
+  const cm = (n: number) => Math.round(n * 100) / 100;
+  return {
+    x: cm(nx - box.w / 2),
+    y: cm(ny - box.d / 2),
+    w: box.w,
+    d: box.d,
+    rotation: (((box.rotation + Math.round(degrees)) % 360) + 360) % 360,
+  };
+}
+
+/**
+ * Une partie posée dans son parent comme s'il n'était pas tourné (coin à
+ * 50 cm du sien, par exemple), ramenée dans le parent tel qu'il est : une
+ * pièce ajoutée à un bâtiment tourné de 30° est tournée de 30° avec lui.
+ */
+export function placeInParent(parent: Box, local: Omit<Box, "rotation">): Box {
+  return rotateAround({ ...local, rotation: 0 }, center(parent), parent.rotation);
+}
+
+export type RoofKind = "gable" | "hip" | "shed";
+
+/**
+ * Un toit en triangles (repère local : x le long du faîtage, z en travers, y
+ * vers le haut, origine au centre du haut des murs). Les pans débordent des
+ * murs de `overhang` et passent par le haut des murs ; les pignons et les
+ * murs d'un appentis (`gable`) sont dans le plan des murs, sous le débord. Faces tournées vers
+ * l'extérieur (sens trigonométrique vu de dehors).
+ */
+export type RoofShape = { positions: number[]; slope: number[]; gable: number[]; length: number; span: number; rise: number };
+
+export function roofShape(kind: RoofKind, length: number, span: number, overhang: number): RoofShape {
+  const L = length + 2 * overhang;
+  const S = span + 2 * overhang;
+  const rise = kind === "shed" ? Math.min(1.2, S * 0.15) : Math.min(2.6, S * 0.3);
+  const positions: number[] = [];
+  const slope: number[] = [];
+  const gable: number[] = [];
+  const vertex = (x: number, y: number, z: number) => {
+    positions.push(x, y, z);
+    return positions.length / 3 - 1;
+  };
+  const fan = (target: number[], ids: number[]) => {
+    for (let i = 1; i + 1 < ids.length; i++) target.push(ids[0]!, ids[i]!, ids[i + 1]!);
+  };
+  const xw = length / 2; // plan des murs (pignons)
+  const zw = span / 2;
+  if (kind === "shed") {
+    // Un seul pan : haut côté z−, bas côté z+ (15 cm au bord du débord).
+    const lo = 0.15;
+    const height = (z: number) => lo + ((rise - lo) * (S / 2 - z)) / S;
+    fan(slope, [
+      vertex(-L / 2, height(-S / 2), -S / 2),
+      vertex(-L / 2, lo, S / 2),
+      vertex(L / 2, lo, S / 2),
+      vertex(L / 2, height(-S / 2), -S / 2),
+    ]);
+    for (const side of [-1, 1]) {
+      const x = side * xw;
+      const ids = [vertex(x, 0, -zw), vertex(x, 0, zw), vertex(x, height(zw), zw), vertex(x, height(-zw), -zw)];
+      fan(gable, side > 0 ? [...ids].reverse() : ids);
+    }
+    fan(gable, [vertex(-xw, 0, -zw), vertex(-xw, height(-zw), -zw), vertex(xw, height(-zw), -zw), vertex(xw, 0, -zw)]);
+    fan(gable, [vertex(xw, 0, zw), vertex(xw, height(zw), zw), vertex(-xw, height(zw), zw), vertex(-xw, 0, zw)]);
+    return { positions, slope, gable, length: L, span: S, rise };
+  }
+  // Deux pans (et deux croupes pour un toit à quatre pans) ; le faîtage court le long du grand côté.
+  // Le pan passe par le haut des murs : le débord descend sous ce niveau, comme une vraie gouttière.
+  const drop = (rise * overhang) / (S / 2);
+  const a = kind === "hip" ? Math.max(0, (L - S) / 2) : L / 2;
+  const e0 = vertex(-L / 2, -drop, -S / 2);
+  const e1 = vertex(L / 2, -drop, -S / 2);
+  const e2 = vertex(L / 2, -drop, S / 2);
+  const e3 = vertex(-L / 2, -drop, S / 2);
+  const r0 = vertex(-a, rise - drop, 0);
+  const r1 = vertex(a, rise - drop, 0);
+  slope.push(e0, r0, r1, e0, r1, e1, e2, r1, r0, e2, r0, e3);
+  if (kind === "hip") {
+    slope.push(e1, r1, e2, e3, r0, e0);
+  } else {
+    // Pignons : dans le plan des murs, du haut des murs jusqu'au faîtage.
+    for (const side of [-1, 1]) {
+      const x = side * xw;
+      const ids = [vertex(x, 0, -zw), vertex(x, 0, zw), vertex(x, rise - drop, 0)];
+      fan(gable, side > 0 ? [...ids].reverse() : ids);
+    }
+  }
+  return { positions, slope, gable, length: L, span: S, rise };
+}

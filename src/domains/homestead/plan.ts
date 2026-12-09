@@ -24,12 +24,14 @@ import {
 } from "./plan-format";
 import {
   aboveGroundHeight,
+  center,
   flatRelief,
   insideTerrain,
   MAX_RELIEF_CELLS,
   nextLevel,
   reliefFits,
   reliefSize,
+  rotateAround,
   type Level,
   type Point,
   type Relief,
@@ -637,6 +639,29 @@ export async function updatePart(db: Queryable, id: string, patch: z.input<typeo
             WHERE parent_id = $1 OR parent_id IN (SELECT c.id FROM homestead_parts c WHERE c.parent_id = $1)`,
           [id, dx, dy],
         );
+    }
+    // Tourner un bâtiment fait tourner ses pièces et leurs meubles autour de son centre ; tourner une pièce, ses meubles.
+    const turn = box.rotation - row.rotation;
+    if (row.kind !== "furniture" && turn) {
+      const children = await client.query<{ id: string; x: string; y: string; w: string; d: string; rotation: number }>(
+        `SELECT id, x::text, y::text, w::text, d::text, rotation FROM homestead_parts
+          WHERE parent_id = $1 OR parent_id IN (SELECT c.id FROM homestead_parts c WHERE c.parent_id = $1)
+          FOR UPDATE`,
+        [id],
+      );
+      for (const child of children.rows) {
+        const turned = rotateAround(
+          { x: Number(child.x), y: Number(child.y), w: Number(child.w), d: Number(child.d), rotation: child.rotation },
+          center(box),
+          turn,
+        );
+        await client.query(`UPDATE homestead_parts SET x = $2, y = $3, rotation = $4, updated_at = now() WHERE id = $1`, [
+          child.id,
+          turned.x,
+          turned.y,
+          turned.rotation,
+        ]);
+      }
     }
     // Une pièce qui change de niveau emporte ses meubles.
     if (data.level !== undefined && data.level !== row.level)
