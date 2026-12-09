@@ -1154,6 +1154,11 @@ details > summary::-webkit-details-marker {
 .agenda-list h3[data-today] {
   color: var(--accent);
 }
+
+/* Conflit avec Apple Calendar : ce qui diffère se repère sans la couleur (gras), et avec. */
+.conflict-table tr[data-differs] td {
+  background: var(--warn-soft);
+}
 .week-strip {
   list-style: none;
   margin: 0;
