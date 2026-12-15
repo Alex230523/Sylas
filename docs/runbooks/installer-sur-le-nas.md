@@ -60,6 +60,8 @@ ssh-keygen -t ed25519 -N "" -C sylas-backup -f secrets/storagebox_ssh_key
 
 ## 6. Storage Box Hetzner (sauvegarde hors site)
 
+> Si la sauvegarde va sur Google Drive (choix d'Alex, lot 14), sauter cette étape : suivre [sauvegarde-google-drive.md](sauvegarde-google-drive.md) et garder la même valeur `RESTIC_REPOSITORY=rclone:gdrive:sylas-sauvegardes` que sur l'hôte précédent.
+
 1. Commander une **Storage Box BX11** (1 To, Union européenne). Dans la console Hetzner : activer **SSH** et **SFTP**.
 2. Ajouter la clé publique : `cat secrets/storagebox_ssh_key.pub`, à coller dans la console (SSH keys) ou :
    ```bash

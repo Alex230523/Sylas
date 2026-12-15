@@ -11,6 +11,7 @@
  * - RESTIC_PASSWORD        mot de passe du dépôt de sauvegarde (fichier seulement)
  * - PAPERLESS_DB_PASSWORD  mot de passe de la base de Paperless-ngx (lot 3, fichier seulement)
  * - PAPERLESS_SECRET_KEY   clé de Paperless-ngx (sessions, lot 3, fichier seulement)
+ * - rclone_config          créé VIDE (lot 14) : la configuration de rclone pour Google Drive, à remplir
  *
  * Droits sur le NAS : dossier 700 (seul l'administrateur y entre), fichiers 644.
  * Docker monte chaque fichier tel quel dans /run/secrets ; les conteneurs web
@@ -46,6 +47,10 @@ const secrets: Record<string, string> = {
   immich_db_password: token(32),
 };
 
+// Lot 14 : fichiers à remplir plus tard, créés vides pour que Docker les trouve
+// (la configuration de rclone pour Google Drive, docs/runbooks/sauvegarde-google-drive.md).
+const placeholders = ["rclone_config"];
+
 const filesIndex = process.argv.indexOf("--files");
 if (filesIndex !== -1) {
   const directory = process.argv[filesIndex + 1];
@@ -68,10 +73,15 @@ if (filesIndex !== -1) {
     );
     if (name === "vapid_private_key") wroteVapid = written;
   }
+  for (const name of placeholders) {
+    await writeFile(path.join(directory, name), "", { mode: 0o644, flag: "wx" }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST") throw error;
+    });
+  }
   console.log(`Secrets écrits dans ${directory} (dossier 700, fichiers 644).`);
   if (wroteVapid) console.log(`VAPID_PUBLIC_KEY=${vapid.publicKey}`);
   else console.log("Clé VAPID existante conservée : garder la VAPID_PUBLIC_KEY déjà présente dans deploy/.env.");
-  console.log("Prochaine étape : docs/runbooks/installer-sur-le-nas.md (copier aussi ces secrets dans Bitwarden).");
+  console.log("Prochaine étape : le runbook d'installation de l'hôte (Mac, serveur ou NAS) ; copier aussi ces secrets dans Bitwarden.");
 } else {
   console.log(`BETTER_AUTH_SECRET=${secrets.better_auth_secret}`);
   console.log(`SYLAS_ENCRYPTION_KEYS=${secrets.sylas_encryption_keys}`);

@@ -4,12 +4,15 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 
 | Procédure                                                              | Quand                                                                                                     |
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| [Installer SYLAS sur le NAS](installer-sur-le-nas.md)                  | Première installation (et base de « changer de NAS »)                                                     |
+| [Installer SYLAS sur le Mac](installer-sur-le-mac.md)                  | Lot 14 : premier hôte, en local sur le Mac (profil local)                                                 |
+| [Installer SYLAS sur un serveur](installer-sur-un-serveur.md)          | Lot 14 : Hetzner CX23, sans port ouvert (profil Cloud-lite)                                               |
+| [Installer SYLAS sur le NAS](installer-sur-le-nas.md)                  | Hôte final (et base de « changer d'hôte »)                                                                |
+| [Sauvegarde sur Google Drive](sauvegarde-google-drive.md)              | Lot 14 : client OAuth, `rclone config`, secret `rclone_config`                                            |
 | [Mises à jour et rituel mensuel](mises-a-jour.md)                      | Chaque mois, et pour déployer un lot validé                                                               |
 | [Clés et secrets](cles-et-secrets.md)                                  | Savoir où est chaque secret, le sauvegarder, le changer                                                   |
 | [Tester la restauration](tester-la-restauration.md)                    | Chaque mois (automatique) et chaque trimestre (machine vierge)                                            |
 | [Restaurer](restaurer.md)                                              | Données perdues ou abîmées : revenir à une sauvegarde (SYLAS, Paperless, Actual, Immich, Home Assistant)  |
-| [Changer de NAS](changer-de-nas.md)                                    | NAS mort, volé, ou remplacé                                                                               |
+| [Changer d'hôte](changer-d-hote.md)                                    | Passer du Mac au serveur puis au NAS, ou remplacer une machine morte ou volée                             |
 | [Téléphone perdu](telephone-perdu.md)                                  | iPhone perdu, volé ou vendu                                                                               |
 | [Accès d'urgence](acces-d-urgence.md)                                  | Plus aucun moyen de se connecter ; un proche doit accéder à SYLAS                                         |
 | [Connecter Apple Calendar](connecter-apple-calendar.md)                | Lot 1 : brancher iCloud et Powerchair Manager, ou réautoriser                                             |

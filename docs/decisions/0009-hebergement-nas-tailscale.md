@@ -21,7 +21,7 @@ Budget de 10 à 30 € par mois ; données de toute une vie ; accès depuis la m
 
 - Sans l'app Tailscale (l'ordinateur d'un ami), pas d'accès : c'est voulu.
 - L'app Claude sur iPhone ne peut pas joindre SYLAS tant qu'il reste fermé à Internet ; le chat passera par la PWA (lot 2).
-- Le NAS doit rester allumé, sur onduleur ; une panne du NAS = SYLAS indisponible jusqu'à restauration ([runbook changer de NAS](../runbooks/changer-de-nas.md)).
+- Le NAS doit rester allumé, sur onduleur ; une panne du NAS = SYLAS indisponible jusqu'à restauration ([runbook changer d'hôte](../runbooks/changer-d-hote.md)).
 - Construire les images sur le NAS demande quelques minutes et de la mémoire (8 Go suffisent).
 
 ## Alternatives écartées
