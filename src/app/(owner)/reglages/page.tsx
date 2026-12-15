@@ -24,7 +24,12 @@ const SECTIONS = [
     title: "Mails",
     text: "Applications Google et Microsoft, boîtes branchées (Gmail, Workspace de Prêt, Outlook).",
   },
-  { href: "/reglages/ia", title: "IA", text: "Clé Claude, plafond mensuel, dépense par usage, lieu de la météo." },
+  { href: "/reglages/ia", title: "IA", text: "Clé Claude, dépense par usage, derniers appels, lieu de la météo." },
+  {
+    href: "/reglages/budget",
+    title: "Budget",
+    text: "Plafond mensuel en euros (serveur, stockage, IA), coûts fixes, prix des modèles.",
+  },
   { href: "/reglages/hub", title: "Méga hub", text: "Applications branchées par le contrat SYLAS, GitHub en lecture seule." },
   { href: "/reglages/contacts", title: "Contacts", text: "Contacts iCloud dans les deux sens, carnets, envois vers l'iPhone." },
   { href: "/reglages/documents", title: "Documents", text: "Paperless-ngx (factures, contrats, garanties) et coffre chiffré." },

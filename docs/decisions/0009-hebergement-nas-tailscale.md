@@ -1,7 +1,7 @@
 # 0009 — Hébergement sur le NAS, accès uniquement par Tailscale
 
 - **Date** : 2026-10-31
-- **Statut** : Acceptée
+- **Statut** : Remplacée en partie par [0043](0043-profils-de-deploiement.md) le 2026-12-15 (le NAS devient un profil parmi d'autres ; Tailscale et « aucun port ouvert » tiennent toujours)
 - **Lot** : 00
 
 ## Contexte

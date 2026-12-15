@@ -306,6 +306,13 @@ export const EVENT_SCHEMAS = {
   "media.playback_started": z.object({ kind: z.enum(["movie", "episode", "video"]), live: z.boolean() }),
   "media.playback_finished": z.object({ kind: z.enum(["movie", "episode", "video"]), firstTime: z.boolean() }),
   "media.watch_forgotten": z.object({}),
+  // Lot 13 · Budget en euros (ADR 0044) : jamais un montant ni le nom d'un fournisseur.
+  "budget.settings_updated": z.object({ fields: z.array(z.enum(["monthlyCapEur", "aiCapEur", "usdEurRate", "aiVatRate"])).min(1) }),
+  "budget.fixed_cost_changed": z.object({
+    action: z.enum(["created", "updated", "deleted"]),
+    kind: z.enum(["hosting", "storage", "domain", "subscription", "other"]),
+  }),
+  "ai.prices_updated": z.object({ model: id }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -437,6 +444,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "media.playback_started": "Streameo : lecture lancée",
   "media.playback_finished": "Streameo : vidéo finie",
   "media.watch_forgotten": "Streameo : lecture oubliée",
+  "budget.settings_updated": "Budget : plafonds modifiés",
+  "budget.fixed_cost_changed": "Budget : coût fixe",
+  "ai.prices_updated": "IA : prix d'un modèle",
 };
 
 export function isEventType(value: string): value is EventType {

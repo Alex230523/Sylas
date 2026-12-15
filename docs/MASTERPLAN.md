@@ -1,0 +1,44 @@
+# SYLAS — Masterplan 2.0 (fichier directeur)
+
+Le point d'entrée court du projet : la mission, ce qui ne se négocie pas, où en est SYLAS et ce qui vient. Le détail vit ailleurs et n'est pas recopié ici : [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITE.md](SECURITE.md), [cahier des charges](cahier-des-charges/README.md), [lots](lots/README.md), [décisions](decisions/README.md), [runbooks](runbooks/README.md).
+
+## Mission
+
+SYLAS est le système d'exploitation personnel d'Alex : il centralise, relie et analyse sa vie personnelle, professionnelle, associative, financière et matérielle, coordonne ses applications et fait travailler des agents IA sous son contrôle. Il doit durer des décennies sans dépendre d'un fournisseur, d'un modèle d'IA ou d'un hébergeur.
+
+## Ce qui ne se négocie pas
+
+1. **Rien ne repart de zéro** sans raison écrite et accord d'Alex ; rien d'existant n'est retiré sans son accord.
+2. **Budget de fonctionnement : 10 € par mois au plus, TTC, IA comprise** ([ADR 0044](decisions/0044-budget-en-euros.md)). Aucune dépense ni abonnement sans l'accord d'Alex.
+3. **Alex garde la main** : sur ses données (export, suppression), ses dépenses, ses décisions, les autorisations, les automatisations (qui s'arrêtent d'un geste), le fournisseur d'IA et l'hébergeur.
+4. **Sécurité** : aucun port public sur le cockpit ; passkey et second facteur ; champs sensibles chiffrés ; une consigne lue dans un mail, un document ou une page n'autorise jamais rien ; aucune protection affaiblie pour une intégration.
+5. **Honnêteté** : une intégration simulée ou prévue n'est jamais présentée comme fonctionnelle ; faits vérifiés, hypothèses et recommandations sont distingués.
+6. **Méthode** : une branche par sujet, une pull request vers `main`, des tests et la documentation dans la même pull request, une recette signée avant le lot suivant.
+
+## État (15 décembre 2026)
+
+- Lots 00 à 12B livrés, en recette ; aucune recette signée, aucune intégration essayée avec un vrai compte.
+- Lot 13 « Remise à plat » : budget en euros et réservation avant chaque appel à l'IA, prix des modèles en base, ADR 0043 à 0050, ce fichier.
+- Audit et plan complets : document « SYLAS — Masterplan 2.0 : audit, écarts et plan » (15/12/2026), tenu hors du dépôt.
+
+## Décisions d'Alex (15 décembre 2026)
+
+- **Hébergement** : le Mac (profil Local) pour les recettes du lot 14, puis un serveur Hetzner CX23 pour l'usage quotidien et les proches, puis le NAS ([ADR 0043](decisions/0043-profils-de-deploiement.md)).
+- **Sauvegardes hors site** : Google Drive, par rclone, chiffrées par restic.
+- **Point d'entrée public pour Dot et les agents cloud** : jamais par défaut ; la question revient après l'essai réel de Dot au lot 17 ([ADR 0047](decisions/0047-passerelle-des-agents.md)).
+- **Proches** : cinq au plus ; espaces partagés Maison (avec ses intégrations), Streameo, Calendrier (événements communs, en consultation), Vacances (organisation complète des voyages partagés), Livres ([ADR 0046](decisions/0046-membres-et-espaces-partages.md)).
+
+## Prochaines étapes
+
+| Lot | Sujet                                                                                              | Décision                                                                                       |
+| --- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 14  | Cloud-lite : profils Compose, sauvegarde Google Drive, recettes 00 à 12B avec les vrais comptes    | [0043](decisions/0043-profils-de-deploiement.md)                                               |
+| 15  | Couche d'actions et autorisation commune                                                           | [0045](decisions/0045-couche-d-actions.md)                                                     |
+| 16  | Proches et espaces partagés                                                                        | [0046](decisions/0046-membres-et-espaces-partages.md)                                          |
+| 17  | Agents, MCP local, matrice d'autonomie, essai réel de Dot                                          | [0047](decisions/0047-passerelle-des-agents.md), [0050](decisions/0050-matrice-d-autonomie.md) |
+| 18  | IA multifournisseur et politique des données                                                       | [0048](decisions/0048-ia-multifournisseur.md)                                                  |
+| 19  | Hors ligne v1 : tâches, agenda, notes                                                              | [0049](decisions/0049-hors-ligne-v1.md)                                                        |
+| 20  | Connecteurs, par paquets, après leur fiche ([integrations.md](cahier-des-charges/integrations.md)) | —                                                                                              |
+| 21  | Stockage et versions                                                                               | —                                                                                              |
+| 22  | Mémoire de SYLAS, agents spécialisés, workflows                                                    | —                                                                                              |
+| 23  | Cockpit personnalisable ; migration vers le NAS dès qu'il est là                                   | [0043](decisions/0043-profils-de-deploiement.md)                                               |

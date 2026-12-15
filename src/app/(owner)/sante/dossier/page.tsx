@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatDateTime, formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { TrendChart } from "@/components/charts/trend-chart";
+import { Disclosure } from "@/components/disclosure";
 import { LabReportForm } from "@/components/health/dossier-forms";
 import { HealthLocked } from "@/components/health/lock";
 import {
@@ -289,14 +290,18 @@ export default async function MedicalRecordPage() {
             </ul>
           )}
           <hr className="divider" />
-          <details open={labs.length === 0}>
-            <summary className="lbl" style={{ cursor: "pointer" }}>
-              <span>Ajouter une prise de sang</span>
-            </summary>
+          <Disclosure
+            defaultOpen={labs.length === 0}
+            summary={
+              <summary className="lbl" style={{ cursor: "pointer" }}>
+                <span>Ajouter une prise de sang</span>
+              </summary>
+            }
+          >
             <div style={{ marginTop: 12 }}>
               <LabReportForm practitioners={practitionerOptions} today={today} />
             </div>
-          </details>
+          </Disclosure>
         </Panel>
 
         <Panel id="problemes" title="Problèmes de santé" aside={<b>{conditions.filter((c) => c.status === "active").length}</b>} span={6}>

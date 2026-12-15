@@ -1,7 +1,7 @@
 # 0019 — L'assistant lit et propose ; Alex valide
 
 - **Date** : 2026-12-02
-- **Statut** : Acceptée
+- **Statut** : Acceptée ; complétée par [0050](0050-matrice-d-autonomie.md) le 2026-12-15 (certaines actions deviennent autonomes, par une politique du serveur)
 - **Lot** : 02
 
 ## Contexte

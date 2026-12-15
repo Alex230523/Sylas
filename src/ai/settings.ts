@@ -8,8 +8,10 @@ import { addDays, localDate, zonedTimeToInstant } from "../lib/time";
 import { purposeLabel } from "./models";
 
 /**
- * Réglages de l'IA (Réglages › IA) : clé API Anthropic, plafond mensuel,
- * lieu de la météo ; et lecture de l'usage du mois.
+ * Réglages de l'IA (Réglages › IA) : clé API Anthropic, lieu de la météo ;
+ * et lecture de l'usage du mois. Le plafond se règle en euros dans
+ * Réglages › Budget depuis le lot 13 (src/ai/budget.ts) : la colonne
+ * monthly_budget_usd reste en base mais n'est plus lue.
  *
  * La clé saisie dans SYLAS est chiffrée (contexte « ai:anthropic-key »). Une
  * clé fixée sur le serveur (ANTHROPIC_API_KEY ou ANTHROPIC_API_KEY_FILE) passe
@@ -22,7 +24,6 @@ type Meta = { ipAddress?: string | null; userAgent?: string | null };
 export type AiSettings = {
   keySource: "server" | "sylas" | null;
   keyHint: string | null;
-  monthlyBudgetUsd: number;
   weather: { label: string; latitude: number; longitude: number };
   updatedAt: Date;
 };
@@ -30,7 +31,6 @@ export type AiSettings = {
 type Row = {
   api_key_encrypted: string | null;
   api_key_hint: string | null;
-  monthly_budget_usd: string;
   weather_label: string;
   weather_latitude: string;
   weather_longitude: string;
@@ -40,7 +40,7 @@ type Row = {
 async function readRow(db: Queryable): Promise<Row> {
   const row = (
     await db.query<Row>(
-      `SELECT api_key_encrypted, api_key_hint, monthly_budget_usd, weather_label, weather_latitude, weather_longitude, updated_at
+      `SELECT api_key_encrypted, api_key_hint, weather_label, weather_latitude, weather_longitude, updated_at
          FROM ai_settings WHERE id`,
     )
   ).rows[0];
@@ -54,7 +54,6 @@ export async function getAiSettings(db: Queryable, env: EnvSource = process.env)
   return {
     keySource: serverKey ? "server" : row.api_key_encrypted ? "sylas" : null,
     keyHint: serverKey ? serverKey.slice(-4) : row.api_key_hint,
-    monthlyBudgetUsd: Number(row.monthly_budget_usd),
     weather: { label: row.weather_label, latitude: Number(row.weather_latitude), longitude: Number(row.weather_longitude) },
     updatedAt: row.updated_at,
   };
@@ -90,7 +89,6 @@ export async function setApiKey(db: Queryable, keyring: Keyring, key: string | n
 
 export const aiSettingsPatchSchema = z
   .object({
-    monthlyBudgetUsd: z.coerce.number().min(0).max(1000).multipleOf(0.01).optional(),
     weather: z
       .object({
         label: z.string().trim().min(1).max(80),
@@ -99,7 +97,7 @@ export const aiSettingsPatchSchema = z
       })
       .optional(),
   })
-  .refine((patch) => patch.monthlyBudgetUsd !== undefined || patch.weather !== undefined, "rien à modifier");
+  .refine((patch) => patch.weather !== undefined, "rien à modifier");
 
 export async function updateAiSettings(
   db: Queryable,
@@ -111,17 +109,16 @@ export async function updateAiSettings(
   await withTransaction(db, async (client) => {
     await client.query(
       `UPDATE ai_settings SET
-         monthly_budget_usd = coalesce($1::numeric, monthly_budget_usd),
-         weather_label = coalesce($2, weather_label),
-         weather_latitude = coalesce($3::numeric, weather_latitude),
-         weather_longitude = coalesce($4::numeric, weather_longitude)
+         weather_label = coalesce($1, weather_label),
+         weather_latitude = coalesce($2::numeric, weather_latitude),
+         weather_longitude = coalesce($3::numeric, weather_longitude)
        WHERE id`,
-      [data.monthlyBudgetUsd ?? null, data.weather?.label ?? null, data.weather?.latitude ?? null, data.weather?.longitude ?? null],
+      [data.weather?.label ?? null, data.weather?.latitude ?? null, data.weather?.longitude ?? null],
     );
     await audit(client, {
       actor,
       action: "ai.settings_updated",
-      details: { monthlyBudgetUsd: data.monthlyBudgetUsd ?? null, weather: data.weather ? data.weather.label : null },
+      details: { weather: data.weather ? data.weather.label : null },
       ...meta,
     });
   });
@@ -140,22 +137,30 @@ export function nextMonthStart(now = new Date()): Date {
 
 export type MonthUsage = {
   spentUsd: number;
+  spentEur: number;
   calls: number;
-  byPurpose: { purpose: string; label: string; calls: number; costUsd: number }[];
+  byPurpose: { purpose: string; label: string; calls: number; costUsd: number; costEur: number }[];
 };
 
 export async function monthUsage(db: Queryable, now = new Date()): Promise<MonthUsage> {
   const rows = (
-    await db.query<{ purpose: string; calls: number; cost: string }>(
-      `SELECT purpose, count(*)::int AS calls, coalesce(sum(cost_usd), 0)::text AS cost
+    await db.query<{ purpose: string; calls: number; cost: string; cost_eur: string }>(
+      `SELECT purpose, count(*)::int AS calls, coalesce(sum(cost_usd), 0)::text AS cost, coalesce(sum(cost_eur), 0)::text AS cost_eur
          FROM ai_calls WHERE at >= $1 AND at < $2 AND status IN ('ok', 'refused', 'error')
-        GROUP BY purpose ORDER BY sum(cost_usd) DESC`,
+        GROUP BY purpose ORDER BY sum(cost_eur) DESC, purpose`,
       [monthStart(now), nextMonthStart(now)],
     )
   ).rows;
-  const byPurpose = rows.map((r) => ({ purpose: r.purpose, label: purposeLabel(r.purpose), calls: r.calls, costUsd: Number(r.cost) }));
+  const byPurpose = rows.map((r) => ({
+    purpose: r.purpose,
+    label: purposeLabel(r.purpose),
+    calls: r.calls,
+    costUsd: Number(r.cost),
+    costEur: Number(r.cost_eur),
+  }));
   return {
     spentUsd: Math.round(byPurpose.reduce((sum, p) => sum + p.costUsd, 0) * 1e6) / 1e6,
+    spentEur: Math.round(byPurpose.reduce((sum, p) => sum + p.costEur, 0) * 1e6) / 1e6,
     calls: byPurpose.reduce((sum, p) => sum + p.calls, 0),
     byPurpose,
   };
@@ -170,6 +175,7 @@ export type AiCallRow = {
   input_tokens: number;
   output_tokens: number;
   cost_usd: string;
+  cost_eur: string;
   duration_ms: number;
   error: string | null;
 };
@@ -177,7 +183,7 @@ export type AiCallRow = {
 export async function recentAiCalls(db: Queryable, limit = 20): Promise<AiCallRow[]> {
   return (
     await db.query<AiCallRow>(
-      `SELECT id::text, at, purpose, model, status, input_tokens, output_tokens, cost_usd::text, duration_ms, error
+      `SELECT id::text, at, purpose, model, status, input_tokens, output_tokens, cost_usd::text, cost_eur::text, duration_ms, error
          FROM ai_calls ORDER BY ai_calls.id DESC LIMIT $1`,
       [Math.min(Math.max(limit, 1), 100)],
     )

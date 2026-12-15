@@ -1,7 +1,7 @@
 # 0011 — PWA et notifications Web Push plutôt qu'une app native
 
 - **Date** : 2026-10-31
-- **Statut** : Acceptée
+- **Statut** : Remplacée en partie par [0049](0049-hors-ligne-v1.md) le 2026-12-15 (un mode hors ligne pour les tâches, l'agenda et les notes ; la PWA et les notifications tiennent toujours)
 - **Lot** : 00
 
 ## Contexte
