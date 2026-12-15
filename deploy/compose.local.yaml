@@ -1,0 +1,22 @@
+# ──────────────────────────────────────────────────────────────────────────
+# Surcharge du profil « Local » (ADR 0043) : SYLAS sur le Mac d'Alex, avec
+# Docker Desktop, pour les recettes avec les vrais comptes (lot 14).
+#
+#   COMPOSE_FILE=compose.yaml:compose.local.yaml   (dans deploy/.env)
+#
+# Tailscale passe en mode « espace utilisateur » : la machine virtuelle de
+# Docker Desktop n'offre pas forcément /dev/net/tun. Les connexions qui
+# arrivent par le tailnet sont remises à Caddy, qui partage le réseau du
+# conteneur Tailscale. Conséquence : Caddy voit 127.0.0.1 au lieu de
+# l'adresse Tailscale de l'appareil (journal d'audit moins précis).
+# Si la machine « sylas » n'est pas joignable, essayer sans cette surcharge
+# (docs/runbooks/installer-sur-le-mac.md, « En cas de problème »).
+#
+# SYLAS s'arrête quand le Mac dort : c'est attendu sur ce profil.
+# ──────────────────────────────────────────────────────────────────────────
+services:
+  tailscale:
+    environment:
+      TS_USERSPACE: "true"
+    devices: !reset []
+    cap_add: !reset []

@@ -1,6 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────
-# SYLAS sur le NAS (UGREEN) — tous les services, joignables UNIQUEMENT par
-# Tailscale (aucun port ouvert sur le réseau local ni sur Internet).
+# SYLAS — tous les services, joignables UNIQUEMENT par Tailscale (aucun port
+# ouvert sur le réseau local ni sur Internet). Base commune aux trois hôtes
+# (ADR 0043) : le Mac (surcharge compose.local.yaml), un serveur européen
+# (compose.cloud-lite.yaml) et le NAS (ce fichier seul). Le choix se fait
+# par COMPOSE_FILE dans deploy/.env.
 #
 #   cd deploy && docker compose up -d --build
 #
@@ -9,7 +12,7 @@
 #
 #   Tailscale ──► Caddy (HTTPS *.ts.net) ──► web (Next.js) ──► db (PostgreSQL 18)
 #                                             worker ─────────┘     ▲
-#                                             backup (cron) ────────┘ ──► Storage Box (restic)
+#                                             backup (cron) ────────┘ ──► Google Drive ou Storage Box (restic)
 #                 Caddy (:8010) ──► paperless (profil « documents », lot 3) ──► db (base « paperless »)
 #                 Caddy (:8030) ──► immich-server (profil « photos », lot 6) ──► immich-db (sa propre base)
 #                 web, worker ──► embeddings (profil « notes », lot 7 : recherche par le sens, sans port publié)
@@ -144,7 +147,7 @@ services:
         condition: service_completed_successfully
     <<: *hardening
 
-  # ── Sauvegardes : dump nocturne + restic vers la Storage Box, test de restauration mensuel ─
+  # ── Sauvegardes : dump nocturne + restic hors site (Google Drive ou Storage Box), test de restauration mensuel ─
   backup:
     build: ./backup
     image: sylas-backup:local
@@ -163,7 +166,7 @@ services:
       # 0 : ne pas envoyer la photothèque d'Immich vers la Storage Box (place comptée à part).
       BACKUP_IMMICH: ${BACKUP_IMMICH:-1}
       TZ: ${TZ:-Europe/Brussels}
-    secrets: [database_password, restic_password, storagebox_ssh_key]
+    secrets: [database_password, restic_password, storagebox_ssh_key, rclone_config]
     volumes:
       - ${SYLAS_DATA_PATH:-./data}/backups:/backups
       # Fichiers de Paperless (lot 3) : sauvegardés avec sa base s'ils existent.
@@ -433,6 +436,9 @@ secrets:
     file: ./secrets/restic_password
   storagebox_ssh_key:
     file: ./secrets/storagebox_ssh_key
+  # Lot 14 · Sauvegarde vers Google Drive par rclone (vide si la cible est la Storage Box).
+  rclone_config:
+    file: ./secrets/rclone_config
   # Lot 3 · Paperless-ngx (profil « documents ») : créés aussi par keys:generate.
   paperless_db_password:
     file: ./secrets/paperless_db_password

@@ -19,6 +19,7 @@ SYLAS est le système d'exploitation personnel d'Alex : il centralise, relie et 
 
 - Lots 00 à 12B livrés, en recette ; aucune recette signée, aucune intégration essayée avec un vrai compte.
 - Lot 13 « Remise à plat » : budget en euros et réservation avant chaque appel à l'IA, prix des modèles en base, ADR 0043 à 0050, ce fichier.
+- Lot 14 « Cloud-lite » : profils Compose pour le Mac et le serveur, sauvegarde sur Google Drive, runbooks d'installation ; recettes à faire sur le Mac avec les vrais comptes.
 - Audit et plan complets : document « SYLAS — Masterplan 2.0 : audit, écarts et plan » (15/12/2026), tenu hors du dépôt.
 
 ## Décisions d'Alex (15 décembre 2026)
@@ -32,7 +33,6 @@ SYLAS est le système d'exploitation personnel d'Alex : il centralise, relie et 
 
 | Lot | Sujet                                                                                              | Décision                                                                                       |
 | --- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 14  | Cloud-lite : profils Compose, sauvegarde Google Drive, recettes 00 à 12B avec les vrais comptes    | [0043](decisions/0043-profils-de-deploiement.md)                                               |
 | 15  | Couche d'actions et autorisation commune                                                           | [0045](decisions/0045-couche-d-actions.md)                                                     |
 | 16  | Proches et espaces partagés                                                                        | [0046](decisions/0046-membres-et-espaces-partages.md)                                          |
 | 17  | Agents, MCP local, matrice d'autonomie, essai réel de Dot                                          | [0047](decisions/0047-passerelle-des-agents.md), [0050](decisions/0050-matrice-d-autonomie.md) |

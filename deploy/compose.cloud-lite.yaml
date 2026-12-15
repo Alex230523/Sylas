@@ -1,0 +1,33 @@
+# ──────────────────────────────────────────────────────────────────────────
+# Surcharge du profil « Cloud-lite » (ADR 0043) : SYLAS sur un petit serveur
+# européen (Hetzner CX23 : 2 vCPU, 4 Go de RAM), en attendant le NAS.
+#
+#   COMPOSE_FILE=compose.yaml:compose.cloud-lite.yaml   (dans deploy/.env)
+#
+# Sur 4 Go, un service qui s'emballe ne doit pas faire tomber la base : chaque
+# service a une limite de mémoire. Ce sont des plafonds, pas des réservations.
+# Immich, Paperless et Home Assistant ne tournent pas sur ce profil (mémoire,
+# et Home Assistant doit voir le réseau de la maison) : ils attendent le NAS.
+# Mesurer après une semaine (`docker stats --no-stream`) et ajuster ici.
+# ──────────────────────────────────────────────────────────────────────────
+services:
+  db:
+    mem_limit: 1g
+  migrate:
+    mem_limit: 512m
+  web:
+    mem_limit: 768m
+  worker:
+    mem_limit: 768m
+  backup:
+    mem_limit: 512m
+  tailscale:
+    mem_limit: 128m
+  caddy:
+    mem_limit: 128m
+  uptime-kuma:
+    mem_limit: 256m
+  actual:
+    mem_limit: 384m
+  embeddings:
+    mem_limit: 1200m

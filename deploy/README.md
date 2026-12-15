@@ -1,6 +1,16 @@
 # `deploy` — SYLAS sur le NAS
 
-Tout ce qu'il faut pour faire tourner SYLAS sur le NAS UGREEN, avec Docker Compose, joignable **uniquement** par Tailscale. Pas à pas complet : [docs/runbooks/installer-sur-le-nas.md](../docs/runbooks/installer-sur-le-nas.md).
+Tout ce qu'il faut pour faire tourner SYLAS avec Docker Compose, joignable **uniquement** par Tailscale, sur l'un des trois hôtes de l'[ADR 0043](../docs/decisions/0043-profils-de-deploiement.md) : le Mac d'Alex ([installer-sur-le-mac.md](../docs/runbooks/installer-sur-le-mac.md)), un serveur Hetzner ([installer-sur-un-serveur.md](../docs/runbooks/installer-sur-un-serveur.md)) ou le NAS UGREEN ([installer-sur-le-nas.md](../docs/runbooks/installer-sur-le-nas.md)).
+
+`compose.yaml` est la base commune ; la variable `COMPOSE_FILE` de `.env` y ajoute la surcharge de l'hôte :
+
+| Hôte    | `COMPOSE_FILE`                         | Ce que la surcharge change                                              |
+| ------- | -------------------------------------- | ----------------------------------------------------------------------- |
+| NAS     | (rien)                                 | —                                                                       |
+| Mac     | `compose.yaml:compose.local.yaml`      | Tailscale en espace utilisateur (Docker Desktop n'a pas `/dev/net/tun`) |
+| Serveur | `compose.yaml:compose.cloud-lite.yaml` | Plafonds de mémoire par service, pour tenir dans 4 Go                   |
+
+La sauvegarde hors site va sur la Storage Box (`sftp:`, par défaut) ou sur Google Drive (`rclone:`, secret `rclone_config`, [sauvegarde-google-drive.md](../docs/runbooks/sauvegarde-google-drive.md)).
 
 | Fichier           | Rôle                                                                                                                                                                                              |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -65,7 +75,7 @@ docker compose --profile finances up -d                  # Actual Budget (lot 4)
 docker compose --profile photos up -d                    # Immich (lot 6)
 ```
 
-Restaurer : [restaurer.md](../docs/runbooks/restaurer.md) (Paperless, Actual et Immich compris). Changer de NAS : [changer-de-nas.md](../docs/runbooks/changer-de-nas.md). Installer Paperless : [installer-paperless.md](../docs/runbooks/installer-paperless.md). Installer Actual Budget : [installer-actual-budget.md](../docs/runbooks/installer-actual-budget.md). Installer Immich : [installer-immich.md](../docs/runbooks/installer-immich.md). Poser la carte : [carte-sur-le-nas.md](../docs/runbooks/carte-sur-le-nas.md).
+Restaurer : [restaurer.md](../docs/runbooks/restaurer.md) (Paperless, Actual et Immich compris). Changer d'hôte : [changer-d-hote.md](../docs/runbooks/changer-d-hote.md). Installer Paperless : [installer-paperless.md](../docs/runbooks/installer-paperless.md). Installer Actual Budget : [installer-actual-budget.md](../docs/runbooks/installer-actual-budget.md). Installer Immich : [installer-immich.md](../docs/runbooks/installer-immich.md). Poser la carte : [carte-sur-le-nas.md](../docs/runbooks/carte-sur-le-nas.md).
 
 ## Sécurité du déploiement
 

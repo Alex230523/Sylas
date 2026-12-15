@@ -242,6 +242,21 @@ jobs:
           sudo test -f data/backups/restauration-homeassistant/homeassistant/.storage/core.area_registry
           # L'historique n'est pas sauvegardé.
           if sudo test -e data/backups/restauration-homeassistant/homeassistant/home-assistant_v2.db; then exit 1; fi
+      - name: Sauvegarde et restauration par rclone (lot 14, Google Drive remplacé par un dossier)
+        working-directory: deploy
+        run: |
+          # Même chemin que Google Drive (dépôt « rclone: », configuration copiée depuis le secret), sans compte Google.
+          printf '[gdrive]\ntype = local\n' > secrets/rclone_config
+          REPO=rclone:gdrive:/backups/restic-rclone-ci
+          $COMPOSE run --rm -e RESTIC_REPOSITORY=$REPO backup backup.sh manual
+          $COMPOSE run --rm -e RESTIC_REPOSITORY=$REPO backup restore-test.sh
+          sudo test -f data/backups/restic-rclone-ci/config
+          sudo test -f data/backups/rclone/rclone.conf
+          test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT string_agg(status, ',' ORDER BY id) FROM (SELECT id, status FROM backup_runs ORDER BY id DESC LIMIT 2) t")" = "ok,ok"
+          # Une configuration vide arrête le conteneur avec un message clair, au lieu d'une sauvegarde muette.
+          : > secrets/rclone_config
+          sudo rm -f data/backups/rclone/rclone.conf
+          if $COMPOSE run --rm -e RESTIC_REPOSITORY=$REPO backup true; then exit 1; fi
       - name: Journaux des conteneurs
         if: always()
         working-directory: deploy

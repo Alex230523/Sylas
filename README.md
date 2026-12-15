@@ -2,7 +2,7 @@
 
 Plateforme de gestion personnelle d'Alex : agenda, tâches, mails triés par l'IA, CRM, santé, finances, sport, voyages, Homestead… réunis dans **une seule base** et un cockpit façon salle de contrôle. SYLAS tourne en Docker sur une machine d'Alex (son Mac, puis un serveur européen, puis son NAS : [ADR 0043](docs/decisions/0043-profils-de-deploiement.md)) et n'est joignable **que par Tailscale** : aucun port ouvert sur Internet.
 
-> **Masterplan 2.0 (15 décembre 2026)** : fichier directeur [docs/MASTERPLAN.md](docs/MASTERPLAN.md). Lot 13 « Remise à plat » : budget de 10 € par mois en euros, IA comprise, réservé avant chaque appel (Réglages › Budget).
+> **Masterplan 2.0 (15 décembre 2026)** : fichier directeur [docs/MASTERPLAN.md](docs/MASTERPLAN.md). Lot 13 « Remise à plat » : budget de 10 € par mois en euros, IA comprise, réservé avant chaque appel (Réglages › Budget). Lot 14 « Cloud-lite » : installer SYLAS sur le Mac ([runbook](docs/runbooks/installer-sur-le-mac.md)) ou sur un serveur ([runbook](docs/runbooks/installer-sur-un-serveur.md)), sauvegardes sur Google Drive.
 >
 > **État : lots 00 « Socle et sécurité », 01 « Agenda et tâches », 02 « Mails et IA », 03 « CRM, santé, documents », 04 « Finances », 05 « Sport et journal », 06 « Mémoire de vie » et 07 « Notes et Homestead » en recette.** Agenda synchronisé dans les deux sens avec Apple Calendar, tâches avec urgence calculée et saisie rapide en français ; boîte unifiée Gmail + Workspace + Outlook triée par Claude, réponses validées par Alex ; assistant SYLAS (chat, voix, « Dis Siri, SYLAS ») qui propose et ne fait rien seul ; centre d'automatisations ; méga hub des applications (contrat SYLAS) ; CRM relié aux contacts iCloud, santé chiffrée, documents (coffre chiffré et Paperless-ngx) ; finances avec Actual Budget (banques par Enable Banking, catégories classées par Claude quand il est sûr, revue du mois, patrimoine) ; sport (séances d'Apple Santé, arrivée à la salle, rotation, forme du jour, objectifs, matériel, Strava affiché) et journal (habitudes, journée notée, texte chiffré) ; voyages (itinéraire, checklist, budget, photos d'Immich, carte hors ligne, carnet) et Hall of Fame (billets rangés depuis les mails, trophées automatiques, bucket list, objectifs de l'année, frise, récap) ; notes (éditeur à blocs, [[liens]] et rétroliens, modèles, notes de réunion, mémo dicté sur l'iPhone et son compte rendu, recherche par le sens sur le NAS, citation du jour) et Homestead (espaces × systèmes × phases × budget, dépenses reliées, potager, terrains notés depuis les alertes mail, dossier de transmission). Les autres modules (inventaire, maison connectée…) arrivent lot par lot, chacun après la recette du précédent. Feuille de route : [docs/lots](docs/lots/README.md).
 
@@ -76,16 +76,16 @@ packages/           Contrat SYLAS du méga hub (schémas Zod partagés avec les 
 db/migrations/      SQL numérotés, jamais modifiés après application
 scripts/            Worker, migrations, outils d'exploitation
 tests/              Unitaires, intégration (PostgreSQL), bout en bout (Playwright)
-deploy/             Docker Compose du NAS, Caddy, sauvegardes restic
+deploy/             Docker Compose (base + surcharges Mac et serveur), Caddy, sauvegardes restic
 docs/               Cahier des charges, lots, recette, décisions (ADR), runbooks
 mcp/                Serveur MCP pour Claude Desktop / Claude Code (prévu, après le lot 2)
 ```
 
 Chaque dossier a son `README.md` qui explique son rôle et ses règles. Point d'entrée de la documentation : [docs/README.md](docs/README.md).
 
-## Mettre SYLAS sur le NAS
+## Installer SYLAS
 
-Tout est décrit pas à pas dans [docs/runbooks/installer-sur-le-nas.md](docs/runbooks/installer-sur-le-nas.md) : Tailscale, secrets, premier démarrage, installation du compte depuis l'iPhone, sauvegardes vers la Storage Box et premier test de restauration.
+Trois hôtes, la même pile Docker ([ADR 0043](docs/decisions/0043-profils-de-deploiement.md)) : le Mac ([installer-sur-le-mac.md](docs/runbooks/installer-sur-le-mac.md)), un serveur Hetzner ([installer-sur-un-serveur.md](docs/runbooks/installer-sur-un-serveur.md)) ou le NAS ([installer-sur-le-nas.md](docs/runbooks/installer-sur-le-nas.md)). Sauvegardes sur Google Drive ([sauvegarde-google-drive.md](docs/runbooks/sauvegarde-google-drive.md)) ou sur une Storage Box ; passer d'un hôte à l'autre : [changer-d-hote.md](docs/runbooks/changer-d-hote.md).
 
 ## Contribuer
 

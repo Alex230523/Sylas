@@ -5,14 +5,16 @@
 # pg_restore ont la bonne version, et le test de restauration dispose des
 # mêmes extensions que la production.
 #
-# Ajouts : restic (sauvegarde chiffrée, dédupliquée, vers la Storage Box),
-# client SSH (SFTP sur le port 23), jq (lecture des sorties JSON de restic),
-# cron (planification, voir crontab).
+# Ajouts : restic (sauvegarde chiffrée, dédupliquée), client SSH (Storage Box
+# en SFTP sur le port 23), rclone (lot 14 : Google Drive, que restic atteint
+# par son dépôt « rclone: » ; restic chiffre AVANT l'envoi, Google ne voit que
+# des blocs chiffrés), jq (lecture des sorties JSON de restic), cron
+# (planification, voir crontab).
 # ──────────────────────────────────────────────────────────────────────────
 FROM pgvector/pgvector:0.8.7-pg18-trixie
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends restic openssh-client jq cron ca-certificates sqlite3 \
+ && apt-get install -y --no-install-recommends restic rclone openssh-client jq cron ca-certificates sqlite3 \
  && rm -rf /var/lib/apt/lists/*
 
 COPY lib.sh entrypoint.sh backup.sh restore-test.sh restore.sh restore-paperless.sh restore-actual.sh restore-immich.sh restore-homeassistant.sh /usr/local/bin/
