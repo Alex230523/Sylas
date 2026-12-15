@@ -69,6 +69,7 @@ test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({
     ["26-reglages-ia", "/reglages/ia"],
     ["27-reglages-mails", "/reglages/mails"],
     ["28-reglages-hub", "/reglages/hub"],
+    ["29-reglages-budget", "/reglages/budget"],
     ["40-contacts", "/contacts"],
     ["41-contacts-anniversaires", "/contacts?vue=anniversaires"],
     ["42-organisations", "/contacts/organisations"],

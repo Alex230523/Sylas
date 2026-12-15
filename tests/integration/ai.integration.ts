@@ -4,7 +4,8 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listAudit } from "@/lib/audit/audit";
 import { listNotifications } from "@/lib/notifications/notifications";
 import { AiCallError, AiUnavailableError, callClaude, callClaudeJson, type AiDeps } from "@/ai/gateway";
-import { getAiSettings, monthUsage, resolveApiKey, setApiKey, updateAiSettings } from "@/ai/settings";
+import { getAiSettings, monthUsage, resolveApiKey, setApiKey } from "@/ai/settings";
+import { updateBudgetSettings } from "@/domains/budget/budget";
 import { MODELS } from "@/ai/models";
 import { PLACEHOLDERS } from "@/ai/redact";
 import { createTestDatabase, type TestDatabase } from "../support/database";
@@ -47,7 +48,10 @@ beforeEach(async () => {
   fake.queue.length = 0;
   await db.pool.query(`DELETE FROM ai_calls`);
   await db.pool.query(`DELETE FROM notifications`);
-  await db.pool.query(`UPDATE ai_settings SET monthly_budget_usd = 10`);
+  await db.pool.query(`DELETE FROM ai_budget_reservations`);
+  await db.pool.query(`DELETE FROM budget_fixed_costs`);
+  // Un euro pour un dollar, sans TVA : les montants des tests se lisent dans les deux monnaies.
+  await db.pool.query(`UPDATE budget_settings SET monthly_cap_eur = 1000, ai_cap_eur = 10, usd_eur_rate = 1, ai_vat_rate = 0`);
 });
 
 describe("clé API", () => {
@@ -138,9 +142,9 @@ describe("plafond mensuel", () => {
   });
 
   it("bloque un appel qui dépasserait le plafond, et prévient Alex une seule fois", async () => {
-    await updateAiSettings(db.pool, { monthlyBudgetUsd: 0.05 }, "owner");
+    await updateBudgetSettings(db.pool, { aiCapEur: 0.05 }, "owner");
     await db.pool.query(
-      `INSERT INTO ai_calls (at, purpose, model, status, cost_usd, actor) VALUES ($1, 'briefing', $2, 'ok', 0.0499, 'system')`,
+      `INSERT INTO ai_calls (at, purpose, model, status, cost_usd, cost_eur, actor) VALUES ($1, 'briefing', $2, 'ok', 0.0499, 0.0499, 'system')`,
       [NOW, MODELS.sonnet],
     );
     for (let i = 0; i < 2; i++) {
@@ -151,14 +155,14 @@ describe("plafond mensuel", () => {
     expect(fake.requests).toHaveLength(0);
     const alerts = (await listNotifications(db.pool)).filter((n) => n.title === "Plafond mensuel de l'IA atteint");
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toMatchObject({ level: "warning", push: true, href: "/reglages/ia" });
+    expect(alerts[0]).toMatchObject({ level: "warning", push: true, href: "/reglages/budget" });
   });
 
   it("ne compte que le mois civil en cours (heure de Bruxelles)", async () => {
-    await updateAiSettings(db.pool, { monthlyBudgetUsd: 1 }, "owner");
+    await updateBudgetSettings(db.pool, { aiCapEur: 1 }, "owner");
     // 31 octobre à 23 h 30 à Bruxelles : mois précédent.
     await db.pool.query(
-      `INSERT INTO ai_calls (at, purpose, model, status, cost_usd, actor) VALUES ('2026-10-31T22:30:00Z', 'tri', $1, 'ok', 5, 'system')`,
+      `INSERT INTO ai_calls (at, purpose, model, status, cost_usd, cost_eur, actor) VALUES ('2026-10-31T22:30:00Z', 'tri', $1, 'ok', 5, 5, 'system')`,
       [MODELS.haiku],
     );
     await callClaude(db.pool, deps(), simple());
@@ -168,9 +172,9 @@ describe("plafond mensuel", () => {
   });
 
   it("prévient à 80 % du plafond", async () => {
-    await updateAiSettings(db.pool, { monthlyBudgetUsd: 0.01 }, "owner");
+    await updateBudgetSettings(db.pool, { aiCapEur: 0.01 }, "owner");
     await db.pool.query(
-      `INSERT INTO ai_calls (at, purpose, model, status, cost_usd, actor) VALUES ($1, 'tri', $2, 'ok', 0.0079, 'system')`,
+      `INSERT INTO ai_calls (at, purpose, model, status, cost_usd, cost_eur, actor) VALUES ($1, 'tri', $2, 'ok', 0.0079, 0.0079, 'system')`,
       [NOW, MODELS.haiku],
     );
     fake.queue.push(reply.text("ok", { input_tokens: 2000, output_tokens: 100 }));

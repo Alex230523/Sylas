@@ -1,7 +1,7 @@
 # 0008 — Authentification : propriétaire unique, passkey + TOTP
 
 - **Date** : 2026-10-31
-- **Statut** : Acceptée
+- **Statut** : Acceptée ; complétée par [0046](0046-membres-et-espaces-partages.md) le 2026-12-15 (membres invités, un seul propriétaire)
 - **Lot** : 00
 
 ## Contexte

@@ -16,16 +16,20 @@ import {
   type TextBlock,
   type ToolDefinition,
 } from "./claude";
+import { releaseAiReservation, reserveAiBudget, usdToEur } from "./budget";
 import { costUsd, estimateTokens, PURPOSES, thinkingFor, worstCaseCostUsd, type Purpose } from "./models";
+import { loadPriceGrid } from "./prices";
 import { redactSensitive, totalRedactions } from "./redact";
-import { getAiSettings, monthStart, resolveApiKey } from "./settings";
+import { monthStart, resolveApiKey } from "./settings";
 
 /**
  * Passerelle unique vers Claude (ADR 0017). TOUT appel à l'IA passe par ici :
  *
  * 1. clé : celle du serveur ou celle de Réglages › IA, sinon AiUnavailableError ;
- * 2. plafond mensuel : dépense du mois + coût maximal de l'appel ≤ plafond, sinon
- *    AiUnavailableError (et une notification, une fois par mois) ;
+ * 2. plafond mensuel en euros (ADR 0044) : le coût maximal de l'appel est
+ *    RÉSERVÉ sous verrou avant l'appel (src/ai/budget.ts), sinon
+ *    AiUnavailableError (et une notification, une fois par mois) ; la
+ *    réservation est remplacée par le coût réel dans la même transaction ;
  * 3. masquage : IBAN, cartes, numéros nationaux… retirés de tout ce qu'envoie
  *    l'utilisateur (src/ai/redact.ts), quel que soit le module appelant ;
  * 4. appel avec le modèle, l'effort et la réflexion fixés par l'USAGE (models.ts) ;
@@ -77,7 +81,7 @@ export type AiRequest = {
   signal?: AbortSignal;
 };
 
-export type AiResult = { response: MessagesResponse; costUsd: number; callId: string; redactions: number };
+export type AiResult = { response: MessagesResponse; costUsd: number; costEur: number; callId: string; redactions: number };
 
 const CACHEABLE_SYSTEM_CHARS = 1200;
 
@@ -96,22 +100,49 @@ export async function callClaude(pool: Pool, deps: AiDeps, request: AiRequest): 
       : { type: "text", text: request.system },
   ];
 
-  const settings = await getAiSettings(pool, env);
-  const spent = await spentThisMonth(pool, now);
-  const estimate = worstCaseCostUsd(model, estimateTokens(JSON.stringify([system, messages, request.tools ?? []])), request.maxTokens);
-  if (spent + estimate > settings.monthlyBudgetUsd) {
+  const prices = await loadPriceGrid(pool);
+  const worstCaseUsd = worstCaseCostUsd(
+    model,
+    estimateTokens(JSON.stringify([system, messages, request.tools ?? []])),
+    request.maxTokens,
+    prices,
+  );
+  const reservation = await reserveAiBudget(pool, { purpose: request.purpose, worstCaseUsd, now });
+  if (!reservation) {
     await notify(pool, {
       level: "warning",
       title: "Plafond mensuel de l'IA atteint",
-      body: "SYLAS n'appelle plus Claude jusqu'au 1er du mois prochain. Le plafond se règle dans Réglages › IA.",
-      href: "/reglages/ia",
+      body: "SYLAS n'appelle plus Claude jusqu'au 1er du mois prochain. Le plafond se règle dans Réglages › Budget.",
+      href: "/reglages/budget",
       source: "system",
       dedupeKey: `ai-budget-${localDate(now).slice(0, 7)}`,
       push: true,
     });
-    throw new AiUnavailableError("budget", "plafond mensuel de l'IA atteint (Réglages › IA)");
+    throw new AiUnavailableError("budget", "plafond mensuel de l'IA atteint (Réglages › Budget)");
   }
+  try {
+    return await sendToClaude(pool, deps, request, { apiKey, model, effort, system, messages, redactions, prices, reservation, now });
+  } finally {
+    // Déjà libérée avec le coût réel ; ceci couvre une erreur survenue avant l'écriture du journal.
+    await releaseAiReservation(pool, reservation.id);
+  }
+}
 
+type Prepared = {
+  apiKey: string;
+  model: (typeof PURPOSES)[Purpose]["model"];
+  effort: (typeof PURPOSES)[Purpose]["effort"];
+  system: TextBlock[];
+  messages: ApiMessage[];
+  redactions: number;
+  prices: Awaited<ReturnType<typeof loadPriceGrid>>;
+  reservation: NonNullable<Awaited<ReturnType<typeof reserveAiBudget>>>;
+  now: Date;
+};
+
+async function sendToClaude(pool: Pool, deps: AiDeps, request: AiRequest, prepared: Prepared): Promise<AiResult> {
+  const { apiKey, model, effort, system, messages, redactions, prices, reservation, now } = prepared;
+  const env = deps.env ?? process.env;
   const client = deps.client ?? createClaudeClient({ apiKey, baseUrl: anthropicSettings(env).baseUrl, fetch: deps.fetch });
   const started = Date.now();
   let response: MessagesResponse;
@@ -143,6 +174,7 @@ export async function callClaude(pool: Pool, deps: AiDeps, request: AiRequest): 
       requestId: apiError?.requestId ?? null,
       error: apiError?.message ?? "appel interrompu",
       redactions,
+      reservationId: reservation.id,
     });
     throw new AiCallError(apiError?.message ?? "appel à Claude interrompu");
   }
@@ -154,29 +186,32 @@ export async function callClaude(pool: Pool, deps: AiDeps, request: AiRequest): 
     cacheReadTokens: response.usage.cache_read_input_tokens ?? 0,
     cacheWriteTokens: response.usage.cache_creation_input_tokens ?? 0,
   };
-  const cost = costUsd(response.model || model, usage);
+  const cost = costUsd(response.model || model, usage, prices);
+  const costEur = usdToEur(cost, reservation.settings);
   const callId = await record(pool, {
     at: now,
     request,
     model: response.model || model,
     status: refused ? "refused" : "ok",
-    usage: { ...usage, cost },
+    usage: { ...usage, cost, costEur },
     durationMs: Date.now() - started,
     requestId: response.requestId,
     error: refused ? "Claude a refusé de répondre" : null,
     redactions,
+    reservationId: reservation.id,
   });
-  if (spent < settings.monthlyBudgetUsd * 0.8 && spent + cost >= settings.monthlyBudgetUsd * 0.8) {
+  const { spentEur, capEur } = reservation;
+  if (spentEur < capEur * 0.8 && spentEur + costEur >= capEur * 0.8) {
     await notify(pool, {
       level: "info",
       title: "80 % du plafond de l'IA utilisé ce mois-ci",
-      href: "/reglages/ia",
+      href: "/reglages/budget",
       source: "system",
       dedupeKey: `ai-budget-80-${localDate(now).slice(0, 7)}`,
     });
   }
   if (refused) throw new AiCallError("Claude a refusé de répondre");
-  return { response, costUsd: cost, callId, redactions };
+  return { response, costUsd: cost, costEur, callId, redactions };
 }
 
 /** Appel dont la réponse est un JSON validé par `parse` (schéma Zod du prompt). */
@@ -202,7 +237,7 @@ export async function callClaudeJson<T>(
   }
 }
 
-/** Dépense du mois civil en cours (dollars US). */
+/** Dépense du mois civil en cours, en dollars US (le plafond, lui, se compte en euros : src/ai/budget.ts). */
 export async function spentThisMonth(pool: Pool, now = new Date()): Promise<number> {
   const row = (
     await pool.query<{ spent: string }>(`SELECT coalesce(sum(cost_usd), 0)::text AS spent FROM ai_calls WHERE at >= $1`, [monthStart(now)])
@@ -240,11 +275,20 @@ type RecordInput = {
   request: AiRequest;
   model: string;
   status: "ok" | "refused" | "error";
-  usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; cost: number } | null;
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+    cost: number;
+    costEur: number;
+  } | null;
   durationMs: number;
   requestId: string | null;
   error: string | null;
   redactions: number;
+  /** Réservation remplacée par ce coût réel, dans la même transaction (aucun instant où l'appel ne compte pas). */
+  reservationId: string;
 };
 
 async function record(pool: Pool, input: RecordInput): Promise<string> {
@@ -252,8 +296,8 @@ async function record(pool: Pool, input: RecordInput): Promise<string> {
     const id = (
       await client.query<{ id: string }>(
         `INSERT INTO ai_calls (purpose, model, status, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-                               cost_usd, duration_ms, request_id, error, item_id, actor, at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id::text`,
+                               cost_usd, duration_ms, request_id, error, item_id, actor, at, cost_eur)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id::text`,
         [
           input.request.purpose,
           input.model,
@@ -269,9 +313,11 @@ async function record(pool: Pool, input: RecordInput): Promise<string> {
           input.request.itemId ?? null,
           input.request.actor,
           input.at,
+          input.usage?.costEur ?? 0,
         ],
       )
     ).rows[0]!.id;
+    await releaseAiReservation(client, input.reservationId);
     await audit(client, {
       actor: input.request.actor,
       action: "ai.called",

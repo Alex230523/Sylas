@@ -1,7 +1,7 @@
 # 0010 — Sauvegardes 3-2-1 avec test de restauration automatique
 
 - **Date** : 2026-10-31
-- **Statut** : Acceptée
+- **Statut** : Acceptée ; complétée par [0043](0043-profils-de-deploiement.md) le 2026-12-15 (sauvegarde hors site vers le Google Drive d'Alex en attendant le NAS)
 - **Lot** : 00
 
 ## Contexte

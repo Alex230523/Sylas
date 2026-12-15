@@ -18,5 +18,6 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | 11  | [Trouvailles du Homestead](LOT-11.md)                 | Homestead (catalogue, idées, liens, ajout rapide)                   | Livré, en recette |
 | 12  | [Bibliothèque en 3D](LOT-12.md)                       | Inventaire et Maison (« Chez moi », meubles, place de chaque livre) | Livré, en recette |
 | 12B | [Objets dans les meubles et déménagement](LOT-12B.md) | Inventaire (catégories à deux niveaux, objets rangés, cartons)      | Livré, en recette |
+| 13  | [Remise à plat (Masterplan 2.0)](LOT-13.md)           | Budget en euros, réservation de l'IA, ADR 0043 à 0050               | Livré, en recette |
 
 Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.

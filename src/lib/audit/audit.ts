@@ -142,6 +142,10 @@ export const AUDIT_ACTIONS = [
   "home.away_cancelled",
   "media.settings_saved",
   "media.watch_forgotten",
+  // Lot 13 · Budget en euros (ADR 0044).
+  "budget.settings_updated",
+  "budget.fixed_cost_changed",
+  "ai.prices_updated",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

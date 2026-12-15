@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Panel } from "@/components/hud";
 import { formatDateTime } from "@/components/format";
-import { ApiKeyForm, BudgetForm, WeatherForm } from "@/components/settings/ai-settings";
+import { ApiKeyForm, WeatherForm } from "@/components/settings/ai-settings";
+import { aiReservedEur, effectiveAiCapEur, fixedCostsEur, readBudgetSettings } from "@/ai/budget";
 import { purposeLabel } from "@/ai/models";
 import { getAiSettings, monthUsage, recentAiCalls } from "@/ai/settings";
 import { getPool } from "@/server/runtime";
@@ -9,17 +10,26 @@ import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Réglages de l'IA" };
 
-const usd = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "USD", maximumFractionDigits: 3 });
+const eur = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 3 });
 
 /**
- * Réglages › IA (ADR 0017) : clé Claude, plafond par mois civil, dépense par
- * usage, derniers appels (jamais leur contenu), lieu de la météo.
+ * Réglages › IA (ADR 0017) : clé Claude, dépense par usage, derniers appels
+ * (jamais leur contenu), lieu de la météo. Le plafond, en euros, se règle
+ * dans Réglages › Budget (ADR 0044) ; il est rappelé ici.
  */
 export default async function AiSettingsPage() {
   await requireOwnerPage();
   const pool = getPool();
-  const [settings, usage, calls] = await Promise.all([getAiSettings(pool), monthUsage(pool), recentAiCalls(pool, 15)]);
-  const share = settings.monthlyBudgetUsd > 0 ? Math.min(100, Math.round((usage.spentUsd / settings.monthlyBudgetUsd) * 100)) : 100;
+  const [settings, usage, calls, budget, fixed, reserved] = await Promise.all([
+    getAiSettings(pool),
+    monthUsage(pool),
+    recentAiCalls(pool, 15),
+    readBudgetSettings(pool),
+    fixedCostsEur(pool),
+    aiReservedEur(pool),
+  ]);
+  const capEur = effectiveAiCapEur(budget, fixed);
+  const share = capEur > 0 ? Math.min(100, Math.round((usage.spentEur / capEur) * 100)) : 100;
   return (
     <div className="stack">
       <div>
@@ -39,13 +49,16 @@ export default async function AiSettingsPage() {
         </Panel>
         <Panel id="budget" title="Plafond du mois" span={6} aside={<b>{share} %</b>}>
           <p>
-            {usd.format(usage.spentUsd)} dépensés sur {usd.format(settings.monthlyBudgetUsd)} ({usage.calls} appel(s) ce mois-ci). Au-delà
-            du plafond, SYLAS n&apos;appelle plus Claude jusqu&apos;au 1er.
+            {eur.format(usage.spentEur)} dépensés sur {eur.format(capEur)} ({usage.calls} appel(s) ce mois-ci
+            {reserved > 0 ? `, ${eur.format(reserved)} retenus par les appels en cours` : ""}). Au-delà du plafond, SYLAS n&apos;appelle
+            plus Claude jusqu&apos;au 1er.
           </p>
           <div className="bar" aria-hidden="true">
             <span style={{ width: `${share}%` }} />
           </div>
-          <BudgetForm budget={settings.monthlyBudgetUsd} />
+          <Link className="lnk" href="/reglages/budget">
+            Régler le plafond dans Budget
+          </Link>
         </Panel>
         <Panel id="usages" title="Dépense par usage" span={6}>
           {usage.byPurpose.length === 0 ? (
@@ -59,7 +72,7 @@ export default async function AiSettingsPage() {
                     Appels
                   </th>
                   <th scope="col" className="num">
-                    Coût
+                    Coût (€ TTC)
                   </th>
                 </tr>
               </thead>
@@ -68,7 +81,7 @@ export default async function AiSettingsPage() {
                   <tr key={p.purpose}>
                     <td>{p.label}</td>
                     <td className="num">{p.calls}</td>
-                    <td className="num">{usd.format(p.costUsd)}</td>
+                    <td className="num">{eur.format(p.costEur)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -100,7 +113,7 @@ export default async function AiSettingsPage() {
                     Jetons (entrée / sortie)
                   </th>
                   <th scope="col" className="num">
-                    Coût
+                    Coût (€ TTC)
                   </th>
                 </tr>
               </thead>
@@ -114,7 +127,7 @@ export default async function AiSettingsPage() {
                     <td className="num mono tiny">
                       {c.input_tokens} / {c.output_tokens}
                     </td>
-                    <td className="num mono tiny">{usd.format(Number(c.cost_usd))}</td>
+                    <td className="num mono tiny">{eur.format(Number(c.cost_eur))}</td>
                   </tr>
                 ))}
               </tbody>

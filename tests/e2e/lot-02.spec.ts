@@ -122,9 +122,8 @@ test("réglages › IA : la clé Claude est chiffrée et jamais réaffichée", a
   const stored = await pool.query<{ api_key_encrypted: string }>(`SELECT api_key_encrypted FROM ai_settings`);
   expect(stored.rows[0]!.api_key_encrypted).not.toContain("sk-ant");
 
-  await page.getByLabel("Plafond mensuel (dollars US)").fill("15");
-  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Plafond enregistré." })).toBeVisible();
+  // Le plafond, en euros, se règle maintenant dans Réglages › Budget (lot 13).
+  await expect(page.getByRole("link", { name: "Régler le plafond dans Budget" })).toBeVisible();
   await expectNoA11yViolations(page);
 });
 

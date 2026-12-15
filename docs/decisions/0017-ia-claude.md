@@ -1,7 +1,7 @@
 # 0017 — Claude par l'API, derrière une passerelle unique
 
 - **Date** : 2026-12-02
-- **Statut** : Acceptée
+- **Statut** : Remplacée en partie par [0044](0044-budget-en-euros.md) (plafond en euros, réservé avant l'appel, prix en base) et [0048](0048-ia-multifournisseur.md) (plusieurs fournisseurs) le 2026-12-15 ; la passerelle unique, le masquage et le journal tiennent toujours
 - **Lot** : 02
 
 ## Contexte

@@ -4,7 +4,7 @@ import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
-/** Réglages › IA : clé Claude (jamais réaffichée), plafond mensuel, lieu de la météo. */
+/** Réglages › IA : clé Claude (jamais réaffichée), lieu de la météo. Le plafond est dans Réglages › Budget. */
 export function ApiKeyForm({ source, hint }: { source: "server" | "sylas" | null; hint: string | null }) {
   const { busy, error, notice, run } = useAction();
   if (source === "server") {
@@ -53,31 +53,6 @@ export function ApiKeyForm({ source, hint }: { source: "server" | "sylas" | null
         )}
         <Feedback error={error} notice={notice} />
       </div>
-    </form>
-  );
-}
-
-export function BudgetForm({ budget }: { budget: number }) {
-  const { busy, error, notice, run } = useAction();
-  return (
-    <form
-      className="cluster"
-      style={{ alignItems: "flex-end" }}
-      onSubmit={submitHandler(async (data) => {
-        await run(
-          () => api("/api/ai/settings", { method: "PATCH", body: { monthlyBudgetUsd: Number(data.get("budget")) } }),
-          "Plafond enregistré.",
-        );
-      })}
-    >
-      <label className="field">
-        <span>Plafond mensuel (dollars US)</span>
-        <input className="input" name="budget" type="number" min={0} max={1000} step={0.5} required defaultValue={budget} />
-      </label>
-      <button type="submit" className="btn" disabled={busy}>
-        Enregistrer
-      </button>
-      <Feedback error={error} notice={notice} />
     </form>
   );
 }

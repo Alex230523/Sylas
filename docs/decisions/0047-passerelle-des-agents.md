@@ -1,0 +1,26 @@
+# 0047 — Passerelle des agents, MCP local d'abord, Dot après un essai réel
+
+- **Date** : 2026-12-15
+- **Statut** : Acceptée (mise en œuvre au lot 17)
+- **Lot** : 13 (décision), 17 (mise en œuvre)
+- **Complète** : [0015](0015-jetons-de-capture.md) ; lève l'écart du plan directeur sur le serveur MCP
+
+## Contexte
+
+Alex veut que Claude, ChatGPT et Dot travaillent avec SYLAS (Masterplan 2.0, §13), sans exposer le cockpit. Vérifié le 15/12/2026 : ChatGPT accepte des serveurs MCP personnels en mode développeur (OAuth ou sans authentification) ; Dot serait ouvert à ChatGPT Plus en Belgique, mais rien ne dit qu'il accepte un connecteur MCP personnel.
+
+## Décision
+
+- **Un agent = une identité** : portées, budget, débit, durée de validité, journal ; révocable d'un geste, avec un arrêt général. Pas de SQL, seulement les actions ([0045](0045-couche-d-actions.md)).
+- **MCP local d'abord** : un serveur sur le Mac (Claude Desktop, Claude Code) qui parle à SYLAS par Tailscale. Lecture, et écriture par propositions.
+- **Aucun point d'entrée public par défaut** (choix d'Alex du 15/12/2026). Dot reçoit, au besoin, le briefing par mail. La question revient avec le résultat d'un essai réel de Dot au lot 17 ; un point MCP public serait alors un service séparé, minuscule, avec OAuth.
+
+## Conséquences
+
+- Claude Desktop et Claude Code d'abord ; ChatGPT et Dot seulement après l'essai.
+- Ce qu'un agent externe lit entre dans sa mémoire chez son fournisseur : santé, journal et finances ne lui sont pas ouverts.
+
+## Alternatives écartées
+
+- **Ouvrir le cockpit à Internet pour les agents** : interdit par le Masterplan (§13).
+- **Un accès SQL en lecture** : contourne les autorisations.

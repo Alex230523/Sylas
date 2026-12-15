@@ -6,8 +6,10 @@
  * seulement après le jeu de test du tri (npm run ai:eval) pour le tri.
  *
  * Prix publics d'Anthropic en dollars US par million de jetons, relevés le
- * 1er novembre 2026 (https://platform.claude.com/docs/en/about-claude/pricing).
- * Ils servent au plafond mensuel : à mettre à jour si Anthropic change ses prix.
+ * 15 décembre 2026 (https://platform.claude.com/docs/en/about-claude/pricing).
+ * Depuis le lot 13, la grille qui fait foi est en base (ai_model_prices,
+ * modifiable dans Réglages › Budget) ; celle-ci sert de secours et de valeur
+ * de départ, pour qu'un changement de prix ne demande pas de toucher au code.
  * La réflexion du modèle est facturée comme des jetons de sortie ; elle est
  * comptée dans `output_tokens` par l'API, donc ici aussi.
  */
@@ -21,9 +23,12 @@ export type ModelId = (typeof MODELS)[keyof typeof MODELS];
 
 export type Effort = "low" | "medium" | "high";
 
-type Price = { input: number; output: number; cacheWrite: number; cacheRead: number };
+export type Price = { input: number; output: number; cacheWrite: number; cacheRead: number };
+export type ModelPrice = { base: Price; long?: { above: number; price: Price } };
+/** Grille de prix : modèle → prix. Celle de la base, complétée par DEFAULT_PRICES. */
+export type PriceGrid = Record<string, ModelPrice>;
 
-const PRICES: Record<ModelId, { base: Price; long?: { above: number; price: Price } }> = {
+export const DEFAULT_PRICES: Record<ModelId, ModelPrice> = {
   // Haiku 5.5 : prix plus élevé au-delà de 100 000 jetons d'entrée (cache compris).
   "claude-haiku-5-5": {
     base: { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
@@ -36,12 +41,12 @@ const PRICES: Record<ModelId, { base: Price; long?: { above: number; price: Pric
 export type Usage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };
 
 export function isKnownModel(model: string): model is ModelId {
-  return Object.hasOwn(PRICES, model);
+  return Object.hasOwn(DEFAULT_PRICES, model);
 }
 
 /** Coût d'un appel en dollars US. Un modèle inconnu est compté au prix d'Opus (prudence). */
-export function costUsd(model: string, usage: Usage): number {
-  const grid = PRICES[isKnownModel(model) ? model : MODELS.opus];
+export function costUsd(model: string, usage: Usage, prices: PriceGrid = DEFAULT_PRICES): number {
+  const grid = (Object.hasOwn(prices, model) ? prices[model] : undefined) ?? prices[MODELS.opus] ?? DEFAULT_PRICES[MODELS.opus];
   const prompt = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
   const price = grid.long && prompt > grid.long.above ? grid.long.price : grid.base;
   const total =
@@ -53,8 +58,13 @@ export function costUsd(model: string, usage: Usage): number {
 }
 
 /** Coût maximal d'un appel avant de l'envoyer : entrée estimée et sortie au plafond `maxTokens`. */
-export function worstCaseCostUsd(model: string, estimatedInputTokens: number, maxTokens: number): number {
-  return costUsd(model, { inputTokens: estimatedInputTokens, outputTokens: maxTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
+export function worstCaseCostUsd(
+  model: string,
+  estimatedInputTokens: number,
+  maxTokens: number,
+  prices: PriceGrid = DEFAULT_PRICES,
+): number {
+  return costUsd(model, { inputTokens: estimatedInputTokens, outputTokens: maxTokens, cacheReadTokens: 0, cacheWriteTokens: 0 }, prices);
 }
 
 /**

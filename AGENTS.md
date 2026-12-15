@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Règles du projet SYLAS (pour les agents de code)
 
-SYLAS est la plateforme de gestion personnelle d'Alex, hébergée sur son NAS et joignable uniquement par Tailscale. Avant d'écrire du code, lire [README.md](README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et le README du dossier touché.
+SYLAS est la plateforme de gestion personnelle d'Alex, hébergée sur une machine à lui (son Mac, un serveur européen, puis son NAS) et joignable uniquement par Tailscale. Avant d'écrire du code, lire [docs/MASTERPLAN.md](docs/MASTERPLAN.md) (mission, contraintes non négociables, état, prochaines étapes), [README.md](README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et le README du dossier touché.
 
 ## Langue
 

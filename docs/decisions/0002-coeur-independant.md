@@ -1,7 +1,7 @@
 # 0002 — Un cœur indépendant de Next.js
 
 - **Date** : 2026-10-31
-- **Statut** : Acceptée
+- **Statut** : Acceptée ; complétée par [0045](0045-couche-d-actions.md) le 2026-12-15 (une couche d'actions, seule porte vers les données)
 - **Lot** : 00
 
 ## Contexte

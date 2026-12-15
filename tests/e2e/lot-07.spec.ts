@@ -267,7 +267,8 @@ test("Homestead : espace, élément, plante et tâche du mois, terrain noté, do
   // La règle « Calendrier potager » (worker) : une tâche ce mois-ci, une seule.
   await gardenCalendar(pool, "automation:calendrier-potager", today, false);
   await gardenCalendar(pool, "automation:calendrier-potager", today, false);
-  await page.goto("/taches?vue=a-venir");
+  // Échéance le 15 du mois, ou aujourd'hui à partir du 15 : « À venir » avant, « Aujourd'hui » ensuite.
+  await page.goto(today.slice(8) < "15" ? "/taches?vue=a-venir" : "/taches?vue=aujourdhui");
   await expect(page.getByRole("link", { name: /Tomate cerise \(e2e\)/ })).toHaveCount(1);
 
   await page.goto("/homestead/terrains");

@@ -1,7 +1,7 @@
 # 0015 — Jetons de capture pour les Raccourcis iOS
 
 - **Date** : 2026-11-01
-- **Statut** : Acceptée
+- **Statut** : Acceptée ; complétée par [0047](0047-passerelle-des-agents.md) le 2026-12-15 (identités d'agents)
 - **Lot** : 01
 
 ## Contexte

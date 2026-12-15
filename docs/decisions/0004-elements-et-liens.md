@@ -1,7 +1,7 @@
 # 0004 — Éléments universels, liens et contextes
 
 - **Date** : 2026-10-31
-- **Statut** : Acceptée
+- **Statut** : Acceptée ; complétée par [0046](0046-membres-et-espaces-partages.md) le 2026-12-15 (espaces partagés : les contextes ne sont pas des frontières de sécurité)
 - **Lot** : 00
 
 ## Contexte
