@@ -29,7 +29,7 @@ export function ProjectsPanel({ projects }: { projects: ProjectCard[] }) {
         {projects.map((p) => (
           <li key={p.id} data-hat={p.id} style={p.color ? ({ "--chip": p.color } as CSSProperties) : undefined}>
             <h3>
-              <Link href="/taches?vue=contextes">{p.label}</Link>
+              <Link href={`/projets/${p.id}`}>{p.label}</Link>
             </h3>
             <p className="bubbles">
               {p.bubbles.red > 0 && (

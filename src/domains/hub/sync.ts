@@ -3,6 +3,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { upsertExternalItem } from "../../lib/items/items";
 import { notify } from "../../lib/notifications/notifications";
+import { localDate } from "../../lib/time";
 import type { Metric, Request, Task } from "../../../packages/contrat-sylas/contrat";
 
 /**
@@ -128,6 +129,12 @@ export async function replaceMetrics(client: PoolClient, connectorId: string, me
        ON CONFLICT (connector_id, key) DO UPDATE SET label = EXCLUDED.label, value = EXCLUDED.value, unit = EXCLUDED.unit,
          period = EXCLUDED.period, trend = EXCLUDED.trend, position = EXCLUDED.position, updated_at = now()`,
       [connectorId, metric.key, metric.label, metric.value, metric.unit, metric.period, metric.trend, position],
+    );
+    // L'historique : la dernière valeur du jour (lot 14B, fenêtres des projets).
+    await client.query(
+      `INSERT INTO hub_metric_snapshots (connector_id, key, day, value) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (connector_id, key, day) DO UPDATE SET value = EXCLUDED.value`,
+      [connectorId, metric.key, localDate(), metric.value],
     );
   }
 }

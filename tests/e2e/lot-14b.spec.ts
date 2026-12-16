@@ -49,6 +49,9 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   await pool?.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-14b)' AND archived_at IS NULL`);
+  await pool?.query(`DELETE FROM project_funding WHERE name LIKE '%(e2e-14b)'`);
+  await pool?.query(`DELETE FROM allowances WHERE note LIKE '%(e2e-14b)'`);
+  await pool?.query(`DELETE FROM income_payouts WHERE note LIKE '%(e2e-14b)'`);
   await pool?.end();
   await page?.context().close();
 });
@@ -105,4 +108,78 @@ test("le mode concentration coche la tâche", async () => {
   await expect
     .poll(async () => (await pool.query<{ status: string }>(`SELECT status FROM tasks WHERE item_id = $1`, [taskId])).rows[0]?.status)
     .toBe("done");
+});
+
+test("la carte Tigerstorm s'ouvre en fenêtre : un sponsor et une journée défrayée", async () => {
+  await page.goto("/");
+  await page
+    .getByRole("region", { name: /^Projets/ })
+    .getByRole("link", { name: "Tigerstorm" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Tigerstorm" });
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/projets\/tigerstorm$/);
+  // La journée Prêt et les rendez-vous du parcours ne sont pas d'ici ; les plafonds 2026 viennent de la migration.
+  await expect(dialog.getByText("Défraiement de coach (volontaire)").first()).toBeVisible();
+
+  await dialog.getByText("Ajouter un sponsor").click();
+  const sponsor = dialog.getByRole("form", { name: "Ajouter un sponsor" });
+  await sponsor.getByLabel("Sponsor", { exact: true }).fill("Brasserie fictive (e2e-14b)");
+  await sponsor.getByLabel("Montant (€)").fill("2500");
+  await sponsor.getByLabel("Versement (« mars et septembre »)").fill("en janvier");
+  await sponsor.getByLabel("Conditions (facultatif)").fill("Logo sur les maillots");
+  await sponsor.getByRole("button", { name: "Ajouter le sponsor" }).click();
+  const row = dialog.getByRole("listitem").filter({ hasText: "Brasserie fictive (e2e-14b)" });
+  await expect(row).toBeVisible();
+  await row.locator("summary").click();
+  await expect(row.getByText("Logo sur les maillots")).toBeVisible();
+
+  await dialog.getByText("Noter une journée défrayée").click();
+  await dialog.getByLabel("Note (facultatif)").fill("Entraînement (e2e-14b)");
+  await dialog.getByRole("button", { name: "Noter la journée" }).click();
+  // La liste des journées est repliée : elle s'allonge chaque semaine.
+  await dialog.getByText(/Dernières journées notées/).click();
+  await expect(dialog.getByText(/Entraînement \(e2e-14b\)/)).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
+});
+
+test("ouverte directement, la fenêtre Prêt est une page : un versement et ses repères", async () => {
+  await page.goto("/projets/pret?periode=1a");
+  await expect(page.getByRole("heading", { name: "Prêt", level: 1 })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Évolution sur" }).getByRole("button", { name: "1 an" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByText("Noter un versement").click();
+  const form = page.getByRole("form", { name: "Noter un versement" });
+  await form.getByLabel("Montant brut (€)").fill("1000");
+  await expect(form.getByLabel("Précompte retenu (%)")).toHaveValue("15");
+  await form.getByRole("button", { name: "Noter le versement" }).click();
+  const mine = page.getByRole("region", { name: /Ce que Prêt me rapporte/ });
+  await expect(mine.getByText(/150,00\s€/).first()).toBeVisible();
+  await expect(mine.getByText("Repères à voir avec ton comptable")).toBeVisible();
+  await expectNoA11yViolations(page);
+  // Le versement est noté sans note : on le retrouve par son montant pour le nettoyage.
+  await pool.query(`UPDATE income_payouts SET note = 'Versement (e2e-14b)' WHERE gross_eur = 1000 AND note IS NULL`);
+});
+
+test("l'historique des habitudes s'ouvre en fenêtre et change de période", async () => {
+  await page.goto("/");
+  await page
+    .getByRole("region", { name: /Habitudes du jour/ })
+    .getByRole("link", { name: "Historique" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Historique des habitudes" });
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/journal\/historique$/);
+  await expect(dialog.getByRole("table", { name: /14 jours/ })).toBeVisible();
+  // Changer de période ne recharge rien : la fenêtre reste ouverte.
+  await dialog.getByRole("button", { name: "Année" }).click();
+  await expect(dialog.getByRole("table", { name: /année/ })).toBeVisible();
+  await expect(dialog.getByRole("table", { name: /14 jours/ })).toBeHidden();
+  await expectNoA11yViolations(page);
 });

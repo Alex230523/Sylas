@@ -181,3 +181,54 @@ export function entryTitle(day: string): string {
   );
   return `Journal du ${date}`;
 }
+
+// ── Historique des habitudes (lot 14B, fenêtre « Historique ») ─────────
+
+export const HABIT_PERIODS = { "14j": "14 jours", mois: "Mois", annee: "Année" } as const;
+export type HabitPeriod = keyof typeof HABIT_PERIODS;
+
+export type HabitCell = { label: string; title: string; state: "done" | "missed" | "off" | "partial"; rate: number | null };
+
+const MONTH_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+/**
+ * Les cases d'une habitude sur la période : un jour par case sur 14 ou 30
+ * jours ; un mois par case sur l'année (avec son taux, « à moitié » entre
+ * un tiers et deux tiers des jours prévus).
+ */
+export function habitCells(habit: HabitSchedule, doneDays: ReadonlySet<string>, today: string, period: HabitPeriod): HabitCell[] {
+  if (period !== "annee") {
+    const count = period === "14j" ? 14 : 30;
+    return Array.from({ length: count }, (_, i) => {
+      const day = addDays(today, i - count + 1);
+      const scheduled = isScheduledOn(habit, day);
+      const done = doneDays.has(day);
+      return {
+        label: String(Number(day.slice(8))),
+        title: `${day} : ${done ? "fait" : scheduled ? "pas fait" : "pas prévu"}`,
+        state: done ? "done" : scheduled ? "missed" : "off",
+        rate: null,
+      };
+    });
+  }
+  const [y, m] = today.split("-").map(Number) as [number, number];
+  return Array.from({ length: 12 }, (_, i) => {
+    const month = ((m - 12 + i + 12 * 2) % 12) + 1;
+    const year = y - (month > m ? 1 : 0);
+    const first = `${year}-${String(month).padStart(2, "0")}-01`;
+    let scheduled = 0;
+    let done = 0;
+    for (let day = first; day.slice(0, 7) === first.slice(0, 7) && day <= today; day = addDays(day, 1)) {
+      if (!isScheduledOn(habit, day)) continue;
+      scheduled++;
+      if (doneDays.has(day)) done++;
+    }
+    const rate = scheduled ? done / scheduled : null;
+    return {
+      label: MONTH_SHORT[month - 1]!,
+      title: `${MONTH_SHORT[month - 1]} ${year} : ${rate === null ? "rien de prévu" : `${Math.round(rate * 100)} %`}`,
+      state: rate === null ? "off" : rate >= 2 / 3 ? "done" : rate >= 1 / 3 ? "partial" : "missed",
+      rate,
+    };
+  });
+}

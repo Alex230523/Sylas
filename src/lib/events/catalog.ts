@@ -69,6 +69,7 @@ const ticketCategory = z.enum([
   "rental",
   "other",
 ]);
+const allowanceKind = z.enum(["volunteer_coach", "volunteer", "social_worker"]);
 const trophyCategory = z.enum(["sport", "voyage", "culture", "bucket", "objectif", "vie"]);
 
 export const EVENT_SCHEMAS = {
@@ -313,6 +314,11 @@ export const EVENT_SCHEMAS = {
     kind: z.enum(["hosting", "storage", "domain", "subscription", "other"]),
   }),
   "ai.prices_updated": z.object({ model: id }),
+  // Lot 14B · Fenêtres des projets : la nature de ce qui change, jamais un montant ni un nom.
+  "business.allowance_cap_saved": z.object({ kind: allowanceKind, year: z.number().int() }),
+  "business.allowance_changed": z.object({ action: z.enum(["created", "deleted"]), kind: allowanceKind }),
+  "business.funding_changed": z.object({ action: z.enum(["created", "updated", "archived"]), kind: z.enum(["sponsor", "subsidy"]) }),
+  "business.payout_changed": z.object({ action: z.enum(["created", "deleted"]), kind: z.enum(["royalties", "dividend", "other"]) }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -446,6 +452,10 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "media.watch_forgotten": "Streameo : lecture oubliée",
   "budget.settings_updated": "Budget : plafonds modifiés",
   "budget.fixed_cost_changed": "Budget : coût fixe",
+  "business.allowance_cap_saved": "Projets : plafond de défraiement",
+  "business.allowance_changed": "Projets : journée défrayée",
+  "business.funding_changed": "Projets : sponsor ou subside",
+  "business.payout_changed": "Projets : versement reçu",
   "ai.prices_updated": "IA : prix d'un modèle",
 };
 

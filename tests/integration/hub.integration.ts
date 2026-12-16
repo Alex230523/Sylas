@@ -14,6 +14,7 @@ import { getConnector } from "@/connectors/store";
 import { requestTaskClose } from "@/domains/hub/close";
 import { hubCounts, hubUrgency, listGithubActivity, listHubApps, listHubEntries } from "@/domains/hub/hub";
 import { createHubWeekly } from "@/domains/hub/weekly";
+import { metricHistory } from "@/domains/business/business";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FakeAnthropic, reply } from "../support/fake-anthropic";
 import { FakeContractApp, FakeGithub } from "../support/fake-app";
@@ -146,6 +147,9 @@ describe("synchronisation par le contrat SYLAS", () => {
     expect(titles).toContain("Question sur la cotisation");
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM items WHERE source = 'app-pret'`)).rows[0]).toEqual({ n: 7 });
     expect((await listHubApps(db.pool))[0]!.metrics.map((m) => m.key)).toEqual(["units.active"]);
+    // Lot 14B : une valeur par jour est gardée, la dernière l'emporte (l'évolution des fenêtres de projet).
+    const history = await metricHistory(db.pool, ["app-pret"], addDays(localDate(), -1));
+    expect(history.get("app-pret:units.active")).toEqual([{ day: localDate(), value: 43 }]);
   });
 
   it("rattrape une modification validée en retard, datée avant la lecture précédente", async () => {

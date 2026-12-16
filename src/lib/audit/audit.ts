@@ -146,6 +146,11 @@ export const AUDIT_ACTIONS = [
   "budget.settings_updated",
   "budget.fixed_cost_changed",
   "ai.prices_updated",
+  // Lot 14B · Fenêtres des projets (défraiements, sponsors, subsides, versements).
+  "business.allowance_cap_saved",
+  "business.allowance_changed",
+  "business.funding_changed",
+  "business.payout_changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

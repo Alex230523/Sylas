@@ -10,8 +10,12 @@ import { getOwnerSession } from "@/server/session";
  * quotidien, sections, état et heure) et le contenu. Chaque page vérifie EN
  * PLUS la session elle-même (requireOwnerPage) : une mise en page n'est pas
  * une barrière de sécurité.
+ *
+ * `modal` est l'emplacement des fenêtres (dossier `@modal`) : une adresse comme
+ * `/projets/tigerstorm`, suivie depuis l'application, s'ouvre en fenêtre
+ * par-dessus la page ; ouverte directement, c'est une page entière.
  */
-export default async function OwnerLayout({ children }: { children: React.ReactNode }) {
+export default async function OwnerLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const session = await getOwnerSession();
   if (!session) redirect("/connexion");
   const unread = await unreadCount(getPool());
@@ -26,6 +30,8 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
         <ModuleTabs />
         <main id="main">{children}</main>
       </div>
+      {/* Fenêtres ouvertes par-dessus la page (lot 14B) : un projet, l'historique des habitudes. */}
+      {modal}
     </div>
   );
 }
