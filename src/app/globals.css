@@ -3224,21 +3224,27 @@ tr[aria-current="true"] td {
   gap: var(--gap);
   min-width: 0;
 }
-/*
- * À valider, Mails et Notifications sur deux colonnes qui se remplissent
- * comme des colonnes de journal : une carte courte laisse monter la suivante,
- * au lieu du grand vide qu'une grille alignée sur la plus haute laissait.
- */
 .today-boxes {
-  columns: 2 260px;
-  column-gap: var(--gap);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  align-items: start;
 }
-.today-boxes > .panel {
-  break-inside: avoid;
-  margin-bottom: var(--gap);
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
+/*
+ * « Mails à traiter » tient toute la hauteur de droite ; « À valider » et « Qui
+ * attend quoi » s'empilent à gauche. Les deux colonnes finissent ainsi à peu près
+ * ensemble, sans le vide qu'une seule carte haute laissait à côté d'elle.
+ */
+.today-boxes > #mails {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.today-boxes > #propositions,
+.today-boxes > #attente {
+  grid-column: 1;
+}
+.today-boxes > .panel:only-child {
+  grid-column: 1 / -1;
 }
 .today-boxes > .panel:nth-child(-n + 3) {
   border-top: 4px solid var(--accent);
@@ -3251,7 +3257,13 @@ tr[aria-current="true"] td {
     grid-template-columns: minmax(0, 1fr);
   }
   .today-boxes {
-    columns: 1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .today-boxes > #mails,
+  .today-boxes > #propositions,
+  .today-boxes > #attente {
+    grid-column: 1;
+    grid-row: auto;
   }
   .today-hero > .panel {
     grid-column: 1 / -1;
@@ -4094,4 +4106,18 @@ strong.pw-amount {
     grid-column: 1 / -1;
     grid-row: 2;
   }
+}
+
+/* Tâches du jour en colonnes (En retard · Aujourd'hui · Bientôt), sur toute la largeur. */
+.task-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+.task-columns > section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
 }
