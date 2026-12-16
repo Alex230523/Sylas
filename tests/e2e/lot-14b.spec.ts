@@ -88,7 +88,18 @@ test("le bandeau, les finances du mois et le sport suivent la maquette", async (
   const finances = page.getByRole("region", { name: /^Finances ·/ });
   await expect(finances.getByText("Sorties du mois")).toBeVisible();
   await expect(finances.getByRole("heading", { name: "Dépenses par catégorie" })).toBeVisible();
-  await expect(page.getByRole("region", { name: /^Santé et sport/ }).getByText(/^Séances par semaine, les huit dernières/)).toBeVisible();
+  const sport = page.getByRole("region", { name: /^Santé et sport/ });
+  // La légende du graphe (son tableau pour lecteur d'écran porte la même phrase).
+  await expect(sport.locator("figcaption")).toHaveText(/^Séances par semaine, les huit dernières semaines/);
+  // Les vues de la maquette : course par mois, puis la forme du jour, sans aucun chiffre de santé.
+  await sport.getByRole("group", { name: "Vue" }).getByRole("button", { name: "Course" }).click();
+  await sport.getByRole("group", { name: "Période" }).getByRole("button", { name: "Mois" }).click();
+  await expect(sport.locator("figcaption")).toHaveText(/^Kilomètres courus par mois, les douze derniers mois/);
+  await sport.getByRole("group", { name: "Vue" }).getByRole("button", { name: "Forme" }).click();
+  await expect(sport.getByText(/sans aucun chiffre ici/)).toBeVisible();
+  await expect(sport.getByRole("group", { name: "Période" })).toBeHidden();
+  // Aujourd'hui se repère à son étiquette dans la semaine, pas à une couleur seule.
+  await expect(page.getByRole("region", { name: /^La semaine/ }).getByText("Aujourd'hui", { exact: true })).toBeVisible();
   // Le bloc du matin dit bonjour, même affiché le soir.
   await page.goto("/?moment=matin");
   await expect(page.locator("#briefing .hero-line")).toContainText("Bonjour");

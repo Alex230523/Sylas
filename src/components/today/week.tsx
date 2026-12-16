@@ -62,7 +62,9 @@ export function WeekPanel({
           {week.map((d) => (
             <li key={d.day} data-today={d.day === today || undefined} data-loaded={d.loaded || undefined}>
               <p className="week-day">
-                <span>{formatDay(d.day)}</span>
+                <span>
+                  {formatDay(d.day)} {d.day === today && <span className="week-today">Aujourd&apos;hui</span>}
+                </span>
                 {d.busyMinutes > 0 && <span className="tiny soft">{formatMinutes(d.busyMinutes)}</span>}
               </p>
               {d.loaded && <p className="week-flag">Journée chargée</p>}

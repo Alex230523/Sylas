@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sendOff } from "../effects";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -267,7 +268,9 @@ export function ReplyComposer({ id, draft, defaults }: { id: string; draft: Draf
       <form
         key={`${current?.subject ?? ""}|${current?.body ?? ""}`}
         className="stack"
-        onSubmit={submitHandler(async (data) => {
+        onSubmit={submitHandler(async (data, form) => {
+          // Relevée avant l'envoi : le formulaire laisse place à « Réponse en cours d'envoi ».
+          const place = form.querySelector('button[value="send"]')?.getBoundingClientRect() ?? null;
           const body = {
             to: parseList(String(data.get("to") ?? "")),
             cc: parseList(String(data.get("cc") ?? "")),
@@ -277,7 +280,7 @@ export function ReplyComposer({ id, draft, defaults }: { id: string; draft: Draf
           };
           if (data.get("intent") === "save")
             await run(() => api(`/api/mails/${id}/draft`, { method: "PUT", body }), "Brouillon enregistré.");
-          else await run(() => api(`/api/mails/${id}/send`, { body }), "Réponse envoyée à la boîte d'envoi.");
+          else if (await run(() => api(`/api/mails/${id}/send`, { body }), "Réponse envoyée à la boîte d'envoi.")) sendOff(place);
         })}
       >
         <label className="field">

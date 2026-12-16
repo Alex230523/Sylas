@@ -21,7 +21,7 @@ L'écran d'accueil. Depuis le lot 14B, il s'appelle « Aujourd'hui » et s'organ
 - Hall of Fame tout en bas. — **Livré** (lot 6 ; « il y a un an » au lot 14B).
 - Moments de la journée, prochaine chose, filtre par casquette, semaine avec conflits, projets à bulles, qui attend quoi, mode concentration. — **Livré** (lot 14B).
 - Fenêtres des habitudes et des projets (Tigerstorm : défraiements, sponsors, subsides ; Prêt : versements et repères fiscaux ; chiffres du méga hub sur 7 jours, 1 mois, 1 an). — **Livré** (lot 14B, suite).
-- Finitions d'après la maquette du 15 décembre : itinéraire et mode concentration dans le bandeau, finances du mois (entrées, sorties, dépenses par catégorie), séances des huit dernières semaines, légende et proposition pour un conflit de la semaine, tâches en colonnes sur toute la largeur, Homestead retiré des Projets. — **Livré** (finitions du lot 14B).
+- Finitions d'après la maquette du 15 décembre : itinéraire et mode concentration dans le bandeau, finances du mois (entrées, sorties, dépenses par catégorie), séances des huit dernières semaines, légende et proposition pour un conflit de la semaine, tâches en colonnes sur toute la largeur, Homestead retiré des Projets, vues Séances / Course / Forme par semaine, mois ou année, aujourd'hui marqué en bleu dans la semaine, effets légers (survol, confettis, envoi). — **Livré** (finitions du lot 14B).
 - Orbe SYLAS (état de l'assistant). — **Livré** (lot 2 : l'orbe du chat suit l'écoute, la réflexion et la parole).
 
 ## Données et connecteurs

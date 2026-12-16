@@ -6,6 +6,7 @@ import { Orb, type OrbState } from "../hud";
 import { submitHandler } from "../forms";
 import { api } from "../use-api";
 import { ProposalCard, type ProposalView } from "./proposal-card";
+import { sendOff } from "../effects";
 
 /**
  * Le chat avec SYLAS (/assistant), avec la voix GRATUITE du navigateur
@@ -251,7 +252,13 @@ export function Chat({
         </p>
       )}
 
-      <form className="chat-input" onSubmit={submitHandler(() => void send(text))}>
+      <form
+        className="chat-input"
+        onSubmit={submitHandler((_data, form) => {
+          if (text.trim() && orb !== "thinking") sendOff(form.querySelector('button[type="submit"]'));
+          void send(text);
+        })}
+      >
         <label className="sr" htmlFor="question">
           Ta question à SYLAS
         </label>
@@ -265,7 +272,8 @@ export function Chat({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              void send(text);
+              // Même chemin que le bouton : l'envoi part avec son petit effet.
+              e.currentTarget.form?.requestSubmit();
             }
           }}
           placeholder="Écris, ou dicte avec le micro…"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { confetti } from "../effects";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
@@ -29,9 +30,11 @@ const STATUS: Record<ProposalView["status"], string> = {
 export function ProposalCard({ proposal, onDecided }: { proposal: ProposalView; onDecided?: (p: ProposalView) => void }) {
   const { busy, error, run } = useAction();
   const [current, setCurrent] = useState(proposal);
-  const decide = (decision: "accept" | "reject") =>
+  // `place` : où était « Valider » au clic, le bouton disparaissant dès la réponse.
+  const decide = (decision: "accept" | "reject", place?: DOMRect) =>
     run(async () => {
       const { proposal: next } = await api<{ proposal: ProposalView }>(`/api/assistant/proposals/${current.id}`, { body: { decision } });
+      if (next.status === "accepted" && place) confetti(place, 14);
       setCurrent(next);
       onDecided?.(next);
     });
@@ -44,7 +47,12 @@ export function ProposalCard({ proposal, onDecided }: { proposal: ProposalView; 
       {current.status === "failed" && current.error && <p className="tiny warn">Impossible : {current.error}</p>}
       {current.status === "proposed" && (
         <div className="cluster">
-          <button type="button" className="btn small primary" disabled={busy} onClick={() => void decide("accept")}>
+          <button
+            type="button"
+            className="btn small primary"
+            disabled={busy}
+            onClick={(event) => void decide("accept", event.currentTarget.getBoundingClientRect())}
+          >
             Valider<span className="sr"> : {current.summary}</span>
           </button>
           <button type="button" className="btn small" disabled={busy} onClick={() => void decide("reject")}>

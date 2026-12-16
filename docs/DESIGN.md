@@ -68,7 +68,7 @@ Chaque contexte a sa couleur, une **donnée** (Réglages › Contextes), transmi
 - **Fenêtre de détail** (`Dialog`, `src/components/dialog.tsx`, classe `.sheet`) : l'élément `<dialog>` natif, pour le focus piégé, Échap et le retour du focus.
 - **Bulles des projets** (`.bubble`) : rouge (aujourd'hui ou en retard), jaune (à faire, pas urgent), bleu (rendez-vous de la semaine), vert (tout est en ordre) ; le chiffre est écrit, et le sens est dit aux lecteurs d'écran.
 - **Fenêtre d'une adresse** (`RouteDialog`, `src/components/route-dialog.tsx`) : une carte de projet ou « Historique » ouvre son adresse par-dessus la page (`@modal`) ; fermer revient en arrière. Ouverte directement, la même adresse est une page entière. Ses vues (7 jours, 1 mois, 1 an) se choisissent sans recharger (`Switcher`) : changer d'adresse refermerait la fenêtre.
-- **Semaine** (`.week-grid`) : sept colonnes qui défilent sur téléphone ; « Conflit » et « Journée chargée » sont écrits en toutes lettres.
+- **Semaine** (`.week-grid`) : sept colonnes qui défilent sur téléphone ; « Conflit » et « Journée chargée » sont écrits en toutes lettres, en étiquettes. Aujourd'hui : fond bleu très pâle, jour en bleu et étiquette « Aujourd'hui » (plus de fond jaune, qui se confondait avec une journée chargée).
 
 Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom aux couleurs de SYLAS.
 
@@ -76,9 +76,21 @@ Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom
 
 La scène suit le guide esthétique de la page Notion « Projet Homestead » (« gris, bois, verdure, arches, cours d'eau ») en version **méditerranéenne douce** : pierre grise `#D9D3C7`, enduit clair `#EFEBE4`, bois `#C9A57A`, tuiles `#C98B6B`, toits végétalisés `#9DBB8C`, eau `#7FB4F5`, feuillages vert olive, sol `#DCE6D2`, ombres douces du soleil. Ces matières vivent dans `src/components/homestead/plan/scene.ts` (WebGL ne lit pas le CSS) ; la partie choisie prend la couleur d'accent. En vue réseau, le reste s'efface (plus clair, translucide) et les lignes du réseau ressortent, chaque sorte avec sa couleur **et** son trait (plein, tirets), toujours accompagnée d'une légende écrite. Les fenêtres flottantes sont des cartes blanches à ombre portée ; sur téléphone, elles s'empilent sous la vue.
 
+## Mode concentration
+
+La seule page sombre de SYLAS (`.focus-page`, maquette « Version 3 ») : fond `#0F172A`, texte `#F8FAFC`, secondaire `#94A3B8`, anneau du minuteur `#38BDF8`, « Terminé » vert `#16A34A`. Elle couvre tout l'écran ; le menu latéral ne s'affiche pas sur `/concentration`.
+
 ## Mouvement
 
 L'orbe respire doucement. `prefers-reduced-motion` coupe toutes les animations.
+
+Des effets légers, jamais plus d'une seconde (`src/components/effects.ts`, sans bibliothèque) :
+
+- **Boutons** (`.btn`) : au survol, ils se soulèvent d'un pixel avec une ombre douce (teintée de bleu pour le bouton principal) ; au clic, ils s'enfoncent. Les cases des tâches se colorent au survol et rebondissent quand on les coche.
+- **Confettis** : une petite gerbe quand une tâche est faite (case, ou « Terminé » du mode concentration) et quand une proposition est validée. Elle part de l'endroit du clic, même si la ligne quitte la liste.
+- **Avion de papier** : un message qui part (« Envoyer » d'un mail, question à l'assistant, tâche ajoutée) s'envole du bouton, avec une onde discrète.
+
+Ces effets vivent sur un calque décoratif (`aria-hidden`, sans clic) et ne disent jamais seuls qu'une action a réussi : le message de confirmation reste écrit.
 
 ## Accessibilité (WCAG 2.2 AA)
 

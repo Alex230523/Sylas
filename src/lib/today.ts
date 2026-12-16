@@ -191,9 +191,64 @@ export function conflictSuggestion(week: WeekDay[], today: string, now: Date): C
   return { day, first, second, freeDay };
 }
 
-/** Séances faites par semaine, les `weeks` dernières (la plus ancienne d'abord), pour le petit graphe du sport. */
-export function workoutsPerWeek(days: readonly string[], today: string, weeks = 8): { monday: string; count: number }[] {
-  const thisMonday = startOfWeek(today);
-  const mondays = Array.from({ length: weeks }, (_, i) => addDays(thisMonday, (i - weeks + 1) * 7));
-  return mondays.map((monday) => ({ monday, count: days.filter((d) => d >= monday && d < addDays(monday, 7)).length }));
+// ── Santé et sport : séances et course par période ─────────────────────
+
+export const SPORT_PERIODS = ["semaine", "mois", "annee"] as const;
+export type SportPeriod = (typeof SPORT_PERIODS)[number];
+export const SPORT_PERIOD_LABELS: Record<SportPeriod, string> = { semaine: "Semaine", mois: "Mois", annee: "Année" };
+
+/** Une barre : sa clé (début de la période), son libellé court et sa valeur. */
+export type SportBucket = { key: string; label: string; value: number };
+export type SportSeries = { sessions: SportBucket[]; runKm: SportBucket[] };
+
+const SHORT_MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+/** Les débuts de période, du plus ancien au plus récent (celui d'aujourd'hui en dernier). */
+function periodStarts(today: string, period: SportPeriod): { key: string; label: string; next: string }[] {
+  if (period === "semaine") {
+    const monday = startOfWeek(today);
+    return Array.from({ length: 8 }, (_, i) => {
+      const key = addDays(monday, (i - 7) * 7);
+      const [, m, d] = key.split("-").map(Number);
+      return { key, label: `${d} ${SHORT_MONTHS[m! - 1]}`, next: addDays(key, 7) };
+    });
+  }
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  if (period === "mois") {
+    return Array.from({ length: 12 }, (_, i) => {
+      const index = year * 12 + (month - 1) + (i - 11);
+      const y = Math.floor(index / 12);
+      const m = (index % 12) + 1;
+      const nextIndex = index + 1;
+      const key = `${y}-${String(m).padStart(2, "0")}-01`;
+      const next = `${Math.floor(nextIndex / 12)}-${String((nextIndex % 12) + 1).padStart(2, "0")}-01`;
+      // Janvier porte l'année : douze mois glissants en couvrent deux.
+      return { key, label: m === 1 ? `janv. ${String(y).slice(2)}` : SHORT_MONTHS[m - 1]!, next };
+    });
+  }
+  return Array.from({ length: 5 }, (_, i) => {
+    const y = year - 4 + i;
+    return { key: `${y}-01-01`, label: String(y), next: `${y + 1}-01-01` };
+  });
+}
+
+/**
+ * Séances faites et kilomètres courus, par semaine (8), par mois (12) ou par
+ * année (5), d'après les jours des séances. La période en cours est la dernière.
+ */
+export function sportSeries(
+  workouts: readonly { day: string; sport: string; distanceM: number | null }[],
+  today: string,
+  period: SportPeriod,
+): SportSeries {
+  const starts = periodStarts(today, period);
+  const within = (s: { key: string; next: string }) => workouts.filter((w) => w.day >= s.key && w.day < s.next && w.day <= today);
+  return {
+    sessions: starts.map((s) => ({ key: s.key, label: s.label, value: within(s).length })),
+    runKm: starts.map((s) => ({
+      key: s.key,
+      label: s.label,
+      value: Math.round(within(s).reduce((n, w) => n + (w.sport === "running" ? (w.distanceM ?? 0) : 0), 0) / 100) / 10,
+    })),
+  };
 }

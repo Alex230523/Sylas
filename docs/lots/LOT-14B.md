@@ -47,6 +47,15 @@ Une comparaison avec la maquette « Version 2 » du 15 décembre a relevé sept 
 | La semaine sans légende ni proposition                    | Légende des casquettes présentes ; pour un conflit à venir, « SYLAS propose » le jour le plus libre et ouvre l'agenda de ce jour. SYLAS ne déplace rien lui-même.                                                                                                                      |
 | Projets : chiffres et évolution sur 7 jours, 1 mois, 1 an | Pas encore : les chiffres viennent des applications branchées au méga hub (Parasport Manager, Prêt, Volte). Le choix de période viendra avec eux.                                                                                                                                      |
 
+Le 16 décembre au soir, d'autres retours d'Alex :
+
+- **Santé et sport** a les vues de la maquette : Séances, Course et Forme, par semaine (8), mois (12) ou année (5), avec total, moyenne, record et périodes actives (`sportSeries`, `src/components/today/sport-views.tsx`). La vue « Santé générale » de la maquette (poids, pouls, VO2 max) n'est pas reprise telle quelle : ces chiffres restent dans la zone santé (ADR 0024). « Forme » n'en montre que le niveau et ses raisons, sans chiffre.
+- **La semaine** ne marque plus aujourd'hui par un fond jaune (qui était en fait celui d'une journée chargée) : fond bleu pâle, jour en bleu, étiquette « Aujourd'hui ». « Journée chargée » devient une étiquette.
+- **Boutons et effets** : survol et clic des boutons, confettis quand une tâche est faite ou une proposition validée, avion de papier quand un message part (voir DESIGN.md, « Mouvement »).
+- **Méga hub** rejoint les entrées du haut du menu latéral.
+- **Mode concentration** suit la maquette « Version 3 » : plein écran sombre sans menu, casquette et titre en grand, sous-tâches à cocher sur place, éléments liés, minuteur en anneau avec « Terminé », « Pause » et « + 10 min », puis en bas le prochain rendez-vous et ce qui attendra la fin (mails à traiter, notifications non lues). SYLAS ne coupe pas les notifications de l'iPhone : c'est le mode Concentration d'Apple qui le fait.
+- **Tour des boutons** : `tests/e2e/boutons.spec.ts` ouvre chaque page du menu et de Réglages, vérifie que chaque bouton visible a un nom, clique les commandes sans risque (vues, périodes, dépliables) et suit chaque lien interne.
+
 Le Homestead ne figure plus dans « Projets » (demande d'Alex, 16 décembre) : ses rappels (potager, terrains) restent dans « À savoir ».
 
 Restent aussi hors de cette page, faute de données : les mouvements « à venir » et le « prévu au 31 » (Actual ne transmet pas encore les échéances programmées), et les mesures de santé (choix de sécurité).

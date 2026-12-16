@@ -45,6 +45,9 @@ export function SideNav({ unread, privateAccess, now }: { unread: number; privat
     item.querySelector<HTMLButtonElement>("button")?.focus();
   };
 
+  // Le mode concentration occupe tout l'écran : pas de menu, pas de ⌘K, rien à côté.
+  if (pathname === "/concentration") return null;
+
   return (
     <aside className="side">
       <div className="side-top">
