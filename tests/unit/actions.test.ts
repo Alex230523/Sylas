@@ -66,7 +66,14 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
       expect(authorize(capture, action).allowed).toBe(false);
     }
     const withoutRecentAuth = health.filter((a) => !a.recentAuth).map((a) => a.name);
-    expect(withoutRecentAuth.sort()).toEqual(["health.intake.record", "health.slot.confirm"]);
+    expect(withoutRecentAuth.sort()).toEqual([
+      "health.intake.record",
+      "health.shopping.add",
+      "health.shopping.clear",
+      "health.shopping.done",
+      "health.shopping.remove",
+      "health.slot.confirm",
+    ]);
   });
 
   it("mails : l'IA prépare et range seule ; envoyer attend Alex ; corriger le tri lui est interdit", () => {
@@ -165,6 +172,15 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
         .filter((a) => authorize(homestead, a).allowed)
         .map((a) => a.name),
     ).toEqual(["homestead.find.capture"]);
+  });
+
+  it("organisation : créer un projet et relier seule ; régler SYLAS ou automatiser attend Alex", () => {
+    for (const name of ["tasks.project.create", "items.link", "notes.quote.create", "hub.request.status"] as const) {
+      expect(authorize(agent, getAction(name)).allowed).toBe(true);
+    }
+    for (const name of ["tasks.template.create", "tasks.category.create", "contexts.create", "modules.enable", "hub.task.close"] as const) {
+      expect(getAction(name).agents).toBe("validation");
+    }
   });
 
   it("l'acteur du journal suit qui agit", () => {

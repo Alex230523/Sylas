@@ -1,16 +1,12 @@
-import { clearDoneShopping } from "@/domains/health/shopping";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/shopping/clear — retire les lignes cochées. */
+/** POST /api/shopping/clear — vide les articles cochés. Action `health.shopping.clear`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    return json({ removed: await clearDoneShopping(getPool(), "owner") });
+    return json(await ownerAction(request, "health.shopping.clear", () => ({})));
   } catch (error) {
     return failure(error);
   }

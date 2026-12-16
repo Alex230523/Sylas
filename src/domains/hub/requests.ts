@@ -1,4 +1,4 @@
-import type { PoolClient, Queryable } from "../../lib/db";
+import { withTransaction, type PoolClient, type Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { createItem } from "../../lib/items/items";
@@ -82,7 +82,16 @@ export async function recordMailRequest(
   return item.id;
 }
 
-export async function setRequestStatus(db: Queryable, itemId: string, status: "new" | "open" | "waiting" | "closed"): Promise<boolean> {
-  const result = await db.query(`UPDATE hub_requests SET status = $2 WHERE item_id = $1 AND origin = 'mail'`, [itemId, status]);
-  return (result.rowCount ?? 0) > 0;
+export async function setRequestStatus(
+  db: Queryable,
+  itemId: string,
+  status: "new" | "open" | "waiting" | "closed",
+  actor: Actor,
+): Promise<boolean> {
+  return withTransaction(db, async (client) => {
+    const result = await client.query(`UPDATE hub_requests SET status = $2 WHERE item_id = $1 AND origin = 'mail'`, [itemId, status]);
+    if (!result.rowCount) return false;
+    await emitEvent(client, { type: "hub.request_status_changed", actor, itemId, payload: { status } });
+    return true;
+  });
 }

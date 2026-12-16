@@ -48,7 +48,7 @@ Tâches, Mails (demandes reçues par mail), Assistant (lecture, proposition de f
 Détail technique : [src/domains/hub/README.md](../../src/domains/hub/README.md).
 
 - **Tables** (migration 0013) : `hub_tasks`, `hub_requests`, `hub_metrics`, `hub_outbox`, `github_activity`.
-- **Événements émis** : `hub.request_received`, `hub.task_close_requested`, `hub.task_closed`, `hub.task_close_failed`, plus `item.*` du socle et `connector.sync_*`.
+- **Événements émis** : `hub.request_received`, `hub.request_status_changed`, `hub.task_close_requested`, `hub.task_closed`, `hub.task_close_failed`, plus `item.*` du socle et `connector.sync_*`.
 - **Événements écoutés** : aucun directement (la règle « Demandes utilisateurs → tickets » écoute `mail.triaged`).
 - **Écrans** : `/hub` (applications, indicateurs, liste, point hebdo, GitHub), Réglages › Méga hub, widget « Méga hub » du cockpit.
 - **Routes** : `/api/hub/apps` (brancher une app), `/api/hub/github`, `/api/hub/tasks/[id]/close`, `/api/hub/requests/[id]` (suivi d'une demande reçue par mail).

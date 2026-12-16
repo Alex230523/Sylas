@@ -28,7 +28,7 @@ Le titre (et le résumé d'une demande), le contexte et la recherche ⌘K sont d
 
 ## Événements
 
-- **Émis** : `hub.request_received` (application, origine — jamais le contenu), `hub.task_close_requested`, `hub.task_closed`, `hub.task_close_failed`, plus `item.*` du socle.
+- **Émis** : `hub.request_received` (application, origine — jamais le contenu), `hub.request_status_changed` (nouvel état), `hub.task_close_requested`, `hub.task_closed`, `hub.task_close_failed`, plus `item.*` du socle.
 - **Écoutés** : aucun ; la règle « Demandes utilisateurs → tickets » (`src/automations/builtin.ts`) écoute `mail.triaged` et appelle `recordMailRequest`.
 
 ## Fermer une tâche dans son application

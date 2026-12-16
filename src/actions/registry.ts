@@ -5,11 +5,13 @@ import * as finances from "./finances";
 import * as hof from "./hall-of-fame";
 import * as health from "./health";
 import * as homestead from "./homestead";
+import * as hub from "./hub";
 import * as home from "./home";
 import * as inventory from "./inventory";
 import * as journal from "./journal";
 import * as mail from "./mail";
 import * as notes from "./notes";
+import * as organization from "./organization";
 import * as sport from "./sport";
 import * as tasks from "./tasks";
 import * as travel from "./travel";
@@ -243,6 +245,30 @@ const ACTIONS = {
   "homestead.maintenance.update": homestead.updateMaintenanceAction,
   "homestead.maintenance.done": homestead.maintenanceDoneAction,
   "homestead.maintenance.remove": homestead.removeMaintenanceAction,
+  "tasks.project.create": organization.createProjectAction,
+  "tasks.project.update": organization.updateProjectAction,
+  "tasks.project.archive": organization.archiveProjectAction,
+  "tasks.category.create": organization.createTaskCategoryAction,
+  "tasks.category.update": organization.updateTaskCategoryAction,
+  "tasks.template.create": organization.createTemplateAction,
+  "tasks.template.update": organization.updateTemplateAction,
+  "tasks.template.enable": organization.enableTemplateAction,
+  "tasks.template.delete": organization.deleteTemplateAction,
+  "contexts.create": organization.createContextAction,
+  "contexts.update": organization.updateContextAction,
+  "items.link": organization.linkItemsAction,
+  "items.unlink": organization.unlinkItemsAction,
+  "modules.enable": organization.setModuleEnabledAction,
+  "hub.request.status": hub.setRequestStatusAction,
+  "hub.task.close": hub.closeTaskAction,
+  "notes.quote.create": notes.createQuoteAction,
+  "notes.quote.remove": notes.removeQuoteAction,
+  "health.shopping.add": health.addShoppingAction,
+  "health.shopping.done": health.setShoppingDoneAction,
+  "health.shopping.remove": health.removeShoppingAction,
+  "health.shopping.clear": health.clearShoppingAction,
+  "streameo.watch.forget": home.forgetWatchAction,
+  "streameo.settings.update": home.updateMediaSettingsAction,
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;

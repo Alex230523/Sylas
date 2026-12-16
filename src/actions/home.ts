@@ -2,6 +2,7 @@ import { z } from "zod";
 import { refreshHome } from "../connectors/home-accounts";
 import { homeSettingsSchema, setFavorite, updateHomeSettings } from "../domains/home/entities";
 import { homeTerrainSchema, updateHomeTerrain } from "../domains/homestead/plan";
+import { forgetWatch, mediaSettingsSchema, updateMediaSettings } from "../domains/streameo/watch";
 import { defineAction } from "./action";
 
 /**
@@ -53,4 +54,24 @@ export const refreshHomeAction = defineAction({
   agents: "autonomous",
   input: z.object({}),
   run: ({ db, actor }) => refreshHome(db, actor),
+});
+
+export const forgetWatchAction = defineAction({
+  name: "streameo.watch.forget",
+  module: "maison-streameo",
+  summary: "Oublier une lecture de Streameo (elle ne compte plus dans l'historique)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, input) => forgetWatch(db, input.id, actor),
+});
+
+export const updateMediaSettingsAction = defineAction({
+  name: "streameo.settings.update",
+  module: "maison-streameo",
+  summary: "Changer les réglages de Streameo",
+  effect: "update",
+  agents: "validation",
+  input: mediaSettingsSchema,
+  run: ({ db, actor }, input) => updateMediaSettings(db, input, actor),
 });

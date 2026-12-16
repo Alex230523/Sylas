@@ -102,6 +102,15 @@ Rien à l'écran. Ce lot pose la fondation : SYLAS sait désormais **qui** deman
 - **Changé** : « entretien fait » du sport (`sport.maintenance_done`) passe d'« autonome » à « sur validation ». Dire qu'un entretien est fait, c'est déclarer ce qu'Alex a fait, comme pour le homestead.
 - **Déplacé** : la vérification « partie planifiée » des étapes types quitte la route pour l'action (aucune logique dans `src/app`).
 
+## Septième partie : organisation et petits modules
+
+- **Branche** : `lot-15-reglages` — livrée le 16 décembre 2026, pour recette.
+- **Catalogue** : 242 actions. 24 nouvelles : projets, catégories et modèles de tâches, contextes, liens, modules (`organization.ts`), méga hub (`hub.ts`), citations, liste des courses, Streameo.
+- **Ce qui change pour Alex** : rien à l'écran.
+- **Logique sortie de `src/app`** : créer ou défaire un lien écrivait son audit dans la route ; c'est maintenant l'action qui le fait, dans sa transaction.
+- **Corrigé au passage** : les catégories et les modèles de tâches, et l'état d'une demande du hub, n'émettaient aucun événement. Ils émettent maintenant `task_category.changed`, `task_template.changed` et `hub.request_status_changed`, sans nom, dans la même transaction.
+- **Ce qui reste hors des actions** : voir « Pas encore migré » dans `src/actions/README.md` (connexions et secrets, appels extérieurs, documents, assistant et automatisations).
+
 ## Retour arrière
 
 Revenir au commit précédent : les routes rappellent le cœur directement. Aucune migration de base (le nouveau type d'événement `deadline.changed` reste lisible dans le journal).

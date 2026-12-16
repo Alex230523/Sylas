@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { AppError } from "../../lib/errors";
-import type { Queryable } from "../../lib/db";
+import { withTransaction, type Queryable } from "../../lib/db";
+import type { Actor } from "../../lib/audit/audit";
+import { emitEvent } from "../../lib/events/events";
 
 /**
  * Catégories des tâches (menu déroulant) : Administratif, Appels, Courses…
@@ -33,34 +35,45 @@ export async function listCategories(db: Queryable, options: { includeArchived?:
   return rows.rows;
 }
 
-export async function createCategory(db: Queryable, input: z.input<typeof categoryCreateSchema>): Promise<TaskCategory> {
+export async function createCategory(db: Queryable, input: z.input<typeof categoryCreateSchema>, actor: Actor): Promise<TaskCategory> {
   const data = categoryCreateSchema.parse(input);
-  const row = (
-    await db.query<TaskCategory>(
-      `INSERT INTO task_categories (id, label, position)
+  return withTransaction(db, async (client) => {
+    const row = (
+      await client.query<TaskCategory>(
+        `INSERT INTO task_categories (id, label, position)
        VALUES ($1, $2, (SELECT coalesce(max(position), 0) + 10 FROM task_categories))
        ON CONFLICT (id) DO NOTHING
        RETURNING id, label, position, false AS archived`,
-      [data.id, data.label],
-    )
-  ).rows[0];
-  if (!row) throw new AppError("CONFLICT", "cet identifiant de catégorie existe déjà");
-  return row;
+        [data.id, data.label],
+      )
+    ).rows[0];
+    if (!row) throw new AppError("CONFLICT", "cet identifiant de catégorie existe déjà");
+    await emitEvent(client, { type: "task_category.changed", actor, payload: { categoryId: row.id, action: "created" } });
+    return row;
+  });
 }
 
-export async function updateCategory(db: Queryable, id: string, input: z.input<typeof categoryUpdateSchema>): Promise<TaskCategory> {
+export async function updateCategory(
+  db: Queryable,
+  id: string,
+  input: z.input<typeof categoryUpdateSchema>,
+  actor: Actor,
+): Promise<TaskCategory> {
   const data = categoryUpdateSchema.parse(input);
-  const row = (
-    await db.query<TaskCategory>(
-      `UPDATE task_categories SET
+  return withTransaction(db, async (client) => {
+    const row = (
+      await client.query<TaskCategory>(
+        `UPDATE task_categories SET
          label = coalesce($2, label),
          position = coalesce($3, position),
          archived_at = CASE WHEN $4::boolean IS NULL THEN archived_at WHEN $4 THEN coalesce(archived_at, now()) ELSE NULL END
        WHERE id = $1
        RETURNING id, label, position, archived_at IS NOT NULL AS archived`,
-      [id, data.label ?? null, data.position ?? null, data.archived ?? null],
-    )
-  ).rows[0];
-  if (!row) throw new AppError("NOT_FOUND");
-  return row;
+        [id, data.label ?? null, data.position ?? null, data.archived ?? null],
+      )
+    ).rows[0];
+    if (!row) throw new AppError("NOT_FOUND");
+    await emitEvent(client, { type: "task_category.changed", actor, payload: { categoryId: row.id, action: "updated" } });
+    return row;
+  });
 }
