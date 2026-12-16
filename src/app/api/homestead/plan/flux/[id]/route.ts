@@ -1,20 +1,15 @@
-import { updateFlow, removeFlow, flowPatchSchema } from "@/domains/homestead/plan-networks";
-import { assertSameOrigin, failure, json, readJson, uuidParam } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/homestead/plan/flux/:id — modifie ; DELETE — enlève. */
+/** PATCH /api/homestead/plan/flux/:id (`homestead.flow.update`) ; DELETE — le retire (`homestead.flow.remove`). */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const id = uuidParam((await params).id);
-    const input = await readJson(request, flowPatchSchema);
-    await updateFlow(getPool(), id, input, "owner");
+    await ownerAction(request, "homestead.flow.update", (patch) => ({ id, patch }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
@@ -23,10 +18,8 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const id = uuidParam((await params).id);
-    await removeFlow(getPool(), id, "owner");
+    await ownerAction(request, "homestead.flow.remove", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

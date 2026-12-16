@@ -1,18 +1,12 @@
-import { saveRelief } from "@/domains/homestead/plan";
-import { z } from "zod";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PUT /api/homestead/plan/relief — le relief modelé (hauteurs en centimètres). */
+/** PUT /api/homestead/plan/relief { relief } — le relief du terrain. Action `homestead.relief.save`. */
 export const dynamic = "force-dynamic";
 
 export async function PUT(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, z.object({ relief: z.unknown() }), 600 * 1024);
-    await saveRelief(getPool(), input.relief, "owner");
+    await ownerAction(request, "homestead.relief.save", (body) => body, { maxBytes: 600 * 1024 });
     return json({ ok: true });
   } catch (error) {
     return failure(error);

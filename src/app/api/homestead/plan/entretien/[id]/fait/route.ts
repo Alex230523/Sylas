@@ -1,19 +1,15 @@
-import { markMaintenanceDone } from "@/domains/homestead/maintenance";
-import { assertSameOrigin, failure, json, uuidParam } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/homestead/plan/entretien/:id/fait — « c'est fait » : note la date et ferme la tâche ouverte. */
+/** POST /api/homestead/plan/entretien/:id/fait — l'entretien est fait. Action `homestead.maintenance.done`. */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const id = uuidParam((await params).id);
-    await markMaintenanceDone(getPool(), id, "owner");
+    await ownerAction(request, "homestead.maintenance.done", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { AppError } from "@/lib/errors";
-import { captureFind } from "@/domains/homestead/finds";
+import { runAction } from "@/actions/run";
 import { authenticateCaptureToken } from "@/domains/tasks/capture";
-import { failure, json, readJson } from "@/server/http";
+import { failure, json, readJson, requestMeta } from "@/server/http";
 import { allowRequest } from "@/server/rate-limit";
 import { getPool } from "@/server/runtime";
 
@@ -14,7 +14,8 @@ import { getPool } from "@/server/runtime";
  *   Corps JSON : { "texte": "lien et/ou phrase", "source": "partage" | "dictee" }
  *
  * Le jeton ne permet QUE de déposer une trouvaille « à trier » : jamais d'en
- * lire une. La réponse ne répète pas le contenu.
+ * lire une (action `homestead.find.capture`, seule ouverte à la portée
+ * « homestead »). La réponse ne répète pas le contenu.
  */
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,13 @@ export async function POST(request: Request) {
     if (!owner) throw new AppError("UNAUTHENTICATED", "jeton absent, révoqué, ou sans la portée « Homestead »");
     if (!allowRequest(`capture-homestead:${owner.id}`, 30, 60_000)) throw new AppError("RATE_LIMITED", "trop d'envois en une minute");
     const body = await readJson(request, bodySchema, 32 * 1024);
-    const result = await captureFind(getPool(), { input: body.texte }, body.source === "dictee" ? "voice" : "share", "owner");
+    const result = await runAction(
+      getPool(),
+      { kind: "token", scope: "homestead", tokenId: owner.id },
+      "homestead.find.capture",
+      { input: body.texte, via: body.source === "dictee" ? "voice" : "share" },
+      requestMeta(request),
+    );
     const message = result.created ? "Rangé dans « À trier » du Homestead." : "Déjà dans tes trouvailles.";
     return json({ ok: true, id: result.id, message }, { status: result.created ? 201 : 200 });
   } catch (error) {

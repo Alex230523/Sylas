@@ -4,6 +4,7 @@ import * as crm from "./crm";
 import * as finances from "./finances";
 import * as hof from "./hall-of-fame";
 import * as health from "./health";
+import * as homestead from "./homestead";
 import * as home from "./home";
 import * as inventory from "./inventory";
 import * as journal from "./journal";
@@ -18,7 +19,7 @@ import * as travel from "./travel";
  * passent : Tâches, l'entretien du matériel de sport et les fenêtres de projet
  * d'abord, puis l'agenda, les finances, le budget, la santé, les mails, le
  * CRM, la page Maison, les notes, les voyages, le journal et le Hall of
- * Fame, puis le sport et l'inventaire ; les autres
+ * Fame, puis le sport, l'inventaire et le homestead ; les autres
  * suivent, module par module (ADR 0045). Les agents du
  * lot 17 ne verront que ce catalogue.
  */
@@ -197,6 +198,51 @@ const ACTIONS = {
   "inventory.shelf.place": inventory.placeItemAction,
   "inventory.shelf.unplace": inventory.unplaceItemAction,
   "inventory.shelving.apply": inventory.applyShelvingAction,
+  "homestead.space.create": homestead.createSpaceAction,
+  "homestead.space.update": homestead.updateSpaceAction,
+  "homestead.space.remove": homestead.removeSpaceAction,
+  "homestead.element.create": homestead.createElementAction,
+  "homestead.element.update": homestead.updateElementAction,
+  "homestead.element.remove": homestead.removeElementAction,
+  "homestead.expense.link": homestead.linkExpenseAction,
+  "homestead.expense.unlink": homestead.unlinkExpenseAction,
+  "homestead.plant.create": homestead.createPlantAction,
+  "homestead.plant.update": homestead.updatePlantAction,
+  "homestead.plant.remove": homestead.removePlantAction,
+  "homestead.listing.create": homestead.createListingAction,
+  "homestead.listing.update": homestead.updateListingAction,
+  "homestead.listing.remove": homestead.removeListingAction,
+  "homestead.criteria.save": homestead.saveCriteriaAction,
+  "homestead.find.capture": homestead.captureFindAction,
+  "homestead.find.update": homestead.updateFindAction,
+  "homestead.find.accept": homestead.acceptFindAction,
+  "homestead.find.remove": homestead.removeFindAction,
+  "homestead.terrain.update": homestead.updateTerrainAction,
+  "homestead.relief.save": homestead.saveReliefAction,
+  "homestead.part.create": homestead.createPartAction,
+  "homestead.part.update": homestead.updatePartAction,
+  "homestead.part.archive": homestead.archivePartAction,
+  "homestead.part.restore": homestead.restorePartAction,
+  "homestead.part.steps": homestead.addStandardStepsAction,
+  "homestead.level.add": homestead.addLevelAction,
+  "homestead.level.update": homestead.updateLevelAction,
+  "homestead.level.remove": homestead.removeLevelAction,
+  "homestead.shelves.layout": homestead.setShelfLayoutAction,
+  "homestead.panes.save": homestead.savePanesAction,
+  "homestead.panes.reset": homestead.resetPanesAction,
+  "homestead.line.create": homestead.createLineAction,
+  "homestead.line.update": homestead.updateLineAction,
+  "homestead.line.remove": homestead.removeLineAction,
+  "homestead.flow.create": homestead.createFlowAction,
+  "homestead.flow.update": homestead.updateFlowAction,
+  "homestead.flow.remove": homestead.removeFlowAction,
+  "homestead.heat.create": homestead.createHeatOptionAction,
+  "homestead.heat.update": homestead.updateHeatOptionAction,
+  "homestead.heat.remove": homestead.removeHeatOptionAction,
+  "homestead.maintenance.create": homestead.createMaintenanceAction,
+  "homestead.maintenance.update": homestead.updateMaintenanceAction,
+  "homestead.maintenance.done": homestead.maintenanceDoneAction,
+  "homestead.maintenance.remove": homestead.removeMaintenanceAction,
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;

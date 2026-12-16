@@ -1,20 +1,15 @@
-import { listingPatchSchema, removeListing, updateListing } from "@/domains/homestead/land";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/homestead/terrains/:id — état, notes d'isolement, d'accès et de climat, prix, surface ; DELETE — retire l'annonce. */
+/** PATCH /api/homestead/terrains/:id (`homestead.listing.update`) ; DELETE — retire l'annonce (`homestead.listing.remove`). */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const input = await readJson(request, listingPatchSchema);
-    await updateListing(getPool(), id, input, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "homestead.listing.update", (patch) => ({ id, patch }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
@@ -23,10 +18,8 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await removeListing(getPool(), id, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "homestead.listing.remove", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

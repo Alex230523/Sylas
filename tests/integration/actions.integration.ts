@@ -246,3 +246,25 @@ describe("sport et inventaire par les actions (lot 15, 5e partie)", () => {
     ).rejects.toThrow();
   });
 });
+
+describe("homestead par les actions (lot 15, 6e partie)", () => {
+  const agent = { kind: "agent", agentId: "assistant" } as const;
+
+  it("le Raccourci dépose une trouvaille « à trier », sans rien pouvoir d'autre", async () => {
+    const token = { kind: "token", scope: "homestead", tokenId: "00000000-0000-4000-8000-000000000003" } as const;
+    const find = await runAction(db.pool, token, "homestead.find.capture", { input: "un four à pain en pierre (essai)", via: "voice" });
+    expect(find.created).toBe(true);
+    await expect(runAction(db.pool, token, "homestead.find.remove", { id: find.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const events = await db.pool.query<{ actor: string }>(`SELECT DISTINCT actor FROM events WHERE item_id = $1`, [find.id]);
+    expect(events.rows).toEqual([{ actor: "owner" }]);
+  });
+
+  it("une IA dessine un espace seule ; le retirer et changer les critères attendent Alex", async () => {
+    const space = await runAction(db.pool, agent, "homestead.space.create", { name: "Atelier (essai)" });
+    await runAction(db.pool, agent, "homestead.space.update", { id: space.id, patch: { notes: "Près du garage (essai)" } });
+    await expect(runAction(db.pool, agent, "homestead.space.remove", { id: space.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      runAction(db.pool, agent, "homestead.criteria.save", { maxPrice: null, minSurface: null, alertSenders: [] }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});

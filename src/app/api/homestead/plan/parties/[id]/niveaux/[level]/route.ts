@@ -1,13 +1,9 @@
-import { levelPatchSchema, removeLevel, updateLevel } from "@/domains/homestead/plan";
 import { AppError } from "@/lib/errors";
-import { assertSameOrigin, failure, json, readJson, uuidParam } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/homestead/plan/parties/:id/niveaux/:level — nom, hauteur ; DELETE — enlève le niveau (le plus haut ou le plus bas, vide). */
+/** PATCH /api/homestead/plan/parties/:id/niveaux/:level (`homestead.level.update`) ; DELETE — retire le niveau (`homestead.level.remove`). */
 export const dynamic = "force-dynamic";
-
-type Context = { params: Promise<{ id: string; level: string }> };
 
 function levelOf(value: string): number {
   const level = Number(value);
@@ -15,13 +11,15 @@ function levelOf(value: string): number {
   return level;
 }
 
+type Context = { params: Promise<{ id: string; level: string }> };
+
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id, level } = await params;
-    const input = await readJson(request, levelPatchSchema);
-    await updateLevel(getPool(), uuidParam(id), levelOf(level), input, "owner");
+    const p = await params;
+    const id = uuidParam(p.id);
+    const level = p.level;
+    const n = levelOf(level);
+    await ownerAction(request, "homestead.level.update", (patch) => ({ id, level: n, patch }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
@@ -30,10 +28,11 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id, level } = await params;
-    await removeLevel(getPool(), uuidParam(id), levelOf(level), "owner");
+    const p = await params;
+    const id = uuidParam(p.id);
+    const level = p.level;
+    const n = levelOf(level);
+    await ownerAction(request, "homestead.level.remove", () => ({ id, level: n }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

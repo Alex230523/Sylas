@@ -88,7 +88,8 @@ export const maintenanceDoneAction = defineAction({
   module: "sport",
   summary: "Noter un entretien de matériel comme fait (et cocher sa tâche de rappel)",
   effect: "update",
-  agents: "autonomous",
+  // Dire qu'un entretien est fait, c'est déclarer ce qu'Alex a fait : une IA le propose, il valide.
+  agents: "validation",
   input: z.object({ id: z.uuid() }),
   // Les deux écritures étaient faites l'une après l'autre ; elles partagent désormais la transaction de l'action.
   run: async ({ db, actor }, { id }) => {
