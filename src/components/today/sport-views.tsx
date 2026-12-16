@@ -152,26 +152,29 @@ function SportBars({ buckets, unit, caption }: { buckets: SportBucket[]; unit: s
           );
         })}
       </svg>
-      <table className="sr">
-        <caption>{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Période</th>
-            <th scope="col">Valeur</th>
-          </tr>
-        </thead>
-        <tbody>
-          {buckets.map((b) => (
-            <tr key={b.key}>
-              <td>{b.label}</td>
-              <td>
-                {number(b.value)}
-                {unit}
-              </td>
+      {/* Le tableau dans un bloc masqué : un tableau ne se laisse pas réduire à 1 px, il élargissait la page sur téléphone. */}
+      <div className="sr">
+        <table>
+          <caption>{caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Période</th>
+              <th scope="col">Valeur</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {buckets.map((b) => (
+              <tr key={b.key}>
+                <td>{b.label}</td>
+                <td>
+                  {number(b.value)}
+                  {unit}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }
