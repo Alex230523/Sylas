@@ -30,7 +30,7 @@ export async function runAction<N extends ActionName>(
   const decision = authorize(principal, action);
   if (!decision.allowed) {
     await audit(db, {
-      actor: principal.kind === "member" ? "system" : actorOf(principal),
+      actor: actorOf(principal),
       action: "action.denied",
       details: { action: action.name, principal: principal.kind, reason: decision.reason },
       ...meta,

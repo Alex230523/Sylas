@@ -10,6 +10,7 @@ import * as home from "./home";
 import * as inventory from "./inventory";
 import * as journal from "./journal";
 import * as mail from "./mail";
+import * as members from "./members";
 import * as notes from "./notes";
 import * as organization from "./organization";
 import * as sport from "./sport";
@@ -269,6 +270,10 @@ const ACTIONS = {
   "health.shopping.clear": health.clearShoppingAction,
   "streameo.watch.forget": home.forgetWatchAction,
   "streameo.settings.update": home.updateMediaSettingsAction,
+  "members.invite": members.inviteMemberAction,
+  "members.invitation.revoke": members.revokeInvitationAction,
+  "members.spaces.set": members.setMemberSpacesAction,
+  "members.remove": members.removeMemberAction,
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;

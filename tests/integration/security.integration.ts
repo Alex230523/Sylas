@@ -9,7 +9,7 @@ import { createTestDatabase, type TestDatabase } from "../support/database";
 import { secretFromUri, totpCode } from "../support/totp";
 
 /**
- * Sécurité du compte (ADR 0008) : propriétaire unique, inscription publique
+ * Sécurité du compte (ADR 0008, 0046) : un seul propriétaire, inscription publique
  * coupée, mot de passe toujours suivi du code TOTP, codes de récupération à
  * usage unique, limitation des tentatives. Les passkeys sont testées de bout
  * en bout avec un authentificateur virtuel (tests/e2e).
@@ -84,19 +84,21 @@ describe("installation du propriétaire", () => {
     await expect(assertSetupAllowed(db.pool, TOKEN, TOKEN)).resolves.toBeUndefined();
   });
 
-  it("crée le compte une seule fois, puis la base refuse tout deuxième compte", async () => {
+  it("crée le compte une seule fois ; tout compte suivant est un proche, jamais un second propriétaire", async () => {
     const created = await auth.api.signUpEmail({ body: OWNER, headers: new Headers({ origin: ORIGIN }) });
     ownerId = created.user.id;
     expect(await ownerExists(db.pool)).toBe(true);
+    expect((await db.pool.query(`SELECT role FROM "user" WHERE id = $1`, [ownerId])).rows[0]).toEqual({ role: "owner" });
     await expect(assertSetupAllowed(db.pool, TOKEN, TOKEN)).rejects.toMatchObject({ code: "CONFLICT" });
-    await expect(
-      auth.api.signUpEmail({ body: { ...OWNER, email: "intrus@example.test" }, headers: new Headers({ origin: ORIGIN }) }),
-    ).rejects.toThrow();
-    await expect(
-      db.pool.query(
-        `INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt") VALUES ('x', 'X', 'x@x.test', false, now(), now())`,
-      ),
-    ).rejects.toThrow(/user_single_owner/);
+    // Lot 16 : la base fixe le rôle elle-même. Même un « owner » demandé devient un proche…
+    await db.pool.query(
+      `INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt", role) VALUES ('x', 'X', 'x@x.test', false, now(), now(), 'owner')`,
+    );
+    expect((await db.pool.query(`SELECT role FROM "user" WHERE id = 'x'`)).rows[0]).toEqual({ role: "member" });
+    // … qui ne devient jamais propriétaire, et le propriétaire ne cesse pas de l'être.
+    await expect(db.pool.query(`UPDATE "user" SET role = 'owner' WHERE id = 'x'`)).rejects.toThrow(/rôle/);
+    await expect(db.pool.query(`UPDATE "user" SET role = 'member' WHERE id = $1`, [ownerId])).rejects.toThrow(/rôle/);
+    await db.pool.query(`DELETE FROM "user" WHERE id = 'x'`);
   });
 });
 

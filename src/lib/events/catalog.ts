@@ -114,6 +114,12 @@ export const EVENT_SCHEMAS = {
   "deadline.changed": z.object({ deadlineId: id, action: z.enum(["created", "updated", "deleted"]) }),
   "task_category.changed": z.object({ categoryId: id, action: z.enum(["created", "updated"]) }),
   "task_template.changed": z.object({ templateId: id, action: z.enum(["created", "updated", "enabled", "disabled", "deleted"]) }),
+  // Lot 16 : les proches. Jamais de nom ni d'adresse, seulement ce qui s'est passé.
+  "member.invited": z.object({ invitationId: id, spaces: z.number().int().min(0).max(5) }),
+  "member.invitation_revoked": z.object({ invitationId: id }),
+  "member.joined": z.object({ invitationId: id }),
+  "member.removed": z.object({}),
+  "member.spaces_changed": z.object({ spaces: z.number().int().min(0).max(5) }),
   // Lot 1 · Import Notion (scripts/import-notion.ts)
   "import.notion_completed": z.object({
     projects: z.number().int().nonnegative(),
@@ -352,6 +358,11 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "deadline.changed": "Échéance récurrente : ajoutée, modifiée ou retirée",
   "task_category.changed": "Catégorie de tâches : ajoutée ou modifiée",
   "task_template.changed": "Modèle de tâches : ajouté, modifié, activé, coupé ou retiré",
+  "member.invited": "Proches : invitation créée",
+  "member.invitation_revoked": "Proches : invitation annulée",
+  "member.joined": "Proches : compte créé depuis une invitation",
+  "member.removed": "Proches : accès retiré",
+  "member.spaces_changed": "Proches : espaces ouverts modifiés",
   "import.notion_completed": "Import Notion",
   "mail.received": "Mail reçu",
   "mail.triaged": "Mail trié",

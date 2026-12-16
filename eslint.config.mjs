@@ -498,6 +498,11 @@ const writesGoThroughActions = {
             importNames: ["requestTaskClose"],
             message: "Fermer une tâche du hub : action « hub.task.close ».",
           },
+          {
+            name: "@/domains/members/members",
+            importNames: ["createInvitation", "revokeInvitation", "setMemberSpaces", "removeMember"],
+            message: "Proches : passer par une action (ownerAction, ADR 0045).",
+          },
         ],
       },
     ],

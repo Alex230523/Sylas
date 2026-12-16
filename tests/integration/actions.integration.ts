@@ -70,7 +70,7 @@ describe("runAction", () => {
     expect(denied.map((a) => [a.actor, a.details])).toEqual(
       expect.arrayContaining([
         ["ai", expect.objectContaining({ action: "tasks.plan", principal: "agent" })],
-        ["system", expect.objectContaining({ action: "tasks.archive", principal: "member" })],
+        ["member:proche", expect.objectContaining({ action: "tasks.archive", principal: "member" })],
       ]),
     );
     const planned = await db.pool.query(`SELECT 1 FROM events WHERE item_id = $1 AND type <> 'item.created'`, [task.id]);

@@ -14,11 +14,11 @@ import type { Queryable } from "../db";
  */
 
 /** Auteur d'une action ou d'un événement. */
-export type Actor = "owner" | "system" | "worker" | "ai" | `connector:${string}` | `automation:${string}`;
+export type Actor = "owner" | "system" | "worker" | "ai" | `connector:${string}` | `automation:${string}` | `member:${string}`;
 
 export const actorSchema = z
   .string()
-  .regex(/^(owner|system|worker|ai|(connector|automation):[a-z0-9_-]+)$/, "auteur invalide") as z.ZodType<Actor>;
+  .regex(/^(owner|system|worker|ai|(connector|automation):[a-z0-9_-]+|member:[A-Za-z0-9_-]+)$/, "auteur invalide") as z.ZodType<Actor>;
 
 /**
  * Actions connues. Ajouter ici toute nouvelle action, avec un nom
@@ -29,6 +29,11 @@ export const AUDIT_ACTIONS = [
   "auth.password_verified",
   "auth.session_created",
   "auth.recovery_used",
+  "auth.member_created",
+  "members.invited",
+  "members.invitation_revoked",
+  "members.removed",
+  "members.spaces_updated",
   "settings.module_toggled",
   "settings.context_created",
   "settings.context_updated",

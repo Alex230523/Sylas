@@ -1,7 +1,7 @@
 # 0046 — Membres invités et espaces partagés
 
 - **Date** : 2026-12-15
-- **Statut** : Acceptée (mise en œuvre au lot 16)
+- **Statut** : Acceptée ; partie 1 en œuvre le 2026-12-16 (comptes des proches, invitations, espaces choisis — [LOT-16](../lots/LOT-16.md))
 - **Lot** : 13 (décision), 16 (mise en œuvre)
 - **Complète** : [0004](0004-elements-et-liens.md) et [0008](0008-authentification.md)
 
@@ -22,6 +22,12 @@ SYLAS n'accepte qu'un utilisateur (index `user_single_owner`). Alex veut ouvrir 
 - Les contextes (Perso, Tigerstorm…) restent des étiquettes, pas des frontières de sécurité.
 - L'administrateur du serveur peut lire ce qui n'est pas chiffré champ par champ : la confidentialité entre membres n'en est pas une face à lui.
 - Tests d'isolation négatifs sur chaque module.
+
+## Mise en œuvre (partie 1)
+
+- Le rôle (`owner`, `member`) est une colonne de `user`, fixée par un trigger : le premier compte est le propriétaire, les suivants des proches ; un rôle ne change pas ; cinq proches au plus. L'index `user_single_owner` ne porte plus que sur `role = 'owner'`.
+- Un proche n'entre que par un lien d'invitation à usage unique (empreinte SHA-256 en base, 7 jours) ; l'inscription publique reste coupée.
+- Les acteurs `member:<id>` entrent dans le journal d'audit et le journal d'événements.
 
 ## Alternatives écartées
 

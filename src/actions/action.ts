@@ -123,8 +123,8 @@ export function actorOf(principal: Principal): Actor {
     case "agent":
       return "ai";
     case "member":
-      // Inatteignable tant qu'`authorize` refuse tout aux membres ; le lot 16 leur donnera leur propre acteur.
-      throw new Error("un membre n'a pas encore d'acteur dans le journal");
+      // Un proche s'inscrit à son nom (lot 16).
+      return `member:${principal.userId}`;
     case "system":
       return principal.actor;
   }

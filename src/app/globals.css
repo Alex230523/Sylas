@@ -941,6 +941,25 @@ legend {
   min-height: 0;
 }
 
+/* ── Espace des proches (lot 16) : une colonne, sans le menu d'Alex ─────── */
+.members-shell {
+  min-height: 100vh;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 16px 16px 48px;
+}
+.members-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.members-brand {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+}
+
 /* ── Pages d'accès (connexion, installation) ────────────────────────────── */
 .access {
   min-height: 100vh;
