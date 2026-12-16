@@ -43,7 +43,7 @@ Un refus répond `FORBIDDEN` et s'inscrit au journal d'audit (`action.denied` : 
 
 ## Espaces partagés (lot 16)
 
-Une action qu'un proche peut appeler déclare son espace : `space: { id: "livres", level: "write" }`. Sa route passe par `memberAction(request, nom)` (`src/server/actions.ts`), qui vérifie l'origine, la session du proche (sécurité complète) et l'espace, puis lance l'action ; `runAction` relit les espaces en base avant de décider. Une action partagée est interdite aux agents (`agents: "forbidden"`) : une IA n'agit pas au nom d'un proche. Aujourd'hui : `library.borrow.request`, `library.borrow.cancel` et `streameo.watch.forget_mine` (`spaces.ts`). Ce que voient les proches (partager un calendrier, relier un profil Streameo) se décide par Alex seul : `calendar.calendar.share` et `streameo.profile.assign`, interdites à toute IA, connexion récente.
+Une action qu'un proche peut appeler déclare son espace : `space: { id: "livres", level: "write" }`. Sa route passe par `memberAction(request, nom)` (`src/server/actions.ts`), qui vérifie l'origine, la session du proche (sécurité complète) et l'espace, puis lance l'action ; `runAction` relit les espaces en base avant de décider. Une action partagée est interdite aux agents (`agents: "forbidden"`) : une IA n'agit pas au nom d'un proche. Aujourd'hui : `library.borrow.request`, `library.borrow.cancel`, `streameo.watch.forget_mine`, `travel.shared_checklist.add` et `travel.shared_checklist.toggle` (`spaces.ts`). Ce que voient les proches (partager un calendrier, relier un profil Streameo, partager un voyage) se décide par Alex seul : `calendar.calendar.share`, `streameo.profile.assign` et `travel.trip.share`, interdites à toute IA, connexion récente.
 
 ## Ajouter une action
 

@@ -31,14 +31,20 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
         .filter((a) => authorize(all, a).allowed)
         .map((a) => a.name)
         .sort(),
-    ).toEqual(["library.borrow.cancel", "library.borrow.request", "streameo.watch.forget_mine"]);
+    ).toEqual([
+      "library.borrow.cancel",
+      "library.borrow.request",
+      "streameo.watch.forget_mine",
+      "travel.shared_checklist.add",
+      "travel.shared_checklist.toggle",
+    ]);
     const reader: Principal = { kind: "member", userId: "proche", spaces: [{ space: "livres", level: "read" }] };
     expect(authorize(reader, getAction("library.borrow.request"))).toEqual({
       allowed: false,
       reason: "l'espace « livres » n'est pas ouvert en écriture",
     });
     // Ce que voient les proches se décide par Alex seul, Face ID juste avant.
-    for (const name of ["calendar.calendar.share", "streameo.profile.assign"] as const) {
+    for (const name of ["calendar.calendar.share", "streameo.profile.assign", "travel.trip.share"] as const) {
       expect([getAction(name).agents, getAction(name).recentAuth]).toEqual(["forbidden", true]);
     }
     for (const name of ["library.borrow.request", "library.borrow.cancel"] as const) {

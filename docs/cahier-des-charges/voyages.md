@@ -41,6 +41,8 @@ Hall of Fame (billets, trophées « nouveau pays », objectifs de l'année), Tâ
 
 Les photos restent dans Immich : SYLAS n'en garde que les métadonnées, et la clé d'Immich ne quitte jamais le serveur. La carte ne demande rien à Internet. Le carnet part chez Claude sous forme de faits (dates, étapes, nombres de photos par ville, dépenses par catégorie, billets) ; jamais une photo ni une coordonnée.
 
+Lot 16 — espace « Vacances » des proches : Alex partage un voyage avec les proches qui en sont (Réglages › Proches) ; ils en voient l'itinéraire, la checklist et les photos, et en écriture ajoutent et cochent ce qu'il y a à préparer (tâches d'Alex reliées au voyage). Jamais le budget, les dépenses ni le carnet.
+
 ## Points ouverts
 
 - RAM du NAS : Immich demande au moins 6 Go libres ; à ajouter avant d'activer le profil `photos`.

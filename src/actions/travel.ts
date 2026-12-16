@@ -20,6 +20,7 @@ import {
   updateTrip,
 } from "../domains/travel/trips";
 import { localDate } from "../lib/time";
+import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
 import { defineAction } from "./action";
 
 /**
@@ -181,4 +182,16 @@ export const removePlaceAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removePlace(db, input.id, actor),
+});
+
+/** Lot 16 : ce que voient les proches ne se décide que par Alex, avec une connexion récente. */
+export const shareTripAction = defineAction({
+  name: "travel.trip.share",
+  module: "voyages",
+  summary: "Partager un voyage avec des proches (espace « Vacances »), ou le reprendre",
+  effect: "update",
+  agents: "forbidden",
+  recentAuth: true,
+  input: tripShareSchema,
+  run: ({ db, actor, meta }, input) => shareTrip(db, input, actor, meta),
 });

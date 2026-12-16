@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { cancelBorrowRequest, requestBorrow } from "../domains/inventory/shared-library";
 import { forgetMemberWatch } from "../domains/streameo/shared-streameo";
+import {
+  addSharedChecklistItem,
+  sharedChecklistItemSchema,
+  sharedChecklistToggleSchema,
+  toggleSharedChecklistItem,
+} from "../domains/travel/shared-trips";
 import { AppError } from "../lib/errors";
 import { defineAction, type ActionContext } from "./action";
 
@@ -50,4 +56,26 @@ export const forgetMyWatchAction = defineAction({
   space: { id: "streameo", level: "write" },
   input: z.object({ id: z.uuid() }),
   run: (ctx, input) => forgetMemberWatch(ctx.db, memberOf(ctx), input.id, ctx.actor),
+});
+
+export const addTripChecklistItemAction = defineAction({
+  name: "travel.shared_checklist.add",
+  module: "voyages",
+  summary: "Ajouter une chose à préparer à un voyage partagé (une tâche reliée au voyage)",
+  effect: "create",
+  agents: "forbidden",
+  space: { id: "vacances", level: "write" },
+  input: sharedChecklistItemSchema,
+  run: (ctx, input) => addSharedChecklistItem(ctx.db, memberOf(ctx), input, ctx.actor),
+});
+
+export const toggleTripChecklistItemAction = defineAction({
+  name: "travel.shared_checklist.toggle",
+  module: "voyages",
+  summary: "Cocher ou décocher une ligne de la checklist d'un voyage partagé",
+  effect: "update",
+  agents: "forbidden",
+  space: { id: "vacances", level: "write" },
+  input: sharedChecklistToggleSchema,
+  run: (ctx, input) => toggleSharedChecklistItem(ctx.db, memberOf(ctx), input, ctx.actor),
 });
