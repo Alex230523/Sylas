@@ -11,6 +11,7 @@ import * as inventory from "./inventory";
 import * as journal from "./journal";
 import * as mail from "./mail";
 import * as members from "./members";
+import * as spaces from "./spaces";
 import * as notes from "./notes";
 import * as organization from "./organization";
 import * as sport from "./sport";
@@ -274,6 +275,8 @@ const ACTIONS = {
   "members.invitation.revoke": members.revokeInvitationAction,
   "members.spaces.set": members.setMemberSpacesAction,
   "members.remove": members.removeMemberAction,
+  "library.borrow.request": spaces.requestBorrowAction,
+  "library.borrow.cancel": spaces.cancelBorrowAction,
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;

@@ -30,4 +30,5 @@ Alex ouvre SYLAS à cinq proches au plus ([ADR 0046](../../../docs/decisions/004
 
 ## Limites
 
-- Le contenu des espaces n'est pas encore ouvert : la règle commune des actions refuse tout à un proche (partie 2 du lot 16). Row-Level Security viendra ensuite (partie 3).
+- Espaces ouverts à ce jour : Livres (`src/domains/inventory/shared-library.ts`, partie 2). Calendrier, Maison, Streameo et Vacances suivent ; Row-Level Security viendra ensuite.
+- La règle : une action déclare son espace (`space`), `runAction` relit les espaces du proche (`loadSpaceGrants`, `src/lib/spaces.ts`) avant de décider.

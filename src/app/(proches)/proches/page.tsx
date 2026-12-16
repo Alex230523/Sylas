@@ -5,9 +5,12 @@ import { requireMemberPage } from "@/server/session";
 
 export const metadata = { title: "Mon espace" };
 
+/** Les espaces déjà ouverts aux proches ; les autres arrivent au fil du lot 16. */
+const PAGES: Partial<Record<keyof typeof SPACES, string>> = { livres: "/proches/livres" };
+
 /**
- * Accueil d'un proche (lot 16). Les espaces qu'Alex lui a ouverts sont listés ;
- * leur contenu arrive dans les parties suivantes du lot.
+ * Accueil d'un proche (lot 16) : les espaces qu'Alex lui a ouverts, avec un
+ * lien vers ceux qui sont déjà là.
  */
 export default async function MembersHomePage() {
   const session = await requireMemberPage();
@@ -27,9 +30,19 @@ export default async function MembersHomePage() {
             {spaces.map((s) => (
               <li key={s.space} className="row">
                 <span>
-                  <strong>{SPACES[s.space].label}</strong> <span className="tiny soft">· {SPACES[s.space].hint}</span>
+                  {PAGES[s.space] ? (
+                    <Link href={PAGES[s.space]!}>
+                      <strong>{SPACES[s.space].label}</strong>
+                    </Link>
+                  ) : (
+                    <strong>{SPACES[s.space].label}</strong>
+                  )}{" "}
+                  <span className="tiny soft">· {SPACES[s.space].hint}</span>
                 </span>
-                <span className="tiny mono muted">{s.level === "write" ? "lecture et écriture" : "lecture"} · bientôt ici</span>
+                <span className="tiny mono muted">
+                  {s.level === "write" ? "lecture et écriture" : "lecture"}
+                  {PAGES[s.space] ? "" : " · bientôt ici"}
+                </span>
               </li>
             ))}
           </ul>

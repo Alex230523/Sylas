@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { Actor } from "../lib/audit/audit";
 import type { Keyring } from "../lib/crypto/field-encryption";
 import type { PoolClient } from "../lib/db";
+import { allowsSpace, type SharedSpace, type SpaceGrant, type SpaceLevel } from "../lib/spaces";
 
 /**
  * La couche d'actions (ADR 0045, lot 15) : toute écriture passe par une
@@ -21,8 +22,9 @@ export type TokenScope = (typeof TOKEN_SCOPES)[number];
  * Qui demande l'action.
  * - `owner` : Alex, avec sa session (et son second facteur).
  * - `token` : un Raccourci iOS, avec un jeton d'une portée précise (ADR 0015).
- * - `member` : un proche invité. Les espaces partagés arrivent au lot 16 :
- *   d'ici là, un membre ne peut rien écrire.
+ * - `member` : un proche invité (lot 16), avec les espaces qu'Alex lui a
+ *   ouverts. `runAction` relit ces espaces en base avant de décider : ceux
+ *   que la porte a mis dans la demande ne font jamais foi.
  * - `agent` : une IA qui agit (assistant, agents du lot 17), soumise à la
  *   matrice d'autonomie (ADR 0050).
  * - `system` : le worker, une automatisation, un connecteur — du code de
@@ -31,7 +33,7 @@ export type TokenScope = (typeof TOKEN_SCOPES)[number];
 export type Principal =
   | { kind: "owner" }
   | { kind: "token"; scope: TokenScope; tokenId: string }
-  | { kind: "member"; userId: string }
+  | { kind: "member"; userId: string; spaces: readonly SpaceGrant[] }
   | { kind: "agent"; agentId: string }
   | { kind: "system"; actor: Actor };
 
@@ -71,6 +73,12 @@ export type ActionDefinition<S extends z.ZodType = z.ZodType, R = unknown> = {
    * La porte d'une session le vérifie avant de lire la demande.
    */
   recentAuth?: boolean;
+  /**
+   * L'espace partagé auquel l'action appartient, et le niveau qu'elle demande
+   * (lot 16). Sans lui, aucun proche ne peut l'appeler : tout ce qui n'est
+   * pas déclaré partagé reste à Alex.
+   */
+  space?: { id: SharedSpace; level: SpaceLevel };
   run: (ctx: ActionContext, input: z.output<S>) => Promise<R>;
 };
 
@@ -85,7 +93,10 @@ export type Authorization = { allowed: true } | { allowed: false; reason: string
  * La règle commune, écrite une seule fois (ADR 0045) : les tests
  * d'autorisation se font ici, pas porte par porte.
  */
-export function authorize(principal: Principal, action: Pick<ActionDefinition, "name" | "agents" | "tokenScopes">): Authorization {
+export function authorize(
+  principal: Principal,
+  action: Pick<ActionDefinition, "name" | "agents" | "tokenScopes" | "space">,
+): Authorization {
   switch (principal.kind) {
     case "owner":
     case "system":
@@ -95,8 +106,13 @@ export function authorize(principal: Principal, action: Pick<ActionDefinition, "
         ? { allowed: true }
         : { allowed: false, reason: `le jeton « ${principal.scope} » ne permet pas ${action.name}` };
     case "member":
-      // Lot 16 : les espaces partagés et leurs droits. D'ici là, rien.
-      return { allowed: false, reason: "les proches n'écrivent encore dans aucun espace" };
+      if (!action.space) return { allowed: false, reason: `${action.name} n'appartient à aucun espace partagé` };
+      return allowsSpace(principal.spaces, action.space.id, action.space.level)
+        ? { allowed: true }
+        : {
+            allowed: false,
+            reason: `l'espace « ${action.space.id} » n'est pas ouvert en ${action.space.level === "write" ? "écriture" : "lecture"}`,
+          };
     case "agent":
       if (action.agents === "autonomous") return { allowed: true };
       return {

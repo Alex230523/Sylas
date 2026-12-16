@@ -62,6 +62,8 @@ Lot 12 — tables : `furniture_shelves`, `placements`, `home_plan` ; `books` gag
 
 Lot 12B — table : `object_categories` ; `inventory_objects` gagne `category_id`, mesures et `fragile` ; `homestead_parts` gagne `furniture_style` et `object_id` (migration 0029). Événement : `inventory.categories_changed`. Page : `/inventaire/demenagement`. Routes : `/api/inventaire/categories` (POST), `/api/inventaire/categories/[id]` (PATCH, DELETE). Tests : `tests/unit/objects-moving.test.ts`, `tests/integration/objects-moving.integration.ts`, parcours E2E « lot-12b ».
 
+Lot 16 — les proches à qui Alex ouvre l'espace « Livres » parcourent la bibliothèque (sans les envies, les notes, la note, l'état de lecture ni le nom de qui a un livre prêté) et peuvent demander un livre : une tâche « à trier » naît chez Alex (table `member_book_requests`, migration 0037).
+
 ## Points ouverts
 
 - Pas de recherche de livre par titre chez Open Library : l'ISBN est sans ambiguïté, le titre non.

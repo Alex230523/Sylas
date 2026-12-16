@@ -45,3 +45,27 @@ Dans cette première partie, un proche n'a encore **aucun contenu** : sa page «
 - **Contenu des espaces** (partie 2) : la règle commune `authorize` refuse encore tout à un proche. Elle lira `member_spaces` : chaque action d'un espace partagé dira à quel espace elle appartient.
 - **Row-Level Security** (partie 3) : la seconde barrière de l'ADR 0046, avec un rôle applicatif qui ne possède pas les tables.
 - **Tailscale** : un proche doit rejoindre le réseau d'Alex ([runbook](../runbooks/inviter-un-proche.md)). SYLAS n'envoie aucun mail : Alex transmet le lien lui-même.
+
+## Deuxième partie : l'espace « Livres » et la règle des espaces
+
+- **Branche** : `lot-16-espaces` — livrée le 16 décembre 2026, pour recette.
+- **Ce qui change pour un proche** : « Mes espaces » ouvre **Livres**. Le proche parcourt la bibliothèque d'Alex et cherche par titre ou auteur. Il voit pour chaque livre « Disponible » ou « Déjà prêté ». Avec l'espace en écriture, **Demander ce livre** prévient Alex, et le proche peut retirer sa demande.
+- **Ce qui change pour Alex** : une demande arrive dans Tâches, « à trier » : « Prêter « titre » à Camille », reliée au livre. Il prête avec l'écran des prêts, comme d'habitude. Cocher ou annuler la tâche clôt la demande, et un prêt du livre aussi.
+- **Ce qu'un proche ne voit jamais** : les envies d'Alex, ses notes, sa note, son état de lecture, l'étagère, ni à qui un livre est prêté. La liste des colonnes est dans `src/domains/inventory/shared-library.ts`, seul chemin de lecture de l'espace.
+- **La règle des espaces** (couche d'actions) :
+  - une action déclare son espace et son niveau (`space: { id: "livres", level: "write" }`) ;
+  - un proche n'appelle que ces actions, et seulement si Alex lui a ouvert l'espace au bon niveau (l'écriture comprend la lecture) ;
+  - `runAction` relit ses espaces en base à chaque action : un accès retiré vaut tout de suite, et ce que la demande prétend ne compte pas ;
+  - une IA n'agit jamais au nom d'un proche.
+- **Portes** :
+  - `memberAction` (`src/server/actions.ts`) pour une écriture ;
+  - `requireMemberApi(request, espace, niveau)` pour une route ;
+  - `requireMemberSpace(espace)` pour une page.
+    Toutes vérifient aussi la sécurité complète du proche (passkey et second facteur).
+- **Actions** : `library.borrow.request`, `library.borrow.cancel`. **Routes** : `GET /api/espaces/livres/:id/couverture`, `POST` et `DELETE /api/espaces/livres/:id/emprunt`.
+- **Base** : migration 0037, table `member_book_requests` (retirer un proche efface ses demandes). Événements `member.book_requested` et `member.book_request_cancelled` (sans titre ni nom).
+- **Tests** :
+  - unitaires : la règle des espaces, aucune action non partagée ouverte à un proche ;
+  - intégration : `shared-library.integration.ts`, sur ce qui est visible et caché, la demande, le refus, le retrait, le prêt, le principal forgé et l'espace refermé ;
+  - bout en bout : `lot-16.spec.ts`, où le proche parcourt les Livres et demande un livre, la tâche naît chez Alex, les pages d'Alex restent fermées, et après le retrait la session du proche ne vaut plus rien.
+- **Suite** : Calendrier (événements communs), Maison, Streameo, Vacances, puis Row-Level Security (partie finale).

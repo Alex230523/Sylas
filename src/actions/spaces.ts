@@ -1,0 +1,41 @@
+import { z } from "zod";
+import { cancelBorrowRequest, requestBorrow } from "../domains/inventory/shared-library";
+import { AppError } from "../lib/errors";
+import { defineAction, type ActionContext } from "./action";
+
+/**
+ * Actions des espaces partagés (lot 16, ADR 0046) : ce qu'un proche peut
+ * faire dans un espace qu'Alex lui a ouvert. Chaque action déclare son espace
+ * et son niveau ; la règle commune (`authorize`) les compare aux espaces du
+ * proche, relus en base. Une IA n'agit jamais au nom d'un proche.
+ */
+
+/** L'auteur de la demande : ces actions n'ont de sens que pour un proche. */
+function memberOf(ctx: ActionContext): string {
+  if (ctx.principal.kind !== "member") throw new AppError("FORBIDDEN", "réservé aux proches");
+  return ctx.principal.userId;
+}
+
+const book = z.object({ bookId: z.uuid() });
+
+export const requestBorrowAction = defineAction({
+  name: "library.borrow.request",
+  module: "inventaire",
+  summary: "Demander à Alex de prêter un livre (une tâche naît chez lui)",
+  effect: "create",
+  agents: "forbidden",
+  space: { id: "livres", level: "write" },
+  input: book,
+  run: (ctx, input) => requestBorrow(ctx.db, memberOf(ctx), input.bookId, ctx.actor),
+});
+
+export const cancelBorrowAction = defineAction({
+  name: "library.borrow.cancel",
+  module: "inventaire",
+  summary: "Retirer sa demande de livre",
+  effect: "delete",
+  agents: "forbidden",
+  space: { id: "livres", level: "write" },
+  input: book,
+  run: (ctx, input) => cancelBorrowRequest(ctx.db, memberOf(ctx), input.bookId, ctx.actor),
+});

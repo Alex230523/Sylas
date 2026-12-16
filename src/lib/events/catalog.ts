@@ -120,6 +120,9 @@ export const EVENT_SCHEMAS = {
   "member.joined": z.object({ invitationId: id }),
   "member.removed": z.object({}),
   "member.spaces_changed": z.object({ spaces: z.number().int().min(0).max(5) }),
+  // Lot 16, partie 2 : un proche demande un livre (le livre est l'élément de l'événement).
+  "member.book_requested": z.object({ requestId: id }),
+  "member.book_request_cancelled": z.object({ requestId: id }),
   // Lot 1 · Import Notion (scripts/import-notion.ts)
   "import.notion_completed": z.object({
     projects: z.number().int().nonnegative(),
@@ -363,6 +366,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "member.joined": "Proches : compte créé depuis une invitation",
   "member.removed": "Proches : accès retiré",
   "member.spaces_changed": "Proches : espaces ouverts modifiés",
+  "member.book_requested": "Proches : un livre demandé",
+  "member.book_request_cancelled": "Proches : demande de livre retirée",
   "import.notion_completed": "Import Notion",
   "mail.received": "Mail reçu",
   "mail.triaged": "Mail trié",

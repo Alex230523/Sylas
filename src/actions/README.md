@@ -31,15 +31,19 @@ Côté Next.js, `ownerAction(request, nom, (corps) => entrée, { maxBytes })` (`
 
 ## Qui peut quoi
 
-| Qui (`Principal`)                  | Règle                                                                                                                                                                                  |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `owner` (Alex, sa session)         | Tout                                                                                                                                                                                   |
-| `system` (worker, automatisation…) | Tout : c'est du code de SYLAS, jamais une requête venue de dehors                                                                                                                      |
-| `token` (Raccourci iOS)            | Seulement les actions de sa portée (`tokenScopes`) : « capture » n'ajoute qu'une tâche « à trier », « homestead » qu'une trouvaille « à trier »                                        |
-| `member` (proche invité)           | Rien pour l'instant : la partie 2 du lot 16 ouvrira ses espaces partagés ([ADR 0046](../../docs/decisions/0046-membres-et-espaces-partages.md)). Son acteur au journal : `member:<id>` |
-| `agent` (IA qui agit)              | Selon `agents` : `autonomous`, `validation` (refusé tant que la validation n'est pas branchée, lot 17), `forbidden` ([ADR 0050](../../docs/decisions/0050-matrice-d-autonomie.md))     |
+| Qui (`Principal`)                  | Règle                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `owner` (Alex, sa session)         | Tout                                                                                                                                                                                                                                                                                                   |
+| `system` (worker, automatisation…) | Tout : c'est du code de SYLAS, jamais une requête venue de dehors                                                                                                                                                                                                                                      |
+| `token` (Raccourci iOS)            | Seulement les actions de sa portée (`tokenScopes`) : « capture » n'ajoute qu'une tâche « à trier », « homestead » qu'une trouvaille « à trier »                                                                                                                                                        |
+| `member` (proche invité)           | Seulement les actions qui déclarent un espace partagé (`space`) qu'Alex lui a ouvert, au niveau demandé (l'écriture comprend la lecture). Ses espaces sont relus en base à chaque action ([ADR 0046](../../docs/decisions/0046-membres-et-espaces-partages.md)). Son acteur au journal : `member:<id>` |
+| `agent` (IA qui agit)              | Selon `agents` : `autonomous`, `validation` (refusé tant que la validation n'est pas branchée, lot 17), `forbidden` ([ADR 0050](../../docs/decisions/0050-matrice-d-autonomie.md))                                                                                                                     |
 
 Un refus répond `FORBIDDEN` et s'inscrit au journal d'audit (`action.denied` : quelle action, quel genre de demandeur, pourquoi), en dehors de toute transaction pour rester même si l'appelant annule.
+
+## Espaces partagés (lot 16)
+
+Une action qu'un proche peut appeler déclare son espace : `space: { id: "livres", level: "write" }`. Sa route passe par `memberAction(request, nom)` (`src/server/actions.ts`), qui vérifie l'origine, la session du proche (sécurité complète) et l'espace, puis lance l'action ; `runAction` relit les espaces en base avant de décider. Une action partagée est interdite aux agents (`agents: "forbidden"`) : une IA n'agit pas au nom d'un proche. Aujourd'hui : `library.borrow.request` et `library.borrow.cancel` (`spaces.ts`).
 
 ## Ajouter une action
 

@@ -63,7 +63,9 @@ describe("runAction", () => {
         slot: { date: "2027-01-04", time: "10:00", durationMinutes: 30 },
       }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(runAction(db.pool, { kind: "member", userId: "proche" }, "tasks.archive", { id: task.id })).rejects.toMatchObject({
+    await expect(
+      runAction(db.pool, { kind: "member", userId: "proche", spaces: [] }, "tasks.archive", { id: task.id }),
+    ).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
     const denied = (await listAudit(db.pool, { limit: 20 })).filter((a) => a.action === "action.denied");

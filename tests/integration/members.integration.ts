@@ -110,7 +110,7 @@ describe("espaces et retrait", () => {
 
   it("ni une IA ni un proche ne décident de qui entre", async () => {
     const agent = { kind: "agent", agentId: "assistant" } as const;
-    const member = { kind: "member", userId: "p2" } as const;
+    const member = { kind: "member", userId: "p2", spaces: [] } as const;
     for (const principal of [agent, member]) {
       await expect(runAction(db.pool, principal, "members.invite", { name: "Intrus", spaces: [] })).rejects.toMatchObject({
         code: "FORBIDDEN",

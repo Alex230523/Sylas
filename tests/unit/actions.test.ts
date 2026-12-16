@@ -6,16 +6,40 @@ import { MODULES } from "@/lib/modules/registry";
 
 const owner: Principal = { kind: "owner" };
 const capture: Principal = { kind: "token", scope: "capture", tokenId: "00000000-0000-4000-8000-000000000000" };
-const member: Principal = { kind: "member", userId: "proche" };
+const member: Principal = { kind: "member", userId: "proche", spaces: [] };
 const agent: Principal = { kind: "agent", agentId: "assistant" };
 const worker: Principal = { kind: "system", actor: "worker" };
 
 describe("règle commune d'autorisation (ADR 0045)", () => {
-  it("Alex et le code de SYLAS peuvent tout ; un proche, encore rien (lot 16)", () => {
+  it("Alex et le code de SYLAS peuvent tout ; un proche sans espace, rien", () => {
     for (const action of listActions()) {
       expect(authorize(owner, action).allowed).toBe(true);
       expect(authorize(worker, action).allowed).toBe(true);
       expect(authorize(member, action).allowed).toBe(false);
+    }
+  });
+
+  it("un proche n'agit que dans un espace ouvert, au niveau ouvert (lot 16)", () => {
+    const all: Principal = {
+      kind: "member",
+      userId: "proche",
+      spaces: (["maison", "streameo", "vacances", "livres"] as const).map((space) => ({ space, level: "write" as const })),
+    };
+    // Même avec tous les espaces en écriture, seules les actions déclarées partagées lui sont ouvertes.
+    expect(
+      listActions()
+        .filter((a) => authorize(all, a).allowed)
+        .map((a) => a.name)
+        .sort(),
+    ).toEqual(["library.borrow.cancel", "library.borrow.request"]);
+    const reader: Principal = { kind: "member", userId: "proche", spaces: [{ space: "livres", level: "read" }] };
+    expect(authorize(reader, getAction("library.borrow.request"))).toEqual({
+      allowed: false,
+      reason: "l'espace « livres » n'est pas ouvert en écriture",
+    });
+    for (const name of ["library.borrow.request", "library.borrow.cancel"] as const) {
+      expect(getAction(name).agents).toBe("forbidden");
+      expect(authorize(agent, getAction(name)).allowed).toBe(false);
     }
   });
 

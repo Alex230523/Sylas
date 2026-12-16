@@ -21,7 +21,7 @@ SYLAS est le système d'exploitation personnel d'Alex : il centralise, relie et 
 - Lot 13 « Remise à plat » : budget en euros et réservation avant chaque appel à l'IA, prix des modèles en base, ADR 0043 à 0050, ce fichier.
 - Lot 14 « Cloud-lite » : profils Compose pour le Mac et le serveur, sauvegarde sur Google Drive, runbooks d'installation ; SYLAS tourne sur le Mac d'Alex depuis le 15/12.
 - Lot 15 « Couche d'actions » : qui agit, règle d'autorisation commune, refus au journal, une transaction par action ; Tâches, entretien du sport, fenêtres de projet, agenda, finances, budget, santé, mails, CRM, page Maison, notes, voyages, journal, Hall of Fame, sport, inventaire, homestead et organisation migrés (242 actions) ; restent les connexions, les appels extérieurs et l'assistant (lots 17 et 20), les autres modules suivent.
-- Lot 16 « Proches » (partie 1) : Réglages › Proches, invitation à usage unique, cinq proches au plus, un seul propriétaire garanti par la base, passkey et second facteur pour chaque proche ; le contenu des espaces partagés suit.
+- Lot 16 « Proches » (partie 1) : Réglages › Proches, invitation à usage unique, cinq proches au plus, un seul propriétaire garanti par la base, passkey et second facteur pour chaque proche. Partie 2 : règle des espaces dans la couche d'actions et espace « Livres » (parcourir, demander un livre) ; Calendrier, Maison, Streameo et Vacances suivent.
 - Lot 14B « Interface » : menu latéral, couleurs des casquettes, page Aujourd'hui par moment de la journée, Réglages › Système, mode concentration ; intercalé pour ne pas renuméroter la suite.
 - Audit et plan complets : document « SYLAS — Masterplan 2.0 : audit, écarts et plan » (15/12/2026), tenu hors du dépôt.
 

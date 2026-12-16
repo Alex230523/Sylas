@@ -5,6 +5,7 @@ import { sha256 } from "../../lib/crypto/field-encryption";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
+import { loadSpaceGrants, SHARED_SPACES, type SharedSpace, type SpaceGrant, type SpaceLevel } from "../../lib/spaces";
 
 /**
  * Les proches d'Alex (lot 16, ADR 0046) : cinq au plus, invités par un lien
@@ -13,32 +14,31 @@ import { emitEvent } from "../../lib/events/events";
  * il garde les invitations et les espaces.
  *
  * Ce qu'un proche peut faire dans un espace se décide dans la couche
- * d'actions ; cette partie ne lui ouvre encore rien d'autre que son compte.
+ * d'actions (`space` d'une action, `src/lib/spaces.ts`).
  */
 
 export const MAX_MEMBERS = 5;
 export const INVITATION_DAYS = 7;
 const TOKEN_PREFIX = "sylas_inv_";
 
-export const SPACES = {
+export const SPACES: Record<SharedSpace, { label: string; hint: string; levels: readonly SpaceLevel[] }> = {
   maison: { label: "Maison", hint: "piloter les appareils (sauf serrures, alarme et portes)", levels: ["read", "write"] },
   streameo: { label: "Streameo", hint: "regarder, reprendre où on en était", levels: ["read", "write"] },
   calendrier: { label: "Calendrier", hint: "voir les événements communs", levels: ["read"] },
   vacances: { label: "Vacances", hint: "organiser les voyages partagés", levels: ["read", "write"] },
   livres: { label: "Livres", hint: "parcourir la bibliothèque, emprunter", levels: ["read", "write"] },
-} as const;
-export type Space = keyof typeof SPACES;
-export const SPACE_IDS = Object.keys(SPACES) as [Space, ...Space[]];
-export type SpaceLevel = "read" | "write";
+};
+export type Space = SharedSpace;
+export const SPACE_IDS = SHARED_SPACES;
+export type { SpaceGrant, SpaceLevel };
 
 export const spaceGrantSchema = z
   .object({ space: z.enum(SPACE_IDS), level: z.enum(["read", "write"]) })
-  .refine((g) => (SPACES[g.space].levels as readonly string[]).includes(g.level), "le calendrier se consulte seulement");
+  .refine((g) => SPACES[g.space].levels.includes(g.level), "le calendrier se consulte seulement");
 export const spaceGrantsSchema = z
   .array(spaceGrantSchema)
   .max(SPACE_IDS.length)
   .refine((grants) => new Set(grants.map((g) => g.space)).size === grants.length, "un espace en double");
-export type SpaceGrant = z.infer<typeof spaceGrantSchema>;
 
 export const invitationInputSchema = z.object({
   name: z.string().trim().min(1, "un prénom").max(80),
@@ -314,11 +314,5 @@ export async function listMembers(db: Queryable): Promise<Member[]> {
 
 /** Les espaces ouverts à un proche (vide pour un compte inconnu ou pour Alex). */
 export async function memberSpaces(db: Queryable, userId: string): Promise<SpaceGrant[]> {
-  return (
-    await db.query<SpaceGrant>(
-      `SELECT s.space, s.level FROM member_spaces s JOIN "user" u ON u.id = s.user_id
-        WHERE s.user_id = $1 AND u.role = 'member' ORDER BY s.space`,
-      [userId],
-    )
-  ).rows;
+  return loadSpaceGrants(db, userId);
 }
