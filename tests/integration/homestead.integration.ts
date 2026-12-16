@@ -23,6 +23,7 @@ import {
   removeSpace,
   spaceSpending,
   unlinkSpaceTransaction,
+  updateElement,
   updateSpace,
 } from "@/domains/homestead/spaces";
 import { listNotes } from "@/domains/notes/notes";
@@ -118,6 +119,13 @@ describe("espaces et éléments", () => {
     await updateSpace(db.pool, roof, { notes: "Note fictive" }, "owner");
     expect((await getSpace(db.pool, roof))!).toMatchObject({ status: "works", phase: 3, priority: before.priority, zones: before.zones });
     await expect(updateSpace(db.pool, roof, { zones: ["inconnue" as never] }, "owner")).rejects.toThrow();
+    // Même règle pour un élément : modifier ses notes ne le détache pas de ses espaces ni ne le remet « en idée ».
+    const panels = (await listElements(db.pool, roof)).find((e) => e.name === "Panneaux")!;
+    await updateElement(db.pool, panels.id, { notes: "Note fictive" }, "owner");
+    expect((await listElements(db.pool, roof)).find((e) => e.id === panels.id)).toMatchObject({
+      status: "chosen",
+      spaceIds: expect.arrayContaining([roof, garden]),
+    });
     const changed = await listEvents(db.pool, { type: "homestead.space_changed", limit: 10 });
     expect(changed.length).toBeGreaterThanOrEqual(3);
     // L'événement ne porte ni nom ni montant.

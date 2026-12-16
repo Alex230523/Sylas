@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { patchOf } from "../../lib/patch";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { AppError } from "../../lib/errors";
@@ -192,7 +193,7 @@ export const findInputSchema = z.object({
   pros: optionalText(2000),
   cons: optionalText(2000),
 });
-export const findPatchSchema = findInputSchema.partial().refine((p) => Object.keys(p).length > 0, "rien à modifier");
+export const findPatchSchema = patchOf(findInputSchema);
 
 /** Validation d'une proposition : Alex peut corriger chaque champ en validant. */
 export const acceptSchema = z.object({

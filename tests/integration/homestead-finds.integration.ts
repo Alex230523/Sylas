@@ -176,6 +176,12 @@ describe("aperçu et proposition", () => {
     expect(JSON.stringify(ai.requests.at(-1)!.body)).not.toContain("/9j/");
   });
 
+  it("modifier le titre d'une trouvaille rangée ne la remet pas « à trier »", async () => {
+    const { id } = await createFind(db.pool, { title: "Poêle fictif", kind: "product", status: "shortlisted" }, "owner");
+    await updateFind(db.pool, id, { title: "Poêle à bois fictif" }, "owner");
+    expect((await getFind(db.pool, id))!).toMatchObject({ title: "Poêle à bois fictif", status: "shortlisted" });
+  });
+
   it("Alex valide en corrigeant l'espace : la trouvaille quitte « À trier » ; une seconde validation est refusée", async () => {
     const lagon = (await inboxFinds(db.pool)).find((f) => f.url === "https://lagon.example.test/piscine")!;
     await acceptProposal(db.pool, lagon.id, { spaceId: piscine, status: "shortlisted" }, "owner");

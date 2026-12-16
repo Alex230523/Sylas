@@ -86,7 +86,7 @@ export const elementInputSchema = z.object({
     .nullish(),
   spaceIds: z.array(z.uuid()).max(50).default([]),
 });
-export const elementPatchSchema = elementInputSchema.partial().refine((p) => Object.keys(p).length > 0, "rien à modifier");
+export const elementPatchSchema = patchOf(elementInputSchema);
 
 /** Contexte « perso » s'il existe (un Homestead n'est ni Tigerstorm ni Prêt). */
 export async function homeContextId(db: Queryable): Promise<string | null> {
