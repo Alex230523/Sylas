@@ -9,7 +9,7 @@ import {
   nextUp,
   projectBubbles,
   weekOverview,
-  workoutsPerWeek,
+  sportSeries,
   yearAgo,
   type WeekEvent,
 } from "@/lib/today";
@@ -164,11 +164,36 @@ describe("finitions du cockpit (maquette du 15 décembre)", () => {
     expect(conflictSuggestion(week, "2026-12-17", new Date("2026-12-17T14:40:00Z"))).toBeNull();
   });
 
-  it("compte les séances par semaine, les huit dernières, la plus ancienne d'abord", () => {
-    const weeks = workoutsPerWeek(["2026-12-16", "2026-12-14", "2026-12-08", "2026-10-26", "2026-10-25"], "2026-12-16");
-    expect(weeks).toHaveLength(8);
-    expect(weeks[0]).toEqual({ monday: "2026-10-26", count: 1 });
-    expect(weeks.at(-2)).toEqual({ monday: "2026-12-07", count: 1 });
-    expect(weeks.at(-1)).toEqual({ monday: "2026-12-14", count: 2 });
+  it("compte séances et kilomètres par semaine, mois et année, la période en cours en dernier", () => {
+    const w = (day: string, sport = "strength", distanceM: number | null = null) => ({ day, sport, distanceM });
+    const workouts = [
+      w("2026-12-16", "running", 5200),
+      w("2026-12-14"),
+      w("2026-12-08", "running", 10000),
+      w("2026-10-26"),
+      w("2026-10-25"),
+      w("2026-01-03", "running", 21100),
+      w("2025-12-31"),
+      w("2022-06-01"),
+      w("2021-12-31"),
+    ];
+    const weeks = sportSeries(workouts, "2026-12-16", "semaine");
+    expect(weeks.sessions).toHaveLength(8);
+    expect(weeks.sessions[0]).toEqual({ key: "2026-10-26", label: "26 oct.", value: 1 });
+    expect(weeks.sessions.at(-1)).toEqual({ key: "2026-12-14", label: "14 déc.", value: 2 });
+    expect(weeks.runKm.at(-1)!.value).toBe(5.2);
+    expect(weeks.runKm.at(-2)!.value).toBe(10);
+
+    const months = sportSeries(workouts, "2026-12-16", "mois");
+    expect(months.sessions).toHaveLength(12);
+    expect(months.sessions[0]).toMatchObject({ key: "2026-01-01", label: "janv. 26", value: 1 });
+    expect(months.sessions.at(-1)).toMatchObject({ key: "2026-12-01", label: "déc.", value: 3 });
+    expect(months.sessions.find((b) => b.key === "2026-10-01")!.value).toBe(2);
+    expect(months.runKm.at(-1)!.value).toBe(15.2);
+
+    const years = sportSeries(workouts, "2026-12-16", "annee");
+    expect(years.sessions.map((b) => b.label)).toEqual(["2022", "2023", "2024", "2025", "2026"]);
+    expect(years.sessions.map((b) => b.value)).toEqual([1, 0, 0, 1, 6]);
+    expect(years.runKm.at(-1)!.value).toBe(36.3);
   });
 });

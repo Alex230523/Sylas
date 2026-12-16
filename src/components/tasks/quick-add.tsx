@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { parseQuickAdd, type QuickAddOption } from "@/domains/tasks/quick-add";
 import { describeRecurrence } from "@/domains/tasks/recurrence-rules";
 import { formatDay } from "../format";
+import { sendOff } from "../effects";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -52,6 +53,7 @@ export function QuickAdd({
       className="stack"
       onSubmit={submitHandler(async (_data, form) => {
         const ok = await run(() => api("/api/tasks/quick", { body: { text, destination } }), "Tâche ajoutée.");
+        if (ok) sendOff(form.querySelector('button[type="submit"]'));
         if (ok) {
           setText("");
           form.reset();

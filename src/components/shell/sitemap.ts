@@ -30,6 +30,8 @@ export const QUICK_LINKS: readonly { href: string; label: string }[] = [
   { href: "/taches", label: "Tâches" },
   { href: "/mails", label: "Mails" },
   { href: "/notes", label: "Notes" },
+  // Le méga hub (Parasport Manager, Prêt, Volte, GitHub) se perdait sous « SYLAS ».
+  { href: "/hub", label: "Méga hub" },
 ];
 
 export const SITE: readonly SiteSection[] = [

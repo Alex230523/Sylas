@@ -75,8 +75,10 @@ export default defineConfig({
     { name: "lot-13", testMatch: "lot-13.spec.ts", dependencies: ["lot-12b"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-14b", testMatch: "lot-14b.spec.ts", dependencies: ["lot-13"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-16", testMatch: "lot-16.spec.ts", dependencies: ["lot-14b"], use: { ...devices["Desktop Chrome"] } },
+    // Tour de toutes les pages et de leurs boutons (noms, commandes sans risque, liens internes).
+    { name: "boutons", testMatch: "boutons.spec.ts", dependencies: ["lot-16"], use: { ...devices["Desktop Chrome"] } },
     // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
-    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["lot-16"], use: { ...devices["Desktop Chrome"] } },
+    { name: "captures", testMatch: "captures.spec.ts", dependencies: ["boutons"], use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
     // Même serveur autonome que l'image Docker (scripts/serve-standalone.mjs).

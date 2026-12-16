@@ -17,7 +17,7 @@ import { TodayFrame } from "@/components/today/today-frame";
 import { ProjectsPanel, type ProjectCard } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
 import { FinancesPanel } from "@/components/today/finances";
-import { SportWeeks } from "@/components/today/sport-weeks";
+import { SportViews } from "@/components/today/sport-views";
 import { addDays, daysBetween, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "@/lib/time";
 import {
   conflictSuggestion,
@@ -27,7 +27,7 @@ import {
   nextUp,
   projectBubbles,
   weekOverview,
-  workoutsPerWeek,
+  sportSeries,
   yearAgo,
   type Moment,
   type UpcomingItem,
@@ -56,9 +56,9 @@ import { monthOf } from "@/domains/finances/format";
 import { describeFrequency, describeStreak } from "@/domains/journal/format";
 import { isWritten } from "@/domains/journal/entries";
 import { habitBoard } from "@/domains/journal/habits";
-import { readinessSuggestsLight } from "@/domains/sport/readiness";
+import { READINESS_LABELS, READINESS_REASON_LABELS, readinessSuggestsLight } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
-import { listWorkouts, rotationState } from "@/domains/sport/workouts";
+import { rotationState, workoutFacts } from "@/domains/sport/workouts";
 import { getMonthlyIdea } from "@/domains/halloffame/ideas";
 import { listTrophies } from "@/domains/halloffame/trophies";
 import { countdown } from "@/domains/travel/format";
@@ -161,11 +161,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     financesOn ? listBudgets(pool) : [],
     financesOn ? monthFlow(pool, monthOf(today)) : null,
   ]);
-  const [rotation, readiness, recentWorkouts, habits, written] = await Promise.all([
+  const [rotation, readiness, workoutDays, habits, written] = await Promise.all([
     sportOn ? rotationState(pool, today) : null,
     sportOn ? getReadiness(pool, today) : null,
     // Huit semaines : celle-ci pour les chiffres, toutes pour le petit graphe.
-    sportOn ? listWorkouts(pool, { from: addDays(monday, -49), to: today, status: "done" }) : [],
+    // Cinq années pleines : la vue « Année » du bloc Santé et sport en montre cinq.
+    sportOn ? workoutFacts(pool, { from: `${Number(today.slice(0, 4)) - 4}-01-01`, to: today }) : [],
     journalOn ? habitBoard(pool, today) : [],
     journalOn ? isWritten(pool, today) : true,
   ]);
@@ -411,13 +412,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const remarks = Boolean(pendingVisit) || (lightSession && plan?.kind === "planned") || toClassify > 0;
 
   // ── Sport ──────────────────────────────────────────────────────────────
-  const weekWorkouts = recentWorkouts.filter((w) => localDate(w.startedAt) >= monday);
-  const sportWeeks = workoutsPerWeek(
-    recentWorkouts.map((w) => localDate(w.startedAt)),
-    today,
-  );
-  const runKm = weekWorkouts.filter((w) => w.sport === "running").reduce((n, w) => n + (w.distanceM ?? 0), 0) / 1000;
-  const activeMinutes = Math.round(weekWorkouts.reduce((n, w) => n + (w.durationSeconds ?? 0), 0) / 60);
 
   // ── Habitudes et Hall of Fame ──────────────────────────────────────────
   const todayHabits = habits.filter((h) => h.scheduled);
@@ -654,26 +648,22 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   </p>
                 )}
                 {plan?.kind === "done" && <p>Séance du jour faite{plan.routine ? ` : ${plan.routine.name}` : ""}. ✓</p>}
-                <dl className="kpis">
-                  <div>
-                    <dt>Séances cette semaine</dt>
-                    <dd>{weekWorkouts.length}</dd>
-                  </div>
-                  <div>
-                    <dt>Course cette semaine</dt>
-                    <dd>{runKm.toLocaleString("fr-BE", { maximumFractionDigits: 1 })} km</dd>
-                  </div>
-                  <div>
-                    <dt>Temps actif</dt>
-                    <dd>{activeMinutes} min</dd>
-                  </div>
-                </dl>
-                <SportWeeks weeks={sportWeeks} />
-                {healthOn && (
-                  <p className="tiny soft">
-                    Poids, tension, VO2 max : dans la <Link href="/sante">zone santé</Link>, après reconfirmation.
-                  </p>
-                )}
+                <SportViews
+                  series={{
+                    semaine: sportSeries(workoutDays, today, "semaine"),
+                    mois: sportSeries(workoutDays, today, "mois"),
+                    annee: sportSeries(workoutDays, today, "annee"),
+                  }}
+                  forme={
+                    readiness
+                      ? {
+                          label: READINESS_LABELS[readiness.level],
+                          detail: readiness.reasons.map((r) => READINESS_REASON_LABELS[r]).join(", "),
+                        }
+                      : null
+                  }
+                  healthOn={healthOn}
+                />
               </div>
             </Panel>
           )}

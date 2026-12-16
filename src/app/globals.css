@@ -389,10 +389,25 @@ p {
   justify-content: center;
   gap: 8px;
   text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
 }
+/* Survol : le bouton se soulève à peine ; clic : il s'enfonce. Rien de plus. */
 .btn:hover {
   background: var(--panel-raised);
   color: var(--text);
+}
+.btn:hover:not([disabled]) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(16, 24, 40, 0.08);
+}
+.btn:active:not([disabled]) {
+  transform: translateY(0) scale(0.97);
+  box-shadow: none;
+  transition-duration: 0.05s;
 }
 .btn[disabled] {
   opacity: 0.5;
@@ -406,6 +421,9 @@ p {
 }
 .btn.primary:hover {
   background: var(--accent-strong);
+}
+.btn.primary:hover:not([disabled]) {
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .btn.danger {
   border-color: color-mix(in srgb, var(--danger) 45%, transparent);
@@ -1079,6 +1097,11 @@ legend {
 .check > span {
   width: 20px;
   height: 20px;
+  border-radius: 6px;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.12s ease;
   border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
   display: inline-flex;
   align-items: center;
@@ -1090,7 +1113,15 @@ legend {
   background: var(--accent);
   border-color: var(--accent);
 }
-.check:hover > span {
+.check:hover:not([disabled]) > span {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+.check[aria-pressed="true"]:hover:not([disabled]) > span {
+  background-color: var(--accent-strong);
+}
+.check:active:not([disabled]) > span {
+  transform: scale(0.88);
 }
 .task-main {
   min-width: 0;
@@ -1206,6 +1237,8 @@ details > summary::-webkit-details-marker {
 }
 .week-day-name[data-today] {
   color: var(--accent);
+  font-weight: 700;
+  background: var(--accent-soft);
 }
 .week-allday {
   border-bottom: 1px solid var(--border);
@@ -3488,15 +3521,27 @@ tr[aria-current="true"] td {
   gap: 6px;
   min-width: 0;
 }
+/* Aujourd'hui : un bleu très pâle et le jour écrit en bleu, comme la maquette.
+   Une journée chargée ne change plus de fond : son étiquette suffit. */
 .week-grid > li[data-today] {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: #f5f8ff;
+  border-color: var(--accent-line);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
 }
-.week-grid > li[data-loaded] {
-  background: var(--warn-soft);
+.week-grid > li[data-today] .week-day {
+  color: var(--accent);
+}
+.week-today {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
 }
 .week-day {
   margin: 0;
+  flex-wrap: wrap;
   display: flex;
   justify-content: space-between;
   gap: 6px;
@@ -3505,12 +3550,21 @@ tr[aria-current="true"] td {
 }
 .week-flag {
   margin: 0;
+  align-self: flex-start;
   font-size: 11px;
   font-weight: 600;
   color: var(--warn);
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
+  border-radius: 999px;
+  padding: 1px 8px;
 }
 .week-flag[data-tone="critical"] {
   color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-line);
+  border-radius: 8px;
+  align-self: stretch;
 }
 .week-grid ul {
   list-style: none;
@@ -3643,32 +3697,234 @@ tr[aria-current="true"] td {
   font-weight: 600;
 }
 
-/* Mode concentration. */
+/* Mode concentration (maquette du 16 décembre) : plein écran sombre, par-dessus tout. */
 .focus-page {
-  display: flex;
-  justify-content: center;
-  padding-top: 24px;
-}
-.focus-card {
-  width: min(640px, 100%);
+  --focus-bg: #0f172a;
+  --focus-ink: #f8fafc;
+  --focus-soft: #94a3b8;
+  --focus-line: #334155;
+  --focus-track: #1e293b;
+  --focus-ring: #38bdf8;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: auto;
+  background: var(--focus-bg);
+  color: var(--focus-ink);
+  padding: 32px clamp(20px, 4vw, 56px);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  align-items: flex-start;
+  gap: 28px;
 }
-.focus-card h1 {
+.focus-page a {
+  color: var(--focus-ink);
+}
+.focus-page :focus-visible {
+  outline-color: var(--focus-ring);
+}
+.focus-top,
+.focus-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 14px;
+  color: var(--focus-soft);
+}
+.focus-bottom {
+  border-top: 1px solid var(--focus-track);
+  padding-top: 16px;
+}
+.focus-body {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 48px;
+  align-items: center;
+}
+.focus-task {
+  flex: 1 1 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+}
+.focus-task h1 {
   margin: 0;
-  font-size: 26px;
+  font-size: clamp(30px, 4vw, 44px);
   font-weight: 700;
+  line-height: 1.15;
 }
-.focus {
-  align-items: flex-start;
+.focus-hat {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--focus-ink);
+  background: color-mix(in srgb, var(--chip, var(--focus-ring)) 45%, var(--focus-bg));
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+.focus-meta,
+.focus-notes {
+  margin: 0;
+  color: var(--focus-soft);
+  font-size: 15px;
+  white-space: pre-wrap;
+}
+.focus-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 17px;
+}
+.focus-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.focus-steps li[data-done] .focus-step-title {
+  color: var(--focus-soft);
+  text-decoration: line-through;
+}
+.focus-step-check {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.focus-step-check > span {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.focus-step-check:hover > span {
+  border-color: var(--focus-ring);
+}
+.focus-step-check[aria-pressed="true"] > span {
+  background: #16a34a;
+  border-color: #16a34a;
+}
+.focus-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.focus-links a,
+.focus-link {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--focus-line);
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: 14px;
+  text-decoration: none;
+}
+.focus-link {
+  border: 0;
+  padding: 0;
+  color: var(--focus-soft) !important;
+}
+.focus-timer {
+  flex: 0 1 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  margin-inline: auto;
+}
+.focus-status {
+  margin: 0;
+  color: var(--focus-soft);
+  font-size: 14px;
+  min-height: 1.4em;
+}
+.focus-ring {
+  width: min(280px, 70vw);
+  height: auto;
+}
+.focus-ring-progress {
+  transition: stroke-dashoffset 0.9s linear;
 }
 .focus-clock {
-  margin: 0;
-  font-size: 64px;
+  font-size: 56px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  fill: var(--focus-ink);
+  font-variant-numeric: tabular-nums;
+}
+.focus-of {
+  font-size: 15px;
+  fill: var(--focus-soft);
+}
+.focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.focus-page .btn {
+  min-height: 48px;
+  border-radius: 12px;
+  padding: 0 20px;
+  font-size: 15px;
+}
+.btn.focus-ghost {
+  background: transparent;
+  border-color: var(--focus-line);
+  color: #e2e8f0;
+}
+.btn.focus-ghost:hover:not([disabled]) {
+  background: var(--focus-track);
+  color: var(--focus-ink);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.btn.focus-done {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #052e16;
+  font-weight: 600;
+}
+.btn.focus-done:hover:not([disabled]) {
+  background: #22c55e;
+  box-shadow: 0 4px 16px rgba(34, 197, 94, 0.35);
+}
+.focus-durations {
+  background: var(--focus-track);
+  border-color: var(--focus-line);
+}
+.focus-durations > button {
+  color: var(--focus-soft);
+}
+.focus-durations > button[aria-pressed="true"] {
+  background: var(--focus-line);
+  color: var(--focus-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-ring-progress {
+    transition: none;
+  }
 }
 
 /* ── Lot 14B (suite) : fenêtres des projets et des habitudes ───────────────
@@ -4120,4 +4376,44 @@ strong.pw-amount {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+
+/* Effets de réussite (src/components/effects.ts) : calque décoratif, sans clic. */
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1000;
+  overflow: hidden;
+}
+.fx-confetto {
+  position: absolute;
+  width: 7px;
+  height: 10px;
+  margin: -5px 0 0 -3px;
+  border-radius: 2px;
+}
+.fx-plane {
+  position: absolute;
+  color: var(--accent);
+  line-height: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .check > span {
+    transition: none;
+  }
+  .btn:hover:not([disabled]),
+  .btn:active:not([disabled]),
+  .check:active:not([disabled]) > span {
+    transform: none;
+  }
+}
+
+/* Santé et sport : vue (séances, course, forme) et période côte à côte. */
+.sport-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
 }

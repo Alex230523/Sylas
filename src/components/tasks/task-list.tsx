@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { CSSProperties, DragEvent } from "react";
 import { formatDay, formatDue, formatMinutes } from "../format";
+import { confetti, pop } from "../effects";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
@@ -89,7 +90,11 @@ export function TaskList({
                 aria-pressed={done}
                 aria-label={done ? `Remettre « ${task.title} » à faire` : `Marquer « ${task.title} » comme faite`}
                 disabled={busy}
-                onClick={() => setStatus(task, done ? "todo" : "done")}
+                onClick={(event) => {
+                  const place = event.currentTarget.getBoundingClientRect();
+                  if (!done) pop(event.currentTarget.firstElementChild);
+                  void setStatus(task, done ? "todo" : "done").then((ok) => ok && !done && confetti(place));
+                }}
               >
                 <span aria-hidden="true">{done ? "✓" : ""}</span>
               </button>
