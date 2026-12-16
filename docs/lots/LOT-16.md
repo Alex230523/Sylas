@@ -164,3 +164,18 @@ Dans cette première partie, un proche n'a encore **aucun contenu** : sa page «
   - intégration : `shared-trips.integration.ts` (qui partage, ce que voit le proche, budget et carnet jamais visibles, photos d'un autre voyage refusées, ajouter et cocher au nom du proche, refus hors partage, partage repris, proche retiré) ;
   - bout en bout : `lot-16.spec.ts` (Alex partage un voyage ; le proche y voit l'étape, ajoute une chose à préparer et la coche).
 - **Suite** : Row-Level Security, la dernière partie du lot.
+
+## Septième partie : la seconde barrière dans la base (Row-Level Security)
+
+- **Branche** : `lot-16-rls` (part de `lot-16-vacances`). Livrée le 16 décembre 2026, pour recette. Le lot 16 est complet.
+- **Ce qui change** : rien à l'écran. Les pages et routes d'un proche lisent maintenant sous un rôle PostgreSQL à part, `sylas_member`. Ce rôle ne possède aucune table, ne se connecte pas et n'écrit rien. La base lui applique trois règles :
+  - **des colonnes accordées une à une** (migration 0041) : jamais la note d'un livre ni à qui il est prêté, jamais le budget ni le carnet d'un voyage, jamais l'objet iCalendar d'un événement, ni le GPS d'une photo, ni le résumé d'un élément, ni les notes d'une tâche ;
+  - **des lignes filtrées par Row-Level Security**, selon les espaces du proche : ses livres (pas les envies), les calendriers partagés, la part de la maison qui lui est confiée, ses profils Streameo, les voyages partagés avec lui et leur checklist ;
+  - **aucune autre table** : santé, finances, mails, connecteurs, journaux et comptes répondent « permission refusée ».
+- **Comment** : `withMemberScope(pool, userId, lecture)` (`src/lib/db/member-scope.ts`) ouvre une transaction en lecture seule, prend le rôle (`SET LOCAL ROLE`) et pose le proche (`sylas.member_id`). Le rôle disparaît à la fin de la transaction. En cas d'erreur, la connexion est détruite plutôt que rendue au pool.
+- **Le rôle** vit dans le serveur PostgreSQL, pas dans une base. Le migrateur le crée s'il manque (`ensureMemberRole`) et l'accorde au rôle de SYLAS avec `SET` mais sans héritage. Les scripts de restauration le créent avant `pg_restore`, puisque le dump lui accorde des droits.
+- **Ce qui reste au code** : les écritures d'un proche (demander un livre, cocher une checklist…). Elles passent par la couche d'actions, qui relit ses espaces en base. Elles sont aussi vérifiées dans le domaine : livre visible, voyage partagé, ligne de checklist. Les lectures du propriétaire et du travail de fond ne changent pas : le propriétaire des tables n'est pas soumis aux règles.
+- **Les lectures d'espace choisissent leurs colonnes** : les Vacances et la Maison ont leurs propres requêtes, réduites à ce que la base accorde.
+- **Tests** :
+  - intégration : `member-scope.integration.ts`. Les lectures d'espace donnent le même résultat sous la barrière. Un proche sans espace ne voit rien. Les colonnes privées et les autres tables répondent 42501. Les lignes hors des espaces sont invisibles. Rien ne s'écrit. Le rôle ne se connecte pas et SYLAS n'hérite pas de ses droits.
+  - bout en bout : tout `lot-16.spec.ts`, inchangé, passe sous la barrière.

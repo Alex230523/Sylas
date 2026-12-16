@@ -4,6 +4,7 @@ import { EntityControls } from "@/components/home/controls";
 import { homeAssistantStatus } from "@/connectors/home-accounts";
 import { sharedHome } from "@/domains/home/shared-home";
 import { allowsSpace } from "@/lib/spaces";
+import { withMemberScope } from "@/lib/db/member-scope";
 import { getPool } from "@/server/runtime";
 import { requireMemberSpace } from "@/server/session";
 
@@ -15,9 +16,9 @@ export const metadata = { title: "Maison" };
  * le proche les pilote ; jamais une serrure, l'alarme, une porte ni une scène.
  */
 export default async function SharedHomePage() {
-  const { grants } = await requireMemberSpace("maison");
+  const { session, grants } = await requireMemberSpace("maison");
   const pool = getPool();
-  const [status, home] = await Promise.all([homeAssistantStatus(pool), sharedHome(pool)]);
+  const [status, home] = await Promise.all([homeAssistantStatus(pool), withMemberScope(pool, session.userId, sharedHome)]);
   const canControl = allowsSpace(grants, "maison", "write");
 
   return (

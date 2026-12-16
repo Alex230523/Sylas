@@ -3,6 +3,7 @@ import { formatDayLong, formatTime } from "@/components/format";
 import { Empty } from "@/components/hud";
 import { listSharedOccurrences, type SharedOccurrence } from "@/domains/calendar/shared-calendar";
 import { addDays, localDate, startOfLocalDay } from "@/lib/time";
+import { withMemberScope } from "@/lib/db/member-scope";
 import { getPool } from "@/server/runtime";
 import { requireMemberSpace } from "@/server/session";
 
@@ -15,9 +16,11 @@ const WEEKS = 8;
  * huit semaines à venir, jour par jour, en lecture seule.
  */
 export default async function SharedCalendarPage() {
-  await requireMemberSpace("calendrier");
+  const { session } = await requireMemberSpace("calendrier");
   const today = localDate();
-  const occurrences = await listSharedOccurrences(getPool(), startOfLocalDay(today), startOfLocalDay(addDays(today, WEEKS * 7)));
+  const occurrences = await withMemberScope(getPool(), session.userId, (db) =>
+    listSharedOccurrences(db, startOfLocalDay(today), startOfLocalDay(addDays(today, WEEKS * 7))),
+  );
   const days = new Map<string, SharedOccurrence[]>();
   for (const o of occurrences) {
     // Un événement commencé avant aujourd'hui (plusieurs jours) s'affiche aujourd'hui.

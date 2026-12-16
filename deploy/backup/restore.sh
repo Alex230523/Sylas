@@ -49,6 +49,11 @@ safety="${LOCAL_DIR}/avant-restauration-$(date +%Y-%m-%dT%H%M%S).dump"
 log "dump de sécurité de l'état actuel : ${safety}"
 pg_dump --format=custom --compress=0 --file="$safety"
 
+# Le rôle de lecture des proches (lot 16) vit dans le serveur, pas dans le dump :
+# le dump lui accorde des droits, il doit donc exister avant la restauration.
+psql -X -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sylas_member') THEN CREATE ROLE sylas_member NOLOGIN NOINHERIT; END IF; END $$;
+SQL
 log "restauration de $(basename "$dump") dans la base ${PGDATABASE}…"
 pg_restore --dbname="$PGDATABASE" --clean --if-exists --no-owner --single-transaction --exit-on-error "$dump"
 log "restauration terminée. Relancer SYLAS : docker compose up -d"

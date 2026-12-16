@@ -5,6 +5,7 @@ import { ForgetWatch } from "@/components/spaces/forget-watch";
 import { memberStreameo } from "@/domains/streameo/shared-streameo";
 import { allowsSpace } from "@/lib/spaces";
 import { localDate } from "@/lib/time";
+import { withMemberScope } from "@/lib/db/member-scope";
 import { getPool } from "@/server/runtime";
 import { requireMemberSpace } from "@/server/session";
 
@@ -16,7 +17,7 @@ export const metadata = { title: "Streameo" };
  */
 export default async function SharedStreameoPage() {
   const { session, grants } = await requireMemberSpace("streameo");
-  const data = await memberStreameo(getPool(), session.userId);
+  const data = await withMemberScope(getPool(), session.userId, (db) => memberStreameo(db, session.userId));
   const canForget = allowsSpace(grants, "streameo", "write");
 
   return (

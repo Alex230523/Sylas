@@ -1,6 +1,7 @@
 import { sharedBookCover } from "@/domains/inventory/shared-library";
 import { AppError } from "@/lib/errors";
 import { failure } from "@/server/http";
+import { withMemberScope } from "@/lib/db/member-scope";
 import { getPool } from "@/server/runtime";
 import { requireMemberApi } from "@/server/session";
 
@@ -13,8 +14,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireMemberApi(request, "livres");
-    const image = await sharedBookCover(getPool(), (await params).id);
+    const session = await requireMemberApi(request, "livres");
+    const id = (await params).id;
+    const image = await withMemberScope(getPool(), session.userId, (db) => sharedBookCover(db, id));
     if (!image) throw new AppError("NOT_FOUND", "image introuvable");
     return new Response(new Uint8Array(image.bytes), {
       headers: {

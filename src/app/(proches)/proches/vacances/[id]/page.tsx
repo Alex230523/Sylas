@@ -7,6 +7,7 @@ import { getSharedTrip } from "@/domains/travel/shared-trips";
 import { countryName } from "@/domains/travel/countries";
 import { formatDateRange, TRIP_STATUS_LABELS } from "@/domains/travel/format";
 import { allowsSpace } from "@/lib/spaces";
+import { withMemberScope } from "@/lib/db/member-scope";
 import { getPool } from "@/server/runtime";
 import { requireMemberSpace } from "@/server/session";
 
@@ -19,7 +20,8 @@ export const metadata = { title: "Voyage" };
  */
 export default async function SharedTripPage({ params }: { params: Promise<{ id: string }> }) {
   const { session, grants } = await requireMemberSpace("vacances");
-  const trip = await getSharedTrip(getPool(), session.userId, (await params).id);
+  const id = (await params).id;
+  const trip = await withMemberScope(getPool(), session.userId, (db) => getSharedTrip(db, session.userId, id));
   if (!trip) notFound();
   const canEdit = allowsSpace(grants, "vacances", "write");
   const open = trip.checklist.filter((t) => !t.done).length;

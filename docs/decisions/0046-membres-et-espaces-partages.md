@@ -1,7 +1,7 @@
 # 0046 — Membres invités et espaces partagés
 
 - **Date** : 2026-12-15
-- **Statut** : Acceptée ; parties 1 à 6 en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, les cinq espaces partagés — [LOT-16](../lots/LOT-16.md))
+- **Statut** : Acceptée ; entièrement en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, les cinq espaces partagés, seconde barrière dans la base — [LOT-16](../lots/LOT-16.md))
 - **Lot** : 13 (décision), 16 (mise en œuvre)
 - **Complète** : [0004](0004-elements-et-liens.md) et [0008](0008-authentification.md)
 
@@ -33,7 +33,7 @@ SYLAS n'accepte qu'un utilisateur (index `user_single_owner`). Alex veut ouvrir 
 
 - Une action de la couche d'actions déclare l'espace partagé auquel elle appartient et le niveau qu'elle demande. Sans déclaration, aucun proche ne peut l'appeler : le privé est le défaut, action par action.
 - Les espaces d'un proche sont relus en base à chaque action, dans `runAction` : un accès retiré vaut tout de suite, et un principal forgé ne compte pas.
-- Chaque espace lit ses données par un seul fichier qui choisit les colonnes visibles (`shared-library.ts` pour les Livres). La barrière de lecture est ce fichier, jusqu'à Row-Level Security.
+- Chaque espace lit ses données par un seul fichier qui choisit les colonnes visibles (`shared-library.ts` pour les Livres). La barrière de lecture est ce fichier, et depuis la partie 7, la base elle-même.
 
 ## Mise en œuvre (partie 3)
 
@@ -51,6 +51,12 @@ SYLAS n'accepte qu'un utilisateur (index `user_single_owner`). Alex veut ouvrir 
 ## Mise en œuvre (partie 6)
 
 - Les Vacances se partagent voyage par voyage, avec les proches qui en sont : un proche qui a l'espace ne voit que les voyages partagés avec lui. Il en voit l'itinéraire, la checklist et les photos, jamais le budget, les dépenses ni le carnet ; en écriture, il ajoute et coche ce qu'il y a à préparer.
+
+## Mise en œuvre (partie 7)
+
+- Le « rôle applicatif » est `sylas_member` : il ne possède aucune table, ne se connecte pas, et SYLAS le prend le temps d'une lecture (`SET LOCAL ROLE`, transaction en lecture seule, `withMemberScope`). Il ne lit que des colonnes accordées une à une, et Row-Level Security ne lui rend que les lignes de ses espaces. Les écritures d'un proche restent gardées par la couche d'actions et par le domaine.
+- Le propriétaire des tables (SYLAS, pour Alex et le travail de fond) n'est pas soumis aux règles : rien ne change pour lui.
+- Un rôle vit dans le serveur PostgreSQL, pas dans la base : le migrateur le crée s'il manque, les scripts de restauration aussi, avant `pg_restore`.
 
 ## Alternatives écartées
 

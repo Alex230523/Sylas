@@ -3,6 +3,7 @@ import { Empty } from "@/components/hud";
 import { BorrowButton } from "@/components/spaces/borrow-button";
 import { listSharedBooks } from "@/domains/inventory/shared-library";
 import { allowsSpace } from "@/lib/spaces";
+import { withMemberScope } from "@/lib/db/member-scope";
 import { getPool } from "@/server/runtime";
 import { requireMemberSpace } from "@/server/session";
 
@@ -16,7 +17,7 @@ export const metadata = { title: "Livres" };
 export default async function SharedBooksPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { session, grants } = await requireMemberSpace("livres");
   const q = (await searchParams).q?.trim().slice(0, 200) || undefined;
-  const books = await listSharedBooks(getPool(), session.userId, { q });
+  const books = await withMemberScope(getPool(), session.userId, (db) => listSharedBooks(db, session.userId, { q }));
   const canRequest = allowsSpace(grants, "livres", "write");
 
   return (

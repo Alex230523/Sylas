@@ -5,10 +5,10 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { localDate } from "../../lib/time";
 import { createTaskLinkedTo, setTaskStatus } from "../tasks/tasks";
-import { assetIdSchema, listTripPhotos } from "./photos";
+import { assetIdSchema } from "./photos";
 import { personalContextId } from "./places";
-import type { TripStatus } from "./format";
-import { getTrip, listTrips, tripChecklist } from "./trips";
+import { tripStatus, type TripStatus } from "./format";
+import { listTrips, tripChecklist } from "./trips";
 
 /**
  * L'espace « Vacances » des proches (lot 16, ADR 0046). Alex partage un
@@ -16,7 +16,8 @@ import { getTrip, listTrips, tripChecklist } from "./trips";
  * les dates, l'itinéraire, la checklist et les photos ; en écriture, ils
  * ajoutent une chose à préparer et cochent la checklist. Jamais le budget,
  * les dépenses, le carnet, ni un voyage qui ne leur est pas partagé.
- * Toute lecture de l'espace passe par ici.
+ * Toute lecture de l'espace passe par ici, sous le rôle des proches
+ * (`withMemberScope`, migration 0041).
  */
 
 // ── Ce qu'Alex décide ──────────────────────────────────────────────────
@@ -116,15 +117,40 @@ async function isShared(db: Queryable, userId: string, tripId: string): Promise<
   );
 }
 
+/*
+ * Les lectures ci-dessous choisissent leurs colonnes : ce sont exactement
+ * celles que la base accorde au rôle des proches (migration 0041). Elles
+ * tournent sous `withMemberScope` ; une colonne de plus (budget, carnet)
+ * serait refusée par PostgreSQL avant d'arriver à l'écran.
+ */
+type TripRow = { item_id: string; title: string; destination: string | null; starts_on: string | null; ends_on: string | null };
+
+function toSharedTrip(r: TripRow, today: string): SharedTrip {
+  return {
+    id: r.item_id,
+    title: r.title,
+    destination: r.destination,
+    startsOn: r.starts_on,
+    endsOn: r.ends_on,
+    status: tripStatus({ startsOn: r.starts_on, endsOn: r.ends_on }, today),
+  };
+}
+
+const TRIP_COLUMNS = `t.item_id, i.title, t.destination, t.starts_on::text AS starts_on, t.ends_on::text AS ends_on`;
+
 export async function listSharedTrips(db: Queryable, userId: string, today = localDate()): Promise<SharedTrip[]> {
-  const ids = new Set(
-    (await db.query<{ trip_item_id: string }>(`SELECT trip_item_id FROM trip_members WHERE user_id = $1`, [userId])).rows.map(
-      (r) => r.trip_item_id,
-    ),
+  const rows = await db.query<TripRow>(
+    `SELECT ${TRIP_COLUMNS} FROM trip_members m JOIN trips t ON t.item_id = m.trip_item_id JOIN items i ON i.id = t.item_id
+      WHERE m.user_id = $1 AND i.archived_at IS NULL`,
+    [userId],
   );
-  return (await listTrips(db, today))
-    .filter((t) => ids.has(t.id))
-    .map((t) => ({ id: t.id, title: t.title, destination: t.destination, startsOn: t.startsOn, endsOn: t.endsOn, status: t.status }));
+  const order: Record<TripStatus, number> = { ongoing: 0, upcoming: 1, idea: 2, past: 3 };
+  return rows.rows
+    .map((r) => toSharedTrip(r, today))
+    .sort(
+      (a, b) =>
+        order[a.status] - order[b.status] || (a.startsOn ?? "").localeCompare(b.startsOn ?? "") || a.title.localeCompare(b.title, "fr"),
+    );
 }
 
 /** Les photos montrées : favorites d'abord, puis dans l'ordre, au plus 60. */
@@ -132,33 +158,56 @@ const PHOTO_LIMIT = 60;
 
 export async function getSharedTrip(db: Queryable, userId: string, tripId: string, today = localDate()): Promise<SharedTripDetail | null> {
   if (!(await isShared(db, userId, tripId))) return null;
-  const trip = await getTrip(db, tripId, today);
-  if (!trip) return null;
-  const photos = await listTripPhotos(db, tripId, 5000);
-  const shown = [...photos.filter((p) => p.favorite), ...photos.filter((p) => !p.favorite)]
+  const row = (
+    await db.query<TripRow>(
+      `SELECT ${TRIP_COLUMNS} FROM trips t JOIN items i ON i.id = t.item_id WHERE t.item_id = $1 AND i.archived_at IS NULL`,
+      [tripId],
+    )
+  ).rows[0];
+  if (!row) return null;
+  const stops = await db.query<{
+    id: string;
+    name: string;
+    city: string | null;
+    country_code: string | null;
+    arrive_on: string | null;
+    leave_on: string | null;
+    notes: string | null;
+  }>(
+    `SELECT s.id, pi.title AS name, p.city, p.country_code, s.arrive_on::text AS arrive_on, s.leave_on::text AS leave_on, s.notes
+       FROM trip_stops s JOIN places p ON p.item_id = s.place_id JOIN items pi ON pi.id = s.place_id
+      WHERE s.trip_id = $1 ORDER BY s.position, s.id`,
+    [tripId],
+  );
+  const checklist = await db.query<{ id: string; title: string; status: string; due_on: string | null }>(
+    `SELECT i.id, i.title, t.status, t.due_on::text AS due_on
+       FROM item_links l JOIN items i ON i.id = l.from_item_id JOIN tasks t ON t.item_id = i.id
+      WHERE l.to_item_id = $1 AND l.relation = 'prepares' AND i.kind = 'task' AND i.archived_at IS NULL AND t.status <> 'cancelled'`,
+    [tripId],
+  );
+  const photos = await db.query<{ asset_id: string; taken_at: Date; local_day: string; video: boolean; favorite: boolean }>(
+    `SELECT asset_id, taken_at, local_day::text AS local_day, video, favorite FROM trip_photos WHERE trip_id = $1 ORDER BY taken_at, asset_id LIMIT 5000`,
+    [tripId],
+  );
+  const shown = [...photos.rows.filter((p) => p.favorite), ...photos.rows.filter((p) => !p.favorite)]
     .slice(0, PHOTO_LIMIT)
-    .sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime());
+    .sort((a, b) => a.taken_at.getTime() - b.taken_at.getTime());
   return {
-    id: trip.id,
-    title: trip.title,
-    destination: trip.destination,
-    startsOn: trip.startsOn,
-    endsOn: trip.endsOn,
-    status: trip.status,
-    itinerary: trip.itinerary.map((s) => ({
+    ...toSharedTrip(row, today),
+    itinerary: stops.rows.map((s) => ({
       id: s.id,
       name: s.name,
       city: s.city,
-      countryCode: s.countryCode,
-      arriveOn: s.arriveOn,
-      leaveOn: s.leaveOn,
+      countryCode: s.country_code,
+      arriveOn: s.arrive_on,
+      leaveOn: s.leave_on,
       notes: s.notes,
     })),
-    checklist: (await tripChecklist(db, tripId))
-      .filter((t) => t.status !== "cancelled")
-      .map((t) => ({ id: t.id, title: t.title, done: t.status === "done", dueOn: t.dueOn })),
-    photos: shown.map((p) => ({ assetId: p.assetId, localDay: p.localDay, video: p.video })),
-    photoCount: photos.length,
+    checklist: checklist.rows
+      .map((t) => ({ id: t.id, title: t.title, done: t.status === "done", dueOn: t.due_on }))
+      .sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") || a.title.localeCompare(b.title, "fr")),
+    photos: shown.map((p) => ({ assetId: p.asset_id, localDay: p.local_day, video: p.video })),
+    photoCount: photos.rowCount ?? 0,
   };
 }
 
