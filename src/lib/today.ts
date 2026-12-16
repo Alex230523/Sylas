@@ -1,4 +1,4 @@
-import { addDays, localDate, zonedParts } from "./time";
+import { addDays, localDate, startOfWeek, zonedParts } from "./time";
 
 /**
  * Calculs purs de la page « Aujourd'hui » (lot 14B) : le moment de la journée,
@@ -21,7 +21,26 @@ export function momentOf(date: Date): Moment {
 }
 
 /** Ce qui peut occuper le bandeau « Prochaine chose » : un rendez-vous ou une tâche à heure fixe. */
-export type UpcomingItem = { id: string; title: string; start: string; end: string; kind: "event" | "task"; href: string };
+export type UpcomingItem = {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  kind: "event" | "task";
+  href: string;
+  /** Lieu d'un rendez-vous : le bandeau propose alors l'itinéraire. */
+  location?: string | null;
+};
+
+/** Le salut du bloc du moment : le matin dit bonjour, le soir bonsoir, quelle que soit l'heure d'affichage. */
+export function momentGreeting(moment: Moment): string {
+  return moment === "soir" ? "Bonsoir" : "Bonjour";
+}
+
+/** Lien d'itinéraire (Plans d'Apple : l'iPhone et le Mac l'ouvrent directement). */
+export function directionsUrl(location: string): string {
+  return `https://maps.apple.com/?daddr=${encodeURIComponent(location.trim())}`;
+}
 
 /** La chose en cours, sinon la prochaine de la journée ; rien quand la journée est finie. */
 export function nextUp(items: UpcomingItem[], now: Date): { item: UpcomingItem; ongoing: boolean } | null {
@@ -143,4 +162,38 @@ export function yearAgo<T extends { on: string }>(entries: T[], today: string, w
   const from = addDays(anniversary, -windowDays);
   const to = addDays(anniversary, windowDays);
   return entries.filter((e) => e.on >= from && e.on <= to);
+}
+
+/**
+ * Une proposition pour le premier conflit à venir de la semaine (maquette du
+ * 15 décembre, « SYLAS propose ») : le jour du conflit, les deux rendez-vous,
+ * et le jour le moins chargé d'ici dimanche pour y déplacer le second. Un
+ * conflit dont le second rendez-vous a déjà commencé ne se règle plus : il
+ * est ignoré. SYLAS ne déplace rien lui-même : Alex décide depuis l'agenda.
+ */
+export type ConflictSuggestion = { day: string; first: string; second: string; freeDay: string | null };
+
+export function conflictSuggestion(week: WeekDay[], today: string, now: Date): ConflictSuggestion | null {
+  let found: { day: string; pair: [WeekEvent, WeekEvent] } | null = null;
+  for (const d of week) {
+    if (d.day < today) continue;
+    const pair = findConflicts(d.events).find(([, b]) => b.start.getTime() > now.getTime());
+    if (pair) {
+      found = { day: d.day, pair };
+      break;
+    }
+  }
+  if (!found) return null;
+  const day = found.day;
+  const [first, second] = [found.pair[0].title, found.pair[1].title];
+  const candidates = week.filter((d) => d.day > today && d.day !== day && !d.loaded && d.conflicts.length === 0);
+  const freeDay = candidates.sort((a, b) => a.busyMinutes - b.busyMinutes || a.day.localeCompare(b.day))[0]?.day ?? null;
+  return { day, first, second, freeDay };
+}
+
+/** Séances faites par semaine, les `weeks` dernières (la plus ancienne d'abord), pour le petit graphe du sport. */
+export function workoutsPerWeek(days: readonly string[], today: string, weeks = 8): { monday: string; count: number }[] {
+  const thisMonday = startOfWeek(today);
+  const mondays = Array.from({ length: weeks }, (_, i) => addDays(thisMonday, (i - weeks + 1) * 7));
+  return mondays.map((monday) => ({ monday, count: days.filter((d) => d >= monday && d < addDays(monday, 7)).length }));
 }

@@ -33,6 +33,22 @@
 
 Les chiffres d'un projet n'ont d'historique qu'à partir de cette version : chaque synchronisation du méga hub garde désormais la valeur du jour (`hub_metric_snapshots`). Avant deux valeurs, la fenêtre écrit « Pas encore d'historique ».
 
+## Finitions d'après la maquette (16 décembre)
+
+Une comparaison avec la maquette « Version 2 » du 15 décembre a relevé sept écarts. Voici ce qui a été corrigé (branche `cockpit-finitions`) :
+
+| Écart                                                     | Correction                                                                                                                                                              |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| « Bonsoir Alex » dans le briefing du matin                | Chaque bloc du moment salue à sa façon (`momentGreeting`) : bonjour le matin et la journée, bonsoir le soir, quelle que soit l'heure d'affichage.                       |
+| Bandeau « Prochaine chose » sans actions                  | **Itinéraire** (Plans d'Apple) quand le rendez-vous a un lieu, et **Mode concentration** toujours à portée.                                                             |
+| Grand vide sous « À valider »                             | À valider, Mails et Notifications se rangent en colonnes de journal : une carte courte laisse monter la suivante.                                                       |
+| Santé et sport sans graphe                                | Les séances des huit dernières semaines, en barres (avec le même tableau pour un lecteur d'écran). Toujours aucune mesure de santé.                                     |
+| Finances : un solde par budget seulement                  | Solde des comptes, entrées et sorties du mois, reste du mois, puis les cinq plus grosses dépenses par catégorie en barres (`monthFlow`, sans virements ni hors budget). |
+| La semaine sans légende ni proposition                    | Légende des casquettes présentes ; pour un conflit à venir, « SYLAS propose » le jour le plus libre et ouvre l'agenda de ce jour. SYLAS ne déplace rien lui-même.       |
+| Projets : chiffres et évolution sur 7 jours, 1 mois, 1 an | Pas encore : les chiffres viennent des applications branchées au méga hub (Parasport Manager, Prêt, Volte). Le choix de période viendra avec eux.                       |
+
+Restent aussi hors de cette page, faute de données : les mouvements « à venir » et le « prévu au 31 » (Actual ne transmet pas encore les échéances programmées), et les mesures de santé (choix de sécurité).
+
 ## Tests
 
 - Unitaires : `tests/unit/today.test.ts` (calculs purs de `src/lib/today.ts`) ; `tests/unit/business.test.ts` (défraiements, seuils, versements, évolution d'un indicateur, cases de l'historique des habitudes).
@@ -56,6 +72,7 @@ Une migration : `0034_couleurs_des_contextes.sql` change la couleur des six cont
 
 ## Limites
 
+- Finances : pas de mouvements « à venir » ni de « prévu au 31 » tant que SYLAS ne lit pas les échéances programmées d'Actual.
 - Finances du club (revenus et dépenses de la saison) : pas encore, il faut relier le budget Actual du club à son contexte.
 - Joueurs, coachs, classement, prochain match : viendront de Parasport Manager quand il sera branché au méga hub ; la fenêtre affiche ce que l'application envoie, sans rien inventer.
 - La part des droits d'auteur dans tes revenus (30 % au plus) n'est pas calculée : SYLAS ne connaît pas tes autres revenus.

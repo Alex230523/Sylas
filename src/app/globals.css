@@ -3124,7 +3124,13 @@ tr[aria-current="true"] td {
 .next-up .btn {
   color: var(--accent);
   border-color: transparent;
+}
+/* Itinéraire et mode concentration, poussés à droite du bandeau. */
+.next-up-actions {
   margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .next-up-label {
   font-size: 12px;
@@ -3218,16 +3224,21 @@ tr[aria-current="true"] td {
   gap: var(--gap);
   min-width: 0;
 }
-/* À valider, Mails et Notifications deux par deux ; le troisième garde sa demi-largeur. */
+/*
+ * À valider, Mails et Notifications sur deux colonnes qui se remplissent
+ * comme des colonnes de journal : une carte courte laisse monter la suivante,
+ * au lieu du grand vide qu'une grille alignée sur la plus haute laissait.
+ */
 .today-boxes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap);
-  align-items: start;
+  columns: 2 260px;
+  column-gap: var(--gap);
 }
-/* Les cartes portent une largeur de la grille à 12 colonnes (.s12) : ici, une case chacune. */
 .today-boxes > .panel {
-  grid-column: auto;
+  break-inside: avoid;
+  margin-bottom: var(--gap);
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
 }
 .today-boxes > .panel:nth-child(-n + 3) {
   border-top: 4px solid var(--accent);
@@ -3236,9 +3247,11 @@ tr[aria-current="true"] td {
   border-top-color: var(--success);
 }
 @media (max-width: 1100px) {
-  .today-grid,
-  .today-boxes {
+  .today-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .today-boxes {
+    columns: 1;
   }
   .today-hero > .panel {
     grid-column: 1 / -1;
@@ -3956,4 +3969,129 @@ strong.pw-amount {
 .switch[data-choice="mois"] [data-when]:not([data-when="mois"]),
 .switch[data-choice="annee"] [data-when]:not([data-when="annee"]) {
   display: none;
+}
+
+/* ── Finitions du cockpit (maquette du 15 décembre) ─────────────────── */
+.money-kpis {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 10px;
+}
+.money-kpis > div {
+  background: var(--panel-raised);
+  border-radius: var(--radius-small);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.money-kpis > div[data-tone="ok"] {
+  background: #ecfdf3;
+}
+.money-kpis > div[data-tone="warning"] {
+  background: #fff7ed;
+}
+.money-kpis > div[data-tone="accent"] {
+  background: var(--accent-soft);
+}
+.money-kpis dt {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.money-kpis dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.money-kpis dd.money-note {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-soft);
+}
+.spend-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.spend-bars li {
+  display: grid;
+  grid-template-columns: minmax(90px, 180px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.spend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spend-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--panel-raised);
+  overflow: hidden;
+}
+.spend-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.spend-amount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 80px;
+}
+.sport-weeks {
+  margin: 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.week-legend {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.week-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.week-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.week-suggestion {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-small);
+  padding: 10px 14px;
+  font-size: 14px;
+}
+@media (max-width: 640px) {
+  .spend-bars li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .spend-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
