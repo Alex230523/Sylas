@@ -5,8 +5,10 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      # Mensuel comme le reste : chaque pull request de Dependabot coûte des minutes de CI.
+      # Les failles connues n'attendent pas ce rythme : alertes de sécurité de GitHub
+      # (Settings › Code security) et `npm audit` du contrôle du lundi.
+      interval: monthly
     open-pull-requests-limit: 5
     groups:
       # Les correctifs mineurs arrivent ensemble ; les versions majeures, une par une.

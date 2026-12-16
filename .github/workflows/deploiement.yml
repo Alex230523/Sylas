@@ -1,0 +1,175 @@
+# ──────────────────────────────────────────────────────────────────────────
+# Déploiement : construire les images Docker de SYLAS, démarrer la pile,
+# sauvegarder puis restaurer (restic local, puis par rclone comme Google Drive).
+#
+# Le plus long des contrôles (jusqu'à 40 minutes) : il ne tourne que pour une
+# pull request qui touche à ce qu'il vérifie, chaque lundi sur main, et à la
+# demande (« Run workflow »). Voir ci.yml pour la raison (quota de minutes).
+# ──────────────────────────────────────────────────────────────────────────
+name: Déploiement
+
+on:
+  pull_request:
+    paths:
+      - "deploy/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "db/migrations/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".nvmrc"
+      - ".github/workflows/deploiement.yml"
+  schedule:
+    - cron: "47 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploiement-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploiement:
+    name: Images Docker, sauvegarde et restauration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      COMPOSE: docker compose -f compose.yaml -f compose.ci.yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Configuration et secrets de test (jamais réutilisés)
+        run: |
+          npm run --silent keys:generate -- --files deploy/secrets | tee keys.txt
+          ssh-keygen -q -t ed25519 -N "" -f deploy/secrets/storagebox_ssh_key
+          cp deploy/.env.example deploy/.env
+          sed -i "s|^VAPID_PUBLIC_KEY=.*|$(grep '^VAPID_PUBLIC_KEY=' keys.txt)|" deploy/.env
+          sed -i "s|^SYLAS_DOMAIN=.*|SYLAS_DOMAIN=sylas.ci-test.ts.net|" deploy/.env
+          sed -i "s|^VAPID_SUBJECT=.*|VAPID_SUBJECT=mailto:ci@example.com|" deploy/.env
+      - name: Construire les images (web, worker, backup)
+        working-directory: deploy
+        run: $COMPOSE build web worker backup
+      - name: Démarrer la base, les migrations, le web et le worker
+        working-directory: deploy
+        run: $COMPOSE up -d web worker
+      - name: Attendre que le web et le worker soient en bonne santé
+        working-directory: deploy
+        run: |
+          for attempt in $(seq 1 60); do
+            body="$($COMPOSE exec -T web node -e "fetch('http://127.0.0.1:3000/api/health').then((r) => r.text()).then(console.log, () => console.log('{}'))" 2>/dev/null || true)"
+            echo "essai ${attempt} : ${body}"
+            if echo "$body" | grep -q '"worker":"ok"'; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Base de Paperless (lot 3, profil « documents », sans l'image Paperless)
+        working-directory: deploy
+        run: |
+          $COMPOSE --profile documents run --rm paperless-db-init
+          $COMPOSE --profile documents run --rm paperless-db-init
+          $COMPOSE exec -T db psql -U paperless -d paperless -c "CREATE TABLE essai_restauration (id int PRIMARY KEY)"
+          # Le rôle de Paperless n'ouvre pas la base de SYLAS.
+          if $COMPOSE exec -T db psql -U paperless -d sylas -c "SELECT 1"; then exit 1; fi
+          # Un fichier de Paperless, sauvegardé avec sa base (data/ appartient à root : créé par Docker).
+          sudo mkdir -p data/paperless/media/documents/originals
+          echo "%PDF-1.7 essai" | sudo tee data/paperless/media/documents/originals/0000001.pdf > /dev/null
+      - name: Actual Budget (lot 4, profil « finances »)
+        working-directory: deploy
+        run: |
+          $COMPOSE --profile finances up -d actual
+          # Premier démarrage : le mot de passe du serveur, comme Alex le choisit à la première ouverture.
+          for attempt in $(seq 1 30); do
+            if $COMPOSE exec -T actual node -e "fetch('http://127.0.0.1:5006/account/needs-bootstrap').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; then break; fi
+            sleep 2
+          done
+          $COMPOSE exec -T actual node -e "fetch('http://127.0.0.1:5006/account/bootstrap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'mot-de-passe-ci' }) }).then((r) => r.json()).then((b) => { console.log(b.status); process.exit(b.status === 'ok' ? 0 : 1); })"
+      - name: Photothèque d'Immich (lot 6, sans l'image Immich)
+        working-directory: deploy
+        run: |
+          # Un original, une vignette (non sauvegardée) et l'export de nuit de la base d'Immich.
+          sudo mkdir -p data/immich/library/upload/essai data/immich/library/thumbs/essai data/immich/library/backups
+          echo "photo d'essai" | sudo tee data/immich/library/upload/essai/IMG_0001.jpg > /dev/null
+          echo "vignette" | sudo tee data/immich/library/thumbs/essai/IMG_0001.webp > /dev/null
+          echo "-- export d'essai" | gzip | sudo tee data/immich/library/backups/immich-db-backup-20261203T020000.sql.gz > /dev/null
+      - name: Configuration de Home Assistant (lot 9, sans l'image Home Assistant)
+        working-directory: deploy
+        run: |
+          # La configuration (sauvegardée) et l'historique (jamais sauvegardé : il se refait).
+          sudo mkdir -p data/homeassistant/.storage
+          echo "homeassistant:" | sudo tee data/homeassistant/configuration.yaml > /dev/null
+          echo '{"data": {}}' | sudo tee data/homeassistant/.storage/core.area_registry > /dev/null
+          echo "historique" | sudo tee data/homeassistant/home-assistant_v2.db > /dev/null
+      - name: Sauvegarde puis test de restauration (dépôt restic local)
+        working-directory: deploy
+        run: |
+          $COMPOSE run --rm backup backup.sh manual
+          $COMPOSE run --rm backup restore-test.sh
+          $COMPOSE exec -T db psql -U sylas -d sylas -c "SELECT kind, status, message FROM backup_runs ORDER BY id"
+          test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT count(*) FROM backup_runs WHERE status = 'ok'")" = "2"
+          $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind = 'restore_test'" | grep -qF "Paperless : 1 table(s), 1 fichier(s)"
+          $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind = 'restore_test'" | grep -qF "Actual : 1 base(s) intègre(s), 0 budget(s)"
+          $COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT message FROM backup_runs WHERE kind <> 'restore_test'" | grep -qF "+ Paperless + Actual + Immich + Home Assistant"
+      - name: Restauration réelle de Paperless (base neuve, puis échange)
+        working-directory: deploy
+        run: |
+          # Un changement fait après la sauvegarde : la restauration doit le défaire.
+          $COMPOSE exec -T db psql -U paperless -d paperless -c "CREATE TABLE apres_sauvegarde (id int)"
+          $COMPOSE run --rm backup restore-paperless.sh latest --confirmer
+          tables="$($COMPOSE exec -T db psql -U paperless -d paperless -qAt -c "SELECT string_agg(tablename || ':' || tableowner, ',') FROM pg_tables WHERE schemaname = 'public'")"
+          echo "tables restaurées : ${tables}"
+          test "$tables" = "essai_restauration:paperless"
+          test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT string_agg(datname, ',') FROM pg_database WHERE datname LIKE 'paperless%'")" = "paperless"
+          # Mêmes droits qu'après paperless-db-init : personne d'autre ne se connecte.
+          test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT has_database_privilege('public', 'paperless', 'CONNECT')")" = "f"
+          if $COMPOSE exec -T db psql -U paperless -d sylas -c "SELECT 1"; then exit 1; fi
+          sudo test -f data/backups/restauration-paperless/paperless/media/documents/originals/0000001.pdf
+          # Retour en arrière avec le dump de sécurité : le changement revient.
+          safety="$(sudo sh -c 'ls -t data/backups/local/avant-restauration-paperless-*.dump' | head -n 1)"
+          $COMPOSE run --rm backup restore-paperless.sh "/backups/local/$(basename "$safety")" --confirmer
+          test "$($COMPOSE exec -T db psql -U paperless -d paperless -qAt -c "SELECT count(*) FROM pg_tables WHERE tablename = 'apres_sauvegarde'")" = "1"
+      - name: Restauration d'Actual Budget (extraction contrôlée)
+        working-directory: deploy
+        run: |
+          $COMPOSE run --rm backup restore-actual.sh latest
+          sudo test -f data/backups/restauration-actual/actual/server-files/account.sqlite
+      - name: Restauration d'Immich (extraction contrôlée)
+        working-directory: deploy
+        run: |
+          $COMPOSE run --rm backup restore-immich.sh latest
+          sudo test -f data/backups/restauration-immich/library/upload/essai/IMG_0001.jpg
+          sudo test -f data/backups/restauration-immich/library/backups/immich-db-backup-20261203T020000.sql.gz
+          # Les vignettes ne sont pas sauvegardées : Immich les refait.
+          if sudo test -e data/backups/restauration-immich/library/thumbs/essai/IMG_0001.webp; then exit 1; fi
+      - name: Restauration de Home Assistant (extraction contrôlée)
+        working-directory: deploy
+        run: |
+          $COMPOSE run --rm backup restore-homeassistant.sh latest
+          sudo test -f data/backups/restauration-homeassistant/homeassistant/.storage/core.area_registry
+          # L'historique n'est pas sauvegardé.
+          if sudo test -e data/backups/restauration-homeassistant/homeassistant/home-assistant_v2.db; then exit 1; fi
+      - name: Sauvegarde et restauration par rclone (lot 14, Google Drive remplacé par un dossier)
+        working-directory: deploy
+        run: |
+          # Même chemin que Google Drive (dépôt « rclone: », configuration copiée depuis le secret), sans compte Google.
+          printf '[gdrive]\ntype = local\n' > secrets/rclone_config
+          REPO=rclone:gdrive:/backups/restic-rclone-ci
+          $COMPOSE run --rm -e RESTIC_REPOSITORY=$REPO backup backup.sh manual
+          $COMPOSE run --rm -e RESTIC_REPOSITORY=$REPO backup restore-test.sh
+          sudo test -f data/backups/restic-rclone-ci/config
+          sudo test -f data/backups/rclone/rclone.conf
+          test "$($COMPOSE exec -T db psql -U sylas -d sylas -qAt -c "SELECT string_agg(status, ',' ORDER BY id) FROM (SELECT id, status FROM backup_runs ORDER BY id DESC LIMIT 2) t")" = "ok,ok"
+          # Une configuration vide arrête le conteneur avec un message clair, au lieu d'une sauvegarde muette.
+          : > secrets/rclone_config
+          sudo rm -f data/backups/rclone/rclone.conf
+          if $COMPOSE run --rm -e RESTIC_REPOSITORY=$REPO backup true; then exit 1; fi
+      - name: Journaux des conteneurs
+        if: always()
+        working-directory: deploy
+        run: $COMPOSE logs --no-color --tail=200

@@ -11,9 +11,17 @@
 7. **Backlog** : noter les idées et irritants (le backlog de SYLAS vivra dans SYLAS).
 8. **Chaque trimestre** en plus : restauration complète sur une machine vierge ([tester-la-restauration.md](tester-la-restauration.md)).
 
-## Déployer une nouvelle version sur le NAS
+## Déployer une nouvelle version
 
-Après la fusion d'une pull request (lot validé, mises à jour) :
+Rien ne se met à jour tout seul : fusionner une pull request sur GitHub ne change pas la machine de SYLAS. C'est voulu, pour qu'une fusion ratée ne s'installe pas pendant la nuit. Après les fusions, sur le Mac, le serveur ou le NAS :
+
+```bash
+~/SYLAS/app/deploy/mettre-a-jour.sh     # sur le NAS : /volume1/sylas/app/deploy/mettre-a-jour.sh
+```
+
+Le script (`deploy/mettre-a-jour.sh`) s'arrête avant de toucher à quoi que ce soit si Docker ne répond pas, s'il reste moins de 10 Go libres, si le code a été modifié sur la machine ou s'il n'est pas sur `main`. Il récupère `main`, reconstruit les images, redémarre, puis affiche le journal des migrations. Déjà à jour : il ne fait rien (`--forcer` pour reconstruire quand même).
+
+Les mêmes étapes, à la main :
 
 ```bash
 cd /volume1/sylas/app
@@ -35,7 +43,7 @@ docker compose logs --tail=50 migrate web worker
 
 ## Versions épinglées
 
-Toutes les images tierces ont une version précise (`deploy/compose.yaml`, `Dockerfile`, `deploy/backup/Dockerfile`). Dependabot propose chaque mois les nouvelles versions (`.github/dependabot.yml`) ; la CI construit et teste la pile avant fusion.
+Toutes les images tierces ont une version précise (`deploy/compose.yaml`, `Dockerfile`, `deploy/backup/Dockerfile`). Dependabot propose chaque mois les nouvelles versions (`.github/dependabot.yml`) ; la CI (workflow « Déploiement ») construit et teste la pile avant fusion.
 
 ### Mises à jour à fusionner ensemble
 
@@ -45,7 +53,13 @@ Dependabot ouvre une pull request pour les fichiers compose (groupe `postgres`) 
 
 ### Quand la CI ne démarre pas
 
-Message « The job was not started because recent account payments have failed or your spending limit needs to be increased » : ce n'est pas le code, c'est le quota de minutes GitHub Actions du compte (dépôt privé). Régler le paiement ou le plafond dans GitHub › Settings › Billing and plans, puis relancer la CI (« Re-run all jobs »). Le quota repart à zéro au début de chaque cycle de facturation.
+Message « The job was not started because recent account payments have failed or your spending limit needs to be increased » : ce n'est pas le code, c'est le quota de minutes GitHub Actions du compte (dépôt privé, environ 2 000 minutes par mois sur le plan gratuit). Régler le paiement ou le plafond dans GitHub › Settings › Billing and plans, ou attendre le début du cycle de facturation suivant, puis relancer la CI (« Re-run all jobs »). En attendant, la recette locale (`npm run check`, `npm run test:integration`, `npm run test:e2e`) fait les mêmes contrôles.
+
+Pour tenir dans le quota (décembre 2026) :
+
+- **CI** (`ci.yml`) : seulement sur une pull request qui touche au code (pas une pull request de documentation seule), et chaque lundi sur `main`. Plus de relance après une fusion : la pull request vient de passer les mêmes contrôles.
+- **Déploiement** (`deploiement.yml`, images Docker, sauvegarde et restauration, le plus long) : seulement si la pull request touche `deploy/`, le `Dockerfile`, les migrations, `scripts/` ou les dépendances ; chaque lundi sur `main` ; et à la demande (onglet Actions › Déploiement › « Run workflow »).
+- **Dependabot** : une fois par mois, pour les dépendances npm aussi.
 
 ## Versions majeures reportées
 

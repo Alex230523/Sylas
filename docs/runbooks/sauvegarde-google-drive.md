@@ -9,7 +9,7 @@ rclone ne peut plus utiliser son identifiant partagé : Google exige le sien dep
 1. [Google Cloud Console](https://console.cloud.google.com) → le même projet que pour Gmail → **API et services** → **Bibliothèque** → activer **Google Drive API**.
 2. **Google Auth Platform** → **Accès aux données** → ajouter la portée `.../auth/drive.file` (seulement les fichiers créés par rclone, rien d'autre de ton Drive).
 3. **Clients** → **Créer un client** → type **Application de bureau**, nom « SYLAS — sauvegarde ». Noter l'**ID client** et le **code secret**.
-4. L'application doit être **publiée** (« En production ») : c'est déjà le cas si Gmail est branché. Sinon, Google coupe l'accès au bout de 7 jours.
+4. L'idéal : l'application **publiée** (« En production »), sinon Google coupe l'accès au bout de 7 jours. Publier demande une page d'accueil et une politique de confidentialité **sur un domaine à toi** : sans domaine, elle reste « en test » et il faut reconnecter rclone chaque semaine ([plus bas](#si-lapplication-reste-en-test)). C'est le cas d'Alex en décembre 2026.
 
 ## 2. La configuration de rclone, sur le Mac
 
@@ -47,6 +47,21 @@ Le fichier commence par `[gdrive]` et contient un jeton : c'est un **secret**. L
 ```bash
 RESTIC_REPOSITORY=rclone:gdrive:sylas-sauvegardes
 ```
+
+## Si l'application reste « en test »
+
+Google retire le jeton de rclone 7 jours après la connexion. La sauvegarde de la nuit échoue alors, Réglages › Système passe au rouge et une notification part sur l'iPhone. Chaque semaine (un rappel le dimanche suffit), sur le Mac, dans `deploy/` :
+
+```bash
+rclone config reconnect gdrive:                      # le navigateur s'ouvre : accepter
+rclone config show gdrive > secrets/rclone_config
+chmod 644 secrets/rclone_config
+rm -f data/backups/rclone/rclone.conf
+docker compose up -d backup
+docker compose run --rm backup backup.sh manual     # finit par « réussi »
+```
+
+Mettre à jour la copie de `rclone_config` dans Bitwarden. Pour en sortir : un domaine à toi (une dizaine d'euros par an, à décider), ou la sauvegarde du serveur européen ([installer-sur-un-serveur.md](installer-sur-un-serveur.md)).
 
 ## 4. Première sauvegarde et premier test
 
