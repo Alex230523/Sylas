@@ -46,7 +46,7 @@ services:
   # ── Base de données ─────────────────────────────────────────────────────
   db:
     # PostgreSQL 18 avec pgvector (recherche « par le sens » du lot 7).
-    image: pgvector/pgvector:0.8.7-pg18-trixie
+    image: pgvector/pgvector:1.0.0-pg18-trixie
     restart: unless-stopped
     environment:
       POSTGRES_USER: sylas
@@ -234,7 +234,7 @@ services:
   # Sa base vit dans le PostgreSQL de SYLAS (base et rôle « paperless » à part),
   # donc dans chaque sauvegarde, avec ses fichiers (data/paperless/media).
   paperless-db-init:
-    image: pgvector/pgvector:0.8.7-pg18-trixie
+    image: pgvector/pgvector:1.0.0-pg18-trixie
     profiles: [documents]
     restart: "no"
     entrypoint: ["/bin/sh", "/init-db.sh"]

@@ -1,6 +1,6 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { migrate, migrationStatus, readMigrationFiles } from "@/lib/db/migrations";
+import { migrate, migrationStatus, readMigrationFiles, TRACKED_EXTENSIONS, updateExtensions } from "@/lib/db/migrations";
 import { createScratchDatabase, MIGRATIONS_DIR, type ScratchDatabase } from "../support/database";
 
 /** Migrateur : idempotent, refuse une migration modifiée, base en UTF-8 (db/README.md). */
@@ -24,6 +24,17 @@ describe("migrations", () => {
     expect(states).toEqual(files.map((f) => ({ name: f.name, state: "applied" })));
     const marker = await client.query(`SELECT value FROM platform_metadata WHERE key = 'foundation'`);
     expect(marker.rows[0]).toEqual({ value: "lot-00" });
+  });
+
+  it("mettent les extensions à la version fournie par le serveur, puis ne refont rien", async () => {
+    await updateExtensions(client);
+    const stale = await client.query(
+      `SELECT e.extname FROM pg_extension e JOIN pg_available_extensions a ON a.name = e.extname
+        WHERE e.extname = ANY($1::text[]) AND e.extversion IS DISTINCT FROM a.default_version`,
+      [[...TRACKED_EXTENSIONS]],
+    );
+    expect(stale.rows).toEqual([]);
+    expect(await updateExtensions(client)).toEqual([]);
   });
 
   it("ne réappliquent rien la deuxième fois", async () => {

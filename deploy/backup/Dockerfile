@@ -11,7 +11,7 @@
 # des blocs chiffrés), jq (lecture des sorties JSON de restic), cron
 # (planification, voir crontab).
 # ──────────────────────────────────────────────────────────────────────────
-FROM pgvector/pgvector:0.8.7-pg18-trixie
+FROM pgvector/pgvector:1.0.0-pg18-trixie
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends restic rclone openssh-client jq cron ca-certificates sqlite3 \
