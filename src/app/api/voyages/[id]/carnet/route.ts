@@ -1,19 +1,15 @@
-import { z } from "zod";
-import { saveJournal } from "@/domains/travel/journal";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PUT /api/voyages/:id/carnet { text } — le carnet d'Alex (vide : effacé ; un nouveau brouillon redevient possible). */
+/** PUT /api/voyages/:id/carnet { text } — le carnet du voyage. Action `travel.journal.save`. */
 export const dynamic = "force-dynamic";
 
-export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function PUT(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const { text } = await readJson(request, z.object({ text: z.string().max(20_000).nullable() }));
-    await saveJournal(getPool(), id, text, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "travel.journal.save", (body) => ({ ...(body as object), tripId: id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

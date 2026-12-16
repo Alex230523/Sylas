@@ -1,19 +1,15 @@
-import { z } from "zod";
-import { assetIdSchema, setTripCover } from "@/domains/travel/photos";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PUT /api/voyages/:id/couverture { assetId } — choisit la photo de couverture parmi celles du voyage. */
+/** PUT /api/voyages/:id/couverture { assetId } — la photo de couverture du voyage. Action `travel.cover.set`. */
 export const dynamic = "force-dynamic";
 
-export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function PUT(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const { assetId } = await readJson(request, z.object({ assetId: assetIdSchema }));
-    await setTripCover(getPool(), id, assetId, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "travel.cover.set", (body) => ({ ...(body as object), tripId: id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

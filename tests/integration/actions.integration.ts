@@ -171,3 +171,46 @@ describe("CRM et Maison par les actions (lot 15, 3e partie)", () => {
     expect(events.rows).toEqual([{ actor: "owner" }]);
   });
 });
+
+describe("notes, voyages, journal et Hall of Fame par les actions (lot 15, 4e partie)", () => {
+  const keyring = parseKeyring(`test:${generateKey()}`);
+  const owner = { kind: "owner" } as const;
+  const agent = { kind: "agent", agentId: "assistant" } as const;
+
+  it("une IA écrit une note et prépare un voyage seule ; retirer attend Alex", async () => {
+    const note = await runAction(db.pool, agent, "notes.note.create", { title: "Idées pour le club (essai)" });
+    await runAction(db.pool, agent, "notes.note.update", { id: note.id, patch: { title: "Idées pour le club, suite (essai)" } });
+    await expect(runAction(db.pool, agent, "notes.note.remove", { id: note.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const trip = await runAction(db.pool, agent, "travel.trip.create", { title: "Week-end (essai)" });
+    await expect(runAction(db.pool, agent, "travel.trip.remove", { id: trip.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const actors = await db.pool.query<{ actor: string }>(`SELECT DISTINCT actor FROM events WHERE item_id = ANY($1::uuid[])`, [
+      [note.id, trip.id],
+    ]);
+    expect(actors.rows).toEqual([{ actor: "ai" }]);
+  });
+
+  it("le journal n'est écrit que par Alex, chiffré, et jamais coché par une IA", async () => {
+    const entry = { day: "2026-12-14", entry: { text: "Une bonne journée (essai)", mood: 4 } };
+    await expect(runAction(db.pool, agent, "journal.entry.save", entry, {}, { keyring: () => keyring })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    const saved = await runAction(db.pool, owner, "journal.entry.save", entry, {}, { keyring: () => keyring });
+    expect(saved.mood).toBe(4);
+    const raw = await db.pool.query(`SELECT * FROM journal_entries WHERE day = $1`, ["2026-12-14"]);
+    expect(JSON.stringify(raw.rows)).not.toContain("bonne journée");
+    const habit = await runAction(db.pool, owner, "journal.habit.create", { name: "Marcher (essai)" });
+    await expect(
+      runAction(db.pool, agent, "journal.habit.check", { id: habit.id, check: { day: "2026-12-14", done: true } }),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
+  it("Hall of Fame : une idée de bucket list seule, la cocher attend Alex", async () => {
+    const item = await runAction(db.pool, agent, "hof.bucket.add", { title: "Voir une aurore boréale (essai)" });
+    await expect(runAction(db.pool, agent, "hof.bucket.update", { id: item.id, done: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await runAction(db.pool, owner, "hof.bucket.update", { id: item.id, done: true });
+    const row = await db.pool.query<{ done: boolean }>(`SELECT (metadata->>'done')::boolean AS done FROM items WHERE id = $1`, [item.id]);
+    expect(row.rows[0]!.done).toBe(true);
+  });
+});

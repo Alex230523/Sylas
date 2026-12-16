@@ -2,16 +2,21 @@ import * as agenda from "./agenda";
 import * as business from "./business";
 import * as crm from "./crm";
 import * as finances from "./finances";
+import * as hof from "./hall-of-fame";
 import * as health from "./health";
 import * as home from "./home";
+import * as journal from "./journal";
 import * as mail from "./mail";
+import * as notes from "./notes";
 import * as tasks from "./tasks";
+import * as travel from "./travel";
 
 /**
  * Le catalogue des actions (lot 15). Un module y entre quand ses routes y
  * passent : Tâches, l'entretien du matériel de sport et les fenêtres de projet
  * d'abord, puis l'agenda, les finances, le budget, la santé, les mails, le
- * CRM et la page Maison ; les autres
+ * CRM, la page Maison, les notes, les voyages, le journal et le Hall of
+ * Fame ; les autres
  * suivent, module par module (ADR 0045). Les agents du
  * lot 17 ne verront que ce catalogue.
  */
@@ -99,6 +104,46 @@ const ACTIONS = {
   "home.settings.update": home.updateHomeSettingsAction,
   "home.plan.update": home.updateHomeTerrainAction,
   "home.refresh": home.refreshHomeAction,
+  "notes.note.create": notes.createNoteAction,
+  "notes.note.update": notes.updateNoteAction,
+  "notes.note.remove": notes.removeNoteAction,
+  "notes.meeting_note.open": notes.meetingNoteAction,
+  "notes.memo.retry": notes.retryMemoAction,
+  "travel.trip.create": travel.createTripAction,
+  "travel.trip.update": travel.updateTripAction,
+  "travel.trip.remove": travel.removeTripAction,
+  "travel.stop.add": travel.addStopAction,
+  "travel.stop.update": travel.updateStopAction,
+  "travel.stop.remove": travel.removeStopAction,
+  "travel.checklist.add": travel.addChecklistAction,
+  "travel.cover.set": travel.setCoverAction,
+  "travel.photos.reread": travel.rereadPhotosAction,
+  "travel.expense.link": travel.linkExpenseAction,
+  "travel.expense.unlink": travel.unlinkExpenseAction,
+  "travel.journal.save": travel.saveJournalAction,
+  "travel.place.create": travel.createPlaceAction,
+  "travel.place.update": travel.updatePlaceAction,
+  "travel.place.remove": travel.removePlaceAction,
+  "journal.entry.save": journal.saveEntryAction,
+  "journal.day.capture": journal.captureDayAction,
+  "journal.habit.check": journal.checkHabitAction,
+  "journal.habit.create": journal.createHabitAction,
+  "journal.habit.update": journal.updateHabitAction,
+  "journal.habit.move": journal.moveHabitAction,
+  "journal.habit.archive": journal.archiveHabitAction,
+  "hof.ticket.create": hof.createTicketAction,
+  "hof.ticket.update": hof.updateTicketAction,
+  "hof.ticket.remove": hof.removeTicketAction,
+  "hof.bucket.add": hof.addBucketItemAction,
+  "hof.bucket.update": hof.updateBucketItemAction,
+  "hof.bucket.remove": hof.removeBucketItemAction,
+  "hof.goal.create": hof.createLifeGoalAction,
+  "hof.goal.update": hof.updateLifeGoalAction,
+  "hof.goal.remove": hof.removeLifeGoalAction,
+  "hof.trophy.create": hof.createTrophyAction,
+  "hof.trophy.remove": hof.removeTrophyAction,
+  "hof.recap.recompute": hof.recomputeRecapAction,
+  "hof.recap.frame_text": hof.saveFrameTextAction,
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;

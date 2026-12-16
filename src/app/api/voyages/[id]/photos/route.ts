@@ -1,17 +1,15 @@
-import { rereadTripPhotos } from "@/connectors/photos-accounts";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/voyages/:id/photos — relire les photos du voyage dans Immich (au prochain passage du connecteur). */
+/** POST /api/voyages/:id/photos — relire les photos du voyage dans Immich (au prochain passage du connecteur). Action `travel.photos.reread`. */
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    return json(await rereadTripPhotos(getPool(), id, "owner"));
+    const id = uuidParam((await params).id);
+    return json(await ownerAction(request, "travel.photos.reread", () => ({ tripId: id })));
   } catch (error) {
     return failure(error);
   }

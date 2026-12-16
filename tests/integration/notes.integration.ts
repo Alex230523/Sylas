@@ -270,9 +270,9 @@ describe("réunions et mémos vocaux", () => {
     for (let i = 1; i < MAX_MEMO_ATTEMPTS; i++) expect(await memoFailed(db.pool, id)).toBe("retry");
     expect(await memoFailed(db.pool, id)).toBe("failed");
     expect((await getNote(db.pool, id))!).toMatchObject({ memoStatus: "failed", title: "Idée en marchant" });
-    await retryMemo(db.pool, id);
+    await retryMemo(db.pool, id, "owner");
     expect((await getNote(db.pool, id))!.memoStatus).toBe("pending");
-    await expect(retryMemo(db.pool, id)).rejects.toThrow();
+    await expect(retryMemo(db.pool, id, "owner")).rejects.toThrow();
 
     // Une réponse invalide de Claude compte comme un essai raté.
     ai.queue.push(reply.json({ summary: "", decisions: [], tasks: [] }));

@@ -62,6 +62,18 @@ Rien à l'écran. Ce lot pose la fondation : SYLAS sait désormais **qui** deman
   - les appels à l'IA : brouillon proposé, message suggéré ;
   - les gestes sur un appareil et la fin d'une absence. Ils appellent un service extérieur avant d'écrire, et une action ne doit pas tenir sa transaction ouverte pendant un appel réseau. Ils passeront aux actions au lot 17, avec le chemin « sur validation ».
 
+## Quatrième partie : notes, voyages, journal, Hall of Fame
+
+- **Branche** : `lot-15-notes-voyages` — livrée le 16 décembre 2026, pour recette.
+- **Catalogue** : 122 actions. 40 nouvelles : notes (5), voyages (15), journal (7), Hall of Fame (13). Fichiers : `src/actions/notes.ts`, `travel.ts`, `journal.ts`, `hall-of-fame.ts`.
+- **Routes migrées** : `/api/notes/**`, `/api/voyages/**` (sauf la connexion d'Immich, un secret), `/api/journal/**`, `/api/hall-of-fame/**`.
+- **Ce qui change pour Alex** : rien à l'écran.
+- **Politique des agents** (ADR 0050) :
+  - le journal est le texte intime d'Alex : une IA n'y écrit jamais et ne coche pas une habitude à sa place ;
+  - écrire une note, préparer un voyage, ranger un billet se font seuls ;
+  - ce qui dit ce qu'Alex a accompli (trophée, ligne cochée, objectif) et tout retrait attendent sa validation.
+- **Corrigé au passage** : relancer le compte rendu d'un mémo n'émettait aucun événement ; il émet maintenant `item.updated` dans la même transaction. `rereadTripPhotos` reçoit une connexion (`Queryable`).
+
 ## Retour arrière
 
 Revenir au commit précédent : les routes rappellent le cœur directement. Aucune migration de base (le nouveau type d'événement `deadline.changed` reste lisible dans le journal).

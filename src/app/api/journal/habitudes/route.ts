@@ -1,17 +1,12 @@
-import { createHabit, habitInputSchema } from "@/domains/journal/habits";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/journal/habitudes — nouvelle habitude (fréquence, règle de coche automatique facultative). */
+/** POST /api/journal/habitudes — ajoute une habitude. Action `journal.habit.create`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, habitInputSchema);
-    return json({ id: await createHabit(getPool(), input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "journal.habit.create"), { status: 201 });
   } catch (error) {
     return failure(error);
   }

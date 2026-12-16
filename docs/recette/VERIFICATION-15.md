@@ -56,3 +56,22 @@ Signature : ☐ Alex, le ……
 - [ ] Réglages › Sécurité › journal d'audit : aucun « action.denied ».
 
 Signature : ☐ Alex, le ……
+
+## 5. Quatrième partie : notes, voyages, journal, Hall of Fame
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                                           | Commande                   | Résultat                                                              |
+| -------------------------------------------------- | -------------------------- | --------------------------------------------------------------------- |
+| Lint (dont la règle des actions), types, unitaires | `npm run check`            | Vert, 487 tests (2 nouveaux : journal ; notes, voyages, Hall of Fame) |
+| Intégration                                        | `npm run test:integration` | Vert, 421 tests (3 nouveaux : notes et voyages, journal, bucket list) |
+| Bout en bout                                       | `npm run test:e2e`         | Vert, 92 parcours                                                     |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Notes : écrire une note, la modifier, la retirer.
+- [ ] Voyages : créer un voyage, ajouter une étape, relier une dépense.
+- [ ] Journal : écrire l'entrée du jour, cocher une habitude.
+- [ ] Hall of Fame : ajouter un billet, cocher une ligne de la bucket list.
+
+Signature : ☐ Alex, le ……
