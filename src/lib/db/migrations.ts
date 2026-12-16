@@ -50,6 +50,7 @@ async function ensureTable(client: pg.ClientBase) {
 /** Applique les migrations en attente. Retourne la liste des fichiers appliqués. */
 export async function migrate(client: pg.ClientBase, directory: string, log: (message: string) => void = () => {}): Promise<string[]> {
   const files = await readMigrationFiles(directory);
+  await ensureMemberRole(client, log);
   const applied: string[] = [];
   await client.query("BEGIN");
   try {
@@ -140,4 +141,44 @@ export async function updateExtensions(client: pg.ClientBase, log: (message: str
     }
   }
   return updated;
+}
+
+/**
+ * Le rôle sous lequel lisent les pages des proches (lot 16, ADR 0046,
+ * migration 0041). Un rôle vaut pour tout le serveur PostgreSQL : il ne vit
+ * pas dans une base, ni donc dans une sauvegarde. Le migrateur le crée s'il
+ * manque (nouveau serveur, restauration) et l'accorde au rôle de SYLAS, qui
+ * peut ainsi « devenir » ce rôle le temps d'une lecture (SET ROLE), sans en
+ * hériter les droits.
+ *
+ * Sans droit de créer un rôle (poste de dev restreint), rien n'est cassé
+ * pour Alex : les pages des proches refusent alors de s'ouvrir.
+ */
+export const MEMBER_ROLE = "sylas_member";
+
+export async function ensureMemberRole(client: pg.ClientBase, log: (message: string) => void = () => {}): Promise<void> {
+  const tolerated = new Set(["42710", "23505", "42501", "0LP01"]);
+  try {
+    const exists = await client.query(`SELECT 1 FROM pg_roles WHERE rolname = $1`, [MEMBER_ROLE]);
+    if (!exists.rowCount) {
+      await client.query(`CREATE ROLE ${MEMBER_ROLE} NOLOGIN NOINHERIT`);
+      log(`Rôle ${MEMBER_ROLE} créé (lectures des proches).`);
+    }
+  } catch (error) {
+    // 42710 / 23505 : une autre base du même serveur vient de le créer (tests en parallèle).
+    if (!tolerated.has((error as { code?: string }).code ?? "")) throw error;
+  }
+  try {
+    const member = await client.query(
+      `SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+      WHERE r.rolname = $1 AND m.member = (SELECT oid FROM pg_roles WHERE rolname = current_user)`,
+      [MEMBER_ROLE],
+    );
+    if (!member.rowCount) await client.query(`GRANT ${MEMBER_ROLE} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE`);
+  } catch (error) {
+    const code = (error as { code?: string }).code ?? "";
+    if (!tolerated.has(code)) throw error;
+    if (code === "42501")
+      log(`Rôle ${MEMBER_ROLE} : droits insuffisants pour l'accorder à SYLAS, les pages des proches resteront fermées.`);
+  }
 }

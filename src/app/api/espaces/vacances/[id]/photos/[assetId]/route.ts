@@ -2,6 +2,7 @@ import { photoThumbnail } from "@/connectors/photos-accounts";
 import { isSharedTripPhoto } from "@/domains/travel/shared-trips";
 import { AppError } from "@/lib/errors";
 import { failure } from "@/server/http";
+import { withMemberScope } from "@/lib/db/member-scope";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireMemberApi } from "@/server/session";
 
@@ -18,7 +19,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const session = await requireMemberApi(request, "vacances");
     const { id, assetId } = await params;
     const pool = getPool();
-    if (!(await isSharedTripPhoto(pool, session.userId, id, assetId))) throw new AppError("NOT_FOUND", "photo introuvable");
+    if (!(await withMemberScope(pool, session.userId, (db) => isSharedTripPhoto(db, session.userId, id, assetId))))
+      throw new AppError("NOT_FOUND", "photo introuvable");
     const size = new URL(request.url).searchParams.get("taille") === "apercu" ? "preview" : "thumbnail";
     const image = await photoThumbnail(pool, getKeyring(), assetId, size);
     if (!image) throw new AppError("NOT_FOUND", "photo introuvable");

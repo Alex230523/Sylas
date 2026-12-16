@@ -62,6 +62,10 @@ gosu postgres pg_ctl -D "$pgdata" -w -l "${pgroot}/postgres.log" \
   -o "-c listen_addresses='' -c unix_socket_directories='${socket}'" start > /dev/null
 
 step="restauration du dump"
+# Le rôle de lecture des proches (lot 16) vit dans le serveur, pas dans le dump.
+psql -X -v ON_ERROR_STOP=1 -q --host="$socket" --username=sylas --dbname=postgres <<'SQL'
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sylas_member') THEN CREATE ROLE sylas_member NOLOGIN NOINHERIT; END IF; END $$;
+SQL
 pg_restore --host="$socket" --username=sylas --dbname=postgres --create --exit-on-error --no-owner "$dump"
 
 step="contrôles du contenu restauré"

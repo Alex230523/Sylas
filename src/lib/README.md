@@ -9,7 +9,8 @@ Le cœur commun de SYLAS, en **TypeScript pur** : aucune importation de Next.js,
 | `errors.ts`                  | `AppError` (code stable → statut HTTP) et `ConfigError`                                                                                                        |
 | `logger.ts`                  | Journal technique JSON, secrets masqués                                                                                                                        |
 | `db/index.ts`                | Pool PostgreSQL, `withTransaction`, `Queryable`, `foreignKeyConstraint` ; colonnes `date` lues en texte AAAA-MM-JJ                                             |
-| `db/migrations.ts`           | Migrateur (empreintes SHA-256, une transaction, verrou consultatif)                                                                                            |
+| `db/member-scope.ts`         | `withMemberScope` : une lecture pour un proche, sous le rôle `sylas_member` (lecture seule, Row-Level Security, migration 0041)                                |
+| `db/migrations.ts`           | Migrateur (empreintes SHA-256, une transaction, verrou consultatif) ; crée et accorde le rôle des proches (`ensureMemberRole`)                                 |
 | `crypto/field-encryption.ts` | Chiffrement AES-256-GCM des champs sensibles, trousseau avec rotation, empreintes, comparaison à temps constant                                                |
 | `auth/config.ts`             | Better Auth : passkey, TOTP, sessions, limitation des tentatives, audit des connexions                                                                         |
 | `auth/owner.ts`              | Propriétaire unique : installation, état de la sécurité, connexion récente                                                                                     |

@@ -119,3 +119,21 @@ Signature : ☐ Alex, le ……
 - [ ] Décocher le proche : le voyage disparaît de son espace.
 
 Signature : ☐ Alex, le ……
+
+## 7. Septième partie : la seconde barrière dans la base
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                              | Commande                                         | Résultat                                                          |
+| ------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------- |
+| Lint, mise en forme, types, unitaires | `npm run check`                                  | Vert, 499 tests                                                   |
+| Intégration                           | `npm run test:integration`                       | Vert, 462 tests (7 nouveaux : `member-scope.integration.ts`)      |
+| Bout en bout                          | `npm run test:e2e`                               | Vert, 97 parcours (tout l'espace des proches lu sous la barrière) |
+| Restauration                          | CI « Images Docker, sauvegarde et restauration » | Vert : le rôle des proches est recréé avant `pg_restore`          |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Le journal du service `migrate` ne signale aucun « droits insuffisants » pour `sylas_member`.
+- [ ] Depuis le compte du proche de test, chaque espace s'ouvre comme avant.
+
+Signature : ☐ Alex, le ……

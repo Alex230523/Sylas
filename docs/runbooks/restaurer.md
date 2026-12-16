@@ -32,7 +32,10 @@ Le script :
 
 1. récupère le dump de SYLAS seul (pas les fichiers de Paperless, qui sont dans le même instantané) et vérifie qu'il se relit ;
 2. prend un **dump de sécurité de l'état actuel** (`data/backups/local/avant-restauration-….dump`) ;
-3. restaure en **une seule transaction** : en cas d'erreur, la base reste exactement comme avant.
+3. crée le rôle de lecture des proches (`sylas_member`, lot 16) s'il manque : il vit dans le serveur PostgreSQL, pas dans le dump, qui lui accorde pourtant des droits ;
+4. restaure en **une seule transaction** : en cas d'erreur, la base reste exactement comme avant.
+
+Au redémarrage, le service `migrate` accorde de nouveau ce rôle à SYLAS : les espaces des proches se rouvrent sans rien faire.
 
 ## 4. Relancer et vérifier
 
