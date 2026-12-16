@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { Panel } from "@/components/hud";
 import { MembersSettings } from "@/components/members/members-settings";
+import { SharedCalendars } from "@/components/members/shared-calendars";
+import { calendarsForSharing } from "@/domains/calendar/shared-calendar";
 import { listInvitations, listMembers, MAX_MEMBERS, SPACES } from "@/domains/members/members";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { getPool } from "@/server/runtime";
@@ -17,7 +19,7 @@ export const metadata = { title: "Proches" };
 export default async function MembersSettingsPage() {
   const session = await requireOwnerPage();
   const pool = getPool();
-  const [members, invitations] = await Promise.all([listMembers(pool), listInvitations(pool)]);
+  const [members, invitations, calendars] = await Promise.all([listMembers(pool), listInvitations(pool), calendarsForSharing(pool)]);
   const spaces = Object.entries(SPACES).map(([id, s]) => ({ id, label: s.label, hint: s.hint, levels: [...s.levels] }));
   return (
     <div className="stack">
@@ -53,6 +55,13 @@ export default async function MembersSettingsPage() {
             spaces={spaces}
             full={members.length + invitations.filter((i) => i.status === "pending").length >= MAX_MEMBERS}
           />
+        </Panel>
+        <Panel id="calendriers" title="Calendrier commun" span={12}>
+          <p className="tiny soft">
+            Les proches qui ont l&apos;espace « Calendrier » voient les événements des calendriers partagés : titre, moment, lieu. Jamais
+            les notes ni les invités. Astuce : un calendrier « Commun » dans Apple Calendar.
+          </p>
+          <SharedCalendars calendars={calendars} />
         </Panel>
       </div>
     </div>

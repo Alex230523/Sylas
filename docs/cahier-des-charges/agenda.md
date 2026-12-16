@@ -45,6 +45,8 @@ Tâches (préparation, suivi, créneau « Planifiée dans »), CRM (participants
 
 ## Notes
 
+Lot 16 — espace « Calendrier » des proches : Alex partage des calendriers entiers (Réglages › Proches, aucun par défaut) ; les proches qui ont l'espace en voient les événements des huit semaines à venir, en lecture seule (titre, moment, lieu, nom du calendrier ; jamais les notes ni les invités).
+
 Limite connue : iCloud s'ouvre aux applications tierces par CalDAV avec un mot de passe d'application, qui exige la double authentification sur le compte Apple. Un TZID inconnu de la base des fuseaux (invitation Outlook) est lu à l'heure de Bruxelles.
 
 ## Contrat du module

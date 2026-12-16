@@ -34,6 +34,7 @@ export const AUDIT_ACTIONS = [
   "members.invitation_revoked",
   "members.removed",
   "members.spaces_updated",
+  "members.calendar_shared",
   "settings.module_toggled",
   "settings.context_created",
   "settings.context_updated",

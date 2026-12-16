@@ -504,6 +504,11 @@ const writesGoThroughActions = {
             message: "Proches : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/calendar/shared-calendar",
+            importNames: ["setCalendarShared"],
+            message: "Partager un calendrier : action « calendar.calendar.share » (lot 16).",
+          },
+          {
             name: "@/domains/inventory/shared-library",
             importNames: ["requestBorrow", "cancelBorrowRequest"],
             message: "Espace « Livres » : passer par une action (memberAction, lot 16).",

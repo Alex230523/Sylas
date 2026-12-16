@@ -69,3 +69,25 @@ Dans cette première partie, un proche n'a encore **aucun contenu** : sa page «
   - intégration : `shared-library.integration.ts`, sur ce qui est visible et caché, la demande, le refus, le retrait, le prêt, le principal forgé et l'espace refermé ;
   - bout en bout : `lot-16.spec.ts`, où le proche parcourt les Livres et demande un livre, la tâche naît chez Alex, les pages d'Alex restent fermées, et après le retrait la session du proche ne vaut plus rien.
 - **Suite** : Calendrier (événements communs), Maison, Streameo, Vacances, puis Row-Level Security (partie finale).
+
+## Troisième partie : l'espace « Calendrier »
+
+- **Branche** : `lot-16-calendrier`, livrée le 16 décembre 2026 pour recette.
+- **Ce qui change pour Alex** : le panneau **Calendrier commun** de Réglages › Proches liste ses calendriers. Rien n'est partagé par défaut. Un bouton « Privé / Partagé » par calendrier demande une connexion récente.
+  - Astuce : créer un calendrier « Commun » dans Apple Calendar et le partager.
+- **Ce qui change pour un proche** : « Mes espaces » › **Calendrier** montre les événements des calendriers partagés sur les huit semaines à venir, jour par jour, en lecture seule. Il voit le titre, l'heure (ou « Toute la journée »), le lieu et le nom du calendrier.
+- **Ce qu'un proche ne voit jamais** :
+  - les notes et les invités d'un événement ;
+  - le reste de l'objet iCalendar ;
+  - les événements annulés ;
+  - les événements d'un calendrier qu'Alex n'a pas partagé.
+
+  Toutes les lectures passent par `src/domains/calendar/shared-calendar.ts`.
+
+- **Action** : `calendar.calendar.share`. Elle est interdite à toute IA et exige une connexion récente. Route : `PUT /api/calendars/:id/partage`.
+- **Base** : la migration 0038 ajoute `calendars.shared_with_members` (faux par défaut). Événement `member.calendar_shared` ; audit `members.calendar_shared`.
+- **Tests** :
+  - unitaires : la politique du partage ;
+  - intégration : `shared-calendar.integration.ts` (rien de partagé par défaut, refus à une IA et à un proche, calendrier non partagé invisible, notes jamais montrées, événement annulé, calendrier repris) ;
+  - bout en bout : `lot-16.spec.ts` (Alex partage son agenda ; Camille voit l'événement commun et son lieu, jamais ses notes).
+- **Suite** : Maison, Streameo et Vacances, puis Row-Level Security.
