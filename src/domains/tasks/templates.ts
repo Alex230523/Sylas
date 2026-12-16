@@ -75,7 +75,12 @@ export async function listTemplates(db: Queryable): Promise<TaskTemplate[]> {
 }
 
 /** Crée (`id` absent) ou remplace un modèle et toutes ses étapes. */
-export async function saveTemplate(db: Queryable, id: string | null, input: z.input<typeof templateInputSchema>): Promise<TaskTemplate> {
+export async function saveTemplate(
+  db: Queryable,
+  id: string | null,
+  input: z.input<typeof templateInputSchema>,
+  actor: Actor,
+): Promise<TaskTemplate> {
   const data = templateInputSchema.parse(input);
   const templateId = await withTransaction(db, async (client) => {
     let saved: string | undefined;
@@ -102,19 +107,30 @@ export async function saveTemplate(db: Queryable, id: string | null, input: z.in
         [saved, step.title, step.offsetDays, step.importance, (index + 1) * 10],
       );
     }
+    await emitEvent(client, { type: "task_template.changed", actor, payload: { templateId: saved, action: id ? "updated" : "created" } });
     return saved;
   });
   return (await listTemplates(db)).find((t) => t.id === templateId)!;
 }
 
-export async function setTemplateEnabled(db: Queryable, id: string, enabled: boolean): Promise<void> {
-  const result = await db.query(`UPDATE task_templates SET enabled = $2 WHERE id = $1`, [id, enabled]);
-  if (!result.rowCount) throw new AppError("NOT_FOUND");
+export async function setTemplateEnabled(db: Queryable, id: string, enabled: boolean, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const result = await client.query(`UPDATE task_templates SET enabled = $2 WHERE id = $1`, [id, enabled]);
+    if (!result.rowCount) throw new AppError("NOT_FOUND");
+    await emitEvent(client, {
+      type: "task_template.changed",
+      actor,
+      payload: { templateId: id, action: enabled ? "enabled" : "disabled" },
+    });
+  });
 }
 
-export async function deleteTemplate(db: Queryable, id: string): Promise<void> {
-  const result = await db.query(`DELETE FROM task_templates WHERE id = $1`, [id]);
-  if (!result.rowCount) throw new AppError("NOT_FOUND");
+export async function deleteTemplate(db: Queryable, id: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const result = await client.query(`DELETE FROM task_templates WHERE id = $1`, [id]);
+    if (!result.rowCount) throw new AppError("NOT_FOUND");
+    await emitEvent(client, { type: "task_template.changed", actor, payload: { templateId: id, action: "deleted" } });
+  });
 }
 
 /** Ce que l'automatisation sait d'une occurrence d'événement. */

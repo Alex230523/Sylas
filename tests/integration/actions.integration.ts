@@ -268,3 +268,40 @@ describe("homestead par les actions (lot 15, 6e partie)", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
+
+describe("organisation par les actions (lot 15, 7e partie)", () => {
+  const owner = { kind: "owner" } as const;
+  const agent = { kind: "agent", agentId: "assistant" } as const;
+
+  it("un lien créé par une IA laisse son événement et son audit ; le défaire attend Alex", async () => {
+    const a = await runAction(db.pool, owner, "tasks.create", { title: "Préparer la réunion (essai)" });
+    const b = await runAction(db.pool, owner, "tasks.create", { title: "Réserver la salle (essai)" });
+    const { link, created } = await runAction(db.pool, agent, "items.link", { fromItemId: a.id, toItemId: b.id });
+    expect(created).toBe(true);
+    const audited = (await listAudit(db.pool, { limit: 50 })).find((e) => e.action === "items.link_created" && e.target === link.id);
+    expect(audited?.actor).toBe("ai");
+    await expect(runAction(db.pool, agent, "items.unlink", { id: link.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await runAction(db.pool, owner, "items.unlink", { id: link.id });
+  });
+
+  it("une catégorie et un modèle de tâches laissent leur événement, sans leur nom", async () => {
+    await runAction(db.pool, owner, "tasks.category.create", { id: "essai-categorie", label: "Catégorie d'essai" });
+    const template = await runAction(db.pool, owner, "tasks.template.create", {
+      name: "Avant un match (essai)",
+      keywords: ["match"],
+      steps: [{ title: "Charger les fauteuils (essai)", offsetDays: -1 }],
+    });
+    await runAction(db.pool, owner, "tasks.template.enable", { id: template.id, enabled: false });
+    await runAction(db.pool, owner, "tasks.template.delete", { id: template.id });
+    const events = await db.pool.query<{ type: string; payload: { action: string } }>(
+      `SELECT type, payload FROM events WHERE type IN ('task_category.changed', 'task_template.changed') ORDER BY id`,
+    );
+    expect(events.rows.map((e) => `${e.type}:${e.payload.action}`)).toEqual([
+      "task_category.changed:created",
+      "task_template.changed:created",
+      "task_template.changed:disabled",
+      "task_template.changed:deleted",
+    ]);
+    expect(JSON.stringify(events.rows)).not.toMatch(/Catégorie d'essai|match|fauteuils/);
+  });
+});

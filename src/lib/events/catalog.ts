@@ -112,6 +112,8 @@ export const EVENT_SCHEMAS = {
   "automation.template_applied": z.object({ templateId: id, tasksCreated: z.number().int().nonnegative() }),
   "automation.deadline_task_created": z.object({ deadlineId: id, dueOn: z.string() }),
   "deadline.changed": z.object({ deadlineId: id, action: z.enum(["created", "updated", "deleted"]) }),
+  "task_category.changed": z.object({ categoryId: id, action: z.enum(["created", "updated"]) }),
+  "task_template.changed": z.object({ templateId: id, action: z.enum(["created", "updated", "enabled", "disabled", "deleted"]) }),
   // Lot 1 · Import Notion (scripts/import-notion.ts)
   "import.notion_completed": z.object({
     projects: z.number().int().nonnegative(),
@@ -143,6 +145,7 @@ export const EVENT_SCHEMAS = {
   "assistant.briefing_created": z.object({ kind: z.enum(["morning", "weekly_review", "newsletter_digest", "hub_weekly"]) }),
   // Lot 2 · Méga hub (ADR 0021)
   "hub.request_received": z.object({ app: id, origin: z.enum(["app", "mail"]) }),
+  "hub.request_status_changed": z.object({ status: z.enum(["new", "open", "waiting", "closed"]) }),
   "hub.task_close_requested": z.object({ connectorId: id }),
   "hub.task_closed": z.object({ connectorId: id }),
   "hub.task_close_failed": z.object({ connectorId: id, attempts: count }),
@@ -347,6 +350,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "automation.template_applied": "Modèle de tâches appliqué",
   "automation.deadline_task_created": "Échéance récurrente : tâche créée",
   "deadline.changed": "Échéance récurrente : ajoutée, modifiée ou retirée",
+  "task_category.changed": "Catégorie de tâches : ajoutée ou modifiée",
+  "task_template.changed": "Modèle de tâches : ajouté, modifié, activé, coupé ou retiré",
   "import.notion_completed": "Import Notion",
   "mail.received": "Mail reçu",
   "mail.triaged": "Mail trié",
@@ -359,6 +364,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "ai.proposal_decided": "Proposition de l'IA : décision",
   "assistant.briefing_created": "Briefing rédigé",
   "hub.request_received": "Demande d'un utilisateur",
+  "hub.request_status_changed": "Méga hub : état d'une demande changé",
   "hub.task_close_requested": "Méga hub : fermeture demandée",
   "hub.task_closed": "Méga hub : tâche fermée dans l'app",
   "hub.task_close_failed": "Méga hub : fermeture en échec",

@@ -1,30 +1,15 @@
-import { audit } from "@/lib/audit/audit";
-import { withTransaction } from "@/lib/db";
-import { unlinkItems } from "@/lib/items/links";
-import { assertSameOrigin, failure, json, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** DELETE /api/links/:id — retire un lien entre deux éléments. */
+/** DELETE /api/links/:id — défait un lien entre deux éléments (journal d'audit compris). Action `items.unlink`. */
 export const dynamic = "force-dynamic";
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const link = await withTransaction(getPool(), async (client) => {
-      const deleted = await unlinkItems(client, id, "owner");
-      await audit(client, {
-        actor: "owner",
-        action: "items.link_deleted",
-        target: id,
-        details: { relation: deleted.relation },
-        ...requestMeta(request),
-      });
-      return deleted;
-    });
-    return json({ link });
+    const id = uuidParam((await params).id);
+    return json(await ownerAction(request, "items.unlink", () => ({ id })));
   } catch (error) {
     return failure(error);
   }

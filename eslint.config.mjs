@@ -447,6 +447,57 @@ const writesGoThroughActions = {
             importNames: ["createMaintenance", "updateMaintenance", "markMaintenanceDone", "removeMaintenance"],
             message: "Entretiens du homestead : passer par une action (ownerAction, ADR 0045).",
           },
+          {
+            name: "@/domains/tasks/categories",
+            importNames: ["createCategory", "updateCategory"],
+            message: "Catégorie de tâches : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/tasks/templates",
+            importNames: ["saveTemplate", "setTemplateEnabled", "deleteTemplate"],
+            message: "Modèle de tâches : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/tasks/projects",
+            importNames: ["createProject", "updateProject", "archiveProject"],
+            message: "Projet : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/lib/contexts/contexts",
+            importNames: ["createContext", "updateContext"],
+            message: "Contexte : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/lib/items/links",
+            importNames: ["linkItems", "unlinkItems"],
+            message: "Lien entre éléments : passer par une action (ADR 0045).",
+          },
+          { name: "@/lib/modules/settings", importNames: ["setModuleEnabled"], message: "Activer un module : action « modules.enable »." },
+          {
+            name: "@/domains/notes/quotes",
+            importNames: ["createQuote", "removeQuote"],
+            message: "Citation : passer par une action (ADR 0045).",
+          },
+          {
+            name: "@/domains/health/shopping",
+            importNames: ["addShoppingItem", "setShoppingDone", "removeShoppingItem", "clearDoneShopping"],
+            message: "Liste des courses : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/streameo/watch",
+            importNames: ["forgetWatch", "updateMediaSettings"],
+            message: "Streameo : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/hub/requests",
+            importNames: ["setRequestStatus"],
+            message: "État d'une demande : action « hub.request.status ».",
+          },
+          {
+            name: "@/domains/hub/close",
+            importNames: ["requestTaskClose"],
+            message: "Fermer une tâche du hub : action « hub.task.close ».",
+          },
         ],
       },
     ],

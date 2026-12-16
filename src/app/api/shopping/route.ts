@@ -1,17 +1,12 @@
-import { addShoppingItem, shoppingInputSchema } from "@/domains/health/shopping";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/shopping { label, quantity? } — ajoute une ligne à la liste de courses. */
+/** POST /api/shopping — ajoute un article à la liste des courses. Action `health.shopping.add`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, shoppingInputSchema);
-    return json({ item: await addShoppingItem(getPool(), input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "health.shopping.add"), { status: 201 });
   } catch (error) {
     return failure(error);
   }

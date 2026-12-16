@@ -1,19 +1,15 @@
-import { z } from "zod";
-import { setModuleEnabled } from "@/lib/modules/settings";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/modules/:id — active ou coupe un module livré { enabled }. */
+/** PATCH /api/modules/:id { enabled } — active ou coupe un module. Action `modules.enable`. */
 export const dynamic = "force-dynamic";
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const { id } = await params;
-    const { enabled } = await readJson(request, z.object({ enabled: z.boolean() }));
-    await setModuleEnabled(getPool(), id, enabled, "owner");
+    await ownerAction(request, "modules.enable", (body) => ({ ...(body as object), id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

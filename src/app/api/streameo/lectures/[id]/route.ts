@@ -1,17 +1,15 @@
-import { forgetWatch } from "@/domains/streameo/watch";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** DELETE /api/streameo/lectures/<id> — « Oublier » une lecture : elle sort de la reprise et de l'historique. */
+/** DELETE /api/streameo/lectures/:id — oublie une lecture. Action `streameo.watch.forget`. */
 export const dynamic = "force-dynamic";
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await forgetWatch(getPool(), id, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "streameo.watch.forget", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

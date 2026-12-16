@@ -1,18 +1,15 @@
-import { contextUpdateSchema, updateContext } from "@/lib/contexts/contexts";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/contexts/:id — renomme, recolore, réordonne ou archive un contexte. */
+/** PATCH /api/contexts/:id — modifie le contexte. Action `contexts.update`. */
 export const dynamic = "force-dynamic";
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const { id } = await params;
-    const input = await readJson(request, contextUpdateSchema);
-    return json({ context: await updateContext(getPool(), id, input, "owner") });
+    return json({ context: await ownerAction(request, "contexts.update", (patch) => ({ id, patch })) });
   } catch (error) {
     return failure(error);
   }

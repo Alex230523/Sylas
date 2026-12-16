@@ -109,3 +109,21 @@ Signature : ☐ Alex, le ……
 - [ ] Raccourci « Pour le Homestead » : partager un lien ; il arrive « à trier ».
 
 Signature : ☐ Alex, le ……
+
+## 8. Septième partie : organisation et petits modules
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                                           | Commande                   | Résultat                                                                |
+| -------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------- |
+| Lint (dont la règle des actions), types, unitaires | `npm run check`            | Vert, 494 tests (1 nouveau : politique de l'organisation)               |
+| Intégration                                        | `npm run test:integration` | Vert, 428 tests (2 nouveaux : lien et son audit, catégories et modèles) |
+| Bout en bout                                       | `npm run test:e2e`         | Vert, 92 parcours                                                       |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Tâches : créer un projet, ajouter une catégorie, couper un modèle de tâches.
+- [ ] Relier deux éléments depuis une fiche, puis défaire le lien.
+- [ ] Liste des courses : ajouter, cocher, vider les articles cochés.
+
+Signature : ☐ Alex, le ……

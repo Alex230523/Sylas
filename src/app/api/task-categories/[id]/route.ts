@@ -1,18 +1,15 @@
-import { categoryUpdateSchema, updateCategory } from "@/domains/tasks/categories";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/task-categories/:id { label?, position?, archived? } */
+/** PATCH /api/task-categories/:id — renomme, range ou archive la catégorie. Action `tasks.category.update`. */
 export const dynamic = "force-dynamic";
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const { id } = await params;
-    const input = await readJson(request, categoryUpdateSchema);
-    return json({ category: await updateCategory(getPool(), id, input) });
+    return json({ category: await ownerAction(request, "tasks.category.update", (patch) => ({ id, patch })) });
   } catch (error) {
     return failure(error);
   }

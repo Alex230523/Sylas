@@ -143,9 +143,9 @@ describe("projets et catégories", () => {
 
   it("gère les catégories du menu déroulant", async () => {
     expect((await listCategories(db.pool)).map((c) => c.id)).toContain("administratif");
-    await createCategory(db.pool, { id: "lectures", label: "Lectures" });
-    await expect(createCategory(db.pool, { id: "lectures", label: "Doublon" })).rejects.toMatchObject({ code: "CONFLICT" });
-    await updateCategory(db.pool, "lectures", { archived: true });
+    await createCategory(db.pool, { id: "lectures", label: "Lectures" }, "owner");
+    await expect(createCategory(db.pool, { id: "lectures", label: "Doublon" }, "owner")).rejects.toMatchObject({ code: "CONFLICT" });
+    await updateCategory(db.pool, "lectures", { archived: true }, "owner");
     expect((await listCategories(db.pool)).some((c) => c.id === "lectures")).toBe(false);
     expect((await listCategories(db.pool, { includeArchived: true })).find((c) => c.id === "lectures")?.archived).toBe(true);
   });
@@ -184,16 +184,23 @@ describe("modèles de préparation et de suivi", () => {
   });
 
   it("enregistre un modèle personnalisé et ses étapes", async () => {
-    const saved = await saveTemplate(db.pool, null, {
-      name: "Voyage",
-      keywords: ["vol", "voyage"],
-      steps: [
-        { title: "Préparer la valise", offsetDays: -1 },
-        { title: "Notes de frais", offsetDays: 2, importance: 1 },
-      ],
-    });
+    const saved = await saveTemplate(
+      db.pool,
+      null,
+      {
+        name: "Voyage",
+        keywords: ["vol", "voyage"],
+        steps: [
+          { title: "Préparer la valise", offsetDays: -1 },
+          { title: "Notes de frais", offsetDays: 2, importance: 1 },
+        ],
+      },
+      "owner",
+    );
     expect(saved.steps.map((s) => s.offsetDays)).toEqual([-1, 2]);
-    await expect(saveTemplate(db.pool, null, { name: "Vide", keywords: [], steps: [{ title: "x", offsetDays: 0 }] })).rejects.toThrow();
+    await expect(
+      saveTemplate(db.pool, null, { name: "Vide", keywords: [], steps: [{ title: "x", offsetDays: 0 }] }, "owner"),
+    ).rejects.toThrow();
   });
 });
 

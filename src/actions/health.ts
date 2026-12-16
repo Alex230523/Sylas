@@ -12,6 +12,7 @@ import {
   saveGenome,
   saveHealthProfile,
 } from "../domains/health/dossier";
+import { addShoppingItem, clearDoneShopping, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
 import { confirmSlot, intakeInputSchema, recordIntake, slotInputSchema } from "../domains/health/intakes";
 import {
   appointmentInputSchema,
@@ -276,4 +277,44 @@ export const confirmSlotAction = defineAction({
   effect: "create",
   input: slotInputSchema,
   run: async ({ db, actor }, input) => ({ recorded: await confirmSlot(db, input, actor) }),
+});
+
+// La liste des courses de la santé (compléments à racheter…) : pas de connexion
+// récente, comme une prise ; une IA n'y écrit pas plus qu'ailleurs en santé.
+const shopping = { ...health, recentAuth: false } as const;
+
+export const addShoppingAction = defineAction({
+  ...shopping,
+  name: "health.shopping.add",
+  summary: "Ajouter un article à la liste des courses",
+  effect: "create",
+  input: shoppingInputSchema,
+  run: async ({ db, actor }, input) => ({ item: await addShoppingItem(db, input, actor) }),
+});
+
+export const setShoppingDoneAction = defineAction({
+  ...shopping,
+  name: "health.shopping.done",
+  summary: "Cocher ou décocher un article de la liste des courses",
+  effect: "update",
+  input: z.object({ id: z.uuid(), done: z.boolean() }),
+  run: ({ db, actor }, input) => setShoppingDone(db, input.id, input.done, actor),
+});
+
+export const removeShoppingAction = defineAction({
+  ...shopping,
+  name: "health.shopping.remove",
+  summary: "Retirer un article de la liste des courses",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor }, input) => removeShoppingItem(db, input.id, actor),
+});
+
+export const clearShoppingAction = defineAction({
+  ...shopping,
+  name: "health.shopping.clear",
+  summary: "Vider les articles cochés de la liste des courses",
+  effect: "delete",
+  input: z.object({}),
+  run: async ({ db, actor }) => ({ removed: await clearDoneShopping(db, actor) }),
 });

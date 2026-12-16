@@ -1,13 +1,10 @@
-import { z } from "zod";
-import { deleteTemplate, saveTemplate, setTemplateEnabled, templateInputSchema } from "@/domains/tasks/templates";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
 /**
- * PUT    /api/task-templates/:id — remplace le modèle et ses étapes
- * PATCH  /api/task-templates/:id { enabled } — l'active ou le coupe
- * DELETE /api/task-templates/:id — le supprime (les tâches déjà créées restent)
+ * PUT    /api/task-templates/:id — remplace le modèle — `tasks.template.update`
+ * PATCH  /api/task-templates/:id { enabled } — l'active ou le coupe — `tasks.template.enable`
+ * DELETE /api/task-templates/:id — le retire — `tasks.template.delete`
  */
 export const dynamic = "force-dynamic";
 
@@ -15,11 +12,8 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function PUT(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const input = await readJson(request, templateInputSchema);
-    return json({ template: await saveTemplate(getPool(), id, input) });
+    const id = uuidParam((await params).id);
+    return json({ template: await ownerAction(request, "tasks.template.update", (template) => ({ id, template })) });
   } catch (error) {
     return failure(error);
   }
@@ -27,11 +21,8 @@ export async function PUT(request: Request, { params }: Context) {
 
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const { enabled } = await readJson(request, z.object({ enabled: z.boolean() }));
-    await setTemplateEnabled(getPool(), id, enabled);
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "tasks.template.enable", (body) => ({ ...(body as object), id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
@@ -40,10 +31,8 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await deleteTemplate(getPool(), id);
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "tasks.template.delete", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

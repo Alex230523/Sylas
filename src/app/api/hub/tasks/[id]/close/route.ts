@@ -1,23 +1,15 @@
-import { requestTaskClose } from "@/domains/hub/close";
-import { assertSameOrigin, failure, json, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/**
- * POST /api/hub/tasks/:id/close — « Fermer dans l'app » : la validation
- * d'Alex. La fermeture part vers l'application par sa boîte d'envoi, avec
- * une clé d'idempotence (jamais deux fois).
- */
+/** POST /api/hub/tasks/:id/close — ferme la tâche dans l'application d'où elle vient (par le worker). Action `hub.task.close`. */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await requestTaskClose(getPool(), id, "owner", requestMeta(request));
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "hub.task.close", () => ({ id }));
     return json({ ok: true }, { status: 202 });
   } catch (error) {
     return failure(error);

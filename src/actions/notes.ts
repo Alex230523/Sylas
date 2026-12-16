@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { retryMemo } from "../domains/notes/memo";
+import { createQuote, quoteInputSchema, removeQuote } from "../domains/notes/quotes";
 import { createNote, meetingNote, noteInputSchema, notePatchSchema, removeNote, updateNote } from "../domains/notes/notes";
 import { defineAction } from "./action";
 
@@ -61,4 +62,24 @@ export const retryMemoAction = defineAction({
   agents: "autonomous",
   input: z.object({ id }),
   run: ({ db, actor }, input) => retryMemo(db, input.id, actor),
+});
+
+export const createQuoteAction = defineAction({
+  name: "notes.quote.create",
+  module: "notes",
+  summary: "Garder une citation",
+  effect: "create",
+  agents: "autonomous",
+  input: quoteInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createQuote(db, input, actor) }),
+});
+
+export const removeQuoteAction = defineAction({
+  name: "notes.quote.remove",
+  module: "notes",
+  summary: "Retirer une citation",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeQuote(db, input.id, actor),
 });
