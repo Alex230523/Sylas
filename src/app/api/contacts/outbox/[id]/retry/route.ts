@@ -1,19 +1,13 @@
-import { retryContactOutboxEntry } from "@/domains/crm/outbox";
-import { assertSameOrigin, failure, json, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/contacts/outbox/:id/retry — remet en attente un envoi vers iCloud passé « en échec ». */
+/** POST /api/contacts/outbox/:id/retry — remet en attente un envoi vers iCloud passé « en échec ». Action `crm.outbox.retry`. */
 export const dynamic = "force-dynamic";
 
-type Context = { params: Promise<{ id: string }> };
-
-export async function POST(request: Request, { params }: Context) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const { id } = await params;
-    await retryContactOutboxEntry(getPool(), id, "owner", requestMeta(request));
+    await ownerAction(request, "crm.outbox.retry", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

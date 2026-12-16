@@ -51,7 +51,7 @@ Sécurité : un mail est une donnée non fiable (injection de prompt). L'IA qui 
 Détail technique : [src/domains/mail/README.md](../../src/domains/mail/README.md).
 
 - **Tables** (migration 0011) : `oauth_apps`, `oauth_states`, `mail_messages`, `mail_triage`, `mail_drafts`, `mail_outbox`, `parcels`.
-- **Événements émis** : `mail.received`, `mail.triaged`, `mail.reply_queued`, `mail.sent`, `mail.send_failed`, `mail.archive_requested`, `parcel.updated`, plus `item.*` du socle et `connector.sync_*`.
+- **Événements émis** : `mail.received`, `mail.triaged`, `mail.reply_queued`, `mail.sent`, `mail.send_failed`, `mail.archive_requested`, `parcel.updated`, plus `item.*` du socle (dont `item.updated` : traité, brouillon, tri relancé) et `connector.sync_*`.
 - **Événements écoutés** : aucun directement ; les règles du centre d'automatisations écoutent `mail.triaged`, `mail.received` et `mail.sent`.
 - **Écrans** : `/mails` (vues, comptes, recherche, colis), `/mails/[id]` (tri, actions, éléments liés, contenu, réponse), `/mails/digest`, Réglages › Mails, widgets « Mails à traiter » et « Colis » du cockpit.
 - **Routes** : `/api/mails/[id]` (traité), `/triage` (corriger), `/triage/relance`, `/draft` (proposer, enregistrer, supprimer), `/send`, `/archive`, `/html` ; `/api/parcels/[id]` ; `/api/mail/oauth-apps`, `/api/mail/accounts`, `/api/mail/accounts/[id]`, `/api/mail/oauth/retour`.

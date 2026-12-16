@@ -38,7 +38,7 @@ L'objet d'un mail (titre de l'élément), son résumé (`items.summary`) et son 
 
 ## Événements
 
-- **Émis** : `mail.received` (nouveau mail archivé), `mail.triaged` (type, urgence, méthode, réponse attendue, échéance présente, colis ou demande repérés — jamais l'expéditeur, l'objet ni le texte), `mail.reply_queued`, `mail.sent`, `mail.send_failed`, `mail.archive_requested`, `parcel.updated`, plus `item.*` du socle.
+- **Émis** : `mail.received` (nouveau mail archivé), `mail.triaged` (type, urgence, méthode, réponse attendue, échéance présente, colis ou demande repérés — jamais l'expéditeur, l'objet ni le texte), `mail.reply_queued`, `mail.sent`, `mail.send_failed`, `mail.archive_requested`, `parcel.updated`, plus `item.*` du socle (`item.updated` avec `handled`, `draft` ou `triage` quand un mail est marqué traité, son brouillon enregistré, proposé ou supprimé, son tri relancé).
 - **Écoutés** : aucun. Ce qui découle du tri (tâche, colis, demande au méga hub, rangement, relance) est fait par les règles du centre d'automatisations (`src/automations/builtin.ts`), qui écoutent `mail.triaged`, `mail.received` et `mail.sent`.
 
 ## Parcours d'un mail

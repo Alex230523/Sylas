@@ -1,0 +1,106 @@
+import { z } from "zod";
+import { discardDraft, draftInputSchema, queueReply, saveDraft } from "../domains/mail/drafts";
+import { setMailHandled } from "../domains/mail/inbox";
+import { queueArchive, retryReply } from "../domains/mail/outbox";
+import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
+import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
+import { defineAction } from "./action";
+
+/**
+ * Actions des mails (lot 15). ADR 0050 :
+ * - une IA peut ranger, marquer traité, préparer une réponse et relancer le
+ *   tri seule ;
+ * - envoyer une réponse ou jeter le brouillon d'Alex demande sa validation ;
+ * - corriger le tri lui est interdit : c'est la vérité d'Alex, gardée pour
+ *   évaluer le tri lui-même.
+ * Une IA qui lit un mail ne reçoit de toute façon aucun outil d'action
+ * (injection de prompt, AGENTS.md).
+ */
+
+const mailId = z.uuid();
+
+export const setHandledAction = defineAction({
+  name: "mail.handled.set",
+  module: "mails",
+  summary: "Marquer un mail traité dans SYLAS, ou le remettre à traiter",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id: mailId, handled: z.boolean() }),
+  run: ({ db, actor }, input) => setMailHandled(db, input.id, input.handled, actor),
+});
+
+export const archiveMailAction = defineAction({
+  name: "mail.archive",
+  module: "mails",
+  summary: "Ranger un mail dans les archives du fournisseur (Gmail, Outlook)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id: mailId }),
+  run: async ({ db, actor, meta }, input) => ({ queued: await queueArchive(db, input.id, { automatic: false, actor, meta }) }),
+});
+
+export const saveDraftAction = defineAction({
+  name: "mail.draft.save",
+  module: "mails",
+  summary: "Enregistrer le brouillon de réponse à un mail (rien n'est envoyé)",
+  effect: "update",
+  agents: "autonomous",
+  input: draftInputSchema.extend({ id: mailId }),
+  run: ({ db, actor }, { id, ...draft }) => saveDraft(db, id, draft, actor),
+});
+
+export const discardDraftAction = defineAction({
+  name: "mail.draft.discard",
+  module: "mails",
+  summary: "Supprimer le brouillon de réponse",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id: mailId }),
+  run: ({ db, actor }, input) => discardDraft(db, input.id, actor),
+});
+
+export const sendReplyAction = defineAction({
+  name: "mail.reply.send",
+  module: "mails",
+  summary: "Envoyer une réponse (ou renvoyer une réponse en échec)",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ id: mailId, reply: z.union([z.object({ retry: z.literal(true) }), draftInputSchema]) }),
+  run: async ({ db, actor, meta }, { id, reply }) => {
+    if ("retry" in reply) {
+      await retryReply(db, id, actor);
+      return { draft: null };
+    }
+    return { draft: await queueReply(db, id, reply, actor, meta) };
+  },
+});
+
+export const correctTriageAction = defineAction({
+  name: "mail.triage.correct",
+  module: "mails",
+  summary: "Corriger le tri d'un mail (définitif : l'IA ne repasse plus)",
+  effect: "update",
+  agents: "forbidden",
+  input: z.object({ id: mailId, correction: triageCorrectionSchema }),
+  run: ({ db, actor }, input) => correctTriage(db, input.id, input.correction, actor),
+});
+
+export const requeueTriageAction = defineAction({
+  name: "mail.triage.requeue",
+  module: "mails",
+  summary: "Remettre un mail « en échec » ou « ignoré » dans la file du tri",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id: mailId }),
+  run: ({ db, actor }, input) => requeueTriage(db, input.id, actor),
+});
+
+export const setParcelStatusAction = defineAction({
+  name: "mail.parcel.set_status",
+  module: "mails",
+  summary: "Corriger l'état d'un colis (livré, retourné, annulé…)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id: z.uuid(), status: parcelStatusSchema }),
+  run: ({ db, actor }, input) => setParcelStatus(db, input.id, input.status, actor),
+});

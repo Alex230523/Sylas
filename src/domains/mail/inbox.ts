@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { AppError } from "../../lib/errors";
-import type { Queryable } from "../../lib/db";
+import type { Actor } from "../../lib/audit/audit";
+import { withTransaction, type Queryable } from "../../lib/db";
+import { emitEvent } from "../../lib/events/events";
 import type { MailAddress, MailAttachment, MailFolder, MailType } from "./message";
 
 /**
@@ -264,13 +266,16 @@ export async function getMailDetail(db: Queryable, itemId: string): Promise<Mail
 }
 
 /** Marque un mail traité (ou le remet à traiter) dans SYLAS, sans toucher la boîte du fournisseur. */
-export async function setMailHandled(db: Queryable, itemId: string, handled: boolean): Promise<void> {
+export async function setMailHandled(db: Queryable, itemId: string, handled: boolean, actor: Actor): Promise<void> {
   if (!z.uuid().safeParse(itemId).success) throw new AppError("NOT_FOUND");
-  const result = await db.query(
-    `UPDATE mail_messages SET handled_at = CASE WHEN $2 THEN coalesce(handled_at, now()) ELSE NULL END WHERE item_id = $1`,
-    [itemId, handled],
-  );
-  if (!result.rowCount) throw new AppError("NOT_FOUND");
+  await withTransaction(db, async (client) => {
+    const result = await client.query(
+      `UPDATE mail_messages SET handled_at = CASE WHEN $2 THEN coalesce(handled_at, now()) ELSE NULL END WHERE item_id = $1`,
+      [itemId, handled],
+    );
+    if (!result.rowCount) throw new AppError("NOT_FOUND");
+    await emitEvent(client, { type: "item.updated", actor, itemId, payload: { fields: ["handled"] } });
+  });
 }
 
 export type MailAccount = {

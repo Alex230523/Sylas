@@ -136,8 +136,8 @@ export async function homeAssistantStatus(db: Queryable): Promise<HomeAssistantS
 }
 
 /** « Relire la maison » : le connecteur passe tout de suite. */
-export async function refreshHome(pool: Pool, actor: Actor): Promise<{ connected: boolean }> {
-  return withTransaction(pool, async (client) => {
+export async function refreshHome(db: Queryable, actor: Actor): Promise<{ connected: boolean }> {
+  return withTransaction(db, async (client) => {
     const row = await getConnector(client, HOME_ASSISTANT_CONNECTOR_ID);
     if (!row?.enabled) return { connected: false };
     await requestSync(client, HOME_ASSISTANT_CONNECTOR_ID, actor);

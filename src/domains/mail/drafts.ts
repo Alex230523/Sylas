@@ -173,6 +173,7 @@ export async function proposeReply(
             ],
           )
         ).rows[0]!;
+    await emitEvent(client, { type: "item.updated", actor: options.actor, itemId: mailItemId, payload: { fields: ["draft"] } });
     return toDraft(row);
   });
 }
@@ -188,7 +189,7 @@ export const draftInputSchema = z.object({
 });
 
 /** Alex écrit ou corrige le brouillon. */
-export async function saveDraft(db: Queryable, mailItemId: string, input: z.input<typeof draftInputSchema>): Promise<Draft> {
+export async function saveDraft(db: Queryable, mailItemId: string, input: z.input<typeof draftInputSchema>, actor: Actor): Promise<Draft> {
   const data = draftInputSchema.parse(input);
   const original = await loadOriginal(db, mailItemId);
   return withTransaction(db, async (client) => {
@@ -218,6 +219,7 @@ export async function saveDraft(db: Queryable, mailItemId: string, input: z.inpu
             [mailItemId, ...values, newMessageId(original.account_address)],
           )
         ).rows[0]!;
+    await emitEvent(client, { type: "item.updated", actor, itemId: mailItemId, payload: { fields: ["draft"] } });
     return toDraft(row);
   });
 }
@@ -234,7 +236,7 @@ export async function queueReply(
   meta: { ipAddress?: string | null; userAgent?: string | null } = {},
 ): Promise<Draft> {
   return withTransaction(db, async (client) => {
-    const draft = await saveDraft(client, mailItemId, input);
+    const draft = await saveDraft(client, mailItemId, input, actor);
     const original = await loadOriginal(client, mailItemId);
     await client.query(`UPDATE mail_drafts SET status = 'queued', queued_at = now() WHERE id = $1`, [draft.id]);
     await client.query(`INSERT INTO mail_outbox (connector_id, operation, draft_id, mail_item_id) VALUES ($1, 'send', $2, $3)`, [
@@ -260,9 +262,13 @@ export async function queueReply(
   });
 }
 
-export async function discardDraft(db: Queryable, mailItemId: string): Promise<void> {
-  const result = await db.query(`UPDATE mail_drafts SET status = 'discarded' WHERE mail_item_id = $1 AND status IN ('draft', 'failed')`, [
-    mailItemId,
-  ]);
-  if (!result.rowCount) throw new AppError("NOT_FOUND", "aucun brouillon à supprimer");
+export async function discardDraft(db: Queryable, mailItemId: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const result = await client.query(
+      `UPDATE mail_drafts SET status = 'discarded' WHERE mail_item_id = $1 AND status IN ('draft', 'failed')`,
+      [mailItemId],
+    );
+    if (!result.rowCount) throw new AppError("NOT_FOUND", "aucun brouillon à supprimer");
+    await emitEvent(client, { type: "item.updated", actor, itemId: mailItemId, payload: { fields: ["draft"] } });
+  });
 }

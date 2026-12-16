@@ -1,20 +1,15 @@
-import { organizationPatchSchema, updateOrganization } from "@/domains/crm/organizations";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/organizations/:id — site, domaine des mails, notes, contexte. */
+/** PATCH /api/organizations/:id — site, domaine des mails, notes, contexte. Action `crm.organization.update`. */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const patch = await readJson(request, organizationPatchSchema);
-    return json({ organization: await updateOrganization(getPool(), id, patch, "owner") });
+    const id = uuidParam((await params).id);
+    return json({ organization: await ownerAction(request, "crm.organization.update", (patch) => ({ id, patch })) });
   } catch (error) {
     return failure(error);
   }

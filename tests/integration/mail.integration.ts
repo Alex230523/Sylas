@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { runAction } from "@/actions/run";
 import { decryptField, generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listAudit } from "@/lib/audit/audit";
 import { listEvents } from "@/lib/events/events";
@@ -433,7 +434,7 @@ describe("tri des mails", () => {
     const detail = (await getMailDetail(db.pool, mail.itemId))!;
     expect(detail.triage).toMatchObject({ type: "action", urgency: 4, method: "owner" });
     expect(detail.contextId).toBe("tigerstorm");
-    await expect(requeueTriage(db.pool, mail.itemId)).rejects.toThrow();
+    await expect(requeueTriage(db.pool, mail.itemId, "owner")).rejects.toThrow();
     // La correction devient un cas du jeu de test (npm run ai:eval -- --avec-corrections).
     const cases = await correctedMailsForEval(db.pool);
     expect(cases.find((c) => c.itemId === mail.itemId)).toMatchObject({
@@ -507,6 +508,33 @@ describe("réponses et boîte d'envoi (Gmail)", () => {
     await push(gmailId);
     expect(fake.gmail.get(id)!.labelIds).not.toContain("INBOX");
     expect((await mailByProviderId(id))!.folder).toBe("archive");
+  });
+
+  it("passe par les actions : « traité », brouillon et envoi, chacun avec son événement ; l'envoi par une IA attend Alex", async () => {
+    const id = fake.gmailReceive({ from: "Club <club3@example.test>", subject: "Par les actions", text: "x" });
+    await sync(gmailId);
+    const mail = (await mailByProviderId(id))!;
+    const owner = { kind: "owner" } as const;
+    const agent = { kind: "agent", agentId: "assistant" } as const;
+    await runAction(db.pool, agent, "mail.handled.set", { id: mail.item_id, handled: true });
+    const draft = { to: [{ address: "club3@example.test" }], subject: "Re: Par les actions", body: "Merci !" };
+    await runAction(db.pool, agent, "mail.draft.save", { id: mail.item_id, ...draft });
+    await expect(runAction(db.pool, agent, "mail.reply.send", { id: mail.item_id, reply: draft })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(runAction(db.pool, agent, "mail.draft.discard", { id: mail.item_id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await runAction(db.pool, owner, "mail.draft.discard", { id: mail.item_id });
+    const events = await db.pool.query<{ actor: string; payload: { fields: string[] } }>(
+      `SELECT actor, payload FROM events WHERE item_id = $1 AND type = 'item.updated' ORDER BY id`,
+      [mail.item_id],
+    );
+    expect(events.rows.map((e) => [e.actor, e.payload.fields[0]])).toEqual([
+      ["ai", "handled"],
+      ["ai", "draft"],
+      ["owner", "draft"],
+    ]);
+    const queued = await db.pool.query(`SELECT 1 FROM mail_outbox WHERE mail_item_id = $1 AND operation = 'send'`, [mail.item_id]);
+    expect(queued.rowCount).toBe(0);
   });
 
   it("télécharge une pièce jointe demandée et la range dans le coffre chiffré (lot 3)", async () => {

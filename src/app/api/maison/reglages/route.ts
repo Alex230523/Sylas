@@ -1,17 +1,12 @@
-import { homeSettingsSchema, updateHomeSettings } from "@/domains/home/entities";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/maison/reglages — scènes des règles, boîtes et texte de la réponse automatique. */
+/** PATCH /api/maison/reglages — scènes des règles, boîtes et texte de la réponse automatique. Action `home.settings.update`. */
 export const dynamic = "force-dynamic";
 
 export async function PATCH(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, homeSettingsSchema);
-    return json(await updateHomeSettings(getPool(), input, "owner"));
+    return json(await ownerAction(request, "home.settings.update"));
   } catch (error) {
     return failure(error);
   }
