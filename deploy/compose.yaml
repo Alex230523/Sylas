@@ -403,7 +403,7 @@ services:
   # ne découvre pas seul s'ajoute par son adresse. Une clé Zigbee ou Z-Wave se
   # donne avec « devices » (voir le runbook). Environ 500 Mo de RAM.
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.11.3
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
     profiles: [maison]
     restart: unless-stopped
     environment:
