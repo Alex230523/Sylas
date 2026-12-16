@@ -183,7 +183,7 @@ services:
 
   # ── Accès privé : Tailscale + Caddy ─────────────────────────────────────
   tailscale:
-    image: tailscale/tailscale:v1.104.7
+    image: tailscale/tailscale:v1.106.5
     hostname: ${TS_HOSTNAME:-sylas}
     restart: unless-stopped
     environment:
