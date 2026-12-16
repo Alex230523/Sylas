@@ -27,6 +27,7 @@ SYLAS est la plateforme de gestion personnelle d'Alex, hébergée sur une machin
 5. Toute modification de données émet son événement (`emitEvent`) **dans la même transaction**. Les charges utiles décrivent ce qui s'est passé, jamais le contenu (pas de titre, pas de donnée de santé).
 6. Toute action sensible écrit dans le journal d'audit (`audit`), sans jamais y mettre de secret.
 7. Requêtes SQL toujours paramétrées (`$1`, `$2`…). Pas d'ORM.
+8. Un schéma de modification (PATCH) se tire du schéma de création avec `patchOf` (`src/lib/patch.ts`), jamais `.partial()` : avec Zod 4, `.partial()` garde les `.default()` et remet les champs absents à leur valeur par défaut. `tests/unit/patch-schemas.test.ts` le vérifie.
 
 ## Base de données
 
