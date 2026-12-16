@@ -98,6 +98,29 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
     }
   });
 
+  it("journal : une IA n'écrit jamais l'entrée d'Alex et ne coche pas ses habitudes", () => {
+    for (const name of ["journal.entry.save", "journal.habit.check"] as const) {
+      expect(authorize(agent, getAction(name))).toEqual({ allowed: false, reason: `${name} est interdit aux agents` });
+    }
+    expect(authorize(agent, getAction("journal.day.capture")).allowed).toBe(true);
+  });
+
+  it("notes, voyages, Hall of Fame : écrire et préparer seule, retirer sur validation", () => {
+    for (const name of [
+      "notes.note.create",
+      "notes.note.update",
+      "travel.trip.create",
+      "travel.stop.add",
+      "hof.ticket.create",
+      "hof.bucket.add",
+    ] as const) {
+      expect(authorize(agent, getAction(name)).allowed).toBe(true);
+    }
+    const removals = listActions().filter((a) => ["notes", "voyages", "hall-of-fame"].includes(a.module) && a.effect === "delete");
+    expect(removals.length).toBeGreaterThan(5);
+    for (const action of removals) expect(action.agents).toBe("validation");
+  });
+
   it("l'acteur du journal suit qui agit", () => {
     expect(actorOf(owner)).toBe("owner");
     expect(actorOf(capture)).toBe("owner");

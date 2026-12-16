@@ -116,10 +116,13 @@ export async function memoFailed(db: Queryable, id: string): Promise<"retry" | "
 }
 
 /** « Refaire le compte rendu » : un mémo échoué repart en file. */
-export async function retryMemo(db: Queryable, id: string): Promise<void> {
-  const updated = await db.query(
-    `UPDATE notes SET memo_status = 'pending', memo_attempts = 0 WHERE item_id = $1 AND memo_status = 'failed'`,
-    [id],
-  );
-  if (!updated.rowCount) throw new AppError("NOT_FOUND", "aucun compte rendu à refaire pour cette note");
+export async function retryMemo(db: Queryable, id: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const updated = await client.query(
+      `UPDATE notes SET memo_status = 'pending', memo_attempts = 0 WHERE item_id = $1 AND memo_status = 'failed'`,
+      [id],
+    );
+    if (!updated.rowCount) throw new AppError("NOT_FOUND", "aucun compte rendu à refaire pour cette note");
+    await emitEvent(client, { type: "item.updated", actor, itemId: id, payload: { fields: ["memo"] } });
+  });
 }

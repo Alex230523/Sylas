@@ -1,18 +1,15 @@
-import { addStop, stopInputSchema } from "@/domains/travel/trips";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/voyages/:id/etapes — ajoute une étape (lieu connu ou nouveau lieu) à la fin de l'itinéraire. */
+/** POST /api/voyages/:id/etapes — ajoute une étape. Action `travel.stop.add`. */
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const input = await readJson(request, stopInputSchema);
-    return json({ id: await addStop(getPool(), id, input, "owner") }, { status: 201 });
+    const id = uuidParam((await params).id);
+    return json(await ownerAction(request, "travel.stop.add", (stop) => ({ tripId: id, stop })), { status: 201 });
   } catch (error) {
     return failure(error);
   }

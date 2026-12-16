@@ -1,25 +1,22 @@
 import { AppError } from "@/lib/errors";
 import { isLocalDate } from "@/lib/time";
-import { entryInputSchema, saveEntry } from "@/domains/journal/entries";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getKeyring, getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
 /**
  * PUT /api/journal/:jour { text?, mood? } — écrit l'entrée d'un jour (texte
  * chiffré, humeur 1 à 5). Pas de jour à venir. La réponse ne renvoie pas le
- * texte : l'écran le relit lui-même.
+ * texte : l'écran le relit lui-même. Action `journal.entry.save`.
  */
 export const dynamic = "force-dynamic";
 
-export async function PUT(request: Request, { params }: { params: Promise<{ jour: string }> }) {
+type Context = { params: Promise<{ jour: string }> };
+
+export async function PUT(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const { jour } = await params;
     if (!isLocalDate(jour)) throw new AppError("NOT_FOUND", "jour invalide");
-    const input = await readJson(request, entryInputSchema, 64 * 1024);
-    const entry = await saveEntry(getPool(), getKeyring(), jour, input, "owner");
+    const entry = await ownerAction(request, "journal.entry.save", (body) => ({ day: jour, entry: body }));
     return json({ id: entry.id, day: entry.day, mood: entry.mood, writtenAt: entry.writtenAt });
   } catch (error) {
     return failure(error);

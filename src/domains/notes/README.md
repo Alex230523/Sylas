@@ -28,7 +28,7 @@ La fonction SQL `sylas_dot(real[], real[])` donne le produit scalaire de deux ve
 
 ## Événements
 
-- **Émis** : `note.saved` (créée ou non, mots, liens), `note.memo_received`, `note.memo_summarized` (nombre de tâches), `import.notion_knowledge_completed` (nombres), plus `item.*` et `link.*` (mentions). Jamais un titre ni un texte.
+- **Émis** : `note.saved` (créée ou non, mots, liens), `note.memo_received`, `note.memo_summarized` (nombre de tâches), `import.notion_knowledge_completed` (nombres), plus `item.*` (dont `item.updated` avec `memo` quand le compte rendu d'un mémo est relancé) et `link.*` (mentions). Jamais un titre ni un texte.
 - **Audit** : `notes.note_removed`, `notes.quote_removed`.
 - **Écoutés** : `note.memo_received` → « Compte rendu de réunion ».
 

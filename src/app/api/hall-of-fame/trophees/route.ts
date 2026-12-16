@@ -1,17 +1,12 @@
-import { createTrophy, trophyInputSchema } from "@/domains/halloffame/trophies";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/hall-of-fame/trophees — un trophée d'Alex (permis, diplôme, sommet…). */
+/** POST /api/hall-of-fame/trophees — ajoute un trophée. Action `hof.trophy.create`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, trophyInputSchema);
-    return json({ id: await createTrophy(getPool(), input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "hof.trophy.create"), { status: 201 });
   } catch (error) {
     return failure(error);
   }

@@ -4,19 +4,23 @@ Toute écriture d'un module migré passe par une **action** : un nom (`tasks.cre
 
 ## Fichiers
 
-| Fichier       | Rôle                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `action.ts`   | `Principal` (qui agit), `defineAction`, `authorize` (la règle commune), `actorOf` (l'acteur du journal)                         |
-| `run.ts`      | `runAction(db, principal, nom, entrée, meta)` : valide, autorise (un refus va au journal d'audit), exécute dans une transaction |
-| `registry.ts` | Le catalogue : seules ces actions existent pour les portes                                                                      |
-| `tasks.ts`    | Tâches : `tasks.create`, `tasks.capture`, `tasks.update`, `tasks.archive`, `tasks.plan` ; `sport.maintenance_done`              |
-| `business.ts` | Fenêtres de projet : plafonds, journées défrayées, sponsors et subsides, versements                                             |
-| `agenda.ts`   | Agenda : événements, dates d'une série, conflits, relance d'un envoi, réglages d'un calendrier ; échéances récurrentes          |
-| `finances.ts` | Finances : classement, propositions de Claude, avances, budgets suivis, consentement bancaire, réglages ; budget de SYLAS       |
-| `mail.ts`     | Mails : traité, rangement, brouillon, envoi, tri (correction, relance), état d'un colis                                         |
-| `crm.ts`      | CRM : personnes, organisations, échanges notés, relations, carnets, relance vers iCloud                                         |
-| `home.ts`     | Page Maison : favoris, réglages, taille de « Chez moi », relire la maison                                                       |
-| `health.ts`   | Santé : fiche, problèmes, vaccins, soignants, rendez-vous, prises de sang, génome, traitements, prises                          |
+| Fichier           | Rôle                                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `action.ts`       | `Principal` (qui agit), `defineAction`, `authorize` (la règle commune), `actorOf` (l'acteur du journal)                         |
+| `run.ts`          | `runAction(db, principal, nom, entrée, meta)` : valide, autorise (un refus va au journal d'audit), exécute dans une transaction |
+| `registry.ts`     | Le catalogue : seules ces actions existent pour les portes                                                                      |
+| `tasks.ts`        | Tâches : `tasks.create`, `tasks.capture`, `tasks.update`, `tasks.archive`, `tasks.plan` ; `sport.maintenance_done`              |
+| `business.ts`     | Fenêtres de projet : plafonds, journées défrayées, sponsors et subsides, versements                                             |
+| `agenda.ts`       | Agenda : événements, dates d'une série, conflits, relance d'un envoi, réglages d'un calendrier ; échéances récurrentes          |
+| `finances.ts`     | Finances : classement, propositions de Claude, avances, budgets suivis, consentement bancaire, réglages ; budget de SYLAS       |
+| `mail.ts`         | Mails : traité, rangement, brouillon, envoi, tri (correction, relance), état d'un colis                                         |
+| `crm.ts`          | CRM : personnes, organisations, échanges notés, relations, carnets, relance vers iCloud                                         |
+| `home.ts`         | Page Maison : favoris, réglages, taille de « Chez moi », relire la maison                                                       |
+| `notes.ts`        | Notes : écrire, modifier, retirer, note de réunion, compte rendu d'un mémo                                                      |
+| `travel.ts`       | Voyages : voyages, étapes, lieux, checklist, couverture, photos, dépenses, carnet                                               |
+| `journal.ts`      | Journal : entrée du jour (chiffrée), photographie de la journée, habitudes                                                      |
+| `hall-of-fame.ts` | Hall of Fame : billets, bucket list, objectifs de l'année, trophées, récap de l'année                                           |
+| `health.ts`       | Santé : fiche, problèmes, vaccins, soignants, rendez-vous, prises de sang, génome, traitements, prises                          |
 
 Côté Next.js, `ownerAction(request, nom, (corps) => entrée, { maxBytes })` (`src/server/actions.ts`) fait origine, session, corps JSON borné et action d'un coup ; `ownerUploadAction` fait de même pour un fichier (le génome). Une action marquée `recentAuth` (la santé) exige une connexion récente : la porte le vérifie avant de lire la demande. Une action qui chiffre lit le trousseau par `keyringOf(ctx)` : la porte le prête (`services.keyring`), un appel sans trousseau échoue avant d'écrire quoi que ce soit.
 
@@ -42,16 +46,20 @@ Un refus répond `FORBIDDEN` et s'inscrit au journal d'audit (`action.denied` : 
 
 ## Politique des agents par module (ADR 0050)
 
-| Module   | Seule                                                                      | Sur validation                                                 | Interdit                                                                                 |
-| -------- | -------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Tâches   | créer, modifier, archiver, échéances                                       | placer dans l'agenda, retirer une échéance                     | —                                                                                        |
-| Agenda   | relancer un envoi en échec                                                 | créer, modifier, supprimer un événement ; conflit ; calendrier | —                                                                                        |
-| Finances | classer une transaction (annulable par Alex)                               | avance, entité d'un budget, consentement, coût fixe            | trancher ses propres propositions, annuler un classement, ses limites, plafond du budget |
-| Santé    | —                                                                          | —                                                              | tout                                                                                     |
-| Mails    | traité, ranger, préparer un brouillon, relancer le tri, colis              | envoyer, jeter un brouillon                                    | corriger le tri (c'est la vérité d'Alex)                                                 |
-| CRM      | organisation, noter un échange, relier deux personnes, relance vers iCloud | personne (iCloud), retirer un échange ou une relation, carnet  | —                                                                                        |
-| Maison   | épingler un appareil, relire la maison                                     | réglages, taille de « Chez moi »                               | —                                                                                        |
+| Module       | Seule                                                                      | Sur validation                                                           | Interdit                                                                                 |
+| ------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Tâches       | créer, modifier, archiver, échéances                                       | placer dans l'agenda, retirer une échéance                               | —                                                                                        |
+| Agenda       | relancer un envoi en échec                                                 | créer, modifier, supprimer un événement ; conflit ; calendrier           | —                                                                                        |
+| Finances     | classer une transaction (annulable par Alex)                               | avance, entité d'un budget, consentement, coût fixe                      | trancher ses propres propositions, annuler un classement, ses limites, plafond du budget |
+| Santé        | —                                                                          | —                                                                        | tout                                                                                     |
+| Mails        | traité, ranger, préparer un brouillon, relancer le tri, colis              | envoyer, jeter un brouillon                                              | corriger le tri (c'est la vérité d'Alex)                                                 |
+| CRM          | organisation, noter un échange, relier deux personnes, relance vers iCloud | personne (iCloud), retirer un échange ou une relation, carnet            | —                                                                                        |
+| Maison       | épingler un appareil, relire la maison                                     | réglages, taille de « Chez moi »                                         | —                                                                                        |
+| Notes        | écrire, modifier, note de réunion, relancer un compte rendu                | retirer                                                                  | —                                                                                        |
+| Voyages      | créer, modifier, étapes, lieux, checklist, couverture, relier une dépense  | retirer, détacher une dépense, écrire le carnet                          | —                                                                                        |
+| Journal      | photographier la journée                                                   | organiser les habitudes                                                  | écrire l'entrée du jour, cocher une habitude                                             |
+| Hall of Fame | billet, idée de bucket list, recalculer le récap                           | cocher la bucket list, objectifs, trophées, texte du cadre, tout retrait | —                                                                                        |
 
 ## Pas encore migré
 
-Les notes, les voyages, le homestead, l'inventaire et les autres modules ; les connexions de connecteurs et de boîtes (identifiants d'Apple Calendar, d'Actual, de Home Assistant, jetons des boîtes mail : ce sont des secrets, lot 20) ; les appels à l'IA (proposer un brouillon, un message) et les gestes sur un service extérieur (appareil de la maison, fin d'une absence), qui ne doivent pas tenir une transaction ouverte pendant l'appel ; le worker, les automatisations et l'exécution des propositions de l'assistant appellent encore le cœur directement. Ils passent aux actions module par module ; les propositions deviendront le chemin « sur validation » des agents au lot 17.
+Le sport (sauf l'entretien), le homestead, l'inventaire et les autres modules ; les connexions de connecteurs et de boîtes (identifiants d'Apple Calendar, d'Actual, de Home Assistant, jetons des boîtes mail : ce sont des secrets, lot 20) ; les appels à l'IA (proposer un brouillon, un message) et les gestes sur un service extérieur (appareil de la maison, fin d'une absence), qui ne doivent pas tenir une transaction ouverte pendant l'appel ; le worker, les automatisations et l'exécution des propositions de l'assistant appellent encore le cœur directement. Ils passent aux actions module par module ; les propositions deviendront le chemin « sur validation » des agents au lot 17.

@@ -1,0 +1,184 @@
+import { z } from "zod";
+import { rereadTripPhotos } from "../connectors/photos-accounts";
+import { saveJournal } from "../domains/travel/journal";
+import { assetIdSchema, setTripCover } from "../domains/travel/photos";
+import { createPlace, placeInputSchema, placePatchSchema, removePlace, updatePlace } from "../domains/travel/places";
+import {
+  addChecklist,
+  addStop,
+  createTrip,
+  linkTripTransaction,
+  moveStop,
+  removeStop,
+  removeTrip,
+  stopInputSchema,
+  stopPatchSchema,
+  tripInputSchema,
+  tripPatchSchema,
+  unlinkTripTransaction,
+  updateStop,
+  updateTrip,
+} from "../domains/travel/trips";
+import { localDate } from "../lib/time";
+import { defineAction } from "./action";
+
+/**
+ * Actions des voyages (lot 15). Préparer un voyage — le créer, ses étapes,
+ * ses lieux, sa checklist, relier une dépense — une IA le fait seule
+ * (ADR 0050 : « préparer »). Retirer quelque chose, et écrire dans le carnet
+ * de voyage (le texte d'Alex), demandent sa validation.
+ */
+
+const id = z.uuid();
+const direction = z.enum(["up", "down"]);
+
+export const createTripAction = defineAction({
+  name: "travel.trip.create",
+  module: "voyages",
+  summary: "Créer un voyage",
+  effect: "create",
+  agents: "autonomous",
+  input: tripInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createTrip(db, input, actor) }),
+});
+
+export const updateTripAction = defineAction({
+  name: "travel.trip.update",
+  module: "voyages",
+  summary: "Modifier un voyage (nom, destination, dates, budget)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, patch: tripPatchSchema }),
+  run: async ({ db, actor }, input) => ({ fields: await updateTrip(db, input.id, input.patch, actor) }),
+});
+
+export const removeTripAction = defineAction({
+  name: "travel.trip.remove",
+  module: "voyages",
+  summary: "Retirer un voyage (billets, lieux et dépenses restent)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeTrip(db, input.id, actor),
+});
+
+export const addStopAction = defineAction({
+  name: "travel.stop.add",
+  module: "voyages",
+  summary: "Ajouter une étape à un voyage",
+  effect: "create",
+  agents: "autonomous",
+  input: z.object({ tripId: id, stop: stopInputSchema }),
+  run: async ({ db, actor }, input) => ({ id: await addStop(db, input.tripId, input.stop, actor) }),
+});
+
+export const updateStopAction = defineAction({
+  name: "travel.stop.update",
+  module: "voyages",
+  summary: "Modifier une étape (dates, notes) ou la déplacer",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ tripId: id, stopId: id, change: z.union([z.object({ move: direction }), stopPatchSchema]) }),
+  run: ({ db, actor }, { tripId, stopId, change }) =>
+    "move" in change ? moveStop(db, tripId, stopId, change.move, actor) : updateStop(db, tripId, stopId, change, actor),
+});
+
+export const removeStopAction = defineAction({
+  name: "travel.stop.remove",
+  module: "voyages",
+  summary: "Retirer une étape",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ tripId: id, stopId: id }),
+  run: ({ db, actor }, input) => removeStop(db, input.tripId, input.stopId, actor),
+});
+
+export const addChecklistAction = defineAction({
+  name: "travel.checklist.add",
+  module: "voyages",
+  summary: "Ajouter les tâches de la checklist type d'un voyage",
+  effect: "create",
+  agents: "autonomous",
+  input: z.object({ tripId: id }),
+  run: async ({ db, actor }, input) => ({ created: await addChecklist(db, input.tripId, actor) }),
+});
+
+export const setCoverAction = defineAction({
+  name: "travel.cover.set",
+  module: "voyages",
+  summary: "Choisir la photo de couverture d'un voyage",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ tripId: id, assetId: assetIdSchema }),
+  run: ({ db, actor }, input) => setTripCover(db, input.tripId, input.assetId, actor),
+});
+
+export const rereadPhotosAction = defineAction({
+  name: "travel.photos.reread",
+  module: "voyages",
+  summary: "Relire les photos d'un voyage dans Immich (au prochain passage)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ tripId: id }),
+  run: ({ db, actor }, input) => rereadTripPhotos(db, input.tripId, actor),
+});
+
+export const linkExpenseAction = defineAction({
+  name: "travel.expense.link",
+  module: "voyages",
+  summary: "Relier une dépense à un voyage",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ tripId: id, transactionId: id }),
+  run: ({ db, actor }, input) => linkTripTransaction(db, input.tripId, input.transactionId, actor),
+});
+
+export const unlinkExpenseAction = defineAction({
+  name: "travel.expense.unlink",
+  module: "voyages",
+  summary: "Détacher une dépense d'un voyage",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ tripId: id, transactionId: id }),
+  run: ({ db, actor }, input) => unlinkTripTransaction(db, input.tripId, input.transactionId, actor),
+});
+
+export const saveJournalAction = defineAction({
+  name: "travel.journal.save",
+  module: "voyages",
+  summary: "Écrire le carnet d'un voyage",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ tripId: id, text: z.string().max(20_000).nullable() }),
+  run: ({ db, actor }, input) => saveJournal(db, input.tripId, input.text, actor),
+});
+
+export const createPlaceAction = defineAction({
+  name: "travel.place.create",
+  module: "voyages",
+  summary: "Ajouter un lieu (visité, à voir)",
+  effect: "create",
+  agents: "autonomous",
+  input: placeInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createPlace(db, input, actor, { today: localDate() }) }),
+});
+
+export const updatePlaceAction = defineAction({
+  name: "travel.place.update",
+  module: "voyages",
+  summary: "Modifier un lieu",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, patch: placePatchSchema }),
+  run: ({ db, actor }, input) => updatePlace(db, input.id, input.patch, actor),
+});
+
+export const removePlaceAction = defineAction({
+  name: "travel.place.remove",
+  module: "voyages",
+  summary: "Retirer un lieu",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removePlace(db, input.id, actor),
+});

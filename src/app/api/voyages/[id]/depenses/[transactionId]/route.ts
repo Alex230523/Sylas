@@ -1,17 +1,17 @@
-import { unlinkTripTransaction } from "@/domains/travel/trips";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** DELETE /api/voyages/:id/depenses/:transactionId — délie une dépense du voyage (la transaction reste dans les Finances). */
+/** DELETE /api/voyages/:id/depenses/:transactionId — détache la dépense du voyage. Action `travel.expense.unlink`. */
 export const dynamic = "force-dynamic";
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string; transactionId: string }> }) {
+type Context = { params: Promise<{ id: string; transactionId: string }> };
+
+export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id, transactionId } = await params;
-    await unlinkTripTransaction(getPool(), id, transactionId, "owner");
+    const p = await params;
+    const id = uuidParam(p.id);
+    const transactionId = uuidParam(p.transactionId);
+    await ownerAction(request, "travel.expense.unlink", () => ({ tripId: id, transactionId }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

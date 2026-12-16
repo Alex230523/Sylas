@@ -1,17 +1,13 @@
-import { createNote, noteInputSchema } from "@/domains/notes/notes";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { NOTE_MAX_BYTES } from "@/actions/notes";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/notes — une note (vide, depuis un modèle, ou elle-même un modèle). */
+/** POST /api/notes — écrit une note. Action `notes.note.create`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, noteInputSchema, 600 * 1024);
-    return json({ id: await createNote(getPool(), input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "notes.note.create", (body) => body, { maxBytes: NOTE_MAX_BYTES }), { status: 201 });
   } catch (error) {
     return failure(error);
   }

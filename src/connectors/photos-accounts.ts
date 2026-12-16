@@ -114,8 +114,8 @@ export async function immichStatus(db: Queryable): Promise<ImmichStatus> {
 }
 
 /** « Relire les photos » d'un voyage : il passe en tête, et le connecteur est réveillé. */
-export async function rereadTripPhotos(pool: Pool, tripId: string, actor: Actor): Promise<{ connected: boolean }> {
-  return withTransaction(pool, async (client) => {
+export async function rereadTripPhotos(db: Queryable, tripId: string, actor: Actor): Promise<{ connected: boolean }> {
+  return withTransaction(db, async (client) => {
     await requestTripPhotos(client, tripId);
     const row = await getConnector(client, IMMICH_CONNECTOR_ID);
     if (!row?.enabled) return { connected: false };
