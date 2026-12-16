@@ -61,3 +61,22 @@ Signature : ☐ Alex, le ……
 - [ ] Repasser « Commun » à « Privé » : le Calendrier du proche se vide.
 
 Signature : ☐ Alex, le ……
+
+## 4. Quatrième partie : l'espace « Maison »
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                              | Commande                   | Résultat                                                                |
+| ------------------------------------- | -------------------------- | ----------------------------------------------------------------------- |
+| Lint, mise en forme, types, unitaires | `npm run check`            | Vert, 499 tests (3 nouveaux : la part de la maison confiée aux proches) |
+| Intégration                           | `npm run test:integration` | Vert, 446 tests (3 nouveaux : `shared-home.integration.ts`)             |
+| Bout en bout                          | `npm run test:e2e`         | Vert, 97 parcours (le proche allume une lampe ; la serrure répond 403)  |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`, Home Assistant branché)
+
+- [ ] Depuis le compte du proche (Maison en écriture) : « Mes espaces » › Maison montre tes pièces, lumières, chauffage, volets et la température.
+- [ ] Ni serrure, ni alarme, ni garage, ni fenêtre, ni capteur de mouvement, ni scène.
+- [ ] Allumer une lampe : elle s'allume, et Home Assistant le montre.
+- [ ] Repasser la Maison en lecture : les boutons disparaissent, l'état reste.
+
+Signature : ☐ Alex, le ……

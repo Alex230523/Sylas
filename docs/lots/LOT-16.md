@@ -91,3 +91,28 @@ Dans cette première partie, un proche n'a encore **aucun contenu** : sa page «
   - intégration : `shared-calendar.integration.ts` (rien de partagé par défaut, refus à une IA et à un proche, calendrier non partagé invisible, notes jamais montrées, événement annulé, calendrier repris) ;
   - bout en bout : `lot-16.spec.ts` (Alex partage son agenda ; Camille voit l'événement commun et son lieu, jamais ses notes).
 - **Suite** : Maison, Streameo et Vacances, puis Row-Level Security.
+
+## Quatrième partie : l'espace « Maison »
+
+- **Branche** : `lot-16-maison` (part de `lot-16-calendrier`), livrée le 16 décembre 2026, pour recette.
+- **Ce qui change pour un proche** : « Mes espaces » › **Maison** montre les appareils pièce par pièce et la température. Avec l'espace en écriture, il pilote :
+  - les lumières (luminosité comprise) ;
+  - les prises ;
+  - les ventilateurs ;
+  - le chauffage (température, mode) ;
+  - les volets ;
+  - les lecteurs.
+- **Ce qu'un proche ne voit ni ne pilote jamais** :
+  - les serrures, l'alarme et les portes motorisées (garage, portail, porte) ;
+  - les portes, fenêtres et capteurs de présence, même en lecture : ils disent si la maison est ouverte ou vide ;
+  - les scènes et les scripts : une scène de Home Assistant peut toucher une serrure ;
+  - les automatisations, l'aspirateur, les compteurs, les épingles d'Alex.
+
+  La règle est dans `memberVisible` et `memberRefusal` (`src/domains/home/format.ts`). `runHomeService` la repose à chaque geste d'un proche (`source: "member"`) ; la lecture passe par `src/domains/home/shared-home.ts`.
+
+- **Route** : `POST /api/espaces/maison/action`. Il faut l'espace « Maison » en écriture, relu en base, et la limite est de 30 gestes par minute et par proche. Comme le geste d'Alex, ce n'est pas encore une action de la couche d'actions : il appelle Home Assistant avant d'écrire (lot 17). L'événement `home.action` porte `source: "member"` et le proche comme acteur.
+- **Tests** :
+  - unitaires : la part confiée aux proches ;
+  - intégration : `shared-home.integration.ts`, sur ce qui est visible, la lumière allumée au nom du proche, et les refus (scène, serrure, alarme, garage, capteur) sans aucun appel à Home Assistant ;
+  - bout en bout : `lot-16.spec.ts`. Le proche allume une lampe ; ni la serrure, ni l'alarme, ni le garage, ni les scènes, ni les fenêtres n'apparaissent, et un geste sur la serrure répond 403.
+- **Suite** : Streameo et Vacances, puis Row-Level Security.

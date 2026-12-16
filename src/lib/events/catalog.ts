@@ -311,7 +311,8 @@ export const EVENT_SCHEMAS = {
   "home.action": z.object({
     domain: z.string().regex(/^[a-z_]+$/),
     service: z.string().regex(/^[a-z_]+$/),
-    source: z.enum(["alex", "automation"]),
+    // « member » : un proche, dans son espace « Maison » (lot 16).
+    source: z.enum(["alex", "automation", "member"]),
   }),
   "home.favorite_changed": z.object({ favorite: z.boolean() }),
   "home.away_planned": z.object({ mailboxes: count, scenes: count }),

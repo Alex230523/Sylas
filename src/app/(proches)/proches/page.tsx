@@ -6,7 +6,11 @@ import { requireMemberPage } from "@/server/session";
 export const metadata = { title: "Mon espace" };
 
 /** Les espaces déjà ouverts aux proches ; les autres arrivent au fil du lot 16. */
-const PAGES: Partial<Record<keyof typeof SPACES, string>> = { livres: "/proches/livres", calendrier: "/proches/calendrier" };
+const PAGES: Partial<Record<keyof typeof SPACES, string>> = {
+  livres: "/proches/livres",
+  calendrier: "/proches/calendrier",
+  maison: "/proches/maison",
+};
 
 /**
  * Accueil d'un proche (lot 16) : les espaces qu'Alex lui a ouverts, avec un

@@ -160,6 +160,29 @@ export function controlRefusal(entity: Pick<HomeEntity, "domain" | "attributes">
   return null;
 }
 
+/**
+ * Espace « Maison » des proches (lot 16, ADR 0046) : un sous-ensemble plus
+ * étroit que celui d'Alex. Ni scène ni script (une scène de Home Assistant
+ * peut toucher une serrure), ni automatisation, ni aspirateur ; et rien de ce
+ * qui dit si la maison est ouverte ou occupée (serrures, alarme, portes,
+ * fenêtres, présence), même en lecture.
+ */
+export const MEMBER_CONTROL_DOMAINS = ["light", "switch", "fan", "climate", "cover", "media_player"] as const;
+export const MEMBER_SENSOR_CLASSES = ["temperature", "humidity"] as const;
+
+/** Un proche voit-il cet appareil ? */
+export function memberVisible(entity: Pick<HomeEntity, "domain" | "attributes">): boolean {
+  if (entity.domain === "sensor") return (MEMBER_SENSOR_CLASSES as readonly string[]).includes(entity.attributes.deviceClass ?? "");
+  return (MEMBER_CONTROL_DOMAINS as readonly string[]).includes(entity.domain) && controlRefusal(entity) === null;
+}
+
+/** Pourquoi un proche ne peut PAS piloter cet appareil, ou `null` s'il le peut. */
+export function memberRefusal(entity: Pick<HomeEntity, "domain" | "attributes">): string | null {
+  if (!memberVisible(entity)) return "Cet appareil n'est pas partagé.";
+  if (entity.domain === "sensor") return "Cet appareil se lit seulement.";
+  return null;
+}
+
 /** Paramètres permis pour chaque geste : tout le reste est refusé. */
 export const SERVICE_DATA = {
   "light.turn_on": z.object({ brightness_pct: z.number().int().min(1).max(100).optional() }).strict(),
