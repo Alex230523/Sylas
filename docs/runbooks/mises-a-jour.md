@@ -51,6 +51,18 @@ Toutes les images tierces ont une version précise (`deploy/compose.yaml`, `Dock
 
 Dependabot ouvre une pull request pour les fichiers compose (groupe `postgres`) et une autre pour l'image de sauvegarde : les reprendre dans **une seule** pull request de maintenance, avec la CI. Le test `tests/unit/deploy-images.test.ts` échoue tant que les quatre ne sont pas alignés.
 
+### Failles signalées par `npm audit`
+
+`npm audit` doit répondre « found 0 vulnerabilities ». Une faille dans une dépendance directe se règle par sa mise à jour ; une faille dans une dépendance de dépendance, d'abord par `npm audit fix` (sans `--force`), qui reste dans les versions permises.
+
+Quand aucune version permise n'est corrigée, un remplacement forcé (`overrides` de `package.json`) impose la version corrigée à ce seul paquet. Il y en a un depuis le 16/12/2026 :
+
+| Remplacement                    | Pourquoi                                                                                                                                                                                                                                                            | À retirer quand                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `migrate` → `minimatch@11.0.13` | `@actual-app/sync-server` (serveur Actual des tests, outil de développement) dépend de `migrate`, qui demande `minimatch` 9 : deux failles moyennes (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4), corrigées en 11.0.8. `migrate` n'en utilise que `filter`, inchangé. | une version de `@actual-app/sync-server` ou de `migrate` demande `minimatch` ≥ 11.0.8 |
+
+Après avoir retiré un remplacement : `npm install`, puis `npm audit`, puis la recette complète.
+
 ### Quand la CI ne démarre pas
 
 Message « The job was not started because recent account payments have failed or your spending limit needs to be increased » : ce n'est pas le code, c'est le quota de minutes GitHub Actions du compte (dépôt privé, environ 2 000 minutes par mois sur le plan gratuit). Régler le paiement ou le plafond dans GitHub › Settings › Billing and plans, ou attendre le début du cycle de facturation suivant, puis relancer la CI (« Re-run all jobs »). En attendant, la recette locale (`npm run check`, `npm run test:integration`, `npm run test:e2e`) fait les mêmes contrôles.
