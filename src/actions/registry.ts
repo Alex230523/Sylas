@@ -50,6 +50,7 @@ const ACTIONS = {
   "calendar.conflict.resolve": agenda.resolveConflictAction,
   "calendar.outbox.retry": agenda.retryOutboxAction,
   "calendar.calendar.update": agenda.updateCalendarAction,
+  "calendar.calendar.share": agenda.shareCalendarAction,
   "tasks.deadline.create": agenda.createDeadlineAction,
   "tasks.deadline.update": agenda.updateDeadlineAction,
   "tasks.deadline.delete": agenda.deleteDeadlineAction,

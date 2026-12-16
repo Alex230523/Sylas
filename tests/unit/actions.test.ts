@@ -37,6 +37,9 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
       allowed: false,
       reason: "l'espace « livres » n'est pas ouvert en écriture",
     });
+    // Ce que voient les proches se décide par Alex seul, Face ID juste avant.
+    const share = getAction("calendar.calendar.share");
+    expect([share.agents, share.recentAuth]).toEqual(["forbidden", true]);
     for (const name of ["library.borrow.request", "library.borrow.cancel"] as const) {
       expect(getAction(name).agents).toBe("forbidden");
       expect(authorize(agent, getAction(name)).allowed).toBe(false);

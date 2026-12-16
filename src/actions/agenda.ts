@@ -12,6 +12,7 @@ import {
   updateLocalEvent,
 } from "../domains/calendar/events";
 import { retryOutboxEntry } from "../domains/calendar/outbox";
+import { calendarShareSchema, setCalendarShared } from "../domains/calendar/shared-calendar";
 import { deadlineInputSchema, deleteDeadline, saveDeadline } from "../domains/tasks/deadlines";
 import { defineAction } from "./action";
 
@@ -97,6 +98,18 @@ export const updateCalendarAction = defineAction({
   agents: "validation",
   input: z.object({ id, settings: calendarUpdateSchema }),
   run: ({ db, actor, meta }, input) => updateCalendar(db, input.id, input.settings, actor, meta),
+});
+
+/** Lot 16 : ce que voient les proches ne se décide que par Alex, avec une connexion récente. */
+export const shareCalendarAction = defineAction({
+  name: "calendar.calendar.share",
+  module: "agenda",
+  summary: "Partager un calendrier avec les proches (espace « Calendrier »), ou le reprendre",
+  effect: "update",
+  agents: "forbidden",
+  recentAuth: true,
+  input: calendarShareSchema,
+  run: ({ db, actor, meta }, input) => setCalendarShared(db, input, actor, meta),
 });
 
 export const createDeadlineAction = defineAction({

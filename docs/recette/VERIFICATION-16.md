@@ -41,3 +41,23 @@ Signature : ☐ Alex, le ……
 - [ ] Repasser les Livres en lecture : le bouton disparaît chez le proche.
 
 Signature : ☐ Alex, le ……
+
+## 3. Troisième partie : l'espace « Calendrier »
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                              | Commande                   | Résultat                                                           |
+| ------------------------------------- | -------------------------- | ------------------------------------------------------------------ |
+| Lint, mise en forme, types, unitaires | `npm run check`            | Vert, 496 tests (politique du partage d'un calendrier ajoutée)     |
+| Intégration                           | `npm run test:integration` | Vert, 443 tests (4 nouveaux : `shared-calendar.integration.ts`)    |
+| Bout en bout                          | `npm run test:e2e`         | Vert, 97 parcours (Alex partage son agenda, le proche le consulte) |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Créer un calendrier « Commun » dans Apple Calendar, y mettre un événement avec une note.
+- [ ] Réglages › Proches › Calendrier commun : « Commun » est « Privé » ; le passer à « Partagé » (Face ID si la connexion date).
+- [ ] Depuis le compte du proche : « Mes espaces » › Calendrier montre l'événement, son heure et son lieu, pas la note.
+- [ ] Un événement d'un autre calendrier n'y est pas.
+- [ ] Repasser « Commun » à « Privé » : le Calendrier du proche se vide.
+
+Signature : ☐ Alex, le ……

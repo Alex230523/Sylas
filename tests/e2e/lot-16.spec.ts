@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createLocalEvent } from "../../src/domains/calendar/events";
 import { createBook } from "../../src/domains/inventory/books";
 import { createPool, type Pool } from "../../src/lib/db";
+import { addDays, localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -11,7 +13,8 @@ import { expectNoA11yViolations } from "./a11y";
  * le cockpit la renvoie vers ses espaces, les API d'Alex lui répondent 403, et
  * le lien ne sert plus. Alex lui ouvre les Livres ; une fois sa sécurité
  * complète, Camille parcourt la bibliothèque et demande un livre, qui devient
- * une tâche pour Alex. Alex retire enfin son accès : la session de Camille ne
+ * une tâche pour Alex ; Alex partage son agenda, et Camille y voit un
+ * événement commun, sans ses notes. Alex retire enfin son accès : la session de Camille ne
  * vaut plus rien.
  *
  * La passkey et le TOTP de Camille sont posés en base (le geste lui-même est
@@ -38,6 +41,20 @@ test.beforeAll(async ({ browser }) => {
   owner = await context.newPage();
   pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
   bookId = (await createBook(pool, { title: "Roman partagé (e2e-16)", authors: ["Autrice Fictive"], status: "read" }, "owner")).id;
+  const calendarId = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Agenda e2e'`)).rows[0]!.id;
+  await createLocalEvent(
+    pool,
+    {
+      calendarId,
+      title: "Pique-nique commun (e2e-16)",
+      notes: "Note privée (e2e-16)",
+      location: "Parc fictif",
+      startDate: addDays(localDate(), 2),
+      startTime: "12:00",
+      endTime: "14:00",
+    },
+    "owner",
+  );
   const memberContext = await browser.newContext({ baseURL: E2E_BASE_URL, locale: "fr-BE", timezoneId: "Europe/Brussels" });
   camille = await memberContext.newPage();
 });
@@ -45,6 +62,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   await pool?.query(`DELETE FROM "user" WHERE role = 'member'`);
   await pool?.query(`DELETE FROM member_invitations`);
+  await pool?.query(`UPDATE calendars SET shared_with_members = false`);
   await pool?.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-16)%' AND archived_at IS NULL`);
   await camille?.context().close();
   await pool?.end();
@@ -106,7 +124,7 @@ test("Camille crée son compte depuis le lien, puis ne voit que ses espaces", as
   expect(rows.rows).toEqual([{ role: "member", spaces: "calendrier:read,maison:write" }]);
 });
 
-test("Alex voit Camille et lui ouvre les Livres", async () => {
+test("Alex voit Camille, lui ouvre les Livres et partage son agenda", async () => {
   await pool.query(`UPDATE "session" SET "createdAt" = now() WHERE "userId" IN (SELECT id FROM "user" WHERE role = 'owner')`);
   await owner.goto("/reglages/proches");
   const list = owner.getByRole("list", { name: "Proches" });
@@ -115,6 +133,14 @@ test("Alex voit Camille et lui ouvre les Livres", async () => {
   await list.getByLabel(/^Livres/).selectOption("write");
   await list.getByRole("button", { name: "Enregistrer les espaces de Camille" }).click();
   await expect(owner.getByText("Espaces enregistrés.")).toBeVisible();
+
+  const calendars = owner.getByRole("list", { name: "Calendriers" });
+  const toggle = calendars.getByRole("button", { name: /Agenda e2e, partage avec les proches/ });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(owner.getByText("Calendrier partagé.")).toBeVisible();
+  await expect(calendars.getByRole("button", { name: /Agenda e2e, partage avec les proches/ })).toHaveAttribute("aria-pressed", "true");
+  await expectNoA11yViolations(owner);
 });
 
 test("Camille, protégée, parcourt les Livres et demande un livre", async () => {
@@ -142,6 +168,16 @@ test("Camille, protégée, parcourt les Livres et demande un livre", async () =>
     [bookId],
   );
   expect(task.rows).toEqual([{ title: "Prêter « Roman partagé (e2e-16) » à Camille", status: "inbox" }]);
+  // L'agenda partagé : l'événement commun, son lieu, jamais ses notes.
+  await camille.goto("/proches");
+  await camille.getByRole("link", { name: "Calendrier" }).click();
+  await expect(camille).toHaveURL(/\/proches\/calendrier$/);
+  const picnic = camille.getByRole("listitem").filter({ hasText: "Pique-nique commun (e2e-16)" });
+  await expect(picnic).toContainText("Parc fictif");
+  await expect(picnic).toContainText("12:00 – 14:00");
+  await expect(camille.getByText("Note privée (e2e-16)")).toHaveCount(0);
+  await expectNoA11yViolations(camille);
+
   // Les pages et routes d'Alex restent fermées, même sécurité complète.
   await camille.goto("/inventaire/livres");
   await expect(camille).toHaveURL(/\/proches$/);

@@ -1,7 +1,7 @@
 # 0046 — Membres invités et espaces partagés
 
 - **Date** : 2026-12-15
-- **Statut** : Acceptée ; parties 1 et 2 en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, espace « Livres » — [LOT-16](../lots/LOT-16.md))
+- **Statut** : Acceptée ; parties 1 à 3 en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, espaces « Livres » et « Calendrier » — [LOT-16](../lots/LOT-16.md))
 - **Lot** : 13 (décision), 16 (mise en œuvre)
 - **Complète** : [0004](0004-elements-et-liens.md) et [0008](0008-authentification.md)
 
@@ -34,6 +34,10 @@ SYLAS n'accepte qu'un utilisateur (index `user_single_owner`). Alex veut ouvrir 
 - Une action de la couche d'actions déclare l'espace partagé auquel elle appartient et le niveau qu'elle demande. Sans déclaration, aucun proche ne peut l'appeler : le privé est le défaut, action par action.
 - Les espaces d'un proche sont relus en base à chaque action, dans `runAction` : un accès retiré vaut tout de suite, et un principal forgé ne compte pas.
 - Chaque espace lit ses données par un seul fichier qui choisit les colonnes visibles (`shared-library.ts` pour les Livres). La barrière de lecture est ce fichier, jusqu'à Row-Level Security.
+
+## Mise en œuvre (partie 3)
+
+- « Événements communs » : un calendrier entier se partage, pas un événement à la fois. Alex garde un calendrier « Commun » dans Apple Calendar, et ce qu'il y met est vu de ses proches ; rien d'autre n'est partagé par défaut.
 
 ## Alternatives écartées
 
