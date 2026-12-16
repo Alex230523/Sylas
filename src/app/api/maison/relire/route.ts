@@ -1,16 +1,12 @@
-import { refreshHome } from "@/connectors/home-accounts";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/maison/relire — « Relire la maison » : le worker relit Home Assistant dans la minute. */
+/** POST /api/maison/relire — « Relire la maison » : le worker relit Home Assistant dans la minute. Action `home.refresh`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    return json(await refreshHome(getPool(), "owner"));
+    return json(await ownerAction(request, "home.refresh", () => ({})));
   } catch (error) {
     return failure(error);
   }

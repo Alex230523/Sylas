@@ -1,19 +1,15 @@
-import { removeRelationship } from "@/domains/crm/relationships";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** DELETE /api/relationships/:id — retire une relation entre deux personnes. */
+/** DELETE /api/relationships/:id — retire une relation entre deux personnes. Action `crm.relationship.remove`. */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await removeRelationship(getPool(), id, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "crm.relationship.remove", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

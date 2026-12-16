@@ -1,13 +1,17 @@
 import * as agenda from "./agenda";
 import * as business from "./business";
+import * as crm from "./crm";
 import * as finances from "./finances";
 import * as health from "./health";
+import * as home from "./home";
+import * as mail from "./mail";
 import * as tasks from "./tasks";
 
 /**
  * Le catalogue des actions (lot 15). Un module y entre quand ses routes y
  * passent : Tâches, l'entretien du matériel de sport et les fenêtres de projet
- * d'abord, puis l'agenda, les finances, le budget et la santé ; les autres
+ * d'abord, puis l'agenda, les finances, le budget, la santé, les mails, le
+ * CRM et la page Maison ; les autres
  * suivent, module par module (ADR 0045). Les agents du
  * lot 17 ne verront que ce catalogue.
  */
@@ -72,6 +76,29 @@ const ACTIONS = {
   "health.treatment.delete": health.deleteTreatmentAction,
   "health.intake.record": health.recordIntakeAction,
   "health.slot.confirm": health.confirmSlotAction,
+  "mail.handled.set": mail.setHandledAction,
+  "mail.archive": mail.archiveMailAction,
+  "mail.draft.save": mail.saveDraftAction,
+  "mail.draft.discard": mail.discardDraftAction,
+  "mail.reply.send": mail.sendReplyAction,
+  "mail.triage.correct": mail.correctTriageAction,
+  "mail.triage.requeue": mail.requeueTriageAction,
+  "mail.parcel.set_status": mail.setParcelStatusAction,
+  "crm.person.create": crm.createPersonAction,
+  "crm.person.update": crm.updatePersonAction,
+  "crm.person.delete": crm.deletePersonAction,
+  "crm.organization.create": crm.createOrganizationAction,
+  "crm.organization.update": crm.updateOrganizationAction,
+  "crm.interaction.add": crm.addInteractionAction,
+  "crm.interaction.delete": crm.deleteInteractionAction,
+  "crm.relationship.add": crm.addRelationshipAction,
+  "crm.relationship.remove": crm.removeRelationshipAction,
+  "crm.address_book.update": crm.updateAddressBookAction,
+  "crm.outbox.retry": crm.retryContactOutboxAction,
+  "home.favorite.set": home.setFavoriteAction,
+  "home.settings.update": home.updateHomeSettingsAction,
+  "home.plan.update": home.updateHomeTerrainAction,
+  "home.refresh": home.refreshHomeAction,
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;

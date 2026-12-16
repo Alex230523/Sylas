@@ -1,19 +1,13 @@
-import { deleteInteractionNote } from "@/domains/crm/interactions";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** DELETE /api/interactions/:id — retire un échange noté à la main. */
+/** DELETE /api/interactions/:id — retire un échange noté à la main. Action `crm.interaction.delete`. */
 export const dynamic = "force-dynamic";
 
-type Context = { params: Promise<{ id: string }> };
-
-export async function DELETE(request: Request, { params }: Context) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const { id } = await params;
-    await deleteInteractionNote(getPool(), id, "owner");
+    await ownerAction(request, "crm.interaction.delete", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

@@ -357,11 +357,14 @@ export async function correctedMailsForEval(db: Queryable, limit = 200): Promise
 }
 
 /** Remet un mail « en échec » ou « ignoré » dans la file du tri (bouton « Trier avec l'IA »). */
-export async function requeueTriage(db: Queryable, itemId: string): Promise<void> {
-  const result = await db.query(
-    `UPDATE mail_triage SET status = 'pending', attempts = 0, next_attempt_at = now(), skip_reason = NULL, last_error = NULL
-      WHERE item_id = $1 AND status IN ('failed', 'skipped') AND corrected_at IS NULL`,
-    [itemId],
-  );
-  if (!result.rowCount) throw new AppError("CONFLICT", "ce mail est déjà trié ou en attente");
+export async function requeueTriage(db: Queryable, itemId: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const result = await client.query(
+      `UPDATE mail_triage SET status = 'pending', attempts = 0, next_attempt_at = now(), skip_reason = NULL, last_error = NULL
+        WHERE item_id = $1 AND status IN ('failed', 'skipped') AND corrected_at IS NULL`,
+      [itemId],
+    );
+    if (!result.rowCount) throw new AppError("CONFLICT", "ce mail est déjà trié ou en attente");
+    await emitEvent(client, { type: "item.updated", actor, itemId, payload: { fields: ["triage"] } });
+  });
 }

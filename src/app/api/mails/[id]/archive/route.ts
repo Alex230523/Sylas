@@ -1,19 +1,15 @@
-import { queueArchive } from "@/domains/mail/outbox";
-import { assertSameOrigin, failure, json, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/mails/:id/archive — range le mail dans les archives du fournisseur (Gmail, Outlook). */
+/** POST /api/mails/:id/archive — range le mail dans les archives du fournisseur (Gmail, Outlook). Action `mail.archive`. */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const queued = await queueArchive(getPool(), id, { automatic: false, actor: "owner", meta: requestMeta(request) });
+    const id = uuidParam((await params).id);
+    const { queued } = await ownerAction(request, "mail.archive", () => ({ id }));
     return json({ ok: true, queued });
   } catch (error) {
     return failure(error);

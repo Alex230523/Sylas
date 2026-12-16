@@ -1,0 +1,128 @@
+import { z } from "zod";
+import { addressBookUpdateSchema, updateAddressBook } from "../domains/crm/address-books";
+import { addInteractionNote, deleteInteractionNote, interactionNoteSchema } from "../domains/crm/interactions";
+import { createOrganization, organizationInputSchema, organizationPatchSchema, updateOrganization } from "../domains/crm/organizations";
+import { retryContactOutboxEntry } from "../domains/crm/outbox";
+import { createPerson, deletePerson, personInputSchema, personPatchSchema, updatePerson } from "../domains/crm/people";
+import { addRelationship, relationshipInputSchema, removeRelationship } from "../domains/crm/relationships";
+import { defineAction } from "./action";
+
+/**
+ * Actions du CRM (lot 15). ADR 0050 : une fiche de personne part dans les
+ * contacts iCloud d'Alex, donc la créer, la modifier ou la supprimer
+ * demande sa validation, comme le réglage d'un carnet. Ce qui reste dans
+ * SYLAS (organisation, échange noté, relation) une IA peut l'ajouter seule ;
+ * en retirer demande la validation.
+ */
+
+const id = z.uuid();
+
+export const createPersonAction = defineAction({
+  name: "crm.person.create",
+  module: "crm",
+  summary: "Créer une personne (dans les contacts iCloud si un carnet est branché)",
+  effect: "create",
+  agents: "validation",
+  input: personInputSchema,
+  run: ({ db, actor }, input) => createPerson(db, input, actor),
+});
+
+export const updatePersonAction = defineAction({
+  name: "crm.person.update",
+  module: "crm",
+  summary: "Modifier une personne (la fiche part vers iCloud)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, patch: personPatchSchema }),
+  run: ({ db, actor }, input) => updatePerson(db, input.id, input.patch, actor),
+});
+
+export const deletePersonAction = defineAction({
+  name: "crm.person.delete",
+  module: "crm",
+  summary: "Supprimer une personne (dans iCloud aussi)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor, meta }, input) => deletePerson(db, input.id, actor, meta),
+});
+
+export const createOrganizationAction = defineAction({
+  name: "crm.organization.create",
+  module: "crm",
+  summary: "Créer une organisation (ou retrouver celle de ce nom)",
+  effect: "create",
+  agents: "autonomous",
+  input: organizationInputSchema,
+  run: ({ db, actor }, input) => createOrganization(db, input, actor),
+});
+
+export const updateOrganizationAction = defineAction({
+  name: "crm.organization.update",
+  module: "crm",
+  summary: "Modifier une organisation (site, domaine des mails, notes, contexte)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, patch: organizationPatchSchema }),
+  run: ({ db, actor }, input) => updateOrganization(db, input.id, input.patch, actor),
+});
+
+export const addInteractionAction = defineAction({
+  name: "crm.interaction.add",
+  module: "crm",
+  summary: "Noter un échange avec une personne (appel, message, rencontre)",
+  effect: "create",
+  agents: "autonomous",
+  input: interactionNoteSchema.extend({ personId: id }),
+  run: ({ db, actor }, { personId, ...note }) => addInteractionNote(db, personId, note, actor),
+});
+
+export const deleteInteractionAction = defineAction({
+  name: "crm.interaction.delete",
+  module: "crm",
+  summary: "Retirer un échange noté à la main",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id: z.string().regex(/^\d{1,18}$/) }),
+  run: ({ db, actor }, input) => deleteInteractionNote(db, input.id, actor),
+});
+
+export const addRelationshipAction = defineAction({
+  name: "crm.relationship.add",
+  module: "crm",
+  summary: "Relier deux personnes",
+  effect: "create",
+  agents: "autonomous",
+  input: relationshipInputSchema.extend({ personId: id }),
+  run: ({ db, actor }, { personId, ...relation }) => addRelationship(db, personId, relation, actor),
+});
+
+export const removeRelationshipAction = defineAction({
+  name: "crm.relationship.remove",
+  module: "crm",
+  summary: "Retirer une relation entre deux personnes",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeRelationship(db, input.id, actor),
+});
+
+export const updateAddressBookAction = defineAction({
+  name: "crm.address_book.update",
+  module: "crm",
+  summary: "Régler un carnet de contacts (synchronisation, carnet par défaut)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, settings: addressBookUpdateSchema }),
+  run: ({ db, actor, meta }, input) => updateAddressBook(db, input.id, input.settings, actor, meta),
+});
+
+export const retryContactOutboxAction = defineAction({
+  name: "crm.outbox.retry",
+  module: "crm",
+  summary: "Relancer un envoi vers iCloud passé « en échec »",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id: z.string().regex(/^\d{1,18}$/) }),
+  run: ({ db, actor, meta }, input) => retryContactOutboxEntry(db, input.id, actor, meta),
+});

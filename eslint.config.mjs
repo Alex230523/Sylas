@@ -168,6 +168,68 @@ const writesGoThroughActions = {
             importNames: ["recordIntake", "confirmSlot"],
             message: "Prise notée : passer par une action (ownerAction, ADR 0045).",
           },
+          {
+            name: "@/domains/mail/drafts",
+            importNames: ["saveDraft", "discardDraft", "queueReply"],
+            message: "Brouillon ou envoi d'une réponse : passer par une action (ownerAction, ADR 0045).",
+          },
+          { name: "@/domains/mail/inbox", importNames: ["setMailHandled"], message: "Mail traité : action « mail.handled.set »." },
+          {
+            name: "@/domains/mail/outbox",
+            importNames: ["queueArchive", "retryReply"],
+            message: "Ranger ou renvoyer un mail : passer par une action (ADR 0045).",
+          },
+          {
+            name: "@/domains/mail/parcels",
+            importNames: ["setParcelStatus"],
+            message: "État d'un colis : action « mail.parcel.set_status ».",
+          },
+          {
+            name: "@/domains/mail/triage",
+            importNames: ["correctTriage", "requeueTriage"],
+            message: "Tri d'un mail : passer par une action (ADR 0045).",
+          },
+          {
+            name: "@/domains/crm/people",
+            importNames: ["createPerson", "updatePerson", "deletePerson"],
+            message: "Écriture d'une personne : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/crm/organizations",
+            importNames: ["createOrganization", "updateOrganization"],
+            message: "Écriture d'une organisation : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/crm/interactions",
+            importNames: ["addInteractionNote", "deleteInteractionNote"],
+            message: "Échange noté : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/crm/relationships",
+            importNames: ["addRelationship", "removeRelationship"],
+            message: "Relation entre personnes : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/crm/address-books",
+            importNames: ["updateAddressBook"],
+            message: "Réglage d'un carnet : action « crm.address_book.update ».",
+          },
+          {
+            name: "@/domains/crm/outbox",
+            importNames: ["retryContactOutboxEntry"],
+            message: "Relance vers iCloud : action « crm.outbox.retry ».",
+          },
+          {
+            name: "@/domains/home/entities",
+            importNames: ["setFavorite", "updateHomeSettings"],
+            message: "Écriture de la page Maison : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/homestead/plan",
+            importNames: ["updateHomeTerrain"],
+            message: "Taille de « Chez moi » : action « home.plan.update ».",
+          },
+          { name: "@/connectors/home-accounts", importNames: ["refreshHome"], message: "Relire la maison : action « home.refresh »." },
         ],
       },
     ],

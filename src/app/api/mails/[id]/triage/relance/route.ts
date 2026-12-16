@@ -1,19 +1,15 @@
-import { requeueTriage } from "@/domains/mail/triage";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/mails/:id/triage/relance — remet un mail « en échec » ou « ignoré » dans la file du tri. */
+/** POST /api/mails/:id/triage/relance — remet un mail « en échec » ou « ignoré » dans la file du tri. Action `mail.triage.requeue`. */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await requeueTriage(getPool(), id);
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "mail.triage.requeue", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

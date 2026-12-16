@@ -1,11 +1,9 @@
-import { deletePerson, personPatchSchema, updatePerson } from "@/domains/crm/people";
-import { assertSameOrigin, failure, json, readJson, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
 /**
- * PATCH  /api/people/:id — modifie une personne (les champs de la fiche partent vers iCloud)
- * DELETE /api/people/:id — supprime la personne, dans iCloud aussi pour une fiche d'iCloud
+ * PATCH  /api/people/:id — modifie une personne (les champs de la fiche partent vers iCloud) — `crm.person.update`
+ * DELETE /api/people/:id — supprime la personne, dans iCloud aussi pour une fiche d'iCloud — `crm.person.delete`
  */
 export const dynamic = "force-dynamic";
 
@@ -13,11 +11,8 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const patch = await readJson(request, personPatchSchema);
-    return json({ person: await updatePerson(getPool(), id, patch, "owner") });
+    const id = uuidParam((await params).id);
+    return json({ person: await ownerAction(request, "crm.person.update", (patch) => ({ id, patch })) });
   } catch (error) {
     return failure(error);
   }
@@ -25,10 +20,8 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await deletePerson(getPool(), id, "owner", requestMeta(request));
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "crm.person.delete", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

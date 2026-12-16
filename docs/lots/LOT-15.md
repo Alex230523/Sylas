@@ -49,6 +49,19 @@ Rien à l'écran. Ce lot pose la fondation : SYLAS sait désormais **qui** deman
 - **Corrigé au passage** : une échéance récurrente n'émettait aucun événement. Elle émet maintenant `deadline.changed`, sans titre, dans la même transaction. `setBudgetContext` et `setAccountConsent` reçoivent la connexion comme le reste du cœur, et peuvent donc s'exécuter dans la transaction de l'action.
 - **Laissé hors de cette partie** : les connexions de connecteurs (identifiants iCloud et Parasport Manager, mot de passe d'Actual). Ce sont des secrets avec leur propre chemin ; ils passeront aux actions avec les connecteurs (lot 20).
 
+## Troisième partie : mails, CRM, page Maison
+
+- **Branche** : `lot-15-mails-crm-maison` — livrée le 16 décembre 2026, pour recette.
+- **Catalogue** : 82 actions. 23 nouvelles : mails (8), CRM (11), page Maison (4). Fichiers : `src/actions/mail.ts`, `crm.ts`, `home.ts`.
+- **Routes migrées** : `/api/mails/:id` (traité), `/api/mails/:id/archive`, `/api/mails/:id/draft` (enregistrer, supprimer), `/api/mails/:id/send`, `/api/mails/:id/triage/**`, `/api/parcels/:id`, `/api/people/**` (sauf le message proposé par Claude), `/api/organizations/**`, `/api/interactions/:id`, `/api/relationships/:id`, `/api/address-books/:id`, `/api/contacts/outbox/:id/retry`, `/api/maison/favori`, `/api/maison/reglages`, `/api/maison/plan`, `/api/maison/relire`.
+- **Ce qui change pour Alex** : rien à l'écran.
+- **Politique des agents** (ADR 0050) : une IA peut préparer une réponse seule, mais l'envoyer attend Alex. Corriger le tri lui est interdit : c'est la vérité d'Alex, qui sert à évaluer le tri. Ce qui part dans les contacts iCloud attend Alex.
+- **Corrigé au passage** : quatre écritures des mails n'émettaient aucun événement. Il s'agit de « traité », du brouillon (enregistré, proposé par Claude, supprimé) et de la relance du tri. Elles émettent maintenant `item.updated`, sans contenu, dans la même transaction. `refreshHome` reçoit une connexion (`Queryable`).
+- **Laissé hors de cette partie, exprès** :
+  - les connexions des boîtes mail et de Home Assistant (des secrets, lot 20) ;
+  - les appels à l'IA : brouillon proposé, message suggéré ;
+  - les gestes sur un appareil et la fin d'une absence. Ils appellent un service extérieur avant d'écrire, et une action ne doit pas tenir sa transaction ouverte pendant un appel réseau. Ils passeront aux actions au lot 17, avec le chemin « sur validation ».
+
 ## Retour arrière
 
 Revenir au commit précédent : les routes rappellent le cœur directement. Aucune migration de base (le nouveau type d'événement `deadline.changed` reste lisible dans le journal).

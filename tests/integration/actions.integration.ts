@@ -141,3 +141,33 @@ describe("modules passés aux actions (lot 15, 2e partie)", () => {
     expect(row.rows[0]!.active).toBe(false);
   });
 });
+
+describe("CRM et Maison par les actions (lot 15, 3e partie)", () => {
+  const owner = { kind: "owner" } as const;
+  const agent = { kind: "agent", agentId: "assistant" } as const;
+
+  it("une IA note un échange seule, mais ne crée pas de fiche dans les contacts sans Alex", async () => {
+    await expect(runAction(db.pool, agent, "crm.person.create", { givenName: "Camille", familyName: "Exemple" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    const person = await runAction(db.pool, owner, "crm.person.create", { givenName: "Camille", familyName: "Exemple", inICloud: false });
+    const interaction = await runAction(db.pool, agent, "crm.interaction.add", {
+      personId: person.id,
+      kind: "call",
+      occurredAt: "2026-12-15T10:00:00Z",
+      note: "Appel de suivi (essai)",
+    });
+    await expect(runAction(db.pool, agent, "crm.interaction.delete", { id: interaction.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await runAction(db.pool, owner, "crm.interaction.delete", { id: interaction.id });
+    const notes = await db.pool.query(`SELECT 1 FROM crm_interactions WHERE person_item_id = $1`, [person.id]);
+    expect(notes.rowCount).toBe(0);
+  });
+
+  it("la page Maison : relire seule, régler sur validation", async () => {
+    expect(await runAction(db.pool, agent, "home.refresh", {})).toEqual({ connected: false });
+    await expect(runAction(db.pool, agent, "home.plan.update", { width: 12, depth: 10 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await runAction(db.pool, owner, "home.plan.update", { width: 12, depth: 10 });
+    const events = await db.pool.query(`SELECT actor FROM events WHERE type = 'homestead.plan_changed' ORDER BY id DESC LIMIT 1`);
+    expect(events.rows).toEqual([{ actor: "owner" }]);
+  });
+});

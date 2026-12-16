@@ -37,3 +37,22 @@ Signature : ☐ Alex, le ……
 - [ ] Réglages › Sécurité › journal d'audit : aucun « action.denied ».
 
 Signature : ☐ Alex, le ……
+
+## 4. Troisième partie : mails, CRM, page Maison
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                                           | Commande                   | Résultat                                                                   |
+| -------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------- |
+| Lint (dont la règle des actions), types, unitaires | `npm run check`            | Vert, 485 tests (2 nouveaux : politique des mails, du CRM et de la Maison) |
+| Intégration                                        | `npm run test:integration` | Vert, 418 tests (3 nouveaux : mails, CRM, Maison par les actions)          |
+| Bout en bout                                       | `npm run test:e2e`         | Vert, 92 parcours                                                          |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Mails : marquer un mail traité, enregistrer puis envoyer une réponse, ranger un mail.
+- [ ] CRM : créer une personne, noter un échange, la modifier ; la fiche suit dans iCloud.
+- [ ] Maison : épingler un appareil, « Relire la maison ».
+- [ ] Réglages › Sécurité › journal d'audit : aucun « action.denied ».
+
+Signature : ☐ Alex, le ……

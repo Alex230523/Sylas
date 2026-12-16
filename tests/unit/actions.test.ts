@@ -69,6 +69,35 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
     expect(withoutRecentAuth.sort()).toEqual(["health.intake.record", "health.slot.confirm"]);
   });
 
+  it("mails : l'IA prépare et range seule ; envoyer attend Alex ; corriger le tri lui est interdit", () => {
+    for (const name of ["mail.handled.set", "mail.archive", "mail.draft.save", "mail.triage.requeue"] as const) {
+      expect(authorize(agent, getAction(name)).allowed).toBe(true);
+    }
+    expect(authorize(agent, getAction("mail.reply.send"))).toEqual({
+      allowed: false,
+      reason: "mail.reply.send demande la validation d'Alex",
+    });
+    expect(authorize(agent, getAction("mail.triage.correct"))).toEqual({
+      allowed: false,
+      reason: "mail.triage.correct est interdit aux agents",
+    });
+  });
+
+  it("CRM et Maison : ce qui touche iCloud ou un réglage attend Alex", () => {
+    for (const name of [
+      "crm.person.create",
+      "crm.person.update",
+      "crm.person.delete",
+      "crm.address_book.update",
+      "home.settings.update",
+    ] as const) {
+      expect(authorize(agent, getAction(name)).allowed).toBe(false);
+    }
+    for (const name of ["crm.interaction.add", "crm.relationship.add", "home.favorite.set", "home.refresh"] as const) {
+      expect(authorize(agent, getAction(name)).allowed).toBe(true);
+    }
+  });
+
   it("l'acteur du journal suit qui agit", () => {
     expect(actorOf(owner)).toBe("owner");
     expect(actorOf(capture)).toBe("owner");
