@@ -195,14 +195,14 @@ export const budgetContextSchema = z.object({ contextId: contextIdSchema.nullabl
 
 /** Change l'entité (contexte) d'un budget suivi ; ses transactions la suivent. */
 export async function setBudgetContext(
-  pool: Pool,
+  db: Queryable,
   connectorId: string,
   input: z.input<typeof budgetContextSchema>,
   actor: Actor,
   meta: Meta = {},
 ): Promise<void> {
   const data = budgetContextSchema.parse(input);
-  await withTransaction(pool, async (client) => {
+  await withTransaction(db, async (client) => {
     const connector = await getConnector(client, connectorId);
     if (!connector || connector.kind !== "actual-budget") throw new AppError("NOT_FOUND", "budget introuvable");
     if (data.contextId) {
@@ -238,7 +238,7 @@ export const accountConsentSchema = z.object({
  * l'affiche tout de suite.
  */
 export async function setAccountConsent(
-  pool: Pool,
+  db: Queryable,
   connectorId: string,
   remoteId: string,
   input: z.input<typeof accountConsentSchema>,
@@ -246,7 +246,7 @@ export async function setAccountConsent(
   meta: Meta = {},
 ): Promise<void> {
   const data = accountConsentSchema.parse(input);
-  await withTransaction(pool, async (client) => {
+  await withTransaction(db, async (client) => {
     const result = await client.query(
       `UPDATE finance_accounts SET consent_given_on = $3, consent_days = $4, consent_reminded_for = NULL
         WHERE connector_id = $1 AND remote_id = $2`,

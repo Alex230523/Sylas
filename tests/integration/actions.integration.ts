@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
 import { withTransaction } from "@/lib/db";
 import { listAudit } from "@/lib/audit/audit";
+import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -81,5 +82,62 @@ describe("runAction", () => {
     const task = await runAction(db.pool, capture, "tasks.capture", { text: "Appeler le garage (essai)", via: "shortcut", status: "todo" });
     expect(task.status).toBe("inbox");
     await expect(runAction(db.pool, capture, "tasks.archive", { id: task.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("modules passés aux actions (lot 15, 2e partie)", () => {
+  const keyring = parseKeyring(`test:${generateKey()}`);
+  const owner = { kind: "owner" } as const;
+  const agent = { kind: "agent", agentId: "assistant" } as const;
+
+  it("une échéance récurrente laisse son événement à chaque geste, sans son titre", async () => {
+    const deadline = await runAction(db.pool, owner, "tasks.deadline.create", {
+      title: "Contrôle technique (essai)",
+      firstDueOn: "2027-03-01",
+      recurrence: "FREQ=YEARLY",
+    });
+    await runAction(db.pool, owner, "tasks.deadline.update", {
+      id: deadline.id,
+      deadline: { title: "Contrôle technique (essai)", firstDueOn: "2027-04-01", recurrence: "FREQ=YEARLY" },
+    });
+    await runAction(db.pool, owner, "tasks.deadline.delete", { id: deadline.id });
+    const events = await db.pool.query<{ actor: string; payload: { action: string } }>(
+      `SELECT actor, payload FROM events WHERE type = 'deadline.changed' AND payload->>'deadlineId' = $1 ORDER BY id`,
+      [deadline.id],
+    );
+    expect(events.rows.map((e) => [e.actor, e.payload.action])).toEqual([
+      ["owner", "created"],
+      ["owner", "updated"],
+      ["owner", "deleted"],
+    ]);
+    expect(JSON.stringify(events.rows)).not.toContain("Contrôle technique");
+  });
+
+  it("la santé chiffre avec le trousseau prêté par la porte, et refuse toute IA", async () => {
+    const input = { kind: "supplement", name: "Complément Fictif (essai)", discreet: true, times: ["08:00"] };
+    await expect(runAction(db.pool, owner, "health.treatment.create", input)).rejects.toThrow(/trousseau/);
+    const { id } = await runAction(db.pool, owner, "health.treatment.create", input, {}, { keyring: () => keyring });
+    const row = await db.pool.query<{ name_enc: string }>(`SELECT name_enc FROM health_treatments WHERE item_id = $1`, [id]);
+    expect(row.rows[0]!.name_enc).not.toContain("Complément Fictif");
+
+    await expect(
+      runAction(db.pool, agent, "health.treatment.restock", { id, quantity: 30 }, {}, { keyring: () => keyring }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const denied = (await listAudit(db.pool, { limit: 20 })).filter((a) => a.action === "action.denied");
+    expect(
+      denied.some(
+        (a) => a.details?.action === "health.treatment.restock" && a.details?.reason === "health.treatment.restock est interdit aux agents",
+      ),
+    ).toBe(true);
+  });
+
+  it("budget : un coût fixe proposé par une IA attend Alex ; le plafond lui est interdit", async () => {
+    const cost = { label: "Stockage (essai)", kind: "storage", monthlyEur: 1.5 };
+    await expect(runAction(db.pool, agent, "budget.fixed_cost.create", cost)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(runAction(db.pool, agent, "budget.settings.update", { monthlyCapEur: 999 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const { id } = await runAction(db.pool, owner, "budget.fixed_cost.create", cost);
+    await runAction(db.pool, owner, "budget.fixed_cost.update", { id, patch: { active: false } });
+    const row = await db.pool.query<{ active: boolean }>(`SELECT active FROM budget_fixed_costs WHERE id = $1`, [id]);
+    expect(row.rows[0]!.active).toBe(false);
   });
 });

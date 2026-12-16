@@ -1,7 +1,7 @@
 import { audit } from "../lib/audit/audit";
 import { withTransaction, type Queryable } from "../lib/db";
 import { AppError } from "../lib/errors";
-import { actorOf, authorize, type ActionContext, type ActionDefinition, type Principal } from "./action";
+import { actorOf, authorize, type ActionContext, type ActionDefinition, type ActionServices, type Principal } from "./action";
 import { getAction, type ActionName, type ActionOf } from "./registry";
 
 type Meta = ActionContext["meta"];
@@ -15,6 +15,7 @@ type Meta = ActionContext["meta"];
  * 3. l'action s'exécute dans une seule transaction : ses écritures, ses
  *    événements et son audit réussissent ou échouent ensemble.
  * Appelée avec un client de transaction, elle s'exécute dans celle de l'appelant.
+ * `services` prête ce que la base ne donne pas (le trousseau de chiffrement).
  */
 export async function runAction<N extends ActionName>(
   db: Queryable,
@@ -22,6 +23,7 @@ export async function runAction<N extends ActionName>(
   name: N,
   rawInput: unknown,
   meta: Meta = {},
+  services: ActionServices = {},
 ): Promise<Awaited<ReturnType<ActionOf<N>["run"]>>> {
   const action = getAction(name) as ActionDefinition;
   const input = action.input.parse(rawInput);
@@ -35,5 +37,5 @@ export async function runAction<N extends ActionName>(
     });
     throw new AppError("FORBIDDEN", decision.reason);
   }
-  return withTransaction(db, (client) => action.run({ db: client, actor: actorOf(principal), principal, meta }, input)) as never;
+  return withTransaction(db, (client) => action.run({ db: client, actor: actorOf(principal), principal, meta, services }, input)) as never;
 }

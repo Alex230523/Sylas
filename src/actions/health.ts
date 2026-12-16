@@ -1,0 +1,279 @@
+import { z } from "zod";
+import {
+  addGenomeMarker,
+  createLabReport,
+  deleteGenome,
+  deleteGenomeMarker,
+  deleteLabReport,
+  genomeUploadSchema,
+  labReportSchema,
+  markerSchema,
+  profileSchema,
+  saveGenome,
+  saveHealthProfile,
+} from "../domains/health/dossier";
+import { confirmSlot, intakeInputSchema, recordIntake, slotInputSchema } from "../domains/health/intakes";
+import {
+  appointmentInputSchema,
+  appointmentNotesSchema,
+  conditionInputSchema,
+  createAppointment,
+  deleteAppointment,
+  deleteCondition,
+  deleteVaccine,
+  practitionerInputSchema,
+  removePractitioner,
+  saveCondition,
+  savePractitioner,
+  saveVaccine,
+  updateAppointmentNotes,
+  vaccineInputSchema,
+} from "../domains/health/records";
+import {
+  createTreatment,
+  deleteTreatment,
+  restockSchema,
+  restockTreatment,
+  treatmentInputSchema,
+  treatmentPatchSchema,
+  updateTreatment,
+} from "../domains/health/treatments";
+import { defineAction, keyringOf } from "./action";
+
+/**
+ * Actions de la santé (lot 15). Zone protégée : aucune IA n'y écrit, quelle
+ * que soit la demande (ADR 0050 — « interdit »), et Alex doit s'être
+ * connecté il y a peu (`recentAuth`), sauf pour noter une prise : cocher
+ * « c'est pris » ne montre ni ne révèle rien.
+ *
+ * Les réponses ne portent jamais de contenu médical : un identifiant, un
+ * nombre, rien de plus (l'écran relit le dossier lui-même).
+ */
+
+const id = z.object({ id: z.uuid() });
+const health = { module: "sante", agents: "forbidden", recentAuth: true } as const;
+
+export const saveProfileAction = defineAction({
+  ...health,
+  name: "health.profile.save",
+  summary: "Enregistrer la fiche de base de la santé",
+  effect: "update",
+  input: profileSchema,
+  run: (ctx, input) => saveHealthProfile(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const createConditionAction = defineAction({
+  ...health,
+  name: "health.condition.create",
+  summary: "Ajouter un problème de santé au dossier",
+  effect: "create",
+  input: conditionInputSchema,
+  run: async (ctx, input) => ({ id: await saveCondition(ctx.db, keyringOf(ctx), null, input, ctx.actor) }),
+});
+
+export const updateConditionAction = defineAction({
+  ...health,
+  name: "health.condition.update",
+  summary: "Modifier un problème de santé",
+  effect: "update",
+  input: z.object({ id: z.uuid(), condition: conditionInputSchema }),
+  run: async (ctx, input) => {
+    await saveCondition(ctx.db, keyringOf(ctx), input.id, input.condition, ctx.actor);
+  },
+});
+
+export const deleteConditionAction = defineAction({
+  ...health,
+  name: "health.condition.delete",
+  summary: "Retirer un problème de santé du dossier",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor, meta }, input) => deleteCondition(db, input.id, actor, meta),
+});
+
+export const createVaccineAction = defineAction({
+  ...health,
+  name: "health.vaccine.create",
+  summary: "Ajouter un vaccin",
+  effect: "create",
+  input: vaccineInputSchema,
+  run: async (ctx, input) => ({ id: await saveVaccine(ctx.db, keyringOf(ctx), null, input, ctx.actor) }),
+});
+
+export const updateVaccineAction = defineAction({
+  ...health,
+  name: "health.vaccine.update",
+  summary: "Modifier un vaccin",
+  effect: "update",
+  input: z.object({ id: z.uuid(), vaccine: vaccineInputSchema }),
+  run: async (ctx, input) => {
+    await saveVaccine(ctx.db, keyringOf(ctx), input.id, input.vaccine, ctx.actor);
+  },
+});
+
+export const deleteVaccineAction = defineAction({
+  ...health,
+  name: "health.vaccine.delete",
+  summary: "Retirer un vaccin du dossier",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor, meta }, input) => deleteVaccine(db, input.id, actor, meta),
+});
+
+export const savePractitionerAction = defineAction({
+  ...health,
+  name: "health.practitioner.save",
+  summary: "Compter une personne du CRM parmi les soignants",
+  effect: "create",
+  input: practitionerInputSchema,
+  run: (ctx, input) => savePractitioner(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const removePractitionerAction = defineAction({
+  ...health,
+  name: "health.practitioner.remove",
+  summary: "Ne plus compter une personne parmi les soignants",
+  effect: "delete",
+  input: z.object({ personId: z.uuid() }),
+  run: ({ db, actor }, input) => removePractitioner(db, input.personId, actor),
+});
+
+export const createAppointmentAction = defineAction({
+  ...health,
+  name: "health.appointment.create",
+  summary: "Ajouter un rendez-vous médical (dans l'agenda sous un titre neutre si demandé)",
+  effect: "create",
+  input: appointmentInputSchema,
+  run: async (ctx, input) => ({ id: await createAppointment(ctx.db, keyringOf(ctx), input, ctx.actor) }),
+});
+
+export const updateAppointmentAction = defineAction({
+  ...health,
+  name: "health.appointment.update",
+  summary: "Noter le motif et ce qui a été dit lors d'un rendez-vous",
+  effect: "update",
+  input: appointmentNotesSchema.extend({ id: z.uuid() }),
+  run: (ctx, { id: appointmentId, ...input }) => updateAppointmentNotes(ctx.db, keyringOf(ctx), appointmentId, input, ctx.actor),
+});
+
+export const deleteAppointmentAction = defineAction({
+  ...health,
+  name: "health.appointment.delete",
+  summary: "Retirer un rendez-vous du dossier (l'événement de l'agenda reste)",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor, meta }, input) => deleteAppointment(db, input.id, actor, meta),
+});
+
+export const createLabReportAction = defineAction({
+  ...health,
+  name: "health.lab_report.create",
+  summary: "Ajouter une prise de sang et ses valeurs",
+  effect: "create",
+  input: labReportSchema,
+  run: async (ctx, input) => ({ id: await createLabReport(ctx.db, keyringOf(ctx), input, ctx.actor) }),
+});
+
+export const deleteLabReportAction = defineAction({
+  ...health,
+  name: "health.lab_report.delete",
+  summary: "Retirer une prise de sang du dossier",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor, meta }, input) => deleteLabReport(db, input.id, actor, meta),
+});
+
+export const saveGenomeAction = defineAction({
+  ...health,
+  name: "health.genome.save",
+  summary: "Enregistrer le fichier brut d'un test génétique (compressé, chiffré)",
+  effect: "create",
+  // La taille est bornée par la porte, pendant la lecture du fichier.
+  input: genomeUploadSchema.extend({ fileText: z.string().min(1) }),
+  run: (ctx, { fileText, ...options }) => saveGenome(ctx.db, keyringOf(ctx), fileText, options, ctx.actor, ctx.meta),
+});
+
+export const deleteGenomeAction = defineAction({
+  ...health,
+  name: "health.genome.delete",
+  summary: "Effacer le génome (les marqueurs suivis restent, sans génotype)",
+  effect: "delete",
+  input: z.object({}),
+  run: ({ db, actor, meta }) => deleteGenome(db, actor, meta),
+});
+
+export const addGenomeMarkerAction = defineAction({
+  ...health,
+  name: "health.genome_marker.add",
+  summary: "Suivre un marqueur génétique",
+  effect: "create",
+  input: markerSchema,
+  run: async (ctx, input) => ({ id: await addGenomeMarker(ctx.db, keyringOf(ctx), input, ctx.actor) }),
+});
+
+export const deleteGenomeMarkerAction = defineAction({
+  ...health,
+  name: "health.genome_marker.delete",
+  summary: "Ne plus suivre un marqueur génétique",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor, meta }, input) => deleteGenomeMarker(db, input.id, actor, meta),
+});
+
+export const createTreatmentAction = defineAction({
+  ...health,
+  name: "health.treatment.create",
+  summary: "Ajouter un complément ou un médicament",
+  effect: "create",
+  input: treatmentInputSchema,
+  run: async (ctx, input) => ({ id: (await createTreatment(ctx.db, keyringOf(ctx), input, ctx.actor)).id }),
+});
+
+export const updateTreatmentAction = defineAction({
+  ...health,
+  name: "health.treatment.update",
+  summary: "Modifier un traitement (posologie, stock, nom…)",
+  effect: "update",
+  input: z.object({ id: z.uuid(), patch: treatmentPatchSchema }),
+  run: async (ctx, input) => {
+    await updateTreatment(ctx.db, keyringOf(ctx), input.id, input.patch, ctx.actor);
+  },
+});
+
+export const restockTreatmentAction = defineAction({
+  ...health,
+  name: "health.treatment.restock",
+  summary: "Noter un rachat (« J'ai racheté »)",
+  effect: "update",
+  input: restockSchema.extend({ id: z.uuid() }),
+  run: ({ db, actor }, { id: treatmentId, ...input }) => restockTreatment(db, treatmentId, input, actor),
+});
+
+export const deleteTreatmentAction = defineAction({
+  ...health,
+  name: "health.treatment.delete",
+  summary: "Arrêter et archiver un traitement",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor, meta }, input) => deleteTreatment(db, input.id, actor, meta),
+});
+
+export const recordIntakeAction = defineAction({
+  ...health,
+  recentAuth: false,
+  name: "health.intake.record",
+  summary: "Noter une prise, ou une prise sautée",
+  effect: "create",
+  input: intakeInputSchema,
+  run: ({ db, actor }, input) => recordIntake(db, input, actor),
+});
+
+export const confirmSlotAction = defineAction({
+  ...health,
+  recentAuth: false,
+  name: "health.slot.confirm",
+  summary: "Noter « c'est pris » pour tout un créneau (rend le nombre de prises notées)",
+  effect: "create",
+  input: slotInputSchema,
+  run: async ({ db, actor }, input) => ({ recorded: await confirmSlot(db, input, actor) }),
+});

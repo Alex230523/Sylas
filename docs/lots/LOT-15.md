@@ -1,4 +1,4 @@
-# Lot 15 — Couche d'actions et autorisation commune (première partie)
+# Lot 15 — Couche d'actions et autorisation commune
 
 - **Branche** : `lot-15-actions`
 - **Livré le** : 16 décembre 2026, pour recette
@@ -34,9 +34,21 @@ Rien à l'écran. Ce lot pose la fondation : SYLAS sait désormais **qui** deman
 
 ## Limites
 
-- Les autres modules, le worker, les automatisations et les propositions de l'assistant écrivent encore directement : ils passent aux actions module par module (prochaines pull requests du lot).
+- Les autres modules (mails, CRM, maison, notes, voyages…), le worker, les automatisations et les propositions de l'assistant écrivent encore directement : ils passent aux actions module par module (prochaines pull requests du lot).
 - Row-Level Security (la seconde barrière de l'ADR 0046) viendra avec les membres, au lot 16.
+
+## Deuxième partie : agenda, finances, budget, santé
+
+- **Branche** : `lot-15-modules` — livrée le 16 décembre 2026, pour recette.
+- **Catalogue** : 59 actions. 45 nouvelles : agenda (7), échéances récurrentes (3), finances (7), budget de SYLAS (4), santé (24). Fichiers : `src/actions/agenda.ts`, `finances.ts`, `health.ts`.
+- **Routes migrées** : `/api/calendar/events/**`, `/api/calendar/outbox/:id/retry`, `/api/calendars/:id`, `/api/recurring-deadlines/**`, `/api/finances/transactions/**`, `/api/finances/budgets/:id`, `/api/finances/comptes`, `/api/finances/reglages`, `/api/budget/**`, `/api/medical/**`.
+- **Ce qui change pour Alex** : rien à l'écran.
+- **Politique des agents** (ADR 0050) : voir le tableau de `src/actions/README.md`. La santé est interdite à toute IA. Une IA classe une transaction seule, marquée « par Claude », donc annulable. Elle ne touche jamais à ses propres limites ni au plafond du budget.
+- **Connexion récente** : l'action la déclare (`recentAuth`), la porte la vérifie. Toute la santé l'exige, sauf noter une prise.
+- **Trousseau de chiffrement** : la porte le prête à l'action (`services.keyring`). Un appel sans trousseau échoue avant d'écrire.
+- **Corrigé au passage** : une échéance récurrente n'émettait aucun événement. Elle émet maintenant `deadline.changed`, sans titre, dans la même transaction. `setBudgetContext` et `setAccountConsent` reçoivent la connexion comme le reste du cœur, et peuvent donc s'exécuter dans la transaction de l'action.
+- **Laissé hors de cette partie** : les connexions de connecteurs (identifiants iCloud et Parasport Manager, mot de passe d'Actual). Ce sont des secrets avec leur propre chemin ; ils passeront aux actions avec les connecteurs (lot 20).
 
 ## Retour arrière
 
-Revenir au commit précédent : les routes rappellent le cœur directement. Aucune migration de base.
+Revenir au commit précédent : les routes rappellent le cœur directement. Aucune migration de base (le nouveau type d'événement `deadline.changed` reste lisible dans le journal).

@@ -47,7 +47,7 @@ Terminer une tâche :
 
 ## Événements émis
 
-`item.created`, `item.updated` (UN événement par action, liste des champs changés), `item.archived`, `task.status_changed`, `task.completed`, `task.captured`, `automation.template_applied`, `automation.deadline_task_created`, `link.created`. Aucune charge utile ne contient de titre (règle du journal).
+`item.created`, `item.updated` (UN événement par action, liste des champs changés), `item.archived`, `task.status_changed`, `task.completed`, `task.captured`, `automation.template_applied`, `automation.deadline_task_created`, `deadline.changed` (échéance ajoutée, modifiée ou retirée), `link.created`. Aucune charge utile ne contient de titre (règle du journal).
 
 ## Interface et routes
 

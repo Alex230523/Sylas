@@ -1,0 +1,130 @@
+import { z } from "zod";
+import { calendarUpdateSchema, updateCalendar } from "../domains/calendar/calendars";
+import {
+  conflictChoiceSchema,
+  createLocalEvent,
+  deleteLocalEvent,
+  deleteOccurrence,
+  eventInputSchema,
+  eventPatchSchema,
+  occurrenceDeleteSchema,
+  resolveConflict,
+  updateLocalEvent,
+} from "../domains/calendar/events";
+import { retryOutboxEntry } from "../domains/calendar/outbox";
+import { deadlineInputSchema, deleteDeadline, saveDeadline } from "../domains/tasks/deadlines";
+import { defineAction } from "./action";
+
+/**
+ * Actions de l'agenda (lot 15) et des échéances récurrentes. Ce qui change
+ * l'agenda d'Alex — un événement, un calendrier, un conflit tranché —
+ * demande sa validation quand une IA le propose (ADR 0050 : « réorganiser
+ * l'agenda », « changer un réglage »). Relancer un envoi en échec ne décide
+ * rien de neuf : l'IA peut le faire seule. Une échéance récurrente fabrique
+ * des tâches : la créer ou la modifier suit la règle des tâches, la retirer
+ * demande la validation.
+ */
+
+const id = z.uuid();
+
+export const createEventAction = defineAction({
+  name: "calendar.event.create",
+  module: "agenda",
+  summary: "Créer un événement (il part ensuite vers Apple Calendar)",
+  effect: "create",
+  agents: "validation",
+  input: eventInputSchema,
+  run: ({ db, actor }, input) => createLocalEvent(db, input, actor),
+});
+
+export const updateEventAction = defineAction({
+  name: "calendar.event.update",
+  module: "agenda",
+  summary: "Modifier un événement (une série : titre, lieu et notes seulement)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, patch: eventPatchSchema }),
+  run: ({ db, actor }, input) => updateLocalEvent(db, input.id, input.patch, actor),
+});
+
+export const deleteEventAction = defineAction({
+  name: "calendar.event.delete",
+  module: "agenda",
+  summary: "Supprimer un événement, dans Apple Calendar aussi (une série : toute la série)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => deleteLocalEvent(db, input.id, actor),
+});
+
+export const deleteOccurrenceAction = defineAction({
+  name: "calendar.occurrence.delete",
+  module: "agenda",
+  summary: "Supprimer une date d'une série, cette date et les suivantes, ou toute la série",
+  effect: "delete",
+  agents: "validation",
+  input: occurrenceDeleteSchema.extend({ id }),
+  run: ({ db, actor }, { id: eventId, ...input }) => deleteOccurrence(db, eventId, input, actor),
+});
+
+export const resolveConflictAction = defineAction({
+  name: "calendar.conflict.resolve",
+  module: "agenda",
+  summary: "Trancher un conflit avec Apple Calendar (garder sa version ou celle de SYLAS)",
+  effect: "update",
+  agents: "validation",
+  input: conflictChoiceSchema.extend({ eventId: id }),
+  run: async ({ db, actor }, { eventId, ...input }) => {
+    await resolveConflict(db, eventId, input, actor);
+  },
+});
+
+export const retryOutboxAction = defineAction({
+  name: "calendar.outbox.retry",
+  module: "agenda",
+  summary: "Relancer un envoi vers Apple Calendar passé « en échec »",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id: z.string().regex(/^\d{1,18}$/) }),
+  run: ({ db, actor, meta }, input) => retryOutboxEntry(db, input.id, actor, meta),
+});
+
+export const updateCalendarAction = defineAction({
+  name: "calendar.calendar.update",
+  module: "agenda",
+  summary: "Régler un calendrier (contexte, synchronisation, calendrier par défaut)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, settings: calendarUpdateSchema }),
+  run: ({ db, actor, meta }, input) => updateCalendar(db, input.id, input.settings, actor, meta),
+});
+
+export const createDeadlineAction = defineAction({
+  name: "tasks.deadline.create",
+  module: "taches",
+  summary: "Ajouter une échéance récurrente (elle crée ses tâches à l'avance)",
+  effect: "create",
+  agents: "autonomous",
+  input: deadlineInputSchema,
+  run: ({ db, actor }, input) => saveDeadline(db, null, input, actor),
+});
+
+export const updateDeadlineAction = defineAction({
+  name: "tasks.deadline.update",
+  module: "taches",
+  summary: "Modifier une échéance récurrente",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, deadline: deadlineInputSchema }),
+  run: ({ db, actor }, input) => saveDeadline(db, input.id, input.deadline, actor),
+});
+
+export const deleteDeadlineAction = defineAction({
+  name: "tasks.deadline.delete",
+  module: "taches",
+  summary: "Retirer une échéance récurrente (les tâches déjà créées restent)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => deleteDeadline(db, input.id, actor),
+});

@@ -11,8 +11,11 @@ Toute écriture d'un module migré passe par une **action** : un nom (`tasks.cre
 | `registry.ts` | Le catalogue : seules ces actions existent pour les portes                                                                      |
 | `tasks.ts`    | Tâches : `tasks.create`, `tasks.capture`, `tasks.update`, `tasks.archive`, `tasks.plan` ; `sport.maintenance_done`              |
 | `business.ts` | Fenêtres de projet : plafonds, journées défrayées, sponsors et subsides, versements                                             |
+| `agenda.ts`   | Agenda : événements, dates d'une série, conflits, relance d'un envoi, réglages d'un calendrier ; échéances récurrentes          |
+| `finances.ts` | Finances : classement, propositions de Claude, avances, budgets suivis, consentement bancaire, réglages ; budget de SYLAS       |
+| `health.ts`   | Santé : fiche, problèmes, vaccins, soignants, rendez-vous, prises de sang, génome, traitements, prises                          |
 
-Côté Next.js, `ownerAction(request, nom, (corps) => entrée)` (`src/server/actions.ts`) fait origine, session, corps JSON borné et action d'un coup.
+Côté Next.js, `ownerAction(request, nom, (corps) => entrée, { maxBytes })` (`src/server/actions.ts`) fait origine, session, corps JSON borné et action d'un coup ; `ownerUploadAction` fait de même pour un fichier (le génome). Une action marquée `recentAuth` (la santé) exige une connexion récente : la porte le vérifie avant de lire la demande. Une action qui chiffre lit le trousseau par `keyringOf(ctx)` : la porte le prête (`services.keyring`), un appel sans trousseau échoue avant d'écrire quoi que ce soit.
 
 ## Qui peut quoi
 
@@ -34,6 +37,15 @@ Un refus répond `FORBIDDEN` et s'inscrit au journal d'audit (`action.denied` : 
 4. Faire passer la route par `ownerAction`, et ajouter la fonction d'écriture à la liste `writesGoThroughActions` d'`eslint.config.mjs`.
 5. `tests/unit/actions.test.ts` vérifie le catalogue ; un test d'intégration du module vérifie l'écriture.
 
+## Politique des agents par module (ADR 0050)
+
+| Module   | Seule                                        | Sur validation                                                 | Interdit                                                                                 |
+| -------- | -------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Tâches   | créer, modifier, archiver, échéances         | placer dans l'agenda, retirer une échéance                     | —                                                                                        |
+| Agenda   | relancer un envoi en échec                   | créer, modifier, supprimer un événement ; conflit ; calendrier | —                                                                                        |
+| Finances | classer une transaction (annulable par Alex) | avance, entité d'un budget, consentement, coût fixe            | trancher ses propres propositions, annuler un classement, ses limites, plafond du budget |
+| Santé    | —                                            | —                                                              | tout                                                                                     |
+
 ## Pas encore migré
 
-Les autres modules (agenda, mails, santé, finances, maison…), le worker, les automatisations et l'exécution des propositions de l'assistant appellent encore le cœur directement. Ils passent aux actions module par module ; les propositions deviendront le chemin « sur validation » des agents au lot 17.
+Les mails, le CRM, la maison, les notes, les voyages et les autres modules, ainsi que les connexions de connecteurs (identifiants d'Apple Calendar, d'Actual : ce sont des secrets, lot 20), le worker, les automatisations et l'exécution des propositions de l'assistant appellent encore le cœur directement. Ils passent aux actions module par module ; les propositions deviendront le chemin « sur validation » des agents au lot 17.
