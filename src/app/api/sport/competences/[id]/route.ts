@@ -1,29 +1,25 @@
-import { archiveSkill, skillInputSchema, updateSkill } from "@/domains/sport/plan";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PUT /api/sport/competences/:id — nom, étapes, notes ; DELETE — compétence retirée. */
+/** PUT /api/sport/competences/:id — modifie la compétence (`sport.skill.update`) ; DELETE — la retire (`sport.skill.archive`). */
 export const dynamic = "force-dynamic";
 
-export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function PUT(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await updateSkill(getPool(), id, await readJson(request, skillInputSchema), "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "sport.skill.update", (skill) => ({ id, skill }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
   }
 }
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await archiveSkill(getPool(), id, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "sport.skill.archive", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

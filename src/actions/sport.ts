@@ -1,0 +1,282 @@
+import { z } from "zod";
+import {
+  addMaintenance,
+  archiveMaintenance,
+  equipmentInputSchema,
+  maintenanceInputSchema,
+  retireEquipment,
+  saveEquipment,
+  updateMaintenance,
+} from "../domains/sport/equipment";
+import { createGoal, goalInputSchema, removeGoal, renameGoal, setGoalStatus } from "../domains/sport/goals";
+import {
+  archiveRoutine,
+  archiveSkill,
+  createRoutine,
+  createSkill,
+  moveRoutine,
+  routineInputSchema,
+  setSkillStep,
+  skillInputSchema,
+  skillStepSchema,
+  sportSettingsSchema,
+  updateRoutine,
+  updateSkill,
+  updateSportSettings,
+} from "../domains/sport/plan";
+import {
+  confirmWorkout,
+  createManualWorkout,
+  dismissWorkout,
+  manualWorkoutSchema,
+  removeWorkout,
+  updateWorkout,
+  workoutPatchSchema,
+} from "../domains/sport/workouts";
+import { defineAction } from "./action";
+
+/**
+ * Actions du sport (lot 15 ; « entretien fait » est dans `tasks.ts`).
+ * ADR 0050 :
+ * - préparer — rotation, compétences, matériel et entretiens — une IA le
+ *   fait seule, comme un coach ;
+ * - les objectifs d'Alex, ses réglages et tout retrait attendent sa
+ *   validation ;
+ * - déclarer une séance à sa place (en ajouter une, confirmer ou écarter une
+ *   séance détectée) est interdit : ce serait dire en son nom ce qu'il a fait.
+ */
+
+const id = z.uuid();
+
+export const createRoutineAction = defineAction({
+  name: "sport.routine.create",
+  module: "sport",
+  summary: "Ajouter une séance type à la rotation",
+  effect: "create",
+  agents: "autonomous",
+  input: routineInputSchema,
+  run: ({ db, actor }, input) => createRoutine(db, input, actor),
+});
+
+export const updateRoutineAction = defineAction({
+  name: "sport.routine.update",
+  module: "sport",
+  summary: "Modifier une séance type de la rotation",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, routine: routineInputSchema }),
+  run: ({ db, actor }, input) => updateRoutine(db, input.id, input.routine, actor),
+});
+
+export const moveRoutineAction = defineAction({
+  name: "sport.routine.move",
+  module: "sport",
+  summary: "Changer l'ordre de la rotation",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, direction: z.enum(["up", "down"]) }),
+  run: ({ db, actor }, input) => moveRoutine(db, input.id, input.direction, actor),
+});
+
+export const archiveRoutineAction = defineAction({
+  name: "sport.routine.archive",
+  module: "sport",
+  summary: "Retirer une séance type de la rotation",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => archiveRoutine(db, input.id, actor),
+});
+
+export const createSkillAction = defineAction({
+  name: "sport.skill.create",
+  module: "sport",
+  summary: "Ajouter une compétence à travailler (et ses étapes)",
+  effect: "create",
+  agents: "autonomous",
+  input: skillInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createSkill(db, input, actor) }),
+});
+
+export const updateSkillAction = defineAction({
+  name: "sport.skill.update",
+  module: "sport",
+  summary: "Modifier une compétence",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, skill: skillInputSchema }),
+  run: ({ db, actor }, input) => updateSkill(db, input.id, input.skill, actor),
+});
+
+export const setSkillStepAction = defineAction({
+  name: "sport.skill.step",
+  module: "sport",
+  summary: "Avancer ou reculer d'une étape dans une compétence",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, step: skillStepSchema }),
+  run: ({ db, actor }, input) => setSkillStep(db, input.id, input.step, actor),
+});
+
+export const archiveSkillAction = defineAction({
+  name: "sport.skill.archive",
+  module: "sport",
+  summary: "Retirer une compétence",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => archiveSkill(db, input.id, actor),
+});
+
+export const saveEquipmentAction = defineAction({
+  name: "sport.equipment.save",
+  module: "sport",
+  summary: "Ajouter ou modifier un matériel (vélo, chaussures…)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id: id.nullable(), equipment: equipmentInputSchema }),
+  run: async ({ db, actor }, input) => ({ id: await saveEquipment(db, input.id, input.equipment, actor) }),
+});
+
+export const retireEquipmentAction = defineAction({
+  name: "sport.equipment.retire",
+  module: "sport",
+  summary: "Mettre un matériel à la retraite",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => retireEquipment(db, input.id, actor),
+});
+
+export const addMaintenanceAction = defineAction({
+  name: "sport.maintenance.add",
+  module: "sport",
+  summary: "Ajouter un entretien à suivre (tous les N km)",
+  effect: "create",
+  agents: "autonomous",
+  input: maintenanceInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await addMaintenance(db, input, actor) }),
+});
+
+export const updateMaintenanceAction = defineAction({
+  name: "sport.maintenance.update",
+  module: "sport",
+  summary: "Modifier un entretien (nom, intervalle)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, label: z.string(), intervalKm: z.number() }),
+  run: ({ db, actor }, { id: maintenanceId, ...input }) => updateMaintenance(db, maintenanceId, input, actor),
+});
+
+export const archiveMaintenanceAction = defineAction({
+  name: "sport.maintenance.archive",
+  module: "sport",
+  summary: "Ne plus suivre un entretien",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => archiveMaintenance(db, input.id, actor),
+});
+
+export const createGoalAction = defineAction({
+  name: "sport.goal.create",
+  module: "sport",
+  summary: "Se fixer un objectif sportif",
+  effect: "create",
+  agents: "validation",
+  input: goalInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createGoal(db, input, actor) }),
+});
+
+export const updateGoalAction = defineAction({
+  name: "sport.goal.update",
+  module: "sport",
+  summary: "Renommer, abandonner ou reprendre un objectif sportif",
+  effect: "update",
+  agents: "validation",
+  input: z.object({
+    id,
+    status: z.enum(["active", "abandoned"]).optional(),
+    title: z.string().trim().min(1).max(120).optional(),
+  }),
+  run: async ({ db, actor }, input) => {
+    if (input.title) await renameGoal(db, input.id, input.title, actor);
+    if (input.status) await setGoalStatus(db, input.id, input.status, actor);
+  },
+});
+
+export const removeGoalAction = defineAction({
+  name: "sport.goal.remove",
+  module: "sport",
+  summary: "Retirer un objectif sportif",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeGoal(db, input.id, actor),
+});
+
+export const updateSettingsAction = defineAction({
+  name: "sport.settings.update",
+  module: "sport",
+  summary: "Changer les réglages du sport",
+  effect: "update",
+  agents: "validation",
+  input: sportSettingsSchema,
+  run: ({ db, actor, meta }, input) => updateSportSettings(db, input, actor, meta),
+});
+
+export const createWorkoutAction = defineAction({
+  name: "sport.workout.create",
+  module: "sport",
+  summary: "Ajouter une séance faite à la main",
+  effect: "create",
+  agents: "forbidden",
+  input: manualWorkoutSchema,
+  run: async ({ db, actor }, input) => ({ id: await createManualWorkout(db, input, actor) }),
+});
+
+export const updateWorkoutAction = defineAction({
+  name: "sport.workout.update",
+  module: "sport",
+  summary: "Corriger une séance (titre, type, notes…)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, patch: workoutPatchSchema }),
+  run: async ({ db, actor }, input) => {
+    const workout = await updateWorkout(db, input.id, input.patch, actor);
+    return { id: workout.id, title: workout.title };
+  },
+});
+
+export const confirmWorkoutAction = defineAction({
+  name: "sport.workout.confirm",
+  module: "sport",
+  summary: "Confirmer une séance détectée",
+  effect: "update",
+  agents: "forbidden",
+  input: z.object({ id, durationMinutes: z.number().int().min(1).max(600).nullish() }),
+  run: async ({ db, actor }, { id: workoutId, ...input }) => {
+    const workout = await confirmWorkout(db, workoutId, input, actor);
+    return { id: workout.id, title: workout.title };
+  },
+});
+
+export const dismissWorkoutAction = defineAction({
+  name: "sport.workout.dismiss",
+  module: "sport",
+  summary: "Écarter une séance détectée",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => dismissWorkout(db, input.id, actor),
+});
+
+export const removeWorkoutAction = defineAction({
+  name: "sport.workout.remove",
+  module: "sport",
+  summary: "Retirer une séance",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeWorkout(db, input.id, actor),
+});

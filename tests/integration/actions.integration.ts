@@ -214,3 +214,35 @@ describe("notes, voyages, journal et Hall of Fame par les actions (lot 15, 4e pa
     expect(row.rows[0]!.done).toBe(true);
   });
 });
+
+describe("sport et inventaire par les actions (lot 15, 5e partie)", () => {
+  const owner = { kind: "owner" } as const;
+  const agent = { kind: "agent", agentId: "assistant" } as const;
+
+  it("une IA prépare la rotation seule, mais ne déclare jamais une séance à la place d'Alex", async () => {
+    const routine = await runAction(db.pool, agent, "sport.routine.create", { name: "Haut du corps (essai)" });
+    await runAction(db.pool, agent, "sport.routine.update", { id: routine.id, routine: { name: "Haut du corps, version 2 (essai)" } });
+    await expect(runAction(db.pool, agent, "sport.routine.archive", { id: routine.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const workout = { sport: "running" as const, day: "2026-12-14", time: "18:00", durationMinutes: 45 };
+    await expect(runAction(db.pool, agent, "sport.workout.create", workout)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const { id } = await runAction(db.pool, owner, "sport.workout.create", workout);
+    const events = await db.pool.query<{ actor: string }>(`SELECT DISTINCT actor FROM events WHERE item_id = $1`, [id]);
+    expect(events.rows).toEqual([{ actor: "owner" }]);
+  });
+
+  it("une IA range un objet seule ; un prêt et un retrait attendent Alex ; une photo passe par l'action", async () => {
+    const object = await runAction(db.pool, agent, "inventory.object.create", { name: "Perceuse (essai)" });
+    await expect(
+      runAction(db.pool, agent, "inventory.loan.open", { itemId: object.id, loan: { personName: "Voisin" } }),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(runAction(db.pool, agent, "inventory.object.remove", { id: object.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(runAction(db.pool, owner, "inventory.object.photo", { id: object.id, bytes: "pas un fichier" })).rejects.toMatchObject({
+      name: "ZodError",
+    });
+    await expect(
+      runAction(db.pool, owner, "inventory.object.photo", { id: object.id, bytes: Buffer.from("pas une image") }),
+    ).rejects.toThrow();
+  });
+});

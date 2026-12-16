@@ -1,21 +1,15 @@
-import { z } from "zod";
-import { moveRoutine } from "@/domains/sport/plan";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/sport/rotation/:id/deplacer { direction: "up" | "down" } — change l'ordre de la rotation. */
+/** POST /api/sport/rotation/:id/deplacer { direction } — change l'ordre de la rotation. Action `sport.routine.move`. */
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ direction: z.enum(["up", "down"]) });
+type Context = { params: Promise<{ id: string }> };
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const { direction } = await readJson(request, schema);
-    await moveRoutine(getPool(), id, direction, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "sport.routine.move", (body) => ({ ...(body as object), id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

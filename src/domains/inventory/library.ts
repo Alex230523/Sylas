@@ -713,17 +713,21 @@ export const spineColorsSchema = z
  * serveur ne décode pas d'images). N'écrit que les livres qui n'en avaient pas :
  * une couverture changée remet la couleur à vide.
  */
-export async function saveSpineColors(db: Queryable, input: z.input<typeof spineColorsSchema>): Promise<number> {
+export async function saveSpineColors(db: Queryable, input: z.input<typeof spineColorsSchema>, actor: Actor): Promise<number> {
   const colors = spineColorsSchema.parse(input);
-  let saved = 0;
-  for (const c of colors) {
-    const r = await db.query(`UPDATE books SET spine_color = $2 WHERE item_id = $1 AND spine_color IS NULL AND cover IS NOT NULL`, [
-      c.id,
-      c.color,
-    ]);
-    saved += r.rowCount ?? 0;
-  }
-  return saved;
+  return withTransaction(db, async (client) => {
+    let saved = 0;
+    for (const c of colors) {
+      const r = await client.query(`UPDATE books SET spine_color = $2 WHERE item_id = $1 AND spine_color IS NULL AND cover IS NOT NULL`, [
+        c.id,
+        c.color,
+      ]);
+      if (!r.rowCount) continue;
+      saved += 1;
+      await emitEvent(client, { type: "item.updated", actor, itemId: c.id, payload: { fields: ["spine_color"] } });
+    }
+    return saved;
+  });
 }
 
 /** Toutes les étagères d'une maison, nommées pour un menu (« Bibliothèque du salon — Colonne 2, étagère 3 »). */

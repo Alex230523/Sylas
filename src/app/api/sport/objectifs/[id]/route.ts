@@ -1,37 +1,25 @@
-import { z } from "zod";
-import { removeGoal, renameGoal, setGoalStatus } from "@/domains/sport/goals";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/sport/objectifs/:id { status? | title? } — abandonner, reprendre, renommer ; DELETE — retirer. */
+/** PATCH /api/sport/objectifs/:id { status?, title? } (`sport.goal.update`) ; DELETE — le retire (`sport.goal.remove`). */
 export const dynamic = "force-dynamic";
 
-const schema = z.object({
-  status: z.enum(["active", "abandoned"]).optional(),
-  title: z.string().trim().min(1).max(120).optional(),
-});
+type Context = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const input = await readJson(request, schema);
-    if (input.title) await renameGoal(getPool(), id, input.title, "owner");
-    if (input.status) await setGoalStatus(getPool(), id, input.status, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "sport.goal.update", (body) => ({ ...(body as object), id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
   }
 }
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await removeGoal(getPool(), id, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "sport.goal.remove", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

@@ -1,17 +1,12 @@
-import { bookInputSchema, createBook } from "@/domains/inventory/books";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/inventaire/livres — un livre ajouté à la main (titre, auteurs…). Un ISBN déjà là rend le livre existant. */
+/** POST /api/inventaire/livres — ajoute un livre (ou retrouve celui qui existe). Action `inventory.book.create`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, bookInputSchema);
-    const result = await createBook(getPool(), input, "owner");
+    const result = await ownerAction(request, "inventory.book.create");
     return json(result, { status: result.created ? 201 : 200 });
   } catch (error) {
     return failure(error);

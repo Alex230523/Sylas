@@ -1,21 +1,15 @@
-import { z } from "zod";
-import { attachDocument } from "@/domains/inventory/objects";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/inventaire/objets/:id/documents — relie une facture ou une garantie des Documents à l'objet. */
+/** POST /api/inventaire/objets/:id/documents { documentId } — joint un document. Action `inventory.document.attach`. */
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ documentId: z.uuid() });
+type Context = { params: Promise<{ id: string }> };
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const input = await readJson(request, schema, 1024);
-    await attachDocument(getPool(), id, input.documentId, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "inventory.document.attach", (body) => ({ ...(body as object), objectId: id }), { maxBytes: 1024 });
     return json({ ok: true }, { status: 201 });
   } catch (error) {
     return failure(error);

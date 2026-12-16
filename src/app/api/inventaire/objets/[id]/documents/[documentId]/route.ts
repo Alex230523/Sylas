@@ -1,17 +1,17 @@
-import { detachDocument } from "@/domains/inventory/objects";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** DELETE /api/inventaire/objets/:id/documents/:documentId — délie le document (il reste dans Documents). */
+/** DELETE /api/inventaire/objets/:id/documents/:documentId — détache le document. Action `inventory.document.detach`. */
 export const dynamic = "force-dynamic";
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string; documentId: string }> }) {
+type Context = { params: Promise<{ id: string; documentId: string }> };
+
+export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id, documentId } = await params;
-    await detachDocument(getPool(), id, documentId, "owner");
+    const p = await params;
+    const id = uuidParam(p.id);
+    const documentId = uuidParam(p.documentId);
+    await ownerAction(request, "inventory.document.detach", () => ({ objectId: id, documentId }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

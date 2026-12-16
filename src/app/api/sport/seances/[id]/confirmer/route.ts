@@ -1,22 +1,15 @@
-import { z } from "zod";
-import { confirmWorkout } from "@/domains/sport/workouts";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/sport/seances/:id/confirmer { durationMinutes? } — arrivée à la salle confirmée : la séance est faite. */
+/** POST /api/sport/seances/:id/confirmer { durationMinutes? } — confirme une séance détectée. Action `sport.workout.confirm`. */
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ durationMinutes: z.number().int().min(1).max(600).nullish() });
+type Context = { params: Promise<{ id: string }> };
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const input = await readJson(request, schema);
-    const workout = await confirmWorkout(getPool(), id, input, "owner");
-    return json({ id: workout.id, title: workout.title });
+    const id = uuidParam((await params).id);
+    return json(await ownerAction(request, "sport.workout.confirm", (body) => ({ ...(body as object), id })));
   } catch (error) {
     return failure(error);
   }
