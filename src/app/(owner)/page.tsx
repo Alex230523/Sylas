@@ -78,7 +78,9 @@ import { requireOwnerPage } from "@/server/session";
 export const metadata = { title: "Aujourd'hui" };
 
 /** Les contextes qui ne sont pas des projets : la vie perso, la santé et le sport ont leurs propres blocs. */
-const NOT_PROJECTS = new Set(["perso", "sante", "sport"]);
+// Le Homestead a ses rappels dans « À savoir » (potager, terrains) : ce n'est pas
+// une activité qui se suit en chiffres comme les clubs et les applications.
+const NOT_PROJECTS = new Set(["perso", "sante", "sport", "homestead"]);
 
 const eventHref = (o: OccurrenceView) =>
   o.recurring ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}` : `/agenda/evenements/${o.eventId}`;
@@ -693,6 +695,34 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 )}
               </Panel>
             )}
+            {tasksOn && (waitingTasks.length > 0 || (mailCounts?.["a-traiter"] ?? 0) > 0) && (
+              <Panel id="attente" title="Qui attend quoi" span={12}>
+                <ul className="facts-list">
+                  {waitingTasks.map((t) => {
+                    const age = daysBetween(localDate(t.updatedAt), today);
+                    return (
+                      <li key={t.id} data-hat={t.contextId ?? ""}>
+                        <span className="fact-text">
+                          <Link href={`/taches/${t.id}`}>{t.title}</Link>
+                          <span className="tiny soft"> · j&apos;attends {t.waitingFor ?? "une réponse"}</span>
+                        </span>
+                        <span className="mono tiny" data-tone={age > 7 ? "warning" : undefined}>
+                          {age} j
+                        </span>
+                      </li>
+                    );
+                  })}
+                  {mailCounts && mailCounts["a-traiter"] > 0 && (
+                    <li>
+                      <span className="fact-text">On attend ta réponse : {plural(mailCounts["a-traiter"], "mail")}</span>
+                      <Link className="tiny" href="/mails">
+                        Répondre
+                      </Link>
+                    </li>
+                  )}
+                </ul>
+              </Panel>
+            )}
             {mailsOn && (
               <Panel id="mails" title="Mails à traiter" span={12} aside={mailCounts ? <b>{mailCounts["a-traiter"]}</b> : undefined}>
                 <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact />
@@ -701,35 +731,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 </Link>
               </Panel>
             )}
-            <Panel
-              id="notifications"
-              title="Notifications"
-              span={12}
-              aside={notifications.length ? <b>{plural(notifications.length, "non lue")}</b> : "À jour"}
-            >
-              {notifications.length === 0 ? (
-                <Empty>Rien de nouveau. Les alertes importantes arrivent aussi sur ton iPhone.</Empty>
-              ) : (
-                <div className="stack">
-                  <ul className="list" style={{ gap: 8 }}>
-                    {notifications.map((n) => (
-                      <li key={n.id} className="row">
-                        <span>
-                          <span
-                            className="dot"
-                            data-status={n.level === "critical" ? "critical" : n.level === "warning" ? "warning" : "ok"}
-                            aria-hidden="true"
-                          />
-                          {n.href ? <Link href={n.href}>{n.title}</Link> : n.title}
-                        </span>
-                        <span className="mono muted tiny">{formatAgo(n.created_at)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <MarkAllRead />
-                </div>
-              )}
-            </Panel>
           </div>
         </div>
 
@@ -836,67 +837,74 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </Panel>
           )}
 
-          {tasksOn && (
-            <Panel id="taches" title="Tâches" span={12} aside={<Link href="/taches">Toutes</Link>}>
-              {late.length + dueToday.length + soon.length === 0 ? (
-                <Empty>Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui ou les trois jours qui viennent.</Empty>
-              ) : (
-                <div className="stack" style={{ gap: 6 }}>
-                  {late.length > 0 && (
-                    <>
-                      <h3 className="group-label" data-tone="critical">
-                        En retard
-                      </h3>
-                      <TaskList tasks={late.slice(0, 5).map(toTaskItem)} today={today} empty="" />
-                    </>
-                  )}
-                  {dueToday.length > 0 && (
-                    <>
-                      <h3 className="group-label">Aujourd&apos;hui</h3>
-                      <TaskList tasks={dueToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
-                    </>
-                  )}
-                  {soon.length > 0 && (
-                    <>
-                      <h3 className="group-label">Bientôt</h3>
-                      <TaskList tasks={soon.slice(0, 4).map(toTaskItem)} today={today} empty="" />
-                    </>
-                  )}
-                </div>
-              )}
-            </Panel>
-          )}
-
-          {tasksOn && (waitingTasks.length > 0 || (mailCounts?.["a-traiter"] ?? 0) > 0) && (
-            <Panel id="attente" title="Qui attend quoi" span={12}>
-              <ul className="facts-list">
-                {waitingTasks.map((t) => {
-                  const age = daysBetween(localDate(t.updatedAt), today);
-                  return (
-                    <li key={t.id} data-hat={t.contextId ?? ""}>
-                      <span className="fact-text">
-                        <Link href={`/taches/${t.id}`}>{t.title}</Link>
-                        <span className="tiny soft"> · j&apos;attends {t.waitingFor ?? "une réponse"}</span>
+          <Panel
+            id="notifications"
+            title="Notifications"
+            span={12}
+            aside={notifications.length ? <b>{plural(notifications.length, "non lue")}</b> : "À jour"}
+          >
+            {notifications.length === 0 ? (
+              <Empty>Rien de nouveau. Les alertes importantes arrivent aussi sur ton iPhone.</Empty>
+            ) : (
+              <div className="stack">
+                <ul className="list" style={{ gap: 8 }}>
+                  {notifications.map((n) => (
+                    <li key={n.id} className="row">
+                      <span>
+                        <span
+                          className="dot"
+                          data-status={n.level === "critical" ? "critical" : n.level === "warning" ? "warning" : "ok"}
+                          aria-hidden="true"
+                        />
+                        {n.href ? <Link href={n.href}>{n.title}</Link> : n.title}
                       </span>
-                      <span className="mono tiny" data-tone={age > 7 ? "warning" : undefined}>
-                        {age} j
-                      </span>
+                      <span className="mono muted tiny">{formatAgo(n.created_at)}</span>
                     </li>
-                  );
-                })}
-                {mailCounts && mailCounts["a-traiter"] > 0 && (
-                  <li>
-                    <span className="fact-text">On attend ta réponse : {plural(mailCounts["a-traiter"], "mail")}</span>
-                    <Link className="tiny" href="/mails">
-                      Répondre
-                    </Link>
-                  </li>
-                )}
-              </ul>
-            </Panel>
-          )}
+                  ))}
+                </ul>
+                <MarkAllRead />
+              </div>
+            )}
+          </Panel>
         </div>
       </div>
+
+      {tasksOn && (
+        <Panel id="taches" title="Tâches" span={12} aside={<Link href="/taches">Toutes</Link>}>
+          {late.length + dueToday.length + soon.length === 0 ? (
+            <Empty>Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui ou les trois jours qui viennent.</Empty>
+          ) : (
+            // En colonnes côte à côte : empilés dans la colonne de droite, ces trois groupes
+            // l'allongeaient bien au-delà de la gauche et laissaient un grand vide sous « À valider ».
+            <div className="task-columns">
+              {late.length > 0 && (
+                <section aria-labelledby="t-taches-retard">
+                  <h3 id="t-taches-retard" className="group-label" data-tone="critical">
+                    En retard
+                  </h3>
+                  <TaskList tasks={late.slice(0, 5).map(toTaskItem)} today={today} empty="" />
+                </section>
+              )}
+              {dueToday.length > 0 && (
+                <section aria-labelledby="t-taches-jour">
+                  <h3 id="t-taches-jour" className="group-label">
+                    Aujourd&apos;hui
+                  </h3>
+                  <TaskList tasks={dueToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                </section>
+              )}
+              {soon.length > 0 && (
+                <section aria-labelledby="t-taches-bientot">
+                  <h3 id="t-taches-bientot" className="group-label">
+                    Bientôt
+                  </h3>
+                  <TaskList tasks={soon.slice(0, 4).map(toTaskItem)} today={today} empty="" />
+                </section>
+              )}
+            </div>
+          )}
+        </Panel>
+      )}
 
       {agendaOn && (
         <WeekPanel
