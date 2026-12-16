@@ -35,4 +35,14 @@ Ce que les tests prouvent :
 - [ ] Les bulles des projets disent vrai (rouge = aujourd'hui ou en retard, jaune = plus tard, bleu = rendez-vous de la semaine, vert = rien).
 - [ ] Réglages › Système : tout est vert.
 
+### Fenêtres (deuxième pull request)
+
+- [ ] La carte Tigerstorm s'ouvre en fenêtre ; Échap ou « Fermer » la referme ; le bouton « précédent » aussi.
+- [ ] Noter une vraie journée de coach : le montant proposé est le plafond journalier (44,02 € en 2026) ; le total, le reste et les journées possibles sont justes.
+- [ ] Vérifier les plafonds 2026 contre ta fiche de paie ou ton secrétariat social (coach : 3 233,91 € ; travailleur social : 7 000 €).
+- [ ] Ajouter un vrai sponsor et un vrai subside ; un clic sur la ligne montre conditions, dates et fiche contact.
+- [ ] Prêt : noter un versement ; le précompte proposé (15 % droits d'auteur, 30 % dividende) correspond à ce que la société a retenu.
+- [ ] Faire relire les repères fiscaux par ton comptable avant de t'en servir.
+- [ ] Historique des habitudes : 14 jours, mois, année.
+
 Signature : ☐ Alex, le ……

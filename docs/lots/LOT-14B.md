@@ -20,13 +20,29 @@
 | Réglages › Système : santé des services, journal d'événements, contextes, sécurité, feuille de route, connecteurs                  | `src/app/(owner)/reglages/systeme/page.tsx`                                |
 | Mode concentration : une tâche, un minuteur, « Terminé » qui la coche                                                              | `src/app/(owner)/concentration/page.tsx`, `focus-timer.tsx`                |
 
+## Suite : les fenêtres (deuxième pull request)
+
+| Fonction                                                                                                                                                   | Où                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Une carte de projet s'ouvre en fenêtre par-dessus Aujourd'hui ; son adresse (`/projets/tigerstorm`) ouverte directement donne une page entière             | `src/app/(owner)/@modal`, `projets/[id]`, `src/components/route-dialog.tsx`      |
+| Toute fenêtre : à faire et rappels (tâches du contexte, tâches et demandes de ses applications), chiffres du méga hub sur 7 jours, 1 mois, 1 an            | `src/server/project-window.ts`, `src/components/business/project-window.tsx`     |
+| Tigerstorm : mes défraiements (coach volontaire, travailleur social) avec plafond, reste, journées possibles, date prévue du plafond, alertes à 80 et 95 % | `src/domains/business/`, migration `0035`                                        |
+| Tigerstorm : sponsors (nom, montant, versement) et subsides (montant, prochaine démarche) ; le détail au clic (conditions, depuis, contrat, fiche contact) | `project_funding`                                                                |
+| Prêt : ce que la société me rapporte (droits d'auteur et plafond annuel, dividendes, précompte, versements) et repères fiscaux datés                       | `income_payouts`, `tax-notes.ts`                                                 |
+| Historique des habitudes en fenêtre : 14 jours, un mois (une case par jour) ou l'année (une case par mois avec son taux), série en cours                   | `src/app/(owner)/journal/historique`, `src/components/journal/habit-history.tsx` |
+
+Les chiffres d'un projet n'ont d'historique qu'à partir de cette version : chaque synchronisation du méga hub garde désormais la valeur du jour (`hub_metric_snapshots`). Avant deux valeurs, la fenêtre écrit « Pas encore d'historique ».
+
 ## Tests
 
-- Unitaires : `tests/unit/today.test.ts` (calculs purs de `src/lib/today.ts`).
-- Bout en bout : `tests/e2e/lot-14b.spec.ts` (fil et fenêtre, conflit de la semaine, filtre par casquette, bulle d'un projet, mode concentration) ; `socle.spec.ts` (menu latéral, moments, Réglages › Système) et les parcours des lots 2 à 8, adaptés à la nouvelle page.
+- Unitaires : `tests/unit/today.test.ts` (calculs purs de `src/lib/today.ts`) ; `tests/unit/business.test.ts` (défraiements, seuils, versements, évolution d'un indicateur, cases de l'historique des habitudes).
+- Intégration : `tests/integration/business.integration.ts` (plafonds 2026, alertes une seule fois par seuil, sponsors et subsides, versements, rien de nominatif dans les événements) ; `hub.integration.ts` (valeur du jour gardée).
+- Bout en bout : `tests/e2e/lot-14b.spec.ts` (fil et fenêtre, conflit de la semaine, filtre par casquette, bulle d'un projet, mode concentration ; fenêtre Tigerstorm avec un sponsor et une journée défrayée ; page Prêt avec un versement ; historique des habitudes) ; `socle.spec.ts` (menu latéral, moments, Réglages › Système) et les parcours des lots 2 à 8, adaptés à la nouvelle page.
 - Recette : [VERIFICATION-14B.md](../recette/VERIFICATION-14B.md).
 
 ## Données
+
+Migration `0035_fenetres_des_projets.sql` : voir [src/domains/business/README.md](../../src/domains/business/README.md). Les montants 2026 du volontariat viennent de l'indexation publiée ; le maximum du travailleur social est celui donné par Alex.
 
 Une migration : `0034_couleurs_des_contextes.sql` change la couleur des six contextes et le nom de Parasport Manager **seulement s'ils ont encore leur valeur d'origine** (une couleur choisie par Alex dans les réglages n'est pas écrasée). Aucun événement nouveau : la page lit, et les gestes qu'elle offre (cocher une tâche, une habitude, une prise, valider une proposition) passent par les routes existantes.
 
@@ -40,7 +56,9 @@ Une migration : `0034_couleurs_des_contextes.sql` change la couleur des six cont
 
 ## Limites
 
-- Les fenêtres de détail des habitudes et des projets (Tigerstorm : défraiements, sponsors, subsides ; Prêt : revenus et repères fiscaux) viennent dans la pull request suivante ; une carte de projet mène pour l'instant à ses tâches.
+- Finances du club (revenus et dépenses de la saison) : pas encore, il faut relier le budget Actual du club à son contexte.
+- Joueurs, coachs, classement, prochain match : viendront de Parasport Manager quand il sera branché au méga hub ; la fenêtre affiche ce que l'application envoie, sans rien inventer.
+- La part des droits d'auteur dans tes revenus (30 % au plus) n'est pas calculée : SYLAS ne connaît pas tes autres revenus.
 - La météo reste le lieu choisi dans Réglages › IA (Bruxelles par défaut) ; la position de l'iPhone et les suppositions (« tu étais à la salle ») attendent les lots des agents et du hors-ligne.
 - « Il y a un an » ne lit que les trophées ; les souvenirs de voyage et le journal suivront.
 - Le filtre par casquette ne cache que ce qui porte un contexte : une notification ou un mail n'en a pas.

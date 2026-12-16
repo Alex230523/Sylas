@@ -8,12 +8,15 @@ import {
   autoRuleMet,
   autoRuleSchema,
   completionRate,
+  habitCells,
   habitStreak,
   isScheduledOn,
   weekCount,
   type AutoRule,
   type DayFacts,
+  type HabitCell,
   type HabitFrequency,
+  type HabitPeriod,
 } from "./format";
 
 /**
@@ -122,6 +125,26 @@ export async function habitBoard(db: Queryable, today = localDate()): Promise<Ha
         const day = addDays(today, i - 13);
         return { day, done: days.has(day), scheduled: isScheduledOn(habit, day) };
       }),
+    };
+  });
+}
+
+/** L'historique des habitudes sur une période (fenêtre « Historique » de la page Aujourd'hui, lot 14B). */
+export async function habitHistory(
+  db: Queryable,
+  period: HabitPeriod,
+  today = localDate(),
+): Promise<{ habit: Habit; cells: HabitCell[]; streak: HabitDay["streak"]; rate: number | null }[]> {
+  const habits = await listHabits(db);
+  const done = await doneDaysSince(db, addDays(today, -400));
+  const days = period === "14j" ? 14 : period === "mois" ? 30 : 365;
+  return habits.map((habit) => {
+    const doneDays = done.get(habit.id) ?? new Set<string>();
+    return {
+      habit,
+      cells: habitCells(habit, doneDays, today, period),
+      streak: habitStreak(habit, doneDays, today),
+      rate: completionRate(habit, doneDays, today, days),
     };
   });
 }

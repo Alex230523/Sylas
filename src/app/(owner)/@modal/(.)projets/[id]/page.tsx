@@ -1,0 +1,24 @@
+import { notFound } from "next/navigation";
+import { ProjectWindow } from "@/components/business/project-window";
+import { RouteDialog } from "@/components/route-dialog";
+import { loadProjectWindow, parseRange } from "@/server/project-window";
+import { requireOwnerPage } from "@/server/session";
+
+/** Un projet ouvert en fenêtre par-dessus la page (lot 14B). */
+export default async function ProjectModal({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ periode?: string }>;
+}) {
+  await requireOwnerPage();
+  const { id } = await params;
+  const data = await loadProjectWindow(id, parseRange((await searchParams).periode));
+  if (!data) notFound();
+  return (
+    <RouteDialog labelledBy="pw-title">
+      <ProjectWindow data={data} asPage={false} />
+    </RouteDialog>
+  );
+}

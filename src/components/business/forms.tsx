@@ -1,0 +1,338 @@
+"use client";
+
+import { useState } from "react";
+import {
+  ALLOWANCE_KINDS,
+  ALLOWANCE_LABELS,
+  DEFAULT_WITHHOLDING,
+  PAYOUT_KINDS,
+  PAYOUT_LABELS,
+  type PayoutKind,
+} from "@/domains/business/format";
+import { submitHandler } from "../forms";
+import { Feedback, useAction } from "../use-action";
+import { api } from "../use-api";
+
+const value = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
+const optional = (data: FormData, name: string) => value(data, name) || null;
+
+/** Une journée défrayée : le montant proposé est le plafond journalier du régime. */
+export function AllowanceForm({
+  today,
+  contextId,
+  dailyCaps,
+}: {
+  today: string;
+  contextId: string;
+  dailyCaps: Record<string, number | null>;
+}) {
+  const { busy, error, notice, run } = useAction();
+  const [kind, setKind] = useState<string>(ALLOWANCE_KINDS[0]);
+  return (
+    <form
+      className="form-grid"
+      onSubmit={submitHandler(async (data, form) => {
+        const ok = await run(
+          () =>
+            api("/api/business/allowances", {
+              body: {
+                kind: value(data, "kind"),
+                day: value(data, "day"),
+                amountEur: Number(value(data, "amountEur")),
+                contextId,
+                note: optional(data, "note"),
+              },
+            }),
+          "Journée notée.",
+        );
+        if (ok) form.reset();
+      })}
+    >
+      <label className="field">
+        <span>Régime</span>
+        <select className="input select" name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+          {ALLOWANCE_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {ALLOWANCE_LABELS[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Jour</span>
+        <input className="input" name="day" type="date" required defaultValue={today} />
+      </label>
+      <label className="field">
+        <span>Montant (€)</span>
+        <input
+          key={kind}
+          className="input"
+          name="amountEur"
+          type="number"
+          min={0.01}
+          max={1000}
+          step={0.01}
+          required
+          defaultValue={dailyCaps[kind] ?? undefined}
+        />
+      </label>
+      <label className="field">
+        <span>Note (facultatif)</span>
+        <input className="input" name="note" maxLength={200} />
+      </label>
+      <div className="cluster" style={{ gridColumn: "1 / -1" }}>
+        <button type="submit" className="btn" disabled={busy}>
+          Noter la journée
+        </button>
+        <Feedback error={error} notice={notice} />
+      </div>
+    </form>
+  );
+}
+
+/** Le plafond d'une année : à reprendre chaque 1er janvier, quand la loi l'indexe. */
+export function CapForm({
+  year,
+  kind,
+  yearlyCapEur,
+  dailyCapEur,
+}: {
+  year: number;
+  kind: string;
+  yearlyCapEur: number | null;
+  dailyCapEur: number | null;
+}) {
+  const { busy, error, notice, run } = useAction();
+  const label = ALLOWANCE_LABELS[kind as keyof typeof ALLOWANCE_LABELS] ?? kind;
+  return (
+    <form
+      className="cluster"
+      aria-label={`Plafond ${year} : ${label}`}
+      onSubmit={submitHandler((data) =>
+        run(
+          () =>
+            api("/api/business/allowance-caps", {
+              method: "PUT",
+              body: {
+                year,
+                kind,
+                yearlyCapEur: Number(value(data, "yearly")),
+                dailyCapEur: value(data, "daily") ? Number(value(data, "daily")) : null,
+                source: value(data, "source"),
+              },
+            }),
+          "Plafond enregistré.",
+        ),
+      )}
+    >
+      <label className="field">
+        <span>Plafond {year} (€)</span>
+        <input className="input" name="yearly" type="number" min={1} step={0.01} required defaultValue={yearlyCapEur ?? undefined} />
+      </label>
+      <label className="field">
+        <span>Par jour (€, facultatif)</span>
+        <input className="input" name="daily" type="number" min={0.01} step={0.01} defaultValue={dailyCapEur ?? undefined} />
+      </label>
+      <label className="field">
+        <span>Source</span>
+        <input className="input" name="source" required maxLength={200} placeholder="Arrêté d'indexation, site du SPF…" />
+      </label>
+      <button type="submit" className="btn small" disabled={busy}>
+        Enregistrer le plafond
+      </button>
+      <Feedback error={error} notice={notice} />
+    </form>
+  );
+}
+
+/** Un sponsor (montant, versement) ou un subside (montant, prochaine démarche). */
+export function FundingForm({
+  contextId,
+  kind,
+  contacts,
+}: {
+  contextId: string;
+  kind: "sponsor" | "subsidy";
+  contacts: { id: string; name: string }[];
+}) {
+  const { busy, error, notice, run } = useAction();
+  const sponsor = kind === "sponsor";
+  return (
+    <form
+      className="form-grid"
+      aria-label={sponsor ? "Ajouter un sponsor" : "Ajouter un subside"}
+      onSubmit={submitHandler(async (data, form) => {
+        const ok = await run(
+          () =>
+            api("/api/business/funding", {
+              body: {
+                contextId,
+                kind,
+                name: value(data, "name"),
+                amountEur: Number(value(data, "amountEur")),
+                perYear: sponsor && data.get("perYear") === "on",
+                payment: sponsor ? optional(data, "payment") : null,
+                nextStep: sponsor ? null : optional(data, "nextStep"),
+                nextOn: optional(data, "nextOn"),
+                since: optional(data, "since"),
+                endsOn: optional(data, "endsOn"),
+                conditions: optional(data, "conditions"),
+                contactItemId: optional(data, "contact"),
+              },
+            }),
+          sponsor ? "Sponsor ajouté." : "Subside ajouté.",
+        );
+        if (ok) form.reset();
+      })}
+    >
+      <label className="field">
+        <span>{sponsor ? "Sponsor" : "Organisme"}</span>
+        <input className="input" name="name" required maxLength={120} />
+      </label>
+      <label className="field">
+        <span>Montant (€)</span>
+        <input className="input" name="amountEur" type="number" min={0} step={0.01} required />
+      </label>
+      {sponsor ? (
+        <>
+          <label className="toggle">
+            <input type="checkbox" name="perYear" defaultChecked />
+            <span>Montant par an</span>
+          </label>
+          <label className="field">
+            <span>Versement (« mars et septembre »)</span>
+            <input className="input" name="payment" maxLength={120} />
+          </label>
+        </>
+      ) : (
+        <label className="field">
+          <span>Prochaine démarche (« rapport », « nouvelle demande »)</span>
+          <input className="input" name="nextStep" maxLength={200} />
+        </label>
+      )}
+      <label className="field">
+        <span>{sponsor ? "À rediscuter le" : "Pour le"}</span>
+        <input className="input" name="nextOn" type="date" />
+      </label>
+      <label className="field">
+        <span>Depuis</span>
+        <input className="input" name="since" type="date" />
+      </label>
+      <label className="field">
+        <span>Fin du contrat ou de la période</span>
+        <input className="input" name="endsOn" type="date" />
+      </label>
+      {contacts.length > 0 && (
+        <label className="field">
+          <span>Contact (fiche du CRM)</span>
+          <select className="input select" name="contact" defaultValue="">
+            <option value="">Aucun</option>
+            {contacts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="field" style={{ gridColumn: "1 / -1" }}>
+        <span>Conditions (facultatif)</span>
+        <input className="input" name="conditions" maxLength={1000} />
+      </label>
+      <div className="cluster" style={{ gridColumn: "1 / -1" }}>
+        <button type="submit" className="btn" disabled={busy}>
+          {sponsor ? "Ajouter le sponsor" : "Ajouter le subside"}
+        </button>
+        <Feedback error={error} notice={notice} />
+      </div>
+    </form>
+  );
+}
+
+/** Un versement reçu : le précompte habituel de sa nature est proposé. */
+export function PayoutForm({ contextId, today }: { contextId: string; today: string }) {
+  const { busy, error, notice, run } = useAction();
+  const [kind, setKind] = useState<PayoutKind>("royalties");
+  return (
+    <form
+      className="form-grid"
+      aria-label="Noter un versement"
+      onSubmit={submitHandler(async (data, form) => {
+        const ok = await run(
+          () =>
+            api("/api/business/payouts", {
+              body: {
+                contextId,
+                kind: value(data, "kind"),
+                paidOn: value(data, "paidOn"),
+                grossEur: Number(value(data, "grossEur")),
+                withholdingRate: Number(value(data, "withholding")) / 100,
+                note: optional(data, "note"),
+              },
+            }),
+          "Versement noté.",
+        );
+        if (ok) form.reset();
+      })}
+    >
+      <label className="field">
+        <span>Nature</span>
+        <select className="input select" name="kind" value={kind} onChange={(e) => setKind(e.target.value as PayoutKind)}>
+          {PAYOUT_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {PAYOUT_LABELS[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Reçu le</span>
+        <input className="input" name="paidOn" type="date" required defaultValue={today} />
+      </label>
+      <label className="field">
+        <span>Montant brut (€)</span>
+        <input className="input" name="grossEur" type="number" min={0.01} step={0.01} required />
+      </label>
+      <label className="field">
+        <span>Précompte retenu (%)</span>
+        <input
+          key={kind}
+          className="input"
+          name="withholding"
+          type="number"
+          min={0}
+          max={100}
+          step={0.1}
+          required
+          defaultValue={DEFAULT_WITHHOLDING[kind] * 100}
+        />
+      </label>
+      <div className="cluster" style={{ gridColumn: "1 / -1" }}>
+        <button type="submit" className="btn" disabled={busy}>
+          Noter le versement
+        </button>
+        <Feedback error={error} notice={notice} />
+      </div>
+    </form>
+  );
+}
+
+/** Retirer une ligne (journée, sponsor, versement) après confirmation. */
+export function RemoveButton({ path, label, question }: { path: string; label: string; question: string }) {
+  const { busy, error, run } = useAction();
+  return (
+    <>
+      <button
+        type="button"
+        className="btn small danger"
+        disabled={busy}
+        onClick={() => {
+          if (window.confirm(question)) void run(() => api(path, { method: "DELETE" }));
+        }}
+      >
+        Retirer<span className="sr"> {label}</span>
+      </button>
+      <Feedback error={error} />
+    </>
+  );
+}

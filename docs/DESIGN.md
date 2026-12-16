@@ -67,6 +67,7 @@ Chaque contexte a sa couleur, une **donnée** (Réglages › Contextes), transmi
 - **Moment** (Matin, Journée, Soir) et **casquette** : deux groupes de boutons `aria-pressed`. Le moment choisit le bloc du haut (`data-for`) ; la casquette masque ce qui appartient à une autre (`data-hat`). Rien n'est relu.
 - **Fenêtre de détail** (`Dialog`, `src/components/dialog.tsx`, classe `.sheet`) : l'élément `<dialog>` natif, pour le focus piégé, Échap et le retour du focus.
 - **Bulles des projets** (`.bubble`) : rouge (aujourd'hui ou en retard), jaune (à faire, pas urgent), bleu (rendez-vous de la semaine), vert (tout est en ordre) ; le chiffre est écrit, et le sens est dit aux lecteurs d'écran.
+- **Fenêtre d'une adresse** (`RouteDialog`, `src/components/route-dialog.tsx`) : une carte de projet ou « Historique » ouvre son adresse par-dessus la page (`@modal`) ; fermer revient en arrière. Ouverte directement, la même adresse est une page entière. Ses vues (7 jours, 1 mois, 1 an) se choisissent sans recharger (`Switcher`) : changer d'adresse refermerait la fenêtre.
 - **Semaine** (`.week-grid`) : sept colonnes qui défilent sur téléphone ; « Conflit » et « Journée chargée » sont écrits en toutes lettres.
 
 Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom aux couleurs de SYLAS.

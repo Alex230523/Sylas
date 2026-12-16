@@ -114,6 +114,7 @@ export const SITE: readonly SiteSection[] = [
         pages: [
           { href: "/journal", label: "Aujourd'hui" },
           { href: "/journal/habitudes", label: "Habitudes" },
+          { href: "/journal/historique", label: "Historique" },
         ],
       },
     ],

@@ -20,7 +20,7 @@ L'écran d'accueil. Depuis le lot 14B, il s'appelle « Aujourd'hui » et s'organ
 - Citation du jour. — **Livré** (lot 7, près de la météo depuis le lot 14B).
 - Hall of Fame tout en bas. — **Livré** (lot 6 ; « il y a un an » au lot 14B).
 - Moments de la journée, prochaine chose, filtre par casquette, semaine avec conflits, projets à bulles, qui attend quoi, mode concentration. — **Livré** (lot 14B).
-- Fenêtres des habitudes et des projets (Tigerstorm, Prêt). — À venir (suite du lot 14B).
+- Fenêtres des habitudes et des projets (Tigerstorm : défraiements, sponsors, subsides ; Prêt : versements et repères fiscaux ; chiffres du méga hub sur 7 jours, 1 mois, 1 an). — **Livré** (lot 14B, suite).
 - Orbe SYLAS (état de l'assistant). — **Livré** (lot 2 : l'orbe du chat suit l'écoute, la réflexion et la parole).
 
 ## Données et connecteurs

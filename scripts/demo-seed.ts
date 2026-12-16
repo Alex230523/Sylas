@@ -44,7 +44,9 @@
  * - lot 12 : « Chez moi » (un appartement, un salon et un bureau, deux
  *   meubles) et une salle de lecture au Homestead ; une quinzaine de livres
  *   avec leur genre (deux propositions à valider), rangés par le pré-tri dans
- *   les deux maisons.
+ *   les deux maisons ;
+ * - lot 14B : deux sponsors, deux subsides et des journées de coach pour
+ *   Tigerstorm, trois versements pour Prêt (fenêtres des projets).
  *
  * Rejouable sans doublon (identifiants externes). Refuse de tourner en production.
  */
@@ -118,6 +120,7 @@ import { createWish } from "../src/domains/inventory/wishes";
 import { openLoan } from "../src/domains/inventory/loans";
 import { replaceSnapshot, updateHomeSettings } from "../src/domains/home/entities";
 import { ingestPlayback } from "../src/domains/streameo/watch";
+import { createAllowance, createFunding, createPayout } from "../src/domains/business/business";
 
 if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
   console.error("demo:seed refuse de tourner en production (données fictives).");
@@ -742,6 +745,8 @@ try {
   created += await seedDemoObjectsInFurniture();
   // Graphe des notes (ADR 0041) : une douzaine de notes reliées entre elles et à des éléments.
   created += await seedDemoNoteGraph();
+  // Lot 14B : fenêtres des projets (défraiements, sponsors, subsides, versements).
+  created += await seedDemoProjects();
 
   let linked = 0;
   for (const link of [
@@ -2353,4 +2358,76 @@ async function seedDemoFinds(): Promise<number> {
   const idea = await captureFind(pool, { input: "un projecteur d'aurore boréale pour la chambre" }, "voice", "system");
   await pool.query(`UPDATE homestead_finds SET proposal_status = 'skipped' WHERE item_id = $1`, [idea.id]);
   return ids.length + 2;
+}
+
+/**
+ * Lot 14B : de quoi remplir les fenêtres Tigerstorm et Prêt. Tout est fictif
+ * et marqué « (démo) » ; rien n'est ajouté si une ligne existe déjà.
+ */
+async function seedDemoProjects(): Promise<number> {
+  if ((await pool.query(`SELECT 1 FROM project_funding WHERE name LIKE '%(démo)' LIMIT 1`)).rowCount) return 0;
+  const year = new Date().getFullYear();
+  const funding: Parameters<typeof createFunding>[1][] = [
+    {
+      contextId: "tigerstorm",
+      kind: "sponsor",
+      name: "Sponsor A (démo)",
+      amountEur: 6000,
+      perYear: true,
+      payment: "mars et septembre",
+      since: `${year - 3}-09-01`,
+      endsOn: `${year + 1}-06-30`,
+      nextOn: `${year + 1}-03-01`,
+      conditions: "Logo sur les maillots, deux matchs à leur nom",
+    },
+    { contextId: "tigerstorm", kind: "sponsor", name: "Sponsor B (démo)", amountEur: 3000, perYear: true, payment: "chaque trimestre" },
+    {
+      contextId: "tigerstorm",
+      kind: "subsidy",
+      name: "Subside régional (démo)",
+      amountEur: 6000,
+      nextStep: "Rapport d'utilisation",
+      nextOn: `${year + 1}-01-15`,
+    },
+    {
+      contextId: "tigerstorm",
+      kind: "subsidy",
+      name: "Subside communal (démo)",
+      amountEur: 2000,
+      nextStep: "Nouvelle demande",
+      nextOn: `${year + 1}-09-30`,
+    },
+  ];
+  for (const f of funding) await createFunding(pool, f, "system");
+  // Une quarantaine de journées de coach, le samedi, depuis janvier.
+  let days = 0;
+  for (let d = new Date(Date.UTC(year, 0, 3)); d < new Date() && days < 40; d.setUTCDate(d.getUTCDate() + 7), days++) {
+    await createAllowance(
+      pool,
+      {
+        kind: "volunteer_coach",
+        day: d.toISOString().slice(0, 10),
+        amountEur: 44.02,
+        contextId: "tigerstorm",
+        note: "Entraînement (démo)",
+      },
+      "system",
+    );
+  }
+  await createPayout(
+    pool,
+    { contextId: "pret", kind: "royalties", paidOn: `${year}-03-12`, grossEur: 3000, withholdingRate: 0.15, note: "(démo)" },
+    "system",
+  );
+  await createPayout(
+    pool,
+    { contextId: "pret", kind: "dividend", paidOn: `${year}-06-20`, grossEur: 2000, withholdingRate: 0.3, note: "(démo)" },
+    "system",
+  );
+  await createPayout(
+    pool,
+    { contextId: "pret", kind: "royalties", paidOn: `${year - 1}-11-10`, grossEur: 2500, withholdingRate: 0.15, note: "(démo)" },
+    "system",
+  );
+  return funding.length + days + 3;
 }

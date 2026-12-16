@@ -801,7 +801,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 />
               )}
               <p className="cluster">
-                <Link className="btn small" href="/journal/habitudes">
+                <Link className="btn small" href="/journal/historique">
                   Historique
                 </Link>
                 <Link className="btn small" href="/journal">
