@@ -51,6 +51,12 @@ Toutes les images tierces ont une version précise (`deploy/compose.yaml`, `Dock
 
 Dependabot ouvre une pull request pour les fichiers compose (groupe `postgres`) et une autre pour l'image de sauvegarde : les reprendre dans **une seule** pull request de maintenance, avec la CI. Le test `tests/unit/deploy-images.test.ts` échoue tant que les quatre ne sont pas alignés.
 
+**Et la base elle-même.** Une nouvelle image apporte la bibliothèque de pgvector, pas le schéma de l'extension dans une base qui existe déjà. Le migrateur s'en charge à chaque déploiement : après les migrations, il passe `ALTER EXTENSION … UPDATE` pour `vector`, `pg_trgm` et `unaccent` quand la base est en retard (`updateExtensions`, `src/lib/db/migrations.ts`), et l'écrit dans le journal du service `migrate` (« Extension vector : 0.8.7 → 1.0.0 »). Rien à faire à la main.
+
+Dans la pull request de maintenance, mettre aussi `PREVIOUS_DB_IMAGE` (`.github/workflows/deploiement.yml`, contrôle « Mise à jour d'une base existante ») sur l'image qu'on quitte : la CI crée une base avec elle, la rouvre avec la nouvelle, lance le migrateur et vérifie que l'index des notes sert toujours. Ce qui se passera sur le Mac, essayé avant.
+
+**pgvector 1.0 (décembre 2026)** change deux comportements par défaut ([notes de mise à jour](https://pgxn.org/dist/vector/1.0.0/)) : les index HNSW font des parcours itératifs (une recherche filtrée trouve davantage de résultats ; une requête qui filtre sur la distance peut ralentir — SYLAS n'en a pas), et les index IVFFlat sondent `sqrt(lists)` listes (SYLAS n'en a pas).
+
 ### Failles signalées par `npm audit`
 
 `npm audit` doit répondre « found 0 vulnerabilities ». Une faille dans une dépendance directe se règle par sa mise à jour ; une faille dans une dépendance de dépendance, d'abord par `npm audit fix` (sans `--force`), qui reste dans les versions permises.

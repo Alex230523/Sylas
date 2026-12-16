@@ -3,12 +3,13 @@
  * npm run db:status    → affiche l'état de chaque migration sans rien appliquer
  *
  * Sur le NAS, le service `migrate` de deploy/compose.yaml lance ce script
- * avant de démarrer le web et le worker.
+ * avant de démarrer le web et le worker. Après les migrations, il met les
+ * extensions (pgvector…) à la version que fournit l'image.
  */
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { databaseUrl } from "../src/lib/env";
-import { migrate, migrationStatus } from "../src/lib/db/migrations";
+import { migrate, migrationStatus, updateExtensions } from "../src/lib/db/migrations";
 
 const directory = fileURLToPath(new URL("../db/migrations/", import.meta.url));
 const client = new pg.Client({
@@ -27,6 +28,8 @@ try {
   } else {
     const applied = await migrate(client, directory, console.log);
     console.log(applied.length ? `${applied.length} migration(s) appliquée(s).` : "Base à jour, aucune migration en attente.");
+    // Après une nouvelle image de PostgreSQL ou de pgvector : la base prend la version de l'extension fournie.
+    await updateExtensions(client, console.log);
   }
 } finally {
   await client.end();

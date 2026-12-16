@@ -100,3 +100,44 @@ export async function migrationStatus(client: pg.ClientBase, directory: string):
   }
   return states;
 }
+
+/** Extensions dont la base suit la version installée avec PostgreSQL. */
+export const TRACKED_EXTENSIONS = ["vector", "pg_trgm", "unaccent"] as const;
+
+/**
+ * Met chaque extension installée à la version que fournit le serveur
+ * (`ALTER EXTENSION … UPDATE`). Une nouvelle image (pgvector 1.0, puis
+ * PostgreSQL 19) apporte la bibliothèque, pas le schéma de l'extension dans
+ * la base : sans ce pas, la base resterait sur l'ancienne version.
+ *
+ * Ce n'est pas une migration exprès : une migration ne s'applique qu'une
+ * fois, même si elle passe avant la nouvelle image (elle ne ferait rien et
+ * ne serait jamais rejouée). Ce pas-ci tourne à chaque déploiement et ne
+ * fait rien quand tout est à jour.
+ */
+export async function updateExtensions(client: pg.ClientBase, log: (message: string) => void = () => {}): Promise<string[]> {
+  const rows = (
+    await client.query<{ name: string; installed: string; available: string }>(
+      `SELECT e.extname AS name, e.extversion AS installed, a.default_version AS available
+         FROM pg_extension e JOIN pg_available_extensions a ON a.name = e.extname
+        WHERE e.extname = ANY($1::text[]) AND e.extversion IS DISTINCT FROM a.default_version
+        ORDER BY e.extname`,
+      [[...TRACKED_EXTENSIONS]],
+    )
+  ).rows;
+  const updated: string[] = [];
+  for (const row of rows) {
+    // Le nom vient de la liste ci-dessus, jamais d'une saisie : il peut entrer dans la requête.
+    const name = TRACKED_EXTENSIONS.find((e) => e === row.name)!;
+    try {
+      await client.query(`ALTER EXTENSION ${name} UPDATE`);
+      log(`Extension ${name} : ${row.installed} → ${row.available}`);
+      updated.push(name);
+    } catch (error) {
+      // Un rôle sans droit sur l'extension (poste de dev) : la base garde l'ancienne version, SYLAS fonctionne.
+      if ((error as { code?: string }).code !== "42501") throw error;
+      log(`Extension ${name} restée en ${row.installed} : droits insuffisants pour la mettre en ${row.available}`);
+    }
+  }
+  return updated;
+}

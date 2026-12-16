@@ -185,3 +185,49 @@ jobs:
         if: always()
         working-directory: deploy
         run: $COMPOSE logs --no-color --tail=200
+
+  mise-a-jour-base:
+    # Une nouvelle image de PostgreSQL ou de pgvector apporte la bibliothèque, pas
+    # le schéma de l'extension dans une base existante : ce contrôle crée une base
+    # avec l'image d'AVANT, la rouvre avec celle d'aujourd'hui, puis lance le
+    # migrateur, comme le fera `mettre-a-jour.sh` sur le Mac.
+    # Lors d'une mise à jour de pgvector : PREVIOUS_DB_IMAGE = l'image qu'on quitte.
+    name: Mise à jour d'une base existante (pgvector)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PREVIOUS_DB_IMAGE: pgvector/pgvector:0.8.7-pg18-trixie
+      DATABASE_URL: postgresql://sylas:sylas_ci_only@localhost:5433/sylas
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Une base créée par l'image précédente, avec l'index des notes
+        run: |
+          docker volume create sylas-maj
+          docker run -d --name db-avant -p 5433:5432 -v sylas-maj:/var/lib/postgresql \
+            -e POSTGRES_DB=sylas -e POSTGRES_USER=sylas -e POSTGRES_PASSWORD=sylas_ci_only \
+            -e POSTGRES_INITDB_ARGS="--encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8" "$PREVIOUS_DB_IMAGE"
+          until docker exec db-avant pg_isready -h 127.0.0.1 -U sylas -d sylas; do sleep 1; done
+          npm run db:migrate
+          echo "avant : $(docker exec db-avant psql -U sylas -d sylas -qAt -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'")"
+          docker stop db-avant
+      - name: La même base rouverte avec l'image d'aujourd'hui, puis le migrateur
+        run: |
+          image="$(grep -oE 'pgvector/pgvector:[[:alnum:]._-]+' deploy/compose.yaml | head -n 1)"
+          echo "image d'aujourd'hui : $image"
+          docker run -d --name db-apres -p 5433:5432 -v sylas-maj:/var/lib/postgresql \
+            -e POSTGRES_DB=sylas -e POSTGRES_USER=sylas -e POSTGRES_PASSWORD=sylas_ci_only "$image"
+          until docker exec db-apres pg_isready -h 127.0.0.1 -U sylas -d sylas; do sleep 1; done
+          npm run db:migrate
+          versions="$(docker exec db-apres psql -U sylas -d sylas -qAt -c "SELECT e.extversion || '=' || a.default_version FROM pg_extension e JOIN pg_available_extensions a ON a.name = e.extname WHERE e.extname = 'vector'")"
+          echo "après : $versions"
+          test "${versions%%=*}" = "${versions##*=}"
+          # L'index HNSW des notes sert toujours.
+          docker exec db-apres psql -U sylas -d sylas -qAt -c "SET enable_seqscan = off; EXPLAIN SELECT item_id FROM note_chunks WHERE cardinality(embedding) = 384 ORDER BY embedding::vector(384) <#> array_fill(0.1, ARRAY[384])::real[]::vector(384) LIMIT 5" | grep -q note_chunks_embedding_384
+      - name: Journaux de la base
+        if: always()
+        run: docker logs db-apres 2>&1 | tail -n 50 || true

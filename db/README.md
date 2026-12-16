@@ -26,6 +26,7 @@ Le schéma de SYLAS est entièrement décrit par les migrations SQL de `migratio
 4. Chaque fichier commence par un commentaire : ce qu'il fait et pourquoi. Chaque colonne non évidente a son commentaire.
 5. Les contraintes vivent dans la base (CHECK, clés étrangères, index uniques, triggers) : elles protègent les données même si le code se trompe.
 6. Tables de Better Auth : jamais créées ou modifiées par Better Auth lui-même. Après une mise à jour : `npm run db:check-auth` ; s'il signale un écart, recopier le SQL proposé dans une nouvelle migration.
+7. Les extensions (`vector`, `pg_trgm`, `unaccent`) suivent la version fournie par l'image : après les migrations, le migrateur passe `ALTER EXTENSION … UPDATE` quand la base est en retard (`updateExtensions`). Ce n'est pas une migration : il doit tourner à chaque déploiement, après chaque nouvelle image.
 
 ## Base locale et encodage
 
