@@ -1,17 +1,15 @@
-import { setSkillStep, skillStepSchema } from "@/domains/sport/plan";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PUT /api/sport/competences/:id/etape { step, on? } — dernière étape maîtrisée (une étape franchie est datée). */
+/** PUT /api/sport/competences/:id/etape — avance ou recule d'une étape. Action `sport.skill.step`. */
 export const dynamic = "force-dynamic";
 
-export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function PUT(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await setSkillStep(getPool(), id, await readJson(request, skillStepSchema), "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "sport.skill.step", (step) => ({ id, step }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

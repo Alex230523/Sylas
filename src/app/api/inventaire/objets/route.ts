@@ -1,17 +1,12 @@
-import { createObject, objectInputSchema } from "@/domains/inventory/objects";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/inventaire/objets — un objet de l'inventaire (pièce, valeur, garantie…). */
+/** POST /api/inventaire/objets — ajoute un objet. Action `inventory.object.create`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, objectInputSchema);
-    return json({ id: await createObject(getPool(), input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "inventory.object.create"), { status: 201 });
   } catch (error) {
     return failure(error);
   }

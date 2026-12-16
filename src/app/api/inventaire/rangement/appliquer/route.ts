@@ -1,17 +1,12 @@
-import { applyShelving, shelvingSchema } from "@/domains/inventory/library";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/inventaire/rangement/appliquer — applique la proposition de rangement (recalculée au moment d'appliquer). */
+/** POST /api/inventaire/rangement/appliquer — range toute la bibliothèque selon la proposition. Action `inventory.shelving.apply`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, shelvingSchema, 1024);
-    return json(await applyShelving(getPool(), input, "owner"));
+    return json(await ownerAction(request, "inventory.shelving.apply", (body) => body, { maxBytes: 1024 }));
   } catch (error) {
     return failure(error);
   }

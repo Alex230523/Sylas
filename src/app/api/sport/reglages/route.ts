@@ -1,17 +1,12 @@
-import { sportSettingsSchema, updateSportSettings } from "@/domains/sport/plan";
-import { assertSameOrigin, failure, json, readJson, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PUT /api/sport/reglages { trainingWeekdays?, readinessEnabled? } — jours d'entraînement, forme du jour. */
+/** PUT /api/sport/reglages — réglages du sport. Action `sport.settings.update`. */
 export const dynamic = "force-dynamic";
 
 export async function PUT(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, sportSettingsSchema);
-    return json(await updateSportSettings(getPool(), input, "owner", requestMeta(request)));
+    return json(await ownerAction(request, "sport.settings.update"));
   } catch (error) {
     return failure(error);
   }

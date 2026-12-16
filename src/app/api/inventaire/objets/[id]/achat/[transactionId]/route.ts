@@ -1,17 +1,17 @@
-import { unlinkPurchase } from "@/domains/inventory/objects";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** DELETE /api/inventaire/objets/:id/achat/:transactionId — délie la transaction (rien n'est écrit dans Actual). */
+/** DELETE /api/inventaire/objets/:id/achat/:transactionId — détache l'achat. Action `inventory.purchase.unlink`. */
 export const dynamic = "force-dynamic";
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string; transactionId: string }> }) {
+type Context = { params: Promise<{ id: string; transactionId: string }> };
+
+export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id, transactionId } = await params;
-    await unlinkPurchase(getPool(), id, transactionId, "owner");
+    const p = await params;
+    const id = uuidParam(p.id);
+    const transactionId = uuidParam(p.transactionId);
+    await ownerAction(request, "inventory.purchase.unlink", () => ({ objectId: id, transactionId }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

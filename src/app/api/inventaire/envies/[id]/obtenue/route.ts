@@ -1,18 +1,15 @@
-import { obtainSchema, obtainWish } from "@/domains/inventory/wishes";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/inventaire/envies/:id/obtenue — « Je l'ai » : l'envie est obtenue, et l'objet rejoint l'inventaire (au choix). */
+/** POST /api/inventaire/envies/:id/obtenue — l'envie est obtenue (elle peut devenir un objet). Action `inventory.wish.obtain`. */
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const input = await readJson(request, obtainSchema, 4096);
-    return json(await obtainWish(getPool(), id, input, "owner"));
+    const id = uuidParam((await params).id);
+    return json(await ownerAction(request, "inventory.wish.obtain", (obtained) => ({ id, obtained }), { maxBytes: 4096 }));
   } catch (error) {
     return failure(error);
   }

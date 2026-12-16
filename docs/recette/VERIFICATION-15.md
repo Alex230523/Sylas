@@ -75,3 +75,20 @@ Signature : ☐ Alex, le ……
 - [ ] Hall of Fame : ajouter un billet, cocher une ligne de la bucket list.
 
 Signature : ☐ Alex, le ……
+
+## 6. Cinquième partie : sport, inventaire
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                                           | Commande                   | Résultat                                         |
+| -------------------------------------------------- | -------------------------- | ------------------------------------------------ |
+| Lint (dont la règle des actions), types, unitaires | `npm run check`            | Vert, 489 tests (2 nouveaux : sport, inventaire) |
+| Intégration                                        | `npm run test:integration` | Vert, 424 tests (2 nouveaux : sport, inventaire) |
+| Bout en bout                                       | `npm run test:e2e`         | Vert, 92 parcours                                |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Sport : ajouter une séance à la main, confirmer une séance détectée, modifier la rotation.
+- [ ] Inventaire : ajouter un objet avec sa photo, ranger un livre sur une étagère, noter un prêt.
+
+Signature : ☐ Alex, le ……

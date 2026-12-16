@@ -121,6 +121,25 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
     for (const action of removals) expect(action.agents).toBe("validation");
   });
 
+  it("sport : une IA prépare comme un coach, mais ne déclare jamais une séance à la place d'Alex", () => {
+    for (const name of ["sport.routine.create", "sport.skill.create", "sport.equipment.save", "sport.maintenance.add"] as const) {
+      expect(authorize(agent, getAction(name)).allowed).toBe(true);
+    }
+    for (const name of ["sport.workout.create", "sport.workout.confirm", "sport.workout.dismiss"] as const) {
+      expect(authorize(agent, getAction(name))).toEqual({ allowed: false, reason: `${name} est interdit aux agents` });
+    }
+    expect(authorize(agent, getAction("sport.goal.create")).allowed).toBe(false);
+  });
+
+  it("inventaire : ranger et compléter seule ; prêt, achat déclaré, rangement complet et retraits sur validation", () => {
+    for (const name of ["inventory.object.create", "inventory.book.create", "inventory.shelf.place", "inventory.wish.create"] as const) {
+      expect(authorize(agent, getAction(name)).allowed).toBe(true);
+    }
+    for (const name of ["inventory.loan.open", "inventory.wish.obtain", "inventory.shelving.apply", "inventory.object.remove"] as const) {
+      expect(getAction(name).agents).toBe("validation");
+    }
+  });
+
   it("l'acteur du journal suit qui agit", () => {
     expect(actorOf(owner)).toBe("owner");
     expect(actorOf(capture)).toBe("owner");

@@ -1,17 +1,12 @@
-import { equipmentInputSchema, saveEquipment } from "@/domains/sport/equipment";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/sport/materiel — un vélo ou une paire de chaussures, avec son compteur de départ. */
+/** POST /api/sport/materiel — ajoute un matériel. Action `sport.equipment.save`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, equipmentInputSchema);
-    return json({ id: await saveEquipment(getPool(), null, input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "sport.equipment.save", (equipment) => ({ id: null, equipment })), { status: 201 });
   } catch (error) {
     return failure(error);
   }

@@ -1,20 +1,12 @@
-import { placeItem, placeSchema, unplaceItem, unplaceSchema } from "@/domains/inventory/library";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/**
- * POST /api/inventaire/rangement — pose un livre sur une étagère (au rang
- * voulu, ou au bout) ; DELETE — le retire de son étagère dans une maison.
- */
+/** POST /api/inventaire/rangement — range un élément sur une étagère (`inventory.shelf.place`) ; DELETE — l'en sort (`inventory.shelf.unplace`). */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, placeSchema, 1024);
-    return json({ position: await placeItem(getPool(), input, "owner") });
+    return json(await ownerAction(request, "inventory.shelf.place", (body) => body, { maxBytes: 1024 }));
   } catch (error) {
     return failure(error);
   }
@@ -22,10 +14,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, unplaceSchema, 1024);
-    await unplaceItem(getPool(), input, "owner");
+    await ownerAction(request, "inventory.shelf.unplace", (body) => body, { maxBytes: 1024 });
     return json({ ok: true });
   } catch (error) {
     return failure(error);

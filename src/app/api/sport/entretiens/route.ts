@@ -1,17 +1,12 @@
-import { addMaintenance, maintenanceInputSchema } from "@/domains/sport/equipment";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/sport/entretiens { equipmentId, label, intervalKm, lastDoneOn?, lastDoneKm? } — un entretien à suivre. */
+/** POST /api/sport/entretiens — ajoute un entretien à suivre. Action `sport.maintenance.add`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, maintenanceInputSchema);
-    return json({ id: await addMaintenance(getPool(), input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "sport.maintenance.add"), { status: 201 });
   } catch (error) {
     return failure(error);
   }

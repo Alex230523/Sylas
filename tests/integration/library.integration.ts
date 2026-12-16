@@ -312,12 +312,16 @@ describe("genres", () => {
   it("couleur des dos : posée une fois, effacée quand la couverture change", async () => {
     await setBookCover(db.pool, books.h1!, { bytes: jpeg, type: "image/jpeg" }, "owner");
     expect(
-      await saveSpineColors(db.pool, [
-        { id: books.h1!, color: "#2f4a63" },
-        { id: books.h2!, color: "#7a4e3a" },
-      ]),
+      await saveSpineColors(
+        db.pool,
+        [
+          { id: books.h1!, color: "#2f4a63" },
+          { id: books.h2!, color: "#7a4e3a" },
+        ],
+        "owner",
+      ),
     ).toBe(1);
-    expect(await saveSpineColors(db.pool, [{ id: books.h1!, color: "#000000" }])).toBe(0);
+    expect(await saveSpineColors(db.pool, [{ id: books.h1!, color: "#000000" }], "owner")).toBe(0);
     const spine = async () => (await furnitureView(db.pool, biblio))!.shelves[0]!.books[0]!.spineColor;
     expect(await spine()).toBe("#2f4a63");
     await setBookCover(db.pool, books.h1!, { bytes: jpeg, type: "image/jpeg" }, "owner");

@@ -5,9 +5,11 @@ import * as finances from "./finances";
 import * as hof from "./hall-of-fame";
 import * as health from "./health";
 import * as home from "./home";
+import * as inventory from "./inventory";
 import * as journal from "./journal";
 import * as mail from "./mail";
 import * as notes from "./notes";
+import * as sport from "./sport";
 import * as tasks from "./tasks";
 import * as travel from "./travel";
 
@@ -16,7 +18,7 @@ import * as travel from "./travel";
  * passent : Tâches, l'entretien du matériel de sport et les fenêtres de projet
  * d'abord, puis l'agenda, les finances, le budget, la santé, les mails, le
  * CRM, la page Maison, les notes, les voyages, le journal et le Hall of
- * Fame ; les autres
+ * Fame, puis le sport et l'inventaire ; les autres
  * suivent, module par module (ADR 0045). Les agents du
  * lot 17 ne verront que ce catalogue.
  */
@@ -144,6 +146,57 @@ const ACTIONS = {
   "hof.trophy.remove": hof.removeTrophyAction,
   "hof.recap.recompute": hof.recomputeRecapAction,
   "hof.recap.frame_text": hof.saveFrameTextAction,
+  "sport.routine.create": sport.createRoutineAction,
+  "sport.routine.update": sport.updateRoutineAction,
+  "sport.routine.move": sport.moveRoutineAction,
+  "sport.routine.archive": sport.archiveRoutineAction,
+  "sport.skill.create": sport.createSkillAction,
+  "sport.skill.update": sport.updateSkillAction,
+  "sport.skill.step": sport.setSkillStepAction,
+  "sport.skill.archive": sport.archiveSkillAction,
+  "sport.equipment.save": sport.saveEquipmentAction,
+  "sport.equipment.retire": sport.retireEquipmentAction,
+  "sport.maintenance.add": sport.addMaintenanceAction,
+  "sport.maintenance.update": sport.updateMaintenanceAction,
+  "sport.maintenance.archive": sport.archiveMaintenanceAction,
+  "sport.goal.create": sport.createGoalAction,
+  "sport.goal.update": sport.updateGoalAction,
+  "sport.goal.remove": sport.removeGoalAction,
+  "sport.settings.update": sport.updateSettingsAction,
+  "sport.workout.create": sport.createWorkoutAction,
+  "sport.workout.update": sport.updateWorkoutAction,
+  "sport.workout.confirm": sport.confirmWorkoutAction,
+  "sport.workout.dismiss": sport.dismissWorkoutAction,
+  "sport.workout.remove": sport.removeWorkoutAction,
+  "inventory.object.create": inventory.createObjectAction,
+  "inventory.object.update": inventory.updateObjectAction,
+  "inventory.object.remove": inventory.removeObjectAction,
+  "inventory.object.photo": inventory.setObjectPhotoAction,
+  "inventory.object.photo_remove": inventory.removeObjectPhotoAction,
+  "inventory.purchase.link": inventory.linkPurchaseAction,
+  "inventory.purchase.unlink": inventory.unlinkPurchaseAction,
+  "inventory.document.attach": inventory.attachDocumentAction,
+  "inventory.document.detach": inventory.detachDocumentAction,
+  "inventory.book.create": inventory.createBookAction,
+  "inventory.book.update": inventory.updateBookAction,
+  "inventory.book.remove": inventory.removeBookAction,
+  "inventory.book.cover": inventory.setBookCoverAction,
+  "inventory.book.cover_remove": inventory.removeBookCoverAction,
+  "inventory.book.spine_colors": inventory.saveSpineColorsAction,
+  "inventory.book.genres": inventory.acceptGenresAction,
+  "inventory.category.create": inventory.createCategoryAction,
+  "inventory.category.update": inventory.updateCategoryAction,
+  "inventory.category.remove": inventory.removeCategoryAction,
+  "inventory.wish.create": inventory.createWishAction,
+  "inventory.wish.update": inventory.updateWishAction,
+  "inventory.wish.obtain": inventory.obtainWishAction,
+  "inventory.wish.remove": inventory.removeWishAction,
+  "inventory.loan.open": inventory.openLoanAction,
+  "inventory.loan.close": inventory.closeLoanAction,
+  "inventory.shelf.update": inventory.updateShelfAction,
+  "inventory.shelf.place": inventory.placeItemAction,
+  "inventory.shelf.unplace": inventory.unplaceItemAction,
+  "inventory.shelving.apply": inventory.applyShelvingAction,
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;

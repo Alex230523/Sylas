@@ -1,29 +1,25 @@
-import { equipmentInputSchema, retireEquipment, saveEquipment } from "@/domains/sport/equipment";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PUT /api/sport/materiel/:id — modifie un matériel ; DELETE — le retire (ses séances restent, ses rappels s'arrêtent). */
+/** PUT /api/sport/materiel/:id — modifie le matériel (`sport.equipment.save`) ; DELETE — le met à la retraite (`sport.equipment.retire`). */
 export const dynamic = "force-dynamic";
 
-export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function PUT(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await saveEquipment(getPool(), id, await readJson(request, equipmentInputSchema), "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "sport.equipment.save", (equipment) => ({ id, equipment }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
   }
 }
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await retireEquipment(getPool(), id, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "sport.equipment.retire", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

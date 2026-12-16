@@ -1,17 +1,15 @@
-import { dismissWorkout } from "@/domains/sport/workouts";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/sport/seances/:id/ecarter — arrivée sans séance : écartée du journal. */
+/** POST /api/sport/seances/:id/ecarter — écarte une séance détectée. Action `sport.workout.dismiss`. */
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+type Context = { params: Promise<{ id: string }> };
+
+export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await dismissWorkout(getPool(), id, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "sport.workout.dismiss", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

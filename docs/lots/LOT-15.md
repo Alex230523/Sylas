@@ -74,6 +74,21 @@ Rien à l'écran. Ce lot pose la fondation : SYLAS sait désormais **qui** deman
   - ce qui dit ce qu'Alex a accompli (trophée, ligne cochée, objectif) et tout retrait attendent sa validation.
 - **Corrigé au passage** : relancer le compte rendu d'un mémo n'émettait aucun événement ; il émet maintenant `item.updated` dans la même transaction. `rereadTripPhotos` reçoit une connexion (`Queryable`).
 
+## Cinquième partie : sport, inventaire
+
+- **Branche** : `lot-15-sport-inventaire` — livrée le 16 décembre 2026, pour recette.
+- **Catalogue** : 173 actions. 51 nouvelles : sport (22), inventaire (29). Fichiers : `src/actions/sport.ts`, `inventory.ts`.
+- **Routes migrées** : `/api/sport/**` (sauf Strava, un secret) et `/api/inventaire/**`. Restent à part, exprès :
+  - l'ajout d'un livre par son ISBN et le scan d'une étagère : ils interrogent Open Library avant d'écrire ;
+  - la proposition de rangement : elle ne fait que lire.
+- **Ce qui change pour Alex** : rien à l'écran.
+- **Politique des agents** (ADR 0050) :
+  - préparer (rotation, compétences, matériel, objets, livres, étagères) se fait seul ;
+  - déclarer une séance à la place d'Alex est interdit ;
+  - les objectifs, un prêt, une envie obtenue, le rangement complet et tout retrait attendent sa validation.
+- **Photos et couvertures** : elles passent par `ownerUploadAction` ; l'action vérifie les octets du fichier.
+- **Corrigé au passage** : la couleur des dos des livres n'émettait aucun événement ; elle émet maintenant `item.updated` pour chaque livre, dans une seule transaction.
+
 ## Retour arrière
 
 Revenir au commit précédent : les routes rappellent le cœur directement. Aucune migration de base (le nouveau type d'événement `deadline.changed` reste lisible dans le journal).

@@ -1,20 +1,15 @@
-import { bookPatchSchema, removeBook, updateBook } from "@/domains/inventory/books";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/inventaire/livres/:id — modifie le livre ; DELETE — le retire (journal d'audit). */
+/** PATCH /api/inventaire/livres/:id — modifie le livre (`inventory.book.update`) ; DELETE — le retire (`inventory.book.remove`). */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const input = await readJson(request, bookPatchSchema);
-    await updateBook(getPool(), id, input, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "inventory.book.update", (patch) => ({ id, patch }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
@@ -23,10 +18,8 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    await removeBook(getPool(), id, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "inventory.book.remove", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
