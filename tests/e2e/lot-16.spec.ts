@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { createBook } from "../../src/domains/inventory/books";
 import { ingestPlayback } from "../../src/domains/streameo/watch";
+import { addStop, createTrip } from "../../src/domains/travel/trips";
 import { createPool, type Pool } from "../../src/lib/db";
 import { addDays, localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -18,7 +19,8 @@ import { expectNoA11yViolations } from "./a11y";
  * une tâche pour Alex ; Alex partage son agenda, et Camille y voit un
  * événement commun, sans ses notes ; dans la Maison, elle allume une lampe,
  * sans jamais voir la serrure, l'alarme ni les scènes ; dans Streameo, elle
- * retrouve la reprise de son profil et en oublie une lecture. Alex retire enfin son accès : la session de Camille ne
+ * retrouve la reprise de son profil et en oublie une lecture ; dans Vacances,
+ * elle voit le voyage partagé et y ajoute une chose à préparer, qu'elle coche. Alex retire enfin son accès : la session de Camille ne
  * vaut plus rien.
  *
  * La passkey et le TOTP de Camille sont posés en base (le geste lui-même est
@@ -78,6 +80,12 @@ test.beforeAll(async ({ browser }) => {
     },
     "connector:streameo",
   );
+  const tripId = await createTrip(
+    pool,
+    { title: "Voyage commun (e2e-16)", destination: "Porto", startsOn: addDays(localDate(), 30), endsOn: addDays(localDate(), 34) },
+    "owner",
+  );
+  await addStop(pool, tripId, { place: { name: "Porto (e2e-16)", countryCode: "pt" } }, "owner");
   // La maison reliée au lot 9 pointe vers un faux Home Assistant arrêté depuis : on en relance un.
   ha = await new FakeHomeAssistant().start();
   previousHomeUrl =
@@ -169,6 +177,7 @@ test("Alex voit Camille, lui ouvre les Livres et partage son agenda", async () =
   await expect(list).toContainText("sécurité à terminer");
   await list.getByLabel(/^Livres/).selectOption("write");
   await list.getByLabel(/^Streameo/).selectOption("write");
+  await list.getByLabel(/^Vacances/).selectOption("write");
   await list.getByRole("button", { name: "Enregistrer les espaces de Camille" }).click();
   await expect(owner.getByText("Espaces enregistrés.")).toBeVisible();
 
@@ -181,6 +190,11 @@ test("Alex voit Camille, lui ouvre les Livres et partage son agenda", async () =
 
   await owner.getByLabel("Profil Camille (e2e-16)").selectOption({ label: "Camille" });
   await expect(owner.getByText("Profil relié.")).toBeVisible();
+
+  const sharing = owner.getByRole("form", { name: "Partage du voyage Voyage commun (e2e-16)" });
+  await sharing.getByLabel("Camille").check();
+  await sharing.getByRole("button", { name: /Enregistrer/ }).click();
+  await expect(owner.getByText("Partage enregistré.")).toBeVisible();
   await expectNoA11yViolations(owner);
 });
 
@@ -246,6 +260,26 @@ test("Camille, protégée, parcourt les Livres et demande un livre", async () =>
   await expectNoA11yViolations(camille);
   await resume.getByRole("button", { name: "Oublier : Film partagé (e2e-16)" }).click();
   await expect(camille.getByText("Rien à reprendre.")).toBeVisible();
+
+  // Vacances : le voyage partagé, son itinéraire, et une chose à préparer qu'elle ajoute puis coche.
+  await camille.goto("/proches/vacances");
+  await camille.getByRole("link", { name: "Voyage commun (e2e-16)" }).click();
+  await expect(camille.getByRole("heading", { level: 1, name: "Voyage commun (e2e-16)" })).toBeVisible();
+  await expect(camille.getByText("Porto (e2e-16)")).toBeVisible();
+  await expectNoA11yViolations(camille);
+  const add = camille.getByRole("form", { name: "Ajouter une chose à préparer" });
+  await add.getByLabel("À préparer").fill("Crème solaire (e2e-16)");
+  await add.getByRole("button", { name: "Ajouter" }).click();
+  const line = camille.getByRole("list", { name: "À préparer" }).getByLabel("Crème solaire (e2e-16)");
+  await expect(line).not.toBeChecked();
+  await line.check();
+  await expect(camille.getByRole("list", { name: "À préparer" }).getByLabel("Crème solaire (e2e-16)")).toBeChecked();
+  await expect
+    .poll(
+      async () =>
+        (await pool.query(`SELECT t.status FROM tasks t JOIN items i ON i.id = t.item_id WHERE i.title = 'Crème solaire (e2e-16)'`)).rows,
+    )
+    .toEqual([{ status: "done" }]);
 
   // Les pages et routes d'Alex restent fermées, même sécurité complète.
   await camille.goto("/inventaire/livres");

@@ -514,6 +514,11 @@ const writesGoThroughActions = {
             message: "Espace « Streameo » : passer par une action (lot 16).",
           },
           {
+            name: "@/domains/travel/shared-trips",
+            importNames: ["shareTrip", "addSharedChecklistItem", "toggleSharedChecklistItem"],
+            message: "Espace « Vacances » : passer par une action (lot 16).",
+          },
+          {
             name: "@/domains/inventory/shared-library",
             importNames: ["requestBorrow", "cancelBorrowRequest"],
             message: "Espace « Livres » : passer par une action (memberAction, lot 16).",

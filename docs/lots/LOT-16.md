@@ -140,3 +140,27 @@ Dans cette première partie, un proche n'a encore **aucun contenu** : sa page «
   - intégration : `shared-streameo.integration.ts` (qui relie, ce que voit le proche, oublier la sienne mais pas celle d'Alex, retrait du proche) ;
   - bout en bout : `lot-16.spec.ts` (Alex relie le profil ; le proche voit sa reprise et l'oublie).
 - **Suite** : Vacances, puis Row-Level Security.
+
+## Sixième partie : l'espace « Vacances »
+
+- **Branche** : `lot-16-vacances` (part de `lot-16-streameo`) — livrée le 16 décembre 2026, pour recette.
+- **Ce qui change pour Alex** : Réglages › Proches a un panneau **Voyages partagés**. Il liste les voyages à venir, en cours ou en idée, plus ceux déjà partagés. Pour chacun, Alex coche les proches qui en sont, avec une connexion récente.
+- **Ce qui change pour un proche** : « Mes espaces » › **Vacances** liste les voyages partagés avec lui. La fiche d'un voyage montre :
+  - le titre, la destination et les dates ;
+  - l'itinéraire, avec les notes des étapes ;
+  - la checklist « À préparer » ;
+  - les photos d'Immich, 60 au plus, favorites d'abord.
+
+  Avec l'espace en écriture, il **ajoute une chose à préparer**, qui devient une tâche d'Alex reliée au voyage. Il **coche** aussi la checklist.
+
+- **Ce qu'un proche ne voit jamais** : le budget, les dépenses, le carnet, ni un voyage qui ne lui est pas partagé, qui répond « introuvable ». Les photos passent par `GET /api/espaces/vacances/:id/photos/:assetId`, qui ne sert que les photos d'un voyage partagé avec lui. La lecture passe par `src/domains/travel/shared-trips.ts`.
+- **Actions** :
+  - `travel.trip.share` : Alex seul, interdite à toute IA, connexion récente ;
+  - `travel.shared_checklist.add` et `travel.shared_checklist.toggle` : espace « Vacances » en écriture, et seulement sur un voyage partagé avec le proche et sur la checklist de ce voyage.
+- **Routes** : `PUT /api/voyages/:id/proches`, `POST /api/espaces/vacances/:id/checklist`, `PATCH /api/espaces/vacances/:id/checklist/:taskId`.
+- **Base** : migration 0040, table `trip_members`. Retirer le proche, ou supprimer le voyage, efface le partage. Événement `member.trip_shared` (nombre de proches) ; audit `members.trip_shared`.
+- **Tests** :
+  - unitaires : politique des trois actions ;
+  - intégration : `shared-trips.integration.ts` (qui partage, ce que voit le proche, budget et carnet jamais visibles, photos d'un autre voyage refusées, ajouter et cocher au nom du proche, refus hors partage, partage repris, proche retiré) ;
+  - bout en bout : `lot-16.spec.ts` (Alex partage un voyage ; le proche y voit l'étape, ajoute une chose à préparer et la coche).
+- **Suite** : Row-Level Security, la dernière partie du lot.

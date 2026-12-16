@@ -99,3 +99,23 @@ Signature : ☐ Alex, le ……
 - [ ] « Oublier » une lecture : elle disparaît de sa reprise, les tiennes restent.
 
 Signature : ☐ Alex, le ……
+
+## 6. Sixième partie : l'espace « Vacances »
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                              | Commande                   | Résultat                                                               |
+| ------------------------------------- | -------------------------- | ---------------------------------------------------------------------- |
+| Lint, mise en forme, types, unitaires | `npm run check`            | Vert, 499 tests (politique des actions Vacances ajoutée)               |
+| Intégration                           | `npm run test:integration` | Vert, 455 tests (5 nouveaux : `shared-trips.integration.ts`)           |
+| Bout en bout                          | `npm run test:e2e`         | Vert, 97 parcours (Alex partage un voyage ; le proche ajoute et coche) |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Réglages › Proches › Voyages partagés : cocher ton proche de test pour un voyage, « Enregistrer ».
+- [ ] Depuis son compte : « Mes espaces » › Vacances montre ce voyage, pas les autres ; l'itinéraire, la checklist et les photos sont là ; ni le budget ni le carnet.
+- [ ] Ajouter « Réserver le train » : la tâche arrive chez toi, reliée au voyage.
+- [ ] La cocher chez le proche : elle est faite chez toi aussi.
+- [ ] Décocher le proche : le voyage disparaît de son espace.
+
+Signature : ☐ Alex, le ……

@@ -36,6 +36,7 @@ export const AUDIT_ACTIONS = [
   "members.spaces_updated",
   "members.calendar_shared",
   "members.streameo_profile_assigned",
+  "members.trip_shared",
   "settings.module_toggled",
   "settings.context_created",
   "settings.context_updated",

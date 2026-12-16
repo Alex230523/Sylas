@@ -1,7 +1,7 @@
 # 0046 — Membres invités et espaces partagés
 
 - **Date** : 2026-12-15
-- **Statut** : Acceptée ; parties 1 à 5 en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, espaces « Livres », « Calendrier », « Maison » et « Streameo » — [LOT-16](../lots/LOT-16.md))
+- **Statut** : Acceptée ; parties 1 à 6 en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, les cinq espaces partagés — [LOT-16](../lots/LOT-16.md))
 - **Lot** : 13 (décision), 16 (mise en œuvre)
 - **Complète** : [0004](0004-elements-et-liens.md) et [0008](0008-authentification.md)
 
@@ -47,6 +47,10 @@ SYLAS n'accepte qu'un utilisateur (index `user_single_owner`). Alex veut ouvrir 
 ## Mise en œuvre (partie 5)
 
 - Streameo se partage par profil : Alex relie un profil de Streameo à un proche, qui voit la reprise et l'historique de ce profil seulement, et peut en oublier une lecture.
+
+## Mise en œuvre (partie 6)
+
+- Les Vacances se partagent voyage par voyage, avec les proches qui en sont : un proche qui a l'espace ne voit que les voyages partagés avec lui. Il en voit l'itinéraire, la checklist et les photos, jamais le budget, les dépenses ni le carnet ; en écriture, il ajoute et coche ce qu'il y a à préparer.
 
 ## Alternatives écartées
 
