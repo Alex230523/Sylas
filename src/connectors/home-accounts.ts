@@ -5,7 +5,7 @@ import { audit, type Actor } from "../lib/audit/audit";
 import { emitEvent } from "../lib/events/events";
 import type { Keyring } from "../lib/crypto/field-encryption";
 import { applyStates, getEntity, replaceSnapshot } from "../domains/home/entities";
-import { checkServiceCall } from "../domains/home/format";
+import { checkServiceCall, memberRefusal } from "../domains/home/format";
 import { HomeAssistantAuthError, HomeAssistantError } from "./home-assistant/api";
 import {
   defaultHomeAssistantFactory,
@@ -145,11 +145,12 @@ export async function refreshHome(db: Queryable, actor: Actor): Promise<{ connec
   });
 }
 
-export type HomeActionSource = "alex" | "automation";
+export type HomeActionSource = "alex" | "automation" | "member";
 
 /**
  * Un geste sur un appareil (allumer, tamiser, poser une scène…). Vérifié ici,
- * côté serveur, quelle que soit la page qui le demande ; jamais rejoué.
+ * côté serveur, quelle que soit la page qui le demande ; jamais rejoué. Pour
+ * un proche (`source: "member"`), seulement ce que `memberRefusal` permet.
  */
 export async function runHomeService(
   pool: Pool,
@@ -163,6 +164,9 @@ export async function runHomeService(
   if (!row?.enabled) throw new AppError("UNAVAILABLE", "Home Assistant n'est pas branché (Réglages › Maison)");
   const entity = await getEntity(pool, input.entityId);
   if (!entity) throw new AppError("NOT_FOUND", "appareil inconnu : relis la maison");
+  // Un proche (lot 16) n'a que la part de la maison qu'on peut lui confier : vérifié ici, à chaque geste.
+  const memberRefused = source === "member" ? memberRefusal(entity) : null;
+  if (memberRefused) throw new AppError("FORBIDDEN", memberRefused);
   let call;
   try {
     call = checkServiceCall(entity, input.service, input.data ?? {});

@@ -29,6 +29,8 @@ La soirée ne tamise qu'entre 17 h et 5 h, pour un film lancé à l'instant, et 
 
 Voyages (dates du mode absence), Mails (réponse automatique), Hall of Fame (films vus : récap, objectif, trophées), Assistant (proposition à valider), Cockpit (lumières, ouvertures, reprise, absence).
 
+Lot 16 — espace « Maison » des proches : lumières, prises, ventilateurs, chauffage, volets et lecteurs, pièce par pièce, avec la température ; en écriture, ils les pilotent. Jamais les serrures, l'alarme, les portes, les fenêtres, la présence, les scènes ni les scripts.
+
 ## Points ouverts
 
 - Garder deux baies du NAS libres pour les vidéos de Streameo.

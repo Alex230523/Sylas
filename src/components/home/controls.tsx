@@ -74,10 +74,11 @@ function gestures(e: EntityView): Gesture[] {
   }
 }
 
-export function EntityControls({ entity }: { entity: EntityView }) {
+/** `endpoint` : la route des gestes d'Alex par défaut ; celle de l'espace « Maison » pour un proche (lot 16). */
+export function EntityControls({ entity, endpoint = "/api/maison/action" }: { entity: EntityView; endpoint?: string }) {
   const { busy, error, run } = useAction();
   const send = (service: string, data?: Record<string, number | string>) =>
-    run(() => api("/api/maison/action", { body: { entityId: entity.entityId, service, ...(data ? { data } : {}) } }));
+    run(() => api(endpoint, { body: { entityId: entity.entityId, service, ...(data ? { data } : {}) } }));
 
   if (entity.refusal && entity.domain !== "sensor" && entity.domain !== "binary_sensor" && entity.domain !== "weather") {
     return <p className="tiny soft">{entity.refusal}</p>;

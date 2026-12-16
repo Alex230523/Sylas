@@ -9,6 +9,8 @@ import {
   keepEntity,
   pickAttributes,
   stateLabel,
+  memberRefusal,
+  memberVisible,
 } from "@/domains/home/format";
 import { planSteps, awayPlanSchema, type AwayPlan } from "@/domains/home/away";
 import { durationLabel, isLive, isResumable, mediaLabel, progressPct, reachedMilestones, safeMediaUrl } from "@/domains/streameo/format";
@@ -100,6 +102,39 @@ describe("maison : ce que SYLAS garde et pilote", () => {
     expect(isEvening("14:00")).toBe(false);
     expect(awayMessage(null, "2027-03-14")).toContain("dimanche 14 mars");
     expect(awayMessage("Retour le {retour}.", "2027-03-14")).toBe("Retour le dimanche 14 mars.");
+  });
+});
+
+describe("maison : la part confiée aux proches (lot 16)", () => {
+  const entity = (domain: string, deviceClass?: string) => ({ domain, attributes: deviceClass ? { deviceClass } : {} });
+
+  it("lumières, prises, ventilateurs, chauffage, volets et lecteurs se pilotent", () => {
+    for (const domain of ["light", "switch", "fan", "climate", "media_player"]) expect(memberRefusal(entity(domain))).toBeNull();
+    expect(memberRefusal(entity("cover", "shutter"))).toBeNull();
+  });
+
+  it("température et humidité se lisent ; le reste des capteurs n'est pas partagé", () => {
+    expect(memberVisible(entity("sensor", "temperature"))).toBe(true);
+    expect(memberRefusal(entity("sensor", "humidity"))).toBe("Cet appareil se lit seulement.");
+    expect(memberVisible(entity("sensor", "energy"))).toBe(false);
+  });
+
+  it("jamais une serrure, l'alarme, une porte, une fenêtre, une présence, une scène ni un script", () => {
+    for (const [domain, deviceClass] of [
+      ["lock"],
+      ["alarm_control_panel"],
+      ["cover", "garage"],
+      ["cover", "gate"],
+      ["binary_sensor", "window"],
+      ["binary_sensor", "motion"],
+      ["scene"],
+      ["script"],
+      ["automation"],
+      ["vacuum"],
+    ] as const) {
+      expect(memberVisible(entity(domain, deviceClass))).toBe(false);
+      expect(memberRefusal(entity(domain, deviceClass))).toBe("Cet appareil n'est pas partagé.");
+    }
   });
 });
 

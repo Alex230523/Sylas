@@ -4,6 +4,7 @@ import { createBook } from "../../src/domains/inventory/books";
 import { createPool, type Pool } from "../../src/lib/db";
 import { addDays, localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { FakeHomeAssistant } from "../support/fake-home-assistant";
 import { expectNoA11yViolations } from "./a11y";
 
 /**
@@ -14,7 +15,8 @@ import { expectNoA11yViolations } from "./a11y";
  * le lien ne sert plus. Alex lui ouvre les Livres ; une fois sa sécurité
  * complète, Camille parcourt la bibliothèque et demande un livre, qui devient
  * une tâche pour Alex ; Alex partage son agenda, et Camille y voit un
- * événement commun, sans ses notes. Alex retire enfin son accès : la session de Camille ne
+ * événement commun, sans ses notes ; dans la Maison, elle allume une lampe,
+ * sans jamais voir la serrure, l'alarme ni les scènes. Alex retire enfin son accès : la session de Camille ne
  * vaut plus rien.
  *
  * La passkey et le TOTP de Camille sont posés en base (le geste lui-même est
@@ -30,6 +32,8 @@ let camille: Page;
 let pool: Pool;
 let link = "";
 let bookId = "";
+let ha: FakeHomeAssistant;
+let previousHomeUrl: string | null = null;
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -55,6 +59,14 @@ test.beforeAll(async ({ browser }) => {
     },
     "owner",
   );
+  // La maison reliée au lot 9 pointe vers un faux Home Assistant arrêté depuis : on en relance un.
+  ha = await new FakeHomeAssistant().start();
+  previousHomeUrl =
+    (await pool.query<{ url: string }>(`SELECT config->>'baseUrl' AS url FROM connectors WHERE id = 'home-assistant'`)).rows[0]?.url ??
+    null;
+  await pool.query(`UPDATE connectors SET config = jsonb_set(config, '{baseUrl}', to_jsonb($1::text)) WHERE id = 'home-assistant'`, [
+    ha.url,
+  ]);
   const memberContext = await browser.newContext({ baseURL: E2E_BASE_URL, locale: "fr-BE", timezoneId: "Europe/Brussels" });
   camille = await memberContext.newPage();
 });
@@ -63,6 +75,11 @@ test.afterAll(async () => {
   await pool?.query(`DELETE FROM "user" WHERE role = 'member'`);
   await pool?.query(`DELETE FROM member_invitations`);
   await pool?.query(`UPDATE calendars SET shared_with_members = false`);
+  if (previousHomeUrl)
+    await pool?.query(`UPDATE connectors SET config = jsonb_set(config, '{baseUrl}', to_jsonb($1::text)) WHERE id = 'home-assistant'`, [
+      previousHomeUrl,
+    ]);
+  await ha?.stop();
   await pool?.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-16)%' AND archived_at IS NULL`);
   await camille?.context().close();
   await pool?.end();
@@ -177,6 +194,25 @@ test("Camille, protégée, parcourt les Livres et demande un livre", async () =>
   await expect(picnic).toContainText("12:00 – 14:00");
   await expect(camille.getByText("Note privée (e2e-16)")).toHaveCount(0);
   await expectNoA11yViolations(camille);
+
+  // La Maison : ses lumières et son chauffage, jamais la serrure, l'alarme ni les scènes.
+  await camille.goto("/proches");
+  await camille.getByRole("link", { name: "Maison" }).click();
+  await expect(camille).toHaveURL(/\/proches\/maison$/);
+  await expect(camille.getByText("Lampe du salon", { exact: true })).toBeVisible();
+  for (const hidden of ["Porte d'entrée", "Alarme", "Porte du garage", "Soirée film", "Fenêtre chambre"]) {
+    await expect(camille.getByText(hidden, { exact: true })).toHaveCount(0);
+  }
+  await expectNoA11yViolations(camille);
+  const calls = ha.calls.length;
+  await camille.getByRole("button", { name: /^(Allumer|Éteindre) : Lampe du salon$/ }).click();
+  await expect.poll(() => ha.calls.slice(calls).map((c) => c.body.entity_id)).toEqual(["light.salon"]);
+  const refused = await camille.request.post("/api/espaces/maison/action", {
+    data: { entityId: "lock.porte_entree", service: "unlock" },
+    headers: { origin: E2E_BASE_URL },
+  });
+  expect(refused.status()).toBe(403);
+  expect(ha.calls.length).toBe(calls + 1);
 
   // Les pages et routes d'Alex restent fermées, même sécurité complète.
   await camille.goto("/inventaire/livres");
