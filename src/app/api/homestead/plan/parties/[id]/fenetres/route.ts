@@ -1,20 +1,15 @@
-import { panesSchema, resetPanes, savePanes } from "@/domains/homestead/plan";
-import { assertSameOrigin, failure, json, readJson, uuidParam } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PUT /api/homestead/plan/parties/:id/fenetres — retient la place des fenêtres ; DELETE — les remet à leur place par défaut. */
+/** PUT /api/homestead/plan/parties/:id/fenetres — retient la place des fenêtres (`homestead.panes.save`) ; DELETE — les remet en place (`homestead.panes.reset`). */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function PUT(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const id = uuidParam((await params).id);
-    const input = await readJson(request, panesSchema);
-    await savePanes(getPool(), id, input);
+    await ownerAction(request, "homestead.panes.save", (panes) => ({ id, panes }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
@@ -23,10 +18,8 @@ export async function PUT(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const id = uuidParam((await params).id);
-    await resetPanes(getPool(), id);
+    await ownerAction(request, "homestead.panes.reset", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

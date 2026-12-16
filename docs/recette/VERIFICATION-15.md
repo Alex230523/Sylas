@@ -92,3 +92,20 @@ Signature : ☐ Alex, le ……
 - [ ] Inventaire : ajouter un objet avec sa photo, ranger un livre sur une étagère, noter un prêt.
 
 Signature : ☐ Alex, le ……
+
+## 7. Sixième partie : homestead
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                                           | Commande                   | Résultat                                                                   |
+| -------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------- |
+| Lint (dont la règle des actions), types, unitaires | `npm run check`            | Vert, 491 tests (2 nouveaux : politique du homestead, jeton « Homestead ») |
+| Intégration                                        | `npm run test:integration` | Vert, 426 tests (2 nouveaux : Raccourci, espace par une IA)                |
+| Bout en bout                                       | `npm run test:e2e`         | Vert, 92 parcours                                                          |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Homestead : ajouter un espace et un élément, déplacer une partie du plan 3D, noter un entretien fait.
+- [ ] Raccourci « Pour le Homestead » : partager un lien ; il arrive « à trier ».
+
+Signature : ☐ Alex, le ……

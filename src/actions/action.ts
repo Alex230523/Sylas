@@ -14,7 +14,7 @@ import type { PoolClient } from "../lib/db";
  */
 
 /** Une porte des Raccourcis : son jeton ne permet que les actions de sa portée. */
-export const TOKEN_SCOPES = ["capture"] as const;
+export const TOKEN_SCOPES = ["capture", "homestead"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 /**

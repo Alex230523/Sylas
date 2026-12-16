@@ -140,6 +140,33 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
     }
   });
 
+  it("homestead : l'IA travaille comme un architecte ; valider ses propositions lui est interdit", () => {
+    for (const name of ["homestead.space.create", "homestead.part.create", "homestead.line.create", "homestead.find.capture"] as const) {
+      expect(authorize(agent, getAction(name)).allowed).toBe(true);
+    }
+    expect(authorize(agent, getAction("homestead.find.accept"))).toEqual({
+      allowed: false,
+      reason: "homestead.find.accept est interdit aux agents",
+    });
+    for (const name of [
+      "homestead.criteria.save",
+      "homestead.terrain.update",
+      "homestead.maintenance.done",
+      "sport.maintenance_done",
+    ] as const) {
+      expect(getAction(name).agents).toBe("validation");
+    }
+  });
+
+  it("le jeton « Homestead » ne permet que de déposer une trouvaille", () => {
+    const homestead: Principal = { kind: "token", scope: "homestead", tokenId: "00000000-0000-4000-8000-000000000001" };
+    expect(
+      listActions()
+        .filter((a) => authorize(homestead, a).allowed)
+        .map((a) => a.name),
+    ).toEqual(["homestead.find.capture"]);
+  });
+
   it("l'acteur du journal suit qui agit", () => {
     expect(actorOf(owner)).toBe("owner");
     expect(actorOf(capture)).toBe("owner");

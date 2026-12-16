@@ -1,17 +1,12 @@
-import { createElement, elementInputSchema } from "@/domains/homestead/spaces";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/homestead/elements — un élément à prévoir (citerne, panneaux…), rattaché à des espaces. */
+/** POST /api/homestead/elements — ajoute un élément. Action `homestead.element.create`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, elementInputSchema);
-    return json({ id: await createElement(getPool(), input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "homestead.element.create"), { status: 201 });
   } catch (error) {
     return failure(error);
   }

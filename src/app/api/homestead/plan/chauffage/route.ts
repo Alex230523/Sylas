@@ -1,17 +1,12 @@
-import { createHeatOption, heatOptionSchema } from "@/domains/homestead/plan-networks";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/homestead/plan/chauffage — une option de chauffage à comparer. */
+/** POST /api/homestead/plan/chauffage — ajoute une option de chauffage. Action `homestead.heat.create`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, heatOptionSchema);
-    return json({ id: await createHeatOption(getPool(), input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "homestead.heat.create"), { status: 201 });
   } catch (error) {
     return failure(error);
   }

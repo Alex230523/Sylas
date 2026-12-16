@@ -89,6 +89,19 @@ Rien à l'écran. Ce lot pose la fondation : SYLAS sait désormais **qui** deman
 - **Photos et couvertures** : elles passent par `ownerUploadAction` ; l'action vérifie les octets du fichier.
 - **Corrigé au passage** : la couleur des dos des livres n'émettait aucun événement ; elle émet maintenant `item.updated` pour chaque livre, dans une seule transaction.
 
+## Sixième partie : homestead
+
+- **Branche** : `lot-15-homestead` — livrée le 16 décembre 2026, pour recette.
+- **Catalogue** : 218 actions. 45 nouvelles, dans `src/actions/homestead.ts`.
+- **Routes migrées** : `/api/homestead/**`, plus le Raccourci « Pour le Homestead » (`/api/capture/homestead`). Le jeton de ce Raccourci a sa propre portée, « homestead » : la couche d'actions ne lui ouvre que le dépôt d'une trouvaille.
+- **Ce qui change pour Alex** : rien à l'écran.
+- **Politique des agents** (ADR 0050) :
+  - une IA travaille seule sur le projet, comme un architecte : espaces, éléments, plantes, annonces, trouvailles, plan 3D, réseaux, entretiens à prévoir ;
+  - les critères, le terrain, la disposition des étagères, un entretien déclaré fait et tout retrait attendent Alex ;
+  - valider une trouvaille proposée lui est interdit : ce serait trancher sa propre proposition.
+- **Changé** : « entretien fait » du sport (`sport.maintenance_done`) passe d'« autonome » à « sur validation ». Dire qu'un entretien est fait, c'est déclarer ce qu'Alex a fait, comme pour le homestead.
+- **Déplacé** : la vérification « partie planifiée » des étapes types quitte la route pour l'action (aucune logique dans `src/app`).
+
 ## Retour arrière
 
 Revenir au commit précédent : les routes rappellent le cœur directement. Aucune migration de base (le nouveau type d'événement `deadline.changed` reste lisible dans le journal).
