@@ -329,7 +329,8 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
             </button>
           </div>
         ) : (
-          <div className="table-wrap">
+          // Atteignable au clavier : sur un écran étroit (espace des proches, téléphone), le tableau défile.
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Sessions ouvertes">
             <table className="table">
               <caption className="sr">Sessions ouvertes sur tes appareils</caption>
               <thead>
