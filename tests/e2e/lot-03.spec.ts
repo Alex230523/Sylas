@@ -211,11 +211,12 @@ test("documents : un PDF rangé dans le coffre chiffré, ouvert, puis à renouve
   await expectNoA11yViolations(page);
 });
 
-test("cockpit et réglages du lot 3", async () => {
+test("Aujourd'hui et réglages du lot 3", async () => {
   await page.goto("/");
-  await expect(page.getByRole("region", { name: /Anniversaires/ }).getByRole("link", { name: "Marie Exemple" })).toBeVisible();
+  const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
+  await expect(facts.getByRole("link", { name: /^Fiche : Marie Exemple/ })).toBeVisible();
   await expect(page.getByRole("region", { name: /Prises du jour/ }).getByText("tout est noté")).toBeVisible();
-  await expect(page.getByRole("region", { name: /À ne pas oublier/ }).getByRole("link", { name: "Documents à renouveler" })).toBeVisible();
+  await expect(facts.getByRole("link", { name: /Documents à renouveler/ })).toBeVisible();
   await expectNoA11yViolations(page);
   // Un élément créé avant son module (données de démonstration) garde sa fiche générique, sans page introuvable.
   const orphan = await pool.query<{ id: string }>(

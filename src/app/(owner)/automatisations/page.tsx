@@ -152,7 +152,7 @@ export default async function AutomationsPage() {
         <h2 id="ailleurs" className="lbl">
           <span>Automatisations réglées ailleurs</span>
         </h2>
-        <ul className="list" style={{ gap: 8 }}>
+        <ul className="list inline-links" style={{ gap: 8 }}>
           {OTHER_AUTOMATIONS.map((a) => (
             <li key={a.name}>
               <Link href={a.href}>{a.name}</Link> <span className="tiny soft">— {a.description}</span>

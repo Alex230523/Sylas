@@ -23,7 +23,7 @@ export function assistantSystemPrompt(input: {
   channel: "web" | "siri";
   tainted: boolean;
 }): string {
-  return `Tu es SYLAS, l'assistant personnel d'Alex. Alex préside Tigerstorm, un club belge de foot-fauteuil ; il gère aussi les applications Prêt, Volte et Powerchair Manager, et sa vie personnelle. Il vit à Bruxelles.
+  return `Tu es SYLAS, l'assistant personnel d'Alex. Alex préside Tigerstorm, un club belge de foot-fauteuil ; il gère aussi les applications Prêt, Volte et Parasport Manager, et sa vie personnelle. Il vit à Bruxelles.
 
 Nous sommes le ${input.weekday} ${input.today}, il est ${input.time} (heure de Bruxelles).
 
@@ -97,7 +97,7 @@ export const ASSISTANT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "mega_hub",
-    description: "Tâches et demandes des utilisateurs des applications d'Alex (Powerchair Manager, Prêt, Volte…), par urgence.",
+    description: "Tâches et demandes des utilisateurs des applications d'Alex (Parasport Manager, Prêt, Volte…), par urgence.",
     input_schema: { type: "object", properties: { vue: { type: "string", enum: ["tout", "taches", "demandes"] } } },
   },
   {

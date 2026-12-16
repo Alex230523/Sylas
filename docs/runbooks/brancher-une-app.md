@@ -1,6 +1,6 @@
 # Brancher une application au méga hub (contrat SYLAS)
 
-Quand : pour Powerchair Manager (lot 2), puis Prêt, Volte et toute future application ; ou quand une application affiche « À réautoriser » (clé changée). Décision : [ADR 0021](../decisions/0021-contrat-sylas.md). Spécification : [packages/contrat-sylas/README.md](../../packages/contrat-sylas/README.md).
+Quand : pour Parasport Manager (lot 2), puis Prêt, Volte et toute future application ; ou quand une application affiche « À réautoriser » (clé changée). Décision : [ADR 0021](../decisions/0021-contrat-sylas.md). Spécification : [packages/contrat-sylas/README.md](../../packages/contrat-sylas/README.md).
 
 ## 1. Côté application (une fois par application)
 
@@ -10,13 +10,13 @@ L'application doit implémenter le contrat SYLAS v1.0 sous `<base>/api/sylas/v1`
 
 Dans l'application (réglages d'administration, section « SYLAS ») : **Créer une clé SYLAS**. Elle commence par `sylas_app_` et n'est affichée qu'une fois : la copier dans Bitwarden (élément « SYLAS — clé <application> »). L'application n'en garde que l'empreinte.
 
-- **Powerchair Manager** : console de la plateforme › onglet **Opérateurs** › carte « Brancher SYLAS (méga hub) » (propriétaires de la plateforme seulement) › **Créer une clé SYLAS**. La carte affiche aussi l'adresse à donner à SYLAS.
+- **Parasport Manager** : console de la plateforme › onglet **Opérateurs** › carte « Brancher SYLAS (méga hub) » (propriétaires de la plateforme seulement) › **Créer une clé SYLAS**. La carte affiche aussi l'adresse à donner à SYLAS.
 
 ## 3. Brancher dans SYLAS
 
 1. SYLAS → **Réglages › Méga hub** → **Brancher une application**.
 2. **Adresse de l'application** : son adresse HTTPS (ex. `https://pcm.example.test`, sans `/api/…`).
-3. **Clé SYLAS** : celle de l'étape 2. **Contexte** : « Selon l'application » (Powerchair Manager → Powerchair Manager, Prêt → Prêt, Volte → Volte) ou un autre.
+3. **Clé SYLAS** : celle de l'étape 2. **Contexte** : « Selon l'application » (Parasport Manager → Parasport Manager, Prêt → Prêt, Volte → Volte) ou un autre.
 4. **Brancher l'application** : SYLAS essaie la clé (`/info`) avant de l'enregistrer. Message « … est branchée : première lecture dans la minute ».
 
 Ensuite SYLAS lit l'application toutes les 5 minutes (tâches, demandes, indicateurs). Elle apparaît dans **Méga hub** avec ses indicateurs, et dans **Connecteurs** avec son interrupteur.

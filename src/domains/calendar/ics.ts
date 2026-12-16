@@ -320,7 +320,7 @@ export function contentHash(value: string): string {
 }
 
 /**
- * Découpe un flux .ics (abonnement Powerchair Manager) en objets, un par UID,
+ * Découpe un flux .ics (abonnement Parasport Manager) en objets, un par UID,
  * chacun avec les fuseaux du flux. L'ordre des VEVENT ne change pas l'empreinte.
  */
 export function splitFeed(ics: string): { uid: string; ics: string; etag: string }[] {

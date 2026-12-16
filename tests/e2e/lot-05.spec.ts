@@ -374,12 +374,12 @@ test("habitudes et journal du soir : une habitude cochée seule, l'humeur et le 
   await expectNoA11yViolations(page);
 });
 
-test("cockpit du lot 5, puis Strava jusqu'à sa porte : application enregistrée, accès refusé", async () => {
+test("Aujourd'hui pour le lot 5, puis Strava jusqu'à sa porte : application enregistrée, accès refusé", async () => {
   await page.goto("/");
-  const sport = page.getByRole("region", { name: /^Sport/ });
+  const sport = page.getByRole("region", { name: /^Santé et sport/ });
   await expect(sport.getByText(/Séance du jour faite : A — Poussée\. ✓/)).toBeVisible();
-  const journal = page.getByRole("region", { name: /Journal du jour/ });
-  await expect(journal.getByRole("link", { name: "Écrit" })).toBeVisible();
+  const journal = page.getByRole("region", { name: /Habitudes du jour/ });
+  await expect(journal.getByRole("link", { name: "Journal écrit" })).toBeVisible();
   await expect(journal.getByRole("button", { name: "Décocher Lire 10 pages" })).toBeVisible();
   await expectNoA11yViolations(page);
 

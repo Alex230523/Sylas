@@ -5,7 +5,7 @@ import { reconcileCalendar } from "../domains/calendar/sync";
 import { ConnectorAuthError, type ConnectorDefinition } from "./types";
 
 /**
- * Connecteur « Calendrier Powerchair Manager » : abonnement en lecture seule
+ * Connecteur « Calendrier Parasport Manager » : abonnement en lecture seule
  * au flux iCalendar personnel de PCM (Réglages de PCM → Calendrier → lien
  * d'abonnement, de la forme https://…/api/calendar/feed/<jeton>).
  *
@@ -28,7 +28,7 @@ export const feedUrlSchema = z
     return url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname));
   }, "adresse https:// attendue");
 
-export const pcmConfigSchema = z.object({ displayName: z.string().trim().min(1).max(120).default("Powerchair Manager") });
+export const pcmConfigSchema = z.object({ displayName: z.string().trim().min(1).max(120).default("Parasport Manager") });
 export const pcmSecretsSchema = z.object({ feedUrl: feedUrlSchema });
 
 type Config = z.infer<typeof pcmConfigSchema>;
@@ -54,7 +54,7 @@ export async function downloadFeed(feedUrl: string, cursor: Cursor, signal?: Abo
   }
   if (response.status === 304) return null;
   if ([401, 403, 404].includes(response.status)) {
-    throw new ConnectorAuthError("flux refusé : copie à nouveau le lien d'abonnement depuis Powerchair Manager");
+    throw new ConnectorAuthError("flux refusé : copie à nouveau le lien d'abonnement depuis Parasport Manager");
   }
   if (!response.ok) throw new Error(`le flux de calendrier a répondu HTTP ${response.status}`);
   const declared = Number(response.headers.get("content-length") ?? 0);
@@ -68,7 +68,7 @@ export async function downloadFeed(feedUrl: string, cursor: Cursor, signal?: Abo
 export const pcmCalendar: ConnectorDefinition<Config, Secrets> = {
   kind: "pcm-calendar",
   module: "agenda",
-  label: "Calendrier Powerchair Manager",
+  label: "Calendrier Parasport Manager",
   description: "Matchs, entraînements et échéances de Tigerstorm, en lecture seule (abonnement .ics).",
   configSchema: pcmConfigSchema,
   secretsSchema: pcmSecretsSchema,

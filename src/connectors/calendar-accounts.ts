@@ -105,16 +105,16 @@ export async function connectPcmFeed(
     events = download ? splitFeed(download.ics).length : 0;
   } catch (error) {
     if (error instanceof ConnectorAuthError)
-      throw new AppError("INVALID_INPUT", "lien refusé : copie à nouveau le lien d'abonnement depuis Powerchair Manager");
+      throw new AppError("INVALID_INPUT", "lien refusé : copie à nouveau le lien d'abonnement depuis Parasport Manager");
     throw new AppError("INVALID_INPUT", error instanceof Error ? error.message : "flux illisible");
   }
   await withTransaction(pool, async (client) => {
     await saveConnector(client, keyring, {
       id: PCM_CONNECTOR_ID,
       kind: "pcm-calendar",
-      label: "Powerchair Manager",
+      label: "Parasport Manager",
       contextId: data.contextId === undefined ? "tigerstorm" : data.contextId,
-      config: { displayName: "Powerchair Manager" },
+      config: { displayName: "Parasport Manager" },
       secrets: { feedUrl: data.feedUrl },
       syncIntervalMinutes: 60,
     });

@@ -8,7 +8,7 @@ SYLAS est l'application personnelle d'Alex, hébergée sur son NAS UGREEN et joi
 
 ## Les dix décisions de base
 
-1. **Même stack que Powerchair Manager** : Next.js 16, React 19, TypeScript strict, PostgreSQL 18, Better Auth, Vitest, Playwright ([ADR 0001](../decisions/0001-stack-et-methode.md)).
+1. **Même stack que Parasport Manager** : Next.js 16, React 19, TypeScript strict, PostgreSQL 18, Better Auth, Vitest, Playwright ([ADR 0001](../decisions/0001-stack-et-methode.md)).
 2. **Un cœur indépendant du framework** : la logique métier en TypeScript pur ([ADR 0002](../decisions/0002-coeur-independant.md)).
 3. **Design neuf** : futuriste, moderne, épuré, distinct de PCM ([DESIGN.md](../DESIGN.md)).
 4. **Chez Alex, invisible depuis Internet, joignable de partout** : Docker sur le NAS, Tailscale, aucun port ouvert ([ADR 0009](../decisions/0009-hebergement-nas-tailscale.md)).
@@ -57,7 +57,7 @@ Trente-huit automatisations, chacune décrite dans le fichier de son module. Cha
 | Source                                               | Connecteur                               | Lot        | À savoir                                                                                                |
 | ---------------------------------------------------- | ---------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------- |
 | Apple Calendar, contacts                             | iCloud CalDAV / CardDAV                  | 1, 3       | Mot de passe d'application, double authentification Apple obligatoire                                   |
-| Calendrier Powerchair Manager                        | Abonnement                               | 1          | Matchs et entraînements Tigerstorm                                                                      |
+| Calendrier Parasport Manager                         | Abonnement                               | 1          | Matchs et entraînements Tigerstorm                                                                      |
 | Outlook perso                                        | Microsoft Graph (OAuth)                  | 2          | —                                                                                                       |
 | Gmail (Tigerstorm), Workspace (Prêt)                 | API Gmail (OAuth)                        | 2          | Application à publier (sinon jetons de 7 jours) ; l'administrateur du Workspace doit l'autoriser        |
 | Apps du méga hub                                     | Contrat SYLAS                            | 2          | SYLAS interroge les apps, rien n'entre sur le NAS                                                       |

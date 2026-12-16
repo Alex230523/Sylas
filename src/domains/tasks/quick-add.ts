@@ -80,7 +80,7 @@ export function foldText(text: string): string {
   return out.replace(/’/g, "'");
 }
 
-/** Forme comparable d'un nom de contexte ou de catégorie : « Powerchair Manager » → « powerchairmanager ». */
+/** Forme comparable d'un nom de contexte ou de catégorie : « Parasport Manager » → « parasportmanager ». */
 function key(value: string): string {
   return foldText(value).replace(/[^a-z0-9]/g, "");
 }

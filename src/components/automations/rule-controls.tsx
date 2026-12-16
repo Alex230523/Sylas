@@ -299,7 +299,7 @@ export function CustomRuleForm({ contexts }: { contexts: { id: string; label: st
             <span>Application</span>
             <select className="select" name="app" defaultValue="">
               <option value="">Toutes</option>
-              <option value="powerchair-manager">Powerchair Manager</option>
+              <option value="powerchair-manager">Parasport Manager</option>
               <option value="pret">Prêt</option>
               <option value="volte">Volte</option>
             </select>

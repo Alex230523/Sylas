@@ -47,7 +47,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 - **Portabilité** : export complet en formats ouverts prévu (zone sensible, connexion récente exigée).
 - **Lot 1 — accès aux sources** :
   - iCloud : identifiant Apple + **mot de passe d'application** (jamais le mot de passe Apple), essayés avant d'être gardés, chiffrés dans le connecteur ; saisie avec connexion récente ([runbook](runbooks/connecter-apple-calendar.md)).
-  - Powerchair Manager : le lien d'abonnement contient un jeton personnel ; il est traité comme un secret (chiffré, jamais affiché ni journalisé, le message d'une erreur réseau n'est pas recopié).
+  - Parasport Manager : le lien d'abonnement contient un jeton personnel ; il est traité comme un secret (chiffré, jamais affiché ni journalisé, le message d'une erreur réseau n'est pas recopié).
   - Notion : intégration interne aux droits de **lecture seule**, secret passé par `NOTION_TOKEN_FILE` le temps de l'import, jamais écrit en base ([ADR 0016](decisions/0016-import-notion.md)).
 - **Écriture vers Apple Calendar** : uniquement sur une action d'Alex, avec contrôle de version (ETag) ; en cas de conflit la version d'Apple Calendar est gardée et Alex prévenu ([ADR 0014](decisions/0014-agenda-deux-sens.md)).
 - **Raccourcis iOS** : un jeton a une **portée** ; « capture » n'ouvre que `POST /api/capture` (ajouter une tâche « à trier »), 30 par minute ; « assistant » n'ouvre que `POST /api/assistant/siri` (poser une question, créer des propositions), 10 par minute. La base n'en garde que l'empreinte SHA-256 ; révocable ([ADR 0015](decisions/0015-jetons-de-capture.md)).

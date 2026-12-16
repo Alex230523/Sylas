@@ -25,7 +25,7 @@ const TREND: Record<string, string> = { up: "↑", down: "↓", flat: "→" };
 
 /**
  * Méga hub (ADR 0021) : les tâches et demandes de toutes les applications
- * d'Alex (Powerchair Manager, Prêt, Volte…) dans une seule liste, par
+ * d'Alex (Parasport Manager, Prêt, Volte…) dans une seule liste, par
  * urgence ; leurs indicateurs ; l'activité GitHub ; le point du lundi.
  * SYLAS n'agit dans une application qu'après ton clic.
  */

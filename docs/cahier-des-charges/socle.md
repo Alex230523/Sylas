@@ -10,7 +10,7 @@ Le socle sur lequel tous les modules s'appuient : identité, liens universels, j
 
 - Connexion par passkey (Face ID) + second facteur TOTP et codes de récupération ; sessions courtes ; connexion récente exigée pour les zones sensibles.
 - Propriétaire unique : compte créé une seule fois par l'écran d'installation (jeton) ; accès d'urgence depuis la console du NAS.
-- Contextes (Perso, Tigerstorm, Powerchair Manager, Prêt, Volte, Homestead, Santé…) : nom, couleur, ordre, archive.
+- Contextes (Perso, Tigerstorm, Parasport Manager, Prêt, Volte, Homestead, Santé…) : nom, couleur, ordre, archive.
 - Liens universels : n'importe quel élément relié à n'importe quel autre, avec la nature du lien lisible dans les deux sens.
 - Journal d'événements (alimente notifications et automatisations) et journal d'audit en ajout seul.
 - Recherche globale ⌘K : pages, commandes et éléments, sans accents, tolérante aux fautes de frappe.

@@ -1,8 +1,7 @@
 import Link from "next/link";
-import type { CSSProperties } from "react";
-import { ContextChip, Empty, Orb, Panel, StatusDot, type Status } from "@/components/hud";
+import { Empty, Orb, Panel } from "@/components/hud";
 import { MarkAllRead } from "@/components/notifications/mark-all-read";
-import { formatAgo, formatDay, formatTime, greeting } from "@/components/format";
+import { formatAgo, formatDay, formatDayLong, formatTime, greeting } from "@/components/format";
 import { ListenButton } from "@/components/assistant/chat";
 import { ProposalCard } from "@/components/assistant/proposal-card";
 import { MailList } from "@/components/mail/mail-list";
@@ -12,28 +11,30 @@ import { SlotList } from "@/components/health/slots";
 import { HabitChecklist } from "@/components/journal/journal-forms";
 import { PendingWorkoutActions } from "@/components/sport/workout-forms";
 import { toTaskItem } from "@/components/tasks/to-item";
-import { addDays, localDate, localTime, startOfLocalDay, startOfWeek } from "@/lib/time";
-import { listOccurrences } from "@/domains/calendar/events";
+import { DayFeed, type FeedEntry } from "@/components/today/day-feed";
+import { NextUp } from "@/components/today/next-up";
+import { TodayFrame } from "@/components/today/today-frame";
+import { ProjectsPanel, type ProjectCard } from "@/components/today/projects";
+import { WeekPanel } from "@/components/today/week";
+import { addDays, daysBetween, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "@/lib/time";
+import { MOMENTS, momentOf, nextUp, projectBubbles, weekOverview, yearAgo, type Moment, type UpcomingItem } from "@/lib/today";
+import { listOccurrences, type OccurrenceView } from "@/domains/calendar/events";
 import { listCategories } from "@/domains/tasks/categories";
-import { countTaskViews, topPriorities } from "@/domains/tasks/tasks";
-import { healthThresholds } from "@/lib/env";
+import { countTaskViews, listTasks, type Task } from "@/domains/tasks/tasks";
 import { listContexts } from "@/lib/contexts/contexts";
-import { countItemsByContext } from "@/lib/items/items";
-import { listEvents } from "@/lib/events/events";
-import { EVENT_LABELS, isEventType } from "@/lib/events/catalog";
 import { listNotifications } from "@/lib/notifications/notifications";
 import { listModules } from "@/lib/modules/settings";
-import { CHECK_LABELS, checkWorker, listChecks, type CheckName } from "@/lib/system/health";
 import { getAiSettings } from "@/ai/settings";
 import { getBriefing } from "@/domains/assistant/briefings";
 import { listProposals } from "@/domains/assistant/proposals";
 import { fetchWeather, weatherSentence } from "@/domains/assistant/weather";
 import { countMailViews, topMails } from "@/domains/mail/inbox";
 import { listOpenParcels } from "@/domains/mail/parcels";
-import { hubCounts, listHubEntries } from "@/domains/hub/hub";
+import { hubCounts, listHubApps } from "@/domains/hub/hub";
 import { listPeople } from "@/domains/crm/people";
 import { countExpiringDocuments } from "@/domains/documents/documents";
 import { daySchedule } from "@/domains/health/intakes";
+import { formatSlot } from "@/domains/health/format";
 import { countOpenShopping } from "@/domains/health/shopping";
 import { formatCents } from "@/domains/finances/format";
 import { listBudgets } from "@/domains/finances/overview";
@@ -45,117 +46,103 @@ import { getReadiness } from "@/domains/sport/readiness-store";
 import { listWorkouts, rotationState } from "@/domains/sport/workouts";
 import { getMonthlyIdea } from "@/domains/halloffame/ideas";
 import { listTrophies } from "@/domains/halloffame/trophies";
-import { countdown, formatDateRange } from "@/domains/travel/format";
+import { countdown } from "@/domains/travel/format";
 import { listTrips } from "@/domains/travel/trips";
-import { listNotes } from "@/domains/notes/notes";
 import { quoteOfDay } from "@/domains/notes/quotes";
 import { GARDEN_ACTIONS, MONTHS, gardenWork } from "@/domains/homestead/format";
 import { listListings } from "@/domains/homestead/land";
 import { listPlants } from "@/domains/homestead/plants";
-import { listBooks } from "@/domains/inventory/books";
 import { warrantyState } from "@/domains/inventory/format";
 import { listLoans } from "@/domains/inventory/loans";
 import { listObjects } from "@/domains/inventory/objects";
-import { homeSummary } from "@/domains/home/entities";
-import { activeAwayPlans } from "@/domains/home/away";
-import { listResume } from "@/domains/streameo/watch";
-import { mediaLabel } from "@/domains/streameo/format";
-import { homeAssistantReady } from "@/connectors/home-accounts";
 import { weatherBaseUrl } from "@/lib/env";
-import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
-export const metadata = { title: "Cockpit" };
+export const metadata = { title: "Aujourd'hui" };
+
+/** Les contextes qui ne sont pas des projets : la vie perso, la santé et le sport ont leurs propres blocs. */
+const NOT_PROJECTS = new Set(["perso", "sante", "sport"]);
+
+const eventHref = (o: OccurrenceView) =>
+  o.recurring ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}` : `/agenda/evenements/${o.eventId}`;
+
+type Fact = { kind: string; text: string; href: string; action: string; tone?: "critical" | "warning" };
 
 /**
- * Cockpit : uniquement des données réelles — briefing du matin et météo,
- * propositions à valider, mails à traiter, colis, méga hub (lot 2) ; agenda
- * du jour et de la semaine, trois priorités, capture rapide (lot 1) ; prises
- * du jour (sans aucun nom), anniversaires, documents à renouveler, courses
- * (lot 3) ; finances (lot 4) ; séance du jour, habitudes et journal du soir
- * (lot 5) ; prochain voyage, derniers trophées et idée du mois (lot 6) ;
- * citation du jour et notes épinglées, travaux du potager et nouveaux
- * terrains (lot 7) ; lecture en cours, prêts et garanties (lot 8) ; santé du système, notifications, événements, contextes,
- * sécurité, feuille de route (socle). Un widget n'apparaît que si son module est actif.
+ * Aujourd'hui (lot 14B) : la page d'accueil, organisée par moment de la journée.
+ * En haut, la prochaine chose et le bloc du moment (briefing et météo le matin,
+ * « en ce moment » la journée, bilan et demain le soir) ; puis le fil de la
+ * journée, la santé et le sport, ce qui attend une réponse ; à droite ce qu'il
+ * faut savoir, les habitudes et les tâches ; en pleine largeur la semaine, les
+ * finances, les projets et le Hall of Fame. Uniquement des données réelles :
+ * un bloc dont le module est éteint disparaît, une donnée pas encore branchée
+ * le dit. L'état de la machine (santé, journal, connecteurs) vit dans
+ * Réglages › Système.
  */
-export default async function CockpitPage() {
+export default async function TodayPage({ searchParams }: { searchParams: Promise<{ moment?: string; casquette?: string }> }) {
   const session = await requireOwnerPage();
+  const params = await searchParams;
   const pool = getPool();
-  const thresholds = healthThresholds();
-  const today = localDate();
+  const now = new Date();
+  const today = localDate(now);
+  const tomorrow = addDays(today, 1);
   const monday = startOfWeek(today);
-  const [
-    checks,
-    worker,
-    notifications,
-    events,
-    contexts,
-    counts,
-    modules,
-    connectors,
-    categories,
-    todayEvents,
-    weekEvents,
-    priorities,
-    taskCounts,
-    aiSettings,
-  ] = await Promise.all([
-    listChecks(pool),
-    checkWorker(pool, thresholds.workerMaxSilenceSeconds),
-    listNotifications(pool, { unreadOnly: true, limit: 5 }),
-    listEvents(pool, { limit: 8 }),
-    listContexts(pool),
-    countItemsByContext(pool),
-    listModules(pool),
-    listConnectors(pool),
-    listCategories(pool),
-    listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(addDays(today, 1))),
-    listOccurrences(pool, startOfLocalDay(monday), startOfLocalDay(addDays(monday, 7))),
-    topPriorities(pool, today, 3),
-    countTaskViews(pool, today),
-    getAiSettings(pool),
-  ]);
-  const agendaOn = modules.find((m) => m.id === "agenda")?.enabled ?? false;
-  const tasksOn = modules.find((m) => m.id === "taches")?.enabled ?? false;
-  const mailsOn = modules.find((m) => m.id === "mails")?.enabled ?? false;
-  const assistantOn = modules.find((m) => m.id === "assistant")?.enabled ?? false;
-  const hubOn = modules.find((m) => m.id === "mega-hub")?.enabled ?? false;
-  const crmOn = modules.find((m) => m.id === "crm")?.enabled ?? false;
-  const healthOn = modules.find((m) => m.id === "sante")?.enabled ?? false;
-  const documentsOn = modules.find((m) => m.id === "documents")?.enabled ?? false;
-  const financesOn = modules.find((m) => m.id === "finances")?.enabled ?? false;
-  const sportOn = modules.find((m) => m.id === "sport")?.enabled ?? false;
-  const journalOn = modules.find((m) => m.id === "journal")?.enabled ?? false;
-  const travelOn = modules.find((m) => m.id === "voyages")?.enabled ?? false;
-  const hallOn = modules.find((m) => m.id === "hall-of-fame")?.enabled ?? false;
-  const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
-  const homesteadOn = modules.find((m) => m.id === "homestead")?.enabled ?? false;
-  const inventoryOn = modules.find((m) => m.id === "inventaire")?.enabled ?? false;
-  const homeOn = modules.find((m) => m.id === "maison-streameo")?.enabled ?? false;
-  // Lot 2 : chaque widget ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
-  const [briefing, weather, proposals, mails, mailCounts, parcels, hub, hubTop] = await Promise.all([
+  const sunday = addDays(monday, 6);
+  const [notifications, contexts, modules, connectors, categories, todayEvents, weekEvents, tomorrowEvents, taskCounts, aiSettings] =
+    await Promise.all([
+      listNotifications(pool, { unreadOnly: true, limit: 5 }),
+      listContexts(pool),
+      listModules(pool),
+      listConnectors(pool),
+      listCategories(pool),
+      listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(tomorrow)),
+      listOccurrences(pool, startOfLocalDay(monday), startOfLocalDay(addDays(monday, 7))),
+      listOccurrences(pool, startOfLocalDay(tomorrow), startOfLocalDay(addDays(tomorrow, 1))),
+      countTaskViews(pool, today),
+      getAiSettings(pool),
+    ]);
+  const on = (id: string) => modules.find((m) => m.id === id)?.enabled ?? false;
+  const agendaOn = on("agenda");
+  const tasksOn = on("taches");
+  const mailsOn = on("mails");
+  const assistantOn = on("assistant");
+  const hubOn = on("mega-hub");
+  const crmOn = on("crm");
+  const healthOn = on("sante");
+  const documentsOn = on("documents");
+  const financesOn = on("finances");
+  const sportOn = on("sport");
+  const journalOn = on("journal");
+  const travelOn = on("voyages");
+  const hallOn = on("hall-of-fame");
+  const notesOn = on("notes");
+  const homesteadOn = on("homestead");
+  const inventoryOn = on("inventaire");
+
+  // Chaque bloc ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
+  const [openTasks, waitingTasks, doneTasks, briefing, weather, proposals, mails, mailCounts, parcels, hub, hubApps] = await Promise.all([
+    tasksOn ? listTasks(pool, { view: "contextes", today, limit: 500 }) : [],
+    tasksOn ? listTasks(pool, { view: "en-attente", today, limit: 8 }) : [],
+    tasksOn ? listTasks(pool, { view: "faites", today, limit: 200 }) : [],
     assistantOn ? getBriefing(pool, "morning", today) : null,
     assistantOn ? fetchWeather(aiSettings.weather, { baseUrl: weatherBaseUrl() }) : null,
     assistantOn ? listProposals(pool, { status: "proposed", limit: 3 }) : [],
-    mailsOn ? topMails(pool, 4) : [],
+    mailsOn ? topMails(pool, 3) : [],
     mailsOn ? countMailViews(pool) : null,
     mailsOn ? listOpenParcels(pool, today) : [],
     hubOn ? hubCounts(pool, today) : null,
-    hubOn ? listHubEntries(pool, { limit: 3 }, today) : [],
+    hubOn ? listHubApps(pool) : [],
   ]);
-  // Lot 3 : les prises se lisent SANS le trousseau (aucun nom), les anniversaires des 14 prochains jours.
-  const now = new Date();
+  // Les prises se lisent SANS le trousseau : une heure et un nombre, jamais un nom.
   const [slots, birthdays, expiring, shopping, budgets] = await Promise.all([
     healthOn ? daySchedule(pool, today) : [],
     crmOn ? listPeople(pool, { birthdayWithinDays: 14, sort: "birthday" }, now) : [],
     documentsOn ? countExpiringDocuments(pool, today) : null,
     healthOn ? countOpenShopping(pool) : 0,
-    // Lot 4 : soldes et transactions à classer (rien n'est demandé à Actual ici).
     financesOn ? listBudgets(pool) : [],
   ]);
-  // Lot 5 : la séance du jour (rotation, forme du jour sans aucune mesure), les habitudes et le journal du soir.
   const [rotation, readiness, weekWorkouts, habits, written] = await Promise.all([
     sportOn ? rotationState(pool, today) : null,
     sportOn ? getReadiness(pool, today) : null,
@@ -163,811 +150,781 @@ export default async function CockpitPage() {
     journalOn ? habitBoard(pool, today) : [],
     journalOn ? isWritten(pool, today) : true,
   ]);
-  // Lot 6 : le voyage en cours ou le prochain, les derniers trophées et l'idée du mois.
-  const [trips, lastTrophies, idea] = await Promise.all([
+  const [trips, trophies, idea, quote, plants, listings, openLoans, objects] = await Promise.all([
     travelOn ? listTrips(pool, today) : [],
-    hallOn ? listTrophies(pool, { limit: 3 }) : [],
+    hallOn ? listTrophies(pool, { limit: 500 }) : [],
     hallOn ? getMonthlyIdea(pool, today.slice(0, 7)) : null,
-  ]);
-  // Lot 7 : la citation du jour, les notes épinglées, le potager du mois et les terrains à regarder.
-  const [quote, recentNotes, plants, listings] = await Promise.all([
     notesOn ? quoteOfDay(pool, today) : null,
-    notesOn ? listNotes(pool, { limit: 5 }) : [],
     homesteadOn ? listPlants(pool) : [],
     homesteadOn ? listListings(pool) : [],
-  ]);
-  // Lot 8 : le livre en cours, les prêts ouverts et les garanties qui finissent.
-  const [readingBooks, openLoans, inventoryObjects] = await Promise.all([
-    inventoryOn ? listBooks(pool, { status: "reading" }) : [],
     inventoryOn ? listLoans(pool, { open: true }) : [],
     inventoryOn ? listObjects(pool) : [],
   ]);
-  // Lot 9 : la maison (copie de Home Assistant), la reprise de Streameo, les modes absence prévus.
-  const [homeReady, house, resume, awayPlans] = await Promise.all([
-    homeOn ? homeAssistantReady(pool) : false,
-    homeOn ? homeSummary(pool) : null,
-    homeOn ? listResume(pool) : [],
-    homeOn ? activeAwayPlans(pool, today) : [],
-  ]);
-  const lateLoans = openLoans.filter((l) => l.dueOn && l.dueOn < today);
-  const endingWarranties = inventoryObjects.filter((o) => warrantyState(o.warrantyUntil, today) === "ending");
-  const pinnedNotes = recentNotes.filter((n) => n.pinned).slice(0, 3);
-  const month = Number(today.slice(5, 7));
-  const garden = gardenWork(plants, month);
-  const newListings = listings.filter((l) => l.status === "new").length;
-  const nextTrip = trips.find((t) => t.status === "ongoing") ?? trips.find((t) => t.status === "upcoming") ?? null;
-  const plan = rotation?.plan ?? null;
-  const lightSession = Boolean(readiness && readinessSuggestsLight(readiness.level));
-  const habitsLeft = habits.filter((h) => h.scheduled && h.state === "none").length;
-  const toClassify = budgets.reduce((n, b) => n + b.toClassify, 0);
-  const duePrises = slots.filter((s) => s.pending > 0 && s.at <= now).reduce((n, s) => n + s.pending, 0);
-  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
-    day,
-    events: weekEvents.filter((o) => (o.allDay ? localDate(o.start) <= day && day < localDate(o.end) : localDate(o.start) === day)),
-  }));
-  const nextEvent = todayEvents.find((o) => !o.allDay && o.end > new Date());
 
-  const systemRows: { name: CheckName; status: Status; message: string }[] = [
-    ...checks.map((c) => ({ name: c.name, status: c.status as Status, message: c.message })),
-    { name: worker.name, status: worker.status, message: worker.message },
-  ];
-  const problems = systemRows.filter((r) => r.status === "warning" || r.status === "critical");
-  const totalItems = [...counts.values()].reduce((a, b) => a + b, 0);
-  const nextLot = modules.filter((m) => m.status === "à venir").sort((a, b) => a.lot - b.lot)[0]?.lot;
+  const moment: Moment = (MOMENTS as readonly string[]).includes(params.moment ?? "") ? (params.moment as Moment) : momentOf(now);
+  const hat = contexts.some((c) => c.id === params.casquette) ? params.casquette! : "";
   const firstName = session.name.split(" ")[0] ?? session.name;
 
-  const summary = [
-    problems.length === 0
-      ? "Tous les systèmes répondent."
-      : `${problems.length} point${problems.length > 1 ? "s" : ""} à surveiller dans la santé du système.`,
-    agendaOn && nextEvent ? `Prochain rendez-vous : ${nextEvent.title} à ${localTime(nextEvent.start)}.` : "",
-    tasksOn && taskCounts.aujourdhui > 0 ? `${taskCounts.aujourdhui} tâche${taskCounts.aujourdhui > 1 ? "s" : ""} pour aujourd'hui.` : "",
-    tasksOn && taskCounts["a-trier"] > 0 ? `${taskCounts["a-trier"]} capture${taskCounts["a-trier"] > 1 ? "s" : ""} à trier.` : "",
-    mailCounts && mailCounts["a-traiter"] > 0 ? `${mailCounts["a-traiter"]} mail${mailCounts["a-traiter"] > 1 ? "s" : ""} à traiter.` : "",
-    proposals.length > 0 ? `${proposals.length} proposition${proposals.length > 1 ? "s" : ""} à valider.` : "",
-    duePrises > 0 ? `${duePrises} prise${duePrises > 1 ? "s" : ""} à confirmer.` : "",
-    lateLoans.length > 0 ? `${lateLoans.length} prêt${lateLoans.length > 1 ? "s" : ""} en retard.` : "",
-    house && house.openings > 0 ? `${house.openings} ouverture${house.openings > 1 ? "s" : ""} à la maison (porte, fenêtre ou volet).` : "",
-    toClassify > 0 ? `${toClassify} transaction${toClassify > 1 ? "s" : ""} à classer.` : "",
-    plan?.kind === "planned" ? `Séance prévue : ${plan.routine.name}${lightSession ? " (version allégée proposée)" : ""}.` : "",
-    rotation && rotation.pending.length > 0 ? "Une arrivée à la salle attend ta confirmation." : "",
-    habitsLeft > 0 ? `${habitsLeft} habitude${habitsLeft > 1 ? "s" : ""} à cocher.` : "",
-    nextTrip?.status === "upcoming" && nextTrip.startsOn && nextTrip.startsOn <= addDays(today, 30)
-      ? `Départ pour ${nextTrip.title} ${countdown(today, nextTrip.startsOn)}.`
-      : "",
-    birthdays[0]?.nextBirthday?.inDays === 0 ? `Anniversaire aujourd'hui : ${birthdays[0].displayName}.` : "",
-    expiring && expiring.expired > 0
-      ? `${expiring.expired} document${expiring.expired > 1 ? "s" : ""} expiré${expiring.expired > 1 ? "s" : ""}.`
-      : "",
-    notifications.length > 0
-      ? `${notifications.length} notification${notifications.length > 1 ? "s" : ""} non lue${notifications.length > 1 ? "s" : ""}.`
-      : "",
-    nextLot ? `Le lot ${nextLot} ajoutera la suite.` : "",
-  ].filter(Boolean);
+  // ── Tâches ─────────────────────────────────────────────────────────────
+  const firstDay = (t: Task) => [t.dueOn, t.plannedOn].filter((d): d is string => Boolean(d)).sort()[0] ?? null;
+  const late = openTasks.filter((t) => (firstDay(t) ?? "9999") < today);
+  const dueToday = openTasks.filter((t) => firstDay(t) === today);
+  const soon = openTasks.filter((t) => {
+    const d = firstDay(t);
+    return d !== null && d > today && d <= addDays(today, 3);
+  });
+  const doneToday = doneTasks.filter((t) => t.status === "done" && t.completedAt && localDate(t.completedAt) === today);
+  const timedToday = openTasks.filter((t) => t.dueTime && (t.dueOn === today || (t.dueOn === null && t.plannedOn === today)));
+  const taskStart = (t: Task) => zonedTimeToInstant(today, t.dueTime!);
+  const taskEnd = (t: Task) => new Date(taskStart(t).getTime() + (t.estimateMinutes ?? 30) * 60_000);
+  const undone = [...late, ...dueToday];
 
-  const activeConnectors = connectors.filter((c) => c.enabled).length;
+  // ── Fil de la journée et prochaine chose ───────────────────────────────
+  const feed: (FeedEntry & { sort: string })[] = [
+    ...(agendaOn ? todayEvents : []).map((o) => ({
+      key: `e-${o.eventId}-${o.start.toISOString()}`,
+      sort: o.allDay ? "" : o.start.toISOString(),
+      time: o.allDay ? "Journée" : localTime(o.start),
+      title: o.title,
+      meta: [o.allDay ? "" : `jusqu'à ${localTime(o.end)}`, o.location ?? "", o.contextLabel ?? ""].filter(Boolean).join(" · "),
+      hat: o.contextId ?? "",
+      color: o.contextColor,
+      kind: "event" as const,
+      past: o.end <= now,
+      cancelled: o.status === "cancelled",
+      href: eventHref(o),
+      hrefLabel: "Ouvrir le rendez-vous",
+      details: [
+        { label: "Quand", value: o.allDay ? "Toute la journée" : `${localTime(o.start)} – ${localTime(o.end)}` },
+        ...(o.location ? [{ label: "Lieu", value: o.location }] : []),
+        ...(o.contextLabel ? [{ label: "Casquette", value: o.contextLabel }] : []),
+        { label: "Calendrier", value: o.calendarName },
+        ...(o.recurring ? [{ label: "Répétition", value: "Rendez-vous récurrent" }] : []),
+        ...(o.status === "cancelled" ? [{ label: "État", value: "Annulé" }] : []),
+      ],
+    })),
+    ...timedToday.map((t) => ({
+      key: `t-${t.id}`,
+      sort: taskStart(t).toISOString(),
+      time: t.dueTime!,
+      title: t.title,
+      meta: [t.estimateMinutes ? `${t.estimateMinutes} min` : "", t.contextLabel ?? ""].filter(Boolean).join(" · "),
+      hat: t.contextId ?? "",
+      color: t.contextColor,
+      kind: "task" as const,
+      past: taskEnd(t) <= now,
+      cancelled: false,
+      href: `/taches/${t.id}`,
+      hrefLabel: "Ouvrir la tâche",
+      taskId: t.id,
+      details: [
+        { label: "Heure", value: t.dueTime! },
+        ...(t.estimateMinutes ? [{ label: "Durée prévue", value: `${t.estimateMinutes} min` }] : []),
+        ...(t.contextLabel ? [{ label: "Casquette", value: t.contextLabel }] : []),
+        ...(t.projectTitle ? [{ label: "Projet", value: t.projectTitle }] : []),
+        ...(t.notes ? [{ label: "Notes", value: t.notes }] : []),
+      ],
+    })),
+    ...slots.map((s) => ({
+      key: `s-${s.time}`,
+      sort: s.at.toISOString(),
+      time: formatSlot(s.time),
+      title: `Prises de ${formatSlot(s.time)}`,
+      // Jamais un nom de traitement ici : une heure et un nombre.
+      meta: s.pending === 0 ? "tout est noté" : `${s.pending} à prendre sur ${s.entries.length}`,
+      hat: "sante",
+      color: null,
+      kind: "slot" as const,
+      past: s.pending === 0,
+      cancelled: false,
+      href: "/sante/prises",
+      hrefLabel: "Détail des prises",
+      details: [{ label: "À prendre", value: `${s.pending} sur ${s.entries.length}` }],
+    })),
+  ].sort((a, b) => a.sort.localeCompare(b.sort));
+
+  const upcoming: UpcomingItem[] = [
+    ...(agendaOn ? todayEvents : [])
+      .filter((o) => !o.allDay && o.status !== "cancelled")
+      .map((o) => ({
+        id: o.eventId,
+        title: o.title,
+        start: o.start.toISOString(),
+        end: o.end.toISOString(),
+        kind: "event" as const,
+        href: eventHref(o),
+      })),
+    ...timedToday.map((t) => ({
+      id: t.id,
+      title: t.title,
+      start: taskStart(t).toISOString(),
+      end: taskEnd(t).toISOString(),
+      kind: "task" as const,
+      href: `/taches/${t.id}`,
+    })),
+  ];
+  const current = nextUp(upcoming, now);
+  const focusTask = current?.item.kind === "task" ? current.item.id : undone[0]?.id;
+
+  // ── Semaine et projets ─────────────────────────────────────────────────
+  const week = weekOverview(
+    monday,
+    (agendaOn ? weekEvents : []).map((o) => ({
+      id: `${o.eventId}-${o.start.toISOString()}`,
+      title: o.title,
+      start: o.start,
+      end: o.end,
+      allDay: o.allDay,
+      cancelled: o.status === "cancelled",
+      contextId: o.contextId,
+      contextColor: o.contextColor,
+    })),
+    openTasks
+      .filter((t) => t.dueOn && t.dueOn >= monday && t.dueOn <= sunday)
+      .map((t) => ({ id: t.id, title: t.title, dueOn: t.dueOn!, contextId: t.contextId, contextColor: t.contextColor })),
+  );
+  const bubbleEvents = weekEvents.map((o) => ({ contextId: o.contextId, start: o.start, cancelled: o.status === "cancelled" }));
+  const projects: ProjectCard[] = contexts
+    .filter((c) => !NOT_PROJECTS.has(c.id))
+    .map((c) => {
+      const apps = hubApps.filter((a) => a.contextId === c.id && a.enabled);
+      return {
+        id: c.id,
+        label: c.label,
+        color: c.color,
+        bubbles: projectBubbles(c.id, openTasks, bubbleEvents, today, now, sunday),
+        metrics: apps
+          .flatMap((a) => a.metrics.slice(0, 3).map((m) => ({ label: m.label, value: m.value, unit: m.unit, trend: m.trend })))
+          .slice(0, 3),
+        hubOpen: apps.reduce((n, a) => n + a.openTasks + a.openRequests, 0),
+        connected: apps.length > 0,
+      };
+    });
+
+  // ── À savoir ───────────────────────────────────────────────────────────
+  const lateLoans = openLoans.filter((l) => l.dueOn && l.dueOn < today);
+  const endingWarranties = objects.filter((o) => warrantyState(o.warrantyUntil, today) === "ending");
+  const month = Number(today.slice(5, 7));
+  const garden = gardenWork(plants, month);
+  const gardenCount = garden.sow.length + garden.plant.length + garden.harvest.length;
+  const newListings = listings.filter((l) => l.status === "new").length;
+  const nextTrip = trips.find((t) => t.status === "ongoing") ?? trips.find((t) => t.status === "upcoming") ?? null;
+  const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+  const facts: Fact[] = [];
+  for (const p of birthdays.slice(0, 3)) {
+    const b = p.nextBirthday!;
+    facts.push({
+      kind: "Anniversaire",
+      text: `${p.displayName}${b.age ? `, ${b.age} ans` : ""} · ${b.inDays === 0 ? "aujourd'hui" : formatDay(b.date)}`,
+      href: `/contacts/${p.id}`,
+      action: "Fiche",
+      tone: b.inDays === 0 ? "warning" : undefined,
+    });
+  }
+  for (const p of parcels.slice(0, 3)) {
+    const when =
+      p.status === "delivered" && p.returnUntil
+        ? `retour avant le ${formatDay(p.returnUntil)}`
+        : p.expectedOn
+          ? `attendu ${formatDay(p.expectedOn)}`
+          : "en route";
+    facts.push({ kind: "Colis", text: `${p.title} · ${when}`, href: "/mails?vue=commandes#colis", action: "Suivre" });
+  }
+  if (expiring && expiring.expired + expiring.soon > 0) {
+    facts.push({
+      kind: "Papiers",
+      text: `Documents à renouveler · ${expiring.expired ? `${plural(expiring.expired, "expiré")}` : `${expiring.soon} bientôt`}`,
+      href: "/documents?expire=1",
+      action: "Voir",
+      tone: expiring.expired ? "critical" : "warning",
+    });
+  }
+  if (lateLoans.length)
+    facts.push({
+      kind: "Prêts",
+      text: `${plural(lateLoans.length, "prêt")} en retard`,
+      href: "/inventaire/prets",
+      action: "Voir",
+      tone: "critical",
+    });
+  if (endingWarranties.length)
+    facts.push({
+      kind: "Garanties",
+      text: `${plural(endingWarranties.length, "garantie")} qui finissent`,
+      href: "/inventaire#garanties",
+      action: "Voir",
+    });
+  if (shopping > 0) facts.push({ kind: "Courses", text: `${plural(shopping, "article")} sur la liste`, href: "/courses", action: "Liste" });
+  if (nextTrip) {
+    facts.push({
+      kind: "Voyage",
+      text:
+        nextTrip.status === "ongoing"
+          ? `En voyage : ${nextTrip.title}`
+          : `${nextTrip.title}${nextTrip.startsOn ? ` · départ ${countdown(today, nextTrip.startsOn)}` : ""}`,
+      href: `/voyages/${nextTrip.id}`,
+      action: "Voir",
+    });
+  }
+  if (gardenCount > 0) {
+    const work = (Object.keys(GARDEN_ACTIONS) as (keyof typeof GARDEN_ACTIONS)[])
+      .filter((a) => garden[a].length > 0)
+      .map((a) => `${GARDEN_ACTIONS[a].verb} : ${garden[a].length}`)
+      .join(" · ");
+    facts.push({ kind: "Potager", text: `${work} en ${MONTHS[month - 1]}`, href: "/homestead/potager", action: "Voir" });
+  }
+  if (newListings > 0)
+    facts.push({ kind: "Terrains", text: `${plural(newListings, "terrain")} à regarder`, href: "/homestead/terrains", action: "Voir" });
+  if (hub && hub.newRequests > 0)
+    facts.push({
+      kind: "Méga hub",
+      text: hub.newRequests > 1 ? `${hub.newRequests} nouvelles demandes` : "1 nouvelle demande",
+      href: "/hub",
+      action: "Ouvrir",
+    });
+
+  // ── SYLAS a remarqué ───────────────────────────────────────────────────
+  const plan = rotation?.plan ?? null;
+  const lightSession = Boolean(readiness && readinessSuggestsLight(readiness.level));
+  const toClassify = budgets.reduce((n, b) => n + b.toClassify, 0);
+  const pendingVisit = rotation?.pending[0] ?? null;
+  const remarks = Boolean(pendingVisit) || (lightSession && plan?.kind === "planned") || toClassify > 0;
+
+  // ── Sport ──────────────────────────────────────────────────────────────
+  const runKm = weekWorkouts.filter((w) => w.sport === "running").reduce((n, w) => n + (w.distanceM ?? 0), 0) / 1000;
+  const activeMinutes = Math.round(weekWorkouts.reduce((n, w) => n + (w.durationSeconds ?? 0), 0) / 60);
+
+  // ── Habitudes et Hall of Fame ──────────────────────────────────────────
+  const todayHabits = habits.filter((h) => h.scheduled);
+  const habitsDone = todayHabits.filter((h) => h.state === "done").length;
+  const lastTrophies = trophies.slice(0, 4);
+  const oneYearAgo = yearAgo(
+    trophies.map((t) => ({ id: t.id, title: t.title, on: t.earnedOn })),
+    today,
+  );
+
+  const summary = [
+    current && !current.ongoing ? `Prochain rendez-vous : ${current.item.title} à ${formatTime(new Date(current.item.start))}.` : "",
+    tasksOn && taskCounts.aujourdhui > 0 ? `${plural(taskCounts.aujourdhui, "tâche")} pour aujourd'hui.` : "",
+    mailCounts && mailCounts["a-traiter"] > 0 ? `${plural(mailCounts["a-traiter"], "mail")} à traiter.` : "",
+    proposals.length > 0 ? `${plural(proposals.length, "proposition")} à valider.` : "",
+  ].filter(Boolean);
+  const greet = `${greeting(now)} ${firstName}.`;
 
   return (
-    <div className="g">
-      {/* Titre de page pour les lecteurs d'écran : le cockpit n'affiche que des panneaux. */}
-      <h1 className="sr">Cockpit</h1>
-      <Panel id="sylas" title="SYLAS" aside={<b>{problems.length ? "En alerte" : "En veille"}</b>}>
-        <Orb state={problems.some((p) => p.status === "critical") ? "thinking" : "idle"} />
-        <p style={{ fontSize: 15, lineHeight: 1.55, marginBottom: 16 }}>
-          {greeting()} {firstName}. {summary.join(" ")}
-        </p>
-        <div className="cluster">
-          {assistantOn && (
-            <Link className="btn primary" href="/assistant">
-              Parler à SYLAS
-            </Link>
-          )}
-          <Link className="btn" href="/taches">
-            Tâches
-          </Link>
-          <Link className="btn" href="/agenda">
-            Agenda
-          </Link>
-          {mailsOn && (
-            <Link className="btn" href="/mails">
-              Mails
-            </Link>
-          )}
-        </div>
-      </Panel>
-
-      {assistantOn && (
+    <TodayFrame
+      initialMoment={moment}
+      banner={<NextUp items={upcoming} renderedAt={now.toISOString()} />}
+      heading={
+        <header className="today-title">
+          <h1>Aujourd&apos;hui</h1>
+          <p className="soft">{formatDayLong(today)}</p>
+        </header>
+      }
+      initialHat={hat}
+      hats={contexts.map((c) => ({ id: c.id, label: c.label, color: c.color }))}
+    >
+      {/* Le bloc du moment : un seul est montré à la fois (feuille de style, d'après data-moment). */}
+      <div className="today-hero" data-for="matin">
         <Panel
           id="briefing"
-          title="Briefing du matin"
+          title={assistantOn ? "Briefing du matin" : "Bonjour"}
           span={8}
-          aside={briefing ? <ListenButton text={briefing.content} /> : <span>6 h 30</span>}
+          aside={assistantOn ? briefing ? <ListenButton text={briefing.content} /> : <span>6 h 30</span> : undefined}
         >
-          {weather && <p className="mono tiny soft">{weatherSentence(weather)}</p>}
-          {briefing ? (
-            <div className="prose">{briefing.content}</div>
-          ) : (
-            <Empty>
-              Le briefing du jour s&apos;écrit à 6 h 30
-              {aiSettings.keySource ? "" : " (il faut d'abord une clé Claude : Réglages › IA)"}.{" "}
-              <Link href="/automatisations#briefing-du-matin">Le lancer maintenant</Link>.
-            </Empty>
-          )}
-          <Link className="lnk" href="/assistant/textes">
-            Briefings et revues →
-          </Link>
-        </Panel>
-      )}
-
-      {proposals.length > 0 && (
-        <Panel id="propositions" title="À valider" aside={<Link href="/assistant#propositions">Tout voir</Link>}>
-          <div className="stack" style={{ gap: 8 }}>
-            {proposals.map((p) => (
-              <ProposalCard key={p.id} proposal={{ id: p.id, summary: p.summary, source: p.source, status: p.status, error: p.error }} />
-            ))}
+          <div className="briefing">
+            <Orb />
+            <div className="stack" style={{ gap: 8 }}>
+              <p className="hero-line">
+                {greet} {summary.join(" ") || "Rien ne presse pour l'instant."}
+              </p>
+              {assistantOn &&
+                (briefing ? (
+                  <div className="prose">{briefing.content}</div>
+                ) : (
+                  <Empty>
+                    Le briefing du jour s&apos;écrit à 6 h 30
+                    {aiSettings.keySource ? "" : " (il faut d'abord une clé Claude : Réglages › IA)"}.{" "}
+                    <Link href="/automatisations#briefing-du-matin">Le lancer maintenant</Link>.
+                  </Empty>
+                ))}
+              {assistantOn && (
+                <p className="cluster">
+                  <Link className="btn primary" href="/assistant">
+                    Parler à SYLAS
+                  </Link>
+                  <Link className="btn" href="/assistant/textes">
+                    Briefings et revues
+                  </Link>
+                </p>
+              )}
+            </div>
           </div>
         </Panel>
-      )}
-
-      {mailsOn && (
-        <Panel id="mails" title="Mails à traiter" aside={mailCounts ? <b>{mailCounts["a-traiter"]}</b> : undefined}>
-          <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact />
-          <Link className="lnk" href="/mails">
-            Boîte unifiée →
-          </Link>
-        </Panel>
-      )}
-
-      {mailsOn && parcels.length > 0 && (
-        <Panel id="colis" title="Colis" aside={<b>{parcels.length}</b>}>
-          <ul className="list" style={{ gap: 8 }}>
-            {parcels.slice(0, 5).map((p) => (
-              <li key={p.itemId} className="row">
-                <span>{p.title}</span>
-                <span className="mono tiny">
-                  {p.status === "delivered" && p.returnUntil
-                    ? `Retour ≤ ${formatDay(p.returnUntil)}`
-                    : p.expectedOn
-                      ? `Attendu ${formatDay(p.expectedOn)}`
-                      : "En route"}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <Link className="lnk" href="/mails?vue=commandes#colis">
-            Tous les colis →
-          </Link>
-        </Panel>
-      )}
-
-      {hubOn && hub && (
-        <Panel id="hub" title="Méga hub" aside={<b>{hub.openTasks + hub.openRequests} ouverts</b>}>
-          <p className="tiny soft">
-            {hub.urgentTasks} urgente(s) · {hub.overdueTasks} en retard · {hub.newRequests} nouvelle(s) demande(s)
-          </p>
-          {hubTop.length === 0 ? (
-            <Empty>Rien d&apos;ouvert dans les applications (ou aucune application branchée).</Empty>
-          ) : (
-            <ul className="list" style={{ gap: 8 }}>
-              {hubTop.map((e) => (
-                <li key={e.itemId}>
-                  <span className="mono tiny muted">{e.appLabel} · </span>
-                  {e.title}
-                </li>
-              ))}
-            </ul>
-          )}
-          <Link className="lnk" href="/hub">
-            Ouvrir le méga hub →
-          </Link>
-        </Panel>
-      )}
-
-      {healthOn && slots.length > 0 && (
-        <Panel id="prises" title="Prises du jour" aside={<b>{slots.reduce((n, s) => n + s.pending, 0)} à prendre</b>}>
-          <SlotList
-            date={today}
-            now={now.toISOString()}
-            slots={slots.map((s) => ({ time: s.time, at: s.at.toISOString(), pending: s.pending, total: s.entries.length }))}
-          />
-          <Link className="lnk" href="/sante/prises">
-            Détail des prises →
-          </Link>
-        </Panel>
-      )}
-
-      {crmOn && birthdays.length > 0 && (
-        <Panel id="anniversaires" title="Anniversaires" aside={<b>{birthdays.length}</b>}>
-          <ul className="list" style={{ gap: 6 }}>
-            {birthdays.slice(0, 5).map((p) => (
-              <li key={p.id} className="row">
-                <Link href={`/contacts/${p.id}`}>{p.displayName}</Link>
-                <span className="mono tiny" data-tone={p.nextBirthday!.inDays === 0 ? "warning" : undefined}>
-                  {p.nextBirthday!.inDays === 0 ? "Aujourd'hui" : formatDay(p.nextBirthday!.date)}
-                  {p.nextBirthday!.age ? ` · ${p.nextBirthday!.age} ANS` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <Link className="lnk" href="/contacts?vue=anniversaires">
-            Tous les anniversaires →
-          </Link>
-        </Panel>
-      )}
-
-      {((expiring && expiring.expired + expiring.soon > 0) || shopping > 0) && (
-        <Panel id="pratique" title="À ne pas oublier">
-          <ul className="list" style={{ gap: 6 }}>
-            {expiring && expiring.expired + expiring.soon > 0 && (
-              <li className="row">
-                <Link href="/documents?expire=1">Documents à renouveler</Link>
-                <span className="mono tiny" data-tone={expiring.expired ? "critical" : "warning"}>
-                  {expiring.expired ? `${expiring.expired} expiré${expiring.expired > 1 ? "s" : ""}` : `${expiring.soon} bientôt`}
-                </span>
-              </li>
-            )}
-            {shopping > 0 && (
-              <li className="row">
-                <Link href="/courses">Liste de courses</Link>
-                <span className="mono tiny">
-                  {shopping} article{shopping > 1 ? "s" : ""}
-                </span>
-              </li>
-            )}
-          </ul>
-        </Panel>
-      )}
-
-      {sportOn && rotation && (
-        <Panel id="sport" title="Sport" aside={<Link href="/sport">Tout voir</Link>}>
-          <div className="stack" style={{ gap: 8 }}>
-            {plan?.kind === "none" && <Empty>Pas encore de rotation : crée tes séances dans Sport › Plan.</Empty>}
-            {plan?.kind === "planned" && (
-              <p>
-                Séance prévue : <strong>{plan.routine.name}</strong>
+        {(weather || notesOn) && (
+          <Panel id="meteo" title="Météo et citation" span={4}>
+            {weather && (
+              <p className="weather">
+                <span className="tiny soft">{aiSettings.weather.label}</span>
+                {weatherSentence(weather)}
               </p>
             )}
-            {plan?.kind === "next" && (
-              <p>
-                Prochaine séance : <strong>{plan.routine.name}</strong>
-              </p>
+            {quote ? (
+              <figure className="quote">
+                <blockquote>{quote.text}</blockquote>
+                <figcaption className="tiny soft">{quote.author ? `— ${quote.author} · ` : ""}citation du jour</figcaption>
+              </figure>
+            ) : (
+              notesOn && (
+                <Empty>
+                  Pas encore de citation. <Link href="/notes/citations">En ajouter</Link>.
+                </Empty>
+              )
             )}
-            {plan?.kind === "rest" && (
-              <p>
-                Repos. Prochaine séance : <strong>{plan.routine.name}</strong>, {formatDay(plan.nextDay)}.
-              </p>
-            )}
-            {plan?.kind === "done" && <p>Séance du jour faite{plan.routine ? ` : ${plan.routine.name}` : ""}. ✓</p>}
-            {lightSession && plan && (plan.kind === "planned" || plan.kind === "next") && (
-              <p className="tiny warn">Version allégée proposée aujourd&apos;hui.</p>
-            )}
-            {rotation.pending.slice(0, 1).map((w) => (
-              <div key={w.id} className="stack" style={{ gap: 4 }}>
-                <p className="tiny">
-                  Arrivée à {w.place ?? "la salle"} à {formatTime(w.arrivedAt ?? w.startedAt)} : à confirmer.
+          </Panel>
+        )}
+      </div>
+
+      <div className="today-hero" data-for="journee">
+        <Panel id="maintenant" title={current?.ongoing ? "En ce moment" : "Ensuite"} span={12}>
+          {current ? (
+            <div className="row" style={{ flexWrap: "wrap", gap: 16 }}>
+              <div className="stack" style={{ gap: 4 }}>
+                <p className="hero-line">
+                  <Link href={current.item.href}>{current.item.title}</Link>
                 </p>
-                <PendingWorkoutActions id={w.id} label={`arrivée de ${formatTime(w.arrivedAt ?? w.startedAt)}`} />
+                <p className="soft">
+                  {formatTime(new Date(current.item.start))} – {formatTime(new Date(current.item.end))}
+                  {undone.length > 0 && ` · ${plural(undone.length, "tâche")} encore aujourd'hui`}
+                </p>
               </div>
-            ))}
-            <p className="mono tiny muted">
-              {weekWorkouts.length} séance{weekWorkouts.length > 1 ? "s" : ""} cette semaine
-            </p>
-          </div>
-        </Panel>
-      )}
-
-      {journalOn && (
-        <Panel id="journal-du-jour" title="Journal du jour" aside={<Link href="/journal">{written ? "Écrit" : "À écrire"}</Link>}>
-          {habits.length === 0 ? (
-            <Empty>
-              Aucune habitude. <Link href="/journal/habitudes">Crée-les</Link> ou importe-les de Notion.
-            </Empty>
-          ) : (
-            <HabitChecklist
-              day={today}
-              habits={habits
-                .filter((h) => h.scheduled)
-                .slice(0, 6)
-                .map((h) => ({
-                  id: h.habit.id,
-                  name: h.habit.name,
-                  state: h.state,
-                  automatic: h.automatic,
-                  scheduled: h.scheduled,
-                  detail: [describeFrequency(h.habit), h.streak.value ? `série de ${describeStreak(h.streak)}` : ""]
-                    .filter(Boolean)
-                    .join(" · "),
-                }))}
-            />
-          )}
-          <Link className="lnk" href="/journal">
-            {written ? "Relire le journal du jour →" : "Écrire le journal du jour →"}
-          </Link>
-        </Panel>
-      )}
-
-      {travelOn && (
-        <Panel id="voyages" title="Voyages" aside={<Link href="/voyages">Tout voir</Link>}>
-          {nextTrip ? (
-            <div className="stack" style={{ gap: 6 }}>
-              <p>
-                {nextTrip.status === "ongoing" ? "En voyage : " : "Prochain voyage : "}
-                <Link href={`/voyages/${nextTrip.id}`}>{nextTrip.title}</Link>
-              </p>
-              {nextTrip.startsOn && nextTrip.endsOn && (
-                <p className="mono tiny muted">
-                  {formatDateRange(nextTrip.startsOn, nextTrip.endsOn)}
-                  {nextTrip.status === "upcoming" ? ` · ${countdown(today, nextTrip.startsOn)}` : ""}
-                </p>
+              {focusTask && (
+                <Link className="btn primary" href={`/concentration?tache=${focusTask}`}>
+                  En concentration
+                </Link>
               )}
             </div>
           ) : (
             <Empty>
-              Aucun voyage prévu. <Link href="/voyages">Prépare le prochain</Link>.
+              Plus rien d&apos;agendé aujourd&apos;hui.
+              {focusTask && (
+                <>
+                  {" "}
+                  Un moment pour avancer une tâche ? <Link href={`/concentration?tache=${focusTask}`}>Mode concentration</Link>.
+                </>
+              )}
             </Empty>
           )}
         </Panel>
-      )}
+      </div>
 
-      {hallOn && (
-        <Panel id="hall-of-fame" title="Hall of Fame" aside={<Link href="/hall-of-fame">Tout voir</Link>}>
-          {lastTrophies.length === 0 && !idea ? (
-            <Empty>Pas encore de trophée : le premier record ou le premier nouveau pays en apportera.</Empty>
-          ) : (
-            <ul className="list" style={{ gap: 6 }}>
-              {lastTrophies.map((t) => (
-                <li key={t.id} className="row">
-                  <Link href={`/hall-of-fame#trophee-${t.id}`}>{t.title}</Link>
-                  <span className="mono tiny">{formatDay(t.earnedOn)}</span>
-                </li>
-              ))}
-              {idea && (
-                <li className="tiny soft">
-                  Idée du mois : <Link href="/hall-of-fame/bucket-list">{idea.title}</Link>
-                </li>
-              )}
-            </ul>
-          )}
-        </Panel>
-      )}
-
-      {notesOn && (
-        <Panel id="notes" title="Notes" aside={<Link href="/notes">Tout voir</Link>}>
+      <div className="today-hero" data-for="soir">
+        <Panel id="bilan" title="Bilan du jour" span={7}>
           <div className="stack" style={{ gap: 10 }}>
-            {quote ? (
-              <figure className="quote">
-                <blockquote>{quote.text}</blockquote>
-                {quote.author && <figcaption className="tiny soft">— {quote.author}</figcaption>}
-              </figure>
-            ) : (
-              <Empty>
-                Pas encore de citation. <Link href="/notes/citations">En ajouter</Link>.
-              </Empty>
-            )}
-            {pinnedNotes.length > 0 && (
+            <p className="hero-line">
+              {greet}{" "}
+              {doneToday.length > 0
+                ? `${plural(doneToday.length, "chose")} faite${doneToday.length > 1 ? "s" : ""} aujourd'hui.`
+                : "Rien de coché aujourd'hui."}
+            </p>
+            <p className="cluster">
+              <span className="pill" data-tone="ok">
+                {doneToday.length} faite{doneToday.length > 1 ? "s" : ""}
+              </span>
+              <span className="pill" data-tone={undone.length ? "critical" : undefined}>
+                {undone.length} pas faite{undone.length > 1 ? "s" : ""}
+              </span>
+            </p>
+            {undone.length > 0 && (
               <ul className="list" style={{ gap: 6 }}>
-                {pinnedNotes.map((n) => (
-                  <li key={n.id}>
-                    <Link href={`/notes/${n.id}`}>{n.title}</Link>
+                {undone.slice(0, 4).map((t) => (
+                  <li key={t.id} data-hat={t.contextId ?? ""}>
+                    <Link href={`/taches/${t.id}`}>{t.title}</Link>
                   </li>
                 ))}
               </ul>
             )}
+            {journalOn && (
+              <p>
+                <Link className="btn primary" href="/journal">
+                  {written ? "Relire le journal du soir" : "Écrire le journal du soir"}
+                </Link>
+              </p>
+            )}
           </div>
         </Panel>
-      )}
-
-      {homesteadOn && (
-        <Panel id="homestead" title="Homestead" aside={<Link href="/homestead">Tout voir</Link>}>
-          {plants.length === 0 && listings.length === 0 ? (
-            <Empty>
-              Rien encore : <Link href="/homestead/potager">ajoute une plante</Link> ou <Link href="/homestead/terrains">un terrain</Link>.
-            </Empty>
+        <Panel id="demain" title="Demain en un coup d'œil" span={5}>
+          {tomorrowEvents.length === 0 && !openTasks.some((t) => t.dueOn === tomorrow) ? (
+            <Empty>Rien d&apos;agendé demain.</Empty>
           ) : (
             <ul className="list" style={{ gap: 6 }}>
-              {(Object.keys(GARDEN_ACTIONS) as (keyof typeof GARDEN_ACTIONS)[]).map((action) =>
-                garden[action].length > 0 ? (
-                  <li key={action} className="row">
-                    <span>
-                      {GARDEN_ACTIONS[action].verb} en {MONTHS[month - 1]}
+              {tomorrowEvents.map((o) => (
+                <li key={`${o.eventId}-${o.start.toISOString()}`} className="row" data-hat={o.contextId ?? ""}>
+                  <Link href={eventHref(o)}>{o.title}</Link>
+                  <span className="mono tiny">{o.allDay ? "Journée" : localTime(o.start)}</span>
+                </li>
+              ))}
+              {openTasks
+                .filter((t) => t.dueOn === tomorrow)
+                .map((t) => (
+                  <li key={t.id} className="row" data-hat={t.contextId ?? ""}>
+                    <Link href={`/taches/${t.id}`}>{t.title}</Link>
+                    <span className="mono tiny">{t.dueTime ?? "Échéance"}</span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      {tasksOn && (
+        <section className="capture" aria-label="Capture rapide">
+          <QuickAdd
+            today={today}
+            contexts={contexts}
+            categories={categories}
+            destination="inbox"
+            label="Capturer une tâche, une idée, un rendez-vous"
+          />
+          {taskCounts["a-trier"] > 0 && (
+            <Link className="tiny" href="/taches?vue=a-trier">
+              {plural(taskCounts["a-trier"], "capture")} à trier
+            </Link>
+          )}
+        </section>
+      )}
+
+      <div className="today-grid">
+        <div className="today-main">
+          <Panel id="fil" title="Le fil de la journée" span={12} aside={<Link href="/agenda">Agenda</Link>}>
+            <DayFeed
+              entries={feed.map(({ sort: _sort, ...e }) => e)}
+              empty={
+                agendaOn && !connectors.some((c) => c.kind === "icloud-caldav")
+                  ? "Rien aujourd'hui (Apple Calendar n'est pas encore connecté : Réglages › Agenda)."
+                  : "Rien d'agendé aujourd'hui."
+              }
+            />
+          </Panel>
+
+          {sportOn && rotation && (
+            <Panel id="sport" title="Santé et sport" span={12} aside={<Link href="/sport">Tout voir</Link>}>
+              <div className="stack" style={{ gap: 10 }}>
+                {plan?.kind === "none" && <Empty>Pas encore de rotation : crée tes séances dans Sport › Plan.</Empty>}
+                {plan?.kind === "planned" && (
+                  <p>
+                    Séance prévue : <strong>{plan.routine.name}</strong>
+                    {lightSession && <span className="tiny warn"> · version allégée proposée</span>}
+                  </p>
+                )}
+                {plan?.kind === "next" && (
+                  <p>
+                    Prochaine séance : <strong>{plan.routine.name}</strong>
+                  </p>
+                )}
+                {plan?.kind === "rest" && (
+                  <p>
+                    Repos. Prochaine séance : <strong>{plan.routine.name}</strong>, {formatDay(plan.nextDay)}.
+                  </p>
+                )}
+                {plan?.kind === "done" && <p>Séance du jour faite{plan.routine ? ` : ${plan.routine.name}` : ""}. ✓</p>}
+                <dl className="kpis">
+                  <div>
+                    <dt>Séances cette semaine</dt>
+                    <dd>{weekWorkouts.length}</dd>
+                  </div>
+                  <div>
+                    <dt>Course cette semaine</dt>
+                    <dd>{runKm.toLocaleString("fr-BE", { maximumFractionDigits: 1 })} km</dd>
+                  </div>
+                  <div>
+                    <dt>Temps actif</dt>
+                    <dd>{activeMinutes} min</dd>
+                  </div>
+                </dl>
+                {healthOn && (
+                  <p className="tiny soft">
+                    Poids, tension, VO2 max : dans la <Link href="/sante">zone santé</Link>, après reconfirmation.
+                  </p>
+                )}
+              </div>
+            </Panel>
+          )}
+
+          <div className="today-boxes">
+            {assistantOn && (
+              <Panel id="propositions" title="À valider" span={12} aside={<Link href="/assistant#propositions">Tout voir</Link>}>
+                {proposals.length === 0 ? (
+                  <Empty>Aucune proposition de SYLAS en attente.</Empty>
+                ) : (
+                  <div className="stack" style={{ gap: 8 }}>
+                    {proposals.map((p) => (
+                      <ProposalCard
+                        key={p.id}
+                        proposal={{ id: p.id, summary: p.summary, source: p.source, status: p.status, error: p.error }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </Panel>
+            )}
+            {mailsOn && (
+              <Panel id="mails" title="Mails à traiter" span={12} aside={mailCounts ? <b>{mailCounts["a-traiter"]}</b> : undefined}>
+                <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact />
+                <Link className="lnk" href="/mails">
+                  Boîte unifiée →
+                </Link>
+              </Panel>
+            )}
+            <Panel
+              id="notifications"
+              title="Notifications"
+              span={12}
+              aside={notifications.length ? <b>{plural(notifications.length, "non lue")}</b> : "À jour"}
+            >
+              {notifications.length === 0 ? (
+                <Empty>Rien de nouveau. Les alertes importantes arrivent aussi sur ton iPhone.</Empty>
+              ) : (
+                <div className="stack">
+                  <ul className="list" style={{ gap: 8 }}>
+                    {notifications.map((n) => (
+                      <li key={n.id} className="row">
+                        <span>
+                          <span
+                            className="dot"
+                            data-status={n.level === "critical" ? "critical" : n.level === "warning" ? "warning" : "ok"}
+                            aria-hidden="true"
+                          />
+                          {n.href ? <Link href={n.href}>{n.title}</Link> : n.title}
+                        </span>
+                        <span className="mono muted tiny">{formatAgo(n.created_at)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <MarkAllRead />
+                </div>
+              )}
+            </Panel>
+          </div>
+        </div>
+
+        <div className="today-side">
+          <Panel id="a-savoir" title="Aujourd'hui, à savoir" span={12}>
+            {facts.length === 0 ? (
+              <Empty>Rien de particulier aujourd&apos;hui.</Empty>
+            ) : (
+              <ul className="facts-list">
+                {facts.map((f, i) => (
+                  <li key={`${f.kind}-${i}`}>
+                    <span className="fact-kind" data-tone={f.tone}>
+                      {f.kind}
                     </span>
-                    <Link className="mono tiny" href="/homestead/potager">
-                      {garden[action].length} plante{garden[action].length > 1 ? "s" : ""}
+                    <span className="fact-text">{f.text}</span>
+                    {/* Le nom accessible reprend la ligne : cinq « Voir » d'affilée ne disent rien à l'oreille. */}
+                    <Link href={f.href} className="tiny" aria-label={`${f.action} : ${f.text}`}>
+                      {f.action}
                     </Link>
                   </li>
-                ) : null,
-              )}
-              {garden.sow.length + garden.plant.length + garden.harvest.length === 0 && (
-                <li className="tiny soft">Rien à semer, planter ni récolter en {MONTHS[month - 1]}.</li>
-              )}
-              {newListings > 0 && (
-                <li className="row">
-                  <span>Terrains à regarder</span>
-                  <Link className="mono tiny" href="/homestead/terrains">
-                    {newListings} nouveau{newListings > 1 ? "x" : ""}
-                  </Link>
-                </li>
-              )}
-            </ul>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          {remarks && (
+            <section className="panel s12 remark" aria-labelledby="t-remarque" id="remarque">
+              <h2 id="t-remarque" className="lbl">
+                <span>SYLAS a remarqué</span>
+              </h2>
+              <div className="stack" style={{ gap: 10 }}>
+                {pendingVisit && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <p>
+                      Arrivée à {pendingVisit.place ?? "la salle"} à {formatTime(pendingVisit.arrivedAt ?? pendingVisit.startedAt)} : je la
+                      compte comme séance ?
+                    </p>
+                    <PendingWorkoutActions
+                      id={pendingVisit.id}
+                      label={`arrivée de ${formatTime(pendingVisit.arrivedAt ?? pendingVisit.startedAt)}`}
+                    />
+                  </div>
+                )}
+                {lightSession && plan?.kind === "planned" && (
+                  <p>Ta forme du jour est basse : une version allégée de {plan.routine.name} ?</p>
+                )}
+                {toClassify > 0 && (
+                  <p>
+                    {plural(toClassify, "transaction")} à classer. <Link href="/finances/transactions?vue=a-classer">Les classer</Link>
+                  </p>
+                )}
+              </div>
+            </section>
           )}
-        </Panel>
-      )}
 
-      {inventoryOn && (readingBooks.length > 0 || openLoans.length > 0 || endingWarranties.length > 0) && (
-        <Panel id="inventaire" title="Inventaire" aside={<Link href="/inventaire">Tout voir</Link>}>
-          <ul className="list" style={{ gap: 6 }}>
-            {readingBooks.slice(0, 2).map((b) => (
-              <li key={b.id} className="row">
-                <span>En cours</span>
-                <Link href={`/inventaire/livres/${b.id}`}>{b.title}</Link>
-              </li>
-            ))}
-            {openLoans.length > 0 && (
-              <li className="row">
-                <span>Prêts en cours</span>
-                <Link className="mono tiny" href="/inventaire/prets" data-tone={lateLoans.length ? "critical" : undefined}>
-                  {openLoans.length}
-                  {lateLoans.length ? ` · ${lateLoans.length} EN RETARD` : ""}
-                </Link>
-              </li>
-            )}
-            {endingWarranties.length > 0 && (
-              <li className="row">
-                <span>Garanties qui finissent</span>
-                <Link className="mono tiny" href="/inventaire#garanties">
-                  {endingWarranties.length}
-                </Link>
-              </li>
-            )}
-          </ul>
-        </Panel>
-      )}
+          {healthOn && slots.length > 0 && (
+            <Panel id="prises" title="Prises du jour" span={12} aside={<b>{slots.reduce((n, s) => n + s.pending, 0)} à prendre</b>}>
+              <SlotList
+                date={today}
+                now={now.toISOString()}
+                slots={slots.map((s) => ({ time: s.time, at: s.at.toISOString(), pending: s.pending, total: s.entries.length }))}
+              />
+            </Panel>
+          )}
 
-      {homeOn && (homeReady || resume.length > 0 || awayPlans.length > 0) && (
-        <Panel id="maison" title="Maison et Streameo" aside={<Link href="/maison">Tout voir</Link>}>
-          <ul className="list" style={{ gap: 6 }}>
-            {house && homeReady && (
-              <li className="row">
-                <span>Lumières allumées</span>
-                <Link className="mono tiny" href="/maison">
-                  {house.lightsOn}
+          {journalOn && (
+            <Panel
+              id="habitudes"
+              title="Habitudes du jour"
+              span={12}
+              aside={
+                <span>
+                  {habitsDone} / {todayHabits.length}
+                </span>
+              }
+            >
+              {habits.length === 0 ? (
+                <Empty>
+                  Aucune habitude. <Link href="/journal/habitudes">Crée-les</Link>.
+                </Empty>
+              ) : (
+                <HabitChecklist
+                  day={today}
+                  habits={todayHabits.map((h) => ({
+                    id: h.habit.id,
+                    name: h.habit.name,
+                    state: h.state,
+                    automatic: h.automatic,
+                    scheduled: h.scheduled,
+                    detail: [describeFrequency(h.habit), h.streak.value ? `série de ${describeStreak(h.streak)}` : ""]
+                      .filter(Boolean)
+                      .join(" · "),
+                  }))}
+                />
+              )}
+              <p className="cluster">
+                <Link className="btn small" href="/journal/habitudes">
+                  Historique
                 </Link>
-              </li>
-            )}
-            {house && homeReady && house.openings > 0 && (
-              <li className="row">
-                <span>Ouvertures</span>
-                <Link className="mono tiny" href="/maison" data-tone="warning">
-                  {house.openings}
+                <Link className="btn small" href="/journal">
+                  {written ? "Journal écrit" : "Écrire le journal"}
                 </Link>
-              </li>
-            )}
-            {awayPlans.slice(0, 1).map((p) => (
-              <li key={p.tripId} className="row">
-                <span>Mode absence</span>
-                <Link href="/maison#absence">{p.tripTitle}</Link>
-              </li>
-            ))}
-            {resume.slice(0, 2).map((w) => (
-              <li key={w.id} className="row">
-                <span>Reprendre</span>
-                <Link href="/streameo">{mediaLabel(w)}</Link>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
+              </p>
+            </Panel>
+          )}
+
+          {tasksOn && (
+            <Panel id="taches" title="Tâches" span={12} aside={<Link href="/taches">Toutes</Link>}>
+              {late.length + dueToday.length + soon.length === 0 ? (
+                <Empty>Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui ou les trois jours qui viennent.</Empty>
+              ) : (
+                <div className="stack" style={{ gap: 6 }}>
+                  {late.length > 0 && (
+                    <>
+                      <h3 className="group-label" data-tone="critical">
+                        En retard
+                      </h3>
+                      <TaskList tasks={late.slice(0, 5).map(toTaskItem)} today={today} empty="" />
+                    </>
+                  )}
+                  {dueToday.length > 0 && (
+                    <>
+                      <h3 className="group-label">Aujourd&apos;hui</h3>
+                      <TaskList tasks={dueToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                    </>
+                  )}
+                  {soon.length > 0 && (
+                    <>
+                      <h3 className="group-label">Bientôt</h3>
+                      <TaskList tasks={soon.slice(0, 4).map(toTaskItem)} today={today} empty="" />
+                    </>
+                  )}
+                </div>
+              )}
+            </Panel>
+          )}
+
+          {tasksOn && (waitingTasks.length > 0 || (mailCounts?.["a-traiter"] ?? 0) > 0) && (
+            <Panel id="attente" title="Qui attend quoi" span={12}>
+              <ul className="facts-list">
+                {waitingTasks.map((t) => {
+                  const age = daysBetween(localDate(t.updatedAt), today);
+                  return (
+                    <li key={t.id} data-hat={t.contextId ?? ""}>
+                      <span className="fact-text">
+                        <Link href={`/taches/${t.id}`}>{t.title}</Link>
+                        <span className="tiny soft"> · j&apos;attends {t.waitingFor ?? "une réponse"}</span>
+                      </span>
+                      <span className="mono tiny" data-tone={age > 7 ? "warning" : undefined}>
+                        {age} j
+                      </span>
+                    </li>
+                  );
+                })}
+                {mailCounts && mailCounts["a-traiter"] > 0 && (
+                  <li>
+                    <span className="fact-text">On attend ta réponse : {plural(mailCounts["a-traiter"], "mail")}</span>
+                    <Link className="tiny" href="/mails">
+                      Répondre
+                    </Link>
+                  </li>
+                )}
+              </ul>
+            </Panel>
+          )}
+        </div>
+      </div>
+
+      {agendaOn && <WeekPanel week={week} today={today} />}
 
       {budgets.length > 0 && (
-        <Panel id="finances" title="Finances" aside={<Link href="/finances">Tout voir</Link>}>
-          <ul className="list" style={{ gap: 6 }}>
+        <Panel id="finances" title="Finances" span={12} aside={<Link href="/finances">Tout voir</Link>}>
+          <ul className="money-row">
             {budgets.map((b) => (
-              <li key={b.connectorId} className="row">
-                <span>
-                  {b.name}
-                  {b.toClassify > 0 && (
-                    <Link className="tiny" href={`/finances/transactions?budget=${b.connectorId}&vue=a-classer`}>
-                      {" "}
-                      · {b.toClassify} à classer
-                    </Link>
-                  )}
-                </span>
-                <span className="mono tiny" data-tone={b.status === "needs_auth" || b.status === "error" ? "critical" : undefined}>
+              <li key={b.connectorId}>
+                <span className="tiny soft">{b.name}</span>
+                <strong className="mono" data-tone={b.status === "needs_auth" || b.status === "error" ? "critical" : undefined}>
                   {b.status === "needs_auth" || b.status === "error" ? "En panne" : formatCents(b.balanceCents)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-
-      {agendaOn && (
-        <Panel id="aujourdhui" title="Aujourd'hui" aside={<b>{formatDay(today)}</b>}>
-          {todayEvents.length === 0 ? (
-            <Empty>
-              Aucun événement aujourd&apos;hui
-              {connectors.some((c) => c.kind === "icloud-caldav")
-                ? "."
-                : " (Apple Calendar n'est pas encore connecté : Réglages › Agenda)."}
-            </Empty>
-          ) : (
-            <ul className="list" style={{ gap: 10 }}>
-              {todayEvents.map((o) => (
-                <li key={`${o.eventId}-${o.start.toISOString()}`} className="row">
-                  <Link
-                    href={
-                      o.recurring
-                        ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}`
-                        : `/agenda/evenements/${o.eventId}`
-                    }
-                    style={{ color: o.status === "cancelled" ? "var(--muted)" : undefined }}
-                  >
-                    {o.status === "cancelled" ? <s>{o.title}</s> : o.title}
+                </strong>
+                {b.toClassify > 0 && (
+                  <Link className="tiny" href={`/finances/transactions?budget=${b.connectorId}&vue=a-classer`}>
+                    {b.toClassify} à classer
                   </Link>
-                  <span className="mono tiny" style={{ whiteSpace: "nowrap" }}>
-                    {o.contextLabel && <ContextChip label={o.contextLabel} color={o.contextColor} />}{" "}
-                    {o.allDay ? "Journée" : localTime(o.start)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Link className="lnk" href="/agenda">
-            Agenda de la semaine →
-          </Link>
-        </Panel>
-      )}
-
-      {tasksOn && (
-        <Panel
-          id="priorites"
-          title="Trois priorités"
-          aside={taskCounts.aujourdhui ? <b>{taskCounts.aujourdhui} pour aujourd&apos;hui</b> : undefined}
-        >
-          <TaskList tasks={priorities.map(toTaskItem)} today={today} empty="Aucune tâche active : tout est sous contrôle." />
-          <Link className="lnk" href="/taches">
-            Toutes les tâches →
-          </Link>
-        </Panel>
-      )}
-
-      {tasksOn && (
-        <Panel
-          id="capture"
-          title="Capture rapide"
-          aside={taskCounts["a-trier"] ? <Link href="/taches?vue=a-trier">{taskCounts["a-trier"]} à trier</Link> : undefined}
-        >
-          <QuickAdd today={today} contexts={contexts} categories={categories} destination="inbox" label="Une idée, une chose à faire" />
-        </Panel>
-      )}
-
-      {agendaOn && (
-        <Panel id="semaine" title="Semaine" span={8} aside={<Link href="/agenda">Ouvrir l&apos;agenda</Link>}>
-          <ol className="week-strip">
-            {week.map(({ day, events: dayEvents }) => (
-              <li key={day} data-today={day === today || undefined}>
-                <span className="mono tiny">{formatDay(day)}</span>
-                <span className="big" style={{ fontSize: 22 }}>
-                  {dayEvents.length}
-                  <span className="sr"> événement{dayEvents.length > 1 ? "s" : ""}</span>
-                </span>
-                <ul>
-                  {dayEvents.slice(0, 3).map((o) => (
-                    <li
-                      key={`${o.eventId}-${o.start.toISOString()}`}
-                      className="tiny"
-                      style={{ "--chip": o.contextColor ?? undefined } as CSSProperties}
-                    >
-                      {o.allDay ? "" : `${localTime(o.start)} `}
-                      {o.title}
-                    </li>
-                  ))}
-                  {dayEvents.length > 3 && <li className="tiny muted">+{dayEvents.length - 3}</li>}
-                </ul>
-              </li>
-            ))}
-          </ol>
-        </Panel>
-      )}
-
-      <Panel
-        id="systeme"
-        title="Système"
-        aside={
-          <b>
-            {systemRows.filter((r) => r.status === "ok").length} / {systemRows.length} OK
-          </b>
-        }
-      >
-        {checks.length === 0 && (
-          <div className="alert" data-tone="warning" style={{ marginBottom: 12 }}>
-            Aucune sonde enregistrée : le worker (npm run worker) ne tourne pas encore.
-          </div>
-        )}
-        <ul className="list" style={{ gap: 10 }}>
-          {systemRows.map((row) => (
-            <li key={row.name} className="row">
-              <span>{CHECK_LABELS[row.name]}</span>
-              <span className="mono tiny" style={{ textAlign: "right" }}>
-                <StatusDot status={row.status} label={row.message} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-
-      <Panel
-        id="notifications"
-        title="Notifications"
-        aside={
-          notifications.length ? (
-            <b>
-              {notifications.length} non lue{notifications.length > 1 ? "s" : ""}
-            </b>
-          ) : (
-            "À jour"
-          )
-        }
-      >
-        {notifications.length === 0 ? (
-          <Empty>Rien de nouveau. Les alertes importantes arrivent aussi sur ton iPhone (Réglages › Notifications).</Empty>
-        ) : (
-          <div className="stack">
-            <ul className="list" style={{ gap: 10 }}>
-              {notifications.map((n) => (
-                <li key={n.id}>
-                  <div className="row">
-                    <span>
-                      <span
-                        className="dot"
-                        data-status={n.level === "critical" ? "critical" : n.level === "warning" ? "warning" : "ok"}
-                        aria-hidden="true"
-                      />
-                      {n.href ? <Link href={n.href}>{n.title}</Link> : n.title}
-                    </span>
-                    <span className="mono muted tiny">{formatAgo(n.created_at)}</span>
-                  </div>
-                  {n.body && (
-                    <p className="muted" style={{ marginTop: 4 }}>
-                      {n.body}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <MarkAllRead />
-          </div>
-        )}
-      </Panel>
-
-      <Panel id="evenements" title="Événements" aside="Journal de SYLAS" span={5}>
-        {events.length === 0 ? (
-          <Empty>Le journal est vide. Chaque élément créé, lien ajouté ou synchronisation y laissera une ligne.</Empty>
-        ) : (
-          <ol className="log">
-            {events.map((e) => (
-              <li key={e.id}>
-                <span className="muted">{formatTime(e.occurred_at)}</span>
-                <span className="acc">{isEventType(e.type) ? EVENT_LABELS[e.type] : e.type}</span>
-                <span>{e.item_title ?? describePayload(e.payload)}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        <Link className="lnk" href="/reglages/journaux">
-          Tout le journal →
-        </Link>
-      </Panel>
-
-      <Panel id="contextes" title="Contextes" aside={`${totalItems} élément${totalItems > 1 ? "s" : ""}`} span={3}>
-        <ul className="list" style={{ gap: 10 }}>
-          {contexts.map((c) => (
-            <li key={c.id} className="row">
-              <ContextChip label={c.label} color={c.color} />
-              <span className="mono">{counts.get(c.id) ?? 0}</span>
-            </li>
-          ))}
-        </ul>
-        <Link className="lnk" href="/reglages/contextes">
-          Gérer les contextes →
-        </Link>
-      </Panel>
-
-      <Panel id="securite" title="Sécurité" aside={<b>Passkey + TOTP</b>}>
-        <ul className="list" style={{ gap: 10 }}>
-          <li className="row">
-            <span>Passkeys</span>
-            <span className="mono">{session.security.passkeys}</span>
-          </li>
-          <li className="row">
-            <span>Second facteur (TOTP)</span>
-            <StatusDot
-              status={session.security.twoFactorEnabled ? "ok" : "critical"}
-              label={session.security.twoFactorEnabled ? "Actif" : "Inactif"}
-            />
-          </li>
-          <li className="row">
-            <span>Session ouverte</span>
-            <span className="mono tiny">{formatAgo(session.sessionCreatedAt)}</span>
-          </li>
-          <li className="row">
-            <span>Expire sans activité à</span>
-            <span className="mono tiny">{formatTime(session.sessionExpiresAt)}</span>
-          </li>
-        </ul>
-        <Link className="lnk" href="/reglages/securite">
-          Passkeys et sessions →
-        </Link>
-      </Panel>
-
-      <Panel id="feuille-de-route" title="Feuille de route" aside={`${modules.length} modules`} span={8}>
-        <div className="table-wrap">
-          <table className="table">
-            <caption className="sr">Modules de SYLAS par lot</caption>
-            <thead>
-              <tr>
-                <th scope="col">Lot</th>
-                <th scope="col">Module</th>
-                <th scope="col">État</th>
-              </tr>
-            </thead>
-            <tbody>
-              {modules
-                // Tous les lots livrés : la liste entière.
-                .filter((m) => m.lot <= (nextLot ?? 99) + 1)
-                .map((m) => (
-                  <tr key={m.id}>
-                    <td className="mono">{m.lot}</td>
-                    <td>{m.label}</td>
-                    <td>
-                      <StatusDot
-                        status={m.status === "à venir" ? "unknown" : m.status === "en recette" ? "warning" : "ok"}
-                        label={m.status}
-                      />
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-        <Link className="lnk" href="/reglages/modules">
-          Les 20 modules →
-        </Link>
-      </Panel>
-
-      <Panel id="connecteurs" title="Connecteurs" aside={`${activeConnectors} actif${activeConnectors > 1 ? "s" : ""}`}>
-        {connectors.length === 0 ? (
-          <Empty>
-            Aucun connecteur branché pour l&apos;instant ({CONNECTOR_CATALOG.length} prévus). Commence par Apple Calendar :{" "}
-            <Link href="/reglages/agenda">Réglages › Agenda</Link>.
-          </Empty>
-        ) : (
-          <ul className="list" style={{ gap: 10 }}>
-            {connectors.map((c) => (
-              <li key={c.id} className="row">
-                <span>{c.label}</span>
-                <StatusDot
-                  status={c.status === "ok" ? "ok" : c.status === "never" ? "unknown" : c.status === "needs_auth" ? "warning" : "critical"}
-                  label={formatAgo(c.last_success_at)}
-                />
+                )}
               </li>
             ))}
           </ul>
-        )}
-        <Link className="lnk" href="/connecteurs">
-          Centre des connecteurs →
-        </Link>
-      </Panel>
-    </div>
+        </Panel>
+      )}
+
+      {projects.length > 0 && <ProjectsPanel projects={projects} />}
+
+      {hallOn && (
+        <Panel id="hall-of-fame" title="Hall of Fame" span={12} aside={<Link href="/hall-of-fame">Tout voir</Link>}>
+          {lastTrophies.length === 0 && !idea && oneYearAgo.length === 0 ? (
+            <Empty>Pas encore de trophée : le premier record ou le premier nouveau pays en apportera.</Empty>
+          ) : (
+            <div className="trophies">
+              {lastTrophies.map((t) => (
+                <Link key={t.id} className="trophy" href={`/hall-of-fame#trophee-${t.id}`}>
+                  <span className="trophy-title">{t.title}</span>
+                  <span className="tiny soft">{formatDay(t.earnedOn)}</span>
+                </Link>
+              ))}
+              {oneYearAgo.slice(0, 1).map((t) => (
+                <Link key={`an-${t.id}`} className="trophy" data-kind="year" href={`/hall-of-fame#trophee-${t.id}`}>
+                  <span className="tiny soft">Il y a un an</span>
+                  <span className="trophy-title">{t.title}</span>
+                </Link>
+              ))}
+              {idea && (
+                <Link className="trophy" data-kind="idea" href="/hall-of-fame/bucket-list">
+                  <span className="tiny soft">Idée du mois</span>
+                  <span className="trophy-title">{idea.title}</span>
+                </Link>
+              )}
+            </div>
+          )}
+        </Panel>
+      )}
+    </TodayFrame>
   );
-}
-
-const LEVEL_LABELS: Record<string, string> = { info: "Information", success: "Rétabli", warning: "À surveiller", critical: "Critique" };
-
-function describePayload(payload: Record<string, unknown>): string {
-  if (typeof payload.message === "string") return payload.message;
-  if (typeof payload.level === "string") return LEVEL_LABELS[payload.level] ?? payload.level;
-  if (typeof payload.connectorId === "string") return payload.connectorId;
-  if (typeof payload.moduleId === "string") return payload.moduleId;
-  return "—";
 }

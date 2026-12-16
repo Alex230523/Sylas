@@ -57,7 +57,7 @@ export default async function AgendaSettingsPage() {
           )}
           <ICloudConnectForm connected={Boolean(icloud)} />
         </Panel>
-        <Panel id="pcm" title="Powerchair Manager" span={6} aside={pcm ? <StatusDot status={state(pcm)!} /> : undefined}>
+        <Panel id="pcm" title="Parasport Manager" span={6} aside={pcm ? <StatusDot status={state(pcm)!} /> : undefined}>
           {pcm && (
             <p className="tiny mono muted" style={{ marginBottom: 12 }}>
               Abonnement actif · lu {formatAgo(pcm.last_success_at)}

@@ -66,20 +66,20 @@ Conventions du cœur :
 
 ## Modèle de données (lot 00)
 
-| Table                                                                             | Migration | Rôle                                                                                            |
-| --------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------- |
-| `platform_metadata`                                                               | 0001      | Repère du socle (`foundation = lot-00`), lu par la recette et le test de restauration           |
-| `schema_migrations`                                                               | migrateur | Migrations appliquées et leur empreinte SHA-256                                                 |
-| `user`, `session`, `account`, `verification`, `twoFactor`, `passkey`, `rateLimit` | 0002      | Schéma exact de Better Auth ; index `user_single_owner` : un seul compte possible               |
-| `contexts`                                                                        | 0003      | Perso, Tigerstorm, Powerchair Manager, Prêt, Volte, Homestead, Santé… (couleur, ordre, archive) |
-| `items`                                                                           | 0003      | Éléments universels : tout ce que SYLAS connaît (tâche, mail, personne, transaction…)           |
-| `item_links`                                                                      | 0003      | Liens orientés entre deux éléments, avec leur nature (`prepares`, `involves`…)                  |
-| `events`, `event_cursors`                                                         | 0004      | Journal d'événements et position de lecture de chaque consommateur                              |
-| `audit_log`                                                                       | 0004      | Qui a fait quoi, quand, d'où — en ajout seul                                                    |
-| `notifications`, `push_subscriptions`                                             | 0005      | Notifications du cockpit et appareils abonnés aux notifications push                            |
-| `connectors`, `connector_runs`                                                    | 0006      | Configuration, secrets chiffrés, état et historique des synchronisations                        |
-| `module_settings`                                                                 | 0007      | Interrupteur de chaque module (le catalogue est dans `src/lib/modules/registry.ts`)             |
-| `system_checks`, `worker_heartbeats`, `backup_runs`                               | 0007      | Santé du système, vie du worker, historique des sauvegardes                                     |
+| Table                                                                             | Migration | Rôle                                                                                           |
+| --------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
+| `platform_metadata`                                                               | 0001      | Repère du socle (`foundation = lot-00`), lu par la recette et le test de restauration          |
+| `schema_migrations`                                                               | migrateur | Migrations appliquées et leur empreinte SHA-256                                                |
+| `user`, `session`, `account`, `verification`, `twoFactor`, `passkey`, `rateLimit` | 0002      | Schéma exact de Better Auth ; index `user_single_owner` : un seul compte possible              |
+| `contexts`                                                                        | 0003      | Perso, Tigerstorm, Parasport Manager, Prêt, Volte, Homestead, Santé… (couleur, ordre, archive) |
+| `items`                                                                           | 0003      | Éléments universels : tout ce que SYLAS connaît (tâche, mail, personne, transaction…)          |
+| `item_links`                                                                      | 0003      | Liens orientés entre deux éléments, avec leur nature (`prepares`, `involves`…)                 |
+| `events`, `event_cursors`                                                         | 0004      | Journal d'événements et position de lecture de chaque consommateur                             |
+| `audit_log`                                                                       | 0004      | Qui a fait quoi, quand, d'où — en ajout seul                                                   |
+| `notifications`, `push_subscriptions`                                             | 0005      | Notifications du cockpit et appareils abonnés aux notifications push                           |
+| `connectors`, `connector_runs`                                                    | 0006      | Configuration, secrets chiffrés, état et historique des synchronisations                       |
+| `module_settings`                                                                 | 0007      | Interrupteur de chaque module (le catalogue est dans `src/lib/modules/registry.ts`)            |
+| `system_checks`, `worker_heartbeats`, `backup_runs`                               | 0007      | Santé du système, vie du worker, historique des sauvegardes                                    |
 
 ### Éléments et liens ([ADR 0004](decisions/0004-elements-et-liens.md))
 
@@ -107,7 +107,7 @@ La base doit être en UTF-8 avec la locale `builtin` (`C.UTF-8`) : sinon les let
 | `task_template_applications`                      | 0008      | Mémoire des modèles appliqués (jamais deux fois par occurrence)                                           |
 | `recurring_deadlines`, `recurring_deadline_tasks` | 0008      | Échéances récurrentes et la tâche créée pour chaque date                                                  |
 | `capture_tokens`                                  | 0008      | Jetons des Raccourcis iOS (empreinte SHA-256 seulement)                                                   |
-| `calendars`                                       | 0009      | Calendriers d'iCloud et de Powerchair Manager : contexte, synchronisé, modifiable, par défaut, ctag       |
+| `calendars`                                       | 0009      | Calendriers d'iCloud et de Parasport Manager : contexte, synchronisé, modifiable, par défaut, ctag        |
 | `calendar_events`                                 | 0009      | Un objet iCalendar par événement, gardé tel quel, avec ETag et état de synchronisation                    |
 | `calendar_occurrences`                            | 0009      | Occurrences calculées sur une fenêtre glissante (−90 / +400 jours)                                        |
 | `calendar_outbox`                                 | 0009      | Changements à envoyer vers Apple Calendar (un seul en attente par événement)                              |
@@ -178,7 +178,7 @@ Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu
 ### Méga hub ([ADR 0021](decisions/0021-contrat-sylas.md))
 
 ```
- Powerchair Manager, Prêt, Volte… : <base>/api/sylas/v1/{info, tasks, requests, metrics, tasks/{id}/close}
+ Parasport Manager, Prêt, Volte… : <base>/api/sylas/v1/{info, tasks, requests, metrics, tasks/{id}/close}
         ▲ GET toutes les 5 min (Bearer sylas_app_…)              ▲ POST close (requestId) après « Valider »
         │                                                         │
  worker : connecteur sylas-contract ──► hub_tasks / hub_requests / hub_metrics      hub_outbox ◄── Alex
@@ -546,21 +546,21 @@ Routes API du lot 00 :
 
 Routes API du lot 01 :
 
-| Route                                                       | Méthodes                 | Rôle                                                              |
-| ----------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------- |
-| `/api/tasks`, `/api/tasks/quick`                            | POST                     | Créer une tâche (formulaire, ou phrase en français)               |
-| `/api/tasks/[id]`                                           | PATCH, DELETE            | Modifier (dont cocher), archiver                                  |
-| `/api/tasks/[id]/plan`                                      | POST                     | Placer la tâche dans un créneau (événement + lien + jour prévu)   |
-| `/api/projects`, `/api/projects/[id]`                       | POST, PATCH, DELETE      | Projets                                                           |
-| `/api/task-categories`, `/[id]`                             | POST, PATCH              | Catégories                                                        |
-| `/api/task-templates`, `/[id]`                              | POST, PUT, PATCH, DELETE | Modèles de préparation et de suivi                                |
-| `/api/recurring-deadlines`, `/[id]`                         | POST, PUT, DELETE        | Échéances récurrentes                                             |
-| `/api/capture-tokens`, `/[id]`                              | POST, DELETE             | Jetons des Raccourcis iOS (création : connexion récente)          |
-| `/api/capture`                                              | POST                     | Entrée des Raccourcis iOS (jeton, sans session ni Origin)         |
-| `/api/calendar/events`, `/[id]`                             | POST, PATCH, DELETE      | Événements (partent vers Apple Calendar)                          |
-| `/api/calendars/[id]`                                       | PATCH                    | Contexte, synchronisation, calendrier par défaut                  |
-| `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm` | POST                     | Brancher iCloud ou le flux Powerchair Manager (connexion récente) |
-| `/api/calendar/outbox/[id]/retry`                           | POST                     | Relancer un envoi « en échec »                                    |
+| Route                                                       | Méthodes                 | Rôle                                                             |
+| ----------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
+| `/api/tasks`, `/api/tasks/quick`                            | POST                     | Créer une tâche (formulaire, ou phrase en français)              |
+| `/api/tasks/[id]`                                           | PATCH, DELETE            | Modifier (dont cocher), archiver                                 |
+| `/api/tasks/[id]/plan`                                      | POST                     | Placer la tâche dans un créneau (événement + lien + jour prévu)  |
+| `/api/projects`, `/api/projects/[id]`                       | POST, PATCH, DELETE      | Projets                                                          |
+| `/api/task-categories`, `/[id]`                             | POST, PATCH              | Catégories                                                       |
+| `/api/task-templates`, `/[id]`                              | POST, PUT, PATCH, DELETE | Modèles de préparation et de suivi                               |
+| `/api/recurring-deadlines`, `/[id]`                         | POST, PUT, DELETE        | Échéances récurrentes                                            |
+| `/api/capture-tokens`, `/[id]`                              | POST, DELETE             | Jetons des Raccourcis iOS (création : connexion récente)         |
+| `/api/capture`                                              | POST                     | Entrée des Raccourcis iOS (jeton, sans session ni Origin)        |
+| `/api/calendar/events`, `/[id]`                             | POST, PATCH, DELETE      | Événements (partent vers Apple Calendar)                         |
+| `/api/calendars/[id]`                                       | PATCH                    | Contexte, synchronisation, calendrier par défaut                 |
+| `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm` | POST                     | Brancher iCloud ou le flux Parasport Manager (connexion récente) |
+| `/api/calendar/outbox/[id]/retry`                           | POST                     | Relancer un envoi « en échec »                                   |
 
 Routes API du lot 02 :
 
@@ -647,6 +647,6 @@ Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec re
 | ------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Unitaire     | `tests/unit`        | Fonctions pures : configuration, chiffrement, catalogues, planificateur, CSP, QR, TOTP                                                                                                                                                                                      |
 | Intégration  | `tests/integration` | Contre PostgreSQL 18 : migrations, journal sans trou, audit en ajout seul, éléments et liens, recherche française, sécurité du compte, notifications, santé, connecteurs ; lot 2 contre de faux services (Claude, Gmail, Graph, application du contrat, GitHub, Open-Meteo) |
-| Bout en bout | `tests/e2e`         | Chrome + authentificateur WebAuthn virtuel : installation, TOTP, passkey, cockpit, ⌘K, reconnexions ; tâches et agenda ; mails, assistant, Siri, automatisations, méga hub ; axe                                                                                            |
+| Bout en bout | `tests/e2e`         | Chrome + authentificateur WebAuthn virtuel : installation, TOTP, passkey, page Aujourd'hui et menu latéral, ⌘K, reconnexions ; tâches et agenda ; mails, assistant, Siri, automatisations, méga hub ; axe                                                                   |
 
 Détails : [tests/README.md](../tests/README.md).

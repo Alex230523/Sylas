@@ -1,19 +1,19 @@
 # SYLAS
 
-Plateforme de gestion personnelle d'Alex : agenda, tâches, mails triés par l'IA, CRM, santé, finances, sport, voyages, Homestead… réunis dans **une seule base** et un cockpit façon salle de contrôle. SYLAS tourne en Docker sur une machine d'Alex (son Mac, puis un serveur européen, puis son NAS : [ADR 0043](docs/decisions/0043-profils-de-deploiement.md)) et n'est joignable **que par Tailscale** : aucun port ouvert sur Internet.
+Plateforme de gestion personnelle d'Alex : agenda, tâches, mails triés par l'IA, CRM, santé, finances, sport, voyages, Homestead… réunis dans **une seule base** et une page « Aujourd'hui » qui montre la journée d'un coup d'œil. SYLAS tourne en Docker sur une machine d'Alex (son Mac, puis un serveur européen, puis son NAS : [ADR 0043](docs/decisions/0043-profils-de-deploiement.md)) et n'est joignable **que par Tailscale** : aucun port ouvert sur Internet.
 
 > **Masterplan 2.0 (15 décembre 2026)** : fichier directeur [docs/MASTERPLAN.md](docs/MASTERPLAN.md). Lot 13 « Remise à plat » : budget de 10 € par mois en euros, IA comprise, réservé avant chaque appel (Réglages › Budget). Lot 14 « Cloud-lite » : installer SYLAS sur le Mac ([runbook](docs/runbooks/installer-sur-le-mac.md)) ou sur un serveur ([runbook](docs/runbooks/installer-sur-un-serveur.md)), sauvegardes sur Google Drive.
 >
 > **État : lots 00 « Socle et sécurité », 01 « Agenda et tâches », 02 « Mails et IA », 03 « CRM, santé, documents », 04 « Finances », 05 « Sport et journal », 06 « Mémoire de vie » et 07 « Notes et Homestead » en recette.** Agenda synchronisé dans les deux sens avec Apple Calendar, tâches avec urgence calculée et saisie rapide en français ; boîte unifiée Gmail + Workspace + Outlook triée par Claude, réponses validées par Alex ; assistant SYLAS (chat, voix, « Dis Siri, SYLAS ») qui propose et ne fait rien seul ; centre d'automatisations ; méga hub des applications (contrat SYLAS) ; CRM relié aux contacts iCloud, santé chiffrée, documents (coffre chiffré et Paperless-ngx) ; finances avec Actual Budget (banques par Enable Banking, catégories classées par Claude quand il est sûr, revue du mois, patrimoine) ; sport (séances d'Apple Santé, arrivée à la salle, rotation, forme du jour, objectifs, matériel, Strava affiché) et journal (habitudes, journée notée, texte chiffré) ; voyages (itinéraire, checklist, budget, photos d'Immich, carte hors ligne, carnet) et Hall of Fame (billets rangés depuis les mails, trophées automatiques, bucket list, objectifs de l'année, frise, récap) ; notes (éditeur à blocs, [[liens]] et rétroliens, modèles, notes de réunion, mémo dicté sur l'iPhone et son compte rendu, recherche par le sens sur le NAS, citation du jour) et Homestead (espaces × systèmes × phases × budget, dépenses reliées, potager, terrains notés depuis les alertes mail, dossier de transmission). Les autres modules (inventaire, maison connectée…) arrivent lot par lot, chacun après la recette du précédent. Feuille de route : [docs/lots](docs/lots/README.md).
 
-| Principe                          | En pratique                                                                                                                                                           |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Même stack que Powerchair Manager | Next.js 16, React 19, TypeScript strict, PostgreSQL 18 sans ORM, Better Auth, Zod, Vitest, Playwright ([ADR 0001](docs/decisions/0001-stack-et-methode.md))           |
-| Un cœur indépendant du framework  | La logique vit en TypeScript pur dans `src/lib`, `src/connectors`… ; Next.js n'est qu'une couche d'écrans ([ADR 0002](docs/decisions/0002-coeur-independant.md))      |
-| Tout est relié                    | Chaque élément (tâche, mail, personne, transaction…) peut être lié à n'importe quel autre et porte un contexte ([ADR 0004](docs/decisions/0004-elements-et-liens.md)) |
-| Rien n'est exposé                 | Tailscale + Caddy sur le NAS, passkey + TOTP, sessions courtes ([docs/SECURITE.md](docs/SECURITE.md))                                                                 |
-| L'IA propose, Alex valide         | Toute action qui sort de SYLAS attend un clic ; tout est tracé dans le journal d'audit                                                                                |
-| Sauvegardes testées               | Dump nocturne chiffré vers une Storage Box, test de restauration automatique chaque mois ([ADR 0010](docs/decisions/0010-sauvegardes.md))                             |
+| Principe                         | En pratique                                                                                                                                                           |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Même stack que Parasport Manager | Next.js 16, React 19, TypeScript strict, PostgreSQL 18 sans ORM, Better Auth, Zod, Vitest, Playwright ([ADR 0001](docs/decisions/0001-stack-et-methode.md))           |
+| Un cœur indépendant du framework | La logique vit en TypeScript pur dans `src/lib`, `src/connectors`… ; Next.js n'est qu'une couche d'écrans ([ADR 0002](docs/decisions/0002-coeur-independant.md))      |
+| Tout est relié                   | Chaque élément (tâche, mail, personne, transaction…) peut être lié à n'importe quel autre et porte un contexte ([ADR 0004](docs/decisions/0004-elements-et-liens.md)) |
+| Rien n'est exposé                | Tailscale + Caddy sur le NAS, passkey + TOTP, sessions courtes ([docs/SECURITE.md](docs/SECURITE.md))                                                                 |
+| L'IA propose, Alex valide        | Toute action qui sort de SYLAS attend un clic ; tout est tracé dans le journal d'audit                                                                                |
+| Sauvegardes testées              | Dump nocturne chiffré vers une Storage Box, test de restauration automatique chaque mois ([ADR 0010](docs/decisions/0010-sauvegardes.md))                             |
 
 ## Démarrer en local (5 minutes)
 
@@ -61,7 +61,7 @@ src/
 ├── proxy.ts        Politique de sécurité du contenu (nonce par requête)
 ├── lib/            Le socle, sans Next.js : base, auth, chiffrement, éléments, liens,
 │                   journal d'événements, audit, recherche, notifications, santé
-├── connectors/     Connecteurs : Apple Calendar (deux sens), Powerchair Manager, import Notion ;
+├── connectors/     Connecteurs : Apple Calendar (deux sens), Parasport Manager, import Notion ;
 │                   Gmail, Outlook (OAuth), applications du méga hub (contrat SYLAS), GitHub ;
 │                   contacts iCloud, Paperless-ngx (lot 3) ; Actual Budget (lot 4) ; Strava (lot 5) ;
 │                   Immich (lot 6) ; service d'empreintes du NAS, import Notion des notes (lot 7) ;
@@ -89,4 +89,4 @@ Trois hôtes, la même pile Docker ([ADR 0043](docs/decisions/0043-profils-de-de
 
 ## Contribuer
 
-Méthode Powerchair Manager : un lot = une branche = une pull request, validée par la CI puis par la recette d'Alex. Conventions, définition de « terminé » et ajout d'un module, d'une migration ou d'un connecteur : [CONTRIBUTING.md](CONTRIBUTING.md). Règles pour les agents de code : [AGENTS.md](AGENTS.md).
+Méthode Parasport Manager : un lot = une branche = une pull request, validée par la CI puis par la recette d'Alex. Conventions, définition de « terminé » et ajout d'un module, d'une migration ou d'un connecteur : [CONTRIBUTING.md](CONTRIBUTING.md). Règles pour les agents de code : [AGENTS.md](AGENTS.md).

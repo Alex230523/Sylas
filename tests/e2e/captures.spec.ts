@@ -52,7 +52,11 @@ test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({
   });
   const page = await context.newPage();
   const desktop = [
-    ["01-cockpit", "/"],
+    ["01-aujourdhui-matin", "/?moment=matin"],
+    ["01b-aujourdhui-journee", "/?moment=journee"],
+    ["01c-aujourdhui-soir", "/?moment=soir"],
+    ["01d-reglages-systeme", "/reglages/systeme"],
+    ["01e-concentration", "/concentration"],
     ["02-taches", "/taches"],
     ["03-taches-contextes", "/taches?vue=contextes"],
     ["04-agenda", "/agenda"],
@@ -136,7 +140,7 @@ test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({
   }
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [name, path] of [
-    ["10-iphone-cockpit", "/"],
+    ["10-iphone-aujourdhui", "/?moment=matin"],
     ["11-iphone-agenda", "/agenda"],
     ["12-iphone-taches", "/taches"],
     ["30-iphone-mails", "/mails"],

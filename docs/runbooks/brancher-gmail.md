@@ -50,14 +50,14 @@ Sur la carte de chaque boîte : nom, contexte par défaut, profondeur de l'archi
 
 ## En cas de problème
 
-| Symptôme                                                    | Cause probable et remède                                                                                                                                  |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google affiche `redirect_uri_mismatch`                      | L'URI de redirection du client Google ne correspond pas exactement à celle affichée dans Réglages › Mails (https, nom Tailscale, pas de barre finale).    |
-| « Accès bloqué » ou `admin_policy_enforced` (Prêt)          | L'application n'est pas approuvée dans la console d'administration du Workspace : étape 3.                                                                |
-| Boîte « À réautoriser » au bout d'une semaine               | L'application est restée « en test » : la publier (étape 1.6), puis **Réautoriser** sur la carte de la boîte.                                             |
-| Boîte « À réautoriser » après un changement de mot de passe | Google révoque les jetons quand le mot de passe change : **Réautoriser**.                                                                                 |
-| « Ce compte est relié à une autre adresse »                 | Le compte choisi chez Google n'est pas celui de la boîte à réautoriser : recommencer en choisissant le bon compte.                                        |
-| « Accès refusé chez le fournisseur »                        | « Annuler » a été cliqué chez Google, ou la case d'accès à Gmail n'a pas été cochée : recommencer.                                                        |
-| Mails « tri en attente » qui ne bougent pas                 | Pas de clé Claude ou plafond du mois atteint (Réglages › IA), ou worker arrêté (cockpit › Système). Voir [clé Claude et budget](cle-claude-et-budget.md). |
+| Symptôme                                                    | Cause probable et remède                                                                                                                                   |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google affiche `redirect_uri_mismatch`                      | L'URI de redirection du client Google ne correspond pas exactement à celle affichée dans Réglages › Mails (https, nom Tailscale, pas de barre finale).     |
+| « Accès bloqué » ou `admin_policy_enforced` (Prêt)          | L'application n'est pas approuvée dans la console d'administration du Workspace : étape 3.                                                                 |
+| Boîte « À réautoriser » au bout d'une semaine               | L'application est restée « en test » : la publier (étape 1.6), puis **Réautoriser** sur la carte de la boîte.                                              |
+| Boîte « À réautoriser » après un changement de mot de passe | Google révoque les jetons quand le mot de passe change : **Réautoriser**.                                                                                  |
+| « Ce compte est relié à une autre adresse »                 | Le compte choisi chez Google n'est pas celui de la boîte à réautoriser : recommencer en choisissant le bon compte.                                         |
+| « Accès refusé chez le fournisseur »                        | « Annuler » a été cliqué chez Google, ou la case d'accès à Gmail n'a pas été cochée : recommencer.                                                         |
+| Mails « tri en attente » qui ne bougent pas                 | Pas de clé Claude ou plafond du mois atteint (Réglages › IA), ou worker arrêté (Réglages › Système). Voir [clé Claude et budget](cle-claude-et-budget.md). |
 
 Retirer l'accès : **Débrancher** dans Réglages › Mails (les mails importés restent), et/ou [myaccount.google.com › Sécurité › Applications tierces](https://myaccount.google.com/connections).

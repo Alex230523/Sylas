@@ -12,24 +12,24 @@ Une extension d'Apple Calendar, synchronisée dans les deux sens : SYLAS ne remp
 - Couleurs par contexte. — **Livré** (un contexte par calendrier, Réglages › Agenda).
 - Glisser une tâche dans un créneau. — **Livré** (vue semaine ; bouton « Planifier » au clavier et sur iPhone).
 - Tâches liées à chaque événement (préparation, suivi). — **Livré** (modèles automatiques et ajout depuis la fiche de l'événement).
-- Calendrier de Powerchair Manager (matchs, entraînements) intégré. — **Livré** (abonnement .ics en lecture seule).
+- Calendrier de Parasport Manager (matchs, entraînements) intégré. — **Livré** (abonnement .ics en lecture seule).
 
 ## Données et connecteurs
 
-iCloud CalDAV (mot de passe d'application) — connecteur `icloud-caldav`, deux sens ; calendrier de Powerchair Manager — connecteur `pcm-calendar`, lecture seule ([runbook](../runbooks/connecter-apple-calendar.md)).
+iCloud CalDAV (mot de passe d'application) — connecteur `icloud-caldav`, deux sens ; calendrier de Parasport Manager — connecteur `pcm-calendar`, lecture seule ([runbook](../runbooks/connecter-apple-calendar.md)).
 
 ## Automatisations
 
 | Automatisation                   | Déclencheur → résultat                                                                                                                            | Lot | État                                                                     |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------ |
 | Événement → préparation et suivi | Réunion, match ou voyage dans l'agenda → tâches de préparation créées avant (depuis un modèle), tâches de suivi après, toutes liées à l'événement | 1   | Livré (modèles « Match Tigerstorm », « Réunion » coupé ; voyage : lot 6) |
-| Calendrier Tigerstorm            | Abonnement au calendrier de Powerchair Manager → matchs et entraînements dans l'agenda, avec leurs tâches (transport, matériel)                   | 1   | Livré                                                                    |
+| Calendrier Tigerstorm            | Abonnement au calendrier de Parasport Manager → matchs et entraînements dans l'agenda, avec leurs tâches (transport, matériel)                    | 1   | Livré                                                                    |
 | Semaine planifiée                | Dimanche → créneaux proposés pour les tâches prioritaires et les séances ; validation en un clic, SYLAS les écrit dans Apple Calendar             | 2   | Livré (dimanche 17 h ; séances : lot 5)                                  |
 | Tâche → créneau                  | Tâche avec durée estimée → SYLAS propose un créneau libre et l'écrit dans Apple Calendar                                                          | 2   | Livré (coupée par défaut ; proposition à valider)                        |
 
 ## Règles de synchronisation
 
-- Lecture toutes les 10 minutes (Apple Calendar) et toutes les heures (Powerchair Manager), ou « Synchroniser maintenant ».
+- Lecture toutes les 10 minutes (Apple Calendar) et toutes les heures (Parasport Manager), ou « Synchroniser maintenant ».
 - Un changement fait dans SYLAS est visible tout de suite et part vers iCloud en quelques secondes (boîte d'envoi, worker).
 - Écritures conditionnelles (ETag) : en cas de conflit, la version d'Apple Calendar est affichée et Alex reçoit une notification. Sa modification n'est pas perdue : pendant 30 jours, la fiche de l'événement montre les deux versions côte à côte (titre, horaire, lieu, notes) et deux boutons, « Garder la version d'Apple Calendar » ou « Reprendre ma modification » (« Supprimer quand même » pour une suppression).
 - Une série répétée se modifie dans SYLAS pour son titre, son lieu et ses notes ; son horaire (ou celui d'une seule occurrence) se change dans Apple Calendar. Depuis le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-b-agenda-une-date-d-une-serie.md)), on y supprime au choix une seule date (EXDATE), cette date et les suivantes (UNTIL) ou toute la série ; la date est celle du bloc cliqué dans l'agenda, ou se choisit dans la liste des prochaines.

@@ -16,7 +16,7 @@ export const CAPTURE_PROMPT_VERSION = "captures-v1";
 export type CaptureContext = { id: string; label: string };
 
 export function captureSystemPrompt(contexts: readonly CaptureContext[]): string {
-  return `Tu ranges les notes rapides d'Alex dans sa liste de tâches. Alex préside Tigerstorm, un club belge de foot-fauteuil ; il gère aussi les applications Prêt, Volte et Powerchair Manager, et sa vie personnelle.
+  return `Tu ranges les notes rapides d'Alex dans sa liste de tâches. Alex préside Tigerstorm, un club belge de foot-fauteuil ; il gère aussi les applications Prêt, Volte et Parasport Manager, et sa vie personnelle.
 
 Tu rends UNIQUEMENT le JSON demandé.
 

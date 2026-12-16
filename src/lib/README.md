@@ -30,7 +30,8 @@ Le cœur commun de SYLAS, en **TypeScript pur** : aucune importation de Next.js,
 | `system/health.ts`           | Sondes de la santé du système et alertes aux changements d'état                                                                                                |
 | `jobs/scheduler.ts`          | Planificateur du worker                                                                                                                                        |
 | `patch.ts`                   | `patchOf` : schéma de modification sans valeurs par défaut (un champ absent reste absent) — lot 7                                                              |
-| `qr.ts`                      | Encodeur QR sans dépendance (repris de Powerchair Manager), pour le secret TOTP                                                                                |
+| `today.ts`                   | Page Aujourd'hui (lot 14B) : moment de la journée, prochaine chose, semaine (conflits, journées chargées), bulles des projets, « il y a un an » — pur          |
+| `qr.ts`                      | Encodeur QR sans dépendance (repris de Parasport Manager), pour le secret TOTP                                                                                 |
 
 ## Règles
 

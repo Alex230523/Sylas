@@ -412,7 +412,7 @@ describe("connecteurs", () => {
       const run = async () => runConnectorSync(db.pool, keyring, (await getConnector(db.pool, "pcm"))!, pcmCalendar, logger, "manual");
       expect(await run()).toMatchObject({ status: "ok", created: 1 });
       const calendar = (await listCalendars(db.pool, { connectorId: "pcm" }))[0]!;
-      expect(calendar).toMatchObject({ writable: false, contextId: "tigerstorm", displayName: "Powerchair Manager" });
+      expect(calendar).toMatchObject({ writable: false, contextId: "tigerstorm", displayName: "Parasport Manager" });
 
       // Rien de neuf : le serveur répond 304 grâce à l'ETag mémorisé dans le curseur.
       expect(await run()).toMatchObject({ status: "ok", created: 0, updated: 0 });

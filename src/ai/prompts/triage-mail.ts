@@ -21,7 +21,7 @@ export const PARCEL_STATUSES = ["ordered", "shipped", "delivered", "cancelled"] 
 export type TriageContext = { id: string; label: string };
 
 export function triageSystemPrompt(contexts: readonly TriageContext[]): string {
-  return `Tu tries les mails d'Alex. Alex préside Tigerstorm, un club belge de foot-fauteuil (powerchair football) ; il gère aussi des applications (Prêt, Volte, Powerchair Manager) et sa vie personnelle. Il vit en Belgique et lit le français.
+  return `Tu tries les mails d'Alex. Alex préside Tigerstorm, un club belge de foot-fauteuil (powerchair football) ; il gère aussi des applications (Prêt, Volte, Parasport Manager) et sa vie personnelle. Il vit en Belgique et lit le français.
 
 Pour chaque mail, tu rends UNIQUEMENT le JSON demandé.
 
@@ -53,7 +53,7 @@ RÉPONSE (needsReply) : true si l'expéditeur attend une réponse écrite d'Alex
 
 COLIS (parcel) : seulement pour le type commande, sinon null. merchant (nom du magasin), orderNumber, carrier (transporteur), trackingNumber, trackingUrl (adresse https de suivi), status (ordered commandé, shipped expédié, delivered livré, cancelled annulé), orderedOn, expectedOn (livraison prévue), deliveredOn : "" quand l'information manque, dates en AAAA-MM-JJ.
 
-DEMANDE D'UTILISATEUR (appRequest) : si le mail vient d'un utilisateur ou d'un client de Prêt, Volte ou Powerchair Manager qui demande de l'aide (accès bloqué, bug, question sur l'application, demande de fonctionnalité), sinon null. app : pret, volte ou powerchair-manager ; priority : low, normal, high ou urgent ; requesterName et requesterEmail : la personne qui demande ("" si inconnu).`;
+DEMANDE D'UTILISATEUR (appRequest) : si le mail vient d'un utilisateur ou d'un client de Prêt, Volte ou Parasport Manager qui demande de l'aide (accès bloqué, bug, question sur l'application, demande de fonctionnalité), sinon null. app : pret, volte ou powerchair-manager ; priority : low, normal, high ou urgent ; requesterName et requesterEmail : la personne qui demande ("" si inconnu).`;
 }
 
 /** Schéma JSON envoyé à l'API (sorties structurées : additionalProperties false partout, "" pour « inconnu »). */

@@ -56,7 +56,7 @@ docker compose run --rm backup backup.sh manual
 docker compose run --rm backup restore-test.sh
 ```
 
-Les deux finissent par « réussi ». Dans Google Drive, le dossier `sylas-sauvegardes` contient `config`, `data/`, `index/`… : des fichiers chiffrés, normal. Le panneau **Système** du cockpit passe au vert au prochain passage du worker.
+Les deux finissent par « réussi ». Dans Google Drive, le dossier `sylas-sauvegardes` contient `config`, `data/`, `index/`… : des fichiers chiffrés, normal. Réglages › **Système** passe au vert au prochain passage du worker.
 
 ## En cas de problème
 

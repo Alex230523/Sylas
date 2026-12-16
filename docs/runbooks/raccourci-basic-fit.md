@@ -2,7 +2,7 @@
 
 Quand : une fois par salle fréquentée. Décision : [ADR 0028](../decisions/0028-sport-apple-sante-et-strava.md).
 
-En arrivant à la salle, une automatisation de l'app **Raccourcis** prévient SYLAS. SYLAS note une séance **à confirmer** avec la séance suivante de la rotation (A, B, C…) et répond une phrase à afficher : « Séance B — Tirage. Bonne séance ! » (avec « Version allégée proposée » après une mauvaise nuit). La séance enregistrée par la montre la confirme seule ; sinon, un clic dans SYLAS (Sport, ou le cockpit).
+En arrivant à la salle, une automatisation de l'app **Raccourcis** prévient SYLAS. SYLAS note une séance **à confirmer** avec la séance suivante de la rotation (A, B, C…) et répond une phrase à afficher : « Séance B — Tirage. Bonne séance ! » (avec « Version allégée proposée » après une mauvaise nuit). La séance enregistrée par la montre la confirme seule ; sinon, un clic dans SYLAS (Sport, ou la page Aujourd'hui).
 
 L'iPhone doit être sur Tailscale (VPN à la demande) pour joindre SYLAS.
 

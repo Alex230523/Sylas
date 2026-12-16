@@ -43,7 +43,7 @@ Sources officielles seulement ; une hypothèse est écrite comme telle.
 | Immich                           | API REST, clé limitée                  | Lecture                                            | Immich                    | Implémenté, à tester avec un compte réel |
 | Home Assistant                   | API REST, jeton                        | Lecture ; gestes bornés                            | Home Assistant            | Implémenté, à tester avec un compte réel |
 | Open Library                     | API publique                           | Lecture                                            | SYLAS (copie de la fiche) | Implémenté, à tester avec un compte réel |
-| Powerchair Manager, Prêt, Volte  | Contrat SYLAS v1.0                     | Lecture ; fermeture d'une tâche si l'app la permet | L'application             | Implémenté, à tester avec un compte réel |
+| Parasport Manager, Prêt, Volte   | Contrat SYLAS v1.0                     | Lecture ; fermeture d'une tâche si l'app la permet | L'application             | Implémenté, à tester avec un compte réel |
 | Streameo                         | Contrat Streameo v1 (envoi vers SYLAS) | Ajout seulement                                    | Streameo                  | Implémenté, à tester avec un compte réel |
 | GitHub                           | API REST                               | Lecture                                            | GitHub                    | Implémenté, à tester avec un compte réel |
 | Notion                           | API, intégration en lecture seule      | Import rejouable                                   | Voir ci-dessous           | Partiellement implémenté (import)        |

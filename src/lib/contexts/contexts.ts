@@ -4,7 +4,7 @@ import { withTransaction, type Queryable } from "../db";
 import { audit, type Actor } from "../audit/audit";
 
 /**
- * Contextes (Perso, Tigerstorm, Powerchair Manager, Prêt, Volte, Homestead,
+ * Contextes (Perso, Tigerstorm, Parasport Manager, Prêt, Volte, Homestead,
  * Santé…). Chaque élément peut porter un contexte ; l'agenda les utilisera pour
  * ses couleurs et le méga hub pour séparer les projets. Les contextes de départ
  * sont créés par la migration 0003.

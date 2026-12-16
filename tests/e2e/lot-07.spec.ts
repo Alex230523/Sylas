@@ -154,9 +154,9 @@ test("citation du jour", async () => {
   await page.getByRole("button", { name: "Ajouter la citation" }).click();
   await expect(page.getByText("Citation ajoutée.")).toBeVisible();
   await expectNoA11yViolations(page);
-  // Une seule citation : c'est forcément celle du jour, au cockpit aussi.
-  await page.goto("/");
-  await expect(page.getByRole("region", { name: /Notes/ }).getByText(/planter un arbre, c'est maintenant/)).toBeVisible();
+  // Une seule citation : c'est forcément celle du jour, sur la page Aujourd'hui aussi (le matin, près de la météo).
+  await page.goto("/?moment=matin");
+  await expect(page.getByRole("region", { name: /Météo et citation/ }).getByText(/planter un arbre, c'est maintenant/)).toBeVisible();
 });
 
 test("réunion : note de l'événement, puis mémo dicté sur l'iPhone et compte rendu proposé", async () => {
