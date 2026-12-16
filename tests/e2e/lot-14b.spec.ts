@@ -104,6 +104,8 @@ test("le filtre par casquette ne garde que Prêt, et la carte Prêt a sa bulle r
   await expect(feed.getByRole("button", { name: /Match amical \(e2e-14b\)/ })).toBeHidden();
   await expect(feed.getByRole("button", { name: /Relire la convention \(e2e-14b\)/ })).toBeVisible();
   const projects = page.getByRole("region", { name: /^Projets/ });
+  // Le Homestead n'est pas un projet suivi en chiffres : ses rappels vivent dans « À savoir ».
+  await expect(projects.getByRole("listitem").filter({ hasText: "Homestead" })).toHaveCount(0);
   await expect(projects.getByRole("listitem").filter({ hasText: "Tigerstorm" })).toBeHidden();
   await expect(projects.getByRole("listitem").filter({ hasText: "Prêt" })).toContainText("pour aujourd'hui ou en retard");
   await hats.getByRole("button", { name: "Tout" }).click();
