@@ -1,7 +1,7 @@
 # 0045 — Une couche d'actions, seule porte vers les données
 
 - **Date** : 2026-12-15
-- **Statut** : Acceptée (mise en œuvre au lot 15)
+- **Statut** : Acceptée ; mise en œuvre commencée au lot 15 (Tâches, entretien du sport, fenêtres de projet), les autres modules suivent
 - **Lot** : 13 (décision), 15 (mise en œuvre)
 - **Complète** : [0002](0002-coeur-independant.md)
 

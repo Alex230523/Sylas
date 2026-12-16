@@ -45,6 +45,9 @@ src/app, src/components      Next.js et React : écrans et routes API, sans logi
 src/server                   Colle : session (requireOwnerPage / requireOwnerApi), runtime partagé,
         │                    outils HTTP (origine, JSON borné, erreurs)
         ▼
+src/actions                  La couche d'actions (lot 15) : toute écriture des modules migrés,
+        │                    avec son schéma, l'autorisation commune et une transaction
+        ▼
 src/lib                      Le socle, en TypeScript pur
 src/domains                  Les modules métier (lot 1 et suivants)
 src/connectors               Les sources externes
@@ -55,7 +58,9 @@ packages/contrat-sylas       Contrat du méga hub (schémas Zod), copié dans ch
 PostgreSQL (db/migrations)
 ```
 
-Règle d'or ([ADR 0002](decisions/0002-coeur-independant.md)) : le cœur (`src/lib`, `src/domains`, `src/connectors`, `src/automations`, `src/ai`, `scripts`) n'importe ni Next.js ni React. ESLint fait échouer la CI sinon. Le worker et les scripts n'utilisent que ce cœur : c'est pourquoi l'image `worker` ne contient pas l'application web.
+Règle d'or ([ADR 0002](decisions/0002-coeur-independant.md)) : le cœur (`src/lib`, `src/domains`, `src/connectors`, `src/automations`, `src/ai`, `src/actions`, `scripts`) n'importe ni Next.js ni React. ESLint fait échouer la CI sinon.
+
+Seconde règle ([ADR 0045](decisions/0045-couche-d-actions.md), lot 15) : pour un module passé aux actions, une écriture passe par `runAction` (ou `ownerAction` dans une route) ; ESLint refuse que l'interface ou la colle importe ses fonctions d'écriture. Détail dans [src/actions/README.md](../src/actions/README.md). Le worker et les scripts n'utilisent que ce cœur : c'est pourquoi l'image `worker` ne contient pas l'application web.
 
 Conventions du cœur :
 

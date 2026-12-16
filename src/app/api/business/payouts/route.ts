@@ -1,17 +1,12 @@
-import { createPayout, payoutSchema } from "@/domains/business/business";
-import { assertSameOrigin, failure, json, readJson, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/business/payouts { contextId, kind, paidOn, grossEur, withholdingRate, note? } — note un versement reçu. */
+/** POST /api/business/payouts { contextId, kind, paidOn, grossEur, withholdingRate, note? } — note un versement reçu. Action `business.payout.create`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, payoutSchema);
-    const id = await createPayout(getPool(), input, "owner", requestMeta(request));
+    const id = await ownerAction(request, "business.payout.create");
     return json({ id }, { status: 201 });
   } catch (error) {
     return failure(error);
