@@ -2,6 +2,7 @@ import { z } from "zod";
 import { refreshHome } from "../connectors/home-accounts";
 import { homeSettingsSchema, setFavorite, updateHomeSettings } from "../domains/home/entities";
 import { homeTerrainSchema, updateHomeTerrain } from "../domains/homestead/plan";
+import { assignProfile, profileAssignSchema } from "../domains/streameo/shared-streameo";
 import { forgetWatch, mediaSettingsSchema, updateMediaSettings } from "../domains/streameo/watch";
 import { defineAction } from "./action";
 
@@ -74,4 +75,16 @@ export const updateMediaSettingsAction = defineAction({
   agents: "validation",
   input: mediaSettingsSchema,
   run: ({ db, actor }, input) => updateMediaSettings(db, input, actor),
+});
+
+/** Lot 16 : ce que voient les proches ne se décide que par Alex, avec une connexion récente. */
+export const assignStreameoProfileAction = defineAction({
+  name: "streameo.profile.assign",
+  module: "maison-streameo",
+  summary: "Relier un profil de Streameo à un proche (espace « Streameo »), ou le délier",
+  effect: "update",
+  agents: "forbidden",
+  recentAuth: true,
+  input: profileAssignSchema,
+  run: ({ db, actor, meta }, input) => assignProfile(db, input, actor, meta),
 });

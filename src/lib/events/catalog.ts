@@ -124,6 +124,7 @@ export const EVENT_SCHEMAS = {
   "member.book_requested": z.object({ requestId: id }),
   "member.book_request_cancelled": z.object({ requestId: id }),
   "member.calendar_shared": z.object({ shared: z.boolean() }),
+  "member.streameo_profile_assigned": z.object({ assigned: z.boolean() }),
   // Lot 1 · Import Notion (scripts/import-notion.ts)
   "import.notion_completed": z.object({
     projects: z.number().int().nonnegative(),
@@ -371,6 +372,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "member.book_requested": "Proches : un livre demandé",
   "member.book_request_cancelled": "Proches : demande de livre retirée",
   "member.calendar_shared": "Proches : calendrier partagé ou repris",
+  "member.streameo_profile_assigned": "Proches : profil Streameo relié ou délié",
   "import.notion_completed": "Import Notion",
   "mail.received": "Mail reçu",
   "mail.triaged": "Mail trié",

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cancelBorrowRequest, requestBorrow } from "../domains/inventory/shared-library";
+import { forgetMemberWatch } from "../domains/streameo/shared-streameo";
 import { AppError } from "../lib/errors";
 import { defineAction, type ActionContext } from "./action";
 
@@ -38,4 +39,15 @@ export const cancelBorrowAction = defineAction({
   space: { id: "livres", level: "write" },
   input: book,
   run: (ctx, input) => cancelBorrowRequest(ctx.db, memberOf(ctx), input.bookId, ctx.actor),
+});
+
+export const forgetMyWatchAction = defineAction({
+  name: "streameo.watch.forget_mine",
+  module: "maison-streameo",
+  summary: "Oublier une lecture d'un de ses profils Streameo",
+  effect: "delete",
+  agents: "forbidden",
+  space: { id: "streameo", level: "write" },
+  input: z.object({ id: z.uuid() }),
+  run: (ctx, input) => forgetMemberWatch(ctx.db, memberOf(ctx), input.id, ctx.actor),
 });

@@ -1,7 +1,7 @@
 # 0046 — Membres invités et espaces partagés
 
 - **Date** : 2026-12-15
-- **Statut** : Acceptée ; parties 1 à 4 en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, espaces « Livres », « Calendrier » et « Maison » — [LOT-16](../lots/LOT-16.md))
+- **Statut** : Acceptée ; parties 1 à 5 en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, espaces « Livres », « Calendrier », « Maison » et « Streameo » — [LOT-16](../lots/LOT-16.md))
 - **Lot** : 13 (décision), 16 (mise en œuvre)
 - **Complète** : [0004](0004-elements-et-liens.md) et [0008](0008-authentification.md)
 
@@ -43,6 +43,10 @@ SYLAS n'accepte qu'un utilisateur (index `user_single_owner`). Alex veut ouvrir 
 
 - La Maison d'un proche est plus étroite que celle d'Alex : lumières, prises, ventilateurs, chauffage, volets et lecteurs. Ni scène ni script (une scène peut toucher une serrure), et rien de ce qui dit si la maison est ouverte ou vide (serrures, alarme, portes, fenêtres, présence), même en lecture.
 - Le geste d'un proche n'est pas encore une action : comme celui d'Alex, il appelle Home Assistant avant d'écrire. Sa route vérifie l'espace (relu en base) et le cœur repose la question à chaque geste (`memberRefusal`).
+
+## Mise en œuvre (partie 5)
+
+- Streameo se partage par profil : Alex relie un profil de Streameo à un proche, qui voit la reprise et l'historique de ce profil seulement, et peut en oublier une lecture.
 
 ## Alternatives écartées
 

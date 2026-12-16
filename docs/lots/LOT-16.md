@@ -116,3 +116,27 @@ Dans cette première partie, un proche n'a encore **aucun contenu** : sa page «
   - intégration : `shared-home.integration.ts`, sur ce qui est visible, la lumière allumée au nom du proche, et les refus (scène, serrure, alarme, garage, capteur) sans aucun appel à Home Assistant ;
   - bout en bout : `lot-16.spec.ts`. Le proche allume une lampe ; ni la serrure, ni l'alarme, ni le garage, ni les scènes, ni les fenêtres n'apparaissent, et un geste sur la serrure répond 403.
 - **Suite** : Streameo et Vacances, puis Row-Level Security.
+
+## Cinquième partie : l'espace « Streameo »
+
+- **Branche** : `lot-16-streameo` (part de `lot-16-maison`) — livrée le 16 décembre 2026, pour recette.
+- **Ce qui change pour Alex** : Réglages › Proches a un panneau **Profils Streameo**. Pour chaque profil reçu de Streameo, Alex choisit « Personne (privé) » ou un proche. Le geste demande une connexion récente. Un profil n'a qu'un proche.
+- **Ce qui change pour un proche** : « Mes espaces » › **Streameo** montre :
+  - la reprise de **ses** profils (pourcentage vu, lien « Reprendre » vers Streameo) ;
+  - ses 20 derniers visionnages ;
+  - un lien vers Streameo.
+
+  Avec l'espace en écriture, il peut **oublier** une de ses lectures.
+
+- **Ce qu'un proche ne voit jamais** : les profils d'Alex et des autres proches, les chiffres de l'année, les trophées. Il n'oublie jamais une lecture qui n'est pas la sienne : elle répond « introuvable ».
+- **Actions** :
+  - `streameo.profile.assign`, pour Alex, interdite à toute IA, avec connexion récente ;
+  - `streameo.watch.forget_mine`, espace « Streameo » en écriture.
+- **Routes** : `PUT /api/streameo/profils/:id`, `DELETE /api/espaces/streameo/lectures/:id`.
+- **Base** : migration 0039, `media_profiles.member_user_id`. Retirer le proche délie le profil sans effacer son historique.
+- **Journal** : événement `member.streameo_profile_assigned`, audit `members.streameo_profile_assigned`.
+- **Tests** :
+  - unitaires : la politique des deux actions ;
+  - intégration : `shared-streameo.integration.ts` (qui relie, ce que voit le proche, oublier la sienne mais pas celle d'Alex, retrait du proche) ;
+  - bout en bout : `lot-16.spec.ts` (Alex relie le profil ; le proche voit sa reprise et l'oublie).
+- **Suite** : Vacances, puis Row-Level Security.

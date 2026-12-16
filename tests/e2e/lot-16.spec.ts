@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { createBook } from "../../src/domains/inventory/books";
+import { ingestPlayback } from "../../src/domains/streameo/watch";
 import { createPool, type Pool } from "../../src/lib/db";
 import { addDays, localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -16,7 +17,8 @@ import { expectNoA11yViolations } from "./a11y";
  * complète, Camille parcourt la bibliothèque et demande un livre, qui devient
  * une tâche pour Alex ; Alex partage son agenda, et Camille y voit un
  * événement commun, sans ses notes ; dans la Maison, elle allume une lampe,
- * sans jamais voir la serrure, l'alarme ni les scènes. Alex retire enfin son accès : la session de Camille ne
+ * sans jamais voir la serrure, l'alarme ni les scènes ; dans Streameo, elle
+ * retrouve la reprise de son profil et en oublie une lecture. Alex retire enfin son accès : la session de Camille ne
  * vaut plus rien.
  *
  * La passkey et le TOTP de Camille sont posés en base (le geste lui-même est
@@ -59,6 +61,23 @@ test.beforeAll(async ({ browser }) => {
     },
     "owner",
   );
+  const film = { id: "film-e2e-16", kind: "movie", title: "Film partagé (e2e-16)", durationSeconds: 6000 };
+  await ingestPlayback(
+    pool,
+    {
+      events: [
+        {
+          id: "e2e-16-lecture",
+          type: "progress",
+          at: new Date(Date.now() - 30 * 60_000).toISOString(),
+          profile: { id: "p-e2e-camille", name: "Profil Camille (e2e-16)" },
+          media: film,
+          positionSeconds: 1800,
+        },
+      ],
+    },
+    "connector:streameo",
+  );
   // La maison reliée au lot 9 pointe vers un faux Home Assistant arrêté depuis : on en relance un.
   ha = await new FakeHomeAssistant().start();
   previousHomeUrl =
@@ -75,6 +94,7 @@ test.afterAll(async () => {
   await pool?.query(`DELETE FROM "user" WHERE role = 'member'`);
   await pool?.query(`DELETE FROM member_invitations`);
   await pool?.query(`UPDATE calendars SET shared_with_members = false`);
+  await pool?.query(`DELETE FROM media_profiles WHERE id = 'p-e2e-camille'`);
   if (previousHomeUrl)
     await pool?.query(`UPDATE connectors SET config = jsonb_set(config, '{baseUrl}', to_jsonb($1::text)) WHERE id = 'home-assistant'`, [
       previousHomeUrl,
@@ -148,6 +168,7 @@ test("Alex voit Camille, lui ouvre les Livres et partage son agenda", async () =
   await expect(list).toContainText("Camille");
   await expect(list).toContainText("sécurité à terminer");
   await list.getByLabel(/^Livres/).selectOption("write");
+  await list.getByLabel(/^Streameo/).selectOption("write");
   await list.getByRole("button", { name: "Enregistrer les espaces de Camille" }).click();
   await expect(owner.getByText("Espaces enregistrés.")).toBeVisible();
 
@@ -157,6 +178,9 @@ test("Alex voit Camille, lui ouvre les Livres et partage son agenda", async () =
   await toggle.click();
   await expect(owner.getByText("Calendrier partagé.")).toBeVisible();
   await expect(calendars.getByRole("button", { name: /Agenda e2e, partage avec les proches/ })).toHaveAttribute("aria-pressed", "true");
+
+  await owner.getByLabel("Profil Camille (e2e-16)").selectOption({ label: "Camille" });
+  await expect(owner.getByText("Profil relié.")).toBeVisible();
   await expectNoA11yViolations(owner);
 });
 
@@ -213,6 +237,15 @@ test("Camille, protégée, parcourt les Livres et demande un livre", async () =>
   });
   expect(refused.status()).toBe(403);
   expect(ha.calls.length).toBe(calls + 1);
+
+  // Streameo : la reprise de son profil, qu'elle peut oublier.
+  await camille.goto("/proches/streameo");
+  await expect(camille.getByText("Ton profil : Profil Camille (e2e-16).")).toBeVisible();
+  const resume = camille.getByRole("list").filter({ hasText: "Film partagé (e2e-16)" });
+  await expect(resume).toContainText("30 % vu");
+  await expectNoA11yViolations(camille);
+  await resume.getByRole("button", { name: "Oublier : Film partagé (e2e-16)" }).click();
+  await expect(camille.getByText("Rien à reprendre.")).toBeVisible();
 
   // Les pages et routes d'Alex restent fermées, même sécurité complète.
   await camille.goto("/inventaire/livres");
