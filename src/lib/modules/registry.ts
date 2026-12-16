@@ -103,7 +103,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     urgency: 4,
     status: "en recette",
     toggleable: true,
-    summary: "Tâches et demandes de Powerchair Manager, Prêt, Volte et futures apps via le contrat SYLAS.",
+    summary: "Tâches et demandes de Parasport Manager, Prêt, Volte et futures apps via le contrat SYLAS.",
   },
   {
     id: "crm",

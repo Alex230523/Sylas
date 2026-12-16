@@ -1,6 +1,6 @@
 # Lots
 
-Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme sur Powerchair Manager. Chaque lot livré a sa note (`LOT-XX.md`) : périmètre, décisions, modèle de données, limites. Les modules et automatisations de chaque lot sont détaillés dans le [cahier des charges](../cahier-des-charges/README.md).
+Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme sur Parasport Manager. Chaque lot livré a sa note (`LOT-XX.md`) : périmètre, décisions, modèle de données, limites. Les modules et automatisations de chaque lot sont détaillés dans le [cahier des charges](../cahier-des-charges/README.md).
 
 | Lot | Sujet                                                 | Modules                                                             | État              |
 | --- | ----------------------------------------------------- | ------------------------------------------------------------------- | ----------------- |
@@ -20,5 +20,6 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | 12B | [Objets dans les meubles et déménagement](LOT-12B.md) | Inventaire (catégories à deux niveaux, objets rangés, cartons)      | Livré, en recette |
 | 13  | [Remise à plat (Masterplan 2.0)](LOT-13.md)           | Budget en euros, réservation de l'IA, ADR 0043 à 0050               | Livré, en recette |
 | 14  | [Cloud-lite (SYLAS sans NAS)](LOT-14.md)              | Déploiement sur le Mac et sur un serveur, sauvegarde Google Drive   | Livré, en recette |
+| 14B | [Interface : menu latéral et Aujourd'hui](LOT-14B.md) | Coquille, page Aujourd'hui, Réglages › Système, concentration       | Livré, en recette |
 
 Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.

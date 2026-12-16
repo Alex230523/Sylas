@@ -15,14 +15,14 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 | [Changer d'hôte](changer-d-hote.md)                                    | Passer du Mac au serveur puis au NAS, ou remplacer une machine morte ou volée                             |
 | [Téléphone perdu](telephone-perdu.md)                                  | iPhone perdu, volé ou vendu                                                                               |
 | [Accès d'urgence](acces-d-urgence.md)                                  | Plus aucun moyen de se connecter ; un proche doit accéder à SYLAS                                         |
-| [Connecter Apple Calendar](connecter-apple-calendar.md)                | Lot 1 : brancher iCloud et Powerchair Manager, ou réautoriser                                             |
+| [Connecter Apple Calendar](connecter-apple-calendar.md)                | Lot 1 : brancher iCloud et Parasport Manager, ou réautoriser                                              |
 | [Importer depuis Notion](importer-depuis-notion.md)                    | Lot 1 : tâches ; lot 5 : habitudes ; lot 7 : notes, citations, Homestead ; lot 8 : bibliothèque, wishlist |
 | [Raccourci « Note dans SYLAS »](raccourci-siri.md)                     | Lot 1 : capturer une tâche avec Siri ou la feuille de partage                                             |
 | [Clé Claude et plafond de dépense](cle-claude-et-budget.md)            | Lot 2 : donner une clé à SYLAS, changer de clé, plafond atteint, jeu de test du tri                       |
 | [Brancher Gmail et le Workspace de Prêt](brancher-gmail.md)            | Lot 2 : application Google, autorisation du Workspace, boîtes Google, réautoriser                         |
 | [Brancher Outlook](brancher-outlook.md)                                | Lot 2 : application Microsoft, boîte Outlook perso, renouveler le secret (24 mois)                        |
 | [« Dis Siri, SYLAS »](siri-assistant.md)                               | Lot 2 : poser une question à l'assistant depuis l'iPhone                                                  |
-| [Brancher une application au méga hub](brancher-une-app.md)            | Lot 2 : Powerchair Manager, Prêt, Volte (contrat SYLAS) et GitHub                                         |
+| [Brancher une application au méga hub](brancher-une-app.md)            | Lot 2 : Parasport Manager, Prêt, Volte (contrat SYLAS) et GitHub                                          |
 | [Brancher les contacts iCloud](brancher-les-contacts-icloud.md)        | Lot 3 : contacts dans les deux sens, réautoriser, conflits                                                |
 | [Installer Paperless-ngx](installer-paperless.md)                      | Lot 3 : profil « documents », jeton de SYLAS, Raccourci « Range ce ticket », mise à jour                  |
 | [Installer Actual Budget](installer-actual-budget.md)                  | Lot 4 : profil « finances », budgets, Enable Banking, brancher SYLAS, mise à jour                         |

@@ -8,7 +8,7 @@ import type { RemoteCalendarInfo } from "./remote";
 
 /**
  * Calendriers connus de SYLAS : ceux d'Apple Calendar (découverts à chaque
- * synchronisation) et l'abonnement Powerchair Manager.
+ * synchronisation) et l'abonnement Parasport Manager.
  *
  * Réglages d'Alex par calendrier : contexte (couleur et filtres), synchronisé
  * ou non, calendrier par défaut pour les événements créés dans SYLAS.

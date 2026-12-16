@@ -28,7 +28,7 @@ Dans l'app **Raccourcis** → **+** :
 
 - « Dis Siri, SYLAS » → « Qu'est-ce que j'ai demain ? », « Quels mails attendent une réponse ? », « Rappelle-moi de réserver le terrain jeudi ».
 - Une question posée dans les **10 minutes** poursuit la même conversation (lisible dans SYLAS › Assistant, marquée « Siri »).
-- Une action demandée n'est jamais faite tout de suite : elle devient une **proposition** (« SYLAS te propose une action »), à valider dans SYLAS (cockpit › À valider, ou Assistant).
+- Une action demandée n'est jamais faite tout de suite : elle devient une **proposition** (« SYLAS te propose une action »), à valider dans SYLAS (Aujourd'hui › À valider, ou Assistant).
 
 ## Sécurité
 

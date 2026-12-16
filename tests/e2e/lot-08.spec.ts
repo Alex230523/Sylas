@@ -172,7 +172,7 @@ test("prêts en retard : la règle prévient une fois, sans nom dans la notifica
   expect(notice.rows[0]!.title).toBe("Un prêt aurait dû revenir");
   expect(`${notice.rows[0]!.title} ${notice.rows[0]!.body}`).not.toMatch(/Tente|Cousin/);
   await page.goto("/");
-  await expect(page.getByText(/1 prêt en retard/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Aujourd'hui, à savoir" }).getByText("1 prêt en retard", { exact: true })).toBeVisible();
 });
 
 test("wishlist : une envie devient un objet de l'inventaire", async () => {

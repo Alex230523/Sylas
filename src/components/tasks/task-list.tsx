@@ -33,6 +33,8 @@ export type TaskItem = {
   subtasksTotal: number;
   estimateMinutes: number | null;
   urgencyLevel: "basse" | "moyenne" | "haute" | "critique";
+  /** Contexte de la tâche : la page Aujourd'hui filtre par casquette sur `data-hat`. */
+  contextId?: string | null;
 };
 
 const LEVEL_LABEL: Record<TaskItem["urgencyLevel"], string> = { basse: "Basse", moyenne: "Moyenne", haute: "Haute", critique: "Critique" };
@@ -70,6 +72,7 @@ export function TaskList({
               key={task.id}
               className="task"
               data-done={done || undefined}
+              data-hat={task.contextId === undefined ? undefined : (task.contextId ?? "")}
               draggable={draggable && !done ? true : undefined}
               onDragStart={
                 draggable

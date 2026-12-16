@@ -252,8 +252,8 @@ export const TRIAGE_CASES: readonly TriageCase[] = [
     account: "pret",
     at: "2026-11-10T14:44",
     from: "Eden Exemple <eden@pcm.example.test>",
-    subject: "Powerchair Manager : mise en production",
-    body: "Alex,\n\nLa version 2.3 de Powerchair Manager est prête. Je n'attends plus que ton feu vert pour la mettre en production ce soir.\n\nEden",
+    subject: "Parasport Manager : mise en production",
+    body: "Alex,\n\nLa version 2.3 de Parasport Manager est prête. Je n'attends plus que ton feu vert pour la mettre en production ce soir.\n\nEden",
     expect: { type: "action", urgency: [3, 4], context: "powerchair-manager", needsReply: true, appRequest: null },
   },
   {
@@ -410,8 +410,8 @@ export const TRIAGE_CASES: readonly TriageCase[] = [
     account: "pret",
     at: "2026-11-10T05:20",
     from: "Supervision Exemple <alertes@supervision.example.test>",
-    subject: "[Rétabli] Powerchair Manager répond de nouveau",
-    body: "Le service Powerchair Manager (pcm.example.test) répond de nouveau depuis 05:18. Durée de l'incident : 7 minutes.",
+    subject: "[Rétabli] Parasport Manager répond de nouveau",
+    body: "Le service Parasport Manager (pcm.example.test) répond de nouveau depuis 05:18. Durée de l'incident : 7 minutes.",
     expect: { type: "info", urgency: [1, 2], context: "powerchair-manager" },
   },
   {
@@ -962,7 +962,7 @@ export const TRIAGE_CASES: readonly TriageCase[] = [
     at: "2026-11-10T14:30",
     from: "Gestionnaire Exemple <materiel@autreclub.example.test>",
     subject: "Export de la liste des fauteuils",
-    body: "Bonjour Alex,\n\nJ'utilise Powerchair Manager pour notre club. Comment exporter la liste des fauteuils avec leur date de révision ?\n\nMerci d'avance",
+    body: "Bonjour Alex,\n\nJ'utilise Parasport Manager pour notre club. Comment exporter la liste des fauteuils avec leur date de révision ?\n\nMerci d'avance",
     expect: { type: "action", urgency: [1, 2], context: "powerchair-manager", needsReply: true, appRequest: { app: "powerchair-manager" } },
   },
   {

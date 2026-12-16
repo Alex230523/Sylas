@@ -16,7 +16,7 @@ import type { ConnectorDefinition } from "./types";
  * Registre des connecteurs.
  *
  * `CONNECTOR_DEFINITIONS` contient les connecteurs CODÉS : au lot 1, Apple
- * Calendar (iCloud CalDAV, deux sens) et le flux Powerchair Manager (lecture) ;
+ * Calendar (iCloud CalDAV, deux sens) et le flux Parasport Manager (lecture) ;
  * au lot 2, Gmail / Google Workspace et Outlook.com (mails, ADR 0018), les
  * applications du méga hub (contrat SYLAS, ADR 0021) et GitHub (lecture) ;
  * au lot 3, les contacts iCloud (CardDAV, deux sens, ADR 0023) et Paperless-ngx ;
@@ -67,7 +67,7 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     purpose: "Agenda dans les deux sens",
     caveat: "Mot de passe d'application Apple, double authentification requise.",
   },
-  { kind: "pcm-calendar", label: "Calendrier Powerchair Manager", lot: 1, purpose: "Matchs et entraînements Tigerstorm" },
+  { kind: "pcm-calendar", label: "Calendrier Parasport Manager", lot: 1, purpose: "Matchs et entraînements Tigerstorm" },
   {
     kind: "outlook-graph",
     label: "Outlook.com (Microsoft Graph)",

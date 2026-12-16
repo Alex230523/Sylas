@@ -25,5 +25,6 @@ export function toTaskItem(task: Task): TaskItem {
     subtasksTotal: task.subtasksTotal,
     estimateMinutes: task.estimateMinutes,
     urgencyLevel: task.urgencyLevel,
+    contextId: task.contextId,
   };
 }

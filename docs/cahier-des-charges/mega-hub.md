@@ -4,7 +4,7 @@
 | --- | ---------- | ------- | -------------------------- | ----------- |
 | 2   | 3/5        | 4/5     | Livré, en recette (lot 02) | `mega-hub`  |
 
-Le prolongement des hubs de gestion de Powerchair Manager, Prêt, Volte (et de toute future app), plus un espace Tigerstorm.
+Le prolongement des hubs de gestion de Parasport Manager, Prêt, Volte (et de toute future app), plus un espace Tigerstorm.
 
 ## Fonctionnalités
 
@@ -13,19 +13,19 @@ Le prolongement des hubs de gestion de Powerchair Manager, Prêt, Volte (et de t
 - Demandes des utilisateurs reçues par mail. — **Livré** (règle « Demandes utilisateurs → tickets », suivi Nouvelle → Fermée).
 - Point hebdo rédigé par l'IA. — **Livré** (lundi 7 h 30).
 - Activité GitHub. — **Livré** (lecture seule : pull requests, issues, exécutions des Actions, 60 jours).
-- Agir dans une app (fermer une tâche) seulement après validation d'Alex. — **Livré** (« Fermer dans l'app », ou proposition de l'assistant), pour les applications qui annoncent la capacité `close_task` ; Powerchair Manager est en lecture seule (ses tâches se règlent dans sa console).
+- Agir dans une app (fermer une tâche) seulement après validation d'Alex. — **Livré** (« Fermer dans l'app », ou proposition de l'assistant), pour les applications qui annoncent la capacité `close_task` ; Parasport Manager est en lecture seule (ses tâches se règlent dans sa console).
 - Finances, accès CRM, documents, échéances des apps. — Avec leurs lots (Finances : 4 ; CRM et Documents : 3).
 
 ## Données et connecteurs
 
-API de chaque app par le **contrat SYLAS v1.0** ([ADR 0021](../decisions/0021-contrat-sylas.md), [spécification](../../packages/contrat-sylas/README.md), [runbook](../runbooks/brancher-une-app.md)) : Powerchair Manager au lot 2, Prêt et Volte ensuite. Mails (demandes d'utilisateurs), GitHub (jeton en lecture seule).
+API de chaque app par le **contrat SYLAS v1.0** ([ADR 0021](../decisions/0021-contrat-sylas.md), [spécification](../../packages/contrat-sylas/README.md), [runbook](../runbooks/brancher-une-app.md)) : Parasport Manager au lot 2, Prêt et Volte ensuite. Mails (demandes d'utilisateurs), GitHub (jeton en lecture seule).
 
 ## Automatisations
 
-| Automatisation          | Déclencheur → résultat                                                                                                                                                                 | Lot | État                                                           |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------- |
-| Méga hub synchronisé    | Toutes les 5 minutes → tâches, demandes et indicateurs de Powerchair Manager, Prêt et Volte récupérés par leur API ; une tâche fermée dans SYLAS se ferme dans l'app, après validation | 2   | Livré (connecteur par application ; boîte d'envoi idempotente) |
-| Point hebdo du méga hub | Lundi 7 h 30 → état de chaque application et des dépôts GitHub                                                                                                                         | 2   | Livré                                                          |
+| Automatisation          | Déclencheur → résultat                                                                                                                                                                | Lot | État                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------- |
+| Méga hub synchronisé    | Toutes les 5 minutes → tâches, demandes et indicateurs de Parasport Manager, Prêt et Volte récupérés par leur API ; une tâche fermée dans SYLAS se ferme dans l'app, après validation | 2   | Livré (connecteur par application ; boîte d'envoi idempotente) |
+| Point hebdo du méga hub | Lundi 7 h 30 → état de chaque application et des dépôts GitHub                                                                                                                        | 2   | Livré                                                          |
 
 ## Urgence d'une entrée
 

@@ -38,8 +38,8 @@ Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur blanc 6,0:1 et su
 
 - `.g` : grille de 12 colonnes, espacement de 20 px ; `.s2` à `.s12` : largeur d'une carte. Sur iPhone, une seule colonne, les plus urgentes en haut.
 - `.panel` : carte blanche, bord de 1 px, coins de 14 px (`--radius`), ombre légère, 20 px de marge intérieure. Composant `<Panel id title aside span>` : le titre est relié à la carte (`aria-labelledby`).
-- Barre de navigation (`.nav`) : pastilles sur une bande blanche arrondie ; le cockpit, puis six sections (Organisation, Santé et forme, Argent et papiers, Maison, Souvenirs et loisirs, SYLAS) qui ouvrent un menu sous la barre (`.nav-panel` : modules en gras, leurs pages en dessous). La section de la page courante en bleu, celle qui est ouverte sur `--accent-soft`.
-- Onglets d'un module (`.tabs.module-tabs`) : sous la barre, posés par la mise en page d'après le plan du site (`src/components/shell/sitemap.ts`) ; une page ne pose plus ses onglets elle-même.
+- Menu latéral (`.side`, lot 14B) : fixe à gauche, il reste en place quand la page défile. En haut la recherche ⌘K et les entrées du quotidien (Aujourd'hui, Agenda, Tâches, Mails, Notes) ; puis les six sections, qui se déplient en place sur leurs modules (la section de la page est ouverte d'office, Échap la replie) ; en bas l'état de SYLAS (vers Réglages › Système), l'accès et l'heure. Sous 1024 px, il devient une barre du haut avec un bouton « Menu ».
+- Onglets d'un module (`.tabs.module-tabs`) : en haut du contenu, posés par la mise en page d'après le plan du site (`src/components/shell/sitemap.ts`) ; une page ne pose plus ses onglets elle-même.
 - Boutons (`.btn`) : fond blanc, bord gris, coins de 10 px ; `.primary` plein bleu, texte blanc ; `.danger` texte et bord rouges. Champs (`.input`, `.select`) : mêmes coins, anneau bleu pâle au focus.
 - Alertes (`.alert[data-tone]`) : fond pâle et bord de la couleur du ton.
 
@@ -57,6 +57,18 @@ Classes utilitaires : `.stack` (pile verticale), `.cluster` (ligne qui passe à 
 
 Graphiques (lot 4, `.chart`, `.chart-tick`, `.chart-value`, `.chart-tip`) : une série = un trait de 2 px dans l'accent, un voile à 10 %, un point final cerclé de la couleur de la carte, la valeur de fin écrite à côté ; grille et axes en filets du ton des bordures ; le texte garde les encres du texte, jamais la couleur de la série. Survol ou flèches du clavier : un réticule et une bulle (valeur d'abord, mois ensuite) ; « Voir les valeurs » ouvre le tableau, pour lire sans survol. Exemple : `src/components/finances/net-worth-chart.tsx`.
 
+## Casquettes (lot 14B)
+
+Chaque contexte a sa couleur, une **donnée** (Réglages › Contextes), transmise par `--chip` : Tigerstorm orange `#EA580C`, Prêt vert foncé `#166534`, sport gris `#4B5563`, perso rose `#BE185D`, santé vert `#047857`, Parasport Manager bleu `#0369A1`. Elle marque le bord d'un rendez-vous, d'une échéance ou d'une carte de projet, jamais un texte : le nom du contexte est toujours écrit à côté.
+
+## Page Aujourd'hui (lot 14B)
+
+- **Bandeau « Prochaine chose »** (`.next-up`), collé en haut : le rendez-vous ou la tâche à heure fixe en cours, sinon la suivante, et un compte à rebours.
+- **Moment** (Matin, Journée, Soir) et **casquette** : deux groupes de boutons `aria-pressed`. Le moment choisit le bloc du haut (`data-for`) ; la casquette masque ce qui appartient à une autre (`data-hat`). Rien n'est relu.
+- **Fenêtre de détail** (`Dialog`, `src/components/dialog.tsx`, classe `.sheet`) : l'élément `<dialog>` natif, pour le focus piégé, Échap et le retour du focus.
+- **Bulles des projets** (`.bubble`) : rouge (aujourd'hui ou en retard), jaune (à faire, pas urgent), bleu (rendez-vous de la semaine), vert (tout est en ordre) ; le chiffre est écrit, et le sens est dit aux lecteurs d'écran.
+- **Semaine** (`.week-grid`) : sept colonnes qui défilent sur téléphone ; « Conflit » et « Journée chargée » sont écrits en toutes lettres.
+
 Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom aux couleurs de SYLAS.
 
 ## Plan 3D du Homestead (lot 10)
@@ -69,7 +81,7 @@ L'orbe respire doucement. `prefers-reduced-motion` coupe toutes les animations.
 
 ## Accessibilité (WCAG 2.2 AA)
 
-- Un `h1` par page (caché visuellement sur le cockpit) ; titres de cartes en `h2`.
+- Un `h1` par page ; titres de cartes en `h2`.
 - Lien « Aller au contenu », focus toujours visible (contour bleu), cibles d'au moins 44 px.
 - Palette ⌘K : motif combobox + listbox de l'ARIA APG, entièrement au clavier.
 - Les états ne reposent jamais sur la couleur seule : texte ou icône à côté.

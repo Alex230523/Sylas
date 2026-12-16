@@ -96,7 +96,7 @@ const COMMANDS: readonly Command[] = [
   { id: "contextes", label: "Contextes", hint: "Réglages", href: "/reglages/contextes" },
   { id: "modules", label: "Modules et feuille de route", hint: "Réglages", href: "/reglages/modules" },
   { id: "push", label: "Notifications sur cet appareil", hint: "Réglages", href: "/reglages/notifications" },
-  { id: "reglages-agenda", label: "Agenda : Apple Calendar, Powerchair Manager", hint: "Réglages", href: "/reglages/agenda" },
+  { id: "reglages-agenda", label: "Agenda : Apple Calendar, Parasport Manager", hint: "Réglages", href: "/reglages/agenda" },
   { id: "reglages-taches", label: "Tâches : catégories, modèles, échéances", hint: "Réglages", href: "/reglages/taches" },
   { id: "raccourcis", label: "Raccourcis iOS (Siri)", hint: "Réglages", href: "/reglages/raccourcis" },
   { id: "reglages-mails", label: "Mails : boîtes et applications OAuth", hint: "Réglages", href: "/reglages/mails" },

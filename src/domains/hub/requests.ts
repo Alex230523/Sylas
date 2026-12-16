@@ -13,7 +13,7 @@ import { notify } from "../../lib/notifications/notifications";
 export const HUB_APPS: Record<string, { label: string; contextId: string | null }> = {
   pret: { label: "Prêt", contextId: "pret" },
   volte: { label: "Volte", contextId: "volte" },
-  "powerchair-manager": { label: "Powerchair Manager", contextId: "powerchair-manager" },
+  "powerchair-manager": { label: "Parasport Manager", contextId: "powerchair-manager" },
 };
 
 export function appLabel(app: string): string {

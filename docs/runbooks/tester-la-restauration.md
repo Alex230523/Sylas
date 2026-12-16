@@ -10,7 +10,7 @@ Le service `backup` lance `restore-test.sh` le 1er de chaque mois à 4 h 47 :
 2. récupération des **derniers dumps depuis la Storage Box** (pas la copie locale) : celui de SYLAS et, depuis le lot 3, celui de Paperless-ngx ; depuis le lot 4, les données d'Actual Budget ;
 3. restauration dans un PostgreSQL **jetable** démarré dans le conteneur (la base de production n'est pas touchée) ;
 4. contrôles : repère du socle, nombre de migrations, éléments, événements, audit, compte, recherche française ; pour Paperless, ses tables et le nombre de ses fichiers dans l'instantané (comptés sans être téléchargés) ; pour Actual, l'intégrité de chaque base SQLite (`PRAGMA integrity_check`) et le nombre de budgets ;
-5. résultat dans `backup_runs` : le cockpit (panneau Système) l'affiche ; la santé du système alerte si aucun test n'a réussi depuis 100 jours.
+5. résultat dans `backup_runs` : Réglages › Système l'affiche ; la santé du système alerte si aucun test n'a réussi depuis 100 jours.
 
 À la demande :
 

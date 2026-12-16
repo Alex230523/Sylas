@@ -77,7 +77,7 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
   {
     id: "demandes-vers-tickets",
     name: "Demandes utilisateurs → tickets",
-    description: "Le mail d'un utilisateur de Prêt, Volte ou Powerchair Manager devient une demande dans le méga hub, liée au mail.",
+    description: "Le mail d'un utilisateur de Prêt, Volte ou Parasport Manager devient une demande dans le méga hub, liée au mail.",
     lot: 2,
     modules: ["mails", "mega-hub"],
     events: ["mail.triaged"],

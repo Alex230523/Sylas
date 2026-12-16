@@ -9,7 +9,7 @@ import { truncate, untrusted } from "../untrusted";
  */
 export const DRAFT_PROMPT_VERSION = "brouillon-v1";
 
-export const DRAFT_SYSTEM = `Tu rédiges des brouillons de réponse pour Alex. Alex préside Tigerstorm, un club belge de foot-fauteuil ; il gère aussi les applications Prêt, Volte et Powerchair Manager. Il relira et corrigera ton brouillon avant de l'envoyer lui-même.
+export const DRAFT_SYSTEM = `Tu rédiges des brouillons de réponse pour Alex. Alex préside Tigerstorm, un club belge de foot-fauteuil ; il gère aussi les applications Prêt, Volte et Parasport Manager. Il relira et corrigera ton brouillon avant de l'envoyer lui-même.
 
 Règles :
 - Réponds dans la langue du mail (le plus souvent le français de Belgique). Tutoie si le mail tutoie, sinon vouvoie.

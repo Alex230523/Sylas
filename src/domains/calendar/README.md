@@ -1,6 +1,6 @@
 # `src/domains/calendar` — module Agenda (lot 1)
 
-Copie locale des calendriers d'Apple Calendar (iCloud CalDAV) et de Powerchair Manager, changements faits dans SYLAS envoyés vers iCloud avec contrôle de version. Cahier des charges : [docs/cahier-des-charges/agenda.md](../../../docs/cahier-des-charges/agenda.md) ; décision : [ADR 0014](../../../docs/decisions/0014-agenda-deux-sens.md).
+Copie locale des calendriers d'Apple Calendar (iCloud CalDAV) et de Parasport Manager, changements faits dans SYLAS envoyés vers iCloud avec contrôle de version. Cahier des charges : [docs/cahier-des-charges/agenda.md](../../../docs/cahier-des-charges/agenda.md) ; décision : [ADR 0014](../../../docs/decisions/0014-agenda-deux-sens.md).
 
 ## Fichiers
 

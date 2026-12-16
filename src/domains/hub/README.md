@@ -1,6 +1,6 @@
 # `src/domains/hub` — module Méga hub business (lot 2)
 
-Toutes les tâches, demandes d'utilisateurs et indicateurs des applications d'Alex (Powerchair Manager, puis Prêt, Volte et toute future app) dans une seule liste, plus l'activité GitHub et le point hebdo. Cahier des charges : [docs/cahier-des-charges/mega-hub.md](../../../docs/cahier-des-charges/mega-hub.md). Décision : [ADR 0021](../../../docs/decisions/0021-contrat-sylas.md). Contrat : [packages/contrat-sylas/README.md](../../../packages/contrat-sylas/README.md).
+Toutes les tâches, demandes d'utilisateurs et indicateurs des applications d'Alex (Parasport Manager, puis Prêt, Volte et toute future app) dans une seule liste, plus l'activité GitHub et le point hebdo. Cahier des charges : [docs/cahier-des-charges/mega-hub.md](../../../docs/cahier-des-charges/mega-hub.md). Décision : [ADR 0021](../../../docs/decisions/0021-contrat-sylas.md). Contrat : [packages/contrat-sylas/README.md](../../../packages/contrat-sylas/README.md).
 
 Le connecteur `sylas-contract` (`src/connectors/sylas-contract.ts`) lit chaque application et appelle ce module dans la transaction de sa synchronisation ; le module ne fait aucun appel réseau.
 

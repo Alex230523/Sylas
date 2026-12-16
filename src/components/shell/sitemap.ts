@@ -1,6 +1,6 @@
 /**
  * Plan du site : les sections du menu, leurs modules et les pages de chaque
- * module. Une seule source pour le menu (sections déroulantes) et les
+ * module. Une seule source pour le menu latéral (sections dépliables) et les
  * onglets d'un module : avant, chaque module tenait sa liste d'onglets, et
  * le menu alignait vingt-deux entrées sur une ligne.
  */
@@ -22,6 +22,15 @@ const PLAN_PARTS = [
   { href: "/homestead/plan?vue=chaleur", label: "Chaleur" },
   { href: "/homestead/plan?vue=dechets", label: "Déchets" },
 ] as const;
+
+/** Les entrées du quotidien, en haut du menu latéral, au-dessus des sections. */
+export const QUICK_LINKS: readonly { href: string; label: string }[] = [
+  { href: "/", label: "Aujourd'hui" },
+  { href: "/agenda", label: "Agenda" },
+  { href: "/taches", label: "Tâches" },
+  { href: "/mails", label: "Mails" },
+  { href: "/notes", label: "Notes" },
+];
 
 export const SITE: readonly SiteSection[] = [
   {
@@ -215,7 +224,15 @@ export const SITE: readonly SiteSection[] = [
       single("hub", "Méga hub", "/hub"),
       single("automatisations", "Automatisations", "/automatisations"),
       single("connecteurs", "Connecteurs", "/connecteurs"),
-      single("reglages", "Réglages", "/reglages"),
+      {
+        id: "reglages",
+        label: "Réglages",
+        href: "/reglages",
+        pages: [
+          { href: "/reglages", label: "Réglages" },
+          { href: "/reglages/systeme", label: "Système" },
+        ],
+      },
     ],
   },
 ];

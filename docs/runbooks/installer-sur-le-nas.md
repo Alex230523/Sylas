@@ -102,7 +102,7 @@ docker compose run --rm backup backup.sh manual
 docker compose run --rm backup restore-test.sh
 ```
 
-Les deux finissent par « réussi ». Dans le cockpit, panneau **Système** : Sauvegarde et Test de restauration passent au vert (au prochain passage du worker, 5 minutes au plus). Ensuite, tout est automatique : sauvegarde chaque nuit à 3 h 17, test de restauration le 1er du mois.
+Les deux finissent par « réussi ». Dans Réglages › **Système** : Sauvegarde et Test de restauration passent au vert (au prochain passage du worker, 5 minutes au plus). Ensuite, tout est automatique : sauvegarde chaque nuit à 3 h 17, test de restauration le 1er du mois.
 
 ## 11. Surveillance (Uptime Kuma)
 

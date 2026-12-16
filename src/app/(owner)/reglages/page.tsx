@@ -4,15 +4,20 @@ import { requireOwnerPage } from "@/server/session";
 export const metadata = { title: "Réglages" };
 
 const SECTIONS = [
+  {
+    href: "/reglages/systeme",
+    title: "Système",
+    text: "Santé des services, journal d'événements, contextes, feuille de route et connecteurs.",
+  },
   { href: "/reglages/securite", title: "Sécurité", text: "Passkeys, second facteur TOTP, codes de récupération, sessions, mot de passe." },
   {
     href: "/reglages/notifications",
     title: "Notifications",
     text: "Recevoir les alertes de SYLAS sur cet appareil (iPhone installé en PWA).",
   },
-  { href: "/reglages/contextes", title: "Contextes", text: "Perso, Tigerstorm, Powerchair Manager, Prêt, Volte, Homestead, Santé…" },
+  { href: "/reglages/contextes", title: "Contextes", text: "Perso, Tigerstorm, Parasport Manager, Prêt, Volte, Homestead, Santé…" },
   { href: "/reglages/modules", title: "Modules", text: "Les 20 modules du plan directeur, leur lot et leur interrupteur." },
-  { href: "/reglages/agenda", title: "Agenda", text: "Apple Calendar (deux sens), Powerchair Manager, contexte et calendrier par défaut." },
+  { href: "/reglages/agenda", title: "Agenda", text: "Apple Calendar (deux sens), Parasport Manager, contexte et calendrier par défaut." },
   { href: "/reglages/taches", title: "Tâches", text: "Catégories, modèles de préparation et de suivi, échéances récurrentes." },
   {
     href: "/reglages/raccourcis",

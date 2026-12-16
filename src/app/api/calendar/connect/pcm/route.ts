@@ -5,7 +5,7 @@ import { requireOwnerApi } from "@/server/session";
 
 /**
  * POST /api/calendar/connect/pcm { feedUrl, contextId? } — abonne SYLAS au
- * calendrier de Powerchair Manager (lien d'abonnement personnel, gardé chiffré).
+ * calendrier de Parasport Manager (lien d'abonnement personnel, gardé chiffré).
  */
 export const dynamic = "force-dynamic";
 

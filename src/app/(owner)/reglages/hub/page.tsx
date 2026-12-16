@@ -14,7 +14,7 @@ export const metadata = { title: "Réglages du méga hub" };
 
 /**
  * Réglages › Méga hub (ADR 0021) : applications branchées par le contrat
- * SYLAS (Powerchair Manager, Prêt, Volte, toute future app) et GitHub.
+ * SYLAS (Parasport Manager, Prêt, Volte, toute future app) et GitHub.
  */
 export default async function HubSettingsPage() {
   await requireOwnerPage();

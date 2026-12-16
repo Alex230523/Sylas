@@ -113,7 +113,7 @@ test("active le second facteur TOTP avec 10 codes de récupération", async () =
   await expect(page.getByText("TOTP ✓")).toBeVisible();
 });
 
-test("ajoute une passkey, ce qui ouvre le cockpit", async () => {
+test("ajoute une passkey, ce qui ouvre la page Aujourd'hui", async () => {
   await page.getByLabel("Nom de l'appareil").fill("Chrome de test");
   await page.getByRole("button", { name: "Ajouter une passkey" }).click();
   await expect(page.getByText("Passkey « Chrome de test » ajoutée.")).toBeVisible();
@@ -121,11 +121,27 @@ test("ajoute une passkey, ce qui ouvre le cockpit", async () => {
 
   await page.goto("/");
   await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
-  await expect(page.getByRole("heading", { name: "Cockpit", level: 1 })).toBeAttached();
-  for (const panel of ["SYLAS", "Système", "Notifications", "Événements", "Contextes", "Sécurité", "Feuille de route", "Connecteurs"]) {
+  await expect(page.getByRole("heading", { name: "Aujourd'hui", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Prochaine chose" })).toBeVisible();
+  for (const panel of ["Le fil de la journée", "Notifications", "Aujourd'hui, à savoir"]) {
     await expect(page.getByRole("heading", { name: new RegExp(`^${panel}`), level: 2 })).toBeVisible();
   }
+  // Le bloc du haut suit le moment choisi : briefing le matin, bilan le soir.
+  const moments = page.getByRole("group", { name: "Moment de la journée" });
+  await moments.getByRole("button", { name: "Matin" }).click();
   await expect(page.getByText(`${OWNER.name}.`, { exact: false }).first()).toBeVisible();
+  await moments.getByRole("button", { name: "Soir" }).click();
+  await expect(page.getByRole("heading", { name: "Bilan du jour", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Briefing du matin|^Bonjour/, level: 2 })).toBeHidden();
+  await expectNoA11yViolations(page);
+
+  // L'état de la machine a quitté l'accueil : Réglages › Système, par le pied du menu.
+  await page.getByRole("link", { name: "Base en ligne" }).click();
+  await expect(page).toHaveURL(/\/reglages\/systeme$/);
+  await expect(page.getByRole("heading", { name: "Système", level: 1 })).toBeVisible();
+  for (const panel of ["Système", "Événements", "Contextes", "Sécurité", "Feuille de route", "Connecteurs"]) {
+    await expect(page.getByRole("heading", { name: new RegExp(`^${panel}`), level: 2 })).toBeVisible();
+  }
   await expectNoA11yViolations(page);
 });
 
@@ -151,7 +167,7 @@ test("la palette ⌘K ouvre une page et retrouve un élément sans accents", asy
   await expectNoA11yViolations(page);
 });
 
-test("le menu : six sections déroulantes, puis les onglets du module", async () => {
+test("le menu latéral : sections dépliables, puis les onglets du module", async () => {
   await page.goto("/");
   const menu = page.getByRole("navigation", { name: "Navigation principale" });
   const health = menu.getByRole("button", { name: /Santé et forme/ });
@@ -164,15 +180,15 @@ test("le menu : six sections déroulantes, puis les onglets du module", async ()
   await expect(health).toHaveAttribute("aria-expanded", "false");
   await expect(health).toBeFocused();
   await health.click();
-  await menu.getByRole("link", { name: "Séances" }).click();
-  await expect(page).toHaveURL(/\/sport\/seances$/);
-  // Le menu se ferme, la section de la page est marquée, et le module montre ses onglets.
-  await expect(menu.getByRole("link", { name: "Séances" })).toHaveCount(0);
-  await expect(menu.getByRole("button", { name: /Santé et forme \(section de la page\)/ })).toBeVisible();
+  await menu.getByRole("link", { name: "Sport", exact: true }).click();
+  await expect(page).toHaveURL(/\/sport$/);
+  // La section de la page reste ouverte et marquée, le module est désigné, et ses pages sont en onglets.
+  await expect(menu.getByRole("button", { name: /Santé et forme \(section de la page\)/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("link", { name: "Sport", exact: true })).toHaveAttribute("aria-current", "true");
   const tabs = page.getByRole("navigation", { name: "Sport" });
+  await tabs.getByRole("link", { name: "Séances" }).click();
+  await expect(page).toHaveURL(/\/sport\/seances$/);
   await expect(tabs.getByRole("link", { name: "Séances" })).toHaveAttribute("aria-current", "page");
-  await tabs.getByRole("link", { name: "Progrès" }).click();
-  await expect(page).toHaveURL(/\/sport\/progres$/);
 
   // Le plan du Homestead s'ouvre directement sur un réseau depuis le menu.
   await menu.getByRole("button", { name: /^Maison/ }).click();
@@ -190,7 +206,7 @@ test("se reconnecte avec la passkey, sans email ni mot de passe", async () => {
   await expect(page).toHaveURL(/\/connexion$/);
   await page.getByRole("button", { name: "Se connecter avec une passkey" }).click();
   await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
-  await expect(page.getByRole("heading", { name: /^Système/, level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Aujourd'hui", level: 1 })).toBeVisible();
 });
 
 test("se reconnecte avec le mot de passe, toujours suivi du code TOTP", async () => {

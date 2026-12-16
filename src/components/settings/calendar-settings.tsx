@@ -5,7 +5,7 @@ import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
 /**
- * Réglages › Agenda : brancher Apple Calendar et Powerchair Manager, régler
+ * Réglages › Agenda : brancher Apple Calendar et Parasport Manager, régler
  * chaque calendrier, relancer un envoi en échec.
  */
 type Option = { id: string; label: string };
@@ -93,7 +93,7 @@ export function PcmConnectForm({ connected, contexts }: { connected: boolean; co
         </label>
       </div>
       <p className="tiny muted">
-        Dans Powerchair Manager : Calendrier → lien d&apos;abonnement personnel. Le lien contient un jeton : SYLAS le garde chiffré.
+        Dans Parasport Manager : Calendrier → lien d&apos;abonnement personnel. Le lien contient un jeton : SYLAS le garde chiffré.
       </p>
       <Feedback error={error} notice={notice} />
       <div>

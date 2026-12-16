@@ -7,7 +7,7 @@ import type { ConnectorDefinition } from "./types";
 
 /**
  * Connecteur « Application du méga hub (contrat SYLAS) », ADR 0021 : un
- * connecteur par application (Powerchair Manager, Prêt, Volte…). Ajouter une
+ * connecteur par application (Parasport Manager, Prêt, Volte…). Ajouter une
  * application ne demande aucun code : son adresse et sa clé SYLAS suffisent.
  *
  * - sync (toutes les 5 minutes, automatisation « Méga hub synchronisé ») :

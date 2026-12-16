@@ -15,7 +15,7 @@ import { requireOwnerPage } from "@/server/session";
 export const metadata = { title: "Agenda" };
 
 /**
- * Agenda de la semaine : Apple Calendar (deux sens) et Powerchair Manager,
+ * Agenda de la semaine : Apple Calendar (deux sens) et Parasport Manager,
  * couleurs par contexte, tâches à glisser dans un créneau.
  */
 export default async function AgendaPage({ searchParams }: { searchParams: Promise<{ semaine?: string }> }) {

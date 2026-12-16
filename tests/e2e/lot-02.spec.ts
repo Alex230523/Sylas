@@ -448,17 +448,24 @@ test("méga hub : Powerchair Manager branché, tâche fermée dans l'app après 
   await expect(page.getByRole("link", { name: "Relancer le fournisseur de pneus" })).toBeVisible();
 });
 
-test("cockpit : briefing du matin avec la météo, mails, colis et méga hub", async () => {
-  await page.goto("/");
+test("Aujourd'hui : briefing du matin, météo, mails, colis et méga hub", async () => {
+  // Le moment est imposé par l'adresse : le briefing n'est montré que le matin.
+  await page.goto("/?moment=matin");
   const briefing = page.getByRole("region", { name: /Briefing du matin/ });
   await expect(briefing.getByText("Bonjour Alex. Une feuille de match à renvoyer avant vendredi, et un colis en route.")).toBeVisible();
-  await expect(briefing.getByText(/Bruxelles : 7 °C, couvert/i)).toBeVisible();
   await expect(briefing.getByRole("button", { name: "Écouter" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Météo et citation/ }).getByText(/Bruxelles : 7 °C, couvert/i)).toBeVisible();
   await expect(
     page.getByRole("region", { name: /Mails à traiter/ }).getByRole("link", { name: "Feuille de match à renvoyer avant vendredi" }),
   ).toBeVisible();
-  await expect(page.getByRole("region", { name: /Colis/ }).getByText("Boutique Exemple · commande 4521")).toBeVisible();
-  await expect(page.getByRole("region", { name: /Méga hub/ }).getByText("Relancer le fournisseur de pneus")).toBeVisible();
+  const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
+  await expect(facts.getByText(/Boutique Exemple · commande 4521/)).toBeVisible();
+  // Le méga hub se lit par projet : la carte de Parasport Manager compte ce qui est ouvert dans l'application.
+  const project = page
+    .getByRole("region", { name: /^Projets/ })
+    .getByRole("listitem")
+    .filter({ hasText: "Parasport Manager" });
+  await expect(project.getByText(/ouverts? dans l'application/)).toBeVisible();
   await expectNoA11yViolations(page);
 });
 

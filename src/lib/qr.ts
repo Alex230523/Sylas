@@ -1,5 +1,5 @@
 /**
- * Repris de Powerchair Manager (src/lib/qr.ts) : encodeur QR sans dépendance,
+ * Repris de Parasport Manager (src/lib/qr.ts) : encodeur QR sans dépendance,
  * utilisé par SYLAS pour afficher le secret TOTP à scanner avec l'iPhone.
  * Seule adaptation : assertions d'index pour noUncheckedIndexedAccess.
  *
