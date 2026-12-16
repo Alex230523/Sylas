@@ -6,8 +6,8 @@
 
 | Contrôle                              | Commande                   | Résultat                                                                                 |
 | ------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------- |
-| Lint, mise en forme, types, unitaires | `npm run check`            | Vert, 494 tests (1 nouveau : politique des actions `members.*`)                          |
-| Intégration                           | `npm run test:integration` | Vert, 432 tests (5 nouveaux : `members.integration.ts` ; `security.integration.ts` revu) |
+| Lint, mise en forme, types, unitaires | `npm run check`            | Vert, 495 tests (1 nouveau : politique des actions `members.*`)                          |
+| Intégration                           | `npm run test:integration` | Vert, 434 tests (5 nouveaux : `members.integration.ts` ; `security.integration.ts` revu) |
 | Bout en bout                          | `npm run test:e2e`         | Vert, 95 parcours (3 nouveaux : `lot-16.spec.ts`)                                        |
 
 ### À vérifier par Alex (après `mettre-a-jour.sh`)
