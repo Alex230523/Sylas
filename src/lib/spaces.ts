@@ -5,7 +5,7 @@ import type { Queryable } from "./db";
  * socle : la couche d'actions et les pages s'en servent pour décider ce qu'un
  * proche peut faire, sans dépendre du domaine des proches.
  */
-export const SHARED_SPACES = ["maison", "streameo", "calendrier", "vacances", "livres"] as const;
+export const SHARED_SPACES = ["maison", "streameo", "calendrier", "vacances", "livres", "wishlist", "bucket-list"] as const;
 export type SharedSpace = (typeof SHARED_SPACES)[number];
 export type SpaceLevel = "read" | "write";
 export type SpaceGrant = { space: SharedSpace; level: SpaceLevel };

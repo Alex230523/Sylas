@@ -30,6 +30,7 @@ Dans Notion, **Copier le lien** de chaque élément ; l'identifiant est la suite
 | Page « Projet Homestead » (lot 11)              | `--catalogue`    |
 | Base « Éléments - Homestead » (lot 11)          | `--equipements`  |
 | Base « Recherche d'endroit » (lot 11)           | `--lieux`        |
+| Base « Destinations » de la Travel Bucket List  | `--bucket-list`  |
 
 ## 3. Essai (rien n'est écrit)
 
@@ -108,6 +109,23 @@ docker compose run --rm -v "$PWD/secrets/notion_token:/run/secrets/notion_token:
 L'essai annonce le nombre de livres et d'envies, et les **valeurs inconnues** (un état de lecture, un format ou une priorité que SYLAS ne connaît pas) : l'état devient « à lire » (ou « lu » si une date de lecture existe), le format « papier », la priorité « moyenne ». Relancer avec `--appliquer`.
 
 Ce qui est repris : titre, auteurs, état (« Want to read » → à lire, « Wishlist » → wishlist, « Currently reading » / « Reading » → en cours, « Read » / « Finished » → lu), format, note (étoiles), pages, année de parution, dates de lecture (ou l'année de fin, posée au 31 décembre), genres (dans les notes). Pour la wishlist : nom, description, prix, priorité (« Alex très heureux » → haute, « Quand je serai riche » → un jour…), catégorie, lien. **Les images de Notion ne sont pas reprises** (leurs adresses expirent) : scanner le livre dans SYLAS lui donne sa couverture. Un livre importé n'a pas d'ISBN ; le scanner ensuite crée un second livre (l'ISBN n'est pas connu de la fiche importée) : dans ce cas, ajouter l'ISBN à la fiche importée plutôt que scanner.
+
+## Travel Bucket List (lot 16, suite)
+
+Choix d'Alex du 16 décembre : les **destinations et leurs détails**. La base est « Destinations », dans la page « Travel Bucket List » (Voyages). La partager avec l'intégration `SYLAS import` si besoin.
+
+```sh
+docker compose run --rm -v "$PWD/secrets/notion_token:/run/secrets/notion_token:ro" \
+  -e NOTION_TOKEN_FILE=/run/secrets/notion_token worker \
+  npm run import:notion -- --bucket-list <id> --details
+```
+
+Une destination devient une ligne de la bucket list (Hall of Fame › Bucket list), avec :
+
+- son statut (« Want to go » → envie, « In Planning » → en préparation, « Visited » → vécue, **cochée sans date**) ;
+- continent, type, budget, saison, durée, nuits, favori, réservé et « (Planned) Time ».
+
+L'essai liste les valeurs que SYLAS ne connaît pas : elles sont laissées de côté, jamais inventées. Relancer avec `--appliquer`. Une destination cochée « Visited » ne devient pas un trophée : Notion ne dit pas quand.
 
 ## Catalogue, équipements et lieux du Homestead (lot 11)
 

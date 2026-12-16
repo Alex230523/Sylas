@@ -26,6 +26,10 @@
  *
  *   NOTION_TOKEN_FILE=… npm run import:notion -- --bibliotheque <base « Library »> --wishlist <base « My wishlist »> [--appliquer]
  *
+ * Lot 16 (suite) : la Travel Bucket List (base « Destinations ») dans la bucket list :
+ *
+ *   NOTION_TOKEN_FILE=… npm run import:notion -- --bucket-list <base « Destinations »> [--appliquer]
+ *
  * Lot 11 : le reste du Homestead (catalogue de la page, équipements, lieux), après le lot 7
  * (les équipements se rattachent aux éléments déjà importés) :
  *
@@ -46,6 +50,8 @@ import { countTasks, type PlannedTask } from "../src/connectors/notion/plan";
 import { applyKnowledgePlan, buildKnowledgePlan, type KnowledgeSources } from "../src/connectors/notion/knowledge";
 import { applyInventoryPlan, buildInventoryPlan, type InventorySources } from "../src/connectors/notion/inventory";
 import { applyFindsPlan, buildFindsPlan, type FindsSources } from "../src/connectors/notion/homestead-finds";
+import { applyBucketPlan, buildBucketPlan } from "../src/connectors/notion/bucket";
+import { BUCKET_STATUS, bucketTags } from "../src/domains/halloffame/bucket-format";
 import { FIND_KINDS, FIND_THEMES } from "../src/domains/homestead/finds-format";
 
 const ID = /([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})(?:[?#].*)?$/i;
@@ -96,6 +102,7 @@ async function main() {
       catalogue: { type: "string", multiple: true },
       equipements: { type: "string", multiple: true },
       lieux: { type: "string", multiple: true },
+      "bucket-list": { type: "string", multiple: true },
       appliquer: { type: "boolean", default: false },
       "inclure-faites": { type: "boolean", default: false },
       details: { type: "boolean", default: false },
@@ -127,10 +134,11 @@ async function main() {
     places: (values.lieux ?? []).map(notionId),
   };
   const findsWanted = Object.values(finds).some((ids) => ids.length > 0);
+  const bucketDatabases = (values["bucket-list"] ?? []).map(notionId);
   const tasksWanted = Boolean(sources.sectionPages.length || sources.taskManagers.length || sources.taskDatabases.length);
-  if (!tasksWanted && !habitDatabases.length && !knowledgeWanted && !inventoryWanted && !findsWanted) {
+  if (!tasksWanted && !habitDatabases.length && !knowledgeWanted && !inventoryWanted && !findsWanted && !bucketDatabases.length) {
     console.error(
-      "Rien à importer : indique au moins --page, --task-manager, --base-taches, --habitudes, --notes, --ressources, --citations, --espaces, --elements, --plantes, --bibliotheque, --wishlist, --catalogue, --equipements ou --lieux (voir docs/runbooks/importer-depuis-notion.md).",
+      "Rien à importer : indique au moins --page, --task-manager, --base-taches, --habitudes, --notes, --ressources, --citations, --espaces, --elements, --plantes, --bibliotheque, --wishlist, --catalogue, --equipements, --lieux ou --bucket-list (voir docs/runbooks/importer-depuis-notion.md).",
     );
     process.exit(2);
   }
@@ -145,6 +153,7 @@ async function main() {
   if (knowledgeWanted) await importKnowledge(notion, knowledge, values.appliquer, values.details);
   if (inventoryWanted) await importInventory(notion, inventory, values.appliquer, values.details);
   if (findsWanted) await importFinds(notion, finds, values.appliquer, values.details);
+  if (bucketDatabases.length) await importBucket(notion, bucketDatabases, values.appliquer, values.details);
   if (!tasksWanted) return;
 
   console.log("Lecture de Notion (lecture seule)…");
@@ -312,6 +321,36 @@ async function importInventory(notion: NotionClient, sources: InventorySources, 
     const counts = await applyInventoryPlan(pool, plan, "owner");
     console.log(
       `Import terminé : ${counts.books} livre(s), ${counts.wishes} envie(s) créés ; ${counts.existing} déjà présent(s), laissé(s) tels quels.`,
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Travel Bucket List : une destination = une ligne de la bucket list, avec ses détails (lot 16, suite). */
+async function importBucket(notion: NotionClient, databases: string[], apply: boolean, details: boolean) {
+  console.log("Lecture de la Travel Bucket List (lecture seule)…");
+  const plan = await buildBucketPlan(notion, databases);
+  const visited = plan.destinations.filter((d) => d.details.status === "done").length;
+  console.log(`Trouvé : ${plan.destinations.length} destination(s), dont ${visited} déjà vécue(s) (arriveront cochées).`);
+  if (plan.unknown.length) {
+    console.log("Valeurs que SYLAS ne connaît pas (laissées de côté) :");
+    for (const value of plan.unknown) console.log(`  ? ${value}`);
+  }
+  if (details)
+    for (const d of plan.destinations)
+      console.log(
+        `  ✈ ${d.title} — ${BUCKET_STATUS[d.details.status]}${d.details.favorite ? " ★" : ""} · ${bucketTags(d.details).join(", ")}`,
+      );
+  if (!apply) {
+    console.log("Essai terminé pour la bucket list : rien n'a été écrit. Relance avec --appliquer pour importer.");
+    return;
+  }
+  const pool = createPool({ connectionString: databaseUrl(), applicationName: "sylas-import-notion", max: 2 });
+  try {
+    const counts = await applyBucketPlan(pool, plan, "owner");
+    console.log(
+      `Import terminé : ${counts.destinations} destination(s) créée(s) ; ${counts.existing} déjà présente(s), laissée(s) telles quelles.`,
     );
   } finally {
     await pool.end();

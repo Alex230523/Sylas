@@ -179,3 +179,18 @@ Dans cette première partie, un proche n'a encore **aucun contenu** : sa page «
 - **Tests** :
   - intégration : `member-scope.integration.ts`. Les lectures d'espace donnent le même résultat sous la barrière. Un proche sans espace ne voit rien. Les colonnes privées et les autres tables répondent 42501. Les lignes hors des espaces sont invisibles. Rien ne s'écrit. Le rôle ne se connecte pas et SYLAS n'hérite pas de ses droits.
   - bout en bout : tout `lot-16.spec.ts`, inchangé, passe sous la barrière.
+
+## Huitième partie : Wishlist et Bucket list (16 décembre au soir)
+
+- **Branche** : `lot-16-wishlist-bucket`. Demande d'Alex : partager aussi la bucket list, reprendre les données de Notion, et un « déjà pris » que les proches voient mais pas lui (sur la wishlist seulement).
+- **Ce qui change pour un proche** :
+  - **Wishlist** : les envies qu'Alex n'a pas encore, les plus fortes d'abord, avec la priorité, la catégorie, le prix, la description et le lien. En écriture, « Je l'offre » ; les autres proches voient « Déjà pris par Camille ». Celui qui l'a prise peut la rendre.
+  - **Bucket list** (lecture seule) : à vivre (favoris en tête) puis déjà vécu, avec le statut et les étiquettes de Notion (continent, type, budget, saison, durée).
+- **Ce qui change pour Alex** : deux espaces de plus dans Réglages › Proches. Sa wishlist ne dit jamais ce qui est pris. Sa bucket list montre les détails des destinations importées de Notion. Cocher une destination la passe à « vécue ».
+- **Import Notion** : `npm run import:notion -- --bucket-list <base « Destinations »>`, essai puis `--appliquer` ([runbook](../runbooks/importer-depuis-notion.md)). La wishlist s'importait déjà depuis le lot 8 (`--wishlist`, priorités « Alex très heureux »…).
+- **Actions** : `wishlist.reserve`, `wishlist.release` (espace « Wishlist » en écriture, interdites à toute IA). **Route** : `POST` et `DELETE /api/espaces/wishlist/:id/pris`.
+- **Base** : migration 0042. Deux espaces de plus (la bucket list en lecture seule par la base), table `wish_reservations` (une envie, un proche ; retirer le proche ou l'envie l'efface), table `bucket_details`, fonctions `sylas_shared_wishlist()` et `sylas_shared_bucket()` pour le rôle des proches ([ADR 0046](../decisions/0046-membres-et-espaces-partages.md), ajout du 16 décembre).
+- **Tests** :
+  - unitaires : `bucket-format.test.ts` (statuts et options de Notion, étiquettes) ; `actions.test.ts` (les deux actions, seules ouvertes avec les autres actions d'espace) ;
+  - intégration : `shared-wishlist-bucket.integration.ts` (ce que voit un proche, « Je l'offre » visible des autres et jamais d'Alex ni dans le journal, une seule prise, lecture seule refusée, principal forgé, rendre, tables fermées au rôle, import sans doublon, « Visited » coché, coche suivie, bucket list sans l'espace, écriture refusée par la base) ;
+  - bout en bout : `lot-16.spec.ts` (Alex ouvre les deux espaces, Camille offre une envie et lit la bucket list, la wishlist d'Alex n'en dit rien).

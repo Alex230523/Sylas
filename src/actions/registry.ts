@@ -282,6 +282,8 @@ const ACTIONS = {
   "members.spaces.set": members.setMemberSpacesAction,
   "members.remove": members.removeMemberAction,
   "library.borrow.request": spaces.requestBorrowAction,
+  "wishlist.reserve": spaces.reserveWishAction,
+  "wishlist.release": spaces.releaseWishAction,
   "library.borrow.cancel": spaces.cancelBorrowAction,
 } as const;
 

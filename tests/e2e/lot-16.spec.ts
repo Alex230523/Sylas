@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createLocalEvent } from "../../src/domains/calendar/events";
+import { addBucketItem } from "../../src/domains/halloffame/bucket";
 import { createBook } from "../../src/domains/inventory/books";
+import { createWish } from "../../src/domains/inventory/wishes";
 import { ingestPlayback } from "../../src/domains/streameo/watch";
 import { addStop, createTrip } from "../../src/domains/travel/trips";
 import { createPool, type Pool } from "../../src/lib/db";
@@ -36,6 +38,7 @@ let camille: Page;
 let pool: Pool;
 let link = "";
 let bookId = "";
+let wishId = "";
 let ha: FakeHomeAssistant;
 let previousHomeUrl: string | null = null;
 
@@ -49,6 +52,8 @@ test.beforeAll(async ({ browser }) => {
   owner = await context.newPage();
   pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
   bookId = (await createBook(pool, { title: "Roman partagé (e2e-16)", authors: ["Autrice Fictive"], status: "read" }, "owner")).id;
+  wishId = await createWish(pool, { name: "Casque fictif (e2e-16)", priority: "high", price: 80 }, "owner");
+  await addBucketItem(pool, "Aurore boréale (e2e-16)", "owner");
   const calendarId = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Agenda e2e'`)).rows[0]!.id;
   await createLocalEvent(
     pool,
@@ -285,6 +290,34 @@ test("Camille, protégée, parcourt les Livres et demande un livre", async () =>
   await camille.goto("/inventaire/livres");
   await expect(camille).toHaveURL(/\/proches$/);
   expect((await camille.request.get(`/api/inventaire/livres/${bookId}/couverture`)).status()).toBe(403);
+});
+
+test("Wishlist et bucket list : Camille offre une envie, Alex n'en voit rien", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now() WHERE "userId" IN (SELECT id FROM "user" WHERE role = 'owner')`);
+  await owner.goto("/reglages/proches");
+  const list = owner.getByRole("list", { name: "Proches" });
+  await list.getByLabel(/^Wishlist/).selectOption("write");
+  await list.getByLabel(/^Bucket list/).selectOption("read");
+  await list.getByRole("button", { name: "Enregistrer les espaces de Camille" }).click();
+  await expect(owner.getByText("Espaces enregistrés.")).toBeVisible();
+
+  await camille.goto("/proches");
+  await camille.getByRole("link", { name: "Wishlist" }).click();
+  await expect(camille.getByRole("heading", { level: 1, name: "Wishlist d'Alex" })).toBeVisible();
+  await expectNoA11yViolations(camille);
+  await camille.getByRole("button", { name: "Je l'offre : Casque fictif (e2e-16)" }).click();
+  await expect(camille.getByText("Tu l'offres", { exact: true })).toBeVisible();
+  expect((await pool.query(`SELECT user_id FROM wish_reservations WHERE wish_item_id = $1`, [wishId])).rowCount).toBe(1);
+
+  await camille.goto("/proches");
+  await camille.getByRole("link", { name: "Bucket list" }).click();
+  await expect(camille.getByText("Aurore boréale (e2e-16)")).toBeVisible();
+  await expectNoA11yViolations(camille);
+
+  // La surprise : la wishlist d'Alex ne dit ni « pris » ni par qui.
+  await owner.goto("/inventaire/wishlist");
+  await expect(owner.getByText("Casque fictif (e2e-16)").first()).toBeVisible();
+  await expect(owner.getByText(/Tu l'offres|Déjà pris|Camille/)).toHaveCount(0);
 });
 
 test("Alex retire l'accès de Camille : sa session ne vaut plus rien", async () => {
