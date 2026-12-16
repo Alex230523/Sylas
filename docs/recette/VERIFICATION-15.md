@@ -2,11 +2,11 @@
 
 ## 1. Vérifié automatiquement (16 décembre 2026)
 
-| Contrôle                                           | Commande                   | Résultat       |
-| -------------------------------------------------- | -------------------------- | -------------- |
-| Lint (dont la règle des actions), types, unitaires | `npm run check`            | RESULTAT_CHECK |
-| Intégration                                        | `npm run test:integration` | RESULTAT_INTEG |
-| Bout en bout                                       | `npm run test:e2e`         | RESULTAT_E2E   |
+| Contrôle                                           | Commande                   | Résultat                                                        |
+| -------------------------------------------------- | -------------------------- | --------------------------------------------------------------- |
+| Lint (dont la règle des actions), types, unitaires | `npm run check`            | Vert, 480 tests (6 nouveaux : `actions.test.ts`)                |
+| Intégration                                        | `npm run test:integration` | Vert, 412 tests (6 nouveaux : `actions.integration.ts`)         |
+| Bout en bout                                       | `npm run test:e2e`         | Vert, 92 parcours (tâches, capture et fenêtres par les actions) |
 
 ## 2. À vérifier par Alex (après `mettre-a-jour.sh`)
 
