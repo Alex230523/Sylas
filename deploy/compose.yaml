@@ -257,7 +257,7 @@ services:
       - ${SYLAS_DATA_PATH:-./data}/paperless/broker:/data
 
   paperless:
-    image: ghcr.io/paperless-ngx/paperless-ngx:3.5.1
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.1
     profiles: [documents]
     restart: unless-stopped
     environment:
