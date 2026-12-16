@@ -10,6 +10,7 @@ const PAGES: Partial<Record<keyof typeof SPACES, string>> = {
   livres: "/proches/livres",
   calendrier: "/proches/calendrier",
   maison: "/proches/maison",
+  streameo: "/proches/streameo",
 };
 
 /**

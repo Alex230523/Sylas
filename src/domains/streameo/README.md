@@ -6,10 +6,11 @@ TypeScript pur comme tout le cœur (ADR 0002). La route `POST /api/capture/strea
 
 ## Fichiers
 
-| Fichier     | Rôle                                                                                                                                                    | Pur ? |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `format.ts` | Ce qui se reprend, pourcentage, titres (« Série — S1 · É3 : Titre »), durées, paliers de films, lien « Reprendre » sûr, événement « en direct »         | oui   |
-| `watch.ts`  | Réception d'un lot (idempotente, triée), profils, reprise, historique, films finis sur une période, paliers, chiffres de l'année, « Oublier », réglages | non   |
+| Fichier              | Rôle                                                                                                                                                                           | Pur ? |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `format.ts`          | Ce qui se reprend, pourcentage, titres (« Série — S1 · É3 : Titre »), durées, paliers de films, lien « Reprendre » sûr, événement « en direct »                                | oui   |
+| `shared-streameo.ts` | Lot 16 : l'espace « Streameo » des proches — relier un profil à un proche (`assignProfile`), ce qu'il voit (reprise et historique de ses profils), oublier une de ses lectures | non   |
+| `watch.ts`           | Réception d'un lot (idempotente, triée), profils, reprise, historique, films finis sur une période, paliers, chiffres de l'année, « Oublier », réglages                        | non   |
 
 ## Tables (migration 0025)
 
@@ -21,10 +22,13 @@ TypeScript pur comme tout le cœur (ADR 0002). La route `POST /api/capture/strea
 | `media_events_seen` | Identifiants des événements reçus (doublons), oubliés après 30 jours                                                           |
 | `media_settings`    | Une ligne : l'adresse de Streameo (les liens « Reprendre » doivent y mener)                                                    |
 
+Lot 16 (migration 0039) : `media_profiles.member_user_id`, le proche relié à un profil (délié si le proche est retiré).
+
 ## Événements
 
 - **Émis** : `media.playback_started` (type de vidéo, en direct ou non), `media.playback_finished` (type, première fois ou non), `media.watch_forgotten`. Jamais un titre ni un profil.
-- **Audit** : `media.settings_saved`, `media.watch_forgotten`.
+- **Émis (lot 16)** : `member.streameo_profile_assigned` (relié ou non).
+- **Audit** : `media.settings_saved`, `media.watch_forgotten`, `members.streameo_profile_assigned`.
 - **Écoutés** : aucun.
 
 ## Règles

@@ -271,6 +271,8 @@ const ACTIONS = {
   "health.shopping.remove": health.removeShoppingAction,
   "health.shopping.clear": health.clearShoppingAction,
   "streameo.watch.forget": home.forgetWatchAction,
+  "streameo.profile.assign": home.assignStreameoProfileAction,
+  "streameo.watch.forget_mine": spaces.forgetMyWatchAction,
   "streameo.settings.update": home.updateMediaSettingsAction,
   "members.invite": members.inviteMemberAction,
   "members.invitation.revoke": members.revokeInvitationAction,

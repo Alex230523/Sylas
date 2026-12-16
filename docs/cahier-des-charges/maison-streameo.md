@@ -31,6 +31,8 @@ Voyages (dates du mode absence), Mails (réponse automatique), Hall of Fame (fil
 
 Lot 16 — espace « Maison » des proches : lumières, prises, ventilateurs, chauffage, volets et lecteurs, pièce par pièce, avec la température ; en écriture, ils les pilotent. Jamais les serrures, l'alarme, les portes, les fenêtres, la présence, les scènes ni les scripts.
 
+Lot 16 — espace « Streameo » des proches : Alex relie un profil de Streameo à un proche (Réglages › Proches) ; le proche voit la reprise et l'historique de ce profil, et peut en oublier une lecture. Jamais les profils d'Alex ni des autres.
+
 ## Points ouverts
 
 - Garder deux baies du NAS libres pour les vidéos de Streameo.

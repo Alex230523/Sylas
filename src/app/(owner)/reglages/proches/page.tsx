@@ -3,6 +3,8 @@ import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { Panel } from "@/components/hud";
 import { MembersSettings } from "@/components/members/members-settings";
 import { SharedCalendars } from "@/components/members/shared-calendars";
+import { StreameoProfiles } from "@/components/members/streameo-profiles";
+import { profilesForSharing } from "@/domains/streameo/shared-streameo";
 import { calendarsForSharing } from "@/domains/calendar/shared-calendar";
 import { listInvitations, listMembers, MAX_MEMBERS, SPACES } from "@/domains/members/members";
 import { isRecentAuth } from "@/lib/auth/owner";
@@ -19,7 +21,12 @@ export const metadata = { title: "Proches" };
 export default async function MembersSettingsPage() {
   const session = await requireOwnerPage();
   const pool = getPool();
-  const [members, invitations, calendars] = await Promise.all([listMembers(pool), listInvitations(pool), calendarsForSharing(pool)]);
+  const [members, invitations, calendars, profiles] = await Promise.all([
+    listMembers(pool),
+    listInvitations(pool),
+    calendarsForSharing(pool),
+    profilesForSharing(pool),
+  ]);
   const spaces = Object.entries(SPACES).map(([id, s]) => ({ id, label: s.label, hint: s.hint, levels: [...s.levels] }));
   return (
     <div className="stack">
@@ -62,6 +69,12 @@ export default async function MembersSettingsPage() {
             les notes ni les invités. Astuce : un calendrier « Commun » dans Apple Calendar.
           </p>
           <SharedCalendars calendars={calendars} />
+        </Panel>
+        <Panel id="streameo" title="Profils Streameo" span={12}>
+          <p className="tiny soft">
+            Un proche qui a l&apos;espace « Streameo » voit la reprise et l&apos;historique des profils reliés à lui, jamais les autres.
+          </p>
+          <StreameoProfiles profiles={profiles} members={members.map((m) => ({ id: m.id, name: m.name }))} />
         </Panel>
       </div>
     </div>

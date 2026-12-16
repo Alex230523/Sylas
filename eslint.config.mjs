@@ -509,6 +509,11 @@ const writesGoThroughActions = {
             message: "Partager un calendrier : action « calendar.calendar.share » (lot 16).",
           },
           {
+            name: "@/domains/streameo/shared-streameo",
+            importNames: ["assignProfile", "forgetMemberWatch"],
+            message: "Espace « Streameo » : passer par une action (lot 16).",
+          },
+          {
             name: "@/domains/inventory/shared-library",
             importNames: ["requestBorrow", "cancelBorrowRequest"],
             message: "Espace « Livres » : passer par une action (memberAction, lot 16).",

@@ -80,3 +80,22 @@ Signature : ☐ Alex, le ……
 - [ ] Repasser la Maison en lecture : les boutons disparaissent, l'état reste.
 
 Signature : ☐ Alex, le ……
+
+## 5. Cinquième partie : l'espace « Streameo »
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                              | Commande                   | Résultat                                                               |
+| ------------------------------------- | -------------------------- | ---------------------------------------------------------------------- |
+| Lint, mise en forme, types, unitaires | `npm run check`            | Vert, 499 tests (politique des actions Streameo ajoutée)               |
+| Intégration                           | `npm run test:integration` | Vert, 450 tests (4 nouveaux : `shared-streameo.integration.ts`)        |
+| Bout en bout                          | `npm run test:e2e`         | Vert, 97 parcours (Alex relie un profil ; le proche reprend et oublie) |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`, Streameo relié)
+
+- [ ] Créer dans Streameo un profil pour ton proche de test, y lancer une vidéo.
+- [ ] Réglages › Proches › Profils Streameo : relier ce profil au proche.
+- [ ] Depuis son compte : « Mes espaces » › Streameo montre sa reprise (avec « Reprendre ») et pas tes lectures.
+- [ ] « Oublier » une lecture : elle disparaît de sa reprise, les tiennes restent.
+
+Signature : ☐ Alex, le ……
