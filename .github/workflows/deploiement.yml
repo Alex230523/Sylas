@@ -2,13 +2,25 @@
 # Déploiement : construire les images Docker de SYLAS, démarrer la pile,
 # sauvegarder puis restaurer (restic local, puis par rclone comme Google Drive).
 #
-# Le plus long des contrôles (jusqu'à 40 minutes) : il ne tourne que pour une
-# pull request qui touche à ce qu'il vérifie, chaque lundi sur main, et à la
-# demande (« Run workflow »). Voir ci.yml pour la raison (quota de minutes).
+# Le plus long des contrôles (jusqu'à 40 minutes) : il ne tourne que quand on
+# touche à ce qu'il vérifie (pull request ou fusion), chaque lundi sur main, et
+# à la demande (« Run workflow »).
 # ──────────────────────────────────────────────────────────────────────────
 name: Déploiement
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "db/migrations/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".nvmrc"
+      - ".github/workflows/deploiement.yml"
   pull_request:
     paths:
       - "deploy/**"

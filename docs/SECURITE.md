@@ -159,4 +159,4 @@ Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie 
 
 ## Signaler un problème
 
-Projet personnel : tout problème de sécurité se note dans une issue **privée** du dépôt (ou directement à Alex), jamais dans un fichier public.
+Le dépôt est public ([ADR 0051](decisions/0051-depot-public.md)) : un problème de sécurité se signale en privé, par « Report a vulnerability » dans l'onglet Security du dépôt (ou directement à Alex), jamais dans une issue ni un fichier public.

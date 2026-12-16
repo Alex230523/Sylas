@@ -26,7 +26,7 @@ git clone https://github.com/Alex230523/Sylas.git app
 cd app/deploy
 ```
 
-Le dépôt est privé : utiliser un jeton GitHub **à lecture seule** limité à ce dépôt (Settings › Developer settings › Fine-grained tokens › Contents: Read). Si `git` manque sur le NAS : `docker run --rm -it -v "$PWD":/git alpine/git clone https://github.com/Alex230523/Sylas.git app`.
+Le dépôt est public depuis le 16/12/2026 : le clone ne demande rien. S'il redevient privé, utiliser un jeton GitHub **à lecture seule** limité à ce dépôt (Settings › Developer settings › Fine-grained tokens › Contents: Read). Si `git` manque sur le NAS : `docker run --rm -it -v "$PWD":/git alpine/git clone https://github.com/Alex230523/Sylas.git app`.
 
 ## 3. Configurer
 

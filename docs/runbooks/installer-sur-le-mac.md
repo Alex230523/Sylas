@@ -10,7 +10,7 @@ Pour le lot 14 : faire tourner SYLAS sur le Mac d'Alex et brancher les **vrais c
 2. **Docker Desktop** ([docker.com](https://www.docker.com/products/docker-desktop/)), gratuit pour un usage personnel. Réglages › Resources : au moins **4 Go** de mémoire pour Docker. Puis, dans le Terminal, vérifier `docker --version`. Si « command not found » : `echo 'export PATH="$HOME/.docker/bin:$PATH"' >> ~/.zprofile` (ou `~/.bash_profile` si le Terminal est en bash), fermer et rouvrir le Terminal.
 3. **De la place** : au moins **30 Go libres** sur le disque. Construire les images en demande une dizaine, et un disque plein ne le dit pas : la construction échoue sur « read-only file system ». Après avoir libéré de la place, quitter et relancer Docker Desktop.
 4. **Tailscale** déjà installé sur le Mac et l'iPhone. Console Tailscale › **DNS** : **MagicDNS** et **HTTPS Certificates** activés ; noter le nom du tailnet. Console › Settings › **Keys** : une clé d'authentification à usage unique.
-5. **Accès au dépôt privé** pour les mises à jour : `brew install gh`, puis `gh auth login` (GitHub.com, HTTPS, navigateur) et `gh auth setup-git`. Sans cela, `git pull` demande un mot de passe que GitHub refuse.
+5. **Accès au dépôt** pour les mises à jour : il est public depuis le 16/12/2026, `git pull` n'a besoin de rien. S'il redevient privé : `brew install gh`, puis `gh auth login` (GitHub.com, HTTPS, navigateur) et `gh auth setup-git` ; sans cela, `git pull` demande un mot de passe que GitHub refuse.
 6. Facultatif, pour que SYLAS tourne écran éteint : Réglages Système › Batterie › Options › « Empêcher la suspension automatique sur secteur lorsque l'écran est éteint ».
 
 ## 1. Récupérer le code

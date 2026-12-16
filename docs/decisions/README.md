@@ -54,5 +54,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0048 | [IA multifournisseur et politique des données](0048-ia-multifournisseur.md)                                                                   | Acceptée (lot 18)                  |
 | 0049 | [Hors ligne, version 1 : tâches, agenda, notes](0049-hors-ligne-v1.md)                                                                        | Acceptée (lot 19)                  |
 | 0050 | [Matrice d'autonomie de l'IA, appliquée par le serveur](0050-matrice-d-autonomie.md)                                                          | Acceptée (lot 17)                  |
+| 0051 | [Le dépôt de code est public](0051-depot-public.md)                                                                                           | Acceptée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

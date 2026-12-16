@@ -55,11 +55,13 @@ Dependabot ouvre une pull request pour les fichiers compose (groupe `postgres`) 
 
 Message « The job was not started because recent account payments have failed or your spending limit needs to be increased » : ce n'est pas le code, c'est le quota de minutes GitHub Actions du compte (dépôt privé, environ 2 000 minutes par mois sur le plan gratuit). Régler le paiement ou le plafond dans GitHub › Settings › Billing and plans, ou attendre le début du cycle de facturation suivant, puis relancer la CI (« Re-run all jobs »). En attendant, la recette locale (`npm run check`, `npm run test:integration`, `npm run test:e2e`) fait les mêmes contrôles.
 
-Pour tenir dans le quota (décembre 2026) :
+Depuis le 16/12/2026, le dépôt est **public** : les minutes de GitHub Actions sont gratuites et ce message ne devrait plus apparaître. Les contrôles restent filtrés, pour des retours plus rapides :
 
-- **CI** (`ci.yml`) : seulement sur une pull request qui touche au code (pas une pull request de documentation seule), et chaque lundi sur `main`. Plus de relance après une fusion : la pull request vient de passer les mêmes contrôles.
-- **Déploiement** (`deploiement.yml`, images Docker, sauvegarde et restauration, le plus long) : seulement si la pull request touche `deploy/`, le `Dockerfile`, les migrations, `scripts/` ou les dépendances ; chaque lundi sur `main` ; et à la demande (onglet Actions › Déploiement › « Run workflow »).
+- **CI** (`ci.yml`) : sur une pull request ou une fusion qui touche au code (pas la documentation seule), et chaque lundi sur `main`.
+- **Déploiement** (`deploiement.yml`, images Docker, sauvegarde et restauration, le plus long) : seulement quand on touche `deploy/`, le `Dockerfile`, les migrations, `scripts/` ou les dépendances ; chaque lundi sur `main` ; et à la demande (onglet Actions › Déploiement › « Run workflow »).
 - **Dependabot** : une fois par mois, pour les dépendances npm aussi.
+
+Si le dépôt redevient privé : retirer le déclencheur `push` des deux workflows divise à peu près par deux les minutes consommées.
 
 ## Versions majeures reportées
 

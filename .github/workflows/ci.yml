@@ -7,15 +7,20 @@
 #   bout-en-bout parcours Playwright complet (installation, TOTP, passkey…)
 #
 # Les images Docker, la sauvegarde et la restauration ont leur propre workflow
-# (deploiement.yml). Le dépôt est privé : chaque minute compte dans le quota
-# gratuit de GitHub (environ 2 000 par mois). D'où, depuis décembre 2026 :
-# pas de relance après la fusion (la pull request vient de passer les mêmes
-# contrôles), rien pour une pull request de documentation seule, et un
-# passage complet chaque lundi sur main.
+# (deploiement.yml). Le dépôt est public depuis le 16/12/2026 : les minutes
+# sont gratuites. On garde quand même les filtres, pour des retours plus
+# rapides : rien pour une pull request de documentation seule, et un passage
+# complet chaque lundi. Si le dépôt redevient privé (quota d'environ 2 000
+# minutes par mois), retirer `push` ci-dessous suffit à diviser la note.
 # ──────────────────────────────────────────────────────────────────────────
 name: CI
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   pull_request:
     paths-ignore:
       - "docs/**"
