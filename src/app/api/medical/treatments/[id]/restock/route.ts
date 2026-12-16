@@ -1,20 +1,15 @@
-import { restockSchema, restockTreatment } from "@/domains/health/treatments";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/medical/treatments/:id/restock { quantity } — « J'ai racheté » (connexion récente). */
+/** POST /api/medical/treatments/:id/restock { quantity } — « J'ai racheté » (connexion récente). Action `health.treatment.restock`. */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request, { recentAuth: true });
-    const { id } = await params;
-    const input = await readJson(request, restockSchema);
-    await restockTreatment(getPool(), id, input, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "health.treatment.restock", (body) => ({ ...(body as object), id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

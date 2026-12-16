@@ -1,24 +1,20 @@
 import { z } from "zod";
 import { AppError } from "@/lib/errors";
-import { acceptSuggestion, rejectSuggestion } from "@/domains/finances/categories";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/finances/transactions/:id/proposition { decision: "accepter" | "ecarter" } — la proposition de Claude. */
+/** POST /api/finances/transactions/:id/proposition { decision: "accepter" | "ecarter" } — la proposition de Claude. Action `finances.suggestion.decide`. */
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ decision: z.enum(["accepter", "ecarter"]) });
+function transactionId(id: string): string {
+  if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND", "transaction introuvable");
+  return id;
+}
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND", "transaction introuvable");
-    const { decision } = await readJson(request, schema);
-    if (decision === "accepter") await acceptSuggestion(getPool(), id, "owner");
-    else await rejectSuggestion(getPool(), id, "owner");
+    const id = transactionId((await params).id);
+    await ownerAction(request, "finances.suggestion.decide", (body) => ({ ...(body as object), id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

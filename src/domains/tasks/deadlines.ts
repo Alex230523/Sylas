@@ -108,6 +108,7 @@ export async function saveDeadline(
   db: Queryable,
   id: string | null,
   input: z.input<typeof deadlineInputSchema>,
+  actor: Actor,
 ): Promise<RecurringDeadline> {
   const d = deadlineInputSchema.parse(input);
   const values = [
@@ -121,31 +122,37 @@ export async function saveDeadline(
     d.importance,
     d.enabled,
   ];
-  const row = await guard(async () =>
-    id
-      ? (
-          await db.query<DeadlineRecord>(
-            `UPDATE recurring_deadlines SET title = $2, notes = $3, context_id = $4, category_id = $5, first_due_on = $6,
-                    recurrence = $7, lead_days = $8, importance = $9, enabled = $10
-              WHERE id = $1 RETURNING ${COLUMNS}`,
-            [id, ...values],
-          )
-        ).rows[0]
-      : (
-          await db.query<DeadlineRecord>(
-            `INSERT INTO recurring_deadlines (title, notes, context_id, category_id, first_due_on, recurrence, lead_days, importance, enabled)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${COLUMNS}`,
-            values,
-          )
-        ).rows[0],
-  );
-  if (!row) throw new AppError("NOT_FOUND");
-  return toDeadline(row, localDate());
+  return withTransaction(db, async (client) => {
+    const row = await guard(async () =>
+      id
+        ? (
+            await client.query<DeadlineRecord>(
+              `UPDATE recurring_deadlines SET title = $2, notes = $3, context_id = $4, category_id = $5, first_due_on = $6,
+                      recurrence = $7, lead_days = $8, importance = $9, enabled = $10
+                WHERE id = $1 RETURNING ${COLUMNS}`,
+              [id, ...values],
+            )
+          ).rows[0]
+        : (
+            await client.query<DeadlineRecord>(
+              `INSERT INTO recurring_deadlines (title, notes, context_id, category_id, first_due_on, recurrence, lead_days, importance, enabled)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${COLUMNS}`,
+              values,
+            )
+          ).rows[0],
+    );
+    if (!row) throw new AppError("NOT_FOUND");
+    await emitEvent(client, { type: "deadline.changed", actor, payload: { deadlineId: row.id, action: id ? "updated" : "created" } });
+    return toDeadline(row, localDate());
+  });
 }
 
-export async function deleteDeadline(db: Queryable, id: string): Promise<void> {
-  const result = await db.query(`DELETE FROM recurring_deadlines WHERE id = $1`, [id]);
-  if (!result.rowCount) throw new AppError("NOT_FOUND");
+export async function deleteDeadline(db: Queryable, id: string, actor: Actor): Promise<void> {
+  await withTransaction(db, async (client) => {
+    const result = await client.query(`DELETE FROM recurring_deadlines WHERE id = $1`, [id]);
+    if (!result.rowCount) throw new AppError("NOT_FOUND");
+    await emitEvent(client, { type: "deadline.changed", actor, payload: { deadlineId: id, action: "deleted" } });
+  });
 }
 
 /** Échéances entrées dans leur délai de préparation (avec ou sans tâche déjà créée). */

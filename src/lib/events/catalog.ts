@@ -111,6 +111,7 @@ export const EVENT_SCHEMAS = {
   // Lot 1 · Automatisations du lot (modèles de préparation, échéances récurrentes)
   "automation.template_applied": z.object({ templateId: id, tasksCreated: z.number().int().nonnegative() }),
   "automation.deadline_task_created": z.object({ deadlineId: id, dueOn: z.string() }),
+  "deadline.changed": z.object({ deadlineId: id, action: z.enum(["created", "updated", "deleted"]) }),
   // Lot 1 · Import Notion (scripts/import-notion.ts)
   "import.notion_completed": z.object({
     projects: z.number().int().nonnegative(),
@@ -345,6 +346,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "calendar.change_failed": "Agenda : envoi en échec",
   "automation.template_applied": "Modèle de tâches appliqué",
   "automation.deadline_task_created": "Échéance récurrente : tâche créée",
+  "deadline.changed": "Échéance récurrente : ajoutée, modifiée ou retirée",
   "import.notion_completed": "Import Notion",
   "mail.received": "Mail reçu",
   "mail.triaged": "Mail trié",

@@ -1,17 +1,12 @@
-import { financeSettingsPatchSchema, updateFinanceSettings } from "@/domains/finances/settings";
-import { assertSameOrigin, failure, json, readJson, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/finances/reglages — classement par Claude (seuil, plafond) et intervalle de la synchro bancaire. */
+/** PATCH /api/finances/reglages — classement par Claude (seuil, plafond) et intervalle de la synchro bancaire. Action `finances.settings.update`. */
 export const dynamic = "force-dynamic";
 
 export async function PATCH(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const input = await readJson(request, financeSettingsPatchSchema);
-    return json(await updateFinanceSettings(getPool(), input, "owner", requestMeta(request)));
+    return json(await ownerAction(request, "finances.settings.update"));
   } catch (error) {
     return failure(error);
   }

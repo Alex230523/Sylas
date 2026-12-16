@@ -1,4 +1,4 @@
-# Recette du lot 15 — Couche d'actions (première partie)
+# Recette du lot 15 — Couche d'actions
 
 ## 1. Vérifié automatiquement (16 décembre 2026)
 
@@ -15,5 +15,25 @@
 - [ ] Placer une tâche dans l'agenda : l'événement apparaît dans Apple Calendar.
 - [ ] Une fenêtre de projet : noter une journée défrayée, un sponsor, un versement.
 - [ ] Réglages › Sécurité › journal d'audit : les écritures du jour y sont ; aucun « action.denied » (personne d'autre que toi n'écrit).
+
+Signature : ☐ Alex, le ……
+
+## 3. Deuxième partie : agenda, finances, budget, santé
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                                           | Commande                   | Résultat                                                                        |
+| -------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| Lint (dont la règle des actions), types, unitaires | `npm run check`            | Vert, 483 tests (3 nouveaux : politique de l'agenda, des finances, de la santé) |
+| Intégration                                        | `npm run test:integration` | Vert, 415 tests (3 nouveaux : échéance et son événement, santé, budget)         |
+| Bout en bout                                       | `npm run test:e2e`         | Vert, 92 parcours (agenda, finances, budget et santé passent par les actions)   |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Agenda : créer un événement, le déplacer, le supprimer ; il suit dans Apple Calendar.
+- [ ] Finances : classer une transaction ; accepter ou écarter une proposition de Claude.
+- [ ] Réglages › Budget : ajouter puis retirer un coût fixe.
+- [ ] Santé : ajouter un vaccin (SYLAS redemande la connexion si elle date) ; « C'est pris » sur un créneau.
+- [ ] Réglages › Sécurité › journal d'audit : aucun « action.denied ».
 
 Signature : ☐ Alex, le ……

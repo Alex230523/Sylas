@@ -1,17 +1,12 @@
-import { saveVaccine, vaccineInputSchema } from "@/domains/health/records";
-import { assertSameOrigin, failure, json, readJson } from "@/server/http";
-import { getKeyring, getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** POST /api/medical/vaccines — nouveau vaccin (connexion récente). */
+/** POST /api/medical/vaccines — nouveau vaccin (connexion récente). Action `health.vaccine.create`. */
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request, { recentAuth: true });
-    const input = await readJson(request, vaccineInputSchema);
-    return json({ id: await saveVaccine(getPool(), getKeyring(), null, input, "owner") }, { status: 201 });
+    return json(await ownerAction(request, "health.vaccine.create"), { status: 201 });
   } catch (error) {
     return failure(error);
   }

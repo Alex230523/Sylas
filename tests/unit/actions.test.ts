@@ -34,6 +34,41 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
     for (const action of listActions().filter((a) => a.module === "cockpit")) expect(authorize(agent, action).allowed).toBe(false);
   });
 
+  it("agenda : un événement se propose à la validation ; relancer un envoi en échec, l'IA le fait seule", () => {
+    for (const name of ["calendar.event.create", "calendar.event.update", "calendar.event.delete", "calendar.calendar.update"] as const) {
+      expect(authorize(agent, getAction(name))).toEqual({ allowed: false, reason: `${name} demande la validation d'Alex` });
+    }
+    expect(authorize(agent, getAction("calendar.outbox.retry")).allowed).toBe(true);
+    expect(authorize(agent, getAction("tasks.deadline.create")).allowed).toBe(true);
+    expect(authorize(agent, getAction("tasks.deadline.delete")).allowed).toBe(false);
+  });
+
+  it("finances : l'IA classe seule, mais ne tranche pas ses propositions ni ne touche à ses limites", () => {
+    expect(authorize(agent, getAction("finances.transaction.categorize")).allowed).toBe(true);
+    for (const name of [
+      "finances.suggestion.decide",
+      "finances.auto_category.undo",
+      "finances.settings.update",
+      "budget.settings.update",
+    ] as const) {
+      expect(authorize(agent, getAction(name))).toEqual({ allowed: false, reason: `${name} est interdit aux agents` });
+    }
+    expect(authorize(agent, getAction("finances.advance.mark")).allowed).toBe(false);
+  });
+
+  it("santé : interdit à toute IA, connexion récente exigée sauf pour noter une prise", () => {
+    const health = listActions().filter((a) => a.module === "sante");
+    expect(health.length).toBeGreaterThan(20);
+    for (const action of health) {
+      expect(action.name).toMatch(/^health\./);
+      expect(action.agents).toBe("forbidden");
+      expect(authorize(agent, action).allowed).toBe(false);
+      expect(authorize(capture, action).allowed).toBe(false);
+    }
+    const withoutRecentAuth = health.filter((a) => !a.recentAuth).map((a) => a.name);
+    expect(withoutRecentAuth.sort()).toEqual(["health.intake.record", "health.slot.confirm"]);
+  });
+
   it("l'acteur du journal suit qui agit", () => {
     expect(actorOf(owner)).toBe("owner");
     expect(actorOf(capture)).toBe("owner");

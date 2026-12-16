@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { Actor } from "../lib/audit/audit";
+import type { Keyring } from "../lib/crypto/field-encryption";
 import type { PoolClient } from "../lib/db";
 
 /**
@@ -37,6 +38,12 @@ export type Principal =
 /** ADR 0050 : ce qu'une IA peut faire seule, ce qui demande la validation d'Alex, ce qui lui est interdit. */
 export type AgentPolicy = "autonomous" | "validation" | "forbidden";
 
+/**
+ * Ce que la porte prête à l'action en plus de la base. Le trousseau est
+ * passé par une fonction : il n'est lu que par les actions qui chiffrent.
+ */
+export type ActionServices = { keyring?: () => Keyring };
+
 export type ActionContext = {
   /** Le client de LA transaction de l'action : tout ce que fait `run` réussit ou échoue ensemble. */
   db: PoolClient;
@@ -44,6 +51,7 @@ export type ActionContext = {
   actor: Actor;
   principal: Principal;
   meta: { ipAddress?: string | null; userAgent?: string | null };
+  services: ActionServices;
 };
 
 export type ActionDefinition<S extends z.ZodType = z.ZodType, R = unknown> = {
@@ -58,6 +66,11 @@ export type ActionDefinition<S extends z.ZodType = z.ZodType, R = unknown> = {
   agents: AgentPolicy;
   /** Les portées de jeton qui peuvent l'appeler ; aucune par défaut. */
   tokenScopes?: readonly TokenScope[];
+  /**
+   * Alex doit s'être connecté il y a peu (zone protégée : santé, secrets).
+   * La porte d'une session le vérifie avant de lire la demande.
+   */
+  recentAuth?: boolean;
   run: (ctx: ActionContext, input: z.output<S>) => Promise<R>;
 };
 
@@ -91,6 +104,13 @@ export function authorize(principal: Principal, action: Pick<ActionDefinition, "
         reason: action.agents === "validation" ? `${action.name} demande la validation d'Alex` : `${action.name} est interdit aux agents`,
       };
   }
+}
+
+/** Le trousseau de chiffrement, pour une action qui écrit un champ chiffré. */
+export function keyringOf(ctx: ActionContext): Keyring {
+  const keyring = ctx.services.keyring?.();
+  if (!keyring) throw new Error("cette action chiffre : la porte doit lui passer le trousseau");
+  return keyring;
 }
 
 /** L'acteur inscrit dans les événements et l'audit, d'après qui agit. */

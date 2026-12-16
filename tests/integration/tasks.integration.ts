@@ -199,14 +199,19 @@ describe("modèles de préparation et de suivi", () => {
 
 describe("échéances récurrentes", () => {
   it("crée la tâche quand l'échéance entre dans son délai, une seule fois", async () => {
-    const deadline = await saveDeadline(db.pool, null, {
-      title: "Assemblée générale de l'ASBL",
-      firstDueOn: "2026-06-30",
-      recurrence: "FREQ=YEARLY",
-      leadDays: 30,
-      contextId: "tigerstorm",
-      categoryId: "administratif",
-    });
+    const deadline = await saveDeadline(
+      db.pool,
+      null,
+      {
+        title: "Assemblée générale de l'ASBL",
+        firstDueOn: "2026-06-30",
+        recurrence: "FREQ=YEARLY",
+        leadDays: 30,
+        contextId: "tigerstorm",
+        categoryId: "administratif",
+      },
+      "owner",
+    );
     expect(deadline.nextDueOn).toBe("2027-06-30");
     expect(await generateDeadlineTasks(db.pool, "automation:test", "2027-05-15")).toBe(0);
     expect(await generateDeadlineTasks(db.pool, "automation:test", "2027-06-01")).toBe(1);

@@ -1,19 +1,15 @@
-import { removePractitioner } from "@/domains/health/records";
-import { assertSameOrigin, failure, json } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** DELETE /api/medical/practitioners/:personId — ne plus compter cette personne parmi les soignants. */
+/** DELETE /api/medical/practitioners/:personId — ne plus compter cette personne parmi les soignants (connexion récente). Action `health.practitioner.remove`. */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request, { recentAuth: true });
-    const { id } = await params;
-    await removePractitioner(getPool(), id, "owner");
+    const id = uuidParam((await params).id);
+    await ownerAction(request, "health.practitioner.remove", () => ({ personId: id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

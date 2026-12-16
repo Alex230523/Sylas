@@ -1,18 +1,13 @@
-import { calendarUpdateSchema, updateCalendar } from "@/domains/calendar/calendars";
-import { assertSameOrigin, failure, json, readJson, requestMeta } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/calendars/:id { contextId?, syncEnabled?, isDefault? } — réglages d'un calendrier. */
+/** PATCH /api/calendars/:id { contextId?, syncEnabled?, isDefault? } — réglages d'un calendrier. Action `calendar.calendar.update`. */
 export const dynamic = "force-dynamic";
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
-    const { id } = await params;
-    const input = await readJson(request, calendarUpdateSchema);
-    return json({ calendar: await updateCalendar(getPool(), id, input, "owner", requestMeta(request)) });
+    const id = uuidParam((await params).id);
+    return json({ calendar: await ownerAction(request, "calendar.calendar.update", (settings) => ({ id, settings })) });
   } catch (error) {
     return failure(error);
   }
