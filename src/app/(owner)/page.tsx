@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Empty, Orb, Panel } from "@/components/hud";
 import { MarkAllRead } from "@/components/notifications/mark-all-read";
-import { formatAgo, formatDay, formatDayLong, formatTime, greeting } from "@/components/format";
+import { formatAgo, formatDay, formatDayLong, formatTime } from "@/components/format";
 import { ListenButton } from "@/components/assistant/chat";
 import { ProposalCard } from "@/components/assistant/proposal-card";
 import { MailList } from "@/components/mail/mail-list";
@@ -16,8 +16,22 @@ import { NextUp } from "@/components/today/next-up";
 import { TodayFrame } from "@/components/today/today-frame";
 import { ProjectsPanel, type ProjectCard } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
+import { FinancesPanel } from "@/components/today/finances";
+import { SportWeeks } from "@/components/today/sport-weeks";
 import { addDays, daysBetween, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "@/lib/time";
-import { MOMENTS, momentOf, nextUp, projectBubbles, weekOverview, yearAgo, type Moment, type UpcomingItem } from "@/lib/today";
+import {
+  conflictSuggestion,
+  MOMENTS,
+  momentGreeting,
+  momentOf,
+  nextUp,
+  projectBubbles,
+  weekOverview,
+  workoutsPerWeek,
+  yearAgo,
+  type Moment,
+  type UpcomingItem,
+} from "@/lib/today";
 import { listOccurrences, type OccurrenceView } from "@/domains/calendar/events";
 import { listCategories } from "@/domains/tasks/categories";
 import { countTaskViews, listTasks, type Task } from "@/domains/tasks/tasks";
@@ -36,8 +50,9 @@ import { countExpiringDocuments } from "@/domains/documents/documents";
 import { daySchedule } from "@/domains/health/intakes";
 import { formatSlot } from "@/domains/health/format";
 import { countOpenShopping } from "@/domains/health/shopping";
-import { formatCents } from "@/domains/finances/format";
 import { listBudgets } from "@/domains/finances/overview";
+import { monthFlow } from "@/domains/finances/month-flow";
+import { monthOf } from "@/domains/finances/format";
 import { describeFrequency, describeStreak } from "@/domains/journal/format";
 import { isWritten } from "@/domains/journal/entries";
 import { habitBoard } from "@/domains/journal/habits";
@@ -136,17 +151,19 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     hubOn ? listHubApps(pool) : [],
   ]);
   // Les prises se lisent SANS le trousseau : une heure et un nombre, jamais un nom.
-  const [slots, birthdays, expiring, shopping, budgets] = await Promise.all([
+  const [slots, birthdays, expiring, shopping, budgets, flow] = await Promise.all([
     healthOn ? daySchedule(pool, today) : [],
     crmOn ? listPeople(pool, { birthdayWithinDays: 14, sort: "birthday" }, now) : [],
     documentsOn ? countExpiringDocuments(pool, today) : null,
     healthOn ? countOpenShopping(pool) : 0,
     financesOn ? listBudgets(pool) : [],
+    financesOn ? monthFlow(pool, monthOf(today)) : null,
   ]);
-  const [rotation, readiness, weekWorkouts, habits, written] = await Promise.all([
+  const [rotation, readiness, recentWorkouts, habits, written] = await Promise.all([
     sportOn ? rotationState(pool, today) : null,
     sportOn ? getReadiness(pool, today) : null,
-    sportOn ? listWorkouts(pool, { from: monday, to: today, status: "done" }) : [],
+    // Huit semaines : celle-ci pour les chiffres, toutes pour le petit graphe.
+    sportOn ? listWorkouts(pool, { from: addDays(monday, -49), to: today, status: "done" }) : [],
     journalOn ? habitBoard(pool, today) : [],
     journalOn ? isWritten(pool, today) : true,
   ]);
@@ -253,6 +270,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         end: o.end.toISOString(),
         kind: "event" as const,
         href: eventHref(o),
+        location: o.location,
       })),
     ...timedToday.map((t) => ({
       id: t.id,
@@ -391,6 +409,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const remarks = Boolean(pendingVisit) || (lightSession && plan?.kind === "planned") || toClassify > 0;
 
   // ── Sport ──────────────────────────────────────────────────────────────
+  const weekWorkouts = recentWorkouts.filter((w) => localDate(w.startedAt) >= monday);
+  const sportWeeks = workoutsPerWeek(
+    recentWorkouts.map((w) => localDate(w.startedAt)),
+    today,
+  );
   const runKm = weekWorkouts.filter((w) => w.sport === "running").reduce((n, w) => n + (w.distanceM ?? 0), 0) / 1000;
   const activeMinutes = Math.round(weekWorkouts.reduce((n, w) => n + (w.durationSeconds ?? 0), 0) / 60);
 
@@ -409,7 +432,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     mailCounts && mailCounts["a-traiter"] > 0 ? `${plural(mailCounts["a-traiter"], "mail")} à traiter.` : "",
     proposals.length > 0 ? `${plural(proposals.length, "proposition")} à valider.` : "",
   ].filter(Boolean);
-  const greet = `${greeting(now)} ${firstName}.`;
+  // Chaque bloc du moment salue à sa façon : le briefing du matin dit bonjour même lu à 19 h.
+  const greet = (m: Moment) => `${momentGreeting(m)} ${firstName}.`;
 
   return (
     <TodayFrame
@@ -436,7 +460,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <Orb />
             <div className="stack" style={{ gap: 8 }}>
               <p className="hero-line">
-                {greet} {summary.join(" ") || "Rien ne presse pour l'instant."}
+                {greet("matin")} {summary.join(" ") || "Rien ne presse pour l'instant."}
               </p>
               {assistantOn &&
                 (briefing ? (
@@ -522,7 +546,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <Panel id="bilan" title="Bilan du jour" span={7}>
           <div className="stack" style={{ gap: 10 }}>
             <p className="hero-line">
-              {greet}{" "}
+              {greet("soir")}{" "}
               {doneToday.length > 0
                 ? `${plural(doneToday.length, "chose")} faite${doneToday.length > 1 ? "s" : ""} aujourd'hui.`
                 : "Rien de coché aujourd'hui."}
@@ -642,6 +666,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     <dd>{activeMinutes} min</dd>
                   </div>
                 </dl>
+                <SportWeeks weeks={sportWeeks} />
                 {healthOn && (
                   <p className="tiny soft">
                     Poids, tension, VO2 max : dans la <Link href="/sante">zone santé</Link>, après reconfirmation.
@@ -873,27 +898,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
-      {agendaOn && <WeekPanel week={week} today={today} />}
-
-      {budgets.length > 0 && (
-        <Panel id="finances" title="Finances" span={12} aside={<Link href="/finances">Tout voir</Link>}>
-          <ul className="money-row">
-            {budgets.map((b) => (
-              <li key={b.connectorId}>
-                <span className="tiny soft">{b.name}</span>
-                <strong className="mono" data-tone={b.status === "needs_auth" || b.status === "error" ? "critical" : undefined}>
-                  {b.status === "needs_auth" || b.status === "error" ? "En panne" : formatCents(b.balanceCents)}
-                </strong>
-                {b.toClassify > 0 && (
-                  <Link className="tiny" href={`/finances/transactions?budget=${b.connectorId}&vue=a-classer`}>
-                    {b.toClassify} à classer
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Panel>
+      {agendaOn && (
+        <WeekPanel
+          week={week}
+          today={today}
+          hats={contexts.filter((c) => c.color).map((c) => ({ id: c.id, label: c.label, color: c.color! }))}
+          suggestion={conflictSuggestion(week, today, now)}
+        />
       )}
+
+      {budgets.length > 0 && flow && <FinancesPanel budgets={budgets} flow={flow} monthName={MONTHS[month - 1]!} />}
 
       {projects.length > 0 && <ProjectsPanel projects={projects} />}
 

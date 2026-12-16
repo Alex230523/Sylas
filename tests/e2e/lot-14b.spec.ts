@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { createTask } from "../../src/domains/tasks/tasks";
 import { createPool, type Pool } from "../../src/lib/db";
-import { localDate } from "../../src/lib/time";
+import { localDate, localTime } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -74,6 +74,26 @@ test("le fil ouvre une fenêtre de détail, rendue au clavier", async () => {
 test("la semaine écrit le conflit en toutes lettres", async () => {
   const week = page.getByRole("region", { name: /^La semaine/ });
   await expect(week.getByText("Conflit : Match amical (e2e-14b) / Appel sponsor (e2e-14b)")).toBeVisible();
+  // Finitions du cockpit : la proposition de SYLAS et la légende des casquettes.
+  // Le conflit de 22 h 30 est encore à venir tant qu'il n'est pas 22 h 30 à Bruxelles.
+  if (localTime(new Date()) < "22:30") {
+    await expect(week.getByText(/SYLAS propose : .* se chevauchent/)).toBeVisible();
+    await expect(week.getByRole("link", { name: "Arranger dans l'agenda" })).toBeVisible();
+  }
+  await expect(week.getByRole("list", { name: "Couleurs des casquettes" })).toContainText("Tigerstorm");
+});
+
+test("le bandeau, les finances du mois et le sport suivent la maquette", async () => {
+  await expect(page.getByRole("region", { name: "Prochaine chose" }).getByRole("link", { name: "Mode concentration" })).toBeVisible();
+  const finances = page.getByRole("region", { name: /^Finances ·/ });
+  await expect(finances.getByText("Sorties du mois")).toBeVisible();
+  await expect(finances.getByRole("heading", { name: "Dépenses par catégorie" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Santé et sport/ }).getByText(/^Séances par semaine, les huit dernières/)).toBeVisible();
+  // Le bloc du matin dit bonjour, même affiché le soir.
+  await page.goto("/?moment=matin");
+  await expect(page.locator("#briefing .hero-line")).toContainText("Bonjour");
+  await expectNoA11yViolations(page);
+  await page.goto("/?moment=journee");
 });
 
 test("le filtre par casquette ne garde que Prêt, et la carte Prêt a sa bulle rouge", async () => {

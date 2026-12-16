@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { describeCountdown, findConflicts, momentOf, nextUp, projectBubbles, weekOverview, yearAgo, type WeekEvent } from "@/lib/today";
+import {
+  conflictSuggestion,
+  describeCountdown,
+  directionsUrl,
+  findConflicts,
+  momentGreeting,
+  momentOf,
+  nextUp,
+  projectBubbles,
+  weekOverview,
+  workoutsPerWeek,
+  yearAgo,
+  type WeekEvent,
+} from "@/lib/today";
 
 const ev = (id: string, start: string, end: string, extra: Partial<WeekEvent> = {}): WeekEvent => ({
   id,
@@ -109,5 +122,53 @@ describe("il y a un an", () => {
 
   it("ramène le 29 février au 28", () => {
     expect(yearAgo([{ on: "2027-02-28" }], "2028-02-29", 0)).toEqual([{ on: "2027-02-28" }]);
+  });
+});
+
+describe("finitions du cockpit (maquette du 15 décembre)", () => {
+  it("le bloc du matin dit bonjour, celui du soir bonsoir, quelle que soit l'heure", () => {
+    expect(momentGreeting("matin")).toBe("Bonjour");
+    expect(momentGreeting("journee")).toBe("Bonjour");
+    expect(momentGreeting("soir")).toBe("Bonsoir");
+  });
+
+  it("l'itinéraire ouvre Plans avec le lieu encodé", () => {
+    expect(directionsUrl(" Rue de l'Exemple 12, Bruxelles ")).toBe(
+      "https://maps.apple.com/?daddr=Rue%20de%20l'Exemple%2012%2C%20Bruxelles",
+    );
+  });
+
+  it("propose le jour le plus libre pour un conflit à venir, jamais un jour passé ou chargé", () => {
+    const week = weekOverview(
+      "2026-12-14",
+      [
+        ev("Démo Prêt", "2026-12-17T14:00:00Z", "2026-12-17T15:00:00Z"),
+        ev("Appel comptable", "2026-12-17T14:30:00Z", "2026-12-17T15:00:00Z"),
+        ev("Conflit passé A", "2026-12-14T09:00:00Z", "2026-12-14T10:00:00Z"),
+        ev("Conflit passé B", "2026-12-14T09:30:00Z", "2026-12-14T10:00:00Z"),
+        ev("Atelier", "2026-12-18T09:00:00Z", "2026-12-18T11:00:00Z"),
+        ev("Réunion samedi", "2026-12-19T09:00:00Z", "2026-12-19T09:30:00Z"),
+        ev("Long dimanche", "2026-12-20T08:00:00Z", "2026-12-20T15:00:00Z"),
+      ],
+      [],
+    );
+    expect(conflictSuggestion(week, "2026-12-16", new Date("2026-12-16T10:00:00Z"))).toEqual({
+      day: "2026-12-17",
+      first: "Démo Prêt",
+      second: "Appel comptable",
+      // Mercredi est aujourd'hui, vendredi a 2 h, samedi 30 min, dimanche est chargé.
+      freeDay: "2026-12-19",
+    });
+    expect(conflictSuggestion(week, "2026-12-18", new Date("2026-12-18T10:00:00Z"))).toBeNull();
+    // Jeudi, une fois l'appel commencé, il n'y a plus rien à déplacer.
+    expect(conflictSuggestion(week, "2026-12-17", new Date("2026-12-17T14:40:00Z"))).toBeNull();
+  });
+
+  it("compte les séances par semaine, les huit dernières, la plus ancienne d'abord", () => {
+    const weeks = workoutsPerWeek(["2026-12-16", "2026-12-14", "2026-12-08", "2026-10-26", "2026-10-25"], "2026-12-16");
+    expect(weeks).toHaveLength(8);
+    expect(weeks[0]).toEqual({ monday: "2026-10-26", count: 1 });
+    expect(weeks.at(-2)).toEqual({ monday: "2026-12-07", count: 1 });
+    expect(weeks.at(-1)).toEqual({ monday: "2026-12-14", count: 2 });
   });
 });
