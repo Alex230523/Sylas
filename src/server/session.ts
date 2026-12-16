@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppError } from "@/lib/errors";
 import { isRecentAuth, ownerSecurity, type OwnerSecurity } from "@/lib/auth/owner";
+import { allowsSpace, loadSpaceGrants, type SharedSpace, type SpaceGrant, type SpaceLevel } from "@/lib/spaces";
 import { getAuth, getPool } from "./runtime";
 
 /**
@@ -79,5 +80,30 @@ export async function requireMemberPage(options: { allowIncompleteSecurity?: boo
   if (!session) redirect("/connexion");
   if (session.role !== "member") redirect("/");
   if (!session.security.complete && !options.allowIncompleteSecurity) redirect("/proches/securite");
+  return session;
+}
+
+/**
+ * Pour une page d'un espace partagé (lot 16) : un proche dont la sécurité est
+ * complète ET à qui Alex a ouvert cet espace. Sinon, retour à ses espaces.
+ * Les espaces sont relus en base : un accès retiré vaut tout de suite.
+ */
+export async function requireMemberSpace(space: SharedSpace): Promise<{ session: OwnerSession; grants: SpaceGrant[] }> {
+  const session = await requireMemberPage();
+  const grants = await loadSpaceGrants(getPool(), session.userId);
+  if (!allowsSpace(grants, space, "read")) redirect("/proches");
+  return { session, grants };
+}
+
+/**
+ * Pour une route d'un espace partagé : un proche (jamais Alex, qui a ses
+ * propres routes), sécurité complète, espace ouvert au niveau demandé.
+ */
+export async function requireMemberApi(request: Request, space: SharedSpace, level: SpaceLevel = "read"): Promise<OwnerSession> {
+  const session = await loadSession(request.headers);
+  if (!session) throw new AppError("UNAUTHENTICATED");
+  if (session.role !== "member") throw new AppError("FORBIDDEN", "réservé aux proches");
+  if (!session.security.complete) throw new AppError("SECURITY_SETUP_REQUIRED");
+  if (!allowsSpace(await loadSpaceGrants(getPool(), session.userId), space, level)) throw new AppError("FORBIDDEN", "espace fermé");
   return session;
 }

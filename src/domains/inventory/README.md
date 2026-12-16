@@ -18,6 +18,7 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module **lit** les Documents (
 | `library.ts`        | Lots 12 et 12B : où est chaque livre (et objet) dans chaque maison — vue d'une maison et d'un meuble, poser / déplacer / retirer (rangs sans trou), scanner une étagère, proposition puis application du pré-tri, couleur des dos, menus d'étagères                   | non   |
 | `genres.ts`         | Lot 12 : file du worker (livres sans genre), sujets d'Open Library, propositions de genre, validation par Alex                                                                                                                                                        | non   |
 | `categories.ts`     | Lot 12B : catégories des objets à deux niveaux — arbre et comptes, chemin (« Antiquité › Horlogerie »), résolution d'une catégorie (identifiant ou code d'origine), ajout, renommage, ordre, retrait sans perte d'objet                                               | non   |
+| `shared-library.ts` | Lot 16 : l'espace « Livres » des proches — ce qu'ils voient de la bibliothèque (fiche publique, disponible ou non, jamais les envies ni les notes), couverture, demander un livre (tâche « à trier » pour Alex), retirer sa demande                                   | non   |
 | `moving-format.ts`  | Lot 12B : plan de déménagement (`movingPlan`) — cartons par trajet, ordre d'arrivée, ~70 cm de dos, fragiles seuls, objets trop grands, meubles, sans place prévue                                                                                                    | oui   |
 
 ## Tables (migration 0024)
@@ -34,9 +35,12 @@ Lot 12 (migration 0028) : `books` gagne `genre`, `genre_proposal`, `genre_source
 
 Lot 12B (migration 0029) : nouvelle table `object_categories` (deux niveaux) ; `inventory_objects` gagne `category_id`, `width_cm`, `height_cm`, `depth_cm`, `fragile` ; les meubles du plan (`homestead_parts`) gagnent `furniture_style` et `object_id`.
 
+Lot 16 (migration 0037) : `member_book_requests`, les demandes de livre des proches (proche, livre, tâche d'Alex, annulation). Une demande est en cours tant qu'elle n'est ni annulée, ni tranchée (tâche close ou archivée), ni suivie d'un prêt du livre.
+
 ## Événements
 
 - **Émis** : `inventory.book_added` (source, format, état), `inventory.book_status`, `inventory.object_saved`, `inventory.image_changed` (couverture ou photo), `inventory.wish_saved`, `inventory.wish_obtained`, `inventory.loan_opened` (sens, avec ou sans date), `inventory.loan_closed` (en retard ou non), `inventory.loan_overdue`, `inventory.warranty_reminded`, `import.notion_inventory_completed`, et au lot 12 `inventory.shelves_changed`, `inventory.placement_changed`, `inventory.genre_proposed`, `inventory.genre_set`, au lot 12B `inventory.categories_changed` (action, niveau), plus `item.*` et `link.*`. Jamais un titre, un nom, un prix ni un numéro de série (ni un genre de livre précis ni un nom de meuble).
+- **Émis (lot 16)** : `member.book_requested`, `member.book_request_cancelled` (l'élément est le livre ; ni titre ni nom).
 - **Audit** : `inventory.book_removed`, `inventory.object_removed`, `inventory.wish_removed`.
 - **Écoutés** : `inventory.book_added` et `import.notion_inventory_completed` réveillent « Genre des livres » (lot 12, aussi toutes les 15 minutes). « Fin de garantie » (8 h 25) et « Prêts en retard » (18 h 05) sont programmées.
 

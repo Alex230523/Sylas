@@ -21,3 +21,23 @@
 - [ ] Réglages › Sécurité › journal d'audit : « membres invités », « compte de proche créé », « accès retiré ».
 
 Signature : ☐ Alex, le ……
+
+## 2. Deuxième partie : l'espace « Livres »
+
+### Vérifié automatiquement (16 décembre 2026)
+
+| Contrôle                              | Commande                   | Résultat                                                              |
+| ------------------------------------- | -------------------------- | --------------------------------------------------------------------- |
+| Lint, mise en forme, types, unitaires | `npm run check`            | Vert, 496 tests (1 nouveau : la règle des espaces)                    |
+| Intégration                           | `npm run test:integration` | Vert, 439 tests (5 nouveaux : `shared-library.integration.ts`)        |
+| Bout en bout                          | `npm run test:e2e`         | Vert, 97 parcours (le proche parcourt les Livres et demande un livre) |
+
+### À vérifier par Alex (après `mettre-a-jour.sh`)
+
+- [ ] Réglages › Proches : ouvrir les Livres en écriture à ton proche de test.
+- [ ] Depuis son compte : « Mes espaces » › Livres. Tes livres sont là, sans tes envies, sans tes notes, sans le nom de qui a un livre prêté.
+- [ ] « Demander ce livre » : la tâche « Prêter « … » à … » arrive dans Tâches › À trier.
+- [ ] « Retirer ma demande » : la tâche passe à « annulée ».
+- [ ] Repasser les Livres en lecture : le bouton disparaît chez le proche.
+
+Signature : ☐ Alex, le ……

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createBook } from "../../src/domains/inventory/books";
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
@@ -8,7 +9,13 @@ import { expectNoA11yViolations } from "./a11y";
  * Maison en écriture ; le lien n'est montré qu'une fois. Camille crée son
  * compte depuis ce lien, arrive sur sa page Sécurité, et ne voit rien d'autre :
  * le cockpit la renvoie vers ses espaces, les API d'Alex lui répondent 403, et
- * le lien ne sert plus. Alex retire ensuite son accès.
+ * le lien ne sert plus. Alex lui ouvre les Livres ; une fois sa sécurité
+ * complète, Camille parcourt la bibliothèque et demande un livre, qui devient
+ * une tâche pour Alex. Alex retire enfin son accès : la session de Camille ne
+ * vaut plus rien.
+ *
+ * La passkey et le TOTP de Camille sont posés en base (le geste lui-même est
+ * celui d'Alex, testé par le socle).
  *
  * Les gestes d'Alex demandent une connexion de moins de 10 minutes : le test
  * la « reconfirme » en rajeunissant sa session en base (comme lot-03).
@@ -16,8 +23,10 @@ import { expectNoA11yViolations } from "./a11y";
 test.describe.configure({ mode: "serial" });
 
 let owner: Page;
+let camille: Page;
 let pool: Pool;
 let link = "";
+let bookId = "";
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -28,11 +37,16 @@ test.beforeAll(async ({ browser }) => {
   });
   owner = await context.newPage();
   pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  bookId = (await createBook(pool, { title: "Roman partagé (e2e-16)", authors: ["Autrice Fictive"], status: "read" }, "owner")).id;
+  const memberContext = await browser.newContext({ baseURL: E2E_BASE_URL, locale: "fr-BE", timezoneId: "Europe/Brussels" });
+  camille = await memberContext.newPage();
 });
 
 test.afterAll(async () => {
   await pool?.query(`DELETE FROM "user" WHERE role = 'member'`);
   await pool?.query(`DELETE FROM member_invitations`);
+  await pool?.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-16)%' AND archived_at IS NULL`);
+  await camille?.context().close();
   await pool?.end();
   await owner?.context().close();
 });
@@ -61,9 +75,7 @@ test("Alex invite un proche : le lien n'est montré qu'une fois", async () => {
   await expect(owner.locator("code.token")).toHaveCount(0);
 });
 
-test("Camille crée son compte depuis le lien, puis ne voit que ses espaces", async ({ browser }) => {
-  const context = await browser.newContext({ baseURL: E2E_BASE_URL, locale: "fr-BE", timezoneId: "Europe/Brussels" });
-  const camille = await context.newPage();
+test("Camille crée son compte depuis le lien, puis ne voit que ses espaces", async () => {
   await camille.goto(new URL(link).pathname);
   await expect(camille.getByText("Bienvenue, Camille.")).toContainText("Maison, Calendrier");
   await expectNoA11yViolations(camille);
@@ -86,7 +98,6 @@ test("Camille crée son compte depuis le lien, puis ne voit que ses espaces", as
   // Le lien ne sert plus.
   await camille.goto(new URL(link).pathname);
   await expect(camille.getByText("Ce lien d'invitation ne vaut plus")).toBeVisible();
-  await context.close();
 
   const rows = await pool.query<{ role: string; spaces: string }>(
     `SELECT u.role, string_agg(s.space || ':' || s.level, ',' ORDER BY s.space) AS spaces
@@ -95,19 +106,58 @@ test("Camille crée son compte depuis le lien, puis ne voit que ses espaces", as
   expect(rows.rows).toEqual([{ role: "member", spaces: "calendrier:read,maison:write" }]);
 });
 
-test("Alex voit Camille, change ses espaces, puis retire son accès", async () => {
+test("Alex voit Camille et lui ouvre les Livres", async () => {
   await pool.query(`UPDATE "session" SET "createdAt" = now() WHERE "userId" IN (SELECT id FROM "user" WHERE role = 'owner')`);
   await owner.goto("/reglages/proches");
   const list = owner.getByRole("list", { name: "Proches" });
   await expect(list).toContainText("Camille");
   await expect(list).toContainText("sécurité à terminer");
-  await list.getByLabel(/^Livres/).selectOption("read");
+  await list.getByLabel(/^Livres/).selectOption("write");
   await list.getByRole("button", { name: "Enregistrer les espaces de Camille" }).click();
   await expect(owner.getByText("Espaces enregistrés.")).toBeVisible();
+});
+
+test("Camille, protégée, parcourt les Livres et demande un livre", async () => {
+  await pool.query(`UPDATE "user" SET "twoFactorEnabled" = true WHERE email = 'camille@example.test'`);
+  await pool.query(
+    `INSERT INTO passkey (id, name, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp", "createdAt")
+     SELECT 'passkey-e2e-camille', 'iPhone', 'cle-fictive', id, 'credential-e2e-camille', 0, 'singleDevice', false, now()
+       FROM "user" WHERE email = 'camille@example.test'`,
+  );
+  await camille.goto("/proches");
+  await expect(camille.getByRole("heading", { level: 1, name: "Bonjour Camille" })).toBeVisible();
+  await expectNoA11yViolations(camille);
+  await camille.getByRole("link", { name: "Livres" }).click();
+  await expect(camille).toHaveURL(/\/proches\/livres$/);
+  const shelf = camille.getByRole("list", { name: "Livres" });
+  const book = shelf.getByRole("listitem").filter({ hasText: "Roman partagé (e2e-16)" });
+  await expect(book).toContainText("Disponible");
+  await expectNoA11yViolations(camille);
+  await book.getByRole("button", { name: /Demander ce livre/ }).click();
+  await expect(book.getByText("Demande envoyée", { exact: true })).toBeVisible();
+
+  const task = await pool.query<{ title: string; status: string }>(
+    `SELECT i.title, t.status FROM member_book_requests r JOIN tasks t ON t.item_id = r.task_item_id JOIN items i ON i.id = t.item_id
+      WHERE r.book_item_id = $1`,
+    [bookId],
+  );
+  expect(task.rows).toEqual([{ title: "Prêter « Roman partagé (e2e-16) » à Camille", status: "inbox" }]);
+  // Les pages et routes d'Alex restent fermées, même sécurité complète.
+  await camille.goto("/inventaire/livres");
+  await expect(camille).toHaveURL(/\/proches$/);
+  expect((await camille.request.get(`/api/inventaire/livres/${bookId}/couverture`)).status()).toBe(403);
+});
+
+test("Alex retire l'accès de Camille : sa session ne vaut plus rien", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now() WHERE "userId" IN (SELECT id FROM "user" WHERE role = 'owner')`);
+  await owner.goto("/reglages/proches");
+  const list = owner.getByRole("list", { name: "Proches" });
 
   owner.once("dialog", (dialog) => void dialog.accept());
   await list.getByRole("button", { name: "Retirer l'accès de Camille" }).click();
   await expect(owner.getByText("Accès retiré.")).toBeVisible();
   await expect(owner.getByRole("list", { name: "Proches" })).toHaveCount(0);
   expect((await pool.query(`SELECT 1 FROM "user" WHERE email = 'camille@example.test'`)).rowCount).toBe(0);
+  await camille.goto("/proches/livres");
+  await expect(camille).toHaveURL(/\/connexion$/);
 });

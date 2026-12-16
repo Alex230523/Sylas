@@ -503,6 +503,11 @@ const writesGoThroughActions = {
             importNames: ["createInvitation", "revokeInvitation", "setMemberSpaces", "removeMember"],
             message: "Proches : passer par une action (ownerAction, ADR 0045).",
           },
+          {
+            name: "@/domains/inventory/shared-library",
+            importNames: ["requestBorrow", "cancelBorrowRequest"],
+            message: "Espace « Livres » : passer par une action (memberAction, lot 16).",
+          },
         ],
       },
     ],
