@@ -1,20 +1,15 @@
-import { archiveFunding, fundingPatchSchema, updateFunding } from "@/domains/business/business";
-import { assertSameOrigin, failure, json, readJson, requestMeta, uuidParam } from "@/server/http";
-import { getPool } from "@/server/runtime";
-import { requireOwnerApi } from "@/server/session";
+import { failure, json, uuidParam } from "@/server/http";
+import { ownerAction } from "@/server/actions";
 
-/** PATCH /api/business/funding/:id — modifie un sponsor ou un subside. DELETE /api/business/funding/:id — sort un sponsor ou un subside de la liste (la ligne reste archivée). */
+/** PATCH /api/business/funding/:id — modifie un sponsor ou un subside (`business.funding.update`). DELETE — le sort de la liste, la ligne reste archivée (`business.funding.archive`). */
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const id = uuidParam((await params).id);
-    const patch = await readJson(request, fundingPatchSchema);
-    await updateFunding(getPool(), id, patch, "owner", requestMeta(request));
+    await ownerAction(request, "business.funding.update", (patch) => ({ id, patch }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);
@@ -23,10 +18,8 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
-    assertSameOrigin(request);
-    await requireOwnerApi(request);
     const id = uuidParam((await params).id);
-    await archiveFunding(getPool(), id, "owner", requestMeta(request));
+    await ownerAction(request, "business.funding.archive", () => ({ id }));
     return json({ ok: true });
   } catch (error) {
     return failure(error);

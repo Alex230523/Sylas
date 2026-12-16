@@ -1,0 +1,105 @@
+import { z } from "zod";
+import {
+  allowanceCapSchema,
+  allowanceSchema,
+  archiveFunding,
+  createAllowance,
+  createFunding,
+  createPayout,
+  deleteAllowance,
+  deletePayout,
+  fundingPatchSchema,
+  fundingSchema,
+  payoutSchema,
+  saveAllowanceCap,
+  updateFunding,
+} from "../domains/business/business";
+import { defineAction } from "./action";
+
+/**
+ * Actions des fenêtres de projet (lot 14B). Ce sont des écritures d'argent :
+ * une IA peut les préparer, Alex les valide (ADR 0050). Elles appartiennent
+ * au module « cockpit » (la page Aujourd'hui, d'où les fenêtres s'ouvrent).
+ */
+
+const id = z.object({ id: z.uuid() });
+
+export const saveAllowanceCapAction = defineAction({
+  name: "business.allowance_cap.save",
+  module: "cockpit",
+  summary: "Saisir ou corriger le plafond annuel d'un régime de défraiement",
+  effect: "update",
+  agents: "validation",
+  input: allowanceCapSchema,
+  run: ({ db, actor, meta }, input) => saveAllowanceCap(db, input, actor, meta),
+});
+
+export const createAllowanceAction = defineAction({
+  name: "business.allowance.create",
+  module: "cockpit",
+  summary: "Noter une journée défrayée",
+  effect: "create",
+  agents: "validation",
+  input: allowanceSchema,
+  run: ({ db, actor, meta }, input) => createAllowance(db, input, actor, meta),
+});
+
+export const deleteAllowanceAction = defineAction({
+  name: "business.allowance.delete",
+  module: "cockpit",
+  summary: "Retirer une journée défrayée",
+  effect: "delete",
+  agents: "validation",
+  input: id,
+  run: ({ db, actor, meta }, input) => deleteAllowance(db, input.id, actor, meta),
+});
+
+export const createFundingAction = defineAction({
+  name: "business.funding.create",
+  module: "cockpit",
+  summary: "Ajouter un sponsor ou un subside",
+  effect: "create",
+  agents: "validation",
+  input: fundingSchema,
+  run: ({ db, actor, meta }, input) => createFunding(db, input, actor, meta),
+});
+
+export const updateFundingAction = defineAction({
+  name: "business.funding.update",
+  module: "cockpit",
+  summary: "Modifier un sponsor ou un subside",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id: z.uuid(), patch: fundingPatchSchema }),
+  run: ({ db, actor, meta }, input) => updateFunding(db, input.id, input.patch, actor, meta),
+});
+
+export const archiveFundingAction = defineAction({
+  name: "business.funding.archive",
+  module: "cockpit",
+  summary: "Sortir un sponsor ou un subside de la liste",
+  effect: "delete",
+  agents: "validation",
+  input: id,
+  run: ({ db, actor, meta }, input) => archiveFunding(db, input.id, actor, meta),
+});
+
+export const createPayoutAction = defineAction({
+  name: "business.payout.create",
+  module: "cockpit",
+  summary: "Noter un versement reçu d'une société (droits d'auteur, dividende…)",
+  effect: "create",
+  agents: "validation",
+  input: payoutSchema,
+  run: ({ db, actor, meta }, input) => createPayout(db, input, actor, meta),
+});
+
+export const deletePayoutAction = defineAction({
+  name: "business.payout.delete",
+  module: "cockpit",
+  summary: "Retirer un versement",
+  effect: "delete",
+  agents: "validation",
+  input: id,
+  run: ({ db, actor, meta }, input) => deletePayout(db, input.id, actor, meta),
+});
