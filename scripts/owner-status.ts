@@ -12,7 +12,7 @@ await client.connect();
 try {
   const owner = (
     await client.query<{ id: string; name: string; email: string; two_factor: boolean | null; created: Date }>(
-      `SELECT id, name, email, "twoFactorEnabled" AS two_factor, "createdAt" AS created FROM "user" LIMIT 1`,
+      `SELECT id, name, email, "twoFactorEnabled" AS two_factor, "createdAt" AS created FROM "user" WHERE role = 'owner'`,
     )
   ).rows[0];
   if (!owner) {

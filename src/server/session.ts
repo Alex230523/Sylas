@@ -13,6 +13,8 @@ import { getAuth, getPool } from "./runtime";
  */
 export type OwnerSession = {
   userId: string;
+  /** « owner » : Alex ; « member » : un proche (lot 16), qui n'entre jamais dans les pages d'Alex. */
+  role: "owner" | "member";
   name: string;
   email: string;
   sessionId: string;
@@ -26,6 +28,8 @@ async function loadSession(requestHeaders: Headers): Promise<OwnerSession | null
   if (!data) return null;
   return {
     userId: data.user.id,
+    // Tout ce qui n'est pas explicitement le propriétaire est traité comme un proche.
+    role: (data.user as { role?: unknown }).role === "owner" ? "owner" : "member",
     name: data.user.name,
     email: data.user.email,
     sessionId: data.session.id,
@@ -45,6 +49,8 @@ export const getOwnerSession = cache(async (): Promise<OwnerSession | null> => l
 export async function requireOwnerPage(options: { allowIncompleteSecurity?: boolean } = {}): Promise<OwnerSession> {
   const session = await getOwnerSession();
   if (!session) redirect("/connexion");
+  // Un proche n'entre jamais dans les pages d'Alex, même sa page de sécurité.
+  if (session.role !== "owner") redirect("/proches");
   if (!session.security.complete && !options.allowIncompleteSecurity) redirect("/reglages/securite?premiere-connexion=1");
   return session;
 }
@@ -56,7 +62,22 @@ export async function requireOwnerApi(
 ): Promise<OwnerSession> {
   const session = await loadSession(request.headers);
   if (!session) throw new AppError("UNAUTHENTICATED");
+  // Vérifié avant tout le reste : un proche n'apprend rien d'une route d'Alex, pas même l'état de sa propre sécurité.
+  if (session.role !== "owner") throw new AppError("FORBIDDEN", "réservé au propriétaire");
   if (!session.security.complete && !options.allowIncompleteSecurity) throw new AppError("SECURITY_SETUP_REQUIRED");
   if (options.recentAuth && !isRecentAuth(session.sessionCreatedAt)) throw new AppError("RECENT_AUTH_REQUIRED");
+  return session;
+}
+
+/**
+ * Pour une page de l'espace des proches (/proches) : renvoie Alex vers son
+ * cockpit, et un proche vers sa page de sécurité tant que passkey et second
+ * facteur manquent (même exigence que pour Alex, ADR 0046).
+ */
+export async function requireMemberPage(options: { allowIncompleteSecurity?: boolean } = {}): Promise<OwnerSession> {
+  const session = await getOwnerSession();
+  if (!session) redirect("/connexion");
+  if (session.role !== "member") redirect("/");
+  if (!session.security.complete && !options.allowIncompleteSecurity) redirect("/proches/securite");
   return session;
 }

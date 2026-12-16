@@ -75,7 +75,7 @@ Conventions du cœur :
 | --------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
 | `platform_metadata`                                                               | 0001      | Repère du socle (`foundation = lot-00`), lu par la recette et le test de restauration          |
 | `schema_migrations`                                                               | migrateur | Migrations appliquées et leur empreinte SHA-256                                                |
-| `user`, `session`, `account`, `verification`, `twoFactor`, `passkey`, `rateLimit` | 0002      | Schéma exact de Better Auth ; index `user_single_owner` : un seul compte possible              |
+| `user`, `session`, `account`, `verification`, `twoFactor`, `passkey`, `rateLimit` | 0002      | Schéma exact de Better Auth ; index `user_single_owner` : un seul propriétaire (depuis 0036)   |
 | `contexts`                                                                        | 0003      | Perso, Tigerstorm, Parasport Manager, Prêt, Volte, Homestead, Santé… (couleur, ordre, archive) |
 | `items`                                                                           | 0003      | Éléments universels : tout ce que SYLAS connaît (tâche, mail, personne, transaction…)          |
 | `item_links`                                                                      | 0003      | Liens orientés entre deux éléments, avec leur nature (`prepares`, `involves`…)                 |

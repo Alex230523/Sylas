@@ -11,7 +11,7 @@ SYLAS contient toute la vie d'Alex. Il n'a qu'un utilisateur humain. La connexio
 ## Décision
 
 - **Better Auth** (1.7) avec les plugins `passkey` et `twoFactor`, configuré dans `src/lib/auth/config.ts` (sans dépendance à Next.js).
-- **Propriétaire unique** : inscription publique coupée ; création du compte une seule fois par `/installation` avec `SYLAS_SETUP_TOKEN` (comparaison à temps constant) ; index unique `user_single_owner` en base.
+- **Propriétaire unique** : inscription publique coupée ; création du compte une seule fois par `/installation` avec `SYLAS_SETUP_TOKEN` (comparaison à temps constant) ; index unique `user_single_owner` en base (depuis le lot 16 : un seul **propriétaire**, les proches invités ont leur rôle, voir [0046](0046-membres-et-espaces-partages.md)).
 - **Passkey** au quotidien : découvrable (`residentKey: required`), biométrie exigée (`userVerification: required`), identifiant de site = nom de domaine de `SYLAS_URL`.
 - **Secours** : email + mot de passe (12 caractères minimum), **toujours** suivi du code TOTP ou d'un des 10 codes de récupération. Pas de réinitialisation par email.
 - Le cockpit exige **passkey ET TOTP** : tant que l'un manque, seule la page Sécurité est accessible.

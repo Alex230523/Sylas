@@ -5,11 +5,12 @@ import { safeEqual } from "../crypto/field-encryption";
 import { RECENT_AUTH_SECONDS } from "./config";
 
 /**
- * Le propriétaire de SYLAS (seul compte humain) : création unique, état de
- * sa sécurité, fraîcheur de sa connexion.
+ * Le propriétaire de SYLAS : création unique, état de sa sécurité, fraîcheur
+ * de sa connexion. Les proches (lot 16) ont leur propre domaine
+ * (src/domains/members).
  */
 export async function ownerExists(db: Queryable): Promise<boolean> {
-  const result = await db.query<{ exists: boolean }>(`SELECT EXISTS (SELECT 1 FROM "user") AS exists`);
+  const result = await db.query<{ exists: boolean }>(`SELECT EXISTS (SELECT 1 FROM "user" WHERE role = 'owner') AS exists`);
   return result.rows[0]!.exists;
 }
 

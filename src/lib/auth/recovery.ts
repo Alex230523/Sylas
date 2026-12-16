@@ -35,7 +35,8 @@ export async function resetOwnerSecurity(db: Queryable, options: { newPassword?:
   }
   const passwordHash = options.newPassword === undefined ? undefined : await hashPassword(options.newPassword);
   return withTransaction(db, async (client) => {
-    const owner = (await client.query<{ id: string; email: string }>(`SELECT id, email FROM "user" LIMIT 1 FOR UPDATE`)).rows[0];
+    const owner = (await client.query<{ id: string; email: string }>(`SELECT id, email FROM "user" WHERE role = 'owner' FOR UPDATE`))
+      .rows[0];
     if (!owner) throw new AppError("NOT_FOUND", "aucun compte : utiliser l'écran d'installation");
     const passkeys = await client.query(`DELETE FROM passkey WHERE "userId" = $1`, [owner.id]);
     await client.query(`DELETE FROM "twoFactor" WHERE "userId" = $1`, [owner.id]);

@@ -183,12 +183,27 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
     }
   });
 
+  it("proches : seul Alex invite, ouvre un espace ou retire un accès, avec une connexion récente", () => {
+    const actions = listActions().filter((a) => a.name.startsWith("members."));
+    expect(actions.map((a) => a.name).sort()).toEqual([
+      "members.invitation.revoke",
+      "members.invite",
+      "members.remove",
+      "members.spaces.set",
+    ]);
+    for (const action of actions) {
+      expect(action.agents).toBe("forbidden");
+      expect(action.recentAuth).toBe(true);
+      for (const principal of [agent, member, capture]) expect(authorize(principal, action).allowed).toBe(false);
+    }
+  });
+
   it("l'acteur du journal suit qui agit", () => {
     expect(actorOf(owner)).toBe("owner");
     expect(actorOf(capture)).toBe("owner");
     expect(actorOf(agent)).toBe("ai");
     expect(actorOf(worker)).toBe("worker");
-    expect(() => actorOf(member)).toThrow();
+    expect(actorOf(member)).toBe("member:proche");
   });
 });
 

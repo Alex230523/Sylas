@@ -2,16 +2,18 @@ import { betterAuth } from "better-auth";
 import { twoFactor } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import type { Pool } from "../db";
-import { audit } from "../audit/audit";
+import { audit, type Actor } from "../audit/audit";
 import { alertOnNewSignInAddress, describeUserAgent } from "./sign-in-alerts";
 
 /**
  * Authentification de SYLAS (ADR 0008), avec Better Auth.
  *
- * - Un seul compte humain : le propriétaire (Alex). L'inscription publique est
- *   coupée (`/sign-up/email` répond 404) ; le compte se crée une seule fois par
- *   l'écran d'installation protégé par SYLAS_SETUP_TOKEN (src/lib/auth/owner.ts),
- *   et la base refuse un deuxième utilisateur (index user_single_owner).
+ * - Un seul propriétaire (Alex) et cinq proches au plus (lot 16). L'inscription
+ *   publique est coupée (`/sign-up/email` répond 404) ; le propriétaire se crée
+ *   une fois par l'écran d'installation protégé par SYLAS_SETUP_TOKEN
+ *   (src/lib/auth/owner.ts), un proche seulement par une invitation d'Alex. La
+ *   base fixe le rôle elle-même : le premier compte est le propriétaire, les
+ *   suivants des proches (trigger user_role_guard, index user_single_owner).
  * - Connexion quotidienne par passkey (Face ID, Touch ID, clé de sécurité).
  * - Secours : email + mot de passe, TOUJOURS suivis du code TOTP (application
  *   d'authentification) ou d'un code de récupération.
@@ -42,6 +44,13 @@ export function createAuth({ pool, baseUrl, secret, sessionHours }: AuthSettings
     secret,
     database: pool,
     trustedOrigins: [baseUrl.origin],
+    user: {
+      additionalFields: {
+        // Lot 16 : « owner » (Alex) ou « member » (un proche). Jamais lu dans une
+        // demande (input: false) ; la base le fixe elle-même (trigger user_role_guard).
+        role: { type: "string", required: false, input: false, defaultValue: "member" },
+      },
+    },
     // Pas d'inscription publique ni de réinitialisation par email (aucun envoi de mail au lot 0).
     disabledPaths: ["/sign-up/email", "/request-password-reset", "/reset-password", "/forget-password"],
     emailAndPassword: {
@@ -98,7 +107,7 @@ export function createAuth({ pool, baseUrl, secret, sessionHours }: AuthSettings
             // vérifié », la vraie session arrive après le second facteur.
             const pending = context?.path === "/sign-in/email" && (await twoFactorEnabled(pool, session.userId));
             await audit(pool, {
-              actor: "owner",
+              actor: await actorOfUser(pool, session.userId),
               action: pending ? "auth.password_verified" : "auth.session_created",
               target: pending ? null : session.id,
               details: { method: pending ? "mot de passe (second facteur demandé)" : signInMethod(context?.path) },
@@ -114,6 +123,12 @@ export function createAuth({ pool, baseUrl, secret, sessionHours }: AuthSettings
       },
     },
   });
+}
+
+/** Alex s'inscrit « owner » dans l'audit ; un proche, « member:<son identifiant> » (lot 16). */
+async function actorOfUser(pool: Pool, userId: string): Promise<Actor> {
+  const result = await pool.query<{ role: string }>('SELECT role FROM "user" WHERE id = $1', [userId]);
+  return result.rows[0]?.role === "owner" ? "owner" : `member:${userId}`;
 }
 
 async function twoFactorEnabled(pool: Pool, userId: string): Promise<boolean> {

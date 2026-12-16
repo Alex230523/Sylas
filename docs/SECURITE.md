@@ -26,7 +26,8 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 
 ## Identité ([ADR 0008](decisions/0008-authentification.md))
 
-- **Un seul compte humain** : l'inscription publique de Better Auth est coupée (`/sign-up/email` → 404) ; le compte se crée une fois sur `/installation` avec `SYLAS_SETUP_TOKEN` ; l'index `user_single_owner` refuse un deuxième utilisateur même en SQL direct.
+- **Un seul propriétaire** : l'inscription publique de Better Auth est coupée (`/sign-up/email` → 404) ; le compte d'Alex se crée une fois sur `/installation` avec `SYLAS_SETUP_TOKEN` ; l'index `user_single_owner` refuse un deuxième propriétaire même en SQL direct.
+- **Proches (lot 16, [ADR 0046](decisions/0046-membres-et-espaces-partages.md))** : cinq au plus, seulement par un lien d'invitation à usage unique créé par Alex (empreinte SHA-256 en base, 7 jours, 10 essais par adresse en 10 minutes). La base fixe le rôle (trigger `user_role_guard`) : un proche ne devient jamais propriétaire, même en SQL direct. Passkey ET second facteur exigés comme pour Alex. Toute route d'Alex répond 403 à un proche (`requireOwnerApi`), toute page d'Alex le renvoie vers `/proches`. Inviter, ouvrir un espace ou retirer un accès demande une connexion récente et reste interdit à toute IA.
 - **Connexion quotidienne par passkey** (Face ID, Touch ID), découvrable et avec vérification biométrique exigée.
 - **Secours : mot de passe toujours suivi du code TOTP** ou d'un des 10 codes de récupération à usage unique. Le mot de passe seul n'ouvre aucune session.
 - Le cockpit ne s'ouvre qu'avec **passkey ET TOTP configurés** (`requireOwnerPage`).

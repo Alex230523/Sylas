@@ -18,6 +18,7 @@ import { getOwnerSession } from "@/server/session";
 export default async function OwnerLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const session = await getOwnerSession();
   if (!session) redirect("/connexion");
+  if (session.role !== "owner") redirect("/proches");
   const unread = await unreadCount(getPool());
   // SYLAS n'est joignable que par Tailscale (adresse *.ts.net) : ailleurs, c'est un accès local.
   const host = (await headers()).get("host") ?? "";

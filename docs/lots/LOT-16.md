@@ -1,0 +1,47 @@
+# Lot 16 — Proches et espaces partagés
+
+- **Branche** : `lot-16-membres` (première partie)
+- **Livré le** : 16 décembre 2026, pour recette
+- **Décision** : [ADR 0046](../decisions/0046-membres-et-espaces-partages.md), sur la couche d'actions de l'[ADR 0045](../decisions/0045-couche-d-actions.md)
+- **Pourquoi** : Alex veut ouvrir à cinq proches au plus la Maison, Streameo, le Calendrier, les Vacances et les Livres, sans rien ouvrir d'autre.
+
+## Ce qui change pour Alex
+
+**Réglages › Proches** : Alex invite un proche (prénom et espaces choisis). SYLAS crée un lien à usage unique, valable sept jours, montré **une seule fois**. Alex l'envoie lui-même (message, mail). Le proche ouvre le lien, crée son compte, puis ajoute une passkey et le second facteur : la même exigence que pour Alex. Alex voit ses proches, change leurs espaces, annule une invitation ou retire un accès. Chaque geste demande une connexion de moins de 10 minutes.
+
+Dans cette première partie, un proche n'a encore **aucun contenu** : sa page « Mes espaces » liste ce qu'Alex lui a ouvert, marqué « bientôt ici ». Le contenu des espaces arrive dans les parties suivantes.
+
+## Périmètre livré
+
+| Fonction                                                                                                                            | Où                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Rôle d'un compte (`owner`, `member`) fixé par la base ; « un seul propriétaire » remplace « un seul compte » ; cinq proches au plus | `db/migrations/0036_proches.sql` (trigger `user_role_guard`)                                               |
+| Espaces ouverts à chaque proche (lecture, ou lecture et écriture ; le Calendrier en lecture seule)                                  | table `member_spaces`                                                                                      |
+| Invitations : jeton de 256 bits, seule son empreinte SHA-256 en base, usage unique, 7 jours, annulables                             | table `member_invitations`, `src/domains/members/members.ts`                                               |
+| Actions `members.invite`, `members.invitation.revoke`, `members.spaces.set`, `members.remove`                                       | `src/actions/members.ts`                                                                                   |
+| Routes d'Alex                                                                                                                       | `/api/proches/invitations`, `/api/proches/invitations/:id`, `/api/proches/:id`, `/api/proches/:id/espaces` |
+| Création du compte d'un proche (seule porte : l'inscription publique reste coupée)                                                  | `/invitation/:jeton`, `POST /api/invitation`                                                               |
+| Espace des proches : coquille sobre, page « Mes espaces », page Sécurité                                                            | `src/app/(proches)/`                                                                                       |
+| Toute route et toute page d'Alex refusent un proche                                                                                 | `requireOwnerApi` (403 `FORBIDDEN`), `requireOwnerPage` (vers `/proches`)                                  |
+| Le journal d'audit et le journal d'événements nomment le proche (`member:<id>`)                                                     | `src/lib/audit/audit.ts`, migration 0036                                                                   |
+
+## Règles
+
+- **Le rôle vient de la base, jamais de la demande.** Le premier compte est le propriétaire (écran d'installation) ; tous les suivants sont des proches, même si on demande « owner » en SQL direct. Un rôle ne change pas. Un sixième proche est refusé par la base, en plus de l'écran.
+- **Places** : cinq, invitations en cours comprises. Une invitation annulée ou expirée libère sa place.
+- **Lien** : il se réserve avant la création du compte (un double clic ne crée pas deux comptes) et se libère si la création échoue. Usé, annulé ou expiré, il répond « ne vaut plus » sans rien dire de plus. Dix essais par adresse en dix minutes.
+- **Retirer l'accès** supprime le compte du proche, ses sessions, ses passkeys et ses espaces. Le journal d'audit et les événements restent.
+- **Une IA ne gère jamais les accès** (`agents: "forbidden"`), un proche non plus, un jeton de Raccourci non plus.
+- Les événements `member.*` ne portent ni prénom ni email.
+
+## Tests
+
+- Unitaires : `tests/unit/actions.test.ts` (les quatre actions : interdites à une IA, à un proche, à un jeton ; connexion récente).
+- Intégration : `tests/integration/members.integration.ts` (lien à usage unique, libération, espaces, événements sans prénom, calendrier en lecture seule, annulation, expiration, cinq places, sixième compte refusé par la base, retrait en cascade) ; `security.integration.ts` (un seul propriétaire, rôle fixé par la base, rôle immuable).
+- Bout en bout : `tests/e2e/lot-16.spec.ts` (Alex invite, le lien n'est montré qu'une fois ; le proche crée son compte, arrive sur sa page Sécurité, est renvoyé du cockpit, reçoit 403 des API d'Alex ; le lien ne sert plus ; Alex change ses espaces puis retire l'accès ; axe sur chaque page).
+
+## Limites et suite
+
+- **Contenu des espaces** (partie 2) : la règle commune `authorize` refuse encore tout à un proche. Elle lira `member_spaces` : chaque action d'un espace partagé dira à quel espace elle appartient.
+- **Row-Level Security** (partie 3) : la seconde barrière de l'ADR 0046, avec un rôle applicatif qui ne possède pas les tables.
+- **Tailscale** : un proche doit rejoindre le réseau d'Alex ([runbook](../runbooks/inviter-un-proche.md)). SYLAS n'envoie aucun mail : Alex transmet le lien lui-même.
