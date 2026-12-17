@@ -1,6 +1,6 @@
 # Lot 17 — Agents, MCP local, matrice d'autonomie, essai de Dot
 
-- **Branche** : `lot-17-agents` (première partie)
+- **Branche** : `lot-17-agents` (première partie), `lot-17-mcp` (deuxième)
 - **Livré le** : 17 décembre 2026, pour recette
 - **Décisions** : [ADR 0047](../decisions/0047-passerelle-des-agents.md) (passerelle des agents, MCP local d'abord) et [ADR 0050](../decisions/0050-matrice-d-autonomie.md) (matrice d'autonomie appliquée par le serveur), sur la couche d'actions de l'[ADR 0045](../decisions/0045-couche-d-actions.md)
 - **Pourquoi** : Alex veut que Claude Desktop et Claude Code, sur son Mac, travaillent avec SYLAS. Ils ne doivent rien pouvoir faire que la matrice n'autorise, ni exposer le cockpit à Internet.
@@ -77,7 +77,33 @@ Ce qu'un agent demande « sur validation » arrive dans **« À valider »**, so
   - le débit.
 - **Bout en bout** : `tests/e2e/lot-17.spec.ts`. Alex crée un agent et range son jeton. L'agent lit, crée une tâche, propose de la placer dans l'agenda, et la proposition attend dans « À valider ». Une règle « Interdit », l'arrêt général puis la révocation valent tout de suite. axe tourne sur chaque page.
 
+## Deuxième partie : Claude Desktop et Claude Code
+
+- **Branche** : `lot-17-mcp` — livrée le 17 décembre 2026, pour recette. Mode d'emploi : [brancher-claude.md](../runbooks/brancher-claude.md).
+- **Ce qui change pour Alex** :
+  - à la création d'un agent, Réglages › Agents donne la commande de **Claude Code**, jeton compris ;
+  - Réglages › Agents donne aussi **l'extension de Claude Desktop** (`sylas.mcpb`), avec l'adresse de SYLAS déjà remplie : un double-clic l'installe, puis on colle le jeton, que Claude Desktop range dans le trousseau ;
+  - un encadré « Brancher Claude sur le Mac » rappelle les deux.
+- **Comment** :
+  - SYLAS sert le protocole MCP lui-même (`POST /api/agents/v1/mcp`, `src/actions/mcp.ts`) : une réponse JSON par requête, 202 pour une notification, origine étrangère refusée ;
+  - Claude Code s'y branche en HTTP ;
+  - Claude Desktop, qui ne lance que des serveurs locaux, passe par un pont sans logique ni dépendance (`mcp/server/index.js`). Claude Desktop le fait tourner avec son propre Node.
+- **Outils** :
+  - les lectures ouvertes à l'agent ;
+  - `actions_disponibles`, `decrire_action` et `agir` plutôt qu'un outil par action (un agent peut avoir cent actions) ;
+  - un « sur validation » répond « Pas fait : proposé à Alex », pour que Claude ne prétende jamais l'avoir fait.
+- **L'archive** `.mcpb` est écrite par SYLAS (`src/lib/zip.ts`, ZIP sans compression, sans dépendance). Elle ne contient ni jeton ni secret.
+- **Tests** :
+  - `tests/unit/mcp.test.ts` : protocole, pont, archive ;
+  - `tests/integration/mcp.integration.ts` : outils, actions seul, proposé et refusé, journal ;
+  - `tests/e2e/lot-17.spec.ts` : Claude Code en HTTP, le vrai pont lancé comme par Claude Desktop, extension téléchargée.
+- **À vérifier par Alex** :
+  - installer l'extension dans Claude Desktop ;
+  - lancer la commande de Claude Code ;
+  - poser une question, puis voir l'appel dans le journal de l'agent.
+
+  Le format de l'extension suit la spécification MCPB 0.3, mais il n'a pas été essayé dans Claude Desktop depuis ce conteneur.
+
 ## Suite
 
-- **Partie 2 — serveur MCP local** (`mcp/`) : Claude Desktop et Claude Code parlent à cette API par Tailscale. Ses outils sont lus dans le catalogue de l'agent, et sa configuration se copie depuis Réglages › Agents.
 - **Partie 3** : l'assistant de SYLAS agit lui aussi par les actions (ses propositions restent), puis l'essai réel de Dot. Un point d'entrée public reste exclu par défaut (ADR 0047).

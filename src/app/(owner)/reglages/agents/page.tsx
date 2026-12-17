@@ -13,6 +13,9 @@ import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Agents" };
 
+/** Un fichier à télécharger, pas une page : un lien simple, sans le routeur. */
+const EXTENSION_URL = "/api/agents/extension";
+
 /**
  * Réglages › Agents (lot 17, ADR 0047 et 0050) : les IA qui travaillent
  * avec SYLAS depuis le Mac (Claude Desktop, Claude Code), ce qu'Alex leur
@@ -52,6 +55,7 @@ export default async function AgentsSettingsPage() {
       };
     }),
   );
+  const apiUrl = new URL("/api/agents/v1", publicUrl()).href;
   const modules = OPENABLE_MODULES.map((id) => ({ id, label: MODULES.find((m) => m.id === id)?.label ?? id }));
   return (
     <div className="stack">
@@ -77,7 +81,27 @@ export default async function AgentsSettingsPage() {
           <PauseAgents paused={paused} />
         </Panel>
         <Panel id="agents" title={`Agents (${agents.filter((a) => !a.revokedAt).length} actifs)`} span={12}>
-          <AgentsSettings agents={rows} modules={modules} apiUrl={new URL("/api/agents/v1", publicUrl()).href} />
+          <AgentsSettings agents={rows} modules={modules} apiUrl={apiUrl} />
+        </Panel>
+        <Panel id="brancher" title="Brancher Claude sur le Mac" span={12}>
+          <div className="stack" style={{ gap: 8 }}>
+            <p>
+              <strong>Claude Desktop</strong> : télécharge{" "}
+              <a href={EXTENSION_URL} download="sylas.mcpb">
+                l&apos;extension SYLAS
+              </a>{" "}
+              (l&apos;adresse de SYLAS y est déjà), ouvre-la, puis colle le jeton de l&apos;agent. Claude Desktop le garde dans le
+              trousseau.
+            </p>
+            <p>
+              <strong>Claude Code</strong> :{" "}
+              <code className="mono">{`claude mcp add --transport http sylas ${apiUrl}/mcp --header "Authorization: Bearer sylas_agt_…"`}</code>
+            </p>
+            <p className="tiny soft">
+              Le Mac doit être sur Tailscale. Dans Claude, demande par exemple « Quelles sont mes tâches de la semaine ? » : l&apos;appel
+              apparaît dans le journal de l&apos;agent.
+            </p>
+          </div>
         </Panel>
       </div>
     </div>
