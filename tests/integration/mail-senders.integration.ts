@@ -1,0 +1,136 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runAction } from "@/actions/run";
+import { saveConnector } from "@/connectors/store";
+import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
+import { withTransaction } from "@/lib/db";
+import { listMails } from "@/domains/mail/inbox";
+import { applyRemoteMessage } from "@/domains/mail/mailbox";
+import type { NormalizedMessage } from "@/domains/mail/message";
+import { senderContextFor } from "@/domains/mail/senders";
+import { createTestDatabase, type TestDatabase } from "../support/database";
+
+/**
+ * Demandes d'Alex du 17/12 contre une vraie base : les mails des personnes du
+ * carnet passent en tête de « À traiter », et un expéditeur (adresse ou
+ * domaine) relié à une casquette y range ses mails, déjà là ou à venir.
+ */
+let db: TestDatabase;
+const keyring = parseKeyring(`k1:${generateKey()}`);
+const owner = { kind: "owner" } as const;
+const ctx = {
+  connectorId: "gmail-test",
+  contextId: "perso",
+  actor: "connector:gmail-test" as const,
+  triageEnabled: false,
+  triageFrom: new Date(),
+};
+
+function message(providerId: string, address: string, hoursAgo: number): NormalizedMessage {
+  const at = new Date(Date.now() - hoursAgo * 3_600_000);
+  return {
+    providerId,
+    threadId: providerId,
+    messageIdHeader: `<${providerId}@example.test>`,
+    inReplyTo: null,
+    references: null,
+    folder: "inbox",
+    labels: ["INBOX"],
+    from: { name: null, address },
+    to: [{ name: "Alex", address: "alex@example.test" }],
+    cc: [],
+    replyTo: [],
+    subject: `Message ${providerId}`,
+    snippet: "",
+    bodyText: null,
+    bodyHtml: null,
+    receivedAt: at,
+    sentAt: at,
+    isRead: false,
+    isStarred: false,
+    attachments: [],
+    listUnsubscribe: null,
+    listId: null,
+    isBulk: false,
+    sizeBytes: 1024,
+  };
+}
+
+async function receive(...messages: NormalizedMessage[]) {
+  await withTransaction(db.pool, async (client) => {
+    for (const m of messages) await applyRemoteMessage(client, ctx, m);
+  });
+}
+
+async function contextOf(providerId: string): Promise<string | null> {
+  const row = await db.pool.query<{ context_id: string | null }>(
+    `SELECT i.context_id FROM mail_messages m JOIN items i ON i.id = m.item_id WHERE m.provider_id = $1`,
+    [providerId],
+  );
+  return row.rows[0]!.context_id;
+}
+
+beforeAll(async () => {
+  db = await createTestDatabase("mail_senders");
+  await withTransaction(db.pool, (client) =>
+    saveConnector(client, keyring, {
+      id: "gmail-test",
+      kind: "gmail",
+      label: "Gmail perso",
+      contextId: "perso",
+      config: { provider: "google", address: "alex@example.test", archiveSinceMonths: 24, triage: false },
+    }),
+  );
+});
+afterAll(async () => {
+  await db?.drop();
+});
+
+describe("mails des personnes du carnet", () => {
+  it("passent en tête de « À traiter » et sont marqués", async () => {
+    await receive(message("inconnu", "pub@boutique.example.test", 1), message("connu", "lea@example.test", 5));
+    await db.pool.query(`UPDATE mail_triage SET status = 'done', type = 'action', urgency = 3, method = 'rules', needs_reply = true`);
+    await runAction(db.pool, owner, "crm.person.create", {
+      givenName: "Léa",
+      emails: [{ label: "perso", value: "Lea@example.test" }],
+      inICloud: false,
+    });
+    const todo = await listMails(db.pool, { view: "a-traiter", limit: 10 });
+    expect(todo.map((m) => [m.subject, m.knownSender])).toEqual([
+      ["Message connu", true],
+      ["Message inconnu", false],
+    ]);
+  });
+});
+
+describe("expéditeur relié à une casquette", () => {
+  it("range les mails déjà là, puis ceux qui arrivent ; l'adresse passe devant son domaine", async () => {
+    await receive(message("club-1", "camille@club.example.test", 3), message("club-2", "tresorier@club.example.test", 2));
+    const linked = await runAction(db.pool, owner, "mail.sender_context.set", { sender: "@Club.example.test", contextId: "tigerstorm" });
+    expect(linked).toMatchObject({ sender: "@club.example.test", updated: 2 });
+    expect(await contextOf("club-1")).toBe("tigerstorm");
+
+    await runAction(db.pool, owner, "mail.sender_context.set", { sender: "tresorier@club.example.test", contextId: "pret" });
+    expect(await senderContextFor(db.pool, "Tresorier@club.example.test")).toBe("pret");
+    expect(await senderContextFor(db.pool, "autre@club.example.test")).toBe("tigerstorm");
+    expect(await contextOf("club-2")).toBe("pret");
+
+    await receive(message("club-3", "president@club.example.test", 0));
+    expect(await contextOf("club-3")).toBe("tigerstorm");
+    const events = await db.pool.query<{ payload: object }>(
+      `SELECT payload FROM events WHERE type = 'mail.sender_context_changed' ORDER BY id`,
+    );
+    expect(events.rows.map((r) => r.payload)).toEqual([
+      { change: "linked", scope: "domain", mails: 2 },
+      { change: "linked", scope: "address", mails: 1 },
+    ]);
+  });
+
+  it("refuse ce qui n'est ni une adresse ni un domaine, et délie sans rien défaire", async () => {
+    await expect(runAction(db.pool, owner, "mail.sender_context.set", { sender: "club", contextId: "tigerstorm" })).rejects.toMatchObject({
+      name: "ZodError",
+    });
+    await runAction(db.pool, owner, "mail.sender_context.remove", { sender: "@club.example.test" });
+    expect(await senderContextFor(db.pool, "autre@club.example.test")).toBeNull();
+    expect(await contextOf("club-1")).toBe("tigerstorm");
+  });
+});

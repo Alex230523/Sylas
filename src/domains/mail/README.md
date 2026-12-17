@@ -36,6 +36,10 @@ TypeScript pur comme tout le cœur (ADR 0002). Les connecteurs (`src/connectors/
 
 L'objet d'un mail (titre de l'élément), son résumé (`items.summary`) et son contexte sont dans `items` : ⌘K les trouve. Le texte des mails a son propre index de recherche en français.
 
+**`mail_sender_contexts`** (migration 0050, 17/12/2026) : un expéditeur — une adresse, ou « @domaine » — relié à une casquette (`senders.ts`). À l'arrivée, ses mails prennent cette casquette (avant celle du compte) ; au tri, elle passe devant la proposition de l'IA ; relier un expéditeur range aussi ses mails déjà là. L'adresse précise passe devant son domaine. Délier ne défait rien. Événement `mail.sender_context_changed` (lié ou délié, adresse ou domaine, nombre de mails — jamais l'adresse).
+
+Dans « À traiter », les mails des personnes du carnet (`crm_emails`) passent en tête, avant l'urgence (`knownSender`, badge « Contact » dans les listes).
+
 ## Événements
 
 - **Émis** : `mail.received` (nouveau mail archivé), `mail.triaged` (type, urgence, méthode, réponse attendue, échéance présente, colis ou demande repérés — jamais l'expéditeur, l'objet ni le texte), `mail.reply_queued`, `mail.sent`, `mail.send_failed`, `mail.archive_requested`, `parcel.updated`, plus `item.*` du socle (`item.updated` avec `handled`, `draft` ou `triage` quand un mail est marqué traité, son brouillon enregistré, proposé ou supprimé, son tri relancé).

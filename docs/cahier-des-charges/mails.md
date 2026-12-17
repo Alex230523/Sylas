@@ -15,6 +15,7 @@ Une boîte unifiée pour les trois adresses d'Alex, où chaque mail arrive déj�
 - Archive locale complète. — **Livré** (24 mois par défaut, réglable par compte ; recherche dans le texte).
 - Vues : À traiter, Boîte, Newsletters, Factures, Billets, Commandes, Envoyés, Tout ; filtre par compte. — **Livré**.
 - Corriger le tri d'un mail. — **Livré** (définitif ; nourrit le jeu de test du tri).
+- Demandes d'Alex du 17 décembre 2026 : dans « À traiter », les mails des personnes du carnet de contacts passent en tête (badge « Contact ») ; un expéditeur — une adresse ou tout un domaine — se relie à une casquette (un projet) depuis un mail ou Réglages › Mails : ses mails déjà là et à venir portent cette casquette, avant la proposition de l'IA ; la fenêtre d'un projet mène à ses mails (`/mails?casquette=…`). — **Livré**.
 
 ## Données et connecteurs
 

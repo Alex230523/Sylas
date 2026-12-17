@@ -5,6 +5,7 @@ import { formatDateTime } from "@/components/format";
 import { MailActions, MailBody, ReplyComposer, TriageEditor } from "@/components/mail/mail-detail";
 import { AttachmentImport } from "@/components/documents/attachment-import";
 import { AddSenderToContacts } from "@/components/crm/sender-contact";
+import { SenderContextForm } from "@/components/mail/sender-context";
 import { listContexts } from "@/lib/contexts/contexts";
 import { isModuleEnabled } from "@/lib/modules/settings";
 import { kindLabel } from "@/lib/items/kinds";
@@ -129,6 +130,13 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
             canRetriage={(t.status === "failed" || t.status === "skipped") && !mail.triageDetail.correctedAt}
           />
           {mail.removedRemotely && <p className="tiny muted">Ce mail a été supprimé chez le fournisseur ; SYLAS en garde la copie.</p>}
+          {senderAddress && (
+            <SenderContextForm
+              address={senderAddress}
+              current={mail.contextId}
+              contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))}
+            />
+          )}
           {mail.listUnsubscribe && <p className="tiny muted">Envoi de masse : désinscription possible depuis le mail lui-même.</p>}
         </Panel>
 

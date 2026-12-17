@@ -3,6 +3,7 @@ import { discardDraft, draftInputSchema, queueReply, saveDraft } from "../domain
 import { setMailHandled } from "../domains/mail/inbox";
 import { queueArchive, retryReply } from "../domains/mail/outbox";
 import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
+import { removeSenderContext, senderContextSchema, senderSchema, setSenderContext } from "../domains/mail/senders";
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
 import { defineAction } from "./action";
 
@@ -103,4 +104,27 @@ export const setParcelStatusAction = defineAction({
   agents: "autonomous",
   input: z.object({ id: z.uuid(), status: parcelStatusSchema }),
   run: ({ db, actor }, input) => setParcelStatus(db, input.id, input.status, actor),
+});
+
+export const setSenderContextAction = defineAction({
+  name: "mail.sender_context.set",
+  module: "mails",
+  summary: "Relier un expéditeur (adresse ou domaine) à une casquette : ses mails la portent",
+  effect: "update",
+  agents: "validation",
+  input: senderContextSchema,
+  run: ({ db, actor }, input) => setSenderContext(db, input, actor),
+});
+
+export const removeSenderContextAction = defineAction({
+  name: "mail.sender_context.remove",
+  module: "mails",
+  summary: "Délier un expéditeur de sa casquette (ses mails gardent la leur)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ sender: senderSchema }),
+  run: async ({ db, actor }, input) => {
+    await removeSenderContext(db, input.sender, actor);
+    return { removed: true };
+  },
 });

@@ -104,6 +104,8 @@ const ACTIONS = {
   "mail.triage.correct": mail.correctTriageAction,
   "mail.triage.requeue": mail.requeueTriageAction,
   "mail.parcel.set_status": mail.setParcelStatusAction,
+  "mail.sender_context.set": mail.setSenderContextAction,
+  "mail.sender_context.remove": mail.removeSenderContextAction,
   "crm.person.create": crm.createPersonAction,
   "crm.person.update": crm.updatePersonAction,
   "crm.person.delete": crm.deletePersonAction,
