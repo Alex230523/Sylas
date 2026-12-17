@@ -162,6 +162,8 @@ export const AUDIT_ACTIONS = [
   "budget.settings_updated",
   "budget.fixed_cost_changed",
   "ai.prices_updated",
+  "ai.provider_updated",
+  "ai.route_updated",
   // Lot 15 · Couche d'actions : une demande refusée par la règle commune (qui, quelle action, pourquoi).
   "action.denied",
   // Lot 14B · Fenêtres des projets (défraiements, sponsors, subsides, versements).

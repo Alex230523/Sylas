@@ -13,6 +13,11 @@
  *   --cas <id,id>       seulement ces cas du jeu de test
  *   --limite <n>        seulement les n premiers cas
  *   --details           montre chaque critère raté (attendu / obtenu)
+ *   --modele <f:m>      évalue un autre modèle que celui du tri (lot 18), par
+ *                       exemple `ollama:qwen3:8b` ou `anthropic:claude-sonnet-5-5` ;
+ *                       la politique des données s'applique (Ollama activé,
+ *                       données « de tiers » permises). Un modèle local ne
+ *                       s'adopte dans Réglages › IA qu'après ce jeu de test.
  *
  * Coût : une centaine d'appels à Claude Haiku, quelques centimes, comptés dans
  * le plafond du mois (usage « Jeu de test du tri » dans Réglages › IA).
@@ -31,6 +36,7 @@ import {
   type TriageMailInput,
 } from "../src/ai/prompts/triage-mail";
 import { PURPOSES } from "../src/ai/models";
+import { parseTarget, targetKey } from "../src/ai/policy";
 import { TRIAGE_CASES, type TriageExpectation } from "../src/ai/eval/triage-cases";
 import {
   belowThreshold,
@@ -56,6 +62,12 @@ const only = option("--cas")
   ?.split(",")
   .map((s) => s.trim());
 const limit = Number(option("--limite") ?? 0);
+const forced = option("--modele");
+const target = forced ? parseTarget(forced) : undefined;
+if (forced && !target) {
+  console.error(`Modèle illisible : « ${forced} ». Attendu : ollama:<nom> ou anthropic:<modèle Claude>.`);
+  process.exit(2);
+}
 
 const pool = createPool({ connectionString: databaseUrl(), applicationName: "sylas-ai-eval", max: 2 });
 const deps = { keyring: encryptionKeyring() };
@@ -87,7 +99,9 @@ try {
   const jsonSchema = triageJsonSchema(contextIds);
   const schema = triageResultSchema(contextIds);
 
-  console.log(`Jeu de test du tri : ${runs.length} cas, prompt ${TRIAGE_PROMPT_VERSION}, modèle ${PURPOSES.tri.model}.\n`);
+  console.log(
+    `Jeu de test du tri : ${runs.length} cas, prompt ${TRIAGE_PROMPT_VERSION}, modèle ${target ? targetKey(target) : PURPOSES.tri.model}.\n`,
+  );
   const results: CaseResult[] = [];
   let cost = 0;
   for (const run of runs) {
@@ -102,6 +116,7 @@ try {
           jsonSchema,
           maxTokens: 800,
           actor: "owner",
+          target: target ?? undefined,
         },
         (raw) => schema.parse(raw),
       );

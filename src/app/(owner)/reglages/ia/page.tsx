@@ -2,8 +2,13 @@ import Link from "next/link";
 import { Panel } from "@/components/hud";
 import { formatDateTime } from "@/components/format";
 import { ApiKeyForm, WeatherForm } from "@/components/settings/ai-settings";
+import { ProviderForm, RoutesTable, type ProviderView, type RouteView } from "@/components/settings/ai-routing";
+import { listOllamaModels } from "@/ai/ollama";
+import { CATEGORY_LABELS, DATA_CATEGORIES, PROVIDERS, PURPOSE_DATA, targetKey } from "@/ai/policy";
+import { listRoutes, loadProviders } from "@/ai/routing";
+import { readSetting } from "@/lib/env";
 import { aiReservedEur, effectiveAiCapEur, fixedCostsEur, readBudgetSettings } from "@/ai/budget";
-import { purposeLabel } from "@/ai/models";
+import { MODELS, PURPOSES, purposeLabel } from "@/ai/models";
 import { getAiSettings, monthUsage, recentAiCalls } from "@/ai/settings";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -29,6 +34,39 @@ export default async function AiSettingsPage() {
     aiReservedEur(pool),
   ]);
   const capEur = effectiveAiCapEur(budget, fixed);
+  const [providers, routes] = await Promise.all([loadProviders(pool), listRoutes(pool)]);
+  const ollama = providers.find((p) => p.id === "ollama")!;
+  // Les modèles installés, pour les proposer ; Ollama absent ou éteint n'empêche pas la page de s'ouvrir.
+  const ollamaModels = ollama.enabled && ollama.baseUrl ? await listOllamaModels(ollama.baseUrl, fetch, 2000).catch(() => []) : [];
+  const targets = [
+    ...Object.values(MODELS).map((m) => ({ value: `anthropic:${m}`, label: `Claude · ${m}` })),
+    ...ollamaModels.map((m) => ({ value: `ollama:${m}`, label: `Ollama · ${m}` })),
+  ];
+  // Une route vers un modèle qu'on ne voit plus (Ollama éteint) reste affichée telle quelle.
+  for (const { route } of routes) {
+    for (const t of [route.primary, route.fallback]) {
+      if (t && !targets.some((x) => x.value === targetKey(t)))
+        targets.push({ value: targetKey(t), label: `${PROVIDERS[t.provider].label} · ${t.model}` });
+    }
+  }
+  const providerViews: ProviderView[] = providers.map((p) => ({
+    id: p.id,
+    label: PROVIDERS[p.id].label,
+    enabled: p.enabled,
+    categories: p.categories,
+    baseUrl: p.baseUrl,
+    urlFromServer: p.id === "ollama" && readSetting(process.env, "SYLAS_OLLAMA_URL") !== undefined,
+  }));
+  const routeViews: RouteView[] = routes.map(({ purpose, route, custom }) => ({
+    purpose,
+    label: PURPOSES[purpose].label,
+    data: PURPOSE_DATA[purpose].map((c) => CATEGORY_LABELS[c].toLowerCase()),
+    primary: targetKey(route.primary),
+    fallback: route.fallback ? targetKey(route.fallback) : null,
+    custom,
+    defaultModel: PURPOSES[purpose].model,
+  }));
+  const categories = DATA_CATEGORIES.map((c) => ({ id: c, label: CATEGORY_LABELS[c] }));
   const share = capEur > 0 ? Math.min(100, Math.round((usage.spentEur / capEur) * 100)) : 100;
   return (
     <div className="stack">
@@ -88,6 +126,27 @@ export default async function AiSettingsPage() {
             </table>
           )}
         </Panel>
+        <Panel id="fournisseurs" title="Fournisseurs" span={12}>
+          <p className="tiny soft">
+            Ce qui part chez un fournisseur se décide par catégorie de données, pas par le masquage. Ollama tourne sur ton Mac ou le NAS :
+            rien ne quitte ton réseau, rien n&apos;est facturé. Les changements demandent une connexion récente.
+          </p>
+          <div className="g">
+            {providerViews.map((p) => (
+              <div key={p.id} className="s6 stack" style={{ gap: 6 }}>
+                <h3 className="tiny mono">{p.label}</h3>
+                <ProviderForm provider={p} categories={categories} />
+              </div>
+            ))}
+          </div>
+        </Panel>
+        <Panel id="routage" title="Modèle de chaque usage" span={12}>
+          <p className="tiny soft">
+            Par défaut, chaque usage garde son modèle Claude. Un modèle local ne s&apos;adopte qu&apos;après le jeu de test du tri (npm run
+            ai:eval -- --modele ollama:…). Le secours sert quand le premier fournisseur est en panne, jamais après un refus.
+          </p>
+          <RoutesTable routes={routeViews} targets={targets} />
+        </Panel>
         <Panel id="meteo" title="Météo du briefing" span={6}>
           <WeatherForm place={settings.weather} />
           <p className="tiny muted">Open-Meteo, gratuit et sans compte : seules des coordonnées arrondies au kilomètre sont envoyées.</p>
@@ -122,7 +181,10 @@ export default async function AiSettingsPage() {
                   <tr key={c.id}>
                     <td className="mono tiny">{formatDateTime(c.at)}</td>
                     <td>{purposeLabel(c.purpose)}</td>
-                    <td className="mono tiny">{c.model}</td>
+                    <td className="mono tiny">
+                      {c.provider === "anthropic" ? "" : `${c.provider} · `}
+                      {c.model}
+                    </td>
                     <td>{c.status === "ok" ? "OK" : c.status === "refused" ? "Refus" : `Erreur${c.error ? ` : ${c.error}` : ""}`}</td>
                     <td className="num mono tiny">
                       {c.input_tokens} / {c.output_tokens}

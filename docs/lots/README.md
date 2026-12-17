@@ -24,5 +24,6 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | 15  | [Couche d'actions](LOT-15.md)                         | Toutes les écritures d'Alex passent par les actions (242) ; restent connexions, appels extérieurs, assistant                    | Livré, en recette |
 | 16  | [Proches et espaces partagés](LOT-16.md)              | Comptes des proches, invitations ; les cinq espaces partagés ; seconde barrière dans la base (Row-Level Security)               | Livré, en recette |
 | 17  | [Agents, MCP local, matrice d'autonomie](LOT-17.md)   | Agents (jeton, modules, débit, règles, journal, arrêt général), matrice par le serveur ; MCP pour Claude Desktop et Claude Code | En cours          |
+| 18  | [IA multifournisseur](LOT-18.md)                      | Fournisseur neutre, Ollama en local, politique des données par catégorie, routage par usage et secours                          | Livré, en recette |
 
 Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.
