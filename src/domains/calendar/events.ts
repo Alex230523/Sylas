@@ -795,3 +795,21 @@ export async function extendOccurrenceWindows(db: Queryable, now = new Date()): 
   }
   return due.rows.length;
 }
+
+/**
+ * Ce qui occupe déjà un moment (17 décembre) : les rendez-vous qui chevauchent
+ * [start, end[, pour prévenir avant de poser une tâche par-dessus. Les
+ * événements annulés ne comptent pas ; ceux de la journée entière sont rendus
+ * à part (ils n'empêchent pas une heure précise, mais se signalent).
+ */
+export async function busyBetween(
+  db: Queryable,
+  start: Date,
+  end: Date,
+): Promise<{ timed: { title: string; start: Date; end: Date }[]; allDay: string[] }> {
+  const occurrences = (await listOccurrences(db, start, end)).filter((o) => o.status !== "cancelled" && o.start < end && o.end > start);
+  return {
+    timed: occurrences.filter((o) => !o.allDay).map((o) => ({ title: o.title, start: o.start, end: o.end })),
+    allDay: occurrences.filter((o) => o.allDay).map((o) => o.title),
+  };
+}

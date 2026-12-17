@@ -11,6 +11,8 @@ Une extension d'Apple Calendar, synchronisée dans les deux sens : SYLAS ne remp
 - Ajout, modification et suppression synchronisés dans les deux sens avec Apple Calendar. — **Livré** ([ADR 0014](../decisions/0014-agenda-deux-sens.md)).
 - Couleurs par contexte. — **Livré** (un contexte par calendrier, Réglages › Agenda).
 - Glisser une tâche dans un créneau. — **Livré** (vue semaine ; bouton « Planifier » au clavier et sur iPhone).
+- Carnet des tâches sans créneau (17 décembre 2026) : un tiroir discret à côté de la semaine, « Sans date » puis « Échéance, pas encore de créneau » ; on glisse une tâche dans la grille ou on clique « Choisir » pour un petit calendrier (jour seul : « à faire ce jour-là » ; jour et heure : créneau dans l'agenda). — **Livré**.
+- Alerte de conflit avant de poser une tâche : « Tu as déjà « X » (10:00–11:00) à ce moment », dans le carnet, la fiche d'une tâche et la tâche détaillée. Un avertissement, pas un refus. — **Livré** (`GET /api/agenda/occupation`).
 - Tâches liées à chaque événement (préparation, suivi). — **Livré** (modèles automatiques et ajout depuis la fiche de l'événement).
 - Calendrier de Parasport Manager (matchs, entraînements) intégré. — **Livré** (abonnement .ics en lecture seule).
 

@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { describeRecurrence } from "@/domains/tasks/recurrence-rules";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { BusyWarning } from "./busy-warning";
 
 /**
  * Fiche d'une tâche : tous ses champs, l'ajout de sous-tâches et la mise en
@@ -274,6 +275,9 @@ export function PlanForm({
   calendars: Option[];
 }) {
   const { busy, error, notice, run } = useAction();
+  const [date, setDate] = useState(today);
+  const [time, setTime] = useState("09:00");
+  const [minutes, setMinutes] = useState(String(defaultMinutes));
   if (!calendars.length) {
     return <p className="empty">Aucun calendrier modifiable : connecte Apple Calendar dans Réglages › Agenda.</p>;
   }
@@ -298,15 +302,25 @@ export function PlanForm({
       <div className="form-grid">
         <label className="field">
           <span>Jour</span>
-          <input className="input" type="date" name="date" defaultValue={today} required />
+          <input className="input" type="date" name="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} required />
         </label>
         <label className="field">
           <span>Heure</span>
-          <input className="input" type="time" name="time" defaultValue="09:00" required />
+          <input className="input" type="time" name="time" value={time} onChange={(e) => setTime(e.target.value)} required />
         </label>
         <label className="field">
           <span>Durée (min)</span>
-          <input className="input" type="number" name="duration" min={5} max={720} step={5} defaultValue={defaultMinutes} required />
+          <input
+            className="input"
+            type="number"
+            name="duration"
+            min={5}
+            max={720}
+            step={5}
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value)}
+            required
+          />
         </label>
         <label className="field">
           <span>Calendrier</span>
@@ -320,6 +334,7 @@ export function PlanForm({
           </select>
         </label>
       </div>
+      <BusyWarning date={date} time={time} minutes={Number(minutes) || 0} />
       <Feedback error={error} notice={notice} />
       <div>
         <button type="submit" className="btn primary" disabled={busy}>

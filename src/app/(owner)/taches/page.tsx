@@ -1,13 +1,18 @@
 import Link from "next/link";
 import { BarChart } from "@/components/charts/bar-chart";
 import { formatDay } from "@/components/format";
+import { Disclosure } from "@/components/disclosure";
 import { QuickAdd } from "@/components/tasks/quick-add";
+import { TaskComposer } from "@/components/tasks/task-composer";
+import { TaskKpisPanel } from "@/components/tasks/task-kpis";
 import { TaskList } from "@/components/tasks/task-list";
 import { toTaskItem } from "@/components/tasks/to-item";
 import { listContexts } from "@/lib/contexts/contexts";
 import { localDate } from "@/lib/time";
 import { listCategories } from "@/domains/tasks/categories";
-import { completedPerWeek, countTaskViews, listTasks, TASK_VIEWS, VIEW_LABELS, type TaskView } from "@/domains/tasks/tasks";
+import { listPeople } from "@/domains/crm/people";
+import { listProjects } from "@/domains/tasks/projects";
+import { completedPerWeek, countTaskViews, listTasks, taskKpis, TASK_VIEWS, VIEW_LABELS, type TaskView } from "@/domains/tasks/tasks";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -34,12 +39,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const view: TaskView = (TASK_VIEWS as readonly string[]).includes(vue ?? "") ? (vue as TaskView) : "aujourdhui";
   const today = localDate();
   const pool = getPool();
-  const [tasks, counts, contexts, categories, perWeek] = await Promise.all([
+  const [tasks, counts, contexts, categories, perWeek, kpis, projects, people] = await Promise.all([
     listTasks(pool, { view, today }),
     countTaskViews(pool, today),
     listContexts(pool),
     listCategories(pool),
     view === "faites" ? completedPerWeek(pool, today, 8) : Promise.resolve([]),
+    taskKpis(pool, today),
+    listProjects(pool),
+    listPeople(pool),
   ]);
 
   const groups =
@@ -62,6 +70,16 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       </div>
       <section className="panel" aria-label="Saisie rapide">
         <QuickAdd today={today} contexts={contexts} categories={categories} destination={view === "a-trier" ? "inbox" : "todo"} />
+        <Disclosure
+          defaultOpen={false}
+          summary={<summary className="composer-toggle">Tâche détaillée : projet, personnes, sous-tâches…</summary>}
+        >
+          <TaskComposer
+            projects={projects.map((p) => ({ id: p.id, label: p.parentTitle ? `${p.parentTitle} › ${p.title}` : p.title }))}
+            contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+            people={people.map((p) => ({ id: p.id, label: p.displayName }))}
+          />
+        </Disclosure>
       </section>
       <nav className="tabs" aria-label="Vues des tâches">
         {TASK_VIEWS.map((id) => (
@@ -101,6 +119,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           ))}
         </div>
       </section>
+      <TaskKpisPanel kpis={kpis} />
     </div>
   );
 }

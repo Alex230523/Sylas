@@ -16,6 +16,9 @@ Le gestionnaire de tâches de SYLAS, relié à l'agenda, aux mails et aux hubs b
 - Liées aux événements de l'agenda (préparation, suivi). — **Livré** (modèles, tâche liée depuis un événement, créneau).
 - Capture rapide (Siri, partage iOS, photo). — Siri et partage : **livré** (texte et lien), rangés par l'IA au lot 2 (« Tri des captures ») ; photo d'un ticket : avec Documents (lot 3).
 - Projets et sous-projets, rubriques dans un projet (reprise de la structure Notion). — **Livré**.
+- Tâche détaillée (demande du 17 décembre 2026) : projet, casquette, échéance avec heure, temps requis, importance, personnes de Contacts, notes et sous-tâches (chacune avec sa date, son temps et sa personne) ; seul le titre est obligatoire. La tâche se coche quand sa dernière sous-tâche est faite. — **Livré** (« Tâche détaillée » sous la saisie rapide).
+- Chiffres des tâches : à faire, en retard, faites (semaine, mois), temps restant estimé, et par projet le temps restant et le temps passé sur 30 jours (d'après les durées estimées). — **Livré** (bloc « Chiffres » en bas de la page Tâches).
+- Périodes de flow dans l'agenda (bloc récurrent rempli à la main ou sur proposition de SYLAS). — À faire (lot suivant).
 
 ## Données et connecteurs
 

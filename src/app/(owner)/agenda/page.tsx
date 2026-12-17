@@ -7,7 +7,7 @@ import { addDays, isLocalDate, localDate, startOfLocalDay, startOfWeek } from "@
 import { listCalendars } from "@/domains/calendar/calendars";
 import { listOccurrences } from "@/domains/calendar/events";
 import { pendingChangesCount } from "@/domains/calendar/outbox";
-import { listSchedulableTasks } from "@/domains/tasks/tasks";
+import { listUnscheduledTasks } from "@/domains/tasks/tasks";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -28,7 +28,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const [occurrences, calendars, tasks, connectors, pending] = await Promise.all([
     listOccurrences(pool, startOfLocalDay(monday), startOfLocalDay(addDays(monday, 7))),
     listCalendars(pool),
-    listSchedulableTasks(pool, today),
+    listUnscheduledTasks(pool, today),
     listConnectors(pool),
     pendingChangesCount(pool),
   ]);
@@ -84,6 +84,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           contextLabel: t.contextLabel,
           contextColor: t.contextColor,
           estimateMinutes: t.estimateMinutes,
+          dueOn: t.dueOn,
         }))}
         canPlan={writable.length > 0}
       />
