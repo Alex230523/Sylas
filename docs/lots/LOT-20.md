@@ -1,6 +1,6 @@
 # Lot 20 — Connecteurs du Masterplan 2.0, par paquets
 
-- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack)
+- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack), `linkedin-wise` (exports)
 - **Livré le** : 17 décembre 2026, pour recette
 - **Pourquoi** : le Masterplan 2.0 demande une fiche par intégration avant d'en coder une. Les fiches sont dans le [cahier des intégrations](../cahier-des-charges/integrations.md) ; Alex a choisi les quatre paquets (Google, Pratique, Exports, Sur demande), dans cet ordre.
 
@@ -61,10 +61,16 @@ Ce qui attend Alex dans Slack arrive dans **Aujourd'hui › Qui attend quoi › 
 
 Chez Slack, une fois : une application interne avec des portées de lecture ([brancher-slack.md](../runbooks/brancher-slack.md)).
 
+## Quatrième partie : exports (LinkedIn, Wise, Trade Republic)
+
+Décisions d'Alex (17 décembre) : de LinkedIn, **seulement le lien du profil** des personnes déjà dans ses contacts ; les relevés Wise et Trade Republic vont **dans Actual Budget**.
+
+- **LinkedIn** : un champ « Profil LinkedIn » sur la fiche (lien propre, jamais envoyé à iCloud), et **Réglages › Contacts › LinkedIn** relit l'export « Relations » (Connections.csv) : par adresse mail, puis par nom quand une seule personne le porte. Un lien déjà saisi n'est jamais remplacé, aucune fiche n'est créée, rien d'autre du fichier n'est gardé. Colonne `crm_people.linkedin_url` (migration 0053) ; actions `crm.person.set_linkedin` (seule pour une IA) et `crm.linkedin.import` (sur validation) ; `src/domains/crm/linkedin.ts`.
+- **Wise et Trade Republic** : pas de code. Ni l'un ni l'autre n'ouvre d'API à un particulier belge ; leurs exports (CAMT.053 ou CSV pour Wise, CSV pour Trade Republic) s'importent dans Actual, qui évite les doublons ([importer-wise-et-trade-republic.md](../runbooks/importer-wise-et-trade-republic.md)).
+
 ## Reste à faire (parties suivantes)
 
 - Paquet Google : Contacts (CardDAV, même chemin), Drive en `drive.file`.
 - Paquet Pratique : les trains vers un rendez-vous de l'agenda ; Rappels et Notes d'Apple par Raccourcis.
-- Paquet Exports : LinkedIn, Wise et Trade Republic en import, exports RGPD.
+- Paquet Exports : exports RGPD (Uber, Amazon) déposés dans SYLAS.
 - Sur demande : Garmin (sans doublon avec Apple Santé) ; Maps et colis seulement avec l'accord d'Alex (payants).
-- Exports : relevés Wise et Trade Republic vers Actual Budget ; LinkedIn : le lien du profil des contacts du CRM.

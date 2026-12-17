@@ -175,6 +175,11 @@ const writesGoThroughActions = {
             message: "Expéditeur relié à une casquette : actions « mail.sender_context.set » et « .remove ».",
           },
           {
+            name: "@/domains/crm/linkedin",
+            importNames: ["setPersonLinkedin", "importLinkedinConnections"],
+            message: "Lien LinkedIn : actions « crm.person.set_linkedin » et « crm.linkedin.import ».",
+          },
+          {
             name: "@/domains/mail/slack",
             importNames: ["dismissSlackWaiting", "slackWaitingToTask"],
             message: "Message Slack : actions « slack.waiting.dismiss » et « slack.waiting.to_task ».",

@@ -45,6 +45,8 @@ export type Person = {
   keepInTouchDays: number | null;
   giftIdeas: string | null;
   customFields: CustomField[];
+  /** Lot 20 : lien du profil LinkedIn (propre au CRM). */
+  linkedinUrl: string | null;
   lastInteractionAt: Date | null;
   contextId: string | null;
   contextLabel: string | null;
@@ -77,6 +79,7 @@ type PersonRecord = {
   keep_in_touch_days: number | null;
   gift_ideas: string | null;
   custom_fields: CustomField[];
+  linkedin_url: string | null;
   last_interaction_at: Date | null;
   context_id: string | null;
   context_label: string | null;
@@ -92,7 +95,7 @@ type PersonRecord = {
 const SELECT_PERSON = `
   SELECT p.item_id, i.title, p.given_name, p.family_name, p.organization, org.to_item_id AS organization_id, p.job_title,
          p.emails, p.phones, p.birthday_month, p.birthday_day, p.birth_year, p.notes, p.tags, p.important,
-         p.keep_in_touch_days, p.gift_ideas, p.custom_fields, p.last_interaction_at,
+         p.keep_in_touch_days, p.gift_ideas, p.custom_fields, p.linkedin_url, p.last_interaction_at,
          i.context_id, ctx.label AS context_label, ctx.color AS context_color,
          p.address_book_id, p.sync_state, ab.display_name AS address_book_name,
          (ab.writable AND ab.sync_enabled AND ab.removed_at IS NULL) AS book_usable, i.created_at
@@ -123,6 +126,7 @@ function toPerson(r: PersonRecord): Person {
     keepInTouchDays: r.keep_in_touch_days,
     giftIdeas: r.gift_ideas,
     customFields: r.custom_fields,
+    linkedinUrl: r.linkedin_url,
     lastInteractionAt: r.last_interaction_at,
     contextId: r.context_id,
     contextLabel: r.context_label,

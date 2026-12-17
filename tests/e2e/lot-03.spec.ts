@@ -1,9 +1,12 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { addDays, localDate } from "../../src/lib/time";
 import { handleLowStock } from "../../src/automations/health-reminders";
+import { runAction } from "../../src/actions/run";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { expectNoA11yViolations } from "./a11y";
@@ -289,4 +292,42 @@ test("déposer : un texte en vrac trié en propositions, un contrat lu par Claud
   await panel.getByRole("button", { name: "Appliquer la date du document" }).click();
   await expect(page.getByText("Date du document appliquée.")).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("LinkedIn (lot 20) : l'export relie les contacts existants à leur profil, et rien d'autre", async () => {
+  const { id } = await runAction(pool, { kind: "owner" }, "crm.person.create", {
+    inICloud: false,
+    givenName: "Prunelle",
+    familyName: "Témoin-Linkedin",
+  });
+  // Un nom ASCII dans le dossier temporaire : setInputFiles ne fait rien, sans erreur, d'un chemin accentué.
+  const file = join(tmpdir(), "sylas-e2e-connections.csv");
+  await writeFile(
+    file,
+    [
+      "Notes:",
+      "",
+      "First Name,Last Name,URL,Email Address,Company,Position,Connected On",
+      "Prunelle,Témoin-Linkedin,https://www.linkedin.com/in/prunelle-e2e,,,,01 Jan 2024",
+      "Personne,Hors-Contacts,https://www.linkedin.com/in/hors-contacts-e2e,,,,01 Jan 2024",
+    ].join("\n"),
+  );
+  await page.goto("/reglages/contacts");
+  const panel = page.getByRole("region", { name: "LinkedIn" });
+  await panel.getByLabel("Fichier Connections.csv").setInputFiles(file);
+  await panel.getByRole("button", { name: "Relier les profils" }).click();
+  await expect(panel.getByRole("status")).toContainText("1 contact relié à leur profil");
+  await expect(panel.getByRole("status")).toContainText("1 relation hors de tes contacts");
+  await expectNoA11yViolations(page);
+
+  await page.goto(`/contacts/${id}`);
+  await expect(page.getByRole("link", { name: "Profil LinkedIn" })).toHaveAttribute("href", "https://www.linkedin.com/in/prunelle-e2e");
+  const field = page.locator("form", { has: page.getByLabel("Profil LinkedIn") });
+  await field.getByLabel("Profil LinkedIn").fill("");
+  await field.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("link", { name: "Profil LinkedIn" })).toHaveCount(0);
+  expect(
+    (await pool.query(`SELECT count(*)::int AS n FROM crm_people p JOIN items i ON i.id = p.item_id WHERE i.title LIKE '%Hors-Contacts%'`))
+      .rows[0].n,
+  ).toBe(0);
 });

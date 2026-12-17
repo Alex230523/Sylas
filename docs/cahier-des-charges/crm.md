@@ -15,6 +15,8 @@ Les personnes et organisations de la vie d'Alex, avec l'historique automatique d
 - Filtres multicritères. — **Livré** : recherche (nom, organisation, adresse, numéro), vues Tous, Importants, À relancer, Anniversaires, Sans nouvelles, Récents ; filtres par étiquette et par contexte.
 - Message proposé pour prendre des nouvelles (Claude, sur demande, depuis la fiche). — **Livré**.
 
+- Lot 20 : le lien LinkedIn d'une personne, saisi sur sa fiche ou relu dans l'export « Relations » de LinkedIn (par adresse, puis par nom s'il est unique ; un lien déjà là n'est jamais remplacé ; aucune fiche créée). Propre au CRM, jamais envoyé à iCloud. — **Livré**.
+
 ## Données et connecteurs
 
 Contacts iCloud (CardDAV, deux sens, [runbook](../runbooks/brancher-les-contacts-icloud.md)) ; mails et agenda, lus par leurs fonctions publiques.

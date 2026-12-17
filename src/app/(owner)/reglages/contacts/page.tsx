@@ -2,6 +2,7 @@ import { formatAgo, formatDateTime } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
 import { AddressBooksTable, ContactOutboxRetry, ContactsConnectForm } from "@/components/settings/contacts-settings";
 import { listAddressBooks } from "@/domains/crm/address-books";
+import { LinkedinImport } from "@/components/crm/linkedin";
 import { listContactOutboxAttention } from "@/domains/crm/outbox";
 import { ICLOUD_CONNECTOR_ID } from "@/connectors/calendar-accounts";
 import { CONTACTS_CONNECTOR_ID } from "@/connectors/contacts-accounts";
@@ -109,6 +110,14 @@ export default async function ContactsSettingsPage() {
               </table>
             </div>
           )}
+        </Panel>
+        <Panel id="linkedin" title="LinkedIn" span={12}>
+          <p className="tiny muted" style={{ marginBottom: 12 }}>
+            Seulement le lien du profil, et seulement pour tes contacts : SYLAS ne crée aucune fiche et ne garde rien d&apos;autre du
+            fichier. Sur LinkedIn : Préférences et confidentialité › Confidentialité des données › Obtenir une copie de vos données › «
+            Relations ». Le lien se saisit aussi sur la fiche d&apos;une personne.
+          </p>
+          <LinkedinImport />
         </Panel>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { formatAgo, formatDateTime, formatDay } from "@/components/format";
 import { ContextChip, Empty, Panel } from "@/components/hud";
 import { LinkManager } from "@/components/items/link-manager";
 import { PersonForm } from "@/components/crm/person-form";
+import { LinkedinField } from "@/components/crm/linkedin";
 import {
   DeleteInteractionButton,
   DeletePersonButton,
@@ -158,6 +159,14 @@ export default async function PersonPage({
                 </a>
               </li>
             ))}
+            {person.linkedinUrl && (
+              <li className="row">
+                <span className="muted">LinkedIn</span>
+                <a href={person.linkedinUrl} target="_blank" rel="noreferrer noopener">
+                  Profil LinkedIn
+                </a>
+              </li>
+            )}
             {person.birthday && birthday && (
               <li className="row">
                 <span className="muted">Anniversaire</span>
@@ -176,6 +185,9 @@ export default async function PersonPage({
             <Empty>Ni adresse, ni téléphone, ni anniversaire.</Empty>
           )}
           {person.notes && <p style={{ whiteSpace: "pre-wrap", marginTop: 12 }}>{person.notes}</p>}
+          <div style={{ marginTop: 12 }}>
+            <LinkedinField personId={person.id} url={person.linkedinUrl} />
+          </div>
         </Panel>
 
         <Panel id="suivi" title="Suivi" span={6}>
