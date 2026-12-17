@@ -92,6 +92,8 @@ export const AUDIT_ACTIONS = [
   "documents.vault_uploaded",
   "documents.vault_downloaded",
   "documents.vault_deleted",
+  // Zone « Déposer » (17 décembre 2026) : un document lu par Claude (catégorie et nombre de pages, jamais le contenu).
+  "documents.read_by_ai",
   "documents.paperless_connected",
   "documents.import_requested",
   "documents.import_retried",

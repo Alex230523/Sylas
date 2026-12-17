@@ -13,6 +13,10 @@ import { awayPlanSchema, describeAwayPlan, recordAwayPlan } from "../home/away";
 import type { Keyring } from "../../lib/crypto/field-encryption";
 import { planTaskInCalendar } from "../../automations/plan-task";
 import { applyFlowFill, fillFlowSchema } from "../calendar/flow";
+import { addBucketItem } from "../halloffame/bucket";
+import { textToDoc } from "../notes/doc";
+import { createNote } from "../notes/notes";
+import { createPlace } from "../travel/places";
 
 /**
  * Propositions d'action (ADR 0019) : l'assistant, Siri ou une automatisation
@@ -32,6 +36,9 @@ export const PROPOSAL_KINDS = [
   "file_booking",
   "set_away_mode",
   "fill_flow",
+  "create_note",
+  "add_visited_place",
+  "add_bucket_item",
 ] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export type ProposalSource = "assistant" | "siri" | "automation";
@@ -69,6 +76,22 @@ export const PROPOSAL_SCHEMAS = {
   set_away_mode: awayPlanSchema,
   // Périodes de flow (17 décembre 2026) : des tâches du carnet rangées dans une période, sans créer d'événement.
   fill_flow: fillFlowSchema,
+  // Zone « Déposer » (17 décembre 2026) : ce qu'un texte collé contient, rangé là où ça va.
+  create_note: z.object({
+    title: z.string().trim().min(1).max(300),
+    text: z.string().trim().max(5000).default(""),
+    contextId: slug.nullable().default(null),
+  }),
+  add_visited_place: z.object({
+    name: z.string().trim().min(1).max(200),
+    countryCode: z
+      .string()
+      .regex(/^[A-Z]{2}$/)
+      .nullable()
+      .default(null),
+    visitedOn: date.nullable().default(null),
+  }),
+  add_bucket_item: z.object({ text: z.string().trim().min(1).max(300) }),
 } as const;
 
 export type ProposalPayload<K extends ProposalKind> = z.infer<(typeof PROPOSAL_SCHEMAS)[K]>;
@@ -196,6 +219,20 @@ export async function describeProposal(db: Queryable, kind: ProposalKind, payloa
         titles.push(`« ${title} »`);
       }
       return `Ranger dans « ${block.label} » le ${frenchDay(p.date)} à ${clock(block.start)} : ${titles.join(", ")}`;
+    }
+    case "create_note": {
+      const p = PROPOSAL_SCHEMAS.create_note.parse(payload);
+      return `Créer la note « ${p.title} »${await contextSuffix(db, p.contextId)}`;
+    }
+    case "add_visited_place": {
+      const p = PROPOSAL_SCHEMAS.add_visited_place.parse(payload);
+      return p.visitedOn
+        ? `Noter « ${p.name} » comme visité le ${frenchDay(p.visitedOn)}`
+        : `Ajouter « ${p.name} » à tes lieux (date de visite à compléter sur sa fiche pour qu'il compte sur la carte)`;
+    }
+    case "add_bucket_item": {
+      const p = PROPOSAL_SCHEMAS.add_bucket_item.parse(payload);
+      return `Ajouter « ${p.text} » à la bucket list`;
     }
   }
 }
@@ -375,6 +412,18 @@ async function execute(
       await applyFlowFill(client, p, actor);
       return null;
     }
+    case "create_note": {
+      const p = PROPOSAL_SCHEMAS.create_note.parse(raw);
+      return createNote(client, { title: p.title, body: p.text ? textToDoc(p.text) : undefined, contextId: p.contextId }, actor);
+    }
+    case "add_visited_place": {
+      const p = PROPOSAL_SCHEMAS.add_visited_place.parse(raw);
+      return createPlace(client, { name: p.name, kind: "other", countryCode: p.countryCode, visitedOn: p.visitedOn }, actor, {
+        today: localDate(),
+      });
+    }
+    case "add_bucket_item":
+      return addBucketItem(client, PROPOSAL_SCHEMAS.add_bucket_item.parse(raw).text, actor);
     case "set_away_mode":
       // Seulement le plan : la règle « Mode absence » pose ensuite scènes et réponses, hors de cette transaction.
       return recordAwayPlan(client, PROPOSAL_SCHEMAS.set_away_mode.parse(raw), actor);

@@ -191,6 +191,9 @@ export const EVENT_SCHEMAS = {
   "document.import_queued": z.object({ source: z.enum(["mail_attachment", "capture"]), destination: z.enum(["vault", "paperless"]) }),
   "document.import_completed": z.object({ destination: z.enum(["vault", "paperless"]) }),
   "document.import_failed": z.object({ attempts: count }),
+  // Zone « Déposer » (17 décembre 2026) : combien, jamais quoi.
+  "document.read": z.object({ facts: count, tasks: count }),
+  "drop.sorted": z.object({ items: count }),
   // Lot 4 · Finances (ADR 0026, 0027) : jamais un montant, un bénéficiaire ni une catégorie.
   "finance.category_queued": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
   "finance.category_pushed": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
@@ -419,6 +422,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "document.import_queued": "Document à ranger",
   "document.import_completed": "Document rangé",
   "document.import_failed": "Document : rangement en échec",
+  "document.read": "Document lu par Claude",
+  "drop.sorted": "Dépôt trié",
   "finance.category_queued": "Finances : catégorie à écrire dans Actual",
   "finance.category_pushed": "Finances : catégorie écrite dans Actual",
   "finance.category_conflicted": "Finances : catégorie déjà changée dans Actual",

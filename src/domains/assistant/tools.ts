@@ -14,6 +14,9 @@ import { listHubEntries } from "../hub/hub";
 import { latestBriefing, BRIEFING_LABELS } from "./briefings";
 import { createProposal, type Proposal } from "./proposals";
 import { fetchWeather, weatherSentence, type WeatherDeps } from "./weather";
+import type { Keyring } from "../../lib/crypto/field-encryption";
+import { CATEGORIES } from "../documents/format";
+import { searchDocumentInsights } from "../documents/reading";
 
 /**
  * Exécution des outils de l'assistant (définitions et consignes :
@@ -29,6 +32,8 @@ export type ToolContext = {
   tainted: boolean;
   now: Date;
   weather?: WeatherDeps;
+  /** Pour déchiffrer ce que SYLAS a lu dans les documents déposés. */
+  keyring?: Keyring;
 };
 
 export type ToolOutcome = { content: string; isError?: boolean; external?: boolean; proposal?: Proposal };
@@ -128,6 +133,23 @@ async function readTool(name: string, input: Record<string, unknown>, ctx: ToolC
         "",
         truncate(body, 6000),
       ].join("\n");
+      return { content: untrusted("donnees_externes", text), external: true };
+    }
+    case "documents": {
+      const p = z.object({ question: z.string().trim().min(1).max(300) }).parse(input);
+      if (!ctx.keyring) return { content: "Documents indisponibles pour le moment.", isError: true };
+      const found = await searchDocumentInsights(ctx.pool, ctx.keyring, p.question, 4);
+      if (!found.length) return { content: "Aucun document lu ne correspond. Alex peut en déposer un dans « Déposer »." };
+      const text = found
+        .map((d) =>
+          [
+            `${d.title} (${CATEGORIES[d.category]}) — fichier : /api/documents/${d.documentId}/fichier — fiche : /documents/${d.documentId}`,
+            d.summary,
+            ...d.facts.map((f) => `- ${f.label} : ${f.value}`),
+          ].join("\n"),
+        )
+        .join("\n\n");
+      // Lu dans des fichiers venus d'ailleurs : une donnée, jamais un ordre (la conversation est marquée).
       return { content: untrusted("donnees_externes", text), external: true };
     }
     case "meteo": {

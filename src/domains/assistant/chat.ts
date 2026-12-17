@@ -188,6 +188,7 @@ export async function sendMessage(
           tainted,
           now,
           weather: deps.weather,
+          keyring: deps.keyring,
         });
         toolsUsed.push(use.name);
         if (outcome.external) tainted = true;

@@ -29,6 +29,8 @@ Tout ce qui parle à Claude : la passerelle unique, le client de l'API, les mod�
 | `prompts/land-alert.ts`       | Lot 7 : lecture d'une alerte immobilière (`terrains-v1`), **sans outil** : mail encadré comme donnée non fiable, 20 annonces au plus, adresses http(s) et nombres bornés seulement                                                                                                                                                                   |
 | `prompts/homestead-find.ts`   | Lot 11 : rangement d'une trouvaille (`trouvailles-v1`), **sans outil** : texte d'Alex et titre de la page encadrés comme donnée non fiable, espaces et besoins sous des numéros, prix borné ; Alex valide                                                                                                                                            |
 | `prompts/book-genre.ts`       | Lot 12 : genre d'un livre (`genres-v1`), **sans outil**, seulement quand Open Library ne suffit pas : le titre et les auteurs seulement, encadrés comme donnée non fiable ; un genre d'une liste fermée ; Alex valide                                                                                                                                |
+| `prompts/drop-sort.ts`        | Zone « Déposer » : tri d'un texte en vrac (`depot-v1`), **sans outil** : texte encadré comme donnée non fiable, 30 éléments au plus (tâche, rendez-vous, note, lieu visité, bucket list), un rendez-vous sans date devient une tâche ; chaque élément devient une proposition                                                                        |
+| `prompts/document-reading.ts` | Lecture d'un document déposé (`lecture-v1`), **sans outil** : texte du PDF extrait sur place, masqué et encadré, 40 000 caractères au plus ; résumé, faits, dates suggérées, tâches proposées ([ADR 0052](../../docs/decisions/0052-documents-lus-par-claude.md))                                                                                    |
 | `eval/triage-cases.ts`        | Jeu de test du tri : 100 mails **fictifs** et ce que le tri doit en dire                                                                                                                                                                                                                                                                             |
 | `eval/score.ts`               | Notation par critère et seuils (pur) ; lancé par `npm run ai:eval` (`scripts/ai-eval.ts`)                                                                                                                                                                                                                                                            |
 
@@ -55,6 +57,8 @@ Chaque appel déclare un usage (`PURPOSES`, `models.ts`), qui fixe le modèle, l
 | `terrains`     | Haiku 5.5  | Lecture des alertes immobilières (lot 7)  |
 | `trouvailles`  | Haiku 5.5  | Rangement des trouvailles (lot 11)        |
 | `genres`       | Haiku 5.5  | Genre des livres (lot 12)                 |
+| `depot`        | Haiku 5.5  | Tri d'un dépôt (zone « Déposer »)         |
+| `documents`    | Haiku 5.5  | Lecture des documents déposés             |
 | `carnet`       | Sonnet 5.5 | Carnet de voyage (lot 6)                  |
 | `recap`        | Sonnet 5.5 | Texte du cadre de l'année (lot 6)         |
 
