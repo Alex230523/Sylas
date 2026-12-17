@@ -5,11 +5,13 @@ import { FakeActualServer } from "./fake-actual";
 import { FakeOpenLibrary } from "./fake-openlibrary";
 import { FakeIRail } from "./fake-irail";
 import { FakeSlack } from "./fake-slack";
+import { FakeGarmin } from "./fake-garmin";
 import {
   E2E_ACTUAL_BUDGETS,
   E2E_FAKE_ACTUAL_URL,
   E2E_FAKE_AI_URL,
   E2E_FAKE_APP_URL,
+  E2E_FAKE_GARMIN_URL,
   E2E_FAKE_IRAIL_URL,
   E2E_FAKE_OPENLIBRARY_URL,
   E2E_FAKE_SLACK_URL,
@@ -33,7 +35,8 @@ import {
  *   worker, est jouée par le test lui-même (tests/e2e/lot-04.spec.ts) ;
  * - une fausse Open Library (lot 8) : fiches et couvertures de livres fictifs ;
  * - un faux iRail (lot 20) : gares, trajets et perturbations de la SNCB ;
- * - une fausse API de Slack (lot 20) : messages privés et mentions fictifs.
+ * - une fausse API de Slack (lot 20) : messages privés et mentions fictifs ;
+ * - une fausse API personnelle de Garmin (lot 20) : Body Battery et VFC fictives.
  *
  * Ports fixes (tests/support/e2e-settings.ts) : le serveur de SYLAS lancé par
  * Playwright les reçoit dans son environnement.
@@ -82,10 +85,25 @@ export async function startE2eFakes(): Promise<{ stop: () => Promise<void> }> {
   const openLibrary = await new FakeOpenLibrary().start(Number(new URL(E2E_FAKE_OPENLIBRARY_URL).port));
   const irail = await new FakeIRail().start(Number(new URL(E2E_FAKE_IRAIL_URL).port));
   const slack = await new FakeSlack().start(Number(new URL(E2E_FAKE_SLACK_URL).port));
+  const garmin = new FakeGarmin();
+  const day = (offset: number) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date(Date.now() + offset * 86_400_000));
+  garmin.hrvByDay.set(day(-1), 46).set(day(0), 52);
+  garmin.batteryByDay.set(day(-1), 78).set(day(0), 88);
+  await garmin.start(Number(new URL(E2E_FAKE_GARMIN_URL).port));
 
   return {
     stop: async () => {
-      await Promise.all([ai.stop(), weather.stop(), app.stop(), actual.stop(), openLibrary.stop(), irail.stop(), slack.stop()]);
+      await Promise.all([
+        ai.stop(),
+        weather.stop(),
+        app.stop(),
+        actual.stop(),
+        openLibrary.stop(),
+        irail.stop(),
+        slack.stop(),
+        garmin.stop(),
+      ]);
     },
   };
 }

@@ -2,6 +2,9 @@ import Link from "next/link";
 import { formatAgo, formatDateTime, formatDay } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
 import { StravaAppForm, StravaConnection } from "@/components/sport/strava-settings";
+import { GarminConnectForm } from "@/components/sport/garmin-settings";
+import { GARMIN_CONNECTOR_ID } from "@/connectors/garmin-accounts";
+import { getConnector } from "@/connectors/store";
 import { publicUrl } from "@/lib/env";
 import { stravaStatus } from "@/connectors/sport-accounts";
 import { METRIC_LABELS } from "@/domains/health/measures";
@@ -36,6 +39,7 @@ export default async function SportSettingsPage({ searchParams }: { searchParams
   const healthTokens = tokens.filter((t) => t.scope === "sante" && !t.revokedAt);
   const sportTokens = tokens.filter((t) => t.scope === "sport" && !t.revokedAt);
   const connector = strava.connector;
+  const garmin = await getConnector(pool, GARMIN_CONNECTOR_ID);
 
   return (
     <div className="stack">
@@ -212,6 +216,51 @@ export default async function SportSettingsPage({ searchParams }: { searchParams
             {strava.appConfigured && <StravaConnection connected={Boolean(connector)} />}
             {connector?.last_error && <p className="tiny warn">{connector.last_error}</p>}
             <p className="tiny soft">Pas à pas : docs/runbooks/brancher-strava.md.</p>
+          </div>
+        </Panel>
+
+        <Panel
+          id="garmin"
+          title="Garmin"
+          span={6}
+          aside={
+            garmin ? (
+              <StatusDot
+                status={
+                  garmin.status === "ok"
+                    ? "ok"
+                    : garmin.status === "never"
+                      ? "unknown"
+                      : garmin.status === "needs_auth"
+                        ? "warning"
+                        : "critical"
+                }
+                label={
+                  garmin.status === "ok"
+                    ? `Lu ${formatAgo(garmin.last_success_at)}`
+                    : garmin.status === "needs_auth"
+                      ? "Clé à remplacer"
+                      : undefined
+                }
+              />
+            ) : (
+              <b>non branché</b>
+            )
+          }
+        >
+          <div className="stack">
+            <p className="tiny soft">
+              Séances, sommeil, pas et pouls au repos passent par Apple Santé : dans l&apos;app Garmin Connect, active le partage vers Apple
+              Santé. Cette clé n&apos;apporte que la Body Battery et la variabilité cardiaque de la nuit, qu&apos;Apple Santé ne reçoit pas.
+              Une seule valeur par jour : celle de Garmin passe devant pour ces deux mesures.
+            </p>
+            <ol className="steps">
+              <li>Garmin Connect (site web) : page « Personal API Key », « Create Key », choisir la durée, copier la clé.</li>
+              <li>La coller ici.</li>
+            </ol>
+            <GarminConnectForm connected={Boolean(garmin)} />
+            {garmin?.last_error && <p className="tiny warn">{garmin.last_error}</p>}
+            <p className="tiny soft">Pas à pas : docs/runbooks/brancher-garmin.md.</p>
           </div>
         </Panel>
       </div>

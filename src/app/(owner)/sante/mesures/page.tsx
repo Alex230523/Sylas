@@ -22,6 +22,7 @@ const SCALARS: { kind: ScalarMetricKind; label: string }[] = [
   { kind: "steps", label: "Pas" },
   { kind: "mindful", label: "Pleine conscience" },
   { kind: "active_energy", label: "Énergie active" },
+  { kind: "body_battery", label: "Body Battery" },
 ];
 
 const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
@@ -64,13 +65,14 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const asked = (await searchParams).periode;
   const span = asked && asked in PERIODS ? PERIODS[asked as keyof typeof PERIODS] : 30;
   const chartFrom = addDays(today, -(span - 1));
-  const [sleep, weight, readiness, sleepChart, hrvChart, rhrChart, ...scalars] = await Promise.all([
+  const [sleep, weight, readiness, sleepChart, hrvChart, rhrChart, batteryChart, ...scalars] = await Promise.all([
     readMetric(pool, keyring, "sleep", from, today),
     readMetric(pool, keyring, "weight", addDays(today, -365), today),
     getReadiness(pool, today),
     readMetric(pool, keyring, "sleep", chartFrom, today),
     readMetric(pool, keyring, "hrv", chartFrom, today),
     readMetric(pool, keyring, "resting_hr", chartFrom, today),
+    readMetric(pool, keyring, "body_battery", chartFrom, today),
     ...SCALARS.map((s) => readMetric(pool, keyring, s.kind, from, today)),
   ]);
   const byKind = new Map(SCALARS.map((s, i) => [s.kind, new Map(scalars[i]!.map((p) => [p.day, p.value]))]));
@@ -94,8 +96,8 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
         <div>
           <h1 className="page-title">Mesures</h1>
           <p className="page-intro">
-            Zone ouverte jusqu&apos;à <span className="mono">{formatTime(closesAt)}</span>. Mesures envoyées par Apple Santé ; rien ne part
-            chez Claude ni dans une notification.
+            Zone ouverte jusqu&apos;à <span className="mono">{formatTime(closesAt)}</span>. Mesures envoyées par Apple Santé (et Garmin pour
+            la Body Battery et la VFC) ; rien ne part chez Claude ni dans une notification.
           </p>
         </div>
         <div className="cluster">
@@ -131,6 +133,9 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           />
           <TrendChart title="Variabilité cardiaque (VFC)" kind="hrv" points={hrvChart} from={chartFrom} to={today} />
           <TrendChart title="Pouls au repos" kind="resting_hr" points={rhrChart} from={chartFrom} to={today} />
+          {batteryChart.length > 0 && (
+            <TrendChart title="Body Battery (Garmin)" kind="body_battery" points={batteryChart} from={chartFrom} to={today} />
+          )}
           <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
         </div>
       </section>

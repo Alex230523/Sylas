@@ -5,6 +5,11 @@ import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { addDays, localDate } from "../../src/lib/time";
 import { autoHabits, checkReadiness } from "../../src/automations/sport-reminders";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { FAKE_GARMIN_KEY } from "../support/fake-garmin";
+import { createLogger } from "../../src/lib/logger";
+import { findDefinition } from "../../src/connectors/registry";
+import { runConnectorSync } from "../../src/connectors/runner";
+import { getConnector } from "../../src/connectors/store";
 import { expectNoA11yViolations } from "./a11y";
 
 /**
@@ -487,5 +492,38 @@ test("Aujourd'hui pour le lot 5, puis Strava jusqu'à sa porte : application enr
   await expect(page).toHaveURL(/\/reglages\/sport\?erreur=/);
   await expect(page.getByRole("alert").filter({ hasText: "Branchement de Strava interrompu : accès refusé chez Strava." })).toBeVisible();
   expect((await pool.query(`SELECT 1 FROM connectors WHERE kind = 'strava'`)).rowCount).toBe(0);
+  await expectNoA11yViolations(page);
+});
+
+test("Garmin (lot 20) : la clé essayée, Body Battery et VFC dans Santé › Mesures, une seule valeur par jour", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.goto("/reglages/sport");
+  const panel = page.getByRole("region", { name: /^Garmin/ });
+  await panel.getByLabel("Clé de l'API personnelle").fill("mauvaise-cle-garmin");
+  await panel.getByRole("button", { name: "Brancher Garmin" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Clé refusée par Garmin");
+  await panel.getByLabel("Clé de l'API personnelle").fill(FAKE_GARMIN_KEY);
+  await panel.getByRole("button", { name: "Brancher Garmin" }).click();
+  await expect(panel.getByRole("status")).toContainText("Garmin est branché");
+  await expectNoA11yViolations(page);
+
+  // Le worker lit Garmin : la VFC de Garmin remplace celle d'Apple Santé du même jour, sans doublon.
+  const definition = findDefinition("garmin")!;
+  const outcome = await runConnectorSync(
+    pool,
+    keyring,
+    (await getConnector(pool, "garmin"))!,
+    definition,
+    createLogger("error", {}, () => {}),
+    "manual",
+  );
+  expect(outcome).toMatchObject({ status: "ok" });
+  const perDay = await pool.query(`SELECT count(*)::int AS n FROM health_metrics WHERE kind = 'hrv' GROUP BY day HAVING count(*) > 1`);
+  expect(perDay.rowCount).toBe(0);
+
+  await page.goto("/sante/mesures");
+  const curves = page.getByRole("region", { name: "Évolution" });
+  await expect(curves.getByRole("img", { name: /^Body Battery \(Garmin\).*dernière valeur 88/ })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Mesures des 30 derniers jours" }).getByRole("cell", { name: "52 ms" })).toBeVisible();
   await expectNoA11yViolations(page);
 });

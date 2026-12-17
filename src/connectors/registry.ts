@@ -1,6 +1,7 @@
 import { actualBudget } from "./actual-budget";
 import { github } from "./github";
 import { homeAssistant } from "./home-assistant";
+import { garmin } from "./garmin";
 import { gmail } from "./gmail";
 import { googleCalDav } from "./google-caldav";
 import { icloudCalDav } from "./icloud-caldav";
@@ -50,6 +51,7 @@ export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
   homeAssistant,
   googleCalDav,
   slack,
+  garmin,
 ];
 
 export type PlannedConnector = {
@@ -160,6 +162,13 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     purpose: "Agenda Google dans les deux sens",
     caveat:
       "Même application OAuth que Gmail ; API CalDAV à activer dans Google Cloud, portée « calendar » à ajouter à l'écran de consentement.",
+  },
+  {
+    kind: "garmin",
+    label: "Garmin (Body Battery et VFC)",
+    lot: 20,
+    purpose: "Body Battery et variabilité cardiaque de la nuit ; le reste passe par Apple Santé",
+    caveat: "Clé de l'API personnelle créée dans Garmin Connect (30 jours à un an) ; quelques requêtes par jour seulement.",
   },
   {
     kind: "slack",

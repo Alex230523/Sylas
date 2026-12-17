@@ -15,10 +15,19 @@ export type SleepValue = {
   end: string | null;
 };
 
-export type ScalarMetricKind = "hrv" | "resting_hr" | "weight" | "steps" | "mindful" | "active_energy";
+export type ScalarMetricKind = "hrv" | "resting_hr" | "weight" | "steps" | "mindful" | "active_energy" | "body_battery";
 export type MetricKind = "sleep" | ScalarMetricKind;
 
-export const METRIC_KINDS: readonly MetricKind[] = ["sleep", "hrv", "resting_hr", "weight", "steps", "mindful", "active_energy"];
+export const METRIC_KINDS: readonly MetricKind[] = [
+  "sleep",
+  "hrv",
+  "resting_hr",
+  "weight",
+  "steps",
+  "mindful",
+  "active_energy",
+  "body_battery",
+];
 
 /** Une valeur par jour et par mesure (le jour du réveil pour une nuit). */
 export type DailyMetric = { kind: ScalarMetricKind; day: string; value: number } | { kind: "sleep"; day: string; value: SleepValue };
@@ -31,6 +40,8 @@ export const METRIC_LABELS: Record<MetricKind, string> = {
   steps: "Pas",
   mindful: "Pleine conscience",
   active_energy: "Énergie active",
+  // Lot 20 : la plus haute Body Battery du jour (Garmin), le plus souvent celle du réveil.
+  body_battery: "Body Battery",
 };
 
 /** Unité de chaque mesure telle que SYLAS la garde (les conversions sont faites à la réception). */
@@ -42,6 +53,7 @@ export const METRIC_UNITS: Record<MetricKind, string> = {
   steps: "pas",
   mindful: "min",
   active_energy: "kcal",
+  body_battery: "/ 100",
 };
 
 const ONE_DECIMAL = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 1 });

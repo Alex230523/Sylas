@@ -26,6 +26,8 @@ export const E2E_FAKE_OPENLIBRARY_URL = "http://127.0.0.1:3105";
 export const E2E_FAKE_IRAIL_URL = "http://127.0.0.1:3106";
 /** Fausse API de Slack (lot 20) : un espace fictif, des messages qui attendent Alex. */
 export const E2E_FAKE_SLACK_URL = "http://127.0.0.1:3107";
+/** Fausse API personnelle de Garmin (lot 20) : Body Battery et VFC fictives. */
+export const E2E_FAKE_GARMIN_URL = "http://127.0.0.1:3108";
 /** Budgets que ce faux serveur annonce (fictifs). */
 export const E2E_ACTUAL_BUDGETS = {
   perso: { groupId: "e2e-perso-0000-0000-000000000001", name: "Perso (e2e)" },
