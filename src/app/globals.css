@@ -1705,6 +1705,10 @@ details[open].kpis-projects > summary::before {
   gap: 1px;
 }
 .flow-band-tasks a {
+  /* 24 px au moins (WCAG 2.5.8) : à 11 px de texte, le lien seul en faisait 23,6. */
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
   color: var(--text);
   text-decoration: none;
 }

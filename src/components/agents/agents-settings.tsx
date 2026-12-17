@@ -6,6 +6,7 @@ import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import { AgentRules, type RuleRow } from "./agent-rules";
+import { AgentToken } from "./agent-token";
 
 /**
  * Réglages › Agents (lot 17) : créer un agent (le jeton n'est montré qu'une
@@ -87,36 +88,12 @@ export function PauseAgents({ paused }: { paused: boolean }) {
 export function AgentsSettings({ agents, modules, apiUrl }: { agents: AgentRow[]; modules: ModuleOption[]; apiUrl: string }) {
   const { busy, error, notice, run } = useAction();
   const [token, setToken] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const label = (id: string) => modules.find((m) => m.id === id)?.label ?? id;
 
   return (
     <div className="stack">
       <Feedback error={error} notice={notice} />
-      {token && (
-        <div className="alert" role="status">
-          <p style={{ marginBottom: 8 }}>
-            Agent créé. Voici son jeton : il ne sera <strong>plus jamais affiché</strong>. Adresse de l&apos;API :{" "}
-            <code className="mono">{apiUrl}</code>
-          </p>
-          <code className="mono token">{token}</code>
-          <div className="cluster" style={{ marginTop: 8 }}>
-            <button
-              type="button"
-              className="btn small"
-              onClick={async () => {
-                await navigator.clipboard.writeText(token);
-                setCopied(true);
-              }}
-            >
-              {copied ? "Copié" : "Copier le jeton"}
-            </button>
-            <button type="button" className="btn small" onClick={() => setToken(null)}>
-              J&apos;ai rangé le jeton
-            </button>
-          </div>
-        </div>
-      )}
+      {token && <AgentToken token={token} mcpUrl={`${apiUrl}/mcp`} onDone={() => setToken(null)} />}
 
       {agents.length > 0 && (
         <ul className="list" aria-label="Agents">
@@ -211,7 +188,6 @@ export function AgentsSettings({ agents, modules, apiUrl }: { agents: AgentRow[]
             ).token;
           });
           if (ok) {
-            setCopied(false);
             setToken(created);
             form.reset();
           }
