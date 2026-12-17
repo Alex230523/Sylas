@@ -31,6 +31,9 @@ export type NoteSummary = {
   words: number;
   eventId: string | null;
   contextId: string | null;
+  /** La casquette ou le projet de la note (Tigerstorm, Prêt…), pour la classer et la retrouver dans la fenêtre du projet. */
+  contextLabel: string | null;
+  contextColor: string | null;
   updatedAt: Date;
 };
 
@@ -46,6 +49,8 @@ type Row = {
   title: string;
   summary: string | null;
   context_id: string | null;
+  context_label: string | null;
+  context_color: string | null;
   category: string | null;
   pinned: boolean;
   is_template: boolean;
@@ -58,8 +63,10 @@ type Row = {
   memo_status?: Note["memoStatus"];
 };
 
-const SELECT = `SELECT n.item_id, i.title, i.summary, i.context_id, n.category, n.pinned, n.is_template, n.source, n.body_text,
-                       n.event_item_id, i.updated_at, i.created_at`;
+const SELECT = `SELECT n.item_id, i.title, i.summary, i.context_id, ctx.label AS context_label, ctx.color AS context_color,
+                       n.category, n.pinned, n.is_template, n.source, n.body_text, n.event_item_id, i.updated_at, i.created_at`;
+/** Les notes et leur casquette : à joindre après `FROM notes n JOIN items i ON i.id = n.item_id`. */
+const CONTEXT_JOIN = `LEFT JOIN contexts ctx ON ctx.id = i.context_id`;
 
 function toSummary(r: Row): NoteSummary {
   return {
@@ -73,6 +80,8 @@ function toSummary(r: Row): NoteSummary {
     words: wordCount(r.body_text),
     eventId: r.event_item_id,
     contextId: r.context_id,
+    contextLabel: r.context_label,
+    contextColor: r.context_color,
     updatedAt: r.updated_at,
   };
 }
@@ -114,7 +123,7 @@ export async function getNote(db: Queryable, id: string): Promise<Note | null> {
   if (!z.uuid().safeParse(id).success) return null;
   const row = (
     await db.query<Row>(
-      `${SELECT}, n.body, n.memo_status FROM notes n JOIN items i ON i.id = n.item_id WHERE n.item_id = $1 AND i.archived_at IS NULL`,
+      `${SELECT}, n.body, n.memo_status FROM notes n JOIN items i ON i.id = n.item_id ${CONTEXT_JOIN} WHERE n.item_id = $1 AND i.archived_at IS NULL`,
       [id],
     )
   ).rows[0];
@@ -125,6 +134,12 @@ export async function getNote(db: Queryable, id: string): Promise<Note | null> {
 export const noteFilterSchema = z.object({
   q: z.string().trim().max(200).optional(),
   category: z.string().trim().max(60).optional(),
+  /** Les notes d'une casquette ou d'un projet. */
+  contextId: z
+    .string()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .max(60)
+    .optional(),
   templates: z.boolean().default(false),
   limit: z.number().int().min(1).max(500).default(200),
 });
@@ -138,6 +153,10 @@ export async function listNotes(db: Queryable, filter: z.input<typeof noteFilter
     params.push(f.category);
     where.push(`n.category = $${params.length}`);
   }
+  if (f.contextId) {
+    params.push(f.contextId);
+    where.push(`i.context_id = $${params.length}`);
+  }
   let order = "n.pinned DESC, i.updated_at DESC";
   if (f.q) {
     params.push(f.q);
@@ -149,11 +168,23 @@ export async function listNotes(db: Queryable, filter: z.input<typeof noteFilter
   params.push(f.limit);
   const rows = (
     await db.query<Row>(
-      `${SELECT} FROM notes n JOIN items i ON i.id = n.item_id WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT $${params.length}`,
+      `${SELECT} FROM notes n JOIN items i ON i.id = n.item_id ${CONTEXT_JOIN} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT $${params.length}`,
       params,
     )
   ).rows;
   return rows.map(toSummary);
+}
+
+/** Casquettes et projets qui ont des notes, les plus fournis d'abord : les filtres « Projets » de la liste. */
+export async function noteContexts(db: Queryable): Promise<{ id: string; label: string; color: string; notes: number }[]> {
+  return (
+    await db.query<{ id: string; label: string; color: string; notes: number }>(
+      `SELECT c.id, c.label, c.color, count(*)::int AS notes
+         FROM notes n JOIN items i ON i.id = n.item_id JOIN contexts c ON c.id = i.context_id
+        WHERE i.archived_at IS NULL AND NOT n.is_template
+        GROUP BY c.id, c.label, c.color ORDER BY count(*) DESC, c.label`,
+    )
+  ).rows;
 }
 
 /** Catégories utilisées, les plus fréquentes d'abord. */

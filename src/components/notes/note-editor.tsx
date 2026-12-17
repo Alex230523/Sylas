@@ -73,28 +73,33 @@ async function mentionItems(query: string): Promise<MentionItem[]> {
   }
 }
 
-export type NoteDraft = { title: string; body: JSONContent; category: string | null };
+export type NoteDraft = { title: string; body: JSONContent; category: string | null; contextId?: string | null };
 
 export function NoteEditor({
   noteId,
   initial,
   categories,
+  contexts = [],
   readOnly = false,
 }: {
   noteId: string;
   initial: NoteDraft;
   categories: string[];
+  /** Casquettes et projets (17 décembre) : la note se range dans l'un d'eux et paraît dans sa fenêtre. */
+  contexts?: { id: string; label: string }[];
   readOnly?: boolean;
 }) {
   const [title, setTitle] = useState(initial.title);
   const [category, setCategory] = useState(initial.category ?? "");
+  const [contextId, setContextId] = useState(initial.contextId ?? "");
+  const [taskBusy, setTaskBusy] = useState(false);
   const [status, setStatus] = useState<"saved" | "dirty" | "saving" | "error">("saved");
   const [message, setMessage] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef({ title, category });
+  const latest = useRef({ title, category, contextId });
   useEffect(() => {
-    latest.current = { title, category };
-  }, [title, category]);
+    latest.current = { title, category, contextId };
+  }, [title, category, contextId]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -148,6 +153,7 @@ export function NoteEditor({
         body: {
           title: latest.current.title.trim() || "Sans titre",
           category: latest.current.category.trim() || null,
+          contextId: latest.current.contextId || null,
           body: editor.getJSON(),
         },
       });
@@ -201,6 +207,51 @@ export function NoteEditor({
           }
         : null,
   });
+
+  /**
+   * « Ligne → tâche » : le texte sélectionné, ou à défaut la ligne du curseur,
+   * devient une tâche (dans le projet de la note) ; la ligne garde un lien vers
+   * elle, que le serveur transforme en « Mentionne ».
+   */
+  const lineToTask = async () => {
+    if (!editor) return;
+    const { state } = editor;
+    const { from, to, empty, $from } = state.selection;
+    const range = empty ? { from: $from.start(), to: $from.end() } : { from, to };
+    const text = state.doc
+      .textBetween(range.from, range.to, " ")
+      .replace(/^\s*[-•*]\s*/, "")
+      .trim();
+    if (!text) {
+      setStatus("error");
+      setMessage("place le curseur sur une ligne qui a du texte");
+      return;
+    }
+    setTaskBusy(true);
+    try {
+      const { task } = await api<{ task: { id: string; title: string } }>("/api/tasks", {
+        body: { title: text.slice(0, 300), contextId: latest.current.contextId || null },
+      });
+      editor
+        .chain()
+        .focus()
+        // « Tâche : » devant le lien : la ligne se lit comme une phrase, et le lien n'y est pas une cible isolée trop petite.
+        .insertContentAt(range, [
+          { type: "text", text: "Tâche : " },
+          { type: "mention", attrs: { id: task.id, label: task.title } },
+          { type: "text", text: " " },
+        ])
+        .run();
+      await save();
+      // Après l'enregistrement, qui écrit son propre message : c'est la création de la tâche qu'Alex doit lire.
+      setMessage(`Tâche créée : « ${task.title} », note enregistrée`);
+    } catch (error) {
+      setStatus("error");
+      setMessage((error as Error).message);
+    } finally {
+      setTaskBusy(false);
+    }
+  };
 
   const [linkOpen, setLinkOpen] = useState(false);
   const [href, setHref] = useState("");
@@ -259,6 +310,27 @@ export function NoteEditor({
             ))}
           </datalist>
         </label>
+        {contexts.length > 0 && (
+          <label className="field">
+            <span>Projet</span>
+            <select
+              className="select"
+              value={contextId}
+              disabled={readOnly}
+              onChange={(e) => {
+                setContextId(e.target.value);
+                schedule();
+              }}
+            >
+              <option value="">Aucun</option>
+              {contexts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       {!readOnly && editor && (
@@ -285,6 +357,10 @@ export function NoteEditor({
             "↗",
           )}
           {tool("Lien vers un élément de SYLAS", false, () => editor.chain().focus().insertContent("[[").run(), "[[ ]]")}
+          <span className="tool-sep" aria-hidden="true" />
+          <button type="button" className="tool" onClick={() => void lineToTask()} disabled={taskBusy}>
+            → Tâche<span className="sr"> : transformer la ligne en tâche</span>
+          </button>
         </div>
       )}
       {linkOpen && editor && (

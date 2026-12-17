@@ -16,6 +16,10 @@ Un éditeur à blocs où chaque note peut pointer vers n'importe quel élément 
 - Mémo vocal transcrit. — **Livré** : dicté sur l'iPhone (Raccourci « Mémo pour SYLAS »), rangé avec la réunion en cours ou qui vient de finir, puis compte rendu.
 - Recherche par le sens. — **Livré** : service local d'empreintes sur le NAS (profil « notes ») ; sans lui, la recherche par mots (plein texte français) reste.
 - Citation du jour. — **Livré** : citations (auteur, thème, langue), une par jour au cockpit.
+- Notes rangées par projet (demande d'Alex du 17 décembre 2026). — **Livré** : chaque note peut appartenir à une casquette ou un projet (Tigerstorm, Prêt…), choisi en la créant ou dans l'éditeur ; la liste a des filtres « Projets » à côté des catégories, et la fenêtre de chaque projet (Aujourd'hui, `/projets/[id]`) a un bloc « Notes ».
+- Ligne → tâche. — **Livré** : le bouton « → Tâche » de la barre d'outils fait de la ligne du curseur (ou du texte choisi) une tâche du même projet ; la ligne garde un lien vers elle (« Mentionne »).
+- Note rapide depuis le cockpit. — **Livré** : la capture d'Aujourd'hui a deux modes, Tâche et Note ; la première ligne est le titre, « #tigerstorm » range la note dans le projet.
+- Épingler et supprimer depuis la liste. — **Livré** (17 décembre) : sur chaque carte.
 
 ## Données et connecteurs
 
@@ -53,7 +57,7 @@ Détail technique : [src/domains/notes/README.md](../../src/domains/notes/README
 - **Tables** (migration 0022) : `notes`, `note_chunks`, `quotes` ; portée `notes` des jetons de capture ; fonction `sylas_dot`. Migration 0030 : extension pgvector et index HNSW `note_chunks_embedding_384`, seulement là où pgvector est disponible.
 - **Événements émis** : `note.saved`, `note.memo_received`, `note.memo_summarized`, `import.notion_knowledge_completed`, plus `item.*` (dont le compte rendu relancé) et `link.*`.
 - **Événements écoutés** : `note.memo_received` (« Compte rendu de réunion »).
-- **Écrans** : `/notes`, `/notes/[id]`, `/notes/modeles`, `/notes/citations`, `/reglages/notes`, bouton « Prendre des notes » de `/agenda/evenements/[id]`, panneau « Notes » du cockpit.
+- **Écrans** : `/notes` (filtres `?categorie=` et `?projet=`), `/notes/[id]`, `/notes/modeles`, `/notes/citations`, `/reglages/notes`, bouton « Prendre des notes » de `/agenda/evenements/[id]`, panneau « Notes » du cockpit, mode « Note » de la capture d'Aujourd'hui, bloc « Notes » de la fenêtre d'un projet.
 - **Routes** : `/api/notes` (+ `/[id]`, `/[id]/compte-rendu`, `/reunion`, `/mentions`, `/sens`), `/api/citations` (+ `/[id]`), `/api/capture/note` (jeton de portée `notes`).
 - **Prompt** : `src/ai/prompts/meeting-summary.ts` (usage « compte-rendu », Sonnet).
 - **Worker** : tâche « notes-embeddings » toutes les 2 minutes (si le service est configuré).

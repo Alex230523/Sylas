@@ -15,6 +15,7 @@ import { MAX_MEMO_ATTEMPTS, memoFailed, receiveMemo, retryMemo } from "@/domains
 import {
   backlinks,
   createNote,
+  noteContexts,
   getNote,
   listNotes,
   meetingNote,
@@ -196,6 +197,20 @@ describe("notes à blocs", () => {
     const fromMine = await createNote(db.pool, { template }, "owner");
     expect((await getNote(db.pool, fromMine))!.text).toContain("Ce qui a marché");
     await expect(createNote(db.pool, { template: fromBuiltin }, "owner")).rejects.toThrow(/modèle introuvable/);
+  });
+
+  it("range une note dans un projet, la retrouve par ce projet et compte les notes par projet", async () => {
+    const id = await createNote(db.pool, { title: "Plan de saison fictif", contextId: "tigerstorm" }, "owner");
+    const other = await createNote(db.pool, { title: "Idées perso fictives" }, "owner");
+    const note = (await getNote(db.pool, id))!;
+    expect(note).toMatchObject({ contextId: "tigerstorm", contextLabel: "Tigerstorm" });
+    const mine = (await listNotes(db.pool, { contextId: "tigerstorm" })).map((n) => n.id);
+    expect(mine).toContain(id);
+    expect(mine).not.toContain(other);
+    expect((await noteContexts(db.pool)).find((c) => c.id === "tigerstorm")?.notes).toBeGreaterThanOrEqual(1);
+
+    await updateNote(db.pool, id, { contextId: null }, "owner");
+    expect((await listNotes(db.pool, { contextId: "tigerstorm" })).map((n) => n.id)).not.toContain(id);
   });
 });
 

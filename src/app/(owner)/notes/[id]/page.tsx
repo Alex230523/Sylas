@@ -5,6 +5,7 @@ import { Empty, Panel } from "@/components/hud";
 import { NoteActions } from "@/components/notes/note-forms";
 import { NoteEditor } from "@/components/notes/note-editor";
 import { NoteGraphView } from "@/components/notes/note-graph";
+import { listContexts } from "@/lib/contexts/contexts";
 import { ITEM_KINDS, kindLabel } from "@/lib/items/kinds";
 import { getItem } from "@/lib/items/items";
 import { listLinks } from "@/lib/items/links";
@@ -34,12 +35,13 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
   const pool = getPool();
   const note = await getNote(pool, id);
   if (!note) notFound();
-  const [links, incoming, categories, event, graph] = await Promise.all([
+  const [links, incoming, categories, event, graph, contexts] = await Promise.all([
     listLinks(pool, id),
     backlinks(pool, id),
     noteCategories(pool),
     note.eventId ? getItem(pool, note.eventId) : Promise.resolve(undefined),
     note.isTemplate ? Promise.resolve(null) : noteGraph(pool),
+    listContexts(pool),
   ]);
   // Le graphe local : la note, ses voisines et les voisines de ses voisines (ADR 0041).
   const local = graph ? localGraph(graph, note.id, 2) : null;
@@ -51,7 +53,13 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
     <div className="stack">
       <p className="mono tiny muted">
         <Link href={note.isTemplate ? "/notes/modeles" : "/notes"}>{note.isTemplate ? "Modèles" : "Notes"}</Link> /{" "}
-        {note.isTemplate ? "Modèle" : (note.category ?? "Sans catégorie")}
+        {note.isTemplate ? (
+          "Modèle"
+        ) : note.contextId && note.contextLabel ? (
+          <Link href={`/notes?projet=${note.contextId}`}>{note.contextLabel}</Link>
+        ) : (
+          (note.category ?? "Sans catégorie")
+        )}
       </p>
       <h1 className="sr">{note.title}</h1>
       {note.memoStatus && (
@@ -68,8 +76,9 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
         >
           <NoteEditor
             noteId={note.id}
-            initial={{ title: note.title, body: note.body, category: note.category }}
+            initial={{ title: note.title, body: note.body, category: note.category, contextId: note.contextId }}
             categories={allCategories}
+            contexts={note.isTemplate ? [] : contexts.map((c) => ({ id: c.id, label: c.label }))}
           />
         </Panel>
         <div className="stack" style={{ gridColumn: "span 4" }}>

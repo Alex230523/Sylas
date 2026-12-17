@@ -1,10 +1,12 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { formatAgo } from "@/components/format";
 import { Empty } from "@/components/hud";
 import { NewNote, NoteCardActions, NoteSearch } from "@/components/notes/note-forms";
 import { embeddingsService } from "@/lib/env";
 import { BUILTIN_TEMPLATES, BUILTIN_TEMPLATE_IDS } from "@/domains/notes/format";
-import { listNotes, noteCategories, type NoteSummary } from "@/domains/notes/notes";
+import { listContexts } from "@/lib/contexts/contexts";
+import { listNotes, noteCategories, noteContexts, type NoteSummary } from "@/domains/notes/notes";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -18,17 +20,21 @@ const SOURCE_LABELS = { sylas: null, notion: "Notion", memo: "Mémo vocal" } as 
  * Depuis le 17 décembre, des cartes plutôt qu'une longue liste, les catégories
  * en filtres, et épingler ou supprimer sans ouvrir la note.
  */
-export default async function NotesPage({ searchParams }: { searchParams: Promise<{ q?: string; categorie?: string }> }) {
+export default async function NotesPage({ searchParams }: { searchParams: Promise<{ q?: string; categorie?: string; projet?: string }> }) {
   await requireOwnerPage();
   const pool = getPool();
   const params = await searchParams;
   const q = (params.q ?? "").slice(0, 200);
   const category = (params.categorie ?? "").slice(0, 60);
-  const [notes, categories, templates] = await Promise.all([
-    listNotes(pool, { q: q || undefined, category: category || undefined }),
+  const project = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(params.projet ?? "") ? params.projet!.slice(0, 60) : "";
+  const [notes, categories, templates, projects, contexts] = await Promise.all([
+    listNotes(pool, { q: q || undefined, category: category || undefined, contextId: project || undefined }),
     noteCategories(pool),
     listNotes(pool, { templates: true }),
+    noteContexts(pool),
+    listContexts(pool),
   ]);
+  const projectLabel = projects.find((p) => p.id === project)?.label ?? contexts.find((c) => c.id === project)?.label;
   const templateOptions = [
     ...BUILTIN_TEMPLATE_IDS.map((id) => ({ id, label: BUILTIN_TEMPLATES[id].title })),
     ...templates.map((t) => ({ id: t.id, label: t.title })),
@@ -45,6 +51,11 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
       {n.excerpt && <p className="note-card-excerpt">{n.excerpt}</p>}
       <p className="note-card-meta">
         {n.pinned && <span className="chip">Épinglée</span>}
+        {n.contextLabel && (
+          <span className="chip" data-color="" style={{ "--chip": n.contextColor ?? undefined } as CSSProperties}>
+            {n.contextLabel}
+          </span>
+        )}
         {n.category && <span className="chip">{n.category}</span>}
         <span>
           {formatAgo(n.updatedAt)} · {n.words} mot{n.words > 1 ? "s" : ""}
@@ -53,7 +64,13 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
       </p>
     </li>
   );
-  const title = q ? `Résultats pour « ${q} »` : category ? `Catégorie « ${category} »` : "Toutes les notes";
+  const title = q
+    ? `Résultats pour « ${q} »`
+    : projectLabel
+      ? `Notes de ${projectLabel}`
+      : category
+        ? `Catégorie « ${category} »`
+        : "Toutes les notes";
 
   return (
     <div className="stack">
@@ -65,15 +82,37 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
           </p>
         </div>
         <section className="notes-new" aria-label="Nouvelle note">
-          <NewNote templates={templateOptions} />
+          <NewNote
+            templates={templateOptions}
+            contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+            defaultContextId={project || null}
+          />
         </section>
       </div>
       <section className="panel" aria-label="Chercher">
         <NoteSearch q={q} semanticAvailable={Boolean(embeddingsService())} />
       </section>
+      {projects.length > 0 && (
+        <nav className="note-filters" aria-label="Projets">
+          <Link href="/notes" aria-current={!project && !category && !q ? "page" : undefined}>
+            Tous les projets
+          </Link>
+          {projects.map((p) => (
+            <Link
+              key={p.id}
+              href={`/notes?projet=${p.id}`}
+              aria-current={p.id === project ? "page" : undefined}
+              style={{ "--chip": p.color } as CSSProperties}
+              data-color=""
+            >
+              {p.label} <span className="tiny">{p.notes}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
       {categories.length > 0 && (
         <nav className="note-filters" aria-label="Catégories">
-          <Link href="/notes" aria-current={!category && !q ? "page" : undefined}>
+          <Link href="/notes" aria-current={!category && !q && !project ? "page" : undefined}>
             Toutes
           </Link>
           {categories.map((c) => (
@@ -94,7 +133,9 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
         </h2>
         {notes.length === 0 ? (
           <Empty>
-            {q || category ? "Aucune note ne correspond." : "Pas encore de note : crée la première, ou dicte un mémo après une réunion."}
+            {q || category || project
+              ? "Aucune note ne correspond."
+              : "Pas encore de note : crée la première, ou dicte un mémo après une réunion."}
           </Empty>
         ) : (
           <ul className="note-cards">{notes.map(card)}</ul>
