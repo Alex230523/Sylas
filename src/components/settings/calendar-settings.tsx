@@ -1,14 +1,82 @@
 "use client";
 
 import { submitHandler } from "../forms";
-import { Feedback, useAction } from "../use-action";
+import { Feedback, LeaveFallback, useAction } from "../use-action";
 import { api } from "../use-api";
 
 /**
- * Réglages › Agenda : brancher Apple Calendar et Parasport Manager, régler
- * chaque calendrier, relancer un envoi en échec.
+ * Réglages › Agenda : brancher Apple Calendar, Google Agenda (lot 20) et
+ * Parasport Manager, régler chaque calendrier, relancer un envoi en échec.
  */
 type Option = { id: string; label: string };
+
+/**
+ * Google Agenda : aller-retour OAuth chez Google (même application que Gmail).
+ * `leave` quitte la page sans la rafraîchir (Safari annulerait la navigation),
+ * et le lien de secours s'affiche si la page de Google ne s'ouvre pas.
+ */
+export function GoogleCalendarConnect({
+  ready,
+  contexts,
+  accounts,
+}: {
+  ready: boolean;
+  contexts: Option[];
+  accounts: { id: string; label: string; needsAuth: boolean }[];
+}) {
+  const { busy, error, leave, leavingTo } = useAction();
+  const start = (body: Record<string, unknown>) =>
+    leave(async () => (await api<{ authorizeUrl: string }>("/api/calendar/connect/google", { body })).authorizeUrl);
+  return (
+    <div className="stack">
+      {accounts.length > 0 && (
+        <ul className="stack" aria-label="Agendas Google branchés">
+          {accounts.map((a) => (
+            <li key={a.id} className="cluster">
+              <span>{a.label}</span>
+              {a.needsAuth && (
+                <button type="button" className="btn" disabled={busy} onClick={() => void start({ connectorId: a.id })}>
+                  Reconnecter
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        method="post"
+        className="form-grid"
+        onSubmit={submitHandler(async (data) => {
+          await start({ contextId: String(data.get("contextId") ?? "") || null });
+        })}
+      >
+        <label className="field">
+          <span>Contexte par défaut</span>
+          <select className="select" name="contextId" defaultValue="">
+            <option value="">Aucun</option>
+            {contexts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="cluster" style={{ gridColumn: "1 / -1" }}>
+          <button type="submit" className="btn primary" disabled={busy || !ready}>
+            {busy ? "Ouverture de la page de Google…" : "Brancher un agenda Google"}
+          </button>
+          {!ready && <span className="tiny soft">Enregistre d&apos;abord l&apos;application Google dans Réglages › Mails.</span>}
+          <Feedback error={error} />
+          <LeaveFallback url={leavingTo} provider="Google" />
+        </div>
+      </form>
+      <p className="tiny muted">
+        SYLAS ne demande que l&apos;accès à l&apos;agenda (pas aux mails). Dans Google Cloud : API CalDAV activée et portée « calendar »
+        ajoutée à l&apos;écran de consentement (runbook « brancher Google Agenda »).
+      </p>
+    </div>
+  );
+}
 
 export function ICloudConnectForm({ connected }: { connected: boolean }) {
   const { busy, error, notice, run } = useAction();

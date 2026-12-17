@@ -605,8 +605,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <DayFeed
               entries={feed.map(({ sort: _sort, ...e }) => e)}
               empty={
-                agendaOn && !connectors.some((c) => c.kind === "icloud-caldav")
-                  ? "Rien aujourd'hui (Apple Calendar n'est pas encore connecté : Réglages › Agenda)."
+                agendaOn && !connectors.some((c) => c.kind === "icloud-caldav" || c.kind === "google-caldav")
+                  ? "Rien aujourd'hui (aucun agenda n'est encore connecté : Réglages › Agenda)."
                   : "Rien d'agendé aujourd'hui."
               }
             />

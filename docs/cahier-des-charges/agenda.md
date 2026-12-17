@@ -21,6 +21,8 @@ Une extension d'Apple Calendar, synchronisée dans les deux sens : SYLAS ne remp
 
 iCloud CalDAV (mot de passe d'application) — connecteur `icloud-caldav`, deux sens ; calendrier de Parasport Manager — connecteur `pcm-calendar`, lecture seule ([runbook](../runbooks/connecter-apple-calendar.md)).
 
+Depuis le lot 20 : Google Agenda — connecteur `google-caldav`, deux sens, un par compte Google. Même moteur que l'agenda iCloud (CalDAV), avec un jeton OAuth de l'application Google des mails au lieu d'un mot de passe ([runbook](../runbooks/brancher-google-agenda.md)).
+
 ## Automatisations
 
 | Automatisation                   | Déclencheur → résultat                                                                                                                                                         | Lot | État                                                                     |

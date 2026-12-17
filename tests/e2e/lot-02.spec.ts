@@ -179,6 +179,18 @@ test("réglages › Mails : applications gardées, et « Brancher » ouvre bien 
   await page.waitForURL(/^https:\/\/login\.microsoftonline\.com\/consumers\/oauth2\/v2\.0\/authorize/);
   expect(providerPages).toHaveLength(2);
 
+  // Lot 20 : Google Agenda passe par la même application et le même retour, avec la seule portée de l'agenda.
+  await page.goto("/reglages/agenda");
+  await expectNoA11yViolations(page);
+  const agenda = page.getByRole("region", { name: /^Google Agenda/ });
+  await agenda.getByRole("button", { name: "Brancher un agenda Google" }).click();
+  await page.waitForURL(/^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth/);
+  const agendaUrl = new URL(page.url());
+  expect(agendaUrl.searchParams.get("redirect_uri")).toBe(`${E2E_BASE_URL}/api/mail/oauth/retour`);
+  expect(agendaUrl.searchParams.get("scope")).toContain("https://www.googleapis.com/auth/calendar");
+  expect(agendaUrl.searchParams.get("scope")).not.toContain("gmail");
+  expect(providerPages).toHaveLength(3);
+
   // Retour d'un fournisseur sans autorisation : la raison s'affiche.
   await page.goto("/api/mail/oauth/retour?error=access_denied&state=inconnu");
   await expect(page.getByRole("alert").filter({ hasText: /Branchement interrompu/ })).toBeVisible();

@@ -28,7 +28,17 @@ import {
  * runner) et détection d'un refus d'identifiants (HTTP 401) où qu'il arrive.
  * Les secrets ne sortent jamais d'ici : ni journal, ni message d'erreur.
  */
-export type CalDavCredentials = { serverUrl: string; username: string; password: string };
+export type CalDavCredentials =
+  | { serverUrl: string; username: string; password: string }
+  /** Google Agenda (lot 20) : jeton OAuth au lieu d'un mot de passe ; il est renouvelé par le connecteur, pas ici. */
+  | { serverUrl: string; accessToken: string };
+
+/** En-tête d'authentification : Basic (iCloud, Radicale) ou Bearer (Google). */
+export function davAuthHeaders(credentials: CalDavCredentials): Record<string, string> {
+  return "accessToken" in credentials
+    ? { authorization: `Bearer ${credentials.accessToken}` }
+    : getBasicAuthHeaders({ username: credentials.username, password: credentials.password });
+}
 
 const ICS_TYPE = "text/calendar; charset=utf-8";
 const EVENTS_ONLY = [{ "comp-filter": { _attributes: { name: "VCALENDAR" }, "comp-filter": { _attributes: { name: "VEVENT" } } } }];
@@ -60,7 +70,7 @@ function writeResult(response: Response): WriteResult {
 }
 
 export async function createCalDavRemote(credentials: CalDavCredentials, signal?: AbortSignal): Promise<CalendarRemote> {
-  const headers = getBasicAuthHeaders({ username: credentials.username, password: credentials.password });
+  const headers = davAuthHeaders(credentials);
 
   const guardedFetch: typeof fetch = async (input, init) => {
     const signals = [signal, init?.signal].filter((s): s is AbortSignal => Boolean(s));
@@ -75,7 +85,7 @@ export async function createCalDavRemote(credentials: CalDavCredentials, signal?
       account: {
         serverUrl: credentials.serverUrl,
         accountType: "caldav",
-        credentials: { username: credentials.username, password: credentials.password },
+        ...("accessToken" in credentials ? {} : { credentials: { username: credentials.username, password: credentials.password } }),
       },
       headers,
       fetch: guardedFetch,

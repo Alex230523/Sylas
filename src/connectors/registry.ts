@@ -2,6 +2,7 @@ import { actualBudget } from "./actual-budget";
 import { github } from "./github";
 import { homeAssistant } from "./home-assistant";
 import { gmail } from "./gmail";
+import { googleCalDav } from "./google-caldav";
 import { icloudCalDav } from "./icloud-caldav";
 import { icloudCardDav } from "./icloud-carddav";
 import { immich } from "./immich";
@@ -23,7 +24,8 @@ import type { ConnectorDefinition } from "./types";
  * au lot 4, Actual Budget (un connecteur par budget, ADR 0026) ; au lot 5,
  * Strava (affichage seul, cache de 7 jours, ADR 0028) ; au lot 6, Immich
  * (photos des voyages, métadonnées seulement, ADR 0030) ; au lot 9, Home
- * Assistant (maison connectée, ADR 0035). Apple Santé n'est pas
+ * Assistant (maison connectée, ADR 0035) ; au lot 20, Google Agenda (CalDAV
+ * avec jeton OAuth, même application que Gmail). Apple Santé n'est pas
  * un connecteur : Health Auto Export ENVOIE ses données avec un jeton de
  * capture (portée « sante »), comme les Raccourcis iOS (ADR 0015) ; Streameo
  * non plus (portée « streameo », lot 9).
@@ -45,6 +47,7 @@ export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
   strava,
   immich,
   homeAssistant,
+  googleCalDav,
 ];
 
 export type PlannedConnector = {
@@ -147,6 +150,14 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     purpose: "Profils, reprise de lecture et historique (contrat Streameo v1)",
     caveat: "Streameo envoie lui-même ses événements de lecture (jeton de portée « Streameo ») ; aucune image ni vidéo n'est gardée.",
     inboundScope: "streameo",
+  },
+  {
+    kind: "google-caldav",
+    label: "Google Agenda (CalDAV)",
+    lot: 20,
+    purpose: "Agenda Google dans les deux sens",
+    caveat:
+      "Même application OAuth que Gmail ; API CalDAV à activer dans Google Cloud, portée « calendar » à ajouter à l'écran de consentement.",
   },
 ];
 

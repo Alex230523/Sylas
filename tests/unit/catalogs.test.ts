@@ -147,8 +147,9 @@ describe("connecteurs", () => {
       "strava",
       "immich",
       "home-assistant",
+      "google-caldav",
     ]);
-    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(9);
+    for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(20);
     // Streameo n'est pas un connecteur non plus : il envoie ses lectures avec un jeton de portée « streameo » (ADR 0035).
     expect(CONNECTOR_CATALOG.find((c) => c.kind === "streameo")?.inboundScope).toBe("streameo");
     // Apple Santé n'est pas un connecteur : Health Auto Export envoie avec un jeton de capture (ADR 0028).
@@ -164,6 +165,7 @@ describe("connecteurs", () => {
       "icloud-carddav",
       "paperless",
       "actual-budget",
+      "google-caldav",
     ]);
     expect(new Set(CONNECTOR_CATALOG.map((c) => c.kind)).size).toBe(CONNECTOR_CATALOG.length);
     for (const c of CONNECTOR_CATALOG) {
