@@ -6,6 +6,7 @@ import { LinkManager } from "@/components/items/link-manager";
 import { TaskList } from "@/components/tasks/task-list";
 import { PlanForm, SubtaskForm, TaskEditor } from "@/components/tasks/task-editor";
 import { toTaskItem } from "@/components/tasks/to-item";
+import { UnplanButton } from "@/components/tasks/unplan-button";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
@@ -99,6 +100,9 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             </div>
           </Panel>
           <Panel id="creneau" title="Créneau dans l'agenda" span={12}>
+            {task.plannedOn && task.status !== "done" && task.status !== "cancelled" && (
+              <UnplanButton taskId={task.id} plannedOn={task.plannedOn} />
+            )}
             <PlanForm
               taskId={task.id}
               today={task.plannedOn ?? today}

@@ -5,7 +5,7 @@ import { useState, type CSSProperties, type DragEvent } from "react";
 import { formatDay } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
-import { Carnet, TASK_MIME, type CarnetTask } from "./carnet";
+import { Carnet, PLANNED_MIME, TASK_MIME, type CarnetTask } from "./carnet";
 import { DAY_END_HOUR, DAY_START_HOUR, layoutDay, timeAtPercent, verticalPercent } from "./layout";
 
 /**
@@ -19,6 +19,8 @@ import { DAY_END_HOUR, DAY_START_HOUR, layoutDay, timeAtPercent, verticalPercent
 export type WeekSegment = {
   key: string;
   eventId: string;
+  /** La tâche d'où vient ce créneau : il se glisse vers le carnet. */
+  taskId: string | null;
   title: string;
   date: string;
   startMinutes: number;
@@ -66,7 +68,9 @@ function FlowBandBlock({ band }: { band: FlowBand }) {
         <ul className="flow-band-tasks">
           {band.tasks.map((t) => (
             <li key={t.id} data-done={t.done || undefined}>
-              <Link href={`/taches/${t.id}`}>{t.title}</Link>
+              <Link href={`/taches/${t.id}`} onDragStart={(event) => startReturn(event, t.id, t.title)}>
+                {t.title}
+              </Link>
             </li>
           ))}
         </ul>
@@ -75,11 +79,20 @@ function FlowBandBlock({ band }: { band: FlowBand }) {
   );
 }
 
+/** Ce qu'on glisse vers le carnet : la tâche, et son titre pour le message. */
+function startReturn(event: DragEvent<HTMLElement>, taskId: string, title: string) {
+  event.dataTransfer.setData(PLANNED_MIME, JSON.stringify({ taskId, title }));
+  event.dataTransfer.effectAllowed = "move";
+}
+
 function EventBlock({ segment, style }: { segment: WeekSegment; style?: CSSProperties }) {
+  const taskId = segment.taskId;
   return (
     <Link
       href={segment.href}
       className="event"
+      draggable={taskId ? true : undefined}
+      onDragStart={taskId ? (event) => startReturn(event, taskId, segment.title) : undefined}
       data-cancelled={segment.cancelled || undefined}
       data-pending={segment.pending || undefined}
       style={{ ...style, "--chip": segment.contextColor ?? undefined } as CSSProperties}

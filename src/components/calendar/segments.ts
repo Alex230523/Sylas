@@ -12,11 +12,17 @@ function minutesOf(instant: Date): number {
   return h * 60 + m;
 }
 
-export function toWeekSegments(occurrences: OccurrenceView[], days: string[]): WeekSegment[] {
+export function toWeekSegments(
+  occurrences: OccurrenceView[],
+  days: string[],
+  plannedTasks: ReadonlyMap<string, string> = new Map(),
+): WeekSegment[] {
   const segments: WeekSegment[] = [];
   for (const o of occurrences) {
     const base = {
       eventId: o.eventId,
+      // Un créneau né d'une tâche se glisse vers le carnet pour l'y remettre.
+      taskId: o.recurring ? null : (plannedTasks.get(o.eventId) ?? null),
       title: o.title,
       location: o.location,
       cancelled: o.status === "cancelled",

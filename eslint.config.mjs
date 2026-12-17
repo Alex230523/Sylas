@@ -67,8 +67,8 @@ const writesGoThroughActions = {
           },
           {
             name: "@/automations/plan-task",
-            importNames: ["planTaskInCalendar"],
-            message: "Placer une tâche dans l'agenda : action « tasks.plan » (ADR 0045).",
+            importNames: ["planTaskInCalendar", "unplanTask"],
+            message: "Placer une tâche dans l'agenda, ou la remettre au carnet : actions « tasks.plan », « tasks.unplan » (ADR 0045).",
           },
           {
             name: "@/domains/business/business",

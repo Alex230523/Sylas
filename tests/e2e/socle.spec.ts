@@ -421,6 +421,22 @@ test("agenda : période de flow créée, tâche du carnet rangée dedans au clav
   await bands.getByRole("link", { name: "Monter le dossier de salle" }).scrollIntoViewIfNeeded();
   await expectNoA11yViolations(page);
 
+  // Glissée de la semaine vers le carnet, elle y revient (sans jour, hors de la période).
+  await bands.getByRole("link", { name: "Monter le dossier de salle" }).dragTo(page.getByRole("button", { name: /^Carnet/ }));
+  const carnet = page.getByRole("complementary", { name: "Carnet" });
+  await expect(carnet.getByText("« Monter le dossier de salle » est revenue au carnet.")).toBeVisible();
+  await expect(carnet.getByRole("link", { name: "Monter le dossier de salle" })).toBeVisible();
+  await expect(bands.getByRole("link", { name: "Monter le dossier de salle" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Fermer le carnet" }).click();
+
+  // Rangée à nouveau, au clavier cette fois, puis sortie de la période par son bouton.
+  const again = flow.getByLabel("Ajouter une tâche du carnet").first();
+  await again.selectOption((await again.locator("option", { hasText: "Monter le dossier de salle" }).getAttribute("value"))!);
+  await flow
+    .getByRole("button", { name: /^Ranger/ })
+    .first()
+    .click();
+  await expect(bands.getByRole("link", { name: "Monter le dossier de salle" })).toHaveCount(1);
   await flow.getByRole("button", { name: "Retirer « Monter le dossier de salle » de la période" }).click();
   await expect(flow.getByRole("status").filter({ hasText: "Tâche sortie de la période." })).toBeVisible();
   await expect(bands.getByRole("link", { name: "Monter le dossier de salle" })).toHaveCount(0);
