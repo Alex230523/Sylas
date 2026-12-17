@@ -124,3 +124,45 @@ test("toutes les pages s'ouvrent, tous les boutons ont un nom, les commandes san
   await context.close();
   expect(problems.map((p) => `${p.page} — ${p.what}`)).toEqual([]);
 });
+
+test("sur téléphone (390 px), aucune page ne déborde sur le côté", async ({ browser }) => {
+  test.setTimeout(600_000);
+  const context = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  const problems: string[] = [];
+  for (const path of PAGES) {
+    const response = await page.goto(path);
+    if (!response || response.status() >= 400) continue;
+    await page.waitForLoadState("networkidle");
+    // Ce qui dépasse à droite, hors des cadres qui défilent exprès (tableaux, semaine) : les plus larges d'abord.
+    const culprits = await page.evaluate(() => {
+      const width = document.documentElement.clientWidth;
+      if (document.documentElement.scrollWidth <= width + 1) return [];
+      const scrolls = (el: Element | null): boolean => {
+        for (let e = el?.parentElement; e; e = e.parentElement) {
+          const style = getComputedStyle(e);
+          if (["auto", "scroll", "hidden", "clip"].includes(style.overflowX)) return true;
+        }
+        return false;
+      };
+      return [...document.querySelectorAll("body *")]
+        .filter((el) => el.getBoundingClientRect().right > width + 1 && !scrolls(el) && getComputedStyle(el).position !== "fixed")
+        .map((el) => ({
+          right: Math.round(el.getBoundingClientRect().right),
+          what: `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)}`,
+        }))
+        .sort((a, b) => b.right - a.right)
+        .slice(0, 3)
+        .map((c) => `${c.what} (${c.right} px)`);
+    });
+    if (culprits.length) problems.push(`${path} — ${culprits.join(", ")}`);
+  }
+  await context.close();
+  expect(problems).toEqual([]);
+});

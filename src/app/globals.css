@@ -4230,13 +4230,103 @@ strong.pw-amount {
   border-radius: 4px;
 }
 /* Vues d'une fenêtre (Switcher) : seule celle choisie est montrée. */
-.switch[data-choice="7j"] [data-when]:not([data-when="7j"]),
-.switch[data-choice="1m"] [data-when]:not([data-when="1m"]),
-.switch[data-choice="1a"] [data-when]:not([data-when="1a"]),
-.switch[data-choice="14j"] [data-when]:not([data-when="14j"]),
-.switch[data-choice="mois"] [data-when]:not([data-when="mois"]),
-.switch[data-choice="annee"] [data-when]:not([data-when="annee"]) {
+/* Le conteneur des vues (src/components/switcher.tsx) : un simple bloc. Il s'appelait
+   « switch », comme l'interrupteur des automatisations, et en prenait le inline-flex :
+   l'historique des habitudes débordait de 290 px sur téléphone. */
+.switcher {
+  display: block;
+  min-width: 0;
+}
+.switcher[data-choice="7j"] [data-when]:not([data-when="7j"]),
+.switcher[data-choice="1m"] [data-when]:not([data-when="1m"]),
+.switcher[data-choice="1a"] [data-when]:not([data-when="1a"]),
+.switcher[data-choice="14j"] [data-when]:not([data-when="14j"]),
+.switcher[data-choice="mois"] [data-when]:not([data-when="mois"]),
+.switcher[data-choice="annee"] [data-when]:not([data-when="annee"]) {
   display: none;
+}
+
+/* Historique des habitudes : une carte par habitude, sous la grille (maquette du 16 décembre). */
+.habit-charts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
+.habit-charts > li {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.habit-charts strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Barre d'onglets du téléphone (maquette « Sur iPhone ») : seulement sous 700 px. */
+.tabbar {
+  display: none;
+}
+@media (max-width: 700px) {
+  .tabbar {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 16px rgba(16, 24, 40, 0.06);
+  }
+  .tabbar-item {
+    min-height: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font: inherit;
+    font-size: 11px;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .tabbar-item[aria-current="page"],
+  .tabbar-item[aria-expanded="true"] {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .tabbar-add {
+    justify-self: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    line-height: 1;
+    text-decoration: none;
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  /* La barre ne cache jamais le bas d'une page. */
+  .content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  .capture {
+    scroll-margin-top: 72px;
+  }
 }
 
 /* ── Finitions du cockpit (maquette du 15 décembre) ─────────────────── */

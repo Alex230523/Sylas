@@ -102,34 +102,36 @@ export default async function HandoverPage() {
         {plants.length === 0 ? (
           <p>Aucune plante.</p>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Plante</th>
-                <th scope="col">État</th>
-                <th scope="col">Cycle</th>
-                <th scope="col">Semis</th>
-                <th scope="col">Plantation</th>
-                <th scope="col">Récolte</th>
-                <th scope="col">Exposition</th>
-                <th scope="col">Espace</th>
-              </tr>
-            </thead>
-            <tbody>
-              {plants.map((p) => (
-                <tr key={p.id}>
-                  <th scope="row">{p.name}</th>
-                  <td>{label(PLANT_STATUSES, p.status)}</td>
-                  <td>{label(CYCLES, p.cycle)}</td>
-                  <td>{monthsLabel(p.sowMonths)}</td>
-                  <td>{monthsLabel(p.plantMonths)}</td>
-                  <td>{monthsLabel(p.harvestMonths)}</td>
-                  <td>{p.exposure.map((e) => label(EXPOSURES, e)).join(", ") || "—"}</td>
-                  <td>{p.spaceId ? (spaceName.get(p.spaceId) ?? "—") : "—"}</td>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Plante</th>
+                  <th scope="col">État</th>
+                  <th scope="col">Cycle</th>
+                  <th scope="col">Semis</th>
+                  <th scope="col">Plantation</th>
+                  <th scope="col">Récolte</th>
+                  <th scope="col">Exposition</th>
+                  <th scope="col">Espace</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {plants.map((p) => (
+                  <tr key={p.id}>
+                    <th scope="row">{p.name}</th>
+                    <td>{label(PLANT_STATUSES, p.status)}</td>
+                    <td>{label(CYCLES, p.cycle)}</td>
+                    <td>{monthsLabel(p.sowMonths)}</td>
+                    <td>{monthsLabel(p.plantMonths)}</td>
+                    <td>{monthsLabel(p.harvestMonths)}</td>
+                    <td>{p.exposure.map((e) => label(EXPOSURES, e)).join(", ") || "—"}</td>
+                    <td>{p.spaceId ? (spaceName.get(p.spaceId) ?? "—") : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         {toxic.length > 0 && (
           <p>

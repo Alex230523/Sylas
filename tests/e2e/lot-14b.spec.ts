@@ -214,5 +214,24 @@ test("l'historique des habitudes s'ouvre en fenêtre et change de période", asy
   await dialog.getByRole("button", { name: "Année" }).click();
   await expect(dialog.getByRole("table", { name: /année/ })).toBeVisible();
   await expect(dialog.getByRole("table", { name: /14 jours/ })).toBeHidden();
+  // Sous la grille, une carte par habitude, comme dans la maquette.
+  await expect(dialog.getByRole("list", { name: "Habitudes en graphes, année" })).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "Habitudes en graphes, année" }).getByRole("listitem").first()).toContainText("% tenue");
   await expectNoA11yViolations(page);
+});
+
+test("sur téléphone, la barre d'onglets du bas : Aujourd'hui, Agenda, capture, À traiter, Tout", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/agenda");
+  const bar = page.getByRole("navigation", { name: "Raccourcis du téléphone" });
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole("link", { name: "Agenda" })).toHaveAttribute("aria-current", "page");
+  await expect(bar.getByRole("link", { name: "Capturer une tâche ou une idée" })).toHaveAttribute("href", "/#capture");
+  await bar.getByRole("button", { name: "Tout" }).click();
+  await expect(page.getByRole("navigation", { name: "Navigation principale" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await bar.getByRole("link", { name: "Aujourd'hui" }).click();
+  await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(bar).toBeHidden();
 });

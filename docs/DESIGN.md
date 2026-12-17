@@ -76,6 +76,10 @@ Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom
 
 La scène suit le guide esthétique de la page Notion « Projet Homestead » (« gris, bois, verdure, arches, cours d'eau ») en version **méditerranéenne douce** : pierre grise `#D9D3C7`, enduit clair `#EFEBE4`, bois `#C9A57A`, tuiles `#C98B6B`, toits végétalisés `#9DBB8C`, eau `#7FB4F5`, feuillages vert olive, sol `#DCE6D2`, ombres douces du soleil. Ces matières vivent dans `src/components/homestead/plan/scene.ts` (WebGL ne lit pas le CSS) ; la partie choisie prend la couleur d'accent. En vue réseau, le reste s'efface (plus clair, translucide) et les lignes du réseau ressortent, chaque sorte avec sa couleur **et** son trait (plein, tirets), toujours accompagnée d'une légende écrite. Les fenêtres flottantes sont des cartes blanches à ombre portée ; sur téléphone, elles s'empilent sous la vue.
 
+## Téléphone
+
+Sous 700 px, une barre d'onglets fixe en bas (`.tabbar`, maquette « Sur iPhone ») : Aujourd'hui, Agenda, le « + » bleu rond qui mène à la capture, À traiter, Tout (ouvre le menu). Le menu latéral reste la barre du haut. Le contenu garde 96 px en bas, plus la zone de sécurité de l'iPhone.
+
 ## Mode concentration
 
 La seule page sombre de SYLAS (`.focus-page`, maquette « Version 3 ») : fond `#0F172A`, texte `#F8FAFC`, secondaire `#94A3B8`, anneau du minuteur `#38BDF8`, « Terminé » vert `#16A34A`. Elle couvre tout l'écran ; le menu latéral ne s'affiche pas sur `/concentration`.
