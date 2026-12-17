@@ -171,6 +171,8 @@ export type AiCallRow = {
   at: Date;
   purpose: string;
   model: string;
+  /** Lot 18 : chez qui l'appel est parti. */
+  provider: string;
   status: string;
   input_tokens: number;
   output_tokens: number;
@@ -183,7 +185,7 @@ export type AiCallRow = {
 export async function recentAiCalls(db: Queryable, limit = 20): Promise<AiCallRow[]> {
   return (
     await db.query<AiCallRow>(
-      `SELECT id::text, at, purpose, model, status, input_tokens, output_tokens, cost_usd::text, cost_eur::text, duration_ms, error
+      `SELECT id::text, at, purpose, model, provider, status, input_tokens, output_tokens, cost_usd::text, cost_eur::text, duration_ms, error
          FROM ai_calls ORDER BY ai_calls.id DESC LIMIT $1`,
       [Math.min(Math.max(limit, 1), 100)],
     )
