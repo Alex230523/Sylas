@@ -60,4 +60,6 @@ Sur la carte de chaque boîte : nom, contexte par défaut, profondeur de l'archi
 | « Accès refusé chez le fournisseur »                        | « Annuler » a été cliqué chez Google, ou la case d'accès à Gmail n'a pas été cochée : recommencer.                                                         |
 | Mails « tri en attente » qui ne bougent pas                 | Pas de clé Claude ou plafond du mois atteint (Réglages › IA), ou worker arrêté (Réglages › Système). Voir [clé Claude et budget](cle-claude-et-budget.md). |
 
+Si « Brancher » ne part pas chez le fournisseur : au bout de quelques secondes, un bouton « Ouvrir la page de … » apparaît sous le formulaire ; sinon, le message rouge dit pourquoi (session de plus de 30 minutes, application incomplète, SYLAS injoignable). Réenregistrer l'application sans ressaisir le secret garde celui qui est enregistré.
+
 Retirer l'accès : **Débrancher** dans Réglages › Mails (les mails importés restent), et/ou [myaccount.google.com › Sécurité › Applications tierces](https://myaccount.google.com/connections).

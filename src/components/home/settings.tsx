@@ -24,6 +24,7 @@ export function HomeAssistantForm({
   const { busy, error, notice, run, setNotice } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         let result = { version: "", entities: 0 };
@@ -131,6 +132,7 @@ export function HomeRuleSettings({
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data) => {
         const scene = (name: string) => String(data.get(name) ?? "") || null;
@@ -194,6 +196,7 @@ export function StreameoSettings({ baseUrl }: { baseUrl: string | null }) {
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data) => {
         await run(

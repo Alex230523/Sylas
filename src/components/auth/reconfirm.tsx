@@ -6,7 +6,7 @@ import { authClient, authErrorMessage } from "./auth-client";
 
 /**
  * « Reconfirmer avec Face ID » : une connexion par passkey sans quitter la
- * page. La nouvelle session a moins de 10 minutes : les zones sensibles
+ * page. La nouvelle session a moins de 30 minutes : les zones sensibles
  * (santé, coffre des documents, clés) s'ouvrent, puis se referment seules.
  */
 export function ReconfirmIdentity({ label = "Reconfirmer avec Face ID" }: { label?: string }) {

@@ -12,6 +12,7 @@ export function ImmichForm({ connected, baseUrl, publicUrl }: { connected: boole
   const { busy, error, notice, run, setNotice } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const body = {

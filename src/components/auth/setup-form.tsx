@@ -39,7 +39,7 @@ export function SetupForm() {
   };
 
   return (
-    <form onSubmit={submitHandler(submit)} className="stack">
+    <form method="post" onSubmit={submitHandler(submit)} className="stack">
       <p className="soft">Création du compte du propriétaire. Cette page ne sert qu&apos;une fois.</p>
       <label className="field">
         <span>Jeton d&apos;installation</span>

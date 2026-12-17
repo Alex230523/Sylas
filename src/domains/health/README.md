@@ -2,7 +2,7 @@
 
 Compléments et médicaments, prises du jour, problèmes de santé, soignants, rendez-vous médicaux, vaccins, et la liste de courses. Cahier des charges : [docs/cahier-des-charges/sante.md](../../../docs/cahier-des-charges/sante.md). Décision : [ADR 0024](../../../docs/decisions/0024-sante-chiffree.md).
 
-**Zone sensible.** Tout ce qui dit quelque chose est chiffré (`secure.ts`, contexte propre à la ligne et à la colonne) ; les éléments portent un titre générique ; le trousseau n'est passé aux fonctions de lecture que dans la zone santé (connexion de moins de 10 minutes). Sans trousseau, une fonction rend des heures et des nombres, jamais un nom. Rien de ce module ne part chez Claude.
+**Zone sensible.** Tout ce qui dit quelque chose est chiffré (`secure.ts`, contexte propre à la ligne et à la colonne) ; les éléments portent un titre générique ; le trousseau n'est passé aux fonctions de lecture que dans la zone santé (connexion de moins de 30 minutes). Sans trousseau, une fonction rend des heures et des nombres, jamais un nom. Rien de ce module ne part chez Claude.
 
 ## Fichiers
 

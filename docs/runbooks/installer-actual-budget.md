@@ -43,7 +43,7 @@ Une seule application Enable Banking par serveur : en créer une seconde coupe l
 
 ## 4. Brancher SYLAS
 
-1. SYLAS → **Réglages › Finances** (connexion de moins de 10 minutes).
+1. SYLAS → **Réglages › Finances** (connexion de moins de 30 minutes).
 2. Adresse d'Actual sur le NAS : `http://actual:5006` (déjà remplie) ; adresse dans le navigateur : `https://<SYLAS_DOMAIN>:8020` (déjà proposée) ; le mot de passe d'Actual → **Essayer et voir les budgets**.
 3. Cocher les budgets à suivre ; l'entité de chacun est devinée d'après son nom (Perso, Tigerstorm, Prêt), à corriger si besoin ; mot de passe de chiffrement pour un budget chiffré. → **Suivre ces budgets**. La première lecture démarre dans la minute.
 4. **Accès bancaires** : pour chaque compte relié, noter la date du jour de l'étape 3 (« Accès donné le ») et sa durée (90 jours par défaut). SYLAS crée une tâche 14 jours avant la fin.

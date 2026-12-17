@@ -11,7 +11,7 @@ Les contacts vont **dans les deux sens** : ce que tu crées, modifies ou supprim
 
 ## 2. Le donner à SYLAS
 
-1. SYLAS → **Réglages › Contacts**. Une connexion récente (moins de 10 minutes) est demandée : se reconnecter si besoin.
+1. SYLAS → **Réglages › Contacts**. Une connexion récente (moins de 30 minutes) est demandée : se reconnecter si besoin.
 2. Cocher « Utiliser l'identifiant Apple et le mot de passe d'application de l'agenda », ou saisir identifiant Apple et mot de passe d'application.
 3. **Brancher les contacts iCloud**. SYLAS essaie les identifiants avant de les garder (chiffrés) ; la liste des carnets apparaît, la première lecture démarre dans la minute (le worker doit tourner). Un carnet de 1 000 fiches se lit en une ou deux minutes.
 

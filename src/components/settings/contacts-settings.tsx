@@ -15,6 +15,7 @@ export function ContactsConnectForm({ connected, calendarConnected }: { connecte
   const [reuse, setReuse] = useState(calendarConnected);
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const body = reuse

@@ -19,7 +19,7 @@ export const metadata = { title: "Proches" };
 /**
  * Réglages › Proches (lot 16, ADR 0046) : inviter jusqu'à cinq proches,
  * choisir les espaces qu'on leur ouvre, retirer un accès. Chaque geste exige
- * une connexion de moins de 10 minutes.
+ * une connexion de moins de 30 minutes.
  */
 export default async function MembersSettingsPage() {
   const session = await requireOwnerPage();
@@ -46,7 +46,7 @@ export default async function MembersSettingsPage() {
           <h2 id="confirmer" className="lbl">
             <span>Confirmer ton identité</span>
           </h2>
-          <p className="tiny soft">Inviter, ouvrir un espace ou retirer un accès demande une confirmation de moins de 10 minutes.</p>
+          <p className="tiny soft">Inviter, ouvrir un espace ou retirer un accès demande une confirmation de moins de 30 minutes.</p>
           <ReconfirmIdentity />
         </section>
       )}

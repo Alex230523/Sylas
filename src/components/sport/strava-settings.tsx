@@ -1,7 +1,7 @@
 "use client";
 
 import { submitHandler } from "../forms";
-import { Feedback, useAction } from "../use-action";
+import { Feedback, LeaveFallback, useAction } from "../use-action";
 import { api } from "../use-api";
 
 /**
@@ -13,6 +13,7 @@ export function StravaAppForm({ clientId }: { clientId: string | null }) {
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const ok = await run(
@@ -47,7 +48,7 @@ export function StravaAppForm({ clientId }: { clientId: string | null }) {
 }
 
 export function StravaConnection({ connected }: { connected: boolean }) {
-  const { busy, error, notice, run } = useAction();
+  const { busy, error, notice, run, leave, leavingTo } = useAction();
   return (
     <div className="stack">
       <div className="cluster">
@@ -56,9 +57,9 @@ export function StravaConnection({ connected }: { connected: boolean }) {
           className="btn primary"
           disabled={busy}
           onClick={() =>
-            void run(async () => {
+            void leave(async () => {
               const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/sport/strava", { body: {} });
-              window.location.assign(authorizeUrl);
+              return authorizeUrl;
             })
           }
         >
@@ -79,6 +80,7 @@ export function StravaConnection({ connected }: { connected: boolean }) {
         )}
       </div>
       <Feedback error={error} notice={notice} />
+      <LeaveFallback url={leavingTo} provider="Strava" />
     </div>
   );
 }

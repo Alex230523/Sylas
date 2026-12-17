@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localDaySchema } from "../../lib/dates";
 import type { Actor } from "../../lib/audit/audit";
 import { AppError } from "../../lib/errors";
 import { withTransaction, type Queryable } from "../../lib/db";
@@ -15,7 +16,7 @@ import { createTask, type Task, type TaskInput } from "./tasks";
 const person = z.uuid();
 export const subtaskDraftSchema = z.object({
   title: z.string().trim().min(1).max(500),
-  dueOn: z.iso.date().nullish(),
+  dueOn: localDaySchema.nullish(),
   dueTime: z
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/)

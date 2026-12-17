@@ -13,6 +13,7 @@ export function ConnectAppForm({ contexts }: { contexts: { id: string; label: st
   const { busy, error, notice, run, setNotice } = useAction();
   return (
     <form
+      method="post"
       className="form-grid"
       onSubmit={submitHandler(async (data, form) => {
         let name = "";
@@ -67,6 +68,7 @@ export function GithubForm({ repos }: { repos: string[] }) {
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const ok = await run(

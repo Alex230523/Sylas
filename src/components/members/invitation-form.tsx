@@ -33,7 +33,7 @@ export function InvitationForm({ token, name }: { token: string; name: string })
   };
 
   return (
-    <form onSubmit={submitHandler(submit)} className="stack">
+    <form method="post" onSubmit={submitHandler(submit)} className="stack">
       <label className="field">
         <span>Prénom</span>
         <input className="input" name="name" autoComplete="given-name" required maxLength={80} defaultValue={name} />

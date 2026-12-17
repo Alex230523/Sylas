@@ -52,4 +52,6 @@ Réglages › Mails, panneau **Brancher une boîte** :
 | Boîte « À réautoriser »                                | Mot de passe changé, consentement retiré, ou secret expiré : régler la cause puis **Réautoriser** sur la carte de la boîte.                 |
 | Mails « tri en attente » qui ne bougent pas            | Pas de clé Claude, plafond atteint ou worker arrêté : voir [clé Claude et budget](cle-claude-et-budget.md).                                 |
 
+Si « Brancher » ne part pas chez le fournisseur : au bout de quelques secondes, un bouton « Ouvrir la page de … » apparaît sous le formulaire ; sinon, le message rouge dit pourquoi (session de plus de 30 minutes, application incomplète, SYLAS injoignable). Réenregistrer l'application sans ressaisir le secret garde celui qui est enregistré.
+
 Retirer l'accès : **Débrancher** dans Réglages › Mails, et/ou [account.live.com/consent/Manage](https://account.live.com/consent/Manage).

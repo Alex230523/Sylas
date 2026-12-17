@@ -271,7 +271,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
             <div className="stack">
               <p className="tiny soft">
                 Le coffre chiffre chaque fichier dans la base de SYLAS (et donc dans chaque sauvegarde). Y déposer ou ouvrir un fichier
-                demande une confirmation de moins de 10 minutes.
+                demande une confirmation de moins de 30 minutes.
               </p>
               <ReconfirmIdentity />
             </div>

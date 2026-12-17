@@ -49,7 +49,7 @@ Les photos doivent garder leur position (réglage iOS Appareil photo › Localis
 
 ## 5. Brancher Immich dans SYLAS
 
-1. SYLAS → **Réglages › Photos et carte** (connexion de moins de 10 minutes).
+1. SYLAS → **Réglages › Photos et carte** (connexion de moins de 30 minutes).
 2. Adresse d'Immich sur le NAS : `http://immich-server:2283` (déjà remplie) ; adresse ouverte dans le navigateur : `https://<SYLAS_DOMAIN>:8030` (pour le lien « tout voir dans Immich » des voyages) ; coller la clé.
 3. **Brancher Immich**. SYLAS vérifie la version (3.2 ou plus récente) et la clé avant de la garder, chiffrée : l'écran affiche « Immich 3.4.0 branché ».
 
