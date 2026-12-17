@@ -50,6 +50,10 @@ L'autorisation est décidée **avant** la validation de l'entrée : qui n'a pas 
 
 Une action qu'un proche peut appeler déclare son espace : `space: { id: "livres", level: "write" }`. Sa route passe par `memberAction(request, nom)` (`src/server/actions.ts`), qui vérifie l'origine, la session du proche (sécurité complète) et l'espace, puis lance l'action ; `runAction` relit les espaces en base avant de décider. Une action partagée est interdite aux agents (`agents: "forbidden"`) : une IA n'agit pas au nom d'un proche. Aujourd'hui : `library.borrow.request`, `library.borrow.cancel`, `streameo.watch.forget_mine`, `travel.shared_checklist.add` et `travel.shared_checklist.toggle` (`spaces.ts`). Ce que voient les proches (partager un calendrier, relier un profil Streameo, partager un voyage) se décide par Alex seul : `calendar.calendar.share`, `streameo.profile.assign` et `travel.trip.share`, interdites à toute IA, connexion récente.
 
+## Hors ligne (lot 19)
+
+`offline.ts` applique, au retour du réseau, ce qu'Alex a fait sans réseau (route `POST /api/hors-ligne/operations`). Chaque opération passe par `runAction` avec les droits d'Alex, dans sa propre transaction, et s'inscrit dans `offline_operations` sous l'identifiant choisi par le navigateur : la renvoyer rend la même réponse sans rien refaire. Une modification porte la version de l'élément vu par Alex (`items.updated_at`, en microsecondes) ; si l'élément a changé depuis, rien n'est écrit et le conflit revient au navigateur. Une panne (base injoignable) n'est pas un refus : l'envoi échoue et l'opération reste en attente.
+
 ## Ajouter une action
 
 1. La fonction d'écriture reste dans son module (`src/domains/…`), avec son `emitEvent` et son `audit`.

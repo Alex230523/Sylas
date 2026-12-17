@@ -3523,6 +3523,48 @@ tr[aria-current="true"] td {
   }
 }
 
+/* ── Hors ligne (lot 19) : la page gardée par le service worker ──────────── */
+.offline-page {
+  margin: 0 auto;
+}
+.offline-grow {
+  flex: 1 1 220px;
+}
+.offline-status {
+  justify-content: space-between;
+}
+.offline-day {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+  margin: 0 0 6px;
+  text-transform: capitalize;
+}
+.offline-edit > summary,
+.offline-note > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.offline-edit > summary::-webkit-details-marker,
+.offline-note > summary::-webkit-details-marker {
+  display: none;
+}
+.offline-edit[open] {
+  grid-column: 1 / -1;
+}
+.offline-note > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.offline-note-text {
+  white-space: pre-wrap;
+  margin: 4px 0 0;
+}
+
 /* ── Graphe des notes (ADR 0041) ─────────────────────────────────────────── */
 .note-graph-stage-wrap {
   position: relative;

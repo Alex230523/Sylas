@@ -25,6 +25,7 @@ Un dossier par module, à partir du lot 1 (noms en anglais ; l'identifiant du mo
 | `budget/`     | Budget de SYLAS (Réglages › Budget, sans interrupteur)    | 13  | [README](budget/README.md)     |
 | `business/`   | Fenêtres des projets (défraiements, sponsors, versements) | 14B | [README](business/README.md)   |
 | `members/`    | Proches invités et espaces partagés (Réglages › Proches)  | 16  | [README](members/README.md)    |
+| `offline/`    | Hors ligne : copie de l'appareil (page Hors ligne)        | 19  | [README](offline/README.md)    |
 
 Le centre d'automatisations (`automatisations`, lot 2) n'a pas de dossier ici : il relie les modules, il vit dans [`src/automations`](../automations/README.md). L'IA (passerelle, prompts, jeu de test) est dans [`src/ai`](../ai/README.md).
 
