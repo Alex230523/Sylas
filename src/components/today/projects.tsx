@@ -29,7 +29,10 @@ export function ProjectsPanel({ projects, full = false }: { projects: ProjectCar
         {projects.map((p) => (
           <li key={p.id} data-hat={p.id} style={p.color ? ({ "--chip": p.color } as CSSProperties) : undefined}>
             <h3>
-              <Link href={`/projets/${p.id}`}>{p.label}</Link>
+              {/* Le lien couvre toute la carte (CSS) : un clic n'importe où ouvre la fenêtre du projet. */}
+              <Link href={`/projets/${p.id}`} className="card-link">
+                {p.label}
+              </Link>
             </h3>
             <p className="bubbles">
               {p.bubbles.red > 0 && (
