@@ -74,6 +74,8 @@ import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
 import { listConnectors } from "@/connectors/store";
 import { getPool, getTrainSource } from "@/server/runtime";
+import { listSlackWaiting } from "@/domains/mail/slack";
+import { SlackWaitingActions } from "@/components/today/slack-waiting";
 import { Suspense } from "react";
 import { listTrainRoutes, trainBoards } from "@/domains/travel/trains";
 import { AwaitTrainBoards } from "@/components/travel/train-board";
@@ -408,6 +410,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const toClassify = budgets.reduce((n, b) => n + b.toClassify, 0);
   // « On t'attend » : les mails à traiter qui demandent une réponse (le tri l'a dit), les plus urgents d'abord.
   const replyMails = mails.filter((m) => m.triage.needsReply !== false).slice(0, 3);
+  // Lot 20 : ce qui attend une réponse dans Slack (messages privés, mentions), relevé par le connecteur.
+  const slackWaiting = mailsOn ? await listSlackWaiting(pool, { limit: 4 }) : [];
   const pendingVisit = rotation?.pending[0] ?? null;
   const remarks = Boolean(pendingVisit) || (lightSession && plan?.kind === "planned") || toClassify > 0;
 
@@ -693,13 +697,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             )}
             {(tasksOn || mailsOn) && (
               <Panel id="attente" title="Qui attend quoi" span={12}>
-                {waitingTasks.length === 0 && replyMails.length === 0 ? (
+                {waitingTasks.length === 0 && replyMails.length === 0 && slackWaiting.length === 0 ? (
                   <Empty>
                     Personne n&apos;attend rien de toi, et tu n&apos;attends personne. Une tâche mise « en attente de … » se suit ici.
                   </Empty>
                 ) : (
                   <div className="stack" style={{ gap: 6 }}>
-                    {replyMails.length > 0 && (
+                    {(replyMails.length > 0 || slackWaiting.length > 0) && (
                       <>
                         <p className="waiting-group" data-tone="critical">
                           On t&apos;attend
@@ -723,6 +727,30 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                             );
                           })}
                         </ul>
+                        {slackWaiting.length > 0 && (
+                          <ul className="facts-list" aria-label="Slack">
+                            {slackWaiting.map((w) => {
+                              const age = daysBetween(localDate(w.receivedAt), today);
+                              const label = w.kind === "dm" ? `${w.author} sur Slack` : `${w.author} dans ${w.place}`;
+                              return (
+                                <li key={w.id}>
+                                  <span className="fact-text">
+                                    {w.excerpt || "(message sans texte)"}
+                                    <span className="tiny soft">
+                                      {" "}
+                                      · {label}
+                                      {w.messages > 1 ? ` · ${w.messages} messages` : ""}
+                                    </span>
+                                  </span>
+                                  <span className="mono tiny" data-tone={age > 2 ? "critical" : undefined}>
+                                    {age} j
+                                  </span>
+                                  <SlackWaitingActions id={w.id} label={label} permalink={w.permalink} taskId={w.taskId} />
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
                         {(mailCounts?.["a-traiter"] ?? 0) > replyMails.length && (
                           <p className="tiny">
                             <Link href="/mails">{plural(mailCounts!["a-traiter"] - replyMails.length, "autre mail")} à traiter</Link>

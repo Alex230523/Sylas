@@ -69,6 +69,7 @@ export const AUDIT_ACTIONS = [
   // Lot 2 · Mails
   "mail.oauth_app_saved",
   "mail.account_connected",
+  "slack.connected",
   "mail.account_updated",
   "mail.account_disconnected",
   "mail.reply_queued",

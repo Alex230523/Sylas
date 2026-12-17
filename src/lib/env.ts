@@ -307,3 +307,23 @@ export function irailService(env: EnvSource = process.env): { baseUrl: string } 
   }
   return { baseUrl: base.replace(/\/+$/, "") };
 }
+
+/**
+ * Lot 20 : adresse de l'API Web de Slack, gardée dans le connecteur au
+ * branchement. Toujours https://slack.com/api ; les tests pointent vers un
+ * faux serveur local.
+ */
+export function slackApiUrl(env: EnvSource = process.env): string {
+  const raw = readSetting(env, "SYLAS_SLACK_API_URL") ?? "https://slack.com/api";
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ConfigError("SYLAS_SLACK_API_URL n'est pas une URL valide.");
+  }
+  const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
+    throw new ConfigError("SYLAS_SLACK_API_URL doit être en https:// (http:// seulement vers localhost, pour les tests).");
+  }
+  return raw.replace(/\/+$/, "");
+}

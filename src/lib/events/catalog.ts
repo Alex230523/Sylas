@@ -161,6 +161,9 @@ export const EVENT_SCHEMAS = {
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
   // 17/12/2026 : un expéditeur relié à une casquette (jamais l'adresse elle-même).
   "mail.sender_context_changed": z.object({ change: z.enum(["linked", "unlinked"]), scope: z.enum(["address", "domain"]), mails: count }),
+  // Lot 20 · Slack : des comptes, jamais un nom, un canal ni un message.
+  "slack.waiting_synced": z.object({ waiting: count, answered: count }),
+  "slack.waiting_changed": z.object({ action: z.enum(["dismissed", "task"]) }),
   "parcel.updated": z.object({ status: parcelStatus }),
   // Lot 2 · IA et assistant (ADR 0017, 0019)
   "ai.proposal_created": z.object({ kind: id, source: proposalSource }),
@@ -416,6 +419,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.reply_queued": "Réponse à envoyer",
   "mail.sent": "Mail envoyé",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
+  "slack.waiting_synced": "Slack : messages qui t'attendent relevés",
+  "slack.waiting_changed": "Slack : message ignoré ou devenu tâche",
   "mail.send_failed": "Envoi de mail en échec",
   "mail.archive_requested": "Mail à ranger chez le fournisseur",
   "parcel.updated": "Colis mis à jour",

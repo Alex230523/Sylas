@@ -17,6 +17,8 @@ Une boîte unifiée pour les trois adresses d'Alex, où chaque mail arrive déj�
 - Corriger le tri d'un mail. — **Livré** (définitif ; nourrit le jeu de test du tri).
 - Demandes d'Alex du 17 décembre 2026 : dans « À traiter », les mails des personnes du carnet de contacts passent en tête (badge « Contact ») ; un expéditeur — une adresse ou tout un domaine — se relie à une casquette (un projet) depuis un mail ou Réglages › Mails : ses mails déjà là et à venir portent cette casquette, avant la proposition de l'IA ; la fenêtre d'un projet mène à ses mails (`/mails?casquette=…`). — **Livré**.
 
+- Lot 20 : ce qui attend Alex dans Slack — messages privés sans réponse, mentions oubliées — rejoint « Qui attend quoi » dans Aujourd'hui, avec « + Tâche » et « Ignorer ». Lecture seule. — **Livré** ([runbook](../runbooks/brancher-slack.md)).
+
 ## Données et connecteurs
 
 API Gmail (Gmail du club, Workspace de Prêt) et Microsoft Graph (Outlook perso), autorisés par OAuth avec l'application d'Alex ([runbook Gmail](../runbooks/brancher-gmail.md), [runbook Outlook](../runbooks/brancher-outlook.md)) ; Claude ([ADR 0017](../decisions/0017-ia-claude.md)).
