@@ -441,6 +441,23 @@ async function applyStatus(client: PoolClient, current: TaskRecord, to: TaskStat
     itemId: current.id,
     payload: { recurring: Boolean(current.recurrence), nextTaskId },
   });
+  // Une tâche est faite quand toutes ses sous-tâches le sont (demande d'Alex du 17 décembre) :
+  // cocher la dernière sous-tâche coche la tâche, qui suit à son tour ses propres règles.
+  if (current.parent_task_id) await completeParentIfDone(client, current.parent_task_id, actor, today);
+}
+
+async function completeParentIfDone(client: PoolClient, parentId: string, actor: Actor, today: string): Promise<void> {
+  const parent = (
+    await client.query<TaskRecord>(`${SELECT_TASK} WHERE t.item_id = $1 AND i.archived_at IS NULL FOR UPDATE OF t`, [parentId])
+  ).rows[0];
+  if (!parent || isClosed(parent.status)) return;
+  const open = await client.query(
+    `SELECT 1 FROM tasks s JOIN items si ON si.id = s.item_id
+      WHERE s.parent_task_id = $1 AND si.archived_at IS NULL AND s.status NOT IN ('done', 'cancelled') LIMIT 1`,
+    [parentId],
+  );
+  if (open.rowCount) return;
+  await applyStatus(client, parent, "done", actor, today);
 }
 
 /** Crée l'occurrence suivante d'une tâche récurrente (et ses sous-tâches, remises à faire). */
@@ -614,6 +631,19 @@ export async function listSchedulableTasks(db: Queryable, today = localDate(), l
 }
 
 /**
+ * Le carnet de l'agenda (17 décembre) : les tâches actives sans jour à venir
+ * (jamais prévues, ou prévues un jour passé) et sans heure d'échéance. Les
+ * sans-échéance d'abord, puis par échéance ; l'ordre d'urgence départage.
+ */
+export async function listUnscheduledTasks(db: Queryable, today = localDate(), limit = 100): Promise<Task[]> {
+  const tasks = await listTasks(db, { view: "contextes", today, limit: 2000 });
+  return tasks
+    .filter((t) => (!t.plannedOn || t.plannedOn < today) && !t.dueTime)
+    .sort((a, b) => Number(Boolean(a.dueOn)) - Number(Boolean(b.dueOn)) || (a.dueOn ?? "").localeCompare(b.dueOn ?? ""))
+    .slice(0, limit);
+}
+
+/**
  * Tâches faites par semaine (lundi local), les `weeks` dernières semaines
  * jusqu'à celle de `today` comprise, semaines vides comprises : le graphique
  * de la vue « Faites ».
@@ -647,4 +677,64 @@ export async function listCompletedBetween(db: Queryable, from: Date, to: Date, 
       [from, to, limit],
     )
   ).rows.map((r) => r.title);
+}
+
+/** Les chiffres des tâches (17 décembre, demande d'Alex) : en cours, en retard, faites, temps, par projet. */
+export type TaskKpis = {
+  open: number;
+  overdue: number;
+  doneWeek: number;
+  doneMonth: number;
+  /** Temps estimé de ce qui reste à faire (minutes, tâches qui ont une durée). */
+  minutesOpen: number;
+  projects: { id: string; title: string; open: number; done30: number; minutesOpen: number; minutesDone30: number }[];
+};
+
+export async function taskKpis(db: Queryable, today = localDate()): Promise<TaskKpis> {
+  const monday = startOfWeek(today);
+  const firstOfMonth = `${today.slice(0, 7)}-01`;
+  const since30 = addDays(today, -30);
+  const OPEN_SQL = `t.status IN ('inbox', 'todo', 'in_progress', 'waiting')`;
+  const totals = (
+    await db.query<{ open: number; overdue: number; done_week: number; done_month: number; minutes_open: number }>(
+      `SELECT count(*) FILTER (WHERE ${OPEN_SQL})::int AS open,
+              count(*) FILTER (WHERE ${OPEN_SQL} AND t.due_on < $1::date)::int AS overdue,
+              count(*) FILTER (WHERE t.status = 'done' AND t.completed_at >= $2)::int AS done_week,
+              count(*) FILTER (WHERE t.status = 'done' AND t.completed_at >= $3)::int AS done_month,
+              coalesce(sum(t.estimate_minutes) FILTER (WHERE ${OPEN_SQL}), 0)::int AS minutes_open
+         FROM tasks t JOIN items i ON i.id = t.item_id WHERE i.archived_at IS NULL`,
+      [today, startOfLocalDay(monday), startOfLocalDay(firstOfMonth)],
+    )
+  ).rows[0]!;
+  const projects = (
+    await db.query<{ id: string; title: string; open: number; done30: number; minutes_open: number; minutes_done30: number }>(
+      `SELECT p.id, p.title,
+              count(*) FILTER (WHERE ${OPEN_SQL})::int AS open,
+              count(*) FILTER (WHERE t.status = 'done' AND t.completed_at >= $1)::int AS done30,
+              coalesce(sum(t.estimate_minutes) FILTER (WHERE ${OPEN_SQL}), 0)::int AS minutes_open,
+              coalesce(sum(t.estimate_minutes) FILTER (WHERE t.status = 'done' AND t.completed_at >= $1), 0)::int AS minutes_done30
+         FROM tasks t JOIN items i ON i.id = t.item_id JOIN items p ON p.id = t.project_id
+        WHERE i.archived_at IS NULL AND p.archived_at IS NULL
+        GROUP BY p.id, p.title
+       HAVING count(*) FILTER (WHERE ${OPEN_SQL}) > 0 OR count(*) FILTER (WHERE t.status = 'done' AND t.completed_at >= $1) > 0
+        ORDER BY open DESC, done30 DESC, p.title
+        LIMIT 10`,
+      [startOfLocalDay(since30)],
+    )
+  ).rows;
+  return {
+    open: totals.open,
+    overdue: totals.overdue,
+    doneWeek: totals.done_week,
+    doneMonth: totals.done_month,
+    minutesOpen: totals.minutes_open,
+    projects: projects.map((p) => ({
+      id: p.id,
+      title: p.title,
+      open: p.open,
+      done30: p.done30,
+      minutesOpen: p.minutes_open,
+      minutesDone30: p.minutes_done30,
+    })),
+  };
 }

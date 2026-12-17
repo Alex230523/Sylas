@@ -9,6 +9,7 @@ TypeScript pur comme tout le cœur (ADR 0002) : aucune importation de Next.js ou
 | Fichier               | Rôle                                                                                                           | Pur ? |
 | --------------------- | -------------------------------------------------------------------------------------------------------------- | ----- |
 | `tasks.ts`            | Créer, modifier, changer l'état (sous-tâches et occurrence suivante), archiver ; vues et compteurs ; priorités | non   |
+| `compose.ts`          | Tâche détaillée : personnes de Contacts (« Concerne ») et sous-tâches avec date, durée, personne, d'un coup    | non   |
 | `projects.ts`         | Projets et sous-projets (un niveau), avancement                                                                | non   |
 | `categories.ts`       | Catégories du menu déroulant                                                                                   | non   |
 | `templates.ts`        | Modèles de préparation/suivi : réglages, et application à une occurrence d'événement (une seule fois)          | non   |
@@ -45,6 +46,10 @@ Terminer une tâche :
 2. si elle se répète et n'était pas déjà terminée, crée la suivante (mêmes champs, sous-tâches remises à faire), reliée par « Créé depuis » ;
 3. émet `task.status_changed` puis `task.completed { recurring, nextTaskId }`.
 
+À l'inverse (17 décembre), quand la dernière sous-tâche ouverte d'une tâche est **faite**, la tâche se coche seule (une sous-tâche abandonnée ne la retient pas, mais n'en déclenche pas la fin non plus).
+
+Lectures ajoutées le 17 décembre : `listUnscheduledTasks` (le carnet de l'agenda : tâches actives sans jour à venir ni heure, les sans-échéance d'abord) et `taskKpis` (à faire, en retard, faites cette semaine et ce mois, temps restant estimé, et par projet les mêmes chiffres sur 30 jours).
+
 ## Événements émis
 
 `item.created`, `item.updated` (UN événement par action, liste des champs changés), `item.archived`, `task.status_changed`, `task.completed`, `task.captured`, `automation.template_applied`, `automation.deadline_task_created`, `deadline.changed` (échéance ajoutée, modifiée ou retirée), `task_category.changed`, `task_template.changed` (modèle ajouté, modifié, activé, coupé ou retiré), `link.created`. Aucune charge utile ne contient de titre (règle du journal).
@@ -55,4 +60,4 @@ Pages `src/app/(owner)/taches/**`, réglages `reglages/taches` et `reglages/racc
 
 ## Tests
 
-`tests/unit/tasks.test.ts` (urgence, saisie rapide, répétitions, heures de Bruxelles, modèles) et `tests/integration/tasks.integration.ts` (vues, états, récurrences, projets, modèles, échéances, jetons).
+`tests/unit/tasks.test.ts` (urgence, saisie rapide, répétitions, heures de Bruxelles, modèles) et `tests/integration/tasks.integration.ts` (vues, états, récurrences, projets, modèles, échéances, jetons), `tests/integration/tasks-compose.integration.ts` (tâche détaillée, fin par la dernière sous-tâche, carnet, chiffres).

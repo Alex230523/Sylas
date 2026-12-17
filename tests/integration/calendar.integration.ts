@@ -10,6 +10,7 @@ import { listNotifications } from "@/lib/notifications/notifications";
 import { withTransaction } from "@/lib/db";
 import { listCalendars, updateCalendar } from "@/domains/calendar/calendars";
 import {
+  busyBetween,
   createLocalEvent,
   deleteLocalEvent,
   deleteOccurrence,
@@ -117,6 +118,21 @@ describe("lecture", () => {
     const week = await listOccurrences(db.pool, new Date("2026-11-02T00:00:00Z"), new Date("2026-11-09T00:00:00Z"));
     expect(week.map((o) => o.title)).toEqual(["Congé", "Entraînement", "Rendez-vous banque"]);
     expect(week.find((o) => o.title === "Entraînement")!.recurring).toBe(true);
+  });
+
+  it("dit ce qui occupe déjà un moment, avant de poser une tâche par-dessus", async () => {
+    const week = await listOccurrences(db.pool, new Date("2026-11-02T00:00:00Z"), new Date("2026-11-09T00:00:00Z"));
+    const rdv = week.find((o) => o.title === "Rendez-vous banque")!;
+    // Une demi-heure qui chevauche la fin du rendez-vous.
+    const overlap = await busyBetween(db.pool, new Date(rdv.end.getTime() - 30 * 60_000), new Date(rdv.end.getTime() + 30 * 60_000));
+    expect(overlap.timed.map((b) => b.title)).toEqual(["Rendez-vous banque"]);
+    expect(overlap.allDay).toEqual([]);
+    // Juste après : libre (la fin est exclue).
+    const after = await busyBetween(db.pool, rdv.end, new Date(rdv.end.getTime() + 60 * 60_000));
+    expect(after.timed).toEqual([]);
+    // Le jour du congé : pas d'heure prise, mais le congé se signale.
+    const leave = await busyBetween(db.pool, new Date("2026-11-06T09:00:00Z"), new Date("2026-11-06T10:00:00Z"));
+    expect(leave).toEqual({ timed: [], allDay: ["Congé"] });
   });
 
   it("ne relit rien si rien n'a changé (ctag), puis suit les modifications et suppressions de l'iPhone", async () => {

@@ -309,6 +309,36 @@ test("projets : création, tâche par rubrique, fiche de tâche", async () => {
   await expectNoA11yViolations(page);
 });
 
+test("tâche détaillée : projet, échéance, sous-tâches, puis les chiffres", async () => {
+  await page.goto("/taches");
+  await page.getByText("Tâche détaillée : projet, personnes, sous-tâches…").click();
+  const form = page.getByRole("form", { name: "Tâche détaillée" });
+  await form.getByLabel("Titre").fill("Monter le dossier de salle");
+  // Le nom accessible d'un menu enveloppé par son libellé contient ses options : on vise le champ.
+  await form.locator('select[name="projectId"]').selectOption({ label: "Saison de test" });
+  await form.getByLabel("Temps requis").selectOption("90");
+  await form.getByRole("button", { name: "+ Ajouter une sous-tâche" }).click();
+  await form.getByLabel("Sous-tâche 1").fill("Demander le devis");
+  await form.getByRole("button", { name: "+ Ajouter une sous-tâche" }).click();
+  await form.getByLabel("Sous-tâche 2").fill("Signer la convention");
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Créer la tâche" }).click();
+  await expect(form.getByRole("status").filter({ hasText: "Tâche créée." })).toBeVisible();
+  // Le formulaire se vide pour la suivante.
+  await expect(form.getByLabel("Titre")).toHaveValue("");
+  await expect(form.getByLabel("Sous-tâche 1")).toHaveCount(0);
+
+  const kpis = page.getByRole("region", { name: "Chiffres" });
+  await expect(kpis.getByText("Temps restant estimé")).toBeVisible();
+  await kpis.getByText("Par projet", { exact: true }).click();
+  await expect(kpis.getByRole("rowheader", { name: "Saison de test" })).toBeVisible();
+
+  await page.goto("/taches?vue=contextes");
+  await page.getByRole("link", { name: "Monter le dossier de salle" }).click();
+  await expect(page.getByText("Demander le devis")).toBeVisible();
+  await expect(page.getByText("Signer la convention")).toBeVisible();
+});
+
 test("agenda : événement créé dans SYLAS et tâche placée dans un créneau au clavier", async () => {
   // Un calendrier modifiable, comme après « Connecter Apple Calendar » (sans iCloud pendant les tests).
   const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
@@ -341,11 +371,13 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
   await expect(event).toBeVisible();
   await expectNoA11yViolations(page);
 
+  // Le carnet : un tiroir discret, fermé par défaut ; « Choisir » donne le jour, l'heure et la durée.
+  await page.getByRole("button", { name: /^Carnet/ }).click();
   const task = page.getByRole("listitem").filter({ hasText: "Préparer le budget du club" });
-  await task.getByRole("button", { name: "Planifier" }).click();
-  await task.getByLabel("Heure").fill("14:00");
-  await task.getByRole("button", { name: "Placer" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Tâche placée le" })).toBeVisible();
+  await task.getByRole("button", { name: /^Choisir/ }).click();
+  await task.getByLabel("Heure (facultatif)").fill("14:00");
+  await task.getByRole("button", { name: "Placer dans l'agenda" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /placée le/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Préparer le budget du club/ }).first()).toBeVisible();
 
   await event.click();

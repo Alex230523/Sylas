@@ -2,19 +2,19 @@
 
 import Link from "next/link";
 import { useState, type CSSProperties, type DragEvent } from "react";
-import { formatDay, formatMinutes } from "../format";
-import { submitHandler } from "../forms";
+import { formatDay } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { Carnet, TASK_MIME, type CarnetTask } from "./carnet";
 import { DAY_END_HOUR, DAY_START_HOUR, layoutDay, timeAtPercent, verticalPercent } from "./layout";
 
 /**
  * Vue semaine de l'agenda (grand écran) et liste par jour (iPhone).
  *
- * Glisser une tâche de la colonne de droite sur un jour, à la hauteur de
- * l'heure voulue, la place dans ce créneau (événement envoyé à Apple
- * Calendar et relié à la tâche). Sans souris : le bouton « Planifier » de
- * chaque tâche ouvre le même choix au clavier (WCAG 2.5.7).
+ * Glisser une tâche du carnet (tiroir discret, `carnet.tsx`) sur un jour, à
+ * la hauteur de l'heure voulue, la place dans ce créneau (événement envoyé à
+ * Apple Calendar et relié à la tâche). Sans souris : « Choisir » ouvre le
+ * même choix au clavier (WCAG 2.5.7).
  */
 export type WeekSegment = {
   key: string;
@@ -34,15 +34,7 @@ export type WeekSegment = {
   href: string;
 };
 
-export type SchedulableTask = {
-  id: string;
-  title: string;
-  contextLabel: string | null;
-  contextColor: string | null;
-  estimateMinutes: number | null;
-};
-
-const TASK_MIME = "application/x-sylas-task";
+export type SchedulableTask = CarnetTask;
 
 function EventBlock({ segment, style }: { segment: WeekSegment; style?: CSSProperties }) {
   return (
@@ -75,9 +67,8 @@ export function WeekPlanner({
   tasks: SchedulableTask[];
   canPlan: boolean;
 }) {
-  const { busy, error, notice, run } = useAction();
+  const { error, notice, run } = useAction();
   const [dropDay, setDropDay] = useState<string | null>(null);
-  const [planning, setPlanning] = useState<string | null>(null);
   const hours = Array.from({ length: DAY_END_HOUR - DAY_START_HOUR }, (_, i) => DAY_START_HOUR + i);
 
   const plan = (taskId: string, date: string, time: string, durationMinutes?: number) =>
@@ -194,98 +185,7 @@ export function WeekPlanner({
         </ol>
       </div>
 
-      <aside className="panel planner-tasks" aria-labelledby="a-placer">
-        <h2 id="a-placer" className="lbl">
-          <span>Tâches à placer</span>
-          <span>{tasks.length}</span>
-        </h2>
-        {!canPlan && <p className="empty">Connecte Apple Calendar (Réglages › Agenda) pour placer des tâches dans la semaine.</p>}
-        {canPlan && tasks.length === 0 && <p className="empty">Aucune tâche active sans créneau.</p>}
-        {canPlan && tasks.length > 0 && (
-          <>
-            <p className="tiny muted" style={{ marginBottom: 10 }}>
-              Glisse une tâche sur un jour, à l&apos;heure voulue, ou utilise « Planifier ».
-            </p>
-            <ul className="list" style={{ gap: 8 }}>
-              {tasks.map((task) => (
-                <li
-                  key={task.id}
-                  className="plan-task"
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData(TASK_MIME, task.id);
-                    event.dataTransfer.effectAllowed = "copy";
-                  }}
-                >
-                  <div className="row" style={{ alignItems: "center" }}>
-                    {task.contextLabel ? (
-                      <span
-                        className="chip"
-                        data-color={task.contextColor ? "" : undefined}
-                        style={{ "--chip": task.contextColor ?? undefined } as CSSProperties}
-                      >
-                        {task.contextLabel}
-                      </span>
-                    ) : (
-                      <span />
-                    )}
-                    <button
-                      type="button"
-                      className="btn small"
-                      aria-expanded={planning === task.id}
-                      onClick={() => setPlanning((p) => (p === task.id ? null : task.id))}
-                    >
-                      Planifier
-                    </button>
-                  </div>
-                  <Link href={`/taches/${task.id}`}>{task.title}</Link>
-                  {task.estimateMinutes && <span className="tiny mono muted"> ~{formatMinutes(task.estimateMinutes)}</span>}
-                  {planning === task.id && (
-                    <form
-                      className="form-grid"
-                      style={{ marginTop: 8 }}
-                      onSubmit={submitHandler(async (data) => {
-                        const ok = await plan(task.id, String(data.get("date")), String(data.get("time")), Number(data.get("duration")));
-                        if (ok) setPlanning(null);
-                      })}
-                    >
-                      <label className="field">
-                        <span>Jour</span>
-                        <select className="select" name="date" defaultValue={days.includes(today) ? today : days[0]}>
-                          {days.map((day) => (
-                            <option key={day} value={day}>
-                              {formatDay(day)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="field">
-                        <span>Heure</span>
-                        <input className="input" type="time" name="time" defaultValue="09:00" required />
-                      </label>
-                      <label className="field">
-                        <span>Durée (min)</span>
-                        <input
-                          className="input"
-                          type="number"
-                          name="duration"
-                          min={5}
-                          max={720}
-                          step={5}
-                          defaultValue={task.estimateMinutes ?? 30}
-                        />
-                      </label>
-                      <button type="submit" className="btn primary" disabled={busy} style={{ alignSelf: "end" }}>
-                        Placer
-                      </button>
-                    </form>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </aside>
+      <Carnet tasks={tasks} today={today} canPlan={canPlan} />
     </div>
   );
 }

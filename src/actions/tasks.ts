@@ -13,6 +13,7 @@ import {
   taskPatchSchema,
   updateTask,
 } from "../domains/tasks/tasks";
+import { composeExtrasSchema, composeTask } from "../domains/tasks/compose";
 import { defineAction } from "./action";
 
 /**
@@ -31,9 +32,17 @@ export const createTaskAction = defineAction({
   input: dueTimeNeedsDate(
     taskFieldsSchema.omit({ source: true, externalId: true }).extend({
       link: z.object({ itemId: z.uuid(), relation: z.enum(["prepares", "follows_up", "related"]) }).nullish(),
+      // Le formulaire complet (17 décembre) : personnes requises et sous-tâches, toutes facultatives.
+      people: composeExtrasSchema.shape.people,
+      subtasks: composeExtrasSchema.shape.subtasks,
     }),
   ),
-  run: ({ db, actor }, { link, ...input }) => (link ? createTaskLinkedTo(db, input, link, actor) : createTask(db, input, actor)),
+  run: ({ db, actor }, { link, people, subtasks, ...input }) =>
+    link
+      ? createTaskLinkedTo(db, input, link, actor)
+      : people.length || subtasks.length
+        ? composeTask(db, input, { people, subtasks }, actor)
+        : createTask(db, input, actor),
 });
 
 export const captureTaskAction = defineAction({
