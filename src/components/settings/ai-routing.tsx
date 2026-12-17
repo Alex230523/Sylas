@@ -55,7 +55,7 @@ export function ProviderForm({ provider, categories }: { provider: ProviderView;
         ),
       )}
     >
-      <label className="check">
+      <label className="toggle">
         <input type="checkbox" name="enabled" defaultChecked={provider.enabled} />
         <span>Activé</span>
       </label>
@@ -77,7 +77,7 @@ export function ProviderForm({ provider, categories }: { provider: ProviderView;
         <legend className="tiny soft">Données qu&apos;il peut recevoir (la santé ne part chez aucun fournisseur)</legend>
         <div className="cluster">
           {categories.map((c) => (
-            <label key={c.id} className="check">
+            <label key={c.id} className="toggle">
               <input type="checkbox" name="categories" value={c.id} defaultChecked={provider.categories.includes(c.id)} />
               <span>{c.label}</span>
             </label>
