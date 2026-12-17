@@ -3621,6 +3621,24 @@ tr[aria-current="true"] td {
   align-items: center;
   gap: 4px;
 }
+/* ── Filet d'erreurs : ce qu'aucun écran n'a attrapé ──────────────────────── */
+.error-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  max-width: min(420px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--shadow);
+  /* Posé sur la page : un fond plein sous la teinte d'alerte, sinon le texte derrière transparaît. */
+  background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--panel);
+}
+.error-toast p {
+  margin: 0;
+}
+
 /* ── Petits graphiques d'évolution (ADR 0042) ────────────────────────────── */
 .trend-chart {
   margin: 0;

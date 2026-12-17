@@ -29,7 +29,7 @@ const average = (values: number[]) => (values.length ? values.reduce((a, b) => a
 /**
  * Mesures d'Apple Santé (lot 5, ADR 0024 et 0028) : sommeil, variabilité
  * cardiaque, pouls au repos, pas, pleine conscience, énergie active et
- * poids. Zone santé : connexion de moins de 10 minutes, chaque ouverture
+ * poids. Zone santé : connexion de moins de 30 minutes, chaque ouverture
  * notée à l'audit (sans contenu). Les valeurs sont chiffrées dans la base.
  */
 const PERIODS = { "30": 30, "90": 90 } as const;
@@ -43,7 +43,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
         <div>
           <h1 className="page-title">Mesures</h1>
           <p className="page-intro">
-            Zone protégée : les mesures d&apos;Apple Santé ne s&apos;affichent qu&apos;après une confirmation de moins de 10 minutes.
+            Zone protégée : les mesures d&apos;Apple Santé ne s&apos;affichent qu&apos;après une confirmation de moins de 30 minutes.
           </p>
         </div>
         <section className="panel" aria-labelledby="zone-protegee">

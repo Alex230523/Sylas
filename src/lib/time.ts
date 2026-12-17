@@ -53,10 +53,19 @@ export function zonedParts(date: Date, timeZone = TIME_ZONE): ZonedParts {
   };
 }
 
-/** Vrai si la chaîne est une date AAAA-MM-JJ qui existe. */
+/**
+ * Années acceptées pour une date saisie. Hors de cette plage, c'est une faute
+ * de frappe : dans Safari, taper « 8 » dans l'année d'un champ date donne
+ * « 0008 » (une fin de validité en l'an 8 avait été enregistrée).
+ */
+export const MIN_YEAR = 1850;
+export const MAX_YEAR = 2200;
+
+/** Vrai si la chaîne est une date AAAA-MM-JJ qui existe, dans une année plausible. */
 export function isLocalDate(value: string): boolean {
   const m = DATE_RE.exec(value);
   if (!m) return false;
+  if (Number(m[1]) < MIN_YEAR || Number(m[1]) > MAX_YEAR) return false;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
 }

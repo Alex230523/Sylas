@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localDaySchema } from "../../lib/dates";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { AppError } from "../../lib/errors";
@@ -73,10 +74,10 @@ export const objectInputSchema = z.object({
   model: text(200),
   serial: text(200),
   quantity: z.number().int().min(1).max(100000).default(1),
-  purchasedOn: z.iso.date().nullish(),
+  purchasedOn: localDaySchema.nullish(),
   price: euros,
   value: euros,
-  warrantyUntil: z.iso.date().nullish(),
+  warrantyUntil: localDaySchema.nullish(),
 });
 export const objectPatchSchema = patchOf(objectInputSchema);
 

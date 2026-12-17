@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localDaySchema } from "../../lib/dates";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { AppError } from "../../lib/errors";
@@ -52,7 +53,7 @@ export type Book = {
 };
 
 const MAX_COVER_BYTES = 512_000;
-const date = z.iso.date();
+const date = localDaySchema;
 const text = (max: number) =>
   z
     .string()

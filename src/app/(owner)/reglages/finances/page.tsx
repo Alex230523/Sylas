@@ -79,7 +79,7 @@ export default async function FinanceSettingsPage() {
             <ActualConnectForm suggestedPublicUrl={suggested} contexts={options} />
           ) : (
             <div className="stack">
-              <p className="tiny soft">Brancher Actual (un mot de passe) demande une confirmation de moins de 10 minutes.</p>
+              <p className="tiny soft">Brancher Actual (un mot de passe) demande une confirmation de moins de 30 minutes.</p>
               <ReconfirmIdentity />
             </div>
           )}
@@ -97,7 +97,7 @@ export default async function FinanceSettingsPage() {
             </div>
           ) : (
             <div className="stack">
-              <p className="tiny soft">Changer le mot de passe demande une confirmation de moins de 10 minutes.</p>
+              <p className="tiny soft">Changer le mot de passe demande une confirmation de moins de 30 minutes.</p>
               <ReconfirmIdentity />
             </div>
           )}

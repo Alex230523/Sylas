@@ -71,7 +71,7 @@ export default async function DocumentsSettingsPage() {
           ) : (
             <div className="stack">
               <p className="tiny soft">
-                {connector ? "Changer le jeton" : "Brancher Paperless"} demande une confirmation de moins de 10 minutes.
+                {connector ? "Changer le jeton" : "Brancher Paperless"} demande une confirmation de moins de 30 minutes.
               </p>
               <ReconfirmIdentity />
             </div>

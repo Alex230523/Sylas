@@ -69,10 +69,10 @@ describe("notifications", () => {
 });
 
 describe("connexion", () => {
-  it("considère une connexion comme récente pendant 10 minutes", () => {
+  it("considère une connexion comme récente pendant 30 minutes (décision d'Alex, 17/12)", () => {
     const now = new Date("2026-10-31T12:00:00Z");
-    expect(isRecentAuth(new Date("2026-10-31T11:51:00Z"), now)).toBe(true);
-    expect(isRecentAuth(new Date("2026-10-31T11:49:59Z"), now)).toBe(false);
+    expect(isRecentAuth(new Date("2026-10-31T11:31:00Z"), now)).toBe(true);
+    expect(isRecentAuth(new Date("2026-10-31T11:29:59Z"), now)).toBe(false);
   });
 
   it("décrit la méthode de connexion pour le journal d'audit", () => {

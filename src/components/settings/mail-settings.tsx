@@ -1,8 +1,9 @@
 "use client";
 
+import { Ago } from "../ago";
+import { useState } from "react";
 import { submitHandler } from "../forms";
-import { formatAgo } from "../format";
-import { Feedback, useAction } from "../use-action";
+import { Feedback, LeaveFallback, useAction } from "../use-action";
 import { api } from "../use-api";
 
 /**
@@ -36,8 +37,12 @@ type Context = { id: string; label: string };
 
 export function OAuthAppForm({ app }: { app: OAuthAppView }) {
   const { busy, error, notice, run } = useAction();
+  // Bornes du sélecteur de date (le serveur vérifie aussi) : aujourd'hui, et 3 ans au plus.
+  const today = new Date().toISOString().slice(0, 10);
+  const latestExpiry = `${Number(today.slice(0, 4)) + 3}${today.slice(4)}`;
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const ok = await run(
@@ -74,13 +79,28 @@ export function OAuthAppForm({ app }: { app: OAuthAppView }) {
         />
       </label>
       <label className="field">
-        <span>Secret client {app.configured && "(à ressaisir pour modifier)"}</span>
-        <input className="input" name="clientSecret" type="password" required minLength={8} maxLength={500} autoComplete="off" />
+        <span>Secret client {app.configured && "(vide : le secret enregistré est gardé)"}</span>
+        <input
+          className="input"
+          name="clientSecret"
+          type="password"
+          required={!app.configured}
+          minLength={8}
+          maxLength={500}
+          autoComplete="off"
+        />
       </label>
       {app.provider === "microsoft" && (
         <label className="field">
           <span>Fin de validité du secret (rappel 30 jours avant)</span>
-          <input className="input" name="secretExpiresOn" type="date" defaultValue={app.secretExpiresOn ?? ""} />
+          <input
+            className="input"
+            name="secretExpiresOn"
+            type="date"
+            min={today}
+            max={latestExpiry}
+            defaultValue={app.secretExpiresOn ?? ""}
+          />
         </label>
       )}
       <div className="cluster">
@@ -94,12 +114,14 @@ export function OAuthAppForm({ app }: { app: OAuthAppView }) {
 }
 
 export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; microsoft: boolean }; contexts: Context[] }) {
-  const { busy, error, run } = useAction();
+  const { busy, error, leave, leavingTo } = useAction();
+  const [provider, setProvider] = useState<"google" | "microsoft">(ready.google ? "google" : "microsoft");
   return (
     <form
+      method="post"
       className="form-grid"
       onSubmit={submitHandler(async (data) => {
-        await run(async () => {
+        await leave(async () => {
           const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/mail/accounts", {
             body: {
               provider: String(data.get("provider")),
@@ -107,13 +129,18 @@ export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; 
               contextId: String(data.get("contextId") ?? "") || null,
             },
           });
-          window.location.assign(authorizeUrl);
+          return authorizeUrl;
         });
       })}
     >
       <label className="field">
         <span>Fournisseur</span>
-        <select className="select" name="provider" defaultValue={ready.google ? "google" : "microsoft"}>
+        <select
+          className="select"
+          name="provider"
+          value={provider}
+          onChange={(event) => setProvider(event.target.value as "google" | "microsoft")}
+        >
           <option value="google" disabled={!ready.google}>
             Gmail ou Google Workspace
           </option>
@@ -139,13 +166,19 @@ export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; 
       </label>
       <div className="cluster" style={{ gridColumn: "1 / -1" }}>
         <button type="submit" className="btn primary" disabled={busy || (!ready.google && !ready.microsoft)}>
-          Brancher (ouvre la page du fournisseur)
+          {busy ? "Ouverture de la page du fournisseur…" : "Brancher (ouvre la page du fournisseur)"}
         </button>
+        {!ready.google && !ready.microsoft && (
+          <span className="tiny soft">Enregistre d&apos;abord l&apos;application Google ou Microsoft ci-dessus.</span>
+        )}
         <Feedback error={error} />
+        <LeaveFallback url={leavingTo} provider={PROVIDER_NAMES[provider]} />
       </div>
     </form>
   );
 }
+
+const PROVIDER_NAMES: Record<"google" | "microsoft", string> = { google: "Google", microsoft: "Microsoft" };
 
 const STATUS: Record<MailAccountView["status"], string> = {
   never: "Jamais lue",
@@ -155,18 +188,19 @@ const STATUS: Record<MailAccountView["status"], string> = {
 };
 
 export function MailAccountCard({ account, contexts }: { account: MailAccountView; contexts: Context[] }) {
-  const { busy, error, notice, run } = useAction();
+  const { busy, error, notice, run, leave, leavingTo } = useAction();
   return (
     <div className="stack" style={{ gap: 8 }}>
       <p>
         <strong>{account.label}</strong> <span className="mono tiny muted">{account.address}</span>
       </p>
       <p className="tiny soft">
-        {STATUS[account.status]} · lue {formatAgo(account.lastSuccessAt)} · {account.messages} mail(s) dans SYLAS
+        {STATUS[account.status]} · lue <Ago date={account.lastSuccessAt} /> · {account.messages} mail(s) dans SYLAS
         {account.enabled ? "" : " · débranchée"}
       </p>
       {account.lastError && <p className="tiny warn">{account.lastError}</p>}
       <form
+        method="post"
         className="form-grid"
         onSubmit={submitHandler(async (data) => {
           const months = String(data.get("archiveSinceMonths") ?? "");
@@ -225,11 +259,11 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
               className="btn small primary"
               disabled={busy}
               onClick={() =>
-                void run(async () => {
+                void leave(async () => {
                   const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/mail/accounts", {
                     body: { provider: account.provider, label: account.label, contextId: account.contextId, connectorId: account.id },
                   });
-                  window.location.assign(authorizeUrl);
+                  return authorizeUrl;
                 })
               }
             >
@@ -251,6 +285,7 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
             </button>
           )}
           <Feedback error={error} notice={notice} />
+          <LeaveFallback url={leavingTo} provider={PROVIDER_NAMES[account.provider]} />
         </div>
       </form>
     </div>

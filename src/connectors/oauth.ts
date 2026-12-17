@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { localDaySchema } from "../lib/dates";
 import { AppError } from "../lib/errors";
+import { localDate } from "../lib/time";
 import { withTransaction, type Queryable } from "../lib/db";
 import { audit, type Actor } from "../lib/audit/audit";
 import { decryptField, encryptField, sha256, type Keyring } from "../lib/crypto/field-encryption";
@@ -131,9 +133,16 @@ export const oauthAppSchema = z.object({
   provider: z.enum(OAUTH_PROVIDER_IDS),
   // Strava : un nombre de quelques chiffres ; Google et Microsoft : 8 caractères au moins (schéma de Réglages › Mails).
   clientId: z.string().trim().min(1).max(300),
-  clientSecret: z.string().trim().min(8).max(500),
+  // Vide pour une application déjà enregistrée : le secret gardé (chiffré) reste en place.
+  clientSecret: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform((v) => (v ? v : undefined))
+    .refine((v) => v === undefined || v.length >= 8, "le secret client fait au moins 8 caractères"),
   // Microsoft : date d'expiration du secret, affichée dans Azure (rappel 30 jours avant).
-  secretExpiresOn: z.iso.date().nullish(),
+  secretExpiresOn: localDaySchema.nullish(),
 });
 
 /** Réglages › Mails : seulement Google et Microsoft. */
@@ -179,22 +188,39 @@ export async function saveOAuthApp(
   input: z.input<typeof oauthAppSchema>,
   actor: Actor,
   meta: Meta = {},
+  now = new Date(),
 ): Promise<void> {
   const data = oauthAppSchema.parse(input);
+  assertSecretExpiry(data.secretExpiresOn ?? null, now);
   await withTransaction(db, async (client) => {
-    await client.query(
-      `INSERT INTO oauth_apps (provider, client_id, client_secret_encrypted, client_secret_hint, secret_expires_on)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (provider) DO UPDATE SET client_id = EXCLUDED.client_id, client_secret_encrypted = EXCLUDED.client_secret_encrypted,
-         client_secret_hint = EXCLUDED.client_secret_hint, secret_expires_on = EXCLUDED.secret_expires_on`,
-      [
+    if (data.clientSecret === undefined) {
+      // Pas de nouveau secret : on garde celui qui est enregistré, seulement pour le même identifiant client.
+      const kept = await client.query(`UPDATE oauth_apps SET secret_expires_on = $3 WHERE provider = $1 AND client_id = $2`, [
         data.provider,
         data.clientId,
-        encryptField(keyring, data.clientSecret, secretContext(data.provider)),
-        data.clientSecret.slice(-4),
         data.secretExpiresOn ?? null,
-      ],
-    );
+      ]);
+      if (kept.rowCount === 0) {
+        throw new AppError(
+          "INVALID_INPUT",
+          "saisis le secret client : il est obligatoire pour une nouvelle application ou un nouvel identifiant",
+        );
+      }
+    } else {
+      await client.query(
+        `INSERT INTO oauth_apps (provider, client_id, client_secret_encrypted, client_secret_hint, secret_expires_on)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (provider) DO UPDATE SET client_id = EXCLUDED.client_id, client_secret_encrypted = EXCLUDED.client_secret_encrypted,
+           client_secret_hint = EXCLUDED.client_secret_hint, secret_expires_on = EXCLUDED.secret_expires_on`,
+        [
+          data.provider,
+          data.clientId,
+          encryptField(keyring, data.clientSecret, secretContext(data.provider)),
+          data.clientSecret.slice(-4),
+          data.secretExpiresOn ?? null,
+        ],
+      );
+    }
     await audit(client, {
       actor,
       action: data.provider === "strava" ? "sport.strava_app_saved" : "mail.oauth_app_saved",
@@ -202,6 +228,23 @@ export async function saveOAuthApp(
       ...meta,
     });
   });
+}
+
+/** Un secret Microsoft vit 24 mois au plus : une fin de validité passée ou lointaine est une faute de frappe. */
+const MAX_SECRET_YEARS = 3;
+
+export function assertSecretExpiry(expiresOn: string | null, now = new Date()): void {
+  if (expiresOn === null) return;
+  const today = localDate(now);
+  const latest = `${Number(today.slice(0, 4)) + MAX_SECRET_YEARS}${today.slice(4)}`;
+  if (expiresOn < today)
+    throw new AppError("INVALID_INPUT", "la fin de validité du secret est déjà passée : crée un nouveau secret dans Azure");
+  if (expiresOn > latest) {
+    throw new AppError(
+      "INVALID_INPUT",
+      `la fin de validité du secret doit tomber avant ${MAX_SECRET_YEARS} ans : recopie la date affichée dans Azure`,
+    );
+  }
 }
 
 export type OAuthApp = { clientId: string; clientSecret: string };

@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { OfflineKeeper } from "@/components/offline/offline-keeper";
 import { ModuleTabs, SideNav } from "@/components/shell/nav";
+import { ErrorAlerts } from "@/components/shell/error-alerts";
 import { unreadCount } from "@/lib/notifications/notifications";
 import { getPool } from "@/server/runtime";
 import { getOwnerSession } from "@/server/session";
@@ -28,6 +29,8 @@ export default async function OwnerLayout({ children, modal }: { children: React
   return (
     <div className="shell">
       <SideNav unread={unread} privateAccess={privateAccess} now={new Date().toISOString()} />
+      {/* Une erreur qu'aucun écran n'a attrapée s'affiche au lieu d'un clic sans effet. */}
+      <ErrorAlerts />
       <div className="content">
         <ModuleTabs />
         <main id="main">{children}</main>

@@ -41,7 +41,7 @@ Puis, dans `deploy/.env`, décommenter `COMPOSE_PROFILES=documents` : les comman
 
 ## 4. Brancher Paperless dans SYLAS
 
-1. SYLAS → **Réglages › Documents** (connexion de moins de 10 minutes).
+1. SYLAS → **Réglages › Documents** (connexion de moins de 30 minutes).
 2. Adresse sur le NAS : `http://paperless:8000` (déjà remplie) ; adresse dans le navigateur : `https://<SYLAS_DOMAIN>:8010` ; coller le jeton ; contexte des documents si tu veux (sinon aucun).
 3. **Brancher Paperless**. SYLAS essaie le jeton avant de le garder (chiffré) ; la première lecture démarre dans la minute. Rebrancher plus tard (nouveau jeton, Paperless restauré) relit toutes les fiches.
 

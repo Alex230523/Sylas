@@ -165,6 +165,31 @@ describe("branchement d'une boîte Gmail (OAuth)", () => {
   });
 });
 
+describe("application OAuth enregistrée", () => {
+  it("garde le secret quand on réenregistre sans le ressaisir, et refuse un nouvel identifiant sans son secret", async () => {
+    const before = await db.pool.query<{ client_secret_encrypted: string }>(
+      `SELECT client_secret_encrypted FROM oauth_apps WHERE provider = 'microsoft'`,
+    );
+    await saveOAuthApp(db.pool, keyring, { provider: "microsoft", clientId: fake.clients.microsoft.id, secretExpiresOn: null }, "owner");
+    const after = await db.pool.query<{ client_secret_encrypted: string; secret_expires_on: string | null }>(
+      `SELECT client_secret_encrypted, secret_expires_on::text FROM oauth_apps WHERE provider = 'microsoft'`,
+    );
+    expect(after.rows[0]!.client_secret_encrypted).toBe(before.rows[0]!.client_secret_encrypted);
+    expect(after.rows[0]!.secret_expires_on).toBeNull();
+    await expect(
+      saveOAuthApp(db.pool, keyring, { provider: "microsoft", clientId: "00000000-0000-4000-8000-0000000000ff" }, "owner"),
+    ).rejects.toThrow(/saisis le secret client/);
+    await expect(
+      saveOAuthApp(
+        db.pool,
+        keyring,
+        { provider: "microsoft", clientId: fake.clients.microsoft.id, secretExpiresOn: "0008-10-01" },
+        "owner",
+      ),
+    ).rejects.toMatchObject({ name: "ZodError" });
+  });
+});
+
 describe("synchronisation Gmail", () => {
   it("importe l'archive par tranches, la plus récente d'abord, puis s'arrête de relancer", async () => {
     for (let i = 1; i <= 4; i++)

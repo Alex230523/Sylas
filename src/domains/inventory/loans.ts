@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localDaySchema } from "../../lib/dates";
 import { withTransaction, type Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import { AppError } from "../../lib/errors";
@@ -35,8 +36,8 @@ export const loanInputSchema = z
     direction: z.enum(["out", "in"]).default("out"),
     personId: z.uuid().nullish(),
     personName: z.string().trim().max(200).nullish(),
-    lentOn: z.iso.date().optional(),
-    dueOn: z.iso.date().nullish(),
+    lentOn: localDaySchema.optional(),
+    dueOn: localDaySchema.nullish(),
   })
   .refine((l) => l.personId || l.personName, { message: "à qui ? choisis une personne ou écris un nom", path: ["personName"] });
 

@@ -81,7 +81,7 @@ export function SignIn() {
       )}
 
       {step === "password" && (
-        <form onSubmit={submitHandler(password)} className="stack">
+        <form method="post" onSubmit={submitHandler(password)} className="stack">
           <label className="field">
             <span>Email</span>
             <input className="input" name="email" type="email" autoComplete="username" required />
@@ -100,7 +100,7 @@ export function SignIn() {
       )}
 
       {step === "totp" && (
-        <form onSubmit={submitHandler(totp)} className="stack">
+        <form method="post" onSubmit={submitHandler(totp)} className="stack">
           <label className="field">
             <span>Code à 6 chiffres de l&apos;application d&apos;authentification</span>
             <input
@@ -123,7 +123,7 @@ export function SignIn() {
       )}
 
       {step === "backup" && (
-        <form onSubmit={submitHandler(backup)} className="stack">
+        <form method="post" onSubmit={submitHandler(backup)} className="stack">
           <label className="field">
             <span>Code de récupération (usage unique)</span>
             <input className="input code" name="code" autoComplete="off" required autoFocus />

@@ -6,7 +6,7 @@ Le Mac doit être sur **Tailscale** (le même réseau que SYLAS) : Claude parle 
 
 ## 1. Créer un agent
 
-1. SYLAS → **Réglages › Agents** (Face ID si la connexion date de plus de 10 minutes).
+1. SYLAS → **Réglages › Agents** (Face ID si la connexion date de plus de 30 minutes).
 2. Un agent par application : par exemple « Claude Desktop du Mac », puis « Claude Code du Mac ». Ainsi, chacun a son journal et se révoque seul.
 3. Coche les **modules** à lui ouvrir. Santé, journal et finances ne sont jamais proposés : ce que Claude lit entre dans sa mémoire chez Anthropic.
 4. Débit et durée : 20 appels par minute, 300 par jour et 90 jours conviennent pour commencer.

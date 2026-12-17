@@ -23,7 +23,7 @@ export function authErrorMessage(error: { code?: string; message?: string; statu
     case "INVALID_CODE":
       return "Code incorrect. Vérifie l'heure de ton téléphone et réessaie.";
     case "SESSION_NOT_FRESH":
-      return "Pour cette action, reconfirme ton identité (connexion de moins de 10 minutes).";
+      return "Pour cette action, reconfirme ton identité (connexion de moins de 30 minutes).";
     case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
     case "TOO_MANY_REQUESTS":
       return "Trop de tentatives. Patiente une minute.";

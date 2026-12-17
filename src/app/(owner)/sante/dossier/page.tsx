@@ -32,7 +32,7 @@ export const metadata = { title: "Dossier médical" };
 /**
  * Dossier médical (ADR 0024) : consultations, prises de sang et leur
  * historique, problèmes de santé, soignants, traitements. Zone protégée : il faut une connexion de
- * moins de 10 minutes (Face ID) pour le lire ; chaque ouverture est notée au
+ * moins de 30 minutes (Face ID) pour le lire ; chaque ouverture est notée au
  * journal d'audit, sans contenu. Les prises du jour, elles, se confirment
  * sans reconfirmer (/sante/prises), sans montrer de nom.
  */

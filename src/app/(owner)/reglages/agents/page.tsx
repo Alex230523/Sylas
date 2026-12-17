@@ -72,7 +72,7 @@ export default async function AgentsSettingsPage() {
           <h2 id="confirmer" className="lbl">
             <span>Confirmer ton identité</span>
           </h2>
-          <p className="tiny soft">Créer un agent, changer ses règles ou l&apos;arrêter demande une confirmation de moins de 10 minutes.</p>
+          <p className="tiny soft">Créer un agent, changer ses règles ou l&apos;arrêter demande une confirmation de moins de 30 minutes.</p>
           <ReconfirmIdentity />
         </section>
       )}

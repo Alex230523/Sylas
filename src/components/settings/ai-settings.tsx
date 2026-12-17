@@ -16,6 +16,7 @@ export function ApiKeyForm({ source, hint }: { source: "server" | "sylas" | null
   }
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const ok = await run(
@@ -61,6 +62,7 @@ export function WeatherForm({ place }: { place: { label: string; latitude: numbe
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="form-grid"
       onSubmit={submitHandler(async (data) => {
         await run(

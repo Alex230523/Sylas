@@ -1,7 +1,7 @@
 # 0025 — Documents : un coffre chiffré dans SYLAS, Paperless-ngx pour le reste
 
 - **Date** : 2026-12-03
-- **Statut** : Acceptée
+- **Statut** : Acceptée ; durée de la connexion récente portée à 30 minutes par [0053](0053-connexion-recente-30-minutes.md)
 - **Lot** : 03
 
 ## Contexte

@@ -14,6 +14,7 @@ export function ICloudConnectForm({ connected }: { connected: boolean }) {
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const ok = await run(
@@ -63,6 +64,7 @@ export function PcmConnectForm({ connected, contexts }: { connected: boolean; co
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const ok = await run(
