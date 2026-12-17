@@ -19,8 +19,10 @@ export function ErrorAlerts() {
     const show = (reason: unknown) => {
       const text = reason instanceof Error ? `${reason.name} ${reason.message}` : String(reason ?? "");
       if (STALE_CODE.test(text)) return setMessage("SYLAS a été mis à jour : recharge la page pour continuer.");
-      // Une navigation annulée n'est pas une panne.
+      // Une navigation annulée n'est pas une panne. Un écart d'hydratation non plus :
+      // React le rattrape tout seul en redessinant (erreurs 418, 423, 425).
       if (/AbortError|NEXT_REDIRECT|NEXT_NOT_FOUND/.test(text)) return;
+      if (/Minified React error #(418|423|425)\b|Hydration failed|hydrating/i.test(text)) return;
       const detail = reason instanceof Error && reason.message ? ` (${reason.message.slice(0, 160)})` : "";
       setMessage(`Quelque chose n'a pas marché${detail}. Réessaie ; si le bouton ne répond plus, recharge la page.`);
     };

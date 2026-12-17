@@ -1,8 +1,8 @@
 "use client";
 
+import { Ago } from "../ago";
 import { useState } from "react";
 import { submitHandler } from "../forms";
-import { formatAgo } from "../format";
 import { Feedback, LeaveFallback, useAction } from "../use-action";
 import { api } from "../use-api";
 
@@ -195,7 +195,7 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
         <strong>{account.label}</strong> <span className="mono tiny muted">{account.address}</span>
       </p>
       <p className="tiny soft">
-        {STATUS[account.status]} · lue {formatAgo(account.lastSuccessAt)} · {account.messages} mail(s) dans SYLAS
+        {STATUS[account.status]} · lue <Ago date={account.lastSuccessAt} /> · {account.messages} mail(s) dans SYLAS
         {account.enabled ? "" : " · débranchée"}
       </p>
       {account.lastError && <p className="tiny warn">{account.lastError}</p>}

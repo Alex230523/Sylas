@@ -1,7 +1,7 @@
 "use client";
 
+import { Ago } from "../ago";
 import { useState } from "react";
-import { formatAgo } from "../format";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -105,7 +105,10 @@ export function MembersSettings({
               <div className="row" style={{ alignItems: "center" }}>
                 <span>
                   <strong>{m.name}</strong> <span className="tiny mono muted">{m.email}</span>
-                  <span className="tiny mono muted"> · connecté {formatAgo(m.lastSignInAt)}</span>
+                  <span className="tiny mono muted">
+                    {" "}
+                    · connecté <Ago date={m.lastSignInAt} />
+                  </span>
                   {!m.securityComplete && <span className="tiny mono"> · sécurité à terminer</span>}
                 </span>
                 <button
