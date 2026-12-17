@@ -94,3 +94,53 @@ export function RemoveTrainRoute({ id, name }: { id: string; name: string }) {
     </span>
   );
 }
+
+/** Gare de départ habituelle (lot 20) : d'où partent les trains proposés vers les rendez-vous de l'agenda. */
+export function HomeStationForm({ stations, current }: { stations: StationOption[]; current: StationOption | null }) {
+  const { busy, error, notice, run, setError } = useAction();
+  return (
+    <form
+      method="post"
+      className="cluster"
+      onSubmit={submitHandler(async (data) => {
+        const typed = String(data.get("home") ?? "");
+        const station = stations.find((s) => fold(s.name) === fold(typed));
+        if (!station) {
+          setError("gare inconnue : à choisir dans la liste");
+          return;
+        }
+        await run(
+          () => api("/api/voyages/trains/gare", { method: "PUT", body: { stationId: station.id, name: station.name } }),
+          "Gare de départ enregistrée.",
+        );
+      })}
+    >
+      <label className="field" style={{ flex: 1 }}>
+        <span>Gare de départ habituelle</span>
+        <input
+          className="input"
+          name="home"
+          list="gares-sncb-depart"
+          required
+          maxLength={100}
+          autoComplete="off"
+          defaultValue={current?.name ?? ""}
+          aria-describedby="gare-depart-aide"
+        />
+      </label>
+      <datalist id="gares-sncb-depart">
+        {stations.map((s) => (
+          <option key={s.id} value={s.name} />
+        ))}
+      </datalist>
+      <button type="submit" className="btn" disabled={busy}>
+        Enregistrer
+      </button>
+      <p id="gare-depart-aide" className="tiny soft" style={{ flexBasis: "100%" }}>
+        Quand un rendez-vous de l&apos;agenda a pour lieu une autre gare (« Gare de Namur », une adresse à Namur…), Aujourd&apos;hui propose
+        les trains qui y arrivent à temps.
+      </p>
+      <Feedback error={error} notice={notice} />
+    </form>
+  );
+}

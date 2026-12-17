@@ -150,6 +150,7 @@ const ACTIONS = {
   "travel.place.remove": travel.removePlaceAction,
   "travel.train_route.add": travel.addTrainRouteAction,
   "travel.train_route.remove": travel.removeTrainRouteAction,
+  "travel.home_station.set": travel.setHomeStationAction,
   "journal.entry.save": journal.saveEntryAction,
   "journal.day.capture": journal.captureDayAction,
   "journal.habit.check": journal.checkHabitAction,

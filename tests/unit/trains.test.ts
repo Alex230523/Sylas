@@ -81,3 +81,29 @@ describe("trains (lot 20)", () => {
     await expect(client.trips("Namur", to)).rejects.toThrow();
   });
 });
+
+describe("trains vers un rendez-vous (lot 20)", () => {
+  const stations = [
+    { id: "BE.NMBS.008863008", name: "Namur" },
+    { id: "BE.NMBS.008813003", name: "Bruxelles-Central" },
+    { id: "BE.NMBS.008814001", name: "Bruxelles-Midi" },
+    { id: "BE.NMBS.008883808", name: "Ath" },
+    { id: "BE.NMBS.008841004", name: "Liège-Guillemins" },
+  ];
+  it("reconnaît la gare d'un lieu, la plus précise, en mots entiers", async () => {
+    const { stationForLocation } = await import("@/domains/travel/trains");
+    expect(stationForLocation("Gare de Namur", stations)?.name).toBe("Namur");
+    expect(stationForLocation("Rue de Fer 1, 5000 Namur", stations)?.name).toBe("Namur");
+    expect(stationForLocation("bruxelles midi, quai 12", stations)?.name).toBe("Bruxelles-Midi");
+    expect(stationForLocation("Liege Guillemins", stations)?.name).toBe("Liège-Guillemins");
+    // « Ath » ne se trouve pas dans « Athénée » : mots entiers seulement.
+    expect(stationForLocation("Athénée royal", stations)).toBeNull();
+    expect(stationForLocation("Visio", stations)).toBeNull();
+  });
+
+  it("donne à iRail la date et l'heure de Bruxelles, été comme hiver", async () => {
+    const { brusselsDateTime } = await import("@/connectors/irail");
+    expect(brusselsDateTime(new Date("2026-12-17T13:05:00Z"))).toEqual({ date: "171226", time: "1405" });
+    expect(brusselsDateTime(new Date("2027-07-01T22:30:00Z"))).toEqual({ date: "020727", time: "0030" });
+  });
+});

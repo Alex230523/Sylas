@@ -3,7 +3,11 @@ import { runAction } from "@/actions/run";
 import { listAudit } from "@/lib/audit/audit";
 import { listEvents } from "@/lib/events/events";
 import { createIRailClient } from "@/connectors/irail";
-import { listTrainRoutes, MAX_TRAIN_ROUTES, trainBoards } from "@/domains/travel/trains";
+import { listTrainRoutes, MAX_TRAIN_ROUTES, trainBoards, trainsToAppointments } from "@/domains/travel/trains";
+import { withTransaction } from "@/lib/db";
+import { createLocalEvent } from "@/domains/calendar/events";
+import { listCalendars, syncCalendarList } from "@/domains/calendar/calendars";
+import { localDate } from "@/lib/time";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FAKE_STATIONS, FakeIRail } from "../support/fake-irail";
 
@@ -96,5 +100,54 @@ describe("trajets habituels", () => {
     await expect(runAction(db.pool, { kind: "owner" }, "travel.train_route.remove", { id: first!.id })).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
+  });
+});
+
+describe("trains vers un rendez-vous", () => {
+  it("propose, depuis la gare de départ, les deux derniers trains qui arrivent à temps", async () => {
+    const source = createIRailClient({ baseUrl: irail.url });
+    // Sans gare de départ : rien, et aucune requête.
+    expect(await trainsToAppointments(db.pool, source)).toEqual([]);
+    await runAction(db.pool, { kind: "owner" }, "travel.home_station.set", { stationId: north.id, name: north.name });
+
+    await withTransaction(db.pool, async (client) => {
+      await client.query(`INSERT INTO connectors (id, kind, label, enabled) VALUES ('agenda-test', 'demo-calendar', 'Agenda', false)`);
+      await syncCalendarList(
+        client,
+        "agenda-test",
+        [{ url: "https://agenda.example.test/a/", displayName: "Agenda", color: null, ctag: null }],
+        {
+          writable: true,
+          actor: "system",
+        },
+      );
+    });
+    const calendarId = (await listCalendars(db.pool))[0]!.id;
+    const at = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+    const hhmm = (d: Date) =>
+      new Intl.DateTimeFormat("fr-BE", { timeZone: "Europe/Brussels", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+    const event = async (title: string, location: string, hours: number) => {
+      const start = at(hours);
+      await createLocalEvent(
+        db.pool,
+        { calendarId, title, location, startDate: localDate(start), startTime: hhmm(start), endTime: hhmm(at(hours + 1)) },
+        "owner",
+      );
+    };
+    await event("Réunion au sud", "Gare-Témoin Sud, quai 2", 3);
+    await event("Appel", "Visio", 4);
+    await event("Café près de chez moi", "Gare-Témoin Nord", 5);
+    await event("Trop tard", "Halte d'Essai", 50);
+
+    const [appointment, ...rest] = await trainsToAppointments(db.pool, source);
+    expect(rest).toEqual([]);
+    expect(appointment).toMatchObject({ title: "Réunion au sud", station: { id: south.id }, unavailable: false });
+    // Deux trains arrivent à temps (50 et 20 minutes avant l'heure demandée) ; le troisième, trop tard, est écarté.
+    expect(appointment!.trips).toHaveLength(2);
+    const deadline = appointment!.start.getTime() - 15 * 60_000;
+    expect(appointment!.trips.every((t) => new Date(t.arrival).getTime() <= deadline)).toBe(true);
+    const asked = new URLSearchParams(irail.requests.filter((r) => r.path === "/connections/").at(-1)!.query);
+    expect(asked.get("timesel")).toBe("arrival");
+    expect([asked.get("from"), asked.get("to")]).toEqual([north.id, south.id]);
   });
 });

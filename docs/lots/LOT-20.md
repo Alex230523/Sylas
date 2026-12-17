@@ -1,6 +1,6 @@
 # Lot 20 — Connecteurs du Masterplan 2.0, par paquets
 
-- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack), `linkedin-wise` (exports), `garmin` (Garmin)
+- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack), `linkedin-wise` (exports), `garmin` (Garmin), `trains-rdv` (trains vers un rendez-vous)
 - **Livré le** : 17 décembre 2026, pour recette
 - **Pourquoi** : le Masterplan 2.0 demande une fiche par intégration avant d'en coder une. Les fiches sont dans le [cahier des intégrations](../cahier-des-charges/integrations.md) ; Alex a choisi les quatre paquets (Google, Pratique, Exports, Sur demande), dans cet ordre.
 
@@ -47,6 +47,10 @@ Rien à faire chez un fournisseur : iRail est ouvert, sans compte. Seuls les ide
 
 Tests : `tests/unit/trains.test.ts`, `tests/integration/trains.integration.ts` (faux iRail), `tests/e2e/lot-06.spec.ts` (ajouter, lire, retrouver dans Aujourd'hui, retirer).
 
+### Trains vers un rendez-vous
+
+**Voyages › Trains** garde aussi une **gare de départ habituelle** (table `train_settings`, migration 0055, action `travel.home_station.set`). Pour les deux prochains rendez-vous des 36 heures dont le lieu nomme une autre gare — la plus précise, en mots entiers (`stationForLocation`) —, **Aujourd'hui › Prochains trains** propose les deux derniers trains qui arrivent un quart d'heure avant (`trainsToAppointments`, iRail en « arrivée avant », heure de Bruxelles). Rien n'est gardé des horaires, et un rendez-vous sans gare reconnue ne coûte aucune requête.
+
 ## Troisième partie : Slack (sur demande)
 
 Ce qui attend Alex dans Slack arrive dans **Aujourd'hui › Qui attend quoi › On t'attend** : les conversations privées dont le dernier message n'est pas de lui (avec le nombre de messages depuis sa dernière réponse), et les mentions des 14 derniers jours auxquelles il n'a pas répondu. Pour chacune : **Slack** (ouvrir le message), **+ Tâche** (« Répondre à … », avec l'extrait et le lien), **Ignorer** (jusqu'au prochain message).
@@ -83,6 +87,6 @@ Pas à pas : [brancher-garmin.md](../runbooks/brancher-garmin.md).
 ## Reste à faire (parties suivantes)
 
 - Paquet Google : Contacts (CardDAV, même chemin), Drive en `drive.file`.
-- Paquet Pratique : les trains vers un rendez-vous de l'agenda ; Rappels et Notes d'Apple par Raccourcis.
+- Paquet Pratique : Rappels et Notes d'Apple par Raccourcis.
 - Paquet Exports : exports RGPD (Uber, Amazon) déposés dans SYLAS.
 - Sur demande : Maps et colis seulement avec l'accord d'Alex (payants).

@@ -110,6 +110,24 @@ export function parseDisturbances(raw: unknown): Disturbance[] {
   }));
 }
 
+/** iRail attend la date et l'heure belges : « 171226 » et « 1350 » (le serveur tourne en UTC). */
+export function brusselsDateTime(at: Date): { date: string; time: string } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("fr-BE", {
+      timeZone: "Europe/Brussels",
+      day: "2-digit",
+      month: "2-digit",
+      year: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  return { date: `${parts.day}${parts.month}${parts.year}`, time: `${parts.hour}${parts.minute}` };
+}
+
 type CacheEntry = { at: number; value: unknown };
 
 export function createIRailClient(options: { baseUrl?: string; fetch?: typeof fetch; now?: () => number } = {}): TrainSource {
@@ -159,10 +177,15 @@ export function createIRailClient(options: { baseUrl?: string; fetch?: typeof fe
         .map((s) => ({ id: s.id, name: s.name }))
         .sort((a, b) => a.name.localeCompare(b.name, "fr"));
     },
-    async trips(fromId, toId, { results = 3 } = {}) {
+    async trips(fromId, toId, { results = 3, arriveBy } = {}) {
       const raw = await get(
         "/connections/",
-        { from: stationIdSchema.parse(fromId), to: stationIdSchema.parse(toId), results: String(Math.min(Math.max(results, 1), 6)) },
+        {
+          from: stationIdSchema.parse(fromId),
+          to: stationIdSchema.parse(toId),
+          results: String(Math.min(Math.max(results, 1), 6)),
+          ...(arriveBy ? { ...brusselsDateTime(arriveBy), timesel: "arrival" } : {}),
+        },
         TRIPS_TTL_MS,
       );
       return raw === null ? [] : parseTrips(raw);

@@ -13,6 +13,17 @@ export const FAKE_STATIONS = [
   { id: "BE.NMBS.008800003", name: "Halte d'Essai" },
 ] as const;
 
+/** « 171226 » et « 1350 », heure de Bruxelles → secondes Unix (comme le vrai iRail). */
+function brusselsToUnix(date: string, time: string): number {
+  const [d, m, y] = [date.slice(0, 2), date.slice(2, 4), date.slice(4, 6)].map(Number);
+  const [h, min] = [time.slice(0, 2), time.slice(2, 4)].map(Number);
+  const asUtc = Date.UTC(2000 + y!, m! - 1, d!, h!, min!);
+  const offset = new Date(asUtc)
+    .toLocaleString("en-US", { timeZone: "Europe/Brussels", timeZoneName: "shortOffset" })
+    .match(/GMT([+-]\d+)/);
+  return (asUtc - Number(offset?.[1] ?? 0) * 3_600_000) / 1000;
+}
+
 export class FakeIRail {
   url = "";
   /** Requêtes reçues : chemin et User-Agent (iRail demande qu'on se présente). */
@@ -59,6 +70,15 @@ export class FakeIRail {
           ...(vias ? { vias: { number: String(vias), via: [] } } : {}),
         });
         const results = Number(url.searchParams.get("results") ?? 3);
+        // « Arriver avant » (trains vers un rendez-vous) : des arrivées 50 et 20 minutes avant l'heure demandée, et une après.
+        if (url.searchParams.get("timesel") === "arrival") {
+          const target = brusselsToUnix(url.searchParams.get("date") ?? "", url.searchParams.get("time") ?? "");
+          const departing = (minutesBefore: number) => Math.round((target - now) / 60) - minutesBefore - 42;
+          return send(200, {
+            version: "1.3",
+            connection: [trip(departing(50), 0, false, 0), trip(departing(20), 0, false, 1), trip(departing(-10), 0, false, 0)],
+          });
+        }
         return send(200, {
           version: "1.3",
           connection: [trip(10, 5, false, 0), trip(40, 0, true, 0), trip(70, 0, false, 1)].slice(0, results),

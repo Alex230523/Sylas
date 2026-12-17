@@ -86,7 +86,7 @@ Vérifié aux sources officielles le 17/12/2026 quand un lien est donné ; sinon
 
 ### Déplacements
 
-- **SNCB** — iRail, API ouverte et gratuite (stations, départs, trajets, perturbations), sans clé ; 3 requêtes par seconde, User-Agent demandé ([documentation iRail](https://docs.irail.be/)). Lecture seule. **Implémenté, à tester avec un compte réel** pour les trajets habituels (iRail n'a pas de compte : il suffit de l'essayer sur le vrai service) : prochains trains et perturbations, dans Voyages et Aujourd'hui ([cahier Voyages](voyages.md)). Les trains vers un rendez-vous de l'agenda restent **prévus**.
+- **SNCB** — iRail, API ouverte et gratuite (stations, départs, trajets, perturbations), sans clé ; 3 requêtes par seconde, User-Agent demandé ([documentation iRail](https://docs.irail.be/)). Lecture seule. **Implémenté, à tester avec un compte réel** pour les trajets habituels (iRail n'a pas de compte : il suffit de l'essayer sur le vrai service) : prochains trains et perturbations, dans Voyages et Aujourd'hui ([cahier Voyages](voyages.md)). Les trains vers un rendez-vous de l'agenda aussi (gare de départ habituelle, gare d'arrivée reconnue dans le lieu du rendez-vous).
 - **Uber** — pas d'API pour l'historique d'un passager (hypothèse) ; export RGPD du compte en fichier. **Non réalisable actuellement** (API) ; import d'un export possible.
 
 ### Messagerie et réseaux

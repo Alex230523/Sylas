@@ -264,7 +264,7 @@ const writesGoThroughActions = {
           },
           {
             name: "@/domains/travel/trains",
-            importNames: ["addTrainRoute", "removeTrainRoute"],
+            importNames: ["addTrainRoute", "removeTrainRoute", "setHomeStation"],
             message: "Écriture d'un trajet en train : passer par une action (ownerAction, ADR 0045).",
           },
           {

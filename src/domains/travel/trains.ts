@@ -3,6 +3,7 @@ import { AppError } from "../../lib/errors";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
+import { listOccurrences } from "../calendar/events";
 
 /**
  * Trajets en train habituels (lot 20, paquet « Pratique ») : Alex les garde
@@ -36,7 +37,8 @@ export type Disturbance = { title: string; description: string; link: string | n
 /** Ce que SYLAS lit chez iRail (port du module ; l'adaptateur est src/connectors/irail.ts). */
 export type TrainSource = {
   stations(): Promise<Station[]>;
-  trips(fromId: string, toId: string, options?: { results?: number }): Promise<TrainTrip[]>;
+  /** `arriveBy` : les trains qui arrivent avant cette heure (vers un rendez-vous), plutôt que les prochains départs. */
+  trips(fromId: string, toId: string, options?: { results?: number; arriveBy?: Date }): Promise<TrainTrip[]>;
   disturbances(): Promise<Disturbance[]>;
 };
 
@@ -154,4 +156,102 @@ export async function trainBoards(
     }
   }
   return boards;
+}
+
+// ── Trains vers un rendez-vous (lot 20) ────────────────────────────────────
+
+export const homeStationSchema = z.object({ stationId, name: stationName });
+
+export async function getHomeStation(db: Queryable): Promise<Station | null> {
+  const row = (await db.query<{ id: string; name: string }>(`SELECT home_station_id AS id, home_station_name AS name FROM train_settings`))
+    .rows[0];
+  return row ?? null;
+}
+
+export async function setHomeStation(db: Queryable, input: z.input<typeof homeStationSchema>, actor: Actor): Promise<Station> {
+  const data = homeStationSchema.parse(input);
+  return withTransaction(db, async (client) => {
+    await client.query(
+      `INSERT INTO train_settings (id, home_station_id, home_station_name) VALUES (true, $1, $2)
+       ON CONFLICT (id) DO UPDATE SET home_station_id = $1, home_station_name = $2, updated_at = now()`,
+      [data.stationId, data.name],
+    );
+    await emitEvent(client, { type: "travel.home_station_changed", actor, payload: {} });
+    return { id: data.stationId, name: data.name };
+  });
+}
+
+/**
+ * La gare d'un lieu de rendez-vous : « Gare de Namur », « Rue de Fer 1, 5000
+ * Namur » ou « Bruxelles-Midi » donnent Namur et Bruxelles-Midi. On prend le
+ * plus long nom de gare qui apparaît en mots entiers (Bruxelles-Midi plutôt
+ * que Bruxelles), et rien en dessous de trois lettres. Pur, testé à part.
+ */
+export function stationForLocation(location: string, stations: readonly Station[]): Station | null {
+  const text = ` ${normalizeStationName(location)} `;
+  let best: { station: Station; length: number } | null = null;
+  for (const station of stations) {
+    const name = normalizeStationName(station.name);
+    if (name.length < 3 || !text.includes(` ${name} `)) continue;
+    if (!best || name.length > best.length) best = { station, length: name.length };
+  }
+  return best?.station ?? null;
+}
+
+export type AppointmentTrains = {
+  eventId: string;
+  title: string;
+  start: Date;
+  station: Station;
+  /** Les trains qui arrivent à temps, le plus tardif en dernier ; vide si iRail n'a rien proposé. */
+  trips: TrainTrip[];
+  unavailable: boolean;
+};
+
+/** Marge entre l'arrivée du train et le début du rendez-vous. */
+export const APPOINTMENT_MARGIN_MINUTES = 15;
+
+/**
+ * Les trains à prendre pour les prochains rendez-vous dont le lieu est une
+ * autre gare que celle de départ d'Alex : au plus `limit` rendez-vous (iRail
+ * demande la mesure), dans les `hours` heures, pas commencés dans les vingt
+ * minutes. Les deux derniers trains qui arrivent à temps, marge comprise.
+ */
+export async function trainsToAppointments(
+  db: Queryable,
+  source: TrainSource,
+  options: { now?: Date; hours?: number; limit?: number } = {},
+): Promise<AppointmentTrains[]> {
+  const home = await getHomeStation(db);
+  if (!home) return [];
+  const now = options.now ?? new Date();
+  const occurrences = (
+    await listOccurrences(db, new Date(now.getTime() + 20 * 60_000), new Date(now.getTime() + (options.hours ?? 36) * 3_600_000))
+  )
+    .filter((o) => !o.allDay && o.status !== "cancelled" && o.location && o.start.getTime() > now.getTime() + 20 * 60_000)
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  if (!occurrences.length) return [];
+  let stations: Station[];
+  try {
+    stations = await source.stations();
+  } catch {
+    return [];
+  }
+  const out: AppointmentTrains[] = [];
+  for (const o of occurrences) {
+    if (out.length >= (options.limit ?? 2)) break;
+    const station = stationForLocation(o.location!, stations);
+    if (!station || station.id === home.id) continue;
+    const deadline = new Date(o.start.getTime() - APPOINTMENT_MARGIN_MINUTES * 60_000);
+    try {
+      const trips = (await source.trips(home.id, station.id, { arriveBy: deadline, results: 4 }))
+        .filter((t) => !t.canceled && new Date(t.arrival).getTime() + t.arrivalDelay * 60_000 <= deadline.getTime())
+        .sort((a, b) => a.arrival.localeCompare(b.arrival))
+        .slice(-2);
+      out.push({ eventId: o.eventId, title: o.title, start: o.start, station, trips, unavailable: false });
+    } catch {
+      out.push({ eventId: o.eventId, title: o.title, start: o.start, station, trips: [], unavailable: true });
+    }
+  }
+  return out;
 }

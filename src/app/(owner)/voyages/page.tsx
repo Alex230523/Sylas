@@ -8,8 +8,8 @@ import { countdown, formatDateRange, nightsBetween, TRIP_STATUS_LABELS } from "@
 import { mapData } from "@/domains/travel/map";
 import { listTrips, type Trip } from "@/domains/travel/trips";
 import { immichStatus } from "@/connectors/photos-accounts";
-import { listTrainRoutes, trainBoards } from "@/domains/travel/trains";
-import { AwaitAddTrainRoute, AwaitTrainBoards } from "@/components/travel/train-board";
+import { getHomeStation, listTrainRoutes, trainBoards } from "@/domains/travel/trains";
+import { AwaitAddTrainRoute, AwaitHomeStation, AwaitTrainBoards } from "@/components/travel/train-board";
 import { getPool, getTrainSource } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -61,6 +61,7 @@ export default async function TravelPage() {
   const trainRoutes = await listTrainRoutes(pool);
   const boards = trains && trainRoutes.length ? trainBoards(pool, trains) : null;
   const stations = trains ? trains.stations().catch(() => null) : null;
+  const homeStation = await getHomeStation(pool);
 
   return (
     <div className="stack">
@@ -148,6 +149,7 @@ export default async function TravelPage() {
               {stations && (
                 <Suspense fallback={<p className="tiny soft">Lecture des gares…</p>}>
                   <AwaitAddTrainRoute stations={stations} />
+                  <AwaitHomeStation stations={stations} current={homeStation} />
                 </Suspense>
               )}
             </div>

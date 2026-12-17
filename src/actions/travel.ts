@@ -21,7 +21,7 @@ import {
 } from "../domains/travel/trips";
 import { localDate } from "../lib/time";
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
-import { addTrainRoute, removeTrainRoute, trainRouteInputSchema } from "../domains/travel/trains";
+import { addTrainRoute, homeStationSchema, removeTrainRoute, setHomeStation, trainRouteInputSchema } from "../domains/travel/trains";
 import { defineAction } from "./action";
 
 /**
@@ -216,4 +216,15 @@ export const removeTrainRouteAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removeTrainRoute(db, input.id, actor),
+});
+
+/** Lot 20 : la gare d'où Alex part d'habitude, pour les trains vers ses rendez-vous. */
+export const setHomeStationAction = defineAction({
+  name: "travel.home_station.set",
+  module: "voyages",
+  summary: "Choisir la gare de départ habituelle (trains vers les rendez-vous)",
+  effect: "update",
+  agents: "autonomous",
+  input: homeStationSchema,
+  run: ({ db, actor }, input) => setHomeStation(db, input, actor),
 });
