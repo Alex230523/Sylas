@@ -119,8 +119,12 @@ test("une tâche changée ailleurs donne un conflit, tranché par Alex", async (
   await expect(conflicts.getByText(/« Appeler la banque avant midi » : la tâche a changé ailleurs/)).toBeVisible({ timeout: 20_000 });
   await expectNoA11yViolations(page);
   await conflicts.getByRole("button", { name: "Réappliquer ma modification" }).click();
-  await expect(page.getByText("Rien en attente.")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("region", { name: /À trancher/ })).toHaveCount(0);
-  const title = await pool.query<{ title: string }>(`SELECT title FROM items WHERE id = $1`, [task.id]);
-  expect(title.rows[0]!.title).toBe("Appeler la banque avant midi");
+  // « Rien en attente » était déjà affiché avant le clic : on attend le fait, en base.
+  await expect
+    .poll(async () => (await pool.query<{ title: string }>(`SELECT title FROM items WHERE id = $1`, [task.id])).rows[0]!.title, {
+      timeout: 20_000,
+    })
+    .toBe("Appeler la banque avant midi");
+  await expect(page.getByText("Rien en attente.")).toBeVisible();
 });
