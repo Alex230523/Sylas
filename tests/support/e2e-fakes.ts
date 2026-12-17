@@ -4,6 +4,7 @@ import { FakeWeather } from "./fake-weather";
 import { FakeActualServer } from "./fake-actual";
 import { FakeOpenLibrary } from "./fake-openlibrary";
 import { FakeIRail } from "./fake-irail";
+import { FakeSlack } from "./fake-slack";
 import {
   E2E_ACTUAL_BUDGETS,
   E2E_FAKE_ACTUAL_URL,
@@ -11,6 +12,7 @@ import {
   E2E_FAKE_APP_URL,
   E2E_FAKE_IRAIL_URL,
   E2E_FAKE_OPENLIBRARY_URL,
+  E2E_FAKE_SLACK_URL,
   E2E_FAKE_WEATHER_URL,
 } from "./e2e-settings";
 
@@ -30,7 +32,8 @@ import {
  *   (mot de passe, liste des budgets). La lecture d'un budget, faite par le
  *   worker, est jouée par le test lui-même (tests/e2e/lot-04.spec.ts) ;
  * - une fausse Open Library (lot 8) : fiches et couvertures de livres fictifs ;
- * - un faux iRail (lot 20) : gares, trajets et perturbations de la SNCB.
+ * - un faux iRail (lot 20) : gares, trajets et perturbations de la SNCB ;
+ * - une fausse API de Slack (lot 20) : messages privés et mentions fictifs.
  *
  * Ports fixes (tests/support/e2e-settings.ts) : le serveur de SYLAS lancé par
  * Playwright les reçoit dans son environnement.
@@ -78,10 +81,11 @@ export async function startE2eFakes(): Promise<{ stop: () => Promise<void> }> {
 
   const openLibrary = await new FakeOpenLibrary().start(Number(new URL(E2E_FAKE_OPENLIBRARY_URL).port));
   const irail = await new FakeIRail().start(Number(new URL(E2E_FAKE_IRAIL_URL).port));
+  const slack = await new FakeSlack().start(Number(new URL(E2E_FAKE_SLACK_URL).port));
 
   return {
     stop: async () => {
-      await Promise.all([ai.stop(), weather.stop(), app.stop(), actual.stop(), openLibrary.stop(), irail.stop()]);
+      await Promise.all([ai.stop(), weather.stop(), app.stop(), actual.stop(), openLibrary.stop(), irail.stop(), slack.stop()]);
     },
   };
 }

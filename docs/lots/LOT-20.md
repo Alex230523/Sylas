@@ -1,6 +1,6 @@
 # Lot 20 — Connecteurs du Masterplan 2.0, par paquets
 
-- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB)
+- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack)
 - **Livré le** : 17 décembre 2026, pour recette
 - **Pourquoi** : le Masterplan 2.0 demande une fiche par intégration avant d'en coder une. Les fiches sont dans le [cahier des intégrations](../cahier-des-charges/integrations.md) ; Alex a choisi les quatre paquets (Google, Pratique, Exports, Sur demande), dans cet ordre.
 
@@ -47,9 +47,24 @@ Rien à faire chez un fournisseur : iRail est ouvert, sans compte. Seuls les ide
 
 Tests : `tests/unit/trains.test.ts`, `tests/integration/trains.integration.ts` (faux iRail), `tests/e2e/lot-06.spec.ts` (ajouter, lire, retrouver dans Aujourd'hui, retirer).
 
+## Troisième partie : Slack (sur demande)
+
+Ce qui attend Alex dans Slack arrive dans **Aujourd'hui › Qui attend quoi › On t'attend** : les conversations privées dont le dernier message n'est pas de lui (avec le nombre de messages depuis sa dernière réponse), et les mentions des 14 derniers jours auxquelles il n'a pas répondu. Pour chacune : **Slack** (ouvrir le message), **+ Tâche** (« Répondre à … », avec l'extrait et le lien), **Ignorer** (jusqu'au prochain message).
+
+| Fonction                                                                                          | Où                                                                      |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Client de l'API Web (jeton utilisateur, `ok: false` traduit, 429 attendu, lecture seule)          | `src/connectors/slack/api.ts`                                           |
+| Connecteur `slack` toutes les 10 minutes ; branchement par jeton essayé                           | `src/connectors/slack.ts`, `slack-accounts.ts`                          |
+| Ce qui attend (table `slack_waiting`, migration 0052), ignorer, tâche                             | `src/domains/mail/slack.ts`                                             |
+| Actions `slack.waiting.dismiss` et `slack.waiting.to_task` (seules pour une IA, comme « traité ») | `src/actions/mail.ts`, route `/api/slack/attentes/:id`                  |
+| Réglages › Mails › Slack ; Aujourd'hui › Qui attend quoi                                          | `src/components/settings/slack-settings.tsx`, `today/slack-waiting.tsx` |
+
+Chez Slack, une fois : une application interne avec des portées de lecture ([brancher-slack.md](../runbooks/brancher-slack.md)).
+
 ## Reste à faire (parties suivantes)
 
 - Paquet Google : Contacts (CardDAV, même chemin), Drive en `drive.file`.
 - Paquet Pratique : les trains vers un rendez-vous de l'agenda ; Rappels et Notes d'Apple par Raccourcis.
 - Paquet Exports : LinkedIn, Wise et Trade Republic en import, exports RGPD.
-- Sur demande : Garmin, Slack ; Maps et colis seulement avec l'accord d'Alex (payants).
+- Sur demande : Garmin (sans doublon avec Apple Santé) ; Maps et colis seulement avec l'accord d'Alex (payants).
+- Exports : relevés Wise et Trade Republic vers Actual Budget ; LinkedIn : le lien du profil des contacts du CRM.

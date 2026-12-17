@@ -148,6 +148,7 @@ describe("connecteurs", () => {
       "immich",
       "home-assistant",
       "google-caldav",
+      "slack",
     ]);
     for (const d of CONNECTOR_DEFINITIONS) expect(CONNECTOR_CATALOG.find((c) => c.kind === d.kind)?.lot).toBeLessThanOrEqual(20);
     // Streameo n'est pas un connecteur non plus : il envoie ses lectures avec un jeton de portée « streameo » (ADR 0035).

@@ -7,6 +7,10 @@ import { listOAuthApps } from "@/connectors/oauth";
 import { listMailAccounts } from "@/domains/mail/inbox";
 import { listSenderContexts } from "@/domains/mail/senders";
 import { SenderContextList } from "@/components/mail/sender-context";
+import { SlackConnectForm } from "@/components/settings/slack-settings";
+import { formatAgo } from "@/components/format";
+import { SLACK_CONNECTOR_ID } from "@/connectors/slack-accounts";
+import { getConnector } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -28,6 +32,7 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
     listSenderContexts(pool),
   ]);
   const activeContexts = contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }));
+  const slack = await getConnector(pool, SLACK_CONNECTOR_ID);
   const redirectUri = new URL("/api/mail/oauth/retour", publicUrl()).href;
   const ready = {
     google: apps.some((a) => a.provider === "google" && a.configured),
@@ -119,6 +124,15 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
           contexts={activeContexts}
           links={senders.map((l) => ({ sender: l.sender, contextLabel: l.contextLabel, mails: l.mails }))}
         />
+      </Panel>
+      <Panel id="slack" title="Slack" span={12}>
+        {slack && (
+          <p className="tiny mono muted" style={{ marginBottom: 12 }}>
+            {slack.label} · {slack.status === "needs_auth" ? "à réautoriser" : `relu ${formatAgo(slack.last_success_at)}`}
+            {slack.last_error && ` · ${slack.last_error}`}
+          </p>
+        )}
+        <SlackConnectForm connected={Boolean(slack)} />
       </Panel>
     </div>
   );

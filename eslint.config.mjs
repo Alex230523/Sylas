@@ -175,6 +175,11 @@ const writesGoThroughActions = {
             message: "Expéditeur relié à une casquette : actions « mail.sender_context.set » et « .remove ».",
           },
           {
+            name: "@/domains/mail/slack",
+            importNames: ["dismissSlackWaiting", "slackWaitingToTask"],
+            message: "Message Slack : actions « slack.waiting.dismiss » et « slack.waiting.to_task ».",
+          },
+          {
             name: "@/domains/mail/outbox",
             importNames: ["queueArchive", "retryReply"],
             message: "Ranger ou renvoyer un mail : passer par une action (ADR 0045).",

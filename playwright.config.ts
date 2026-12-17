@@ -5,6 +5,7 @@ import {
   E2E_FAKE_AI_URL,
   E2E_FAKE_IRAIL_URL,
   E2E_FAKE_OPENLIBRARY_URL,
+  E2E_FAKE_SLACK_URL,
   E2E_FAKE_WEATHER_URL,
   E2E_PORT,
   E2E_SETUP_TOKEN,
@@ -118,6 +119,8 @@ export default defineConfig({
       SYLAS_OPENLIBRARY_URL: E2E_FAKE_OPENLIBRARY_URL,
       // Lot 20 : horaires des trains par un faux iRail local.
       SYLAS_IRAIL_URL: E2E_FAKE_IRAIL_URL,
+      // Lot 20 : Slack par une fausse API locale (l'adresse est gardée dans le connecteur au branchement).
+      SYLAS_SLACK_API_URL: `${E2E_FAKE_SLACK_URL}/api`,
       LOG_LEVEL: "warn",
     },
   },

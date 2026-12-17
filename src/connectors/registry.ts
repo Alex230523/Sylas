@@ -9,6 +9,7 @@ import { immich } from "./immich";
 import { outlook } from "./outlook";
 import { paperless } from "./paperless";
 import { pcmCalendar } from "./pcm-calendar";
+import { slack } from "./slack";
 import { strava } from "./strava";
 import { sylasContract } from "./sylas-contract";
 import type { ConnectorDefinition } from "./types";
@@ -48,6 +49,7 @@ export const CONNECTOR_DEFINITIONS: readonly ConnectorDefinition<any, any>[] = [
   immich,
   homeAssistant,
   googleCalDav,
+  slack,
 ];
 
 export type PlannedConnector = {
@@ -158,6 +160,13 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     purpose: "Agenda Google dans les deux sens",
     caveat:
       "Même application OAuth que Gmail ; API CalDAV à activer dans Google Cloud, portée « calendar » à ajouter à l'écran de consentement.",
+  },
+  {
+    kind: "slack",
+    label: "Slack",
+    lot: 20,
+    purpose: "Messages privés et mentions qui t'attendent, dans « Qui attend quoi » ; une tâche d'un clic",
+    caveat: "Application interne à ton espace, jeton utilisateur (xoxp-) en lecture seule ; rien n'est écrit dans Slack.",
   },
 ];
 

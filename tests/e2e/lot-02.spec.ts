@@ -13,6 +13,7 @@ import { triagePending } from "../../src/domains/mail/triage";
 import { processAutomationEvents, runDueAutomations, startAutomations } from "../../src/automations/engine";
 import { FAKE_ANTHROPIC_KEY, FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { FAKE_APP_API_KEY } from "../support/fake-app";
+import { FAKE_SLACK_TOKEN } from "../support/fake-slack";
 import {
   E2E_BASE_URL,
   E2E_ENCRYPTION_KEYS,
@@ -571,6 +572,31 @@ test("Aujourd'hui : briefing du matin, météo, mails, colis et méga hub", asyn
     .getByRole("listitem")
     .filter({ hasText: "Parasport Manager" });
   await expect(project.getByText(/ouverts? dans l'application/)).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « Qui attend quoi », une tâche d'un clic", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.goto("/reglages/mails");
+  const panel = page.getByRole("region", { name: "Slack" });
+  await panel.getByLabel(/Jeton utilisateur/).fill("xoxp-faux-0000");
+  await panel.getByRole("button", { name: "Brancher Slack" }).click();
+  await expect(panel.getByRole("alert")).toContainText("Jeton refusé par Slack");
+  await panel.getByLabel(/Jeton utilisateur/).fill(FAKE_SLACK_TOKEN);
+  await panel.getByRole("button", { name: "Brancher Slack" }).click();
+  await expect(panel.getByRole("status")).toContainText("Slack est branché");
+  await expectNoA11yViolations(page);
+
+  // Le worker relève Slack.
+  expect(await worker.connector("slack")).toMatchObject({ status: "ok" });
+  await page.goto("/");
+  const waiting = page.getByRole("region", { name: "Qui attend quoi" }).getByRole("list", { name: "Slack" });
+  await expect(waiting.getByRole("listitem")).toHaveCount(2);
+  await expect(waiting.getByText("Tu viens samedi au match ? le programme")).toBeVisible();
+  await waiting.getByRole("button", { name: "En faire une tâche : Léa Témoin sur Slack" }).click();
+  await expect(waiting.getByRole("link", { name: "Tâche créée : Léa Témoin sur Slack" })).toBeVisible();
+  await waiting.getByRole("button", { name: "Ignorer : Léa Témoin dans #general" }).click();
+  await expect(waiting.getByRole("listitem")).toHaveCount(1);
   await expectNoA11yViolations(page);
 });
 

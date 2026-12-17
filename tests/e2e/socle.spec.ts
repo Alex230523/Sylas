@@ -3,7 +3,7 @@ import { createPool, withTransaction } from "../../src/lib/db";
 import { createItem } from "../../src/lib/items/items";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 import { createLocalEvent, recomputeOccurrences } from "../../src/domains/calendar/events";
-import { localDate } from "../../src/lib/time";
+import { addDays, localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE, E2E_SETUP_TOKEN } from "../support/e2e-settings";
 import { secretFromUri, totpCode } from "../support/totp";
 import { expectNoA11yViolations } from "./a11y";
@@ -361,7 +361,10 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
   await page.getByLabel("Titre").fill("Réunion e2e");
   // Douze heures loin de maintenant, le même jour : une réunion à 10 h « en cours » pendant la suite
   // captait le mémo dicté du lot 7 quand les tests tournaient entre 10 h et 11 h.
-  const hour = Math.min(22, (new Date().getHours() + 12) % 24);
+  // Jamais entre 5 h et 9 h non plus : elle chevaucherait la période de flow de 6 h à 8 h du test suivant,
+  // et la tâche rangée dans la bande n'aurait plus la place qu'axe exige (le soir, de 18 h à 20 h UTC).
+  const twelveHoursAway = Math.min(22, (new Date().getHours() + 12) % 24);
+  const hour = twelveHoursAway >= 5 && twelveHoursAway < 9 ? 11 : twelveHoursAway;
   const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
   await page.getByLabel("Heure de début").fill(hh(hour));
   await page.getByLabel("Heure de fin").fill(hh(hour + 1));
@@ -485,7 +488,8 @@ test("agenda : un conflit avec Apple Calendar montre les deux versions et se tra
   const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
   const event = await createLocalEvent(
     pool,
-    { title: "Dîner (e2e)", startDate: localDate(), startTime: "19:00", endTime: "21:00" },
+    // Après-demain, pas aujourd'hui : un mémo dicté vers 19 h (lot 7) se rangerait sinon dans ce dîner.
+    { title: "Dîner (e2e)", startDate: addDays(localDate(), 2), startTime: "19:00", endTime: "21:00" },
     "owner",
   );
   const mine = (await pool.query<{ ics: string }>(`SELECT ics FROM calendar_events WHERE item_id = $1`, [event.id])).rows[0]!.ics;
