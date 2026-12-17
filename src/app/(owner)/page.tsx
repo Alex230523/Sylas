@@ -598,7 +598,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       </div>
 
       {tasksOn && (
-        <section className="capture" aria-label="Capture rapide">
+        <section className="capture" id="capture" aria-label="Capture rapide">
           <QuickAdd
             today={today}
             contexts={contexts}

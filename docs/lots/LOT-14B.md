@@ -54,9 +54,12 @@ Le 16 décembre au soir, d'autres retours d'Alex :
 - **Boutons et effets** : survol et clic des boutons, confettis quand une tâche est faite ou une proposition validée, avion de papier quand un message part (voir DESIGN.md, « Mouvement »).
 - **Méga hub** rejoint les entrées du haut du menu latéral.
 - **Mode concentration** suit la maquette « Version 3 » : plein écran sombre sans menu, casquette et titre en grand, sous-tâches à cocher sur place, éléments liés, minuteur en anneau avec « Terminé », « Pause » et « + 10 min », puis en bas le prochain rendez-vous et ce qui attendra la fin (mails à traiter, notifications non lues). SYLAS ne coupe pas les notifications de l'iPhone : c'est le mode Concentration d'Apple qui le fait.
+- **Sur iPhone**, une barre d'onglets en bas, comme la maquette « Sur iPhone » : Aujourd'hui, Agenda, « + » (vers la capture), À traiter (mails) et Tout (le menu complet). Elle n'existe que sous 700 px ; le bas des pages lui laisse sa place.
+- **Historique des habitudes** : sous la grille, une carte par habitude (taux tenu sur la période, une barre par jour ou par mois, série en cours), et la règle qui la coche seule à la place de la fréquence quand il y en a une. Les graphes de la maquette en pages lues, minutes de méditation ou heure du dernier écran demanderaient des valeurs que les habitudes ne gardent pas (elles sont cochées ou non).
 - **Tour des boutons** : `tests/e2e/boutons.spec.ts` ouvre chaque page du menu et de Réglages, vérifie que chaque bouton visible a un nom, clique les commandes sans risque (vues, périodes, dépliables) et suit chaque lien interne.
 
-Le Homestead ne figure plus dans « Projets » (demande d'Alex, 16 décembre) : ses rappels (potager, terrains) restent dans « À savoir ».
+- **Rien ne déborde sur téléphone** : le tour des boutons ouvre aussi chaque page à 390 px et nomme ce qui dépasse à droite. Il a trouvé trois défauts, corrigés : le tableau caché du graphe du sport (un tableau ne se réduit pas à 1 px, il est maintenant dans un bloc masqué), l'historique des habitudes (le conteneur des vues portait la classe « switch » de l'interrupteur, devenue `switcher`) et le tableau des plantes du dossier de transmission (dans un cadre qui défile).
+  Le Homestead ne figure plus dans « Projets » (demande d'Alex, 16 décembre) : ses rappels (potager, terrains) restent dans « À savoir ».
 
 Restent aussi hors de cette page, faute de données : les mouvements « à venir » et le « prévu au 31 » (Actual ne transmet pas encore les échéances programmées), et les mesures de santé (choix de sécurité).
 

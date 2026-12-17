@@ -1,5 +1,12 @@
 import Link from "next/link";
-import { HABIT_PERIODS, describeFrequency, describeStreak, type HabitCell, type HabitPeriod } from "@/domains/journal/format";
+import {
+  HABIT_PERIODS,
+  describeAutoRule,
+  describeFrequency,
+  describeStreak,
+  type HabitCell,
+  type HabitPeriod,
+} from "@/domains/journal/format";
 import type { Habit } from "@/domains/journal/habits";
 import { Empty } from "../hud";
 import { SwitchButtons, Switcher } from "../switcher";
@@ -45,6 +52,7 @@ export function HabitHistory({ views, period, asPage }: { views: Record<HabitPer
             <div key={p} data-when={p} className="stack" style={{ gap: 12 }}>
               <Grid rows={views[p]} period={p} />
               <Legend period={p} />
+              <Charts rows={views[p]} period={p} />
             </div>
           ))
         )}
@@ -81,7 +89,7 @@ function Grid({ rows, period }: { rows: Row[]; period: HabitPeriod }) {
             <tr key={r.habit.id}>
               <th scope="row">
                 <span>{r.habit.name}</span>
-                <span className="tiny soft">{describeFrequency(r.habit)}</span>
+                <span className="tiny soft">{describeAutoRule(r.habit.autoRule) ?? describeFrequency(r.habit)}</span>
               </th>
               {r.cells.map((c, i) => (
                 <td key={i} data-state={c.state} title={c.title}>
@@ -112,5 +120,43 @@ function Legend({ period }: { period: HabitPeriod }) {
       <span data-state="missed">{period === "annee" ? "Moins d'un tiers" : "Pas fait"}</span>
       <span data-state="off">Pas prévu</span>
     </p>
+  );
+}
+
+const CHART_UNIT: Record<HabitPeriod, string> = { "14j": "jour", mois: "jour", annee: "mois" };
+
+/**
+ * Une petite carte par habitude (maquette du 16 décembre) : le taux tenu sur
+ * la période et une barre par case — pleine quand c'est fait, à la hauteur du
+ * taux sur l'année, vide quand ce n'était pas prévu. Un dessin d'appoint :
+ * la grille au-dessus dit déjà tout, en texte.
+ */
+function Charts({ rows, period }: { rows: Row[]; period: HabitPeriod }) {
+  return (
+    <ul className="habit-charts" aria-label={`Habitudes en graphes, ${HABIT_PERIODS[period].toLowerCase()}`}>
+      {rows.slice(0, 6).map((r) => {
+        const values = r.cells.map((c) => (c.state === "off" ? null : (c.rate ?? (c.state === "done" ? 1 : 0))));
+        const width = 280;
+        const slot = width / Math.max(1, values.length);
+        const bar = Math.max(3, Math.min(14, slot - 3));
+        return (
+          <li key={r.habit.id}>
+            <span className="tiny soft">{r.habit.name}</span>
+            <strong>{r.rate === null ? "—" : `${Math.round(r.rate * 100)} % tenue`}</strong>
+            <svg viewBox={`0 0 ${width} 48`} width="100%" height="48" aria-hidden="true" focusable="false">
+              {values.map((v, i) => {
+                const h = v === null ? 2 : Math.max(3, Math.round(v * 44));
+                const fill =
+                  v === null ? "var(--border)" : v >= 2 / 3 ? "var(--success)" : v > 0 ? "var(--accent-line)" : "var(--panel-raised)";
+                return <rect key={i} x={i * slot + (slot - bar) / 2} y={46 - h} width={bar} height={h} rx="2" fill={fill} />;
+              })}
+            </svg>
+            <span className="tiny">
+              {r.streak.value ? `Série : ${describeStreak(r.streak)}` : "Pas de série en cours"} · une barre par {CHART_UNIT[period]}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

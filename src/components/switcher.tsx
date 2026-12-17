@@ -15,7 +15,7 @@ export function Switcher({ initial, children }: { initial: string; children: Rea
   const [choice, setChoice] = useState(initial);
   return (
     <Choice.Provider value={{ choice, setChoice }}>
-      <div className="switch" data-choice={choice}>
+      <div className="switcher" data-choice={choice}>
         {children}
       </div>
     </Choice.Provider>
