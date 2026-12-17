@@ -509,6 +509,11 @@ const writesGoThroughActions = {
             message: "Streameo : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/streameo/netflix",
+            importNames: ["importNetflixHistory"],
+            message: "Historique Netflix : action « streameo.netflix.import ».",
+          },
+          {
             name: "@/domains/hub/requests",
             importNames: ["setRequestStatus"],
             message: "État d'une demande : action « hub.request.status ».",

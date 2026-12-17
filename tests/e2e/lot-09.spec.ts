@@ -1,3 +1,6 @@
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
@@ -189,4 +192,31 @@ test("mode absence : proposé avant le voyage, validé dans l'Assistant, visible
   await page.reload();
   await expect(panel("Mode absence").getByText("Aucun voyage en mode absence.", { exact: false })).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("Exports (lot 20) : l'historique Netflix rejoint celui de Streameo, une seule fois", async () => {
+  // Un nom ASCII dans le dossier temporaire : setInputFiles ne fait rien, sans erreur, d'un chemin accentué.
+  const file = join(tmpdir(), "sylas-e2e-viewing-activity.csv");
+  await writeFile(
+    file,
+    [
+      "Profile Name,Start Time,Duration,Attributes,Title,Supplemental Video Type,Device Type,Bookmark,Latest Bookmark,Country",
+      "Alex,2026-11-02 20:14:07,01:52:10,,Film Netflix e2e,,Apple TV,01:52:10,01:52:10,BE (Belgium)",
+      "Alex,2026-11-03 20:00:00,00:02:00,,Film Netflix e2e,TRAILER,Apple TV,00:02:00,00:02:00,BE (Belgium)",
+    ].join("\n"),
+  );
+  await page.goto("/reglages/imports");
+  await expect(page.getByRole("heading", { name: "Exports de tes services", level: 1 })).toBeVisible();
+  const netflix = page.getByRole("region", { name: "Netflix" });
+  await netflix.getByLabel("Fichier ViewingActivity.csv").setInputFiles(file);
+  await netflix.getByRole("button", { name: "Importer l'historique" }).click();
+  await expect(netflix.getByRole("status")).toContainText("1 film et 0 épisode ajoutés à ton historique");
+  await expectNoA11yViolations(page);
+
+  await netflix.getByLabel("Fichier ViewingActivity.csv").setInputFiles(file);
+  await netflix.getByRole("button", { name: "Importer l'historique" }).click();
+  await expect(netflix.getByRole("status")).toContainText("1 titre déjà importé");
+
+  await page.goto("/streameo");
+  await expect(panel("Historique").getByText("Film Netflix e2e").first()).toBeVisible();
 });

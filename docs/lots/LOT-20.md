@@ -1,6 +1,6 @@
 # Lot 20 — Connecteurs du Masterplan 2.0, par paquets
 
-- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack), `linkedin-wise` (exports), `garmin` (Garmin), `trains-rdv` (trains vers un rendez-vous), `raccourcis-apple` (Rappels et Notes)
+- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack), `linkedin-wise` (exports), `garmin` (Garmin), `trains-rdv` (trains vers un rendez-vous), `raccourcis-apple` (Rappels et Notes), `exports-netflix` (Netflix)
 - **Livré le** : 17 décembre 2026, pour recette
 - **Pourquoi** : le Masterplan 2.0 demande une fiche par intégration avant d'en coder une. Les fiches sont dans le [cahier des intégrations](../cahier-des-charges/integrations.md) ; Alex a choisi les quatre paquets (Google, Pratique, Exports, Sur demande), dans cet ordre.
 
@@ -88,8 +88,14 @@ Décision d'Alex (17 décembre) : le gros par Apple Santé, l'API de Garmin seul
 
 Pas à pas : [brancher-garmin.md](../runbooks/brancher-garmin.md).
 
+## Sixième partie : exports RGPD (Netflix)
+
+Alex a choisi Amazon, Uber / Bolt et Netflix (17 décembre). Chaque service doit lui donner une copie de ses données ; il la dépose dans **Réglages › Exports de tes services**, et SYLAS en tire ce qui complète son historique, sans garder le fichier.
+
+- **Netflix** (`src/domains/streameo/netflix.ts`, action `streameo.netflix.import` sur validation, route `/api/imports/netflix`) : `ViewingActivity.csv` → historique de Streameo, profil « Netflix · … ». Séances additionnées par titre ; film vu dès 45 minutes, épisode dès 15 ; bandes-annonces ignorées ; un titre déjà importé ne l'est pas deux fois ; rien dans la reprise. Un seul événement `media.history_imported`, avec des comptes. Le Hall of Fame et le récap de l'année les comptent comme les films de Streameo.
+
 ## Reste à faire (parties suivantes)
 
-- Paquet Google : Contacts (CardDAV, même chemin) — en attente : une personne présente dans iCloud et dans Google deviendrait deux fiches du CRM ; à décider avec Alex. Drive en `drive.file`.
-- Paquet Exports : exports RGPD (Uber, Amazon) déposés dans SYLAS.
+- Paquet Google : Contacts **abandonnés** (17/12 : tous les contacts d'Alex sont sur l'iPhone ; deux sources feraient des doublons dans le CRM). Drive **en attente**, sans besoin exprimé.
+- Paquet Exports : Amazon (commandes → inventaire et garanties) et Uber / Bolt (trajets) dans Réglages › Exports.
 - Sur demande : Maps et colis seulement avec l'accord d'Alex (payants).

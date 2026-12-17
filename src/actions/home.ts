@@ -4,6 +4,7 @@ import { homeSettingsSchema, setFavorite, updateHomeSettings } from "../domains/
 import { homeTerrainSchema, updateHomeTerrain } from "../domains/homestead/plan";
 import { assignProfile, profileAssignSchema } from "../domains/streameo/shared-streameo";
 import { forgetWatch, mediaSettingsSchema, updateMediaSettings } from "../domains/streameo/watch";
+import { importNetflixHistory } from "../domains/streameo/netflix";
 import { defineAction } from "./action";
 
 /**
@@ -87,4 +88,15 @@ export const assignStreameoProfileAction = defineAction({
   recentAuth: true,
   input: profileAssignSchema,
   run: ({ db, actor, meta }, input) => assignProfile(db, input, actor, meta),
+});
+
+/** Lot 20 : l'historique Netflix (export RGPD) rejoint celui de Streameo. Beaucoup de lignes d'un coup : c'est Alex qui le lance. */
+export const importNetflixAction = defineAction({
+  name: "streameo.netflix.import",
+  module: "maison-streameo",
+  summary: "Importer les films et épisodes vus d'après l'export Netflix (ViewingActivity.csv)",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ csv: z.string().min(1).max(20_000_000) }),
+  run: ({ db, actor }, input) => importNetflixHistory(db, input.csv, actor),
 });

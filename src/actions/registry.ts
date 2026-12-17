@@ -296,6 +296,7 @@ const ACTIONS = {
   "streameo.profile.assign": home.assignStreameoProfileAction,
   "streameo.watch.forget_mine": spaces.forgetMyWatchAction,
   "streameo.settings.update": home.updateMediaSettingsAction,
+  "streameo.netflix.import": home.importNetflixAction,
   "agents.create": agents.createAgentAction,
   "agents.update": agents.updateAgentAction,
   "agents.revoke": agents.revokeAgentAction,
