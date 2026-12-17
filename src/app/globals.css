@@ -5421,6 +5421,18 @@ strong.pw-amount {
   justify-content: space-between;
 }
 
+/* Prochains trains (lot 20) : l'heure à gauche, la voie et la durée à droite ; un train supprimé est barré. */
+.train-trip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.train-trip[data-canceled] .mono {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
 /* Wishlist des proches : l'envie à gauche, « Je l'offre » ou « Déjà pris » à droite. */
 .wish {
   display: flex;

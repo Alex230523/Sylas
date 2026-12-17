@@ -253,6 +253,11 @@ const writesGoThroughActions = {
             message: "Écriture d'un lieu : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/travel/trains",
+            importNames: ["addTrainRoute", "removeTrainRoute"],
+            message: "Écriture d'un trajet en train : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
             name: "@/domains/travel/photos",
             importNames: ["setTripCover"],
             message: "Couverture d'un voyage : action « travel.cover.set ».",

@@ -286,3 +286,24 @@ export function openLibraryService(env: EnvSource = process.env): { baseUrl: str
   }
   return { baseUrl: base.replace(/\/+$/, ""), coversUrl: covers.replace(/\/+$/, "") };
 }
+
+/**
+ * Lot 20 : iRail, pour les prochains trains des trajets habituels (SNCB).
+ * Par défaut le service public ; « off » coupe tout appel (l'écran le dit).
+ * Les tests pointent vers un faux serveur local.
+ */
+export function irailService(env: EnvSource = process.env): { baseUrl: string } | undefined {
+  const base = readSetting(env, "SYLAS_IRAIL_URL") ?? "https://api.irail.be";
+  if (base.toLowerCase() === "off") return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(base);
+  } catch {
+    throw new ConfigError("SYLAS_IRAIL_URL doit être une adresse https (ou « off »).");
+  }
+  const local = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local)) {
+    throw new ConfigError("SYLAS_IRAIL_URL doit être en https:// (http:// seulement vers localhost, pour les tests).");
+  }
+  return { baseUrl: base.replace(/\/+$/, "") };
+}

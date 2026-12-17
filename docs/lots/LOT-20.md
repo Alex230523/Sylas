@@ -1,6 +1,6 @@
 # Lot 20 — Connecteurs du Masterplan 2.0, par paquets
 
-- **Branche** : `lot-20-fiches` (première partie : fiches et paquet Google, Agenda)
+- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB)
 - **Livré le** : 17 décembre 2026, pour recette
 - **Pourquoi** : le Masterplan 2.0 demande une fiche par intégration avant d'en coder une. Les fiches sont dans le [cahier des intégrations](../cahier-des-charges/integrations.md) ; Alex a choisi les quatre paquets (Google, Pratique, Exports, Sur demande), dans cet ordre.
 
@@ -32,9 +32,24 @@ Ce qu'il faut faire une fois chez Google : [brancher-google-agenda.md](../runboo
 - Intégration : `tests/integration/google-agenda.integration.ts` (aller-retour complet contre les faux Google et CalDAV, reconnexion, case décochée, état à usage unique, jeton renouvelé, « à réautoriser »).
 - Bout en bout : `tests/e2e/lot-02.spec.ts` (Réglages › Agenda ouvre Google avec la seule portée de l'agenda).
 
+## Deuxième partie : trains de la SNCB (paquet Pratique)
+
+Alex prend souvent le train. **Voyages** a un panneau **Trains (SNCB)** : ses trajets habituels (six au plus, deux gares chacun, un nom facultatif), les trois prochains trains de chacun et les perturbations qui en nomment une gare. **Aujourd'hui** montre les deux prochains trains des trois premiers trajets.
+
+| Fonction                                                                                                      | Où                                                    |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Client iRail : gares, trajets, perturbations ; User-Agent, réponses bornées et validées, cache en mémoire     | `src/connectors/irail.ts`                             |
+| Trajets habituels (table `train_routes`, migration 0051), prochains trains, perturbations, panne d'iRail      | `src/domains/travel/trains.ts`                        |
+| Actions `travel.train_route.add` (seule pour une IA) et `travel.train_route.remove` (sur validation)          | `src/actions/travel.ts`, routes `/api/voyages/trains` |
+| Panneaux Voyages et Aujourd'hui, chargés pendant que la page s'affiche (Suspense) : iRail lent ne bloque rien | `src/components/travel/`                              |
+
+Rien à faire chez un fournisseur : iRail est ouvert, sans compte. Seuls les identifiants des deux gares partent, depuis le serveur.
+
+Tests : `tests/unit/trains.test.ts`, `tests/integration/trains.integration.ts` (faux iRail), `tests/e2e/lot-06.spec.ts` (ajouter, lire, retrouver dans Aujourd'hui, retirer).
+
 ## Reste à faire (parties suivantes)
 
 - Paquet Google : Contacts (CardDAV, même chemin), Drive en `drive.file`.
-- Paquet Pratique : trains SNCB par iRail, Rappels et Notes d'Apple par Raccourcis.
+- Paquet Pratique : les trains vers un rendez-vous de l'agenda ; Rappels et Notes d'Apple par Raccourcis.
 - Paquet Exports : LinkedIn, Wise et Trade Republic en import, exports RGPD.
 - Sur demande : Garmin, Slack ; Maps et colis seulement avec l'accord d'Alex (payants).

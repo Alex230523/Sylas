@@ -21,6 +21,7 @@ import {
 } from "../domains/travel/trips";
 import { localDate } from "../lib/time";
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
+import { addTrainRoute, removeTrainRoute, trainRouteInputSchema } from "../domains/travel/trains";
 import { defineAction } from "./action";
 
 /**
@@ -194,4 +195,25 @@ export const shareTripAction = defineAction({
   recentAuth: true,
   input: tripShareSchema,
   run: ({ db, actor, meta }, input) => shareTrip(db, input, actor, meta),
+});
+
+/** Lot 20 : trajets en train habituels. En ajouter un prépare un déplacement ; en retirer un attend Alex. */
+export const addTrainRouteAction = defineAction({
+  name: "travel.train_route.add",
+  module: "voyages",
+  summary: "Ajouter un trajet en train habituel (deux gares SNCB)",
+  effect: "create",
+  agents: "autonomous",
+  input: trainRouteInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await addTrainRoute(db, input, actor) }),
+});
+
+export const removeTrainRouteAction = defineAction({
+  name: "travel.train_route.remove",
+  module: "voyages",
+  summary: "Retirer un trajet en train habituel",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeTrainRoute(db, input.id, actor),
 });

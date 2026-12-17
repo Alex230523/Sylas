@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Empty, Panel } from "@/components/hud";
 import { TripForm } from "@/components/memory/trip-forms";
 import { localDate } from "@/lib/time";
@@ -7,7 +8,9 @@ import { countdown, formatDateRange, nightsBetween, TRIP_STATUS_LABELS } from "@
 import { mapData } from "@/domains/travel/map";
 import { listTrips, type Trip } from "@/domains/travel/trips";
 import { immichStatus } from "@/connectors/photos-accounts";
-import { getPool } from "@/server/runtime";
+import { listTrainRoutes, trainBoards } from "@/domains/travel/trains";
+import { AwaitAddTrainRoute, AwaitTrainBoards } from "@/components/travel/train-board";
+import { getPool, getTrainSource } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Voyages" };
@@ -53,6 +56,11 @@ export default async function TravelPage() {
   const ideas = trips.filter((t) => t.status === "idea");
   const past = trips.filter((t) => t.status === "past");
   const visited = map.pins.filter((p) => p.visited).length;
+  // Lot 20 : trajets en train habituels. Les horaires et la liste des gares viennent d'iRail, sans bloquer la page.
+  const trains = getTrainSource();
+  const trainRoutes = await listTrainRoutes(pool);
+  const boards = trains && trainRoutes.length ? trainBoards(pool, trains) : null;
+  const stations = trains ? trains.stations().catch(() => null) : null;
 
   return (
     <div className="stack">
@@ -121,6 +129,29 @@ export default async function TravelPage() {
             {visited} lieu{visited > 1 ? "x" : ""} sur la carte
             {map.pins.length > visited ? `, ${map.pins.length - visited} prévu${map.pins.length - visited > 1 ? "s" : ""}` : ""}.
           </p>
+        </Panel>
+        <Panel id="trains" title="Trains (SNCB)" aside={<b>{trainRoutes.length}</b>} span={12}>
+          {!trains ? (
+            <Empty>iRail est coupé sur ce serveur (SYLAS_IRAIL_URL=off) : les horaires des trains ne sont pas lus.</Empty>
+          ) : (
+            <div className="stack">
+              {boards ? (
+                <Suspense fallback={<p className="tiny soft">Lecture des horaires chez iRail…</p>}>
+                  <AwaitTrainBoards boards={boards} removable />
+                </Suspense>
+              ) : (
+                <Empty>
+                  Aucun trajet habituel. Ajoute ceux que tu prends souvent : leurs prochains trains s&apos;afficheront ici et dans
+                  Aujourd&apos;hui.
+                </Empty>
+              )}
+              {stations && (
+                <Suspense fallback={<p className="tiny soft">Lecture des gares…</p>}>
+                  <AwaitAddTrainRoute stations={stations} />
+                </Suspense>
+              )}
+            </div>
+          )}
         </Panel>
         <Panel id="nouveau" title="Nouveau voyage" span={12}>
           <TripForm today={today} />

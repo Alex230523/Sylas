@@ -1,10 +1,12 @@
 import "server-only";
 import { createPool, type Pool } from "@/lib/db";
-import { authSecret, databaseUrl, encryptionKeyring, logLevel, publicUrl, sessionHours, vapidConfig } from "@/lib/env";
+import { authSecret, databaseUrl, encryptionKeyring, irailService, logLevel, publicUrl, sessionHours, vapidConfig } from "@/lib/env";
 import { createAuth, type Auth } from "@/lib/auth/config";
 import { createLogger, type Logger } from "@/lib/logger";
 import type { Keyring } from "@/lib/crypto/field-encryption";
 import { webPushSender, type PushSender } from "@/lib/notifications/push";
+import { createIRailClient } from "@/connectors/irail";
+import type { TrainSource } from "@/domains/travel/trains";
 
 /**
  * Instances partagées du serveur web (pool PostgreSQL, Better Auth, trousseau,
@@ -20,6 +22,7 @@ type Runtime = {
   keyring?: Keyring;
   logger?: Logger;
   push?: PushSender | null;
+  trains?: TrainSource | null;
 };
 
 const runtime = ((globalThis as { __sylas?: Runtime }).__sylas ??= {});
@@ -52,4 +55,13 @@ export function getPushSender(): PushSender | null {
     runtime.push = config ? webPushSender(config) : null;
   }
   return runtime.push;
+}
+
+/** iRail (lot 20), ou null si coupé (SYLAS_IRAIL_URL=off). Un seul client : son cache sert à tout le serveur. */
+export function getTrainSource(): TrainSource | null {
+  if (runtime.trains === undefined) {
+    const service = irailService();
+    runtime.trains = service ? createIRailClient({ baseUrl: service.baseUrl }) : null;
+  }
+  return runtime.trains;
 }
