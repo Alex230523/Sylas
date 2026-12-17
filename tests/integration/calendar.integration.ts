@@ -22,9 +22,11 @@ import {
 } from "@/domains/calendar/events";
 import { pullCalendars, pushOutbox } from "@/domains/calendar/sync";
 import { listOutboxAttention, retryOutboxEntry } from "@/domains/calendar/outbox";
-import { createTask, getTask, listTasks } from "@/domains/tasks/tasks";
+import { createTask, getTask, listTasks, listUnscheduledTasks } from "@/domains/tasks/tasks";
 import { prepareUpcomingEvents } from "@/automations/event-preparation";
-import { planTaskInCalendar } from "@/automations/plan-task";
+import { planTaskInCalendar, unplanTask } from "@/automations/plan-task";
+import { assignTaskToFlow, createFlowBlock } from "@/domains/calendar/flow";
+import { getAction } from "@/actions/registry";
 import { icloudCalDavConnector } from "@/connectors/icloud-caldav";
 import { pcmCalendar } from "@/connectors/pcm-calendar";
 import { connectICloud, connectPcmFeed } from "@/connectors/calendar-accounts";
@@ -320,6 +322,28 @@ describe("tâches et agenda", () => {
     expect(planned.plannedOn).toBe("2026-11-04");
     expect((await listLinks(db.pool, task.id)).map((l) => [l.relation, l.item.id])).toContainEqual(["planned_in", event.id]);
     expect((await listTasks(db.pool, { view: "aujourdhui", today: "2026-11-04" })).map((t) => t.id)).toContain(task.id);
+  });
+
+  it("remet une tâche au carnet : sans jour, hors de sa période, ses créneaux à venir retirés, les passés gardés", async () => {
+    const now = new Date("2026-12-17T10:00:00Z");
+    const task = await createTask(db.pool, { title: "Relire le contrat (carnet)" }, "owner");
+    const past = await planTaskInCalendar(db.pool, task.id, { date: "2026-12-10", time: "09:00" }, "owner");
+    const future = await planTaskInCalendar(db.pool, task.id, { date: "2027-01-12", time: "14:00" }, "owner");
+    const block = await createFlowBlock(
+      db.pool,
+      { label: "Matin calme", weekdays: [1, 2, 3, 4, 5], startTime: "08:00", endTime: "10:00" },
+      "owner",
+    );
+    await assignTaskToFlow(db.pool, { taskId: task.id, blockId: block.id, date: "2027-01-12" }, "owner", "2026-12-17");
+
+    const result = await unplanTask(db.pool, task.id, "owner", now);
+    expect(result).toMatchObject({ slotsRemoved: 1, task: { plannedOn: null } });
+    expect(await getCalendarEvent(db.pool, future.event.id)).toBeUndefined();
+    expect(await getCalendarEvent(db.pool, past.event.id)).toBeDefined();
+    expect((await db.pool.query(`SELECT 1 FROM flow_tasks WHERE task_item_id = $1`, [task.id])).rowCount).toBe(0);
+    expect((await listUnscheduledTasks(db.pool, "2026-12-17")).map((t) => t.id)).toContain(task.id);
+    // Une IA ne réorganise pas l'agenda seule (ADR 0050).
+    expect(getAction("tasks.unplan").agents).toBe("validation");
   });
 
   it("crée les tâches de préparation d'un match à venir", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type DragEvent } from "react";
 import { BusyWarning } from "../tasks/busy-warning";
 import { formatDay, formatMinutes } from "../format";
 import { submitHandler } from "../forms";
@@ -18,6 +18,8 @@ export type CarnetTask = {
 };
 
 export const TASK_MIME = "application/x-sylas-task";
+/** Une tâche de la semaine (créneau ou période de flow) qu'on remet au carnet. */
+export const PLANNED_MIME = "application/x-sylas-planned-task";
 
 /**
  * Le carnet de l'agenda (17 décembre, demande d'Alex) : les tâches qui n'ont
@@ -25,13 +27,39 @@ export const TASK_MIME = "application/x-sylas-task";
  * On les glisse sur la grille, ou on clique pour choisir soi-même : un jour
  * seul (« à faire ce jour-là »), ou un jour et une heure (un créneau envoyé à
  * Apple Calendar), avec l'alerte si le moment est déjà pris.
+ *
+ * Et dans l'autre sens : un créneau né d'une tâche, ou une tâche d'une
+ * période de flow, se glisse sur le carnet pour y revenir (sans jour, ses
+ * créneaux à venir retirés de l'agenda). Sans souris : « Remettre au
+ * carnet » sur la page de la tâche.
  */
 export function Carnet({ tasks, today, canPlan }: { tasks: CarnetTask[]; today: string; canPlan: boolean }) {
   const [open, setOpen] = useState(false);
   const [choosing, setChoosing] = useState<string | null>(null);
   // Le message reste au niveau du carnet : la tâche placée quitte la liste aussitôt.
   const [message, setMessage] = useState("");
+  const [over, setOver] = useState(false);
+  const back = useAction();
   const undated = tasks.filter((t) => !t.dueOn);
+
+  const accepts = (event: DragEvent<HTMLElement>) => event.dataTransfer.types.includes(PLANNED_MIME);
+  const onDrop = async (event: DragEvent<HTMLElement>) => {
+    if (!accepts(event)) return;
+    event.preventDefault();
+    setOver(false);
+    let dropped: { taskId?: unknown; title?: unknown };
+    try {
+      dropped = JSON.parse(event.dataTransfer.getData(PLANNED_MIME)) as typeof dropped;
+    } catch {
+      return;
+    }
+    if (typeof dropped.taskId !== "string") return;
+    const title = typeof dropped.title === "string" ? dropped.title : "La tâche";
+    const ok = await back.run(() => api(`/api/tasks/${dropped.taskId}/plan`, { method: "DELETE" }));
+    setMessage(ok ? `« ${title} » est revenue au carnet.` : "");
+    // Ouvert dans les deux cas : on voit la tâche revenue, ou pourquoi elle n'a pas pu.
+    setOpen(true);
+  };
   const dated = tasks.filter((t) => t.dueOn);
 
   const item = (task: CarnetTask) => (
@@ -83,7 +111,21 @@ export function Carnet({ tasks, today, canPlan }: { tasks: CarnetTask[]; today: 
   );
 
   return (
-    <div className="carnet" data-open={open || undefined}>
+    <div
+      className="carnet"
+      data-open={open || undefined}
+      data-drop={over || undefined}
+      onDragOver={(event) => {
+        if (!accepts(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(event) => void onDrop(event)}
+    >
       <button type="button" className="btn carnet-toggle" aria-expanded={open} aria-controls="carnet" onClick={() => setOpen(!open)}>
         Carnet <span className="carnet-count">{tasks.length}</span>
         <span className="sr"> tâches sans créneau</span>
@@ -96,7 +138,7 @@ export function Carnet({ tasks, today, canPlan }: { tasks: CarnetTask[]; today: 
               Fermer<span className="sr"> le carnet</span>
             </button>
           </h2>
-          <Feedback error="" notice={message} />
+          <Feedback error={back.error} notice={message} />
           {tasks.length === 0 ? (
             <p className="empty">Tout a déjà un jour. Bien joué.</p>
           ) : (

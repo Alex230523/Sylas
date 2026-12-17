@@ -35,6 +35,7 @@ const ACTIONS = {
   "tasks.update": tasks.updateTaskAction,
   "tasks.archive": tasks.archiveTaskAction,
   "tasks.plan": tasks.planTaskAction,
+  "tasks.unplan": tasks.unplanTaskAction,
   "sport.maintenance_done": tasks.maintenanceDoneAction,
   "business.allowance_cap.save": business.saveAllowanceCapAction,
   "business.allowance.create": business.createAllowanceAction,
