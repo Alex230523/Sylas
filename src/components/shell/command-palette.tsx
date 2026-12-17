@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetOfflineCopy } from "@/components/offline/sync";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "../auth/auth-client";
@@ -148,7 +149,10 @@ export function CommandPalette() {
     close();
     if (option.type === "result") return router.push(`/elements/${option.result.id}`);
     if (option.command.href) return router.push(option.command.href);
-    if (option.command.id === "logout") void authClient.signOut().then(() => router.replace("/connexion"));
+    if (option.command.id === "logout")
+      void forgetOfflineCopy()
+        .then(() => authClient.signOut())
+        .then(() => router.replace("/connexion"));
   };
 
   // Raccourci global ⌘K / Ctrl+K.

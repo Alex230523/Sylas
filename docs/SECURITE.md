@@ -47,6 +47,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 - **Journal d'audit** en ajout seul : PostgreSQL refuse `UPDATE`, `DELETE` et `TRUNCATE` sur `audit_log`. On y trouve connexions, réglages, interrupteurs, synchronisations demandées, accès d'urgence ; jamais de secret.
 - **Journal d'événements** immuable, sans contenu personnel dans les charges utiles.
 - **Notifications push** : titre court et lien interne seulement ; l'écran verrouillé de l'iPhone les affiche.
+- **Copie hors ligne (lot 19, [ADR 0049](decisions/0049-hors-ligne-v1.md))** : tâches, agenda des 30 jours et notes récentes seulement (ni santé, ni mails, ni finances, ni journal), chiffrées dans le navigateur par une clé WebCrypto non exportable, effacées à la déconnexion. Le service worker ne garde que la page `/hors-ligne`, vide de toute donnée, et les fichiers de code qu'elle nomme. Au retour du réseau, chaque opération passe par la couche d'actions avec la session d'Alex ; une tâche changée entre-temps donne un conflit, jamais un écrasement.
 - **Logs techniques** : JSON sur la sortie standard, clés ressemblant à un secret masquées (`src/lib/logger.ts`).
 - **Portabilité** : export complet en formats ouverts prévu (zone sensible, connexion récente exigée).
 - **Lot 1 — accès aux sources** :
@@ -141,7 +142,7 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 
 - CSP : `default-src 'self'`, scripts avec nonce + `strict-dynamic`, `object-src 'none'`, `frame-ancestors 'none'`, `upgrade-insecure-requests` derrière HTTPS.
 - `X-Frame-Options: DENY` (sauf le corps d'un mail, `SAMEORIGIN`, affiché dans SYLAS lui-même), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` restrictive : micro (dictée) et caméra (scan des livres, lot 8) réservés à SYLAS, rien pour un contenu intégré (`next.config.ts`).
-- Polices servies par SYLAS (aucun appel à un CDN). Le service worker ne met rien en cache.
+- Polices servies par SYLAS (aucun appel à un CDN). Le service worker ne garde que la page hors ligne (vide de toute donnée) et ses fichiers de code (lot 19).
 
 ## Sauvegardes ([ADR 0010](decisions/0010-sauvegardes.md))
 

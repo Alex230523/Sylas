@@ -26,6 +26,7 @@ SYLAS est le système d'exploitation personnel d'Alex : il centralise, relie et 
 - Demandes d'Alex du 17/12 (#97 à #104) : wishlist et bucket list partagées, iPhone et habitudes, interface (Projets à la place du méga hub, menus, grain, espacements), tâches détaillées et carnet de l'agenda, treks (archive Strava, Apple Santé, carte), périodes de flow, notes rangées par projet, zone « Déposer » et documents lus par Claude ([ADR 0052](decisions/0052-documents-lus-par-claude.md)).
 - Lot 17 « Agents » (partie 1) : un agent = un jeton, ses modules (jamais santé, journal, finances), son débit, sa date de fin, son journal ; matrice d'autonomie appliquée par la couche d'actions (seul, sur validation par « À valider », interdit), écarts agent par agent, arrêt général ; API `/api/agents/v1` derrière Tailscale ; Réglages › Agents. Partie 2 : SYLAS sert le protocole MCP ; Claude Code s'y branche en HTTP, Claude Desktop par une extension `.mcpb` téléchargée depuis Réglages › Agents.
 - Audit et plan complets : document « SYLAS — Masterplan 2.0 : audit, écarts et plan » (15/12/2026), tenu hors du dépôt.
+- Lot 19 « Hors ligne v1 » : copie chiffrée sur l'appareil (tâches, agenda des 30 jours, notes récentes), page Hors ligne servie par le service worker sans réseau, opérations rejouables sans doublon au retour du réseau, conflit montré à Alex au lieu d'un écrasement.
 
 ## Décisions d'Alex (15 décembre 2026)
 

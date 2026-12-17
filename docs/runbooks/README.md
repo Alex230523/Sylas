@@ -4,6 +4,8 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 
 Lot 17 : l'[essai réel de Dot](essai-de-dot.md) vérifie si Dot (ChatGPT) utilise un connecteur MCP personnel, sans brancher SYLAS, et dit ce qui se décide ensuite.
 
+Lot 19 : [Hors ligne](hors-ligne.md) — vérifier la copie de l'appareil en mode Avion, débloquer une modification en attente, trancher un conflit, effacer la copie.
+
 | Procédure                                                              | Quand                                                                                                     |
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | [Installer SYLAS sur le Mac](installer-sur-le-mac.md)                  | Lot 14 : premier hôte, en local sur le Mac (profil local)                                                 |

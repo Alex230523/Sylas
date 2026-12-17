@@ -150,6 +150,11 @@ export function SideNav({ unread, privateAccess, now }: { unread: number; privat
               <span className="dot" data-status={privateAccess ? "ok" : "unknown"} aria-hidden="true" />
               {privateAccess ? "Tailscale" : "Accès local"}
             </span>
+            {/* Lot 19 : la copie gardée sur l'appareil, lisible et modifiable sans réseau. */}
+            <Link href="/hors-ligne" className="side-status" prefetch={false}>
+              <span aria-hidden="true">⇣</span>
+              Copie hors ligne
+            </Link>
             <Clock initial={now} />
           </div>
         </div>

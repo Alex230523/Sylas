@@ -26,3 +26,5 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | 17  | [Agents, MCP local, matrice d'autonomie](LOT-17.md)   | Agents (jeton, modules, débit, règles, journal, arrêt général), matrice par le serveur ; MCP pour Claude Desktop et Claude Code | En cours          |
 
 Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.
+
+Lot 19 — [Hors ligne v1](LOT-19.md) : copie chiffrée des tâches, de l'agenda et des notes sur l'appareil, page Hors ligne, synchro rejouable et conflits montrés. Livré, en recette.
