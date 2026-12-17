@@ -240,6 +240,8 @@ export const EVENT_SCHEMAS = {
   "travel.country_discovered": z.object({}),
   "travel.photos_read": z.object({ photos: count, places: count }),
   "travel.journal_drafted": z.object({ automatic: z.boolean() }),
+  // Lot 20 · Trajets en train habituels : jamais une gare (l'identifiant du trajet suffit).
+  "travel.train_route_changed": z.object({ routeId: id, action: z.enum(["added", "removed"]) }),
   // Lot 6 · Hall of Fame (ADR 0031) : jamais un titre, un lieu ni un prix.
   "hof.ticket_filed": z.object({ category: ticketCategory, source: z.enum(["manual", "mail"]) }),
   "hof.booking_read": z.object({ outcome: z.enum(["proposed", "not_booking", "failed"]) }),
@@ -466,6 +468,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.country_discovered": "Voyages : nouveau pays",
   "travel.photos_read": "Voyages : photos lues dans Immich",
   "travel.journal_drafted": "Voyages : carnet rédigé",
+  "travel.train_route_changed": "Voyages : trajet en train",
   "hof.ticket_filed": "Hall of Fame : billet rangé",
   "hof.booking_read": "Hall of Fame : réservation lue",
   "hof.trophy_earned": "Hall of Fame : trophée gagné",

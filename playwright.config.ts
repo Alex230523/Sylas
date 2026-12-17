@@ -3,6 +3,7 @@ import {
   E2E_BASE_URL,
   E2E_ENCRYPTION_KEYS,
   E2E_FAKE_AI_URL,
+  E2E_FAKE_IRAIL_URL,
   E2E_FAKE_OPENLIBRARY_URL,
   E2E_FAKE_WEATHER_URL,
   E2E_PORT,
@@ -113,6 +114,8 @@ export default defineConfig({
       SYLAS_MAP_DIR: process.env.SYLAS_E2E_MAP_DIR ?? "",
       // Lot 8 : fiches et couvertures des livres scannés, par une fausse Open Library locale.
       SYLAS_OPENLIBRARY_URL: E2E_FAKE_OPENLIBRARY_URL,
+      // Lot 20 : horaires des trains par un faux iRail local.
+      SYLAS_IRAIL_URL: E2E_FAKE_IRAIL_URL,
       LOG_LEVEL: "warn",
     },
   },

@@ -320,3 +320,29 @@ test("réservation : un mail de billet lu par Claude, rangé d'un clic", async (
   await expect(ticket.getByRole("link", { name: "mail d'origine" })).toBeVisible();
   await expect(ticket).toContainText("Amsterdam, Pays-Bas");
 });
+
+test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui (lot 20)", async () => {
+  await page.goto("/voyages");
+  const trains = page.getByRole("region", { name: /Trains \(SNCB\)/ });
+  await expect(trains.getByText("Aucun trajet habituel.", { exact: false })).toBeVisible();
+  // Le nom tapé sans accent est retrouvé dans la liste des gares d'iRail.
+  await trains.getByLabel("Départ").fill("gare-temoin nord");
+  await trains.getByLabel("Arrivée").fill("Gare-Témoin Sud");
+  await trains.getByLabel("Nom (facultatif)").fill("Boulot (e2e)");
+  await trains.getByRole("button", { name: "Ajouter le trajet" }).click();
+  const board = trains.getByRole("list", { name: "Prochains trains Gare-Témoin Nord → Gare-Témoin Sud" });
+  await expect(board.getByRole("listitem")).toHaveCount(3);
+  await expect(board.getByText("Supprimé")).toBeVisible();
+  await expect(board.getByText(/voie 3 · 42 min · direct · IC 1832/).first()).toBeVisible();
+  await expect(trains.getByRole("link", { name: "Travaux entre Gare-Témoin Sud et Halte d'Essai" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.goto("/");
+  const todayPanel = page.getByRole("region", { name: /Prochains trains/ });
+  await expect(todayPanel.getByText("Boulot (e2e) · Gare-Témoin Nord → Gare-Témoin Sud")).toBeVisible();
+  await expect(todayPanel.getByRole("list", { name: /Prochains trains Gare-Témoin Nord/ }).getByRole("listitem")).toHaveCount(2);
+
+  await page.goto("/voyages");
+  await trains.getByRole("button", { name: "Retirer le trajet Gare-Témoin Nord → Gare-Témoin Sud" }).click();
+  await expect(trains.getByText("Aucun trajet habituel.", { exact: false })).toBeVisible();
+});

@@ -72,7 +72,10 @@ import { listLoans } from "@/domains/inventory/loans";
 import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
 import { listConnectors } from "@/connectors/store";
-import { getPool } from "@/server/runtime";
+import { getPool, getTrainSource } from "@/server/runtime";
+import { Suspense } from "react";
+import { listTrainRoutes, trainBoards } from "@/domains/travel/trains";
+import { AwaitTrainBoards } from "@/components/travel/train-board";
 import { buildProjectCards } from "@/server/project-cards";
 import { requireOwnerPage } from "@/server/session";
 
@@ -176,6 +179,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     inventoryOn ? listLoans(pool, { open: true }) : [],
     inventoryOn ? listObjects(pool) : [],
   ]);
+
+  // Lot 20 : prochains trains des trajets habituels, lus chez iRail pendant que la page s'affiche (Suspense).
+  const trainRoutes = travelOn ? await listTrainRoutes(pool) : [];
+  const trainSource = trainRoutes.length ? getTrainSource() : null;
+  const trainBoardsLive = trainSource ? trainBoards(pool, trainSource, { results: 2, limit: 3 }) : null;
 
   const moment: Moment = (MOMENTS as readonly string[]).includes(params.moment ?? "") ? (params.moment as Moment) : momentOf(now);
   const hat = contexts.some((c) => c.id === params.casquette) ? params.casquette! : "";
@@ -809,6 +817,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   {written ? "Journal écrit" : "Écrire le journal"}
                 </Link>
               </p>
+            </Panel>
+          )}
+
+          {trainBoardsLive && (
+            <Panel id="trains" title="Prochains trains" span={12} aside={<Link href="/voyages#trains">Trajets</Link>}>
+              <Suspense fallback={<p className="tiny soft">Lecture des horaires…</p>}>
+                <AwaitTrainBoards boards={trainBoardsLive} />
+              </Suspense>
             </Panel>
           )}
 

@@ -11,6 +11,7 @@ Préparer, vivre et garder chaque voyage, avec la grande carte des lieux visité
 - Planificateur : itinéraire, réservations, budget, checklist. — **Livré** ([ADR 0030](../decisions/0030-voyages-immich-et-carte.md)) : voyages en idée (sans dates), à venir, en cours ou passés ; itinéraire d'étapes (un lieu chacune, existant ou nouveau, avec ses dates et ses notes, dans l'ordre) ; billets et réservations du Hall of Fame rattachés seuls par leurs dates ; budget comparé aux dépenses des Finances reliées au voyage ; checklist type (papiers, assurance, logement, transport, sac, maison) en tâches datées avant le départ.
 - Grande carte avec un pin par lieu visité. — **Livré** : carte hors ligne (MapLibre et un fichier PMTiles déposé sur le NAS), pins des lieux visités et prévus, pays visités ; sans fond de carte, la liste des lieux.
 - Billets et photos rattachés seuls. — **Livré** : billets par leurs dates ; photos d'Immich par le jour local de la prise de vue (métadonnées seulement, vignettes servies par SYLAS), regroupées en lieux ville par ville, photo de couverture choisie seule ou par Alex. Les photos de la veille du départ et du lendemain du retour prises dans une ville du voyage (fuseau, vol de nuit, date saisie d'un jour trop court) ne sont pas rangées d'office : la fiche du voyage les compte et propose d'élargir ses dates d'un clic.
+- Trains de la SNCB. — **Livré au lot 20** : jusqu'à six trajets habituels (deux gares chacun), leurs prochains trains (heure, retard, voie, durée, correspondances, train supprimé) et les perturbations qui nomment une de leurs gares, dans Voyages et dans Aujourd'hui. Lus chez iRail à la demande, sans compte ; rien des horaires n'est gardé.
 - Carnet de voyage. — **Livré** : brouillon rédigé par Claude Sonnet à la fin du voyage, à partir des faits seulement ; Alex le réécrit, son texte n'est jamais remplacé.
 
 ## Données et connecteurs
@@ -19,6 +20,7 @@ Préparer, vivre et garder chaque voyage, avec la grande carte des lieux visité
 - **Fond de carte** : fichier PMTiles de Protomaps, polices et pictogrammes, dans `data/carte` du NAS. Pas à pas : [carte-sur-le-nas.md](../runbooks/carte-sur-le-nas.md).
 - **Mails de réservation** : par le Hall of Fame (« Réservation → tout se range », [ADR 0031](../decisions/0031-hall-of-fame.md)).
 - **Finances** : transactions reliées au voyage (lecture seule).
+- **iRail** (lot 20) : gares, trajets et perturbations de la SNCB, API ouverte et gratuite. Seuls les identifiants des deux gares partent, depuis le serveur ; réponse gardée une minute en mémoire (un jour pour la liste des gares). `SYLAS_IRAIL_URL=off` coupe tout appel.
 
 ## Automatisations
 
