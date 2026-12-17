@@ -67,6 +67,25 @@ export default async function ExportsSettingsPage() {
             />
           </div>
         </Panel>
+        <Panel id="trajets" title="Uber et Bolt" span={6}>
+          <div className="stack">
+            <ol className="steps">
+              <li>Uber : myprivacy.uber.com › « Télécharger vos données » ; le fichier est Rider › trips_data.csv.</li>
+              <li>Bolt : appli › Profil › Confidentialité › « Télécharger mes données » ; prendre le fichier des courses (CSV ou JSON).</li>
+              <li>Le déposer ici (un service à la fois).</li>
+            </ol>
+            <p className="tiny soft">
+              Seules les villes sont gardées : elles rejoignent la carte des Voyages, avec les jours où tu y étais. Une ville déjà sur la
+              carte (photos, saisie) n&apos;est pas doublée. Ni montants, ni adresses, ni horaires ne sont gardés.
+            </p>
+            <ExportUpload
+              endpoint="/api/imports/trajets"
+              label="Fichier des courses"
+              accept=".csv,.json,text/csv,application/json"
+              button="Importer les villes"
+            />
+          </div>
+        </Panel>
         {amazon.total > 0 && (
           <Panel id="amazon-a-trier" title={`Commandes Amazon à trier (${amazon.total})`} span={12}>
             <div className="stack">

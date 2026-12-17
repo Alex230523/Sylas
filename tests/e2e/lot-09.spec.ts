@@ -257,3 +257,28 @@ test("Exports (lot 20) : les commandes Amazon attendent leur tri, l'objet ajout�
     .click();
   await expect(page.locator('input[name="warrantyUntil"]')).toHaveValue("2028-03-15");
 });
+
+test("Exports (lot 20) : les villes des trajets Uber rejoignent la carte, sans doublon", async () => {
+  const file = join(tmpdir(), "sylas-e2e-trips-data.csv");
+  await writeFile(
+    file,
+    [
+      "City,Trip or Order Status,Begin Trip Time,Dropoff Lat,Dropoff Lng,Dropoff Address,Fare Amount,Fare Currency",
+      'Reykjavik e2e,COMPLETED,2026-08-01 10:00:00 +0000 UTC,64.14,-21.94,"Laugavegur 1, 101 Reykjavik, Iceland",30,EUR',
+      "Reykjavik e2e,CANCELED,2026-08-02 10:00:00 +0000 UTC,,,,0,EUR",
+    ].join("\n"),
+  );
+  await page.goto("/reglages/imports");
+  const rides = page.getByRole("region", { name: "Uber et Bolt" });
+  await rides.getByLabel("Fichier des courses").setInputFiles(file);
+  await rides.getByRole("button", { name: "Importer les villes" }).click();
+  await expect(rides.getByRole("status")).toContainText("1 course dans 1 ville, dont 1 nouvelle sur la carte");
+  await rides.getByLabel("Fichier des courses").setInputFiles(file);
+  await rides.getByRole("button", { name: "Importer les villes" }).click();
+  await expect(rides.getByRole("status")).toContainText("dont 0 nouvelle sur la carte");
+
+  await page.goto("/voyages/lieux");
+  await expect(page.getByText("Reykjavik e2e").first()).toBeVisible();
+  // Un seul lieu : une seule commande « Modifier » à son nom.
+  await expect(page.getByText("« Reykjavik e2e »")).toHaveCount(1);
+});

@@ -18,7 +18,8 @@ import type { PhotoCity } from "./geo";
  * passé, un billet ou une saisie d'Alex. Le premier lieu visité d'un pays
  * émet `travel.country_discovered` (le Hall of Fame en fait un trophée).
  */
-export type PlaceSource = "manual" | "immich" | "booking";
+/** `rides` : ville tirée de l'export Uber ou Bolt (lot 20, `rides.ts`). */
+export type PlaceSource = "manual" | "immich" | "booking" | "rides";
 
 export type Place = {
   id: string;

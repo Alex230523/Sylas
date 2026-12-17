@@ -10,7 +10,7 @@ import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Lieux" };
 
-const SOURCE_LABELS = { manual: "saisi", immich: "photos", booking: "réservation" } as const;
+const SOURCE_LABELS = { manual: "saisi", immich: "photos", booking: "réservation", rides: "trajets" } as const;
 
 /**
  * Lieux (lot 6) : ceux tirés des photos d'Immich, des étapes et des
