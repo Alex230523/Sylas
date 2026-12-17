@@ -252,3 +252,37 @@ export function sportSeries(
     })),
   };
 }
+
+/** Mots qui désignent la même habitude dans un titre d'agenda (« Running » pour « Course 20 min »). */
+const HABIT_SYNONYMS: Record<string, string[]> = {
+  course: ["course", "running", "run", "jogging", "footing"],
+  salle: ["salle", "basic-fit", "basicfit", "basic fit", "gym", "muscu", "musculation"],
+  meditation: ["meditation", "mediter", "respiration"],
+  lecture: ["lecture", "lire", "livre"],
+  sommeil: ["sommeil", "dormir", "coucher"],
+};
+
+function normalize(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * L'habitude qu'un rendez-vous de l'agenda fait (« Méditation » à 7 h →
+ * l'habitude « Méditation 15 min ») : le premier mot de l'habitude, ou l'un de
+ * ses synonymes, ouvre le titre du rendez-vous. Rien si plusieurs habitudes
+ * conviennent : mieux vaut aucun lien qu'un faux.
+ */
+export function habitForEvent<H extends { name: string }>(title: string, habits: readonly H[]): H | null {
+  const event = normalize(title);
+  const matches = habits.filter((h) => {
+    const head = normalize(h.name).split(/[\s\d]+/)[0] ?? "";
+    if (head.length < 4) return false;
+    const words = HABIT_SYNONYMS[head] ?? [head];
+    return words.some((w) => event === w || event.startsWith(`${w} `) || event.startsWith(`${w} :`) || event.startsWith(`${w}-`));
+  });
+  return matches.length === 1 ? matches[0]! : null;
+}

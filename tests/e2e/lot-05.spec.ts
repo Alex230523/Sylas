@@ -396,7 +396,13 @@ test("habitudes et journal du soir : une habitude cochée seule, l'humeur et le 
   await expect(page.getByRole("heading", { name: "Journal", level: 1 })).toBeVisible();
   const habits = page.getByRole("region", { name: /Habitudes/ });
   await expect(habits.getByRole("button", { name: "Décocher Bouger 30 minutes" })).toHaveAttribute("aria-pressed", "true");
-  await expect(habits.getByText(/cochée seule/)).toBeVisible();
+  // D'autres habitudes (celles d'Alex, semées par la migration 0049) peuvent aussi s'être cochées seules : on lit la ligne.
+  await expect(
+    habits
+      .getByRole("listitem")
+      .filter({ hasText: "Bouger 30 minutes" })
+      .getByText(/cochée seule/),
+  ).toBeVisible();
   await habits.getByRole("button", { name: "Cocher Lire 10 pages" }).click();
   await expect(habits.getByRole("button", { name: "Décocher Lire 10 pages" })).toBeVisible();
   const day = page.getByRole("region", { name: /La journée/ });
