@@ -138,6 +138,16 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     outbound: "Écrit dans Apple Calendar les créneaux qu'Alex valide.",
   },
   {
+    id: "flow-a-remplir",
+    name: "Périodes de flow à remplir",
+    description:
+      "Chaque matin, les périodes de flow d'aujourd'hui et de demain qui ont de la place reçoivent une proposition : des tâches du carnet qui y tiennent, les plus urgentes d'abord.",
+    lot: 14,
+    modules: ["agenda", "taches"],
+    schedule: { kind: "daily", at: "06:45" },
+    defaultEnabled: true,
+  },
+  {
     id: "tache-vers-creneau",
     name: "Tâche → créneau",
     description: "Une nouvelle tâche avec une durée estimée reçoit une proposition de créneau libre dans les sept jours.",

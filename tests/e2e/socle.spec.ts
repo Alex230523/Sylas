@@ -389,6 +389,41 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
   await expectNoA11yViolations(page);
 });
 
+test("agenda : période de flow créée, tâche du carnet rangée dedans au clavier", async () => {
+  await page.goto("/agenda");
+  const flow = page.getByRole("region", { name: "Périodes de flow" });
+  await flow.getByLabel("Nom").fill("Écriture e2e");
+  // Tous les jours : la période a lieu aujourd'hui, quel que soit le jour du test.
+  for (const day of ["Sam", "Dim"]) await flow.getByRole("checkbox", { name: day }).check();
+  await flow.getByLabel("Début").fill("06:00");
+  await flow.getByLabel("Fin").fill("08:00");
+  await flow.getByRole("button", { name: "Créer la période" }).click();
+  await expect(flow.getByRole("status").filter({ hasText: "Période créée." })).toBeVisible();
+  await expect(flow.getByText("tous les jours, 06:00–08:00")).toBeVisible();
+
+  // L'option porte aussi la durée estimée (« ~1 h 30 ») : on la vise par son texte, puis sa valeur.
+  const picker = flow.getByLabel("Ajouter une tâche du carnet").first();
+  const option = picker.locator("option", { hasText: "Monter le dossier de salle" });
+  await picker.selectOption((await option.getAttribute("value"))!);
+  await flow
+    .getByRole("button", { name: /^Ranger/ })
+    .first()
+    .click();
+  await expect(flow.getByRole("status").filter({ hasText: "Tâche rangée" })).toBeVisible();
+  // Une bande par jour de la semaine : la tâche est dans celle d'aujourd'hui, et seulement là.
+  const bands = page.getByRole("group", { name: /Période de flow « Écriture e2e »/ });
+  await expect(bands.getByRole("link", { name: "Monter le dossier de salle" })).toHaveCount(1);
+  // Rangée, elle quitte le carnet (elle a maintenant un jour).
+  await page.getByRole("button", { name: /^Carnet/ }).click();
+  await expect(page.getByRole("complementary", { name: "Carnet" }).getByText("Monter le dossier de salle")).toHaveCount(0);
+  await page.getByRole("button", { name: "Fermer le carnet" }).click();
+  await expectNoA11yViolations(page);
+
+  await flow.getByRole("button", { name: "Retirer « Monter le dossier de salle » de la période" }).click();
+  await expect(flow.getByRole("status").filter({ hasText: "Tâche sortie de la période." })).toBeVisible();
+  await expect(bands.getByRole("link", { name: "Monter le dossier de salle" })).toHaveCount(0);
+});
+
 test("agenda : une date d'une série se supprime seule", async () => {
   // Une série hebdomadaire dans le calendrier modifiable du test précédent, comme reçue d'Apple Calendar.
   const pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });

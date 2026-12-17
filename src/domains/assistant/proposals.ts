@@ -12,6 +12,7 @@ import { describeFileBooking, fileBooking, fileBookingSchema } from "../halloffa
 import { awayPlanSchema, describeAwayPlan, recordAwayPlan } from "../home/away";
 import type { Keyring } from "../../lib/crypto/field-encryption";
 import { planTaskInCalendar } from "../../automations/plan-task";
+import { applyFlowFill, fillFlowSchema } from "../calendar/flow";
 
 /**
  * Propositions d'action (ADR 0019) : l'assistant, Siri ou une automatisation
@@ -23,7 +24,15 @@ import { planTaskInCalendar } from "../../automations/plan-task";
  *   validés, jamais reprise du texte de l'IA (qui pourrait la déguiser) ;
  * - une proposition non décidée expire après 14 jours.
  */
-export const PROPOSAL_KINDS = ["create_task", "create_event", "close_app_task", "plan_task", "file_booking", "set_away_mode"] as const;
+export const PROPOSAL_KINDS = [
+  "create_task",
+  "create_event",
+  "close_app_task",
+  "plan_task",
+  "file_booking",
+  "set_away_mode",
+  "fill_flow",
+] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export type ProposalSource = "assistant" | "siri" | "automation";
 
@@ -58,6 +67,8 @@ export const PROPOSAL_SCHEMAS = {
   file_booking: fileBookingSchema,
   // Lot 9 · « Mode absence » (ADR 0035) : scènes de Home Assistant et réponse automatique, exécutées ensuite par la règle.
   set_away_mode: awayPlanSchema,
+  // Périodes de flow (17 décembre 2026) : des tâches du carnet rangées dans une période, sans créer d'événement.
+  fill_flow: fillFlowSchema,
 } as const;
 
 export type ProposalPayload<K extends ProposalKind> = z.infer<(typeof PROPOSAL_SCHEMAS)[K]>;
@@ -169,6 +180,23 @@ export async function describeProposal(db: Queryable, kind: ProposalKind, payloa
       return describeFileBooking(db, PROPOSAL_SCHEMAS.file_booking.parse(payload));
     case "set_away_mode":
       return describeAwayPlan(db, PROPOSAL_SCHEMAS.set_away_mode.parse(payload));
+    case "fill_flow": {
+      const p = PROPOSAL_SCHEMAS.fill_flow.parse(payload);
+      const block = (
+        await db.query<{ label: string; start: string }>(
+          `SELECT label, to_char(start_time, 'HH24:MI') AS start FROM flow_blocks WHERE id = $1 AND archived_at IS NULL`,
+          [p.blockId],
+        )
+      ).rows[0];
+      if (!block) throw new AppError("INVALID_INPUT", "période de flow inconnue");
+      const titles: string[] = [];
+      for (const id of p.taskIds) {
+        const title = await titleOf(db, id);
+        if (!title) throw new AppError("INVALID_INPUT", "tâche inconnue");
+        titles.push(`« ${title} »`);
+      }
+      return `Ranger dans « ${block.label} » le ${frenchDay(p.date)} à ${clock(block.start)} : ${titles.join(", ")}`;
+    }
   }
 }
 
@@ -341,6 +369,11 @@ async function execute(
       // Les PDF rangés dans Documents sont chiffrés en attendant leur téléchargement : il faut le trousseau.
       if (!keyring) throw new AppError("UNAVAILABLE", "trousseau indisponible pour ranger les pièces jointes");
       return fileBooking(client, keyring, PROPOSAL_SCHEMAS.file_booking.parse(raw), actor);
+    }
+    case "fill_flow": {
+      const p = PROPOSAL_SCHEMAS.fill_flow.parse(raw);
+      await applyFlowFill(client, p, actor);
+      return null;
     }
     case "set_away_mode":
       // Seulement le plan : la règle « Mode absence » pose ensuite scènes et réponses, hors de cette transaction.

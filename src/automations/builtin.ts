@@ -11,6 +11,7 @@ import { callClaudeJson, type AiDeps } from "../ai/gateway";
 import { PURPOSES } from "../ai/models";
 import { captureJsonSchema, captureResultSchema, captureSystemPrompt, captureUserContent } from "../ai/prompts/sort-capture";
 import { createMorningBriefing, createWeeklyReview, gatherMorningFacts } from "../domains/assistant/briefings";
+import { planFlowFills } from "../domains/calendar/flow";
 import { createProposal } from "../domains/assistant/proposals";
 import type { WeatherDeps } from "../domains/assistant/weather";
 import { listOccurrences, listStartingOccurrences } from "../domains/calendar/events";
@@ -518,6 +519,36 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
         push: true,
       });
       return { summary: `${plural(placements.length, "créneau proposé", "créneaux proposés")}`, itemIds: placements.map((p) => p.taskId) };
+    },
+  },
+
+  "flow-a-remplir": {
+    async onSchedule(ctx) {
+      const fills = await planFlowFills(ctx.pool, ctx.today);
+      if (!fills.length) return { status: "skipped", summary: "aucune période de flow à remplir" };
+      if (ctx.dryRun) {
+        return {
+          summary: `proposerait de remplir ${plural(fills.length, "période", "périodes")}`,
+          itemIds: fills.flatMap((f) => f.taskIds),
+          details: fills.map((f) => `${f.label} le ${f.date} : ${f.titles.length} tâche(s)`),
+        };
+      }
+      for (const f of fills) {
+        await createProposal(
+          ctx.pool,
+          { kind: "fill_flow", payload: { blockId: f.blockId, date: f.date, taskIds: f.taskIds }, source: "automation" },
+          ctx.actor,
+        );
+      }
+      await notify(ctx.pool, {
+        level: "info",
+        title: `SYLAS propose de remplir ${plural(fills.length, "période de flow", "périodes de flow")}`,
+        body: "Valide ce qui te convient : les tâches iront dans la période, sans créer de rendez-vous.",
+        href: "/assistant#propositions",
+        source: ctx.actor,
+        dedupeKey: `flow-a-remplir-${ctx.today}`,
+      });
+      return { summary: plural(fills.length, "période proposée", "périodes proposées"), itemIds: fills.flatMap((f) => f.taskIds) };
     },
   },
 
