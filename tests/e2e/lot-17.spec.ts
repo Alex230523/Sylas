@@ -1,4 +1,6 @@
+import { spawn } from "node:child_process";
 import { expect, request, test, type APIRequestContext, type Page } from "@playwright/test";
+import { runAction } from "../../src/actions/run";
 import { createPool, type Pool } from "../../src/lib/db";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
@@ -9,7 +11,10 @@ import { expectNoA11yViolations } from "./a11y";
  * serveur MCP du Mac, lit ses tâches, en crée une seule, et propose de placer
  * une tâche dans l'agenda — la proposition attend dans « À valider ». Alex
  * interdit une action à cet agent, pose l'arrêt général, puis le révoque :
- * chaque geste vaut tout de suite. Les gestes d'Alex demandent une connexion
+ * chaque geste vaut tout de suite. Enfin, partie 2 : Claude Code parle MCP à
+ * SYLAS directement, Claude Desktop par le pont (lancé ici comme il le
+ * ferait), et l'extension se télécharge avec l'adresse de SYLAS déjà remplie.
+ * Les gestes d'Alex demandent une connexion
  * récente : le test la « reconfirme » en rajeunissant la session en base.
  */
 test.describe.configure({ mode: "serial" });
@@ -57,10 +62,13 @@ test("Alex crée un agent : le jeton n'est montré qu'une fois", async () => {
   await expect(form.getByRole("checkbox", { name: /Santé/ })).toHaveCount(0);
   await form.getByRole("button", { name: "Créer l'agent" }).click();
   const shown = page.getByRole("status").filter({ hasText: "plus jamais affiché" });
-  token = (await shown.locator("code.token").innerText()).trim();
+  token = (await shown.locator("code.token").first().innerText()).trim();
   expect(token).toMatch(/^sylas_agt_/);
+  // Avec le jeton : la commande de Claude Code (jeton compris) et l'extension de Claude Desktop.
+  await expect(shown.locator("code.token").nth(1)).toContainText(`claude mcp add --transport http sylas ${E2E_BASE_URL}/api/agents/v1/mcp`);
+  await expect(shown.getByRole("link", { name: "l'extension SYLAS" })).toHaveAttribute("href", "/api/agents/extension");
   await shown.getByRole("button", { name: "J'ai rangé le jeton" }).click();
-  await expect(page.getByText(/sylas_agt_/)).toHaveCount(0);
+  await expect(page.getByText(token)).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Agents" })).toContainText("Claude Desktop (e2e)");
   await expectNoA11yViolations(page);
 });
@@ -116,4 +124,78 @@ test("une règle, l'arrêt général et la révocation valent tout de suite", as
   await agentRow.getByText(/^Journal/).click();
   await expect(agentRow.getByRole("table")).toContainText("refusé");
   await expectNoA11yViolations(page);
+});
+
+/** Un message MCP à l'adresse de Claude Code ; rend le résultat. */
+async function mcp(key: string, id: number, method: string, params: Record<string, unknown> = {}) {
+  const response = await api.post("/api/agents/v1/mcp", {
+    headers: { Authorization: `Bearer ${key}`, Accept: "application/json, text/event-stream" },
+    data: { jsonrpc: "2.0", id, method, params },
+  });
+  expect(response.status()).toBe(200);
+  return ((await response.json()) as { result: Record<string, unknown> }).result;
+}
+
+test("Claude Code parle MCP à SYLAS, Claude Desktop par le pont, et l'extension se télécharge", async () => {
+  const { token: key } = await runAction(pool, { kind: "owner" }, "agents.create", {
+    name: "Claude Code (e2e)",
+    client: "claude-code",
+    modules: ["taches"],
+  });
+
+  // Claude Code : HTTP direct, derrière Tailscale.
+  expect((await mcp(key, 1, "initialize", { protocolVersion: "2025-06-18" })).serverInfo).toMatchObject({ name: "sylas" });
+  const notified = await api.post("/api/agents/v1/mcp", {
+    headers: { Authorization: `Bearer ${key}` },
+    data: { jsonrpc: "2.0", method: "notifications/initialized" },
+  });
+  expect(notified.status()).toBe(202);
+  const tools = (await mcp(key, 2, "tools/list")).tools as { name: string }[];
+  expect(tools.map((t) => t.name)).toContain("agir");
+  const done = (await mcp(key, 3, "tools/call", {
+    name: "agir",
+    arguments: { action: "tasks.create", entree: { title: "Par Claude Code (e2e-17)" } },
+  })) as { content: { text: string }[] };
+  expect(done.content[0]!.text).toMatch(/^Fait/);
+  // Une page web ne parle pas au serveur MCP à travers le navigateur d'Alex.
+  const foreign = await api.post("/api/agents/v1/mcp", {
+    headers: { Authorization: `Bearer ${key}`, Origin: "https://ailleurs.example.test" },
+    data: { jsonrpc: "2.0", id: 4, method: "ping" },
+  });
+  expect(foreign.status()).toBe(403);
+
+  // Claude Desktop : le pont, lancé comme Claude Desktop le lance, avec l'adresse et le jeton en variables.
+  const bridge = spawn(process.execPath, ["mcp/server/index.js"], {
+    env: { ...process.env, SYLAS_URL: E2E_BASE_URL, SYLAS_AGENT_TOKEN: key },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const answers = new Map<number, Record<string, unknown>>();
+  let buffer = "";
+  bridge.stdout.on("data", (chunk: Buffer) => {
+    buffer += chunk.toString();
+    for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+      const message = JSON.parse(buffer.slice(0, end)) as { id: number };
+      answers.set(message.id, message);
+      buffer = buffer.slice(end + 1);
+    }
+  });
+  bridge.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 10, method: "initialize", params: { protocolVersion: "2025-06-18" } })}\n`);
+  bridge.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+  bridge.stdin.write(
+    `${JSON.stringify({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "chercher", arguments: { texte: "e2e-17" } } })}\n`,
+  );
+  await expect.poll(() => answers.size, { timeout: 15_000 }).toBe(2);
+  bridge.stdin.end();
+  expect(answers.get(10)).toMatchObject({ result: { serverInfo: { name: "sylas" } } });
+  expect(JSON.stringify(answers.get(11))).toContain("Par Claude Code (e2e-17)");
+
+  // L'extension : une archive ZIP, l'adresse de SYLAS remplie, aucun jeton dedans.
+  const extension = await page.request.get("/api/agents/extension");
+  expect(extension.status()).toBe(200);
+  expect(extension.headers()["content-disposition"]).toContain("sylas.mcpb");
+  const archive = await extension.body();
+  expect(archive.subarray(0, 2).toString()).toBe("PK");
+  expect(archive.toString("latin1")).toContain('"default": "http://localhost');
+  expect(archive.toString("latin1")).not.toContain(key);
+  expect((await api.get("/api/agents/extension")).status()).toBe(401);
 });

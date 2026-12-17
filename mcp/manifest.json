@@ -1,0 +1,36 @@
+{
+  "manifest_version": "0.3",
+  "name": "sylas",
+  "display_name": "SYLAS",
+  "version": "1.0.0",
+  "description": "Relie Claude Desktop à SYLAS, par Tailscale : lire et agir avec les droits donnés dans Réglages › Agents.",
+  "author": { "name": "SYLAS" },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"],
+      "env": {
+        "SYLAS_URL": "${user_config.sylas_url}",
+        "SYLAS_AGENT_TOKEN": "${user_config.agent_token}"
+      }
+    }
+  },
+  "user_config": {
+    "sylas_url": {
+      "type": "string",
+      "title": "Adresse de SYLAS",
+      "description": "https://sylas.<tailnet>.ts.net",
+      "required": true
+    },
+    "agent_token": {
+      "type": "string",
+      "title": "Jeton de l'agent",
+      "description": "Créé dans Réglages › Agents (sylas_agt_…), montré une seule fois.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "compatibility": { "platforms": ["darwin"], "runtimes": { "node": ">=18.0.0" } }
+}

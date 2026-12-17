@@ -23,7 +23,7 @@ Alex veut que Claude, ChatGPT et Dot travaillent avec SYLAS (Masterplan 2.0, §1
 ## Mise en œuvre (lot 17, 17/12/2026)
 
 - Partie 1 : agents (`agents`, jeton par agent, modules, débit, date de fin, journal `agent_calls`, arrêt général), API `/api/agents/v1` sur le serveur de SYLAS, derrière Tailscale ; santé, journal et finances fermés par le code et par la base.
-- Partie 2 : le serveur MCP local du Mac, qui parle à cette API.
+- Partie 2 : SYLAS sert lui-même le protocole MCP (`/api/agents/v1/mcp`), toujours derrière Tailscale. Claude Code s'y branche directement ; Claude Desktop, qui ne lance que des serveurs locaux, par une extension-pont (`mcp/`, format `.mcpb`) sans logique ni secret. L'esprit de la décision est gardé : rien n'est public, le Mac parle à SYLAS par Tailscale, tout se décide chez SYLAS.
 
 ## Alternatives écartées
 

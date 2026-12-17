@@ -10,6 +10,7 @@ Toute écriture d'un module migré passe par une **action** : un nom (`tasks.cre
 | `run.ts`          | `runAction(db, principal, nom, entrée, meta)` : valide, autorise (un refus va au journal d'audit), exécute dans une transaction |
 | `registry.ts`     | Le catalogue : seules ces actions existent pour les portes                                                                      |
 | `gateway.ts`      | Lot 17 : la passerelle des agents (lire, agir, proposer ; arrêt général, débit, journal) et leur catalogue en schéma JSON       |
+| `mcp.ts`          | Lot 17, partie 2 : le protocole MCP (initialisation, outils, appels), traduit vers la passerelle des agents                     |
 | `agents.ts`       | Lot 17 : créer, modifier, révoquer un agent, ses règles, l'arrêt général (interdit aux IA, connexion récente)                   |
 | `tasks.ts`        | Tâches : `tasks.create`, `tasks.capture`, `tasks.update`, `tasks.archive`, `tasks.plan` ; `sport.maintenance_done`              |
 | `business.ts`     | Fenêtres de projet : plafonds, journées défrayées, sponsors et subsides, versements                                             |
