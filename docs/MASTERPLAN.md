@@ -27,6 +27,7 @@ SYLAS est le système d'exploitation personnel d'Alex : il centralise, relie et 
 - Lot 17 « Agents » (partie 1) : un agent = un jeton, ses modules (jamais santé, journal, finances), son débit, sa date de fin, son journal ; matrice d'autonomie appliquée par la couche d'actions (seul, sur validation par « À valider », interdit), écarts agent par agent, arrêt général ; API `/api/agents/v1` derrière Tailscale ; Réglages › Agents. Partie 2 : SYLAS sert le protocole MCP ; Claude Code s'y branche en HTTP, Claude Desktop par une extension `.mcpb` téléchargée depuis Réglages › Agents.
 - Lot 18 « IA multifournisseur » : fournisseur neutre (Claude d'abord, Ollama en local), politique des données par catégorie (ce qui part se décide par la politique, pas par le masquage), modèle préféré et secours par usage dans Réglages › IA, jeu de test du tri sur un autre modèle ; sans réglage, rien ne change.
 - Audit et plan complets : document « SYLAS — Masterplan 2.0 : audit, écarts et plan » (15/12/2026), tenu hors du dépôt.
+- Lot 19 « Hors ligne v1 » : copie chiffrée sur l'appareil (tâches, agenda des 30 jours, notes récentes), page Hors ligne servie par le service worker sans réseau, opérations rejouables sans doublon au retour du réseau, conflit montré à Alex au lieu d'un écrasement.
 
 ## Décisions d'Alex (15 décembre 2026)
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { classifyPersonalEvents } from "./event-contexts";
 import { AppError } from "../lib/errors";
 import type { Pool, PoolClient, Queryable } from "../lib/db";
 import type { ConsumedEvent } from "../lib/events/consume";
@@ -759,6 +760,16 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return birthdays.length || due.length
         ? { summary, itemIds: [...birthdays, ...due] }
         : { status: "skipped", summary: "aucun anniversaire ni relance aujourd'hui" };
+    },
+  },
+
+  "casquettes-perso": {
+    async onSchedule(ctx) {
+      const items = await classifyPersonalEvents(ctx.pool, ctx.now, { dryRun: ctx.dryRun, actor: ctx.actor });
+      if (ctx.dryRun) return { summary: `rangerait ${plural(items.length, "rendez-vous", "rendez-vous")}`, itemIds: items };
+      return items.length
+        ? { summary: `${plural(items.length, "rendez-vous rangé", "rendez-vous rangés")} par cercle`, itemIds: items }
+        : { status: "skipped", summary: "aucun rendez-vous perso à ranger" };
     },
   },
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetOfflineCopy } from "@/components/offline/sync";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient, authErrorMessage } from "../auth/auth-client";
@@ -177,7 +178,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
       if (report(result.error, "Mot de passe changé ; les autres appareils sont déconnectés.")) form.reset();
     });
 
-  const signOut = () => run(async () => void (await authClient.signOut(), router.replace("/connexion")));
+  const signOut = () => run(async () => void (await forgetOfflineCopy(), await authClient.signOut(), router.replace("/connexion")));
 
   return (
     <div className="g">

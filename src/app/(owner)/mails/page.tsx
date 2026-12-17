@@ -6,6 +6,7 @@ import { formatDay } from "@/components/format";
 import { localDate } from "@/lib/time";
 import { countMailViews, listMailAccounts, listMails, MAIL_VIEW_LABELS, MAIL_VIEWS, type MailView } from "@/domains/mail/inbox";
 import { listOpenParcels } from "@/domains/mail/parcels";
+import { listContexts } from "@/lib/contexts/contexts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -35,23 +36,31 @@ const STATUS: Record<string, string> = {
  * mail arrive classé, résumé et daté par le tri (ADR 0018). Vues du cahier
  * des charges ; recherche dans le texte des mails ; colis suivis.
  */
-export default async function MailsPage({ searchParams }: { searchParams: Promise<{ vue?: string; compte?: string; q?: string }> }) {
+export default async function MailsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ vue?: string; compte?: string; q?: string; casquette?: string }>;
+}) {
   await requireOwnerPage();
   const params = await searchParams;
   const view: MailView = (MAIL_VIEWS as readonly string[]).includes(params.vue ?? "") ? (params.vue as MailView) : "a-traiter";
   const q = params.q?.trim() || undefined;
+  const casquette = params.casquette && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(params.casquette) ? params.casquette : undefined;
   const pool = getPool();
   const today = localDate();
   const accounts = await listMailAccounts(pool);
   const account = accounts.find((a) => a.id === params.compte);
-  const [mails, counts, parcels] = await Promise.all([
-    listMails(pool, { view: q ? "tout" : view, connectorId: account?.id, q, limit: 100 }),
+  const [mails, counts, parcels, contexts] = await Promise.all([
+    // « ?casquette=tigerstorm » : les mails d'un projet (lien de sa fenêtre).
+    listMails(pool, { view: q ? "tout" : view, connectorId: account?.id, contextId: casquette, q, limit: 100 }),
     countMailViews(pool),
     listOpenParcels(pool, today),
+    listContexts(pool),
   ]);
+  const casquetteLabel = casquette ? (contexts.find((c) => c.id === casquette)?.label ?? casquette) : null;
   const href = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
-    const merged = { vue: view === "a-traiter" ? undefined : view, compte: account?.id, ...patch };
+    const merged = { vue: view === "a-traiter" ? undefined : view, compte: account?.id, casquette, ...patch };
     for (const [k, v] of Object.entries(merged)) if (v) next.set(k, v);
     const qs = next.toString();
     return qs ? `/mails?${qs}` : "/mails";
@@ -65,6 +74,11 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
           <p className="page-intro">
             Chaque mail arrive classé et résumé par l&apos;IA. Une réponse ne part qu&apos;après ton clic sur « Envoyer ».
           </p>
+          {casquetteLabel && (
+            <p className="tiny">
+              Casquette : <strong>{casquetteLabel}</strong> · <Link href={href({ casquette: undefined })}>Toutes les casquettes</Link>
+            </p>
+          )}
         </div>
         <div className="cluster">
           <Link className="lnk" href="/reglages/mails">

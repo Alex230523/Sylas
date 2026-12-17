@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { OfflineKeeper } from "@/components/offline/offline-keeper";
 import { ModuleTabs, SideNav } from "@/components/shell/nav";
 import { ErrorAlerts } from "@/components/shell/error-alerts";
 import { unreadCount } from "@/lib/notifications/notifications";
@@ -36,6 +37,8 @@ export default async function OwnerLayout({ children, modal }: { children: React
       </div>
       {/* Fenêtres ouvertes par-dessus la page (lot 14B) : un projet, l'historique des habitudes. */}
       {modal}
+      {/* Hors ligne (lot 19) : service worker, page préparée, copie chiffrée tenue à jour. */}
+      <OfflineKeeper />
     </div>
   );
 }

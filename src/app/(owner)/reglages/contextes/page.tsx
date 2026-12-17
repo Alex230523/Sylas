@@ -18,7 +18,15 @@ export default async function ContextsPage() {
         </p>
       </div>
       <section className="panel" aria-label="Liste des contextes">
-        <ContextsEditor contexts={contexts.map((c) => ({ id: c.id, label: c.label, color: c.color, archived: c.archived_at !== null }))} />
+        <ContextsEditor
+          contexts={contexts.map((c) => ({
+            id: c.id,
+            label: c.label,
+            color: c.color,
+            archived: c.archived_at !== null,
+            parentId: c.parent_id,
+          }))}
+        />
       </section>
     </div>
   );

@@ -540,6 +540,16 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     ai: "genres",
     outbound: "Open Library (l'ISBN seul, pour les sujets du livre)",
   },
+  {
+    id: "casquettes-perso",
+    name: "Rendez-vous perso rangés par cercle",
+    description:
+      "Un rendez-vous « Perso » avec une personne du carnet étiquetée partenaire, famille ou ami (invitée, ou nommée dans le titre) passe dans Couple, Famille ou Amis. Une seule fois par rendez-vous : si tu le remets dans Perso, il y reste.",
+    lot: 19,
+    modules: ["agenda", "crm"],
+    schedule: { kind: "interval", minutes: 30 },
+    defaultEnabled: true,
+  },
 ];
 
 export function findBuiltinRule(id: string): BuiltinRule | undefined {

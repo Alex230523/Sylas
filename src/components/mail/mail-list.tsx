@@ -30,6 +30,7 @@ export function MailList({
               <p className="mail-from">
                 {!m.isRead && <span className="sr">Non lu · </span>}
                 {senderLabel(m.from)}
+                {m.knownSender && <span className="known-sender">Contact</span>}
                 {!compact && <span className="mono tiny muted"> · {m.accountLabel}</span>}
               </p>
               <Link className="mail-subject" href={`/mails/${m.itemId}`}>
