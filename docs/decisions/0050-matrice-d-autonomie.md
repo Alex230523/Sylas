@@ -20,6 +20,12 @@ Le Masterplan (§15) veut trois niveaux — autonome, sur validation, interdit �
 
 - Les propositions actuelles (`ai_proposals`) deviennent le chemin « sur validation » ; historique, justificatif et annulation pour les actions réversibles.
 
+## Mise en œuvre (lot 17, 17/12/2026)
+
+- La politique de chaque action est dans son `defineAction` ; Alex peut la changer agent par agent (`agent_policies`), sauf « interdit », qui ne s'ouvre jamais.
+- `runAction` relit à chaque demande ce qu'Alex accorde à l'agent : arrêt général, révocation, date de fin, modules, écarts.
+- « Sur validation » : une proposition `agent_action` ; la valider exécute l'action avec ces paramètres, la matrice relue à ce moment.
+
 ## Alternatives écartées
 
 - **Des consignes dans le prompt** : contournables par injection.

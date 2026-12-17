@@ -23,5 +23,6 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | 14B | [Interface : menu latéral et Aujourd'hui](LOT-14B.md) | Coquille, page Aujourd'hui, Réglages › Système, concentration                                                     | Livré, en recette |
 | 15  | [Couche d'actions](LOT-15.md)                         | Toutes les écritures d'Alex passent par les actions (242) ; restent connexions, appels extérieurs, assistant      | Livré, en recette |
 | 16  | [Proches et espaces partagés](LOT-16.md)              | Comptes des proches, invitations ; les cinq espaces partagés ; seconde barrière dans la base (Row-Level Security) | Livré, en recette |
+| 17  | [Agents, MCP local, matrice d'autonomie](LOT-17.md)   | Partie 1 : agents (jeton, modules, débit, règles, journal, arrêt général), matrice par le serveur, API des agents | En cours          |
 
 Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.

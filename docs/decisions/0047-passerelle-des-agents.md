@@ -20,6 +20,11 @@ Alex veut que Claude, ChatGPT et Dot travaillent avec SYLAS (Masterplan 2.0, §1
 - Claude Desktop et Claude Code d'abord ; ChatGPT et Dot seulement après l'essai.
 - Ce qu'un agent externe lit entre dans sa mémoire chez son fournisseur : santé, journal et finances ne lui sont pas ouverts.
 
+## Mise en œuvre (lot 17, 17/12/2026)
+
+- Partie 1 : agents (`agents`, jeton par agent, modules, débit, date de fin, journal `agent_calls`, arrêt général), API `/api/agents/v1` sur le serveur de SYLAS, derrière Tailscale ; santé, journal et finances fermés par le code et par la base.
+- Partie 2 : le serveur MCP local du Mac, qui parle à cette API.
+
 ## Alternatives écartées
 
 - **Ouvrir le cockpit à Internet pour les agents** : interdit par le Masterplan (§13).

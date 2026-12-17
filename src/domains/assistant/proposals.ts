@@ -39,9 +39,10 @@ export const PROPOSAL_KINDS = [
   "create_note",
   "add_visited_place",
   "add_bucket_item",
+  "agent_action",
 ] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
-export type ProposalSource = "assistant" | "siri" | "automation";
+export type ProposalSource = "assistant" | "siri" | "automation" | "agent";
 
 const slug = z
   .string()
@@ -92,6 +93,13 @@ export const PROPOSAL_SCHEMAS = {
     visitedOn: date.nullable().default(null),
   }),
   add_bucket_item: z.object({ text: z.string().trim().min(1).max(300) }),
+  // Lot 17 (ADR 0050) : une action « sur validation » demandée par un agent. Alex valide CETTE action avec CES
+  // paramètres ; l'entrée est revalidée par le schéma de l'action, et la matrice relue, au moment d'exécuter.
+  agent_action: z.object({
+    agentId: z.uuid(),
+    action: z.string().regex(/^[a-z_]+(\.[a-z_]+)+$/),
+    input: z.record(z.string(), z.unknown()),
+  }),
 } as const;
 
 export type ProposalPayload<K extends ProposalKind> = z.infer<(typeof PROPOSAL_SCHEMAS)[K]>;
@@ -157,6 +165,19 @@ function clock(value: string): string {
 }
 
 /** Titres utiles à la phrase (tâche à planifier, tâche d'app à fermer), lus en base par SYLAS. */
+/** Les paramètres d'une action demandée par un agent, lisibles : six au plus, chaque valeur entre guillemets et coupée. */
+export function describeParams(input: Record<string, unknown>): string {
+  const scalar = (v: unknown) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+  return Object.entries(input)
+    .filter(([, v]) => v !== null && v !== undefined && v !== "")
+    .slice(0, 6)
+    .map(([k, v]) => {
+      const text = scalar(v) ? String(v) : JSON.stringify(v);
+      return `${k} : « ${text.replace(/\s+/g, " ").slice(0, 80)}${text.length > 80 ? "…" : ""} »`;
+    })
+    .join(", ");
+}
+
 async function titleOf(db: Queryable, itemId: string): Promise<string | null> {
   return (await db.query<{ title: string }>(`SELECT title FROM items WHERE id = $1`, [itemId])).rows[0]?.title ?? null;
 }
@@ -233,6 +254,16 @@ export async function describeProposal(db: Queryable, kind: ProposalKind, payloa
     case "add_bucket_item": {
       const p = PROPOSAL_SCHEMAS.add_bucket_item.parse(payload);
       return `Ajouter « ${p.text} » à la bucket list`;
+    }
+    case "agent_action": {
+      const p = PROPOSAL_SCHEMAS.agent_action.parse(payload);
+      // Le catalogue des actions importe les modules : il se charge à l'usage, pas au démarrage.
+      const { getAction, isActionName } = await import("../../actions/registry");
+      if (!isActionName(p.action)) throw new AppError("INVALID_INPUT", "action inconnue");
+      const agent = (await db.query<{ name: string }>(`SELECT name FROM agents WHERE id = $1`, [p.agentId])).rows[0];
+      if (!agent) throw new AppError("INVALID_INPUT", "agent inconnu");
+      const params = describeParams(p.input);
+      return `L'agent « ${agent.name} » demande : ${getAction(p.action).summary}${params ? ` — ${params}` : ""}`;
     }
   }
 }
@@ -424,6 +455,27 @@ async function execute(
     }
     case "add_bucket_item":
       return addBucketItem(client, PROPOSAL_SCHEMAS.add_bucket_item.parse(raw).text, actor);
+    case "agent_action": {
+      const p = PROPOSAL_SCHEMAS.agent_action.parse(raw);
+      const { runAction } = await import("../../actions/run");
+      const { isActionName } = await import("../../actions/registry");
+      const { resultId } = await import("../../actions/gateway");
+      if (!isActionName(p.action)) throw new AppError("INVALID_INPUT", "action inconnue");
+      // L'agent agit avec la validation d'Alex : la couche d'actions relit la matrice et ce qui est ouvert à
+      // l'agent (révoqué, module fermé, action devenue interdite : refusé), dans la transaction de la décision.
+      const result = await runAction(
+        client,
+        { kind: "agent", agentId: p.agentId, approved: true },
+        p.action,
+        p.input,
+        {},
+        {
+          keyring: keyring ? () => keyring : undefined,
+        },
+      );
+      const id = resultId(result);
+      return id && (await client.query(`SELECT 1 FROM items WHERE id = $1`, [id])).rowCount ? id : null;
+    }
     case "set_away_mode":
       // Seulement le plan : la règle « Mode absence » pose ensuite scènes et réponses, hors de cette transaction.
       return recordAwayPlan(client, PROPOSAL_SCHEMAS.set_away_mode.parse(raw), actor);

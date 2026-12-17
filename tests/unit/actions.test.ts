@@ -7,7 +7,8 @@ import { MODULES } from "@/lib/modules/registry";
 const owner: Principal = { kind: "owner" };
 const capture: Principal = { kind: "token", scope: "capture", tokenId: "00000000-0000-4000-8000-000000000000" };
 const member: Principal = { kind: "member", userId: "proche", spaces: [] };
-const agent: Principal = { kind: "agent", agentId: "assistant" };
+// L'assistant de SYLAS : tous les modules, la politique de chaque action telle quelle.
+const agent: Principal = { kind: "agent", agentId: "assistant", grant: { active: true, modules: null, overrides: {} } };
 const worker: Principal = { kind: "system", actor: "worker" };
 
 describe("règle commune d'autorisation (ADR 0045)", () => {

@@ -1,0 +1,83 @@
+# Lot 17 — Agents, MCP local, matrice d'autonomie, essai de Dot
+
+- **Branche** : `lot-17-agents` (première partie)
+- **Livré le** : 17 décembre 2026, pour recette
+- **Décisions** : [ADR 0047](../decisions/0047-passerelle-des-agents.md) (passerelle des agents, MCP local d'abord) et [ADR 0050](../decisions/0050-matrice-d-autonomie.md) (matrice d'autonomie appliquée par le serveur), sur la couche d'actions de l'[ADR 0045](../decisions/0045-couche-d-actions.md)
+- **Pourquoi** : Alex veut que Claude Desktop et Claude Code, sur son Mac, travaillent avec SYLAS. Ils ne doivent rien pouvoir faire que la matrice n'autorise, ni exposer le cockpit à Internet.
+
+## Ce qui change pour Alex
+
+**Réglages › Agents** :
+
+- **Créer un agent** : un nom, l'application (Claude Desktop, Claude Code…), les modules qu'Alex lui ouvre, un débit (par minute, par jour) et une durée de validité. SYLAS montre son jeton **une seule fois**. Santé, journal et finances ne sont jamais proposés.
+- **Pour chaque agent** :
+  - ses modules et son débit, modifiables, et sa durée, qu'on peut prolonger ;
+  - ses **règles par action** : la règle de SYLAS par défaut, ou « Seul », « Sur validation », « Interdit » ;
+  - son **journal** (quoi, quand, l'issue ; jamais les paramètres) ;
+  - **Révoquer**.
+- **Arrêt général** : un bouton arrête tous les agents, l'assistant de SYLAS compris, jusqu'à la reprise.
+
+Ce qu'un agent demande « sur validation » arrive dans **« À valider »**, sous la forme « L'agent « … » demande : … », avec les paramètres cités. Valider exécute cette action-là, avec ces paramètres-là.
+
+## Périmètre livré (première partie)
+
+| Fonction                                                                                                                        | Où                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Un agent = une identité : jeton `sylas_agt_…` (empreinte seule en base), modules, débit, date de fin, révocation                | `db/migrations/0046_agents.sql` (table `agents`), `src/domains/agents/agents.ts`                                 |
+| Santé, journal et finances jamais ouverts, vérifié par le code **et** par une contrainte de la base                             | `CLOSED_MODULES` (`src/lib/agents.ts`), contrainte de `agents.modules`                                           |
+| Matrice d'autonomie appliquée par le serveur : la politique de chaque action, plus les écarts d'Alex agent par agent            | `authorize` (`src/actions/action.ts`), `loadAgentGrant` relu par `runAction`, table `agent_policies`             |
+| « Sur validation » : une proposition `agent_action`, exécutée seulement quand Alex la valide, avec la matrice relue à ce moment | `src/domains/assistant/proposals.ts`, `src/actions/gateway.ts`                                                   |
+| Arrêt général                                                                                                                   | colonne `ai_settings.agents_paused_at`                                                                           |
+| Débit par minute et par jour, journal de 90 jours                                                                               | table `agent_calls`                                                                                              |
+| API des agents, par jeton                                                                                                       | `GET /api/agents/v1`, `POST /api/agents/v1/lire/:outil`, `POST /api/agents/v1/actions/:nom`                      |
+| Actions d'Alex : `agents.create`, `agents.update`, `agents.revoke`, `agents.policy.set`, `agents.pause`                         | `src/actions/agents.ts` ; routes `/api/agents`, `/api/agents/:id`, `/api/agents/:id/regles`, `/api/agents/arret` |
+| Réglages › Agents                                                                                                               | `src/app/(owner)/reglages/agents/page.tsx`, `src/components/agents/`                                             |
+
+## Règles
+
+- **Le serveur décide, jamais les consignes du modèle.** Une IA n'agit que par une action du catalogue. `runAction` relit l'agent en base à chaque demande : arrêt général, révocation, date de fin, modules, écarts. La passerelle n'est jamais la seule barrière.
+- **Une action interdite aux agents le reste.** C'est le cas de la santé, des proches, des agents eux-mêmes et de ce qui corrige la vérité d'Alex. Aucun écart ne l'ouvre : la passerelle et l'action `agents.policy.set` le refusent toutes les deux.
+- **Une validation porte sur une action et ses paramètres précis.** Si l'agent est révoqué, si le module est fermé ou si l'action devient interdite avant le clic, la proposition échoue (« échouée ») sans rien exécuter.
+- **Un refus ne dit rien du schéma** : `runAction` autorise désormais **avant** de valider l'entrée.
+- **Ce qu'un agent lit** :
+  - la recherche, réduite à ses modules (jamais la santé) ;
+  - les tâches, l'agenda, la météo ;
+  - les mails et les colis, si « Mails » est ouvert (encadrés comme données externes) ;
+  - le méga hub ;
+  - les documents lus, si « Documents » est ouvert.
+
+  Le briefing et la revue ne lui sont pas ouverts : ils mêlent tous les modules.
+
+- **Ce qu'un agent reçoit d'une action** : l'identifiant de ce qui a été créé ou touché, rien de plus.
+- **Le journal de l'agent** garde le nom et l'issue de chaque appel, jamais ses paramètres ni sa réponse. L'audit garde les refus (`action.denied`, avec l'agent) et chaque geste d'Alex sur les agents.
+- **SYLAS reste fermé à Internet** : l'API des agents est sur le même serveur, joignable par Tailscale seulement. Le jeton passe dans l'en-tête `Authorization`, jamais dans un cookie, et les jetons faux sont freinés par adresse.
+
+## Tests
+
+- **Unitaires** : `tests/unit/agents.test.ts`. Il couvre :
+  - la politique effective ;
+  - l'autorisation d'un agent (inactif, module fermé, validation) ;
+  - le catalogue d'un agent ;
+  - les paramètres cités ;
+  - l'identifiant seul ;
+  - le PATCH qui garde les modules ;
+  - les actions `agents.*`, interdites aux IA.
+- **Intégration** : `tests/integration/agents.integration.ts`. Il couvre :
+  - l'empreinte seule du jeton ;
+  - la révocation et l'expiration ;
+  - la contrainte de la base ;
+  - aucune IA ne crée d'agent ;
+  - le catalogue ;
+  - « seul » au nom de l'IA ;
+  - « sur validation », puis validé ;
+  - une validation après révocation, qui échoue ;
+  - les refus à l'audit ;
+  - les lectures ;
+  - l'arrêt général, l'assistant compris ;
+  - le débit.
+- **Bout en bout** : `tests/e2e/lot-17.spec.ts`. Alex crée un agent et range son jeton. L'agent lit, crée une tâche, propose de la placer dans l'agenda, et la proposition attend dans « À valider ». Une règle « Interdit », l'arrêt général puis la révocation valent tout de suite. axe tourne sur chaque page.
+
+## Suite
+
+- **Partie 2 — serveur MCP local** (`mcp/`) : Claude Desktop et Claude Code parlent à cette API par Tailscale. Ses outils sont lus dans le catalogue de l'agent, et sa configuration se copie depuis Réglages › Agents.
+- **Partie 3** : l'assistant de SYLAS agit lui aussi par les actions (ses propositions restent), puis l'essai réel de Dot. Un point d'entrée public reste exclu par défaut (ADR 0047).
