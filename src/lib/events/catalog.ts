@@ -115,17 +115,20 @@ export const EVENT_SCHEMAS = {
   "task_category.changed": z.object({ categoryId: id, action: z.enum(["created", "updated"]) }),
   "task_template.changed": z.object({ templateId: id, action: z.enum(["created", "updated", "enabled", "disabled", "deleted"]) }),
   // Lot 16 : les proches. Jamais de nom ni d'adresse, seulement ce qui s'est passé.
-  "member.invited": z.object({ invitationId: id, spaces: z.number().int().min(0).max(5) }),
+  "member.invited": z.object({ invitationId: id, spaces: z.number().int().min(0).max(7) }),
   "member.invitation_revoked": z.object({ invitationId: id }),
   "member.joined": z.object({ invitationId: id }),
   "member.removed": z.object({}),
-  "member.spaces_changed": z.object({ spaces: z.number().int().min(0).max(5) }),
+  "member.spaces_changed": z.object({ spaces: z.number().int().min(0).max(7) }),
   // Lot 16, partie 2 : un proche demande un livre (le livre est l'élément de l'événement).
   "member.book_requested": z.object({ requestId: id }),
   "member.book_request_cancelled": z.object({ requestId: id }),
   "member.calendar_shared": z.object({ shared: z.boolean() }),
   "member.streameo_profile_assigned": z.object({ assigned: z.boolean() }),
   "member.trip_shared": z.object({ members: z.number().int().min(0).max(5) }),
+  // Wishlist partagée : ni l'envie ni le proche dans la charge utile, c'est une surprise pour Alex.
+  "member.wish_reserved": z.object({}),
+  "member.wish_released": z.object({}),
   // Lot 1 · Import Notion (scripts/import-notion.ts)
   "import.notion_completed": z.object({
     projects: z.number().int().nonnegative(),
@@ -307,6 +310,7 @@ export const EVENT_SCHEMAS = {
   "inventory.loan_overdue": z.object({ direction: z.enum(["out", "in"]) }),
   "inventory.warranty_reminded": z.object({}),
   "import.notion_inventory_completed": z.object({ books: count, wishes: count, existing: count }),
+  "import.notion_bucket_completed": z.object({ destinations: count, existing: count }),
   "import.notion_finds_completed": z.object({ finds: count, places: count, notes: count, existing: count }),
   // Lot 9 · Maison connectée et Streameo (ADR 0035) : ni nom d'appareil, ni état, ni titre de vidéo.
   "home.synced": z.object({ entities: count, removed: count }),
@@ -375,6 +379,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "member.calendar_shared": "Proches : calendrier partagé ou repris",
   "member.streameo_profile_assigned": "Proches : profil Streameo relié ou délié",
   "member.trip_shared": "Proches : voyage partagé",
+  "member.wish_reserved": "Proches : wishlist mise à jour",
+  "member.wish_released": "Proches : wishlist mise à jour",
   "import.notion_completed": "Import Notion",
   "mail.received": "Mail reçu",
   "mail.triaged": "Mail trié",
@@ -471,6 +477,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "inventory.loan_overdue": "Inventaire : prêt en retard",
   "inventory.warranty_reminded": "Inventaire : fin de garantie",
   "import.notion_inventory_completed": "Import Notion : bibliothèque et wishlist",
+  "import.notion_bucket_completed": "Import Notion : bucket list des voyages",
   "home.synced": "Maison : appareils relus",
   "home.action": "Maison : action",
   "home.favorite_changed": "Maison : appareil épinglé",

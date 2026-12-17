@@ -23,7 +23,7 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
     const all: Principal = {
       kind: "member",
       userId: "proche",
-      spaces: (["maison", "streameo", "vacances", "livres"] as const).map((space) => ({ space, level: "write" as const })),
+      spaces: (["maison", "streameo", "vacances", "livres", "wishlist"] as const).map((space) => ({ space, level: "write" as const })),
     };
     // Même avec tous les espaces en écriture, seules les actions déclarées partagées lui sont ouvertes.
     expect(
@@ -37,6 +37,8 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
       "streameo.watch.forget_mine",
       "travel.shared_checklist.add",
       "travel.shared_checklist.toggle",
+      "wishlist.release",
+      "wishlist.reserve",
     ]);
     const reader: Principal = { kind: "member", userId: "proche", spaces: [{ space: "livres", level: "read" }] };
     expect(authorize(reader, getAction("library.borrow.request"))).toEqual({
@@ -47,7 +49,7 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
     for (const name of ["calendar.calendar.share", "streameo.profile.assign", "travel.trip.share"] as const) {
       expect([getAction(name).agents, getAction(name).recentAuth]).toEqual(["forbidden", true]);
     }
-    for (const name of ["library.borrow.request", "library.borrow.cancel"] as const) {
+    for (const name of ["library.borrow.request", "library.borrow.cancel", "wishlist.reserve", "wishlist.release"] as const) {
       expect(getAction(name).agents).toBe("forbidden");
       expect(authorize(agent, getAction(name)).allowed).toBe(false);
     }

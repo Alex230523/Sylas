@@ -19,7 +19,7 @@ Un proche ne doit voir ni le Mac, ni le NAS, ni les autres appareils d'Alex.
 ## 2. Créer le lien SYLAS
 
 1. SYLAS → **Réglages › Proches** (Face ID demandé si la connexion date de plus de 10 minutes).
-2. Prénom du proche, puis les espaces à lui ouvrir : **Fermé**, **Lecture** ou **Lecture et écriture** (le Calendrier est en lecture seule).
+2. Prénom du proche, puis les espaces à lui ouvrir : **Fermé**, **Lecture** ou **Lecture et écriture** (le Calendrier et la Bucket list sont en lecture seule). La Wishlist en écriture permet au proche de dire « Je l'offre » : les autres proches le voient, toi jamais.
 3. **Créer le lien d'invitation** → **Copier le lien**, puis l'envoyer au proche par message. Le lien n'est **plus jamais affiché** : s'il est perdu, annuler l'invitation et en créer une autre.
 
 Le lien vaut sept jours et sert une seule fois.

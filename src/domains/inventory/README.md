@@ -40,7 +40,7 @@ Lot 16 (migration 0037) : `member_book_requests`, les demandes de livre des proc
 ## Événements
 
 - **Émis** : `inventory.book_added` (source, format, état), `inventory.book_status`, `inventory.object_saved`, `inventory.image_changed` (couverture ou photo), `inventory.wish_saved`, `inventory.wish_obtained`, `inventory.loan_opened` (sens, avec ou sans date), `inventory.loan_closed` (en retard ou non), `inventory.loan_overdue`, `inventory.warranty_reminded`, `import.notion_inventory_completed`, et au lot 12 `inventory.shelves_changed`, `inventory.placement_changed`, `inventory.genre_proposed`, `inventory.genre_set`, au lot 12B `inventory.categories_changed` (action, niveau), plus `item.*` et `link.*`. Jamais un titre, un nom, un prix ni un numéro de série (ni un genre de livre précis ni un nom de meuble).
-- **Émis (lot 16)** : `member.book_requested`, `member.book_request_cancelled` (l'élément est le livre ; ni titre ni nom).
+- **Émis (lot 16)** : `member.book_requested`, `member.book_request_cancelled` (l'élément est le livre ; ni titre ni nom) ; `member.wish_reserved`, `member.wish_released` (sans élément ni charge utile : une envie prise est une surprise pour Alex, `shared-wishlist.ts`).
 - **Audit** : `inventory.book_removed`, `inventory.object_removed`, `inventory.wish_removed`.
 - **Écoutés** : `inventory.book_added` et `import.notion_inventory_completed` réveillent « Genre des livres » (lot 12, aussi toutes les 15 minutes). « Fin de garantie » (8 h 25) et « Prêts en retard » (18 h 05) sont programmées.
 

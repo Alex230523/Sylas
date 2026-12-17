@@ -6,6 +6,7 @@ import { emitEvent } from "../../lib/events/events";
 import { archiveItem, createItem, getItem, updateItem } from "../../lib/items/items";
 import { isLocalDate, localDate } from "../../lib/time";
 import { personalContextId } from "../travel/places";
+import type { BucketDetails } from "./bucket-format";
 
 /**
  * Bucket list (ADR 0031) : la liste « Lore » importée de Notion au lot 1,
@@ -75,6 +76,12 @@ export async function setBucketDone(db: Queryable, id: string, done: boolean, ac
     const item = (await getItem(client, id))!;
     const metadata = { ...item.metadata, done, doneOn: done ? on : null };
     await updateItem(client, id, { metadata }, actor, { emit: false });
+    // Une destination de Notion suit la coche : vécue, ou revenue à l'envie.
+    await client.query(`UPDATE bucket_details SET status = $2 WHERE item_id = $1 AND (status = 'done') <> $3`, [
+      id,
+      done ? "done" : "want",
+      done,
+    ]);
     await emitEvent(client, { type: "hof.bucket_checked", actor, itemId: id, payload: { done } });
   });
 }
@@ -101,4 +108,43 @@ export async function bucketDoneBetween(db: Queryable, from: string, to: string)
       [from, to],
     )
   ).rows[0]!.n;
+}
+
+/** Détails des destinations reprises de la Travel Bucket List de Notion, par ligne. */
+export async function listBucketDetails(db: Queryable): Promise<Map<string, BucketDetails>> {
+  const rows = (
+    await db.query<{
+      item_id: string;
+      status: BucketDetails["status"];
+      continents: string[];
+      trip_types: string[];
+      budget: BucketDetails["budget"];
+      seasons: string[];
+      durations: string[];
+      nights: number | null;
+      favorite: boolean;
+      booked: boolean;
+      planned_time: string | null;
+    }>(
+      `SELECT d.item_id, d.status, d.continents, d.trip_types, d.budget, d.seasons, d.durations, d.nights, d.favorite, d.booked, d.planned_time
+         FROM bucket_details d JOIN items i ON i.id = d.item_id WHERE ${BUCKET_WHERE}`,
+    )
+  ).rows;
+  return new Map(
+    rows.map((r) => [
+      r.item_id,
+      {
+        status: r.status,
+        continents: r.continents,
+        tripTypes: r.trip_types,
+        budget: r.budget,
+        seasons: r.seasons,
+        durations: r.durations,
+        nights: r.nights,
+        favorite: r.favorite,
+        booked: r.booked,
+        plannedTime: r.planned_time,
+      },
+    ]),
+  );
 }

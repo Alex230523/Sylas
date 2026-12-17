@@ -27,6 +27,8 @@ export const SPACES: Record<SharedSpace, { label: string; hint: string; levels: 
   calendrier: { label: "Calendrier", hint: "voir les événements communs", levels: ["read"] },
   vacances: { label: "Vacances", hint: "organiser les voyages partagés", levels: ["read", "write"] },
   livres: { label: "Livres", hint: "parcourir la bibliothèque, emprunter", levels: ["read", "write"] },
+  wishlist: { label: "Wishlist", hint: "voir les envies d'Alex, dire « déjà pris » (Alex ne le voit pas)", levels: ["read", "write"] },
+  "bucket-list": { label: "Bucket list", hint: "voir ce qu'Alex rêve de vivre", levels: ["read"] },
 };
 export type Space = SharedSpace;
 export const SPACE_IDS = SHARED_SPACES;
@@ -34,7 +36,7 @@ export type { SpaceGrant, SpaceLevel };
 
 export const spaceGrantSchema = z
   .object({ space: z.enum(SPACE_IDS), level: z.enum(["read", "write"]) })
-  .refine((g) => SPACES[g.space].levels.includes(g.level), "le calendrier se consulte seulement");
+  .refine((g) => SPACES[g.space].levels.includes(g.level), "cet espace se consulte seulement (calendrier, bucket list)");
 export const spaceGrantsSchema = z
   .array(spaceGrantSchema)
   .max(SPACE_IDS.length)

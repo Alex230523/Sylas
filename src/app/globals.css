@@ -4417,3 +4417,23 @@ strong.pw-amount {
   gap: 8px;
   justify-content: space-between;
 }
+
+/* Wishlist des proches : l'envie à gauche, « Je l'offre » ou « Déjà pris » à droite. */
+.wish {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.wish:first-child {
+  border-top: 0;
+}
+.wish[data-taken] strong {
+  color: var(--muted);
+}
+.wish-state {
+  flex: none;
+}

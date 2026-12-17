@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cancelBorrowRequest, requestBorrow } from "../domains/inventory/shared-library";
+import { releaseWish, reserveWish, wishReservationSchema } from "../domains/inventory/shared-wishlist";
 import { forgetMemberWatch } from "../domains/streameo/shared-streameo";
 import {
   addSharedChecklistItem,
@@ -78,4 +79,26 @@ export const toggleTripChecklistItemAction = defineAction({
   space: { id: "vacances", level: "write" },
   input: sharedChecklistToggleSchema,
   run: (ctx, input) => toggleSharedChecklistItem(ctx.db, memberOf(ctx), input, ctx.actor),
+});
+
+export const reserveWishAction = defineAction({
+  name: "wishlist.reserve",
+  module: "inventaire",
+  summary: "Dire « déjà pris » pour une envie d'Alex (les autres proches le voient, Alex jamais)",
+  effect: "create",
+  agents: "forbidden",
+  space: { id: "wishlist", level: "write" },
+  input: wishReservationSchema,
+  run: (ctx, input) => reserveWish(ctx.db, memberOf(ctx), input, ctx.actor),
+});
+
+export const releaseWishAction = defineAction({
+  name: "wishlist.release",
+  module: "inventaire",
+  summary: "Rendre une envie qu'on avait prise",
+  effect: "delete",
+  agents: "forbidden",
+  space: { id: "wishlist", level: "write" },
+  input: wishReservationSchema,
+  run: (ctx, input) => releaseWish(ctx.db, memberOf(ctx), input, ctx.actor),
 });

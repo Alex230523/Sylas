@@ -29,7 +29,7 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module **lit** les autres (Spo
 | `year_recaps`         | Le récap d'une année : chiffres (JSON), texte du cadre et sa source (`claude`, `sylas`, `alex`)                                                                 |
 | `monthly_ideas`       | L'idée d'un mois : ligne de la bucket list, raison, source (`claude`, `sylas`)                                                                                  |
 
-La bucket list n'a pas de table : ce sont les éléments `goal` dont `metadata.list = "lore"` (import Notion du lot 1), cochés dans `metadata.done` et `metadata.doneOn`.
+La bucket list n'a pas de table : ce sont les éléments `goal` dont `metadata.list = "lore"` (import Notion du lot 1), cochés dans `metadata.done` et `metadata.doneOn`. Les destinations reprises de la Travel Bucket List de Notion (lot 16, suite) ont en plus une ligne `bucket_details` (statut, continent, type, budget, saison, durée, favori), qui suit la coche. Les proches qui ont l'espace « Bucket list » la lisent par `shared-bucket.ts`, en lecture seule. Codes et étiquettes : `bucket-format.ts`.
 
 ## Événements
 

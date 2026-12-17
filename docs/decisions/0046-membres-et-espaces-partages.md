@@ -1,7 +1,7 @@
 # 0046 — Membres invités et espaces partagés
 
 - **Date** : 2026-12-15
-- **Statut** : Acceptée ; entièrement en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, les cinq espaces partagés, seconde barrière dans la base — [LOT-16](../lots/LOT-16.md))
+- **Statut** : Acceptée ; entièrement en œuvre le 2026-12-16 (comptes des proches, invitations, règle des espaces, les cinq espaces partagés, seconde barrière dans la base — [LOT-16](../lots/LOT-16.md)). Complétée le même jour par deux espaces : Wishlist et Bucket list (voir « Ajout du 16 décembre »).
 - **Lot** : 13 (décision), 16 (mise en œuvre)
 - **Complète** : [0004](0004-elements-et-liens.md) et [0008](0008-authentification.md)
 
@@ -62,3 +62,12 @@ SYLAS n'accepte qu'un utilisateur (index `user_single_owner`). Alex veut ouvrir 
 
 - **Une instance de SYLAS par proche** : multiplie les coûts et les mises à jour.
 - **Retirer simplement `user_single_owner`** : ouvrirait tout à tout le monde.
+
+## Ajout du 16 décembre : Wishlist et Bucket list
+
+Demande d'Alex du 16/12/2026 au soir : partager aussi sa wishlist et sa bucket list, et qu'un proche puisse dire « déjà pris » sans qu'Alex le voie.
+
+- **Wishlist** (lecture, ou lecture et écriture) : les envies qu'Alex n'a pas encore. En écriture, « Je l'offre » marque une envie prise. Les autres proches voient qu'elle est prise et par qui ; **Alex, jamais** : aucune page, route, requête ni notification d'Alex ne lit `wish_reservations`, et l'événement `member.wish_reserved` ne porte ni l'envie ni le proche. Une envie n'est prise qu'une fois ; seul celui qui l'a prise la rend.
+- **Bucket list** (lecture seule, fixé par la base comme le Calendrier) : ce qu'Alex veut vivre, avec les détails repris de la Travel Bucket List de Notion.
+- **Seconde barrière** : ces deux listes vivent dans `items` (titre, résumé, métadonnées). Plutôt que d'ouvrir ces colonnes au rôle `sylas_member` pour toutes les lignes, deux fonctions `SECURITY DEFINER` (`sylas_shared_wishlist()`, `sylas_shared_bucket()`, migration 0042) choisissent les lignes et les colonnes et vérifient l'espace du proche. Les tables `wishes`, `wish_reservations` et `bucket_details` restent fermées au rôle.
+- Sept espaces au plus pour un proche ; le reste (finances, mails, journal, santé, documents, mémoire) ne change pas : privé.
