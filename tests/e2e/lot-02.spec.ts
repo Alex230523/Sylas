@@ -581,7 +581,7 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « Qui attend quoi »
   const panel = page.getByRole("region", { name: "Slack" });
   await panel.getByLabel(/Jeton utilisateur/).fill("xoxp-faux-0000");
   await panel.getByRole("button", { name: "Brancher Slack" }).click();
-  await expect(panel.getByRole("alert")).toContainText("jeton refusé par Slack");
+  await expect(panel.getByRole("alert")).toContainText("Jeton refusé par Slack");
   await panel.getByLabel(/Jeton utilisateur/).fill(FAKE_SLACK_TOKEN);
   await panel.getByRole("button", { name: "Brancher Slack" }).click();
   await expect(panel.getByRole("status")).toContainText("Slack est branché");
