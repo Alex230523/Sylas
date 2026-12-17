@@ -36,7 +36,7 @@ const SECTIONS = [
     title: "Budget",
     text: "Plafond mensuel en euros (serveur, stockage, IA), coûts fixes, prix des modèles.",
   },
-  { href: "/reglages/hub", title: "Méga hub", text: "Applications branchées par le contrat SYLAS, GitHub en lecture seule." },
+  { href: "/reglages/hub", title: "Applications", text: "Applications branchées par le contrat SYLAS, GitHub en lecture seule." },
   { href: "/reglages/contacts", title: "Contacts", text: "Contacts iCloud dans les deux sens, carnets, envois vers l'iPhone." },
   { href: "/reglages/documents", title: "Documents", text: "Paperless-ngx (factures, contrats, garanties) et coffre chiffré." },
   {

@@ -14,7 +14,7 @@ import { toTaskItem } from "@/components/tasks/to-item";
 import { DayFeed, type FeedEntry } from "@/components/today/day-feed";
 import { NextUp } from "@/components/today/next-up";
 import { TodayFrame } from "@/components/today/today-frame";
-import { ProjectsPanel, type ProjectCard } from "@/components/today/projects";
+import { ProjectsPanel } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
 import { FinancesPanel } from "@/components/today/finances";
 import { SportViews } from "@/components/today/sport-views";
@@ -25,7 +25,6 @@ import {
   momentGreeting,
   momentOf,
   nextUp,
-  projectBubbles,
   weekOverview,
   sportSeries,
   yearAgo,
@@ -73,14 +72,10 @@ import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
+import { buildProjectCards } from "@/server/project-cards";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Aujourd'hui" };
-
-/** Les contextes qui ne sont pas des projets : la vie perso, la santé et le sport ont leurs propres blocs. */
-// Le Homestead a ses rappels dans « À savoir » (potager, terrains) : ce n'est pas
-// une activité qui se suit en chiffres comme les clubs et les applications.
-const NOT_PROJECTS = new Set(["perso", "sante", "sport", "homestead"]);
 
 const eventHref = (o: OccurrenceView) =>
   o.recurring ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}` : `/agenda/evenements/${o.eventId}`;
@@ -304,23 +299,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       .filter((t) => t.dueOn && t.dueOn >= monday && t.dueOn <= sunday)
       .map((t) => ({ id: t.id, title: t.title, dueOn: t.dueOn!, contextId: t.contextId, contextColor: t.contextColor })),
   );
-  const bubbleEvents = weekEvents.map((o) => ({ contextId: o.contextId, start: o.start, cancelled: o.status === "cancelled" }));
-  const projects: ProjectCard[] = contexts
-    .filter((c) => !NOT_PROJECTS.has(c.id))
-    .map((c) => {
-      const apps = hubApps.filter((a) => a.contextId === c.id && a.enabled);
-      return {
-        id: c.id,
-        label: c.label,
-        color: c.color,
-        bubbles: projectBubbles(c.id, openTasks, bubbleEvents, today, now, sunday),
-        metrics: apps
-          .flatMap((a) => a.metrics.slice(0, 3).map((m) => ({ label: m.label, value: m.value, unit: m.unit, trend: m.trend })))
-          .slice(0, 3),
-        hubOpen: apps.reduce((n, a) => n + a.openTasks + a.openRequests, 0),
-        connected: apps.length > 0,
-      };
-    });
+  const projects = buildProjectCards(contexts, hubApps, openTasks, weekEvents, today, now);
 
   // ── À savoir ───────────────────────────────────────────────────────────
   const lateLoans = openLoans.filter((l) => l.dueOn && l.dueOn < today);
@@ -398,7 +377,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     facts.push({ kind: "Terrains", text: `${plural(newListings, "terrain")} à regarder`, href: "/homestead/terrains", action: "Voir" });
   if (hub && hub.newRequests > 0)
     facts.push({
-      kind: "Méga hub",
+      kind: "Projets",
       text: hub.newRequests > 1 ? `${hub.newRequests} nouvelles demandes` : "1 nouvelle demande",
       href: "/hub",
       action: "Ouvrir",
@@ -442,7 +421,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </header>
       }
       initialHat={hat}
-      hats={contexts.map((c) => ({ id: c.id, label: c.label, color: c.color }))}
+      // Le Homestead n'est pas une casquette du quotidien : pas de filtre pour lui ici.
+      hats={contexts.filter((c) => c.id !== "homestead").map((c) => ({ id: c.id, label: c.label, color: c.color }))}
     >
       {/* Le bloc du moment : un seul est montré à la fois (feuille de style, d'après data-moment). */}
       <div className="today-hero" data-for="matin">

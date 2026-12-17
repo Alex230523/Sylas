@@ -63,10 +63,16 @@
 html {
   -webkit-text-size-adjust: 100%;
 }
+/*
+ * Grain léger sur le fond (17 décembre, idée d'Alex) : un bruit SVG à 5 %,
+ * calculé par le navigateur (pas d'image à télécharger). Seul le fond le
+ * porte : les cartes restent d'un blanc net, le texte n'est jamais dessus.
+ */
 body {
   margin: 0;
   min-height: 100vh;
   background-color: var(--bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.07 0 0 0 0 0.09 0 0 0 0 0.15 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   color: var(--text);
   font-family: var(--font-ui);
   font-size: 14px;
@@ -266,6 +272,10 @@ p {
   gap: 8px;
   align-items: center;
 }
+/* Un champ avec son libellé au-dessus, puis un bouton : le bouton s'aligne sur le champ, pas sur le libellé. */
+.cluster:has(> .field) {
+  align-items: flex-end;
+}
 .list {
   list-style: none;
   margin: 0;
@@ -290,6 +300,14 @@ p {
   box-shadow: var(--shadow);
   padding: 20px;
   min-width: 0;
+}
+/*
+ * Ce qui suit le titre d'une carte respire : un texte vide puis ses boutons,
+ * une liste puis son lien. Les éléments d'une carte se collaient faute de marge
+ * (les paragraphes n'en ont aucune), « Habitudes du jour » en tête.
+ */
+.panel > :not(.lbl) + :not([hidden]) {
+  margin-top: 12px;
 }
 .lbl {
   margin: 0 0 14px;
@@ -457,16 +475,38 @@ p {
   color: var(--text-soft);
 }
 .input,
+/*
+ * Menus déroulants : la flèche native de Safari (⌃⌄) et sa hauteur fixe
+ * juraient avec les champs. On garde le contrôle natif (clavier, VoiceOver,
+ * liste de l'iPhone) mais on le dessine comme un champ : même hauteur, même
+ * bord, un chevron discret à droite.
+ */
 .select {
+  appearance: none;
+  -webkit-appearance: none;
   min-height: 44px;
-  padding: 0 14px;
-  background: var(--panel);
+  padding: 0 40px 0 14px;
+  background: var(--panel)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%235b6472' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 14px center;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-small);
   color: var(--text);
   font: inherit;
   font-size: 15px;
+  line-height: 1.3;
   width: 100%;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.select:hover:not(:disabled) {
+  border-color: var(--accent-line);
+}
+.select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 .input:focus,
 .select:focus {
@@ -567,10 +607,14 @@ legend {
   flex-direction: column;
   gap: 2px;
 }
+/* « Domaines » : une petite étiquette au-dessus des sections, jamais collée à la première. */
 .side-label {
-  margin: 4px 0 -8px;
+  margin: 10px 0 0;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 .side-link {
@@ -1884,37 +1928,59 @@ details > summary.lnk {
 }
 
 /* ── Lot 7 : notes (éditeur à blocs), citations, Homestead ─────────────── */
+/*
+ * Éditeur de note (refait le 17 décembre) : le titre en grand, sans cadre ;
+ * une barre d'outils légère et arrondie, collée en haut quand on écrit ; une
+ * page claire sans double bordure, à la largeur d'une lecture confortable.
+ */
 .note-title {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 24px;
+  font-weight: 700;
+  border-color: transparent;
+  background: transparent;
+  padding-left: 4px;
+}
+.note-title:hover {
+  border-color: var(--border);
 }
 .editor-toolbar {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
   align-items: center;
   border: 1px solid var(--border);
+  border-radius: 12px;
   padding: 4px;
-  background: var(--panel-raised);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.05);
 }
 .tool {
   min-width: 44px;
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 8px;
-  border: 1px solid transparent;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-soft);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
-.tool:hover {
+.tool:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--border-strong);
+  background: var(--panel-raised);
 }
 .tool[aria-pressed="true"] {
   color: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .tool:disabled {
   opacity: 0.4;
@@ -1923,23 +1989,25 @@ details > summary.lnk {
 .tool-sep {
   width: 1px;
   align-self: stretch;
-  margin: 4px 4px;
-  background: var(--border-strong);
+  margin: 6px 4px;
+  background: var(--border);
 }
 .editor {
-  border: 1px solid var(--border-strong);
+  border: 1px solid transparent;
+  border-radius: 12px;
   background: var(--panel);
+  transition: border-color 0.15s ease;
 }
 .editor-body {
-  min-height: 320px;
-  padding: 16px 18px;
-  line-height: 1.65;
-  font-size: 15px;
+  min-height: 360px;
+  max-width: 72ch;
+  padding: 18px 8px;
+  line-height: 1.7;
+  font-size: 16px;
   outline: none;
 }
 .editor:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
 }
 .editor-body > * + * {
   margin-top: 0.6em;
@@ -2120,6 +2188,164 @@ details > summary.lnk {
   }
   .dossier-block {
     break-inside: avoid;
+  }
+}
+
+/* ── Notes (17 décembre) : des cartes, des filtres, les gestes au bout de la carte ── */
+.notes-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+.notes-head > div:first-child {
+  flex: 1 1 320px;
+}
+.notes-new .field {
+  min-width: 180px;
+}
+.note-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.note-filters a {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text-soft);
+  font-size: 13px;
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.note-filters a:hover {
+  border-color: var(--accent-line);
+  color: var(--text);
+}
+.note-filters a[aria-current="page"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+  font-weight: 600;
+}
+.note-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 14px;
+}
+.note-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  transition:
+    box-shadow 0.15s ease,
+    transform 0.12s ease,
+    border-color 0.15s ease;
+}
+.note-card:hover {
+  border-color: var(--accent-line);
+  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.08);
+  transform: translateY(-1px);
+}
+.note-card[data-pinned] {
+  border-top: 3px solid var(--accent);
+}
+.note-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.note-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+}
+.note-card-title:hover {
+  color: var(--accent);
+}
+.note-card-excerpt {
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.note-card-meta {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.note-card-actions {
+  flex: none;
+  display: flex;
+  gap: 0;
+  margin: -10px -10px 0 0;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+.note-card:hover .note-card-actions,
+.note-card-actions:focus-within {
+  opacity: 1;
+}
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.icon-btn:hover:not([disabled]) {
+  background: var(--panel-raised);
+  color: var(--text);
+}
+.icon-btn.danger:hover:not([disabled]) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+@media (hover: none) {
+  .note-card-actions {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-card {
+    transition: none;
+  }
+  .note-card:hover {
+    transform: none;
   }
 }
 

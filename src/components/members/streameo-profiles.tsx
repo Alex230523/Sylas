@@ -21,7 +21,7 @@ export function StreameoProfiles({ profiles, members }: { profiles: ProfileRow[]
             <label htmlFor={`profil-${p.id}`}>{p.name}</label>
             <select
               id={`profil-${p.id}`}
-              className="input"
+              className="select"
               style={{ maxWidth: 220 }}
               value={p.memberUserId ?? ""}
               disabled={busy}

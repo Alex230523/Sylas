@@ -87,7 +87,7 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
             <Empty>
               {data.appsConnected
                 ? "L'application n'envoie pas encore de chiffres."
-                : "Chiffres : application pas encore branchée au méga hub (Réglages › Méga hub)."}
+                : "Chiffres : application pas encore branchée au méga hub (Réglages › Applications)."}
             </Empty>
           ) : (
             <ul className="pw-kpis">

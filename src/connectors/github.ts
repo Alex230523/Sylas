@@ -74,7 +74,7 @@ export function githubConnector(deps: GithubDeps = {}): ConnectorDefinition<Conf
       const request = createBearerFetch({
         baseUrl: deps.baseUrl ?? GITHUB_API,
         service: "GitHub",
-        authHint: "crée un nouveau jeton et colle-le dans Réglages › Méga hub",
+        authHint: "crée un nouveau jeton et colle-le dans Réglages › Applications",
         fetch: deps.fetch,
         sleep: deps.sleep,
         signal: ctx.signal,

@@ -10,7 +10,7 @@ import { listHubApps } from "@/domains/hub/hub";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
-export const metadata = { title: "Réglages du méga hub" };
+export const metadata = { title: "Applications des projets" };
 
 /**
  * Réglages › Méga hub (ADR 0021) : applications branchées par le contrat
@@ -27,7 +27,7 @@ export default async function HubSettingsPage() {
         <Link className="lnk" href="/reglages">
           ← Réglages
         </Link>
-        <h1 className="page-title">Méga hub</h1>
+        <h1 className="page-title">Applications</h1>
         <p className="page-intro">
           Une application rejoint le hub en implémentant le contrat SYLAS (packages/contrat-sylas/README.md) : SYLAS lit ses tâches, ses
           demandes et ses indicateurs toutes les 5 minutes, et ne ferme une tâche qu&apos;après ton clic. Pas à pas :

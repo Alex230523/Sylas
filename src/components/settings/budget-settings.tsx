@@ -115,7 +115,7 @@ export function FixedCostForm() {
       </label>
       <label className="field">
         <span>Sorte</span>
-        <select className="input" name="kind" defaultValue="hosting">
+        <select className="select" name="kind" defaultValue="hosting">
           {KINDS.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
