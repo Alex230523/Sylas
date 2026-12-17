@@ -1,10 +1,17 @@
 import { formatAgo, formatDateTime } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
-import { CalendarsTable, ICloudConnectForm, OutboxRetry, PcmConnectForm } from "@/components/settings/calendar-settings";
+import {
+  CalendarsTable,
+  GoogleCalendarConnect,
+  ICloudConnectForm,
+  OutboxRetry,
+  PcmConnectForm,
+} from "@/components/settings/calendar-settings";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listCalendars } from "@/domains/calendar/calendars";
 import { listOutboxAttention } from "@/domains/calendar/outbox";
 import { ICLOUD_CONNECTOR_ID, PCM_CONNECTOR_ID } from "@/connectors/calendar-accounts";
+import { listOAuthApps } from "@/connectors/oauth";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -15,15 +22,19 @@ const OPERATION = { create: "Création", update: "Modification", delete: "Suppre
 const STATUS = { pending: "En attente", done: "Envoyé", conflict: "Conflit", failed: "En échec" } as const;
 
 /** Brancher les agendas, régler chaque calendrier, suivre les envois vers Apple Calendar. */
-export default async function AgendaSettingsPage() {
+export default async function AgendaSettingsPage({ searchParams }: { searchParams: Promise<{ branche?: string; erreur?: string }> }) {
   await requireOwnerPage();
+  const { branche, erreur } = await searchParams;
   const pool = getPool();
-  const [connectors, calendars, contexts, outbox] = await Promise.all([
+  const [connectors, calendars, contexts, outbox, apps] = await Promise.all([
     listConnectors(pool),
     listCalendars(pool),
     listContexts(pool),
     listOutboxAttention(pool),
+    listOAuthApps(pool),
   ]);
+  const google = connectors.filter((c) => c.kind === "google-caldav");
+  const googleReady = apps.some((a) => a.provider === "google" && a.configured);
   const icloud = connectors.find((c) => c.id === ICLOUD_CONNECTOR_ID);
   const pcm = connectors.find((c) => c.id === PCM_CONNECTOR_ID);
   const contextOptions = contexts.map((c) => ({ id: c.id, label: c.label }));
@@ -40,6 +51,16 @@ export default async function AgendaSettingsPage() {
           version d&apos;Apple Calendar est gardée et tu es prévenu.
         </p>
       </div>
+      {branche && (
+        <p role="status" className="alert">
+          Agenda Google branché : la première synchronisation commence dans la minute.
+        </p>
+      )}
+      {erreur && (
+        <p role="alert" className="alert" data-tone="critical">
+          Branchement interrompu : {erreur}.
+        </p>
+      )}
       <div className="g">
         <Panel
           id="icloud"
@@ -57,6 +78,24 @@ export default async function AgendaSettingsPage() {
           )}
           <ICloudConnectForm connected={Boolean(icloud)} />
         </Panel>
+        <Panel
+          id="google"
+          title="Google Agenda"
+          span={6}
+          aside={google.length ? <StatusDot status={google.some((c) => state(c) === "critical") ? "critical" : "ok"} /> : undefined}
+        >
+          {google.map((c) => (
+            <p key={c.id} className="tiny mono muted" style={{ marginBottom: 12 }}>
+              {c.label} · synchronisé {formatAgo(c.last_success_at)}
+              {c.last_error && ` · ${c.last_error}`}
+            </p>
+          ))}
+          <GoogleCalendarConnect
+            ready={googleReady}
+            contexts={contextOptions}
+            accounts={google.map((c) => ({ id: c.id, label: c.label, needsAuth: c.status === "needs_auth" }))}
+          />
+        </Panel>
         <Panel id="pcm" title="Parasport Manager" span={6} aside={pcm ? <StatusDot status={state(pcm)!} /> : undefined}>
           {pcm && (
             <p className="tiny mono muted" style={{ marginBottom: 12 }}>
@@ -68,7 +107,7 @@ export default async function AgendaSettingsPage() {
         </Panel>
         <Panel id="calendriers" title="Calendriers" span={12} aside={calendars.length}>
           {calendars.length === 0 ? (
-            <Empty>Aucun calendrier : connecte Apple Calendar ci-dessus.</Empty>
+            <Empty>Aucun calendrier : connecte Apple Calendar ou Google Agenda ci-dessus.</Empty>
           ) : (
             <CalendarsTable
               contexts={contextOptions}
@@ -86,7 +125,7 @@ export default async function AgendaSettingsPage() {
             />
           )}
         </Panel>
-        <Panel id="envois" title="Envois vers Apple Calendar" span={12} aside={outbox.length}>
+        <Panel id="envois" title="Envois vers les agendas" span={12} aside={outbox.length}>
           {outbox.length === 0 ? (
             <Empty>Rien en attente, aucun conflit ni échec ces 30 derniers jours.</Empty>
           ) : (

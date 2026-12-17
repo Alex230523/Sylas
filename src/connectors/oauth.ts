@@ -66,6 +66,20 @@ export const OAUTH_PROVIDERS = {
 export type OAuthProvider = keyof typeof OAUTH_PROVIDERS;
 
 /**
+ * Ce qu'une autorisation Google ouvre (lot 20) : une boîte mail, un agenda
+ * (CalDAV) ou des contacts (CardDAV). Chaque usage demande SES portées, et
+ * rien de plus : brancher un agenda ne donne pas accès aux mails.
+ * `userinfo.email` sert seulement à connaître l'adresse du compte autorisé.
+ */
+export const GOOGLE_SCOPES = {
+  mail: OAUTH_PROVIDERS.google.scopes,
+  calendar: ["https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/userinfo.email"],
+  contacts: ["https://www.googleapis.com/auth/carddav", "https://www.googleapis.com/auth/userinfo.email"],
+} as const;
+export const OAUTH_PURPOSES = ["mail", "calendar", "contacts"] as const;
+export type OAuthPurpose = (typeof OAUTH_PURPOSES)[number];
+
+/**
  * Portées d'une boîte Outlook branchée avant le lot 9. Microsoft refuse un
  * renouvellement qui demande une portée jamais accordée (consentement exigé) :
  * une boîte d'avant le lot 9 se renouvelle donc avec ses portées d'origine, et
@@ -274,6 +288,8 @@ export const pendingAccountSchema = z.object({
     .string()
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
     .nullish(),
+  /** Ce que l'autorisation branche (lot 20) ; une demande d'avant le lot 20 est une boîte mail. */
+  purpose: z.enum(OAUTH_PURPOSES).default("mail"),
 });
 export type PendingAccount = z.infer<typeof pendingAccountSchema>;
 
@@ -285,7 +301,15 @@ function pkceChallenge(verifier: string): string {
 export async function startAuthorization(
   db: Queryable,
   keyring: Keyring,
-  input: { provider: OAuthProvider; account: PendingAccount; redirectUri: string; endpoints?: OAuthEndpoints; now?: Date },
+  input: {
+    provider: OAuthProvider;
+    account: z.input<typeof pendingAccountSchema>;
+    redirectUri: string;
+    endpoints?: OAuthEndpoints;
+    now?: Date;
+    /** Portées propres à l'usage (agenda, contacts) ; par défaut, celles du fournisseur. */
+    scopes?: readonly string[];
+  },
 ): Promise<{ authorizeUrl: string }> {
   const app = await readOAuthApp(db, keyring, input.provider).catch((error: unknown) => {
     throw new AppError("CONFLICT", error instanceof Error ? error.message : "application OAuth absente");
@@ -312,13 +336,18 @@ export async function startAuthorization(
     client_id: app.clientId,
     response_type: "code",
     redirect_uri: input.redirectUri,
-    scope: OAUTH_PROVIDERS[input.provider].scopes.join(rules.scopeSeparator),
+    scope: (input.scopes ?? OAUTH_PROVIDERS[input.provider].scopes).join(rules.scopeSeparator),
     state,
     ...(rules.pkce ? { code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" } : {}),
     ...OAUTH_PROVIDERS[input.provider].extra,
+    // Un agenda ou des contacts ne reçoivent que leurs portées : sans cela, Google
+    // ajouterait au jeton celles déjà accordées (Gmail) au même compte.
+    ...(input.scopes ? { include_granted_scopes: "false" } : {}),
   }).toString();
   return { authorizeUrl: url.toString() };
 }
+
+export type PendingAuthorization = { provider: OAuthProvider; account: PendingAccount; codeVerifier: string };
 
 /** Retrouve et CONSOMME une demande (usage unique) ; erreur si inconnue ou expirée. */
 export async function consumeAuthorization(
@@ -326,7 +355,7 @@ export async function consumeAuthorization(
   keyring: Keyring,
   state: string,
   now = new Date(),
-): Promise<{ provider: OAuthProvider; account: PendingAccount; codeVerifier: string }> {
+): Promise<PendingAuthorization> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(state)) throw new AppError("INVALID_INPUT", "retour d'autorisation invalide");
   const row = (
     await db.query<{ provider: OAuthProvider; code_verifier_encrypted: string; account: unknown; expires_at: Date }>(

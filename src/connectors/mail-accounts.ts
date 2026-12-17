@@ -15,6 +15,7 @@ import {
   type MailOAuthProvider,
   type OAuthEndpoints,
   type OAuthSecrets,
+  type PendingAuthorization,
 } from "./oauth";
 import { getConnector, requestSync, saveConnector, setConnectorEnabled } from "./store";
 
@@ -103,11 +104,29 @@ export async function finishMailConnection(
   input: { state: string | null; code: string | null; error: string | null },
   options: { redirectUri: string; actor: Actor; meta?: Meta; deps?: MailConnectDeps },
 ): Promise<{ connectorId: string; created: boolean }> {
-  const deps = options.deps ?? {};
-  const now = deps.now ?? new Date();
+  const now = options.deps?.now ?? new Date();
   if (!input.state) throw new AppError("INVALID_INPUT", "retour d'autorisation invalide");
   const pending = await consumeAuthorization(pool, keyring, input.state, now);
+  return completeMailConnection(pool, keyring, pending, input, options);
+}
+
+/**
+ * Suite du retour, une fois la demande consommée : le retour Google est commun
+ * aux mails, à l'agenda et aux contacts (src/connectors/oauth-return.ts), qui
+ * consomme la demande une seule fois puis passe la main selon son usage.
+ */
+export async function completeMailConnection(
+  pool: Pool,
+  keyring: Keyring,
+  pending: PendingAuthorization,
+  input: { code: string | null; error: string | null },
+  options: { redirectUri: string; actor: Actor; meta?: Meta; deps?: MailConnectDeps },
+): Promise<{ connectorId: string; created: boolean }> {
+  const deps = options.deps ?? {};
+  const now = deps.now ?? new Date();
   const provider = pending.provider;
+  if (pending.account.purpose !== "mail")
+    throw new AppError("INVALID_INPUT", "retour d'autorisation inattendu : recommence depuis Réglages › Mails");
   // Un retour d'autorisation d'un autre fournisseur (Strava) ne branche jamais une boîte mail.
   if (!isMailProvider(provider))
     throw new AppError("INVALID_INPUT", "retour d'autorisation inattendu : recommence depuis Réglages › Mails");

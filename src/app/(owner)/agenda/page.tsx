@@ -70,7 +70,8 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
     dueOn: t.dueOn,
   }));
   const writable = calendars.filter((c) => c.writable && c.syncEnabled);
-  const icloud = connectors.find((c) => c.kind === "icloud-caldav");
+  // Apple Calendar d'abord (le compte d'origine), sinon le premier agenda Google (lot 20).
+  const icloud = connectors.find((c) => c.kind === "icloud-caldav") ?? connectors.find((c) => c.kind === "google-caldav");
 
   return (
     <div className="stack">
@@ -81,7 +82,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
             Semaine du {formatDay(days[0]!)} au {formatDay(days[6]!)} ·{" "}
             {icloud ? (
               <>
-                Apple Calendar synchronisé {formatAgo(icloud.last_success_at)}
+                {icloud.kind === "google-caldav" ? "Google Agenda" : "Apple Calendar"} synchronisé {formatAgo(icloud.last_success_at)}
                 {pending.pending > 0 && ` · ${pending.pending} changement(s) en cours d'envoi`}
                 {pending.failed > 0 && (
                   <>
@@ -93,7 +94,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
               </>
             ) : (
               <>
-                <Link href="/reglages/agenda">Connecte Apple Calendar</Link> pour voir et modifier tes calendriers.
+                <Link href="/reglages/agenda">Connecte Apple Calendar ou Google Agenda</Link> pour voir et modifier tes calendriers.
               </>
             )}
           </p>

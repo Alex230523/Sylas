@@ -37,7 +37,7 @@ Le lien contient un jeton : SYLAS le garde chiffré. Si le jeton est régénér�
 
 - **Agenda** : la semaine affiche les événements de l'iPhone, aux bonnes heures, avec les couleurs des contextes.
 - Créer un événement dans SYLAS → il apparaît sur l'iPhone dans la minute ; le modifier sur l'iPhone → la modification revient dans SYLAS en 10 minutes au plus (ou **Connecteurs › Synchroniser maintenant**).
-- **Réglages › Agenda › Envois vers Apple Calendar** : rien en échec.
+- **Réglages › Agenda › Envois vers les agendas** : rien en échec.
 
 ## En cas de problème
 
