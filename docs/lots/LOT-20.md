@@ -88,14 +88,16 @@ Décision d'Alex (17 décembre) : le gros par Apple Santé, l'API de Garmin seul
 
 Pas à pas : [brancher-garmin.md](../runbooks/brancher-garmin.md).
 
-## Sixième partie : exports RGPD (Netflix)
+## Sixième partie : exports RGPD (Netflix, Amazon)
 
 Alex a choisi Amazon, Uber / Bolt et Netflix (17 décembre). Chaque service doit lui donner une copie de ses données ; il la dépose dans **Réglages › Exports de tes services**, et SYLAS en tire ce qui complète son historique, sans garder le fichier.
 
 - **Netflix** (`src/domains/streameo/netflix.ts`, action `streameo.netflix.import` sur validation, route `/api/imports/netflix`) : `ViewingActivity.csv` → historique de Streameo, profil « Netflix · … ». Séances additionnées par titre ; film vu dès 45 minutes, épisode dès 15 ; bandes-annonces ignorées ; un titre déjà importé ne l'est pas deux fois ; rien dans la reprise. Un seul événement `media.history_imported`, avec des comptes. Le Hall of Fame et le récap de l'année les comptent comme les films de Streameo.
 
+- **Amazon** (`src/domains/inventory/amazon.ts`, actions `inventory.amazon.import`, `inventory.amazon.add` et `inventory.amazon.ignore` sur validation, routes `/api/imports/amazon…`, migration 0056) : `Retail.OrderHistory.1.csv` (ou l'ancien rapport de commandes) → **liste à trier**, jamais directement l'inventaire. « + Inventaire » crée un objet avec la date d'achat, le prix (en euros seulement) et la fin de la garantie légale (deux ans) ; « Ignorer » range l'article ; « Ignorer les … restants » range le reste après confirmation. Commandes annulées écartées, colis d'un même article additionnés, un article trié n'est jamais reproposé par un export plus récent. **Pas de double saisie** : les montants ne deviennent pas des dépenses (elles viennent de la banque, par Actual Budget), et l'achat se relie ensuite à la transaction depuis la fiche de l'objet, comme pour tout objet. Événements `inventory.amazon_imported` et `inventory.amazon_sorted`, avec des comptes.
+
 ## Reste à faire (parties suivantes)
 
 - Paquet Google : Contacts **abandonnés** (17/12 : tous les contacts d'Alex sont sur l'iPhone ; deux sources feraient des doublons dans le CRM). Drive **en attente**, sans besoin exprimé.
-- Paquet Exports : Amazon (commandes → inventaire et garanties) et Uber / Bolt (trajets) dans Réglages › Exports.
+- Paquet Exports : Uber / Bolt (trajets) dans Réglages › Exports.
 - Sur demande : Maps et colis seulement avec l'accord d'Alex (payants).

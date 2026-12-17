@@ -1,5 +1,10 @@
 import { Panel } from "@/components/hud";
 import { ExportUpload } from "@/components/settings/export-import";
+import { AmazonIgnoreAll, AmazonLineActions } from "@/components/settings/amazon-sorting";
+import { formatDayYear } from "@/components/format";
+import { formatCents } from "@/domains/finances/format";
+import { pendingAmazonLines } from "@/domains/inventory/amazon";
+import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Exports de tes services" };
@@ -12,6 +17,7 @@ export const metadata = { title: "Exports de tes services" };
  */
 export default async function ExportsSettingsPage() {
   await requireOwnerPage();
+  const amazon = await pendingAmazonLines(getPool());
   return (
     <div className="stack">
       <div>
@@ -41,6 +47,56 @@ export default async function ExportsSettingsPage() {
             />
           </div>
         </Panel>
+        <Panel id="amazon" title="Amazon" span={6}>
+          <div className="stack">
+            <ol className="steps">
+              <li>amazon.fr › Compte › « Demander vos données » › « Vos commandes » (quelques jours).</li>
+              <li>Ouvrir le zip reçu : le fichier est Your Orders › Retail.OrderHistory.1.csv.</li>
+              <li>Le déposer ici, puis trier les articles ci-dessous.</li>
+            </ol>
+            <p className="tiny soft">
+              Rien n&apos;entre seul dans l&apos;inventaire : tu choisis article par article. Un objet ajouté garde sa date d&apos;achat,
+              son prix et la fin de la garantie légale (deux ans). Les montants ne deviennent pas des dépenses : elles arrivent déjà par ta
+              banque.
+            </p>
+            <ExportUpload
+              endpoint="/api/imports/amazon"
+              label="Fichier Retail.OrderHistory.1.csv"
+              accept=".csv,text/csv"
+              button="Importer les commandes"
+            />
+          </div>
+        </Panel>
+        {amazon.total > 0 && (
+          <Panel id="amazon-a-trier" title={`Commandes Amazon à trier (${amazon.total})`} span={12}>
+            <div className="stack">
+              <ul className="facts-list" aria-label="Articles Amazon à trier">
+                {amazon.lines.map((l) => (
+                  <li key={l.id}>
+                    <span className="fact-text">
+                      {l.productName}
+                      <span className="tiny soft">
+                        {" "}
+                        · {formatDayYear(l.orderedOn)}
+                        {l.quantity > 1 ? ` · ×${l.quantity}` : ""}
+                        {l.unitPriceCents !== null && (l.currency ?? "EUR") === "EUR" ? ` · ${formatCents(l.unitPriceCents)}` : ""}
+                      </span>
+                    </span>
+                    <AmazonLineActions id={l.id} name={l.productName} />
+                  </li>
+                ))}
+              </ul>
+              {amazon.total > amazon.lines.length && (
+                <p className="tiny soft">
+                  Les {amazon.lines.length} plus récents sur {amazon.total} ; les suivants apparaissent après le tri.
+                </p>
+              )}
+              <div>
+                <AmazonIgnoreAll total={amazon.total} />
+              </div>
+            </div>
+          </Panel>
+        )}
       </div>
     </div>
   );

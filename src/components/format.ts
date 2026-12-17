@@ -51,6 +51,13 @@ export function formatDay(date: string): string {
   return DAY_LABEL.format(new Date(`${date}T12:00:00Z`));
 }
 
+const DAY_YEAR = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** « 15 mars 2026 » : pour une liste qui couvre plusieurs années. */
+export function formatDayYear(date: string): string {
+  return DAY_YEAR.format(new Date(`${date}T12:00:00Z`));
+}
+
 /** « lundi 2 novembre ». */
 export function formatDayLong(date: string): string {
   return DAY_LONG.format(new Date(`${date}T12:00:00Z`));

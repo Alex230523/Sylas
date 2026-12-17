@@ -220,3 +220,40 @@ test("Exports (lot 20) : l'historique Netflix rejoint celui de Streameo, une seu
   await page.goto("/streameo");
   await expect(panel("Historique").getByText("Film Netflix e2e").first()).toBeVisible();
 });
+
+test("Exports (lot 20) : les commandes Amazon attendent leur tri, l'objet ajouté a sa garantie", async () => {
+  const file = join(tmpdir(), "sylas-e2e-amazon-orders.csv");
+  await writeFile(
+    file,
+    [
+      "Website,Order ID,Order Date,Currency,Unit Price,ASIN,Quantity,Order Status,Product Name",
+      "Amazon.fr,405-0000009-0000001,2026-03-15T10:22:33Z,EUR,89.99,B0E2EAAAAA,1,Closed,Perceuse Amazon e2e",
+      "Amazon.fr,405-0000009-0000002,2026-04-02T10:00:00Z,EUR,4.50,B0E2EBBBBB,4,Closed,Piles Amazon e2e",
+      "Amazon.fr,405-0000009-0000003,2026-04-03T10:00:00Z,EUR,9.90,B0E2ECCCCC,1,Closed,Filtres Amazon e2e",
+    ].join("\n"),
+  );
+  await page.goto("/reglages/imports");
+  const amazon = page.getByRole("region", { name: "Amazon", exact: true });
+  await amazon.getByLabel("Fichier Retail.OrderHistory.1.csv").setInputFiles(file);
+  await amazon.getByRole("button", { name: "Importer les commandes" }).click();
+  await expect(amazon.getByRole("status")).toContainText("3 articles à trier");
+
+  const sorting = page.getByRole("region", { name: /Commandes Amazon à trier/ });
+  const line = (name: string) => sorting.getByRole("listitem").filter({ hasText: name });
+  await expect(line("Perceuse Amazon e2e")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sorting.getByRole("button", { name: "Ignorer : Piles Amazon e2e" }).click();
+  await expect(line("Piles Amazon e2e")).toHaveCount(0);
+  await sorting.getByRole("button", { name: "+ Inventaire : Perceuse Amazon e2e" }).click();
+  await expect(line("Perceuse Amazon e2e")).toHaveCount(0);
+  await sorting.getByRole("button", { name: "Ignorer l'article restant" }).click();
+  await sorting.getByRole("button", { name: "Oui, tout ignorer" }).click();
+  await expect(page.getByRole("region", { name: /Commandes Amazon à trier/ })).toHaveCount(0);
+
+  await page.goto("/inventaire/objets?q=Perceuse%20Amazon%20e2e");
+  await page
+    .getByRole("link", { name: /Perceuse Amazon e2e/ })
+    .first()
+    .click();
+  await expect(page.locator('input[name="warrantyUntil"]')).toHaveValue("2028-03-15");
+});

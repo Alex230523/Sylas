@@ -514,6 +514,11 @@ const writesGoThroughActions = {
             message: "Historique Netflix : action « streameo.netflix.import ».",
           },
           {
+            name: "@/domains/inventory/amazon",
+            importNames: ["importAmazonOrders", "addAmazonLine", "ignoreAmazonLines"],
+            message: "Commandes Amazon : actions « inventory.amazon.* ».",
+          },
+          {
             name: "@/domains/hub/requests",
             importNames: ["setRequestStatus"],
             message: "État d'une demande : action « hub.request.status ».",

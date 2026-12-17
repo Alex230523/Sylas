@@ -194,7 +194,7 @@ export async function createObject(
   db: Queryable,
   input: z.input<typeof objectInputSchema>,
   actor: Actor,
-  options: { source?: "sylas" | "wishlist" } = {},
+  options: { source?: "sylas" | "wishlist" | "amazon" } = {},
 ): Promise<string> {
   const data = objectInputSchema.parse(input);
   return withTransaction(db, async (client) => {
