@@ -50,7 +50,7 @@ export function createContractClient(options: ContractClientOptions) {
   const request = createBearerFetch({
     baseUrl: apiBase(options.baseUrl),
     service: "Application",
-    authHint: "crée une nouvelle clé SYLAS dans l'application et colle-la dans Réglages › Méga hub",
+    authHint: "crée une nouvelle clé SYLAS dans l'application et colle-la dans Réglages › Applications",
     fetch: options.fetch,
     signal: options.signal,
     sleep: options.sleep,
@@ -91,7 +91,7 @@ export function createContractClient(options: ContractClientOptions) {
         // Une clé refusée se lit ici en premier : message adapté au méga hub.
         if (error instanceof ConnectorAuthError)
           throw new ConnectorAuthError(
-            "clé refusée par l'application : crée une nouvelle clé SYLAS dans l'application et colle-la dans Réglages › Méga hub",
+            "clé refusée par l'application : crée une nouvelle clé SYLAS dans l'application et colle-la dans Réglages › Applications",
           );
         throw error;
       }

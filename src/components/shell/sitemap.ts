@@ -30,8 +30,8 @@ export const QUICK_LINKS: readonly { href: string; label: string }[] = [
   { href: "/taches", label: "Tâches" },
   { href: "/mails", label: "Mails" },
   { href: "/notes", label: "Notes" },
-  // Le méga hub (Parasport Manager, Prêt, Volte, GitHub) se perdait sous « SYLAS ».
-  { href: "/hub", label: "Méga hub" },
+  // Les projets et leurs applications (Parasport Manager, Prêt, Volte, GitHub) se perdaient sous « SYLAS ».
+  { href: "/hub", label: "Projets" },
 ];
 
 export const SITE: readonly SiteSection[] = [
@@ -224,7 +224,7 @@ export const SITE: readonly SiteSection[] = [
           { href: "/assistant/textes", label: "Briefings et revues" },
         ],
       },
-      single("hub", "Méga hub", "/hub"),
+      single("hub", "Projets", "/hub"),
       single("automatisations", "Automatisations", "/automatisations"),
       single("connecteurs", "Connecteurs", "/connecteurs"),
       {

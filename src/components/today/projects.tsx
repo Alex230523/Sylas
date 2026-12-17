@@ -22,9 +22,9 @@ const TREND = { up: "en hausse", down: "en baisse", flat: "stable" } as const;
  * chiffres viennent de l'application branchée au méga hub ; sans elle, la
  * carte le dit au lieu d'inventer.
  */
-export function ProjectsPanel({ projects }: { projects: ProjectCard[] }) {
+export function ProjectsPanel({ projects, full = false }: { projects: ProjectCard[]; full?: boolean }) {
   return (
-    <Panel id="projets" title="Projets" span={12} aside={<Link href="/hub">Méga hub</Link>}>
+    <Panel id="projets" title="Projets" span={12} aside={full ? <b>{projects.length}</b> : <Link href="/hub">Tout voir</Link>}>
       <ul className="projects">
         {projects.map((p) => (
           <li key={p.id} data-hat={p.id} style={p.color ? ({ "--chip": p.color } as CSSProperties) : undefined}>

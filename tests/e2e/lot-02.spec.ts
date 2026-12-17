@@ -416,7 +416,7 @@ test("automatisations : règles de SYLAS, essai à blanc, briefing lancé, règl
 
 test("méga hub : Powerchair Manager branché, tâche fermée dans l'app après validation", async () => {
   await page.goto("/reglages/hub");
-  await expect(page.getByRole("heading", { name: "Méga hub", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Applications", level: 1 })).toBeVisible();
   await page.getByLabel("Adresse de l'application").fill(E2E_FAKE_APP_URL);
   // Une clé bien formée que l'application refuse : rien n'est enregistré.
   await page.getByLabel("Clé SYLAS (créée dans l'application)").fill(`sylas_app_${"B".repeat(43)}`);
@@ -431,9 +431,10 @@ test("méga hub : Powerchair Manager branché, tâche fermée dans l'app après 
   // Le worker lit l'application (toutes les 5 minutes sur le NAS).
   expect(await worker.connector("app-powerchair-manager")).toMatchObject({ status: "ok" });
   await page.goto("/hub");
-  await expect(page.getByRole("heading", { name: "Méga hub", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Projets", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Powerchair Manager/, level: 2 })).toBeVisible();
-  await expect(page.getByText("FAUTEUILS SUIVIS")).toBeVisible();
+  // Le chiffre paraît deux fois : sur la carte du projet en tête de page, et dans le bloc de l'application.
+  await expect(page.getByRole("region", { name: /^Powerchair Manager/ }).getByText("FAUTEUILS SUIVIS")).toBeVisible();
   await expect(page.getByRole("link", { name: "Contrôler la batterie du fauteuil FR-102" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Fauteuil qui tire à gauche" })).toBeVisible();
   await expectNoA11yViolations(page);

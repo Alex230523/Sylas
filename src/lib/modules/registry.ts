@@ -97,7 +97,7 @@ export const MODULES: readonly ModuleDefinition[] = [
   },
   {
     id: "mega-hub",
-    label: "Méga hub business",
+    label: "Projets (applications)",
     lot: 2,
     difficulty: 3,
     urgency: 4,

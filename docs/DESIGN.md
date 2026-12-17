@@ -41,6 +41,9 @@ Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur blanc 6,0:1 et su
 - Menu latéral (`.side`, lot 14B) : fixe à gauche, il reste en place quand la page défile. En haut la recherche ⌘K et les entrées du quotidien (Aujourd'hui, Agenda, Tâches, Mails, Notes) ; puis les six sections, qui se déplient en place sur leurs modules (la section de la page est ouverte d'office, Échap la replie) ; en bas l'état de SYLAS (vers Réglages › Système), l'accès et l'heure. Sous 1024 px, il devient une barre du haut avec un bouton « Menu ».
 - Onglets d'un module (`.tabs.module-tabs`) : en haut du contenu, posés par la mise en page d'après le plan du site (`src/components/shell/sitemap.ts`) ; une page ne pose plus ses onglets elle-même.
 - Boutons (`.btn`) : fond blanc, bord gris, coins de 10 px ; `.primary` plein bleu, texte blanc ; `.danger` texte et bord rouges. Champs (`.input`, `.select`) : mêmes coins, anneau bleu pâle au focus.
+- Menus déroulants (`.select`, 17 décembre) : la flèche du système est retirée (`appearance: none`) et remplacée par un chevron dessiné, à 14 px du bord droit, pour que tous les menus aient la même tête sur Mac, iPhone et Windows. Tout `<select>` porte la classe `select` ; un menu posé à côté d'un bouton dans un `.cluster` s'aligne sur le bas du bouton (le libellé au-dessus ne le décale plus).
+- Grain (17 décembre) : un bruit très léger (`feTurbulence` en image de fond du `body`, opacité 9 %) donne du papier au gris du fond. Il ne touche ni les cartes ni le texte, et ne coûte aucune requête.
+- Espacement dans une carte : deux blocs qui se suivent dans un `.panel` sont séparés de 12 px (règle commune), pour que les listes, les boutons et les lignes ne se collent plus.
 - Alertes (`.alert[data-tone]`) : fond pâle et bord de la couleur du ton.
 
 ## Composants (`src/components/hud.tsx`)
@@ -69,6 +72,9 @@ Chaque contexte a sa couleur, une **donnée** (Réglages › Contextes), transmi
 - **Bulles des projets** (`.bubble`) : rouge (aujourd'hui ou en retard), jaune (à faire, pas urgent), bleu (rendez-vous de la semaine), vert (tout est en ordre) ; le chiffre est écrit, et le sens est dit aux lecteurs d'écran.
 - **Fenêtre d'une adresse** (`RouteDialog`, `src/components/route-dialog.tsx`) : une carte de projet ou « Historique » ouvre son adresse par-dessus la page (`@modal`) ; fermer revient en arrière. Ouverte directement, la même adresse est une page entière. Ses vues (7 jours, 1 mois, 1 an) se choisissent sans recharger (`Switcher`) : changer d'adresse refermerait la fenêtre.
 - **Semaine** (`.week-grid`) : sept colonnes qui défilent sur téléphone ; « Conflit » et « Journée chargée » sont écrits en toutes lettres, en étiquettes. Aujourd'hui : fond bleu très pâle, jour en bleu et étiquette « Aujourd'hui » (plus de fond jaune, qui se confondait avec une journée chargée).
+
+- **Projets** (ancien « Méga hub », 17 décembre) : la page `/hub` s'appelle Projets ; les cartes des casquettes-projets (Tigerstorm, Parasport Manager, Prêt, Volte) y sont en tête, puis les applications branchées. Les réglages correspondants s'appellent Réglages › Applications. Homestead, perso, santé et sport ne sont pas des projets.
+- **Notes** (17 décembre) : la liste est une grille de cartes (`.note-cards`) avec, sur chaque carte, épingler et supprimer en un geste (boutons d'icône de 44 px, nom pour les lecteurs d'écran) ; l'éditeur perd ses bords tant qu'on n'écrit pas, et sa barre d'outils reste collée en haut.
 
 Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom aux couleurs de SYLAS.
 

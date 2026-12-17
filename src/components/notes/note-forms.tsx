@@ -272,3 +272,49 @@ export function QuoteRemove({ id, label }: { id: string; label: string }) {
     </>
   );
 }
+
+/**
+ * Les gestes d'une carte de la liste des notes : épingler et supprimer, sans
+ * ouvrir la note (17 décembre, demande d'Alex). Supprimer demande confirmation
+ * et retire la note de la liste aussitôt ; elle reste dans l'historique des éléments.
+ */
+export function NoteCardActions({ id, title, pinned }: { id: string; title: string; pinned: boolean }) {
+  const { busy, error, run } = useAction();
+  return (
+    <div className="note-card-actions">
+      <button
+        type="button"
+        className="icon-btn"
+        disabled={busy}
+        onClick={() => void run(() => api(`/api/notes/${id}`, { method: "PATCH", body: { pinned: !pinned } }))}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill={pinned ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden="true"
+        >
+          <path d="M12 17v5M9 3h6l-1 7 4 3v2H6v-2l4-3z" strokeLinejoin="round" />
+        </svg>
+        <span className="sr">
+          {pinned ? "Désépingler" : "Épingler"} « {title} »
+        </span>
+      </button>
+      <button
+        type="button"
+        className="icon-btn danger"
+        disabled={busy}
+        onClick={() => window.confirm(`Supprimer la note « ${title} » ?`) && void run(() => api(`/api/notes/${id}`, { method: "DELETE" }))}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className="sr">Supprimer « {title} »</span>
+      </button>
+      <Feedback error={error} />
+    </div>
+  );
+}

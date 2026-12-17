@@ -7,10 +7,12 @@ import { localDate } from "@/lib/time";
 import { latestBriefing } from "@/domains/assistant/briefings";
 import { HUB_VIEWS, hubCounts, listGithubActivity, listHubApps, listHubEntries, type HubView } from "@/domains/hub/hub";
 import { PRIORITY_LABELS } from "@/domains/hub/requests";
+import { ProjectsPanel } from "@/components/today/projects";
+import { loadProjectCards } from "@/server/project-cards";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
-export const metadata = { title: "Méga hub" };
+export const metadata = { title: "Projets" };
 
 const VIEW_LABELS: Record<HubView, string> = { tout: "Tout", taches: "Tâches", demandes: "Demandes" };
 const CONNECTOR_STATUS: Record<string, Status> = { ok: "ok", error: "critical", needs_auth: "warning", never: "unknown" };
@@ -24,7 +26,9 @@ const GITHUB_KIND: Record<string, string> = {
 const TREND: Record<string, string> = { up: "↑", down: "↓", flat: "→" };
 
 /**
- * Méga hub (ADR 0021) : les tâches et demandes de toutes les applications
+ * Projets (l'ancien « Méga hub », renommé le 17 décembre) : en tête, les
+ * cartes des projets, les mêmes que l'aperçu d'Aujourd'hui ; dessous, le méga
+ * hub (ADR 0021) : les tâches et demandes de toutes les applications
  * d'Alex (Parasport Manager, Prêt, Volte…) dans une seule liste, par
  * urgence ; leurs indicateurs ; l'activité GitHub ; le point du lundi.
  * SYLAS n'agit dans une application qu'après ton clic.
@@ -36,7 +40,8 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
   const sort = params.tri === "app" ? "app" : "urgence";
   const pool = getPool();
   const today = localDate();
-  const [apps, entries, counts, github, weekly] = await Promise.all([
+  const [projects, apps, entries, counts, github, weekly] = await Promise.all([
+    loadProjectCards(pool, today, new Date()),
     listHubApps(pool),
     listHubEntries(pool, { view, sort, app: params.app, limit: 200 }, today),
     hubCounts(pool, today),
@@ -55,16 +60,18 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
     <div className="stack">
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
         <div>
-          <h1 className="page-title">Méga hub</h1>
+          <h1 className="page-title">Projets</h1>
           <p className="page-intro">
-            {counts.openTasks} tâche(s) ouverte(s) dont {counts.urgentTasks} urgente(s) et {counts.overdueTasks} en retard ;{" "}
-            {counts.newRequests} nouvelle(s) demande(s).
+            Tes projets, puis leurs applications : {counts.openTasks} tâche(s) ouverte(s) dont {counts.urgentTasks} urgente(s) et{" "}
+            {counts.overdueTasks} en retard ; {counts.newRequests} nouvelle(s) demande(s).
           </p>
         </div>
         <Link className="lnk" href="/reglages/hub">
           Brancher une application →
         </Link>
       </div>
+
+      {projects.length > 0 && <ProjectsPanel projects={projects} full />}
 
       {apps.length === 0 && (
         <section className="panel">
@@ -196,7 +203,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
           </h2>
           {github.length === 0 ? (
             <Empty>
-              GitHub n&apos;est pas branché : <Link href="/reglages/hub">Réglages › Méga hub</Link>.
+              GitHub n&apos;est pas branché : <Link href="/reglages/hub">Réglages › Applications</Link>.
             </Empty>
           ) : (
             <ul className="list" style={{ gap: 6 }}>
