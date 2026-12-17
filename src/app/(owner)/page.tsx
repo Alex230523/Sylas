@@ -77,8 +77,8 @@ import { getPool, getTrainSource } from "@/server/runtime";
 import { listSlackWaiting } from "@/domains/mail/slack";
 import { SlackWaitingActions } from "@/components/today/slack-waiting";
 import { Suspense } from "react";
-import { listTrainRoutes, trainBoards } from "@/domains/travel/trains";
-import { AwaitTrainBoards } from "@/components/travel/train-board";
+import { getHomeStation, listTrainRoutes, trainBoards, trainsToAppointments } from "@/domains/travel/trains";
+import { AwaitAppointmentTrains, AwaitTrainBoards } from "@/components/travel/train-board";
 import { buildProjectCards } from "@/server/project-cards";
 import { requireOwnerPage } from "@/server/session";
 
@@ -185,8 +185,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
   // Lot 20 : prochains trains des trajets habituels, lus chez iRail pendant que la page s'affiche (Suspense).
   const trainRoutes = travelOn ? await listTrainRoutes(pool) : [];
-  const trainSource = trainRoutes.length ? getTrainSource() : null;
-  const trainBoardsLive = trainSource ? trainBoards(pool, trainSource, { results: 2, limit: 3 }) : null;
+  // Et, avec une gare de départ, les trains vers les prochains rendez-vous dont le lieu est une gare.
+  const homeStation = travelOn ? await getHomeStation(pool) : null;
+  const trainSource = trainRoutes.length || homeStation ? getTrainSource() : null;
+  const trainBoardsLive = trainSource && trainRoutes.length ? trainBoards(pool, trainSource, { results: 2, limit: 3 }) : null;
+  const appointmentTrainsLive = trainSource && homeStation ? trainsToAppointments(pool, trainSource) : null;
 
   const moment: Moment = (MOMENTS as readonly string[]).includes(params.moment ?? "") ? (params.moment as Moment) : momentOf(now);
   const hat = contexts.some((c) => c.id === params.casquette) ? params.casquette! : "";
@@ -900,10 +903,18 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </Panel>
           )}
 
-          {trainBoardsLive && (
+          {(trainBoardsLive || appointmentTrainsLive) && (
             <Panel id="trains" title="Prochains trains" span={12} aside={<Link href="/voyages#trains">Trajets</Link>}>
               <Suspense fallback={<p className="tiny soft">Lecture des horaires…</p>}>
-                <AwaitTrainBoards boards={trainBoardsLive} />
+                <div className="stack">
+                  {appointmentTrainsLive && (
+                    <AwaitAppointmentTrains
+                      appointments={appointmentTrainsLive}
+                      emptyText={trainBoardsLive ? undefined : "Aucun rendez-vous dans une autre gare d'ici demain soir."}
+                    />
+                  )}
+                  {trainBoardsLive && <AwaitTrainBoards boards={trainBoardsLive} />}
+                </div>
               </Suspense>
             </Panel>
           )}

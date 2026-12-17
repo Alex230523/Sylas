@@ -11,6 +11,7 @@ import { runConnectorSync } from "../../src/connectors/runner";
 import { getConnector } from "../../src/connectors/store";
 import { queueBookingRead } from "../../src/domains/halloffame/bookings";
 import { createTrip } from "../../src/domains/travel/trips";
+import { runAction } from "../../src/actions/run";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { FAKE_IMMICH_KEY, FakeImmich } from "../support/fake-immich";
@@ -326,7 +327,7 @@ test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui 
   const trains = page.getByRole("region", { name: /Trains \(SNCB\)/ });
   await expect(trains.getByText("Aucun trajet habituel.", { exact: false })).toBeVisible();
   // Le nom tapé sans accent est retrouvé dans la liste des gares d'iRail.
-  await trains.getByLabel("Départ").fill("gare-temoin nord");
+  await trains.getByLabel("Départ", { exact: true }).fill("gare-temoin nord");
   await trains.getByLabel("Arrivée").fill("Gare-Témoin Sud");
   await trains.getByLabel("Nom (facultatif)").fill("Boulot (e2e)");
   await trains.getByRole("button", { name: "Ajouter le trajet" }).click();
@@ -345,4 +346,29 @@ test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui 
   await page.goto("/voyages");
   await trains.getByRole("button", { name: "Retirer le trajet Gare-Témoin Nord → Gare-Témoin Sud" }).click();
   await expect(trains.getByText("Aucun trajet habituel.", { exact: false })).toBeVisible();
+
+  // Trains vers un rendez-vous : la gare de départ, puis un rendez-vous dont le lieu est une autre gare.
+  await trains.getByLabel("Gare de départ habituelle").fill("Gare-Temoin Nord");
+  await trains.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(trains.getByText("Gare de départ enregistrée.")).toBeVisible();
+  const calendarId = (
+    await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE writable AND removed_at IS NULL ORDER BY display_name LIMIT 1`)
+  ).rows[0]!.id;
+  const start = new Date(Date.now() + 3 * 3_600_000);
+  const hhmm = (d: Date) =>
+    new Intl.DateTimeFormat("fr-BE", { timeZone: "Europe/Brussels", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+  const { id: eventId } = await runAction(pool, { kind: "owner" }, "calendar.event.create", {
+    calendarId,
+    title: "Réunion au sud (e2e)",
+    location: "Gare-Témoin Sud",
+    startDate: localDate(start),
+    startTime: hhmm(start),
+    endTime: hhmm(new Date(start.getTime() + 3_600_000)),
+  });
+  await page.goto("/");
+  const appointments = page.getByRole("region", { name: /Prochains trains/ }).getByRole("list", { name: "Trains vers tes rendez-vous" });
+  await expect(appointments.getByText(/^Pour Réunion au sud \(e2e\) · Gare-Témoin Sud/)).toBeVisible();
+  await expect(appointments.getByRole("list", { name: "Trains pour Réunion au sud (e2e)" }).getByRole("listitem")).toHaveCount(2);
+  await expectNoA11yViolations(page);
+  await runAction(pool, { kind: "owner" }, "calendar.event.delete", { id: eventId });
 });

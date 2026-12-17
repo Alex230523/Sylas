@@ -1,7 +1,8 @@
 import { formatTime } from "../format";
 import { Empty } from "../hud";
-import type { Station, TrainBoard, TrainTrip } from "@/domains/travel/trains";
-import { AddTrainRoute, RemoveTrainRoute } from "./train-forms";
+import { formatDateTime } from "../format";
+import type { AppointmentTrains, Station, TrainBoard, TrainTrip } from "@/domains/travel/trains";
+import { AddTrainRoute, HomeStationForm, RemoveTrainRoute } from "./train-forms";
 
 /**
  * Prochains trains des trajets habituels (lot 20), lus chez iRail : heure,
@@ -88,4 +89,45 @@ export async function AwaitAddTrainRoute({ stations }: { stations: Promise<Stati
     return <p className="tiny warn">La liste des gares d&apos;iRail n&apos;a pas pu être lue : réessaie dans quelques minutes.</p>;
   }
   return <AddTrainRoute stations={list} />;
+}
+
+export async function AwaitHomeStation({ stations, current }: { stations: Promise<Station[] | null>; current: Station | null }) {
+  const list = await stations;
+  if (!list?.length) return null;
+  return <HomeStationForm stations={list} current={current} />;
+}
+
+/** Trains vers les prochains rendez-vous (lot 20) : les deux derniers qui arrivent à temps, marge comprise. */
+export async function AwaitAppointmentTrains({
+  appointments,
+  emptyText,
+}: {
+  appointments: Promise<AppointmentTrains[]>;
+  emptyText?: string;
+}) {
+  const list = await appointments;
+  if (!list.length) return emptyText ? <p className="tiny soft">{emptyText}</p> : null;
+  return (
+    <ul className="list" aria-label="Trains vers tes rendez-vous" style={{ gap: 14 }}>
+      {list.map((a) => {
+        const name = `${a.title} · ${a.station.name}, ${formatDateTime(a.start)}`;
+        return (
+          <li key={`${a.eventId}-${a.start.toISOString()}`} className="stack" style={{ gap: 6 }}>
+            <strong>Pour {name}</strong>
+            {a.unavailable ? (
+              <p className="tiny warn">iRail ne répond pas pour ce trajet : réessaie dans quelques minutes.</p>
+            ) : a.trips.length === 0 ? (
+              <p className="tiny soft">Aucun train n&apos;arrive à temps : regarde un départ plus tôt, ou un autre moyen.</p>
+            ) : (
+              <ul className="list" aria-label={`Trains pour ${a.title}`} style={{ gap: 4 }}>
+                {a.trips.map((t, i) => (
+                  <TripLine key={`${t.departure}-${i}`} trip={t} />
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
