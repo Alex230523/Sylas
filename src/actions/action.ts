@@ -2,7 +2,10 @@ import type { z } from "zod";
 import type { Actor } from "../lib/audit/audit";
 import type { Keyring } from "../lib/crypto/field-encryption";
 import type { PoolClient } from "../lib/db";
+import { agentOpensModule, effectivePolicy, type AgentGrant, type AgentPolicy } from "../lib/agents";
 import { allowsSpace, type SharedSpace, type SpaceGrant, type SpaceLevel } from "../lib/spaces";
+
+export type { AgentPolicy } from "../lib/agents";
 
 /**
  * La couche d'actions (ADR 0045, lot 15) : toute écriture passe par une
@@ -25,8 +28,11 @@ export type TokenScope = (typeof TOKEN_SCOPES)[number];
  * - `member` : un proche invité (lot 16), avec les espaces qu'Alex lui a
  *   ouverts. `runAction` relit ces espaces en base avant de décider : ceux
  *   que la porte a mis dans la demande ne font jamais foi.
- * - `agent` : une IA qui agit (assistant, agents du lot 17), soumise à la
- *   matrice d'autonomie (ADR 0050).
+ * - `agent` : une IA qui agit (l'assistant, ou un agent du lot 17 désigné
+ *   par son identifiant), soumise à la matrice d'autonomie (ADR 0050).
+ *   `runAction` relit ce qu'Alex lui accorde (`grant`) en base avant de
+ *   décider ; `approved` n'est posé que par l'exécution d'une proposition
+ *   qu'Alex a validée, jamais par une porte.
  * - `system` : le worker, une automatisation, un connecteur — du code de
  *   SYLAS lui-même, jamais une requête venue de dehors.
  */
@@ -34,11 +40,8 @@ export type Principal =
   | { kind: "owner" }
   | { kind: "token"; scope: TokenScope; tokenId: string }
   | { kind: "member"; userId: string; spaces: readonly SpaceGrant[] }
-  | { kind: "agent"; agentId: string }
+  | { kind: "agent"; agentId: string; grant?: AgentGrant; approved?: boolean }
   | { kind: "system"; actor: Actor };
-
-/** ADR 0050 : ce qu'une IA peut faire seule, ce qui demande la validation d'Alex, ce qui lui est interdit. */
-export type AgentPolicy = "autonomous" | "validation" | "forbidden";
 
 /**
  * Ce que la porte prête à l'action en plus de la base. Le trousseau est
@@ -95,7 +98,7 @@ export type Authorization = { allowed: true } | { allowed: false; reason: string
  */
 export function authorize(
   principal: Principal,
-  action: Pick<ActionDefinition, "name" | "agents" | "tokenScopes" | "space">,
+  action: Pick<ActionDefinition, "name" | "module" | "agents" | "tokenScopes" | "space">,
 ): Authorization {
   switch (principal.kind) {
     case "owner":
@@ -113,12 +116,19 @@ export function authorize(
             allowed: false,
             reason: `l'espace « ${action.space.id} » n'est pas ouvert en ${action.space.level === "write" ? "écriture" : "lecture"}`,
           };
-    case "agent":
-      if (action.agents === "autonomous") return { allowed: true };
+    case "agent": {
+      const grant = principal.grant;
+      if (!grant?.active) return { allowed: false, reason: "cet agent n'est pas actif (révoqué, expiré, ou arrêt général)" };
+      if (!agentOpensModule(grant, action.module)) {
+        return { allowed: false, reason: `le module « ${action.module} » n'est pas ouvert à cet agent` };
+      }
+      const policy = effectivePolicy(action.agents, grant.overrides[action.name]);
+      if (policy === "autonomous" || (policy === "validation" && principal.approved === true)) return { allowed: true };
       return {
         allowed: false,
-        reason: action.agents === "validation" ? `${action.name} demande la validation d'Alex` : `${action.name} est interdit aux agents`,
+        reason: policy === "validation" ? `${action.name} demande la validation d'Alex` : `${action.name} est interdit aux agents`,
       };
+    }
   }
 }
 

@@ -12,6 +12,11 @@ const SECTIONS = [
   { href: "/reglages/securite", title: "Sécurité", text: "Passkeys, second facteur TOTP, codes de récupération, sessions, mot de passe." },
   { href: "/reglages/proches", title: "Proches", text: "Inviter cinq proches au plus, choisir les espaces partagés, retirer un accès." },
   {
+    href: "/reglages/agents",
+    title: "Agents",
+    text: "Claude Desktop et Claude Code : jetons, modules ouverts, règles par action, journal, arrêt général.",
+  },
+  {
     href: "/reglages/notifications",
     title: "Notifications",
     text: "Recevoir les alertes de SYLAS sur cet appareil (iPhone installé en PWA).",

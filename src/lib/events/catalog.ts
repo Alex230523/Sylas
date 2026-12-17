@@ -51,7 +51,7 @@ const calendarOperation = z.enum(["create", "update", "delete"]);
 const mailFolder = z.enum(["inbox", "sent", "archive", "drafts", "spam", "trash", "other"]);
 const mailType = z.enum(["action", "info", "facture", "billet", "commande", "newsletter"]);
 const parcelStatus = z.enum(["ordered", "shipped", "delivered", "returned", "cancelled"]);
-const proposalSource = z.enum(["assistant", "siri", "automation"]);
+const proposalSource = z.enum(["assistant", "siri", "automation", "agent"]);
 const ticketCategory = z.enum([
   "cinema",
   "concert",
@@ -194,6 +194,12 @@ export const EVENT_SCHEMAS = {
   // Zone « Déposer » (17 décembre 2026) : combien, jamais quoi.
   "document.read": z.object({ facts: count, tasks: count }),
   "drop.sorted": z.object({ items: count }),
+  // Lot 17 : les agents. Jamais le jeton, ni les paramètres d'une demande.
+  "agent.created": z.object({ client: z.string(), modules: count }),
+  "agent.updated": z.object({ modules: count }),
+  "agent.revoked": z.object({}),
+  "agent.policy_changed": z.object({ policy: z.enum(["autonomous", "validation", "forbidden", "default"]) }),
+  "agents.paused": z.object({ paused: z.boolean() }),
   // Lot 4 · Finances (ADR 0026, 0027) : jamais un montant, un bénéficiaire ni une catégorie.
   "finance.category_queued": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
   "finance.category_pushed": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
@@ -424,6 +430,11 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "document.import_failed": "Document : rangement en échec",
   "document.read": "Document lu par Claude",
   "drop.sorted": "Dépôt trié",
+  "agent.created": "Agents : agent créé",
+  "agent.updated": "Agents : agent modifié",
+  "agent.revoked": "Agents : agent révoqué",
+  "agent.policy_changed": "Agents : règle d'une action",
+  "agents.paused": "Agents : arrêt général",
   "finance.category_queued": "Finances : catégorie à écrire dans Actual",
   "finance.category_pushed": "Finances : catégorie écrite dans Actual",
   "finance.category_conflicted": "Finances : catégorie déjà changée dans Actual",

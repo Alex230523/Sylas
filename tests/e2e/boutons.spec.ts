@@ -35,6 +35,7 @@ const PAGES = [
       "notes",
       "notifications",
       "photos",
+      "agents",
       "proches",
       "raccourcis",
       "securite",

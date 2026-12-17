@@ -13,12 +13,17 @@ import { api } from "../use-api";
 export type ProposalView = {
   id: string;
   summary: string;
-  source: "assistant" | "siri" | "automation";
+  source: "assistant" | "siri" | "automation" | "agent";
   status: "proposed" | "accepted" | "rejected" | "failed" | "expired";
   error: string | null;
 };
 
-const SOURCE: Record<ProposalView["source"], string> = { assistant: "Assistant", siri: "Siri", automation: "Automatisation" };
+const SOURCE: Record<ProposalView["source"], string> = {
+  assistant: "Assistant",
+  siri: "Siri",
+  automation: "Automatisation",
+  agent: "Agent",
+};
 const STATUS: Record<ProposalView["status"], string> = {
   proposed: "En attente",
   accepted: "Validée",

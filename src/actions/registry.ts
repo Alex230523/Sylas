@@ -1,3 +1,4 @@
+import * as agents from "./agents";
 import * as agenda from "./agenda";
 import * as business from "./business";
 import * as crm from "./crm";
@@ -285,6 +286,11 @@ const ACTIONS = {
   "streameo.profile.assign": home.assignStreameoProfileAction,
   "streameo.watch.forget_mine": spaces.forgetMyWatchAction,
   "streameo.settings.update": home.updateMediaSettingsAction,
+  "agents.create": agents.createAgentAction,
+  "agents.update": agents.updateAgentAction,
+  "agents.revoke": agents.revokeAgentAction,
+  "agents.policy.set": agents.setAgentPolicyAction,
+  "agents.pause": agents.pauseAgentsAction,
   "members.invite": members.inviteMemberAction,
   "members.invitation.revoke": members.revokeInvitationAction,
   "members.spaces.set": members.setMemberSpacesAction,
