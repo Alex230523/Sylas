@@ -1288,6 +1288,17 @@ details > summary::-webkit-details-marker {
   align-items: flex-end;
   gap: 10px;
 }
+/* Une tâche de la semaine glissée au-dessus du carnet : il s'éclaire pour dire qu'il la reprend. */
+.carnet[data-drop] .carnet-toggle,
+.carnet[data-drop] .carnet-sheet {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+  background: var(--accent-soft);
+}
+.week-col .event[draggable="true"],
+.flow-band-tasks a {
+  cursor: grab;
+}
 .carnet-count {
   min-width: 22px;
   height: 22px;

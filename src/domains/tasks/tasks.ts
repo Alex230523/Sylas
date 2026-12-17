@@ -738,3 +738,20 @@ export async function taskKpis(db: Queryable, today = localDate()): Promise<Task
     })),
   };
 }
+
+/**
+ * Les tâches d'où viennent ces créneaux de l'agenda (lien « planned_in ») :
+ * l'agenda les rend glissables vers le carnet (17 décembre).
+ */
+export async function tasksPlannedIn(db: Queryable, eventIds: readonly string[]): Promise<Map<string, string>> {
+  if (!eventIds.length) return new Map();
+  const rows = (
+    await db.query<{ event_id: string; task_id: string }>(
+      `SELECT l.to_item_id AS event_id, l.from_item_id AS task_id
+         FROM item_links l JOIN tasks t ON t.item_id = l.from_item_id
+        WHERE l.relation = 'planned_in' AND l.to_item_id = ANY($1::uuid[]) AND t.status NOT IN ('done', 'cancelled')`,
+      [eventIds],
+    )
+  ).rows;
+  return new Map(rows.map((r) => [r.event_id, r.task_id]));
+}

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { planTaskInCalendar, planTaskSchema } from "../automations/plan-task";
+import { planTaskInCalendar, planTaskSchema, unplanTask } from "../automations/plan-task";
 import { markMaintenanceDone } from "../domains/sport/equipment";
 import { captureInputSchema, captureTask } from "../domains/tasks/capture";
 import {
@@ -90,6 +90,17 @@ export const planTaskAction = defineAction({
   agents: "validation",
   input: z.object({ id: z.uuid(), slot: planTaskSchema }),
   run: ({ db, actor }, { id, slot }) => planTaskInCalendar(db, id, slot, actor),
+});
+
+export const unplanTaskAction = defineAction({
+  name: "tasks.unplan",
+  module: "taches",
+  summary: "Remettre une tâche au carnet (sans jour ; ses créneaux à venir sont retirés de l'agenda)",
+  effect: "update",
+  // ADR 0050 : réorganiser l'agenda se fait sur validation, comme placer une tâche.
+  agents: "validation",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, { id }) => unplanTask(db, id, actor),
 });
 
 export const maintenanceDoneAction = defineAction({

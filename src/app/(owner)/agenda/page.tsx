@@ -10,7 +10,7 @@ import { listOccurrences } from "@/domains/calendar/events";
 import { flowOccurrences, listFlowBlocks, listFlowTasks } from "@/domains/calendar/flow";
 import { listContexts } from "@/lib/contexts/contexts";
 import { pendingChangesCount } from "@/domains/calendar/outbox";
-import { listUnscheduledTasks } from "@/domains/tasks/tasks";
+import { listUnscheduledTasks, tasksPlannedIn } from "@/domains/tasks/tasks";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -45,6 +45,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       .filter((t) => t.blockId === o.blockId && t.date === o.date)
       .map((t) => ({ id: t.id, title: t.title, estimateMinutes: t.estimateMinutes, done: t.status === "done" })),
   }));
+  const plannedTasks = await tasksPlannedIn(pool, [...new Set(occurrences.map((o) => o.eventId))]);
   const carnet = tasks.map((t) => ({
     id: t.id,
     title: t.title,
@@ -98,7 +99,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       <WeekPlanner
         days={days}
         today={today}
-        segments={toWeekSegments(occurrences, days)}
+        segments={toWeekSegments(occurrences, days, plannedTasks)}
         flows={flows}
         tasks={carnet}
         canPlan={writable.length > 0}
