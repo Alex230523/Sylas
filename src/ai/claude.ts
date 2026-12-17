@@ -64,8 +64,11 @@ export type MessagesResponse = Omit<z.infer<typeof messagesResponseSchema>, "con
   requestId: string | null;
 };
 
-/** Erreur renvoyée par l'API (ou le réseau). Le message ne contient jamais le contenu échangé. */
-export class ClaudeApiError extends Error {
+/**
+ * Erreur d'un fournisseur d'IA (API ou réseau), quel qu'il soit (lot 18). Le
+ * message ne contient jamais le contenu échangé.
+ */
+export class ProviderApiError extends Error {
   constructor(
     message: string,
     readonly status: number | null,
@@ -73,13 +76,28 @@ export class ClaudeApiError extends Error {
     readonly requestId: string | null,
   ) {
     super(message);
+    this.name = "ProviderApiError";
+  }
+}
+
+/** Erreur renvoyée par l'API Claude (ou le réseau). */
+export class ClaudeApiError extends ProviderApiError {
+  constructor(message: string, status: number | null, errorType: string | null, requestId: string | null) {
+    super(message, status, errorType, requestId);
     this.name = "ClaudeApiError";
   }
 }
 
-export type ClaudeClient = {
+/**
+ * L'interface d'un fournisseur (lot 18, ADR 0048) : une requête au format de
+ * la passerelle — celui de l'API Messages de Claude, le premier adaptateur —
+ * et une réponse au même format. Un autre fournisseur traduit dans les deux
+ * sens (`ollama.ts`).
+ */
+export type ProviderClient = {
   messages(request: MessagesRequest, signal?: AbortSignal): Promise<MessagesResponse>;
 };
+export type ClaudeClient = ProviderClient;
 
 export type ClaudeClientOptions = {
   apiKey: string;

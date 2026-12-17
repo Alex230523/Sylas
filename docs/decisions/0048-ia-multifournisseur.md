@@ -21,6 +21,19 @@ La passerelle parle le format de l'API Claude. Le Masterplan (§12) veut pouvoir
 - Les prix sont déjà en base ([0044](0044-budget-en-euros.md)).
 - Le masquage par expressions régulières n'est pas une anonymisation : la politique des données décide de ce qui part, pas le masquage.
 
+## Mise en œuvre (lot 18, 17/12/2026)
+
+- **Interface « fournisseur »** : la requête et la réponse gardent le format de l'API Messages (Claude, premier adaptateur) ; Ollama traduit dans les deux sens (`src/ai/ollama.ts`). Aucune dépendance ajoutée.
+- **Politique des données** (`src/ai/policy.ts`) :
+  - quatre catégories, publique, personnelle, de tiers et finances ; la santé n'en est pas une ;
+  - chaque usage déclare les siennes, chaque fournisseur reçoit celles qu'Alex coche (table `ai_providers`) ;
+  - un fournisseur qui entraîne sur les données ne reçoit que « publique ».
+- **Routage** (table `ai_routes`) :
+  - par usage, un modèle préféré et un secours ;
+  - sans route, le modèle Claude de l'usage, comme avant ;
+  - le secours ne sert qu'en cas de panne, jamais après un refus.
+- **Évaluation avant adoption** : `npm run ai:eval -- --modele ollama:<nom>`.
+
 ## Alternatives écartées
 
 - **Une bibliothèque d'abstraction tierce** : une dépendance de plus pour une interface de quelques fonctions.

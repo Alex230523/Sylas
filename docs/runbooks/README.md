@@ -43,4 +43,5 @@ Lot 19 : [Hors ligne](hors-ligne.md) — vérifier la copie de l'appareil en mod
 | [Ajouter un appareil connecté](ajouter-un-appareil-connecte.md)        | Un appareil dans Home Assistant, puis relié à l'électricité ou à l'eau du plan sans taper d'identifiant   |
 | [Brancher Streameo](brancher-streameo.md)                              | Lot 9 : jeton « Streameo », adresse, vérifier la reprise et la soirée                                     |
 | [Brancher Claude](brancher-claude.md)                                  | Lot 17 : agent, extension Claude Desktop, commande Claude Code, vérifier, arrêter                         |
+| [Un modèle local avec Ollama](modele-local-ollama.md)                  | Lot 18 : installer Ollama sur le Mac, le brancher, évaluer le tri, choisir le modèle d'un usage           |
 | [Inviter un proche](inviter-un-proche.md)                              | Lot 16 : place dans Tailscale, lien d'invitation SYLAS, passkey et second facteur, retirer un accès       |

@@ -351,6 +351,9 @@ export const EVENT_SCHEMAS = {
     kind: z.enum(["hosting", "storage", "domain", "subscription", "other"]),
   }),
   "ai.prices_updated": z.object({ model: id }),
+  // Lot 18 : fournisseurs et routage de l'IA (jamais une adresse ni un modèle : ce qui a changé).
+  "ai.provider_changed": z.object({ provider: z.enum(["anthropic", "ollama"]), enabled: z.boolean(), categories: count }),
+  "ai.route_changed": z.object({ purpose: id, routed: z.boolean(), fallback: z.boolean() }),
   // Lot 14B · Fenêtres des projets : la nature de ce qui change, jamais un montant ni un nom.
   "business.allowance_cap_saved": z.object({ kind: allowanceKind, year: z.number().int() }),
   "business.allowance_changed": z.object({ action: z.enum(["created", "deleted"]), kind: allowanceKind }),
@@ -523,6 +526,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "business.funding_changed": "Projets : sponsor ou subside",
   "business.payout_changed": "Projets : versement reçu",
   "ai.prices_updated": "IA : prix d'un modèle",
+  "ai.provider_changed": "IA : fournisseur",
+  "ai.route_changed": "IA : modèle d'un usage",
 };
 
 export function isEventType(value: string): value is EventType {
