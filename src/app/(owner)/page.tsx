@@ -388,6 +388,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const plan = rotation?.plan ?? null;
   const lightSession = Boolean(readiness && readinessSuggestsLight(readiness.level));
   const toClassify = budgets.reduce((n, b) => n + b.toClassify, 0);
+  // « On t'attend » : les mails à traiter qui demandent une réponse (le tri l'a dit), les plus urgents d'abord.
+  const replyMails = mails.filter((m) => m.triage.needsReply !== false).slice(0, 3);
   const pendingVisit = rotation?.pending[0] ?? null;
   const remarks = Boolean(pendingVisit) || (lightSession && plan?.kind === "planned") || toClassify > 0;
 
@@ -670,32 +672,71 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 )}
               </Panel>
             )}
-            {tasksOn && (waitingTasks.length > 0 || (mailCounts?.["a-traiter"] ?? 0) > 0) && (
+            {(tasksOn || mailsOn) && (
               <Panel id="attente" title="Qui attend quoi" span={12}>
-                <ul className="facts-list">
-                  {waitingTasks.map((t) => {
-                    const age = daysBetween(localDate(t.updatedAt), today);
-                    return (
-                      <li key={t.id} data-hat={t.contextId ?? ""}>
-                        <span className="fact-text">
-                          <Link href={`/taches/${t.id}`}>{t.title}</Link>
-                          <span className="tiny soft"> · j&apos;attends {t.waitingFor ?? "une réponse"}</span>
-                        </span>
-                        <span className="mono tiny" data-tone={age > 7 ? "warning" : undefined}>
-                          {age} j
-                        </span>
-                      </li>
-                    );
-                  })}
-                  {mailCounts && mailCounts["a-traiter"] > 0 && (
-                    <li>
-                      <span className="fact-text">On attend ta réponse : {plural(mailCounts["a-traiter"], "mail")}</span>
-                      <Link className="tiny" href="/mails">
-                        Répondre
-                      </Link>
-                    </li>
-                  )}
-                </ul>
+                {waitingTasks.length === 0 && replyMails.length === 0 ? (
+                  <Empty>
+                    Personne n&apos;attend rien de toi, et tu n&apos;attends personne. Une tâche mise « en attente de … » se suit ici.
+                  </Empty>
+                ) : (
+                  <div className="stack" style={{ gap: 6 }}>
+                    {replyMails.length > 0 && (
+                      <>
+                        <p className="waiting-group" data-tone="critical">
+                          On t&apos;attend
+                        </p>
+                        <ul className="facts-list">
+                          {replyMails.map((m) => {
+                            const age = daysBetween(localDate(m.receivedAt), today);
+                            return (
+                              <li key={m.itemId}>
+                                <span className="fact-text">
+                                  {m.subject || "(sans objet)"}
+                                  <span className="tiny soft"> · {m.from?.name || m.from?.address || "expéditeur inconnu"}</span>
+                                </span>
+                                <span className="mono tiny" data-tone={age > 2 ? "critical" : undefined}>
+                                  {age} j
+                                </span>
+                                <Link className="btn small" href={`/mails/${m.itemId}`} aria-label={`Répondre : ${m.subject}`}>
+                                  Répondre
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                        {(mailCounts?.["a-traiter"] ?? 0) > replyMails.length && (
+                          <p className="tiny">
+                            <Link href="/mails">{plural(mailCounts!["a-traiter"] - replyMails.length, "autre mail")} à traiter</Link>
+                          </p>
+                        )}
+                      </>
+                    )}
+                    {waitingTasks.length > 0 && (
+                      <>
+                        <p className="waiting-group">Tu attends</p>
+                        <ul className="facts-list">
+                          {waitingTasks.map((t) => {
+                            const age = daysBetween(localDate(t.updatedAt), today);
+                            return (
+                              <li key={t.id} data-hat={t.contextId ?? ""}>
+                                <span className="fact-text">
+                                  {t.title}
+                                  <span className="tiny soft"> · {t.waitingFor ?? "une réponse"}</span>
+                                </span>
+                                <span className="mono tiny" data-tone={age > 14 ? "critical" : age > 7 ? "warning" : undefined}>
+                                  {age} j
+                                </span>
+                                <Link className="btn small" href={`/taches/${t.id}`} aria-label={`Relancer : ${t.title}`}>
+                                  Relancer
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                )}
               </Panel>
             )}
             {mailsOn && (
@@ -717,7 +758,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               <ul className="facts-list">
                 {facts.map((f, i) => (
                   <li key={`${f.kind}-${i}`}>
-                    <span className="fact-kind" data-tone={f.tone}>
+                    <span className="fact-kind" data-tone={f.tone} data-kind={f.kind}>
                       {f.kind}
                     </span>
                     <span className="fact-text">{f.text}</span>
@@ -891,6 +932,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       )}
 
       {budgets.length > 0 && flow && <FinancesPanel budgets={budgets} flow={flow} monthName={MONTHS[month - 1]!} />}
+      {financesOn && budgets.length === 0 && (
+        <Panel id="finances" title={`Finances · ${MONTHS[month - 1]}`} span={12} aside={<Link href="/reglages/finances">Brancher</Link>}>
+          <p className="soft">
+            Aucun budget branché pour l&apos;instant. Branche Actual Budget dans <Link href="/reglages/finances">Réglages › Finances</Link>{" "}
+            : le solde, les entrées, les sorties et les dépenses du mois s&apos;afficheront ici.
+          </p>
+        </Panel>
+      )}
 
       {projects.length > 0 && <ProjectsPanel projects={projects} />}
 

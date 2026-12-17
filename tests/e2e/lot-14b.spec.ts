@@ -87,6 +87,14 @@ test("le bandeau, les finances du mois et le sport suivent la maquette", async (
   await expect(page.getByRole("region", { name: "Prochaine chose" }).getByRole("link", { name: "Mode concentration" })).toBeVisible();
   const finances = page.getByRole("region", { name: /^Finances ·/ });
   await expect(finances.getByText("Sorties du mois")).toBeVisible();
+  // Qui attend quoi, comme la maquette : ce qu'on attend de toi (mails), puis ce que tu attends (tâches), avec leur geste.
+  await createTask(pool, { title: "Recevoir le devis (e2e-14b)", status: "waiting", waitingFor: "le menuisier" }, "owner");
+  await page.reload();
+  const waiting = page.getByRole("region", { name: "Qui attend quoi" });
+  await expect(waiting.getByText("On t'attend")).toBeVisible();
+  await expect(waiting.getByRole("link", { name: /^Répondre :/ }).first()).toBeVisible();
+  await expect(waiting.getByText("Tu attends")).toBeVisible();
+  await expect(waiting.getByRole("link", { name: /^Relancer :/ }).first()).toBeVisible();
   await expect(finances.getByRole("heading", { name: "Dépenses par catégorie" })).toBeVisible();
   const sport = page.getByRole("region", { name: /^Santé et sport/ });
   // La légende du graphe (son tableau pour lecteur d'écran porte la même phrase).
@@ -144,11 +152,25 @@ test("le mode concentration coche la tâche", async () => {
 });
 
 test("la carte Tigerstorm s'ouvre en fenêtre : un sponsor et une journée défrayée", async () => {
-  await page.goto("/");
-  await page
+  // Depuis la page Projets, un clic n'importe où sur la carte (pas seulement le titre) ouvre la fenêtre.
+  await page.goto("/hub");
+  const hubCard = page
     .getByRole("region", { name: /^Projets/ })
-    .getByRole("link", { name: "Tigerstorm" })
-    .click();
+    .getByRole("listitem")
+    .filter({ hasText: "Tigerstorm" });
+  const box = (await hubCard.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 12);
+  await expect(page.getByRole("dialog", { name: "Tigerstorm" })).toBeVisible();
+  await expect(page).toHaveURL(/\/projets\/tigerstorm$/);
+
+  await page.goto("/");
+  const card = page
+    .getByRole("region", { name: /^Projets/ })
+    .getByRole("listitem")
+    .filter({ hasText: "Tigerstorm" });
+  await card.scrollIntoViewIfNeeded();
+  const cardBox = (await card.boundingBox())!;
+  await page.mouse.click(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height - 12);
   const dialog = page.getByRole("dialog", { name: "Tigerstorm" });
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/\/projets\/tigerstorm$/);
