@@ -4,7 +4,7 @@ Le journal de toutes les séances (Apple Santé, arrivée à la salle, saisie), 
 
 TypeScript pur comme tout le cœur (ADR 0002). Les mesures d'Apple Santé (sommeil, VFC, pouls au repos, poids, pas, pleine conscience, énergie active) appartiennent au module **Santé** (`src/domains/health/metrics.ts`, chiffrées) : ce module les y range à la réception et n'en garde lui-même que la forme du jour (un niveau et des raisons). Le connecteur Strava est dans `src/connectors/strava.ts` (+ `strava/api.ts`, `sport-accounts.ts`).
 
-**Rien de ce module ne part chez Claude.** Les données de Strava ne deviennent jamais des éléments et ne sont gardées que 7 jours (accord de l'API Strava).
+**Rien de ce module ne part chez Claude.** Les données de l'API Strava ne deviennent jamais des éléments et ne sont gardées que 7 jours (accord de l'API Strava) ; l'archive Strava d'Alex, elle, est importée comme des séances (ADR 0028, complément du 17 décembre).
 
 ## Fichiers
 
@@ -21,6 +21,9 @@ TypeScript pur comme tout le cœur (ADR 0002). Les mesures d'Apple Santé (somme
 | `goals.ts`           | Objectifs (élément `goal`), évaluation, médailles gagnées, records notés sur la séance                                                                                                                                      | non   |
 | `equipment.ts`       | Matériel (vélos, chaussures), kilomètres calculés, entretiens (intervalle, état, tâche de rappel, « c'est fait »)                                                                                                           | non   |
 | `readiness-store.ts` | Forme du jour calculée et gardée (`sport_readiness`), notification déjà faite                                                                                                                                               | non   |
+| `tracks.ts`          | Traces GPS : lecture GPX, TCX et FIT (sans dépendance), allègement, distance et dénivelé, forme stockée                                                                                                                     | oui   |
+| `strava-archive.ts`  | Archive Strava d'Alex : `activities.csv` (dates anglaises ou françaises, colonnes en double), filtre par sport                                                                                                              | oui   |
+| `treks.ts`           | Section Trek : import de l'archive (rejouable, rapproché d'Apple Santé), trace chiffrée, liste des treks, regrouper, séparer, compagnons                                                                                    | non   |
 | `strava.ts`          | Cache d'affichage de Strava : lecture (7 jours), écriture par le connecteur, purge, lien vers une activité                                                                                                                  | non   |
 
 ## Tables (migration 0018)
@@ -40,12 +43,14 @@ TypeScript pur comme tout le cœur (ADR 0002). Les mesures d'Apple Santé (somme
 | `apple_health_receipts` | Envois reçus : nombres seulement (séances créées et mises à jour, mesures, ignoré), nom de l'automatisation                                                                                           |
 | `strava_activities`     | Cache Strava : activités (nom, sport, début, distance, durée, dénivelé, kudos, matériel), lues il y a 7 jours au plus                                                                                 |
 | `strava_gear`           | Cache Strava : matériel (vélo ou chaussures) et son compteur                                                                                                                                          |
+| `workout_tracks`        | (migration 0043) Trace d'une séance, chiffrée, 2 000 points au plus ; d'où elle vient (archive Strava, Apple Santé)                                                                                   |
+| `treks`, `trek_days`    | (migration 0043) Un trek de plusieurs jours (élément `trek`) et ses jours, une séance par jour                                                                                                        |
 
 Les mesures sont dans `health_metrics` (module Santé, même migration).
 
 ## Événements
 
-- **Émis** : `sport.workout_recorded` (source, sport, par où : Apple Santé, confirmation, saisie), `sport.arrival_noted`, `sport.workout_dismissed`, `sport.workout_changed` (champs changés), `sport.health_received` (nombres), `sport.goal_achieved`, `sport.medal_earned` (code), `sport.record_set` (sortes), `sport.skill_progressed` (étape), `sport.maintenance_done` (automatique ou non), `health.metrics_received` (nombre et sortes de mesures), plus `item.*` et `connector.sync_*`. Jamais une mesure, un nom de séance ou une note.
+- **Émis** : `sport.workout_recorded` (source, sport, par où : Apple Santé, confirmation, saisie), `sport.arrival_noted`, `sport.workout_dismissed`, `sport.workout_changed` (champs changés), `sport.health_received` (nombres), `sport.goal_achieved`, `sport.medal_earned` (code), `sport.record_set` (sortes), `sport.skill_progressed` (étape), `sport.maintenance_done` (automatique ou non), `sport.strava_archive_imported` (nombres), `sport.trek_changed` (nombre de jours), `health.metrics_received` (nombre et sortes de mesures), plus `item.*` et `connector.sync_*`. Jamais une mesure, un nom de séance ou une note.
 - **Audit** : `sport.settings_changed`, `sport.routine_*`, `sport.skill_*`, `sport.equipment_saved`, `sport.equipment_retired`, `sport.maintenance_saved`, `sport.strava_app_saved`, `sport.strava_connected`, `sport.strava_disconnected` ; `health.record_viewed` à l'ouverture de Santé › Mesures.
 - **Écoutés** (règles de `src/automations/sport-reminders.ts`) : `sport.workout_recorded` → « Séance enregistrée seule » (records, médailles, objectifs) ; `health.metrics_received` → « Séance adaptée à la forme ».
 

@@ -17,6 +17,7 @@ Procédures écrites à l'avance, pour les jours calmes comme pour les jours de 
 | [Accès d'urgence](acces-d-urgence.md)                                  | Plus aucun moyen de se connecter ; un proche doit accéder à SYLAS                                         |
 | [Connecter Apple Calendar](connecter-apple-calendar.md)                | Lot 1 : brancher iCloud et Parasport Manager, ou réautoriser                                              |
 | [Importer depuis Notion](importer-depuis-notion.md)                    | Lot 1 : tâches ; lot 5 : habitudes ; lot 7 : notes, citations, Homestead ; lot 8 : bibliothèque, wishlist |
+| [Importer l'archive Strava](importer-archive-strava.md)                | Section Trek : les randonnées d'avant SYLAS, avec leurs traces                                            |
 | [Raccourci « Note dans SYLAS »](raccourci-siri.md)                     | Lot 1 : capturer une tâche avec Siri ou la feuille de partage                                             |
 | [Clé Claude et plafond de dépense](cle-claude-et-budget.md)            | Lot 2 : donner une clé à SYLAS, changer de clé, plafond atteint, jeu de test du tri                       |
 | [Brancher Gmail et le Workspace de Prêt](brancher-gmail.md)            | Lot 2 : application Google, autorisation du Workspace, boîtes Google, réautoriser                         |

@@ -197,7 +197,7 @@ export const EVENT_SCHEMAS = {
   "finance.advance_marked": z.object({ contextId: z.string().nullable() }),
   // Lot 5 · Sport (ADR 0028) : jamais un nom de séance, une note ni une mesure de santé.
   "sport.workout_recorded": z.object({
-    source: z.enum(["apple_health", "basic_fit", "manual"]),
+    source: z.enum(["apple_health", "basic_fit", "manual", "strava_archive"]),
     sport: z.string(),
     via: z.enum(["apple_health", "manual", "merge", "confirmation"]),
   }),
@@ -211,6 +211,9 @@ export const EVENT_SCHEMAS = {
   // skillId : ajouté au lot 6 (trophée « Compétence maîtrisée ») ; absent des événements plus anciens.
   "sport.skill_progressed": z.object({ step: count, steps: count, skillId: id.optional() }),
   "sport.maintenance_done": z.object({ automatic: z.boolean() }),
+  // Section Trek (17 décembre 2026) : des nombres, jamais un lieu ni une trace.
+  "sport.strava_archive_imported": z.object({ created: count, updated: count, merged: count, tracks: count }),
+  "sport.trek_changed": z.object({ days: count }),
   // Lot 5 · Mesures d'Apple Santé (module Santé, ADR 0024) : des types de mesure et un nombre, jamais une valeur.
   "health.metrics_received": z.object({ count: count, kinds: z.array(z.string()) }),
   // Lot 5 · Journal et habitudes (ADR 0029) : jamais le texte, l'humeur ni le nom d'une habitude.
@@ -425,6 +428,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "sport.medal_earned": "Sport : médaille",
   "sport.record_set": "Sport : nouveau record",
   "sport.skill_progressed": "Sport : étape franchie",
+  "sport.strava_archive_imported": "Sport : archive Strava importée",
+  "sport.trek_changed": "Sport : trek regroupé",
   "sport.maintenance_done": "Sport : entretien fait",
   "health.metrics_received": "Santé : mesures reçues",
   "journal.entry_written": "Journal : entrée écrite",

@@ -19,6 +19,8 @@ export const ITEM_KINDS = {
   transaction: { label: "Transaction", module: "finances" },
   subscription: { label: "Abonnement", module: "finances" },
   workout: { label: "Séance", module: "sport" },
+  // Trek de plusieurs jours (17 décembre 2026) : ses jours sont des séances.
+  trek: { label: "Trek", module: "sport" },
   health_record: { label: "Santé", module: "sante" },
   journal_entry: { label: "Journal", module: "journal" },
   trip: { label: "Voyage", module: "voyages" },

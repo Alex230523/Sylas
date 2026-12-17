@@ -283,6 +283,62 @@ test("une course d'Apple Santé sur les chaussures par défaut, corrigée, et un
   await expectNoA11yViolations(page);
 });
 
+test("Treks : deux étapes envoyées avec leur route, reliées en un trek d'une nuit", async () => {
+  // Deux jours de marche fictifs dans les Ardennes, loin de la semaine en cours (ils ne touchent pas aux autres écrans).
+  const route = (lat: number, lon: number) =>
+    Array.from({ length: 40 }, (_, i) => ({ latitude: lat + i * 0.0015, longitude: lon + (i % 6) * 0.0006, altitude: 300 + i * 3 }));
+  const stage = (id: string, day: string, lat: number, lon: number) => ({
+    id,
+    name: "Hiking",
+    start: `${day} 08:00:00 +0000`,
+    end: `${day} 14:30:00 +0000`,
+    duration: 6.5 * 3600,
+    distance: { qty: 19.4, units: "km" },
+    elevationUp: { qty: 640, units: "m" },
+    activeEnergyBurned: { qty: 1350, units: "kcal" },
+    temperature: { qty: 16, units: "degC" },
+    location: "Outdoor",
+    route: route(lat, lon),
+  });
+  const sent = await page.request.post("/api/capture/sante", {
+    headers: { authorization: `Bearer ${tokens.sante}` },
+    data: { data: { workouts: [stage("E2E-HIKE-1", "2025-05-03", 50.05, 5.55), stage("E2E-HIKE-2", "2025-05-04", 50.11, 5.58)] } },
+  });
+  expect(sent.status()).toBe(200);
+
+  await page.goto("/sport/treks");
+  await expect(page.getByRole("heading", { name: "Treks", level: 1 })).toBeVisible();
+  const totals = page.getByRole("definition").filter({ hasText: "38,8 km" });
+  await expect(totals).toBeVisible();
+  const list = page.getByRole("region", { name: /Tous les treks/ });
+  await expect(list.getByRole("listitem").filter({ hasText: "3 mai 2025" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await list
+    .getByRole("button", { name: /^Détails/ })
+    .last()
+    .click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByText("16 °C")).toBeVisible();
+  await sheet.getByRole("button", { name: /^Relier à/ }).click();
+  await expect(sheet).toHaveCount(0);
+  const trek = list.getByRole("listitem").filter({ hasText: "2 jours · 1 nuit" });
+  await expect(trek).toBeVisible();
+  await expect(trek.getByText("nuit", { exact: true })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: /^1$/ }).first()).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await trek.getByRole("button", { name: /^Détails/ }).click();
+  await expect(sheet.getByRole("table")).toBeVisible();
+  await expect(sheet.getByLabel("Nom du trek")).toHaveValue("Trek du 3 au 4 mai 2025");
+  await sheet.getByLabel("Nom du trek").fill("Crêtes fictives des Ardennes");
+  await sheet.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(sheet.getByRole("status").filter({ hasText: "Trek enregistré." })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Fermer" }).click();
+  await expect(list.getByText("Crêtes fictives des Ardennes", { exact: true })).toBeVisible();
+});
+
 test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture notée à l'audit", async () => {
   await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
   await page.goto("/sante/mesures");
@@ -387,7 +443,8 @@ test("Aujourd'hui pour le lot 5, puis Strava jusqu'à sa porte : application enr
   await page.goto("/reglages/sport");
   await expect(page.getByRole("heading", { name: "Réglages du sport", level: 1 })).toBeVisible();
   const health = page.getByRole("region", { name: /Apple Santé/ });
-  await expect(health.getByRole("table", { name: "Derniers envois d'Apple Santé" }).getByRole("row")).toHaveCount(3);
+  // En-tête, puis trois envois : la nuit, la course et les deux étapes du trek.
+  await expect(health.getByRole("table", { name: "Derniers envois d'Apple Santé" }).getByRole("row")).toHaveCount(4);
   await expect(health.getByText(/Mesures reçues : .*sommeil \(1 jour/)).toBeVisible();
   const strava = page.getByRole("region", { name: /^Strava/ });
   await expect(strava.getByText("non branché")).toBeVisible();

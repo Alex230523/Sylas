@@ -98,6 +98,7 @@ test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({
     ["83-sport-progres", "/sport/progres"],
     ["84-sport-materiel", "/sport/materiel"],
     ["85-reglages-sport", "/reglages/sport"],
+    ["85b-sport-treks", "/sport/treks"],
     ["86-sante-mesures", "/sante/mesures"],
     ["87-journal", "/journal"],
     ["88-journal-habitudes", "/journal/habitudes"],

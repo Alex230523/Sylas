@@ -32,7 +32,7 @@ App Store : **Health Auto Export – JSON+CSV**. Au premier lancement, autoriser
 | Sync Cadence  | 1 heure                                                                     | 1 heure                                                                                                                                                   |
 | Tracés GPS    | ne pas les inclure si l'app le propose (inutiles, ils alourdissent l'envoi) | —                                                                                                                                                         |
 
-« Include Workout Metadata » peut rester activé : SYLAS n'en garde que le cardio moyen et maximal. Renvoyer sept jours chaque heure ne crée pas de doublon (chaque séance a son identifiant).
+« Include Workout Metadata » peut rester activé : SYLAS n'en garde que le cardio moyen et maximal. Pour la section Trek, activer aussi **« Include Route Data »** : une séance de plein air arrive avec sa trace (chiffrée dans SYLAS) et la température notée par la montre. Renvoyer sept jours chaque heure ne crée pas de doublon (chaque séance a son identifiant).
 
 Puis **Update**, et **Export** pour un premier envoi à la main. Pour que l'envoi parte aussi sans ouvrir l'app : ajouter le widget **Automations** sur l'écran d'accueil, un par automatisation.
 

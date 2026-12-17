@@ -4,6 +4,7 @@ import type { Keyring } from "../../lib/crypto/field-encryption";
 import { emitEvent } from "../../lib/events/events";
 import { saveDailyMetrics } from "../health/metrics";
 import { parseHealthExport } from "./health-export";
+import { saveTrack } from "./treks";
 import { upsertHealthWorkouts } from "./workouts";
 
 /**
@@ -33,6 +34,16 @@ export async function ingestHealthExport(
   const parsed = parseHealthExport(body);
   return withTransaction(db, async (client) => {
     const workouts = await upsertHealthWorkouts(client, parsed.workouts, actor);
+    // Section Trek : température et route d'une séance de plein air. Une trace déjà là (archive Strava) n'est pas remplacée.
+    for (const w of parsed.workouts) {
+      if (w.temperatureC === null && !w.route) continue;
+      const id = (await client.query<{ item_id: string }>(`SELECT item_id FROM workouts WHERE health_workout_id = $1`, [w.healthId]))
+        .rows[0]?.item_id;
+      if (!id) continue;
+      if (w.temperatureC !== null) await client.query(`UPDATE workouts SET temperature_c = $2 WHERE item_id = $1`, [id, w.temperatureC]);
+      const hasTrack = (await client.query(`SELECT 1 FROM workout_tracks WHERE workout_item_id = $1`, [id])).rowCount;
+      if (w.route && !hasTrack) await saveTrack(client, keyring, id, w.route, "apple_health");
+    }
     const metrics = await saveDailyMetrics(client, keyring, parsed.metrics);
     await client.query(
       `INSERT INTO apple_health_receipts (automation, workouts_created, workouts_updated, metrics_saved, ignored) VALUES ($1, $2, $3, $4, $5)`,

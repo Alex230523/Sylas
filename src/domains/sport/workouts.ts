@@ -27,7 +27,7 @@ import { nextRoutine, todayPlan, type TodayPlan } from "./rotation";
  * avance sur les séances FAITES qui portent une séance de la rotation.
  */
 export type WorkoutStatus = "done" | "pending" | "dismissed";
-export type WorkoutSource = "apple_health" | "basic_fit" | "manual";
+export type WorkoutSource = "apple_health" | "basic_fit" | "manual" | "strava_archive";
 
 export type Workout = {
   id: string;
@@ -295,7 +295,7 @@ async function defaultEquipment(db: Queryable, sport: Sport): Promise<string | n
   );
 }
 
-type NewWorkout = {
+export type NewWorkout = {
   sport: Sport;
   activityName: string;
   source: WorkoutSource;
@@ -324,7 +324,8 @@ async function routineName(db: Queryable, routineId: string | null | undefined):
   return (await db.query<{ name: string }>(`SELECT name FROM sport_routines WHERE id = $1`, [routineId])).rows[0]?.name ?? null;
 }
 
-async function insertWorkout(client: PoolClient, data: NewWorkout, actor: Actor): Promise<string> {
+/** Écrit une séance (élément + ligne) ; exporté pour l'import de l'archive Strava (treks.ts). */
+export async function insertWorkout(client: PoolClient, data: NewWorkout, actor: Actor): Promise<string> {
   const title = workoutTitle({
     sport: data.sport,
     activityName: data.activityName,
@@ -339,7 +340,7 @@ async function insertWorkout(client: PoolClient, data: NewWorkout, actor: Actor)
       title,
       summary: data.notes ?? null,
       contextId: await sportContext(client),
-      source: data.source === "apple_health" ? "apple-health" : "sylas",
+      source: data.source === "apple_health" ? "apple-health" : data.source === "strava_archive" ? "strava" : "sylas",
       occurredAt: data.startedAt,
     },
     actor,

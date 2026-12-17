@@ -12,6 +12,7 @@ Le journal de toutes les séances, la rotation des séances de salle, la forme d
 - Plan : rotation des séances, skills calisthenics. — **Livré** : rotation A → B → C → D… qui avance sur les séances faites (une séance sautée ne la fait pas avancer), version allégée de chaque séance, jours d'entraînement ; compétences par étapes (« Tuck », « Advanced tuck »…), avec la date de chaque étape franchie.
 - Objectifs (courses, volume, records), statistiques, médailles. — **Livré** : objectifs de volume (séances, kilomètres ou heures sur une période, en avance ou en retard) et courses datées (réussies si une séance de la distance a lieu ce jour-là ou le lendemain) ; records (distance, durée, allure, dénivelé) ; médailles par paliers (séances, salle, course, vélo, marche, natation) ; temps d'entraînement par semaine sur 12 semaines ; totaux de l'année.
 - Forme du jour. — **Livré** : nuit courte, variabilité cardiaque en baisse ou pouls au repos plus haut → version allégée proposée ; niveau et raisons sans chiffre hors de la zone santé ; pas un avis médical.
+- Treks (17 décembre 2026). — **Livré** : Sport › Treks, avec les totaux (distance, dénivelé, jours de marche, nuits dehors), la carte de toutes les traces centrée sur la Belgique (survol : nom, kilomètres et date ; clic : la fiche), la liste, et les treks de plusieurs jours (étapes reliées, nuits en vert sur la carte et dans la liste). Fiche : distance, dénivelé, temps, calories, température, compagnons (Contacts). Sources : l'archive Strava ([importer-archive-strava.md](../runbooks/importer-archive-strava.md)) et la route envoyée par Apple Santé.
 - Matériel. — **Livré** : vélos et chaussures, kilomètres comptés sur les séances, entretiens par intervalle de kilomètres, compteur de Strava affiché pour comparer.
 
 ## Données et connecteurs
@@ -32,7 +33,7 @@ L'arrivée à la salle (Raccourci) note une séance « à confirmer » avec la s
 
 ## Éléments
 
-Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `workout` (Séance) ; un objectif est un élément `goal` (métadonnée `module: "sport"`). Les activités de Strava ne sont **pas** des éléments.
+Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `workout` (Séance) ; un objectif est un élément `goal` (métadonnée `module: "sport"`). Les activités de Strava (API) ne sont **pas** des éléments ; celles de l'archive Strava d'Alex deviennent des séances (`workout`, source `strava_archive`), et un trek de plusieurs jours est un élément `trek`.
 
 ## Liens avec les autres modules
 
@@ -58,5 +59,5 @@ Détail technique : [src/domains/sport/README.md](../../src/domains/sport/README
 - **Écrans** : `/sport`, `/sport/seances`, `/sport/seances/[id]`, `/sport/plan`, `/sport/progres`, `/sport/materiel`, Réglages › Sport, `/sante/mesures`, panneau « Sport » du cockpit.
 - **Routes** : `/api/capture/sante`, `/api/capture/sport` (jetons) ; `/api/sport/seances` (+ `/[id]`, `/[id]/confirmer`, `/[id]/ecarter`), `/api/sport/rotation` (+ `/[id]`, `/[id]/deplacer`), `/api/sport/competences` (+ `/[id]`, `/[id]/etape`), `/api/sport/objectifs` (+ `/[id]`), `/api/sport/materiel` (+ `/[id]`), `/api/sport/entretiens` (+ `/[id]`, `/[id]/fait`), `/api/sport/reglages`, `/api/sport/strava` (+ `/application`, `/retour`).
 - **Connecteurs** : `src/connectors/strava.ts`, `strava/api.ts`, `sport-accounts.ts`.
-- **Tests** : `tests/unit/sport.test.ts`, `tests/integration/sport.integration.ts`, `tests/integration/strava.integration.ts` (faux Strava), parcours E2E « lot-5 ».
+- **Tests** : `tests/unit/sport.test.ts`, `tests/unit/treks.test.ts`, `tests/integration/sport.integration.ts`, `tests/integration/treks.integration.ts`, `tests/integration/strava.integration.ts` (faux Strava), parcours E2E « lot-5 » (Treks compris).
 - **Recette** : [VERIFICATION-05.md](../recette/VERIFICATION-05.md).

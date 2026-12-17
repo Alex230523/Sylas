@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { addDays, localDate, zonedParts, TIME_ZONE } from "../../lib/time";
 import type { DailyMetric, MetricKind, ScalarMetricKind } from "../health/measures";
 import { normalizeSport, type Sport } from "./format";
+import type { TrackPoint } from "./tracks";
 
 /**
  * Lecture d'un envoi de Health Auto Export (app iOS qui exporte Apple Santé
@@ -16,7 +17,9 @@ import { normalizeSport, type Sport } from "./format";
  * - dates « yyyy-MM-dd HH:mm:ss Z » (ex. « 2026-12-03 07:12:45 +0100 ») ;
  * - séances « version 2 » : id, name, start, end, duration (secondes),
  *   distance {qty, units}, activeEnergyBurned, heartRate {min, avg, max},
- *   avgHeartRate, maxHeartRate, elevationUp, location, isIndoor ; la
+ *   avgHeartRate, maxHeartRate, elevationUp, location, isIndoor, et, si
+ *   l'automatisation inclut les routes, route [{latitude, longitude,
+ *   altitude, timestamp}] et temperature {qty, units} (section Trek) ; la
  *   « version 1 » n'a ni id ni duration et dit activeEnergy ;
  * - mesures en snake_case : sleep_analysis (agrégé : totalSleep, asleep,
  *   core, deep, rem, awake, inBed, sleepStart, sleepEnd ; ou par phases avec
@@ -41,6 +44,10 @@ export type HealthWorkout = {
   maxHr: number | null;
   elevationGainM: number | null;
   indoor: boolean | null;
+  /** Température notée par la montre (°C). */
+  temperatureC: number | null;
+  /** Trace GPS, si Health Auto Export envoie les routes ; null sinon. */
+  route: TrackPoint[] | null;
 };
 
 export type ParsedHealthExport = { workouts: HealthWorkout[]; metrics: DailyMetric[]; ignored: number };
@@ -184,7 +191,30 @@ function parseWorkout(w: unknown): HealthWorkout | null {
     maxHr: max,
     elevationGainM: elevation !== null && elevation > 0 ? bounded(Math.round(elevation), 0, 20_000) : null,
     indoor,
+    temperatureC: toCelsius(quantity(w.temperature)),
+    route: indoor ? null : parseRoute(w.route),
   };
+}
+
+function toCelsius(q: { qty: number; units: string } | null): number | null {
+  if (!q) return null;
+  const c = q.units === "degf" || q.units === "°f" || q.units === "f" ? ((q.qty - 32) * 5) / 9 : q.qty;
+  return c >= -60 && c <= 60 ? Math.round(c * 10) / 10 : null;
+}
+
+/** Route d'une séance : points valides seulement ; moins de deux points, pas de trace. */
+function parseRoute(value: unknown): TrackPoint[] | null {
+  if (!Array.isArray(value)) return null;
+  const points: TrackPoint[] = [];
+  for (const raw of value.slice(0, 50_000)) {
+    if (!isObject(raw)) continue;
+    const lat = num(raw.latitude ?? raw.lat);
+    const lon = num(raw.longitude ?? raw.lon);
+    if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) continue;
+    const ele = num(raw.altitude ?? raw.elevation);
+    points.push({ lat, lon, ele: ele !== null && ele > -500 && ele < 9000 ? ele : null, time: parseHealthDate(raw.timestamp) });
+  }
+  return points.length >= 2 ? points : null;
 }
 
 /** « weight_&_body_mass », « Heart Rate Variability (SDNN) » → nom canonique. */
