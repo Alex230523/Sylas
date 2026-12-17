@@ -67,8 +67,8 @@ Vérifié aux sources officielles le 17/12/2026 quand un lien est donné ; sinon
 
 ### Apple sans API serveur
 
-- **Rappels (Reminders)** — depuis iOS 13, les nouveaux Rappels ne passent plus par CalDAV ([BusyMac](https://www.busymac.com/docs/faqs/112990-reminders-in-ios-13-and-macos-catalina-drops-support-for-caldav)) ; il n'existe pas d'API serveur. Méthode possible : un Raccourci de l'iPhone qui envoie à SYLAS (jeton à portée, comme la capture). **Prévu** (Raccourci).
-- **Notes** — pas d'API. Raccourci « partager vers SYLAS » ou import d'un export. **Prévu** (Raccourci).
+- **Rappels (Reminders)** — depuis iOS 13, les nouveaux Rappels ne passent plus par CalDAV ([BusyMac](https://www.busymac.com/docs/faqs/112990-reminders-in-ios-13-and-macos-catalina-drops-support-for-caldav)) ; il n'existe pas d'API serveur. Méthode possible : un Raccourci de l'iPhone qui envoie à SYLAS (jeton à portée, comme la capture). **Implémenté, à tester sur l'iPhone** : Raccourci « Rappels → SYLAS » qui vide une liste dans les tâches « à trier », échéance comprise, puis marque les rappels terminés ([runbook](../runbooks/raccourci-rappels-et-notes.md)).
+- **Notes** — pas d'API. **Implémenté, à tester sur l'iPhone** : Raccourci « Partager vers SYLAS » de la feuille de partage ; la note est rangée telle quelle dans Notes (`nature: note`), sans réunion ni compte rendu de Claude ([runbook](../runbooks/raccourci-rappels-et-notes.md)).
 - **iCloud Drive** — pas d'API web. Sur le Mac, le dossier iCloud Drive est un dossier local : SYLAS (profil Local) peut le lire s'il est monté. **Prévu**, profil Local seulement.
 
 ### Argent

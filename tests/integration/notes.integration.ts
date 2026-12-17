@@ -11,7 +11,7 @@ import { summarizeMemos } from "@/automations/knowledge-reminders";
 import { createLocalEvent } from "@/domains/calendar/events";
 import { listProposals } from "@/domains/assistant/proposals";
 import { docText, nodes } from "@/domains/notes/doc";
-import { MAX_MEMO_ATTEMPTS, memoFailed, receiveMemo, retryMemo } from "@/domains/notes/memo";
+import { MAX_MEMO_ATTEMPTS, memoFailed, pendingMemos, receiveMemo, retryMemo } from "@/domains/notes/memo";
 import {
   backlinks,
   createNote,
@@ -296,6 +296,21 @@ describe("réunions et mémos vocaux", () => {
     expect(
       (await db.pool.query<{ memo_attempts: number }>(`SELECT memo_attempts FROM notes WHERE item_id = $1`, [id])).rows[0]!.memo_attempts,
     ).toBe(1);
+  });
+
+  it("range une note partagée depuis Notes d'Apple telle quelle : ni réunion, ni compte rendu (lot 20)", async () => {
+    const { id, eventTitle, nature } = await receiveMemo(
+      db.pool,
+      { texte: "Courses du week-end\n- pain\n- fromage", nature: "note" },
+      "owner",
+      new Date(Date.now() + 3 * 86_400_000),
+    );
+    expect({ eventTitle, nature }).toEqual({ eventTitle: null, nature: "note" });
+    const note = (await getNote(db.pool, id))!;
+    expect(note).toMatchObject({ title: "Courses du week-end", source: "sylas", memoStatus: null });
+    expect(JSON.stringify(note.body)).toContain("fromage");
+    // Elle n'attend aucun compte rendu de Claude.
+    expect((await pendingMemos(db.pool, 50)).map((m) => m.id)).not.toContain(id);
   });
 });
 
