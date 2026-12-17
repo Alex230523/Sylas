@@ -5,6 +5,7 @@ import { createOrganization, organizationInputSchema, organizationPatchSchema, u
 import { retryContactOutboxEntry } from "../domains/crm/outbox";
 import { createPerson, deletePerson, personInputSchema, personPatchSchema, updatePerson } from "../domains/crm/people";
 import { addRelationship, relationshipInputSchema, removeRelationship } from "../domains/crm/relationships";
+import { importLinkedinConnections, setPersonLinkedin } from "../domains/crm/linkedin";
 import { defineAction } from "./action";
 
 /**
@@ -125,4 +126,29 @@ export const retryContactOutboxAction = defineAction({
   agents: "autonomous",
   input: z.object({ id: z.string().regex(/^\d{1,18}$/) }),
   run: ({ db, actor, meta }, input) => retryContactOutboxEntry(db, input.id, actor, meta),
+});
+
+/**
+ * Lot 20 : le lien LinkedIn d'une personne reste dans SYLAS (pas envoyé à
+ * iCloud) : une IA peut le poser seule. Relire tout l'export de LinkedIn
+ * touche beaucoup de fiches d'un coup : c'est Alex qui le lance.
+ */
+export const setLinkedinAction = defineAction({
+  name: "crm.person.set_linkedin",
+  module: "crm",
+  summary: "Poser ou retirer le lien LinkedIn d'une personne (reste dans SYLAS)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, url: z.string().max(300).nullable() }),
+  run: ({ db, actor }, input) => setPersonLinkedin(db, input.id, input.url, actor),
+});
+
+export const importLinkedinAction = defineAction({
+  name: "crm.linkedin.import",
+  module: "crm",
+  summary: "Relier les contacts à leur profil LinkedIn depuis l'export « Connections »",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ csv: z.string().min(1).max(5_000_000) }),
+  run: ({ db, actor }, input) => importLinkedinConnections(db, input.csv, actor),
 });

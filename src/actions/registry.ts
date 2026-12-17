@@ -119,6 +119,8 @@ const ACTIONS = {
   "crm.relationship.remove": crm.removeRelationshipAction,
   "crm.address_book.update": crm.updateAddressBookAction,
   "crm.outbox.retry": crm.retryContactOutboxAction,
+  "crm.person.set_linkedin": crm.setLinkedinAction,
+  "crm.linkedin.import": crm.importLinkedinAction,
   "home.favorite.set": home.setFavoriteAction,
   "home.settings.update": home.updateHomeSettingsAction,
   "home.plan.update": home.updateHomeTerrainAction,
