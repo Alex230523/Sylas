@@ -5,6 +5,8 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { publicUrl } from "@/lib/env";
 import { listOAuthApps } from "@/connectors/oauth";
 import { listMailAccounts } from "@/domains/mail/inbox";
+import { listSenderContexts } from "@/domains/mail/senders";
+import { SenderContextList } from "@/components/mail/sender-context";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -19,7 +21,12 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
   await requireOwnerPage();
   const { branche, erreur } = await searchParams;
   const pool = getPool();
-  const [apps, accounts, contexts] = await Promise.all([listOAuthApps(pool), listMailAccounts(pool), listContexts(pool)]);
+  const [apps, accounts, contexts, senders] = await Promise.all([
+    listOAuthApps(pool),
+    listMailAccounts(pool),
+    listContexts(pool),
+    listSenderContexts(pool),
+  ]);
   const activeContexts = contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }));
   const redirectUri = new URL("/api/mail/oauth/retour", publicUrl()).href;
   const ready = {
@@ -107,6 +114,12 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
           </div>
         )}
       </section>
+      <Panel id="expediteurs" title="Expéditeurs reliés à une casquette" span={12} aside={<b>{senders.length}</b>}>
+        <SenderContextList
+          contexts={activeContexts}
+          links={senders.map((l) => ({ sender: l.sender, contextLabel: l.contextLabel, mails: l.mails }))}
+        />
+      </Panel>
     </div>
   );
 }

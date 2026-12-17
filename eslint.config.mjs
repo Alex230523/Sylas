@@ -170,6 +170,11 @@ const writesGoThroughActions = {
           },
           { name: "@/domains/mail/inbox", importNames: ["setMailHandled"], message: "Mail traité : action « mail.handled.set »." },
           {
+            name: "@/domains/mail/senders",
+            importNames: ["setSenderContext", "removeSenderContext"],
+            message: "Expéditeur relié à une casquette : actions « mail.sender_context.set » et « .remove ».",
+          },
+          {
             name: "@/domains/mail/outbox",
             importNames: ["queueArchive", "retryReply"],
             message: "Ranger ou renvoyer un mail : passer par une action (ADR 0045).",

@@ -68,6 +68,8 @@ export type MailListItem = {
   contextId: string | null;
   contextLabel: string | null;
   contextColor: string | null;
+  /** L'expéditeur est dans le carnet de contacts (demande d'Alex du 17/12 : ces mails d'abord). */
+  knownSender: boolean;
   triage: {
     status: "pending" | "done" | "skipped" | "failed";
     type: MailType | null;
@@ -100,13 +102,15 @@ type ListRow = {
   due_on: string | null;
   needs_reply: boolean | null;
   method: MailListItem["triage"]["method"];
+  known_sender: boolean;
 };
 
 const LIST_SELECT = `
   SELECT m.item_id, m.connector_id, c.label AS account_label, m.from_address, m.from_name, m.subject, i.summary, m.received_at,
          m.folder, m.is_read, m.handled_at, jsonb_array_length(m.attachments)::int AS attachment_count,
          i.context_id, ctx.label AS context_label, ctx.color AS context_color,
-         t.status AS triage_status, t.type, t.urgency, t.due_on, t.needs_reply, t.method
+         t.status AS triage_status, t.type, t.urgency, t.due_on, t.needs_reply, t.method,
+         EXISTS (SELECT 1 FROM crm_emails ce WHERE ce.email = lower(m.from_address)) AS known_sender
     FROM mail_messages m
     JOIN items i ON i.id = m.item_id
     JOIN connectors c ON c.id = m.connector_id
@@ -129,16 +133,17 @@ function toListItem(r: ListRow): MailListItem {
     contextId: r.context_id,
     contextLabel: r.context_label,
     contextColor: r.context_color,
+    knownSender: r.known_sender,
     triage: { status: r.triage_status, type: r.type, urgency: r.urgency, dueOn: r.due_on, needsReply: r.needs_reply, method: r.method },
   };
 }
 
 export async function listMails(db: Queryable, query: z.input<typeof mailListQuerySchema>): Promise<MailListItem[]> {
   const q = mailListQuerySchema.parse(query);
-  // « À traiter » : les plus urgents d'abord ; ailleurs, les plus récents.
+  // « À traiter » : les personnes du carnet d'abord (demande d'Alex du 17/12), puis les plus urgents ; ailleurs, les plus récents.
   const order =
     q.view === "a-traiter"
-      ? `ORDER BY coalesce(t.urgency, 2) DESC, t.due_on NULLS LAST, m.received_at DESC`
+      ? `ORDER BY known_sender DESC, coalesce(t.urgency, 2) DESC, t.due_on NULLS LAST, m.received_at DESC`
       : `ORDER BY m.received_at DESC`;
   const rows = await db.query<ListRow>(
     `${LIST_SELECT}

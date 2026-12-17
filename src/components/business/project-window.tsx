@@ -36,6 +36,9 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
               {data.appsConnected
                 ? `${data.appsConnected} application${data.appsConnected > 1 ? "s" : ""} branchée${data.appsConnected > 1 ? "s" : ""}`
                 : "Aucune application branchée"}
+              {" · "}
+              {/* Les mails du projet : sa casquette, posée aussi par les expéditeurs reliés (Réglages › Mails). */}
+              <Link href={`/mails?vue=tout&casquette=${context.id}`}>Mails du projet</Link>
             </p>
           </div>
           {data.nextEvent && (

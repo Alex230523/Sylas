@@ -3,6 +3,7 @@ import type { PoolClient, Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { createItem } from "../../lib/items/items";
+import { senderContextFor } from "./senders";
 import { clampBodies, mailTitle, type MailFolder, type NormalizedMessage } from "./message";
 
 /**
@@ -62,13 +63,15 @@ export async function applyRemoteMessage(client: PoolClient, ctx: ApplyContext, 
     return "updated";
   }
 
+  // Un expéditeur relié à une casquette (Réglages › Mails) passe devant la casquette du compte.
+  const linkedContext = await senderContextFor(client, message.from?.address ?? null);
   const item = await createItem(
     client,
     {
       kind: "mail",
       title: mailTitle(message.subject),
       summary: message.snippet.trim() || null,
-      contextId: ctx.contextId,
+      contextId: linkedContext ?? ctx.contextId,
       source: ctx.connectorId,
       externalId: message.providerId,
       occurredAt: message.receivedAt,

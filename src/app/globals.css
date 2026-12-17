@@ -3740,6 +3740,19 @@ tr[aria-current="true"] td {
   background: var(--warn);
 }
 
+/* ── Mails : expéditeur du carnet (17/12) ──────────────────────────────────── */
+.known-sender {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  vertical-align: 1px;
+}
+
 /* ── Lot 14B : page Aujourd'hui ─────────────────────────────────────────────
  * Le cadre pose data-moment ; seul le bloc du moment (data-for) est montré.
  * Les données sont toutes là : changer de moment ne recharge rien. */

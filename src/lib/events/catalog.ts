@@ -157,6 +157,8 @@ export const EVENT_SCHEMAS = {
   "mail.sent": z.object({ connectorId: id, followUp: z.boolean() }),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
+  // 17/12/2026 : un expéditeur relié à une casquette (jamais l'adresse elle-même).
+  "mail.sender_context_changed": z.object({ change: z.enum(["linked", "unlinked"]), scope: z.enum(["address", "domain"]), mails: count }),
   "parcel.updated": z.object({ status: parcelStatus }),
   // Lot 2 · IA et assistant (ADR 0017, 0019)
   "ai.proposal_created": z.object({ kind: id, source: proposalSource }),
@@ -408,6 +410,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.triaged": "Mail trié",
   "mail.reply_queued": "Réponse à envoyer",
   "mail.sent": "Mail envoyé",
+  "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "mail.send_failed": "Envoi de mail en échec",
   "mail.archive_requested": "Mail à ranger chez le fournisseur",
   "parcel.updated": "Colis mis à jour",
