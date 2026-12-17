@@ -2,6 +2,8 @@
 
 Procédures écrites à l'avance, pour les jours calmes comme pour les jours de panne. Chaque procédure se suit dans l'ordre, commande par commande. Les commandes `docker compose` se lancent dans le dossier `deploy/` du NAS.
 
+Lot 17 : l'[essai réel de Dot](essai-de-dot.md) vérifie si Dot (ChatGPT) utilise un connecteur MCP personnel, sans brancher SYLAS, et dit ce qui se décide ensuite.
+
 | Procédure                                                              | Quand                                                                                                     |
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | [Installer SYLAS sur le Mac](installer-sur-le-mac.md)                  | Lot 14 : premier hôte, en local sur le Mac (profil local)                                                 |

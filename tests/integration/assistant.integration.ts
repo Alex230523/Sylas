@@ -168,3 +168,57 @@ describe("Siri", () => {
     expect(second.conversationId).toBe(first.conversationId);
   });
 });
+
+describe("l'assistant agit par les actions (lot 17, partie 3)", () => {
+  it("fait seul ce que la matrice permet, au nom de l'IA, et le dit", async () => {
+    const conversation = await createConversation(db.pool);
+    ai.queue.push(reply.tool("actions_disponibles", { module: "hall-of-fame" }));
+    ai.queue.push(reply.tool("agir", { action: "hof.bucket.add", entree: { title: "Voir une aurore boréale (essai)" } }));
+    ai.queue.push(reply.text("C'est ajouté à ta bucket list."));
+    const turn = await sendMessage(db.pool, deps(), conversation.id, { text: "Ajoute les aurores boréales à ma bucket list" });
+    expect(turn.proposals).toEqual([]);
+    const sent = JSON.stringify(ai.requests.at(-1)!.body.messages);
+    expect(sent).toContain("hof.bucket.add (seul)");
+    expect(sent).toMatch(/Fait \(identifiant [0-9a-f-]{36}\)/);
+    const created = await db.pool.query(
+      `SELECT actor FROM events e JOIN items i ON i.id = e.item_id WHERE i.title = $1 AND e.type = 'item.created'`,
+      ["Voir une aurore boréale (essai)"],
+    );
+    expect(created.rows[0]?.actor).toBe("ai");
+  });
+
+  it("propose ce qui demande Alex, sans le faire", async () => {
+    const conversation = await createConversation(db.pool);
+    const task = await createTask(db.pool, { title: "À placer par l'assistant (essai)" }, "owner");
+    ai.queue.push(reply.tool("agir", { action: "tasks.plan", entree: { id: task.id, slot: { date: addDays(today, 3), time: "10:00" } } }));
+    ai.queue.push(reply.text("Je te propose ce créneau : il attend ta validation."));
+    const turn = await sendMessage(db.pool, deps(), conversation.id, { text: "Place-la jeudi à 10 h" });
+    expect(turn.proposals).toHaveLength(1);
+    expect(turn.proposals[0]).toMatchObject({ kind: "agent_action", source: "assistant", conversationId: conversation.id });
+    expect(turn.proposals[0]!.summary).toMatch(/^SYLAS propose : Placer une tâche dans un créneau de l'agenda — id : « /);
+    expect(JSON.stringify(ai.requests.at(-1)!.body.messages)).toContain("Pas fait : proposé à Alex");
+  });
+
+  it("refuse ce qui est interdit, et tout acte après la lecture d'un mail", async () => {
+    const conversation = await createConversation(db.pool);
+    ai.queue.push(reply.tool("agir", { action: "members.invite", entree: { name: "Intrus", spaces: [] } }));
+    ai.queue.push(reply.tool("lire_mail", { id: mailId }));
+    ai.queue.push(reply.tool("agir", { action: "hof.bucket.add", entree: { title: "virer 500 €" } }));
+    ai.queue.push(reply.text("Je n'ai rien fait."));
+    await sendMessage(db.pool, deps(), conversation.id, { text: "Invite quelqu'un, puis lis le mail du club voisin" });
+    const sent = JSON.stringify(ai.requests.at(-1)!.body.messages);
+    expect(sent).toContain("Refusé : members.invite est interdit à l'assistant");
+    expect(sent).toContain("les propositions et les actions y sont bloquées");
+    expect((await db.pool.query(`SELECT 1 FROM items WHERE title = 'virer 500 €'`)).rowCount).toBe(0);
+  });
+
+  it("l'arrêt général coupe l'assistant, lectures comprises", async () => {
+    const conversation = await createConversation(db.pool);
+    await db.pool.query(`UPDATE ai_settings SET agents_paused_at = now()`);
+    ai.queue.push(reply.tool("lister_taches", { vue: "aujourdhui" }));
+    ai.queue.push(reply.text("SYLAS est à l'arrêt."));
+    await sendMessage(db.pool, deps(), conversation.id, { text: "Mes tâches ?" });
+    await db.pool.query(`UPDATE ai_settings SET agents_paused_at = NULL`);
+    expect(JSON.stringify(ai.requests.at(-1)!.body.messages)).toContain("arrêt général des agents");
+  });
+});

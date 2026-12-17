@@ -12,7 +12,7 @@ SYLAS incarné : l'orbe qui respire, écoute et répond à voix haute.
 - Chat dans l'application ; Claude utilise les fonctions de SYLAS comme outils. — **Livré** (`/assistant`, outils de lecture et de proposition, [ADR 0019](../decisions/0019-assistant.md)).
 - Briefing du matin, revue du dimanche. — **Livré**, plus le digest des newsletters et le point hebdo du méga hub (`/assistant/textes`).
 - Questions sur la vie d'Alex (« qu'ai-je promis à qui cette semaine ? »). — **Livré** sur les tâches, l'agenda, les mails, les colis, le méga hub et la météo ; les autres modules s'ajoutent avec leurs lots.
-- Actions en langage naturel, toujours validées par Alex. — **Livré** (propositions : tâche, événement, fermeture dans une app, créneau).
+- Actions en langage naturel. — **Livré** : propositions (tâche, événement, fermeture dans une app, créneau) ; depuis le lot 17, le reste du catalogue des actions selon la matrice d'autonomie (seul, sur validation, interdit), avec l'arrêt général de Réglages › Agents.
 - Zone « Déposer » (demande du 17/12/2026). — **Livré** (`/deposer`) : un texte en vrac que Claude découpe en propositions (tâche, rendez-vous, note, pays visité, idée de bucket list) ; un document déposé et lu ([ADR 0052](../decisions/0052-documents-lus-par-claude.md)), dont l'assistant se sert ensuite pour répondre, lien du fichier compris.
 - « Dis Siri, SYLAS » (Raccourci). — **Livré** ([runbook](../runbooks/siri-assistant.md)) ; le micro Home Assistant avec le mot « SYLAS » viendra au lot 9.
 

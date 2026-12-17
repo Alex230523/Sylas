@@ -96,7 +96,8 @@ export const PROPOSAL_SCHEMAS = {
   // Lot 17 (ADR 0050) : une action « sur validation » demandée par un agent. Alex valide CETTE action avec CES
   // paramètres ; l'entrée est revalidée par le schéma de l'action, et la matrice relue, au moment d'exécuter.
   agent_action: z.object({
-    agentId: z.uuid(),
+    // Un agent de Réglages › Agents, ou l'assistant de SYLAS lui-même (lot 17, partie 3).
+    agentId: z.union([z.uuid(), z.literal("assistant")]),
     action: z.string().regex(/^[a-z_]+(\.[a-z_]+)+$/),
     input: z.record(z.string(), z.unknown()),
   }),
@@ -260,10 +261,12 @@ export async function describeProposal(db: Queryable, kind: ProposalKind, payloa
       // Le catalogue des actions importe les modules : il se charge à l'usage, pas au démarrage.
       const { getAction, isActionName } = await import("../../actions/registry");
       if (!isActionName(p.action)) throw new AppError("INVALID_INPUT", "action inconnue");
+      const params = describeParams(p.input);
+      const what = `${getAction(p.action).summary}${params ? ` — ${params}` : ""}`;
+      if (p.agentId === "assistant") return `SYLAS propose : ${what}`;
       const agent = (await db.query<{ name: string }>(`SELECT name FROM agents WHERE id = $1`, [p.agentId])).rows[0];
       if (!agent) throw new AppError("INVALID_INPUT", "agent inconnu");
-      const params = describeParams(p.input);
-      return `L'agent « ${agent.name} » demande : ${getAction(p.action).summary}${params ? ` — ${params}` : ""}`;
+      return `L'agent « ${agent.name} » demande : ${what}`;
     }
   }
 }
