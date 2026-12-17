@@ -5,6 +5,7 @@ import { formatAgo, formatDay, formatDayLong, formatTime } from "@/components/fo
 import { ListenButton } from "@/components/assistant/chat";
 import { ProposalCard } from "@/components/assistant/proposal-card";
 import { MailList } from "@/components/mail/mail-list";
+import { CaptureBar } from "@/components/today/capture-bar";
 import { QuickAdd } from "@/components/tasks/quick-add";
 import { TaskList } from "@/components/tasks/task-list";
 import { SlotList } from "@/components/health/slots";
@@ -579,13 +580,17 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {tasksOn && (
         <section className="capture" id="capture" aria-label="Capture rapide">
-          <QuickAdd
-            today={today}
-            contexts={contexts}
-            categories={categories}
-            destination="inbox"
-            label="Capturer une tâche, une idée, un rendez-vous"
-          />
+          {notesOn ? (
+            <CaptureBar today={today} contexts={contexts} categories={categories} />
+          ) : (
+            <QuickAdd
+              today={today}
+              contexts={contexts}
+              categories={categories}
+              destination="inbox"
+              label="Capturer une tâche, une idée, un rendez-vous"
+            />
+          )}
           {taskCounts["a-trier"] > 0 && (
             <Link className="tiny" href="/taches?vue=a-trier">
               {plural(taskCounts["a-trier"], "capture")} à trier

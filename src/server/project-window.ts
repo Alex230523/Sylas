@@ -26,6 +26,7 @@ import {
 import { listHubApps, listHubEntries } from "@/domains/hub/hub";
 import { listPeople } from "@/domains/crm/people";
 import { listTasks } from "@/domains/tasks/tasks";
+import { listNotes } from "@/domains/notes/notes";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listModules } from "@/lib/modules/settings";
 import { addDays, localDate } from "@/lib/time";
@@ -86,6 +87,9 @@ export type ProjectWindowData = {
   /** Les fiches du CRM qu'un sponsor ou un subside peut désigner comme contact. */
   contacts: { id: string; name: string }[];
   payouts: { rows: PayoutRow[]; year: YearPayouts; previous: { year: number; grossEur: number }[] } | null;
+  /** Les notes rangées dans ce projet (17 décembre), les plus récentes d'abord ; null si le module Notes est éteint. */
+  notes: { id: string; title: string; excerpt: string | null; pinned: boolean; updatedAt: string }[] | null;
+  notesTotal: number;
 };
 
 export function parseRange(value: string | undefined): HistoryRange {
@@ -103,15 +107,17 @@ export async function loadProjectWindow(contextId: string, range: HistoryRange):
   const hubOn = modules.find((m) => m.id === "mega-hub")?.enabled ?? false;
   const tasksOn = modules.find((m) => m.id === "taches")?.enabled ?? false;
   const crmOn = modules.find((m) => m.id === "crm")?.enabled ?? false;
+  const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
   const features = FEATURES[contextId] ?? {};
 
-  const [tasks, apps, upcoming, funding, payouts, allowances] = await Promise.all([
+  const [tasks, apps, upcoming, funding, payouts, allowances, notes] = await Promise.all([
     tasksOn ? listTasks(pool, { view: "contextes", contextId, today, limit: 200 }) : [],
     hubOn ? listHubApps(pool) : [],
     listOccurrences(pool, new Date(), new Date(Date.now() + 60 * 86_400_000)),
     listFunding(pool, contextId),
     listPayouts(pool, contextId),
     features.allowances ? listAllowances(pool, { from: `${year - 3}-01-01` }) : Promise.resolve([]),
+    notesOn ? listNotes(pool, { contextId, limit: 200 }) : Promise.resolve(null),
   ]);
   const myApps = apps.filter((a) => a.contextId === contextId && a.enabled);
   const [hubEntries, history] = await Promise.all([
@@ -234,5 +240,11 @@ export async function loadProjectWindow(contextId: string, range: HistoryRange):
         ? (await listPeople(pool, {})).slice(0, 500).map((p) => ({ id: p.id, name: p.displayName }))
         : [],
     payouts: payoutBlock,
+    notes: notes
+      ? notes
+          .slice(0, 6)
+          .map((n) => ({ id: n.id, title: n.title, excerpt: n.excerpt, pinned: n.pinned, updatedAt: n.updatedAt.toISOString() }))
+      : null,
+    notesTotal: notes?.length ?? 0,
   };
 }

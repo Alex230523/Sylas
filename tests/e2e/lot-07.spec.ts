@@ -109,6 +109,49 @@ test("notes : éditeur à blocs, [[lien]] vers une autre note et rétrolien, rec
   expect(second).not.toBe(first);
 });
 
+test("notes d'un projet : rangée dans Tigerstorm, ligne → tâche, fenêtre du projet, note rapide du cockpit", async () => {
+  const path = await newNote("Saison prochaine (e2e)");
+  await page.getByRole("combobox", { name: /^Projet/ }).selectOption({ label: "Tigerstorm" });
+  await editor().click();
+  await page.keyboard.type("Réserver la salle pour le tournoi");
+  await page.getByRole("button", { name: /transformer la ligne en tâche/i }).click();
+  await expect(page.getByRole("status").filter({ hasText: /Tâche créée/ })).toBeVisible();
+  await expect(editor().locator("a.mention")).toHaveText("[[Réserver la salle pour le tournoi]]");
+  await expectNoA11yViolations(page);
+
+  // La tâche est dans le projet de la note.
+  const taskId = (await editor().locator("a.mention").getAttribute("data-id"))!;
+  const task = (await pool.query<{ context_id: string }>(`SELECT context_id FROM items WHERE id = $1`, [taskId])).rows[0]!;
+  expect(task.context_id).toBe("tigerstorm");
+
+  await page.goto("/notes?projet=tigerstorm");
+  await expect(
+    page.getByRole("region", { name: /Notes de Tigerstorm/ }).getByRole("link", { name: "Saison prochaine (e2e)" }),
+  ).toBeVisible();
+  await expect(page.getByRole("combobox", { name: /^Projet/ })).toHaveValue("tigerstorm");
+  await expectNoA11yViolations(page);
+
+  await page.goto("/projets/tigerstorm");
+  const notes = page.getByRole("region", { name: "Notes" });
+  await expect(notes.getByRole("link", { name: "Saison prochaine (e2e)" })).toBeVisible();
+  await notes.getByRole("link", { name: "Notes de Tigerstorm" }).click();
+  await page.waitForURL(/projet=tigerstorm/);
+
+  // La note rapide du cockpit : #tigerstorm la range dans le projet.
+  await page.goto("/");
+  const capture = page.getByRole("region", { name: "Capture rapide" });
+  await capture.getByRole("button", { name: "Note", exact: true }).click();
+  await capture.getByLabel("Note rapide").fill("Idée de sponsor #tigerstorm\nAppeler la brasserie fictive");
+  await capture.getByRole("button", { name: "Noter" }).click();
+  await expect(capture.getByRole("status").filter({ hasText: "Note enregistrée." })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await capture.getByRole("link", { name: "Ouvrir « Idée de sponsor »" }).click();
+  await expect(page.getByRole("heading", { name: "Idée de sponsor", level: 1 })).toBeVisible();
+  await expect(editor()).toContainText("Appeler la brasserie fictive");
+  await expect(page.getByRole("combobox", { name: /^Projet/ })).toHaveValue("tigerstorm");
+  expect(path).toMatch(/^\/notes\//);
+});
+
 test("graphe des notes : les boules, la même chose en liste, le graphe local d'une note", async () => {
   await page.goto("/notes/graphe");
   await expect(page.getByRole("heading", { name: "Graphe des notes", level: 1 })).toBeVisible();

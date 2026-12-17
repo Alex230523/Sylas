@@ -122,3 +122,32 @@ export function chunkText(text: string, size = CHUNK_SIZE, overlap = CHUNK_OVERL
   }
   return chunks;
 }
+
+/**
+ * Note rapide du cockpit (17 décembre) : « #prêt » désigne le projet (par son
+ * identifiant ou son nom, sans accents ni majuscules), la première ligne est le
+ * titre, le reste le texte ; une seule ligne trop longue reste aussi en texte.
+ */
+export function splitQuickNote(
+  raw: string,
+  contexts: readonly { id: string; label: string }[],
+): { title: string; text: string; contextId: string | null } {
+  const fold = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+  let contextId: string | null = null;
+  const text = raw
+    .replace(/(^|\s)#([\p{L}\p{N}-]+)/gu, (match, space: string, tag: string) => {
+      const found = contexts.find((c) => fold(c.id) === fold(tag) || fold(c.label) === fold(tag));
+      if (!found || contextId) return match;
+      contextId = found.id;
+      return space;
+    })
+    .trim();
+  const [first = "", ...rest] = text.split("\n");
+  const title = first.trim().slice(0, 120) || "Note rapide";
+  return { title, text: rest.join("\n").trim() || (first.length > 120 ? first.trim() : ""), contextId };
+}

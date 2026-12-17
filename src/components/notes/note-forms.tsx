@@ -15,7 +15,18 @@ const text = (value: FormDataEntryValue | null) => String(value ?? "").trim();
 
 export type TemplateOption = { id: string; label: string };
 
-export function NewNote({ templates, isTemplate = false }: { templates: TemplateOption[]; isTemplate?: boolean }) {
+export function NewNote({
+  templates,
+  isTemplate = false,
+  contexts = [],
+  defaultContextId = null,
+}: {
+  templates: TemplateOption[];
+  isTemplate?: boolean;
+  /** Casquettes et projets : la note se range tout de suite dans le bon (17 décembre). */
+  contexts?: TemplateOption[];
+  defaultContextId?: string | null;
+}) {
   const router = useRouter();
   const { busy, error, run } = useAction();
   return (
@@ -23,9 +34,10 @@ export function NewNote({ templates, isTemplate = false }: { templates: Template
       className="cluster"
       onSubmit={submitHandler(async (data) => {
         const template = text(data.get("template")) || null;
+        const contextId = text(data.get("contextId")) || null;
         await run(async () => {
           const { id } = await api<{ id: string }>("/api/notes", {
-            body: { template, isTemplate, ...(isTemplate ? { title: "Nouveau modèle" } : {}) },
+            body: { template, isTemplate, contextId, ...(isTemplate ? { title: "Nouveau modèle" } : {}) },
           });
           router.push(`/notes/${id}`);
         });
@@ -39,6 +51,19 @@ export function NewNote({ templates, isTemplate = false }: { templates: Template
             {templates.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!isTemplate && contexts.length > 0 && (
+        <label className="field">
+          <span>Projet</span>
+          <select className="select" name="contextId" defaultValue={defaultContextId ?? ""}>
+            <option value="">Aucun</option>
+            {contexts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
               </option>
             ))}
           </select>

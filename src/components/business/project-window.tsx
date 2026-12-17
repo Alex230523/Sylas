@@ -15,7 +15,7 @@ const pct = (ratio: number) => `${Math.round(ratio * 100)} %`;
 
 /**
  * Le contenu d'une fenêtre de projet (lot 14B) : à faire et rappels, chiffres
- * du méga hub et leur évolution, puis les blocs propres au projet —
+ * des applications et leur évolution, les notes du projet, puis les blocs propres au projet —
  * défraiements et financements du club, versements de la société. Rendu
  * tel quel dans la page `/projets/[id]` et dans la fenêtre d'Aujourd'hui.
  */
@@ -34,8 +34,8 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
             <Title id="pw-title">{context.label}</Title>
             <p className="tiny soft">
               {data.appsConnected
-                ? `${data.appsConnected} application${data.appsConnected > 1 ? "s" : ""} branchée${data.appsConnected > 1 ? "s" : ""} au méga hub`
-                : "Aucune application branchée au méga hub"}
+                ? `${data.appsConnected} application${data.appsConnected > 1 ? "s" : ""} branchée${data.appsConnected > 1 ? "s" : ""}`
+                : "Aucune application branchée"}
             </p>
           </div>
           {data.nextEvent && (
@@ -81,13 +81,38 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
           )}
         </section>
 
+        {data.notes && (
+          <section aria-labelledby="pw-notes" className="pw-section">
+            <h3 id="pw-notes">Notes</h3>
+            {data.notes.length === 0 ? (
+              <Empty>Pas encore de note pour ce projet.</Empty>
+            ) : (
+              <ul className="pw-notes">
+                {data.notes.map((n) => (
+                  <li key={n.id}>
+                    <Link href={`/notes/${n.id}`}>{n.title}</Link>
+                    {n.pinned && <span className="chip">Épinglée</span>}
+                    {n.excerpt && <span className="tiny soft pw-note-excerpt">{n.excerpt}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="tiny">
+              <Link href={`/notes?projet=${context.id}`}>
+                {data.notesTotal > data.notes.length ? `Les ${data.notesTotal} notes de ${context.label}` : `Notes de ${context.label}`}
+              </Link>{" "}
+              · écris une nouvelle note là-bas, elle sera rangée dans ce projet.
+            </p>
+          </section>
+        )}
+
         <section aria-labelledby="pw-kpis" className="pw-section">
           <h3 id="pw-kpis">Chiffres</h3>
           {data.kpis.length === 0 ? (
             <Empty>
               {data.appsConnected
                 ? "L'application n'envoie pas encore de chiffres."
-                : "Chiffres : application pas encore branchée au méga hub (Réglages › Applications)."}
+                : "Chiffres : application pas encore branchée (Réglages › Applications)."}
             </Empty>
           ) : (
             <ul className="pw-kpis">

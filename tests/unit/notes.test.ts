@@ -6,7 +6,7 @@ import type { BlockNode } from "@/connectors/notion/plan";
 import { landResultSchema, landUserContent } from "@/ai/prompts/land-alert";
 import { MAX_MEETING_TASKS, meetingResultSchema, meetingUserContent } from "@/ai/prompts/meeting-summary";
 import { appendBlocks, docMentions, docText, excerpt, isSafeHref, nodes, parseNoteDoc, textToDoc, wordCount } from "@/domains/notes/doc";
-import { BUILTIN_TEMPLATES, chunkText, isBuiltinTemplate, MAX_CHUNKS } from "@/domains/notes/format";
+import { BUILTIN_TEMPLATES, chunkText, isBuiltinTemplate, MAX_CHUNKS, splitQuickNote } from "@/domains/notes/format";
 import { quoteIndexForDay } from "@/domains/notes/quotes";
 import { normalize } from "@/domains/notes/semantic";
 
@@ -371,5 +371,32 @@ describe("import Notion des notes et du Homestead", () => {
       toxicTo: ["cats"],
     });
     expect(plant.space).toBe(pageKey("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"));
+  });
+});
+
+describe("note rapide du cockpit", () => {
+  const contexts = [
+    { id: "tigerstorm", label: "Tigerstorm" },
+    { id: "pret", label: "Prêt" },
+  ];
+
+  it("prend la première ligne pour titre et range la note dans le projet nommé par #", () => {
+    expect(splitQuickNote("Idée de tournoi #tigerstorm\nInviter deux clubs fictifs", contexts)).toEqual({
+      title: "Idée de tournoi",
+      text: "Inviter deux clubs fictifs",
+      contextId: "tigerstorm",
+    });
+    // Le nom aussi, sans accent ni majuscule.
+    expect(splitQuickNote("#pret relancer les unités", contexts).contextId).toBe("pret");
+    expect(splitQuickNote("#PRÊT relancer", contexts).contextId).toBe("pret");
+  });
+
+  it("laisse un # inconnu dans le texte, et garde une ligne trop longue en entier", () => {
+    expect(splitQuickNote("Prix #42 à vérifier", contexts)).toEqual({ title: "Prix #42 à vérifier", text: "", contextId: null });
+    const long = "x".repeat(150);
+    const note = splitQuickNote(long, contexts);
+    expect(note.title).toHaveLength(120);
+    expect(note.text).toBe(long);
+    expect(splitQuickNote("   ", contexts).title).toBe("Note rapide");
   });
 });
