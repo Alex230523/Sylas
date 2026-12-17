@@ -12,7 +12,7 @@ iCloud refuse ton vrai mot de passe Apple aux applications tierces : il faut un 
 
 ## 2. Le donner à SYLAS
 
-1. SYLAS → **Réglages › Agenda** → panneau **Apple Calendar (iCloud)**. Une connexion récente (moins de 10 minutes) est demandée : se reconnecter si besoin.
+1. SYLAS → **Réglages › Agenda** → panneau **Apple Calendar (iCloud)**. Une connexion récente (moins de 30 minutes) est demandée : se reconnecter si besoin.
 2. Identifiant Apple + mot de passe d'application → **Connecter Apple Calendar**.
 3. SYLAS essaie les identifiants avant de les garder (chiffrés). En cas d'erreur « identifiants refusés » : vérifier qu'il s'agit bien du mot de passe d'**application**.
 4. La liste des calendriers apparaît. La première synchronisation démarre dans la minute (le worker doit tourner).

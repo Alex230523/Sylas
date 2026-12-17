@@ -216,7 +216,7 @@ Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu
 ### Santé ([ADR 0024](decisions/0024-sante-chiffree.md))
 
 ```
- /sante (connexion < 10 min, audit) ── trousseau ──► noms, doses, motifs déchiffrés (contexte par ligne et colonne)
+ /sante (connexion < 30 min, audit) ── trousseau ──► noms, doses, motifs déchiffrés (contexte par ligne et colonne)
  cockpit, /sante/prises, notification ── sans trousseau ──► « 8 h : 2 à prendre », « C'est pris » (aucun nom)
  Claude ✗ : la recherche de l'assistant écarte la santé ; le briefing reçoit les heures de prise APRÈS Claude
 ```

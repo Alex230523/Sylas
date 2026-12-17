@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatAgo } from "../format";
+import { Ago } from "../ago";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -89,7 +89,10 @@ export function CaptureTokens({
               <span className={t.revoked ? "muted" : undefined}>
                 {t.label} <span className="mono tiny muted">…{t.hint}</span>
                 <span className="tiny mono muted"> · {SCOPE_LABELS[t.scope]}</span>
-                <span className="tiny mono muted"> · utilisé {formatAgo(t.lastUsedAt)}</span>
+                <span className="tiny mono muted">
+                  {" "}
+                  · utilisé <Ago date={t.lastUsedAt} />
+                </span>
                 {t.revoked && <span className="tiny mono"> · révoqué</span>}
               </span>
               {!t.revoked && (

@@ -1,7 +1,7 @@
 "use client";
 
+import { Ago } from "../ago";
 import { useState } from "react";
-import { formatAgo } from "../format";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -108,7 +108,7 @@ export function AgentsSettings({ agents, modules, apiUrl }: { agents: AgentRow[]
                   <span className="tiny mono muted">
                     {" "}
                     · {a.revoked ? "révoqué" : a.expired ? "expiré" : `jusqu'au ${DAY.format(new Date(a.expiresAt))}`} · utilisé{" "}
-                    {formatAgo(a.lastUsedAt)}
+                    <Ago date={a.lastUsedAt} />
                   </span>
                   <br />
                   <span className="tiny soft">
@@ -261,7 +261,9 @@ function AgentJournal({ calls, name }: { calls: CallRow[]; name: string }) {
           <tbody>
             {calls.map((c, i) => (
               <tr key={i}>
-                <td>{formatAgo(c.at)}</td>
+                <td>
+                  <Ago date={c.at} />
+                </td>
                 <td className="mono">
                   {c.kind === "read" ? "lecture" : "action"} · {c.name}
                 </td>

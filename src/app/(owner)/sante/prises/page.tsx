@@ -87,7 +87,7 @@ export default async function IntakesPage() {
           <h2 id="detail" className="lbl">
             <span>Voir le détail</span>
           </h2>
-          <p className="tiny soft">Les noms ne s&apos;affichent qu&apos;après une confirmation de moins de 10 minutes.</p>
+          <p className="tiny soft">Les noms ne s&apos;affichent qu&apos;après une confirmation de moins de 30 minutes.</p>
           <ReconfirmIdentity />
         </section>
       )}

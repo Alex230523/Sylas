@@ -9,7 +9,7 @@
 const MESSAGES: Record<string, string> = {
   UNAUTHENTICATED: "Session expirée : reconnecte-toi.",
   SECURITY_SETUP_REQUIRED: "Termine d'abord la configuration de la sécurité (passkey et TOTP).",
-  RECENT_AUTH_REQUIRED: "Pour cette action, reconfirme ton identité (connexion de moins de 10 minutes).",
+  RECENT_AUTH_REQUIRED: "Pour cette action, reconfirme ton identité (connexion de moins de 30 minutes).",
   INVALID_ORIGIN: "Requête refusée (origine inattendue).",
   INVALID_INPUT: "Saisie invalide.",
   NOT_FOUND: "Introuvable.",
@@ -36,27 +36,49 @@ function sentence(text: string): string {
   return /[.!?…]$/.test(capitalized) ? capitalized : `${capitalized}.`;
 }
 
+const NETWORK_MESSAGE = "SYLAS ne répond pas : vérifie ta connexion (Tailscale), puis réessaie.";
+
+/**
+ * Toujours une raison lisible : une réponse sans JSON (page d'erreur d'un
+ * relais, page de connexion) ou un JSON inattendu ne passe plus pour un
+ * succès vide — c'est ce qui laissait des boutons « sans effet ».
+ */
 async function parse<T>(response: Response): Promise<T> {
-  const data = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
-  if (!response.ok) {
-    const code = data.error ?? "UNAVAILABLE";
-    throw new ApiError(code, data.message ? sentence(data.message) : (MESSAGES[code] ?? "L'opération a échoué."));
+  const text = await response.text().catch(() => "");
+  let data: { error?: string; message?: string } | undefined;
+  try {
+    data = text ? (JSON.parse(text) as typeof data) : {};
+  } catch {
+    data = undefined;
   }
+  if (!response.ok) {
+    if (!data)
+      throw new ApiError("UNAVAILABLE", `Le serveur a répondu une erreur (HTTP ${response.status}) : réessaie, ou recharge la page.`);
+    const code = data.error ?? "UNAVAILABLE";
+    throw new ApiError(code, data.message ? sentence(data.message) : (MESSAGES[code] ?? `L'opération a échoué (HTTP ${response.status}).`));
+  }
+  if (!data) throw new ApiError("BAD_RESPONSE", "Réponse inattendue du serveur : recharge la page, puis réessaie.");
   return data as T;
 }
 
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, { ...init, credentials: "same-origin", cache: "no-store" });
+  } catch {
+    throw new ApiError("NETWORK", NETWORK_MESSAGE);
+  }
+}
+
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const response = await fetch(path, {
+  const response = await send(path, {
     method: init.method ?? (init.body === undefined ? "GET" : "POST"),
     headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    credentials: "same-origin",
-    cache: "no-store",
   });
   return parse<T>(response);
 }
 
 /** Envoi d'un fichier (formulaire « multipart ») : le navigateur pose lui-même l'en-tête Content-Type. */
 export async function upload<T = unknown>(path: string, form: FormData): Promise<T> {
-  return parse<T>(await fetch(path, { method: "POST", body: form, credentials: "same-origin", cache: "no-store" }));
+  return parse<T>(await send(path, { method: "POST", body: form }));
 }

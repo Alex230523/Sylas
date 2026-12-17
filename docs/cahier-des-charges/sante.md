@@ -44,7 +44,7 @@ Agenda (rendez-vous au titre neutre), CRM (soignants), Documents (coffre), Tâch
 
 ## Notes
 
-Zone sensible ([ADR 0024](../decisions/0024-sante-chiffree.md)) : tout le contenu est chiffré par l'application, avec un contexte propre à chaque ligne et colonne ; il faut une connexion de moins de 10 minutes pour lire le dossier, et chaque ouverture est notée à l'audit ; « C'est pris » pour un créneau marche sans reconfirmer et sans montrer un nom ; aucune notification ne nomme un traitement ; rien n'est jamais envoyé à Claude.
+Zone sensible ([ADR 0024](../decisions/0024-sante-chiffree.md)) : tout le contenu est chiffré par l'application, avec un contexte propre à chaque ligne et colonne ; il faut une connexion de moins de 30 minutes pour lire le dossier, et chaque ouverture est notée à l'audit ; « C'est pris » pour un créneau marche sans reconfirmer et sans montrer un nom ; aucune notification ne nomme un traitement ; rien n'est jamais envoyé à Claude.
 
 ## Points ouverts
 

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 
 /**
- * Zone santé fermée (ADR 0024) : une connexion de moins de 10 minutes est
+ * Zone santé fermée (ADR 0024) : une connexion de moins de 30 minutes est
  * demandée avant d'afficher quoi que ce soit. Même écran pour toutes les
  * pages de la Santé ; les prises du jour restent ouvertes, sans les noms.
  */
@@ -12,7 +12,7 @@ export function HealthLocked({ title, what }: { title: string; what: string }) {
       <div>
         <h1 className="page-title">{title}</h1>
         <p className="page-intro">
-          Zone protégée : {what} ne s&apos;affiche qu&apos;après une confirmation de moins de 10 minutes. Tout y est chiffré dans la base.
+          Zone protégée : {what} ne s&apos;affiche qu&apos;après une confirmation de moins de 30 minutes. Tout y est chiffré dans la base.
         </p>
       </div>
       <section className="panel" aria-labelledby="zone-protegee">

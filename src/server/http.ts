@@ -1,5 +1,5 @@
 import "server-only";
-import { ZodError, type z } from "zod";
+import { ZodError, z } from "zod";
 import { AppError } from "@/lib/errors";
 import { publicUrl } from "@/lib/env";
 import { getLogger } from "./runtime";
@@ -12,6 +12,17 @@ import { getLogger } from "./runtime";
  * puis répond. Les erreurs sortent toujours sous la forme { error: CODE }
  * sans détail interne ; le détail part dans le journal technique.
  */
+// Les messages d'erreur de validation partent vers l'écran d'Alex : en français.
+z.config(z.locales.fr());
+
+/** La première raison d'un refus de validation, lisible (« date invalide… (champ secretExpiresOn) »). */
+function invalidInputMessage(error: ZodError): string | undefined {
+  const issue = error.issues[0];
+  if (!issue) return undefined;
+  const field = issue.path.filter((p) => typeof p === "string" || typeof p === "number").join(".");
+  return `${issue.message.slice(0, 200)}${field ? ` (champ ${field})` : ""}`;
+}
+
 export const noStore = { "Cache-Control": "private, no-store" } as const;
 
 export function json(data: unknown, init: ResponseInit = {}): Response {
@@ -25,7 +36,11 @@ export function failure(error: unknown): Response {
     const message = error.message !== error.code ? { message: error.message } : {};
     return json({ error: error.code, ...message }, { status: error.status });
   }
-  if (error instanceof ZodError || error instanceof SyntaxError) return json({ error: "INVALID_INPUT" }, { status: 400 });
+  if (error instanceof ZodError) {
+    const message = invalidInputMessage(error);
+    return json({ error: "INVALID_INPUT", ...(message ? { message } : {}) }, { status: 400 });
+  }
+  if (error instanceof SyntaxError) return json({ error: "INVALID_INPUT", message: "données illisibles (JSON invalide)" }, { status: 400 });
   getLogger().error("requête API en échec", { error });
   return json({ error: "UNAVAILABLE" }, { status: 503 });
 }

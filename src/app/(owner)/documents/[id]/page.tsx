@@ -117,7 +117,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
             </div>
           ) : (
             <div className="stack">
-              <p className="tiny soft">Ce document est dans le coffre : l&apos;ouvrir demande une confirmation de moins de 10 minutes.</p>
+              <p className="tiny soft">Ce document est dans le coffre : l&apos;ouvrir demande une confirmation de moins de 30 minutes.</p>
               <ReconfirmIdentity />
             </div>
           )}

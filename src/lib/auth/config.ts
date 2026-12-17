@@ -18,7 +18,7 @@ import { alertOnNewSignInAddress, describeUserAgent } from "./sign-in-alerts";
  * - Secours : email + mot de passe, TOUJOURS suivis du code TOTP (application
  *   d'authentification) ou d'un code de récupération.
  * - Sessions courtes (12 h sans activité par défaut) ; une session est
- *   « récente » pendant 10 minutes, durée exigée pour les zones sensibles.
+ *   « récente » pendant 30 minutes, durée exigée pour les zones sensibles.
  * - Limitation des tentatives stockée en base (résiste aux redémarrages).
  * - Connexion depuis une adresse jamais vue → alerte sur l'iPhone
  *   (src/lib/auth/sign-in-alerts.ts).
@@ -35,7 +35,7 @@ export type AuthSettings = {
 };
 
 /** Durée pendant laquelle une connexion compte comme « récente » (zones sensibles). */
-export const RECENT_AUTH_SECONDS = 10 * 60;
+export const RECENT_AUTH_SECONDS = 30 * 60;
 
 export function createAuth({ pool, baseUrl, secret, sessionHours }: AuthSettings) {
   return betterAuth({

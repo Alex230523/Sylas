@@ -50,6 +50,7 @@ export function ActualConnectForm({ suggestedPublicUrl, contexts }: { suggestedP
   if (!found || !access) {
     return (
       <form
+        method="post"
         className="stack"
         onSubmit={submitHandler(async (data) => {
           const input = {
@@ -94,6 +95,7 @@ export function ActualConnectForm({ suggestedPublicUrl, contexts }: { suggestedP
   const mismatch = found.version && found.version !== found.apiVersion;
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data) => {
         const budgets = found.budgets
@@ -174,6 +176,7 @@ export function ActualPasswordForm() {
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
         const ok = await run(
@@ -209,6 +212,7 @@ export function BudgetContextForm({
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="cluster"
       style={{ alignItems: "flex-end" }}
       onSubmit={submitHandler(async (data) => {
@@ -247,6 +251,7 @@ export function ConsentForm({
   const { busy, error, notice, run } = useAction();
   return (
     <form
+      method="post"
       className="cluster"
       style={{ alignItems: "flex-end" }}
       onSubmit={submitHandler(async (data) => {
@@ -293,6 +298,7 @@ export function FinanceSettingsForm({ settings }: { settings: FinanceSettingsDat
   const { busy, error, notice, run, setError } = useAction();
   return (
     <form
+      method="post"
       className="stack"
       onSubmit={submitHandler(async (data) => {
         const euros = Number(String(data.get("plafond") ?? "").replace(",", "."));

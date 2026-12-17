@@ -12,7 +12,7 @@ import { TotpQr } from "./totp-qr";
  * Réglages de sécurité (ADR 0008) : passkeys, second facteur TOTP et codes
  * de récupération, sessions ouvertes, mot de passe.
  *
- * Better Auth exige une connexion « récente » (moins de 10 minutes) pour
+ * Better Auth exige une connexion « récente » (moins de 30 minutes) pour
  * ajouter une passkey ou lister les sessions. Si elle ne l'est plus, le
  * bouton « Reconfirmer » rouvre une session neuve avec une passkey.
  */
@@ -224,7 +224,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
             ))}
           </ul>
         )}
-        <form onSubmit={submitHandler(addPasskey)} className="cluster">
+        <form method="post" onSubmit={submitHandler(addPasskey)} className="cluster">
           <label className="field" style={{ flex: 1 }}>
             <span>Nom de l&apos;appareil</span>
             <input className="input" name="name" placeholder="iPhone d'Alex" maxLength={60} />
@@ -241,7 +241,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
           <b>{twoFactorEnabled ? "Actif" : "Inactif"}</b>
         </h2>
         {!twoFactorEnabled && !enrollment && (
-          <form onSubmit={submitHandler(startTotp)} className="stack">
+          <form method="post" onSubmit={submitHandler(startTotp)} className="stack">
             <p className="soft">
               Le second facteur protège la connexion par mot de passe. Il faut une application d&apos;authentification (Codes de
               vérification de l&apos;iPhone, 1Password, Bitwarden…).
@@ -270,7 +270,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
                 <span key={code}>{code}</span>
               ))}
             </div>
-            <form onSubmit={submitHandler(confirmTotp)} className="stack">
+            <form method="post" onSubmit={submitHandler(confirmTotp)} className="stack">
               <label className="field">
                 <span>3. Code à 6 chiffres affiché par l&apos;application</span>
                 <input className="input code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required />
@@ -282,7 +282,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
           </div>
         )}
         {twoFactorEnabled && !enrollment && (
-          <form onSubmit={submitHandler(regenerateCodes)} className="stack">
+          <form method="post" onSubmit={submitHandler(regenerateCodes)} className="stack">
             <p className="soft">Codes de récupération perdus ou utilisés ? Génère-en de nouveaux (les anciens seront annulés).</p>
             <label className="field">
               <span>Mot de passe actuel</span>
@@ -301,7 +301,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
           </form>
         )}
         {twoFactorEnabled && !enrollment && (
-          <form onSubmit={submitHandler(replaceTotp)} className="stack" style={{ marginTop: 18 }}>
+          <form method="post" onSubmit={submitHandler(replaceTotp)} className="stack" style={{ marginTop: 18 }}>
             <p className="soft">
               Téléphone perdu ou changé ? Remplace l&apos;application d&apos;authentification : l&apos;ancien code cesse de fonctionner.
             </p>
@@ -323,7 +323,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
         </h2>
         {sessions === null ? (
           <div className="stack">
-            <p className="empty">La liste des sessions demande une connexion de moins de 10 minutes.</p>
+            <p className="empty">La liste des sessions demande une connexion de moins de 30 minutes.</p>
             <button type="button" className="btn small" onClick={reconfirm} disabled={busy}>
               Reconfirmer avec une passkey
             </button>
@@ -385,7 +385,7 @@ export function SecuritySettings({ twoFactorEnabled, currentSessionId }: { twoFa
         <h2 id="t-password" className="lbl">
           <span>Mot de passe</span>
         </h2>
-        <form onSubmit={submitHandler(changePassword)} className="stack">
+        <form method="post" onSubmit={submitHandler(changePassword)} className="stack">
           <label className="field">
             <span>Actuel</span>
             <input className="input" name="current" type="password" autoComplete="current-password" required />

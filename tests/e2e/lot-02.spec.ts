@@ -127,6 +127,66 @@ test("réglages › IA : la clé Claude est chiffrée et jamais réaffichée", a
   await expectNoA11yViolations(page);
 });
 
+test("réglages › Mails : applications gardées, et « Brancher » ouvre bien la page de Google et de Microsoft", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  // Google et Microsoft ne sont pas joignables pendant les tests : une fausse page prend leur place, sans quitter le navigateur.
+  const providerPages: string[] = [];
+  for (const host of ["https://accounts.google.com/**", "https://login.microsoftonline.com/**"]) {
+    await page.route(host, async (route) => {
+      providerPages.push(route.request().url());
+      await route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Fournisseur</title><h1>Page du fournisseur</h1>" });
+    });
+  }
+  await page.goto("/reglages/mails");
+  const google = page.getByRole("region", { name: /Application Google/ });
+  await google.getByLabel("Identifiant client").fill("1234567890-e2e.apps.googleusercontent.test");
+  await google.getByLabel(/Secret client/).fill("secret-google-e2e");
+  await google.getByRole("button", { name: /Enregistrer Google/ }).click();
+  await expect(google.getByRole("status").filter({ hasText: "Application enregistrée." })).toBeVisible();
+  await expect(google.getByText(/Enregistrée \(secret …-e2e\)/)).toBeVisible();
+  // Réenregistrer sans ressaisir le secret le garde.
+  await google.getByRole("button", { name: /Enregistrer Google/ }).click();
+  await expect(google.getByRole("status").filter({ hasText: "Application enregistrée." })).toBeVisible();
+  await expect(google.getByText(/Enregistrée \(secret …-e2e\)/)).toBeVisible();
+
+  const microsoft = page.getByRole("region", { name: /Application Microsoft/ });
+  await microsoft.getByLabel("Identifiant client").fill("00000000-0000-4000-8000-00000000e2e0");
+  await microsoft.getByLabel(/Secret client/).fill("secret-microsoft-e2e");
+  await microsoft.getByRole("button", { name: /Enregistrer Microsoft/ }).click();
+  await expect(microsoft.getByRole("status").filter({ hasText: "Application enregistrée." })).toBeVisible();
+  // Une fin de validité en l'an 8 (faute de frappe) est refusée par le serveur, avec la raison.
+  const typo = await page.request.put("/api/mail/oauth-apps", {
+    headers: { Origin: E2E_BASE_URL },
+    data: { provider: "microsoft", clientId: "00000000-0000-4000-8000-00000000e2e0", secretExpiresOn: "0008-03-01" },
+  });
+  expect(typo.status()).toBe(400);
+  expect(JSON.stringify(await typo.json())).toMatch(/année entre 1850 et 2200/);
+
+  await page.reload();
+  const connect = page.getByRole("region", { name: "Brancher une boîte" });
+  await connect.getByLabel("Nom de la boîte").fill("Gmail du club (essai)");
+  await connect.getByRole("button", { name: /Brancher/ }).click();
+  await page.waitForURL(/^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth/);
+  const googleUrl = new URL(page.url());
+  expect(googleUrl.searchParams.get("client_id")).toBe("1234567890-e2e.apps.googleusercontent.test");
+  expect(googleUrl.searchParams.get("redirect_uri")).toBe(`${E2E_BASE_URL}/api/mail/oauth/retour`);
+  expect(googleUrl.searchParams.get("code_challenge_method")).toBe("S256");
+
+  await page.goto("/reglages/mails");
+  await connect.getByLabel("Fournisseur").selectOption("microsoft");
+  await connect.getByLabel("Nom de la boîte").fill("Outlook perso (essai)");
+  await connect.getByRole("button", { name: /Brancher/ }).click();
+  await page.waitForURL(/^https:\/\/login\.microsoftonline\.com\/consumers\/oauth2\/v2\.0\/authorize/);
+  expect(providerPages).toHaveLength(2);
+
+  // Retour d'un fournisseur sans autorisation : la raison s'affiche.
+  await page.goto("/api/mail/oauth/retour?error=access_denied&state=inconnu");
+  await expect(page.getByRole("alert").filter({ hasText: /Branchement interrompu/ })).toBeVisible();
+  await page.unroute("https://accounts.google.com/**");
+  await page.unroute("https://login.microsoftonline.com/**");
+  // Les applications restent pour la suite (aucune boîte branchée : la suite du lot ne les lit pas).
+});
+
 test("mails : boîte unifiée triée par l'IA, tâche et colis créés par les règles", async () => {
   // Une boîte Gmail branchée (sans Google pendant les tests) qui reçoit trois mails.
   const receivedAt = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000);
