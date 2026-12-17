@@ -4,6 +4,8 @@ import { EventCreateForm } from "@/components/calendar/event-form";
 import { toWeekSegments } from "@/components/calendar/segments";
 import { FlowSettings, FlowWeek } from "@/components/calendar/flow-panel";
 import { WeekPlanner, type FlowBand } from "@/components/calendar/week-planner";
+import { listPeople } from "@/domains/crm/people";
+import { specialDaysBetween, type SpecialDay } from "@/lib/special-days";
 import { addDays, isLocalDate, localDate, startOfLocalDay, startOfWeek } from "@/lib/time";
 import { listCalendars } from "@/domains/calendar/calendars";
 import { listOccurrences } from "@/domains/calendar/events";
@@ -28,7 +30,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const monday = startOfWeek(semaine && isLocalDate(semaine) ? semaine : today);
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const pool = getPool();
-  const [occurrences, calendars, tasks, connectors, pending, flowBlocks, flowTasks, contexts] = await Promise.all([
+  const [occurrences, calendars, tasks, connectors, pending, flowBlocks, flowTasks, contexts, people] = await Promise.all([
     listOccurrences(pool, startOfLocalDay(monday), startOfLocalDay(addDays(monday, 7))),
     listCalendars(pool),
     listUnscheduledTasks(pool, today),
@@ -37,7 +39,20 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
     listFlowBlocks(pool),
     listFlowTasks(pool, days[0]!, days[6]!),
     listContexts(pool),
+    listPeople(pool, { birthdayWithinDays: 366, sort: "birthday" }),
   ]);
+  // Jours fériés, fêtes et anniversaires du carnet (calculés, jamais écrits dans Apple Calendar).
+  const specials: SpecialDay[] = [
+    ...specialDaysBetween(days[0]!, days[6]!),
+    ...people.flatMap((p) => {
+      const b = p.birthday;
+      if (!b) return [];
+      const date = days.find((d) => Number(d.slice(5, 7)) === b.month && Number(d.slice(8, 10)) === b.day);
+      if (!date) return [];
+      const age = b.year ? Number(date.slice(0, 4)) - b.year : null;
+      return [{ date, label: `${p.displayName}${age ? ` (${age} ans)` : ""}`, kind: "anniversaire" as const }];
+    }),
+  ];
   const flows: FlowBand[] = flowOccurrences(flowBlocks, days).map((o) => ({
     ...o,
     key: `${o.blockId}-${o.date}`,
@@ -101,6 +116,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         days={days}
         today={today}
         segments={toWeekSegments(occurrences, days, plannedTasks)}
+        specials={specials}
         flows={flows}
         tasks={carnet}
         canPlan={writable.length > 0}

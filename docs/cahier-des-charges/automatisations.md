@@ -81,6 +81,10 @@ Tous les modules, par leurs événements ; les règles qui agissent hors de SYLA
 
 Une règle dont un module est coupé ne tourne pas (et la page le dit). Une règle en échec n'arrête ni les autres ni la lecture du journal ; Alex est prévenu une fois par jour et par règle.
 
+## Règles de SYLAS (17 décembre 2026)
+
+- **Rendez-vous perso rangés par cercle** (`casquettes-perso`, toutes les 30 minutes) : voir le [cahier de l'agenda](agenda.md). Seul `items.context_id` change ; l'événement `calendar.event_classified` (sous-casquette, « invité » ou « nom », jamais un nom de personne) marque le rendez-vous pour qu'il ne soit examiné qu'une fois.
+
 ## Contrat du module
 
 Détail technique : [src/automations/README.md](../../src/automations/README.md).

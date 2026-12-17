@@ -1,5 +1,6 @@
 "use client";
 
+import { SPECIAL_DAY_LABELS, type SpecialDay } from "@/lib/special-days";
 import Link from "next/link";
 import { useState, type CSSProperties, type DragEvent } from "react";
 import { formatDay } from "../format";
@@ -106,6 +107,26 @@ function EventBlock({ segment, style }: { segment: WeekSegment; style?: CSSPrope
   );
 }
 
+function SpecialDays({ specials }: { specials: SpecialDay[] }) {
+  if (specials.length === 0) return null;
+  return (
+    <ul className="special-days">
+      {specials.map((d) => (
+        <li key={`${d.kind}-${d.label}`} className="special-day" data-kind={d.kind}>
+          {d.kind === "anniversaire" ? (
+            <>Anniversaire · {d.label}</>
+          ) : (
+            <>
+              <span className="sr">{SPECIAL_DAY_LABELS[d.kind]} : </span>
+              {d.label}
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function WeekPlanner({
   days,
   today,
@@ -113,10 +134,13 @@ export function WeekPlanner({
   flows,
   tasks,
   canPlan,
+  specials = [],
 }: {
   days: string[];
   today: string;
   segments: WeekSegment[];
+  /** Jours fériés, fêtes et anniversaires : affichés en tête de journée, jamais dans Apple Calendar. */
+  specials?: SpecialDay[];
   flows: FlowBand[];
   tasks: SchedulableTask[];
   canPlan: boolean;
@@ -170,6 +194,7 @@ export function WeekPlanner({
             </span>
             {days.map((day) => (
               <div key={day} role="group" aria-label={`${formatDay(day)}, journée entière`} className="week-allday-cell">
+                <SpecialDays specials={specials.filter((d) => d.date === day)} />
                 {segments
                   .filter((s) => s.allDay && s.date === day)
                   .map((s) => (
@@ -240,6 +265,7 @@ export function WeekPlanner({
                 <h3 className="mono tiny" data-today={day === today || undefined}>
                   {formatDay(day)}
                 </h3>
+                <SpecialDays specials={specials.filter((d) => d.date === day)} />
                 {items.length || dayFlows.length ? (
                   <ul className="list" style={{ gap: 6 }}>
                     {dayFlows.map((f) => (

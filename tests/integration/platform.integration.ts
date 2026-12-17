@@ -229,21 +229,28 @@ describe("modules et contextes", () => {
     expect(entry).toMatchObject({ action: "settings.module_toggled", target: "agenda", details: { enabled: false } });
   });
 
-  it("part des 7 contextes du plan directeur", async () => {
+  it("part des 7 contextes du plan directeur, plus les casquettes du 17/12 (Sport, Foyer, sous-casquettes de Perso)", async () => {
     expect((await listContexts(db.pool)).map((c) => c.id)).toEqual([
       "perso",
+      "couple",
+      "famille",
+      "amis",
+      "vacances",
+      "foyer",
       "tigerstorm",
       "powerchair-manager",
       "pret",
       "volte",
       "homestead",
       "sante",
+      "sport",
     ]);
   });
 
   it("ajoute, modifie, archive et restaure un contexte", async () => {
     const created = await createContext(db.pool, { id: "streameo", label: "Streameo", color: "#22D3EE" }, "owner");
-    expect(created.position).toBe(80);
+    // Après Sport (75), la dernière casquette semée.
+    expect(created.position).toBe(85);
     await expect(createContext(db.pool, { id: "streameo", label: "Doublon", color: "#22D3EE" }, "owner")).rejects.toMatchObject({
       code: "CONFLICT",
     });

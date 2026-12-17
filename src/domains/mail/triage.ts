@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { senderContextFor } from "./senders";
 import { AppError } from "../../lib/errors";
 import { withTransaction, type Pool, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
@@ -236,7 +237,8 @@ async function applyTriage(
       ],
     );
     if (!claimed.rowCount) return;
-    const contextId = result.context ?? mail.context_id;
+    // Un expéditeur relié à une casquette par Alex l'emporte sur la proposition de l'IA.
+    const contextId = (await senderContextFor(client, mail.from_address)) ?? result.context ?? mail.context_id;
     await client.query(`UPDATE items SET summary = $2, context_id = $3 WHERE id = $1`, [mail.item_id, result.summary, contextId]);
     await emitEvent(client, {
       type: "mail.triaged",

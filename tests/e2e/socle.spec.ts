@@ -539,6 +539,20 @@ test("raccourci iOS : jeton montré une fois, capture rangée « à trier »", a
   await expect(page.getByRole("link", { name: "Appeler le garage" })).toBeVisible();
 });
 
+test("casquettes du 17/12 : sous-casquettes de Perso et jours spéciaux dans la semaine", async () => {
+  await page.goto("/reglages/contextes");
+  await expect(page.getByLabel("Casquette mère de Couple")).toHaveValue("perso");
+  await expect(page.getByLabel("Casquette mère de Sport")).toHaveValue("");
+  await expectNoA11yViolations(page);
+
+  // La semaine de Noël : jour férié et fête religieuse en tête de journée, calculés par SYLAS.
+  await page.goto("/agenda?semaine=2026-12-21");
+  const week = page.getByRole("region", { name: "Semaine" });
+  await expect(week.getByText("Jour férié : Noël")).toBeVisible();
+  await expect(week.getByText("Fête religieuse : Veille de Noël")).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
 test("réglages de l'agenda et des tâches accessibles", async () => {
   for (const [path, title] of [
     ["/reglages/agenda", "Agenda"],

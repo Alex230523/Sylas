@@ -571,8 +571,9 @@ export async function listTasks(
     where.push(`t.parent_task_id = $${values.length}`);
   }
   if (options.contextId) {
+    // Une casquette mère comprend ses sous-casquettes (Perso → Couple, Famille, Amis, Vacances).
     values.push(options.contextId);
-    where.push(`i.context_id = $${values.length}`);
+    where.push(`(i.context_id = $${values.length} OR i.context_id IN (SELECT id FROM contexts WHERE parent_id = $${values.length}))`);
   }
   values.push(Math.min(Math.max(options.limit ?? 500, 1), 2000));
   const rows = await db.query<TaskRecord>(

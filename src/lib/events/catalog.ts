@@ -112,6 +112,8 @@ export const EVENT_SCHEMAS = {
     reason: z.enum(["modified_remotely", "deleted_remotely", "read_only"]),
   }),
   "calendar.change_failed": z.object({ operation: calendarOperation, attempts: z.number().int().nonnegative() }),
+  // 17/12/2026 : un rendez-vous « Perso » rangé dans Couple, Famille ou Amis d'après le carnet (jamais un nom).
+  "calendar.event_classified": z.object({ contextId: id, via: z.enum(["invite", "name"]) }),
   // Lot 1 · Automatisations du lot (modèles de préparation, échéances récurrentes)
   "automation.template_applied": z.object({ templateId: id, tasksCreated: z.number().int().nonnegative() }),
   "automation.deadline_task_created": z.object({ deadlineId: id, dueOn: z.string() }),
@@ -157,6 +159,8 @@ export const EVENT_SCHEMAS = {
   "mail.sent": z.object({ connectorId: id, followUp: z.boolean() }),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
+  // 17/12/2026 : un expéditeur relié à une casquette (jamais l'adresse elle-même).
+  "mail.sender_context_changed": z.object({ change: z.enum(["linked", "unlinked"]), scope: z.enum(["address", "domain"]), mails: count }),
   "parcel.updated": z.object({ status: parcelStatus }),
   // Lot 2 · IA et assistant (ADR 0017, 0019)
   "ai.proposal_created": z.object({ kind: id, source: proposalSource }),
@@ -388,6 +392,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "calendar.change_pushed": "Agenda : changement envoyé",
   "calendar.change_conflicted": "Agenda : conflit",
   "calendar.change_failed": "Agenda : envoi en échec",
+  "calendar.event_classified": "Agenda : rendez-vous rangé dans une sous-casquette",
   "automation.template_applied": "Modèle de tâches appliqué",
   "automation.deadline_task_created": "Échéance récurrente : tâche créée",
   "deadline.changed": "Échéance récurrente : ajoutée, modifiée ou retirée",
@@ -410,6 +415,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.triaged": "Mail trié",
   "mail.reply_queued": "Réponse à envoyer",
   "mail.sent": "Mail envoyé",
+  "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "mail.send_failed": "Envoi de mail en échec",
   "mail.archive_requested": "Mail à ranger chez le fournisseur",
   "parcel.updated": "Colis mis à jour",

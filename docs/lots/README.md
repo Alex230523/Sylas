@@ -27,3 +27,5 @@ Un lot ne démarre qu'une fois le précédent **validé par sa recette**, comme 
 | 18  | [IA multifournisseur](LOT-18.md)                      | Fournisseur neutre, Ollama en local, politique des données par catégorie, routage par usage et secours                          | Livré, en recette |
 
 Critère de passage d'un lot : CI verte, recette d'Alex signée dans `docs/recette/VERIFICATION-XX.md`, module activé par son interrupteur.
+
+Lot 19 — [Hors ligne v1](LOT-19.md) : copie chiffrée des tâches, de l'agenda et des notes sur l'appareil, page Hors ligne, synchro rejouable et conflits montrés. Livré, en recette.

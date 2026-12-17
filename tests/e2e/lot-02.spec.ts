@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { runAction } from "../../src/actions/run";
 import { createPool, withTransaction, type Pool } from "../../src/lib/db";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { createLogger } from "../../src/lib/logger";
@@ -376,6 +377,37 @@ test("fiche d'un mail : HTML sans risque, tri corrigé, réponse proposée puis 
   await page.getByRole("button", { name: "Envoyer", exact: true }).click();
   await expect(page.getByText("Réponse en cours d'envoi : le worker l'envoie dans les secondes qui viennent.")).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("mails du 17/12 : un expéditeur relié à une casquette, et les mails du carnet en tête", async () => {
+  await page.goto(`/mails/${ids.orderMail}`);
+  const link = page.getByRole("form", { name: "Relier l'expéditeur à une casquette" });
+  await link.getByLabel("Casquette de cet expéditeur").selectOption("perso");
+  await link.getByLabel("Pour").selectOption("domain");
+  await link.getByRole("button", { name: "Relier" }).click();
+  await expect(link.getByRole("status")).toHaveText(/Expéditeur relié/);
+  const context = await pool.query<{ context_id: string }>(`SELECT context_id FROM items WHERE id = $1`, [ids.orderMail]);
+  expect(context.rows[0]!.context_id).toBe("perso");
+
+  await page.goto("/reglages/mails");
+  const senders = page.getByRole("region", { name: /Expéditeurs reliés/ });
+  await expect(senders.getByText("@boutique.example.test")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await senders.getByRole("button", { name: "Délier @boutique.example.test" }).click();
+  await expect(senders.getByText("Aucun expéditeur relié.", { exact: false })).toBeVisible();
+
+  // Camille entre dans le carnet : ses mails portent « Contact », les autres non.
+  await runAction(pool, { kind: "owner" }, "crm.person.create", {
+    givenName: "Camille",
+    familyName: "Exemple",
+    emails: [{ label: "perso", value: "camille@example.test" }],
+    inICloud: false,
+  });
+  await page.goto("/mails?vue=tout");
+  const camille = page.locator(".mail-row").filter({ hasText: "Feuille de match" }).first();
+  await expect(camille.getByText("Contact", { exact: true })).toBeVisible();
+  const shop = page.locator(".mail-row").filter({ hasText: "commande 4521" }).first();
+  await expect(shop.getByText("Contact", { exact: true })).toHaveCount(0);
 });
 
 test("assistant : une demande devient une proposition, validée par Alex", async () => {

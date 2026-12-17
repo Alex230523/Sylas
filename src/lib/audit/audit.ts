@@ -73,6 +73,8 @@ export const AUDIT_ACTIONS = [
   "mail.account_disconnected",
   "mail.reply_queued",
   "mail.archive_requested",
+  "mail.sender_context_linked",
+  "mail.sender_context_unlinked",
   "mail.triage_corrected",
   // Lot 2 · Centre d'automatisations
   "automations.rule_toggled",

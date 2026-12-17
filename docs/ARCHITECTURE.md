@@ -644,7 +644,7 @@ Le réveil passe par `LISTEN sylas_events` (`src/lib/events/listen.ts`), avec re
 - Groupes de routes : `(public)` pour `/connexion` et `/installation`, `(owner)` pour tout le reste.
 - Composants serveur par défaut ; composants client seulement pour l'interactif (`"use client"`).
 - Design system « clair et calme » sans bibliothèque : [DESIGN.md](DESIGN.md) (ADR 0012 et 0036).
-- PWA : `src/app/manifest.ts` et `public/sw.js` (notifications seulement, aucune donnée en cache).
+- PWA : `src/app/manifest.ts` et `public/sw.js` (notifications ; depuis le lot 19, la page `/hors-ligne` et ses fichiers de code en cache, jamais une donnée ni une route `/api`). La copie hors ligne vit chiffrée dans IndexedDB ([ADR 0049](decisions/0049-hors-ligne-v1.md)).
 
 ## Tests
 

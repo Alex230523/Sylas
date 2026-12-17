@@ -76,6 +76,8 @@ export default defineConfig({
     { name: "lot-13", testMatch: "lot-13.spec.ts", dependencies: ["lot-12b"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-14b", testMatch: "lot-14b.spec.ts", dependencies: ["lot-13"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-16", testMatch: "lot-16.spec.ts", dependencies: ["lot-14b"], use: { ...devices["Desktop Chrome"] } },
+    // Hors ligne (lot 19) : à part de la chaîne, il ne dépend que des tâches et de l'agenda déjà posés.
+    { name: "lot-19", testMatch: "lot-19.spec.ts", dependencies: ["lot-17"], use: { ...devices["Desktop Chrome"] } },
     // Tour de toutes les pages et de leurs boutons (noms, commandes sans risque, liens internes).
     { name: "lot-17", testMatch: "lot-17.spec.ts", dependencies: ["lot-16"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-18", testMatch: "lot-18.spec.ts", dependencies: ["lot-17"], use: { ...devices["Desktop Chrome"] } },
