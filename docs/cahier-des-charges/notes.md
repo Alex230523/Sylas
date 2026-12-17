@@ -21,6 +21,8 @@ Un éditeur à blocs où chaque note peut pointer vers n'importe quel élément 
 - Note rapide depuis le cockpit. — **Livré** : la capture d'Aujourd'hui a deux modes, Tâche et Note ; la première ligne est le titre, « #tigerstorm » range la note dans le projet.
 - Épingler et supprimer depuis la liste. — **Livré** (17 décembre) : sur chaque carte.
 
+- Lot 20 : une note de Notes d'Apple se partage vers SYLAS (Raccourci « Partager vers SYLAS », `nature: note`) et se range telle quelle, titrée par sa première ligne. — **Livré** ([runbook](../runbooks/raccourci-rappels-et-notes.md)).
+
 ## Données et connecteurs
 
 Import Notion : bases « Notes » et « Resources » (pages et leur contenu), base des citations (`npm run import:notion -- --notes … --ressources … --citations …`, runbook [importer-depuis-notion.md](../runbooks/importer-depuis-notion.md)). Text Embeddings Inference sur le NAS (runbook [recherche-par-le-sens.md](../runbooks/recherche-par-le-sens.md)).

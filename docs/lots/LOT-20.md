@@ -1,6 +1,6 @@
 # Lot 20 — Connecteurs du Masterplan 2.0, par paquets
 
-- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack), `linkedin-wise` (exports), `garmin` (Garmin), `trains-rdv` (trains vers un rendez-vous)
+- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack), `linkedin-wise` (exports), `garmin` (Garmin), `trains-rdv` (trains vers un rendez-vous), `raccourcis-apple` (Rappels et Notes)
 - **Livré le** : 17 décembre 2026, pour recette
 - **Pourquoi** : le Masterplan 2.0 demande une fiche par intégration avant d'en coder une. Les fiches sont dans le [cahier des intégrations](../cahier-des-charges/integrations.md) ; Alex a choisi les quatre paquets (Google, Pratique, Exports, Sur demande), dans cet ordre.
 
@@ -51,6 +51,10 @@ Tests : `tests/unit/trains.test.ts`, `tests/integration/trains.integration.ts` (
 
 **Voyages › Trains** garde aussi une **gare de départ habituelle** (table `train_settings`, migration 0055, action `travel.home_station.set`). Pour les deux prochains rendez-vous des 36 heures dont le lieu nomme une autre gare — la plus précise, en mots entiers (`stationForLocation`) —, **Aujourd'hui › Prochains trains** propose les deux derniers trains qui arrivent un quart d'heure avant (`trainsToAppointments`, iRail en « arrivée avant », heure de Bruxelles). Rien n'est gardé des horaires, et un rendez-vous sans gare reconnue ne coûte aucune requête.
 
+### Rappels et Notes d'Apple
+
+Apple n'ouvre ni l'un ni l'autre à un serveur : c'est l'iPhone qui envoie, par deux Raccourcis ([raccourci-rappels-et-notes.md](../runbooks/raccourci-rappels-et-notes.md)). « Rappels → SYLAS » vide une liste Rappels dans les tâches « à trier » (l'échéance passe en « 18/12/2027 09:30 », que la saisie rapide comprend) puis marque les rappels terminés ; « Partager vers SYLAS » range une note telle quelle. Seul changement de code : `/api/capture/note` accepte `nature: "note"`, qui range la note sans la rattacher à une réunion ni la faire résumer par Claude.
+
 ## Troisième partie : Slack (sur demande)
 
 Ce qui attend Alex dans Slack arrive dans **Aujourd'hui › Qui attend quoi › On t'attend** : les conversations privées dont le dernier message n'est pas de lui (avec le nombre de messages depuis sa dernière réponse), et les mentions des 14 derniers jours auxquelles il n'a pas répondu. Pour chacune : **Slack** (ouvrir le message), **+ Tâche** (« Répondre à … », avec l'extrait et le lien), **Ignorer** (jusqu'au prochain message).
@@ -86,7 +90,6 @@ Pas à pas : [brancher-garmin.md](../runbooks/brancher-garmin.md).
 
 ## Reste à faire (parties suivantes)
 
-- Paquet Google : Contacts (CardDAV, même chemin), Drive en `drive.file`.
-- Paquet Pratique : Rappels et Notes d'Apple par Raccourcis.
+- Paquet Google : Contacts (CardDAV, même chemin) — en attente : une personne présente dans iCloud et dans Google deviendrait deux fiches du CRM ; à décider avec Alex. Drive en `drive.file`.
 - Paquet Exports : exports RGPD (Uber, Amazon) déposés dans SYLAS.
 - Sur demande : Maps et colis seulement avec l'accord d'Alex (payants).

@@ -21,7 +21,23 @@ import { createNote, updateNote } from "./notes";
 export const memoInputSchema = z.object({
   texte: z.string().trim().min(1, "mémo vide").max(50_000),
   titre: z.string().trim().min(1).max(200).optional(),
+  /**
+   * Lot 20 : « note » pour une note partagée depuis Notes d'Apple (Raccourci
+   * « Partager vers SYLAS ») — rangée telle quelle, sans réunion ni compte
+   * rendu de Claude. Par défaut, un mémo dicté (ADR 0032).
+   */
+  nature: z.enum(["memo", "note"]).default("memo"),
 });
+
+/** Titre d'une note partagée sans titre : sa première ligne, raccourcie. */
+export function noteTitleFrom(text: string): string {
+  const first =
+    text
+      .split(/\r?\n/)
+      .find((l) => l.trim())
+      ?.trim() ?? "Note";
+  return first.length > 120 ? `${first.slice(0, 119)}…` : first;
+}
 
 /** Une réunion « vient d'avoir lieu » si elle est en cours ou finie depuis moins de ce délai. */
 export const MEMO_EVENT_WINDOW_MS = 2 * 3_600_000;
@@ -46,9 +62,18 @@ export async function receiveMemo(
   input: z.input<typeof memoInputSchema>,
   actor: Actor,
   now = new Date(),
-): Promise<{ id: string; eventTitle: string | null }> {
+): Promise<{ id: string; eventTitle: string | null; nature: "memo" | "note" }> {
   const data = memoInputSchema.parse(input);
   return withTransaction(db, async (client) => {
+    if (data.nature === "note") {
+      // Une note d'Apple n'est pas une réunion : ni rattachement, ni compte rendu, ni IA.
+      const id = await createNote(
+        client,
+        { title: (data.titre ?? noteTitleFrom(data.texte)).slice(0, 300), body: textToDoc(data.texte), category: null },
+        actor,
+      );
+      return { id, eventTitle: null, nature: "note" as const };
+    }
     const event = await memoEvent(client, now);
     const title = (data.titre ?? (event ? `Mémo — ${event.title}` : `Mémo vocal du ${frenchTime(now)}`)).slice(0, 300);
     const body: NoteDoc = { type: "doc", content: [nodes.heading(2, "Mémo dicté"), ...(textToDoc(data.texte).content ?? [])] };
@@ -58,7 +83,7 @@ export async function receiveMemo(
       memoText: data.texte,
     });
     await emitEvent(client, { type: "note.memo_received", actor, itemId: id, payload: {} });
-    return { id, eventTitle: event?.title ?? null };
+    return { id, eventTitle: event?.title ?? null, nature: "memo" as const };
   });
 }
 
