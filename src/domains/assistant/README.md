@@ -28,13 +28,14 @@ L'appel à Claude passe toujours par la passerelle `src/ai/gateway.ts` ([ADR 001
 
 ## Outils de l'assistant
 
-| Outil                                                                            | Lit                                                                       | Contamine la conversation                                    |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `chercher`                                                                       | Recherche ⌘K                                                              | Si un mail, une demande, un colis ou une tâche d'app ressort |
-| `lister_taches`, `agenda`, `meteo`                                               | Tâches, agenda, météo                                                     | Non                                                          |
-| `mails_a_traiter`, `lire_mail`, `colis`, `mega_hub`, `dernier_texte`             | Mails, colis, méga hub, textes de SYLAS                                   | Oui                                                          |
-| `documents`                                                                      | Ce que Claude a lu des documents déposés (résumé, faits, lien du fichier) | Oui                                                          |
-| `proposer_tache`, `proposer_evenement`, `proposer_fermeture`, `proposer_creneau` | — (créent une proposition)                                                | Refusés si la conversation est contaminée                    |
+| Outil                                                                            | Lit                                                                                                               | Contamine la conversation                                    |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `chercher`                                                                       | Recherche ⌘K                                                                                                      | Si un mail, une demande, un colis ou une tâche d'app ressort |
+| `lister_taches`, `agenda`, `meteo`                                               | Tâches, agenda, météo                                                                                             | Non                                                          |
+| `mails_a_traiter`, `lire_mail`, `colis`, `mega_hub`, `dernier_texte`             | Mails, colis, méga hub, textes de SYLAS                                                                           | Oui                                                          |
+| `documents`                                                                      | Ce que Claude a lu des documents déposés (résumé, faits, lien du fichier)                                         | Oui                                                          |
+| `proposer_tache`, `proposer_evenement`, `proposer_fermeture`, `proposer_creneau` | — (créent une proposition)                                                                                        | Refusés si la conversation est contaminée                    |
+| `actions_disponibles`, `decrire_action`, `agir` (lot 17)                         | Le catalogue des actions ; `agir` fait (« seul ») ou propose (« sur validation »), par `src/actions/assistant.ts` | `agir` refusé si la conversation est contaminée              |
 
 ## Événements
 
@@ -43,7 +44,7 @@ L'appel à Claude passe toujours par la passerelle `src/ai/gateway.ts` ([ADR 001
 
 ## Règles
 
-- Claude ne fait jamais une action : il **propose** ; « Valider » exécute avec l'auteur `owner`.
+- Claude ne fait une action seul que si la matrice d'autonomie le permet (ADR 0050, lot 17), par la couche d'actions, en tant qu'agent `assistant` ; sinon il **propose**, et « Valider » exécute. L'arrêt général (Réglages › Agents) coupe tous ses outils.
 - Un contenu externe est toujours encadré (`untrusted("donnees_externes", …)`) et marque la conversation.
 - Les textes de SYLAS n'ont aucun outil : SYLAS rassemble les faits, Claude rédige.
 - Un module coupé n'apparaît ni dans les outils ni dans les textes.

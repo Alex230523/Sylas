@@ -31,6 +31,8 @@ Toute écriture d'un module migré passe par une **action** : un nom (`tasks.cre
 
 Côté Next.js, `ownerAction(request, nom, (corps) => entrée, { maxBytes })` (`src/server/actions.ts`) fait origine, session, corps JSON borné et action d'un coup ; `ownerUploadAction` fait de même pour un fichier (le génome). Une action marquée `recentAuth` (la santé) exige une connexion récente : la porte le vérifie avant de lire la demande. Une action qui chiffre lit le trousseau par `keyringOf(ctx)` : la porte le prête (`services.keyring`), un appel sans trousseau échoue avant d'écrire quoi que ce soit.
 
+L'assistant de SYLAS agit aussi par ici (lot 17, partie 3) : `assistant.ts` lui donne `actions_disponibles`, `decrire_action` et `agir`, en tant qu'agent `assistant`, selon la matrice.
+
 ## Qui peut quoi
 
 | Qui (`Principal`)                  | Règle                                                                                                                                                                                                                                                                                                                                                                                                                                                         |

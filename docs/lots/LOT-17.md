@@ -81,3 +81,30 @@ Ce qu'un agent demande « sur validation » arrive dans **« À valider »**, so
 
 - **Partie 2 — serveur MCP local** (`mcp/`) : Claude Desktop et Claude Code parlent à cette API par Tailscale. Ses outils sont lus dans le catalogue de l'agent, et sa configuration se copie depuis Réglages › Agents.
 - **Partie 3** : l'assistant de SYLAS agit lui aussi par les actions (ses propositions restent), puis l'essai réel de Dot. Un point d'entrée public reste exclu par défaut (ADR 0047).
+
+## Troisième partie : l'assistant par les actions, et l'essai de Dot
+
+- **Branche** : `lot-17-assistant` — livrée le 17 décembre 2026, pour recette.
+- **Ce qui change pour Alex** : l'assistant de SYLAS (chat et « Dis Siri, SYLAS ») peut maintenant faire ce que permet la matrice d'autonomie. Exemples : cocher ou modifier une tâche, écrire une note, ajouter une idée à la bucket list, ranger un objet.
+  - « Seul » : c'est fait, et l'assistant le dit.
+  - « Sur validation » : une proposition « SYLAS propose : … » attend dans « À valider ».
+  - « Interdit » : refusé.
+
+  Créer une tâche, un événement, fermer une tâche d'application ou bloquer un créneau restent des propositions (les outils `proposer_…`), comme avant.
+
+- **Comment** :
+  - trois outils, `actions_disponibles` (par module), `decrire_action` et `agir` (`src/actions/assistant.ts`, prompt `assistant-v2`) ;
+  - l'assistant est l'agent `assistant` de la couche d'actions : même matrice, même audit, même arrêt général. L'arrêt coupe tous ses outils, lectures comprises ;
+  - une conversation qui a lu un mail ou un document ne peut plus agir, comme elle ne pouvait déjà plus proposer.
+- **Tests** : `tests/integration/assistant.integration.ts`. Il couvre :
+  - une action faite seule, au nom de l'IA ;
+  - une action proposée et pas faite ;
+  - une action interdite, refusée ;
+  - le blocage après la lecture d'un mail ;
+  - l'arrêt général.
+- **Essai de Dot** : [essai-de-dot.md](../runbooks/essai-de-dot.md). L'essai se fait avec un serveur MCP public de démonstration, jamais avec SYLAS. Vérifié le 17/12/2026 :
+  - ChatGPT accepte des serveurs MCP personnels en mode développeur, avec OAuth ou sans authentification ;
+  - OpenAI propose un tunnel sortant (« Secure MCP Tunnel ») sans port public, dont les offres et le prix ne sont pas publiés ;
+  - rien ne dit encore si Dot utilise un connecteur personnel.
+
+  Résultat de l'essai et décision d'Alex : _à remplir_.

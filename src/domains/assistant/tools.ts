@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agentsPaused } from "../../lib/agents";
 import type { Pool } from "../../lib/db";
 import { searchItems } from "../../lib/search/search";
 import { addDays, daysBetween, isLocalDate, localDate, localTime, startOfLocalDay } from "../../lib/time";
@@ -195,6 +196,25 @@ async function readTool(name: string, input: Record<string, unknown>, ctx: ToolC
   }
 }
 
+/**
+ * Agir par la couche d'actions : la matrice d'autonomie décide (seul, sur
+ * validation, interdit). Le catalogue des actions importe les modules : il se
+ * charge à l'usage.
+ */
+async function actTool(name: string, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
+  const { actToolInput, assistantAct, assistantActions, assistantDescribe } = await import("../../actions/assistant");
+  if (name === "actions_disponibles")
+    return { content: await assistantActions(ctx.pool, actToolInput.actions.parse(input).module ?? null) };
+  if (name === "decrire_action") return assistantDescribe(ctx.pool, actToolInput.describe.parse(input).action);
+  if (ctx.tainted) return { content: TAINTED_REFUSAL, isError: true };
+  const p = actToolInput.act.parse(input);
+  return assistantAct(
+    ctx.pool,
+    { action: p.action, input: p.entree, source: ctx.channel === "siri" ? "siri" : "assistant", conversationId: ctx.conversationId },
+    ctx.keyring,
+  );
+}
+
 const PROPOSALS: Record<string, { kind: string; payload: (input: Record<string, unknown>) => Record<string, unknown> }> = {
   proposer_tache: {
     kind: "create_task",
@@ -242,17 +262,25 @@ const PROPOSALS: Record<string, { kind: string; payload: (input: Record<string, 
   },
 };
 
+/** Les outils qui agissent par la couche d'actions (lot 17, partie 3). */
+const ACT_TOOLS = new Set(["actions_disponibles", "decrire_action", "agir"]);
+
+const TAINTED_REFUSAL =
+  "Refusé : cette conversation a lu un contenu venu de l'extérieur, les propositions et les actions y sont bloquées. Dis à Alex de te le redemander dans une nouvelle conversation.";
+
 export async function executeTool(name: string, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   try {
-    const proposal = PROPOSALS[name];
-    if (!proposal) return await readTool(name, input, ctx);
-    if (ctx.tainted) {
+    // Arrêt général (Réglages › Agents) : l'assistant ne lit ni n'agit plus, comme tout agent.
+    if (await agentsPaused(ctx.pool)) {
       return {
-        content:
-          "Refusé : cette conversation a lu un contenu venu de l'extérieur, les propositions y sont bloquées. Dis à Alex de te le redemander dans une nouvelle conversation.",
+        content: "Refusé : Alex a posé l'arrêt général des agents. Dis-lui de les reprendre dans Réglages › Agents.",
         isError: true,
       };
     }
+    if (ACT_TOOLS.has(name)) return await actTool(name, input, ctx);
+    const proposal = PROPOSALS[name];
+    if (!proposal) return await readTool(name, input, ctx);
+    if (ctx.tainted) return { content: TAINTED_REFUSAL, isError: true };
     const created = await createProposal(
       ctx.pool,
       {

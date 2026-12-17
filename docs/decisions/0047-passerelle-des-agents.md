@@ -25,6 +25,11 @@ Alex veut que Claude, ChatGPT et Dot travaillent avec SYLAS (Masterplan 2.0, §1
 - Partie 1 : agents (`agents`, jeton par agent, modules, débit, date de fin, journal `agent_calls`, arrêt général), API `/api/agents/v1` sur le serveur de SYLAS, derrière Tailscale ; santé, journal et finances fermés par le code et par la base.
 - Partie 2 : le serveur MCP local du Mac, qui parle à cette API.
 
+## Essai de Dot : préparé le 17/12/2026
+
+- **Ce qui est vérifié chez OpenAI.** ChatGPT accepte des serveurs MCP personnels en mode développeur, avec OAuth ou sans authentification. OpenAI propose un « Secure MCP Tunnel » : une connexion **sortante** depuis chez soi, sans port ni adresse publique. Ses offres et son prix ne sont pas publiés.
+- **L'essai** ([essai-de-dot.md](../runbooks/essai-de-dot.md)) vérifie avec un serveur public de démonstration si Dot utilise un connecteur personnel, sans brancher SYLAS. La suite (rien, ou le tunnel avec un agent « Dot » et OAuth) se décidera sur son résultat.
+
 ## Alternatives écartées
 
 - **Ouvrir le cockpit à Internet pour les agents** : interdit par le Masterplan (§13).

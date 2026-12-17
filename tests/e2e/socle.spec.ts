@@ -417,6 +417,8 @@ test("agenda : période de flow créée, tâche du carnet rangée dedans au clav
   await page.getByRole("button", { name: /^Carnet/ }).click();
   await expect(page.getByRole("complementary", { name: "Carnet" }).getByText("Monter le dossier de salle")).toHaveCount(0);
   await page.getByRole("button", { name: "Fermer le carnet" }).click();
+  // La grille défile selon l'heure : la bande peut être à moitié hors de vue, ce qu'axe compte comme une cible cachée.
+  await bands.getByRole("link", { name: "Monter le dossier de salle" }).scrollIntoViewIfNeeded();
   await expectNoA11yViolations(page);
 
   await flow.getByRole("button", { name: "Retirer « Monter le dossier de salle » de la période" }).click();

@@ -25,6 +25,7 @@ Le Masterplan (§15) veut trois niveaux — autonome, sur validation, interdit �
 - La politique de chaque action est dans son `defineAction` ; Alex peut la changer agent par agent (`agent_policies`), sauf « interdit », qui ne s'ouvre jamais.
 - `runAction` relit à chaque demande ce qu'Alex accorde à l'agent : arrêt général, révocation, date de fin, modules, écarts.
 - « Sur validation » : une proposition `agent_action` ; la valider exécute l'action avec ces paramètres, la matrice relue à ce moment.
+- L'assistant de SYLAS (partie 3) suit la même matrice, comme agent `assistant`. Pour créer une tâche ou un événement, il passe toujours par une proposition : c'est plus strict que la matrice, ce qui est permis.
 
 ## Alternatives écartées
 

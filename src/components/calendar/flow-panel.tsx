@@ -119,6 +119,9 @@ function daysLabel(days: number[]): string {
 export function FlowSettings({ blocks, contexts }: { blocks: FlowBlockView[]; contexts: { id: string; label: string }[] }) {
   const { busy, error, notice, run } = useAction();
   const [editing, setEditing] = useState<string | null>(null);
+  // Ouvert au chargement s'il n'y a encore aucune période, puis laissé tel quel : lié à la liste, il se refermait
+  // dès la première période créée, et cachait sa confirmation (« Période créée. »).
+  const [newOpen] = useState(blocks.length === 0);
   return (
     <div className="stack" style={{ gap: 12 }}>
       <Feedback error={error} notice={notice} />
@@ -159,7 +162,7 @@ export function FlowSettings({ blocks, contexts }: { blocks: FlowBlockView[]; co
           ))}
         </ul>
       )}
-      <details className="flow-new" open={blocks.length === 0}>
+      <details className="flow-new" open={newOpen}>
         <summary>Nouvelle période de flow</summary>
         <FlowBlockForm contexts={contexts} />
       </details>
