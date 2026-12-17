@@ -3,6 +3,7 @@ import {
   E2E_BASE_URL,
   E2E_ENCRYPTION_KEYS,
   E2E_FAKE_AI_URL,
+  E2E_FAKE_GARMIN_URL,
   E2E_FAKE_IRAIL_URL,
   E2E_FAKE_OPENLIBRARY_URL,
   E2E_FAKE_SLACK_URL,
@@ -121,6 +122,8 @@ export default defineConfig({
       SYLAS_IRAIL_URL: E2E_FAKE_IRAIL_URL,
       // Lot 20 : Slack par une fausse API locale (l'adresse est gardée dans le connecteur au branchement).
       SYLAS_SLACK_API_URL: `${E2E_FAKE_SLACK_URL}/api`,
+      // Lot 20 : Body Battery et VFC par une fausse API personnelle de Garmin.
+      SYLAS_GARMIN_API_URL: E2E_FAKE_GARMIN_URL,
       LOG_LEVEL: "warn",
     },
   },

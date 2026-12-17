@@ -1,6 +1,6 @@
 # Lot 20 — Connecteurs du Masterplan 2.0, par paquets
 
-- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack), `linkedin-wise` (exports)
+- **Branches** : `lot-20-fiches` (fiches et Google Agenda), `trains-sncb` (trains de la SNCB), `slack` (Slack), `linkedin-wise` (exports), `garmin` (Garmin)
 - **Livré le** : 17 décembre 2026, pour recette
 - **Pourquoi** : le Masterplan 2.0 demande une fiche par intégration avant d'en coder une. Les fiches sont dans le [cahier des intégrations](../cahier-des-charges/integrations.md) ; Alex a choisi les quatre paquets (Google, Pratique, Exports, Sur demande), dans cet ordre.
 
@@ -68,9 +68,21 @@ Décisions d'Alex (17 décembre) : de LinkedIn, **seulement le lien du profil** 
 - **LinkedIn** : un champ « Profil LinkedIn » sur la fiche (lien propre, jamais envoyé à iCloud), et **Réglages › Contacts › LinkedIn** relit l'export « Relations » (Connections.csv) : par adresse mail, puis par nom quand une seule personne le porte. Un lien déjà saisi n'est jamais remplacé, aucune fiche n'est créée, rien d'autre du fichier n'est gardé. Colonne `crm_people.linkedin_url` (migration 0053) ; actions `crm.person.set_linkedin` (seule pour une IA) et `crm.linkedin.import` (sur validation) ; `src/domains/crm/linkedin.ts`.
 - **Wise et Trade Republic** : pas de code. Ni l'un ni l'autre n'ouvre d'API à un particulier belge ; leurs exports (CAMT.053 ou CSV pour Wise, CSV pour Trade Republic) s'importent dans Actual, qui évite les doublons ([importer-wise-et-trade-republic.md](../runbooks/importer-wise-et-trade-republic.md)).
 
+## Cinquième partie : Garmin (sur demande)
+
+Décision d'Alex (17 décembre) : le gros par Apple Santé, l'API de Garmin seulement pour ce qu'Apple Santé ne reçoit pas, **sans double prise de données**.
+
+- Séances, sommeil, pas et pouls au repos : Garmin Connect → Apple Santé → Health Auto Export (déjà branché). Rien de nouveau dans SYLAS, seulement le réglage dans l'app Garmin Connect.
+- **Body Battery** et **VFC de la nuit** : connecteur `garmin` (`src/connectors/garmin.ts`), clé de l'API personnelle collée dans **Réglages › Sport › Garmin**, toutes les six heures, trois requêtes au plus (jeton de 24 h gardé, chiffré).
+- **Pas de doublon** : `health_metrics` garde une valeur par jour et par mesure et note sa source (migration 0054) ; pour la Body Battery et la VFC, la valeur de Garmin passe devant celle d'Apple Santé (`PREFERRED_SOURCE`, `src/domains/health/metrics.ts`).
+- **Santé › Mesures** : courbe « Body Battery (Garmin) » et colonne dans le tableau.
+- L'API personnelle n'a pas de documentation publique hors du compte : chemins et formes de réponse viennent d'intégrations qui l'utilisent, la lecture est tolérante. **À confirmer sur le compte d'Alex.**
+
+Pas à pas : [brancher-garmin.md](../runbooks/brancher-garmin.md).
+
 ## Reste à faire (parties suivantes)
 
 - Paquet Google : Contacts (CardDAV, même chemin), Drive en `drive.file`.
 - Paquet Pratique : les trains vers un rendez-vous de l'agenda ; Rappels et Notes d'Apple par Raccourcis.
 - Paquet Exports : exports RGPD (Uber, Amazon) déposés dans SYLAS.
-- Sur demande : Garmin (sans doublon avec Apple Santé) ; Maps et colis seulement avec l'accord d'Alex (payants).
+- Sur demande : Maps et colis seulement avec l'accord d'Alex (payants).

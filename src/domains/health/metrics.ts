@@ -24,27 +24,51 @@ type StoredValue = number | SleepValue;
  * écrites. Le contexte de chiffrement suit la ligne : une mise à jour garde
  * l'identifiant de la ligne existante.
  */
-export async function saveDailyMetrics(db: Queryable, keyring: Keyring, metrics: readonly DailyMetric[]): Promise<number> {
+export type MetricSource = "apple_health" | "garmin";
+
+/**
+ * D'où vient la valeur d'une mesure quand plusieurs sources la donnent (lot
+ * 20) : une seule valeur par jour, jamais deux. Garmin passe devant Apple
+ * Santé pour la Body Battery et la variabilité cardiaque de la nuit (sa
+ * mesure à lui) ; pour le reste, Garmin écrit déjà dans Apple Santé, qui
+ * fait foi.
+ */
+export const PREFERRED_SOURCE: Partial<Record<DailyMetric["kind"], MetricSource>> = { hrv: "garmin", body_battery: "garmin" };
+
+export async function saveDailyMetrics(
+  db: Queryable,
+  keyring: Keyring,
+  metrics: readonly DailyMetric[],
+  source: MetricSource = "apple_health",
+): Promise<number> {
   if (!metrics.length) return 0;
   return withTransaction(db, async (client) => {
     let saved = 0;
     for (const metric of metrics) {
       const existing = (
-        await client.query<{ id: string }>(`SELECT id FROM health_metrics WHERE kind = $1 AND day = $2 FOR UPDATE`, [
-          metric.kind,
-          metric.day,
-        ])
+        await client.query<{ id: string; source: MetricSource }>(
+          `SELECT id, source FROM health_metrics WHERE kind = $1 AND day = $2 FOR UPDATE`,
+          [metric.kind, metric.day],
+        )
       ).rows[0];
+      // La source préférée d'une mesure ne cède jamais la place à une autre pour le même jour.
+      const preferred = PREFERRED_SOURCE[metric.kind];
+      if (existing && preferred && existing.source === preferred && source !== preferred) continue;
       const id = existing?.id ?? randomUUID();
       const sealed = seal(keyring, JSON.stringify({ v: metric.value }), HEALTH_CONTEXT.metricValue(id))!;
       if (existing) {
-        await client.query(`UPDATE health_metrics SET value_encrypted = $2, received_at = now() WHERE id = $1`, [id, sealed]);
+        await client.query(`UPDATE health_metrics SET value_encrypted = $2, source = $3, received_at = now() WHERE id = $1`, [
+          id,
+          sealed,
+          source,
+        ]);
       } else {
-        await client.query(`INSERT INTO health_metrics (id, kind, day, value_encrypted) VALUES ($1, $2, $3, $4)`, [
+        await client.query(`INSERT INTO health_metrics (id, kind, day, value_encrypted, source) VALUES ($1, $2, $3, $4, $5)`, [
           id,
           metric.kind,
           metric.day,
           sealed,
+          source,
         ]);
       }
       saved++;

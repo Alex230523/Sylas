@@ -21,6 +21,8 @@ Le journal de toutes les séances, la rotation des séances de salle, la forme d
 - **Basic-Fit** : automatisation « Arrivée » de Raccourcis sur `POST /api/capture/sport` avec un jeton « Sport ». Pas à pas : [raccourci-basic-fit.md](../runbooks/raccourci-basic-fit.md).
 - **Strava** (application d'Alex, OAuth, lecture seule) : activités des 7 derniers jours et matériel, **affichés seulement** (cache de 7 jours, jamais chez Claude). Pas à pas : [brancher-strava.md](../runbooks/brancher-strava.md).
 
+Lot 20 : montre **Garmin**. Séances, sommeil, pas et pouls au repos passent par Apple Santé (Garmin Connect y écrit) ; la Body Battery et la variabilité cardiaque de la nuit arrivent par l'API personnelle de Garmin (connecteur `garmin`, toutes les six heures). Une valeur par jour et par mesure : Garmin passe devant Apple Santé pour ces deux mesures ([runbook](../runbooks/brancher-garmin.md)).
+
 ## Automatisations
 
 | Automatisation            | Déclencheur → résultat                                                                                                                  | Lot | État  |

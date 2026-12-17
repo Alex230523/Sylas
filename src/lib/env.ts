@@ -327,3 +327,23 @@ export function slackApiUrl(env: EnvSource = process.env): string {
   }
   return raw.replace(/\/+$/, "");
 }
+
+/**
+ * Lot 20 : adresse de l'API personnelle de Garmin, gardée dans le connecteur
+ * au branchement. Toujours https://personal.connectapi.garmin.com ; les tests
+ * pointent vers un faux serveur local.
+ */
+export function garminApiUrl(env: EnvSource = process.env): string {
+  const raw = readSetting(env, "SYLAS_GARMIN_API_URL") ?? "https://personal.connectapi.garmin.com";
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ConfigError("SYLAS_GARMIN_API_URL n'est pas une URL valide.");
+  }
+  const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
+    throw new ConfigError("SYLAS_GARMIN_API_URL doit être en https:// (http:// seulement vers localhost, pour les tests).");
+  }
+  return raw.replace(/\/+$/, "");
+}

@@ -128,6 +128,7 @@ export const AUDIT_ACTIONS = [
   "sport.strava_app_saved",
   "sport.strava_connected",
   "sport.strava_disconnected",
+  "sport.garmin_connected",
   // Lot 5 · Journal et habitudes (ADR 0029) : jamais le texte ni le nom d'une habitude.
   "journal.habit_saved",
   "journal.habit_archived",

@@ -261,6 +261,9 @@ function scalarValue(kind: ScalarMetricKind, qty: number, units: string): number
     }
     case "active_energy":
       return bounded(u === "kj" ? qty / 4.184 : qty, 0, 30_000);
+    // Apple Santé ne la reçoit pas : elle vient de l'API de Garmin (src/connectors/garmin.ts).
+    case "body_battery":
+      return bounded(qty, 0, 100);
   }
 }
 
