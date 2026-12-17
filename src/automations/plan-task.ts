@@ -4,7 +4,8 @@ import { withTransaction, type Queryable } from "../lib/db";
 import type { Actor } from "../lib/audit/audit";
 import { linkItems } from "../lib/items/links";
 import { isLocalDate } from "../lib/time";
-import { createLocalEvent, type CalendarEvent } from "../domains/calendar/events";
+import { createLocalEvent, deleteLocalEvent, type CalendarEvent } from "../domains/calendar/events";
+import { emitEvent } from "../lib/events/events";
 import { getTask, updateTask, type Task } from "../domains/tasks/tasks";
 
 /**
@@ -54,5 +55,38 @@ export async function planTaskInCalendar(
       actor,
     );
     return { task: updated, event };
+  });
+}
+
+/**
+ * Le geste inverse (17 décembre, demande d'Alex) : une tâche glissée de la
+ * semaine vers le carnet y retourne. Elle perd son jour, quitte sa période de
+ * flow, et ses créneaux À VENIR sont supprimés (dans SYLAS tout de suite,
+ * puis dans Apple Calendar). Un créneau passé reste : c'est l'histoire de la
+ * semaine. Une série répétée n'est jamais touchée : elle n'est pas née d'une
+ * tâche. Tout ou rien, dans une transaction.
+ */
+export async function unplanTask(
+  db: Queryable,
+  taskId: string,
+  actor: Actor,
+  now = new Date(),
+): Promise<{ task: Task; slotsRemoved: number }> {
+  return withTransaction(db, async (client) => {
+    const task = await getTask(client, taskId);
+    if (!task) throw new AppError("NOT_FOUND");
+    const inFlow = await client.query(`DELETE FROM flow_tasks WHERE task_item_id = $1`, [taskId]);
+    if (inFlow.rowCount) await emitEvent(client, { type: "flow.task_removed", actor, itemId: taskId, payload: {} });
+    const slots = (
+      await client.query<{ id: string }>(
+        `SELECT e.item_id AS id FROM item_links l JOIN calendar_events e ON e.item_id = l.to_item_id
+          WHERE l.from_item_id = $1 AND l.relation = 'planned_in' AND e.starts_at >= $2
+            AND NOT e.recurring AND e.sync_state <> 'pending_delete'`,
+        [taskId, now],
+      )
+    ).rows;
+    for (const slot of slots) await deleteLocalEvent(client, slot.id, actor);
+    const updated = await updateTask(client, taskId, { plannedOn: null }, actor);
+    return { task: updated, slotsRemoved: slots.length };
   });
 }

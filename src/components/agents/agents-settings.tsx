@@ -47,7 +47,7 @@ function ModuleChoices({ modules, current, idPrefix }: { modules: ModuleOption[]
       <legend className="tiny soft">Modules ouverts (santé, journal et finances ne le sont jamais)</legend>
       <div className="cluster">
         {modules.map((m) => (
-          <label key={m.id} className="check" htmlFor={`${idPrefix}-${m.id}`}>
+          <label key={m.id} className="toggle" htmlFor={`${idPrefix}-${m.id}`}>
             <input type="checkbox" id={`${idPrefix}-${m.id}`} name="modules" value={m.id} defaultChecked={current.includes(m.id)} />
             <span>{m.label}</span>
           </label>

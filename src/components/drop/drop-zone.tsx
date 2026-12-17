@@ -164,7 +164,7 @@ export function DropDocument() {
           </select>
         </label>
       </div>
-      <label className="check">
+      <label className="toggle">
         <input type="checkbox" checked={read && !neverRead} disabled={neverRead} onChange={(e) => setRead(e.target.checked)} />
         <span>
           Le faire lire par Claude (le texte du PDF, numéros sensibles masqués) : résumé, faits utiles, tâches proposées. SYLAS s&apos;en

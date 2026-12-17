@@ -234,7 +234,7 @@ function FlowBlockForm({
           </select>
         </label>
       </div>
-      <label className="check">
+      <label className="toggle">
         <input type="checkbox" name="autoFill" defaultChecked={block?.autoFill ?? true} />
         <span>SYLAS me propose des tâches pour la remplir (je valide dans « À valider »)</span>
       </label>
