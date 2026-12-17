@@ -1707,6 +1707,106 @@ details > summary.lnk {
   }
 }
 
+/* Sport › Treks (17 décembre) : la liste, les étapes reliées, les nuits en vert (comme sur la carte). */
+.trek-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.trek-row {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.trek-row:first-child {
+  border-top: 0;
+}
+.trek-row-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+}
+.trek-figures {
+  margin: 0;
+  color: var(--text-soft);
+}
+@media (max-width: 700px) {
+  .trek-row-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.trek-days {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0 0 0 6px;
+}
+.trek-days > li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 0 4px 20px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+/* Le fil qui relie les étapes d'un même trek. */
+.trek-days > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 16px;
+  bottom: -12px;
+  border-left: 2px solid var(--accent-line);
+}
+.trek-day-dot {
+  position: absolute;
+  left: 0;
+  top: 11px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.trek-night {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--success);
+  background: #ecfdf5;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.trek-companions,
+.trek-matches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trek-chip {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.trek-chip:hover:not([disabled]) {
+  border-color: var(--accent);
+}
+.trek-map .maplibregl-popup.trek-tip .maplibregl-popup-content {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
 /* ── Lot 6 : voyages et Hall of Fame ───────────────────────────────────────
  * Vignettes des photos (servies par SYLAS depuis Immich), cadre de la carte
  * hors ligne, mur des trophées, frise de vie et texte du cadre de l'année.

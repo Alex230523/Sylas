@@ -33,6 +33,7 @@ import {
   updateWorkout,
   workoutPatchSchema,
 } from "../domains/sport/workouts";
+import { companionsSchema, groupTrek, setCompanions, splitTrek, trekGroupSchema } from "../domains/sport/treks";
 import { defineAction } from "./action";
 
 /**
@@ -279,4 +280,38 @@ export const removeWorkoutAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removeWorkout(db, input.id, actor),
+});
+
+// ── Section Trek (17 décembre 2026) ───────────────────────────────────────
+// Regrouper des jours de marche ou choisir ses compagnons : une IA peut le
+// préparer (c'est du rangement), mais séparer un trek attend Alex.
+
+export const groupTrekAction = defineAction({
+  name: "sport.trek.group",
+  module: "sport",
+  summary: "Regrouper des jours de randonnée en un trek de plusieurs jours",
+  effect: "update",
+  agents: "autonomous",
+  input: trekGroupSchema,
+  run: ({ db, actor }, input) => groupTrek(db, input, actor),
+});
+
+export const splitTrekAction = defineAction({
+  name: "sport.trek.split",
+  module: "sport",
+  summary: "Séparer un trek en jours de randonnée simples",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => splitTrek(db, input.id, actor),
+});
+
+export const trekCompanionsAction = defineAction({
+  name: "sport.trek.companions",
+  module: "sport",
+  summary: "Choisir les compagnons d'une randonnée ou d'un trek (fiches de Contacts)",
+  effect: "update",
+  agents: "autonomous",
+  input: companionsSchema.extend({ id }),
+  run: ({ db, actor }, input) => setCompanions(db, input.id, input.people, actor),
 });

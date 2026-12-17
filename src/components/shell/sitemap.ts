@@ -104,6 +104,7 @@ export const SITE: readonly SiteSection[] = [
         pages: [
           { href: "/sport", label: "Aujourd'hui" },
           { href: "/sport/seances", label: "Séances" },
+          { href: "/sport/treks", label: "Treks" },
           { href: "/sport/plan", label: "Plan" },
           { href: "/sport/progres", label: "Progrès" },
           { href: "/sport/materiel", label: "Matériel" },

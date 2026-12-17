@@ -41,3 +41,13 @@ Ce qui a été vérifié le 3 décembre 2026 :
 - **La position suivie par SYLAS** pour repérer la salle : une PWA n'a pas la localisation en arrière-plan ; Raccourcis le fait, sans rien envoyer d'autre que l'arrivée.
 - **La forme du jour par Claude** : des mesures de santé chez Claude, interdit par l'[ADR 0024](0024-sante-chiffree.md) ; les règles sont simples et lisibles.
 - **Les chiffres de la nuit sur l'écran du sport** : un écran qui reste ouvert ou une notification sur un écran verrouillé les montreraient ; le niveau et des mots suffisent pour décider d'alléger.
+
+## Complément du 17 décembre 2026 : la section Trek
+
+Alex veut voir toutes ses randonnées sur une carte, avec leurs traces, y compris celles d'avant SYLAS. L'API Strava ne le permet pas (cache de 7 jours) ; son **archive Strava** le permet : c'est l'export de ses propres données (RGPD), téléchargé depuis son compte, et non une lecture par l'API, dont l'accord ne s'y applique donc pas.
+
+- `npm run import:strava -- --dossier <archive dézippée>` lit `activities.csv` et les traces (`activities/*.gpx`, `.tcx`, `.fit`, compressées ou non), **sur la machine de SYLAS, sans réseau**. Seules les randonnées sont gardées par défaut (`--sports` pour élargir). Chaque activité devient une séance `workout` de source `strava_archive`, repérée par son identifiant Strava (rejouable, jamais doublée) ; une randonnée déjà venue d'Apple Santé (même sport, début à 15 minutes près) reçoit la trace au lieu d'être doublée.
+- Apple Santé envoie aussi la **route** et la **température** d'une séance quand l'automatisation de Health Auto Export les inclut.
+- **La trace est chiffrée** (`workout_tracks.points_enc`, contexte `workout_tracks.points:<séance>`) : elle dit où Alex habite et où il dort. Elle est allégée (2 000 points au plus, la forme à 5 m près) et ne garde pas les heures. Elle n'est déchiffrée que pour la page Sport › Treks, et ne part **jamais** chez Claude.
+- Un **trek de plusieurs jours** est un élément `trek` qui regroupe des séances (`trek_days`) ; ses nuits se comptent entre le premier et le dernier jour. Les compagnons sont des fiches de Contacts reliées par « Concerne ».
+- La température vient de la montre ou de Strava : aucun service météo n'est appelé (il faudrait lui envoyer les lieux).

@@ -27,7 +27,12 @@ import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Séance" };
 
-const SOURCE_LABELS = { apple_health: "Apple Santé", basic_fit: "Arrivée à la salle", manual: "Saisie dans SYLAS" } as const;
+const SOURCE_LABELS = {
+  apple_health: "Apple Santé",
+  basic_fit: "Arrivée à la salle",
+  manual: "Saisie dans SYLAS",
+  strava_archive: "Archive Strava",
+} as const;
 
 /**
  * Fiche d'une séance : ce qu'Apple Santé (ou la saisie) en dit, la séance de
