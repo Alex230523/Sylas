@@ -11,6 +11,16 @@ import {
   resolveConflict,
   updateLocalEvent,
 } from "../domains/calendar/events";
+import {
+  archiveFlowBlock,
+  assignTaskToFlow,
+  createFlowBlock,
+  flowAssignSchema,
+  flowBlockPatchSchema,
+  flowBlockSchema,
+  removeTaskFromFlow,
+  updateFlowBlock,
+} from "../domains/calendar/flow";
 import { retryOutboxEntry } from "../domains/calendar/outbox";
 import { calendarShareSchema, setCalendarShared } from "../domains/calendar/shared-calendar";
 import { deadlineInputSchema, deleteDeadline, saveDeadline } from "../domains/tasks/deadlines";
@@ -140,4 +150,59 @@ export const deleteDeadlineAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => deleteDeadline(db, input.id, actor),
+});
+
+// ── Périodes de flow (17 décembre 2026) ───────────────────────────────────
+// Une période ne touche pas Apple Calendar ; y ranger une tâche ou l'en
+// sortir ne décide rien de grave (l'IA peut le faire seule), créer ou
+// retirer une période change la semaine d'Alex : sa validation.
+
+export const createFlowBlockAction = defineAction({
+  name: "calendar.flow.create",
+  module: "agenda",
+  summary: "Créer une période de flow (bloc récurrent de travail concentré, gardé dans SYLAS)",
+  effect: "create",
+  agents: "validation",
+  input: flowBlockSchema,
+  run: ({ db, actor }, input) => createFlowBlock(db, input, actor),
+});
+
+export const updateFlowBlockAction = defineAction({
+  name: "calendar.flow.update",
+  module: "agenda",
+  summary: "Modifier une période de flow",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, patch: flowBlockPatchSchema }),
+  run: ({ db, actor }, input) => updateFlowBlock(db, input.id, input.patch, actor),
+});
+
+export const archiveFlowBlockAction = defineAction({
+  name: "calendar.flow.archive",
+  module: "agenda",
+  summary: "Retirer une période de flow (ses tâches retournent au carnet)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => archiveFlowBlock(db, input.id, actor),
+});
+
+export const assignFlowTaskAction = defineAction({
+  name: "calendar.flow.assign",
+  module: "agenda",
+  summary: "Ranger une tâche dans une période de flow, un jour donné",
+  effect: "update",
+  agents: "autonomous",
+  input: flowAssignSchema,
+  run: ({ db, actor }, input) => assignTaskToFlow(db, input, actor),
+});
+
+export const removeFlowTaskAction = defineAction({
+  name: "calendar.flow.remove",
+  module: "agenda",
+  summary: "Sortir une tâche de sa période de flow (elle garde son jour)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ taskId: id }),
+  run: ({ db, actor }, input) => removeTaskFromFlow(db, input.taskId, actor),
 });

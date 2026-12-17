@@ -2,10 +2,13 @@ import Link from "next/link";
 import { formatAgo, formatDay } from "@/components/format";
 import { EventCreateForm } from "@/components/calendar/event-form";
 import { toWeekSegments } from "@/components/calendar/segments";
-import { WeekPlanner } from "@/components/calendar/week-planner";
+import { FlowSettings, FlowWeek } from "@/components/calendar/flow-panel";
+import { WeekPlanner, type FlowBand } from "@/components/calendar/week-planner";
 import { addDays, isLocalDate, localDate, startOfLocalDay, startOfWeek } from "@/lib/time";
 import { listCalendars } from "@/domains/calendar/calendars";
 import { listOccurrences } from "@/domains/calendar/events";
+import { flowOccurrences, listFlowBlocks, listFlowTasks } from "@/domains/calendar/flow";
+import { listContexts } from "@/lib/contexts/contexts";
 import { pendingChangesCount } from "@/domains/calendar/outbox";
 import { listUnscheduledTasks } from "@/domains/tasks/tasks";
 import { listConnectors } from "@/connectors/store";
@@ -25,13 +28,31 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   const monday = startOfWeek(semaine && isLocalDate(semaine) ? semaine : today);
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const pool = getPool();
-  const [occurrences, calendars, tasks, connectors, pending] = await Promise.all([
+  const [occurrences, calendars, tasks, connectors, pending, flowBlocks, flowTasks, contexts] = await Promise.all([
     listOccurrences(pool, startOfLocalDay(monday), startOfLocalDay(addDays(monday, 7))),
     listCalendars(pool),
     listUnscheduledTasks(pool, today),
     listConnectors(pool),
     pendingChangesCount(pool),
+    listFlowBlocks(pool),
+    listFlowTasks(pool, days[0]!, days[6]!),
+    listContexts(pool),
   ]);
+  const flows: FlowBand[] = flowOccurrences(flowBlocks, days).map((o) => ({
+    ...o,
+    key: `${o.blockId}-${o.date}`,
+    tasks: flowTasks
+      .filter((t) => t.blockId === o.blockId && t.date === o.date)
+      .map((t) => ({ id: t.id, title: t.title, estimateMinutes: t.estimateMinutes, done: t.status === "done" })),
+  }));
+  const carnet = tasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    contextLabel: t.contextLabel,
+    contextColor: t.contextColor,
+    estimateMinutes: t.estimateMinutes,
+    dueOn: t.dueOn,
+  }));
   const writable = calendars.filter((c) => c.writable && c.syncEnabled);
   const icloud = connectors.find((c) => c.kind === "icloud-caldav");
 
@@ -78,16 +99,32 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         days={days}
         today={today}
         segments={toWeekSegments(occurrences, days)}
-        tasks={tasks.map((t) => ({
-          id: t.id,
-          title: t.title,
-          contextLabel: t.contextLabel,
-          contextColor: t.contextColor,
-          estimateMinutes: t.estimateMinutes,
-          dueOn: t.dueOn,
-        }))}
+        flows={flows}
+        tasks={carnet}
         canPlan={writable.length > 0}
       />
+
+      <section className="panel" aria-labelledby="t-flow">
+        <h2 id="t-flow" className="lbl">
+          <span>Périodes de flow</span>
+        </h2>
+        <p className="tiny muted" style={{ marginTop: 0 }}>
+          Des blocs de travail concentré, gardés dans SYLAS (pas dans Apple Calendar). Glisse une tâche du carnet dedans, ou range-la ici.
+        </p>
+        {flowBlocks.length > 0 && <FlowWeek bands={flows} tasks={carnet} today={today} />}
+        <FlowSettings
+          blocks={flowBlocks.map((b) => ({
+            id: b.id,
+            label: b.label,
+            weekdays: b.weekdays,
+            startTime: b.startTime,
+            endTime: b.endTime,
+            contextId: b.contextId,
+            autoFill: b.autoFill,
+          }))}
+          contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+        />
+      </section>
 
       {writable.length > 0 && (
         <details className="panel">

@@ -13,6 +13,7 @@ Une extension d'Apple Calendar, synchronisée dans les deux sens : SYLAS ne remp
 - Glisser une tâche dans un créneau. — **Livré** (vue semaine ; bouton « Planifier » au clavier et sur iPhone).
 - Carnet des tâches sans créneau (17 décembre 2026) : un tiroir discret à côté de la semaine, « Sans date » puis « Échéance, pas encore de créneau » ; on glisse une tâche dans la grille ou on clique « Choisir » pour un petit calendrier (jour seul : « à faire ce jour-là » ; jour et heure : créneau dans l'agenda). — **Livré**.
 - Alerte de conflit avant de poser une tâche : « Tu as déjà « X » (10:00–11:00) à ce moment », dans le carnet, la fiche d'une tâche et la tâche détaillée. Un avertissement, pas un refus. — **Livré** (`GET /api/agenda/occupation`).
+- Périodes de flow (17 décembre 2026) : des blocs récurrents de travail concentré (« du lundi au vendredi, 9 h–11 h »), posés en fond hachuré dans la semaine. Ils **restent dans SYLAS** : pas d'envoi vers Apple Calendar, et ils ne comptent pas comme « déjà pris ». On y glisse une tâche du carnet, ou on la range au clavier sous la semaine ; la tâche est alors « à faire » ce jour-là, sans rendez-vous. SYLAS propose chaque matin de quoi remplir les périodes qui ont de la place (les tâches les plus urgentes qui y tiennent, avec 15 % de marge ; 30 min pour une tâche sans durée) ; Alex valide dans « À valider ». — **Livré**.
 - Tâches liées à chaque événement (préparation, suivi). — **Livré** (modèles automatiques et ajout depuis la fiche de l'événement).
 - Calendrier de Parasport Manager (matchs, entraînements) intégré. — **Livré** (abonnement .ics en lecture seule).
 
@@ -22,12 +23,13 @@ iCloud CalDAV (mot de passe d'application) — connecteur `icloud-caldav`, deux 
 
 ## Automatisations
 
-| Automatisation                   | Déclencheur → résultat                                                                                                                            | Lot | État                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------ |
-| Événement → préparation et suivi | Réunion, match ou voyage dans l'agenda → tâches de préparation créées avant (depuis un modèle), tâches de suivi après, toutes liées à l'événement | 1   | Livré (modèles « Match Tigerstorm », « Réunion » coupé ; voyage : lot 6) |
-| Calendrier Tigerstorm            | Abonnement au calendrier de Parasport Manager → matchs et entraînements dans l'agenda, avec leurs tâches (transport, matériel)                    | 1   | Livré                                                                    |
-| Semaine planifiée                | Dimanche → créneaux proposés pour les tâches prioritaires et les séances ; validation en un clic, SYLAS les écrit dans Apple Calendar             | 2   | Livré (dimanche 17 h ; séances : lot 5)                                  |
-| Tâche → créneau                  | Tâche avec durée estimée → SYLAS propose un créneau libre et l'écrit dans Apple Calendar                                                          | 2   | Livré (coupée par défaut ; proposition à valider)                        |
+| Automatisation                   | Déclencheur → résultat                                                                                                                                                         | Lot | État                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --- | ------------------------------------------------------------------------ |
+| Événement → préparation et suivi | Réunion, match ou voyage dans l'agenda → tâches de préparation créées avant (depuis un modèle), tâches de suivi après, toutes liées à l'événement                              | 1   | Livré (modèles « Match Tigerstorm », « Réunion » coupé ; voyage : lot 6) |
+| Calendrier Tigerstorm            | Abonnement au calendrier de Parasport Manager → matchs et entraînements dans l'agenda, avec leurs tâches (transport, matériel)                                                 | 1   | Livré                                                                    |
+| Semaine planifiée                | Dimanche → créneaux proposés pour les tâches prioritaires et les séances ; validation en un clic, SYLAS les écrit dans Apple Calendar                                          | 2   | Livré (dimanche 17 h ; séances : lot 5)                                  |
+| Périodes de flow à remplir       | Chaque matin (6 h 45), les périodes de flow d'aujourd'hui et de demain qui ont de la place → des tâches du carnet proposées ; validation en un clic, sans créer de rendez-vous | 14B | Livré (17 décembre 2026)                                                 |
+| Tâche → créneau                  | Tâche avec durée estimée → SYLAS propose un créneau libre et l'écrit dans Apple Calendar                                                                                       | 2   | Livré (coupée par défaut ; proposition à valider)                        |
 
 ## Règles de synchronisation
 

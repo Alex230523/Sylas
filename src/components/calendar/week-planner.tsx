@@ -36,6 +36,45 @@ export type WeekSegment = {
 
 export type SchedulableTask = CarnetTask;
 
+/** Une période de flow ce jour-là, et les tâches qui y sont rangées. */
+export type FlowBand = {
+  key: string;
+  blockId: string;
+  label: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  startMinutes: number;
+  endMinutes: number;
+  contextColor: string | null;
+  tasks: { id: string; title: string; estimateMinutes: number | null; done: boolean }[];
+};
+
+/** Fond d'une période de flow dans la grille : sous les rendez-vous, avec ses tâches en liens. */
+function FlowBandBlock({ band }: { band: FlowBand }) {
+  const top = verticalPercent(band.startMinutes);
+  const height = verticalPercent(band.endMinutes) - top;
+  return (
+    <div
+      className="flow-band"
+      role="group"
+      aria-label={`Période de flow « ${band.label} », ${band.startTime}–${band.endTime}`}
+      style={{ top: `${top}%`, height: `${height}%`, "--chip": band.contextColor ?? undefined } as CSSProperties}
+    >
+      <span className="flow-band-label">Flow · {band.label}</span>
+      {band.tasks.length > 0 && (
+        <ul className="flow-band-tasks">
+          {band.tasks.map((t) => (
+            <li key={t.id} data-done={t.done || undefined}>
+              <Link href={`/taches/${t.id}`}>{t.title}</Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function EventBlock({ segment, style }: { segment: WeekSegment; style?: CSSProperties }) {
   return (
     <Link
@@ -58,12 +97,14 @@ export function WeekPlanner({
   days,
   today,
   segments,
+  flows,
   tasks,
   canPlan,
 }: {
   days: string[];
   today: string;
   segments: WeekSegment[];
+  flows: FlowBand[];
   tasks: SchedulableTask[];
   canPlan: boolean;
 }) {
@@ -78,10 +119,21 @@ export function WeekPlanner({
     event.preventDefault();
     setDropDay(null);
     const taskId = event.dataTransfer.getData(TASK_MIME);
-    if (!taskId || !canPlan) return;
+    if (!taskId) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const percent = ((event.clientY - rect.top) / rect.height) * 100;
-    void plan(taskId, date, timeAtPercent(percent));
+    const time = timeAtPercent(percent);
+    // Lâchée dans une période de flow : la tâche y est rangée, sans créer de rendez-vous.
+    const [h, m] = time.split(":").map(Number) as [number, number];
+    const band = flows.find((f) => f.date === date && h * 60 + m >= f.startMinutes && h * 60 + m < f.endMinutes);
+    if (band) {
+      void run(
+        () => api("/api/calendar/flow/taches", { body: { taskId, blockId: band.blockId, date } }),
+        `Tâche rangée dans « ${band.label} » le ${formatDay(date)}.`,
+      );
+      return;
+    }
+    if (canPlan) void plan(taskId, date, time);
   };
 
   return (
@@ -130,7 +182,8 @@ export function WeekPlanner({
                 data-today={day === today || undefined}
                 data-drop={dropDay === day || undefined}
                 onDragOver={(event) => {
-                  if (!canPlan || !event.dataTransfer.types.includes(TASK_MIME)) return;
+                  const accepts = canPlan || flows.some((f) => f.date === day);
+                  if (!accepts || !event.dataTransfer.types.includes(TASK_MIME)) return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "copy";
                   setDropDay(day);
@@ -138,6 +191,11 @@ export function WeekPlanner({
                 onDragLeave={() => setDropDay((d) => (d === day ? null : d))}
                 onDrop={onDrop(day)}
               >
+                {flows
+                  .filter((f) => f.date === day)
+                  .map((f) => (
+                    <FlowBandBlock key={f.key} band={f} />
+                  ))}
                 {layoutDay(segments.filter((s) => !s.allDay && s.date === day)).map((s) => {
                   const top = verticalPercent(s.startMinutes);
                   const height = Math.max(verticalPercent(Math.max(s.endMinutes, s.startMinutes + 15)) - top, 2.2);
@@ -163,13 +221,23 @@ export function WeekPlanner({
         <ol className="agenda-list" aria-label="Semaine, jour par jour">
           {days.map((day) => {
             const items = segments.filter((s) => s.date === day);
+            const dayFlows = flows.filter((f) => f.date === day);
             return (
               <li key={day}>
                 <h3 className="mono tiny" data-today={day === today || undefined}>
                   {formatDay(day)}
                 </h3>
-                {items.length ? (
+                {items.length || dayFlows.length ? (
                   <ul className="list" style={{ gap: 6 }}>
+                    {dayFlows.map((f) => (
+                      <li key={f.key} className="flow-line">
+                        <span className="mono tiny">
+                          {f.startTime}–{f.endTime}
+                        </span>{" "}
+                        Flow · {f.label}
+                        {f.tasks.length > 0 && ` : ${f.tasks.map((t) => t.title).join(", ")}`}
+                      </li>
+                    ))}
                     {items.map((s) => (
                       <li key={s.key}>
                         <EventBlock segment={s} />

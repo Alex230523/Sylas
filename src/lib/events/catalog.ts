@@ -102,6 +102,10 @@ export const EVENT_SCHEMAS = {
   "task.captured": z.object({ via: z.enum(["shortcut", "quick-add"]) }),
   // Lot 1 · Agenda (boîte d'envoi vers Apple Calendar, ADR 0014)
   "calendar.change_queued": z.object({ operation: calendarOperation }),
+  // Périodes de flow (17 décembre 2026) : ni titre ni horaire dans les charges.
+  "flow.block_changed": z.object({ change: z.enum(["created", "updated", "archived"]), days: count }),
+  "flow.task_assigned": z.object({}),
+  "flow.task_removed": z.object({}),
   "calendar.change_pushed": z.object({ operation: calendarOperation }),
   "calendar.change_conflicted": z.object({
     operation: calendarOperation,
@@ -361,6 +365,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "module.toggled": "Module activé ou coupé",
   "notification.created": "Notification",
   "task.status_changed": "Tâche : état changé",
+  "flow.block_changed": "Agenda : période de flow modifiée",
+  "flow.task_assigned": "Agenda : tâche rangée dans une période de flow",
+  "flow.task_removed": "Agenda : tâche sortie d'une période de flow",
   "task.completed": "Tâche faite",
   "task.captured": "Tâche capturée",
   "calendar.change_queued": "Agenda : changement à envoyer",
