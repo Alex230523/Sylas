@@ -27,6 +27,8 @@ const yesterday = addDays(today, -1);
 
 beforeAll(async () => {
   db = await createTestDatabase("journal");
+  // Les habitudes semées par la migration 0049 (celles d'Alex) ne servent pas ici : on part d'une liste vide.
+  await db.pool.query(`DELETE FROM habits`);
 });
 
 afterAll(async () => {

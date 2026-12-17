@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState, type CSSProperties } from "react";
 import { Dialog } from "../dialog";
+import { useAction } from "../use-action";
+import { api } from "../use-api";
 
 export type FeedEntry = {
   key: string;
@@ -19,6 +21,8 @@ export type FeedEntry = {
   hrefLabel: string;
   details: { label: string; value: string }[];
   taskId?: string;
+  /** L'habitude que ce rendez-vous fait (« Méditation » → « Méditation 15 min »), cochable d'ici. */
+  habit?: { id: string; name: string; done: boolean; day: string };
 };
 
 const KIND_LABELS = { event: "Rendez-vous", task: "Tâche", slot: "Prises" } as const;
@@ -30,6 +34,7 @@ const KIND_LABELS = { event: "Rendez-vous", task: "Tâche", slot: "Prises" } as 
  */
 export function DayFeed({ entries, empty }: { entries: FeedEntry[]; empty: string }) {
   const [open, setOpen] = useState<FeedEntry | null>(null);
+  const { busy, error, run } = useAction();
   if (entries.length === 0) return <p className="empty">{empty}</p>;
   return (
     <>
@@ -47,6 +52,12 @@ export function DayFeed({ entries, empty }: { entries: FeedEntry[]; empty: strin
               <span className="feed-text">
                 <span className="feed-title">{e.cancelled ? <s>{e.title}</s> : e.title}</span>
                 {e.meta && <span className="tiny soft">{e.meta}</span>}
+                {e.habit && (
+                  <span className="tiny soft">
+                    Habitude : {e.habit.name}
+                    {e.habit.done ? " · faite ✓" : ""}
+                  </span>
+                )}
               </span>
               <span className="feed-kind tiny">{KIND_LABELS[e.kind]}</span>
             </button>
@@ -64,6 +75,21 @@ export function DayFeed({ entries, empty }: { entries: FeedEntry[]; empty: strin
               <Link className="btn primary" href={open.href}>
                 {open.hrefLabel}
               </Link>
+              {open.habit && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => {
+                    const habit = open.habit!;
+                    void run(() =>
+                      api(`/api/journal/habitudes/${habit.id}/coche`, { method: "PUT", body: { day: habit.day, done: !habit.done } }),
+                    ).then((ok) => ok && setOpen(null));
+                  }}
+                >
+                  {open.habit.done ? `Décocher « ${open.habit.name} »` : `Cocher « ${open.habit.name} »`}
+                </button>
+              )}
               {open.taskId && (
                 <Link className="btn" href={`/concentration?tache=${open.taskId}`}>
                   En concentration
@@ -73,6 +99,11 @@ export function DayFeed({ entries, empty }: { entries: FeedEntry[]; empty: strin
           )
         }
       >
+        {error && (
+          <p role="alert" className="alert" data-tone="critical">
+            {error}
+          </p>
+        )}
         {open && open.details.length > 0 && (
           <dl className="sheet-facts">
             {open.details.map((d) => (

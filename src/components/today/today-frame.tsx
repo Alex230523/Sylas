@@ -14,6 +14,7 @@ export type Hat = { id: string; label: string; color: string | null };
 export function TodayFrame({
   initialMoment,
   hats,
+  parents = {},
   initialHat,
   banner,
   heading,
@@ -21,6 +22,8 @@ export function TodayFrame({
 }: {
   initialMoment: Moment;
   hats: Hat[];
+  /** Sous-casquette → casquette mère : filtrer « Perso » montre aussi Couple, Famille, Amis… */
+  parents?: Record<string, string>;
   initialHat: string;
   /** Le bandeau « Prochaine chose », au-dessus des commandes. */
   banner?: ReactNode;
@@ -37,7 +40,8 @@ export function TodayFrame({
     if (!node) return;
     const apply = () =>
       node.querySelectorAll<HTMLElement>("[data-hat]").forEach((el) => {
-        const hide = hat !== "" && el.dataset.hat !== hat;
+        const own = el.dataset.hat ?? "";
+        const hide = hat !== "" && own !== hat && parents[own] !== hat;
         if (el.hidden !== hide) el.hidden = hide;
       });
     apply();
@@ -45,7 +49,7 @@ export function TodayFrame({
     const observer = new MutationObserver(apply);
     observer.observe(node, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [hat]);
+  }, [hat, parents]);
 
   return (
     <div ref={root} className="today" data-moment={moment} data-filtered={hat ? "" : undefined}>

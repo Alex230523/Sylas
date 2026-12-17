@@ -7,6 +7,9 @@ import { TrendChart } from "@/components/charts/trend-chart";
 import { ProfileForm } from "@/components/health/dossier-forms";
 import { DeleteRecordButton, VaccineForm } from "@/components/health/forms";
 import { HealthLocked } from "@/components/health/lock";
+import { HabitChecklist } from "@/components/journal/journal-forms";
+import { describeFrequency, describeStreak } from "@/domains/journal/format";
+import { habitBoard } from "@/domains/journal/habits";
 import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
@@ -43,7 +46,7 @@ export default async function HealthDashboardPage() {
   const today = localDate();
   await audit(pool, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "tableau-de-bord" } });
   const firstWeek = addDays(startOfWeek(today), -7 * (WEEKS - 1));
-  const [profile, vaccines, appointments, practitioners, treatments, labs, workouts, sleep, weight] = await Promise.all([
+  const [profile, vaccines, appointments, practitioners, treatments, labs, workouts, sleep, weight, habits] = await Promise.all([
     getHealthProfile(pool, keyring),
     listVaccines(pool, keyring),
     listAppointments(pool, keyring),
@@ -53,6 +56,8 @@ export default async function HealthDashboardPage() {
     listWorkouts(pool, { from: firstWeek, to: today, status: "done", limit: 500 }),
     readMetric(pool, keyring, "sleep", addDays(today, -29), today),
     readMetric(pool, keyring, "weight", addDays(today, -364), today),
+    // Les habitudes vivent dans le Journal ; la santé les montre aussi (demande d'Alex du 17/12).
+    habitBoard(pool, today),
   ]);
   const closesAt = new Date(session.sessionCreatedAt.getTime() + RECENT_AUTH_SECONDS * 1000);
   const upcoming = appointments.filter((a) => localDate(a.startsAt) >= today).reverse();
@@ -269,6 +274,28 @@ export default async function HealthDashboardPage() {
           <Link className="lnk" href="/sport">
             Ouvrir le sport →
           </Link>
+        </Panel>
+
+        <Panel id="habitudes" title="Habitudes du jour" span={6} aside={<Link href="/journal/habitudes">Gérer</Link>}>
+          {habits.filter((h) => h.scheduled).length === 0 ? (
+            <Empty>Aucune habitude prévue aujourd&apos;hui.</Empty>
+          ) : (
+            <HabitChecklist
+              day={today}
+              habits={habits
+                .filter((h) => h.scheduled)
+                .map((h) => ({
+                  id: h.habit.id,
+                  name: h.habit.name,
+                  state: h.state,
+                  automatic: h.automatic,
+                  scheduled: h.scheduled,
+                  detail: [describeFrequency(h.habit), h.streak.value ? `série de ${describeStreak(h.streak)}` : ""]
+                    .filter(Boolean)
+                    .join(" · "),
+                }))}
+            />
+          )}
         </Panel>
 
         <Panel id="mesures" title="Mesures" span={6}>

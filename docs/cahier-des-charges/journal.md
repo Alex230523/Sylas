@@ -9,6 +9,7 @@ Les habitudes du jour et un journal pré-rempli avec la journée vécue.
 ## Fonctionnalités
 
 - Habitudes du jour. — **Livré** ([ADR 0029](../decisions/0029-journal-et-habitudes.md)) : chaque jour, certains jours ou un nombre de fois par semaine ; série, réussite sur 30 jours, 14 derniers jours ; ordre choisi ; cochées dans le journal du jour ou depuis le cockpit (60 jours en arrière au plus). Une habitude peut se cocher seule (séance de sport, nuit assez longue, pas, pleine conscience) ; une coche d'Alex gagne toujours.
+- Habitudes d'Alex créées le 17 décembre 2026 (migration 0049), chaque jour : « Méditation 15 min » (cochée seule par les minutes de pleine conscience), « Course 20 min » (par une séance de course d'au moins 20 minutes, d'Apple Santé), « Salle » (par une séance de musculation, dont l'arrivée à la Basic-Fit confirmée), « Lecture 10 pages », « Sommeil 7 h » (par la nuit), « +1 social ». Strava ne coche rien : son accord d'API interdit de garder ses données hors de l'affichage ([ADR 0028](../decisions/0028-sport-apple-sante-et-strava.md)). Les habitudes s'affichent aussi dans la Santé. — **Livré**.
 - Journal pré-rempli (séances, lieux, rendez-vous). — **Livré** : la journée (rendez-vous, lieux, séances, tâches faites, habitudes) est photographiée le soir ou à la première écriture, chiffrée ; « Mettre à jour la journée » la reprend. Journal d'un jour passé : `/journal/AAAA-MM-JJ`.
 - Humeur. — **Livré** : cinq niveaux, bande des 30 derniers jours, entrées des 60 derniers jours.
 

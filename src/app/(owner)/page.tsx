@@ -22,6 +22,7 @@ import { SportViews } from "@/components/today/sport-views";
 import { addDays, daysBetween, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "@/lib/time";
 import {
   conflictSuggestion,
+  habitForEvent,
   MOMENTS,
   momentGreeting,
   momentOf,
@@ -196,6 +197,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const undone = [...late, ...dueToday];
 
   // ── Fil de la journée et prochaine chose ───────────────────────────────
+  // Un rendez-vous qui fait une habitude du jour (« Méditation » → « Méditation 15 min ») se coche depuis le fil.
+  const eventHabit = (title: string) => {
+    const match = habitForEvent(
+      title,
+      habits.map((h) => ({ name: h.habit.name, h })),
+    );
+    return match ? { id: match.h.habit.id, name: match.h.habit.name, done: match.h.state === "done", day: today } : undefined;
+  };
   const feed: (FeedEntry & { sort: string })[] = [
     ...(agendaOn ? todayEvents : []).map((o) => ({
       key: `e-${o.eventId}-${o.start.toISOString()}`,
@@ -210,6 +219,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       cancelled: o.status === "cancelled",
       href: eventHref(o),
       hrefLabel: "Ouvrir le rendez-vous",
+      habit: eventHabit(o.title),
       details: [
         { label: "Quand", value: o.allDay ? "Toute la journée" : `${localTime(o.start)} – ${localTime(o.end)}` },
         ...(o.location ? [{ label: "Lieu", value: o.location }] : []),
@@ -423,7 +433,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       }
       initialHat={hat}
       // Le Homestead n'est pas une casquette du quotidien : pas de filtre pour lui ici.
-      hats={contexts.filter((c) => c.id !== "homestead").map((c) => ({ id: c.id, label: c.label, color: c.color }))}
+      hats={contexts.filter((c) => c.id !== "homestead" && !c.parent_id).map((c) => ({ id: c.id, label: c.label, color: c.color }))}
+      parents={Object.fromEntries(contexts.filter((c) => c.parent_id).map((c) => [c.id, c.parent_id!]))}
     >
       {/* Le bloc du moment : un seul est montré à la fois (feuille de style, d'après data-moment). */}
       <div className="today-hero" data-for="matin">

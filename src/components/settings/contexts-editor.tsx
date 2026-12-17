@@ -5,10 +5,12 @@ import { useState } from "react";
 import { submitHandler } from "../forms";
 import { api } from "../use-api";
 
-type ContextRow = { id: string; label: string; color: string; archived: boolean };
+type ContextRow = { id: string; label: string; color: string; archived: boolean; parentId: string | null };
 
-/** Édition des contextes : nom, couleur de pastille, archivage, création. */
+/** Édition des contextes : nom, couleur de pastille, casquette mère, archivage, création. */
 export function ContextsEditor({ contexts }: { contexts: ContextRow[] }) {
+  // Une casquette mère possible : active, et pas elle-même une sous-casquette (un seul niveau).
+  const mothers = contexts.filter((c) => !c.archived && !c.parentId);
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,6 +45,7 @@ export function ContextsEditor({ contexts }: { contexts: ContextRow[] }) {
             <tr>
               <th scope="col">Nom</th>
               <th scope="col">Couleur</th>
+              <th scope="col">Rangée sous</th>
               <th scope="col">Identifiant</th>
               <th scope="col">
                 <span className="sr">Actions</span>
@@ -92,6 +95,31 @@ export function ContextsEditor({ contexts }: { contexts: ContextRow[] }) {
                     style={{ width: 44, height: 44, background: "transparent", border: 0 }}
                   />
                 </td>
+                <td>
+                  <label className="sr" htmlFor={`parent-${c.id}`}>
+                    Casquette mère de {c.label}
+                  </label>
+                  <select
+                    id={`parent-${c.id}`}
+                    className="select"
+                    defaultValue={c.parentId ?? ""}
+                    disabled={busy || contexts.some((o) => o.parentId === c.id)}
+                    onChange={(e) => {
+                      const parentId = e.target.value || null;
+                      void run(() => api(`/api/contexts/${c.id}`, { method: "PATCH", body: { parentId } }));
+                    }}
+                    style={{ minWidth: 150 }}
+                  >
+                    <option value="">Aucune (casquette à part)</option>
+                    {mothers
+                      .filter((m) => m.id !== c.id)
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                  </select>
+                </td>
                 <td className="mono tiny">{c.id}</td>
                 <td>
                   <button
@@ -117,6 +145,7 @@ export function ContextsEditor({ contexts }: { contexts: ContextRow[] }) {
                 id: String(data.get("id") ?? ""),
                 label: String(data.get("label") ?? ""),
                 color: String(data.get("color") ?? "#8a8a93"),
+                parentId: String(data.get("parentId") ?? "") || null,
               },
             }),
           );
@@ -142,6 +171,17 @@ export function ContextsEditor({ contexts }: { contexts: ContextRow[] }) {
         <label className="field">
           <span>Couleur</span>
           <input name="color" type="color" defaultValue="#8a8a93" style={{ width: 44, height: 44, background: "transparent", border: 0 }} />
+        </label>
+        <label className="field">
+          <span>Rangée sous</span>
+          <select className="select" name="parentId" defaultValue="">
+            <option value="">Aucune (casquette à part)</option>
+            {mothers.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
         </label>
         <button type="submit" className="btn primary" disabled={busy} style={{ alignSelf: "flex-end" }}>
           Créer
