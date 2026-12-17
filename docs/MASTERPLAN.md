@@ -15,7 +15,7 @@ SYLAS est le système d'exploitation personnel d'Alex : il centralise, relie et 
 5. **Honnêteté** : une intégration simulée ou prévue n'est jamais présentée comme fonctionnelle ; faits vérifiés, hypothèses et recommandations sont distingués.
 6. **Méthode** : une branche par sujet, une pull request vers `main`, des tests et la documentation dans la même pull request, une recette signée avant le lot suivant.
 
-## État (15 décembre 2026)
+## État (17 décembre 2026)
 
 - Lots 00 à 12B livrés, en recette ; aucune recette signée, aucune intégration essayée avec un vrai compte.
 - Lot 13 « Remise à plat » : budget en euros et réservation avant chaque appel à l'IA, prix des modèles en base, ADR 0043 à 0050, ce fichier.
@@ -23,6 +23,7 @@ SYLAS est le système d'exploitation personnel d'Alex : il centralise, relie et 
 - Lot 15 « Couche d'actions » : qui agit, règle d'autorisation commune, refus au journal, une transaction par action ; Tâches, entretien du sport, fenêtres de projet, agenda, finances, budget, santé, mails, CRM, page Maison, notes, voyages, journal, Hall of Fame, sport, inventaire, homestead et organisation migrés (242 actions) ; restent les connexions, les appels extérieurs et l'assistant (lots 17 et 20), les autres modules suivent.
 - Lot 16 « Proches » (partie 1) : Réglages › Proches, invitation à usage unique, cinq proches au plus, un seul propriétaire garanti par la base, passkey et second facteur pour chaque proche. Partie 2 : règle des espaces dans la couche d'actions et espace « Livres » (parcourir, demander un livre). Partie 3 : espace « Calendrier » (calendriers partagés par Alex, en lecture). Partie 4 : espace « Maison » (lumières, chauffage, volets, lecteurs ; jamais serrure, alarme, porte ni scène). Partie 5 : espace « Streameo » (profils reliés par Alex : reprise et historique du proche). Partie 6 : espace « Vacances » (voyages partagés : itinéraire, checklist, photos). Partie 7 : seconde barrière dans la base (rôle `sylas_member`, colonnes accordées, Row-Level Security). Lot 16 complet.
 - Lot 14B « Interface » : menu latéral, couleurs des casquettes, page Aujourd'hui par moment de la journée, Réglages › Système, mode concentration ; intercalé pour ne pas renuméroter la suite.
+- Demandes d'Alex du 17/12 (#97 à #104) : wishlist et bucket list partagées, iPhone et habitudes, interface (Projets à la place du méga hub, menus, grain, espacements), tâches détaillées et carnet de l'agenda, treks (archive Strava, Apple Santé, carte), périodes de flow, notes rangées par projet, zone « Déposer » et documents lus par Claude ([ADR 0052](decisions/0052-documents-lus-par-claude.md)).
 - Audit et plan complets : document « SYLAS — Masterplan 2.0 : audit, écarts et plan » (15/12/2026), tenu hors du dépôt.
 
 ## Décisions d'Alex (15 décembre 2026)

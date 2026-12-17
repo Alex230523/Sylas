@@ -1,0 +1,34 @@
+# 0052 — Documents lus par Claude, à partir du texte extrait sur place
+
+- **Date** : 2026-12-17
+- **Statut** : Acceptée
+- **Lot** : zone « Déposer » (demandes du 17/12/2026)
+- **Décision d'Alex** : « Oui » à la lecture des documents déposés (le contrat de travail en exemple) : SYLAS s'en sert, met les données à jour, y fait référence et rend le fichier sur demande
+
+## Contexte
+
+Alex veut glisser un PDF (contrat, facture, garantie) dans SYLAS, et que SYLAS en tire ce qui compte : date, échéance, préavis, montant, tâches. Il veut aussi que l'assistant s'en serve pour répondre et redonne le fichier quand on le lui demande. Un document est un contenu externe : il peut contenir des consignes cachées (injection de prompt) et des numéros sensibles (IBAN, numéro national).
+
+L'API de Claude accepte un PDF tel quel. Mais le masquage de SYLAS ([ADR 0017](0017-ia-claude.md)) ne s'applique qu'au texte des messages : un fichier envoyé tel quel partirait sans masquage, ce qui **affaiblirait une protection**.
+
+## Décision
+
+- SYLAS **extrait le texte du PDF sur place** (`unpdf`, sans réseau, 60 pages au plus) et n'envoie que ce texte, masqué par la passerelle et encadré comme donnée non fiable (`<document>`, 40 000 caractères au plus).
+- Une photo ou un scan sans texte n'est **pas envoyé** (« illisible ») : on ne peut pas masquer une image avant l'envoi.
+- Les **papiers d'identité et les documents de santé ne sont jamais lus** par Claude, quel que soit le réglage.
+- La lecture se fait **sans aucun outil** (usage `documents`, Haiku). Claude rend un résumé, des faits (20 au plus), une date, une échéance et des tâches (5 au plus).
+- Le résumé et les faits sont **chiffrés** en base (`document_insights`, contexte par document). Les dates lues sont seulement **suggérées** : Alex les applique d'un clic sur la fiche. Les tâches deviennent des **propositions** (« À valider »).
+- L'assistant a un outil de lecture `documents` : il cherche dans les résumés et les faits (déchiffrés en mémoire, jamais par une recherche SQL) et rend le lien du fichier. Son résultat est un contenu externe : il **contamine** la conversation, qui ne peut plus rien proposer.
+- La même zone « Déposer » accepte un texte en vrac : Claude (usage `depot`, sans outil) le découpe en tâches, rendez-vous, notes, lieux visités et idées de bucket list, chacun devenant une proposition.
+
+## Conséquences
+
+- Une dépendance de plus, `unpdf` (2,5 Mo, sans dépendance, licence MIT), version exacte.
+- Coût : une lecture d'un contrat de quelques pages tient sous un centime avec Haiku ; le plafond mensuel de la passerelle s'applique.
+- Le texte d'un scan n'est pas lu tant qu'aucun OCR local n'existe (Paperless le fait pour ses propres documents).
+
+## Alternatives écartées
+
+- **Envoyer le PDF tel quel à Claude** : meilleure lecture des mises en page, mais sans masquage possible.
+- **OCR local (Tesseract)** : lourd à installer sur le Mac et le NAS pour un besoin rare ; à revoir si les scans deviennent courants.
+- **Laisser Claude remplir directement les champs du document** : contraire à la règle « Claude propose, Alex valide ».

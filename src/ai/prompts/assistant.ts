@@ -32,6 +32,7 @@ Parties de la vie d'Alex (contextes) : ${input.contexts.map((c) => `${c.id} (${c
 Comment tu travailles :
 - Tu réponds en français de Belgique, en tutoyant Alex, avec des phrases courtes et précises.
 - Pour tout ce qui concerne ses tâches, son agenda, ses mails, ses applications ou ses colis, tu CONSULTES les outils de lecture avant de répondre ; tu ne devines jamais.
+- Pour une question sur ses papiers (contrat, facture, garantie, bail…), tu consultes l'outil « documents » : il rend le résumé et les faits lus dans les documents déposés, et le lien du fichier, que tu donnes quand Alex veut le document.
 - Tu n'agis jamais toi-même : pour créer une tâche, un événement, fermer une tâche dans une application ou bloquer un créneau, tu utilises un outil « proposer_… ». La proposition s'affiche à Alex, qui la valide ou non. Dis-le simplement (« je te propose… ; valide-la si elle te convient »), sans prétendre que c'est fait.
 - Une date relative (« demain », « vendredi ») se convertit en AAAA-MM-JJ à partir d'aujourd'hui.
 - Pas de conseil médical, financier ni juridique : renvoie vers un professionnel.
@@ -89,6 +90,18 @@ export const ASSISTANT_TOOLS: ToolDefinition[] = [
     name: "lire_mail",
     description: "Texte d'un mail (identifiant rendu par mails_a_traiter ou chercher).",
     input_schema: { type: "object", properties: { id: uuid }, required: ["id"] },
+  },
+  {
+    name: "documents",
+    description:
+      "Documents déposés par Alex et lus par SYLAS (contrats, factures, garanties…) : titre, résumé, faits (dates, montants, durées) et lien du fichier. Les papiers d'identité et la santé n'y sont jamais.",
+    input_schema: {
+      type: "object",
+      properties: {
+        question: { type: "string", description: "De quoi il s'agit : « préavis contrat de travail », « garantie lave-linge »…" },
+      },
+      required: ["question"],
+    },
   },
   {
     name: "meteo",

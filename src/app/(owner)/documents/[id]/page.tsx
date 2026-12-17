@@ -10,7 +10,9 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { localDate } from "@/lib/time";
+import { DocumentReading } from "@/components/documents/document-reading";
 import { getDocument } from "@/domains/documents/documents";
+import { documentReadStatus, getDocumentInsight, NEVER_READ } from "@/domains/documents/reading";
 import { CATEGORIES, expiryLabel, expiryState, formatSize } from "@/domains/documents/format";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -28,7 +30,12 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const pool = getPool();
   const document = await getDocument(pool, id, recent ? getKeyring() : null);
   if (!document) notFound();
-  const [links, contexts] = await Promise.all([listLinks(pool, id), listContexts(pool)]);
+  const [links, contexts, insight, readStatus] = await Promise.all([
+    listLinks(pool, id),
+    listContexts(pool),
+    document.storage === "vault" && recent ? getDocumentInsight(pool, getKeyring(), id) : Promise.resolve(null),
+    documentReadStatus(pool, id),
+  ]);
   const today = localDate();
   const vault = document.storage === "vault";
   const state = expiryState(document.expiresOn, document.remindDays, today);
@@ -140,6 +147,29 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
             </p>
           )}
         </Panel>
+
+        {vault && recent && (
+          <Panel id="lecture" title="Lu par SYLAS" span={12}>
+            <DocumentReading
+              id={document.id}
+              reading={
+                insight
+                  ? {
+                      summary: insight.summary,
+                      facts: insight.facts,
+                      suggestedDocumentDate: insight.suggestedDocumentDate,
+                      suggestedExpiresOn: insight.suggestedExpiresOn,
+                      readAt: insight.readAt.toISOString(),
+                    }
+                  : null
+              }
+              documentDate={document.documentDate}
+              expiresOn={document.expiresOn}
+              readable={!NEVER_READ.includes(document.category)}
+              status={readStatus}
+            />
+          </Panel>
+        )}
 
         <Panel id="liens" title="Liens" aside={<b>{links.length}</b>} span={vault && recent ? 6 : 12}>
           <LinkManager

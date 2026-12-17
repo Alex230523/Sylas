@@ -32,6 +32,8 @@ export const QUICK_LINKS: readonly { href: string; label: string }[] = [
   { href: "/notes", label: "Notes" },
   // Les projets et leurs applications (Parasport Manager, Prêt, Volte, GitHub) se perdaient sous « SYLAS ».
   { href: "/hub", label: "Projets" },
+  // Le vrac (une liste, un contrat) : Claude lit, SYLAS propose (17 décembre 2026).
+  { href: "/deposer", label: "Déposer" },
 ];
 
 export const SITE: readonly SiteSection[] = [

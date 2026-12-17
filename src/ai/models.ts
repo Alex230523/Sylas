@@ -107,6 +107,8 @@ export const PURPOSES = {
   terrains: { label: "Annonces de terrain", model: MODELS.haiku, effort: "low" },
   trouvailles: { label: "Rangement des trouvailles", model: MODELS.haiku, effort: "low" },
   genres: { label: "Genre des livres", model: MODELS.haiku, effort: "low" },
+  depot: { label: "Tri d'un dépôt", model: MODELS.haiku, effort: "low" },
+  documents: { label: "Lecture des documents déposés", model: MODELS.haiku, effort: "low" },
 } as const satisfies Record<string, { label: string; model: ModelId; effort: Effort }>;
 
 export type Purpose = keyof typeof PURPOSES;

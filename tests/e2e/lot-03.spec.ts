@@ -1,9 +1,11 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { addDays, localDate } from "../../src/lib/time";
 import { handleLowStock } from "../../src/automations/health-reminders";
-import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { expectNoA11yViolations } from "./a11y";
 
 /**
@@ -11,7 +13,8 @@ import { expectNoA11yViolations } from "./a11y";
  * (sans iCloud pendant les tests), son échange noté et son anniversaire ;
  * la zone santé (un complément, la prise du jour confirmée d'un geste, le
  * stock bas qui remplit la liste de courses) ; le coffre chiffré (un PDF
- * déposé, ouvert, avec sa date d'expiration) ; puis le cockpit.
+ * déposé, ouvert, avec sa date d'expiration) ; puis le cockpit ; enfin la
+ * zone « Déposer » (un texte trié et un contrat lu par un faux Claude).
  *
  * Il reprend la session ouverte par tests/e2e/socle.spec.ts. Les zones
  * protégées (santé, coffre) demandent une connexion de moins de 10 minutes :
@@ -20,6 +23,7 @@ import { expectNoA11yViolations } from "./a11y";
  */
 const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
 const today = localDate();
+const ai = new FakeAnthropicRemote(E2E_FAKE_AI_URL);
 
 test.describe.configure({ mode: "serial" });
 
@@ -233,4 +237,56 @@ test("Aujourd'hui et réglages du lot 3", async () => {
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
     await expectNoA11yViolations(page);
   }
+});
+
+test("déposer : un texte en vrac trié en propositions, un contrat lu par Claude et ses faits sur sa fiche", async () => {
+  await reconfirm();
+  await page.goto("/deposer");
+  await expect(page.getByRole("heading", { name: "Déposer", level: 1 })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await ai.queue(
+    reply.json({
+      items: [
+        { kind: "task", title: "Rappeler le garagiste (e2e)", text: "", date: "", time: "", countryCode: "", context: "" },
+        { kind: "bucket", title: "Voir les aurores boréales (e2e)", text: "", date: "", time: "", countryCode: "", context: "" },
+      ],
+    }),
+  );
+  await page.getByLabel("Texte en vrac").fill("Rappeler le garagiste\nUn jour : les aurores boréales");
+  await page.getByRole("button", { name: "Trier avec Claude" }).click();
+  const sorted = page.getByRole("status").filter({ hasText: "2 propositions" });
+  await expect(sorted).toContainText("Ajouter « Voir les aurores boréales (e2e) » à la bucket list");
+  await expect(sorted.getByRole("link", { name: "Valider dans « À valider »" })).toBeVisible();
+
+  await ai.queue(
+    reply.json({
+      title: "Contrat de travail — Exemple SA",
+      category: "contrat",
+      summary: "Contrat de travail fictif chez Exemple SA (e2e).",
+      facts: [{ label: "Préavis", value: "3 mois" }],
+      documentDate: "2027-02-01",
+      expiresOn: "",
+      tasks: [{ title: "Renvoyer le contrat signé (e2e)", dueOn: "" }],
+    }),
+  );
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "contrat.pdf",
+    mimeType: "application/pdf",
+    buffer: await readFile("tests/fixtures/contrat-fictif.pdf"),
+  });
+  await expect(page.getByText("« contrat.pdf » prêt à déposer")).toBeVisible();
+  await page.getByRole("button", { name: "Déposer", exact: true }).click();
+  const read = page.getByRole("status").filter({ hasText: "Contrat de travail — Exemple SA" });
+  await expect(read).toContainText("1 tâche proposée");
+  await expectNoA11yViolations(page);
+
+  await read.getByRole("link", { name: "Ouvrir la fiche du document" }).click();
+  // Sans titre choisi, le document prend celui que Claude a lu.
+  await expect(page.getByRole("heading", { name: "Contrat de travail — Exemple SA", level: 1 })).toBeVisible();
+  const panel = page.getByRole("region", { name: "Lu par SYLAS" });
+  await expect(panel.getByRole("definition").filter({ hasText: "3 mois" })).toBeVisible();
+  await panel.getByRole("button", { name: "Appliquer la date du document" }).click();
+  await expect(page.getByText("Date du document appliquée.")).toBeVisible();
+  await expectNoA11yViolations(page);
 });

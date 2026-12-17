@@ -6,13 +6,14 @@ L'appel à Claude passe toujours par la passerelle `src/ai/gateway.ts` ([ADR 001
 
 ## Fichiers
 
-| Fichier        | Rôle                                                                                                                                                                          |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chat.ts`      | Conversations : créer, lister, archiver ; `sendMessage` (boucle d'outils, 8 étapes au plus, 40 messages d'historique) ; `askFromSiri` (même conversation dans les 10 minutes) |
-| `tools.ts`     | Exécution des outils : lecture par les fonctions publiques des modules ; résultat externe encadré et contaminant ; outils de proposition                                      |
-| `proposals.ts` | Propositions : types (tâche, événement, fermeture dans une app, créneau), paramètres vérifiés, phrase écrite par SYLAS, valider / refuser / expirer (14 jours)                |
-| `briefings.ts` | Textes de SYLAS : faits rassemblés par SYLAS (module par module), rédaction par Claude sans outil, un texte par période, notification                                         |
-| `weather.ts`   | Météo Open-Meteo (coordonnées arrondies, 3 s au plus, cache de 30 minutes ; une panne donne `null`)                                                                           |
+| Fichier        | Rôle                                                                                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chat.ts`      | Conversations : créer, lister, archiver ; `sendMessage` (boucle d'outils, 8 étapes au plus, 40 messages d'historique) ; `askFromSiri` (même conversation dans les 10 minutes)                           |
+| `tools.ts`     | Exécution des outils : lecture par les fonctions publiques des modules ; résultat externe encadré et contaminant ; outils de proposition                                                                |
+| `proposals.ts` | Propositions : types (tâche, événement, fermeture dans une app, créneau, note, lieu visité, idée de bucket list…), paramètres vérifiés, phrase écrite par SYLAS, valider / refuser / expirer (14 jours) |
+| `briefings.ts` | Textes de SYLAS : faits rassemblés par SYLAS (module par module), rédaction par Claude sans outil, un texte par période, notification                                                                   |
+| `drop.ts`      | Zone « Déposer » : un texte en vrac trié par Claude (sans outil), chaque élément devient une proposition (`proposalFor`, pur)                                                                           |
+| `weather.ts`   | Météo Open-Meteo (coordonnées arrondies, 3 s au plus, cache de 30 minutes ; une panne donne `null`)                                                                                                     |
 
 ## Tables (migration 0010)
 
@@ -27,12 +28,13 @@ L'appel à Claude passe toujours par la passerelle `src/ai/gateway.ts` ([ADR 001
 
 ## Outils de l'assistant
 
-| Outil                                                                            | Lit                                     | Contamine la conversation                                    |
-| -------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------ |
-| `chercher`                                                                       | Recherche ⌘K                            | Si un mail, une demande, un colis ou une tâche d'app ressort |
-| `lister_taches`, `agenda`, `meteo`                                               | Tâches, agenda, météo                   | Non                                                          |
-| `mails_a_traiter`, `lire_mail`, `colis`, `mega_hub`, `dernier_texte`             | Mails, colis, méga hub, textes de SYLAS | Oui                                                          |
-| `proposer_tache`, `proposer_evenement`, `proposer_fermeture`, `proposer_creneau` | — (créent une proposition)              | Refusés si la conversation est contaminée                    |
+| Outil                                                                            | Lit                                                                       | Contamine la conversation                                    |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `chercher`                                                                       | Recherche ⌘K                                                              | Si un mail, une demande, un colis ou une tâche d'app ressort |
+| `lister_taches`, `agenda`, `meteo`                                               | Tâches, agenda, météo                                                     | Non                                                          |
+| `mails_a_traiter`, `lire_mail`, `colis`, `mega_hub`, `dernier_texte`             | Mails, colis, méga hub, textes de SYLAS                                   | Oui                                                          |
+| `documents`                                                                      | Ce que Claude a lu des documents déposés (résumé, faits, lien du fichier) | Oui                                                          |
+| `proposer_tache`, `proposer_evenement`, `proposer_fermeture`, `proposer_creneau` | — (créent une proposition)                                                | Refusés si la conversation est contaminée                    |
 
 ## Événements
 

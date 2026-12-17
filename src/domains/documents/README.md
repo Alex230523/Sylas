@@ -6,13 +6,15 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module parle à Paperless à t
 
 ## Fichiers
 
-| Fichier        | Rôle                                                                                                                                                                                                | Pur ? |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `format.ts`    | Catégories (identité et santé : coffre seulement), type réel d'un fichier d'après ses octets, nom de fichier sûr, titre tiré d'un nom de fichier, taille, expiration, catégorie d'un type Paperless | oui   |
-| `secure.ts`    | Contextes de chiffrement (`DOCUMENT_CONTEXT`) des titres, noms et fichiers, du coffre et de la file d'import                                                                                        | oui   |
-| `documents.ts` | Fiches : liste et filtres, fiche, modification (ce qui appartient à SYLAS), coffre (ranger, lire, effacer), expirations, place prise                                                                | non   |
-| `paperless.ts` | Interface `PaperlessRemote` ; document Paperless rangé ou mis à jour sans toucher à ce qui appartient à SYLAS ; documents supprimés ; connecteur actif                                              | non   |
-| `imports.ts`   | File d'import : « Ranger » une pièce jointe, dépôt d'un Raccourci, téléchargement (connecteur mail), rangement au coffre, envoi à Paperless et suivi de sa tâche, échecs, « Réessayer », ménage     | non   |
+| Fichier        | Rôle                                                                                                                                                                                                                                                                            | Pur ? |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `format.ts`    | Catégories (identité et santé : coffre seulement), type réel d'un fichier d'après ses octets, nom de fichier sûr, titre tiré d'un nom de fichier, taille, expiration, catégorie d'un type Paperless                                                                             | oui   |
+| `secure.ts`    | Contextes de chiffrement (`DOCUMENT_CONTEXT`) des titres, noms et fichiers, du coffre et de la file d'import                                                                                                                                                                    | oui   |
+| `documents.ts` | Fiches : liste et filtres, fiche, modification (ce qui appartient à SYLAS), coffre (ranger, lire, effacer), expirations, place prise                                                                                                                                            | non   |
+| `paperless.ts` | Interface `PaperlessRemote` ; document Paperless rangé ou mis à jour sans toucher à ce qui appartient à SYLAS ; documents supprimés ; connecteur actif                                                                                                                          | non   |
+| `pdf-text.ts`  | Texte d'un PDF, extrait sur place (`unpdf`, sans réseau, 60 pages au plus)                                                                                                                                                                                                      | non   |
+| `reading.ts`   | Lecture par Claude ([ADR 0052](../../../docs/decisions/0052-documents-lus-par-claude.md)) : jamais l'identité ni la santé, PDF à texte seulement, sans outil ; résumé et faits chiffrés, dates suggérées, tâches proposées ; recherche pour l'assistant (déchiffrée en mémoire) | non   |
+| `imports.ts`   | File d'import : « Ranger » une pièce jointe, dépôt d'un Raccourci, téléchargement (connecteur mail), rangement au coffre, envoi à Paperless et suivi de sa tâche, échecs, « Réessayer », ménage                                                                                 | non   |
 
 ## Tables (migration 0016)
 
@@ -24,9 +26,11 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module parle à Paperless à t
 
 La portée « documents » des jetons de capture (table `capture_tokens`) est ajoutée par la même migration.
 
+Migration 0045 : `documents.read_status` (`done`, `unreadable`, `failed`) et `document_insights` (une ligne par document lu : résumé et faits chiffrés avec les contextes `document:<id>:summary` et `document:<id>:facts`, date et échéance suggérées, nombre de pages, version du prompt).
+
 ## Événements
 
-- **Émis** : `document.import_queued` (source, destination), `document.import_completed` (destination), `document.import_failed` (essais), plus `item.*`, `link.*` du socle et `connector.sync_*`. L'audit note `documents.vault_uploaded`, `documents.vault_downloaded`, `documents.vault_deleted` (catégorie et taille, jamais un titre), `documents.paperless_connected`, `documents.import_requested`, `documents.import_retried`.
+- **Émis** : `document.import_queued` (source, destination), `document.import_completed` (destination), `document.import_failed` (essais), `document.read` (nombre de faits et de tâches), plus `item.*`, `link.*` du socle et `connector.sync_*`. L'audit note `documents.vault_uploaded`, `documents.vault_downloaded`, `documents.vault_deleted` (catégorie et taille, jamais un titre), `documents.read_by_ai` (catégorie et pages), `documents.paperless_connected`, `documents.import_requested`, `documents.import_retried`.
 - **Écoutés** : aucun. La règle « Documents qui expirent » est dans `src/automations/document-reminders.ts`.
 
 ## Parcours d'une pièce jointe
@@ -39,4 +43,5 @@ La portée « documents » des jetons de capture (table `capture_tokens`) est aj
 
 - 20 Mo par fichier ; PDF, JPEG, PNG, WebP, HEIC seulement.
 - La recherche dans le texte (OCR) se fait dans Paperless.
+- Claude ne lit que les PDF du coffre qui ont du texte ; un scan n'est pas lu.
 - Paperless-ngx 3.0 ou plus récent (API v10).
