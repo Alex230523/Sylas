@@ -24,7 +24,7 @@ import type { TrackPoint } from "./tracks";
  * - mesures en snake_case : sleep_analysis (agrégé : totalSleep, asleep,
  *   core, deep, rem, awake, inBed, sleepStart, sleepEnd ; ou par phases avec
  *   `value`), heart_rate_variability (ms), resting_heart_rate, weight_&_body_mass,
- *   step_count, mindful_minutes, active_energy.
+ *   step_count, mindful_minutes, active_energy, vo2_max (plan unique 12).
  *
  * Réglage conseillé (runbook brancher-apple-sante.md) : données agrégées par
  * jour. Une mesure reçue REMPLACE celle du même jour : un envoi doit donc
@@ -239,6 +239,8 @@ const METRIC_NAMES: Record<string, MetricKind> = {
   mindful_session: "mindful",
   active_energy: "active_energy",
   active_energy_burned: "active_energy",
+  vo2_max: "vo2max",
+  vo2max: "vo2max",
 };
 
 /** Valeur d'un point convertie dans l'unité de SYLAS ; null si l'unité est inconnue ou la valeur absurde. */
@@ -264,6 +266,9 @@ function scalarValue(kind: ScalarMetricKind, qty: number, units: string): number
     // Apple Santé ne la reçoit pas : elle vient de l'API de Garmin (src/connectors/garmin.ts).
     case "body_battery":
       return bounded(qty, 0, 100);
+    // ml/(kg·min) chez Apple Santé ; la plage humaine va d'environ 10 à 90.
+    case "vo2max":
+      return bounded(qty, 10, 95);
   }
 }
 
@@ -431,8 +436,8 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
   for (const entry of scalars.values()) {
     const sum = entry.values.reduce((a, b) => a + b, 0);
     const value =
-      entry.kind === "weight"
-        ? round(entry.last!.value, 2)
+      entry.kind === "weight" || entry.kind === "vo2max"
+        ? round(entry.last!.value, entry.kind === "weight" ? 2 : 1)
         : entry.kind === "hrv" || entry.kind === "resting_hr"
           ? round(sum / entry.values.length, 1)
           : entry.kind === "steps"

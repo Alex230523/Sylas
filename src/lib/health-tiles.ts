@@ -1,0 +1,77 @@
+import { periodStarts, type SportPeriod } from "./today";
+
+/**
+ * « Santé générale » sur Aujourd'hui (plan unique 12) : six mesures en grille
+ * 3 × 2 — valeur, unité, petite courbe et évolution sur la semaine, le mois ou
+ * l'année. Pur : la page lit les mesures (chiffrées) seulement après le
+ * contrôle serveur de la reconfirmation, puis calcule ici.
+ */
+export const HEALTH_TILES = [
+  { kind: "vo2max", label: "VO2 max", unit: "ml/kg/min", mode: "last", digits: 1 },
+  { kind: "sleep", label: "Sommeil · moyenne", unit: "h", mode: "mean", digits: 2 },
+  { kind: "resting_hr", label: "Fréquence au repos", unit: "bpm", mode: "mean", digits: 0 },
+  { kind: "hrv", label: "Variabilité cardiaque", unit: "ms", mode: "mean", digits: 0 },
+  { kind: "steps", label: "Pas par jour", unit: "pas", mode: "mean", digits: 0 },
+  { kind: "weight", label: "Poids", unit: "kg", mode: "last", digits: 1 },
+] as const;
+export type HealthTileKind = (typeof HEALTH_TILES)[number]["kind"];
+
+export type HealthTile = {
+  kind: HealthTileKind;
+  label: string;
+  unit: string;
+  /** Les périodes, de la plus ancienne à celle en cours ; `null` quand aucune mesure n'y tombe. */
+  points: { label: string; value: number | null }[];
+  /** La valeur montrée : la période en cours, ou la dernière qui a des mesures. */
+  value: number | null;
+  /** Le libellé de la période de `value` quand ce n'est pas celle en cours (série incomplète). */
+  from: string | null;
+  /** L'écart avec la période d'avant ; `null` s'il manque l'une des deux. */
+  delta: number | null;
+  /** Nombre de périodes sans aucune mesure. */
+  gaps: number;
+};
+
+const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
+
+/** Une mesure par période : la moyenne, ou la dernière valeur (poids, VO2 max : on veut où l'on en est). */
+export function healthTile(
+  spec: (typeof HEALTH_TILES)[number],
+  points: readonly { day: string; value: number }[],
+  today: string,
+  period: SportPeriod,
+): HealthTile {
+  const buckets = periodStarts(today, period).map((s) => {
+    const inside = points.filter((p) => p.day >= s.key && p.day < s.next && p.day <= today);
+    if (!inside.length) return { label: s.label, value: null };
+    const raw = spec.mode === "last" ? inside.at(-1)!.value : inside.reduce((n, p) => n + p.value, 0) / inside.length;
+    return { label: s.label, value: round(raw, spec.digits) };
+  });
+  const lastIndex = buckets.findLastIndex((b) => b.value !== null);
+  const current = lastIndex >= 0 ? buckets[lastIndex]! : null;
+  const before = lastIndex > 0 ? buckets[lastIndex - 1]! : null;
+  return {
+    kind: spec.kind,
+    label: spec.label,
+    unit: spec.unit,
+    points: buckets,
+    value: current?.value ?? null,
+    from: current && lastIndex !== buckets.length - 1 ? current.label : null,
+    delta: current?.value != null && before?.value != null ? round(current.value - before.value, spec.digits) : null,
+    gaps: buckets.filter((b) => b.value === null).length,
+  };
+}
+
+/** Les six tuiles pour une période. `series` : les mesures par sorte, déjà déchiffrées (sommeil en heures). */
+export function healthTiles(
+  series: Partial<Record<HealthTileKind, readonly { day: string; value: number }[]>>,
+  today: string,
+  period: SportPeriod,
+): HealthTile[] {
+  return HEALTH_TILES.map((spec) => healthTile(spec, series[spec.kind] ?? [], today, period));
+}
+
+/** Le premier jour à lire pour couvrir les trois périodes (cinq années pleines). */
+export function healthFrom(today: string): string {
+  return `${Number(today.slice(0, 4)) - 4}-01-01`;
+}

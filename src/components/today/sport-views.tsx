@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { SPORT_PERIOD_LABELS, SPORT_PERIODS, type SportBucket, type SportPeriod, type SportSeries } from "@/lib/today";
+import { HealthGrid, type HealthView } from "./health-grid";
 
 const VIEWS = [
+  { id: "sante", label: "Santé générale" },
   { id: "sessions", label: "Séances" },
   { id: "run", label: "Course" },
   { id: "forme", label: "Forme" },
@@ -20,23 +22,28 @@ const PERIOD_CAPTION: Record<SportPeriod, string> = {
 const number = (n: number) => n.toLocaleString("fr-BE", { maximumFractionDigits: 1 });
 
 /**
- * Les vues du bloc « Santé et sport » (maquette du 15 décembre) : séances,
- * course, forme du jour ; par semaine, mois ou année. Les mesures de santé
- * chiffrées (poids, pouls, VO2 max) restent dans la zone santé, derrière la
- * reconnexion (ADR 0024) : la vue « Forme » n'en montre qu'un niveau, sans chiffre.
+ * Les vues du bloc « Santé et sport » : santé générale (plan unique 12),
+ * séances, course, forme du jour ; par semaine, mois ou année. Les mesures
+ * de santé chiffrées n'arrivent dans « Santé générale » qu'après le contrôle
+ * serveur de la reconfirmation (ADR 0024) ; « Forme » n'en montre qu'un
+ * niveau, sans chiffre.
  */
 export function SportViews({
   series,
   forme,
   healthOn,
+  health,
 }: {
-  series: Record<SportPeriod, SportSeries>;
+  /** Absent quand le module Sport est coupé : seules restent les mesures de santé. */
+  series: Record<SportPeriod, SportSeries> | null;
   forme: { label: string; detail: string } | null;
   healthOn: boolean;
+  health: HealthView | null;
 }) {
-  const [view, setView] = useState<View>("sessions");
+  const views = VIEWS.filter((v) => (v.id === "sante" ? health !== null : series !== null));
+  const [view, setView] = useState<View>(views[0]?.id ?? "sessions");
   const [period, setPeriod] = useState<SportPeriod>("semaine");
-  const current = series[period];
+  const current = series?.[period] ?? { sessions: [], runKm: [] };
   const buckets = view === "run" ? current.runKm : current.sessions;
   const unit = view === "run" ? " km" : "";
   const total = buckets.reduce((n, b) => n + b.value, 0);
@@ -48,7 +55,7 @@ export function SportViews({
     <div className="stack" style={{ gap: 10 }}>
       <div className="sport-controls">
         <div role="group" aria-label="Vue" className="segmented">
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)}>
               {v.label}
             </button>
@@ -65,7 +72,10 @@ export function SportViews({
         )}
       </div>
 
-      {view === "forme" ? (
+      {view === "sante" && health ? (
+        // La clé suit l'ouverture : une zone rouverte repart d'un état neuf (le compte à rebours aussi).
+        <HealthGrid key={health.state === "open" ? health.closesAt : health.state} health={health} period={period} />
+      ) : view === "forme" ? (
         <div className="stack" style={{ gap: 6 }}>
           <p>
             <strong>{forme?.label ?? "Pas de mesure ce matin"}</strong>
@@ -76,7 +86,8 @@ export function SportViews({
             {healthOn && (
               <>
                 {" "}
-                Le détail (poids, pouls, sommeil, VO2 max) est dans la <Link href="/sante/mesures">zone santé</Link>, après reconfirmation.
+                Les chiffres (poids, pouls, sommeil, VO2 max) sont dans « Santé générale » et la{" "}
+                <Link href="/sante/mesures">zone santé</Link>, après reconfirmation.
               </>
             )}
           </p>

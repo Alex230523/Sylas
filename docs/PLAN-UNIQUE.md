@@ -33,7 +33,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 09  | Capture et composition                                      | 02         | **en revue** | #133, voir ci-dessous |
 | 10  | Fil chronologique                                           | 08         | **en revue** | #134, voir ci-dessous |
 | 11  | Tâches, attentes et alertes                                 | 10         | **en revue** | #135, voir ci-dessous |
-| 12  | Santé et sport (aperçu)                                     | —          | à faire      |                       |
+| 12  | Santé et sport (aperçu)                                     | —          | **en revue** | voir ci-dessous       |
 | 13  | Agenda : lecture et création                                | —          | à faire      |                       |
 | 14  | Agenda : gestes et déplacement                              | 13         | à faire      |                       |
 | 15  | Agenda : chevauchements acceptés                            | 13         | à faire      |                       |
@@ -287,3 +287,24 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Tests.** Unitaires `today-panels` (âge, couleur, textes de relance) ; intégration `remarques` (la bonne remarque, une fois, un seul événement sans texte ; refus d'une remarque inconnue, d'un proche, d'une IA) ; E2E `socle` (zéro donnée : Tâches et Qui attend quoi le disent) ; `lot-14b` « plan 11 » : groupes et À venir replié, libellé très long dans la carte, puces et actions, relance préparée sans aucune requête d'écriture, compteurs, seuil lié à la fenêtre Tigerstorm, la bonne remarque disparaît après « Plus tard », autre origine et requête sans session refusées, axe, 390 px ; `lot-03`, `lot-08` et `lot-14b` suivent les nouveaux liens.
 
 **Non vérifié ici.** M1 (image absente) ; Safari ; « Signer » de la maquette (aucune source de documents à signer) ; le seuil de trésorerie d'un compte (« Trésorerie sous 6 500 € ») n'existe pas encore dans SYLAS — les seuils montrés sont ceux qui existent (budget, plafond).
+
+## Étape 12 — Santé et sport
+
+**Existant (vérifié).** Le bloc « Santé et sport » proposait Séances, Course et Forme, par semaine, mois ou année. Aucun chiffre de santé n'y apparaissait : « Forme » donnait un niveau sans valeur et renvoyait vers Santé › Mesures (zone protégée). La VO2 max n'était pas reçue d'Apple Santé.
+
+**Ce qui change.**
+
+- **Santé générale**, première vue du bloc (comme la maquette), à côté de Séances, Course et Forme : six tuiles en 3 × 2 — **VO2 max, sommeil (moyenne), fréquence au repos, variabilité cardiaque, pas par jour, poids** — avec valeur, unité, petite courbe et évolution par rapport à la période d'avant, sur **semaine (8), mois (12) ou année (5)**. Poids et VO2 max : la dernière valeur de la période ; les autres : la moyenne.
+- **Contrôle serveur** : les mesures ne sont lues, déchiffrées et envoyées qu'avec une reconfirmation de moins de 30 minutes (`isRecentAuth`, la même règle que Santé › Mesures), et chaque ouverture va au journal d'audit (`health.record_viewed`, page « aujourdhui », sans contenu). Sinon le navigateur ne reçoit **que le nombre de mesures suivies** : résumé protégé et **Déverrouiller** (passkey, sans quitter la page).
+- **Expiration pendant la lecture** : la grille connaît l'heure de fermeture ; à l'heure dite elle se cache et la page se relit, et le serveur ne renvoie plus de valeur.
+- **Série incomplète** : une période sans mesure coupe la courbe ; la valeur montrée est la dernière mesurée, avec « Dernière mesure : … » ; pas de comparaison sans période d'avant.
+- **États** : vide (« Aucune mesure sur cette période », lien pour brancher Apple Santé), verrouillé, erreur de lecture (« Réessayer », sans détail), reprise (Déverrouiller à nouveau).
+- **VO2 max** reçue d'Apple Santé (`vo2_max`, la dernière du jour, 10 à 95 ml/kg/min), chiffrée comme les autres ; migration **0060** (sorte de mesure autorisée). Runbook Apple Santé mis à jour : cocher VO2 Max dans l'export.
+- Le bloc reste affiché si le module Sport est coupé mais pas la Santé (Santé générale seule).
+- Au passage : les liens courts d'« À savoir » (« Voir ») ont une cible d'au moins 36 px (axe la trouvait sous 24 px depuis l'étape 11).
+
+**Préservé.** Séances, Course et Forme et leurs tableaux pour lecteur d'écran ; Santé › Mesures ; la reconfirmation de 30 minutes ; hors ligne (le service worker ne met aucune page en cache, l'instantané hors ligne n'a aucune mesure) ; les pages restent `Cache-Control: no-store`.
+
+**Tests.** Unitaires `health-tiles` (moyenne et comparaison, dernière valeur, série incomplète, aucune mesure, date future ignorée) et `sport` (VO2 max reçue, la dernière du jour) ; E2E `lot-14b` « plan 12 » : verrouillé → résumé, Déverrouiller, aucune tuile, **aucune valeur dans le HTML** et `no-store` ; ouvert → six tuiles, VO2 max « dernière mesure », poids, période Année, audit écrit ; 390 px ; **expiration pendant la consultation** → les tuiles disparaissent seules et Déverrouiller revient ; axe.
+
+**Non vérifié ici.** M1 (image absente) ; Safari ; le déverrouillage par passkey lui-même (le test rajeunit la session, comme les autres tests de la zone santé) ; l'état d'erreur (non provoqué en test). Sources manquantes : VO2 max tant que l'export d'Apple Santé ne la coche pas ; « objectif de pas tenu 5 jours sur 7 » de la maquette (aucun objectif de pas dans SYLAS).

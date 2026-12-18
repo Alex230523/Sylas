@@ -21,6 +21,12 @@ import { ProjectsPanel } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
 import { FinancesPanel } from "@/components/today/finances";
 import { SportViews } from "@/components/today/sport-views";
+import type { HealthView } from "@/components/today/health-grid";
+import { HEALTH_TILES, healthFrom, healthTiles } from "@/lib/health-tiles";
+import { metricCoverage, readMetric, readSleepHours } from "@/domains/health/metrics";
+import { audit } from "@/lib/audit/audit";
+import { isRecentAuth } from "@/lib/auth/owner";
+import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
 import { addDays, daysBetween, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "@/lib/time";
 import {
   briefingHighlights,
@@ -82,7 +88,7 @@ import { listLoans } from "@/domains/inventory/loans";
 import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
 import { listConnectors } from "@/connectors/store";
-import { getPool, getTrainSource } from "@/server/runtime";
+import { getKeyring, getPool, getTrainSource } from "@/server/runtime";
 import { listSlackWaiting } from "@/domains/mail/slack";
 import { SlackWaitingActions } from "@/components/today/slack-waiting";
 import { PrepareMessage } from "@/components/today/prepare-message";
@@ -644,6 +650,44 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const showClassify = toClassify > 0 && !dismissed.has("a-classer");
   const remarks = Boolean(pendingVisit) || showLight || showClassify;
 
+  // ── Santé générale (plan unique 12) ────────────────────────────────────
+  // Les mesures chiffrées ne sont lues, déchiffrées et envoyées qu'après le contrôle SERVEUR de la
+  // reconfirmation (moins de 30 minutes) ; sinon seul le nombre de mesures suivies part au navigateur.
+  let health: HealthView | null = null;
+  if (healthOn) {
+    if (isRecentAuth(session.sessionCreatedAt)) {
+      try {
+        const keyring = getKeyring();
+        const from = healthFrom(today);
+        const [vo2max, sleep, restingHr, hrv, steps, weight] = await Promise.all([
+          readMetric(pool, keyring, "vo2max", from, today),
+          readSleepHours(pool, keyring, from, today),
+          readMetric(pool, keyring, "resting_hr", from, today),
+          readMetric(pool, keyring, "hrv", from, today),
+          readMetric(pool, keyring, "steps", from, today),
+          readMetric(pool, keyring, "weight", from, today),
+        ]);
+        await audit(pool, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "aujourdhui" } });
+        const series = { vo2max, sleep, resting_hr: restingHr, hrv, steps, weight };
+        health = {
+          state: "open",
+          closesAt: new Date(session.sessionCreatedAt.getTime() + RECENT_AUTH_SECONDS * 1000).toISOString(),
+          tiles: {
+            semaine: healthTiles(series, today, "semaine"),
+            mois: healthTiles(series, today, "mois"),
+            annee: healthTiles(series, today, "annee"),
+          },
+        };
+      } catch {
+        // Sans détail : une erreur de déchiffrement ne doit rien laisser filer vers le navigateur.
+        health = { state: "error" };
+      }
+    } else {
+      const tracked = (await metricCoverage(pool)).filter((c) => HEALTH_TILES.some((t) => t.kind === c.kind)).length;
+      health = { state: "locked", tracked };
+    }
+  }
+
   // ── Sport ──────────────────────────────────────────────────────────────
 
   // ── Habitudes et Hall of Fame ──────────────────────────────────────────
@@ -888,8 +932,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             />
           </Panel>
 
-          {sportOn && rotation && (
-            <Panel id="sport" title="Santé et sport" span={12} aside={<Link href="/sport">Tout voir</Link>}>
+          {((sportOn && rotation) || health) && (
+            <Panel id="sport" title="Santé et sport" span={12} aside={<Link href={sportOn ? "/sport" : "/sante/mesures"}>Tout voir</Link>}>
               <div className="stack" style={{ gap: 10 }}>
                 {plan?.kind === "none" && <Empty>Pas encore de rotation : crée tes séances dans Sport › Plan.</Empty>}
                 {plan?.kind === "planned" && (
@@ -910,11 +954,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 )}
                 {plan?.kind === "done" && <p>Séance du jour faite{plan.routine ? ` : ${plan.routine.name}` : ""}. ✓</p>}
                 <SportViews
-                  series={{
-                    semaine: sportSeries(workoutDays, today, "semaine"),
-                    mois: sportSeries(workoutDays, today, "mois"),
-                    annee: sportSeries(workoutDays, today, "annee"),
-                  }}
+                  series={
+                    sportOn && rotation
+                      ? {
+                          semaine: sportSeries(workoutDays, today, "semaine"),
+                          mois: sportSeries(workoutDays, today, "mois"),
+                          annee: sportSeries(workoutDays, today, "annee"),
+                        }
+                      : null
+                  }
                   forme={
                     readiness
                       ? {
@@ -924,6 +972,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       : null
                   }
                   healthOn={healthOn}
+                  health={health}
                 />
               </div>
             </Panel>

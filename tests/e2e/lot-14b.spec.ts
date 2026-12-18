@@ -4,7 +4,9 @@ import { createTask } from "../../src/domains/tasks/tasks";
 import { createPerson } from "../../src/domains/crm/people";
 import { createPool, type Pool } from "../../src/lib/db";
 import { addDays, localDate, localTime } from "../../src/lib/time";
-import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { saveDailyMetrics } from "../../src/domains/health/metrics";
+import { parseKeyring } from "../../src/lib/crypto/field-encryption";
+import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
 /**
@@ -100,6 +102,8 @@ test("le bandeau, les finances du mois et le sport suivent la maquette", async (
   await expect(waiting.getByRole("button", { name: /^Relancer :/ }).first()).toBeVisible();
   await expect(finances.getByRole("heading", { name: "Dépenses par catégorie" })).toBeVisible();
   const sport = page.getByRole("region", { name: /^Santé et sport/ });
+  // Plan unique 12 : « Santé générale » s'ouvre d'abord ; les séances sont à un clic.
+  await sport.getByRole("group", { name: "Vue" }).getByRole("button", { name: "Séances" }).click();
   // La légende du graphe (son tableau pour lecteur d'écran porte la même phrase).
   await expect(sport.locator("figcaption")).toHaveText(/^Séances par semaine, les huit dernières semaines/);
   // Les vues de la maquette : course par mois, puis la forme du jour, sans aucun chiffre de santé.
@@ -714,6 +718,8 @@ test("plan 10 : le fil aligne heure, point, badge et action ; Fait n'ouvre pas l
   await visioRow.getByRole("button", { name: /Visio du club \(e2e-10\)/ }).click();
   await expect(page.getByRole("dialog", { name: "Visio du club (e2e-10)" })).toBeVisible();
   await page.keyboard.press("Escape");
+  // Le ruban du haut reste collé en défilant : axe compterait comme masqué ce qui passe dessous.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
 
   // Ligne longue, téléphone : rien ne déborde, le badge et l'action restent dans la carte.
@@ -845,4 +851,72 @@ test("plan 11 : Tâches, Qui attend quoi et À savoir en rangées compactes ; re
   await pool.query(`DELETE FROM remark_dismissals`);
   await pool.query(`DELETE FROM allowances WHERE note = 'Seuil (e2e-11)'`);
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-11)%' AND archived_at IS NULL`);
+});
+
+test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ; verrouillée, rien dans le HTML ; refermée en cours de lecture", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+  // Une valeur fictive et reconnaissable (aucun autre test n'envoie de VO2 max) ; une seule mesure,
+  // il y a 40 jours : une série incomplète. Le reste vient des envois d'Apple Santé du lot 5.
+  const vo2Day = addDays(today, -40);
+  await saveDailyMetrics(pool, keyring, [{ kind: "vo2max", day: vo2Day, value: 43.7 }]);
+  const secret = ["43,7", "43.7"];
+  const sport = page.getByRole("region", { name: /^Santé et sport/ });
+  const tiles = sport.getByRole("list", { name: "Santé générale" });
+
+  // Verrouillé (connexion de plus de 30 minutes) : un résumé, « Déverrouiller », et aucune valeur envoyée.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '40 minutes'`);
+  await page.goto("/?moment=journee");
+  await expect(sport.getByRole("group", { name: "Vue" }).getByRole("button", { name: "Santé générale" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(sport.getByText("Mesures protégées.")).toBeVisible();
+  await expect(sport.getByRole("button", { name: "Déverrouiller" })).toBeVisible();
+  await expect(tiles).toHaveCount(0);
+  const locked = await page.request.get("/?moment=journee");
+  expect(locked.headers()["cache-control"]).toMatch(/no-store/);
+  const lockedHtml = await locked.text();
+  for (const value of secret) expect(lockedHtml).not.toContain(value);
+  await expectNoA11yViolations(page);
+
+  // Ouvert (reconfirmation de moins de 30 minutes, contrôlée par le serveur) : six tuiles.
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.goto("/?moment=journee");
+  await expect(tiles.getByRole("listitem")).toHaveCount(6);
+  const vo2 = tiles.getByRole("listitem").filter({ hasText: "VO2 max" });
+  await expect(vo2.locator(".health-value")).toHaveText("43,7 ml/kg/min");
+  await expect(vo2.getByText(/^Dernière mesure : /)).toBeVisible();
+  const weight = tiles.getByRole("listitem").filter({ hasText: "Poids" });
+  await expect(weight.locator(".health-value")).toHaveText(/^\d+(,\d)? kg$|^—$/);
+  await sport.getByRole("group", { name: "Période" }).getByRole("button", { name: "Année" }).click();
+  await expect(vo2.locator(".health-value")).toHaveText("43,7 ml/kg/min");
+  await expect(vo2.getByText(/par rapport à l'année d'avant|Rien à comparer/)).toBeVisible();
+  const open = await (await page.request.get("/?moment=journee")).text();
+  expect(open).toContain("43.7");
+  const viewed = await pool.query(
+    `SELECT 1 FROM audit_log WHERE action = 'health.record_viewed' AND details->>'page' = 'aujourdhui' AND at > now() - interval '1 minute'`,
+  );
+  expect(viewed.rowCount).toBeGreaterThan(0);
+  await expectNoA11yViolations(page);
+
+  // Téléphone : deux colonnes, rien ne déborde.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/?moment=journee");
+  await expect(tiles.getByRole("listitem")).toHaveCount(6);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  // Refermée pendant la lecture : la zone expire dans quelques secondes, les valeurs disparaissent seules.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '30 minutes' + interval '6 seconds'`);
+  await page.goto("/?moment=journee");
+  await expect(tiles.getByRole("listitem")).toHaveCount(6);
+  await expect(tiles).toHaveCount(0, { timeout: 15_000 });
+  await expect(sport.getByRole("button", { name: "Déverrouiller" })).toBeVisible();
+  await expect(sport.locator(".health-value")).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await pool.query(`DELETE FROM health_metrics WHERE kind = 'vo2max' AND day = $1`, [vo2Day]);
 });
