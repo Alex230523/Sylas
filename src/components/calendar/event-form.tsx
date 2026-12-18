@@ -79,6 +79,7 @@ export function EventCreateForm({
   defaultDate,
   defaultStart = "09:00",
   defaultEnd = "10:00",
+  defaultEndDate = "",
   onTitleChange,
   onSaved,
 }: {
@@ -86,6 +87,8 @@ export function EventCreateForm({
   defaultDate: string;
   defaultStart?: string;
   defaultEnd?: string;
+  /** Le jour de fin quand le créneau finit à minuit (le lendemain) ; vide : le même jour. */
+  defaultEndDate?: string;
   /** Le titre tapé, pour l'en-tête de la fenêtre (« Nouvel événement » tant qu'il est vide). */
   onTitleChange?: (title: string) => void;
   /** Après l'enregistrement (la fenêtre se ferme) ; rien n'est écrit avant. */
@@ -141,7 +144,7 @@ export function EventCreateForm({
       <SpanFields
         allDay={allDay}
         setAllDay={setAllDay}
-        defaults={{ startDate: defaultDate, startTime: defaultStart, endDate: "", endTime: defaultEnd }}
+        defaults={{ startDate: defaultDate, startTime: defaultStart, endDate: defaultEndDate, endTime: defaultEnd }}
       />
       <label className="field">
         <span>Notes</span>

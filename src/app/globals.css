@@ -1426,6 +1426,68 @@ details > summary::-webkit-details-marker {
   background-size: 100% calc(100% / 18);
   min-width: 0;
 }
+/* Plan unique 14 : on trace et on déplace sur la grille ; pas de sélection de texte ni de menu d'appui long. */
+.week-col {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.week-col .event[data-movable] {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.week-col .event[data-moving] {
+  opacity: 0.35;
+}
+.slot-draft,
+.slot-move {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  padding: 3px 5px;
+  font-size: 12px;
+  line-height: 1.3;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.slot-draft {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  border: 1px dashed var(--accent);
+}
+.slot-move {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  border: 1px solid var(--accent);
+  box-shadow: 0 6px 16px rgba(16, 24, 40, 0.18);
+}
+.slot-move[data-saving] {
+  opacity: 0.75;
+}
+.slot-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  border-top: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  pointer-events: none;
+}
+.slot-line > span {
+  position: absolute;
+  right: 2px;
+  top: -16px;
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--accent);
+}
+.slot-line[data-end] > span {
+  top: 2px;
+}
 .week-col[data-today] {
   background-color: color-mix(in srgb, var(--accent) 4%, transparent);
 }

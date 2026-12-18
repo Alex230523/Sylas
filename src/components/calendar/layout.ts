@@ -96,3 +96,44 @@ export function eventSize(minutes: number): "tiny" | "short" | "normal" {
 export function compactTime(minutes: number): string {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
 }
+
+// ── Gestes (plan unique 14) ──────────────────────────────────────────────
+const STEP = 15;
+const GRID_START = DAY_START_HOUR * 60;
+const GRID_END = DAY_END_HOUR * 60;
+
+/** Minutes de la journée (au quart d'heure) à une hauteur de la colonne, en %. */
+export function minutesAtPercent(percent: number): number {
+  const raw = GRID_START + (Math.min(Math.max(percent, 0), 100) / 100) * (GRID_END - GRID_START);
+  return Math.min(Math.max(Math.round(raw / STEP) * STEP, GRID_START), GRID_END);
+}
+
+/** Le créneau tracé entre deux hauteurs, dans un sens ou dans l'autre ; un quart d'heure au moins. */
+export function selectionSpan(a: number, b: number): { start: number; end: number } {
+  const start = Math.min(a, b);
+  const end = Math.max(a, b);
+  if (end - start >= STEP) return { start, end };
+  return start + STEP <= GRID_END ? { start, end: start + STEP } : { start: GRID_END - STEP, end: GRID_END };
+}
+
+/**
+ * Un rendez-vous déplacé de `delta` minutes : même durée, gardé dans la grille
+ * (6 h → minuit). Le jour d'arrivée est celui de la colonne sous le pointeur.
+ */
+export function movedSpan(startMinutes: number, endMinutes: number, delta: number): { start: number; end: number } {
+  const duration = endMinutes - startMinutes;
+  const start = Math.min(Math.max(Math.round((startMinutes + delta) / STEP) * STEP, GRID_START), GRID_END - duration);
+  return { start, end: start + duration };
+}
+
+const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/** Les champs du formulaire (heure de Bruxelles) d'un créneau d'une journée ; minuit est le lendemain à 00:00. */
+export function spanFields(date: string, start: number, end: number, nextDay: (date: string) => string) {
+  return {
+    startDate: date,
+    startTime: hhmm(start),
+    endDate: end >= 1440 ? nextDay(date) : date,
+    endTime: hhmm(end),
+  };
+}

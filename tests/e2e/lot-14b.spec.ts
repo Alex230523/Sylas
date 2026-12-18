@@ -1044,3 +1044,186 @@ test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 e
   await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [subscription]);
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-13)%' AND archived_at IS NULL`);
 });
+
+test("plan 14 : tracer un créneau ouvre le formulaire prérempli ; déplacer avec aperçu ; série, lecture seule et refus du serveur", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const monday = startOfWeek(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  // Deux jours voisins sans rendez-vous de test, et jamais aujourd'hui (chargé par les autres tests).
+  const index = days.indexOf(today) <= 1 ? 3 : 0;
+  const day = days[index]!;
+  const next = days[index + 1]!;
+  const count = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM calendar_events`)).rows[0]!.n);
+  const column = (d: string) => page.locator(".week-col").nth(days.indexOf(d));
+  const yAt = async (d: string, minutes: number) => {
+    const box = (await column(d).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + ((minutes - 360) / 1080) * box.height };
+  };
+  const moving = await createLocalEvent(
+    pool,
+    { title: "Déplacer (e2e-14)", startDate: day, startTime: "18:00", endTime: "19:00" },
+    "owner",
+  );
+  await page.goto("/agenda");
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  // Tracer à la souris de 16 h à 17 h 30 : le formulaire s'ouvre prérempli, rien n'est écrit.
+  const before = await count();
+  let from = await yAt(day, 16 * 60);
+  let to = await yAt(day, 17 * 60 + 30);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await expect(column(day).locator(".slot-draft")).toContainText("16:00–17:30");
+  await page.mouse.up();
+  const draft = page.getByRole("dialog", { name: "Nouvel événement" });
+  await expect(draft).toBeVisible();
+  await expect(draft.getByLabel("Début", { exact: true })).toHaveValue(day);
+  await expect(draft.getByLabel("Heure de début")).toHaveValue("16:00");
+  await expect(draft.getByLabel("Heure de fin")).toHaveValue("17:30");
+  expect(await count()).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(column(day).locator(".slot-draft")).toHaveCount(0);
+  expect(await count()).toBe(before);
+
+  // Échap pendant le tracé annule tout.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(column(day).locator(".slot-draft")).toHaveCount(0);
+
+  // Au doigt : un appui long, puis glisser ; bouger avant l'appui long, c'est défiler.
+  from = await yAt(day, 12 * 60);
+  to = await yAt(day, 13 * 60);
+  const touch = (type: string, x: number, y: number, target: "column" | "window") =>
+    column(day).evaluate(
+      (el, [type, x, y, target]) => {
+        const init = {
+          pointerId: 7,
+          pointerType: "touch",
+          isPrimary: true,
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+          button: 0,
+        } as PointerEventInit;
+        (target === "column" ? el : window).dispatchEvent(new PointerEvent(type as string, init));
+      },
+      [type, x, y, target] as const,
+    );
+  await touch("pointerdown", from.x, from.y, "column");
+  await touch("pointermove", from.x, from.y + 30, "window");
+  await touch("pointerup", from.x, from.y + 30, "window");
+  await expect(column(day).locator(".slot-draft")).toHaveCount(0);
+  await touch("pointerdown", from.x, from.y, "column");
+  await page.waitForTimeout(500);
+  await touch("pointermove", to.x, to.y, "window");
+  await touch("pointerup", to.x, to.y, "window");
+  const touched = page.getByRole("dialog", { name: "Nouvel événement" });
+  await expect(touched.getByLabel("Heure de début")).toHaveValue("12:00");
+  await expect(touched.getByLabel("Heure de fin")).toHaveValue("13:00");
+  // Enregistré une fois, même cliqué deux fois.
+  await touched.getByLabel("Titre").fill("Tracé au doigt (e2e-14)");
+  await page.getByRole("dialog", { name: "Tracé au doigt (e2e-14)" }).getByRole("button", { name: "Enregistrer" }).dblclick();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(count).toBe(before + 1);
+
+  // Déplacer : aperçu, deux lignes et les deux heures ; vers le lendemain, une heure plus tard, même durée.
+  const block = page.getByRole("link", { name: /Déplacer \(e2e-14\)/ });
+  const grab = (await block.boundingBox())!;
+  const hour = (await column(day).boundingBox())!.height / 18;
+  const nextBox = (await column(next).boundingBox())!;
+  const press = { x: grab.x + grab.width / 2, y: grab.y + 10 };
+  await page.mouse.move(press.x, press.y);
+  await page.mouse.down();
+  await page.mouse.move(nextBox.x + nextBox.width / 2, press.y + hour, { steps: 8 });
+  await expect(column(next).locator(".slot-move")).toContainText("19:00 → 20:00");
+  await expect(column(next).locator(".slot-line")).toHaveCount(2);
+  await expect(block).toHaveAttribute("data-moving", "true");
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const row = (
+        await pool.query<{ starts: string; minutes: number; sync: string }>(
+          `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'YYYY-MM-DD HH24:MI') AS starts,
+                  (extract(epoch FROM ends_at - starts_at) / 60)::int AS minutes, sync_state AS sync
+             FROM calendar_events WHERE item_id = $1`,
+          [moving.id],
+        )
+      ).rows[0]!;
+      return `${row.starts} ${row.minutes} ${row.sync}`;
+    })
+    .toMatch(new RegExp(`^${next} 19:00 60 pending_(create|update)$`));
+  await expect(column(next).getByRole("link", { name: /Déplacer \(e2e-14\)/ })).toBeVisible();
+
+  // Une date d'une série ne bouge pas : la raison s'affiche, rien n'est écrit.
+  const series = page.getByRole("link", { name: /Atelier hebdo \(e2e\)/ }).first();
+  if (await series.count()) {
+    const box = (await series.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + 80, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByText(/SYLAS ne change jamais toute la série sans ton choix/)).toBeVisible();
+  }
+
+  // Refus du serveur (calendrier passé en lecture seule entre-temps) : message, et le bloc revient à sa place.
+  await withTransaction(pool, async (client) => {
+    await client.query(`INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-14', 'demo-calendar', 'Agenda e2e-14', false)`);
+    await syncCalendarList(
+      client,
+      "e2e-14",
+      [{ url: "https://calendrier.example.test/e2e-14/", displayName: "Agenda e2e-14", color: null, ctag: null }],
+      { writable: true, actor: "system" },
+    );
+  });
+  const other = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Agenda e2e-14'`)).rows[0]!.id;
+  await pool.query(`UPDATE calendars SET is_default = false WHERE id = $1`, [other]);
+  const refused = await createLocalEvent(
+    pool,
+    { title: "Refusé (e2e-14)", startDate: day, startTime: "09:00", endTime: "09:30", calendarId: other },
+    "owner",
+  );
+  await page.goto("/agenda");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [other]);
+  const refusedBlock = page.getByRole("link", { name: /Refusé \(e2e-14\)/ });
+  const start = (await refusedBlock.boundingBox())!;
+  // Le message s'affiche au-dessus de la grille et la décale : on compare la place DANS la colonne.
+  const inColumn = async () => (await refusedBlock.boundingBox())!.y - (await column(day).boundingBox())!.y;
+  const placeBefore = await inColumn();
+  await page.mouse.move(start.x + start.width / 2, start.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2, start.y + 6 + 80, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByRole("alert").filter({ hasText: "Ce calendrier est en lecture seule dans SYLAS." })).toBeVisible();
+  await expect(column(day).locator(".slot-move")).toHaveCount(0);
+  expect(await inColumn()).toBeCloseTo(placeBefore, 0);
+  const unchanged = await pool.query<{ t: string }>(
+    `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS t FROM calendar_events WHERE item_id = $1`,
+    [refused.id],
+  );
+  expect(unchanged.rows[0]!.t).toBe("09:00");
+
+  // Lecture seule, une fois relue : le geste dit pourquoi le rendez-vous ne bouge pas.
+  await page.goto("/agenda");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const locked = (await refusedBlock.boundingBox())!;
+  await page.mouse.move(locked.x + locked.width / 2, locked.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(locked.x + locked.width / 2, locked.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByText("Calendrier en lecture seule : ce rendez-vous se déplace à sa source.")).toBeVisible();
+  // Un simple clic ouvre toujours la fenêtre (sans déplacement).
+  await refusedBlock.click();
+  await expect(page.getByRole("dialog", { name: "Refusé (e2e-14)" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expectNoA11yViolations(page);
+
+  await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [other]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-14)%' AND archived_at IS NULL`);
+});

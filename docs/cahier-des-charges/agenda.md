@@ -74,7 +74,7 @@ Détail technique : [src/domains/calendar/README.md](../../src/domains/calendar/
 - **Événements émis** : `item.created` / `item.updated` / `item.archived` (socle), `calendar.change_queued`, `calendar.change_pushed`, `calendar.change_conflicted`, `calendar.change_failed`, `connector.sync_*` (runner).
 - **Événements écoutés** : tous, pour réveiller l'envoi (LISTEN) ; aucun traitement selon le type.
 - **Écrans** : `/agenda` (semaine, tâches à placer ; depuis le plan unique 13, un clic sur un rendez-vous ou sur « + Nouvel événement » ouvre une fenêtre sur place, à côté du bloc, en panneau bas sur téléphone), `/agenda/evenements/[id]`, Réglages › Agenda, widgets « Aujourd'hui » et « Semaine » du cockpit.
-- **Routes** : `/api/calendar/events`, `/api/calendar/events/[id]` (GET pour la fenêtre, plan unique 13), `/api/calendars/[id]`, `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm`, `/api/calendar/outbox/[id]/retry`.
+- **Routes** : `/api/calendar/events`, `/api/calendar/events/[id]` (GET pour la fenêtre, plan unique 13 ; PATCH aussi pour un déplacement à la souris, plan unique 14), `/api/calendars/[id]`, `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm`, `/api/calendar/outbox/[id]/retry`.
 - **Connecteurs** : `src/connectors/icloud-caldav.ts` (+ `caldav/remote.ts`), `src/connectors/pcm-calendar.ts`, `src/connectors/calendar-accounts.ts`.
 - **Tests** : `tests/unit/calendar-ics.test.ts`, `tests/integration/calendar.integration.ts` (faux serveur), `tests/integration/caldav.integration.ts` (Radicale réel), parcours E2E « agenda ».
 - **Recette** : [VERIFICATION-01.md](../recette/VERIFICATION-01.md).
