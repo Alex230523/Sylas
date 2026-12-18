@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createLocalEvent } from "../../src/domains/calendar/events";
+import { syncCalendarList } from "../../src/domains/calendar/calendars";
 import { createTask } from "../../src/domains/tasks/tasks";
 import { createPerson } from "../../src/domains/crm/people";
-import { createPool, type Pool } from "../../src/lib/db";
-import { addDays, localDate, localTime } from "../../src/lib/time";
+import { createPool, withTransaction, type Pool } from "../../src/lib/db";
+import { addDays, localDate, localTime, startOfWeek } from "../../src/lib/time";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -919,4 +920,127 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
 
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await pool.query(`DELETE FROM health_metrics WHERE kind = 'vo2max' AND day = $1`, [vo2Day]);
+});
+
+test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 et 15 min ; brouillon sans écriture ; lecture seule ; téléphone", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sunday = addDays(startOfWeek(today), 6);
+  const make = (title: string, date: string, start: string, end: string, calendarId?: string) =>
+    createLocalEvent(pool, { title, startDate: date, startTime: start, endTime: end, ...(calendarId ? { calendarId } : {}) }, "owner");
+  await make("Appel 5 (e2e-13)", today, "10:00", "10:05");
+  await make("Café 10 (e2e-13)", today, "10:10", "10:20");
+  await make("Point 15 (e2e-13)", today, "10:30", "10:45");
+  await make("Chevauche A (e2e-13)", today, "13:00", "14:00");
+  await make("Chevauche B (e2e-13)", today, "13:30", "14:30");
+  await make("Tard le dimanche (e2e-13)", sunday, "23:30", "23:45");
+  // Un calendrier en lecture seule (abonnement), sur son propre compte pour ne rien retirer à l'agenda de test :
+  // créé modifiable, le temps d'y poser un rendez-vous, puis fermé, comme après une synchro.
+  await withTransaction(pool, async (client) => {
+    await client.query(
+      `INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-abonnement', 'demo-calendar', 'Abonnement e2e', false)`,
+    );
+    await syncCalendarList(
+      client,
+      "e2e-abonnement",
+      [{ url: "https://calendrier.example.test/e2e-13/", displayName: "Abonnement e2e-13", color: null, ctag: null }],
+      { writable: true, actor: "system" },
+    );
+  });
+  const subscription = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Abonnement e2e-13'`)).rows[0]!.id;
+  await pool.query(`UPDATE calendars SET is_default = false WHERE id = $1`, [subscription]);
+  await make("Lecture seule (e2e-13)", today, "16:00", "17:00", subscription);
+  await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [subscription]);
+  const count = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM calendar_events`)).rows[0]!.n);
+
+  await page.goto("/agenda");
+  const week = page.getByRole("region", { name: "Semaine" });
+  const block = (title: string) => week.getByRole("link", { name: new RegExp(title.replace(/[()]/g, "\\$&")) });
+  // Courts : une ligne ; l'heure compacte pour 15 min, le titre seul pour 5 et 10 min.
+  for (const [title, size] of [
+    ["Appel 5 (e2e-13)", "tiny"],
+    ["Café 10 (e2e-13)", "tiny"],
+    ["Point 15 (e2e-13)", "short"],
+  ] as const) {
+    await expect(block(title)).toHaveAttribute("data-size", size);
+    expect(await block(title).evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+  }
+  await expect(block("Point 15 (e2e-13)").locator(".event-time")).toHaveText("10:30");
+  // Chevauchement : deux couloirs côte à côte.
+  const [a, b] = [await block("Chevauche A (e2e-13)").boundingBox(), await block("Chevauche B (e2e-13)").boundingBox()];
+  expect(a!.x + a!.width).toBeLessThanOrEqual(b!.x + 1);
+
+  // Au clavier : le focus montre le détail complet, Entrée ouvre la fenêtre, Échap la ferme et rend le focus.
+  await block("Appel 5 (e2e-13)").scrollIntoViewIfNeeded();
+  await block("Appel 5 (e2e-13)").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(block("Appel 5 (e2e-13)").locator(".event-more")).toBeVisible();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press("Enter");
+  const tiny = page.getByRole("dialog", { name: "Appel 5 (e2e-13)" });
+  await expect(tiny).toBeVisible();
+  await expect(tiny.getByText(/10:00–10:05/)).toBeVisible();
+  await expect(tiny.getByRole("button", { name: "Enregistrer" })).toBeVisible();
+  const placed = (await tiny.boundingBox())!;
+  const anchor = (await block("Appel 5 (e2e-13)").boundingBox())!;
+  // À côté du bloc, jamais dessus : à droite, ou à gauche si la colonne est au bord.
+  expect(placed.x >= anchor.x + anchor.width - 1 || placed.x + placed.width <= anchor.x + 1).toBe(true);
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(tiny).toHaveCount(0);
+  await expect(block("Appel 5 (e2e-13)")).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await expect(page).toHaveURL(/\/agenda$/);
+
+  // Au bord droit (dimanche, 23 h 30) : la fenêtre passe à gauche et reste entière à l'écran.
+  await block("Tard le dimanche (e2e-13)").click();
+  const edge = page.getByRole("dialog", { name: "Tard le dimanche (e2e-13)" });
+  await expect(edge).toHaveAttribute("data-side", "left");
+  const box = (await edge.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  await edge.getByRole("button", { name: "Fermer" }).click();
+
+  // Lecture seule : les détails, pas de formulaire.
+  await block("Lecture seule (e2e-13)").click();
+  const readOnly = page.getByRole("dialog", { name: "Lecture seule (e2e-13)" });
+  await expect(readOnly.getByText(/Calendrier en lecture seule/)).toBeVisible();
+  await expect(readOnly.getByRole("button", { name: "Enregistrer" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Brouillon : « Nouvel événement » tant que le titre est vide, rien d'écrit avant « Enregistrer ».
+  const before = await count();
+  await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+  const draft = page.getByRole("dialog", { name: "Nouvel événement" });
+  await expect(draft).toBeVisible();
+  await draft.getByLabel("Titre").fill("Brouillon (e2e-13)");
+  await expect(page.getByRole("dialog", { name: "Brouillon (e2e-13)" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await count()).toBe(before);
+  await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+  await expect(page.getByRole("dialog", { name: "Nouvel événement" }).getByLabel("Titre")).toHaveValue("");
+  await page.getByRole("dialog", { name: "Nouvel événement" }).getByLabel("Titre").fill("Enregistré (e2e-13)");
+  await page.getByRole("dialog", { name: "Enregistré (e2e-13)" }).getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(count).toBe(before + 1);
+  await expect(page).toHaveURL(/\/agenda$/);
+
+  // Téléphone : un panneau en bas de l'écran.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/agenda");
+  await page
+    .getByRole("list", { name: "Semaine, jour par jour" })
+    .getByRole("link", { name: /Point 15 \(e2e-13\)/ })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Point 15 (e2e-13)" });
+  await expect(sheet).toHaveAttribute("data-side", "bottom");
+  const bottom = (await sheet.boundingBox())!;
+  expect(Math.round(bottom.y + bottom.height)).toBe(844);
+  await expect(sheet.getByRole("button", { name: "Enregistrer" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [subscription]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-13)%' AND archived_at IS NULL`);
 });
