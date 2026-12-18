@@ -11,6 +11,7 @@ L'appel à Claude passe toujours par la passerelle `src/ai/gateway.ts` ([ADR 001
 | `chat.ts`      | Conversations : créer, lister, archiver ; `sendMessage` (boucle d'outils, 8 étapes au plus, 40 messages d'historique) ; `askFromSiri` (même conversation dans les 10 minutes)                           |
 | `tools.ts`     | Exécution des outils : lecture par les fonctions publiques des modules ; résultat externe encadré et contaminant ; outils de proposition                                                                |
 | `proposals.ts` | Propositions : types (tâche, événement, fermeture dans une app, créneau, note, lieu visité, idée de bucket list…), paramètres vérifiés, phrase écrite par SYLAS, valider / refuser / expirer (14 jours) |
+| `remarks.ts`   | « SYLAS a remarqué » : remarques écartées pour la journée (son code seulement, jamais son texte)                                                                                                        |
 | `briefings.ts` | Textes de SYLAS : faits rassemblés par SYLAS (module par module), rédaction par Claude sans outil, un texte par période, notification                                                                   |
 | `drop.ts`      | Zone « Déposer » : un texte en vrac trié par Claude (sans outil), chaque élément devient une proposition (`proposalFor`, pur)                                                                           |
 | `weather.ts`   | Météo Open-Meteo (coordonnées arrondies, 3 s au plus, cache de 30 minutes ; une panne donne `null`)                                                                                                     |
@@ -39,7 +40,7 @@ L'appel à Claude passe toujours par la passerelle `src/ai/gateway.ts` ([ADR 001
 
 ## Événements
 
-- **Émis** : `ai.proposal_created`, `ai.proposal_decided`, `assistant.briefing_created` ; une proposition validée émet ceux de son action (`item.created`, `task.*`, `calendar.change_queued`, `hub.task_close_requested`…).
+- **Émis** : `ai.proposal_created`, `ai.proposal_decided`, `assistant.briefing_created`, `assistant.remark_dismissed` (le code de la remarque) ; une proposition validée émet ceux de son action (`item.created`, `task.*`, `calendar.change_queued`, `hub.task_close_requested`…).
 - **Écoutés** : aucun. Le briefing, la revue, le digest et le point hebdo sont lancés par les règles programmées du centre d'automatisations.
 
 ## Règles

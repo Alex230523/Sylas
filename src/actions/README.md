@@ -28,6 +28,7 @@ Toute écriture d'un module migré passe par une **action** : un nom (`tasks.cre
 | `homestead.ts`    | Homestead : espaces, éléments, dépenses, plantes, terrains et critères, trouvailles, plan 3D, réseaux, chauffage, entretiens       |
 | `organization.ts` | Organisation : projets, catégories et modèles de tâches, contextes, liens entre éléments, modules                                  |
 | `hub.ts`          | Méga hub : état d'une demande, fermeture d'une tâche dans son application                                                          |
+| `cockpit.ts`      | Aujourd'hui : écarter une remarque de SYLAS pour la journée (`cockpit.remark.dismiss`, interdit aux agents)                        |
 | `health.ts`       | Santé : fiche, problèmes, vaccins, soignants, rendez-vous, prises de sang, génome, traitements, prises                             |
 
 Côté Next.js, `ownerAction(request, nom, (corps) => entrée, { maxBytes })` (`src/server/actions.ts`) fait origine, session, corps JSON borné et action d'un coup ; `ownerUploadAction` fait de même pour un fichier (le génome). Une action marquée `recentAuth` (la santé) exige une connexion récente : la porte le vérifie avant de lire la demande. Une action qui chiffre lit le trousseau par `keyringOf(ctx)` : la porte le prête (`services.keyring`), un appel sans trousseau échoue avant d'écrire quoi que ce soit.

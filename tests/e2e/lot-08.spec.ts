@@ -172,7 +172,14 @@ test("prêts en retard : la règle prévient une fois, sans nom dans la notifica
   expect(notice.rows[0]!.title).toBe("Un prêt aurait dû revenir");
   expect(`${notice.rows[0]!.title} ${notice.rows[0]!.body}`).not.toMatch(/Tente|Cousin/);
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Aujourd'hui, à savoir" }).getByText("1 prêt en retard", { exact: true })).toBeVisible();
+  // Plan unique 11 : le prêt est nommé et se relance par un message préparé, jamais envoyé.
+  const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
+  await expect(facts.getByText("Tente e2e fictive prêté à Cousin e2e · retour dépassé de 2 j")).toBeVisible();
+  await facts.getByRole("button", { name: "Relancer : Tente e2e fictive prêté à Cousin e2e · retour dépassé de 2 j" }).click();
+  const draft = page.getByRole("dialog", { name: "Relancer Cousin e2e" });
+  await expect(draft.getByLabel("Message")).toHaveValue(/« Tente e2e fictive »/);
+  await expect(draft.getByRole("link", { name: "Ouvrir la fiche" })).toHaveAttribute("href", /^\/inventaire\/objets\/[0-9a-f-]{36}$/);
+  await page.keyboard.press("Escape");
 });
 
 test("wishlist : une envie devient un objet de l'inventaire", async () => {

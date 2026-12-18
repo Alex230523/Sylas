@@ -46,17 +46,20 @@ import { listNotifications } from "@/lib/notifications/notifications";
 import { listModules } from "@/lib/modules/settings";
 import { getAiSettings } from "@/ai/settings";
 import { getBriefing } from "@/domains/assistant/briefings";
-import { listProposals } from "@/domains/assistant/proposals";
+import { listProposals, pendingProposalCount } from "@/domains/assistant/proposals";
+import { dismissedRemarks } from "@/domains/assistant/remarks";
 import { fetchWeather, weatherSentence } from "@/domains/assistant/weather";
 import { mailsDueOn, countMailViews, topMails } from "@/domains/mail/inbox";
 import { listOpenParcels } from "@/domains/mail/parcels";
 import { hubCounts, listHubApps } from "@/domains/hub/hub";
 import { listPeople } from "@/domains/crm/people";
-import { countExpiringDocuments } from "@/domains/documents/documents";
+import { countExpiringDocuments, documentsToRenew } from "@/domains/documents/documents";
 import { daySchedule } from "@/domains/health/intakes";
 import { formatSlot } from "@/domains/health/format";
 import { countOpenShopping } from "@/domains/health/shopping";
-import { listBudgets } from "@/domains/finances/overview";
+import { listBudgets, monthBudget, overspent } from "@/domains/finances/overview";
+import { listAllowanceCaps, listAllowances } from "@/domains/business/business";
+import { ALLOWANCE_LABELS, allowanceProgress } from "@/domains/business/format";
 import { monthFlow } from "@/domains/finances/month-flow";
 import { monthOf } from "@/domains/finances/format";
 import { describeFrequency, describeStreak } from "@/domains/journal/format";
@@ -82,6 +85,9 @@ import { listConnectors } from "@/connectors/store";
 import { getPool, getTrainSource } from "@/server/runtime";
 import { listSlackWaiting } from "@/domains/mail/slack";
 import { SlackWaitingActions } from "@/components/today/slack-waiting";
+import { PrepareMessage } from "@/components/today/prepare-message";
+import { RemarkActions } from "@/components/today/remark-actions";
+import { ageLabel, ageTone, followUpText, loanReminderText } from "@/lib/today-panels";
 import { Suspense } from "react";
 import { getHomeStation, listTrainRoutes, trainBoards, trainsToAppointments } from "@/domains/travel/trains";
 import { AwaitAppointmentTrains, AwaitTrainBoards } from "@/components/travel/train-board";
@@ -93,7 +99,20 @@ export const metadata = { title: "Aujourd'hui" };
 const eventHref = (o: OccurrenceView) =>
   o.recurring ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}` : `/agenda/evenements/${o.eventId}`;
 
-type Fact = { kind: string; text: string; href: string; action: string; tone?: "critical" | "warning" };
+/**
+ * Une ligne d'« À savoir » : sa sorte, son texte, et l'action qui mène à SA source (plan unique 11) —
+ * la fiche du contact, le colis, le document, l'objet prêté, le budget ou le plafond. `external` : un
+ * lien de suivi chez le transporteur ; `prepare` : une relance préparée, jamais envoyée.
+ */
+type Fact = {
+  kind: string;
+  text: string;
+  href: string;
+  action: string;
+  tone?: "critical" | "warning";
+  external?: boolean;
+  prepare?: { title: string; text: string };
+};
 
 /**
  * Aujourd'hui (lot 14B) : la page d'accueil, organisée par moment de la journée.
@@ -180,6 +199,17 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     journalOn ? habitBoard(pool, today) : [],
     journalOn ? isWritten(pool, today) : true,
   ]);
+  // Plan unique 11 : le compteur d'« À valider », les sources précises d'« À savoir » et les remarques écartées.
+  const thisYear = Number(today.slice(0, 4));
+  const allowancesOn = contexts.some((c) => c.id === "tigerstorm");
+  const [proposalCount, renewDocs, dismissed, overspentBudgets, allowanceCaps, allowanceEntries] = await Promise.all([
+    assistantOn ? pendingProposalCount(pool) : 0,
+    documentsOn && expiring && expiring.expired + expiring.soon > 0 ? documentsToRenew(pool, today) : [],
+    dismissedRemarks(pool, today),
+    Promise.all(budgets.map(async (b) => ({ name: b.name, lines: overspent(await monthBudget(pool, b.connectorId, monthOf(today))) }))),
+    allowancesOn ? listAllowanceCaps(pool) : [],
+    allowancesOn ? listAllowances(pool, { from: `${thisYear}-01-01` }) : [],
+  ]);
   const [trips, trophies, idea, quote, plants, listings, openLoans, objects] = await Promise.all([
     travelOn ? listTrips(pool, today) : [],
     hallOn ? listTrophies(pool, { limit: 500 }) : [],
@@ -211,6 +241,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     const d = firstDay(t);
     return d !== null && d > today && d <= addDays(today, 3);
   });
+  // Le panneau Tâches range à part ce qui attend une réponse (plan unique 11) : pas deux fois la même tâche.
+  const notWaiting = (t: Task) => t.status !== "waiting";
+  const panelLate = late.filter(notWaiting);
+  const panelToday = dueToday.filter(notWaiting);
+  const panelSoon = soon.filter(notWaiting);
   const doneToday = doneTasks.filter((t) => t.status === "done" && t.completedAt && localDate(t.completedAt) === today);
   const timedToday = openTasks.filter((t) => t.dueTime && (t.dueOn === today || (t.dueOn === null && t.plannedOn === today)));
   const taskStart = (t: Task) => zonedTimeToInstant(today, t.dueTime!);
@@ -476,9 +511,33 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         : p.expectedOn
           ? `attendu ${formatDay(p.expectedOn)}`
           : "en route";
-    facts.push({ kind: "Colis", text: `${p.title} · ${when}`, href: "/mails?vue=commandes#colis", action: "Suivre" });
+    // Le lien de suivi vient d'un mail (contenu externe) : seulement une adresse https entière.
+    const tracking = p.trackingUrl && /^https:\/\/[^\s]+$/.test(p.trackingUrl) ? p.trackingUrl : null;
+    facts.push(
+      tracking
+        ? { kind: "Colis", text: `${p.title} · ${when}`, href: tracking, action: "Suivre", external: true }
+        : { kind: "Colis", text: `${p.title} · ${when}`, href: `/elements/${p.itemId}`, action: "Voir" },
+    );
   }
-  if (expiring && expiring.expired + expiring.soon > 0) {
+  // Un document à la fois (les deux plus proches), puis le reste en une ligne.
+  for (const d of renewDocs.slice(0, 2)) {
+    const expired = d.expiresOn < today;
+    facts.push({
+      kind: "Papiers",
+      text: `${d.title} · ${expired ? `expiré depuis le ${formatDay(d.expiresOn)}` : `expire ${countdown(today, d.expiresOn)}`}`,
+      href: `/documents/${d.id}`,
+      action: "Voir",
+      tone: expired ? "critical" : "warning",
+    });
+  }
+  if (renewDocs.length > 2) {
+    facts.push({
+      kind: "Papiers",
+      text: `${plural(renewDocs.length - 2, "autre document")} à renouveler`,
+      href: "/documents?expire=1",
+      action: "Voir",
+    });
+  } else if (!renewDocs.length && expiring && expiring.expired + expiring.soon > 0) {
     facts.push({
       kind: "Papiers",
       text: `Documents à renouveler · ${expiring.expired ? `${plural(expiring.expired, "expiré")}` : `${expiring.soon} bientôt`}`,
@@ -487,14 +546,54 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       tone: expiring.expired ? "critical" : "warning",
     });
   }
-  if (lateLoans.length)
+  for (const l of lateLoans.slice(0, 3)) {
+    const daysLate = daysBetween(l.dueOn!, today);
+    const href = `/inventaire/${l.itemKind === "book" ? "livres" : "objets"}/${l.itemId}`;
+    facts.push(
+      l.direction === "out"
+        ? {
+            kind: "Prêts",
+            text: `${l.itemTitle} prêté à ${l.personName} · retour dépassé de ${ageLabel(daysLate)}`,
+            href,
+            action: "Relancer",
+            tone: "critical",
+            prepare: { title: `Relancer ${l.personName}`, text: loanReminderText({ item: l.itemTitle, person: l.personName, daysLate }) },
+          }
+        : { kind: "Prêts", text: `${l.itemTitle} emprunté à ${l.personName} · à rendre`, href, action: "Voir", tone: "critical" },
+    );
+  }
+  if (lateLoans.length > 3)
     facts.push({
       kind: "Prêts",
-      text: `${plural(lateLoans.length, "prêt")} en retard`,
+      text: `${plural(lateLoans.length - 3, "autre prêt")} en retard`,
       href: "/inventaire/prets",
       action: "Voir",
-      tone: "critical",
     });
+  // Seuils : un budget dépassé ce mois, un plafond de défraiement à 80 % puis 95 %.
+  for (const b of overspentBudgets.filter((x) => x.lines.length > 0)) {
+    facts.push({
+      kind: "Seuil",
+      text: `Budget ${b.name} : ${plural(b.lines.length, "catégorie")} au-delà du prévu en ${MONTHS[Number(today.slice(5, 7)) - 1]}`,
+      href: "/finances#depassements",
+      action: "Voir",
+      tone: "warning",
+    });
+  }
+  for (const cap of allowanceCaps.filter((c) => c.year === thisYear)) {
+    const progress = allowanceProgress(
+      cap,
+      allowanceEntries.filter((a) => a.kind === cap.kind).map((a) => ({ day: a.day, amountEur: a.amountEur })),
+      today,
+    );
+    if (progress.level === "ok") continue;
+    facts.push({
+      kind: "Seuil",
+      text: `${ALLOWANCE_LABELS[cap.kind]} : ${Math.round(progress.ratio * 100)} % du plafond ${thisYear}`,
+      href: "/projets/tigerstorm#defraiements",
+      action: "Voir",
+      tone: progress.level,
+    });
+  }
   if (endingWarranties.length)
     facts.push({
       kind: "Garanties",
@@ -540,7 +639,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // Lot 20 : ce qui attend une réponse dans Slack (messages privés, mentions), relevé par le connecteur.
   const slackWaiting = mailsOn ? await listSlackWaiting(pool, { limit: 4 }) : [];
   const pendingVisit = rotation?.pending[0] ?? null;
-  const remarks = Boolean(pendingVisit) || (lightSession && plan?.kind === "planned") || toClassify > 0;
+  // Une remarque écartée ne revient pas de la journée (plan unique 11).
+  const showLight = lightSession && plan?.kind === "planned" && !dismissed.has("seance-allegee");
+  const showClassify = toClassify > 0 && !dismissed.has("a-classer");
+  const remarks = Boolean(pendingVisit) || showLight || showClassify;
 
   // ── Sport ──────────────────────────────────────────────────────────────
 
@@ -829,7 +931,17 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
           <div className="today-boxes">
             {assistantOn && (
-              <Panel id="propositions" title="À valider" span={12} aside={<Link href="/assistant#propositions">Tout voir</Link>}>
+              <Panel
+                id="propositions"
+                title="À valider"
+                span={12}
+                aside={
+                  <span className="cluster" style={{ gap: 8 }}>
+                    <b>{proposalCount}</b>
+                    <Link href="/assistant#propositions">Tout voir</Link>
+                  </span>
+                }
+              >
                 {proposals.length === 0 ? (
                   <Empty>Aucune proposition de SYLAS en attente.</Empty>
                 ) : (
@@ -898,9 +1010,24 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     </span>
                     <span className="fact-text">{f.text}</span>
                     {/* Le nom accessible reprend la ligne : cinq « Voir » d'affilée ne disent rien à l'oreille. */}
-                    <Link href={f.href} className="tiny" aria-label={`${f.action} : ${f.text}`}>
-                      {f.action}
-                    </Link>
+                    {f.prepare ? (
+                      <PrepareMessage
+                        action={f.action}
+                        label={f.text}
+                        title={f.prepare.title}
+                        text={f.prepare.text}
+                        sourceHref={f.href}
+                        sourceLabel="Ouvrir la fiche"
+                      />
+                    ) : f.external ? (
+                      <a href={f.href} className="tiny" target="_blank" rel="noopener noreferrer" aria-label={`${f.action} : ${f.text}`}>
+                        {f.action}
+                      </a>
+                    ) : (
+                      <Link href={f.href} className="tiny" aria-label={`${f.action} : ${f.text}`}>
+                        {f.action}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -925,13 +1052,27 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     />
                   </div>
                 )}
-                {lightSession && plan?.kind === "planned" && (
-                  <p>Ta forme du jour est basse : une version allégée de {plan.routine.name} ?</p>
+                {showLight && plan?.kind === "planned" && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <p>Ta forme du jour est basse : une version allégée de {plan.routine.name} ?</p>
+                    <RemarkActions
+                      remark="seance-allegee"
+                      label="version allégée de la séance"
+                      accept={{ label: "Voir la séance", href: "/sport/seances" }}
+                      dismiss="Pas aujourd'hui"
+                    />
+                  </div>
                 )}
-                {toClassify > 0 && (
-                  <p>
-                    {plural(toClassify, "transaction")} à classer. <Link href="/finances/transactions?vue=a-classer">Les classer</Link>
-                  </p>
+                {showClassify && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <p>{plural(toClassify, "transaction")} à classer.</p>
+                    <RemarkActions
+                      remark="a-classer"
+                      label="transactions à classer"
+                      accept={{ label: "Les classer", href: "/finances/transactions?vue=a-classer" }}
+                      dismiss="Plus tard"
+                    />
+                  </div>
                 )}
               </div>
             </section>
@@ -980,43 +1121,76 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
 
           {tasksOn && (
-            <Panel id="taches" title="Tâches" span={12} aside={<Link href="/taches">Toutes</Link>}>
-              {late.length + dueToday.length + soon.length === 0 ? (
-                <Empty>Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui ou les trois jours qui viennent.</Empty>
+            <Panel
+              id="taches"
+              title="Tâches"
+              span={12}
+              aside={
+                <span className="cluster" style={{ gap: 8 }}>
+                  <b>{panelLate.length + panelToday.length}</b>
+                  <Link href="/taches">Toutes</Link>
+                </span>
+              }
+            >
+              {panelLate.length + panelToday.length + waitingTasks.length + panelSoon.length === 0 ? (
+                <Empty>
+                  Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui, en attente ou dans les trois jours qui viennent.
+                </Empty>
               ) : (
-                // En colonnes côte à côte : empilés dans la colonne de droite, ces trois groupes
-                // l'allongeaient bien au-delà de la gauche et laissaient un grand vide sous « À valider ».
-                <div className="task-columns">
-                  {late.length > 0 && (
+                // Plan unique 11 : en retard, aujourd'hui, en attente d'une réponse ; « À venir » replié, à un clic.
+                <div className="task-groups">
+                  {panelLate.length > 0 && (
                     <section aria-labelledby="t-taches-retard">
                       <h3 id="t-taches-retard" className="group-label" data-tone="critical">
-                        En retard
+                        En retard · {panelLate.length}
                       </h3>
-                      <TaskList tasks={late.slice(0, 5).map(toTaskItem)} today={today} empty="" />
+                      <TaskList tasks={panelLate.slice(0, 5).map(toTaskItem)} today={today} empty="" />
+                      <MoreLink shown={5} total={panelLate.length} href="/taches?vue=aujourdhui" />
                     </section>
                   )}
-                  {dueToday.length > 0 && (
+                  {panelToday.length > 0 && (
                     <section aria-labelledby="t-taches-jour">
-                      <h3 id="t-taches-jour" className="group-label">
-                        Aujourd&apos;hui
+                      <h3 id="t-taches-jour" className="group-label" data-tone="today">
+                        Aujourd&apos;hui · {panelToday.length}
                       </h3>
-                      <TaskList tasks={dueToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                      <TaskList tasks={panelToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                      <MoreLink shown={6} total={panelToday.length} href="/taches?vue=aujourdhui" />
                     </section>
                   )}
-                  {soon.length > 0 && (
-                    <section aria-labelledby="t-taches-bientot">
-                      <h3 id="t-taches-bientot" className="group-label">
-                        Bientôt
+                  {waitingTasks.length > 0 && (
+                    <section aria-labelledby="t-taches-attente">
+                      <h3 id="t-taches-attente" className="group-label">
+                        En attente d&apos;une réponse · {taskCounts["en-attente"]}
                       </h3>
-                      <TaskList tasks={soon.slice(0, 4).map(toTaskItem)} today={today} empty="" />
+                      <TaskList tasks={waitingTasks.slice(0, 4).map(toTaskItem)} today={today} empty="" />
+                      <MoreLink shown={4} total={taskCounts["en-attente"]} href="/taches?vue=en-attente" />
                     </section>
+                  )}
+                  {panelSoon.length > 0 && (
+                    <details className="task-later">
+                      <summary>
+                        À venir · {panelSoon.length}
+                        <span className="tiny soft"> (trois prochains jours)</span>
+                      </summary>
+                      <TaskList tasks={panelSoon.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                      <MoreLink shown={6} total={panelSoon.length} href="/taches?vue=a-venir" />
+                    </details>
                   )}
                 </div>
               )}
             </Panel>
           )}
           {(tasksOn || mailsOn) && (
-            <Panel id="attente" title="Qui attend quoi" span={12}>
+            <Panel
+              id="attente"
+              title="Qui attend quoi"
+              span={12}
+              aside={
+                replyMails.length + slackWaiting.length + waitingTasks.length > 0 ? (
+                  <b>{replyMails.length + slackWaiting.length + waitingTasks.length}</b>
+                ) : undefined
+              }
+            >
               {waitingTasks.length === 0 && replyMails.length === 0 && slackWaiting.length === 0 ? (
                 <Empty>
                   Personne n&apos;attend rien de toi, et tu n&apos;attends personne. Une tâche mise « en attente de … » se suit ici.
@@ -1024,46 +1198,55 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               ) : (
                 <div className="stack" style={{ gap: 6 }}>
                   {(replyMails.length > 0 || slackWaiting.length > 0) && (
-                    <>
-                      <p className="waiting-group" data-tone="critical">
+                    <section aria-labelledby="t-on-attend">
+                      <h3 id="t-on-attend" className="group-label" data-tone="critical">
                         On t&apos;attend
-                      </p>
-                      <ul className="facts-list">
-                        {replyMails.map((m) => {
-                          const age = daysBetween(localDate(m.receivedAt), today);
-                          return (
-                            <li key={m.itemId}>
-                              <span className="fact-text">
-                                {m.subject || "(sans objet)"}
-                                <span className="tiny soft"> · {m.from?.name || m.from?.address || "expéditeur inconnu"}</span>
-                              </span>
-                              <span className="mono tiny" data-tone={age > 2 ? "critical" : undefined}>
-                                {age} j
-                              </span>
-                              <Link className="btn small" href={`/mails/${m.itemId}`} aria-label={`Répondre : ${m.subject}`}>
-                                Répondre
-                              </Link>
-                            </li>
-                          );
-                        })}
-                      </ul>
+                      </h3>
+                      {replyMails.length > 0 && (
+                        <ul className="facts-list waiting-list" aria-label="Mails">
+                          {replyMails.map((m) => {
+                            const age = daysBetween(localDate(m.receivedAt), today);
+                            const subject = m.subject || "(sans objet)";
+                            return (
+                              <li key={m.itemId}>
+                                <span className="fact-kind" data-kind="Mail">
+                                  Mail
+                                </span>
+                                <span className="fact-text">
+                                  <Link href={`/mails/${m.itemId}`}>{subject}</Link>
+                                  <span className="fact-source">{m.from?.name || m.from?.address || "expéditeur inconnu"}</span>
+                                </span>
+                                <span className="fact-age" data-tone={ageTone(age, 2, 3)}>
+                                  {ageLabel(age)}
+                                </span>
+                                {/* La réponse se prépare dans le mail (brouillon), elle ne part jamais d'ici. */}
+                                <Link className="btn small" href={`/mails/${m.itemId}#reponse`} aria-label={`Répondre : ${subject}`}>
+                                  Répondre
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
                       {slackWaiting.length > 0 && (
-                        <ul className="facts-list" aria-label="Slack">
+                        <ul className="facts-list waiting-list" aria-label="Slack">
                           {slackWaiting.map((w) => {
                             const age = daysBetween(localDate(w.receivedAt), today);
                             const label = w.kind === "dm" ? `${w.author} sur Slack` : `${w.author} dans ${w.place}`;
                             return (
                               <li key={w.id}>
+                                <span className="fact-kind" data-kind="Slack">
+                                  Slack
+                                </span>
                                 <span className="fact-text">
                                   {w.excerpt || "(message sans texte)"}
-                                  <span className="tiny soft">
-                                    {" "}
-                                    · {label}
+                                  <span className="fact-source">
+                                    {label}
                                     {w.messages > 1 ? ` · ${w.messages} messages` : ""}
                                   </span>
                                 </span>
-                                <span className="mono tiny" data-tone={age > 2 ? "critical" : undefined}>
-                                  {age} j
+                                <span className="fact-age" data-tone={ageTone(age, 2, 3)}>
+                                  {ageLabel(age)}
                                 </span>
                                 <SlackWaitingActions id={w.id} label={label} permalink={w.permalink} taskId={w.taskId} />
                               </li>
@@ -1076,31 +1259,41 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                           <Link href="/mails">{plural(mailCounts!["a-traiter"] - replyMails.length, "autre mail")} à traiter</Link>
                         </p>
                       )}
-                    </>
+                    </section>
                   )}
                   {waitingTasks.length > 0 && (
-                    <>
-                      <p className="waiting-group">Tu attends</p>
-                      <ul className="facts-list">
+                    <section aria-labelledby="t-tu-attends">
+                      <h3 id="t-tu-attends" className="group-label">
+                        Tu attends
+                      </h3>
+                      <ul className="facts-list waiting-list">
                         {waitingTasks.map((t) => {
                           const age = daysBetween(localDate(t.updatedAt), today);
                           return (
                             <li key={t.id} data-hat={t.contextId ?? ""}>
+                              <span className="fact-kind" data-kind="Tâche">
+                                Tâche
+                              </span>
                               <span className="fact-text">
-                                {t.title}
-                                <span className="tiny soft"> · {t.waitingFor ?? "une réponse"}</span>
+                                <Link href={`/taches/${t.id}`}>{t.title}</Link>
+                                <span className="fact-source">{t.waitingFor ?? "une réponse"}</span>
                               </span>
-                              <span className="mono tiny" data-tone={age > 14 ? "critical" : age > 7 ? "warning" : undefined}>
-                                {age} j
+                              <span className="fact-age" data-tone={ageTone(age, 7, 14)}>
+                                {ageLabel(age)}
                               </span>
-                              <Link className="btn small" href={`/taches/${t.id}`} aria-label={`Relancer : ${t.title}`}>
-                                Relancer
-                              </Link>
+                              <PrepareMessage
+                                action="Relancer"
+                                label={t.title}
+                                title={`Relancer${t.waitingFor ? ` ${t.waitingFor}` : ""}`}
+                                text={followUpText({ what: t.title, days: age })}
+                                sourceHref={`/taches/${t.id}`}
+                                sourceLabel="Ouvrir la tâche"
+                              />
                             </li>
                           );
                         })}
                       </ul>
-                    </>
+                    </section>
                   )}
                 </div>
               )}
@@ -1193,5 +1386,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </Panel>
       )}
     </TodayFrame>
+  );
+}
+
+/** « N autres » sous un groupe tronqué (plan unique 11) : rien ne disparaît sans le dire. */
+function MoreLink({ shown, total, href }: { shown: number; total: number; href: string }) {
+  if (total <= shown) return null;
+  const more = total - shown;
+  return (
+    <Link className="tiny lnk" href={href}>
+      {more} autre{more > 1 ? "s" : ""} →
+    </Link>
   );
 }

@@ -44,7 +44,7 @@ Chaque appel à Claude et chaque proposition sont tracés (sans contenu). Une co
 Détail technique : [src/domains/assistant/README.md](../../src/domains/assistant/README.md) et [src/ai/README.md](../../src/ai/README.md).
 
 - **Tables** (migration 0010) : `ai_settings`, `ai_calls`, `assistant_conversations`, `assistant_messages`, `ai_proposals`, `briefings`.
-- **Événements émis** : `ai.proposal_created`, `ai.proposal_decided`, `assistant.briefing_created`, `drop.sorted`, et ceux des actions validées (`item.created`, `task.*`, `calendar.change_queued`, `hub.task_close_requested`…).
+- **Événements émis** : `ai.proposal_created`, `ai.proposal_decided`, `assistant.briefing_created`, `assistant.remark_dismissed`, `drop.sorted`, et ceux des actions validées (`item.created`, `task.*`, `calendar.change_queued`, `hub.task_close_requested`…).
 - **Événements écoutés** : aucun directement (les textes programmés sont des règles du centre d'automatisations).
 - **Écrans** : `/assistant` (chat, propositions, conversations), `/assistant/textes`, `/deposer`, Réglages › IA, Réglages › Raccourcis (« Dis Siri, SYLAS »), widgets « Briefing du matin » et « À valider » du cockpit.
 - **Routes** : `/api/deposer`, `/api/assistant/conversations`, `/[id]`, `/[id]/messages` ; `/api/assistant/proposals/[id]` ; `/api/assistant/siri` (jeton de portée « assistant ») ; `/api/ai/key`, `/api/ai/settings`.
