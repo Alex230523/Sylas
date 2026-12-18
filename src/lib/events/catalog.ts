@@ -328,8 +328,11 @@ export const EVENT_SCHEMAS = {
   "inventory.object_saved": z.object({
     action: z.enum(["created", "updated"]),
     category: z.string().regex(/^[a-z]+$/),
-    source: z.enum(["sylas", "wishlist"]),
+    source: z.enum(["sylas", "wishlist", "amazon"]),
   }),
+  // Lot 20 · commandes Amazon : des comptes, jamais un nom d'article.
+  "inventory.amazon_imported": z.object({ lines: count, alreadyKnown: count }),
+  "inventory.amazon_sorted": z.object({ decision: z.enum(["added", "ignored"]), lines: count }),
   "inventory.image_changed": z.object({ kind: z.enum(["cover", "photo"]), removed: z.boolean() }),
   "inventory.wish_saved": z.object({ action: z.enum(["created", "updated"]), priority: z.enum(["high", "medium", "low", "someday"]) }),
   "inventory.wish_obtained": z.object({ toInventory: z.boolean() }),
@@ -521,6 +524,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "inventory.genre_set": "Inventaire : genre validé",
   "inventory.categories_changed": "Inventaire : catégories des objets",
   "inventory.object_saved": "Inventaire : objet",
+  "inventory.amazon_imported": "Inventaire : commandes Amazon importées",
+  "inventory.amazon_sorted": "Inventaire : commandes Amazon triées",
   "inventory.image_changed": "Inventaire : couverture ou photo",
   "inventory.wish_saved": "Inventaire : envie",
   "inventory.wish_obtained": "Inventaire : envie obtenue",

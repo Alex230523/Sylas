@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  addAmazonLine,
+  addAmazonLineSchema,
+  ignoreAmazonLines,
+  ignoreAmazonLinesSchema,
+  importAmazonOrders,
+} from "../domains/inventory/amazon";
 import { shelfPatchSchema, updateShelf } from "../domains/homestead/furniture";
 import { bookInputSchema, bookPatchSchema, checkCover, createBook, removeBook, setBookCover, updateBook } from "../domains/inventory/books";
 import { categoryInputSchema, categoryPatchSchema, createCategory, removeCategory, updateCategory } from "../domains/inventory/categories";
@@ -58,6 +65,40 @@ export const createObjectAction = defineAction({
   agents: "autonomous",
   input: objectInputSchema,
   run: async ({ db, actor }, input) => ({ id: await createObject(db, input, actor) }),
+});
+
+/**
+ * Commandes Amazon (lot 20) : l'import ne crée aucun objet, il remplit une
+ * liste à trier ; chaque ajout à l'inventaire est un geste d'Alex.
+ */
+export const importAmazonAction = defineAction({
+  name: "inventory.amazon.import",
+  module: "inventaire",
+  summary: "Importer l'historique de commandes de l'export Amazon (articles à trier)",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ csv: z.string().min(1).max(30_000_000) }),
+  run: ({ db, actor }, input) => importAmazonOrders(db, input.csv, actor),
+});
+
+export const addAmazonLineAction = defineAction({
+  name: "inventory.amazon.add",
+  module: "inventaire",
+  summary: "Ajouter à l'inventaire un article commandé sur Amazon",
+  effect: "create",
+  agents: "validation",
+  input: addAmazonLineSchema,
+  run: ({ db, actor }, input) => addAmazonLine(db, input, actor),
+});
+
+export const ignoreAmazonLinesAction = defineAction({
+  name: "inventory.amazon.ignore",
+  module: "inventaire",
+  summary: "Ignorer des articles commandés sur Amazon (ou tous ceux qui restent à trier)",
+  effect: "update",
+  agents: "validation",
+  input: ignoreAmazonLinesSchema,
+  run: ({ db, actor }, input) => ignoreAmazonLines(db, input, actor),
 });
 
 export const updateObjectAction = defineAction({
