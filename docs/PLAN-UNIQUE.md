@@ -27,7 +27,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | **fait**     | #127, voir ci-dessous |
 | 04  | Stabiliser la CI à minuit                                   | —          | **fait**     | #128, voir ci-dessous |
 | 05  | Comparer le Mac à la version servie (lecture seule)         | —          | **en revue** | #129, voir ci-dessous |
-| 06  | Vérifier OAuth et les règles mail                           | —          | **en revue** | voir ci-dessous       |
+| 06  | Vérifier OAuth et les règles mail                           | —          | **en revue** | #130, voir ci-dessous |
 | 07  | Débloquer les clics et les fenêtres                         | —          | à faire      |                       |
 | 08  | En-tête et briefing                                         | 01         | à faire      |                       |
 | 09  | Capture et composition                                      | 02         | à faire      |                       |
