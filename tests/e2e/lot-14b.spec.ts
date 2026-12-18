@@ -3,6 +3,8 @@ import { runAction } from "../../src/actions/run";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 import { createTask } from "../../src/domains/tasks/tasks";
+import { createTrip } from "../../src/domains/travel/trips";
+import { addBucketItem, setBucketDone } from "../../src/domains/halloffame/bucket";
 import { createPerson } from "../../src/domains/crm/people";
 import { createPool, withTransaction, type Pool } from "../../src/lib/db";
 import { addDays, localDate, localTime, startOfWeek } from "../../src/lib/time";
@@ -1531,4 +1533,119 @@ test("plan 16 : la proposition donne un créneau précis avec aperçu ; Déplace
   // Les propositions des autres tests, ignorées pour atteindre la nôtre, reviennent.
   await pool.query(`DELETE FROM overlap_suggestion_dismissals`);
   expect(intruder.id).toBeTruthy();
+});
+
+test("plan 17 : Hall of Fame en bandeau ; souvenir d'il y a un an souligné d'or ; fiche, ligne ou album ; deux ouvertures sans rechargement ; clavier, toucher, photo absente", async ({
+  browser,
+}) => {
+  test.skip(today.endsWith("-02-29"), "le 29 février n'a pas d'anniversaire exact l'année d'avant");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+  const memory = await runAction(pool, { kind: "owner" }, "hof.trophy.create", {
+    title: "Souvenir d'essai (e2e-17)",
+    category: "vie",
+    earnedOn: yearAgo,
+  });
+  const line = await addBucketItem(pool, "Ligne d'essai (e2e-17)", "owner");
+  await setBucketDone(pool, line, true, "owner", today);
+  // Un voyage avec une photo connue : la route gardée la refuse ici (pas d'Immich), la carte garde un visuel neutre.
+  const trip = await createTrip(pool, { title: "Escapade (e2e-17)", startsOn: today, endsOn: today }, "owner", today);
+  const asset = "0b5e1c3a-1d2f-4e5a-8b6c-7d8e9f0a1b2c";
+  await pool.query(`UPDATE trips SET cover_asset_id = $2 WHERE item_id = $1`, [trip, asset]);
+  await pool.query(
+    `INSERT INTO trip_photos (trip_id, asset_id, taken_at, local_day, video, favorite) VALUES ($1, $2, now(), $3, false, false)`,
+    [trip, asset, today],
+  );
+
+  await page.goto("/");
+  const band = page.getByRole("region", { name: /^Hall of Fame/ });
+  await expect(band).toBeVisible();
+  expect(await band.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(17, 24, 39)");
+  const cards = band.getByRole("list", { name: "Souvenirs et trophées" }).getByRole("listitem");
+  // Le souvenir d'il y a un an en premier, souligné d'or, étiquette dorée et légende blanche.
+  const first = cards.first();
+  await expect(first).toHaveAttribute("data-anniversary", "exact");
+  await expect(first).toContainText("Il y a un an aujourd'hui");
+  await expect(first).toContainText("Souvenir d'essai (e2e-17)");
+  const firstLink = first.getByRole("link");
+  expect(await firstLink.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(252, 211, 77)");
+  expect(await first.locator(".hall-label").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(252, 211, 77)");
+  expect(await first.locator(".hall-title").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(255, 255, 255)");
+  // Photo refusée par la route : visuel neutre, jamais d'image cassée.
+  const tripCard = cards.filter({ hasText: "Escapade (e2e-17)" });
+  // Les photos se chargent à l'approche de l'écran : on amène le bandeau.
+  await band.scrollIntoViewIfNeeded();
+  await expect(tripCard.locator(".hall-visual[data-failed]")).toContainText("Photo indisponible");
+  await expect(tripCard.locator("img")).toHaveCount(0);
+  await expect(tripCard).toContainText("1 photo");
+  // Sans photo du tout : le visuel neutre, sans message.
+  await expect(first.locator(".hall-visual:not([data-failed])")).toHaveCount(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await band.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan17-hall-1440.png` });
+
+  // Clavier : le souvenir s'ouvre sur sa fiche précise, encadrée et focalisée ; retour à Aujourd'hui.
+  await page.evaluate(() => ((window as unknown as { sansRechargement: boolean }).sansRechargement = true));
+  await firstLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/hall-of-fame#trophee-${memory.id}$`));
+  const target = page.locator(`#trophee-${memory.id}`);
+  await expect(target).toHaveAttribute("data-target", "");
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await page.goBack();
+  await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
+  await expect(band).toBeVisible();
+
+  // Seconde ouverture, sans rechargement : la ligne cochée de la bucket list, encadrée à son tour.
+  await cards.filter({ hasText: "Ligne d'essai (e2e-17)" }).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/hall-of-fame/bucket-list#ligne-${line}$`));
+  await expect(page.locator(`#ligne-${line}`)).toHaveAttribute("data-target", "");
+  expect(await page.evaluate(() => (window as unknown as { sansRechargement?: boolean }).sansRechargement)).toBe(true);
+  await page.goBack();
+
+  // Le voyage ouvre son album autorisé (les photos de sa fiche).
+  await cards.filter({ hasText: "Escapade (e2e-17)" }).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/voyages/${trip}#photos$`));
+  await expect(page.getByRole("region", { name: /^Photos/ })).toBeInViewport();
+  expect(await page.evaluate(() => (window as unknown as { sansRechargement?: boolean }).sansRechargement)).toBe(true);
+  await page.goBack();
+
+  // Tout le Hall of Fame.
+  await band.getByRole("link", { name: "Tout le Hall of Fame" }).click();
+  await expect(page.getByRole("heading", { name: "Hall of Fame", level: 1 })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Téléphone au doigt : la carte suivante dépasse du bord, la rangée glisse, un toucher ouvre la carte.
+  const phone = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const mobile = await phone.newPage();
+  await mobile.goto("/");
+  const row = mobile.getByRole("list", { name: "Souvenirs et trophées" });
+  await row.scrollIntoViewIfNeeded();
+  const frame = (await row.boundingBox())!;
+  const second = (await row.getByRole("listitem").nth(1).boundingBox())!;
+  expect(second.x).toBeLessThan(frame.x + frame.width);
+  expect(second.x + second.width).toBeGreaterThan(frame.x + frame.width);
+  expect(await mobile.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await row.evaluate((el) => el.scrollBy({ left: 400 }));
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await mobile
+      .getByRole("region", { name: /^Hall of Fame/ })
+      .screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan17-hall-390.png` });
+  await row.evaluate((el) => el.scrollTo({ left: 0 }));
+  await row.getByRole("listitem").first().getByRole("link").tap();
+  await expect(mobile).toHaveURL(new RegExp(`/hall-of-fame#trophee-${memory.id}$`));
+  await phone.close();
+
+  await runAction(pool, { kind: "owner" }, "hof.trophy.remove", { id: memory.id });
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[line, trip]]);
 });
