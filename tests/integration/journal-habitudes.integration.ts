@@ -4,7 +4,7 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listEvents } from "@/lib/events/events";
 import { getItem } from "@/lib/items/items";
 import { listNotifications } from "@/lib/notifications/notifications";
-import { addDays, localDate } from "@/lib/time";
+import { addDays, localDate, startOfLocalDay } from "@/lib/time";
 import { NotionClient } from "@/connectors/notion/client";
 import { applyHabitsPlan, buildHabitsPlan } from "@/connectors/notion/habits";
 import { saveDailyMetrics } from "@/domains/health/metrics";
@@ -165,7 +165,9 @@ describe("import du Habits Tracker de Notion", () => {
 
 describe("journal du soir", () => {
   it("note la journée et invite à écrire, une seule fois, sans rien d'intime dans la notification", async () => {
-    await recordArrival(db.pool, { lieu: "Salle fictive" }, "owner", { now: new Date(Date.now() - 3_600_000) });
+    // Une heure plus tôt, mais jamais la veille : entre minuit et une heure, l'arrivée tomberait hors de la journée.
+    const arrival = new Date(Math.max(Date.now() - 3_600_000, startOfLocalDay(today).getTime() + 60_000));
+    await recordArrival(db.pool, { lieu: "Salle fictive" }, "owner", { now: arrival });
     const task = await createTask(db.pool, { title: "Rendre le livre fictif", status: "todo" }, "owner");
     await setTaskStatus(db.pool, task.id, "done", "owner");
     expect(await isWritten(db.pool, today)).toBe(false);

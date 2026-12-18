@@ -1,3 +1,6 @@
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
@@ -189,4 +192,93 @@ test("mode absence : proposé avant le voyage, validé dans l'Assistant, visible
   await page.reload();
   await expect(panel("Mode absence").getByText("Aucun voyage en mode absence.", { exact: false })).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("Exports (lot 20) : l'historique Netflix rejoint celui de Streameo, une seule fois", async () => {
+  // Un nom ASCII dans le dossier temporaire : setInputFiles ne fait rien, sans erreur, d'un chemin accentué.
+  const file = join(tmpdir(), "sylas-e2e-viewing-activity.csv");
+  await writeFile(
+    file,
+    [
+      "Profile Name,Start Time,Duration,Attributes,Title,Supplemental Video Type,Device Type,Bookmark,Latest Bookmark,Country",
+      "Alex,2026-11-02 20:14:07,01:52:10,,Film Netflix e2e,,Apple TV,01:52:10,01:52:10,BE (Belgium)",
+      "Alex,2026-11-03 20:00:00,00:02:00,,Film Netflix e2e,TRAILER,Apple TV,00:02:00,00:02:00,BE (Belgium)",
+    ].join("\n"),
+  );
+  await page.goto("/reglages/imports");
+  await expect(page.getByRole("heading", { name: "Exports de tes services", level: 1 })).toBeVisible();
+  const netflix = page.getByRole("region", { name: "Netflix" });
+  await netflix.getByLabel("Fichier ViewingActivity.csv").setInputFiles(file);
+  await netflix.getByRole("button", { name: "Importer l'historique" }).click();
+  await expect(netflix.getByRole("status")).toContainText("1 film et 0 épisode ajoutés à ton historique");
+  await expectNoA11yViolations(page);
+
+  await netflix.getByLabel("Fichier ViewingActivity.csv").setInputFiles(file);
+  await netflix.getByRole("button", { name: "Importer l'historique" }).click();
+  await expect(netflix.getByRole("status")).toContainText("1 titre déjà importé");
+
+  await page.goto("/streameo");
+  await expect(panel("Historique").getByText("Film Netflix e2e").first()).toBeVisible();
+});
+
+test("Exports (lot 20) : les commandes Amazon attendent leur tri, l'objet ajouté a sa garantie", async () => {
+  const file = join(tmpdir(), "sylas-e2e-amazon-orders.csv");
+  await writeFile(
+    file,
+    [
+      "Website,Order ID,Order Date,Currency,Unit Price,ASIN,Quantity,Order Status,Product Name",
+      "Amazon.fr,405-0000009-0000001,2026-03-15T10:22:33Z,EUR,89.99,B0E2EAAAAA,1,Closed,Perceuse Amazon e2e",
+      "Amazon.fr,405-0000009-0000002,2026-04-02T10:00:00Z,EUR,4.50,B0E2EBBBBB,4,Closed,Piles Amazon e2e",
+      "Amazon.fr,405-0000009-0000003,2026-04-03T10:00:00Z,EUR,9.90,B0E2ECCCCC,1,Closed,Filtres Amazon e2e",
+    ].join("\n"),
+  );
+  await page.goto("/reglages/imports");
+  const amazon = page.getByRole("region", { name: "Amazon", exact: true });
+  await amazon.getByLabel("Fichier Retail.OrderHistory.1.csv").setInputFiles(file);
+  await amazon.getByRole("button", { name: "Importer les commandes" }).click();
+  await expect(amazon.getByRole("status")).toContainText("3 articles à trier");
+
+  const sorting = page.getByRole("region", { name: /Commandes Amazon à trier/ });
+  const line = (name: string) => sorting.getByRole("listitem").filter({ hasText: name });
+  await expect(line("Perceuse Amazon e2e")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await sorting.getByRole("button", { name: "Ignorer : Piles Amazon e2e" }).click();
+  await expect(line("Piles Amazon e2e")).toHaveCount(0);
+  await sorting.getByRole("button", { name: "+ Inventaire : Perceuse Amazon e2e" }).click();
+  await expect(line("Perceuse Amazon e2e")).toHaveCount(0);
+  await sorting.getByRole("button", { name: "Ignorer l'article restant" }).click();
+  await sorting.getByRole("button", { name: "Oui, tout ignorer" }).click();
+  await expect(page.getByRole("region", { name: /Commandes Amazon à trier/ })).toHaveCount(0);
+
+  await page.goto("/inventaire/objets?q=Perceuse%20Amazon%20e2e");
+  await page
+    .getByRole("link", { name: /Perceuse Amazon e2e/ })
+    .first()
+    .click();
+  await expect(page.locator('input[name="warrantyUntil"]')).toHaveValue("2028-03-15");
+});
+
+test("Exports (lot 20) : les villes des trajets Uber rejoignent la carte, sans doublon", async () => {
+  const file = join(tmpdir(), "sylas-e2e-trips-data.csv");
+  await writeFile(
+    file,
+    [
+      "City,Trip or Order Status,Begin Trip Time,Dropoff Lat,Dropoff Lng,Dropoff Address,Fare Amount,Fare Currency",
+      'Reykjavik e2e,COMPLETED,2026-08-01 10:00:00 +0000 UTC,64.14,-21.94,"Laugavegur 1, 101 Reykjavik, Iceland",30,EUR',
+      "Reykjavik e2e,CANCELED,2026-08-02 10:00:00 +0000 UTC,,,,0,EUR",
+    ].join("\n"),
+  );
+  await page.goto("/reglages/imports");
+  const rides = page.getByRole("region", { name: "Uber et Bolt" });
+  await rides.getByLabel("Fichier des courses").setInputFiles(file);
+  await rides.getByRole("button", { name: "Importer les villes" }).click();
+  await expect(rides.getByRole("status")).toContainText("1 course dans 1 ville, dont 1 nouvelle sur la carte");
+  await rides.getByLabel("Fichier des courses").setInputFiles(file);
+  await rides.getByRole("button", { name: "Importer les villes" }).click();
+  await expect(rides.getByRole("status")).toContainText("dont 0 nouvelle sur la carte");
+
+  await page.goto("/voyages/lieux");
+  await expect(page.getByText("Reykjavik e2e").first()).toBeVisible();
+  // Un seul lieu : une seule commande « Modifier » à son nom.
+  await expect(page.getByText("« Reykjavik e2e »")).toHaveCount(1);
 });

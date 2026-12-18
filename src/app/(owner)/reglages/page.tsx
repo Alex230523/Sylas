@@ -75,6 +75,11 @@ const SECTIONS = [
     text: "Adresse de Streameo et contrat : ce que Streameo envoie à SYLAS, avec quel jeton.",
   },
   {
+    href: "/reglages/imports",
+    title: "Exports de tes services",
+    text: "Netflix, Amazon, Uber et Bolt : ce que tu as vu, commandé et les villes de tes trajets, tiré de la copie de tes données (RGPD).",
+  },
+  {
     href: "/reglages/journaux",
     title: "Journaux de SYLAS",
     text: "Journal d'événements et journal d'audit : ce qui s'est passé, qui a fait quoi.",

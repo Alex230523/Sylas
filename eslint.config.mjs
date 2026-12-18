@@ -514,6 +514,21 @@ const writesGoThroughActions = {
             message: "Streameo : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/streameo/netflix",
+            importNames: ["importNetflixHistory"],
+            message: "Historique Netflix : action « streameo.netflix.import ».",
+          },
+          {
+            name: "@/domains/inventory/amazon",
+            importNames: ["importAmazonOrders", "addAmazonLine", "ignoreAmazonLines"],
+            message: "Commandes Amazon : actions « inventory.amazon.* ».",
+          },
+          {
+            name: "@/domains/travel/rides",
+            importNames: ["importRides"],
+            message: "Trajets Uber et Bolt : action « travel.rides.import ».",
+          },
+          {
             name: "@/domains/hub/requests",
             importNames: ["setRequestStatus"],
             message: "État d'une demande : action « hub.request.status ».",

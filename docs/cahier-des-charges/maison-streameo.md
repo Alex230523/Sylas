@@ -12,6 +12,8 @@ Home Assistant pour la maison, et Streameo, la plateforme vidéo d'Alex.
 - Mode absence pendant un voyage. — **Livré** : proposé trois jours avant le départ, validé par Alex : scène d'absence au départ, scène du retour le dernier jour, réponse automatique des boîtes choisies programmée sur les dates du voyage ; annulable.
 - Streameo : profils, reprise de lecture, historique. — **Livré** : contrat Streameo v1 (Streameo envoie ses lectures avec un jeton de portée « streameo ») ; reprise, historique par profil, chiffres de l'année ; films vus au Hall of Fame.
 
+- Lot 20 : l'historique Netflix, tiré de l'export RGPD (ViewingActivity.csv déposé dans Réglages › Exports). Les séances sont additionnées par titre : un film compte comme vu à partir de 45 minutes, un épisode à partir de 15 ; bandes-annonces et aperçus ignorés. Profil « Netflix · … », une fiche « finie » par titre, jamais dans la reprise ; un titre déjà importé ne l'est pas deux fois. — **Livré**.
+
 ## Données et connecteurs
 
 Home Assistant (API REST, jeton longue durée), Streameo (contrat Streameo v1, `packages/contrat-sylas/STREAMEO.md`), Voyages (dates), Mails (réponse automatique Gmail et Outlook).

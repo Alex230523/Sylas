@@ -254,6 +254,8 @@ export const EVENT_SCHEMAS = {
   // Lot 20 · Trajets en train habituels : jamais une gare (l'identifiant du trajet suffit).
   "travel.train_route_changed": z.object({ routeId: id, action: z.enum(["added", "removed"]) }),
   "travel.home_station_changed": z.object({}),
+  // Lot 20 · trajets Uber et Bolt : des comptes, jamais une ville ni une adresse.
+  "travel.rides_imported": z.object({ rides: count, cities: count, newPlaces: count }),
   // Lot 6 · Hall of Fame (ADR 0031) : jamais un titre, un lieu ni un prix.
   "hof.ticket_filed": z.object({ category: ticketCategory, source: z.enum(["manual", "mail"]) }),
   "hof.booking_read": z.object({ outcome: z.enum(["proposed", "not_booking", "failed"]) }),
@@ -330,8 +332,11 @@ export const EVENT_SCHEMAS = {
   "inventory.object_saved": z.object({
     action: z.enum(["created", "updated"]),
     category: z.string().regex(/^[a-z]+$/),
-    source: z.enum(["sylas", "wishlist"]),
+    source: z.enum(["sylas", "wishlist", "amazon"]),
   }),
+  // Lot 20 · commandes Amazon : des comptes, jamais un nom d'article.
+  "inventory.amazon_imported": z.object({ lines: count, alreadyKnown: count }),
+  "inventory.amazon_sorted": z.object({ decision: z.enum(["added", "ignored"]), lines: count }),
   "inventory.image_changed": z.object({ kind: z.enum(["cover", "photo"]), removed: z.boolean() }),
   "inventory.wish_saved": z.object({ action: z.enum(["created", "updated"]), priority: z.enum(["high", "medium", "low", "someday"]) }),
   "inventory.wish_obtained": z.object({ toInventory: z.boolean() }),
@@ -358,6 +363,8 @@ export const EVENT_SCHEMAS = {
   "media.playback_started": z.object({ kind: z.enum(["movie", "episode", "video"]), live: z.boolean() }),
   "media.playback_finished": z.object({ kind: z.enum(["movie", "episode", "video"]), firstTime: z.boolean() }),
   "media.watch_forgotten": z.object({}),
+  // Lot 20 · export RGPD d'un service (Netflix) : des comptes, jamais un titre.
+  "media.history_imported": z.object({ source: z.enum(["netflix"]), films: count, episodes: count }),
   // Lot 13 · Budget en euros (ADR 0044) : jamais un montant ni le nom d'un fournisseur.
   "budget.settings_updated": z.object({ fields: z.array(z.enum(["monthlyCapEur", "aiCapEur", "usdEurRate", "aiVatRate"])).min(1) }),
   "budget.fixed_cost_changed": z.object({
@@ -488,6 +495,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.journal_drafted": "Voyages : carnet rédigé",
   "travel.train_route_changed": "Voyages : trajet en train",
   "travel.home_station_changed": "Voyages : gare de départ",
+  "travel.rides_imported": "Voyages : trajets Uber et Bolt importés",
   "hof.ticket_filed": "Hall of Fame : billet rangé",
   "hof.booking_read": "Hall of Fame : réservation lue",
   "hof.trophy_earned": "Hall of Fame : trophée gagné",
@@ -522,6 +530,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "inventory.genre_set": "Inventaire : genre validé",
   "inventory.categories_changed": "Inventaire : catégories des objets",
   "inventory.object_saved": "Inventaire : objet",
+  "inventory.amazon_imported": "Inventaire : commandes Amazon importées",
+  "inventory.amazon_sorted": "Inventaire : commandes Amazon triées",
   "inventory.image_changed": "Inventaire : couverture ou photo",
   "inventory.wish_saved": "Inventaire : envie",
   "inventory.wish_obtained": "Inventaire : envie obtenue",
@@ -541,6 +551,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "media.playback_started": "Streameo : lecture lancée",
   "media.playback_finished": "Streameo : vidéo finie",
   "media.watch_forgotten": "Streameo : lecture oubliée",
+  "media.history_imported": "Streameo : historique importé (Netflix)",
   "budget.settings_updated": "Budget : plafonds modifiés",
   "budget.fixed_cost_changed": "Budget : coût fixe",
   "business.allowance_cap_saved": "Projets : plafond de défraiement",
