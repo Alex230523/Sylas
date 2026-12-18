@@ -16,8 +16,12 @@ export type Weather = {
   place: string;
   current: { temperature: number; code: number; description: string; windKmh: number | null };
   today: { min: number; max: number; code: number; description: string; precipitationChance: number | null };
+  /** Heure par heure (heure de Bruxelles), pour la météo d'un trajet (plan unique 08) ; absent d'une réponse sans prévision horaire. */
+  hours?: WeatherHour[];
   fetchedAt: Date;
 };
+
+export type WeatherHour = { hour: string; temperature: number; code: number; description: string; precipitationChance: number | null };
 
 const responseSchema = z.object({
   current: z.object({
@@ -25,6 +29,14 @@ const responseSchema = z.object({
     weather_code: z.number().int(),
     wind_speed_10m: z.number().nullable().optional(),
   }),
+  hourly: z
+    .object({
+      time: z.array(z.string()),
+      temperature_2m: z.array(z.number()),
+      weather_code: z.array(z.number().int()),
+      precipitation_probability: z.array(z.number().nullable()).optional(),
+    })
+    .optional(),
   daily: z.object({
     weather_code: z.array(z.number().int()).min(1),
     temperature_2m_max: z.array(z.number()).min(1),
@@ -72,6 +84,7 @@ export async function fetchWeather(place: WeatherPlace, deps: WeatherDeps = {}):
     latitude: String(latitude),
     longitude: String(longitude),
     current: "temperature_2m,weather_code,wind_speed_10m",
+    hourly: "temperature_2m,precipitation_probability,weather_code",
     daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
     timezone: "Europe/Brussels",
     forecast_days: "1",
@@ -99,6 +112,7 @@ export async function fetchWeather(place: WeatherPlace, deps: WeatherDeps = {}):
           description: describeWeatherCode(data.daily.weather_code[0]!),
           precipitationChance: data.daily.precipitation_probability_max?.[0] ?? null,
         },
+        hours: hoursOf(data.hourly),
         fetchedAt: now,
       };
     }
@@ -116,6 +130,38 @@ export function weatherSentence(weather: Weather): string {
   const rain =
     weather.today.precipitationChance === null ? "" : ` (risque de précipitations ${round(weather.today.precipitationChance)} %)`;
   return `${weather.place} : ${round(weather.current.temperature)} °C, ${weather.current.description}. Aujourd'hui de ${round(weather.today.min)} à ${round(weather.today.max)} °C, ${weather.today.description}${rain}.`;
+}
+
+function hoursOf(hourly: z.infer<typeof responseSchema>["hourly"]): WeatherHour[] | undefined {
+  if (!hourly) return undefined;
+  const hours: WeatherHour[] = [];
+  hourly.time.forEach((time, i) => {
+    const temperature = hourly.temperature_2m[i];
+    const code = hourly.weather_code[i];
+    // « 2026-12-18T16:00 » : déjà à l'heure de Bruxelles (paramètre timezone).
+    const hour = /T(\d{2}):\d{2}$/.exec(time)?.[1];
+    if (temperature === undefined || code === undefined || !hour) return;
+    hours.push({
+      hour: `${hour}:00`,
+      temperature,
+      code,
+      description: describeWeatherCode(code),
+      precipitationChance: hourly.precipitation_probability?.[i] ?? null,
+    });
+  });
+  return hours.length ? hours : undefined;
+}
+
+/**
+ * La météo à une heure de la journée (« 16:40 » → l'heure de 16 h) : « 9 °C, pluie, risque 70 % ».
+ * `null` sans prévision horaire pour cette heure : on n'invente rien.
+ */
+export function weatherAtHour(weather: Weather, time: string): string | null {
+  const hour = weather.hours?.find((h) => h.hour === `${time.slice(0, 2)}:00`);
+  if (!hour) return null;
+  const rain =
+    hour.precipitationChance === null || hour.precipitationChance < 20 ? "" : `, risque ${Math.round(hour.precipitationChance)} %`;
+  return `${Math.round(hour.temperature)} °C, ${hour.description}${rain}`;
 }
 
 /** Vide le cache (tests, changement de lieu dans Réglages › IA). */

@@ -85,7 +85,9 @@ test("la semaine écrit le conflit en toutes lettres", async () => {
 });
 
 test("le bandeau, les finances du mois et le sport suivent la maquette", async () => {
-  await expect(page.getByRole("region", { name: "Prochaine chose" }).getByRole("link", { name: "Mode concentration" })).toBeVisible();
+  // Plan unique 08 : le mode concentration est un bouton blanc à côté du ruban, plus dedans.
+  await expect(page.getByRole("link", { name: "Mode concentration" }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Prochaine chose" }).getByRole("link", { name: "Mode concentration" })).toHaveCount(0);
   const finances = page.getByRole("region", { name: /^Finances ·/ });
   await expect(finances.getByText("Sorties du mois")).toBeVisible();
   // Qui attend quoi, comme la maquette : ce qu'on attend de toi (mails), puis ce que tu attends (tâches), avec leur geste.
@@ -455,4 +457,84 @@ test("plan 05 : Réglages › Système compare la version servie et ce navigateu
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     await expectNoA11yViolations(page);
   }
+});
+
+test("plan 08 : ruban, concentration à côté, moments et filtres, briefing aux deux tiers, minuit", async () => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/?moment=matin");
+    const ribbon = page.getByRole("region", { name: "Prochaine chose" });
+    const focus = page.getByRole("link", { name: "Mode concentration" }).first();
+    await expect(ribbon).toBeVisible();
+    await expect(ribbon.getByText("Prochaine chose")).toBeVisible();
+    // Le titre « Aujourd'hui » ne prend plus de place à l'écran, mais reste le titre de la page.
+    await expect(page.getByRole("heading", { level: 1, name: /^Aujourd'hui, / })).toHaveCSS("position", "absolute");
+    const r = (await ribbon.boundingBox())!;
+    const f = (await focus.boundingBox())!;
+    // Concentration à droite du ruban, sur la même ligne, en blanc.
+    expect(f.x).toBeGreaterThanOrEqual(r.x + r.width - 1);
+    expect(Math.abs(f.y - r.y)).toBeLessThan(4);
+    expect(await focus.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
+    if (width === 1440) {
+      // Les trois moments à gauche, les filtres à droite, sur une ligne.
+      const moments = (await page.getByRole("group", { name: "Moment de la journée" }).boundingBox())!;
+      const hats = (await page.getByRole("group", { name: "Casquette" }).boundingBox())!;
+      expect(moments.x).toBeLessThan(hats.x);
+      expect(Math.abs(moments.y + moments.height / 2 - (hats.y + hats.height / 2))).toBeLessThan(8);
+      // Briefing sur deux tiers, météo bleutée sur un tiers.
+      const brief = page.getByRole("region", { name: /^Briefing du / });
+      const meteo = page.getByRole("region", { name: /Météo et citation/ });
+      const b = (await brief.boundingBox())!;
+      const m = (await meteo.boundingBox())!;
+      expect(b.width / m.width).toBeGreaterThan(1.8);
+      expect(b.width / m.width).toBeLessThan(2.3);
+      expect(await meteo.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgb(255, 255, 255)");
+      await expect(brief.getByRole("link", { name: "Parler à SYLAS" })).toBeVisible();
+    } else {
+      // Le défilement horizontal de la page elle-même : nul. Les coupables sont nommés pour le diagnostic.
+      const overflow = await page.evaluate(() => {
+        const width = document.documentElement.clientWidth;
+        const clipped = (el: Element) => {
+          for (let e = el.parentElement; e; e = e.parentElement)
+            if (["auto", "scroll", "hidden", "clip"].includes(getComputedStyle(e).overflowX)) return true;
+          return false;
+        };
+        const culprits = [...document.querySelectorAll("body *")]
+          .filter((el) => el.getBoundingClientRect().right > width + 1)
+          .sort((x, y) => y.getBoundingClientRect().right - x.getBoundingClientRect().right)
+          .slice(0, 8)
+          .map(
+            (el) =>
+              `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 30)}#${el.id} ${Math.round(el.getBoundingClientRect().right)}${clipped(el) ? " (coupé)" : ""} ${getComputedStyle(el).position}`,
+          );
+        return { extra: document.documentElement.scrollWidth - width, culprits };
+      });
+      expect(overflow.extra, overflow.culprits.join(", ")).toBeLessThanOrEqual(1);
+    }
+    await expectNoA11yViolations(page);
+  }
+
+  // Passé minuit (heure de Bruxelles), la page se relit d'elle-même, une fois, sans recharger.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.clock.install();
+  await page.goto("/?moment=matin");
+  // Une marque posée dans la page : un rechargement l'effacerait, une relecture des données la garde.
+  await page.evaluate(() => ((window as unknown as { avantMinuit: boolean }).avantMinuit = true));
+  const refresh = page.waitForRequest((request) => request.headers()["rsc"] === "1" && new URL(request.url()).pathname === "/");
+  const msToMidnight = await page.evaluate(() => {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Brussels",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(now)
+      .reduce<Record<string, number>>((acc, p) => (p.type === "literal" ? acc : { ...acc, [p.type]: Number(p.value) }), {});
+    return ((23 - parts.hour!) * 3600 + (59 - parts.minute!) * 60 + (60 - parts.second!)) * 1000;
+  });
+  await page.clock.fastForward(msToMidnight + 60_000);
+  await refresh;
+  expect(await page.evaluate(() => (window as unknown as { avantMinuit?: boolean }).avantMinuit)).toBe(true);
 });

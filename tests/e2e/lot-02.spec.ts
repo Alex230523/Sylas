@@ -656,9 +656,15 @@ test("méga hub : Powerchair Manager branché, tâche fermée dans l'app après 
 test("Aujourd'hui : briefing du matin, météo, mails, colis et méga hub", async () => {
   // Le moment est imposé par l'adresse : le briefing n'est montré que le matin.
   await page.goto("/?moment=matin");
-  const briefing = page.getByRole("region", { name: /Briefing du matin/ });
+  // Plan unique 08 : le titre porte la date et l'heure d'écriture ; les points saillants, puis le texte entier à déplier.
+  const briefing = page.getByRole("region", { name: /^Briefing du .* · écrit à / });
+  await expect(briefing.getByRole("list", { name: "Points saillants" })).toContainText(
+    "Une feuille de match à renvoyer avant vendredi, et un colis en route.",
+  );
+  await briefing.getByText("Lire tout le briefing").click();
   await expect(briefing.getByText("Bonjour Alex. Une feuille de match à renvoyer avant vendredi, et un colis en route.")).toBeVisible();
-  await expect(briefing.getByRole("button", { name: "Écouter" })).toBeVisible();
+  await expect(briefing.getByRole("button", { name: /^Écouter · \d+ min$/ })).toBeVisible();
+  await expect(briefing.getByRole("link", { name: "Archives" })).toHaveAttribute("href", "/assistant/textes");
   await expect(page.getByRole("region", { name: /Météo et citation/ }).getByText(/Bruxelles : 7 °C, couvert/i)).toBeVisible();
   await expect(
     page.getByRole("region", { name: /Mails à traiter/ }).getByRole("link", { name: "Feuille de match à renvoyer avant vendredi" }),

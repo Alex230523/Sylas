@@ -294,14 +294,15 @@ export function Chat({
 }
 
 /** « Écouter » un texte (briefing du matin) avec la voix du système. */
-export function ListenButton({ text }: { text: string }) {
+/** `label` : le libellé au repos (« Écouter · 2 min » sur Aujourd'hui, plan unique 08). */
+export function ListenButton({ text, label = "Écouter", className = "btn small" }: { text: string; label?: string; className?: string }) {
   const [speaking, setSpeaking] = useState(false);
   const supported = useBrowserSupports(() => "speechSynthesis" in window);
   if (!supported) return null;
   return (
     <button
       type="button"
-      className="btn small"
+      className={className}
       aria-pressed={speaking}
       onClick={() => {
         if (speaking) {
@@ -319,7 +320,7 @@ export function ListenButton({ text }: { text: string }) {
         setSpeaking(true);
       }}
     >
-      {speaking ? "Arrêter" : "Écouter"}
+      {speaking ? "Arrêter" : label}
     </button>
   );
 }
