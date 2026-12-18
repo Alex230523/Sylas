@@ -25,8 +25,8 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 01  | Séparer catégories de calendrier et projets                 | —          | **fait**     | #125, voir ci-dessous |
 | 02  | Menu latéral : retirer « DOMAINES » et les doublons         | 01         | **fait**     | #126, voir ci-dessous |
 | 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | **fait**     | #127, voir ci-dessous |
-| 04  | Stabiliser la CI à minuit                                   | —          | **en revue** | #128, voir ci-dessous |
-| 05  | Comparer le Mac à la version servie (lecture seule)         | —          | **en revue** | voir ci-dessous       |
+| 04  | Stabiliser la CI à minuit                                   | —          | **fait**     | #128, voir ci-dessous |
+| 05  | Comparer le Mac à la version servie (lecture seule)         | —          | **en revue** | #129, voir ci-dessous |
 | 06  | Vérifier OAuth et les règles mail                           | —          | à faire      |                       |
 | 07  | Débloquer les clics et les fenêtres                         | —          | à faire      |                       |
 | 08  | En-tête et briefing                                         | 01         | à faire      |                       |
