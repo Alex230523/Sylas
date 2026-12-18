@@ -35,7 +35,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 11  | Tâches, attentes et alertes                                 | 10         | **en revue** | #135, voir ci-dessous |
 | 12  | Santé et sport (aperçu)                                     | —          | **en revue** | #136, voir ci-dessous |
 | 13  | Agenda : lecture et création                                | —          | **en revue** | #137, voir ci-dessous |
-| 14  | Agenda : gestes et déplacement                              | 13         | **en revue** | voir ci-dessous       |
+| 14  | Agenda : gestes et déplacement                              | 13         | **en revue** | #138, voir ci-dessous |
 | 15  | Agenda : chevauchements acceptés                            | 13         | à faire      |                       |
 | 16  | Semaine et arbitrage                                        | 15         | à faire      |                       |
 | 17  | Hall of Fame (bandeau)                                      | 07         | à faire      |                       |
