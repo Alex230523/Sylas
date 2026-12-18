@@ -4557,8 +4557,9 @@ tr[aria-current="true"] td {
   background: var(--success);
 }
 
-/* Hall of Fame : les trophées en rangée. */
-.trophies {
+/* Aujourd'hui : les derniers trophées en rangée. Un nom à part : « .trophies » est la grille de la page
+   Hall of Fame, que cette règle écrasait (cartes écrasées en une rangée, plan unique 07). */
+.trophy-row {
   display: flex;
   gap: 12px;
   overflow-x: auto;

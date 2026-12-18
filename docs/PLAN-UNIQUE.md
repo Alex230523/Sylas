@@ -28,7 +28,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 04  | Stabiliser la CI à minuit                                   | —          | **fait**     | #128, voir ci-dessous |
 | 05  | Comparer le Mac à la version servie (lecture seule)         | —          | **en revue** | #129, voir ci-dessous |
 | 06  | Vérifier OAuth et les règles mail                           | —          | **en revue** | #130, voir ci-dessous |
-| 07  | Débloquer les clics et les fenêtres                         | —          | à faire      |                       |
+| 07  | Débloquer les clics et les fenêtres                         | —          | **en revue** | voir ci-dessous       |
 | 08  | En-tête et briefing                                         | 01         | à faire      |                       |
 | 09  | Capture et composition                                      | 02         | à faire      |                       |
 | 10  | Fil chronologique                                           | 08         | à faire      |                       |
@@ -195,3 +195,18 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Tests.** Unitaires `oauth-hosts` (hôtes alignés sur `OAUTH_PROVIDERS`, refus, messages) ; intégration : `mail` (but d'une demande lu sans la consommer, demande refusée passé 10 minutes), `mail-senders` (nouveau mail trié par l'IA : adresse reliée > domaine relié > proposition de l'IA) ; E2E `lot-02` « plan 06 » : réseau coupé, 502, HTML au lieu de JSON, adresse absente, autre fournisseur, http, connexion de plus de 30 minutes, retour du fournisseur après 30 minutes (phrase, bouton, demande intacte) ; à chaque fois le bouton se débloque et les champs restent.
 
 **Non exécuté ici.** La matrice réelle Safari et Chrome × Gmail et Microsoft jusqu'à une boîte visible après actualisation demande le Mac, un compte de test autorisé et le consentement de son titulaire : à faire par Alex (Réglages › Mails, « Brancher », puis actualiser). Les tests de bout en bout tournent dans Chromium ; WebKit n'est pas installé dans cet environnement, et WebKit n'est de toute façon pas Safari (ITP, autorisations, PWA). Le secret Google communiqué auparavant reste à renouveler par son titulaire.
+
+## Étape 07 — Débloquer les clics et les fenêtres
+
+**Reproduction, sans recharger** (`tests/e2e/plan-07.spec.ts`, dix cycles) : Aujourd'hui → carte Tigerstorm → Fermer → même carte → « précédent » → menu Projets (`/hub`) → carte Prêt → Échap → Aujourd'hui → trophée → Aujourd'hui. Puis : veille (page gelée puis réveillée), aller-retour chez Google simulé (« précédent » deux fois), perte de réseau, session expirée dans une autre fenêtre.
+
+**Inspecté.** `today/projects.tsx` (le lien du titre couvre toute la carte par `::after` ; rien de positionné au-dessus), `route-dialog.tsx`, `@modal` (`(.)projets`, `[...catchAll]` qui ferme la fenêtre quand on suit un lien), `shell/nav.tsx`, focus, `inert`, fond, `pointer-events`, état « occupé » et service worker (les navigations vers un autre site ne passent pas par lui ; sans réseau, il sert la page hors ligne).
+
+**Causes trouvées, corrigées.**
+
+- **« Précédent » retirait la fenêtre sans la fermer.** Le `<dialog>` ouvert en modal quittait le DOM encore ouvert : Chromium le sortait de la couche supérieure mais laissait le focus sur la page entière (rien au clavier ne répondait plus là où on était) ; un navigateur qui garde l'arrière-plan inerte bloquerait tous les clics jusqu'au rechargement. `RouteDialog` ferme maintenant la fenêtre juste avant son retrait (effet de mise en page) sans revenir une seconde fois en arrière : le focus revient sur la carte. Le test échoue sur l'ancien code (« focus : inactive »).
+- **Hall of Fame : la rangée d'Aujourd'hui écrasait la grille.** Les deux écrans partageaient `.trophies` ; la règle d'Aujourd'hui (`display: flex`) tassait les trophées de la page Hall of Fame en une rangée de cartes étroites. La rangée d'Aujourd'hui s'appelle `.trophy-row`.
+
+**Distingué.** Cible réelle : la carte entière (souris, clavier, toucher loin du titre) et le trophée d'Aujourd'hui (`/hall-of-fame#trophee-…`, encadré à l'arrivée). Titre décoratif : un trophée de la page Hall of Fame n'est pas un lien et n'en a pas l'air. Erreur réseau : la page hors ligne (« Sans réseau », « Revenir à SYLAS ») au lieu d'une page d'erreur ; une action échouée dans la fenêtre dit « SYLAS ne répond pas : vérifie ta connexion (Tailscale), puis réessaie », garde la saisie et un nouvel essai n'écrit qu'une fois. Session expirée : la page de connexion, sans fenêtre fantôme. Lien direct `/projets/tigerstorm` : une page entière.
+
+**Non exécuté ici.** Safari et l'application installée sur l'iPhone (WebKit absent de cet environnement) ; la vraie veille d'un Mac ou d'un iPhone (simulée par le gel de la page).
