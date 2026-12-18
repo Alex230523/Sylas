@@ -26,10 +26,10 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 02  | Menu latéral : retirer « DOMAINES » et les doublons         | 01         | **fait**     | #126, voir ci-dessous |
 | 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | **fait**     | #127, voir ci-dessous |
 | 04  | Stabiliser la CI à minuit                                   | —          | **fait**     | #128, voir ci-dessous |
-| 05  | Comparer le Mac à la version servie (lecture seule)         | —          | **en revue** | #129, voir ci-dessous |
-| 06  | Vérifier OAuth et les règles mail                           | —          | **en revue** | #130, voir ci-dessous |
-| 07  | Débloquer les clics et les fenêtres                         | —          | **en revue** | #131, voir ci-dessous |
-| 08  | En-tête et briefing                                         | 01         | **en revue** | voir ci-dessous       |
+| 05  | Comparer le Mac à la version servie (lecture seule)         | —          | **fait**     | #129, voir ci-dessous |
+| 06  | Vérifier OAuth et les règles mail                           | —          | **fait**     | #130, voir ci-dessous |
+| 07  | Débloquer les clics et les fenêtres                         | —          | **fait**     | #131, voir ci-dessous |
+| 08  | En-tête et briefing                                         | 01         | **en revue** | #132, voir ci-dessous |
 | 09  | Capture et composition                                      | 02         | à faire      |                       |
 | 10  | Fil chronologique                                           | 08         | à faire      |                       |
 | 11  | Tâches, attentes et alertes                                 | 10         | à faire      |                       |
