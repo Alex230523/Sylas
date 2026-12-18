@@ -12,17 +12,18 @@ Tout ce qu'il faut pour faire tourner SYLAS avec Docker Compose, joignable **uni
 
 La sauvegarde hors site va sur la Storage Box (`sftp:`, par défaut) ou sur Google Drive (`rclone:`, secret `rclone_config`, [sauvegarde-google-drive.md](../docs/runbooks/sauvegarde-google-drive.md)).
 
-| Fichier            | Rôle                                                                                                                                                                                              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `compose.yaml`     | Les services : `db`, `migrate`, `web`, `worker`, `backup`, `tailscale`, `caddy`, `uptime-kuma` ; profils `documents` (lot 3), `finances` (lot 4) et `photos` (lot 6)                              |
-| `.env.example`     | Réglages non secrets (domaine Tailscale, Storage Box…) → copier en `.env`                                                                                                                         |
-| `secrets/`         | **Jamais dans Git.** Un fichier par secret, créé par `generate-keys` ([cles-et-secrets](../docs/runbooks/cles-et-secrets.md))                                                                     |
-| `Caddyfile`        | HTTPS avec le certificat `*.ts.net` de Tailscale, en-têtes, relais vers `web`, Uptime Kuma, Paperless-ngx, Actual Budget et Immich                                                                |
-| `backup/`          | Image et scripts des sauvegardes : `backup.sh`, `restore-test.sh`, `restore.sh`, `restore-paperless.sh`, `restore-actual.sh`, `restore-immich.sh`, `restore-homeassistant.sh`, planification cron |
-| `paperless/`       | `init-db.sh` : base et rôle de Paperless-ngx dans le PostgreSQL de SYLAS (lot 3)                                                                                                                  |
-| `mettre-a-jour.sh` | Mise à jour en une commande après des fusions : vérifie Docker, la place libre et le code local, récupère `main`, reconstruit, redémarre ([mises-a-jour](../docs/runbooks/mises-a-jour.md))       |
-| `compose.ci.yaml`  | Surcharge de la CI : pile sans Tailscale ni Caddy, dépôt restic local                                                                                                                             |
-| `data/`            | Créé au démarrage (chemin `SYLAS_DATA_PATH`) : base, sauvegardes locales, état Tailscale, Caddy, Uptime Kuma, Paperless, Actual, Immich, `carte/` (fond de carte, lot 6)                          |
+| Fichier                 | Rôle                                                                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compose.yaml`          | Les services : `db`, `migrate`, `web`, `worker`, `backup`, `tailscale`, `caddy`, `uptime-kuma` ; profils `documents` (lot 3), `finances` (lot 4) et `photos` (lot 6)                                 |
+| `.env.example`          | Réglages non secrets (domaine Tailscale, Storage Box…) → copier en `.env`                                                                                                                            |
+| `secrets/`              | **Jamais dans Git.** Un fichier par secret, créé par `generate-keys` ([cles-et-secrets](../docs/runbooks/cles-et-secrets.md))                                                                        |
+| `Caddyfile`             | HTTPS avec le certificat `*.ts.net` de Tailscale, en-têtes, relais vers `web`, Uptime Kuma, Paperless-ngx, Actual Budget et Immich                                                                   |
+| `backup/`               | Image et scripts des sauvegardes : `backup.sh`, `restore-test.sh`, `restore.sh`, `restore-paperless.sh`, `restore-actual.sh`, `restore-immich.sh`, `restore-homeassistant.sh`, planification cron    |
+| `paperless/`            | `init-db.sh` : base et rôle de Paperless-ngx dans le PostgreSQL de SYLAS (lot 3)                                                                                                                     |
+| `mettre-a-jour.sh`      | Mise à jour en une commande après des fusions : vérifie Docker, la place libre et le code local, récupère `main`, reconstruit, redémarre ([mises-a-jour](../docs/runbooks/mises-a-jour.md))          |
+| `diagnostic-version.sh` | Lecture seule : code, `main` de GitHub, images lancées, migrations, instance servie et service worker, en tableau attendu / observé ([verifier-la-version](../docs/runbooks/verifier-la-version.md)) |
+| `compose.ci.yaml`       | Surcharge de la CI : pile sans Tailscale ni Caddy, dépôt restic local                                                                                                                                |
+| `data/`                 | Créé au démarrage (chemin `SYLAS_DATA_PATH`) : base, sauvegardes locales, état Tailscale, Caddy, Uptime Kuma, Paperless, Actual, Immich, `carte/` (fond de carte, lot 6)                             |
 
 ## Les services
 

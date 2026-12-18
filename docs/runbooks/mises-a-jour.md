@@ -21,6 +21,8 @@ Rien ne se met à jour tout seul : fusionner une pull request sur GitHub ne chan
 
 Le script (`deploy/mettre-a-jour.sh`) s'arrête avant de toucher à quoi que ce soit si Docker ne répond pas, s'il reste moins de 10 Go libres, si le code a été modifié sur la machine ou s'il n'est pas sur `main`. Il récupère `main`, reconstruit les images, redémarre, puis affiche le journal des migrations. Déjà à jour : il ne fait rien (`--forcer` pour reconstruire quand même).
 
+Pour vérifier ensuite ce qui tourne vraiment (images, worker, migrations, service worker), sans rien changer : `~/SYLAS/app/deploy/diagnostic-version.sh` ([verifier-la-version](verifier-la-version.md)).
+
 Les mêmes étapes, à la main :
 
 ```bash

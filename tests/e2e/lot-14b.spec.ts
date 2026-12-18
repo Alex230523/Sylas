@@ -435,3 +435,24 @@ test("plan 03 : casquette et habitude depuis la fiche, rendez-vous depuis un con
   await page.goto("/journal/habitudes");
   await expect(page.getByRole("group", { name: /Jours prévus/ }).first()).toBeVisible();
 });
+
+test("plan 05 : Réglages › Système compare la version servie et ce navigateur, en lecture seule", async () => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/reglages/systeme");
+    const version = page.getByRole("region", { name: /Version servie/ });
+    const table = version.getByRole("table", { name: "Version attendue et observée de chaque partie de SYLAS" });
+    // Les noms des migrations voyagent avec le serveur autonome : 0049 et suivantes se comparent à la base.
+    await expect(table.getByRole("row", { name: /Migrations 0049 et suivantes .* appliquées .* Conforme/ })).toBeVisible();
+    await expect(table.getByRole("row", { name: /Migrations de la base .* Conforme/ })).toBeVisible();
+    // Hors Docker, la version de l'image n'existe pas : inconnue, jamais présumée bonne.
+    await expect(table.getByRole("row", { name: /Image web servie .* Inconnu/ })).toBeVisible();
+    await expect(table.getByRole("row", { name: /Budgets/ })).not.toContainText("€");
+    const browser = page.getByRole("region", { name: /Ce navigateur/ });
+    await expect(browser.getByRole("list", { name: "Ce navigateur" })).toHaveAttribute("aria-busy", "false");
+    await expect(browser.getByText("Mode d'affichage")).toBeVisible();
+    await expect(browser.getByText("navigateur", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    await expectNoA11yViolations(page);
+  }
+});

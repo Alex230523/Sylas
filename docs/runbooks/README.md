@@ -13,6 +13,7 @@ Lot 19 : [Hors ligne](hors-ligne.md) — vérifier la copie de l'appareil en mod
 | [Installer SYLAS sur le NAS](installer-sur-le-nas.md)                  | Hôte final (et base de « changer d'hôte »)                                                                |
 | [Sauvegarde sur Google Drive](sauvegarde-google-drive.md)              | Lot 14 : client OAuth, `rclone config`, secret `rclone_config`                                            |
 | [Mises à jour et rituel mensuel](mises-a-jour.md)                      | Chaque mois, et pour déployer un lot validé                                                               |
+| [Vérifier la version servie](verifier-la-version.md)                   | Après une mise à jour, ou quand un écran ne montre pas ce qui a été fusionné (lecture seule)              |
 | [Clés et secrets](cles-et-secrets.md)                                  | Savoir où est chaque secret, le sauvegarder, le changer                                                   |
 | [Tester la restauration](tester-la-restauration.md)                    | Chaque mois (automatique) et chaque trimestre (machine vierge)                                            |
 | [Restaurer](restaurer.md)                                              | Données perdues ou abîmées : revenir à une sauvegarde (SYLAS, Paperless, Actual, Immich, Home Assistant)  |

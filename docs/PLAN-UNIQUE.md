@@ -26,7 +26,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 02  | Menu latéral : retirer « DOMAINES » et les doublons         | 01         | **fait**     | #126, voir ci-dessous |
 | 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | **fait**     | #127, voir ci-dessous |
 | 04  | Stabiliser la CI à minuit                                   | —          | **en revue** | #128, voir ci-dessous |
-| 05  | Comparer le Mac à la version servie (lecture seule)         | —          | à faire      |                       |
+| 05  | Comparer le Mac à la version servie (lecture seule)         | —          | **en revue** | voir ci-dessous       |
 | 06  | Vérifier OAuth et les règles mail                           | —          | à faire      |                       |
 | 07  | Débloquer les clics et les fenêtres                         | —          | à faire      |                       |
 | 08  | En-tête et briefing                                         | 01         | à faire      |                       |
@@ -164,3 +164,20 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Vérifié.** Les deux fichiers ; toutes les intégrations (582) ; `npm run check` (617) ; build ; E2E `lot-18` et `lot-19` avec leurs dépendances (125 passés).
 
 **Observation, sans changement.** `recordArrival` dédoublonne contre toute arrivée des trois heures qui précèdent, sans borne vers l'avenir : une arrivée enregistrée « dans le passé » après une plus récente serait avalée. Cela n'arrive pas en vrai (le Raccourci envoie l'heure présente) ; les cas du nouveau fichier se suivent donc dans l'ordre du temps. À corriger seulement si une saisie à posteriori apparaît.
+
+## Étape 05 — Comparer le Mac à la version servie (lecture seule)
+
+**Existant.** `mettre-a-jour.sh` étiquette les images du commit court (`SYLAS_VERSION`) et imprime le retour arrière, mais n'enregistre rien. Le worker écrit sa version dans `worker_heartbeats` ; aucun écran ne la montrait. Le web avait la sienne en variable d'environnement, jamais affichée. `/api/health` ne dit que « ok ». Rien ne comparait les migrations du code servi à celles de la base, ni ce que garde chaque navigateur.
+
+**Diagnostic de cette session.** Le Mac n'était pas relié à la session (pont hors ligne) : ni Docker, ni l'instance Tailscale, ni Safari n'ont pu être lus d'ici. Depuis GitHub : `main` = `eb1e91d` (#128), migrations 0001 à 0058 dans le code. La comparaison réelle reste à faire par Alex avec les deux outils ci-dessous.
+
+**Ce qui change (lecture seule, métadonnées seulement).**
+
+- `src/lib/system/version.ts` : `readDeploymentState` (version web, workers qui battent encore, noms des migrations appliquées, modules coupés, présence de budgets par `EXISTS`) et `compareDeployment`, pur, qui rend le tableau attendu / observé / verdict. « Inconnu » quand une moitié manque : on ne conclut jamais d'un silence. Une migration de la base inconnue du code signale un retour arrière.
+- Réglages › Système : panneaux **Version servie** (le tableau) et **Ce navigateur** (mode d'affichage, service worker et « version plus récente qui attend », page hors ligne en cache, copie hors ligne chiffrée : présence et nombre, jamais le contenu ; rien n'est ouvert s'il n'existe pas, rien n'est désinscrit). Les noms des migrations voyagent avec le serveur autonome (`outputFileTracingIncludes`).
+- `deploy/diagnostic-version.sh` : sur la machine, ajoute le `main` de GitHub (`git ls-remote`), les conteneurs réellement lancés et leur image, la réponse de l'instance Tailscale, le `sw.js` servi comparé au code, et distingue un serveur de développement sur le port 3000. Base lue en transaction `read_only`, seule la ligne `SYLAS_DOMAIN` de `deploy/.env` lue. En cas d'écart, il imprime la marche réversible.
+- Runbook [verifier-la-version](runbooks/verifier-la-version.md) : la comparaison Safari normal / privé / application installée, sans rien effacer.
+
+**Vérifié.** Tests unitaires (`system-version`, `diagnostic-version` : le script tourne contre de faux `docker` et `curl` et un dépôt jetable ; interdits vérifiés : aucun `up`, `build`, `pull`, `fetch`, `rm`, aucune écriture SQL, aucun secret affiché) ; intégration `version-servie` (lecture sans événement émis) ; E2E « plan 05 » à 1440 et 390 px sur le serveur autonome.
+
+**Reste à faire (par Alex, sur le Mac).** Lancer `deploy/diagnostic-version.sh`, puis ouvrir Réglages › Système dans Safari, en navigation privée et dans l'application installée, et relever les écarts. Le « dernier déploiement réussi » n'est pas enregistré : il se lit par la date de construction de l'image web.

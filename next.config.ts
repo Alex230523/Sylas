@@ -14,7 +14,12 @@ const config: NextConfig = {
   // API d'Actual Budget (lot 4) : moteur SQLite natif, réservé au worker ; jamais empaquetée pour le web.
   serverExternalPackages: ["@actual-app/api"],
   // L'extension Claude Desktop (lot 17) est servie à partir du dossier mcp/ : à embarquer dans le serveur autonome.
-  outputFileTracingIncludes: { "/api/agents/extension": ["./mcp/manifest.json", "./mcp/server/index.js"] },
+  // Réglages › Système (plan unique 05) compare les migrations du code servi à celles de la base : les noms suffisent,
+  // mais le dossier doit voyager avec le serveur autonome.
+  outputFileTracingIncludes: {
+    "/api/agents/extension": ["./mcp/manifest.json", "./mcp/server/index.js"],
+    "/reglages/systeme": ["./db/migrations/*.sql"],
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   distDir: process.env.SYLAS_BUILD_DIR ?? ".next",

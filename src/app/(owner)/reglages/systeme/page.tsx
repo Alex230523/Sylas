@@ -1,3 +1,4 @@
+import path from "node:path";
 import Link from "next/link";
 import { ContextChip, Empty, Panel, StatusDot, type Status } from "@/components/hud";
 import { formatAgo, formatTime } from "@/components/format";
@@ -5,9 +6,11 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { countItemsByContext } from "@/lib/items/items";
 import { listEvents } from "@/lib/events/events";
 import { EVENT_LABELS, isEventType } from "@/lib/events/catalog";
-import { healthThresholds } from "@/lib/env";
+import { buildVersion, healthThresholds } from "@/lib/env";
 import { listModules } from "@/lib/modules/settings";
 import { CHECK_LABELS, checkWorker, listChecks, type CheckName } from "@/lib/system/health";
+import { compareDeployment, listMigrationNames, readDeploymentState, type Verdict } from "@/lib/system/version";
+import { BrowserCheck } from "@/components/system/browser-check";
 import { CONNECTOR_CATALOG } from "@/connectors/registry";
 import { listConnectors } from "@/connectors/store";
 import { getPool } from "@/server/runtime";
@@ -25,7 +28,7 @@ export default async function SystemPage() {
   const session = await requireOwnerPage();
   const pool = getPool();
   const thresholds = healthThresholds();
-  const [checks, worker, events, contexts, counts, modules, connectors] = await Promise.all([
+  const [checks, worker, events, contexts, counts, modules, connectors, deployment] = await Promise.all([
     listChecks(pool),
     checkWorker(pool, thresholds.workerMaxSilenceSeconds),
     listEvents(pool, { limit: 12 }),
@@ -33,7 +36,17 @@ export default async function SystemPage() {
     countItemsByContext(pool),
     listModules(pool),
     listConnectors(pool),
+    // Le dossier voyage avec le serveur autonome (next.config.ts) ; absent, la comparaison dit « inconnu ».
+    listMigrationNames(path.join(process.cwd(), "db", "migrations")).then((expectedMigrations) =>
+      readDeploymentState(pool, {
+        web: buildVersion(),
+        expectedMigrations,
+        maxSilenceSeconds: thresholds.workerMaxSilenceSeconds,
+      }),
+    ),
   ]);
+  const versionRows = compareDeployment(deployment);
+  const gaps = versionRows.filter((r) => r.verdict === "ecart").length;
   const systemRows: { name: CheckName; status: Status; message: string }[] = [
     ...checks.map((c) => ({ name: c.name, status: c.status as Status, message: c.message })),
     { name: worker.name, status: worker.status, message: worker.message },
@@ -70,6 +83,41 @@ export default async function SystemPage() {
               </li>
             ))}
           </ul>
+        </Panel>
+
+        <Panel id="version" title="Version servie" aside={<b>{gaps ? `${gaps} écart${gaps > 1 ? "s" : ""}` : "aucun écart"}</b>} span={8}>
+          <div className="table-wrap">
+            <table className="table">
+              <caption className="sr">Version attendue et observée de chaque partie de SYLAS</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Partie</th>
+                  <th scope="col">Attendu</th>
+                  <th scope="col">Observé</th>
+                  <th scope="col">Verdict</th>
+                </tr>
+              </thead>
+              <tbody>
+                {versionRows.map((r) => (
+                  <tr key={r.id} data-verdict={r.verdict}>
+                    <td>{r.label}</td>
+                    <td className="mono tiny">{r.expected}</td>
+                    <td className="mono tiny">{r.observed}</td>
+                    <td>
+                      <StatusDot status={VERDICT_STATUS[r.verdict]} label={VERDICT_LABELS[r.verdict]} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted tiny">
+            Le main de GitHub et l&apos;image réellement lancée se lisent sur la machine : deploy/diagnostic-version.sh (lecture seule).
+          </p>
+        </Panel>
+
+        <Panel id="navigateur" title="Ce navigateur" aside="Safari, privé, application" span={4}>
+          <BrowserCheck />
         </Panel>
 
         <Panel id="evenements" title="Événements" aside="Journal de SYLAS" span={5}>
@@ -196,6 +244,9 @@ export default async function SystemPage() {
     </div>
   );
 }
+
+const VERDICT_STATUS: Record<Verdict, Status> = { ok: "ok", ecart: "critical", inconnu: "unknown" };
+const VERDICT_LABELS: Record<Verdict, string> = { ok: "Conforme", ecart: "Écart", inconnu: "Inconnu" };
 
 const LEVEL_LABELS: Record<string, string> = { info: "Information", success: "Rétabli", warning: "À surveiller", critical: "Critique" };
 
