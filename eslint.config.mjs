@@ -519,6 +519,11 @@ const writesGoThroughActions = {
             message: "Commandes Amazon : actions « inventory.amazon.* ».",
           },
           {
+            name: "@/domains/travel/rides",
+            importNames: ["importRides"],
+            message: "Trajets Uber et Bolt : action « travel.rides.import ».",
+          },
+          {
             name: "@/domains/hub/requests",
             importNames: ["setRequestStatus"],
             message: "État d'une demande : action « hub.request.status ».",

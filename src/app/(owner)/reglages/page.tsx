@@ -77,7 +77,7 @@ const SECTIONS = [
   {
     href: "/reglages/imports",
     title: "Exports de tes services",
-    text: "Netflix et Amazon : ce que tu as vu et ce que tu as commandé, tiré de la copie de tes données (RGPD).",
+    text: "Netflix, Amazon, Uber et Bolt : ce que tu as vu, commandé et les villes de tes trajets, tiré de la copie de tes données (RGPD).",
   },
   {
     href: "/reglages/journaux",

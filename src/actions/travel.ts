@@ -20,6 +20,7 @@ import {
   updateTrip,
 } from "../domains/travel/trips";
 import { localDate } from "../lib/time";
+import { importRides } from "../domains/travel/rides";
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
 import { addTrainRoute, homeStationSchema, removeTrainRoute, setHomeStation, trainRouteInputSchema } from "../domains/travel/trains";
 import { defineAction } from "./action";
@@ -227,4 +228,15 @@ export const setHomeStationAction = defineAction({
   agents: "autonomous",
   input: homeStationSchema,
   run: ({ db, actor }, input) => setHomeStation(db, input, actor),
+});
+
+/** Lot 20 : les villes des trajets Uber et Bolt rejoignent la carte (sans montant ni adresse). */
+export const importRidesAction = defineAction({
+  name: "travel.rides.import",
+  module: "voyages",
+  summary: "Importer les villes des trajets Uber ou Bolt (export RGPD) sur la carte",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ text: z.string().min(1).max(30_000_000) }),
+  run: ({ db, actor }, input) => importRides(db, input.text, actor),
 });

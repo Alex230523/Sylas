@@ -88,16 +88,16 @@ Décision d'Alex (17 décembre) : le gros par Apple Santé, l'API de Garmin seul
 
 Pas à pas : [brancher-garmin.md](../runbooks/brancher-garmin.md).
 
-## Sixième partie : exports RGPD (Netflix, Amazon)
+## Sixième partie : exports RGPD (Netflix, Amazon, Uber et Bolt)
 
 Alex a choisi Amazon, Uber / Bolt et Netflix (17 décembre). Chaque service doit lui donner une copie de ses données ; il la dépose dans **Réglages › Exports de tes services**, et SYLAS en tire ce qui complète son historique, sans garder le fichier.
 
 - **Netflix** (`src/domains/streameo/netflix.ts`, action `streameo.netflix.import` sur validation, route `/api/imports/netflix`) : `ViewingActivity.csv` → historique de Streameo, profil « Netflix · … ». Séances additionnées par titre ; film vu dès 45 minutes, épisode dès 15 ; bandes-annonces ignorées ; un titre déjà importé ne l'est pas deux fois ; rien dans la reprise. Un seul événement `media.history_imported`, avec des comptes. Le Hall of Fame et le récap de l'année les comptent comme les films de Streameo.
 
 - **Amazon** (`src/domains/inventory/amazon.ts`, actions `inventory.amazon.import`, `inventory.amazon.add` et `inventory.amazon.ignore` sur validation, routes `/api/imports/amazon…`, migration 0056) : `Retail.OrderHistory.1.csv` (ou l'ancien rapport de commandes) → **liste à trier**, jamais directement l'inventaire. « + Inventaire » crée un objet avec la date d'achat, le prix (en euros seulement) et la fin de la garantie légale (deux ans) ; « Ignorer » range l'article ; « Ignorer les … restants » range le reste après confirmation. Commandes annulées écartées, colis d'un même article additionnés, un article trié n'est jamais reproposé par un export plus récent. **Pas de double saisie** : les montants ne deviennent pas des dépenses (elles viennent de la banque, par Actual Budget), et l'achat se relie ensuite à la transaction depuis la fiche de l'objet, comme pour tout objet. Événements `inventory.amazon_imported` et `inventory.amazon_sorted`, avec des comptes.
+- **Uber et Bolt** (`src/domains/travel/rides.ts`, action `travel.rides.import` sur validation, route `/api/imports/trajets`, migration 0057) : Alex n'en veut que les **villes sur la carte** (17/12). Uber `Rider/trips_data.csv` ; Bolt, le fichier des courses en CSV ou JSON (colonnes reconnues par leur nom, ville et pays tirés de l'adresse s'il le faut). Courses annulées et livraisons ignorées. Une ville déjà sur la carte (même pays, même nom ou à moins de 25 km : « Brussels » d'Uber rejoint « Bruxelles » des photos) reçoit seulement ses jours de visite ; sinon un lieu « trajets » (source `rides`, clé « rides|pays|ville ») est créé. Un lieu retiré ne revient pas. Ni montants (déjà dans Actual Budget), ni adresses, ni horaires gardés. Un nouveau pays donne son trophée comme les photos. Événement `travel.rides_imported`, avec des comptes.
 
 ## Reste à faire (parties suivantes)
 
 - Paquet Google : Contacts **abandonnés** (17/12 : tous les contacts d'Alex sont sur l'iPhone ; deux sources feraient des doublons dans le CRM). Drive **en attente**, sans besoin exprimé.
-- Paquet Exports : Uber / Bolt (trajets) dans Réglages › Exports.
 - Sur demande : Maps et colis seulement avec l'accord d'Alex (payants).
