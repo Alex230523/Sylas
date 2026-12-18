@@ -71,7 +71,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
         </Link>
       </div>
 
-      {projects.length > 0 && <ProjectsPanel projects={projects} full />}
+      <ProjectsPanel projects={projects} full />
 
       {apps.length === 0 && (
         <section className="panel">

@@ -4,6 +4,7 @@ import { listOccurrences, type OccurrenceView } from "@/domains/calendar/events"
 import { listHubApps } from "@/domains/hub/hub";
 import { listTasks, type Task } from "@/domains/tasks/tasks";
 import { listContexts, type Context } from "@/lib/contexts/contexts";
+import { projectContexts } from "@/lib/contexts/projects";
 import { addDays, startOfLocalDay, startOfWeek } from "@/lib/time";
 import { projectBubbles } from "@/lib/today";
 
@@ -13,9 +14,6 @@ import { projectBubbles } from "@/lib/today";
  * l'application branchée. La page Aujourd'hui en montre l'aperçu, la page
  * Projets (/hub) la version complète : une seule façon de les calculer.
  */
-
-// Perso, Santé et Sport ne sont pas des projets ; le Homestead a ses rappels dans « À savoir ».
-export const NOT_PROJECTS = new Set(["perso", "sante", "sport", "homestead"]);
 
 type HubApp = Awaited<ReturnType<typeof listHubApps>>[number];
 
@@ -29,22 +27,21 @@ export function buildProjectCards(
 ): ProjectCard[] {
   const sunday = addDays(startOfWeek(today), 6);
   const events = weekEvents.map((o) => ({ contextId: o.contextId, start: o.start, cancelled: o.status === "cancelled" }));
-  return contexts
-    .filter((c) => !NOT_PROJECTS.has(c.id))
-    .map((c) => {
-      const apps = hubApps.filter((a) => a.contextId === c.id && a.enabled);
-      return {
-        id: c.id,
-        label: c.label,
-        color: c.color,
-        bubbles: projectBubbles(c.id, [...openTasks], events, today, now, sunday),
-        metrics: apps
-          .flatMap((a) => a.metrics.slice(0, 3).map((m) => ({ label: m.label, value: m.value, unit: m.unit, trend: m.trend })))
-          .slice(0, 3),
-        hubOpen: apps.reduce((n, a) => n + a.openTasks + a.openRequests, 0),
-        connected: apps.length > 0,
-      };
-    });
+  // La règle est celle de src/lib/contexts/projects.ts : les cinq catégories du calendrier, Perso, Santé, Sport et le Homestead n'ont pas de carte.
+  return projectContexts(contexts).map((c) => {
+    const apps = hubApps.filter((a) => a.contextId === c.id && a.enabled);
+    return {
+      id: c.id,
+      label: c.label,
+      color: c.color,
+      bubbles: projectBubbles(c.id, [...openTasks], events, today, now, sunday),
+      metrics: apps
+        .flatMap((a) => a.metrics.slice(0, 3).map((m) => ({ label: m.label, value: m.value, unit: m.unit, trend: m.trend })))
+        .slice(0, 3),
+      hubOpen: apps.reduce((n, a) => n + a.openTasks + a.openRequests, 0),
+      connected: apps.length > 0,
+    };
+  });
 }
 
 /** Pour une page qui n'a rien lu d'autre (la page Projets). */
