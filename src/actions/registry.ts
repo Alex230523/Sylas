@@ -1,6 +1,7 @@
 import * as agents from "./agents";
 import * as agenda from "./agenda";
 import * as business from "./business";
+import * as cockpit from "./cockpit";
 import * as crm from "./crm";
 import * as finances from "./finances";
 import * as hof from "./hall-of-fame";
@@ -292,6 +293,7 @@ const ACTIONS = {
   "modules.enable": organization.setModuleEnabledAction,
   "hub.request.status": hub.setRequestStatusAction,
   "hub.task.close": hub.closeTaskAction,
+  "cockpit.remark.dismiss": cockpit.dismissRemarkAction,
   "notes.quote.create": notes.createQuoteAction,
   "notes.quote.remove": notes.removeQuoteAction,
   "health.shopping.add": health.addShoppingAction,

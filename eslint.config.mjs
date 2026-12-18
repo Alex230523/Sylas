@@ -85,6 +85,11 @@ const writesGoThroughActions = {
             message: "Écriture d'une fenêtre de projet : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/assistant/remarks",
+            importNames: ["dismissRemark"],
+            message: "Écarter une remarque de SYLAS : action « cockpit.remark.dismiss » (ADR 0045).",
+          },
+          {
             name: "@/domains/calendar/events",
             importNames: ["createLocalEvent", "updateLocalEvent", "deleteLocalEvent", "deleteOccurrence", "resolveConflict"],
             message: "Écriture dans l'agenda : passer par une action (ownerAction, ADR 0045).",

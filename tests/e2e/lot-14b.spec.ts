@@ -97,7 +97,7 @@ test("le bandeau, les finances du mois et le sport suivent la maquette", async (
   await expect(waiting.getByText("On t'attend")).toBeVisible();
   await expect(waiting.getByRole("link", { name: /^Répondre :/ }).first()).toBeVisible();
   await expect(waiting.getByText("Tu attends")).toBeVisible();
-  await expect(waiting.getByRole("link", { name: /^Relancer :/ }).first()).toBeVisible();
+  await expect(waiting.getByRole("button", { name: /^Relancer :/ }).first()).toBeVisible();
   await expect(finances.getByRole("heading", { name: "Dépenses par catégorie" })).toBeVisible();
   const sport = page.getByRole("region", { name: /^Santé et sport/ });
   // La légende du graphe (son tableau pour lecteur d'écran porte la même phrase).
@@ -731,4 +731,118 @@ test("plan 10 : le fil aligne heure, point, badge et action ; Fait n'ouvre pas l
   await page.setViewportSize({ width: 1440, height: 1000 });
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-10)%' AND archived_at IS NULL`);
   void visio;
+});
+
+test("plan 11 : Tâches, Qui attend quoi et À savoir en rangées compactes ; relance préparée sans envoi ; remarque écartée", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const long =
+    `Rappeler le fournisseur des fauteuils au sujet de la commande groupée (e2e-11) ${"et du devis complémentaire ".repeat(5)}`.trim();
+  await createTask(pool, { title: "Tâche en retard (e2e-11)", contextId: "tigerstorm", dueOn: addDays(today, -2) }, "owner");
+  // En retard : ce groupe-là montre tout (deux ou trois lignes), le libellé long y est donc visible.
+  await createTask(pool, { title: long, dueOn: addDays(today, -3) }, "owner");
+  await createTask(pool, { title: "Devis du menuisier (e2e-11)", status: "waiting", waitingFor: "Menuiserie Exemple" }, "owner");
+  await createTask(pool, { title: "Préparer la réunion (e2e-11)", dueOn: addDays(today, 2) }, "owner");
+  // Un seuil : six journées de travailleur social à 1 000 €, soit 86 % d'un plafond de 7 000 € (données fictives).
+  const year = today.slice(0, 4);
+  const days = [1, 2, 3, 4, 5, 6].map((n) => addDays(today, -n)).filter((d) => d.startsWith(year));
+  test.skip(days.length < 6, "trop près du 1er janvier pour six journées de la même année");
+  for (const day of days) {
+    await pool.query(`INSERT INTO allowances (kind, day, amount_eur, note) VALUES ('social_worker', $1, 1000, 'Seuil (e2e-11)')`, [day]);
+  }
+  await pool.query(`DELETE FROM remark_dismissals`);
+  await page.goto("/?moment=journee");
+
+  // Tâches : en retard, aujourd'hui, en attente ; « À venir » replié mais à un clic.
+  const tasks = page.getByRole("region", { name: /^Tâches/ });
+  await expect(tasks.getByRole("heading", { name: /^En retard · \d+$/ })).toBeVisible();
+  await expect(tasks.getByRole("heading", { name: /^Aujourd'hui · \d+$/ })).toBeVisible();
+  const waitingGroup = tasks.getByRole("region", { name: /^En attente d'une réponse/ });
+  await expect(waitingGroup.getByRole("link", { name: "Devis du menuisier (e2e-11)" })).toBeVisible();
+  await expect(tasks.getByRole("region", { name: /^Aujourd'hui/ }).getByText("Devis du menuisier (e2e-11)")).toHaveCount(0);
+  const later = tasks.getByText(/^À venir · \d+/);
+  await expect(tasks.getByRole("link", { name: "Préparer la réunion (e2e-11)" })).toBeHidden();
+  await later.click();
+  await expect(tasks.getByRole("link", { name: "Préparer la réunion (e2e-11)" })).toBeVisible();
+  // Un libellé très long passe à la ligne sans sortir de la carte.
+  const panel = (await page.locator("#taches").boundingBox())!;
+  const longBox = (await tasks.getByRole("listitem").filter({ hasText: "(e2e-11) et du devis" }).boundingBox())!;
+  expect(longBox.x + longBox.width).toBeLessThanOrEqual(panel.x + panel.width + 1);
+
+  // Qui attend quoi : puce typée, source, âge et action alignée ; la relance est préparée, jamais envoyée.
+  const waiting = page.getByRole("region", { name: /^Qui attend quoi/ });
+  const mailRow = waiting.getByRole("list", { name: "Mails" }).getByRole("listitem").first();
+  await expect(mailRow.getByText("Mail", { exact: true })).toBeVisible();
+  await expect(mailRow.getByRole("link", { name: /^Répondre :/ })).toHaveAttribute("href", /^\/mails\/[0-9a-f-]{36}#reponse$/);
+  const taskRow = waiting.getByRole("listitem").filter({ hasText: "Devis du menuisier (e2e-11)" });
+  await expect(taskRow.getByText("Tâche", { exact: true })).toBeVisible();
+  await expect(taskRow.getByText("Menuiserie Exemple")).toBeVisible();
+  await expect(taskRow.getByText("auj.")).toBeVisible();
+  const sent: string[] = [];
+  const watch = (request: import("@playwright/test").Request) => {
+    if (request.method() !== "GET") sent.push(request.url());
+  };
+  page.on("request", watch);
+  await taskRow.getByRole("button", { name: "Relancer : Devis du menuisier (e2e-11)" }).click();
+  const draft = page.getByRole("dialog", { name: "Relancer Menuiserie Exemple" });
+  await expect(draft.getByLabel("Message")).toHaveValue(/« Devis du menuisier \(e2e-11\) »/);
+  await draft.getByRole("button", { name: "Copier le texte" }).click();
+  await expect(draft.getByRole("status")).toHaveText(/Texte copié|Copie impossible/);
+  await expect(draft.getByRole("link", { name: "Ouvrir la tâche" })).toHaveAttribute("href", /^\/taches\/[0-9a-f-]{36}$/);
+  await page.keyboard.press("Escape");
+  page.off("request", watch);
+  expect(sent.filter((url) => url.includes("/api/"))).toEqual([]);
+
+  // Les compteurs d'À valider et des mails disent ce qu'il y a vraiment.
+  const pending = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ai_proposals WHERE status = 'proposed'`)).rows[0]!.n;
+  await expect(page.getByRole("heading", { name: new RegExp(`^À valider ${pending}`), level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Mails à traiter \d+/, level: 2 })).toBeVisible();
+
+  // À savoir : chaque ligne mène à SA source.
+  const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
+  const threshold = facts.getByRole("link", { name: /^Voir : Travailleur social : 8\d % du plafond/ });
+  await expect(threshold).toHaveAttribute("href", "/projets/tigerstorm#defraiements");
+  await expect(facts.getByRole("link", { name: /^Fiche : / }).first()).toHaveAttribute("href", /^\/contacts\/[0-9a-f-]{36}$/);
+
+  // SYLAS a remarqué : la bonne remarque disparaît après « Plus tard », les autres restent.
+  const remark = page.getByRole("region", { name: "SYLAS a remarqué" });
+  await expect(remark.getByRole("link", { name: "Les classer : transactions à classer" })).toHaveAttribute(
+    "href",
+    "/finances/transactions?vue=a-classer",
+  );
+  const others = await remark.getByRole("button").count();
+  await remark.getByRole("button", { name: "Plus tard : transactions à classer" }).click();
+  await expect(page.getByText(/transactions? à classer\.$/)).toHaveCount(0);
+  if (others > 1) await expect(remark.getByRole("button")).toHaveCount(others - 1);
+  expect((await pool.query(`SELECT remark FROM remark_dismissals`)).rows).toEqual([{ remark: "a-classer" }]);
+  // Après une décision, pas de cadre bleu figé sur un bouton cliqué à la souris.
+  expect(await page.evaluate(() => getComputedStyle(document.activeElement ?? document.body).outlineStyle)).not.toBe("solid");
+
+  // Droits : une autre origine ne peut pas écarter une remarque, ni une requête sans session.
+  const foreign = await page.request.post("/api/aujourdhui/remarques", {
+    data: { remark: "seance-allegee" },
+    headers: { origin: "https://ailleurs.example.test" },
+  });
+  expect(foreign.status()).toBe(403);
+  const anonymous = await page.context().browser()!.newContext({ baseURL: E2E_BASE_URL });
+  expect(
+    (await anonymous.request.post("/api/aujourdhui/remarques", { data: { remark: "seance-allegee" } })).status(),
+  ).toBeGreaterThanOrEqual(401);
+  await anonymous.close();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+
+  // Téléphone : les rangées passent à la ligne, rien ne déborde.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/?moment=journee");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  const card = (await page.locator("#attente").boundingBox())!;
+  const row = (await page.locator("#attente li").filter({ hasText: "Devis du menuisier (e2e-11)" }).boundingBox())!;
+  expect(row.x + row.width).toBeLessThanOrEqual(card.x + card.width + 1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`DELETE FROM remark_dismissals`);
+  await pool.query(`DELETE FROM allowances WHERE note = 'Seuil (e2e-11)'`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-11)%' AND archived_at IS NULL`);
 });

@@ -32,7 +32,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 08  | En-tête et briefing                                         | 01         | **en revue** | #132, voir ci-dessous |
 | 09  | Capture et composition                                      | 02         | **en revue** | #133, voir ci-dessous |
 | 10  | Fil chronologique                                           | 08         | **en revue** | #134, voir ci-dessous |
-| 11  | Tâches, attentes et alertes                                 | 10         | à faire      |                       |
+| 11  | Tâches, attentes et alertes                                 | 10         | **en revue** | voir ci-dessous       |
 | 12  | Santé et sport (aperçu)                                     | —          | à faire      |                       |
 | 13  | Agenda : lecture et création                                | —          | à faire      |                       |
 | 14  | Agenda : gestes et déplacement                              | 13         | à faire      |                       |
@@ -267,3 +267,23 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Tests.** Unitaires `today-feed` (8 : Maintenant, imminent, passé/fait, simultanéité, annulation, adresse de visio, tri) ; intégration `mail-senders` « mails à échéance » (un mail devenu tâche n'est pas repris) ; E2E `lot-14b` « plan 10 » : trait bleu, visio imminente avec Visio et Rejoindre, annulé barré, « En même temps », tâche passée atténuée, **Fait coche sans ouvrir la fiche** (vérifié en base), clic sur la ligne = fiche, axe, ligne longue à 390 px sans débordement.
 
 **Non vérifié ici.** M1 (image absente) ; Safari ; la fiche de détail reste générique (les fiches propres à chaque type viennent aux étapes suivantes).
+
+## Étape 11 — Tâches, attentes et alertes
+
+**Existant.** « Qui attend quoi » avait ses deux sens (mails qui demandent une réponse et Slack ; tâches en attente) ; Tâches rangeait en retard, aujourd'hui et bientôt ; les panneaux avaient leurs états vides. Mais « Relancer » ne faisait qu'ouvrir la tâche, « Répondre » ouvrait le mail sans aller à la réponse, « À savoir » renvoyait vers des listes (« 2 prêts en retard », « Documents à renouveler », tous les colis), aucun seuil n'était signalé, « À valider » n'avait pas de compteur, et seule l'arrivée à la salle pouvait être écartée dans « SYLAS a remarqué ».
+
+**Ce qui change.**
+
+- **Tâches** : trois groupes l'un sous l'autre — En retard, Aujourd'hui, **En attente d'une réponse** — avec leur nombre ; **À venir** (trois jours) replié, à un clic. Une tâche en attente n'apparaît plus aussi dans « Aujourd'hui ». Un groupe tronqué le dit (« 6 autres → », vers la vue des tâches).
+- **Rangées compactes** dans « Qui attend quoi » : puce typée (Mail, Slack, Tâche), titre lié à sa source, source dessous, âge (orange puis rouge), action au bout. Compteur dans le titre.
+- **Préparer sans envoyer** : « Répondre » ouvre le mail à sa réponse (`#reponse`, où le brouillon se prépare) ; « Relancer » ouvre un message préparé, modifiable, à copier — rien ne part de SYLAS.
+- **À savoir lié à ses sources** : anniversaire → fiche du contact ; colis → son suivi chez le transporteur (adresse https seulement) ou sa fiche ; document → sa fiche (les deux plus proches, puis « N autres ») ; prêt → l'objet, avec une relance préparée ; **Seuil** (nouveau) → budget dépassé ce mois (Finances › Dépassements) et plafond de défraiement à 80 % puis 95 % (fenêtre Tigerstorm).
+- **Compteurs** : « À valider » affiche le nombre de propositions en attente ; « Mails à traiter » garde le sien.
+- **SYLAS a remarqué** : chaque remarque s'accepte (lien vers où agir) ou s'écarte pour la journée — « Pas aujourd'hui » pour la séance allégée, « Plus tard » pour les transactions à classer. La décision vit en base (migration 0059, action `cockpit.remark.dismiss`, événement `assistant.remark_dismissed` sans texte), donc vaut sur le Mac et l'iPhone ; le lendemain la remarque peut revenir. Interdit aux proches et aux IA.
+- Pas de cadre bleu figé : après un clic à la souris dans ces panneaux, aucun contour ne reste (il n'apparaît qu'au clavier, `:focus-visible`) — vérifié par le test. Sans M1, le cadre exact visé n'a pas pu être identifié.
+
+**Préservé.** Filtre par casquette (`data-hat`), Slack (Slack, + Tâche, Ignorer), états vides, hors ligne (non touché), « Mails à traiter » et son tri.
+
+**Tests.** Unitaires `today-panels` (âge, couleur, textes de relance) ; intégration `remarques` (la bonne remarque, une fois, un seul événement sans texte ; refus d'une remarque inconnue, d'un proche, d'une IA) ; E2E `socle` (zéro donnée : Tâches et Qui attend quoi le disent) ; `lot-14b` « plan 11 » : groupes et À venir replié, libellé très long dans la carte, puces et actions, relance préparée sans aucune requête d'écriture, compteurs, seuil lié à la fenêtre Tigerstorm, la bonne remarque disparaît après « Plus tard », autre origine et requête sans session refusées, axe, 390 px ; `lot-03`, `lot-08` et `lot-14b` suivent les nouveaux liens.
+
+**Non vérifié ici.** M1 (image absente) ; Safari ; « Signer » de la maquette (aucune source de documents à signer) ; le seuil de trésorerie d'un compte (« Trésorerie sous 6 500 € ») n'existe pas encore dans SYLAS — les seuils montrés sont ceux qui existent (budget, plafond).

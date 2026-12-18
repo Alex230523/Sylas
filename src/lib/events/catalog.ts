@@ -173,6 +173,8 @@ export const EVENT_SCHEMAS = {
   "ai.proposal_created": z.object({ kind: id, source: proposalSource }),
   "ai.proposal_decided": z.object({ kind: id, decision: z.enum(["accepted", "rejected", "failed"]) }),
   "assistant.briefing_created": z.object({ kind: z.enum(["morning", "weekly_review", "newsletter_digest", "hub_weekly"]) }),
+  // Plan unique 11 : une remarque de « SYLAS a remarqué » écartée pour la journée (son code, jamais son texte).
+  "assistant.remark_dismissed": z.object({ remark: z.enum(["seance-allegee", "a-classer"]) }),
   // Lot 2 · Méga hub (ADR 0021)
   "hub.request_received": z.object({ app: id, origin: z.enum(["app", "mail"]) }),
   "hub.request_status_changed": z.object({ status: z.enum(["new", "open", "waiting", "closed"]) }),
@@ -441,6 +443,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "ai.proposal_created": "Proposition de l'IA",
   "ai.proposal_decided": "Proposition de l'IA : décision",
   "assistant.briefing_created": "Briefing rédigé",
+  "assistant.remark_dismissed": "Remarque de SYLAS écartée",
   "hub.request_received": "Demande d'un utilisateur",
   "hub.request_status_changed": "Méga hub : état d'une demande changé",
   "hub.task_close_requested": "Méga hub : fermeture demandée",

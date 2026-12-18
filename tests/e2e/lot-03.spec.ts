@@ -226,7 +226,12 @@ test("Aujourd'hui et réglages du lot 3", async () => {
   const intakes = page.getByRole("region", { name: /Prises du jour/ });
   await intakes.getByText("Prises du jour").click();
   await expect(intakes.getByText("tout est noté")).toBeVisible();
-  await expect(facts.getByRole("link", { name: /Documents à renouveler/ })).toBeVisible();
+  // Plan unique 11 : un document à renouveler mène à SA fiche, pas à la liste.
+  const renew = facts.getByRole("link", { name: /^Voir : .* · (expire|expiré)/ }).first();
+  await expect(renew).toBeVisible();
+  await expect(renew).toHaveAttribute("href", /^\/documents\/[0-9a-f-]{36}$/);
+  // Le ruban du haut reste collé en défilant (plan unique 08) : axe compterait comme masqué ce qui passe dessous.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
   // Un élément créé avant son module (données de démonstration) garde sa fiche générique, sans page introuvable.
   const orphan = await pool.query<{ id: string }>(
