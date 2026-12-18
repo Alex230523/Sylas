@@ -86,7 +86,8 @@ export default async function SystemPage() {
         </Panel>
 
         <Panel id="version" title="Version servie" aside={<b>{gaps ? `${gaps} écart${gaps > 1 ? "s" : ""}` : "aucun écart"}</b>} span={8}>
-          <div className="table-wrap">
+          {/* Sur téléphone le tableau défile : il doit se rejoindre au clavier. */}
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Tableau des versions">
             <table className="table">
               <caption className="sr">Version attendue et observée de chaque partie de SYLAS</caption>
               <thead>
@@ -103,7 +104,7 @@ export default async function SystemPage() {
                     <td>{r.label}</td>
                     <td className="mono tiny">{r.expected}</td>
                     <td className="mono tiny">{r.observed}</td>
-                    <td>
+                    <td style={{ whiteSpace: "nowrap" }}>
                       <StatusDot status={VERDICT_STATUS[r.verdict]} label={VERDICT_LABELS[r.verdict]} />
                     </td>
                   </tr>
