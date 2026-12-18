@@ -347,3 +347,12 @@ export function garminApiUrl(env: EnvSource = process.env): string {
   }
   return raw.replace(/\/+$/, "");
 }
+
+/**
+ * Version de l'image en cours (SYLAS_VERSION, posée par deploy/mettre-a-jour.sh à
+ * la construction : le commit court). `null` hors Docker, où elle n'a pas de sens.
+ */
+export function buildVersion(env: EnvSource = process.env): string | null {
+  const value = readSetting(env, "SYLAS_VERSION");
+  return value && /^[\w.-]{1,40}$/.test(value) ? value : null;
+}
