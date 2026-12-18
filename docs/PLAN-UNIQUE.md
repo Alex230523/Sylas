@@ -31,7 +31,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 07  | Débloquer les clics et les fenêtres                         | —          | **fait**     | #131, voir ci-dessous |
 | 08  | En-tête et briefing                                         | 01         | **en revue** | #132, voir ci-dessous |
 | 09  | Capture et composition                                      | 02         | **en revue** | #133, voir ci-dessous |
-| 10  | Fil chronologique                                           | 08         | **en revue** | voir ci-dessous       |
+| 10  | Fil chronologique                                           | 08         | **en revue** | #134, voir ci-dessous |
 | 11  | Tâches, attentes et alertes                                 | 10         | à faire      |                       |
 | 12  | Santé et sport (aperçu)                                     | —          | à faire      |                       |
 | 13  | Agenda : lecture et création                                | —          | à faire      |                       |
