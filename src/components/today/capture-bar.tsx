@@ -7,27 +7,49 @@ import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import { QuickAdd } from "../tasks/quick-add";
 import { splitQuickNote } from "@/domains/notes/format";
+import { AppointmentCapture } from "./appointment-capture";
 
 type Option = { id: string; label: string };
 
+type Mode = "task" | "note" | "appointment";
+const MODE_LABELS: Record<Mode, string> = { task: "Tâche", note: "Note", appointment: "Rendez-vous" };
+
 /**
- * La capture du cockpit (17 décembre) : une tâche comme avant, ou une note
- * rapide, sans quitter Aujourd'hui. La note prend sa première ligne pour titre ;
- * « #tigerstorm » la range dans le projet.
+ * La capture du cockpit (17 décembre) : une tâche comme avant, une note
+ * rapide, ou (plan unique 09) un rendez-vous avec son aperçu modifiable, sans
+ * quitter Aujourd'hui. La note prend sa première ligne pour titre ;
+ * « #tigerstorm » la range dans le projet. Un mode n'est proposé que si son
+ * module est actif.
  */
-export function CaptureBar({ today, contexts, categories }: { today: string; contexts: Option[]; categories: Option[] }) {
-  const [mode, setMode] = useState<"task" | "note">("task");
+export function CaptureBar({
+  today,
+  contexts,
+  categories,
+  notes = true,
+  agenda = false,
+}: {
+  today: string;
+  contexts: Option[];
+  categories: Option[];
+  notes?: boolean;
+  agenda?: boolean;
+}) {
+  const [mode, setMode] = useState<Mode>("task");
+  const modes: Mode[] = ["task", ...(notes ? (["note"] as const) : []), ...(agenda ? (["appointment"] as const) : [])];
   return (
     <div className="capture-bar">
-      <div className="capture-modes" role="group" aria-label="Capturer">
-        <button type="button" className="capture-mode" aria-pressed={mode === "task"} onClick={() => setMode("task")}>
-          Tâche
-        </button>
-        <button type="button" className="capture-mode" aria-pressed={mode === "note"} onClick={() => setMode("note")}>
-          Note
-        </button>
-      </div>
-      {mode === "task" ? (
+      {modes.length > 1 && (
+        <div className="capture-modes" role="group" aria-label="Capturer">
+          {modes.map((m) => (
+            <button key={m} type="button" className="capture-mode" aria-pressed={mode === m} onClick={() => setMode(m)}>
+              {MODE_LABELS[m]}
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === "appointment" ? (
+        <AppointmentCapture today={today} contexts={contexts} />
+      ) : mode === "task" ? (
         <QuickAdd
           today={today}
           contexts={contexts}

@@ -6,7 +6,7 @@ import { ListenButton } from "@/components/assistant/chat";
 import { ProposalCard } from "@/components/assistant/proposal-card";
 import { MailList } from "@/components/mail/mail-list";
 import { CaptureBar } from "@/components/today/capture-bar";
-import { QuickAdd } from "@/components/tasks/quick-add";
+import { FoldPanel } from "@/components/fold-panel";
 import { TaskList } from "@/components/tasks/task-list";
 import { SlotList } from "@/components/health/slots";
 import { HabitChecklist } from "@/components/journal/journal-forms";
@@ -666,17 +666,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {tasksOn && (
         <section className="capture" id="capture" aria-label="Capture rapide">
-          {notesOn ? (
-            <CaptureBar today={today} contexts={contexts} categories={categories} />
-          ) : (
-            <QuickAdd
-              today={today}
-              contexts={contexts}
-              categories={categories}
-              destination="inbox"
-              label="Capturer une tâche, une idée, un rendez-vous"
-            />
-          )}
+          <CaptureBar today={today} contexts={contexts} categories={categories} notes={notesOn} agenda={agendaOn} />
           {taskCounts["a-trier"] > 0 && (
             <Link className="tiny" href="/taches?vue=a-trier">
               {plural(taskCounts["a-trier"], "capture")} à trier
@@ -756,97 +746,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 )}
               </Panel>
             )}
-            {(tasksOn || mailsOn) && (
-              <Panel id="attente" title="Qui attend quoi" span={12}>
-                {waitingTasks.length === 0 && replyMails.length === 0 && slackWaiting.length === 0 ? (
-                  <Empty>
-                    Personne n&apos;attend rien de toi, et tu n&apos;attends personne. Une tâche mise « en attente de … » se suit ici.
-                  </Empty>
-                ) : (
-                  <div className="stack" style={{ gap: 6 }}>
-                    {(replyMails.length > 0 || slackWaiting.length > 0) && (
-                      <>
-                        <p className="waiting-group" data-tone="critical">
-                          On t&apos;attend
-                        </p>
-                        <ul className="facts-list">
-                          {replyMails.map((m) => {
-                            const age = daysBetween(localDate(m.receivedAt), today);
-                            return (
-                              <li key={m.itemId}>
-                                <span className="fact-text">
-                                  {m.subject || "(sans objet)"}
-                                  <span className="tiny soft"> · {m.from?.name || m.from?.address || "expéditeur inconnu"}</span>
-                                </span>
-                                <span className="mono tiny" data-tone={age > 2 ? "critical" : undefined}>
-                                  {age} j
-                                </span>
-                                <Link className="btn small" href={`/mails/${m.itemId}`} aria-label={`Répondre : ${m.subject}`}>
-                                  Répondre
-                                </Link>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                        {slackWaiting.length > 0 && (
-                          <ul className="facts-list" aria-label="Slack">
-                            {slackWaiting.map((w) => {
-                              const age = daysBetween(localDate(w.receivedAt), today);
-                              const label = w.kind === "dm" ? `${w.author} sur Slack` : `${w.author} dans ${w.place}`;
-                              return (
-                                <li key={w.id}>
-                                  <span className="fact-text">
-                                    {w.excerpt || "(message sans texte)"}
-                                    <span className="tiny soft">
-                                      {" "}
-                                      · {label}
-                                      {w.messages > 1 ? ` · ${w.messages} messages` : ""}
-                                    </span>
-                                  </span>
-                                  <span className="mono tiny" data-tone={age > 2 ? "critical" : undefined}>
-                                    {age} j
-                                  </span>
-                                  <SlackWaitingActions id={w.id} label={label} permalink={w.permalink} taskId={w.taskId} />
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                        {(mailCounts?.["a-traiter"] ?? 0) > replyMails.length && (
-                          <p className="tiny">
-                            <Link href="/mails">{plural(mailCounts!["a-traiter"] - replyMails.length, "autre mail")} à traiter</Link>
-                          </p>
-                        )}
-                      </>
-                    )}
-                    {waitingTasks.length > 0 && (
-                      <>
-                        <p className="waiting-group">Tu attends</p>
-                        <ul className="facts-list">
-                          {waitingTasks.map((t) => {
-                            const age = daysBetween(localDate(t.updatedAt), today);
-                            return (
-                              <li key={t.id} data-hat={t.contextId ?? ""}>
-                                <span className="fact-text">
-                                  {t.title}
-                                  <span className="tiny soft"> · {t.waitingFor ?? "une réponse"}</span>
-                                </span>
-                                <span className="mono tiny" data-tone={age > 14 ? "critical" : age > 7 ? "warning" : undefined}>
-                                  {age} j
-                                </span>
-                                <Link className="btn small" href={`/taches/${t.id}`} aria-label={`Relancer : ${t.title}`}>
-                                  Relancer
-                                </Link>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </>
-                    )}
-                  </div>
-                )}
-              </Panel>
-            )}
             {mailsOn && (
               <Panel id="mails" title="Mails à traiter" span={12} aside={mailCounts ? <b>{mailCounts["a-traiter"]}</b> : undefined}>
                 <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact />
@@ -856,6 +755,36 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               </Panel>
             )}
           </div>
+
+          <Panel
+            id="notifications"
+            title="Notifications"
+            span={12}
+            aside={notifications.length ? <b>{plural(notifications.length, "non lue")}</b> : "À jour"}
+          >
+            {notifications.length === 0 ? (
+              <Empty>Rien de nouveau. Les alertes importantes arrivent aussi sur ton iPhone.</Empty>
+            ) : (
+              <div className="stack">
+                <ul className="list" style={{ gap: 8 }}>
+                  {notifications.map((n) => (
+                    <li key={n.id} className="row">
+                      <span>
+                        <span
+                          className="dot"
+                          data-status={n.level === "critical" ? "critical" : n.level === "warning" ? "warning" : "ok"}
+                          aria-hidden="true"
+                        />
+                        {n.href ? <Link href={n.href}>{n.title}</Link> : n.title}
+                      </span>
+                      <span className="mono muted tiny">{formatAgo(n.created_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <MarkAllRead />
+              </div>
+            )}
+          </Panel>
         </div>
 
         <div className="today-side">
@@ -910,16 +839,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </section>
           )}
 
-          {healthOn && slots.length > 0 && (
-            <Panel id="prises" title="Prises du jour" span={12} aside={<b>{slots.reduce((n, s) => n + s.pending, 0)} à prendre</b>}>
-              <SlotList
-                date={today}
-                now={now.toISOString()}
-                slots={slots.map((s) => ({ time: s.time, at: s.at.toISOString(), pending: s.pending, total: s.entries.length }))}
-              />
-            </Panel>
-          )}
-
           {journalOn && (
             <Panel
               id="habitudes"
@@ -962,8 +881,154 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </Panel>
           )}
 
+          {tasksOn && (
+            <Panel id="taches" title="Tâches" span={12} aside={<Link href="/taches">Toutes</Link>}>
+              {late.length + dueToday.length + soon.length === 0 ? (
+                <Empty>Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui ou les trois jours qui viennent.</Empty>
+              ) : (
+                // En colonnes côte à côte : empilés dans la colonne de droite, ces trois groupes
+                // l'allongeaient bien au-delà de la gauche et laissaient un grand vide sous « À valider ».
+                <div className="task-columns">
+                  {late.length > 0 && (
+                    <section aria-labelledby="t-taches-retard">
+                      <h3 id="t-taches-retard" className="group-label" data-tone="critical">
+                        En retard
+                      </h3>
+                      <TaskList tasks={late.slice(0, 5).map(toTaskItem)} today={today} empty="" />
+                    </section>
+                  )}
+                  {dueToday.length > 0 && (
+                    <section aria-labelledby="t-taches-jour">
+                      <h3 id="t-taches-jour" className="group-label">
+                        Aujourd&apos;hui
+                      </h3>
+                      <TaskList tasks={dueToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                    </section>
+                  )}
+                  {soon.length > 0 && (
+                    <section aria-labelledby="t-taches-bientot">
+                      <h3 id="t-taches-bientot" className="group-label">
+                        Bientôt
+                      </h3>
+                      <TaskList tasks={soon.slice(0, 4).map(toTaskItem)} today={today} empty="" />
+                    </section>
+                  )}
+                </div>
+              )}
+            </Panel>
+          )}
+          {(tasksOn || mailsOn) && (
+            <Panel id="attente" title="Qui attend quoi" span={12}>
+              {waitingTasks.length === 0 && replyMails.length === 0 && slackWaiting.length === 0 ? (
+                <Empty>
+                  Personne n&apos;attend rien de toi, et tu n&apos;attends personne. Une tâche mise « en attente de … » se suit ici.
+                </Empty>
+              ) : (
+                <div className="stack" style={{ gap: 6 }}>
+                  {(replyMails.length > 0 || slackWaiting.length > 0) && (
+                    <>
+                      <p className="waiting-group" data-tone="critical">
+                        On t&apos;attend
+                      </p>
+                      <ul className="facts-list">
+                        {replyMails.map((m) => {
+                          const age = daysBetween(localDate(m.receivedAt), today);
+                          return (
+                            <li key={m.itemId}>
+                              <span className="fact-text">
+                                {m.subject || "(sans objet)"}
+                                <span className="tiny soft"> · {m.from?.name || m.from?.address || "expéditeur inconnu"}</span>
+                              </span>
+                              <span className="mono tiny" data-tone={age > 2 ? "critical" : undefined}>
+                                {age} j
+                              </span>
+                              <Link className="btn small" href={`/mails/${m.itemId}`} aria-label={`Répondre : ${m.subject}`}>
+                                Répondre
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {slackWaiting.length > 0 && (
+                        <ul className="facts-list" aria-label="Slack">
+                          {slackWaiting.map((w) => {
+                            const age = daysBetween(localDate(w.receivedAt), today);
+                            const label = w.kind === "dm" ? `${w.author} sur Slack` : `${w.author} dans ${w.place}`;
+                            return (
+                              <li key={w.id}>
+                                <span className="fact-text">
+                                  {w.excerpt || "(message sans texte)"}
+                                  <span className="tiny soft">
+                                    {" "}
+                                    · {label}
+                                    {w.messages > 1 ? ` · ${w.messages} messages` : ""}
+                                  </span>
+                                </span>
+                                <span className="mono tiny" data-tone={age > 2 ? "critical" : undefined}>
+                                  {age} j
+                                </span>
+                                <SlackWaitingActions id={w.id} label={label} permalink={w.permalink} taskId={w.taskId} />
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                      {(mailCounts?.["a-traiter"] ?? 0) > replyMails.length && (
+                        <p className="tiny">
+                          <Link href="/mails">{plural(mailCounts!["a-traiter"] - replyMails.length, "autre mail")} à traiter</Link>
+                        </p>
+                      )}
+                    </>
+                  )}
+                  {waitingTasks.length > 0 && (
+                    <>
+                      <p className="waiting-group">Tu attends</p>
+                      <ul className="facts-list">
+                        {waitingTasks.map((t) => {
+                          const age = daysBetween(localDate(t.updatedAt), today);
+                          return (
+                            <li key={t.id} data-hat={t.contextId ?? ""}>
+                              <span className="fact-text">
+                                {t.title}
+                                <span className="tiny soft"> · {t.waitingFor ?? "une réponse"}</span>
+                              </span>
+                              <span className="mono tiny" data-tone={age > 14 ? "critical" : age > 7 ? "warning" : undefined}>
+                                {age} j
+                              </span>
+                              <Link className="btn small" href={`/taches/${t.id}`} aria-label={`Relancer : ${t.title}`}>
+                                Relancer
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              )}
+            </Panel>
+          )}
+          {healthOn && slots.length > 0 && (
+            // Repliable (plan unique 09) ; ouvert tant qu'une prise attend.
+            <FoldPanel
+              id="prises"
+              title="Prises du jour"
+              aside={<b>{slots.reduce((n, s) => n + s.pending, 0)} à prendre</b>}
+              defaultOpen={slots.some((s) => s.pending > 0)}
+            >
+              <SlotList
+                date={today}
+                now={now.toISOString()}
+                slots={slots.map((s) => ({ time: s.time, at: s.at.toISOString(), pending: s.pending, total: s.entries.length }))}
+              />
+            </FoldPanel>
+          )}
           {(trainBoardsLive || appointmentTrainsLive) && (
-            <Panel id="trains" title="Prochains trains" span={12} aside={<Link href="/voyages#trains">Trajets</Link>}>
+            // Repliable (plan unique 09) : les horaires restent à un clic, sans allonger la colonne.
+            <FoldPanel id="trains" title="Prochains trains" defaultOpen={false}>
+              <p className="tiny">
+                <Link href="/voyages#trains">Trajets habituels</Link>
+              </p>
               <Suspense fallback={<p className="tiny soft">Lecture des horaires…</p>}>
                 <div className="stack">
                   {appointmentTrainsLive && (
@@ -975,77 +1040,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   {trainBoardsLive && <AwaitTrainBoards boards={trainBoardsLive} />}
                 </div>
               </Suspense>
-            </Panel>
+            </FoldPanel>
           )}
-
-          <Panel
-            id="notifications"
-            title="Notifications"
-            span={12}
-            aside={notifications.length ? <b>{plural(notifications.length, "non lue")}</b> : "À jour"}
-          >
-            {notifications.length === 0 ? (
-              <Empty>Rien de nouveau. Les alertes importantes arrivent aussi sur ton iPhone.</Empty>
-            ) : (
-              <div className="stack">
-                <ul className="list" style={{ gap: 8 }}>
-                  {notifications.map((n) => (
-                    <li key={n.id} className="row">
-                      <span>
-                        <span
-                          className="dot"
-                          data-status={n.level === "critical" ? "critical" : n.level === "warning" ? "warning" : "ok"}
-                          aria-hidden="true"
-                        />
-                        {n.href ? <Link href={n.href}>{n.title}</Link> : n.title}
-                      </span>
-                      <span className="mono muted tiny">{formatAgo(n.created_at)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <MarkAllRead />
-              </div>
-            )}
-          </Panel>
         </div>
       </div>
-
-      {tasksOn && (
-        <Panel id="taches" title="Tâches" span={12} aside={<Link href="/taches">Toutes</Link>}>
-          {late.length + dueToday.length + soon.length === 0 ? (
-            <Empty>Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui ou les trois jours qui viennent.</Empty>
-          ) : (
-            // En colonnes côte à côte : empilés dans la colonne de droite, ces trois groupes
-            // l'allongeaient bien au-delà de la gauche et laissaient un grand vide sous « À valider ».
-            <div className="task-columns">
-              {late.length > 0 && (
-                <section aria-labelledby="t-taches-retard">
-                  <h3 id="t-taches-retard" className="group-label" data-tone="critical">
-                    En retard
-                  </h3>
-                  <TaskList tasks={late.slice(0, 5).map(toTaskItem)} today={today} empty="" />
-                </section>
-              )}
-              {dueToday.length > 0 && (
-                <section aria-labelledby="t-taches-jour">
-                  <h3 id="t-taches-jour" className="group-label">
-                    Aujourd&apos;hui
-                  </h3>
-                  <TaskList tasks={dueToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
-                </section>
-              )}
-              {soon.length > 0 && (
-                <section aria-labelledby="t-taches-bientot">
-                  <h3 id="t-taches-bientot" className="group-label">
-                    Bientôt
-                  </h3>
-                  <TaskList tasks={soon.slice(0, 4).map(toTaskItem)} today={today} empty="" />
-                </section>
-              )}
-            </div>
-          )}
-        </Panel>
-      )}
 
       {agendaOn && (
         <WeekPanel

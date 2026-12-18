@@ -387,9 +387,9 @@ export async function createLocalEvent(
       if (!isPerson) throw new AppError("INVALID_INPUT", "personne introuvable");
       await linkItems(client, { fromItemId: item.id, toItemId: personId, relation: "involves" }, actor);
     }
-    // Créé depuis une fiche contact avec une casquette choisie (Famille…) : c'est un choix d'Alex, il prime sur
-    // celle du calendrier où l'événement atterrit faute de calendrier « Famille » (plan unique 03).
-    if (data.peopleIds.length && data.contextId && data.contextId !== calendar.contextId) {
+    // Une casquette choisie (depuis une fiche contact, plan unique 03, ou l'aperçu de la capture, plan unique 09) est
+    // un choix d'Alex : elle prime sur celle du calendrier où l'événement atterrit faute de calendrier à ce nom.
+    if (data.contextId && data.contextId !== calendar.contextId) {
       const known = (await client.query(`SELECT 1 FROM contexts WHERE id = $1 AND archived_at IS NULL`, [data.contextId])).rowCount;
       if (known) {
         await client.query(`UPDATE items SET context_id = $2 WHERE id = $1`, [item.id, data.contextId]);

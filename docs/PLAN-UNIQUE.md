@@ -30,7 +30,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 06  | Vérifier OAuth et les règles mail                           | —          | **fait**     | #130, voir ci-dessous |
 | 07  | Débloquer les clics et les fenêtres                         | —          | **fait**     | #131, voir ci-dessous |
 | 08  | En-tête et briefing                                         | 01         | **en revue** | #132, voir ci-dessous |
-| 09  | Capture et composition                                      | 02         | à faire      |                       |
+| 09  | Capture et composition                                      | 02         | **en revue** | #133, voir ci-dessous |
 | 10  | Fil chronologique                                           | 08         | à faire      |                       |
 | 11  | Tâches, attentes et alertes                                 | 10         | à faire      |                       |
 | 12  | Santé et sport (aperçu)                                     | —          | à faire      |                       |
@@ -230,3 +230,21 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Tests.** Unitaires `today-header` (heure dite, départ retard compris, météo d'une heure, prévision horaire lue ou absente, `NextTrip` avec et sans train, panne d'iRail, points saillants, durée d'écoute, minuit à Bruxelles et jour de 25 heures) ; E2E `lot-14b` « plan 08 » à 1440 et 390 px (ruban et bouton côte à côte, bouton blanc, moments à gauche et filtres à droite, briefing ≈ deux fois la météo, météo teintée, pas de débordement, axe, minuit sans rechargement) ; `lot-02` (points saillants, texte entier, « Écouter · N min », Archives).
 
 **Non vérifié ici.** Le rendu exact de M1 (image absente) ; Safari ; la ligne de trajet avec de vrais horaires d'iRail (simulés dans les tests unitaires).
+
+## Étape 09 — Capture et composition
+
+**Existant (337b077 et suivants).** Grille 3/2 : à gauche le fil, le sport, puis « À valider » et « Qui attend quoi » empilés à côté de « Mails » ; à droite À savoir, la remarque verte, les prises, les habitudes, les trains et les notifications ; Tâches en pleine largeur sous la grille. La capture gérait tâche et note.
+
+**Ce qui change.**
+
+- **Composition** : capture en pleine largeur ; à gauche le fil, Santé et sport, puis **À valider et Mails côte à côte**, **Notifications** dessous ; à droite **À savoir, la remarque verte, les habitudes, les Tâches, puis Qui attend quoi** ; Semaine, Finances, Projets et Hall of Fame en pleine largeur. **Prochains trains** et **Prises du jour** deviennent des panneaux repliables (`FoldPanel`) : les trains fermés par défaut, les prises ouvertes tant qu'une prise attend ; le titre reste lisible et le compteur visible.
+- **Rendez-vous dans la capture** (`AppointmentCapture`, `appointmentDraft`) : la phrase (« Dentiste jeudi 14h30 ~45min #perso ») remplit un aperçu modifiable — titre, jour, heure, durée, casquette, journée entière — avant l'enregistrement (`calendar.event.create`). Ce qui est ambigu est dit : jour non précisé, jour vague (« la semaine prochaine »), date en chiffres (« 3/4 » lu comme le 3 avril), jour passé, heure absente (le bouton reste grisé et dit pourquoi), « #mot » inconnu. Une casquette choisie prime désormais sur celle du calendrier (déjà vrai depuis une fiche contact).
+- **Tâche** : l'aperçu dit aussi qu'un « #mot » inconnu n'est pas une casquette et reste dans le titre.
+- **Double validation** : `submitHandler` n'envoie un formulaire qu'une fois à la fois (double clic, Entrée puis clic) — partout dans SYLAS.
+- La position dans la page ne bouge pas après une capture.
+
+**Préservé.** Collage et notes sur plusieurs lignes (la première ligne est le titre), « #projet » dans une note, classement avant import dans Documents (non touché), hors ligne (non touché).
+
+**Tests.** Unitaires `appointment-draft` (compris sans doute, valeurs par défaut, jour vague, date en chiffres, jour passé, #mot inconnu) ; E2E `lot-14b` « plan 09 » : positions à 1440 px, note sur trois lignes, « appeler le garage demain 9 h #auto » (aperçu, double clic = une tâche, position gardée), rendez-vous ambigu « 3/4 » sans heure corrigé puis double clic = un rendez-vous de 45 min dans Tigerstorm, 390 px sans débordement, axe ; `lot-03` et `lot-06` ouvrent les panneaux repliés.
+
+**Non vérifié ici.** M1 (image absente) ; Safari ; le retour arrière du navigateur après une capture (comportement par défaut de Next, non retesté).

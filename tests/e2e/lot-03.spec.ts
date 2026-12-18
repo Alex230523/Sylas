@@ -222,7 +222,10 @@ test("Aujourd'hui et réglages du lot 3", async () => {
   await page.goto("/");
   const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
   await expect(facts.getByRole("link", { name: /^Fiche : Marie Exemple/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: /Prises du jour/ }).getByText("tout est noté")).toBeVisible();
+  // Plan unique 09 : les prises se replient ; fermées quand tout est noté, elles se rouvrent d'un clic.
+  const intakes = page.getByRole("region", { name: /Prises du jour/ });
+  await intakes.getByText("Prises du jour").click();
+  await expect(intakes.getByText("tout est noté")).toBeVisible();
   await expect(facts.getByRole("link", { name: /Documents à renouveler/ })).toBeVisible();
   await expectNoA11yViolations(page);
   // Un élément créé avant son module (données de démonstration) garde sa fiche générique, sans page introuvable.
