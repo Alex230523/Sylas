@@ -1038,7 +1038,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           {lastTrophies.length === 0 && !idea && oneYearAgo.length === 0 ? (
             <Empty>Pas encore de trophée : le premier record ou le premier nouveau pays en apportera.</Empty>
           ) : (
-            <div className="trophies">
+            <div className="trophy-row">
               {lastTrophies.map((t) => (
                 <Link key={t.id} className="trophy" href={`/hall-of-fame#trophee-${t.id}`}>
                   <span className="trophy-title">{t.title}</span>
