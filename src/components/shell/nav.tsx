@@ -10,11 +10,24 @@ import { currentPage, moduleOf, QUICK_LINKS, SITE } from "./sitemap";
 /**
  * Menu latéral : fixe à gauche sur ordinateur (il reste en place quand la page
  * défile), replié derrière un bouton « Menu » sur téléphone. En haut, la
- * recherche ⌘K et les entrées du quotidien ; en dessous, les sections, qui se
- * déplient en place (la section de la page courante est ouverte d'office) ;
- * en bas, l'état de SYLAS et l'heure.
+ * recherche ⌘K et les entrées du quotidien (avec les notifications non lues et
+ * les mails à traiter) ; un fin séparateur ; les sections, qui se déplient en
+ * place (la section de la page courante est ouverte d'office) ; en bas, l'état
+ * de SYLAS et l'heure. Plan unique, étape 02 : plus de titre « Domaines »
+ * isolé, plus de section « Organisation » ni de Projets en double.
  */
-export function SideNav({ unread, privateAccess, now }: { unread: number; privateAccess: boolean; now: string }) {
+export function SideNav({
+  unread,
+  toProcess,
+  privateAccess,
+  now,
+}: {
+  unread: number;
+  /** Mails à traiter ; null quand le compte n'a pas pu se faire (la page reste utilisable). */
+  toProcess: number | null;
+  privateAccess: boolean;
+  now: string;
+}) {
   const pathname = usePathname();
   const here = moduleOf(pathname);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(here ? [here.section.id] : []));
@@ -71,24 +84,28 @@ export function SideNav({ unread, privateAccess, now }: { unread: number; privat
           {/* Échap replie la section où se trouve le focus et rend le focus à son bouton. */}
           <nav aria-label="Navigation principale" onKeyDown={closeOnEscape}>
             <ul className="side-list">
-              {QUICK_LINKS.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="side-link"
-                    aria-current={(link.href === "/" ? pathname === "/" : pathname.startsWith(link.href)) ? "page" : undefined}
-                  >
-                    {link.label}
-                    {link.href === "/" && unread > 0 && (
-                      <span className="count" aria-label={`${unread} notification${unread > 1 ? "s" : ""} non lue${unread > 1 ? "s" : ""}`}>
-                        {unread}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              ))}
+              {QUICK_LINKS.map((link) => {
+                const count = link.count === "notifications" ? unread : link.count === "mails" ? (toProcess ?? 0) : 0;
+                const active =
+                  link.href === "/"
+                    ? pathname === "/"
+                    : pathname.startsWith(link.href) || (link.href === "/hub" && pathname.startsWith("/projets/"));
+                return (
+                  <li key={link.href}>
+                    <Link href={link.href} className="side-link" aria-current={active ? "page" : undefined}>
+                      {link.label}
+                      {count > 0 && (
+                        <span className="count" aria-label={countLabel(link.count!, count)}>
+                          {count}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
-            <p className="side-label">Domaines</p>
+            {/* Un fin trait, purement décoratif, entre le quotidien et les sections : pas de titre isolé. */}
+            <hr className="side-sep" aria-hidden="true" />
             <ul className="side-list">
               {SITE.map((section) => {
                 const expanded = open.has(section.id);
@@ -162,6 +179,7 @@ export function SideNav({ unread, privateAccess, now }: { unread: number; privat
       <TabBar
         pathname={pathname}
         unread={unread}
+        toProcess={toProcess}
         menuOpen={menuOpen}
         onMenu={() => {
           // Le menu s'ouvre en haut de la page : on y remonte pour le voir.
@@ -171,6 +189,11 @@ export function SideNav({ unread, privateAccess, now }: { unread: number; privat
       />
     </>
   );
+}
+
+function countLabel(kind: "notifications" | "mails", n: number): string {
+  const s = n > 1 ? "s" : "";
+  return kind === "notifications" ? `${n} notification${s} non lue${s}` : `${n} mail${s} à traiter`;
 }
 
 const ICONS = {
@@ -208,12 +231,25 @@ function TabIcon({ name }: { name: keyof typeof ICONS }) {
  * Agenda, le « + » qui mène à la capture, les mails à traiter et le menu
  * complet. Cachée au-delà de 700 px, où le menu latéral suffit.
  */
-function TabBar({ pathname, unread, menuOpen, onMenu }: { pathname: string; unread: number; menuOpen: boolean; onMenu: () => void }) {
+function TabBar({
+  pathname,
+  unread,
+  toProcess,
+  menuOpen,
+  onMenu,
+}: {
+  pathname: string;
+  unread: number;
+  toProcess: number | null;
+  menuOpen: boolean;
+  onMenu: () => void;
+}) {
   const tab = (href: string, label: string, icon: keyof typeof ICONS, active: boolean) => (
     <Link href={href} className="tabbar-item" aria-current={active ? "page" : undefined}>
       <TabIcon name={icon} />
       {label}
       {href === "/" && unread > 0 && <span className="sr"> ({unread} non lues)</span>}
+      {href === "/mails" && !!toProcess && <span className="sr"> ({countLabel("mails", toProcess)})</span>}
     </Link>
   );
   return (

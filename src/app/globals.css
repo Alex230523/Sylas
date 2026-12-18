@@ -607,15 +607,11 @@ legend {
   flex-direction: column;
   gap: 2px;
 }
-/* « Domaines » : une petite étiquette au-dessus des sections, jamais collée à la première. */
-.side-label {
-  margin: 10px 0 0;
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
+/* Entre le quotidien et les sections : un espace régulier et un trait fin, sans titre (plan unique, étape 02). */
+.side-sep {
+  margin: 4px 10px;
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 .side-link {
   width: 100%;

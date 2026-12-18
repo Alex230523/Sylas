@@ -8,17 +8,17 @@
 
 ## Périmètre livré
 
-| Fonction                                                                                                                           | Où                                                                         |
-| ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Menu latéral fixe : recherche, entrées du quotidien, six sections dépliables, état de SYLAS et heure ; barre du haut sur téléphone | `src/components/shell/nav.tsx`, `sitemap.ts`, `src/app/(owner)/layout.tsx` |
-| Couleurs des casquettes décidées par Alex ; Powerchair Manager devient Parasport Manager                                           | migration `0034_couleurs_des_contextes.sql`, textes de `src`               |
-| Page Aujourd'hui : moment (matin, journée, soir), filtre par casquette, bandeau « Prochaine chose »                                | `src/app/(owner)/page.tsx`, `src/components/today/`                        |
-| Fil de la journée (rendez-vous, tâches à heure fixe, prises) avec fenêtre de détail                                                | `day-feed.tsx`, `src/components/dialog.tsx`                                |
-| Santé et sport ; À valider, Mails et Notifications deux par deux                                                                   | `page.tsx`                                                                 |
-| À savoir, SYLAS a remarqué, prises, habitudes (et leur historique), tâches, qui attend quoi                                        | `page.tsx`                                                                 |
-| Semaine (conflits, journées chargées, échéances), finances, projets à bulles, Hall of Fame avec « il y a un an »                   | `week.tsx`, `projects.tsx`, `src/lib/today.ts`                             |
-| Réglages › Système : santé des services, journal d'événements, contextes, sécurité, feuille de route, connecteurs                  | `src/app/(owner)/reglages/systeme/page.tsx`                                |
-| Mode concentration : une tâche, un minuteur, « Terminé » qui la coche                                                              | `src/app/(owner)/concentration/page.tsx`, `focus-timer.tsx`                |
+| Fonction                                                                                                                                                          | Où                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Menu latéral fixe : recherche, entrées du quotidien, cinq sections dépliables (six avant le plan unique 02), état de SYLAS et heure ; barre du haut sur téléphone | `src/components/shell/nav.tsx`, `sitemap.ts`, `src/app/(owner)/layout.tsx` |
+| Couleurs des casquettes décidées par Alex ; Powerchair Manager devient Parasport Manager                                                                          | migration `0034_couleurs_des_contextes.sql`, textes de `src`               |
+| Page Aujourd'hui : moment (matin, journée, soir), filtre par casquette, bandeau « Prochaine chose »                                                               | `src/app/(owner)/page.tsx`, `src/components/today/`                        |
+| Fil de la journée (rendez-vous, tâches à heure fixe, prises) avec fenêtre de détail                                                                               | `day-feed.tsx`, `src/components/dialog.tsx`                                |
+| Santé et sport ; À valider, Mails et Notifications deux par deux                                                                                                  | `page.tsx`                                                                 |
+| À savoir, SYLAS a remarqué, prises, habitudes (et leur historique), tâches, qui attend quoi                                                                       | `page.tsx`                                                                 |
+| Semaine (conflits, journées chargées, échéances), finances, projets à bulles, Hall of Fame avec « il y a un an »                                                  | `week.tsx`, `projects.tsx`, `src/lib/today.ts`                             |
+| Réglages › Système : santé des services, journal d'événements, contextes, sécurité, feuille de route, connecteurs                                                 | `src/app/(owner)/reglages/systeme/page.tsx`                                |
+| Mode concentration : une tâche, un minuteur, « Terminé » qui la coche                                                                                             | `src/app/(owner)/concentration/page.tsx`, `focus-timer.tsx`                |
 
 ## Suite : les fenêtres (deuxième pull request)
 

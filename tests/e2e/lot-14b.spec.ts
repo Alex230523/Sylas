@@ -293,3 +293,74 @@ test("sur téléphone, la barre d'onglets du bas : Aujourd'hui, Agenda, capture,
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(bar).toBeHidden();
 });
+
+test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en double ; les anciennes adresses répondent", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  const menu = page.getByRole("navigation", { name: "Navigation principale" });
+  await expect(menu.getByText("Domaines", { exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: /^Organisation/ })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Déposer", exact: true })).toHaveCount(0);
+  // Une seule entrée Projets, vers /hub, même sections dépliées.
+  for (const section of ["Santé et forme", "Argent et papiers", "Maison", "Souvenirs et loisirs", "SYLAS"]) {
+    const button = menu.getByRole("button", { name: new RegExp(`^${section}`) });
+    if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
+  }
+  await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveCount(1);
+  await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveAttribute("href", "/hub");
+  // Contacts juste sous Mails (le nom d'un lien porte aussi son compteur éventuel).
+  const names = (await menu.getByRole("link").allInnerTexts()).map((n) => n.split("\n")[0]!.trim());
+  expect(names.indexOf("Contacts")).toBe(names.indexOf("Mails") + 1);
+  await expect(menu.getByRole("link", { name: "Courses", exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Au clavier : une section se déplie avec Entrée et se replie avec Échap.
+  const maison = menu.getByRole("button", { name: /^Maison/ });
+  await maison.click();
+  await expect(maison).toHaveAttribute("aria-expanded", "false");
+  await maison.focus();
+  await page.keyboard.press("Enter");
+  await expect(maison).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(maison).toHaveAttribute("aria-expanded", "false");
+
+  // Les anciennes adresses : le dépôt vit sous Documents, Courses dans la Maison, les séjours sous « Vacances ».
+  await page.goto("/deposer");
+  await expect(page.getByRole("heading", { name: "Déposer", level: 1 })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Documents" }).getByRole("link", { name: "Déposer" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.goto("/courses");
+  await expect(menu.getByRole("button", { name: /^Maison \(section de la page\)/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("link", { name: "Courses", exact: true })).toHaveAttribute("aria-current", "true");
+  await page.goto("/voyages");
+  await expect(page.getByRole("navigation", { name: "Voyages" }).getByRole("link", { name: "Vacances" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.goto("/taches/projets");
+  await expect(page.getByRole("navigation", { name: "Tâches" }).getByRole("link", { name: "Projets" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.goto("/projets/tigerstorm");
+  await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveAttribute("aria-current", "page");
+  // La recherche garde l'accès au dépôt.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("Déposer");
+  await expect(page.getByRole("option", { name: /Déposer un texte ou un document/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Zoom à 200 % (fenêtre de 1440 px vue comme 720) puis téléphone : rien ne déborde sur le côté, le menu reste complet.
+  for (const width of [720, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    // Sous 1024 px, le menu se range derrière son bouton « Menu ».
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await expect(menu.getByRole("link", { name: "Contacts", exact: true })).toBeVisible();
+    await expect(menu.getByText("Domaines", { exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+});

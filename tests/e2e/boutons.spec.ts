@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { QUICK_LINKS, SITE } from "../../src/components/shell/sitemap";
+import { DAILY, QUICK_LINKS, SITE } from "../../src/components/shell/sitemap";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 
 /**
@@ -18,7 +18,9 @@ import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 const PAGES = [
   ...new Set([
     ...QUICK_LINKS.map((l) => l.href),
-    ...SITE.flatMap((s) => s.modules.flatMap((m) => [m.href, ...m.pages.flatMap((p) => [p.href, ...(p.parts ?? []).map((x) => x.href)])])),
+    ...[DAILY, ...SITE].flatMap((s) =>
+      s.modules.flatMap((m) => [m.href, ...m.pages.flatMap((p) => [p.href, ...(p.parts ?? []).map((x) => x.href)])]),
+    ),
     ...[
       "agenda",
       "budget",
