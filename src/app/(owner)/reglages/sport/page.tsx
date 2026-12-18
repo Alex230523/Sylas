@@ -1,3 +1,4 @@
+import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import Link from "next/link";
 import { formatAgo, formatDateTime, formatDay } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
@@ -22,10 +23,14 @@ export const metadata = { title: "Réglages du sport" };
  * (portée « Sport »), et Strava (application d'Alex, branchement, cache de
  * 7 jours). Les jours d'entraînement sont dans Sport › Plan.
  */
-export default async function SportSettingsPage({ searchParams }: { searchParams: Promise<{ strava?: string; erreur?: string }> }) {
+export default async function SportSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ strava?: string; erreur?: string; reconfirmer?: string }>;
+}) {
   await requireOwnerPage();
   const pool = getPool();
-  const { strava: stravaResult, erreur } = await searchParams;
+  const { strava: stravaResult, erreur, reconfirmer } = await searchParams;
   const [strava, receipts, coverage, tokens] = await Promise.all([
     stravaStatus(pool),
     listReceipts(pool, 8),
@@ -61,6 +66,7 @@ export default async function SportSettingsPage({ searchParams }: { searchParams
           Branchement de Strava interrompu : {erreur}.
         </p>
       )}
+      {erreur && reconfirmer && <ReconfirmIdentity label="Reconfirmer mon identité" />}
 
       <div className="g">
         <Panel

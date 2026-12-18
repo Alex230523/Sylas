@@ -10,7 +10,7 @@ import { api } from "../use-api";
  * débranchement (accès retiré chez Strava, cache effacé).
  */
 export function StravaAppForm({ clientId }: { clientId: string | null }) {
-  const { busy, error, notice, run } = useAction();
+  const { busy, error, errorCode, notice, run } = useAction();
   return (
     <form
       method="post"
@@ -37,7 +37,7 @@ export function StravaAppForm({ clientId }: { clientId: string | null }) {
           <input className="input mono" name="clientSecret" type="password" required autoComplete="off" />
         </label>
       </div>
-      <Feedback error={error} notice={notice} />
+      <Feedback error={error} notice={notice} code={errorCode} />
       <div>
         <button type="submit" className="btn primary" disabled={busy}>
           {clientId ? "Remplacer l'application" : "Enregistrer l'application"}
@@ -48,7 +48,7 @@ export function StravaAppForm({ clientId }: { clientId: string | null }) {
 }
 
 export function StravaConnection({ connected }: { connected: boolean }) {
-  const { busy, error, notice, run, leave, leavingTo } = useAction();
+  const { busy, error, errorCode, notice, run, leave, leavingTo } = useAction();
   return (
     <div className="stack">
       <div className="cluster">
@@ -57,7 +57,7 @@ export function StravaConnection({ connected }: { connected: boolean }) {
           className="btn primary"
           disabled={busy}
           onClick={() =>
-            void leave(async () => {
+            void leave("strava", async () => {
               const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/sport/strava", { body: {} });
               return authorizeUrl;
             })
@@ -79,7 +79,7 @@ export function StravaConnection({ connected }: { connected: boolean }) {
           </button>
         )}
       </div>
-      <Feedback error={error} notice={notice} />
+      <Feedback error={error} notice={notice} code={errorCode} />
       <LeaveFallback url={leavingTo} provider="Strava" />
     </div>
   );

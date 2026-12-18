@@ -63,3 +63,12 @@ Sur la carte de chaque boîte : nom, contexte par défaut, profondeur de l'archi
 Si « Brancher » ne part pas chez le fournisseur : au bout de quelques secondes, un bouton « Ouvrir la page de … » apparaît sous le formulaire ; sinon, le message rouge dit pourquoi (session de plus de 30 minutes, application incomplète, SYLAS injoignable). Réenregistrer l'application sans ressaisir le secret garde celui qui est enregistré.
 
 Retirer l'accès : **Débrancher** dans Réglages › Mails (les mails importés restent), et/ou [myaccount.google.com › Sécurité › Applications tierces](https://myaccount.google.com/connections).
+
+### Si « Brancher » échoue (plan unique 06)
+
+Chaque échec dit quoi faire, le bouton redevient cliquable et ce qui était saisi reste :
+
+- **« reconfirme ton identité »** (connexion de plus de 30 minutes, avant ou au retour de Google) : cliquer « Reconfirmer mon identité » (Face ID), puis rebrancher. La protection des 30 minutes ne change pas.
+- **« SYLAS ne répond pas »** : vérifier Tailscale, puis réessayer.
+- **« HTTP 502 »**, **« Réponse inattendue »** ou **« n'a pas rendu l'adresse »** : recharger la page, puis rebrancher.
+- **« pas la page de Google »** : SYLAS a refusé de quitter la page vers une autre adresse ; recharger, puis rebrancher. Si cela se répète, ne pas insister et le signaler.

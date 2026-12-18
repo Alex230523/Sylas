@@ -27,7 +27,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | **fait**     | #127, voir ci-dessous |
 | 04  | Stabiliser la CI à minuit                                   | —          | **fait**     | #128, voir ci-dessous |
 | 05  | Comparer le Mac à la version servie (lecture seule)         | —          | **en revue** | #129, voir ci-dessous |
-| 06  | Vérifier OAuth et les règles mail                           | —          | à faire      |                       |
+| 06  | Vérifier OAuth et les règles mail                           | —          | **en revue** | #130, voir ci-dessous |
 | 07  | Débloquer les clics et les fenêtres                         | —          | à faire      |                       |
 | 08  | En-tête et briefing                                         | 01         | à faire      |                       |
 | 09  | Capture et composition                                      | 02         | à faire      |                       |
@@ -181,3 +181,17 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Vérifié.** Tests unitaires (`system-version`, `diagnostic-version` : le script tourne contre de faux `docker` et `curl` et un dépôt jetable ; interdits vérifiés : aucun `up`, `build`, `pull`, `fetch`, `rm`, aucune écriture SQL, aucun secret affiché) ; intégration `version-servie` (lecture sans événement émis) ; E2E « plan 05 » à 1440 et 390 px sur le serveur autonome. `npm run check` (630), intégration (586), build, E2E complet (129). L'E2E a trouvé un vrai défaut, corrigé : à 390 px, le tableau défilant n'était pas joignable au clavier.
 
 **Reste à faire (par Alex, sur le Mac).** Lancer `deploy/diagnostic-version.sh`, puis ouvrir Réglages › Système dans Safari, en navigation privée et dans l'application installée, et relever les écarts. Le « dernier déploiement réussi » n'est pas enregistré : il se lit par la date de construction de l'image web.
+
+## Étape 06 — Vérifier OAuth et les règles mail
+
+**Existant, vérifié (ae69f46 et 7a41b26).** `leave` quitte la page sans `router.refresh()` et revient « non occupé » par « Précédent » (`pageshow`) ; lien de secours au bout de 2,5 s ; `api()` explique réseau absent, page d'erreur d'un relais (code HTTP), HTML au lieu de JSON ; le secret enregistré est gardé si le champ est vide ; l'an 0008 et une date impossible sont refusés (`localDaySchema`, `assertSecretExpiry`) ; formulaires à secret en `method="post"`. Serveur : `state` à usage unique (empreinte en base, 10 minutes, consommé par `DELETE … RETURNING`), PKCE S256, adresse de retour fixe ; cookie de session `SameSite=Lax` (envoyé au retour du fournisseur, navigation de premier niveau) ; CSP `form-action 'self'`, sans effet sur `location.assign` ; le service worker ne touche pas aux navigations vers un autre site et passe le retour (`303`) tel quel. Règles mail : contacts du carnet en tête d'« À traiter » ; casquette d'expéditeur adresse > domaine > IA (`applyTriage`).
+
+**Défauts prouvés, corrigés.**
+
+- **Un retour refusé affichait un code.** Revenir de Google ou Strava avec une connexion de plus de 30 minutes donnait « Branchement interrompu : RECENT_AUTH_REQUIRED. », sur Réglages › Mails même pour un agenda. `returnFailure` (`src/connectors/oauth-return.ts`) traduit chaque refus en phrase qui dit quoi faire, la page propose « Reconfirmer mon identité » (`?reconfirmer=1`), et `pendingPurpose` (lecture seule) ramène sur la page de départ sans consommer la demande. La protection des 30 minutes ne change pas.
+- **Une adresse d'autorisation absente donnait « Failed to construct 'URL': Invalid URL. »** (message du navigateur, en anglais) ; et `leave` acceptait toute adresse HTTPS, chez n'importe quel hôte. `checkAuthorizeUrl` (`src/lib/oauth-hosts.ts`) exige HTTPS chez le fournisseur choisi (Google, Microsoft, Strava), sans identifiants dans l'adresse ; sinon on reste sur place avec la raison.
+- **« Reconfirme ton identité » sans moyen de le faire.** `Feedback` affiche le bouton de reconfirmation quand l'erreur est `RECENT_AUTH_REQUIRED` (Brancher, Réautoriser, applications OAuth, Strava, Google Agenda), sans quitter la page ni perdre la saisie.
+
+**Tests.** Unitaires `oauth-hosts` (hôtes alignés sur `OAUTH_PROVIDERS`, refus, messages) ; intégration : `mail` (but d'une demande lu sans la consommer, demande refusée passé 10 minutes), `mail-senders` (nouveau mail trié par l'IA : adresse reliée > domaine relié > proposition de l'IA) ; E2E `lot-02` « plan 06 » : réseau coupé, 502, HTML au lieu de JSON, adresse absente, autre fournisseur, http, connexion de plus de 30 minutes, retour du fournisseur après 30 minutes (phrase, bouton, demande intacte) ; à chaque fois le bouton se débloque et les champs restent.
+
+**Non exécuté ici.** La matrice réelle Safari et Chrome × Gmail et Microsoft jusqu'à une boîte visible après actualisation demande le Mac, un compte de test autorisé et le consentement de son titulaire : à faire par Alex (Réglages › Mails, « Brancher », puis actualiser). Les tests de bout en bout tournent dans Chromium ; WebKit n'est pas installé dans cet environnement, et WebKit n'est de toute façon pas Safari (ITP, autorisations, PWA). Le secret Google communiqué auparavant reste à renouveler par son titulaire.

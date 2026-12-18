@@ -1,3 +1,4 @@
+import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import Link from "next/link";
 import { Panel } from "@/components/hud";
 import { ConnectMailbox, MailAccountCard, OAuthAppForm } from "@/components/settings/mail-settings";
@@ -21,9 +22,13 @@ export const metadata = { title: "Réglages des mails" };
  * chaque boîte (Gmail du club, Workspace de Prêt, Outlook perso). Pas à pas :
  * docs/runbooks/brancher-gmail.md et brancher-outlook.md.
  */
-export default async function MailSettingsPage({ searchParams }: { searchParams: Promise<{ branche?: string; erreur?: string }> }) {
+export default async function MailSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ branche?: string; erreur?: string; reconfirmer?: string }>;
+}) {
   await requireOwnerPage();
-  const { branche, erreur } = await searchParams;
+  const { branche, erreur, reconfirmer } = await searchParams;
   const pool = getPool();
   const [apps, accounts, contexts, senders] = await Promise.all([
     listOAuthApps(pool),
@@ -61,6 +66,7 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
           Branchement interrompu : {erreur}.
         </p>
       )}
+      {erreur && reconfirmer && <ReconfirmIdentity label="Reconfirmer mon identité" />}
       <div className="g">
         {apps.map((app) => (
           <Panel key={app.provider} id={`app-${app.provider}`} title={`Application ${app.label}`} span={6}>

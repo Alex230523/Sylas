@@ -1,5 +1,5 @@
-import { finishOAuthReturn, OAuthReturnError } from "@/connectors/oauth-return";
-import { AppError } from "@/lib/errors";
+import { pendingPurpose } from "@/connectors/oauth";
+import { finishOAuthReturn, OAuthReturnError, returnFailure } from "@/connectors/oauth-return";
 import { publicUrl } from "@/lib/env";
 import { requestMeta } from "@/server/http";
 import { getKeyring, getLogger, getPool } from "@/server/runtime";
@@ -31,10 +31,16 @@ export async function GET(request: Request) {
     back.searchParams.set("branche", connectorId);
   } catch (caught) {
     const error = caught instanceof OAuthReturnError ? caught.cause : caught;
-    if (caught instanceof OAuthReturnError) back = new URL(PAGES[caught.purpose], publicUrl());
-    const message = error instanceof AppError ? error.message || error.code : "le branchement a échoué";
-    if (!(error instanceof AppError)) getLogger().warn("branchement OAuth en échec", { error: String(error) });
-    back.searchParams.set("erreur", message.slice(0, 200));
+    // Refusé avant de lire la demande (session) : elle dit quand même d'où Alex est parti, sans être consommée.
+    const purpose =
+      caught instanceof OAuthReturnError
+        ? caught.purpose
+        : await pendingPurpose(getPool(), url.searchParams.get("state")).catch(() => null);
+    if (purpose) back = new URL(PAGES[purpose], publicUrl());
+    const failure = returnFailure(error);
+    if (!failure.expected) getLogger().warn("branchement OAuth en échec", { error: String(error) });
+    back.searchParams.set("erreur", failure.message.slice(0, 200));
+    if (failure.reconfirm) back.searchParams.set("reconfirmer", "1");
   }
   return Response.redirect(back, 303);
 }

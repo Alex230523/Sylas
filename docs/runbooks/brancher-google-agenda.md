@@ -41,3 +41,12 @@ SYLAS ne demande que l'agenda : un jeton d'agenda ne lit pas les mails, même si
 - **Conflit** : comme pour Apple Calendar, la version de Google est gardée et l'envoi apparaît dans **Envois vers les agendas**.
 
 Débrancher : couper le connecteur dans **Connecteurs**, puis retirer l'accès de SYLAS sur [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+
+### Si « Brancher » échoue (plan unique 06)
+
+Chaque échec dit quoi faire, le bouton redevient cliquable et ce qui était saisi reste :
+
+- **« reconfirme ton identité »** (connexion de plus de 30 minutes, avant ou au retour de Google) : cliquer « Reconfirmer mon identité » (Face ID), puis rebrancher. La protection des 30 minutes ne change pas.
+- **« SYLAS ne répond pas »** : vérifier Tailscale, puis réessayer.
+- **« HTTP 502 »**, **« Réponse inattendue »** ou **« n'a pas rendu l'adresse »** : recharger la page, puis rebrancher.
+- **« pas la page de Google »** : SYLAS a refusé de quitter la page vers une autre adresse ; recharger, puis rebrancher. Si cela se répète, ne pas insister et le signaler.

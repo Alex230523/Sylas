@@ -3,6 +3,7 @@
 import { Ago } from "../ago";
 import { useState } from "react";
 import { submitHandler } from "../forms";
+import { PROVIDER_NAMES } from "@/lib/oauth-hosts";
 import { Feedback, LeaveFallback, useAction } from "../use-action";
 import { api } from "../use-api";
 
@@ -36,7 +37,7 @@ export type MailAccountView = {
 type Context = { id: string; label: string };
 
 export function OAuthAppForm({ app }: { app: OAuthAppView }) {
-  const { busy, error, notice, run } = useAction();
+  const { busy, error, errorCode, notice, run } = useAction();
   // Bornes du sélecteur de date (le serveur vérifie aussi) : aujourd'hui, et 3 ans au plus.
   const today = new Date().toISOString().slice(0, 10);
   const latestExpiry = `${Number(today.slice(0, 4)) + 3}${today.slice(4)}`;
@@ -107,21 +108,23 @@ export function OAuthAppForm({ app }: { app: OAuthAppView }) {
         <button type="submit" className="btn" disabled={busy}>
           Enregistrer {app.label}
         </button>
-        <Feedback error={error} notice={notice} />
+        <Feedback error={error} notice={notice} code={errorCode} />
       </div>
     </form>
   );
 }
 
 export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; microsoft: boolean }; contexts: Context[] }) {
-  const { busy, error, leave, leavingTo } = useAction();
+  const { busy, error, errorCode, leave, leavingTo } = useAction();
   const [provider, setProvider] = useState<"google" | "microsoft">(ready.google ? "google" : "microsoft");
   return (
     <form
       method="post"
       className="form-grid"
       onSubmit={submitHandler(async (data) => {
-        await leave(async () => {
+        // Le fournisseur attendu est celui choisi : une adresse vers l'autre est refusée.
+        const chosen = String(data.get("provider")) === "microsoft" ? "microsoft" : "google";
+        await leave(chosen, async () => {
           const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/mail/accounts", {
             body: {
               provider: String(data.get("provider")),
@@ -171,14 +174,12 @@ export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; 
         {!ready.google && !ready.microsoft && (
           <span className="tiny soft">Enregistre d&apos;abord l&apos;application Google ou Microsoft ci-dessus.</span>
         )}
-        <Feedback error={error} />
+        <Feedback error={error} code={errorCode} />
         <LeaveFallback url={leavingTo} provider={PROVIDER_NAMES[provider]} />
       </div>
     </form>
   );
 }
-
-const PROVIDER_NAMES: Record<"google" | "microsoft", string> = { google: "Google", microsoft: "Microsoft" };
 
 const STATUS: Record<MailAccountView["status"], string> = {
   never: "Jamais lue",
@@ -188,7 +189,7 @@ const STATUS: Record<MailAccountView["status"], string> = {
 };
 
 export function MailAccountCard({ account, contexts }: { account: MailAccountView; contexts: Context[] }) {
-  const { busy, error, notice, run, leave, leavingTo } = useAction();
+  const { busy, error, errorCode, notice, run, leave, leavingTo } = useAction();
   return (
     <div className="stack" style={{ gap: 8 }}>
       <p>
@@ -259,7 +260,7 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
               className="btn small primary"
               disabled={busy}
               onClick={() =>
-                void leave(async () => {
+                void leave(account.provider, async () => {
                   const { authorizeUrl } = await api<{ authorizeUrl: string }>("/api/mail/accounts", {
                     body: { provider: account.provider, label: account.label, contextId: account.contextId, connectorId: account.id },
                   });
@@ -284,7 +285,7 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
               Débrancher
             </button>
           )}
-          <Feedback error={error} notice={notice} />
+          <Feedback error={error} notice={notice} code={errorCode} />
           <LeaveFallback url={leavingTo} provider={PROVIDER_NAMES[account.provider]} />
         </div>
       </form>

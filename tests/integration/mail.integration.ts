@@ -7,7 +7,7 @@ import { listLinks } from "@/lib/items/links";
 import { createLogger } from "@/lib/logger";
 import { listNotifications } from "@/lib/notifications/notifications";
 import { setApiKey } from "@/ai/settings";
-import { saveOAuthApp } from "@/connectors/oauth";
+import { pendingPurpose, saveOAuthApp } from "@/connectors/oauth";
 import { finishMailConnection, startMailConnection } from "@/connectors/mail-accounts";
 import { gmailConnector } from "@/connectors/gmail";
 import { outlookConnector } from "@/connectors/outlook";
@@ -152,6 +152,28 @@ describe("branchement d'une boîte Gmail (OAuth)", () => {
     const audit = (await listAudit(db.pool, { limit: 3 })).find((a) => a.action === "mail.account_connected")!;
     expect(audit.details).toEqual({ provider: "google", reconnected: false });
     expect(JSON.stringify(audit)).not.toContain("club@example.test");
+  });
+
+  it("lit le but d'une demande sans la consommer, puis la refuse passé 10 minutes (plan unique 06)", async () => {
+    const { authorizeUrl } = await startMailConnection(db.pool, keyring, { provider: "google", label: "X", contextId: null }, redirectUri, {
+      endpoints: fake.endpoints("google"),
+    });
+    const { code, state } = fake.approve(authorizeUrl, "google");
+    expect(await pendingPurpose(db.pool, state)).toBe("mail");
+    expect(await pendingPurpose(db.pool, state)).toBe("mail");
+    expect(await pendingPurpose(db.pool, "trop-court")).toBeNull();
+    expect(await pendingPurpose(db.pool, null)).toBeNull();
+    const later = new Date(Date.now() + 11 * 60_000);
+    await expect(
+      finishMailConnection(
+        db.pool,
+        keyring,
+        { state, code, error: null },
+        { redirectUri, actor: "owner", deps: { endpoints: fake.endpoints("google"), gmailBaseUrl: fake.gmailBase, now: later } },
+      ),
+    ).rejects.toThrow(/inconnue ou expirée : recommence/);
+    // Consommée même expirée : un second essai ne la retrouve plus.
+    expect(await pendingPurpose(db.pool, state)).toBeNull();
   });
 
   it("refuse un retour sans code (accès refusé chez Google)", async () => {

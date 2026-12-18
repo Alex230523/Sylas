@@ -2,6 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { checkAuthorizeUrl, type AuthorizeProvider } from "@/lib/oauth-hosts";
+import { ReconfirmIdentity } from "./auth/reconfirm";
+import { ApiError } from "./use-api";
 
 /**
  * État commun des petites actions d'un écran (enregistrer, cocher,
@@ -12,12 +15,19 @@ export function useAction() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Le code de l'erreur (RECENT_AUTH_REQUIRED…) : Feedback propose alors le geste qui débloque.
+  const [errorCode, setErrorCode] = useState("");
   const [notice, setNotice] = useState("");
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  const fail = (e: unknown, fallback: string) => {
+    setError((e as Error).message || fallback);
+    setErrorCode(e instanceof ApiError ? e.code : "");
+  };
 
   const run = async (work: () => Promise<unknown>, success = ""): Promise<boolean> => {
     setBusy(true);
     setError("");
+    setErrorCode("");
     setNotice("");
     try {
       await work();
@@ -25,7 +35,7 @@ export function useAction() {
       router.refresh();
       return true;
     } catch (e) {
-      setError((e as Error).message);
+      fail(e, "L'opération a échoué : réessaie.");
       return false;
     } finally {
       setBusy(false);
@@ -39,18 +49,19 @@ export function useAction() {
    * rafraîchissement, et Safari annule alors la navigation commencée — la
    * page se redessinait sans jamais partir chez le fournisseur.
    */
-  const leave = async (work: () => Promise<string>): Promise<void> => {
+  const leave = async (provider: AuthorizeProvider, work: () => Promise<unknown>): Promise<void> => {
     setBusy(true);
     setError("");
+    setErrorCode("");
     setNotice("");
     setLeavingTo(null);
     try {
-      const target = new URL(await work());
-      if (target.protocol !== "https:") throw new Error("Adresse d'autorisation inattendue : le branchement est annulé.");
-      setLeavingTo(target.href);
-      window.location.assign(target.href);
+      // HTTPS, et chez CE fournisseur : sinon on ne quitte pas SYLAS (src/lib/oauth-hosts.ts).
+      const target = checkAuthorizeUrl(await work(), provider);
+      setLeavingTo(target);
+      window.location.assign(target);
     } catch (e) {
-      setError((e as Error).message || "Le branchement n'a pas pu commencer.");
+      fail(e, "Le branchement n'a pas pu commencer : réessaie.");
       setBusy(false);
     }
   };
@@ -66,7 +77,7 @@ export function useAction() {
     return () => window.removeEventListener("pageshow", restored);
   }, []);
 
-  return { busy, error, notice, run, leave, leavingTo, setError, setNotice };
+  return { busy, error, errorCode, notice, run, leave, leavingTo, setError, setNotice };
 }
 
 /**
@@ -91,8 +102,12 @@ export function LeaveFallback({ url, provider }: { url: string | null; provider:
   );
 }
 
-/** Message d'erreur (role=alert) ou de confirmation (role=status) d'une action. */
-export function Feedback({ error, notice }: { error: string; notice?: string }) {
+/**
+ * Message d'erreur (role=alert) ou de confirmation (role=status) d'une action.
+ * Une connexion de plus de 30 minutes refusée (`code`) : le bouton qui la
+ * renouvelle est là, sans changer de page ni perdre ce qui est saisi.
+ */
+export function Feedback({ error, notice, code }: { error: string; notice?: string; code?: string }) {
   return (
     <>
       {error && (
@@ -100,6 +115,7 @@ export function Feedback({ error, notice }: { error: string; notice?: string }) 
           {error}
         </p>
       )}
+      {error && code === "RECENT_AUTH_REQUIRED" && <ReconfirmIdentity label="Reconfirmer mon identité" />}
       {notice && (
         <p role="status" className="alert">
           {notice}
