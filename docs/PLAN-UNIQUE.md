@@ -38,7 +38,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 14  | Agenda : gestes et déplacement                              | 13         | **en revue** | #138, voir ci-dessous |
 | 15  | Agenda : chevauchements acceptés                            | 13         | **en revue** | #139, voir ci-dessous |
 | 16  | Semaine et arbitrage                                        | 15         | **en revue** | #140, voir ci-dessous |
-| 17  | Hall of Fame (bandeau)                                      | 07         | **en revue** | voir ci-dessous       |
+| 17  | Hall of Fame (bandeau)                                      | 07         | **en revue** | #141, voir ci-dessous |
 | 18  | Socle des douze fenêtres                                    | 07, 10     | à faire      |                       |
 | 19  | Réunions, anniversaires et voyages                          | 18, 03     | à faire      |                       |
 | 20  | Séances, rendez-vous médicaux et prises                     | 18         | à faire      |                       |
