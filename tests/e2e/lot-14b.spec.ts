@@ -639,3 +639,96 @@ test("plan 09 : capture pleine largeur (tâche, note, rendez-vous), deux colonne
   await page.setViewportSize({ width: 1440, height: 1000 });
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-09)%' AND archived_at IS NULL`);
 });
+
+test("plan 10 : le fil aligne heure, point, badge et action ; Fait n'ouvre pas la fiche ; passé, réalisé, annulé, imminent", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const now = new Date();
+  const hhmm = (d: Date) => localTime(d);
+  const sameDay = (d: Date) => localDate(d) === today;
+  const pastStart = new Date(now.getTime() - 20 * 60_000);
+  const soon = new Date(now.getTime() + 20 * 60_000);
+  // Ces lignes ont besoin d'une heure passée et d'une heure à venir dans la même journée.
+  test.skip(
+    !sameDay(pastStart) || !sameDay(new Date(soon.getTime() + 30 * 60_000)),
+    "trop près de minuit pour un passé et un imminent du même jour",
+  );
+  const done = await createTask(
+    pool,
+    { title: "Ranger le local (e2e-10)", contextId: "tigerstorm", dueOn: today, dueTime: hhmm(pastStart), estimateMinutes: 10 },
+    "owner",
+  );
+  const visio = await createLocalEvent(
+    pool,
+    {
+      title: "Visio du club (e2e-10)",
+      startDate: today,
+      startTime: hhmm(soon),
+      endTime: hhmm(new Date(soon.getTime() + 30 * 60_000)),
+      location: "https://meet.example.test/club",
+    },
+    "owner",
+  );
+  const cancelled = await createLocalEvent(
+    pool,
+    { title: "Point annulé (e2e-10)", startDate: today, startTime: hhmm(soon), endTime: hhmm(new Date(soon.getTime() + 30 * 60_000)) },
+    "owner",
+  );
+  await pool.query(`UPDATE calendar_events SET status = 'cancelled' WHERE item_id = $1`, [cancelled.id]);
+  const long = "Réunion très longue (e2e-10) " + "avec un intitulé qui n'en finit pas ".repeat(4);
+  await createLocalEvent(pool, { title: long.trim(), startDate: today, allDay: true }, "owner");
+
+  await page.goto("/?moment=journee");
+  const feed = page.getByRole("region", { name: /Le fil de la journée/ });
+  const row = (title: RegExp) => feed.getByRole("listitem").filter({ has: page.getByRole("button", { name: title }) });
+  // Le filet « Maintenant », bleu.
+  const nowLine = feed.getByRole("listitem", { name: /^Maintenant, / });
+  await expect(nowLine).toBeVisible();
+  expect(await nowLine.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(29, 78, 216)");
+  // Imminent : la visio dans vingt minutes, sur fond lavande, avec son badge et « Rejoindre » à droite.
+  const visioRow = row(/Visio du club \(e2e-10\)/);
+  await expect(visioRow).toHaveAttribute("data-imminent", "true");
+  await expect(visioRow.getByText("Visio", { exact: true })).toBeVisible();
+  const join = visioRow.getByRole("link", { name: "Rejoindre : Visio du club (e2e-10)" });
+  await expect(join).toHaveAttribute("href", "https://meet.example.test/club");
+  await expect(join).toHaveAttribute("target", "_blank");
+  // Annulé : barré, avec son badge, sans action.
+  const cancelledRow = row(/Point annulé \(e2e-10\)/);
+  await expect(cancelledRow.getByText("Annulé", { exact: true })).toBeVisible();
+  await expect(cancelledRow.locator("s")).toHaveText("Point annulé (e2e-10)");
+  // Simultanéité : les deux rendez-vous du soir qui se chevauchent sont marqués.
+  await expect(row(/Match amical \(e2e-14b\)/).getByText("En même temps")).toBeVisible();
+  // Passé mais pas fait : grisé, pas barré, et « Fait » à droite.
+  const doneRow = row(/Ranger le local \(e2e-10\)/);
+  await expect(doneRow).toHaveAttribute("data-past", "true");
+  await expect(doneRow.locator("s")).toHaveCount(0);
+  // Un clic sur « Fait » coche la tâche sans ouvrir sa fiche.
+  await doneRow.getByRole("button", { name: "Fait : Ranger le local (e2e-10)" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => (await pool.query<{ status: string }>(`SELECT status FROM tasks WHERE item_id = $1`, [done.id])).rows[0]?.status)
+    .toBe("done");
+  await expect(row(/Ranger le local \(e2e-10\)/)).toHaveAttribute("data-done", "true");
+  await expect(row(/Ranger le local \(e2e-10\)/).locator("s")).toHaveText("Ranger le local (e2e-10)");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Le reste de la ligne ouvre bien la fiche.
+  await visioRow.getByRole("button", { name: /Visio du club \(e2e-10\)/ }).click();
+  await expect(page.getByRole("dialog", { name: "Visio du club (e2e-10)" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expectNoA11yViolations(page);
+
+  // Ligne longue, téléphone : rien ne déborde, le badge et l'action restent dans la carte.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/?moment=journee");
+  const longRow = page
+    .getByRole("region", { name: /Le fil de la journée/ })
+    .getByRole("listitem")
+    .filter({ hasText: "Réunion très longue (e2e-10)" });
+  const card = (await page.locator("#fil").boundingBox())!;
+  const box = (await longRow.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await expectNoA11yViolations(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-10)%' AND archived_at IS NULL`);
+  void visio;
+});

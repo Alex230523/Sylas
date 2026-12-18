@@ -334,3 +334,19 @@ export async function listMailAccounts(db: Queryable): Promise<MailAccount[]> {
     messages: r.messages,
   }));
 }
+
+/**
+ * Les mails à traiter dont l'échéance tombe ce jour-là (plan unique 10, fil de la journée), sans ceux
+ * qu'une tâche reprend déjà (« créé depuis » ce mail) : la tâche est dans le fil, pas deux fois.
+ */
+export async function mailsDueOn(db: Queryable, day: string): Promise<MailListItem[]> {
+  const due = (await listMails(db, { view: "a-traiter", limit: 100 })).filter((m) => m.triage.dueOn === day);
+  if (!due.length) return [];
+  const linked = await db.query<{ id: string }>(
+    `SELECT l.to_item_id AS id FROM item_links l JOIN items t ON t.id = l.from_item_id AND t.kind = 'task' AND t.archived_at IS NULL
+      WHERE l.relation = 'created_from' AND l.to_item_id = ANY($1::uuid[])`,
+    [due.map((m) => m.itemId)],
+  );
+  const taken = new Set(linked.rows.map((r) => r.id));
+  return due.filter((m) => !taken.has(m.itemId));
+}

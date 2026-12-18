@@ -14,7 +14,7 @@ TypeScript pur comme tout le cœur (ADR 0002). Les connecteurs (`src/connectors/
 | `mime.ts`         | Réponse au format RFC 5322 (envoi Gmail), « Re: », citation, Message-ID                                                               | oui   |
 | `mailbox.ts`      | Archive locale : un nouveau mail = élément `mail` + `mail_messages` + ligne de tri ; changements de dossier, de drapeaux, suppression | non   |
 | `triage.ts`       | Tri : règles (envoi de masse), puis Claude Haiku sans outil ; correction d'Alex ; relance du tri ; corrections pour le jeu de test    | non   |
-| `inbox.ts`        | Lecture : vues, recherche dans le texte, fiche d'un mail, comptes, « traité »                                                         | non   |
+| `inbox.ts`        | Lecture : vues, recherche dans le texte, fiche d'un mail, comptes, « traité », mails à échéance du jour pour le fil (`mailsDueOn`)    | non   |
 | `drafts.ts`       | Brouillon proposé par Claude Sonnet ou écrit par Alex ; mise en file de l'envoi (« Envoyer »)                                         | non   |
 | `outbox.ts`       | Boîte d'envoi traitée par le `push` du connecteur : envoi sans doublon, rangement, nouveaux essais, « Réessayer »                     | non   |
 | `parcels.ts`      | Colis repérés par le tri (marchand, commande, suivi, dates), état corrigé par Alex, rappel avant la fin du délai de retour (14 jours) | non   |

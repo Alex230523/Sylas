@@ -3,7 +3,9 @@ import { runAction } from "@/actions/run";
 import { saveConnector } from "@/connectors/store";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { withTransaction } from "@/lib/db";
-import { listMails } from "@/domains/mail/inbox";
+import { listMails, mailsDueOn } from "@/domains/mail/inbox";
+import { createTask } from "@/domains/tasks/tasks";
+import { linkItems } from "@/lib/items/links";
 import { applyRemoteMessage } from "@/domains/mail/mailbox";
 import type { NormalizedMessage } from "@/domains/mail/message";
 import { senderContextFor } from "@/domains/mail/senders";
@@ -170,5 +172,29 @@ describe("attribution d'un nouveau mail trié par l'IA (plan unique 06)", () => 
     expect(await contextOf("ia-adresse")).toBe("pret");
     expect(await contextOf("ia-domaine")).toBe("tigerstorm");
     expect(await contextOf("ia-seule")).toBe("perso");
+  });
+});
+
+describe("fil de la journée : mails à échéance (plan unique 10)", () => {
+  it("rend les mails dus ce jour-là, sauf ceux qu'une tâche reprend déjà", async () => {
+    await receive(message("echeance-seule", "federation@example.test", 1), message("echeance-tache", "ligue@example.test", 1));
+    const day = "2026-12-18";
+    await db.pool.query(
+      `UPDATE mail_triage t SET status = 'done', type = 'action', urgency = 3, method = 'rules', needs_reply = false, due_on = $1
+         FROM mail_messages m WHERE m.item_id = t.item_id AND m.provider_id IN ('echeance-seule', 'echeance-tache')`,
+      [day],
+    );
+    const ids = Object.fromEntries(
+      (await db.pool.query<{ provider_id: string; item_id: string }>(`SELECT provider_id, item_id FROM mail_messages`)).rows.map((r) => [
+        r.provider_id,
+        r.item_id,
+      ]),
+    );
+    const before = (await mailsDueOn(db.pool, day)).map((m) => m.itemId).sort();
+    expect(before).toEqual([ids["echeance-seule"], ids["echeance-tache"]].sort());
+    const task = await createTask(db.pool, { title: "Renvoyer la feuille (essai)", dueOn: day }, "owner");
+    await linkItems(db.pool, { fromItemId: task.id, toItemId: ids["echeance-tache"]!, relation: "created_from" }, "owner");
+    expect((await mailsDueOn(db.pool, day)).map((m) => m.itemId)).toEqual([ids["echeance-seule"]]);
+    expect(await mailsDueOn(db.pool, "2026-12-19")).toEqual([]);
   });
 });

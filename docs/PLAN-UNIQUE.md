@@ -31,7 +31,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 07  | Débloquer les clics et les fenêtres                         | —          | **fait**     | #131, voir ci-dessous |
 | 08  | En-tête et briefing                                         | 01         | **en revue** | #132, voir ci-dessous |
 | 09  | Capture et composition                                      | 02         | **en revue** | #133, voir ci-dessous |
-| 10  | Fil chronologique                                           | 08         | à faire      |                       |
+| 10  | Fil chronologique                                           | 08         | **en revue** | voir ci-dessous       |
 | 11  | Tâches, attentes et alertes                                 | 10         | à faire      |                       |
 | 12  | Santé et sport (aperçu)                                     | —          | à faire      |                       |
 | 13  | Agenda : lecture et création                                | —          | à faire      |                       |
@@ -248,3 +248,22 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Tests.** Unitaires `appointment-draft` (compris sans doute, valeurs par défaut, jour vague, date en chiffres, jour passé, #mot inconnu) ; E2E `lot-14b` « plan 09 » : positions à 1440 px, note sur trois lignes, « appeler le garage demain 9 h #auto » (aperçu, double clic = une tâche, position gardée), rendez-vous ambigu « 3/4 » sans heure corrigé puis double clic = un rendez-vous de 45 min dans Tigerstorm, 390 px sans débordement, axe ; `lot-03` et `lot-06` ouvrent les panneaux repliés.
 
 **Non vérifié ici.** M1 (image absente) ; Safari ; le retour arrière du navigateur après une capture (comportement par défaut de Next, non retesté).
+
+## Étape 10 — Fil chronologique
+
+**Existant.** Le fil listait rendez-vous, tâches à heure fixe et prises : heure, point de couleur, titre et une ligne de détail ; toute la ligne était un bouton qui ouvrait la fiche. Pas de badge, pas d'action directe, pas de ligne « Maintenant », et rien ne distinguait le passé du réalisé. Colis, séance du jour et mails à échéance n'y figuraient pas.
+
+**Ce qui change** (maquette « Version 2 — Aujourd'hui, complet »).
+
+- **Ligne** : heure alignée, point de la casquette (plein pour un rendez-vous, cerclé pour une tâche), titre, seconde ligne, puis **badge** (Visio, Prise, Colis, Séance, Échéance, Annulé, « En même temps ») et **action** à droite. L'action est un lien ou un bouton **à côté** du bouton de la ligne, jamais dedans : « Fait » coche la tâche sans ouvrir la fiche ; la ligne ouvre toujours la fiche (`Dialog`).
+- **Actions** : Rejoindre (visio, nouvel onglet ; seule une adresse https entière est reconnue), Fait (tâche), Commencer (tâche ou séance à venir), C'est pris (prises), Suivre (colis), Répondre (mail à échéance).
+- **États** : ligne **Maintenant** (trait bleu de 2 px, heure dite aux lecteurs d'écran), **imminent** (dans l'heure ou en cours) sur fond lavande, **passé non fait** atténué, **fait ou annulé** barré (et dit « (fait) »). La ligne Maintenant avance seule toutes les 30 s ; le changement de jour relit la page (étape 08).
+- **Simultanéité** : deux rendez-vous qui se chevauchent portent « En même temps » (un rendez-vous annulé ne compte pas).
+- **Rassemblé** : colis attendus aujourd'hui, séance prévue ou faite, mails « à traiter » dont l'échéance tombe aujourd'hui (`mailsDueOn`) — **sauf un mail déjà devenu tâche** (lien `created_from` vers une tâche non archivée), pour ne pas l'afficher deux fois. Les éléments sans heure s'affichent « Journée », en tête.
+- Logique pure dans `src/lib/today-feed.ts` (`feedState`, `simultaneous`, `meetingUrl`, `sortFeed`).
+
+**Préservé.** Filtre par casquette (`data-hat`), fenêtre de détail au clavier, prises de médicaments notées comme avant.
+
+**Tests.** Unitaires `today-feed` (8 : Maintenant, imminent, passé/fait, simultanéité, annulation, adresse de visio, tri) ; intégration `mail-senders` « mails à échéance » (un mail devenu tâche n'est pas repris) ; E2E `lot-14b` « plan 10 » : trait bleu, visio imminente avec Visio et Rejoindre, annulé barré, « En même temps », tâche passée atténuée, **Fait coche sans ouvrir la fiche** (vérifié en base), clic sur la ligne = fiche, axe, ligne longue à 390 px sans débordement.
+
+**Non vérifié ici.** M1 (image absente) ; Safari ; la fiche de détail reste générique (les fiches propres à chaque type viennent aux étapes suivantes).

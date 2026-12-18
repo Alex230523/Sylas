@@ -12,7 +12,8 @@ import { SlotList } from "@/components/health/slots";
 import { HabitChecklist } from "@/components/journal/journal-forms";
 import { PendingWorkoutActions } from "@/components/sport/workout-forms";
 import { toTaskItem } from "@/components/tasks/to-item";
-import { DayFeed, type FeedEntry } from "@/components/today/day-feed";
+import { DayFeed } from "@/components/today/day-feed";
+import { meetingUrl, sortFeed, type FeedEntry } from "@/lib/today-feed";
 import { NextUp } from "@/components/today/next-up";
 import { NextTrip } from "@/components/today/next-trip";
 import { TodayFrame } from "@/components/today/today-frame";
@@ -47,7 +48,7 @@ import { getAiSettings } from "@/ai/settings";
 import { getBriefing } from "@/domains/assistant/briefings";
 import { listProposals } from "@/domains/assistant/proposals";
 import { fetchWeather, weatherSentence } from "@/domains/assistant/weather";
-import { countMailViews, topMails } from "@/domains/mail/inbox";
+import { mailsDueOn, countMailViews, topMails } from "@/domains/mail/inbox";
 import { listOpenParcels } from "@/domains/mail/parcels";
 import { hubCounts, listHubApps } from "@/domains/hub/hub";
 import { listPeople } from "@/domains/crm/people";
@@ -168,6 +169,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     financesOn ? listBudgets(pool) : [],
     financesOn ? monthFlow(pool, monthOf(today)) : null,
   ]);
+  // Mails à échéance aujourd'hui pour le fil (plan unique 10).
+  const dueMails = mailsOn ? await mailsDueOn(pool, today) : [];
   const [rotation, readiness, workoutDays, habits, written] = await Promise.all([
     sportOn ? rotationState(pool, today) : null,
     sportOn ? getReadiness(pool, today) : null,
@@ -242,71 +245,165 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     const trip = trips.find((t) => t.startsOn && t.endsOn && t.startsOn <= day && day <= t.endsOn);
     return trip ? `/voyages/${trip.id}` : "/voyages";
   };
-  const feed: (FeedEntry & { sort: string })[] = [
-    ...(agendaOn ? todayEvents : []).map((o) => ({
-      key: `e-${o.eventId}-${o.start.toISOString()}`,
-      sort: o.allDay ? "" : o.start.toISOString(),
-      time: o.allDay ? "Journée" : localTime(o.start),
-      title: o.title,
-      meta: [o.allDay ? "" : `jusqu'à ${localTime(o.end)}`, o.location ?? "", o.contextLabel ?? ""].filter(Boolean).join(" · "),
-      hat: o.contextId ?? "",
-      color: o.contextColor,
-      kind: "event" as const,
-      past: o.end <= now,
-      cancelled: o.status === "cancelled",
-      href: eventHref(o),
-      hrefLabel: "Ouvrir le rendez-vous",
-      habit: eventHabit(o.eventId, o.title),
-      eventId: o.eventId,
-      vacationHref: vacationHref(o.contextId, today),
-      details: [
-        { label: "Quand", value: o.allDay ? "Toute la journée" : `${localTime(o.start)} – ${localTime(o.end)}` },
-        ...(o.location ? [{ label: "Lieu", value: o.location }] : []),
-        ...(o.contextLabel ? [{ label: "Casquette", value: o.contextLabel }] : []),
-        { label: "Calendrier", value: o.calendarName },
-        ...(o.recurring ? [{ label: "Répétition", value: "Rendez-vous récurrent" }] : []),
-        ...(o.status === "cancelled" ? [{ label: "État", value: "Annulé" }] : []),
-      ],
-    })),
-    ...timedToday.map((t) => ({
-      key: `t-${t.id}`,
-      sort: taskStart(t).toISOString(),
-      time: t.dueTime!,
-      title: t.title,
-      meta: [t.estimateMinutes ? `${t.estimateMinutes} min` : "", t.contextLabel ?? ""].filter(Boolean).join(" · "),
-      hat: t.contextId ?? "",
-      color: t.contextColor,
-      kind: "task" as const,
-      past: taskEnd(t) <= now,
-      cancelled: false,
-      href: `/taches/${t.id}`,
-      hrefLabel: "Ouvrir la tâche",
-      taskId: t.id,
-      details: [
-        { label: "Heure", value: t.dueTime! },
-        ...(t.estimateMinutes ? [{ label: "Durée prévue", value: `${t.estimateMinutes} min` }] : []),
-        ...(t.contextLabel ? [{ label: "Casquette", value: t.contextLabel }] : []),
-        ...(t.projectTitle ? [{ label: "Projet", value: t.projectTitle }] : []),
-        ...(t.notes ? [{ label: "Notes", value: t.notes }] : []),
-      ],
-    })),
-    ...slots.map((s) => ({
+  // Le fil de la journée (plan unique 10) : passé et réalisé distincts, une action directe par ligne.
+  const sportPlan = rotation?.plan ?? null;
+  const feed: FeedEntry[] = sortFeed<FeedEntry>([
+    ...(agendaOn ? todayEvents : []).map((o): FeedEntry => {
+      const visio = meetingUrl(o.location);
+      return {
+        key: `e-${o.eventId}-${o.start.toISOString()}`,
+        start: o.allDay ? null : o.start.toISOString(),
+        end: o.allDay ? null : o.end.toISOString(),
+        time: o.allDay ? "Journée" : localTime(o.start),
+        title: o.title,
+        meta: [o.allDay ? "" : `jusqu'à ${localTime(o.end)}`, visio ? "visio" : (o.location ?? ""), o.contextLabel ?? ""]
+          .filter(Boolean)
+          .join(" · "),
+        hat: o.contextId ?? "",
+        color: o.contextColor,
+        kind: "event",
+        done: false,
+        cancelled: o.status === "cancelled",
+        tag: visio ? "Visio" : undefined,
+        action: visio ? { kind: "link", label: "Rejoindre", href: visio, external: true } : undefined,
+        href: eventHref(o),
+        hrefLabel: "Ouvrir le rendez-vous",
+        habit: eventHabit(o.eventId, o.title),
+        eventId: o.eventId,
+        vacationHref: vacationHref(o.contextId, today),
+        details: [
+          { label: "Quand", value: o.allDay ? "Toute la journée" : `${localTime(o.start)} – ${localTime(o.end)}` },
+          ...(o.location ? [{ label: "Lieu", value: o.location }] : []),
+          ...(o.contextLabel ? [{ label: "Casquette", value: o.contextLabel }] : []),
+          { label: "Calendrier", value: o.calendarName },
+          ...(o.recurring ? [{ label: "Répétition", value: "Rendez-vous récurrent" }] : []),
+          ...(o.status === "cancelled" ? [{ label: "État", value: "Annulé" }] : []),
+        ],
+      };
+    }),
+    // Les tâches à heure fixe de la journée, faites comprises (barrées) : passé n'est pas réalisé.
+    ...[...timedToday, ...doneTasks.filter((t) => t.status === "done" && t.dueTime && t.dueOn === today)].map((t): FeedEntry => {
+      const done = t.status === "done";
+      const start = taskStart(t);
+      return {
+        key: `t-${t.id}`,
+        start: start.toISOString(),
+        end: taskEnd(t).toISOString(),
+        time: t.dueTime!,
+        title: t.title,
+        meta: [t.estimateMinutes ? `${t.estimateMinutes} min` : "", t.contextLabel ?? "", done ? "faite" : ""].filter(Boolean).join(" · "),
+        hat: t.contextId ?? "",
+        color: t.contextColor,
+        kind: "task",
+        done,
+        cancelled: false,
+        // À venir : on la commence ; commencée ou en retard : on la coche.
+        action:
+          start > now
+            ? { kind: "link", label: "Commencer", href: `/concentration?tache=${t.id}` }
+            : { kind: "task-done", taskId: t.id, label: "Fait" },
+        href: `/taches/${t.id}`,
+        hrefLabel: "Ouvrir la tâche",
+        taskId: done ? undefined : t.id,
+        details: [
+          { label: "Heure", value: t.dueTime! },
+          ...(t.estimateMinutes ? [{ label: "Durée prévue", value: `${t.estimateMinutes} min` }] : []),
+          ...(t.contextLabel ? [{ label: "Casquette", value: t.contextLabel }] : []),
+          ...(t.projectTitle ? [{ label: "Projet", value: t.projectTitle }] : []),
+          ...(t.notes ? [{ label: "Notes", value: t.notes }] : []),
+        ],
+      };
+    }),
+    ...slots.map((s): FeedEntry => ({
       key: `s-${s.time}`,
-      sort: s.at.toISOString(),
+      start: s.at.toISOString(),
+      end: new Date(s.at.getTime() + 30 * 60_000).toISOString(),
       time: formatSlot(s.time),
       title: `Prises de ${formatSlot(s.time)}`,
       // Jamais un nom de traitement ici : une heure et un nombre.
       meta: s.pending === 0 ? "tout est noté" : `${s.pending} à prendre sur ${s.entries.length}`,
       hat: "sante",
       color: null,
-      kind: "slot" as const,
-      past: s.pending === 0,
+      kind: "slot",
+      done: s.pending === 0,
       cancelled: false,
+      tag: "Prise",
+      action: s.pending > 0 ? { kind: "slot-taken", date: today, time: s.time, label: "C'est pris" } : undefined,
       href: "/sante/prises",
       hrefLabel: "Détail des prises",
       details: [{ label: "À prendre", value: `${s.pending} sur ${s.entries.length}` }],
     })),
-  ].sort((a, b) => a.sort.localeCompare(b.sort));
+    // Colis attendus aujourd'hui : la journée, sans heure inventée.
+    ...parcels
+      .filter((p) => p.expectedOn === today && (p.status === "ordered" || p.status === "shipped"))
+      .map((p): FeedEntry => ({
+        key: `c-${p.itemId}`,
+        start: null,
+        end: null,
+        time: "Journée",
+        title: p.title,
+        meta: [p.merchant, p.carrier ?? ""].filter(Boolean).join(" · "),
+        hat: "",
+        color: null,
+        kind: "parcel",
+        done: false,
+        cancelled: false,
+        tag: "Colis",
+        action: p.trackingUrl
+          ? { kind: "link", label: "Suivre", href: p.trackingUrl, external: true }
+          : { kind: "link", label: "Suivre", href: "/mails?vue=commandes#colis" },
+        href: "/mails?vue=commandes#colis",
+        hrefLabel: "Voir les commandes",
+        details: [{ label: "Commande", value: [p.merchant, p.orderNumber ?? ""].filter(Boolean).join(" · ") }],
+      })),
+    // La séance du jour, prévue ou faite (barrée).
+    ...(sportOn && sportPlan && (sportPlan.kind === "planned" || (sportPlan.kind === "done" && sportPlan.routine))
+      ? [
+          {
+            key: "sport-jour",
+            start: null,
+            end: null,
+            time: "Journée",
+            title: `Séance : ${sportPlan.routine!.name}`,
+            meta:
+              sportPlan.kind === "done"
+                ? "faite"
+                : readiness && readinessSuggestsLight(readiness.level)
+                  ? "version allégée proposée"
+                  : "prévue aujourd'hui",
+            hat: "sport",
+            color: null,
+            kind: "sport",
+            done: sportPlan.kind === "done",
+            cancelled: false,
+            tag: "Séance",
+            action: sportPlan.kind === "planned" ? { kind: "link", label: "Commencer", href: "/sport/seances" } : undefined,
+            href: "/sport/seances",
+            hrefLabel: "Ouvrir les séances",
+            details: [{ label: "Séance", value: sportPlan.routine!.name }],
+          } satisfies FeedEntry,
+        ]
+      : []),
+    // Mails dont l'échéance est aujourd'hui, sauf ceux qu'une tâche reprend déjà.
+    ...dueMails.map((m): FeedEntry => ({
+      key: `m-${m.itemId}`,
+      start: null,
+      end: null,
+      time: "Journée",
+      title: m.subject || "(sans objet)",
+      meta: [m.from?.name || m.from?.address || "", m.summary ?? ""].filter(Boolean).join(" · "),
+      hat: m.contextId ?? "",
+      color: null,
+      kind: "mail",
+      done: false,
+      cancelled: false,
+      tag: "Échéance",
+      action: { kind: "link", label: m.triage.needsReply ? "Répondre" : "Ouvrir", href: `/mails/${m.itemId}` },
+      href: `/mails/${m.itemId}`,
+      hrefLabel: "Ouvrir le mail",
+      details: [{ label: "Échéance", value: "aujourd'hui" }],
+    })),
+  ]);
 
   const upcoming: UpcomingItem[] = [
     ...(agendaOn ? todayEvents : [])
@@ -679,7 +776,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <div className="today-main">
           <Panel id="fil" title="Le fil de la journée" span={12} aside={<Link href="/agenda">Agenda</Link>}>
             <DayFeed
-              entries={feed.map(({ sort: _sort, ...e }) => e)}
+              entries={feed}
+              renderedAt={now.toISOString()}
               empty={
                 agendaOn && !connectors.some((c) => c.kind === "icloud-caldav" || c.kind === "google-caldav")
                   ? "Rien aujourd'hui (aucun agenda n'est encore connecté : Réglages › Agenda)."
