@@ -14,23 +14,23 @@ Ce jeton ne permet **que** d'ajouter des séances et des mesures : rien lire, ri
 
 ## 2. Installer Health Auto Export
 
-App Store : **Health Auto Export – JSON+CSV**. Au premier lancement, autoriser la lecture d'Apple Santé pour : Entraînements, Sommeil, Variabilité de la fréquence cardiaque, Fréquence cardiaque au repos, Poids, Pas, Minutes de pleine conscience, Énergie active. Les automatisations demandent l'offre payante de l'app (comptée dans le budget du plan directeur) : vérifier son prix dans l'App Store.
+App Store : **Health Auto Export – JSON+CSV**. Au premier lancement, autoriser la lecture d'Apple Santé pour : Entraînements, Sommeil, Variabilité de la fréquence cardiaque, Fréquence cardiaque au repos, Poids, Pas, Minutes de pleine conscience, Énergie active, VO2 max (plan unique 12). Les automatisations demandent l'offre payante de l'app (comptée dans le budget du plan directeur) : vérifier son prix dans l'App Store.
 
 ## 3. Deux automatisations « REST API »
 
 Écran **Automations** → nouvelle automatisation, une **par type de données** (l'app le demande) :
 
-| Réglage       | Séances                                                                     | Mesures                                                                                                                                                   |
-| ------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Type          | REST API                                                                    | REST API                                                                                                                                                  |
-| URL           | l'adresse « Apple Santé » de **Réglages › Sport** (`…/api/capture/sante`)   | la même                                                                                                                                                   |
-| Headers       | `Authorization` = `Bearer ` suivi du jeton                                  | le même                                                                                                                                                   |
-| Data Type     | **Workouts**, Export Version : la plus récente                              | **Health Metrics**, filtrées : Sleep Analysis, Heart Rate Variability, Resting Heart Rate, Weight & Body Mass, Step Count, Mindful Minutes, Active Energy |
-| Export Format | JSON                                                                        | JSON                                                                                                                                                      |
-| Period        | Previous 7 Days                                                             | Previous 7 Days                                                                                                                                           |
-| Aggregation   | —                                                                           | Days (une valeur par jour ; le sommeil, une nuit)                                                                                                         |
-| Sync Cadence  | 1 heure                                                                     | 1 heure                                                                                                                                                   |
-| Tracés GPS    | ne pas les inclure si l'app le propose (inutiles, ils alourdissent l'envoi) | —                                                                                                                                                         |
+| Réglage       | Séances                                                                     | Mesures                                                                                                                                                            |
+| ------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Type          | REST API                                                                    | REST API                                                                                                                                                           |
+| URL           | l'adresse « Apple Santé » de **Réglages › Sport** (`…/api/capture/sante`)   | la même                                                                                                                                                            |
+| Headers       | `Authorization` = `Bearer ` suivi du jeton                                  | le même                                                                                                                                                            |
+| Data Type     | **Workouts**, Export Version : la plus récente                              | **Health Metrics**, filtrées : Sleep Analysis, Heart Rate Variability, Resting Heart Rate, Weight & Body Mass, Step Count, Mindful Minutes, Active Energy, VO2 Max |
+| Export Format | JSON                                                                        | JSON                                                                                                                                                               |
+| Period        | Previous 7 Days                                                             | Previous 7 Days                                                                                                                                                    |
+| Aggregation   | —                                                                           | Days (une valeur par jour ; le sommeil, une nuit)                                                                                                                  |
+| Sync Cadence  | 1 heure                                                                     | 1 heure                                                                                                                                                            |
+| Tracés GPS    | ne pas les inclure si l'app le propose (inutiles, ils alourdissent l'envoi) | —                                                                                                                                                                  |
 
 « Include Workout Metadata » peut rester activé : SYLAS n'en garde que le cardio moyen et maximal. Pour la section Trek, activer aussi **« Include Route Data »** : une séance de plein air arrive avec sa trace (chiffrée dans SYLAS) et la température notée par la montre. Renvoyer sept jours chaque heure ne crée pas de doublon (chaque séance a son identifiant).
 
@@ -41,6 +41,7 @@ Puis **Update**, et **Export** pour un premier envoi à la main. Pour que l'envo
 - **Réglages › Sport** : le tableau « Derniers envois d'Apple Santé » montre l'envoi (séances nouvelles ou mises à jour, mesures, ignoré) et la liste des mesures reçues.
 - **Sport › Séances** : les séances, source « Apple Santé ».
 - **Santé › Mesures** (zone protégée) : sommeil, VFC, pouls au repos, pas, poids des 30 derniers jours.
+- **Aujourd'hui › Santé et sport › Santé générale** (plan unique 12) : VO2 max, sommeil, pouls au repos, VFC, pas et poids, par semaine, mois ou année — seulement après une reconfirmation de moins de 30 minutes.
 - Un envoi refusé : l'app affiche le message de SYLAS (« jeton absent, révoqué, ou sans la portée Apple Santé », « le corps n'est pas du JSON »…).
 
 ## Ce que SYLAS en fait

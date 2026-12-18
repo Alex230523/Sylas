@@ -259,7 +259,7 @@ export type SportSeries = { sessions: SportBucket[]; runKm: SportBucket[] };
 const SHORT_MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 /** Les débuts de période, du plus ancien au plus récent (celui d'aujourd'hui en dernier). */
-function periodStarts(today: string, period: SportPeriod): { key: string; label: string; next: string }[] {
+export function periodStarts(today: string, period: SportPeriod): { key: string; label: string; next: string }[] {
   if (period === "semaine") {
     const monday = startOfWeek(today);
     return Array.from({ length: 8 }, (_, i) => {

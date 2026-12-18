@@ -4386,7 +4386,10 @@ tr[aria-current="true"] td {
 .facts-list a.tiny {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
+  justify-content: flex-end;
+  /* « Voir » est court : sans largeur minimale, sa cible tombait sous les 24 px (axe, plan unique 12). */
+  min-height: 36px;
+  min-width: 36px;
   font-weight: 600;
 }
 .fact-kind {
@@ -5654,5 +5657,53 @@ strong.pw-amount {
   }
   .appointment-preview > label:first-of-type {
     grid-column: 1 / -1;
+  }
+}
+
+/* Santé générale (plan unique 12) : six tuiles en 3 × 2 — valeur, petite courbe, évolution. */
+.health-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.health-tile {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.health-label {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.health-value {
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.health-spark {
+  width: 100%;
+  height: 32px;
+  color: var(--text-soft);
+}
+.health-locked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  background: var(--panel-raised);
+}
+@media (max-width: 900px) {
+  .health-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

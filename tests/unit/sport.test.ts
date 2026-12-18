@@ -171,6 +171,15 @@ describe("Health Auto Export", () => {
             ],
           },
           { name: "mindful_minutes", units: "min", data: [{ date: "2026-12-03 07:30:00 +0100", qty: 10 }] },
+          // Plan unique 12 : la VO2 max, la dernière du jour.
+          {
+            name: "vo2_max",
+            units: "ml/(kg·min)",
+            data: [
+              { date: "2026-12-03 07:00:00 +0100", qty: 45.94 },
+              { date: "2026-12-03 18:00:00 +0100", qty: 46.82 },
+            ],
+          },
           { name: "active_energy", units: "kJ", data: [{ date: "2026-12-02 12:00:00 +0100", qty: 4184 }] },
           {
             name: "sleep_analysis",
@@ -200,6 +209,7 @@ describe("Health Auto Export", () => {
     expect(byKey["resting_hr:2026-12-03"]).toBe(54);
     expect(byKey["weight:2026-12-03"]).toBe(73.03);
     expect(byKey["mindful:2026-12-03"]).toBe(10);
+    expect(byKey["vo2max:2026-12-03"]).toBe(46.8);
     expect(byKey["active_energy:2026-12-02"]).toBe(1000);
     expect(byKey["sleep:2026-12-03"]).toMatchObject({ asleepHours: 6.5, inBedHours: 7, deepHours: 1, remHours: 2, coreHours: 3.5 });
     // Glycémie inconnue de SYLAS (1) et pouls absurde (1) : ignorés.

@@ -15,7 +15,7 @@ export type SleepValue = {
   end: string | null;
 };
 
-export type ScalarMetricKind = "hrv" | "resting_hr" | "weight" | "steps" | "mindful" | "active_energy" | "body_battery";
+export type ScalarMetricKind = "hrv" | "resting_hr" | "weight" | "steps" | "mindful" | "active_energy" | "body_battery" | "vo2max";
 export type MetricKind = "sleep" | ScalarMetricKind;
 
 export const METRIC_KINDS: readonly MetricKind[] = [
@@ -27,6 +27,7 @@ export const METRIC_KINDS: readonly MetricKind[] = [
   "mindful",
   "active_energy",
   "body_battery",
+  "vo2max",
 ];
 
 /** Une valeur par jour et par mesure (le jour du réveil pour une nuit). */
@@ -42,6 +43,8 @@ export const METRIC_LABELS: Record<MetricKind, string> = {
   active_energy: "Énergie active",
   // Lot 20 : la plus haute Body Battery du jour (Garmin), le plus souvent celle du réveil.
   body_battery: "Body Battery",
+  // Plan unique 12 : la VO2 max estimée par la montre (Apple Santé), la dernière du jour.
+  vo2max: "VO2 max",
 };
 
 /** Unité de chaque mesure telle que SYLAS la garde (les conversions sont faites à la réception). */
@@ -54,6 +57,7 @@ export const METRIC_UNITS: Record<MetricKind, string> = {
   mindful: "min",
   active_energy: "kcal",
   body_battery: "/ 100",
+  vo2max: "ml/kg/min",
 };
 
 const ONE_DECIMAL = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 1 });
@@ -69,6 +73,6 @@ export function formatHours(hours: number | null): string {
 /** Valeur lisible d'une mesure scalaire : « 72,4 kg », « 9 812 pas », « 54 bpm ». */
 export function formatMetric(kind: ScalarMetricKind, value: number): string {
   const unit = METRIC_UNITS[kind];
-  const text = kind === "weight" ? ONE_DECIMAL.format(value) : INTEGER.format(value);
+  const text = kind === "weight" || kind === "vo2max" ? ONE_DECIMAL.format(value) : INTEGER.format(value);
   return `${text} ${unit}`;
 }
