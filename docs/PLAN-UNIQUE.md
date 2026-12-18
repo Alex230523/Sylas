@@ -22,10 +22,10 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 
 | N°  | Étape                                                       | Dépend de  | État         | Pull request / preuve |
 | --- | ----------------------------------------------------------- | ---------- | ------------ | --------------------- |
-| 01  | Séparer catégories de calendrier et projets                 | —          | **en revue** | #125, voir ci-dessous |
-| 02  | Menu latéral : retirer « DOMAINES » et les doublons         | 01         | **en revue** | #126, voir ci-dessous |
-| 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | **en revue** | #127, voir ci-dessous |
-| 04  | Stabiliser la CI à minuit                                   | —          | à faire      |                       |
+| 01  | Séparer catégories de calendrier et projets                 | —          | **fait**     | #125, voir ci-dessous |
+| 02  | Menu latéral : retirer « DOMAINES » et les doublons         | 01         | **fait**     | #126, voir ci-dessous |
+| 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | **fait**     | #127, voir ci-dessous |
+| 04  | Stabiliser la CI à minuit                                   | —          | **en revue** | #128, voir ci-dessous |
 | 05  | Comparer le Mac à la version servie (lecture seule)         | —          | à faire      |                       |
 | 06  | Vérifier OAuth et les règles mail                           | —          | à faire      |                       |
 | 07  | Débloquer les clics et les fenêtres                         | —          | à faire      |                       |
@@ -145,3 +145,22 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 - Les invités d'un rendez-vous ne sont reconnus que par leurs adresses du carnet ; un invité sans adresse connue n'apparaît pas.
 - L'habitude se coche depuis la fiche le jour même seulement (pas d'avance, pas de rattrapage d'ici : la page Habitudes garde 60 jours de rattrapage).
 - Les jours prévus ne créent rien dans l'agenda : la planification des séances relève de l'étape 42.
+
+## Étape 04 — Stabiliser la CI à minuit
+
+**Constat (CI 298, job 154747995036, sur 337b077).** `journal-habitudes.integration.ts` attendait « Salle fictive » dans les lieux du jour ; `places` valait `[]`. La CI a tourné à 23 h 08 UTC le 17/12, soit 00 h 08 le 18 à Bruxelles : la fixture enregistrait l'arrivée « une heure plus tôt » (`Date.now() - 3_600_000`), donc à 23 h 08 le 17, hors de la journée du 18 que lisaient `gatherDay` et `listWorkouts` (bornes `startOfLocalDay`, heure de Bruxelles).
+
+**Cause : la fixture, pas la règle.** Une journée se découpe à minuit à Bruxelles, changements d'heure compris ; une arrivée à 23 h 08 appartient bien à la veille. Aucune logique métier modifiée.
+
+**Ce qui change.**
+
+- La fixture enregistre l'arrivée à une heure fixe du jour testé, avec l'utilitaire de fuseau du dépôt : `zonedTimeToInstant(today, "09:00")`. Elle ne dépend plus de l'heure de la CI (la PR #122 l'avait déjà bornée au jour ; cette étape la rend fixe).
+- Nouveau fichier `tests/integration/journal-jour-frontieres.integration.ts` :
+  - reproduction de la CI : à 00 h 08 (23 h 08 UTC la veille), l'ancienne fixture tombe la veille et `places` est vide ; à midi, elle est dans la journée ; la nouvelle fixture l'est toujours ;
+  - la veille exclue jusqu'à 23 h 59, minuit pile dans le jour ;
+  - changements d'heure : journée de 23 heures le 29 mars 2026, de 25 heures le 25 octobre 2026, 23 h 30 dans le jour, minuit suivant dans le lendemain.
+- Les assertions de confidentialité (texte et journée chiffrés, notification sans contenu) sont inchangées.
+
+**Vérifié.** Les deux fichiers ; toutes les intégrations (582) ; `npm run check` (617) ; build ; E2E `lot-18` et `lot-19` avec leurs dépendances (125 passés).
+
+**Observation, sans changement.** `recordArrival` dédoublonne contre toute arrivée des trois heures qui précèdent, sans borne vers l'avenir : une arrivée enregistrée « dans le passé » après une plus récente serait avalée. Cela n'arrive pas en vrai (le Raccourci envoie l'heure présente) ; les cas du nouveau fichier se suivent donc dans l'ordre du temps. À corriger seulement si une saisie à posteriori apparaît.

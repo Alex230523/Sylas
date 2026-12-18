@@ -4,7 +4,7 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listEvents } from "@/lib/events/events";
 import { getItem } from "@/lib/items/items";
 import { listNotifications } from "@/lib/notifications/notifications";
-import { addDays, localDate, startOfLocalDay } from "@/lib/time";
+import { addDays, localDate, zonedTimeToInstant } from "@/lib/time";
 import { NotionClient } from "@/connectors/notion/client";
 import { applyHabitsPlan, buildHabitsPlan } from "@/connectors/notion/habits";
 import { saveDailyMetrics } from "@/domains/health/metrics";
@@ -165,8 +165,9 @@ describe("import du Habits Tracker de Notion", () => {
 
 describe("journal du soir", () => {
   it("note la journée et invite à écrire, une seule fois, sans rien d'intime dans la notification", async () => {
-    // Une heure plus tôt, mais jamais la veille : entre minuit et une heure, l'arrivée tomberait hors de la journée.
-    const arrival = new Date(Math.max(Date.now() - 3_600_000, startOfLocalDay(today).getTime() + 60_000));
+    // Une heure fixe DU JOUR TESTÉ, à Bruxelles (plan unique 04) : « une heure plus tôt » tombait la veille quand la CI
+    // tournait entre minuit et une heure (CI 298, job 154747995036 : 23 h 08 UTC le 17/12, soit 00 h 08 le 18 à Bruxelles).
+    const arrival = zonedTimeToInstant(today, "09:00");
     await recordArrival(db.pool, { lieu: "Salle fictive" }, "owner", { now: arrival });
     const task = await createTask(db.pool, { title: "Rendre le livre fictif", status: "todo" }, "owner");
     await setTaskStatus(db.pool, task.id, "done", "owner");
