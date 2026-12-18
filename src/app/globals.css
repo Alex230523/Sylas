@@ -4029,7 +4029,7 @@ tr[aria-current="true"] td {
 .briefing-full > summary {
   cursor: pointer;
   font-size: 13px;
-  color: var(--text-soft);
+  color: var(--accent);
   padding: 12px 0;
 }
 /* La météo, teintée de bleu, sur le tiers droit à côté du briefing. */
