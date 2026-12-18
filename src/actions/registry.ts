@@ -48,6 +48,8 @@ const ACTIONS = {
   "calendar.event.create": agenda.createEventAction,
   "calendar.event.update": agenda.updateEventAction,
   "calendar.event.delete": agenda.deleteEventAction,
+  "calendar.event.set_context": agenda.setEventContextAction,
+  "calendar.event.link_habit": agenda.linkEventHabitAction,
   "calendar.occurrence.delete": agenda.deleteOccurrenceAction,
   "calendar.conflict.resolve": agenda.resolveConflictAction,
   "calendar.outbox.retry": agenda.retryOutboxAction,

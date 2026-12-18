@@ -21,6 +21,7 @@ import {
   removeTaskFromFlow,
   updateFlowBlock,
 } from "../domains/calendar/flow";
+import { eventContextSchema, eventHabitSchema, linkEventHabit, setEventContext } from "../domains/calendar/event-links";
 import { retryOutboxEntry } from "../domains/calendar/outbox";
 import { calendarShareSchema, setCalendarShared } from "../domains/calendar/shared-calendar";
 import { deadlineInputSchema, deleteDeadline, saveDeadline } from "../domains/tasks/deadlines";
@@ -56,6 +57,31 @@ export const updateEventAction = defineAction({
   agents: "validation",
   input: z.object({ id, patch: eventPatchSchema }),
   run: ({ db, actor }, input) => updateLocalEvent(db, input.id, input.patch, actor),
+});
+
+/**
+ * Plan unique 03 : la casquette d'un rendez-vous choisie par Alex, prioritaire sur celle de son calendrier
+ * et sur le rangement par cercle. Rien ne part vers Apple Calendar.
+ */
+export const setEventContextAction = defineAction({
+  name: "calendar.event.set_context",
+  module: "agenda",
+  summary: "Choisir la casquette d'un événement (Couple, Famille, Amis, un projet…), sans rien envoyer à Apple Calendar",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, contextId: eventContextSchema.shape.contextId }),
+  run: ({ db, actor }, input) => setEventContext(db, input.id, { contextId: input.contextId }, actor),
+});
+
+/** Plan unique 03 : relier un rendez-vous à une habitude (le titre ne fait plus qu'une suggestion). */
+export const linkEventHabitAction = defineAction({
+  name: "calendar.event.link_habit",
+  module: "agenda",
+  summary: "Relier un événement à une habitude, ou défaire le lien",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, habitId: eventHabitSchema.shape.habitId }),
+  run: ({ db, actor }, input) => linkEventHabit(db, input.id, { habitId: input.habitId }, actor),
 });
 
 export const deleteEventAction = defineAction({

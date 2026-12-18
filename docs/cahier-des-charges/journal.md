@@ -32,6 +32,8 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `jou
 
 Agenda (rendez-vous du jour), Sport (séances, arrivées à la salle, habitudes cochées seules), Santé (nuit, pas, pleine conscience pour les règles, jamais affichés dans le journal), Tâches (tâches faites), Cockpit (habitudes du jour, journal écrit ou à écrire), Voyages et Hall of Fame (plus tard).
 
+- Plan unique 03 : des jours prévus par habitude (Salle lundi, mercredi, vendredi), à part de la fréquence (sa série ne change pas) ; un rendez-vous relié à une habitude la coche depuis la fiche, Aujourd'hui ou la Santé ; le titre d'un rendez-vous ne fait plus qu'une suggestion. Une seule coche par habitude et par jour, et une coche d'Alex prime sur Apple Santé.
+
 ## Notes
 
 Le texte et la journée photographiée sont chiffrés ; l'humeur est un chiffre en clair. Pas de reconfirmation d'identité pour écrire (l'usage est quotidien) ; rien ne part chez Claude ni dans une notification ; le texte n'est pas cherchable. Le journal technique de SYLAS (événements, audit) est sous Réglages › Journaux.

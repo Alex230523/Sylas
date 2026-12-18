@@ -21,8 +21,15 @@ export type FeedEntry = {
   hrefLabel: string;
   details: { label: string; value: string }[];
   taskId?: string;
-  /** L'habitude que ce rendez-vous fait (« Méditation » → « Méditation 15 min »), cochable d'ici. */
-  habit?: { id: string; name: string; done: boolean; day: string };
+  /**
+   * L'habitude que ce rendez-vous fait, cochable d'ici : reliée sur sa fiche, ou seulement SUGGÉRÉE par son titre
+   * (« Méditation » → « Méditation 15 min ») — la fenêtre propose alors de la relier (plan unique 03).
+   */
+  habit?: { id: string; name: string; done: boolean; day: string; suggested?: boolean };
+  /** Le rendez-vous lui-même (pour relier l'habitude suggérée). */
+  eventId?: string;
+  /** Un rendez-vous de vacances : lecture seule ici, le séjour se gère dans Vacances (plan unique 03). */
+  vacationHref?: string;
 };
 
 const KIND_LABELS = { event: "Rendez-vous", task: "Tâche", slot: "Prises" } as const;
@@ -54,7 +61,7 @@ export function DayFeed({ entries, empty }: { entries: FeedEntry[]; empty: strin
                 {e.meta && <span className="tiny soft">{e.meta}</span>}
                 {e.habit && (
                   <span className="tiny soft">
-                    Habitude : {e.habit.name}
+                    {e.habit.suggested ? "Habitude suggérée" : "Habitude"} : {e.habit.name}
                     {e.habit.done ? " · faite ✓" : ""}
                   </span>
                 )}
@@ -89,6 +96,26 @@ export function DayFeed({ entries, empty }: { entries: FeedEntry[]; empty: strin
                 >
                   {open.habit.done ? `Décocher « ${open.habit.name} »` : `Cocher « ${open.habit.name} »`}
                 </button>
+              )}
+              {open.habit?.suggested && open.eventId && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => {
+                    const habit = open.habit!;
+                    void run(() =>
+                      api(`/api/calendar/events/${open.eventId}/habitude`, { method: "PUT", body: { habitId: habit.id } }),
+                    ).then((ok) => ok && setOpen(null));
+                  }}
+                >
+                  Relier à « {open.habit.name} »
+                </button>
+              )}
+              {open.vacationHref && (
+                <Link className="btn" href={open.vacationHref}>
+                  Ouvrir dans Vacances
+                </Link>
               )}
               {open.taskId && (
                 <Link className="btn" href={`/concentration?tache=${open.taskId}`}>

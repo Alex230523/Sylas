@@ -89,3 +89,38 @@ export function specialDaysBetween(from: string, to: string): SpecialDay[] {
   for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) years.push(y);
   return years.flatMap(specialDaysOfYear).filter((d) => d.date >= from && d.date <= to);
 }
+
+const comparable = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\(\d+ ans\)/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * Pas de fête en double dans la semaine (plan unique 03) : un même jour
+ * calculé deux fois n'apparaît qu'une fois, et un jour calculé s'efface devant
+ * l'événement « journée entière » d'Apple Calendar qui le porte déjà (un
+ * calendrier de jours fériés abonné, l'anniversaire du calendrier
+ * « Anniversaires » d'Apple). L'événement, lui, reste à sa place.
+ */
+export function withoutDuplicateDays(
+  specials: readonly SpecialDay[],
+  allDayEvents: readonly { date: string; title: string }[],
+): SpecialDay[] {
+  const seen = new Set<string>();
+  return specials.filter((d) => {
+    const label = comparable(d.label);
+    const key = `${d.date}|${label}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (label.length < 4) return true;
+    return !allDayEvents.some((e) => {
+      if (e.date !== d.date) return false;
+      const title = comparable(e.title);
+      return title === label || title.includes(label) || (title.length >= 4 && label.includes(title));
+    });
+  });
+}

@@ -45,8 +45,15 @@ export function personalSpaceHref(context: Pick<Context, "id" | "parent_id">): s
       return "/sport";
     case "homestead":
       return "/homestead";
+    // Couple, Famille et Amis se gèrent dans les Contacts, par leur cercle (règle des catégories, plan unique 03).
+    case "couple":
+      return "/contacts?etiquette=partenaire";
+    case "famille":
+      return "/contacts?etiquette=famille";
+    case "amis":
+      return "/contacts?etiquette=ami";
     default:
-      // Couple, Famille, Amis, Perso : des catégories du calendrier.
+      // Perso et ses autres sous-casquettes : l'agenda.
       return "/agenda";
   }
 }

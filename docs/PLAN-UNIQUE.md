@@ -24,7 +24,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | --- | ----------------------------------------------------------- | ---------- | ------------ | --------------------- |
 | 01  | Séparer catégories de calendrier et projets                 | —          | **en revue** | #125, voir ci-dessous |
 | 02  | Menu latéral : retirer « DOMAINES » et les doublons         | 01         | **en revue** | #126, voir ci-dessous |
-| 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | à faire      |                       |
+| 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | **en revue** | #127, voir ci-dessous |
 | 04  | Stabiliser la CI à minuit                                   | —          | à faire      |                       |
 | 05  | Comparer le Mac à la version servie (lecture seule)         | —          | à faire      |                       |
 | 06  | Vérifier OAuth et les règles mail                           | —          | à faire      |                       |
@@ -115,3 +115,33 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 
 - La maquette M1 (« Screenshot 2026-12-18 at 00.21.43 ») n'est pas jointe : seul son nom figure dans le plan. Les « puces de couleur » de M1 n'ont donc pas pu être vérifiées ; le menu garde les couleurs existantes (casquettes dans les filtres, projets dans leurs cartes) sans en ajouter.
 - Safari n'est pas testé (Chromium seulement dans ce conteneur) ; le zoom 200 % est approché par une fenêtre de 720 px.
+
+## Étape 03 — Relier les cinq catégories à leurs modules et au calendrier
+
+**Déjà en place (vérifié, gardé).** Migration 0049 (Teuf → Amis, Ménage → Foyer pour les calendriers existants, six habitudes), `special-days.ts` (fériés, fêtes, anniversaires calculés, jamais envoyés à Apple), règle par cercle `casquettes-perso`, coche d'habitude depuis le fil d'Aujourd'hui (par le titre) et depuis la Santé, une coche par habitude et par jour (clé unique) et coche automatique qui ne revient jamais sur un choix d'Alex. Aucun code ne crée de calendrier distant (recherche faite : ni MKCALENDAR, ni création de calendrier).
+
+**Défauts trouvés et corrigés.**
+
+- **La synchronisation défaisait les casquettes.** Chaque passage réécrivait la casquette (et les métadonnées) d'un rendez-vous déjà connu avec celle de son calendrier : un rendez-vous rangé dans Famille par le carnet revenait dans Perso. Prouvé : le test d'intégration « priorité » échoue sans la correction (« expected 'perso' to be 'famille' »). Un rendez-vous connu garde désormais sa casquette ; seul un nouveau prend celle du calendrier.
+- **Changer la casquette d'un calendrier écrasait un choix manuel** : il touche désormais tous ses rendez-vous sauf ceux rangés à la main.
+- **Un calendrier « Teuf » ou « Ménage » nouvellement synchronisé** n'avait pas de casquette (0049 ne valait que pour les existants) : même liste de noms à la découverte (`contextForCalendarName`), seulement si le connecteur n'impose rien d'autre que Perso ; un calendrier connu garde la sienne.
+- **Une tâche du foyer replanifiée créait un second créneau** : elle déplace maintenant son créneau à venir (une tâche de projet peut toujours en avoir plusieurs).
+- **Fêtes en double** : un jour calculé deux fois, ou déjà porté par un événement « journée entière » d'Apple (fériés abonnés, anniversaires), ne s'affiche qu'une fois.
+
+**Ajouts.**
+
+- Priorité d'une casquette : choix manuel (« Casquette et personnes » sur la fiche, action `calendar.event.set_context`, jamais envoyée à Apple), puis calendrier, puis cercle. En ambiguïté (deux cercles, ou une personne dans deux cercles), la fiche **suggère chaque cercle avec son motif** (« Lucie Exemple (famille) est invité·e ») et un bouton « Ranger dans … ».
+- Couple, Famille, Amis : la fiche contact montre ses rendez-vous (invitée ou reliée) et crée un rendez-vous **relié à cette seule personne** (« Concerne »), rangé dans la casquette de son cercle, **sans invitation** (aucun ATTENDEE dans l'objet envoyé) ; la fiche d'un rendez-vous ouvre les personnes réellement liées. Un ancien lien /projets/couple, /famille, /amis mène désormais au cercle dans Contacts (au lieu de l'agenda, étape 01).
+- Foyer : Maison montre « Le foyer » (rendez-vous Foyer des 14 jours, tâches du foyer, lien Courses).
+- Vacances : sur Aujourd'hui, un rendez-vous de vacances se lit dans le fil et la semaine avec un lien « Ouvrir dans Vacances » (le séjour qui le couvre, sinon Voyages) ; rien d'autre ne s'y gère. La fiche d'un rendez-vous de vacances mène aussi au séjour.
+- Habitudes : lien explicite rendez-vous → habitude (`calendar_events.habit_id`, action `calendar.event.link_habit`) ; la fiche coche l'occurrence du jour ; Aujourd'hui préfère le lien et garde le titre comme **suggestion** (« Habitude suggérée », bouton « Relier ») ; **jours prévus** par habitude (`habits.planned_weekdays`), à part de la fréquence (une habitude quotidienne le reste ; « jour prévu » affiché dans la Santé et sur Aujourd'hui).
+- Migration 0058 (numérotée après 0056 et 0057 des PR #123 et #124).
+
+**Tests.** Unitaires `categories-modules.test.ts` (noms de calendriers, suggestions avec motif et ordre stable, fêtes sans doublon, jours prévus) et `project-contexts.test.ts` (nouvelles redirections) ; intégration `categories-modules.integration.ts` contre un faux serveur CalDAV : Teuf → Amis et Ménage → Foyer pour des calendriers nouvellement synchronisés, choix manuel d'un calendrier gardé, priorité choix > calendrier > cercle avec deux synchronisations répétées, invité dans deux cercles (suggestions), calendrier en lecture seule (rien d'envoyé), série reliée à une habitude gardée à la synchronisation, une seule coche (Alex puis Apple Santé), jours prévus, rendez-vous créé depuis un contact sans invitation, tâche du foyer replanifiée (un créneau) contre tâche de projet (deux), changement de dates d'un séjour, aucune carte projet ; bout en bout `lot-14b.spec.ts` (casquette et habitude depuis la fiche, rendez-vous depuis un contact, « Ouvrir dans Vacances » dans le fil et la semaine, « Le foyer » dans Maison, jours prévus).
+
+**Limites.**
+
+- La casquette d'un calendrier se déduit de son nom seulement à sa découverte ; un calendrier déjà connu sans casquette n'est pas reclassé (c'est peut-être le choix d'Alex).
+- Les invités d'un rendez-vous ne sont reconnus que par leurs adresses du carnet ; un invité sans adresse connue n'apparaît pas.
+- L'habitude se coche depuis la fiche le jour même seulement (pas d'avance, pas de rattrapage d'ici : la page Habitudes garde 60 jours de rattrapage).
+- Les jours prévus ne créent rien dans l'agenda : la planification des séances relève de l'étape 42.

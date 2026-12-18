@@ -6,11 +6,11 @@ TypeScript pur comme tout le cœur (ADR 0002). Le texte d'une entrée et la jour
 
 ## Fichiers
 
-| Fichier      | Rôle                                                                                                                                                                                                                               | Pur ? |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `format.ts`  | Humeurs, fréquence d'une habitude (« lun., mer., ven. », « 3 fois par semaine »), jour prévu ou non, série (jours ou semaines), réussite sur une période, règles automatiques (schéma, remplie ou non, phrase), titre d'une entrée | oui   |
-| `habits.ts`  | Habitudes : liste, tableau (état du jour, série, réussite sur 30 jours, 14 derniers jours), création, modification, ordre, arrêt ; coche d'Alex ; coches automatiques ; import de Notion                                           | non   |
-| `entries.ts` | Journal : lecture (texte déchiffré), jours écrits, humeurs des 30 derniers jours, journée rassemblée (`gatherDay`) ou photographiée (`captureDay`), écriture (`saveEntry`), « écrit aujourd'hui ? »                                | non   |
+| Fichier      | Rôle                                                                                                                                                                                                                                                       | Pur ? |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `format.ts`  | Humeurs, fréquence d'une habitude (« lun., mer., ven. », « 3 fois par semaine »), jour prévu ou non, série (jours ou semaines), réussite sur une période, règles automatiques (schéma, remplie ou non, phrase), titre d'une entrée                         | oui   |
+| `habits.ts`  | Habitudes : liste, tableau (état du jour, série, réussite sur 30 jours, 14 derniers jours), création, modification, ordre, arrêt ; coche d'Alex ; coches automatiques ; import de Notion ; jours prévus (`planned_weekdays`, 0058), à part de la fréquence | non   |
+| `entries.ts` | Journal : lecture (texte déchiffré), jours écrits, humeurs des 30 derniers jours, journée rassemblée (`gatherDay`) ou photographiée (`captureDay`), écriture (`saveEntry`), « écrit aujourd'hui ? »                                                        | non   |
 
 ## Tables (migration 0019)
 

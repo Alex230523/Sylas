@@ -70,6 +70,8 @@ export type WeekEvent = {
   cancelled?: boolean;
   contextId: string | null;
   contextColor: string | null;
+  /** Un rendez-vous de vacances : lecture seule, avec un lien vers son séjour dans Vacances (plan unique 03). */
+  vacationHref?: string;
 };
 
 export type WeekDeadline = { id: string; title: string; dueOn: string; contextId: string | null; contextColor: string | null };

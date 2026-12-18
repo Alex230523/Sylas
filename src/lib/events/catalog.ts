@@ -113,7 +113,9 @@ export const EVENT_SCHEMAS = {
   }),
   "calendar.change_failed": z.object({ operation: calendarOperation, attempts: z.number().int().nonnegative() }),
   // 17/12/2026 : un rendez-vous « Perso » rangé dans Couple, Famille ou Amis d'après le carnet (jamais un nom).
-  "calendar.event_classified": z.object({ contextId: id, via: z.enum(["invite", "name"]) }),
+  // Plan unique 03 : « manual » = la casquette choisie par Alex sur la fiche (null : sans casquette).
+  "calendar.event_classified": z.object({ contextId: id.nullable(), via: z.enum(["invite", "name", "manual"]) }),
+  "calendar.event_habit_linked": z.object({ linked: z.boolean() }),
   // Lot 1 · Automatisations du lot (modèles de préparation, échéances récurrentes)
   "automation.template_applied": z.object({ templateId: id, tasksCreated: z.number().int().nonnegative() }),
   "automation.deadline_task_created": z.object({ deadlineId: id, dueOn: z.string() }),
@@ -399,6 +401,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "calendar.change_conflicted": "Agenda : conflit",
   "calendar.change_failed": "Agenda : envoi en échec",
   "calendar.event_classified": "Agenda : rendez-vous rangé dans une sous-casquette",
+  "calendar.event_habit_linked": "Agenda : rendez-vous relié à une habitude",
   "automation.template_applied": "Modèle de tâches appliqué",
   "automation.deadline_task_created": "Échéance récurrente : tâche créée",
   "deadline.changed": "Échéance récurrente : ajoutée, modifiée ou retirée",

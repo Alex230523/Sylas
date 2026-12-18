@@ -13,6 +13,29 @@ import type { RemoteCalendarInfo } from "./remote";
  * Réglages d'Alex par calendrier : contexte (couleur et filtres), synchronisé
  * ou non, calendrier par défaut pour les événements créés dans SYLAS.
  */
+/**
+ * La casquette qu'un nom de calendrier désigne sans doute possible (plan
+ * unique, étape 03) : la même liste que la migration 0049, qui l'a appliquée
+ * aux calendriers déjà connus. « Teuf » → Amis, « Ménage » → Foyer.
+ */
+const CALENDAR_NAMES: Record<string, string> = Object.fromEntries(
+  (
+    [
+      ["amis", ["teuf", "amis", "ami", "potes", "soirées", "soirees"]],
+      ["famille", ["famille", "family"]],
+      ["couple", ["couple", "amour", "nous"]],
+      ["vacances", ["vacances", "voyages", "voyage", "holidays"]],
+      ["foyer", ["ménage", "menage", "foyer", "maison", "courses"]],
+      ["sport", ["sport", "entraînement", "entrainement", "salle"]],
+      ["sante", ["santé", "sante", "médical", "medical"]],
+    ] as const
+  ).flatMap(([context, names]) => names.map((n) => [n, context])),
+);
+
+export function contextForCalendarName(name: string): string | null {
+  return CALENDAR_NAMES[name.trim().toLowerCase()] ?? null;
+}
+
 export type Calendar = {
   id: string;
   connectorId: string;
@@ -139,19 +162,17 @@ export async function syncCalendarList(
   const seen: string[] = [];
   for (const calendar of remote) {
     seen.push(calendar.url);
+    const name = calendar.displayName.slice(0, 120) || "Calendrier";
+    // Un calendrier NOUVEAU au nom évident (« Teuf », « Ménage ») prend sa casquette, comme l'a fait 0049 pour
+    // ceux d'avant — seulement si le connecteur n'en impose pas d'autre que Perso, et si elle existe encore.
+    // Un calendrier déjà connu garde la sienne : c'est peut-être Alex qui l'a choisie (ON CONFLICT ne la touche pas).
+    const byName = !options.contextId || options.contextId === "perso" ? contextForCalendarName(name) : null;
     await client.query(
       `INSERT INTO calendars (connector_id, remote_url, display_name, remote_color, context_id, writable)
-       VALUES ($1, $2, $3, $4, $5, $6)
+       VALUES ($1, $2, $3, $4, coalesce((SELECT id FROM contexts WHERE id = $7 AND archived_at IS NULL), $5), $6)
        ON CONFLICT (connector_id, remote_url) DO UPDATE SET
          display_name = EXCLUDED.display_name, remote_color = EXCLUDED.remote_color, removed_at = NULL`,
-      [
-        connectorId,
-        calendar.url,
-        calendar.displayName.slice(0, 120) || "Calendrier",
-        normalizeColor(calendar.color),
-        options.contextId ?? null,
-        options.writable ?? true,
-      ],
+      [connectorId, calendar.url, name, normalizeColor(calendar.color), options.contextId ?? null, options.writable ?? true, byName],
     );
   }
   const removed = await client.query<{ id: string }>(
@@ -222,8 +243,11 @@ export async function updateCalendar(
       if (data.contextId !== undefined && data.contextId !== current.context_id) {
         await client.query(`UPDATE calendars SET context_id = $2 WHERE id = $1`, [id, data.contextId]);
         const items = await client.query<{ id: string }>(
+          // Un rendez-vous dont Alex a choisi la casquette à la main la garde (plan unique 03 : son choix d'abord, puis le calendrier).
           `UPDATE items SET context_id = $2
             WHERE id IN (SELECT item_id FROM calendar_events WHERE calendar_id = $1) AND context_id IS DISTINCT FROM $2
+              AND NOT EXISTS (SELECT 1 FROM events ev WHERE ev.item_id = items.id AND ev.type = 'calendar.event_classified'
+                                AND ev.payload->>'via' = 'manual')
             RETURNING id`,
           [id, data.contextId],
         );

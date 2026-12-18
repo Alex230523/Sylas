@@ -3,8 +3,8 @@ import { AppError } from "../lib/errors";
 import { withTransaction, type Queryable } from "../lib/db";
 import type { Actor } from "../lib/audit/audit";
 import { linkItems } from "../lib/items/links";
-import { isLocalDate } from "../lib/time";
-import { createLocalEvent, deleteLocalEvent, type CalendarEvent } from "../domains/calendar/events";
+import { isLocalDate, localDate, localTime, zonedTimeToInstant } from "../lib/time";
+import { createLocalEvent, deleteLocalEvent, updateLocalEvent, type CalendarEvent } from "../domains/calendar/events";
 import { emitEvent } from "../lib/events/events";
 import { getTask, updateTask, type Task } from "../domains/tasks/tasks";
 
@@ -23,6 +23,13 @@ export const planTaskSchema = z.object({
   calendarId: z.uuid().nullish(),
 });
 
+/** Foyer, ou une sous-casquette du foyer : le ménage, l'entretien, les courses. */
+async function isHouseholdContext(db: Queryable, contextId: string | null): Promise<boolean> {
+  if (!contextId) return false;
+  if (contextId === "foyer") return true;
+  return Boolean((await db.query(`SELECT 1 FROM contexts WHERE id = $1 AND parent_id = 'foyer'`, [contextId])).rowCount);
+}
+
 export async function planTaskInCalendar(
   db: Queryable,
   taskId: string,
@@ -34,6 +41,32 @@ export async function planTaskInCalendar(
     const task = await getTask(client, taskId);
     if (!task) throw new AppError("NOT_FOUND");
     if (task.status === "done" || task.status === "cancelled") throw new AppError("CONFLICT", "cette tâche est déjà terminée");
+    // Une tâche du foyer (ménage, entretien, courses) reste UNE tâche avec UN créneau : la replanifier déplace son
+    // créneau à venir au lieu d'en ajouter un second (plan unique 03). Une tâche de projet peut en avoir plusieurs.
+    if (await isHouseholdContext(client, task.contextId)) {
+      const current = (
+        await client.query<{ id: string; starts_at: Date; ends_at: Date }>(
+          `SELECT e.item_id AS id, e.starts_at, e.ends_at
+             FROM item_links l JOIN calendar_events e ON e.item_id = l.to_item_id JOIN items i ON i.id = e.item_id
+            WHERE l.from_item_id = $1 AND l.relation = 'planned_in' AND e.starts_at >= now() AND i.archived_at IS NULL
+              AND NOT e.recurring AND NOT e.all_day AND e.sync_state <> 'pending_delete'
+            ORDER BY e.starts_at LIMIT 1`,
+          [task.id],
+        )
+      ).rows[0];
+      if (current) {
+        const minutes = slot.durationMinutes ?? Math.max(5, Math.round((current.ends_at.getTime() - current.starts_at.getTime()) / 60_000));
+        const end = new Date(zonedTimeToInstant(slot.date, slot.time).getTime() + minutes * 60_000);
+        const event = await updateLocalEvent(
+          client,
+          current.id,
+          { startDate: slot.date, startTime: slot.time, endDate: localDate(end), endTime: localTime(end) },
+          actor,
+        );
+        const updated = await updateTask(client, task.id, { plannedOn: slot.date }, actor);
+        return { task: updated, event };
+      }
+    }
     const event = await createLocalEvent(
       client,
       {

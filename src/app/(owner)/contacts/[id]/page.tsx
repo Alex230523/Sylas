@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatAgo, formatDateTime, formatDay } from "@/components/format";
+import { formatAgo, formatDateTime, formatDay, formatDayLong } from "@/components/format";
 import { ContextChip, Empty, Panel } from "@/components/hud";
 import { LinkManager } from "@/components/items/link-manager";
 import { PersonForm } from "@/components/crm/person-form";
@@ -16,8 +16,11 @@ import {
 import { listContexts } from "@/lib/contexts/contexts";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
-import { localDate } from "@/lib/time";
+import { addDays, localDate, startOfLocalDay } from "@/lib/time";
 import { getCalendarEvent } from "@/domains/calendar/events";
+import { CIRCLE_CONTEXTS } from "@/domains/calendar/circles";
+import { personEvents } from "@/domains/calendar/event-links";
+import { PersonEventForm } from "@/components/crm/person-events";
 import { contactDueOn, formatBirthday, INTERACTION_KINDS, nextBirthday, RELATIONSHIP_KINDS } from "@/domains/crm/format";
 import { listInteractions } from "@/domains/crm/interactions";
 import { getPerson } from "@/domains/crm/people";
@@ -67,13 +70,18 @@ export default async function PersonPage({
   const person = await getPerson(pool, id);
   if (!person) notFound();
   const today = localDate();
-  const [interactions, relationships, links, contexts, meeting] = await Promise.all([
+  const [interactions, relationships, links, contexts, meeting, events] = await Promise.all([
     listInteractions(pool, id, 60),
     listRelationships(pool, id),
     listLinks(pool, id),
     listContexts(pool),
     query["rendez-vous"] ? getCalendarEvent(pool, query["rendez-vous"]) : Promise.resolve(undefined),
+    // Plan unique 03 : ses rendez-vous (invitée, ou reliée dans SYLAS), sur un an de part et d'autre.
+    personEvents(pool, id, startOfLocalDay(addDays(today, -365)), startOfLocalDay(addDays(today, 366)), 8),
   ]);
+  // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
+  const circles = (Object.keys(CIRCLE_CONTEXTS) as (keyof typeof CIRCLE_CONTEXTS)[]).filter((c) => person.tags.includes(c));
+  const circleContext = circles.length === 1 ? CIRCLE_CONTEXTS[circles[0]!] : null;
   const taskLinks = links.filter((l) => l.item.kind === "task" && !l.item.archived);
   const openTasks = (await Promise.all(taskLinks.map((l) => getTask(pool, l.item.id, today)))).filter(
     (t): t is NonNullable<typeof t> => Boolean(t) && !isClosed(t!.status),
@@ -263,6 +271,32 @@ export default async function PersonPage({
           )}
           <hr className="divider" />
           <InteractionForm personId={person.id} />
+        </Panel>
+
+        <Panel id="rendez-vous" title="Rendez-vous" aside={<b>{events.upcoming.length}</b>} span={6}>
+          <div className="stack">
+            {events.upcoming.length === 0 && events.past.length === 0 ? (
+              <Empty>Aucun rendez-vous où cette personne est invitée ou reliée.</Empty>
+            ) : (
+              <ul className="list" style={{ gap: 4 }}>
+                {[...events.upcoming, ...events.past].map((e) => (
+                  <li key={`${e.id}-${e.start.toISOString()}`} className="row">
+                    <Link href={`/agenda/evenements/${e.id}`}>{e.title}</Link>
+                    <span className="mono tiny muted">
+                      {e.allDay ? formatDayLong(localDate(e.start)) : formatDateTime(e.start)} · {e.how}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <PersonEventForm
+              personId={person.id}
+              firstName={person.givenName ?? person.displayName}
+              defaultContext={circleContext}
+              contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))}
+              today={today}
+            />
+          </div>
         </Panel>
 
         <Panel id="taches" title="Tâches ouvertes" aside={<b>{openTasks.length}</b>} span={4}>

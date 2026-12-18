@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { createTask } from "../../src/domains/tasks/tasks";
+import { createPerson } from "../../src/domains/crm/people";
 import { createPool, type Pool } from "../../src/lib/db";
-import { localDate, localTime } from "../../src/lib/time";
+import { addDays, localDate, localTime } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -229,9 +230,9 @@ test("plan 01 : Couple, Famille, Amis, Foyer et Vacances restent des catégories
   for (const [id, target] of [
     ["vacances", /\/voyages$/],
     ["foyer", /\/maison$/],
-    ["couple", /\/agenda$/],
-    ["famille", /\/agenda$/],
-    ["amis", /\/agenda$/],
+    ["couple", /\/contacts\?etiquette=partenaire$/],
+    ["famille", /\/contacts\?etiquette=famille$/],
+    ["amis", /\/contacts\?etiquette=ami$/],
   ] as const) {
     await page.goto(`/projets/${id}`);
     await expect(page).toHaveURL(target);
@@ -363,4 +364,74 @@ test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en dou
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
+});
+
+test("plan 03 : casquette et habitude depuis la fiche, rendez-vous depuis un contact, Vacances en lecture, le foyer dans Maison", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // Un rendez-vous du jour : sa casquette se choisit à la main, son habitude se relie et se coche d'ici.
+  const event = await createLocalEvent(
+    pool,
+    { title: "Séance d'essai (e2e-14b)", startDate: today, startTime: "23:00", endTime: "23:30" },
+    "owner",
+  );
+  await page.goto(`/agenda/evenements/${event.id}`);
+  const tidy = page.getByRole("region", { name: "Casquette et personnes" });
+  await tidy.getByLabel("Casquette").selectOption({ label: "Famille" });
+  await tidy.getByRole("button", { name: "Enregistrer la casquette" }).click();
+  await expect(tidy.getByText("Casquette enregistrée.").first()).toBeVisible();
+  await expect
+    .poll(
+      async () => (await pool.query<{ context_id: string }>(`SELECT context_id FROM items WHERE id = $1`, [event.id])).rows[0]?.context_id,
+    )
+    .toBe("famille");
+  const habit = page.getByRole("region", { name: "Habitude", exact: true });
+  await habit.getByLabel("Habitude reliée").selectOption({ label: "Salle" });
+  await habit.getByRole("button", { name: "Enregistrer l'habitude" }).click();
+  await expect(habit.getByRole("button", { name: /Cocher « Salle » aujourd'hui|Décocher « Salle » aujourd'hui/ })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Depuis un contact : ses rendez-vous, et un nouveau relié à lui seul (aucune invitation envoyée).
+  const person = await createPerson(
+    pool,
+    { givenName: "Lucie", familyName: "Exemple (e2e-14b)", tags: ["famille"], inICloud: false },
+    "owner",
+  );
+  await page.goto(`/contacts/${person.id}`);
+  const meetings = page.getByRole("region", { name: /^Rendez-vous/ });
+  await meetings.getByText("Nouveau rendez-vous avec Lucie").click();
+  const form = meetings.getByRole("form", { name: "Nouveau rendez-vous avec Lucie" });
+  await expect(form.getByLabel("Casquette")).toHaveValue("famille");
+  await form.getByLabel("Titre").fill("Goûter avec Lucie (e2e-14b)");
+  await form.getByLabel("Date").fill(addDays(today, 1));
+  await form.getByRole("button", { name: "Créer le rendez-vous" }).click();
+  await expect(meetings.getByRole("link", { name: "Goûter avec Lucie (e2e-14b)" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Vacances : un rendez-vous de vacances se lit sur Aujourd'hui et mène à Vacances, sans rien d'autre à gérer ici.
+  // Journée entière : elle passe en tête de sa colonne dans la semaine, qui ne montre que six rendez-vous par jour.
+  const holiday = await createLocalEvent(pool, { title: "Départ en congé (e2e-14b)", startDate: today, allDay: true }, "owner");
+  await pool.query(`UPDATE items SET context_id = 'vacances' WHERE id = $1`, [holiday.id]);
+  await page.goto("/?moment=soir");
+  await page
+    .getByRole("region", { name: /Le fil de la journée/ })
+    .getByRole("button", { name: /Départ en congé \(e2e-14b\)/ })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Départ en congé (e2e-14b)" });
+  await expect(dialog.getByRole("link", { name: "Ouvrir dans Vacances" })).toHaveAttribute("href", /^\/voyages/);
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("region", { name: /La semaine/ }).getByRole("link", { name: /Ouvrir dans Vacances : Départ en congé/ }),
+  ).toBeVisible();
+
+  // Le foyer se lit dans Maison, et ses jours prévus s'écrivent sur une habitude sans changer sa fréquence.
+  const chore = await createLocalEvent(
+    pool,
+    { title: "Ménage d'essai (e2e-14b)", startDate: addDays(today, 1), startTime: "10:00" },
+    "owner",
+  );
+  await pool.query(`UPDATE items SET context_id = 'foyer' WHERE id = $1`, [chore.id]);
+  await page.goto("/maison");
+  await expect(page.getByRole("region", { name: /Le foyer/ }).getByRole("link", { name: "Ménage d'essai (e2e-14b)" })).toBeVisible();
+  await page.goto("/journal/habitudes");
+  await expect(page.getByRole("group", { name: /Jours prévus/ }).first()).toBeVisible();
 });
