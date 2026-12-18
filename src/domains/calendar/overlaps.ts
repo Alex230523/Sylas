@@ -48,6 +48,34 @@ export async function acceptedOverlaps(db: Queryable, slotKeys: readonly string[
 }
 
 /**
+ * « Ignorer cette proposition » (plan unique 16) : SYLAS ne propose plus de
+ * régler cette paire, mais le chevauchement reste signalé dans la semaine et
+ * l'agenda — c'est la différence avec `acceptOverlap`.
+ */
+export async function dismissOverlapSuggestion(db: Queryable, input: z.output<typeof overlapAcceptSchema>, actor: Actor): Promise<string> {
+  const key = pairKey(input.first, input.second);
+  const [first, second] = key.split("|") as [string, string];
+  await withTransaction(db, async (client) => {
+    const inserted = await client.query(
+      `INSERT INTO overlap_suggestion_dismissals (pair_key, first_key, second_key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+      [key, first, second],
+    );
+    if (inserted.rowCount) await emitEvent(client, { type: "calendar.overlap_suggestion_dismissed", actor, payload: {} });
+  });
+  return key;
+}
+
+/** Les propositions ignorées parmi des occurrences données (la semaine affichée). */
+export async function dismissedOverlapSuggestions(db: Queryable, slotKeys: readonly string[]): Promise<Set<string>> {
+  if (!slotKeys.length) return new Set();
+  const rows = await db.query<{ pair_key: string }>(
+    `SELECT pair_key FROM overlap_suggestion_dismissals WHERE first_key = ANY($1::text[]) AND second_key = ANY($1::text[])`,
+    [[...new Set(slotKeys)]],
+  );
+  return new Set(rows.rows.map((r) => r.pair_key));
+}
+
+/**
  * Les rendez-vous « flexibles » parmi ceux donnés : reliés à une habitude
  * (la salle), ou rangés dans la casquette Sport ou l'une de ses filles. Un
  * chevauchement avec l'un d'eux n'est qu'un avertissement discret.

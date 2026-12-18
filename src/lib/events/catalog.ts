@@ -119,6 +119,7 @@ export const EVENT_SCHEMAS = {
   // Plan unique 15 : une paire de chevauchement acceptée ou réactivée (aucune clé ni aucun titre).
   "calendar.overlap_accepted": z.object({}),
   "calendar.overlap_reactivated": z.object({}),
+  "calendar.overlap_suggestion_dismissed": z.object({}),
   // Lot 1 · Automatisations du lot (modèles de préparation, échéances récurrentes)
   "automation.template_applied": z.object({ templateId: id, tasksCreated: z.number().int().nonnegative() }),
   "automation.deadline_task_created": z.object({ deadlineId: id, dueOn: z.string() }),
@@ -416,6 +417,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "calendar.event_habit_linked": "Agenda : rendez-vous relié à une habitude",
   "calendar.overlap_accepted": "Agenda : chevauchement gardé cette fois",
   "calendar.overlap_reactivated": "Agenda : alerte de chevauchement réactivée",
+  "calendar.overlap_suggestion_dismissed": "Agenda : proposition de SYLAS ignorée",
   "automation.template_applied": "Modèle de tâches appliqué",
   "automation.deadline_task_created": "Échéance récurrente : tâche créée",
   "deadline.changed": "Échéance récurrente : ajoutée, modifiée ou retirée",

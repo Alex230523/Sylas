@@ -86,8 +86,9 @@ const writesGoThroughActions = {
           },
           {
             name: "@/domains/calendar/overlaps",
-            importNames: ["acceptOverlap", "reactivateOverlap"],
-            message: "Chevauchement gardé ou réactivé : actions « calendar.overlap.accept » et « calendar.overlap.reactivate » (ADR 0045).",
+            importNames: ["acceptOverlap", "reactivateOverlap", "dismissOverlapSuggestion"],
+            message:
+              "Chevauchement gardé, réactivé ou proposition ignorée : actions « calendar.overlap.accept », « calendar.overlap.reactivate » et « calendar.overlap.dismiss_suggestion » (ADR 0045).",
           },
           {
             name: "@/domains/assistant/remarks",
