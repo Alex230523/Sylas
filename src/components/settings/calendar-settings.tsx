@@ -24,9 +24,9 @@ export function GoogleCalendarConnect({
   contexts: Option[];
   accounts: { id: string; label: string; needsAuth: boolean }[];
 }) {
-  const { busy, error, leave, leavingTo } = useAction();
+  const { busy, error, errorCode, leave, leavingTo } = useAction();
   const start = (body: Record<string, unknown>) =>
-    leave(async () => (await api<{ authorizeUrl: string }>("/api/calendar/connect/google", { body })).authorizeUrl);
+    leave("google", async () => (await api<{ authorizeUrl: string }>("/api/calendar/connect/google", { body })).authorizeUrl);
   return (
     <div className="stack">
       {accounts.length > 0 && (
@@ -66,7 +66,7 @@ export function GoogleCalendarConnect({
             {busy ? "Ouverture de la page de Google…" : "Brancher un agenda Google"}
           </button>
           {!ready && <span className="tiny soft">Enregistre d&apos;abord l&apos;application Google dans Réglages › Mails.</span>}
-          <Feedback error={error} />
+          <Feedback error={error} code={errorCode} />
           <LeaveFallback url={leavingTo} provider="Google" />
         </div>
       </form>

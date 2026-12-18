@@ -52,3 +52,12 @@ Sans la lecture des activités, SYLAS refuse le branchement et retire aussitôt 
 - **« Branchement de Strava interrompu : accès refusé chez Strava »** : Alex a refusé sur la page de Strava ; recommencer.
 - **Retour en erreur** : vérifier que l'« Authorization Callback Domain » est exactement le domaine affiché dans Réglages › Sport.
 - **Adresse de l'API** : Strava passe à `https://api-v3.strava.com` le 4 janvier 2027 (l'ancienne adresse s'arrête le 1er juin 2027) ; SYLAS suit ces dates tout seul.
+
+### Si « Brancher » échoue (plan unique 06)
+
+Chaque échec dit quoi faire, le bouton redevient cliquable et ce qui était saisi reste :
+
+- **« reconfirme ton identité »** (connexion de plus de 30 minutes, avant ou au retour de Strava) : cliquer « Reconfirmer mon identité » (Face ID), puis rebrancher. La protection des 30 minutes ne change pas.
+- **« SYLAS ne répond pas »** : vérifier Tailscale, puis réessayer.
+- **« HTTP 502 »**, **« Réponse inattendue »** ou **« n'a pas rendu l'adresse »** : recharger la page, puis rebrancher.
+- **« pas la page de Strava »** : SYLAS a refusé de quitter la page vers une autre adresse ; recharger, puis rebrancher. Si cela se répète, ne pas insister et le signaler.

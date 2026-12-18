@@ -1,3 +1,4 @@
+import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { formatAgo, formatDateTime } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
 import {
@@ -22,9 +23,13 @@ const OPERATION = { create: "Création", update: "Modification", delete: "Suppre
 const STATUS = { pending: "En attente", done: "Envoyé", conflict: "Conflit", failed: "En échec" } as const;
 
 /** Brancher les agendas, régler chaque calendrier, suivre les envois vers Apple Calendar. */
-export default async function AgendaSettingsPage({ searchParams }: { searchParams: Promise<{ branche?: string; erreur?: string }> }) {
+export default async function AgendaSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ branche?: string; erreur?: string; reconfirmer?: string }>;
+}) {
   await requireOwnerPage();
-  const { branche, erreur } = await searchParams;
+  const { branche, erreur, reconfirmer } = await searchParams;
   const pool = getPool();
   const [connectors, calendars, contexts, outbox, apps] = await Promise.all([
     listConnectors(pool),
@@ -61,6 +66,7 @@ export default async function AgendaSettingsPage({ searchParams }: { searchParam
           Branchement interrompu : {erreur}.
         </p>
       )}
+      {erreur && reconfirmer && <ReconfirmIdentity label="Reconfirmer mon identité" />}
       <div className="g">
         <Panel
           id="icloud"

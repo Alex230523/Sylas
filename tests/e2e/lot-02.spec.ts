@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { runAction } from "../../src/actions/run";
 import { createPool, withTransaction, type Pool } from "../../src/lib/db";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
@@ -199,6 +199,105 @@ test("réglages › Mails : applications gardées, et « Brancher » ouvre bien 
   await page.unroute("https://accounts.google.com/**");
   await page.unroute("https://login.microsoftonline.com/**");
   // Les applications restent pour la suite (aucune boîte branchée : la suite du lot ne les lit pas).
+});
+
+test("plan 06 : « Brancher » explique chaque échec, débloque le bouton et garde la saisie", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.goto("/reglages/mails");
+  const connect = page.getByRole("region", { name: "Brancher une boîte" });
+  const button = connect.getByRole("button", { name: /Brancher/ });
+  const label = connect.getByLabel("Nom de la boîte");
+  await label.fill("Gmail du club (échecs)");
+  await connect.getByLabel("Contexte par défaut").selectOption("tigerstorm");
+
+  // Chaque réponse possible de POST /api/mail/accounts, simulée : le message dit quoi faire, rien n'est perdu.
+  const cases: { name: string; respond: (route: Route) => Promise<void>; message: RegExp }[] = [
+    {
+      name: "réseau coupé",
+      respond: (route) => route.abort("internetdisconnected"),
+      message: /SYLAS ne répond pas : vérifie ta connexion/,
+    },
+    {
+      name: "page d'erreur d'un relais",
+      respond: (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad gateway</html>" }),
+      message: /HTTP 502/,
+    },
+    {
+      name: "HTML au lieu de JSON",
+      respond: (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Connexion</title>" }),
+      message: /Réponse inattendue du serveur : recharge la page/,
+    },
+    {
+      name: "adresse absente",
+      respond: (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }),
+      message: /n'a pas rendu l'adresse de Google : recharge la page, puis rebranche/,
+    },
+    {
+      name: "adresse chez un autre fournisseur",
+      respond: (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ authorizeUrl: "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?x=1" }),
+        }),
+      message: /pas la page de Google\) : le branchement est annulé/,
+    },
+    {
+      name: "adresse en http",
+      respond: (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ authorizeUrl: "http://accounts.google.com/x" }),
+        }),
+      message: /pas la page de Google/,
+    },
+  ];
+  for (const failure of cases) {
+    await page.route("**/api/mail/accounts", (route) => failure.respond(route));
+    await button.click();
+    await expect(connect.getByRole("alert"), failure.name).toHaveText(failure.message);
+    await expect(button, failure.name).toBeEnabled();
+    await expect(label, failure.name).toHaveValue("Gmail du club (échecs)");
+    await expect(connect.getByLabel("Contexte par défaut")).toHaveValue("tigerstorm");
+    expect(page.url(), failure.name).toMatch(/\/reglages\/mails/);
+    await page.unroute("**/api/mail/accounts");
+  }
+
+  // Connexion de plus de 30 minutes : la protection reste, et le bouton qui la renouvelle est là.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '40 minutes'`);
+  await button.click();
+  await expect(connect.getByRole("alert")).toHaveText(/reconfirme ton identité/);
+  await expect(connect.getByRole("button", { name: "Reconfirmer mon identité" })).toBeVisible();
+  await expect(button).toBeEnabled();
+  await expect(label).toHaveValue("Gmail du club (échecs)");
+  await expectNoA11yViolations(page);
+
+  // Le retour du fournisseur après 30 minutes : une phrase, pas un code, et la demande n'est pas consommée.
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.goto("/reglages/agenda");
+  await page.route("https://accounts.google.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Fournisseur</title><h1>Page du fournisseur</h1>" }),
+  );
+  await page
+    .getByRole("region", { name: /^Google Agenda/ })
+    .getByRole("button", { name: "Brancher un agenda Google" })
+    .click();
+  await page.waitForURL(/^https:\/\/accounts\.google\.com\//);
+  const state = new URL(page.url()).searchParams.get("state")!;
+  await page.unroute("https://accounts.google.com/**");
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '40 minutes'`);
+  const pending = async () => (await pool.query(`SELECT 1 FROM oauth_states WHERE expires_at > now()`)).rowCount;
+  const before = await pending();
+  await page.goto(`/api/mail/oauth/retour?state=${encodeURIComponent(state)}&code=code-e2e`);
+  await expect(page).toHaveURL(/\/reglages\/agenda\?erreur=.*reconfirmer=1/);
+  const alert = page.getByRole("alert").filter({ hasText: /Branchement interrompu/ });
+  await expect(alert).toHaveText(/ta connexion à SYLAS a plus de 30 minutes : reconfirme ton identité ci-dessous, puis rebranche/);
+  await expect(alert).not.toContainText("RECENT_AUTH_REQUIRED");
+  await expect(page.getByRole("button", { name: "Reconfirmer mon identité" })).toBeVisible();
+  expect(await pending()).toBe(before);
+  await expectNoA11yViolations(page);
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
 });
 
 test("mails : boîte unifiée triée par l'IA, tâche et colis créés par les règles", async () => {

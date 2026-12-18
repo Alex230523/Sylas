@@ -7,7 +7,10 @@ import { listMails } from "@/domains/mail/inbox";
 import { applyRemoteMessage } from "@/domains/mail/mailbox";
 import type { NormalizedMessage } from "@/domains/mail/message";
 import { senderContextFor } from "@/domains/mail/senders";
+import { triagePending } from "@/domains/mail/triage";
+import { setApiKey } from "@/ai/settings";
 import { createTestDatabase, type TestDatabase } from "../support/database";
+import { FakeAnthropic, reply } from "../support/fake-anthropic";
 
 /**
  * Demandes d'Alex du 17/12 contre une vraie base : les mails des personnes du
@@ -15,6 +18,7 @@ import { createTestDatabase, type TestDatabase } from "../support/database";
  * domaine) relié à une casquette y range ses mails, déjà là ou à venir.
  */
 let db: TestDatabase;
+let ai: FakeAnthropic | undefined;
 const keyring = parseKeyring(`k1:${generateKey()}`);
 const owner = { kind: "owner" } as const;
 const ctx = {
@@ -82,6 +86,7 @@ beforeAll(async () => {
   );
 });
 afterAll(async () => {
+  await ai?.stop();
   await db?.drop();
 });
 
@@ -132,5 +137,38 @@ describe("expéditeur relié à une casquette", () => {
     await runAction(db.pool, owner, "mail.sender_context.remove", { sender: "@club.example.test" });
     expect(await senderContextFor(db.pool, "autre@club.example.test")).toBeNull();
     expect(await contextOf("club-1")).toBe("tigerstorm");
+  });
+});
+
+describe("attribution d'un nouveau mail trié par l'IA (plan unique 06)", () => {
+  it("adresse reliée, puis domaine relié, puis proposition de l'IA", async () => {
+    ai = await new FakeAnthropic().start();
+    await setApiKey(db.pool, keyring, ai.apiKey, "owner");
+    // L'IA propose toujours « perso » : seule une casquette d'expéditeur doit pouvoir l'emporter.
+    ai.fallback = () =>
+      reply.json({
+        type: "info",
+        urgency: 2,
+        context: "perso",
+        summary: "Message",
+        dueOn: "",
+        dueReason: "",
+        needsReply: false,
+        parcel: null,
+        appRequest: null,
+      });
+    await withTransaction(db.pool, async (client) => {
+      const triaged = { ...ctx, triageEnabled: true, triageFrom: new Date(Date.now() - 86_400_000) };
+      await applyRemoteMessage(client, triaged, message("ia-adresse", "tresorier@club.example.test", 0));
+      await applyRemoteMessage(client, triaged, message("ia-domaine", "secretaire@club.example.test", 0));
+      await applyRemoteMessage(client, triaged, message("ia-seule", "voisin@ailleurs.example.test", 0));
+    });
+    await runAction(db.pool, owner, "mail.sender_context.set", { sender: "@club.example.test", contextId: "tigerstorm" });
+    await runAction(db.pool, owner, "mail.sender_context.set", { sender: "tresorier@club.example.test", contextId: "pret" });
+    const run = await triagePending(db.pool, { keyring, env: { SYLAS_ANTHROPIC_BASE_URL: ai.url } });
+    expect(run.failed).toBe(0);
+    expect(await contextOf("ia-adresse")).toBe("pret");
+    expect(await contextOf("ia-domaine")).toBe("tigerstorm");
+    expect(await contextOf("ia-seule")).toBe("perso");
   });
 });

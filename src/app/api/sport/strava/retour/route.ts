@@ -1,5 +1,5 @@
+import { returnFailure } from "@/connectors/oauth-return";
 import { finishStravaConnection } from "@/connectors/sport-accounts";
-import { AppError } from "@/lib/errors";
 import { publicUrl } from "@/lib/env";
 import { requestMeta } from "@/server/http";
 import { getKeyring, getLogger, getPool } from "@/server/runtime";
@@ -31,9 +31,10 @@ export async function GET(request: Request) {
     );
     back.searchParams.set("strava", result.profile ? "branche" : "branche-sans-materiel");
   } catch (error) {
-    const message = error instanceof AppError ? error.message || error.code : "le branchement a échoué";
-    if (!(error instanceof AppError)) getLogger().warn("branchement de Strava en échec", { error: String(error) });
-    back.searchParams.set("erreur", message.slice(0, 200));
+    const failure = returnFailure(error);
+    if (!failure.expected) getLogger().warn("branchement de Strava en échec", { error: String(error) });
+    back.searchParams.set("erreur", failure.message.slice(0, 200));
+    if (failure.reconfirm) back.searchParams.set("reconfirmer", "1");
   }
   return Response.redirect(back, 303);
 }

@@ -54,3 +54,32 @@ export async function finishOAuthReturn(
     throw new OAuthReturnError(purpose, error);
   }
 }
+
+/**
+ * Ce qu'un retour refusé dit à Alex (plan unique, étape 06) : toujours une
+ * phrase qui dit quoi faire, jamais un code (« RECENT_AUTH_REQUIRED »). Les
+ * protections ne changent pas ; seule leur explication arrive enfin à l'écran.
+ * `reconfirm` : la page propose le bouton qui renouvelle la connexion.
+ */
+export function returnFailure(error: unknown): { message: string; reconfirm: boolean; expected: boolean } {
+  if (!(error instanceof AppError)) return { message: "le branchement a échoué : rebranche", reconfirm: false, expected: false };
+  switch (error.code) {
+    case "RECENT_AUTH_REQUIRED":
+      return {
+        message: "ta connexion à SYLAS a plus de 30 minutes : reconfirme ton identité ci-dessous, puis rebranche",
+        reconfirm: true,
+        expected: true,
+      };
+    case "UNAUTHENTICATED":
+      return { message: "ta session SYLAS a expiré : reconnecte-toi, puis rebranche", reconfirm: false, expected: true };
+    case "SECURITY_SETUP_REQUIRED":
+      return { message: "termine d'abord la sécurité (passkey et code TOTP), puis rebranche", reconfirm: false, expected: true };
+    default:
+      // Un message écrit par le cœur dit déjà quoi faire ; un code nu ne dit rien.
+      return {
+        message: error.message && error.message !== error.code ? error.message : "le branchement a échoué : rebranche",
+        reconfirm: false,
+        expected: true,
+      };
+  }
+}

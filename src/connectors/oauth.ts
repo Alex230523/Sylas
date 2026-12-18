@@ -371,6 +371,19 @@ export async function consumeAuthorization(
   };
 }
 
+/**
+ * À quoi sert une demande encore en cours, SANS la consommer : quand le retour
+ * est refusé avant même de lire la demande (connexion de plus de 30 minutes),
+ * Alex doit revenir sur la page d'où il est parti (Agenda ou Mails), et la
+ * demande reste utilisable jusqu'à son expiration.
+ */
+export async function pendingPurpose(db: Queryable, state: string | null): Promise<OAuthPurpose | null> {
+  if (!state || !/^[A-Za-z0-9_-]{20,100}$/.test(state)) return null;
+  const row = (await db.query<{ account: unknown }>(`SELECT account FROM oauth_states WHERE state_hash = $1`, [sha256(state)])).rows[0];
+  const parsed = pendingAccountSchema.safeParse(row?.account);
+  return parsed.success ? parsed.data.purpose : null;
+}
+
 // ── Jetons ──────────────────────────────────────────────────────────────
 
 export const oauthSecretsSchema = z.object({
