@@ -19,7 +19,7 @@ const KIND_LABELS = { event: "Rendez-vous", task: "Tâche", slot: "Prises", parc
  * (plein pour un rendez-vous, creux pour une tâche), l'intitulé et sa seconde
  * ligne, puis le badge et l'action directe à droite. L'action (Fait, C'est
  * pris, Rejoindre, Suivre…) est un bouton à côté de la ligne, jamais dedans :
- * cliquer « Fait » ne ouvre pas la fiche. Le reste de la ligne ouvre la fenêtre
+ * cliquer « Fait » n'ouvre pas la fiche. Le reste de la ligne ouvre la fenêtre
  * de détail.
  *
  * L'heure avance dans le navigateur (chaque demi-minute) : filet bleu

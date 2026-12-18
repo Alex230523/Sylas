@@ -52,7 +52,7 @@ export type FeedEntry = {
   vacationHref?: string;
 };
 
-/** Une ligne est imminente quand elle commence dans l'heure (fond lavande). */
+/** Une ligne est imminente quand elle commence dans l'heure, ou, à défaut, quand elle est en cours (fond lavande). */
 export const IMMINENT_MINUTES = 60;
 
 export type FeedState = {
@@ -69,10 +69,12 @@ export function feedState(entries: readonly FeedEntry[], now: Date): FeedState {
   // Le filet passe avant la première ligne à heure qui n'a pas encore commencé.
   let nowIndex = entries.findIndex((e) => e.start !== null && Date.parse(e.start) > t);
   if (nowIndex === -1) nowIndex = entries.length;
-  const next = entries.find(
-    (e) => e.start !== null && !e.done && !e.cancelled && Date.parse(e.start) > t && Date.parse(e.start) - t <= IMMINENT_MINUTES * 60_000,
-  );
-  return { nowIndex, imminent: next?.key ?? null, past };
+  // Ce qui commence dans l'heure d'abord (c'est ce qu'il ne faut pas rater), sinon ce qui est en cours :
+  // une ligne reste surlignée tant qu'on y est.
+  const open = (e: FeedEntry) => e.start !== null && !e.done && !e.cancelled;
+  const current = entries.find((e) => open(e) && Date.parse(e.start!) <= t && e.end !== null && Date.parse(e.end) > t);
+  const next = entries.find((e) => open(e) && Date.parse(e.start!) > t && Date.parse(e.start!) - t <= IMMINENT_MINUTES * 60_000);
+  return { nowIndex, imminent: (next ?? current)?.key ?? null, past };
 }
 
 /** Les rendez-vous qui se chevauchent (annulés exclus) : chacun reçoit le badge « En même temps ». */

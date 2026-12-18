@@ -58,6 +58,10 @@ describe("feedState", () => {
     const state = feedState(day, at("09:45"));
     expect(state.past.has("reunion")).toBe(false);
     expect(day[state.nowIndex]?.key).toBe("rappel");
+    // En cours et rien dans l'heure : elle reste surlignée.
+    expect(state.imminent).toBe("reunion");
+    // Une ligne qui commence dans l'heure passe devant celle en cours.
+    expect(feedState(day, at("10:05")).imminent).toBe("rappel");
   });
 
   it("une ligne réalisée ou annulée n'est jamais imminente", () => {
