@@ -14,6 +14,7 @@ import { PendingWorkoutActions } from "@/components/sport/workout-forms";
 import { toTaskItem } from "@/components/tasks/to-item";
 import { DayFeed, type FeedEntry } from "@/components/today/day-feed";
 import { NextUp } from "@/components/today/next-up";
+import { NextTrip } from "@/components/today/next-trip";
 import { TodayFrame } from "@/components/today/today-frame";
 import { ProjectsPanel } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
@@ -21,8 +22,11 @@ import { FinancesPanel } from "@/components/today/finances";
 import { SportViews } from "@/components/today/sport-views";
 import { addDays, daysBetween, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "@/lib/time";
 import {
+  briefingHighlights,
   conflictSuggestion,
   habitForEvent,
+  listenMinutes,
+  spokenTime,
   MOMENTS,
   momentGreeting,
   momentOf,
@@ -460,17 +464,27 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   ].filter(Boolean);
   // Chaque bloc du moment salue à sa façon : le briefing du matin dit bonjour même lu à 19 h.
   const greet = (m: Moment) => `${momentGreeting(m)} ${firstName}.`;
+  // Plan unique 08 : le trajet des prochains rendez-vous qui ont un lieu (train et météo, quand on les connaît).
+  const travel = Object.fromEntries(
+    upcoming
+      .filter((u) => u.kind === "event" && u.location && Date.parse(u.start) > now.getTime())
+      .slice(0, 3)
+      .map((u) => [
+        u.id,
+        <Suspense key={u.id} fallback={null}>
+          <NextTrip eventId={u.id} start={u.start} appointments={appointmentTrainsLive} weather={weather} />
+        </Suspense>,
+      ]),
+  );
+  // Les trois points saillants du briefing ; ses chiffres du jour sont déjà dans la phrase d'accueil.
+  const highlights = briefing ? briefingHighlights(briefing.content) : [];
 
   return (
     <TodayFrame
       initialMoment={moment}
-      banner={<NextUp items={upcoming} renderedAt={now.toISOString()} />}
-      heading={
-        <header className="today-title">
-          <h1>Aujourd&apos;hui</h1>
-          <p className="soft">{formatDayLong(today)}</p>
-        </header>
-      }
+      banner={<NextUp items={upcoming} renderedAt={now.toISOString()} travel={travel} />}
+      // Le titre visible a cédé sa place (plan unique 08) : la date est dans le briefing, le titre reste pour les lecteurs d'écran.
+      heading={<h1 className="sr">Aujourd&apos;hui, {formatDayLong(today)}</h1>}
       initialHat={hat}
       // Le Homestead n'est pas une casquette du quotidien : pas de filtre pour lui ici.
       hats={contexts.filter((c) => c.id !== "homestead" && !c.parent_id).map((c) => ({ id: c.id, label: c.label, color: c.color }))}
@@ -480,19 +494,40 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <div className="today-hero" data-for="matin">
         <Panel
           id="briefing"
-          title={assistantOn ? "Briefing du matin" : "Bonjour"}
+          title={
+            assistantOn ? `Briefing du ${formatDayLong(today)}${briefing ? ` · écrit à ${spokenTime(briefing.createdAt)}` : ""}` : "Bonjour"
+          }
           span={8}
-          aside={assistantOn ? briefing ? <ListenButton text={briefing.content} /> : <span>6 h 30</span> : undefined}
+          aside={
+            assistantOn ? (
+              // Les briefings et revues des jours passés restent à un clic.
+              <Link href="/assistant/textes">Archives</Link>
+            ) : undefined
+          }
         >
           <div className="briefing">
             <Orb />
-            <div className="stack" style={{ gap: 8 }}>
+            <div className="stack" style={{ gap: 10 }}>
               <p className="hero-line">
                 {greet("matin")} {summary.join(" ") || "Rien ne presse pour l'instant."}
               </p>
+              {highlights.length > 0 && (
+                <ul className="briefing-points" aria-label="Points saillants">
+                  {highlights.map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
+              )}
               {assistantOn &&
                 (briefing ? (
-                  <div className="prose">{briefing.content}</div>
+                  highlights.length > 0 ? (
+                    <details className="briefing-full">
+                      <summary>Lire tout le briefing</summary>
+                      <div className="prose">{briefing.content}</div>
+                    </details>
+                  ) : (
+                    <div className="prose">{briefing.content}</div>
+                  )
                 ) : (
                   <Empty>
                     Le briefing du jour s&apos;écrit à 6 h 30
@@ -505,9 +540,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   <Link className="btn primary" href="/assistant">
                     Parler à SYLAS
                   </Link>
-                  <Link className="btn" href="/assistant/textes">
-                    Briefings et revues
-                  </Link>
+                  {briefing && (
+                    <ListenButton text={briefing.content} label={`Écouter · ${listenMinutes(briefing.content)} min`} className="btn" />
+                  )}
                 </p>
               )}
             </div>

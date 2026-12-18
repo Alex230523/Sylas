@@ -839,6 +839,10 @@ legend {
 /* ── Tableaux ───────────────────────────────────────────────────────────── */
 .table-wrap {
   overflow-x: auto;
+  /* Bloc conteneur : un texte pour lecteur d'écran (.sr, en position absolue) placé dans un cadre qui défile
+     se positionnait sinon par rapport à la page, et l'élargissait sur téléphone (la semaine d'Aujourd'hui :
+     266 px de trop à 390 px de large, plan unique 08). */
+  position: relative;
 }
 /* Colonne secondaire : masquée sur téléphone pour que l'essentiel (ex. l'expiration) reste visible sans défiler. */
 @media (max-width: 700px) {
@@ -3925,11 +3929,19 @@ tr[aria-current="true"] td {
   background: var(--chip, var(--muted));
 }
 
-/* Bandeau « Prochaine chose » : il reste en haut quand on fait défiler. */
-.next-up {
+/* En haut d'Aujourd'hui (plan unique 08) : le ruban bleu « Prochaine chose » et, à côté, le mode
+   concentration en bouton blanc. Les deux restent en haut quand on fait défiler. */
+.today-top {
   position: sticky;
   top: 0;
   z-index: 5;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.next-up {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3939,6 +3951,24 @@ tr[aria-current="true"] td {
   border-radius: var(--radius-small);
   padding: 8px 10px 8px 16px;
   min-height: 52px;
+}
+.focus-out {
+  flex: none;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+}
+@media (max-width: 700px) {
+  .focus-out {
+    max-width: 120px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+  }
 }
 .next-up a {
   color: inherit;
@@ -3962,19 +3992,8 @@ tr[aria-current="true"] td {
 .next-up-meta {
   font-size: 13px;
 }
-.today-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-}
-.today-title h1 {
-  margin: 0;
-  font-size: 26px;
-  font-weight: 600;
-}
-.today-title p {
-  margin: 0;
+.next-up-trip {
+  opacity: 0.95;
 }
 .today-hero {
   display: grid;
@@ -3999,6 +4018,24 @@ tr[aria-current="true"] td {
   font-size: 18px;
   font-weight: 600;
   line-height: 1.4;
+}
+/* Les trois points saillants du briefing ; le texte entier se déplie dessous. */
+.briefing-points {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+.briefing-full > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-soft);
+  padding: 12px 0;
+}
+/* La météo, teintée de bleu, sur le tiers droit à côté du briefing. */
+.today-hero > #meteo {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--border));
 }
 .weather {
   display: flex;

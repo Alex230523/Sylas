@@ -1,4 +1,4 @@
-import { addDays, localDate, startOfWeek, zonedParts } from "./time";
+import { addDays, localDate, localTime, startOfWeek, zonedParts } from "./time";
 
 /**
  * Calculs purs de la page « Aujourd'hui » (lot 14B) : le moment de la journée,
@@ -59,6 +59,59 @@ export function describeCountdown(target: Date, now: Date, ongoing: boolean): st
     minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, "0")}` : ""}`;
   if (ongoing) return `encore ${text}`;
   return minutes === 0 ? "maintenant" : `dans ${text}`;
+}
+
+/** « 16:40 » → « 16 h 40 », « 09:00 » → « 9 h » : l'heure comme on la dit. */
+export function spokenTime(date: Date): string {
+  const [h, m] = localTime(date).split(":");
+  return m === "00" ? `${Number(h)} h` : `${Number(h)} h ${m}`;
+}
+
+/**
+ * La ligne du trajet dans le bandeau (plan unique 08) : départ, moyen, durée, d'après un train réel
+ * (iRail). Le retard annoncé décale le départ. Rien d'inventé : sans train, pas de ligne.
+ */
+export function describeDeparture(trip: { departure: string; departureDelay: number; durationMinutes: number; train: string | null }): {
+  leaveAt: Date;
+  text: string;
+} {
+  const leaveAt = new Date(Date.parse(trip.departure) + trip.departureDelay * 60_000);
+  const duration =
+    trip.durationMinutes < 60
+      ? `${trip.durationMinutes} min`
+      : `${Math.floor(trip.durationMinutes / 60)} h${trip.durationMinutes % 60 ? ` ${String(trip.durationMinutes % 60).padStart(2, "0")}` : ""}`;
+  return { leaveAt, text: `Pars à ${spokenTime(leaveAt)} · ${trip.train ? `train ${trip.train}` : "train"} · ${duration}` };
+}
+
+/**
+ * Les trois points saillants du briefing (plan unique 08) : ses puces s'il en a, sinon ses phrases,
+ * sans la phrase d'accueil. Le texte entier reste lisible juste dessous.
+ */
+export function briefingHighlights(content: string, max = 3): string[] {
+  const lines = content
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const bullets = lines.filter((l) => /^[-•*]\s+/.test(l)).map((l) => l.replace(/^[-•*]\s+/, ""));
+  if (bullets.length) return bullets.slice(0, max);
+  const sentences = lines
+    .join(" ")
+    // Une phrase finit par . ! ? ou … suivi d'une majuscule (« 9 h 30. Le budget… ») ; « M. Dupont » reste entier.
+    .split(/(?<=[^A-Z][.!?…])\s+(?=[«"A-ZÀ-ÖØ-Þ])/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return sentences.filter((x) => !/^(bonjour|bonsoir|salut)\b/i.test(x)).slice(0, max);
+}
+
+/** Durée d'écoute d'un texte lu à voix haute (environ 150 mots par minute), arrondie à la minute, une au moins. */
+export function listenMinutes(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 150));
+}
+
+/** Minuit est passé depuis l'affichage : la page montre la veille et doit être relue (sans recharger). */
+export function dayChanged(renderedAt: string, now: Date): boolean {
+  return localDate(new Date(renderedAt)) !== localDate(now);
 }
 
 export type WeekEvent = {

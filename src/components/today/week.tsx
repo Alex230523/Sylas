@@ -40,7 +40,8 @@ export function WeekPanel({
       title="La semaine"
       span={12}
       aside={
-        <span>
+        // Un lien au milieu d'un texte se distingue autrement que par sa couleur (axe, téléphone : plan unique 08).
+        <span className="inline-links">
           {conflicts > 0 && `${conflicts} conflit${conflicts > 1 ? "s" : ""} · `}
           {loaded > 0 && `${loaded} journée${loaded > 1 ? "s" : ""} chargée${loaded > 1 ? "s" : ""} · `}
           <Link href="/agenda">Ouvrir l&apos;agenda</Link>

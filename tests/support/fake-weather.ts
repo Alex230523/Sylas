@@ -32,6 +32,17 @@ export class FakeWeather {
       res.end(
         JSON.stringify({
           current: { time: `${today}T07:00`, temperature_2m: 6.6, weather_code: 3, wind_speed_10m: 14.2 },
+          // Prévision horaire (plan unique 08) : pluie l'après-midi, comme le reste de la journée.
+          ...(url.searchParams.get("hourly")
+            ? {
+                hourly: {
+                  time: Array.from({ length: 24 }, (_, h) => `${today}T${String(h).padStart(2, "0")}:00`),
+                  temperature_2m: Array.from({ length: 24 }, (_, h) => (h < 12 ? 4 : 8)),
+                  weather_code: Array.from({ length: 24 }, (_, h) => (h < 12 ? 3 : 61)),
+                  precipitation_probability: Array.from({ length: 24 }, (_, h) => (h < 12 ? 10 : 70)),
+                },
+              }
+            : {}),
           daily: {
             time: [today],
             weather_code: [61],

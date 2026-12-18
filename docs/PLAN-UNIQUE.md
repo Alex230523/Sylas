@@ -29,7 +29,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 05  | Comparer le Mac à la version servie (lecture seule)         | —          | **en revue** | #129, voir ci-dessous |
 | 06  | Vérifier OAuth et les règles mail                           | —          | **en revue** | #130, voir ci-dessous |
 | 07  | Débloquer les clics et les fenêtres                         | —          | **en revue** | #131, voir ci-dessous |
-| 08  | En-tête et briefing                                         | 01         | à faire      |                       |
+| 08  | En-tête et briefing                                         | 01         | **en revue** | voir ci-dessous       |
 | 09  | Capture et composition                                      | 02         | à faire      |                       |
 | 10  | Fil chronologique                                           | 08         | à faire      |                       |
 | 11  | Tâches, attentes et alertes                                 | 10         | à faire      |                       |
@@ -210,3 +210,23 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Distingué.** Cible réelle : la carte entière (souris, clavier, toucher loin du titre) et le trophée d'Aujourd'hui (`/hall-of-fame#trophee-…`, encadré à l'arrivée). Titre décoratif : un trophée de la page Hall of Fame n'est pas un lien et n'en a pas l'air. Erreur réseau : la page hors ligne (« Sans réseau », « Revenir à SYLAS ») au lieu d'une page d'erreur ; une action échouée dans la fenêtre dit « SYLAS ne répond pas : vérifie ta connexion (Tailscale), puis réessaie », garde la saisie et un nouvel essai n'écrit qu'une fois. Session expirée : la page de connexion, sans fenêtre fantôme. Lien direct `/projets/tigerstorm` : une page entière.
 
 **Non exécuté ici.** Safari et l'application installée sur l'iPhone (WebKit absent de cet environnement) ; la vraie veille d'un Mac ou d'un iPhone (simulée par le gel de la page).
+
+## Étape 08 — En-tête et briefing
+
+**Référence.** M1 (capture d'écran du 18/12) n'est pas jointe ; la présentation suit le texte de l'étape et l'artboard « Version 2 — Aujourd'hui, complet » du canevas de maquettes (même ruban, mêmes blocs).
+
+**Existant (337b077 et suivants).** Le ruban contenait déjà le compte à rebours, l'heure, l'itinéraire et le mode concentration (dedans) ; au-dessus des blocs, un titre « Aujourd'hui » et la date ; le briefing avait « Écouter » en titre de panneau et deux boutons (« Parler à SYLAS », « Briefings et revues ») ; la météo était un panneau blanc.
+
+**Ce qui change.**
+
+- Le ruban bleu regroupe la prochaine chose ; **Mode concentration** devient un bouton blanc à côté (`.today-top`, collé en haut). Le titre visible disparaît ; le `h1` reste pour les lecteurs d'écran (« Aujourd'hui, vendredi 18 décembre »).
+- **Trajet** (`NextTrip`, sous Suspense) : quand un train d'iRail arrive à temps pour le rendez-vous, « Pars à 16 h 12 · train IC 1534 · 25 min », et la météo à l'heure du départ (« au départ : 8 °C, pluie, risque 70 % ») ; sans train, la météo à l'heure du rendez-vous ; sans rien, aucune ligne. Aucune durée à pied ou en voiture devinée. La météo lit maintenant la prévision horaire d'Open-Meteo (même appel, mêmes coordonnées arrondies).
+- **Briefing** sur deux tiers : titre « Briefing du <jour> · écrit à <heure> », orbe, phrase d'accueil avec les chiffres du jour, **trois points saillants** (`briefingHighlights` : les puces du briefing, sinon ses phrases sans l'accueil), texte entier à déplier, **Parler à SYLAS** et **Écouter · N min** réunis ; les archives restent à un clic (« Archives » en titre). **Météo** bleutée sur un tiers.
+- **Minuit** : passé minuit à Bruxelles, la page se relit une fois (`router.refresh`, données seulement), pour que le ruban et le briefing suivent le jour.
+- **Débordement sur téléphone, trouvé en route** : un texte pour lecteur d'écran (« Ouvrir dans Vacances : … », étape 03) dans la semaine, cadre qui défile sans être bloc conteneur, élargissait Aujourd'hui de 266 px à 390 px. `.table-wrap` est maintenant `position: relative`. Et le lien « Ouvrir l'agenda » au milieu du texte de la semaine est souligné (axe : `link-in-text-block`).
+
+**États.** Sans météo : pas de ligne de météo, panneau sans météo. Sans adresse : pas d'itinéraire ni de trajet. Sans voix (navigateur sans synthèse vocale) : pas de bouton « Écouter ». Sans briefing : la phrase d'accueil et ses chiffres, et « Le briefing du jour s'écrit à 6 h 30… Le lancer maintenant ». Sans rien d'agendé : « Plus rien d'agendé aujourd'hui », le bouton de concentration reste. Panne d'iRail : la ligne garde la météo.
+
+**Tests.** Unitaires `today-header` (heure dite, départ retard compris, météo d'une heure, prévision horaire lue ou absente, `NextTrip` avec et sans train, panne d'iRail, points saillants, durée d'écoute, minuit à Bruxelles et jour de 25 heures) ; E2E `lot-14b` « plan 08 » à 1440 et 390 px (ruban et bouton côte à côte, bouton blanc, moments à gauche et filtres à droite, briefing ≈ deux fois la météo, météo teintée, pas de débordement, axe, minuit sans rechargement) ; `lot-02` (points saillants, texte entier, « Écouter · N min », Archives).
+
+**Non vérifié ici.** Le rendu exact de M1 (image absente) ; Safari ; la ligne de trajet avec de vrais horaires d'iRail (simulés dans les tests unitaires).
