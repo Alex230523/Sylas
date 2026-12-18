@@ -202,6 +202,42 @@ test("la carte Tigerstorm s'ouvre en fenêtre : un sponsor et une journée défr
   await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
 });
 
+test("plan 01 : Couple, Famille, Amis, Foyer et Vacances restent des catégories, jamais des cartes projet", async () => {
+  // Chaque catégorie a un rendez-vous et une tâche du jour : avant le correctif, elles avaient leur carte et leur bulle.
+  for (const id of ["couple", "famille", "amis", "foyer", "vacances"]) {
+    const event = await createLocalEvent(pool, { title: `Moment ${id} (e2e-14b)`, startDate: today, startTime: "21:00" }, "owner");
+    await pool.query(`UPDATE items SET context_id = $2 WHERE id = $1`, [event.id, id]);
+    await createTask(pool, { title: `À faire ${id} (e2e-14b)`, contextId: id, dueOn: today }, "owner");
+  }
+  const LABELS = ["Couple", "Famille", "Amis", "Foyer", "Vacances"];
+  for (const path of ["/", "/hub"]) {
+    await page.goto(path);
+    const projects = page.getByRole("region", { name: /^Projets/ });
+    await expect(projects.getByRole("heading", { name: "Tigerstorm", exact: true })).toBeVisible();
+    for (const label of LABELS) await expect(projects.getByRole("heading", { name: label, exact: true })).toHaveCount(0);
+  }
+  // Le compteur de /hub est celui des cartes affichées.
+  const cards = await page
+    .getByRole("region", { name: /^Projets/ })
+    .getByRole("listitem")
+    .count();
+  await expect(page.getByRole("heading", { name: `Projets ${cards}`, exact: true })).toBeVisible();
+  // Les catégories restent dans l'agenda, avec leurs événements.
+  await page.goto("/agenda");
+  await expect(page.getByText("Moment couple (e2e-14b)").first()).toBeVisible();
+  // Un ancien lien direct mène à l'espace de la catégorie.
+  for (const [id, target] of [
+    ["vacances", /\/voyages$/],
+    ["foyer", /\/maison$/],
+    ["couple", /\/agenda$/],
+    ["famille", /\/agenda$/],
+    ["amis", /\/agenda$/],
+  ] as const) {
+    await page.goto(`/projets/${id}`);
+    await expect(page).toHaveURL(target);
+  }
+});
+
 test("ouverte directement, la fenêtre Prêt est une page : un versement et ses repères", async () => {
   await page.goto("/projets/pret?periode=1a");
   await expect(page.getByRole("heading", { name: "Prêt", level: 1 })).toBeVisible();

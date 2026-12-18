@@ -4,6 +4,7 @@ import { formatAgo } from "@/components/format";
 import { ConnectorActions } from "@/components/connectors/connector-actions";
 import { ConnectAppForm, GithubForm } from "@/components/settings/hub-settings";
 import { listContexts } from "@/lib/contexts/contexts";
+import { projectContexts } from "@/lib/contexts/projects";
 import { getConnector } from "@/connectors/store";
 import { GITHUB_CONNECTOR_ID } from "@/connectors/hub-accounts";
 import { listHubApps } from "@/domains/hub/hub";
@@ -35,7 +36,7 @@ export default async function HubSettingsPage() {
         </p>
       </div>
       <Panel id="brancher-app" title="Brancher une application" span={12}>
-        <ConnectAppForm contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))} />
+        <ConnectAppForm contexts={projectContexts(contexts.filter((c) => !c.archived_at)).map((c) => ({ id: c.id, label: c.label }))} />
       </Panel>
       <section className="panel" aria-labelledby="apps">
         <h2 id="apps" className="lbl">

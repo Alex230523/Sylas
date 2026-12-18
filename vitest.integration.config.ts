@@ -8,7 +8,11 @@ import { defineConfig } from "vitest/config";
  */
 export default defineConfig({
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // Les cartes projet (src/server/project-cards.ts) se vérifient contre une vraie base (voir tests/support/server-only.ts).
+      "server-only": fileURLToPath(new URL("./tests/support/server-only.ts", import.meta.url)),
+    },
   },
   test: {
     include: ["tests/integration/**/*.integration.ts"],

@@ -1,0 +1,92 @@
+# Plan unique du 18 décembre 2026 — suivi
+
+Le plan d'amélioration remis par Alex le 18/12/2026 (« SYLAS • Plan unique pour Claude Code », 45 étapes, 2 audits, 8 maquettes M1 à M8) regroupe ses demandes précédentes et ses dernières corrections. Le document lui-même reste hors du dépôt ; ce fichier en tient l'avancement. Les numéros du plan sont **indépendants des lots** du dépôt.
+
+Règle : **une étape à la fois**, sur le numéro donné par Alex. Une étape n'est « faite » que si son comportement est vérifié par des tests (et une recette quand il le faut), jamais parce que du code existe. Aucun déploiement, aucune opération extérieure réelle, aucune donnée privée dans les journaux ou les captures.
+
+## Règles prioritaires (valables pour chaque étape)
+
+| Catégorie | Gestion principale               | Calendrier                       | Aujourd'hui et Projets                                                             |
+| --------- | -------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------- |
+| Couple    | Contacts et cercle Couple        | Événements et participants liés  | Aucune carte projet                                                                |
+| Famille   | Contacts et cercle Famille       | Idem, avec rendez-vous familiaux | Aucune carte projet                                                                |
+| Amis      | Contacts et cercle Amis          | Inclut le calendrier Teuf        | Aucune carte projet                                                                |
+| Foyer     | Maison / Home, courses, routines | Inclut Ménage et entretien       | Aucune carte projet                                                                |
+| Vacances  | Vacances dans Voyages            | Séjours et événements planifiés  | Aucune carte projet ; créneau en lecture seule sur Aujourd'hui, lien vers Vacances |
+
+Une catégorie organise des données ; elle ne devient pas un projet. Les maquettes priment sur les exemples ; leurs chiffres sont illustratifs.
+
+## Avancement
+
+État : **à faire**, **en cours**, **en revue** (pull request ouverte, tests verts), **fait** (fusionné), **déjà couvert** (vérifié, rien à changer).
+
+| N°  | Étape                                                       | Dépend de  | État         | Pull request / preuve |
+| --- | ----------------------------------------------------------- | ---------- | ------------ | --------------------- |
+| 01  | Séparer catégories de calendrier et projets                 | —          | **en revue** | #125, voir ci-dessous |
+| 02  | Menu latéral : retirer « DOMAINES » et les doublons         | 01         | à faire      |                       |
+| 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | à faire      |                       |
+| 04  | Stabiliser la CI à minuit                                   | —          | à faire      |                       |
+| 05  | Comparer le Mac à la version servie (lecture seule)         | —          | à faire      |                       |
+| 06  | Vérifier OAuth et les règles mail                           | —          | à faire      |                       |
+| 07  | Débloquer les clics et les fenêtres                         | —          | à faire      |                       |
+| 08  | En-tête et briefing                                         | 01         | à faire      |                       |
+| 09  | Capture et composition                                      | 02         | à faire      |                       |
+| 10  | Fil chronologique                                           | 08         | à faire      |                       |
+| 11  | Tâches, attentes et alertes                                 | 10         | à faire      |                       |
+| 12  | Santé et sport (aperçu)                                     | —          | à faire      |                       |
+| 13  | Agenda : lecture et création                                | —          | à faire      |                       |
+| 14  | Agenda : gestes et déplacement                              | 13         | à faire      |                       |
+| 15  | Agenda : chevauchements acceptés                            | 13         | à faire      |                       |
+| 16  | Semaine et arbitrage                                        | 15         | à faire      |                       |
+| 17  | Hall of Fame (bandeau)                                      | 07         | à faire      |                       |
+| 18  | Socle des douze fenêtres                                    | 07, 10     | à faire      |                       |
+| 19  | Réunions, anniversaires et voyages                          | 18, 03     | à faire      |                       |
+| 20  | Séances, rendez-vous médicaux et prises                     | 18         | à faire      |                       |
+| 21  | Colis, factures et dossiers projet                          | 18         | à faire      |                       |
+| 22  | Tâches, validations et mails                                | 18         | à faire      |                       |
+| 23  | Habitudes et mesures                                        | 03         | à faire      |                       |
+| 24  | Concentration                                               | —          | à faire      |                       |
+| 25  | Prévision financière commune                                | —          | à faire      |                       |
+| 26  | Page Finances                                               | 25         | à faire      |                       |
+| 27  | Finances sur Aujourd'hui                                    | 25, 26     | à faire      |                       |
+| 28  | Projets : vue de pilotage                                   | 01         | à faire      |                       |
+| 29  | Cartes Mes projets                                          | 01, 28     | à faire      |                       |
+| 30  | Fenêtre projet commune                                      | 07, 29     | à faire      |                       |
+| 31  | Tigerstorm : club et défraiements                           | 30         | à faire      |                       |
+| 32  | Tigerstorm : finances du club                               | 30, 25     | à faire      |                       |
+| 33  | PRÊT : activité et support                                  | 30         | à faire      |                       |
+| 34  | PRÊT : revenus personnels                                   | 30         | à faire      |                       |
+| 35  | Contacts : fusion avec accord                               | 03         | à faire      |                       |
+| 36  | Santé : contacts d'urgence                                  | 35         | à faire      |                       |
+| 37  | Mutuelle : lire et vérifier un contrat                      | —          | à faire      |                       |
+| 38  | Assurance employeur et remboursements                       | 37         | à faire      |                       |
+| 39  | Sport : aperçu et matériel                                  | 12         | à faire      |                       |
+| 40  | Salle : bibliothèque et modèles                             | 39         | à faire      |                       |
+| 41  | Salle : performances et muscles                             | 40         | à faire      |                       |
+| 42  | Course et planification dans l'agenda                       | 13, 40     | à faire      |                       |
+| 43  | Objectifs et Hall of Fame                                   | 41, 42     | à faire      |                       |
+| 44  | Conseils facultatifs                                        | 41, 42, 43 | à faire      |                       |
+| 45  | Recette finale des 18 vues                                  | toutes     | à faire      |                       |
+
+Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 », « Consommer le calcul 25 »…) et celles du code : un composant partagé avant ses usages (la fenêtre du 18 avant les fiches 19 à 22), la règle des catégories (01) avant tout ce qui touche aux projets ou aux catégories.
+
+## Étape 01 — Séparer catégories de calendrier et projets
+
+**Constat sur 337b077 (vérifié).** `src/server/project-cards.ts` n'excluait que `perso`, `sante`, `sport` et `homestead` : Couple, Famille, Amis, Vacances (sous-casquettes de Perso) et Foyer avaient chacun leur carte sur Aujourd'hui et dans Projets (/hub), leur bulle rouge dès qu'une tâche du jour les portait, et une fenêtre /projets/<id>. Le test d'intégration ajouté échoue sur l'ancien fichier (« expected [ 'couple', 'famille', 'amis', … ] to not include 'couple' »).
+
+**Ce qui change.**
+
+- Une seule règle, dans le cœur : `src/lib/contexts/projects.ts` (`isProjectContext`, `projectContexts`). Elle tient aux identifiants stables (`couple`, `famille`, `amis`, `foyer`, `vacances`, plus `perso`, `sante`, `sport`, `homestead`), jamais aux libellés ; une sous-casquette d'une casquette personnelle est personnelle, une sous-casquette d'un projet reste un projet. Ni masquage CSS, ni migration, ni liste limitée aux projets d'exemple.
+- Appliquée côté serveur partout où un projet se liste ou s'ouvre : cartes d'Aujourd'hui et de /hub (`buildProjectCards`, partagé par la page propriétaire et `loadProjectCards`), compteur de /hub, choix du projet d'une application branchée (Réglages › Applications des projets), fenêtre `/projets/[id]` (page et fenêtre interceptée).
+- Ancien lien `/projets/<catégorie>` : redirection vers son espace — Vacances → /voyages, Foyer → /maison, Couple, Famille, Amis et Perso → /agenda, Santé → /sante, Sport → /sport, Homestead → /homestead.
+- /hub sans aucun projet : le panneau le dit (« Aucun projet… ») au lieu de disparaître.
+- Rien n'est retiré : `listContexts`, calendriers, filtres d'agenda, casquettes des mails et des notes, projets de tâches (/taches/projets) et leurs liaisons restent tels quels. Aucune donnée ne change (comptes d'événements, contacts, tâches, liaisons, casquettes et calendriers identiques avant et après).
+
+**Tests.** Unitaires `tests/unit/project-contexts.test.ts` (règle, libellé renommé, sous-casquettes, cartes sans projet, redirections) ; intégration `tests/integration/projets-categories.integration.ts` (cinq catégories pleines, « Amis » renommée « Potes », calendrier « Teuf » rangé dans Amis, rendez-vous rangé dans Famille par le carnet, Tigerstorm, Prêt, Parasport Manager et un autre vrai projet, comptes avant/après, aucun projet) ; bout en bout `lot-14b.spec.ts` (Aujourd'hui et /hub sans carte de catégorie, compteur = cartes, catégories toujours dans l'agenda, anciens liens redirigés).
+
+**Limites.**
+
+- La redirection depuis la fenêtre interceptée (`@modal/(.)projets`) n'a pas de test bout en bout : plus aucun lien de l'interface n'y mène pour une catégorie ; elle partage le code de la page, testée.
+- Le champ « Projet » des Notes range une note par casquette (une note peut être « Famille ») : laissé tel quel, ce n'est pas une carte projet. À renommer « Casquette » si Alex le souhaite.
+- Le créneau Vacances en lecture seule sur Aujourd'hui et « Vacances dans Voyages » relèvent des étapes 03 et 19.
+- Pas de capture avant/après : la vérification est faite par les tests sur données fictives.

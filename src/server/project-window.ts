@@ -28,6 +28,7 @@ import { listPeople } from "@/domains/crm/people";
 import { listTasks } from "@/domains/tasks/tasks";
 import { listNotes } from "@/domains/notes/notes";
 import { listContexts } from "@/lib/contexts/contexts";
+import { isProjectContext, personalSpaceHref } from "@/lib/contexts/projects";
 import { listModules } from "@/lib/modules/settings";
 import { addDays, localDate } from "@/lib/time";
 import { getPool } from "./runtime";
@@ -96,11 +97,22 @@ export function parseRange(value: string | undefined): HistoryRange {
   return value && value in HISTORY_RANGES ? (value as HistoryRange) : "1m";
 }
 
+/**
+ * Un ancien lien /projets/<id> d'une casquette qui n'est pas un projet :
+ * l'adresse de l'espace qui gère ses données (agenda, Maison, Voyages…), sinon
+ * null (projet, ou casquette inconnue).
+ */
+export async function personalContextRedirect(contextId: string): Promise<string | null> {
+  const context = (await listContexts(getPool(), { includeArchived: true })).find((c) => c.id === contextId);
+  return context && !isProjectContext(context) ? personalSpaceHref(context) : null;
+}
+
 export async function loadProjectWindow(contextId: string, range: HistoryRange): Promise<ProjectWindowData | null> {
   const pool = getPool();
   const contexts = await listContexts(pool);
   const context = contexts.find((c) => c.id === contextId);
-  if (!context) return null;
+  // Une catégorie (Couple, Famille, Amis, Foyer, Vacances…) n'a pas de fenêtre de projet : la page redirige avant d'arriver ici.
+  if (!context || !isProjectContext(context)) return null;
   const today = localDate();
   const year = Number(today.slice(0, 4));
   const modules = await listModules(pool);

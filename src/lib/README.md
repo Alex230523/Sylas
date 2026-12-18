@@ -25,6 +25,7 @@ Le cœur commun de SYLAS, en **TypeScript pur** : aucune importation de Next.js,
 | `items/`                     | Éléments universels (`items.ts` : créer, modifier, archiver, rattacher à une source), liens (`links.ts`), catalogues des types et relations                    |
 | `time.ts`                    | Dates et heures de Bruxelles sans dépendre du fuseau du serveur (changements d'heure compris) — lot 1                                                          |
 | `contexts/contexts.ts`       | Contextes : lister, créer, modifier, archiver                                                                                                                  |
+| `contexts/projects.ts`       | Quelles casquettes sont des projets (plan unique 01) : jamais Couple, Famille, Amis, Foyer, Vacances, Perso, Santé, Sport, Homestead ; espace d'un ancien lien |
 | `search/search.ts`           | Recherche ⌘K : plein texte français sans accents + trigrammes                                                                                                  |
 | `notifications/`             | Notifications (`notify`, dédoublonnage) et Web Push (abonnements, envoi, idempotence)                                                                          |
 | `modules/`                   | Catalogue des 20 modules et interrupteurs                                                                                                                      |
