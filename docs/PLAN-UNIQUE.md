@@ -23,7 +23,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | N°  | Étape                                                       | Dépend de  | État         | Pull request / preuve |
 | --- | ----------------------------------------------------------- | ---------- | ------------ | --------------------- |
 | 01  | Séparer catégories de calendrier et projets                 | —          | **en revue** | #125, voir ci-dessous |
-| 02  | Menu latéral : retirer « DOMAINES » et les doublons         | 01         | à faire      |                       |
+| 02  | Menu latéral : retirer « DOMAINES » et les doublons         | 01         | **en revue** | #126, voir ci-dessous |
 | 03  | Relier les cinq catégories à leurs modules et au calendrier | 01, 02     | à faire      |                       |
 | 04  | Stabiliser la CI à minuit                                   | —          | à faire      |                       |
 | 05  | Comparer le Mac à la version servie (lecture seule)         | —          | à faire      |                       |
@@ -90,3 +90,28 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 - Le champ « Projet » des Notes range une note par casquette (une note peut être « Famille ») : laissé tel quel, ce n'est pas une carte projet. À renommer « Casquette » si Alex le souhaite.
 - Le créneau Vacances en lecture seule sur Aujourd'hui et « Vacances dans Voyages » relèvent des étapes 03 et 19.
 - Pas de capture avant/après : la vérification est faite par les tests sur données fictives.
+
+## Étape 02 — Menu latéral : retirer « DOMAINES » et les doublons
+
+**Constat (vérifié sur le code de l'étape 01).** `nav.tsx` affichait le titre isolé « Domaines » entre les entrées du quotidien et les sections ; `sitemap.ts` gardait une section « Organisation » (Tâches, Agenda, Mails, Contacts, Notes, Courses) qui doublait les entrées du quotidien, « Projets » en haut ET sous SYLAS, et « Déposer » comme entrée de premier niveau. Contacts n'était atteignable qu'en dépliant Organisation. Le nouveau parcours bout en bout échoue sur ce menu.
+
+**Ce qui change.**
+
+- Plus de titre « Domaines » : un fin trait décoratif (`.side-sep`, `aria-hidden`) et un espace régulier ; la règle `.side-label` est retirée de `globals.css` (plus aucun usage).
+- Entrées du quotidien : Aujourd'hui, Agenda, Tâches, Mails, **Contacts (juste sous Mails)**, Notes, **Projets (une seule fois, vers /hub ; marqué aussi sur une fenêtre /projets/…)**.
+- Section « Organisation » supprimée après réaffectation : ses modules sont ceux du quotidien (`DAILY` dans `sitemap.ts`, jamais montré en section, mais qui garde leurs onglets : Tâches › Projets reste la vue métier `/taches/projets`, Mails › Newsletters, Contacts › Organisations, Notes › Graphe…). **Courses** passe dans la Maison.
+- **Déposer** quitte le menu et devient un onglet de **Documents** (`/documents`, `/deposer`) : l'adresse et les imports sont inchangés, la recherche ⌘K le propose (« Déposer un texte ou un document »).
+- **Vacances** est le premier onglet de Voyages (`/voyages`) ; la recherche dit « Vacances et voyages ».
+- Santé et Sport restent deux modules distincts sous le résumé commun « Santé et forme ».
+- **Compteur « À traiter »** : Mails affiche le nombre de mails à traiter (le même compte que l'onglet de Mails, `countMailViews`) ; la barre du téléphone le lit aux lecteurs d'écran. Si le compte échoue, la page s'affiche sans lui.
+- Dans la recherche, l'entrée `/taches/projets` s'appelle « Projets de tâches » pour ne plus doubler « Projets ».
+- Rien d'autre ne bouge : couleurs, recherche ⌘K, barre du téléphone (« Tout » ouvre le menu), sections dépliables, chevrons, état actif, Échap, mode concentration, hors ligne.
+
+**Tests.** Unitaires `tests/unit/sitemap.test.ts` (cinq sections, pas d'Organisation, une seule entrée Projets vers /hub, Contacts sous Mails, Courses dans Maison, Déposer sous Documents, Vacances dans Voyages, Santé et Sport distincts, onglets du quotidien, compteurs) ; `boutons.spec.ts` parcourt aussi les pages du quotidien ; bout en bout `lot-14b.spec.ts` (aucun « Domaines », ni Organisation, ni Déposer dans le menu, Projets une fois, Contacts sous Mails, axe, clavier Entrée/Échap, anciennes adresses /deposer, /courses, /voyages, /taches/projets, /projets/tigerstorm, ⌘K « Déposer », 720 px (zoom 200 % d'un écran de 1440) et 390 px sans débordement). Ce parcours échoue sur le menu d'avant et passe sur le nouveau.
+
+**Capture avant/après** (même zone, données fictives du bout en bout, 1440 px) : prise localement, non versionnée.
+
+**Limites et sources manquantes.**
+
+- La maquette M1 (« Screenshot 2026-12-18 at 00.21.43 ») n'est pas jointe : seul son nom figure dans le plan. Les « puces de couleur » de M1 n'ont donc pas pu être vérifiées ; le menu garde les couleurs existantes (casquettes dans les filtres, projets dans leurs cartes) sans en ajouter.
+- Safari n'est pas testé (Chromium seulement dans ce conteneur) ; le zoom 200 % est approché par une fenêtre de 720 px.

@@ -23,66 +23,82 @@ const PLAN_PARTS = [
   { href: "/homestead/plan?vue=dechets", label: "Déchets" },
 ] as const;
 
-/** Les entrées du quotidien, en haut du menu latéral, au-dessus des sections. */
-export const QUICK_LINKS: readonly { href: string; label: string }[] = [
-  { href: "/", label: "Aujourd'hui" },
+/**
+ * Les entrées du quotidien, en haut du menu latéral, au-dessus des sections
+ * (plan unique, étape 02, 18/12/2026) : Contacts juste sous Mails, Projets une
+ * seule fois. « Déposer » a rejoint Documents, Courses la Maison ; il n'y a
+ * plus de section « Organisation » (ses modules sont ici).
+ */
+export type QuickLink = {
+  href: string;
+  label: string;
+  /** Le compteur affiché à droite : notifications non lues, ou mails à traiter. */
+  count?: "notifications" | "mails";
+};
+export const QUICK_LINKS: readonly QuickLink[] = [
+  { href: "/", label: "Aujourd'hui", count: "notifications" },
   { href: "/agenda", label: "Agenda" },
   { href: "/taches", label: "Tâches" },
-  { href: "/mails", label: "Mails" },
+  { href: "/mails", label: "Mails", count: "mails" },
+  { href: "/contacts", label: "Contacts" },
   { href: "/notes", label: "Notes" },
-  // Les projets et leurs applications (Parasport Manager, Prêt, Volte, GitHub) se perdaient sous « SYLAS ».
+  // Les projets et leurs applications (Parasport Manager, Prêt, Volte, GitHub) : la seule entrée Projets du menu.
   { href: "/hub", label: "Projets" },
-  // Le vrac (une liste, un contrat) : Claude lit, SYLAS propose (17 décembre 2026).
-  { href: "/deposer", label: "Déposer" },
 ];
 
+/**
+ * Les modules des entrées du quotidien : jamais montrés en section, mais leurs
+ * onglets (Tâches › Projets, Mails › Newsletters…) en ont besoin.
+ */
+export const DAILY: SiteSection = {
+  id: "quotidien",
+  label: "Au quotidien",
+  modules: [
+    {
+      id: "taches",
+      label: "Tâches",
+      href: "/taches",
+      pages: [
+        { href: "/taches", label: "Aujourd'hui" },
+        // La vue métier des projets de tâches, distincte de l'entrée Projets (/hub).
+        { href: "/taches/projets", label: "Projets" },
+      ],
+    },
+    single("agenda", "Agenda", "/agenda"),
+    {
+      id: "mails",
+      label: "Mails",
+      href: "/mails",
+      pages: [
+        { href: "/mails", label: "À traiter" },
+        { href: "/mails/digest", label: "Newsletters" },
+      ],
+    },
+    {
+      id: "contacts",
+      label: "Contacts",
+      href: "/contacts",
+      pages: [
+        { href: "/contacts", label: "Personnes" },
+        { href: "/contacts/organisations", label: "Organisations" },
+      ],
+    },
+    {
+      id: "notes",
+      label: "Notes",
+      href: "/notes",
+      pages: [
+        { href: "/notes", label: "Notes" },
+        { href: "/notes/graphe", label: "Graphe" },
+        { href: "/notes/modeles", label: "Modèles" },
+        { href: "/notes/citations", label: "Citations" },
+      ],
+    },
+    single("hub", "Projets", "/hub"),
+  ],
+};
+
 export const SITE: readonly SiteSection[] = [
-  {
-    id: "organisation",
-    label: "Organisation",
-    modules: [
-      {
-        id: "taches",
-        label: "Tâches",
-        href: "/taches",
-        pages: [
-          { href: "/taches", label: "Aujourd'hui" },
-          { href: "/taches/projets", label: "Projets" },
-        ],
-      },
-      single("agenda", "Agenda", "/agenda"),
-      {
-        id: "mails",
-        label: "Mails",
-        href: "/mails",
-        pages: [
-          { href: "/mails", label: "À traiter" },
-          { href: "/mails/digest", label: "Newsletters" },
-        ],
-      },
-      {
-        id: "contacts",
-        label: "Contacts",
-        href: "/contacts",
-        pages: [
-          { href: "/contacts", label: "Personnes" },
-          { href: "/contacts/organisations", label: "Organisations" },
-        ],
-      },
-      {
-        id: "notes",
-        label: "Notes",
-        href: "/notes",
-        pages: [
-          { href: "/notes", label: "Notes" },
-          { href: "/notes/graphe", label: "Graphe" },
-          { href: "/notes/modeles", label: "Modèles" },
-          { href: "/notes/citations", label: "Citations" },
-        ],
-      },
-      single("courses", "Courses", "/courses"),
-    ],
-  },
   {
     id: "sante",
     label: "Santé et forme",
@@ -138,7 +154,16 @@ export const SITE: readonly SiteSection[] = [
           { href: "/finances/revue", label: "Revue du mois" },
         ],
       },
-      single("documents", "Documents", "/documents"),
+      {
+        id: "documents",
+        label: "Documents",
+        href: "/documents",
+        pages: [
+          { href: "/documents", label: "Documents" },
+          // Le vrac (une liste, un contrat) : Claude lit, SYLAS propose (17/12) ; rangé ici depuis l'étape 02.
+          { href: "/deposer", label: "Déposer" },
+        ],
+      },
     ],
   },
   {
@@ -154,6 +179,7 @@ export const SITE: readonly SiteSection[] = [
           { href: "/maison/plan", label: "Plan 3D" },
         ],
       },
+      single("courses", "Courses", "/courses"),
       {
         id: "inventaire",
         label: "Inventaire",
@@ -193,7 +219,8 @@ export const SITE: readonly SiteSection[] = [
         label: "Voyages",
         href: "/voyages",
         pages: [
-          { href: "/voyages", label: "Voyages" },
+          // Les séjours se gèrent ici (règle des catégories : Vacances n'est pas un projet).
+          { href: "/voyages", label: "Vacances" },
           { href: "/voyages/carte", label: "Carte" },
           { href: "/voyages/lieux", label: "Lieux" },
         ],
@@ -227,7 +254,6 @@ export const SITE: readonly SiteSection[] = [
           { href: "/assistant/textes", label: "Briefings et revues" },
         ],
       },
-      single("hub", "Projets", "/hub"),
       single("automatisations", "Automatisations", "/automatisations"),
       single("connecteurs", "Connecteurs", "/connecteurs"),
       {
@@ -252,7 +278,7 @@ function within(pathname: string, href: string): boolean {
 /** Le module de la page courante : celui dont l'adresse est le plus long début du chemin. */
 export function moduleOf(pathname: string): { section: SiteSection; module: SiteModule } | null {
   let best: { section: SiteSection; module: SiteModule; length: number } | null = null;
-  for (const section of SITE) {
+  for (const section of [DAILY, ...SITE]) {
     for (const mod of section.modules) {
       for (const href of [mod.href, ...mod.pages.map((p) => p.href)]) {
         if (within(pathname, href) && (!best || href.length > best.length)) best = { section, module: mod, length: href.length };
