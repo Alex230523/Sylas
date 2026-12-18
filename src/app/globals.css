@@ -4150,17 +4150,24 @@ tr[aria-current="true"] td {
   }
 }
 
-/* Le fil de la journée. */
+/* Le fil de la journée (plan unique 10) : heure, point, intitulé et seconde ligne, badge, action à droite. */
 .feed {
   list-style: none;
   margin: 0;
   padding: 0;
 }
+.feed > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+}
 .feed > li + li {
   border-top: 1px solid var(--border);
 }
 .feed-row {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 52px;
   display: flex;
   align-items: flex-start;
@@ -4184,6 +4191,7 @@ tr[aria-current="true"] td {
   color: var(--muted);
   padding-top: 2px;
 }
+/* Point plein : un rendez-vous ; point creux : une tâche ; aux couleurs de la casquette. */
 .feed-dot {
   flex: none;
   width: 10px;
@@ -4193,7 +4201,8 @@ tr[aria-current="true"] td {
   background: var(--chip, var(--accent));
 }
 .feed > li[data-kind="task"] .feed-dot {
-  border-radius: 3px;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--chip, var(--accent));
 }
 .feed > li[data-kind="slot"] .feed-dot {
   background: var(--success);
@@ -4204,18 +4213,85 @@ tr[aria-current="true"] td {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  /* Un intitulé long passe à la ligne plutôt que de pousser le badge et l'action hors de la carte. */
+  overflow-wrap: anywhere;
 }
 .feed-title {
   font-size: 15px;
   font-weight: 500;
 }
-.feed > li[data-past] .feed-title {
+/* Passé : grisé. Réalisé ou annulé : barré (l'intitulé est dans un <s>). */
+.feed > li[data-past] .feed-title,
+.feed > li[data-done] .feed-title {
   color: var(--muted);
 }
-.feed-kind {
+.feed-tag {
   flex: none;
-  color: var(--muted);
-  padding-top: 3px;
+  align-self: center;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: var(--panel-raised);
+  color: var(--text-soft);
+}
+.feed-tag[data-tag="Visio"] {
+  background: #f3e8ff;
+  color: #5b21b6;
+}
+.feed-tag[data-tag="Colis"] {
+  background: #fff7ed;
+  color: #9a3412;
+}
+.feed-tag[data-tag="Prise"] {
+  background: #ecfdf3;
+  color: #065f46;
+}
+.feed-tag[data-tag="Échéance"],
+.feed-tag[data-tag="En même temps"] {
+  background: #fef3c7;
+  color: #92400e;
+}
+.feed-tag[data-tag="Annulé"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.feed-actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding-right: 4px;
+}
+.feed-actions .btn[data-tone="ok"] {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+/* Imminent : commence dans l'heure. */
+.feed > li[data-imminent] {
+  background: #eef2ff;
+}
+/* Le filet « Maintenant » : bleu, entre le passé et la suite. */
+.feed > li.feed-now {
+  border-top: 2px solid var(--accent);
+  min-height: 0;
+  padding: 2px 4px;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.feed > li.feed-now + li {
+  border-top: 0;
+}
+@media (max-width: 700px) {
+  .feed > li {
+    flex-wrap: wrap;
+  }
+  .feed-actions {
+    margin-left: 72px;
+    padding-bottom: 8px;
+  }
 }
 
 /* Fenêtre de détail (<dialog>). */
