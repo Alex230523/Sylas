@@ -45,6 +45,8 @@ export function QuickAdd({
           : "",
         preview.estimateMinutes ? `~${preview.estimateMinutes} min` : "",
         preview.recurrence ? describeRecurrence(preview.recurrence) : "",
+        // Un « #mot » resté dans le titre ne range rien : on le dit plutôt que de laisser croire qu'il a été compris.
+        ...[...preview.title.matchAll(/(?:^|\s)#([\p{L}\d-]+)/gu)].map((m) => `#${m[1]} : casquette inconnue, gardé dans le titre`),
       ].filter(Boolean)
     : [];
 

@@ -340,6 +340,8 @@ test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui 
 
   await page.goto("/");
   const todayPanel = page.getByRole("region", { name: /Prochains trains/ });
+  // Plan unique 09 : les trains se replient sur Aujourd'hui ; un clic sur le titre les ouvre.
+  await todayPanel.getByText("Prochains trains", { exact: true }).click();
   await expect(todayPanel.getByText("Boulot (e2e) · Gare-Témoin Nord → Gare-Témoin Sud")).toBeVisible();
   await expect(todayPanel.getByRole("list", { name: /Prochains trains Gare-Témoin Nord/ }).getByRole("listitem")).toHaveCount(2);
 
@@ -366,9 +368,15 @@ test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui 
     endTime: hhmm(new Date(start.getTime() + 3_600_000)),
   });
   await page.goto("/");
+  await page
+    .getByRole("region", { name: /Prochains trains/ })
+    .getByText("Prochains trains", { exact: true })
+    .click();
   const appointments = page.getByRole("region", { name: /Prochains trains/ }).getByRole("list", { name: "Trains vers tes rendez-vous" });
   await expect(appointments.getByText(/^Pour Réunion au sud \(e2e\) · Gare-Témoin Sud/)).toBeVisible();
   await expect(appointments.getByRole("list", { name: "Trains pour Réunion au sud (e2e)" }).getByRole("listitem")).toHaveCount(2);
+  // Le ruban collé en haut recouvre, pendant le défilement, ce qui passe dessous : axe y voit une cible masquée.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
   await runAction(pool, { kind: "owner" }, "calendar.event.delete", { id: eventId });
 });

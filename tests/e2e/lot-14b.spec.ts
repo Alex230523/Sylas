@@ -515,13 +515,25 @@ test("plan 08 : ruban, concentration à côté, moments et filtres, briefing aux
   }
 
   // Passé minuit (heure de Bruxelles), la page se relit d'elle-même, une fois, sans recharger.
+  // Une fenêtre à part : l'horloge simulée vaut pour tout son contexte, pas pour les parcours suivants.
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.clock.install();
-  await page.goto("/?moment=matin");
+  const night = await page
+    .context()
+    .browser()!
+    .newContext({
+      baseURL: E2E_BASE_URL,
+      locale: "fr-BE",
+      timezoneId: "Europe/Brussels",
+      storageState: E2E_OWNER_STATE,
+      viewport: { width: 1440, height: 1000 },
+    });
+  const nightPage = await night.newPage();
+  await nightPage.clock.install();
+  await nightPage.goto("/?moment=matin");
   // Une marque posée dans la page : un rechargement l'effacerait, une relecture des données la garde.
-  await page.evaluate(() => ((window as unknown as { avantMinuit: boolean }).avantMinuit = true));
-  const refresh = page.waitForRequest((request) => request.headers()["rsc"] === "1" && new URL(request.url()).pathname === "/");
-  const msToMidnight = await page.evaluate(() => {
+  await nightPage.evaluate(() => ((window as unknown as { avantMinuit: boolean }).avantMinuit = true));
+  const refresh = nightPage.waitForRequest((request) => request.headers()["rsc"] === "1" && new URL(request.url()).pathname === "/");
+  const msToMidnight = await nightPage.evaluate(() => {
     const now = new Date();
     const parts = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Europe/Brussels",
@@ -534,7 +546,96 @@ test("plan 08 : ruban, concentration à côté, moments et filtres, briefing aux
       .reduce<Record<string, number>>((acc, p) => (p.type === "literal" ? acc : { ...acc, [p.type]: Number(p.value) }), {});
     return ((23 - parts.hour!) * 3600 + (59 - parts.minute!) * 60 + (60 - parts.second!)) * 1000;
   });
-  await page.clock.fastForward(msToMidnight + 60_000);
+  await nightPage.clock.fastForward(msToMidnight + 60_000);
   await refresh;
-  expect(await page.evaluate(() => (window as unknown as { avantMinuit?: boolean }).avantMinuit)).toBe(true);
+  expect(await nightPage.evaluate(() => (window as unknown as { avantMinuit?: boolean }).avantMinuit)).toBe(true);
+  await night.close();
+});
+
+test("plan 09 : capture pleine largeur (tâche, note, rendez-vous), deux colonnes rangées, double validation", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/?moment=journee");
+  const box = async (id: string) => (await page.locator(`#${id}`).boundingBox())!;
+  const capture = page.getByRole("region", { name: "Capture rapide" });
+  const c = (await capture.boundingBox())!;
+  // À gauche : fil, sport, puis À valider et Mails côte à côte, Notifications dessous.
+  const fil = await box("fil");
+  const propositions = await box("propositions");
+  const mails = await box("mails");
+  const notifications = await box("notifications");
+  expect(Math.abs(propositions.y - mails.y)).toBeLessThan(2);
+  expect(propositions.x).toBeLessThan(mails.x);
+  expect(Math.abs(notifications.x - fil.x)).toBeLessThan(2);
+  expect(notifications.y).toBeGreaterThan(mails.y);
+  // À droite : À savoir, habitudes, tâches, puis qui attend quoi, dans cet ordre.
+  const right = ["a-savoir", "habitudes", "taches", "attente"];
+  const boxes = await Promise.all(right.map(box));
+  for (const b of boxes) expect(b.x).toBeGreaterThan(fil.x + fil.width);
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
+  // Pleine largeur : la capture, la semaine, les projets et les souvenirs.
+  for (const id of ["semaine", "projets", "hall-of-fame"]) expect(Math.abs((await box(id)).width - c.width)).toBeLessThan(4);
+
+  // Une note sur plusieurs lignes : la première est le titre, les autres restent des lignes.
+  await capture.getByRole("button", { name: "Note", exact: true }).click();
+  await capture.getByLabel("Note rapide").fill("Liste du garage (e2e-09)\nVidange\nPneus d'hiver");
+  await capture.getByRole("button", { name: "Noter" }).click();
+  await expect(capture.getByRole("status").filter({ hasText: "Note enregistrée." })).toBeVisible();
+  const note = await pool.query<{ body_text: string }>(
+    `SELECT n.body_text FROM notes n JOIN items i ON i.id = n.item_id WHERE i.title = 'Liste du garage (e2e-09)' AND i.archived_at IS NULL`,
+  );
+  expect(note.rows.map((r) => r.body_text.trim().split(/\n+/))).toEqual([["Vidange", "Pneus d'hiver"]]);
+
+  // « appeler le garage demain 9 h #auto » : l'aperçu dit ce qu'il a compris, et que #auto n'est pas une casquette.
+  await capture.getByRole("button", { name: "Tâche", exact: true }).click();
+  const task = capture.getByLabel("Capturer une tâche, une idée, un rendez-vous");
+  await task.fill("appeler le garage (e2e-09) demain 9 h #auto");
+  await expect(capture.getByText(/échéance .* 09:00/)).toBeVisible();
+  await expect(capture.getByText("#auto : casquette inconnue, gardé dans le titre")).toBeVisible();
+  // Double validation : deux clics, une seule tâche. La page ne bouge pas.
+  await capture.scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  await capture.getByRole("button", { name: "Ajouter" }).dblclick();
+  await expect(capture.getByRole("status").filter({ hasText: "Tâche ajoutée." })).toBeVisible();
+  await expect
+    .poll(async () => (await pool.query(`SELECT 1 FROM items WHERE kind = 'task' AND title = 'appeler le garage (e2e-09) #auto'`)).rowCount)
+    .toBe(1);
+  await page.waitForTimeout(500);
+  expect((await pool.query(`SELECT 1 FROM items WHERE kind = 'task' AND title = 'appeler le garage (e2e-09) #auto'`)).rowCount).toBe(1);
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(8);
+
+  // Un rendez-vous ambigu : « 3/4 » sans heure. L'aperçu le dit, on corrige, on enregistre une fois.
+  await capture.getByRole("button", { name: "Rendez-vous", exact: true }).click();
+  const appointment = capture.getByRole("form", { name: "Nouveau rendez-vous" });
+  await appointment.getByLabel("Rendez-vous").fill("Kiné (e2e-09) 3/4 #perso");
+  const doubts = appointment.getByRole("list", { name: "À confirmer" });
+  await expect(doubts).toContainText("« 3/4 » lu comme le");
+  await expect(doubts).toContainText("Heure à préciser");
+  await expect(appointment.getByRole("button", { name: "Ajouter à l'agenda" })).toBeDisabled();
+  await expect(appointment.getByText("Précise l'heure, ou coche « Journée entière ».")).toBeVisible();
+  await expect(appointment.getByLabel("Titre")).toHaveValue("Kiné (e2e-09)");
+  await expect(appointment.getByLabel("Casquette")).toHaveValue("perso");
+  await appointment.getByLabel("Heure").fill("17:00");
+  await appointment.getByLabel("Durée").selectOption("45");
+  await appointment.getByLabel("Casquette").selectOption("tigerstorm");
+  await expect(doubts).not.toContainText("Heure à préciser");
+  await expectNoA11yViolations(page);
+  await appointment.getByRole("button", { name: "Ajouter à l'agenda" }).dblclick();
+  await expect(capture.getByRole("status").filter({ hasText: "Rendez-vous ajouté à l'agenda." })).toBeVisible();
+  const events = await pool.query<{ context_id: string; minutes: number; start: string }>(
+    `SELECT i.context_id, extract(epoch FROM e.ends_at - e.starts_at)::int / 60 AS minutes,
+            to_char(e.starts_at AT TIME ZONE 'Europe/Brussels', 'MM-DD HH24:MI') AS start
+       FROM items i JOIN calendar_events e ON e.item_id = i.id WHERE i.title = 'Kiné (e2e-09)' AND i.archived_at IS NULL`,
+  );
+  expect(events.rows).toEqual([{ context_id: "tigerstorm", minutes: 45, start: "04-03 17:00" }]);
+  await expect(capture.getByRole("link", { name: "Ouvrir « Kiné (e2e-09) »" })).toBeVisible();
+
+  // Téléphone : la capture et l'aperçu tiennent dans la largeur.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/?moment=journee");
+  await page.getByRole("region", { name: "Capture rapide" }).getByRole("button", { name: "Rendez-vous", exact: true }).click();
+  await page.getByRole("form", { name: "Nouveau rendez-vous" }).getByLabel("Rendez-vous").fill("Essai (e2e-09) demain 10h");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await expectNoA11yViolations(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-09)%' AND archived_at IS NULL`);
 });

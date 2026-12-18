@@ -4126,24 +4126,14 @@ tr[aria-current="true"] td {
   gap: var(--gap);
   align-items: start;
 }
-/*
- * « Mails à traiter » tient toute la hauteur de droite ; « À valider » et « Qui
- * attend quoi » s'empilent à gauche. Les deux colonnes finissent ainsi à peu près
- * ensemble, sans le vide qu'une seule carte haute laissait à côté d'elle.
- */
-.today-boxes > #mails {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-}
-.today-boxes > #propositions,
-.today-boxes > #attente {
-  grid-column: 1;
+/* « À valider » et « Mails à traiter » côte à côte, sous le fil et le sport (plan unique 09). */
+.today-boxes > .panel {
+  /* « s12 » (Panel) étendrait chaque carte sur toute la grille : ici, une colonne chacune. */
+  grid-column: auto;
+  border-top: 4px solid var(--accent);
 }
 .today-boxes > .panel:only-child {
   grid-column: 1 / -1;
-}
-.today-boxes > .panel:nth-child(-n + 3) {
-  border-top: 4px solid var(--accent);
 }
 .today-boxes > #propositions {
   border-top-color: var(--success);
@@ -4154,12 +4144,6 @@ tr[aria-current="true"] td {
   }
   .today-boxes {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .today-boxes > #mails,
-  .today-boxes > #propositions,
-  .today-boxes > #attente {
-    grid-column: 1;
-    grid-row: auto;
   }
   .today-hero > .panel {
     grid-column: 1 / -1;
@@ -5485,4 +5469,58 @@ strong.pw-amount {
 }
 .wish-state {
   flex: none;
+}
+
+/* Panneau repliable (prochains trains, prises du jour : plan unique 09). Le titre est le bouton. */
+.fold > details > summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.fold > details > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > details > summary .lbl {
+  flex: 1;
+  margin: 0;
+}
+.fold > details > summary .lbl > span:first-child::before {
+  content: "▸ ";
+  color: var(--muted);
+}
+.fold > details[open] > summary .lbl > span:first-child::before {
+  content: "▾ ";
+}
+.fold-body {
+  margin-top: 10px;
+}
+
+/* Capture d'un rendez-vous : l'aperçu modifiable (plan unique 09). */
+.appointment-preview {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 10px 12px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)) auto;
+  gap: 10px;
+  align-items: end;
+}
+.appointment-preview legend {
+  padding: 0 4px;
+}
+.appointment-doubts {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--warn);
+}
+@media (max-width: 900px) {
+  .appointment-preview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .appointment-preview > label:first-of-type {
+    grid-column: 1 / -1;
+  }
 }
