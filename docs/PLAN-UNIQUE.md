@@ -302,6 +302,7 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 - **VO2 max** reçue d'Apple Santé (`vo2_max`, la dernière du jour, 10 à 95 ml/kg/min), chiffrée comme les autres ; migration **0060** (sorte de mesure autorisée). Runbook Apple Santé mis à jour : cocher VO2 Max dans l'export.
 - Le bloc reste affiché si le module Sport est coupé mais pas la Santé (Santé générale seule).
 - Au passage : les liens courts d'« À savoir » (« Voir ») ont une cible d'au moins 36 px (axe la trouvait sous 24 px depuis l'étape 11).
+- Au passage aussi : `trains.integration.ts` échouait le soir (un rendez-vous dans cinq heures finit le lendemain, le test ne donnait pas le jour de fin) ; il le donne maintenant.
 
 **Préservé.** Séances, Course et Forme et leurs tableaux pour lecteur d'écran ; Santé › Mesures ; la reconfirmation de 30 minutes ; hors ligne (le service worker ne met aucune page en cache, l'instantané hors ligne n'a aucune mesure) ; les pages restent `Cache-Control: no-store`.
 

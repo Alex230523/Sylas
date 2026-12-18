@@ -130,7 +130,16 @@ describe("trains vers un rendez-vous", () => {
       const start = at(hours);
       await createLocalEvent(
         db.pool,
-        { calendarId, title, location, startDate: localDate(start), startTime: hhmm(start), endTime: hhmm(at(hours + 1)) },
+        // Le jour de fin aussi : lancé le soir, un rendez-vous dans cinq heures finit le lendemain.
+        {
+          calendarId,
+          title,
+          location,
+          startDate: localDate(start),
+          startTime: hhmm(start),
+          endDate: localDate(at(hours + 1)),
+          endTime: hhmm(at(hours + 1)),
+        },
         "owner",
       );
     };
