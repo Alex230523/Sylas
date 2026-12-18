@@ -18,6 +18,8 @@ export type HabitCheck = {
   state: "done" | "undone" | "none";
   automatic: boolean;
   scheduled: boolean;
+  /** Aujourd'hui est l'un de ses jours prévus (plan unique 03). */
+  planned?: boolean;
   detail: string;
 };
 
@@ -46,6 +48,7 @@ export function HabitChecklist({ day, habits }: { day: string; habits: HabitChec
                   {h.detail}
                   {h.automatic && done ? " · cochée seule" : ""}
                   {!h.scheduled ? " · pas prévue aujourd'hui" : ""}
+                  {h.planned ? " · jour prévu" : ""}
                 </span>
               </div>
             </li>
@@ -133,6 +136,7 @@ export type HabitRow = {
   frequency: "daily" | "weekdays" | "weekly";
   weekdays: number[];
   timesPerWeek: number | null;
+  plannedWeekdays: number[];
   autoRule:
     | { kind: "workout"; sport: string | null; minMinutes: number }
     | { kind: "sleep"; minHours: number }
@@ -176,6 +180,15 @@ function HabitFields({ habit, sports }: { habit?: HabitRow; sports: Option[] }) 
           ))}
         </fieldset>
       )}
+      {/* Plan unique 03 : les jours où Alex compte la faire, à part de la fréquence (Salle, Course…). */}
+      <fieldset className="cluster" style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="tiny muted">Jours prévus (facultatif, la fréquence ne change pas)</legend>
+        {DAYS.map((d, i) => (
+          <label key={d} className="toggle">
+            <input type="checkbox" name={`prevu-${i + 1}`} defaultChecked={habit?.plannedWeekdays.includes(i + 1)} /> {d}
+          </label>
+        ))}
+      </fieldset>
       {frequency === "weekly" && (
         <label className="field" style={{ maxWidth: 200 }}>
           <span>Fois par semaine</span>
@@ -274,6 +287,7 @@ function habitBody(data: FormData) {
     weekdays: [1, 2, 3, 4, 5, 6, 7].filter((d) => data.get(`jour-${d}`) === "on"),
     timesPerWeek: frequency === "weekly" ? Number(data.get("timesPerWeek") ?? 1) : null,
     autoRule,
+    plannedWeekdays: [1, 2, 3, 4, 5, 6, 7].filter((d) => data.get(`prevu-${d}`) === "on"),
   };
 }
 

@@ -4,27 +4,29 @@ Copie locale des calendriers d'Apple Calendar (iCloud CalDAV) et de Parasport Ma
 
 ## Fichiers
 
-| Fichier              | Rôle                                                                                                                                                                                                                                   |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `remote.ts`          | Le « port » : interface `CalendarRemote` attendue d'un serveur (liste, lecture, écritures conditionnelles), `CalendarAuthError`                                                                                                        |
-| `ics.ts`             | iCalendar avec ical.js : lecture, fuseaux, déroulé des séries, création, modification qui préserve le reste, empreinte, découpe d'un flux ; retirer une date d'une série (EXDATE) ou l'arrêter avant une date (UNTIL) : `cutSeries`    |
-| `calendars.ts`       | Calendriers : liste, découverte (`syncCalendarList`), réglages (contexte, synchronisé, par défaut), choix du calendrier d'écriture                                                                                                     |
-| `events.ts`          | Événements : copie d'un objet reçu, archivage, création/modification/suppression locales (boîte d'envoi), occurrences, lectures ; supprimer une date d'une série ou la suite (`deleteOccurrence`)                                      |
-| `sync.ts`            | Lecture incrémentale (`pullCalendars`, `reconcileCalendar`) et envoi (`pushOutbox`, une transaction par changement)                                                                                                                    |
-| `shared-calendar.ts` | Lot 16 : l'espace « Calendrier » des proches — calendriers partagés par Alex (`setCalendarShared`), événements visibles (titre, moment, lieu, calendrier ; jamais les notes ni les invités)                                            |
-| `flow.ts`            | Périodes de flow (17 décembre 2026) : blocs récurrents gardés dans SYLAS (jamais envoyés à Apple Calendar, jamais « déjà pris »), tâches rangées un jour donné, propositions pour les remplir (`planFlowFills`, `chooseFlowTasks` pur) |
-| `outbox.ts`          | Suivi de la boîte d'envoi (attente, échec, conflit) et « Réessayer »                                                                                                                                                                   |
+| Fichier              | Rôle                                                                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `remote.ts`          | Le « port » : interface `CalendarRemote` attendue d'un serveur (liste, lecture, écritures conditionnelles), `CalendarAuthError`                                                                                                                      |
+| `ics.ts`             | iCalendar avec ical.js : lecture, fuseaux, déroulé des séries, création, modification qui préserve le reste, empreinte, découpe d'un flux ; retirer une date d'une série (EXDATE) ou l'arrêter avant une date (UNTIL) : `cutSeries`                  |
+| `calendars.ts`       | Calendriers : liste, découverte (`syncCalendarList`), réglages (contexte, synchronisé, par défaut), choix du calendrier d'écriture                                                                                                                   |
+| `events.ts`          | Événements : copie d'un objet reçu, archivage, création/modification/suppression locales (boîte d'envoi), occurrences, lectures ; supprimer une date d'une série ou la suite (`deleteOccurrence`)                                                    |
+| `sync.ts`            | Lecture incrémentale (`pullCalendars`, `reconcileCalendar`) et envoi (`pushOutbox`, une transaction par changement)                                                                                                                                  |
+| `shared-calendar.ts` | Lot 16 : l'espace « Calendrier » des proches — calendriers partagés par Alex (`setCalendarShared`), événements visibles (titre, moment, lieu, calendrier ; jamais les notes ni les invités)                                                          |
+| `flow.ts`            | Périodes de flow (17 décembre 2026) : blocs récurrents gardés dans SYLAS (jamais envoyés à Apple Calendar, jamais « déjà pris »), tâches rangées un jour donné, propositions pour les remplir (`planFlowFills`, `chooseFlowTasks` pur)               |
+| `outbox.ts`          | Suivi de la boîte d'envoi (attente, échec, conflit) et « Réessayer »                                                                                                                                                                                 |
+| `circles.ts`         | Plan unique 03 : cercles du carnet (partenaire, famille, ami) → Couple, Famille, Amis ; rangement sûr (`contextFromPeople`) et suggestions avec motif (`circleSuggestions`), partagés par la règle « casquettes-perso » et la fiche d'un rendez-vous |
+| `event-links.ts`     | Plan unique 03 : casquette choisie par Alex (prioritaire), habitude reliée, personnes d'un rendez-vous et rendez-vous d'une personne ; rien ne part vers Apple Calendar                                                                              |
 
 L'adaptateur CalDAV réel est dans `src/connectors/caldav/remote.ts` (tsdav) ; les connecteurs dans `src/connectors/icloud-caldav.ts` et `pcm-calendar.ts`.
 
 ## Tables (migration 0009)
 
-| Table                  | Contenu                                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `calendars`            | Un calendrier par connecteur et adresse : nom, couleur, contexte, synchronisé, modifiable, par défaut, ctag                 |
-| `calendar_events`      | Un objet iCalendar par événement (clé = `items.id`) : adresse, UID, ETag, objet complet, début/fin, état de synchronisation |
-| `calendar_occurrences` | Occurrences calculées (fenêtre −90 / +400 jours), titre propre d'une occurrence modifiée                                    |
-| `calendar_outbox`      | Changements à envoyer : opération, objet, ETag de base, état, essais, prochain essai                                        |
+| Table                  | Contenu                                                                                                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `calendars`            | Un calendrier par connecteur et adresse : nom, couleur, contexte, synchronisé, modifiable, par défaut, ctag                                                      |
+| `calendar_events`      | Un objet iCalendar par événement (clé = `items.id`) : adresse, UID, ETag, objet complet, début/fin, état de synchronisation ; habitude reliée (`habit_id`, 0058) |
+| `calendar_occurrences` | Occurrences calculées (fenêtre −90 / +400 jours), titre propre d'une occurrence modifiée                                                                         |
+| `calendar_outbox`      | Changements à envoyer : opération, objet, ETag de base, état, essais, prochain essai                                                                             |
 
 Migration 0044 : `flow_blocks` (nom, jours ISO, début, fin, casquette, « SYLAS propose », retrait) et `flow_tasks` (une tâche, sa période et son jour ; une seule période à la fois).
 
@@ -51,3 +53,5 @@ worker (30 s, ou réveil LISTEN) → runConnectorPush → sync.ts:pushOutbox
 ## Tests
 
 `tests/unit/calendar-ics.test.ts` (fuseaux, séries, aller-retour, flux), `tests/integration/calendar.integration.ts` (faux serveur `tests/support/fake-calendar.ts` : lecture, envoi, fusion, conflits, réponse perdue, pannes, lecture seule, connecteurs, flux PCM), `tests/integration/caldav.integration.ts` (Radicale réel).
+
+**Priorité d'une casquette de rendez-vous (plan unique 03).** Le choix d'Alex (`calendar.event.set_context`), puis le calendrier qui a sa casquette (« Teuf » → Amis, appliqué aussi aux calendriers nouvellement synchronisés), puis le cercle des invités connus. La synchronisation ne réécrit plus la casquette ni les métadonnées d'un rendez-vous déjà connu ; changer la casquette d'un calendrier ne touche pas un rendez-vous rangé à la main.

@@ -49,6 +49,13 @@ Depuis le lot 20 : Google Agenda — connecteur `google-caldav`, deux sens, un p
 
 Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `event` (Événement).
 
+## Catégories reliées à leurs modules (plan unique, étape 03)
+
+- Casquette d'un rendez-vous : le choix d'Alex sur la fiche (« Casquette et personnes »), puis le calendrier (« Teuf » → Amis, « Ménage » → Foyer, aussi pour un calendrier nouvellement synchronisé), puis le cercle des invités connus. Quand plusieurs cercles conviennent, la fiche suggère chacun avec son motif. La synchronisation ne défait plus ces choix ; rien ne part vers Apple Calendar.
+- Une fiche montre les personnes du carnet invitées ou reliées ; un rendez-vous se relie à une habitude et la coche le jour même.
+- Un rendez-vous de Vacances, sur Aujourd'hui (fil et semaine), se lit et mène au séjour dans Vacances ; il se modifie dans l'agenda.
+- Un jour férié, une fête ou un anniversaire calculé n'apparaît pas deux fois, ni en double d'un événement « journée entière » d'Apple.
+
 ## Liens avec les autres modules
 
 Tâches (préparation, suivi, créneau « Planifiée dans »), CRM (participants), Voyages, Notes (comptes rendus), Sport (séances).

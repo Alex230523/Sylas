@@ -66,6 +66,7 @@ export default async function HabitsPage() {
                   name: h.habit.name,
                   frequency: h.habit.frequency,
                   weekdays: h.habit.weekdays,
+                  plannedWeekdays: h.habit.plannedWeekdays,
                   timesPerWeek: h.habit.timesPerWeek,
                   autoRule: h.habit.autoRule,
                 }}

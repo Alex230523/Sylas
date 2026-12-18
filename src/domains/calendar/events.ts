@@ -4,6 +4,7 @@ import { AppError } from "../../lib/errors";
 import { withTransaction, type PoolClient, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
+import { linkItems } from "../../lib/items/links";
 import { archiveExternalItem, createItem, updateItem, upsertExternalItem } from "../../lib/items/items";
 import { addDays, isLocalDate, localDate, localTime, startOfLocalDay, zonedTimeToInstant } from "../../lib/time";
 import {
@@ -164,13 +165,25 @@ export async function applyRemoteObject(
       [calendar.id, object.href],
     )
   ).rows[0];
+  // La casquette et les métadonnées d'un rendez-vous déjà connu restent celles de SYLAS : un choix d'Alex,
+  // un rangement par cercle ou le changement de casquette de son calendrier (qui les réécrit tous) ne doivent
+  // pas être défaits à chaque synchronisation (plan unique, étape 03). Seul un rendez-vous nouveau prend celle du calendrier.
+  const local = existing
+    ? (
+        await client.query<{ context_id: string | null; metadata: Record<string, unknown> }>(
+          `SELECT context_id, metadata FROM items WHERE id = $1`,
+          [existing.item_id],
+        )
+      ).rows[0]
+    : undefined;
   const { item, outcome } = await upsertExternalItem(
     client,
     {
       kind: "event",
       title: parsed.summary.slice(0, 500),
       summary: parsed.description?.slice(0, 5000) ?? null,
-      contextId: calendar.contextId,
+      contextId: local ? local.context_id : calendar.contextId,
+      ...(local ? { metadata: local.metadata } : {}),
       source: calendar.connectorId,
       externalId: object.href,
       occurredAt: parsed.start,
@@ -244,6 +257,11 @@ export const eventInputSchema = z.object({
   endTime: timeOrNull,
   /** Durée par défaut d'un événement sans heure de fin (glisser une tâche : sa durée estimée). */
   durationMinutes: z.number().int().min(5).max(1440).nullish(),
+  /**
+   * Personnes du carnet que ce rendez-vous concerne (créé depuis une fiche contact, plan unique 03) : un lien
+   * « Concerne » dans SYLAS, jamais un invité du fichier ICS — aucune invitation ne part.
+   */
+  peopleIds: z.array(z.uuid()).max(20).default([]),
 });
 
 export const eventPatchSchema = z
@@ -363,6 +381,26 @@ export async function createLocalEvent(
       ics,
       actor,
     );
+    for (const personId of new Set(data.peopleIds)) {
+      const isPerson = (await client.query(`SELECT 1 FROM items WHERE id = $1 AND kind = 'person' AND archived_at IS NULL`, [personId]))
+        .rowCount;
+      if (!isPerson) throw new AppError("INVALID_INPUT", "personne introuvable");
+      await linkItems(client, { fromItemId: item.id, toItemId: personId, relation: "involves" }, actor);
+    }
+    // Créé depuis une fiche contact avec une casquette choisie (Famille…) : c'est un choix d'Alex, il prime sur
+    // celle du calendrier où l'événement atterrit faute de calendrier « Famille » (plan unique 03).
+    if (data.peopleIds.length && data.contextId && data.contextId !== calendar.contextId) {
+      const known = (await client.query(`SELECT 1 FROM contexts WHERE id = $1 AND archived_at IS NULL`, [data.contextId])).rowCount;
+      if (known) {
+        await client.query(`UPDATE items SET context_id = $2 WHERE id = $1`, [item.id, data.contextId]);
+        await emitEvent(client, {
+          type: "calendar.event_classified",
+          actor,
+          itemId: item.id,
+          payload: { contextId: data.contextId, via: "manual" },
+        });
+      }
+    }
     return (await getCalendarEvent(client, item.id))!;
   });
 }

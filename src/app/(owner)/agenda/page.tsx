@@ -5,7 +5,7 @@ import { toWeekSegments } from "@/components/calendar/segments";
 import { FlowSettings, FlowWeek } from "@/components/calendar/flow-panel";
 import { WeekPlanner, type FlowBand } from "@/components/calendar/week-planner";
 import { listPeople } from "@/domains/crm/people";
-import { specialDaysBetween, type SpecialDay } from "@/lib/special-days";
+import { specialDaysBetween, withoutDuplicateDays, type SpecialDay } from "@/lib/special-days";
 import { addDays, isLocalDate, localDate, startOfLocalDay, startOfWeek } from "@/lib/time";
 import { listCalendars } from "@/domains/calendar/calendars";
 import { listOccurrences } from "@/domains/calendar/events";
@@ -42,7 +42,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
     listPeople(pool, { birthdayWithinDays: 366, sort: "birthday" }),
   ]);
   // Jours fériés, fêtes et anniversaires du carnet (calculés, jamais écrits dans Apple Calendar).
-  const specials: SpecialDay[] = [
+  const computed: SpecialDay[] = [
     ...specialDaysBetween(days[0]!, days[6]!),
     ...people.flatMap((p) => {
       const b = p.birthday;
@@ -53,6 +53,11 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       return [{ date, label: `${p.displayName}${age ? ` (${age} ans)` : ""}`, kind: "anniversaire" as const }];
     }),
   ];
+  // Un jour déjà porté par un événement « journée entière » d'Apple (jours fériés abonnés, anniversaires) ne s'affiche pas deux fois.
+  const specials = withoutDuplicateDays(
+    computed,
+    occurrences.filter((o) => o.allDay && o.status !== "cancelled").map((o) => ({ date: localDate(o.start), title: o.title })),
+  );
   const flows: FlowBand[] = flowOccurrences(flowBlocks, days).map((o) => ({
     ...o,
     key: `${o.blockId}-${o.date}`,

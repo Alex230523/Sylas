@@ -3,7 +3,7 @@ import { AppError } from "../../lib/errors";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
-import { addDays, isLocalDate, localDate } from "../../lib/time";
+import { addDays, isLocalDate, localDate, weekdayOf } from "../../lib/time";
 import {
   autoRuleMet,
   autoRuleSchema,
@@ -34,6 +34,11 @@ export type Habit = {
   timesPerWeek: number | null;
   autoRule: AutoRule | null;
   source: "sylas" | "notion";
+  /**
+   * Jours prévus (1 = lundi … 7 = dimanche) : où Alex compte la faire (Salle lundi, mercredi, vendredi). À part
+   * de la fréquence : une habitude « tous les jours » le reste, sa série et sa réussite ne changent pas (plan unique 03).
+   */
+  plannedWeekdays: number[];
 };
 
 export type HabitDay = {
@@ -42,6 +47,8 @@ export type HabitDay = {
   state: "done" | "undone" | "none";
   automatic: boolean;
   scheduled: boolean;
+  /** Aujourd'hui est l'un de ses jours prévus. */
+  planned: boolean;
   streak: { value: number; unit: "jours" | "semaines" };
   /** Réussite sur 30 jours (0 à 1), null sans jour prévu. */
   rate30: number | null;
@@ -60,6 +67,7 @@ type Row = {
   times_per_week: number | null;
   auto_rule: unknown;
   source: "sylas" | "notion";
+  planned_weekdays: number[];
 };
 
 function toHabit(r: Row): Habit {
@@ -73,13 +81,14 @@ function toHabit(r: Row): Habit {
     timesPerWeek: r.times_per_week,
     autoRule: rule?.success ? rule.data : null,
     source: r.source,
+    plannedWeekdays: r.planned_weekdays,
   };
 }
 
 export async function listHabits(db: Queryable): Promise<Habit[]> {
   return (
     await db.query<Row>(
-      `SELECT id, name, position, frequency, weekdays, times_per_week, auto_rule, source
+      `SELECT id, name, position, frequency, weekdays, times_per_week, auto_rule, source, planned_weekdays
          FROM habits WHERE archived_at IS NULL ORDER BY position, created_at`,
     )
   ).rows.map(toHabit);
@@ -118,6 +127,7 @@ export async function habitBoard(db: Queryable, today = localDate()): Promise<Ha
       state: check ? (check.done ? "done" : "undone") : "none",
       automatic: check?.source === "auto",
       scheduled: isScheduledOn(habit, today),
+      planned: habit.plannedWeekdays.includes(weekdayOf(today) + 1),
       streak: habitStreak(habit, days, today),
       rate30: completionRate(habit, days, today, 30),
       weekDone: weekCount(days, today),
@@ -167,9 +177,12 @@ export const habitInputSchema = z
     weekdays: z.array(z.number().int().min(1).max(7)).max(7).default([]),
     timesPerWeek: z.number().int().min(1).max(7).nullish(),
     autoRule: autoRuleSchema.nullish(),
+    /** Absent à la modification : les jours prévus restent ceux d'avant. */
+    plannedWeekdays: z.array(z.number().int().min(1).max(7)).max(7).optional(),
   })
   .transform((h) => ({
     ...h,
+    plannedWeekdays: h.plannedWeekdays ? [...new Set(h.plannedWeekdays)].sort((a, b) => a - b) : undefined,
     weekdays: h.frequency === "weekdays" ? [...new Set(h.weekdays)].sort((a, b) => a - b) : [],
     timesPerWeek: h.frequency === "weekly" ? (h.timesPerWeek ?? null) : null,
     autoRule: h.autoRule ?? null,
@@ -184,9 +197,16 @@ export async function createHabit(db: Queryable, input: z.input<typeof habitInpu
     if (count >= 30) throw new AppError("CONFLICT", "trente habitudes au plus");
     const id = (
       await client.query<{ id: string }>(
-        `INSERT INTO habits (name, frequency, weekdays, times_per_week, auto_rule, position)
-         VALUES ($1, $2, $3, $4, $5, (SELECT coalesce(max(position), 0) + 1 FROM habits)) RETURNING id`,
-        [data.name, data.frequency, data.weekdays, data.timesPerWeek, data.autoRule ? JSON.stringify(data.autoRule) : null],
+        `INSERT INTO habits (name, frequency, weekdays, times_per_week, auto_rule, planned_weekdays, position)
+         VALUES ($1, $2, $3, $4, $5, $6, (SELECT coalesce(max(position), 0) + 1 FROM habits)) RETURNING id`,
+        [
+          data.name,
+          data.frequency,
+          data.weekdays,
+          data.timesPerWeek,
+          data.autoRule ? JSON.stringify(data.autoRule) : null,
+          data.plannedWeekdays ?? [],
+        ],
       )
     ).rows[0]!.id;
     await emitEvent(client, { type: "habit.changed", actor, payload: { habitId: id, action: "created" } });
@@ -205,8 +225,18 @@ export async function updateHabit(db: Queryable, id: string, input: z.input<type
   const data = habitInputSchema.parse(input);
   await withTransaction(db, async (client) => {
     const result = await client.query(
-      `UPDATE habits SET name = $2, frequency = $3, weekdays = $4, times_per_week = $5, auto_rule = $6 WHERE id = $1 AND archived_at IS NULL`,
-      [id, data.name, data.frequency, data.weekdays, data.timesPerWeek, data.autoRule ? JSON.stringify(data.autoRule) : null],
+      `UPDATE habits SET name = $2, frequency = $3, weekdays = $4, times_per_week = $5, auto_rule = $6,
+              planned_weekdays = coalesce($7::smallint[], planned_weekdays)
+        WHERE id = $1 AND archived_at IS NULL`,
+      [
+        id,
+        data.name,
+        data.frequency,
+        data.weekdays,
+        data.timesPerWeek,
+        data.autoRule ? JSON.stringify(data.autoRule) : null,
+        data.plannedWeekdays ?? null,
+      ],
     );
     if (!result.rowCount) throw new AppError("NOT_FOUND", "habitude introuvable");
     await emitEvent(client, { type: "habit.changed", actor, payload: { habitId: id, action: "updated" } });

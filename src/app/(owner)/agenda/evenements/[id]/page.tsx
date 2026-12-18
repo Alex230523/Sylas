@@ -10,6 +10,11 @@ import { ConflictPanel } from "@/components/calendar/conflict-panel";
 import { MeetingNoteButton } from "@/components/notes/note-forms";
 import { meetingNotesFor } from "@/domains/notes/notes";
 import { listModules } from "@/lib/modules/settings";
+import { listContexts } from "@/lib/contexts/contexts";
+import { EventContextForm, EventHabitForm } from "@/components/calendar/event-links";
+import { eventContextSuggestions, eventPeople, linkedHabits } from "@/domains/calendar/event-links";
+import { habitBoard } from "@/domains/journal/habits";
+import { tripsCovering } from "@/domains/travel/trips";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -41,7 +46,16 @@ export default async function EventPage({
   const dayAgo = startOfLocalDay(addDays(localDate(), -1));
   const occurrences = event.recurring ? await eventOccurrences(pool, id, askedValid && asked < dayAgo ? asked : dayAgo) : [];
   const selected = askedValid ? (occurrences.find((o) => o.start.getTime() === asked.getTime())?.start.toISOString() ?? null) : null;
-  const [links, modules, conflict] = await Promise.all([listLinks(pool, id), listModules(pool), eventConflict(pool, id)]);
+  const [links, modules, conflict, contexts, people, suggestions, habitIds, habits] = await Promise.all([
+    listLinks(pool, id),
+    listModules(pool),
+    eventConflict(pool, id),
+    listContexts(pool),
+    eventPeople(pool, id),
+    eventContextSuggestions(pool, id),
+    linkedHabits(pool, [id]),
+    habitBoard(pool),
+  ]);
   const when = (v: ConflictVersion) =>
     v.allDay
       ? formatDayLong(localDate(v.start))
@@ -63,6 +77,14 @@ export default async function EventPage({
   // Échéance proposée pour une tâche de préparation : la veille, mais jamais dans le passé.
   const today = localDate();
   const prepDate = addDays(startDate, -1) < today ? today : addDays(startDate, -1);
+  // Plan unique 03 : l'habitude reliée se coche d'ici le jour où le rendez-vous a lieu (une série : son occurrence du jour).
+  const linkedHabit = habits.find((h) => h.habit.id === habitIds.get(id)) ?? null;
+  const happensToday = event.recurring ? occurrences.some((o) => localDate(o.start) === today) : startDate <= today && today <= lastDay;
+  // Vacances se gère dans Voyages : un rendez-vous de vacances mène au séjour qui le couvre.
+  const contextOf = contexts.find((c) => c.id === event.contextId);
+  const vacation = contextOf && (contextOf.id === "vacances" || contextOf.parent_id === "vacances");
+  const trip = vacation ? ((await tripsCovering(pool, startDate, lastDay))[0] ?? null) : null;
+  const labelOf = (contextId: string) => contexts.find((c) => c.id === contextId)?.label ?? contextId;
 
   return (
     <div className="stack">
@@ -113,6 +135,47 @@ export default async function EventPage({
               label: event.allDay ? formatDayLong(localDate(o.start)) : formatDateTime(o.start),
             }))}
             selected={selected}
+          />
+        </Panel>
+        <Panel id="rangement" title="Casquette et personnes" span={7}>
+          <div className="stack">
+            {vacation && (
+              <p className="tiny" style={{ margin: 0 }}>
+                Un séjour se gère dans Vacances :{" "}
+                <Link href={trip ? `/voyages/${trip.id}` : "/voyages"}>
+                  {trip ? `Ouvrir « ${trip.title} » dans Vacances` : "Ouvrir dans Vacances"}
+                </Link>
+              </p>
+            )}
+            <EventContextForm
+              eventId={event.id}
+              current={event.contextId}
+              contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))}
+              suggestions={suggestions.map((s) => ({ ...s, label: labelOf(s.contextId) }))}
+            />
+            <div>
+              <p className="lbl tiny">Personnes</p>
+              {people.length === 0 ? (
+                <Empty>Personne du carnet n&apos;est invité ni relié à ce rendez-vous.</Empty>
+              ) : (
+                <ul className="list" style={{ gap: 4 }}>
+                  {people.map((p) => (
+                    <li key={p.id} className="row">
+                      <Link href={`/contacts/${p.id}`}>{p.name}</Link>
+                      <span className="mono tiny muted">{p.how}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </Panel>
+        <Panel id="habitude" title="Habitude" span={5}>
+          <EventHabitForm
+            eventId={event.id}
+            linked={linkedHabit ? { id: linkedHabit.habit.id, name: linkedHabit.habit.name, done: linkedHabit.state === "done" } : null}
+            habits={habits.map((h) => ({ id: h.habit.id, name: h.habit.name }))}
+            today={happensToday ? today : null}
           />
         </Panel>
         <Panel id="taches-liees" title="Tâches liées" span={5}>

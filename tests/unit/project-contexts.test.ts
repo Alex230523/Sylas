@@ -55,7 +55,11 @@ describe("casquettes et projets", () => {
   it("un ancien lien /projets/<catégorie> mène à son espace", () => {
     expect(personalSpaceHref({ id: "vacances", parent_id: "perso" })).toBe("/voyages");
     expect(personalSpaceHref({ id: "foyer", parent_id: null })).toBe("/maison");
-    for (const id of ["couple", "famille", "amis", "perso"]) expect(personalSpaceHref({ id, parent_id: null })).toBe("/agenda");
+    // Plan unique 03 : Couple, Famille et Amis se gèrent dans les Contacts, par leur cercle.
+    expect(personalSpaceHref({ id: "couple", parent_id: "perso" })).toBe("/contacts?etiquette=partenaire");
+    expect(personalSpaceHref({ id: "famille", parent_id: "perso" })).toBe("/contacts?etiquette=famille");
+    expect(personalSpaceHref({ id: "amis", parent_id: "perso" })).toBe("/contacts?etiquette=ami");
+    expect(personalSpaceHref({ id: "perso", parent_id: null })).toBe("/agenda");
     expect(personalSpaceHref({ id: "voisins", parent_id: "perso" })).toBe("/agenda");
     expect(personalSpaceHref({ id: "sante", parent_id: null })).toBe("/sante");
     expect(personalSpaceHref({ id: "sport", parent_id: null })).toBe("/sport");

@@ -38,6 +38,8 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `per
 
 Mails (fiche CRM de l'expéditeur, « Ajouter aux contacts »), Agenda (rendez-vous), Tâches (cadeau, tâches ouvertes avec la personne), Santé (soignants), Cockpit (anniversaires), Méga hub, Inventaire (wishlist, lot 8).
 
+- Plan unique 03 : la fiche d'une personne montre ses rendez-vous (invitée ou reliée) et crée un rendez-vous relié à elle seule, rangé dans la casquette de son cercle — sans l'inviter ni envoyer d'invitation. Couple, Famille et Amis se gèrent ici, par leur cercle (un ancien lien /projets/couple y mène).
+
 ## Notes
 
 Ce qui est propre au CRM (étiquettes, relances, idées cadeaux, relations, échanges) ne part jamais dans iCloud. Le message proposé ne transmet à Claude que le prénom, la relation, le contexte, l'occasion, l'âge et le nombre de jours depuis le dernier échange.

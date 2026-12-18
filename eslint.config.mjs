@@ -90,6 +90,11 @@ const writesGoThroughActions = {
             message: "Écriture dans l'agenda : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/calendar/event-links",
+            importNames: ["setEventContext", "linkEventHabit"],
+            message: "Casquette ou habitude d'un événement : actions « calendar.event.set_context » et « calendar.event.link_habit ».",
+          },
+          {
             name: "@/domains/calendar/outbox",
             importNames: ["retryOutboxEntry"],
             message: "Relance d'un envoi : action « calendar.outbox.retry ».",

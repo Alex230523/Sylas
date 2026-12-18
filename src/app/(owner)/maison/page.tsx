@@ -9,7 +9,11 @@ import { homeAssistantStatus } from "@/connectors/home-accounts";
 import { listParts } from "@/domains/homestead/plan";
 import { listFlows } from "@/domains/homestead/plan-networks";
 import { NETWORKS, networkForUnit } from "@/domains/homestead/plan-format";
-import { localDate } from "@/lib/time";
+import { addDays, localDate, startOfLocalDay } from "@/lib/time";
+import { formatDateTime } from "@/components/format";
+import { listOccurrences } from "@/domains/calendar/events";
+import { listTasks } from "@/domains/tasks/tasks";
+import { listContexts } from "@/lib/contexts/contexts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -72,6 +76,14 @@ export default async function HomePage() {
     listParts(pool, { site: "homestead" }),
     listFlows(pool),
   ]);
+  // Plan unique 03 : Foyer (ménage, entretien, courses, routines) se gère ici, et ses rendez-vous restent dans l'agenda.
+  const [contexts, occurrences, foyerTasks] = await Promise.all([
+    listContexts(pool),
+    listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(addDays(today, 14))),
+    listTasks(pool, { view: "contextes", contextId: "foyer", today, limit: 8 }),
+  ]);
+  const foyer = new Set(contexts.filter((c) => c.id === "foyer" || c.parent_id === "foyer").map((c) => c.id));
+  const foyerEvents = occurrences.filter((o) => o.contextId && foyer.has(o.contextId) && o.status !== "cancelled").slice(0, 8);
   // Les parties où un flux peut aller : celles du terrain (pas une pièce ni un meuble).
   const planParts = parts.filter((p) => !p.parentId).map((p) => ({ id: p.id, label: p.name }));
   const partName = new Map(parts.map((p) => [p.id, p.name]));
@@ -105,6 +117,45 @@ export default async function HomePage() {
           {status.connected && <RefreshHome />}
         </div>
       </div>
+
+      {foyer.size > 0 && (
+        <div className="g">
+          <Panel id="foyer" title="Le foyer" span={12} aside={<Link href="/courses">Liste de courses</Link>}>
+            <div className="cluster" style={{ alignItems: "flex-start", gap: 24 }}>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <p className="lbl tiny">Dans l&apos;agenda (14 jours)</p>
+                {foyerEvents.length === 0 ? (
+                  <Empty>Aucun ménage ni entretien prévu : ils viennent du calendrier « Ménage » ou de la casquette Foyer.</Empty>
+                ) : (
+                  <ul className="list" style={{ gap: 4 }}>
+                    {foyerEvents.map((o) => (
+                      <li key={`${o.eventId}-${o.start.toISOString()}`} className="row">
+                        <Link href={`/agenda/evenements/${o.eventId}`}>{o.title}</Link>
+                        <span className="mono tiny muted">{o.allDay ? formatDay(localDate(o.start)) : formatDateTime(o.start)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <p className="lbl tiny">Tâches du foyer</p>
+                {foyerTasks.length === 0 ? (
+                  <Empty>Aucune tâche du foyer en cours.</Empty>
+                ) : (
+                  <ul className="list" style={{ gap: 4 }}>
+                    {foyerTasks.map((t) => (
+                      <li key={t.id} className="row">
+                        <Link href={`/taches/${t.id}`}>{t.title}</Link>
+                        {(t.plannedOn ?? t.dueOn) && <span className="mono tiny muted">{formatDay((t.plannedOn ?? t.dueOn)!)}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </Panel>
+        </div>
+      )}
 
       {!status.connected ? (
         <Panel id="brancher" title="Home Assistant">

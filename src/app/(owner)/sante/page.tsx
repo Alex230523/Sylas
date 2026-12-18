@@ -290,6 +290,7 @@ export default async function HealthDashboardPage() {
                   state: h.state,
                   automatic: h.automatic,
                   scheduled: h.scheduled,
+                  planned: h.planned,
                   detail: [describeFrequency(h.habit), h.streak.value ? `série de ${describeStreak(h.streak)}` : ""]
                     .filter(Boolean)
                     .join(" · "),

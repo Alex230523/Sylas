@@ -56,6 +56,7 @@ import { monthFlow } from "@/domains/finances/month-flow";
 import { monthOf } from "@/domains/finances/format";
 import { describeFrequency, describeStreak } from "@/domains/journal/format";
 import { isWritten } from "@/domains/journal/entries";
+import { linkedHabits } from "@/domains/calendar/event-links";
 import { habitBoard } from "@/domains/journal/habits";
 import { READINESS_LABELS, READINESS_REASON_LABELS, readinessSuggestsLight } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
@@ -210,13 +211,32 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const undone = [...late, ...dueToday];
 
   // ── Fil de la journée et prochaine chose ───────────────────────────────
-  // Un rendez-vous qui fait une habitude du jour (« Méditation » → « Méditation 15 min ») se coche depuis le fil.
-  const eventHabit = (title: string) => {
+  // Un rendez-vous qui fait une habitude du jour se coche depuis le fil : celle reliée sur sa fiche d'abord, sinon
+  // celle que son titre suggère (« Méditation » → « Méditation 15 min »), à relier d'un geste (plan unique 03).
+  const linkedHabit =
+    agendaOn && journalOn
+      ? await linkedHabits(
+          pool,
+          todayEvents.map((o) => o.eventId),
+        )
+      : new Map<string, string>();
+  const eventHabit = (eventId: string, title: string) => {
+    const linked = habits.find((h) => h.habit.id === linkedHabit.get(eventId));
+    if (linked) return { id: linked.habit.id, name: linked.habit.name, done: linked.state === "done", day: today };
     const match = habitForEvent(
       title,
       habits.map((h) => ({ name: h.habit.name, h })),
     );
-    return match ? { id: match.h.habit.id, name: match.h.habit.name, done: match.h.state === "done", day: today } : undefined;
+    return match
+      ? { id: match.h.habit.id, name: match.h.habit.name, done: match.h.state === "done", day: today, suggested: true }
+      : undefined;
+  };
+  // Vacances se gère dans Voyages : ici, un rendez-vous de vacances se lit et mène au séjour qui le couvre (plan unique 03).
+  const vacationContexts = new Set(contexts.filter((c) => c.id === "vacances" || c.parent_id === "vacances").map((c) => c.id));
+  const vacationHref = (contextId: string | null, day: string) => {
+    if (!contextId || !vacationContexts.has(contextId)) return undefined;
+    const trip = trips.find((t) => t.startsOn && t.endsOn && t.startsOn <= day && day <= t.endsOn);
+    return trip ? `/voyages/${trip.id}` : "/voyages";
   };
   const feed: (FeedEntry & { sort: string })[] = [
     ...(agendaOn ? todayEvents : []).map((o) => ({
@@ -232,7 +252,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       cancelled: o.status === "cancelled",
       href: eventHref(o),
       hrefLabel: "Ouvrir le rendez-vous",
-      habit: eventHabit(o.title),
+      habit: eventHabit(o.eventId, o.title),
+      eventId: o.eventId,
+      vacationHref: vacationHref(o.contextId, today),
       details: [
         { label: "Quand", value: o.allDay ? "Toute la journée" : `${localTime(o.start)} – ${localTime(o.end)}` },
         ...(o.location ? [{ label: "Lieu", value: o.location }] : []),
@@ -318,6 +340,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       cancelled: o.status === "cancelled",
       contextId: o.contextId,
       contextColor: o.contextColor,
+      vacationHref: vacationHref(o.contextId, localDate(o.start)),
     })),
     openTasks
       .filter((t) => t.dueOn && t.dueOn >= monday && t.dueOn <= sunday)
@@ -886,6 +909,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     state: h.state,
                     automatic: h.automatic,
                     scheduled: h.scheduled,
+                    planned: h.planned,
                     detail: [describeFrequency(h.habit), h.streak.value ? `série de ${describeStreak(h.streak)}` : ""]
                       .filter(Boolean)
                       .join(" · "),

@@ -27,6 +27,8 @@ Home Assistant (API REST, jeton longue durée), Streameo (contrat Streameo v1, `
 
 La soirée ne tamise qu'entre 17 h et 5 h, pour un film lancé à l'instant, et seulement si Alex a choisi la scène. Le mode absence ne fait rien sans la validation d'Alex. Aucune ne demande Claude.
 
+- Plan unique 03 : Maison montre « Le foyer » — les rendez-vous Foyer des 14 jours (calendrier « Ménage ») et les tâches du foyer, avec la liste de courses. Une tâche du foyer replanifiée garde un seul créneau, déplacé.
+
 ## Liens avec les autres modules
 
 Voyages (dates du mode absence), Mails (réponse automatique), Hall of Fame (films vus : récap, objectif, trophées), Assistant (proposition à valider), Cockpit (lumières, ouvertures, reprise, absence).

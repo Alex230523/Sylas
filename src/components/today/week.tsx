@@ -83,6 +83,14 @@ export function WeekPanel({
                   >
                     <span className="mono tiny">{e.allDay ? "Journée" : localTime(e.start)}</span>{" "}
                     {e.cancelled ? <s>{e.title}</s> : e.title}
+                    {e.vacationHref && (
+                      <>
+                        {" "}
+                        <Link className="tiny" href={e.vacationHref}>
+                          Ouvrir dans Vacances<span className="sr"> : {e.title}</span>
+                        </Link>
+                      </>
+                    )}
                   </li>
                 ))}
                 {d.deadlines.slice(0, MAX_DEADLINES).map((t) => (
