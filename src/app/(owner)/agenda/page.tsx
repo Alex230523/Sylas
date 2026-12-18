@@ -6,7 +6,10 @@ import { FlowSettings, FlowWeek } from "@/components/calendar/flow-panel";
 import { WeekPlanner, type FlowBand } from "@/components/calendar/week-planner";
 import { listPeople } from "@/domains/crm/people";
 import { specialDaysBetween, withoutDuplicateDays, type SpecialDay } from "@/lib/special-days";
-import { addDays, isLocalDate, localDate, startOfLocalDay, startOfWeek } from "@/lib/time";
+import { addDays, isLocalDate, localDate, localTime, startOfLocalDay, startOfWeek } from "@/lib/time";
+import { findOverlaps, slotKey, type Slot } from "@/lib/overlaps";
+import { acceptedOverlaps, flexibleEvents } from "@/domains/calendar/overlaps";
+import type { OverlapView } from "@/components/calendar/overlap-list";
 import { listCalendars } from "@/domains/calendar/calendars";
 import { listOccurrences } from "@/domains/calendar/events";
 import { flowOccurrences, listFlowBlocks, listFlowTasks } from "@/domains/calendar/flow";
@@ -66,6 +69,27 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       .map((t) => ({ id: t.id, title: t.title, estimateMinutes: t.estimateMinutes, done: t.status === "done" })),
   }));
   const plannedTasks = await tasksPlannedIn(pool, [...new Set(occurrences.map((o) => o.eventId))]);
+  // Plan unique 15 : les chevauchements de la semaine, ceux qu'Alex a gardés, et les activités flexibles.
+  const flexible = await flexibleEvents(
+    pool,
+    occurrences.map((o) => o.eventId),
+  );
+  const slots: (Slot & { date: string })[] = occurrences.map((o) => ({
+    kind: "event",
+    id: o.eventId,
+    title: o.title,
+    start: o.start,
+    end: o.end,
+    flexible: flexible.has(o.eventId),
+    cancelled: o.status === "cancelled",
+    allDay: o.allDay,
+    date: localDate(o.start),
+  }));
+  const accepted = await acceptedOverlaps(pool, slots.map(slotKey));
+  const overlaps: OverlapView[] = findOverlaps(slots, accepted).map((o) => {
+    const side = (s: Slot) => ({ title: s.title, time: `${localTime(s.start)}–${localTime(s.end)}`, slot: slotKey(s), eventId: s.id });
+    return { key: o.key, date: localDate(o.b.start), accepted: o.accepted, flexible: o.flexible, a: side(o.a), b: side(o.b) };
+  });
   const carnet = tasks.map((t) => ({
     id: t.id,
     title: t.title,
@@ -128,7 +152,8 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       <WeekPlanner
         days={days}
         today={today}
-        segments={toWeekSegments(occurrences, days, plannedTasks)}
+        segments={toWeekSegments(occurrences, days, plannedTasks, flexible)}
+        overlaps={overlaps}
         specials={specials}
         flows={flows}
         tasks={carnet}

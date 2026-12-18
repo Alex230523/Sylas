@@ -1,4 +1,5 @@
 import type { OccurrenceView } from "@/domains/calendar/events";
+import { slotKey } from "@/lib/overlaps";
 import { addDays, localDate, localTime, startOfLocalDay } from "@/lib/time";
 import type { WeekSegment } from "./week-planner";
 
@@ -16,6 +17,8 @@ export function toWeekSegments(
   occurrences: OccurrenceView[],
   days: string[],
   plannedTasks: ReadonlyMap<string, string> = new Map(),
+  /** Rendez-vous flexibles (habitude, sport) : un chevauchement n'y est qu'un avertissement (plan unique 15). */
+  flexible: ReadonlySet<string> = new Set(),
 ): WeekSegment[] {
   const segments: WeekSegment[] = [];
   for (const o of occurrences) {
@@ -30,6 +33,9 @@ export function toWeekSegments(
       contextLabel: o.contextLabel,
       contextColor: o.contextColor,
       calendarName: o.calendarName,
+      // La clé de l'occurrence (plan unique 15) : ce que « Garder les deux cette fois » enregistre.
+      slot: slotKey({ kind: "event", id: o.eventId, start: o.start, end: o.end }),
+      flexible: flexible.has(o.eventId),
       writable: o.writable,
       recurring: o.recurring,
       // Une date d'une série : son début, proposé à la suppression dans la fenêtre (plan unique 13).

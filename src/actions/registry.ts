@@ -48,6 +48,8 @@ const ACTIONS = {
   "business.payout.delete": business.deletePayoutAction,
   "calendar.event.create": agenda.createEventAction,
   "calendar.event.update": agenda.updateEventAction,
+  "calendar.overlap.accept": agenda.acceptOverlapAction,
+  "calendar.overlap.reactivate": agenda.reactivateOverlapAction,
   "calendar.event.delete": agenda.deleteEventAction,
   "calendar.event.set_context": agenda.setEventContextAction,
   "calendar.event.link_habit": agenda.linkEventHabitAction,

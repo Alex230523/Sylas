@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { runAction } from "../../src/actions/run";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 import { createTask } from "../../src/domains/tasks/tasks";
@@ -23,6 +24,20 @@ let page: Page;
 let pool: Pool;
 let taskId = "";
 const today = localDate();
+
+/**
+ * Plan unique 15 : un rendez-vous enregistré par-dessus un autre propose d'abord trois choix. Les tests des
+ * étapes 13 et 14 ne visent pas ce cas, mais l'agenda de test peut déjà être occupé à cette heure-là.
+ */
+async function keepIfOverlap(scope: import("@playwright/test").Locator) {
+  const prompt = scope.getByRole("group", { name: "Chevauchement" });
+  // Le choix arrive après la lecture de l'agenda : on l'attend un peu, sans échouer s'il ne vient pas.
+  const shown = await prompt
+    .waitFor({ state: "visible", timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  if (shown) await prompt.getByRole("button", { name: "Garder les deux cette fois" }).click();
+}
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -129,7 +144,8 @@ test("le filtre par casquette ne garde que Prêt, et la carte Prêt a sa bulle r
   await hats.getByRole("button", { name: "Prêt" }).click();
   await expect(hats.getByRole("button", { name: "Prêt" })).toHaveAttribute("aria-pressed", "true");
   await expect(feed.getByRole("button", { name: /Match amical \(e2e-14b\)/ })).toBeHidden();
-  await expect(feed.getByRole("button", { name: /Relire la convention \(e2e-14b\)/ })).toBeVisible();
+  // La ligne elle-même (après 21 h, son bouton « Fait » porte aussi le titre dans son nom).
+  await expect(feed.locator(".feed-row", { hasText: "Relire la convention (e2e-14b)" })).toBeVisible();
   const projects = page.getByRole("region", { name: /^Projets/ });
   // Le Homestead n'est pas un projet suivi en chiffres : ses rappels vivent dans « À savoir ».
   await expect(projects.getByRole("listitem").filter({ hasText: "Homestead" })).toHaveCount(0);
@@ -140,9 +156,10 @@ test("le filtre par casquette ne garde que Prêt, et la carte Prêt a sa bulle r
 });
 
 test("le mode concentration coche la tâche", async () => {
+  // La ligne, pas son bouton « Fait » (présent après 21 h, qui porte aussi le titre).
   await page
     .getByRole("region", { name: /Le fil de la journée/ })
-    .getByRole("button", { name: /Relire la convention \(e2e-14b\)/ })
+    .locator(".feed-row", { hasText: "Relire la convention (e2e-14b)" })
     .click();
   await page.getByRole("dialog").getByRole("link", { name: "En concentration" }).click();
   await expect(page).toHaveURL(new RegExp(`/concentration\\?tache=${taskId}$`));
@@ -691,7 +708,14 @@ test("plan 10 : le fil aligne heure, point, badge et action ; Fait n'ouvre pas l
   expect(await nowLine.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(29, 78, 216)");
   // Imminent : la visio dans vingt minutes, sur fond lavande, avec son badge et « Rejoindre » à droite.
   const visioRow = row(/Visio du club \(e2e-10\)/);
-  await expect(visioRow).toHaveAttribute("data-imminent", "true");
+  // Une seule ligne imminente : la visio, sauf si une autre ligne du jour commence avant elle
+  // (le soir, « Relire la convention » à 21 h passe devant une visio de 21 h 17, à raison).
+  const imminent = feed.locator("li[data-imminent]");
+  await expect(imminent).toHaveCount(1);
+  if ((await visioRow.getAttribute("data-imminent")) !== "true") {
+    const first = (await imminent.locator(".feed-time").textContent())!.trim();
+    expect(first <= hhmm(soon)).toBe(true);
+  }
   await expect(visioRow.getByText("Visio", { exact: true })).toBeVisible();
   const join = visioRow.getByRole("link", { name: "Rejoindre : Visio du club (e2e-10)" });
   await expect(join).toHaveAttribute("href", "https://meet.example.test/club");
@@ -1021,6 +1045,7 @@ test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 e
   await expect(page.getByRole("dialog", { name: "Nouvel événement" }).getByLabel("Titre")).toHaveValue("");
   await page.getByRole("dialog", { name: "Nouvel événement" }).getByLabel("Titre").fill("Enregistré (e2e-13)");
   await page.getByRole("dialog", { name: "Enregistré (e2e-13)" }).getByRole("button", { name: "Enregistrer" }).click();
+  await keepIfOverlap(page.getByRole("dialog"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(count).toBe(before + 1);
   await expect(page).toHaveURL(/\/agenda$/);
@@ -1065,7 +1090,8 @@ test("plan 14 : tracer un créneau ouvre le formulaire prérempli ; déplacer av
     "owner",
   );
   await page.goto("/agenda");
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
 
   // Tracer à la souris de 16 h à 17 h 30 : le formulaire s'ouvre prérempli, rien n'est écrit.
   const before = await count();
@@ -1128,6 +1154,7 @@ test("plan 14 : tracer un créneau ouvre le formulaire prérempli ; déplacer av
   // Enregistré une fois, même cliqué deux fois.
   await touched.getByLabel("Titre").fill("Tracé au doigt (e2e-14)");
   await page.getByRole("dialog", { name: "Tracé au doigt (e2e-14)" }).getByRole("button", { name: "Enregistrer" }).dblclick();
+  await keepIfOverlap(page.getByRole("dialog"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(count).toBe(before + 1);
 
@@ -1189,7 +1216,8 @@ test("plan 14 : tracer un créneau ouvre le formulaire prérempli ; déplacer av
     "owner",
   );
   await page.goto("/agenda");
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [other]);
   const refusedBlock = page.getByRole("link", { name: /Refusé \(e2e-14\)/ });
   const start = (await refusedBlock.boundingBox())!;
@@ -1211,7 +1239,8 @@ test("plan 14 : tracer un créneau ouvre le formulaire prérempli ; déplacer av
 
   // Lecture seule, une fois relue : le geste dit pourquoi le rendez-vous ne bouge pas.
   await page.goto("/agenda");
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
   const locked = (await refusedBlock.boundingBox())!;
   await page.mouse.move(locked.x + locked.width / 2, locked.y + 6);
   await page.mouse.down();
@@ -1226,4 +1255,116 @@ test("plan 14 : tracer un créneau ouvre le formulaire prérempli ; déplacer av
 
   await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [other]);
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-14)%' AND archived_at IS NULL`);
+});
+
+test("plan 15 : chevauchement gardé pour une seule paire, réactivé, réévalué ; trois choix avant d'écrire ; flexible discret", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const monday = startOfWeek(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const index = days.indexOf(today) <= 2 ? 5 : 1;
+  const day = days[index]!;
+  const salle = await createLocalEvent(pool, { title: "Salle (e2e-15)", startDate: day, startTime: "18:00", endTime: "19:00" }, "owner");
+  await pool.query(`UPDATE items SET context_id = 'sport' WHERE id = $1`, [salle.id]);
+  const garage = await createLocalEvent(
+    pool,
+    { title: "Appel garagiste (e2e-15)", startDate: day, startTime: "18:20", endTime: "18:25" },
+    "owner",
+  );
+  const accepted = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM overlap_acceptances`)).rows[0]!.n);
+  const events = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM calendar_events`)).rows[0]!.n);
+  const before = await accepted();
+
+  await page.goto("/agenda");
+  const list = page.getByRole("region", { name: "Chevauchements de la semaine" });
+  const pairRow = list.getByRole("listitem").filter({ hasText: "Appel garagiste (e2e-15)" }).filter({ hasText: "Salle (e2e-15)" });
+  // La salle est une activité flexible : un avertissement discret.
+  await expect(pairRow.first()).toHaveAttribute("data-flexible", "true");
+  await pairRow
+    .first()
+    .getByRole("button", { name: /^Garder les deux cette fois/ })
+    .click();
+  await expect.poll(accepted).toBe(before + 1);
+  const kept = list.locator("details.overlap-kept");
+  await expect(kept.locator("summary")).toContainText("Chevauchements gardés");
+
+  // Nouveau rendez-vous à 18 h 22 : il alerte encore, la paire gardée ne libère pas le créneau.
+  const create = async (title: string, start: string, end: string) => {
+    await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+    const win = page.getByRole("dialog");
+    await win.getByLabel("Titre").fill(title);
+    await win.getByLabel("Début", { exact: true }).fill(day);
+    await win.getByLabel("Heure de début").fill(start);
+    await win.getByLabel("Heure de fin").fill(end);
+    await win.getByRole("button", { name: "Enregistrer" }).click();
+    return win;
+  };
+  const countBefore = await events();
+  let form = await create("Réunion (e2e-15)", "18:22", "18:40");
+  const prompt = form.getByRole("group", { name: "Chevauchement" });
+  await expect(prompt).toContainText("« Appel garagiste (e2e-15) » (18:20–18:25)");
+  // La salle, flexible, ne bloque pas : elle n'est pas dans les trois choix.
+  await expect(prompt).not.toContainText("Salle (e2e-15)");
+  await expectNoA11yViolations(page);
+  // « Annuler » : rien n'est écrit, la fenêtre se ferme.
+  await prompt.getByRole("button", { name: "Annuler" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await events()).toBe(countBefore);
+  // « Déplacer » : le choix se retire et l'heure de début reprend la main.
+  form = await create("Réunion (e2e-15)", "18:22", "18:40");
+  await form.getByRole("group", { name: "Chevauchement" }).getByRole("button", { name: "Déplacer" }).click();
+  await expect(form.getByLabel("Heure de début")).toBeFocused();
+  expect(await events()).toBe(countBefore);
+  // « Garder les deux cette fois » : enregistré, et cette paire seulement est gardée.
+  await form.getByRole("button", { name: "Enregistrer" }).click();
+  await form.getByRole("group", { name: "Chevauchement" }).getByRole("button", { name: "Garder les deux cette fois" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(events).toBe(countBefore + 1);
+  await expect.poll(accepted).toBe(before + 2);
+
+  // Réactiver l'alerte d'une paire gardée : elle revient dans la liste.
+  await page.goto("/agenda");
+  await kept.locator("summary").click();
+  const keptRows = kept.getByRole("listitem");
+  const keptCount = await keptRows.count();
+  await keptRows
+    .first()
+    .getByRole("button", { name: /^Réactiver l'alerte/ })
+    .click();
+  await expect.poll(accepted).toBe(before + 2 - 1);
+  await expect(kept.getByRole("listitem")).toHaveCount(keptCount - 1);
+
+  // Réévalué : l'appel change d'heure, la paire gardée ne correspond plus et l'alerte revient.
+  await runAction(pool, { kind: "owner" }, "calendar.event.update", {
+    id: garage.id,
+    patch: { allDay: false, startDate: day, startTime: "18:21", endDate: day, endTime: "18:26" },
+  });
+  await page.goto("/agenda");
+  const active = list.locator(":scope > ul").getByRole("listitem");
+  await expect(active.filter({ hasText: "Appel garagiste (e2e-15)" }).filter({ hasText: "Salle (e2e-15)" })).toHaveCount(1);
+
+  // Glissé sur l'appel : les trois choix avant d'écrire ; « Annuler » laisse tout en place.
+  const free = await createLocalEvent(pool, { title: "Libre (e2e-15)", startDate: day, startTime: "20:00", endTime: "20:30" }, "owner");
+  await page.goto("/agenda");
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const block = page.getByRole("link", { name: /Libre \(e2e-15\)/ });
+  const box = (await block.boundingBox())!;
+  const hour = (await page.locator(".week-col").nth(index).boundingBox())!.height / 18;
+  await page.mouse.move(box.x + box.width / 2, box.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 5 - hour * 1.65, { steps: 8 });
+  await page.mouse.up();
+  const dragPrompt = page.getByRole("group", { name: "Chevauchement" });
+  await expect(dragPrompt).toContainText("(e2e-15)");
+  await dragPrompt.getByRole("button", { name: "Annuler" }).click();
+  await expect(dragPrompt).toHaveCount(0);
+  const stayed = await pool.query<{ t: string }>(
+    `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS t FROM calendar_events WHERE item_id = $1`,
+    [free.id],
+  );
+  expect(stayed.rows[0]!.t).toBe("20:00");
+  await expectNoA11yViolations(page);
+
+  await pool.query(`DELETE FROM overlap_acceptances`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-15)%' AND archived_at IS NULL`);
 });

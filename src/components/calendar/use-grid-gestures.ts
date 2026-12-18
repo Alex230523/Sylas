@@ -9,7 +9,15 @@ import type { WeekSegment } from "./week-planner";
 /** Un créneau tracé sur la grille vide (plan unique 14) : il devient « Nouvel événement ». */
 export type GridDraft = { date: string; start: number; end: number; open: boolean };
 /** Un rendez-vous en cours de déplacement : sa place d'arrivée, puis l'attente de l'enregistrement. */
-export type GridMove = { segment: WeekSegment; date: string; start: number; end: number; saving: boolean };
+export type GridMove = {
+  segment: WeekSegment;
+  date: string;
+  start: number;
+  end: number;
+  saving: boolean;
+  /** Plan unique 15 : ce que la place d'arrivée chevauche ; le déplacement attend le choix d'Alex. */
+  ask?: WeekSegment[];
+};
 
 const percentIn = (element: HTMLElement, y: number) => {
   const rect = element.getBoundingClientRect();
@@ -34,8 +42,8 @@ export function useGridGestures({
   canCreate: boolean;
   /** Le créneau tracé, et le rectangle de son aperçu pour y ancrer la fenêtre. */
   onDraftReady: (draft: GridDraft, anchor: AnchorRect) => void;
-  /** Le déplacement validé ; rend `true` si le serveur l'a accepté. */
-  onMove: (segment: WeekSegment, fields: ReturnType<typeof spanFields>) => Promise<boolean>;
+  /** Le déplacement validé ; rend `true` si le serveur l'a accepté. `keep` : les chevauchements gardés cette fois. */
+  onMove: (segment: WeekSegment, fields: ReturnType<typeof spanFields>, keep: WeekSegment[]) => Promise<boolean>;
 }) {
   const columns = useRef(new Map<string, HTMLDivElement>());
   const [draft, setDraft] = useState<GridDraft | null>(null);
@@ -130,15 +138,23 @@ export function useGridGestures({
           setMove(null);
           return;
         }
-        const saving = { ...last, saving: true };
-        setMove(saving);
-        void onMove(
-          segment,
-          spanFields(saving.date, saving.start, saving.end, (d) => addDays(d, 1)),
-        ).then((ok) => {
-          // Refusé : le bloc revient à sa place, et le message dit pourquoi.
-          if (!ok) setMove(null);
-        });
+        // Plan unique 15 : la place d'arrivée chevauche un rendez-vous ? Alex choisit avant toute écriture.
+        // Une activité flexible (salle, habitude) ne demande rien : elle reste signalée discrètement.
+        const strict = segments.filter(
+          (s) =>
+            s.date === last.date &&
+            !s.allDay &&
+            !s.cancelled &&
+            !s.flexible &&
+            s.eventId !== segment.eventId &&
+            s.startMinutes < last.end &&
+            s.endMinutes > last.start,
+        );
+        if (strict.length) {
+          setMove({ ...last, ask: strict });
+          return;
+        }
+        save(last, []);
       },
       onCancel: () => {
         setMove(null);
@@ -146,6 +162,19 @@ export function useGridGestures({
       },
     });
   };
+
+  /** Enregistre le déplacement (une seule fois) ; refusé, le bloc revient à sa place et le message dit pourquoi. */
+  function save(target: GridMove, keep: WeekSegment[]) {
+    const saving = { ...target, ask: undefined, saving: true };
+    setMove(saving);
+    void onMove(
+      target.segment,
+      spanFields(saving.date, saving.start, saving.end, (d) => addDays(d, 1)),
+      keep,
+    ).then((ok) => {
+      if (!ok) setMove(null);
+    });
+  }
 
   /** À appeler dans le clic d'un bloc : vrai si ce clic termine un déplacement (à ignorer). */
   const consumeClick = () => {
@@ -163,6 +192,17 @@ export function useGridGestures({
     move,
     hint,
     clearDraft: () => setDraft(null),
+    /** « Garder les deux cette fois » : le déplacement s'enregistre, et ces paires-là n'alertent plus. */
+    keepMove: () => {
+      if (move?.ask) save(move, move.ask);
+    },
+    /** « Déplacer » : l'aperçu s'efface, le rendez-vous se glisse ailleurs. */
+    retryMove: () => {
+      setMove(null);
+      setHint("Glisse le rendez-vous vers un autre moment.");
+    },
+    /** « Annuler » : rien n'est écrit, le rendez-vous reste à sa place. */
+    cancelMove: () => setMove(null),
     clearHint: () => setHint(""),
     startDraw,
     startMove,

@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { slotKey } from "@/lib/overlaps";
+import { hhmm, keepBoth, OverlapPrompt, overlapsFor, type BusySlot } from "./overlap-prompt";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -82,6 +84,7 @@ export function EventCreateForm({
   defaultEndDate = "",
   onTitleChange,
   onSaved,
+  onCancel,
 }: {
   calendars: Option[];
   defaultDate: string;
@@ -93,31 +96,53 @@ export function EventCreateForm({
   onTitleChange?: (title: string) => void;
   /** Après l'enregistrement (la fenêtre se ferme) ; rien n'est écrit avant. */
   onSaved?: () => void;
+  /** « Annuler » devant un chevauchement : fermer la fenêtre (plan unique 15). */
+  onCancel?: () => void;
 }) {
   const { busy, error, notice, run } = useAction();
   const [allDay, setAllDay] = useState(false);
+  // Plan unique 15 : le rendez-vous en attente d'un choix, et ce qu'il chevauche.
+  const [pending, setPending] = useState<{ body: Record<string, unknown>; conflicts: BusySlot[]; form: HTMLFormElement } | null>(null);
+
+  const create = async (body: Record<string, unknown>, keep: readonly BusySlot[], form: HTMLFormElement) => {
+    const ok = await run(async () => {
+      const created = await api<{ event: { id: string; start: string; end: string } }>("/api/calendar/events", { body });
+      const e = created.event;
+      await keepBoth(slotKey({ kind: "event", id: e.id, start: new Date(e.start), end: new Date(e.end) }), keep);
+    }, "Événement ajouté ; il part vers Apple Calendar.");
+    if (ok) {
+      setPending(null);
+      form.reset();
+      onTitleChange?.("");
+      onSaved?.();
+    }
+  };
+
   return (
     <form
       className="stack"
       onSubmit={submitHandler(async (data, form) => {
-        const ok = await run(
-          () =>
-            api("/api/calendar/events", {
-              body: {
-                calendarId: value(data, "calendarId"),
-                title: String(data.get("title") ?? ""),
-                location: value(data, "location"),
-                notes: value(data, "notes"),
-                ...spanBody(data, allDay),
-              },
-            }),
-          "Événement ajouté ; il part vers Apple Calendar.",
-        );
-        if (ok) {
-          form.reset();
-          onTitleChange?.("");
-          onSaved?.();
+        const body = {
+          calendarId: value(data, "calendarId"),
+          title: String(data.get("title") ?? ""),
+          location: value(data, "location"),
+          notes: value(data, "notes"),
+          ...spanBody(data, allDay),
+        };
+        // Avant d'écrire : ce créneau chevauche-t-il un rendez-vous ? Une activité flexible (salle, habitude)
+        // ne bloque pas ; elle restera signalée discrètement dans l'agenda.
+        if (!body.allDay && body.startTime) {
+          const start = new Date(`${body.startDate}T${body.startTime}:00`);
+          const end = body.endTime
+            ? new Date(`${body.endDate ?? body.startDate}T${body.endTime}:00`)
+            : new Date(start.getTime() + 3_600_000);
+          const strict = end > start ? (await overlapsFor(start, end).catch(() => [])).filter((b) => !b.flexible) : [];
+          if (strict.length) {
+            setPending({ body, conflicts: strict, form });
+            return;
+          }
         }
+        await create(body, [], form);
       })}
     >
       <div className="form-grid">
@@ -151,11 +176,27 @@ export function EventCreateForm({
         <textarea className="input textarea" name="notes" maxLength={5000} rows={2} />
       </label>
       <Feedback error={error} notice={notice} />
-      <div>
-        <button type="submit" className="btn primary" disabled={busy}>
-          Enregistrer
-        </button>
-      </div>
+      {pending ? (
+        <OverlapPrompt
+          conflicts={pending.conflicts.map((c) => ({ title: c.title, when: `${hhmm(c.start)}–${hhmm(c.end)}` }))}
+          busy={busy}
+          onKeep={() => void create(pending.body, pending.conflicts, pending.form)}
+          onMove={() => {
+            setPending(null);
+            pending.form.querySelector<HTMLInputElement>('input[name="startTime"]')?.focus();
+          }}
+          onCancel={() => {
+            setPending(null);
+            onCancel?.();
+          }}
+        />
+      ) : (
+        <div>
+          <button type="submit" className="btn primary" disabled={busy}>
+            Enregistrer
+          </button>
+        </div>
+      )}
     </form>
   );
 }

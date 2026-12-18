@@ -3,7 +3,7 @@
 import { SPECIAL_DAY_LABELS, type SpecialDay } from "@/lib/special-days";
 import Link from "next/link";
 import { useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from "react";
-import { addDays } from "@/lib/time";
+import { addDays, zonedTimeToInstant } from "@/lib/time";
 import { formatDateTime, formatDay } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -11,6 +11,9 @@ import { Carnet, PLANNED_MIME, TASK_MIME, type CarnetTask } from "./carnet";
 import { EventDetails } from "./event-details";
 import { EventWindow, rectOf } from "./event-window";
 import { NewEventWindow } from "./new-event";
+import { OverlapList, type OverlapView } from "./overlap-list";
+import { keepBoth, OverlapPrompt } from "./overlap-prompt";
+import { slotKey } from "@/lib/overlaps";
 import { useGridGestures } from "./use-grid-gestures";
 import {
   compactTime,
@@ -49,6 +52,10 @@ export type WeekSegment = {
   contextLabel: string | null;
   contextColor: string | null;
   calendarName: string;
+  /** Clé de l'occurrence (`slotKey`), pour les chevauchements acceptés (plan unique 15). */
+  slot: string;
+  /** Habitude ou sport : un chevauchement n'y est qu'un avertissement discret. */
+  flexible: boolean;
   /** Le calendrier accepte les modifications. */
   writable: boolean;
   recurring: boolean;
@@ -205,6 +212,7 @@ export function WeekPlanner({
   tasks,
   canPlan,
   calendars = [],
+  overlaps = [],
   specials = [],
 }: {
   days: string[];
@@ -217,6 +225,8 @@ export function WeekPlanner({
   canPlan: boolean;
   /** Calendriers modifiables, pour créer un rendez-vous tracé sur la grille (plan unique 14). */
   calendars?: { id: string; label: string }[];
+  /** Chevauchements de la semaine, gardés ou non (plan unique 15). */
+  overlaps?: OverlapView[];
 }) {
   const { error, notice, run } = useAction();
   const [dropDay, setDropDay] = useState<string | null>(null);
@@ -231,9 +241,24 @@ export function WeekPlanner({
     segments,
     canCreate: canPlan && calendars.length > 0,
     onDraftReady: (_draft, anchor) => setDraftAnchor(anchor),
-    onMove: (segment, fields) =>
+    onMove: (segment, fields, keep) =>
       run(
-        () => api(`/api/calendar/events/${segment.eventId}`, { method: "PATCH", body: { allDay: false, ...fields } }),
+        async () => {
+          await api(`/api/calendar/events/${segment.eventId}`, { method: "PATCH", body: { allDay: false, ...fields } });
+          // « Garder les deux cette fois » : la paire est celle de la NOUVELLE place (plan unique 15).
+          if (keep.length) {
+            const moved = slotKey({
+              kind: "event",
+              id: segment.eventId,
+              start: zonedTimeToInstant(fields.startDate, fields.startTime),
+              end: zonedTimeToInstant(fields.endDate, fields.endTime),
+            });
+            await keepBoth(
+              moved,
+              keep.map((k) => ({ key: k.slot })),
+            );
+          }
+        },
         `« ${segment.title} » déplacé au ${formatDay(fields.startDate)} à ${fields.startTime} ; il part vers Apple Calendar.`,
       ),
   });
@@ -274,6 +299,15 @@ export function WeekPlanner({
         <p className="tiny soft" role="status">
           {grid.hint}
         </p>
+        {grid.move?.ask && (
+          <OverlapPrompt
+            conflicts={grid.move.ask.map((s) => ({ title: s.title, when: s.timeLabel }))}
+            onKeep={grid.keepMove}
+            onMove={grid.retryMove}
+            onCancel={grid.cancelMove}
+          />
+        )}
+
         {/* Grand écran : grille horaire. */}
         <section className="week" aria-label="Semaine">
           {/* Les noms des jours sont repris par l'étiquette de chaque colonne pour les lecteurs d'écran. */}
@@ -360,6 +394,14 @@ export function WeekPlanner({
             ))}
           </div>
         </section>
+        {/* Sous la grille : la liste ne la pousse pas vers le bas pendant qu'on y trace ou déplace (plan unique 15). */}
+        <OverlapList
+          overlaps={overlaps}
+          onMove={(eventId, date, button) => {
+            const segment = segments.find((s) => s.eventId === eventId && s.date === date);
+            if (segment) openEvent(segment, rectOf(button));
+          }}
+        />
         {/* iPhone : liste par jour. */}
         <ol className="agenda-list" aria-label="Semaine, jour par jour">
           {days.map((day) => {
