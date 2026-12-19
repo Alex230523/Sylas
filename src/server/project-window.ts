@@ -4,10 +4,8 @@ import {
   allowanceTotals,
   listAllowanceCaps,
   listAllowances,
-  listFunding,
   listPayouts,
   metricHistory,
-  type Funding,
   type PayoutRow,
 } from "@/domains/business/business";
 import {
@@ -33,6 +31,7 @@ import { addDays, localDate } from "@/lib/time";
 import { getProjectSettings, projectPilotage, type ProjectStatus } from "@/domains/business/projects";
 import { PROJECT_FEATURES, comparableChange, type WindowAction } from "@/domains/business/project-card";
 import { clubFigures, isMatch, seasonOf, type ClubFigures } from "@/domains/business/club";
+import { clubFinance, type ClubFinance } from "@/domains/business/club-finance";
 import {
   profileLinks,
   projectProfileLabel,
@@ -106,7 +105,8 @@ export type ProjectWindowData = {
     years: { kind: AllowanceKind; year: number; totalEur: number }[];
     recent: { id: string; kind: AllowanceKind; day: string; amountEur: number; note: string | null }[];
   } | null;
-  funding: Funding[] | null;
+  /** Plan unique 32 : sponsors et subsides, le compte du club et la saison ; null sans financement ni bloc prévu. */
+  funding: ClubFinance | null;
   /** Les fiches du CRM qu'un sponsor ou un subside peut désigner comme contact. */
   contacts: { id: string; name: string }[];
   payouts: { rows: PayoutRow[]; year: YearPayouts; previous: { year: number; grossEur: number }[] } | null;
@@ -155,7 +155,7 @@ export async function loadProjectWindow(
     tasksOn ? listTasks(pool, { view: "en-attente", contextId, today, limit: 50 }) : [],
     hubOn ? listHubApps(pool) : [],
     listOccurrences(pool, new Date(), new Date(Date.now() + 60 * 86_400_000)),
-    listFunding(pool, contextId),
+    clubFinance(pool, contextId, seasonOf(today), today),
     listPayouts(pool, contextId),
     features.allowances ? listAllowances(pool, { from: `${year - 3}-01-01` }) : Promise.resolve([]),
     notesOn ? listNotes(pool, { contextId, limit: 200 }) : Promise.resolve(null),
@@ -338,9 +338,9 @@ export async function loadProjectWindow(
       : null,
     links: profileLinks(contextId, myApps, enabled),
     allowances: allowanceBlock,
-    funding: features.funding || funding.length ? funding : null,
+    funding: features.funding || funding.funding.length ? funding : null,
     contacts:
-      crmOn && (features.funding || funding.length)
+      crmOn && (features.funding || funding.funding.length)
         ? (await listPeople(pool, {})).slice(0, 500).map((p) => ({ id: p.id, name: p.displayName }))
         : [],
     payouts: payoutBlock,

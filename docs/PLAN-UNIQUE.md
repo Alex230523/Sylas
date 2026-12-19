@@ -51,9 +51,9 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | **fait**     | #152, voir ci-dessous |
 | 28  | Projets : vue de pilotage                                   | 01         | **fait**     | #153, voir ci-dessous |
 | 29  | Cartes Mes projets                                          | 01, 28     | **fait**     | #154, voir ci-dessous |
-| 30  | Fenêtre projet commune                                      | 07, 29     | **en revue** | voir ci-dessous       |
-| 31  | Tigerstorm : club et défraiements                           | 30         | **en revue** | voir ci-dessous       |
-| 32  | Tigerstorm : finances du club                               | 30, 25     | à faire      |                       |
+| 30  | Fenêtre projet commune                                      | 07, 29     | **fait**     | #155, voir ci-dessous |
+| 31  | Tigerstorm : club et défraiements                           | 30         | **fait**     | #156, voir ci-dessous |
+| 32  | Tigerstorm : finances du club                               | 30, 25     | **fait**     | #157, voir ci-dessous |
 | 33  | PRÊT : activité et support                                  | 30         | à faire      |                       |
 | 34  | PRÊT : revenus personnels                                   | 30         | à faire      |                       |
 | 35  | Contacts : fusion avec accord                               | 03         | à faire      |                       |
@@ -705,6 +705,65 @@ Il manquait : le classement dans l'en-tête, la ligne du club, et la distinction
 **Sources manquantes.** Parasport Manager n'envoie pas encore les indicateurs `club.*` : à ajouter de son côté, en suivant le contrat. Le titre d'un rendez-vous est le seul signe d'un match. La saison commence en septembre ; elle n'est pas réglable.
 
 **Non vérifié ici.** Les vrais plafonds 2027 (à saisir par Alex au 1er janvier) ; Safari et l'iPhone.
+
+## Étape 32 — Tigerstorm : finances du club
+
+**Existant (vérifié sur la branche de l'étape 31).** Il y avait déjà :
+
+- les sponsors et subsides du projet (`project_funding`, lot 14B), avec leurs totaux, la prochaine démarche et les lignes dépliables (conditions, depuis, jusqu'au, contact, notes) ;
+- l'ajout et le retrait d'une ligne.
+
+Il manquait le compte du club, la saison, la ventilation par origine, la séparation promis / accordé / encaissé, les tranches, le rapport, le renouvellement et les sources. La maquette M2 sert de référence.
+
+**Ce qui change.**
+
+- **Compte du club** : le budget d'Actual rangé sous la casquette du club. **Seul** ce compte compte : le compte personnel d'Alex (une avance, un remboursement) n'entre ni dans les revenus du club ni dans un rapprochement. Sans compte du club, revenus et dépenses disent « compte du club pas encore relié », avec le lien vers Réglages › Finances.
+- **Saison** (septembre à août, `seasonOf` de l'étape 31) : la section s'appelle « Finances du club · saison 2026-27 ».
+- **Quatre tuiles** :
+  - Revenus et Dépenses : le compte du club sur la saison, sans virements internes ni comptes hors budget ;
+  - Subsides accordés et Sponsors accordés, chacun avec « encaissé », « promis » et le nombre de promesses sans montant.
+- **D'où vient l'argent** : les rentrées de la saison par catégorie du compte du club, en barres de la couleur du club.
+- **Listes dépliables**, sponsors puis subsides, colonnes alignées (nom, montant, prochaine échéance). Le détail montre :
+  - où en est-on (promis ou accordé, encaissé, reste) ;
+  - à cheval sur deux saisons ;
+  - conditions, depuis (ancienneté en saisons), contrat jusqu'au ;
+  - versements (rythme) ;
+  - rapport, renouvellement, prochaine démarche, contact, notes ;
+  - les **tranches attendues** (reçue, attendue, en retard) ;
+  - les **versements rapprochés**.
+- **Promis, accordé, encaissé** (migration `202612192140_finances_du_club`) :
+  - `stage` (promis ou accordé) ; le montant devient facultatif pour une promesse ;
+  - `report_on` et `renewal_on` ;
+  - table `project_funding_installments` pour les tranches ;
+  - table `project_funding_receipts` pour le rapprochement. Sa clé est la transaction, donc **une rentrée ne compte qu'une fois**, pour un seul financement.
+- **Rapprochement** (actions `business.funding.receipt.link` / `unlink`) : seules les rentrées du compte du club pas encore rapprochées sont proposées. Le serveur refuse une rentrée du compte perso, une dépense, un virement interne ou une rentrée déjà rapprochée. Une tranche est « reçue » quand les versements rapprochés couvrent son montant et ceux d'avant (un centime de tolérance).
+- **Tranches** : actions `business.funding.installment.add` / `remove`.
+- Les quatre actions passent sous validation pour un agent, comme tout le module. Les événements `business.funding_changed` ne portent que l'action et la sorte.
+- **Sources en pied** : le compte (et sa dernière lecture), ce qui est noté dans SYLAS, la saison.
+
+**Tests.**
+
+- Unitaires (+6, `club-ledger-32`) :
+  - sponsor annuel à cheval sur deux saisons, compté une fois dans chacune ;
+  - financement sans date ;
+  - ancienneté ;
+  - subside en deux tranches (une reçue, une attendue, reste dû, centime de tolérance) ;
+  - promesse sans montant ;
+  - versement de la saison passée.
+- Intégration (+3, `club-finance`) :
+  - revenus et dépenses du seul compte du club, par origine ; candidats sans le compte perso ni les dépenses ; projet sans compte ;
+  - subside en deux tranches et promesse sans montant ; rapprochement refusé en double, pour un autre financement, depuis le compte perso, pour une dépense ; revenus qui ne doublent pas ; défaire puis refaire ; tranche retirée ; événements sans montant ni nom ;
+  - un proche ne lit rien.
+- E2E `lot-14b` « plan 32 » :
+  - sans compte, puis avec un compte du club et un compte perso fictifs : tuiles, origines ;
+  - subside de 6 000 € en deux tranches, rapprochement (le compte perso n'est pas proposé), tranche reçue et tranche attendue, revenus inchangés ;
+  - promesse sans montant ;
+  - sources ;
+  - 390 px, axe.
+
+**Sources manquantes.** Le compte du club n'est relié que si un budget d'Actual est rangé sous la casquette Tigerstorm. Le rapprochement est manuel (pas de proposition automatique par bénéficiaire). Les dépenses ne sont pas ventilées par saison au-delà du total.
+
+**Non vérifié ici.** Le vrai budget du club dans Actual ; Safari et l'iPhone.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

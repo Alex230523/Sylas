@@ -201,7 +201,11 @@ export function FundingForm({
                 contextId,
                 kind,
                 name: value(data, "name"),
-                amountEur: Number(value(data, "amountEur")),
+                // Plan unique 32 : une promesse peut ne pas avoir de montant.
+                amountEur: value(data, "amountEur") ? Number(value(data, "amountEur")) : null,
+                stage: value(data, "stage") === "promised" ? "promised" : "granted",
+                reportOn: optional(data, "reportOn"),
+                renewalOn: optional(data, "renewalOn"),
                 perYear: sponsor && data.get("perYear") === "on",
                 payment: sponsor ? optional(data, "payment") : null,
                 nextStep: sponsor ? null : optional(data, "nextStep"),
@@ -223,7 +227,14 @@ export function FundingForm({
       </label>
       <label className="field">
         <span>Montant (€)</span>
-        <input className="input" name="amountEur" type="number" min={0} step={0.01} required />
+        <input className="input" name="amountEur" type="number" min={0} step={0.01} />
+      </label>
+      <label className="field">
+        <span>Où en est-on</span>
+        <select className="input select" name="stage" defaultValue="granted">
+          <option value="granted">Accordé</option>
+          <option value="promised">Promis, pas encore confirmé</option>
+        </select>
       </label>
       {sponsor ? (
         <>
@@ -253,6 +264,14 @@ export function FundingForm({
       <label className="field">
         <span>Fin du contrat ou de la période</span>
         <input className="input" name="endsOn" type="date" />
+      </label>
+      <label className="field">
+        <span>Rapport à rendre le</span>
+        <input className="input" name="reportOn" type="date" />
+      </label>
+      <label className="field">
+        <span>Renouvellement le</span>
+        <input className="input" name="renewalOn" type="date" />
       </label>
       {contacts.length > 0 && (
         <label className="field">
@@ -494,6 +513,88 @@ export function ProjectDescription({ contextId, description: initial }: { contex
       </button>
       <button type="button" className="btn small" onClick={() => setEditing(false)}>
         Annuler
+      </button>
+      <Feedback error={error} notice={notice} />
+    </form>
+  );
+}
+
+/** Plan unique 32 : une tranche attendue d'un sponsor ou d'un subside. */
+export function InstallmentForm({ fundingId, name }: { fundingId: string; name: string }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="cluster"
+      aria-label={`Ajouter une tranche : ${name}`}
+      onSubmit={submitHandler(async (data, form) => {
+        const ok = await run(
+          () =>
+            api(`/api/business/funding/${fundingId}/tranches`, {
+              body: { dueOn: value(data, "dueOn"), amountEur: Number(value(data, "amountEur")) },
+            }),
+          "Tranche ajoutée.",
+        );
+        if (ok) form.reset();
+      })}
+    >
+      <label className="field">
+        <span>Tranche attendue le</span>
+        <input className="input" name="dueOn" type="date" required />
+      </label>
+      <label className="field">
+        <span>Montant de la tranche (€)</span>
+        <input className="input" name="amountEur" type="number" min={0.01} step={0.01} required />
+      </label>
+      <button type="submit" className="btn small" disabled={busy}>
+        Ajouter la tranche
+      </button>
+      <Feedback error={error} notice={notice} />
+    </form>
+  );
+}
+
+/**
+ * Plan unique 32 : reconnaître une rentrée du compte du club comme un versement de ce financement. Seules
+ * les rentrées du compte du club pas encore rapprochées sont proposées ; le serveur refuse les autres.
+ */
+export function ReceiptLinkForm({
+  fundingId,
+  name,
+  candidates,
+}: {
+  fundingId: string;
+  name: string;
+  candidates: { itemId: string; bookedOn: string; amountEur: number; payee: string | null }[];
+}) {
+  const { busy, error, notice, run } = useAction();
+  if (!candidates.length) return <p className="tiny soft">Aucune rentrée du compte du club à rapprocher.</p>;
+  const money = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR" });
+  return (
+    <form
+      className="cluster"
+      aria-label={`Rapprocher un versement : ${name}`}
+      onSubmit={submitHandler((data) =>
+        run(
+          () => api(`/api/business/funding/${fundingId}/versements`, { body: { transactionItemId: value(data, "transaction") } }),
+          "Versement rapproché.",
+        ),
+      )}
+    >
+      <label className="field" style={{ flex: "1 1 260px" }}>
+        <span>Rentrée du compte du club</span>
+        <select className="input select" name="transaction" required defaultValue="">
+          <option value="" disabled>
+            Choisir une rentrée
+          </option>
+          {candidates.map((c) => (
+            <option key={c.itemId} value={c.itemId}>
+              {c.bookedOn.split("-").reverse().join("/")} · {money.format(c.amountEur)} · {c.payee ?? "sans bénéficiaire"}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="btn small" disabled={busy}>
+        Rapprocher
       </button>
       <Feedback error={error} notice={notice} />
     </form>

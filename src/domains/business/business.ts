@@ -239,7 +239,9 @@ export type Funding = {
   contextId: string;
   kind: FundingKind;
   name: string;
-  amountEur: number;
+  /** Plan unique 32 : promis ou accordé ; le montant peut manquer pour une promesse. */
+  stage: "promised" | "granted";
+  amountEur: number | null;
   perYear: boolean;
   payment: string | null;
   nextStep: string | null;
@@ -250,6 +252,9 @@ export type Funding = {
   notes: string | null;
   contactItemId: string | null;
   contactName: string | null;
+  /** Plan unique 32 : rapport à rendre, renouvellement. */
+  reportOn: string | null;
+  renewalOn: string | null;
 };
 
 export async function listFunding(db: Queryable, contextId: string): Promise<Funding[]> {
@@ -258,7 +263,8 @@ export async function listFunding(db: Queryable, contextId: string): Promise<Fun
     context_id: string;
     kind: FundingKind;
     name: string;
-    amount_eur: string;
+    stage: "promised" | "granted";
+    amount_eur: string | null;
     per_year: boolean;
     payment: string | null;
     next_step: string | null;
@@ -269,12 +275,15 @@ export async function listFunding(db: Queryable, contextId: string): Promise<Fun
     notes: string | null;
     contact_item_id: string | null;
     contact_name: string | null;
+    report_on: string | null;
+    renewal_on: string | null;
   }>(
-    `SELECT f.id, f.context_id, f.kind, f.name, f.amount_eur, f.per_year, f.payment, f.next_step, f.next_on::text AS next_on,
-            f.since::text AS since, f.ends_on::text AS ends_on, f.conditions, f.notes, f.contact_item_id, i.title AS contact_name
+    `SELECT f.id, f.context_id, f.kind, f.name, f.stage, f.amount_eur, f.per_year, f.payment, f.next_step, f.next_on::text AS next_on,
+            f.since::text AS since, f.ends_on::text AS ends_on, f.conditions, f.notes, f.contact_item_id, i.title AS contact_name,
+            f.report_on::text AS report_on, f.renewal_on::text AS renewal_on
        FROM project_funding f LEFT JOIN items i ON i.id = f.contact_item_id AND i.archived_at IS NULL
       WHERE f.context_id = $1 AND f.archived_at IS NULL
-      ORDER BY f.kind, f.amount_eur DESC, f.name`,
+      ORDER BY f.kind, f.amount_eur DESC NULLS LAST, f.name`,
     [contextId],
   );
   return rows.rows.map((r) => ({
@@ -282,7 +291,8 @@ export async function listFunding(db: Queryable, contextId: string): Promise<Fun
     contextId: r.context_id,
     kind: r.kind,
     name: r.name,
-    amountEur: Number(r.amount_eur),
+    stage: r.stage,
+    amountEur: r.amount_eur === null ? null : Number(r.amount_eur),
     perYear: r.per_year,
     payment: r.payment,
     nextStep: r.next_step,
@@ -293,12 +303,18 @@ export async function listFunding(db: Queryable, contextId: string): Promise<Fun
     notes: r.notes,
     contactItemId: r.contact_item_id,
     contactName: r.contact_name,
+    reportOn: r.report_on,
+    renewalOn: r.renewal_on,
   }));
 }
 
 const fundingFields = {
   name: text(120),
-  amountEur: z.coerce.number().min(0).max(10_000_000).multipleOf(0.01),
+  // Plan unique 32 : une promesse peut ne pas avoir de montant encore.
+  amountEur: z.coerce.number().min(0).max(10_000_000).multipleOf(0.01).nullable(),
+  stage: z.enum(["promised", "granted"]),
+  reportOn: localDateSchema.nullish(),
+  renewalOn: localDateSchema.nullish(),
   perYear: z.boolean(),
   payment: optionalText(120),
   nextStep: optionalText(200),
@@ -315,6 +331,7 @@ export const fundingSchema = z.object({
   kind: z.enum(FUNDING_KINDS),
   ...fundingFields,
   perYear: z.boolean().default(false),
+  stage: z.enum(["promised", "granted"]).default("granted"),
 });
 // Sans valeur par défaut : une modification partielle ne doit pas remettre « par an » à faux.
 export const fundingPatchSchema = z
@@ -328,8 +345,8 @@ export async function createFunding(db: Queryable, input: z.input<typeof funding
     const id = (
       await client.query<{ id: string }>(
         `INSERT INTO project_funding (context_id, kind, name, amount_eur, per_year, payment, next_step, next_on, since, ends_on,
-           conditions, notes, contact_item_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+           conditions, notes, contact_item_id, stage, report_on, renewal_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
         [
           d.contextId,
           d.kind,
@@ -344,6 +361,9 @@ export async function createFunding(db: Queryable, input: z.input<typeof funding
           d.conditions ?? null,
           d.notes ?? null,
           d.contactItemId ?? null,
+          d.stage,
+          d.reportOn ?? null,
+          d.renewalOn ?? null,
         ],
       )
     ).rows[0]!.id;
@@ -365,6 +385,9 @@ const FUNDING_COLUMNS: Record<keyof typeof fundingFields, string> = {
   conditions: "conditions",
   notes: "notes",
   contactItemId: "contact_item_id",
+  stage: "stage",
+  reportOn: "report_on",
+  renewalOn: "renewal_on",
 };
 
 export async function updateFunding(

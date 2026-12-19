@@ -396,7 +396,11 @@ export const EVENT_SCHEMAS = {
   // Lot 14B · Fenêtres des projets : la nature de ce qui change, jamais un montant ni un nom.
   "business.allowance_cap_saved": z.object({ kind: allowanceKind, year: z.number().int() }),
   "business.allowance_changed": z.object({ action: z.enum(["created", "deleted"]), kind: allowanceKind }),
-  "business.funding_changed": z.object({ action: z.enum(["created", "updated", "archived"]), kind: z.enum(["sponsor", "subsidy"]) }),
+  "business.funding_changed": z.object({
+    // Plan unique 32 : tranches et rapprochement des versements (jamais un montant ni un nom).
+    action: z.enum(["created", "updated", "archived", "installment_added", "installment_removed", "receipt_linked", "receipt_unlinked"]),
+    kind: z.enum(["sponsor", "subsidy"]),
+  }),
   "business.payout_changed": z.object({ action: z.enum(["created", "deleted"]), kind: z.enum(["royalties", "dividend", "other"]) }),
   // Plan unique 28 : statut ou étoile d'un projet (jamais son nom).
   "project.settings_changed": z.object({

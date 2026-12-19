@@ -15,6 +15,14 @@ import {
   updateFunding,
 } from "../domains/business/business";
 import { markProjectSeen, projectSettingsInput, setProjectSettings } from "../domains/business/projects";
+import {
+  addInstallment,
+  installmentSchema,
+  linkReceipt,
+  receiptSchema,
+  removeInstallment,
+  unlinkReceipt,
+} from "../domains/business/club-finance";
 import { defineAction } from "./action";
 
 /**
@@ -83,6 +91,48 @@ export const archiveFundingAction = defineAction({
   agents: "validation",
   input: id,
   run: ({ db, actor, meta }, input) => archiveFunding(db, input.id, actor, meta),
+});
+
+/** Plan unique 32 : une tranche attendue d'un sponsor ou d'un subside (date et montant). */
+export const addInstallmentAction = defineAction({
+  name: "business.funding.installment.add",
+  module: "cockpit",
+  summary: "Ajouter une tranche attendue à un sponsor ou un subside",
+  effect: "create",
+  agents: "validation",
+  input: installmentSchema,
+  run: ({ db, actor, meta }, input) => addInstallment(db, input, actor, meta),
+});
+
+export const removeInstallmentAction = defineAction({
+  name: "business.funding.installment.remove",
+  module: "cockpit",
+  summary: "Retirer une tranche attendue",
+  effect: "delete",
+  agents: "validation",
+  input: id,
+  run: ({ db, actor, meta }, input) => removeInstallment(db, input.id, actor, meta),
+});
+
+/** Plan unique 32 : une rentrée du compte du club reconnue comme le versement d'un financement (une seule fois). */
+export const linkReceiptAction = defineAction({
+  name: "business.funding.receipt.link",
+  module: "cockpit",
+  summary: "Rapprocher une rentrée du compte du club d'un sponsor ou d'un subside",
+  effect: "update",
+  agents: "validation",
+  input: receiptSchema,
+  run: ({ db, actor, meta }, input) => linkReceipt(db, input, actor, meta),
+});
+
+export const unlinkReceiptAction = defineAction({
+  name: "business.funding.receipt.unlink",
+  module: "cockpit",
+  summary: "Défaire le rapprochement d'une rentrée",
+  effect: "update",
+  agents: "validation",
+  input: z.strictObject({ transactionItemId: z.uuid() }),
+  run: ({ db, actor, meta }, input) => unlinkReceipt(db, input.transactionItemId, actor, meta),
 });
 
 export const createPayoutAction = defineAction({
