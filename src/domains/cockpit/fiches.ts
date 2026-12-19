@@ -505,12 +505,12 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
     return {
       tag,
       title: mail.subject || "(sans objet)",
+      // La priorité haute ou critique se dit avec l'expéditeur et la date, comme sur la maquette.
       when: `${from} · reçu ${received === today ? "aujourd'hui" : `le ${dateLabel(received)}`} à ${localTime(mail.receivedAt)}${
         urgency >= 3 ? ` · ${URGENCY_LABELS[urgency]}` : ""
       }`,
       facts: [
         ...(summary ? [{ label: "En résumé", value: summary }] : []),
-        ...(urgency ? [{ label: "Priorité", value: URGENCY_LABELS[urgency] ?? "" }] : []),
         ...(files.length
           ? [
               {
@@ -610,10 +610,9 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
               { label: "Provenance", value: `Claude, classement des dépenses · ${budgets.join(", ")}` },
               {
                 label: "Heure",
+                // Un lot fait dans la même minute a une seule heure.
                 value:
-                  times.length > 1 && times[0]!.getTime() !== times[times.length - 1]!.getTime()
-                    ? `de ${at(times[0]!)} à ${at(times[times.length - 1]!)}`
-                    : at(times[0]!),
+                  at(times[0]!) === at(times[times.length - 1]!) ? at(times[0]!) : `de ${at(times[0]!)} à ${at(times[times.length - 1]!)}`,
               },
               {
                 label: "Volume",
