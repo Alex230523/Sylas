@@ -16,7 +16,7 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module **lit** les autres (Spo
 | `goals.ts`    | Objectifs de l'année : valeur d'une mesure, liste avec progression, création, modification, retrait, réévaluation (`hof.goal_achieved`)                                                                       | non   |
 | `recap.ts`    | Chiffres d'une année (`yearStats`), récap enregistré, texte du cadre (jamais par-dessus Alex)                                                                                                                 | non   |
 | `ideas.ts`    | Idée du mois : lignes candidates (pas une proposée depuis six mois), choix sans IA stable dans le mois, enregistrement                                                                                        | non   |
-| `timeline.ts` | Frise de vie : voyages, billets, trophées, lignes cochées et objectifs atteints, par année                                                                                                                    | non   |
+| `timeline.ts` | Frise de vie : voyages, billets, trophées, lignes cochées et objectifs atteints, par année ; ancre précise et photo connue de chaque souvenir (plan unique 17)                                                | non   |
 
 ## Tables (migration 0021)
 

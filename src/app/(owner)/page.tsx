@@ -44,7 +44,6 @@ import {
   weekOverview,
   type MoveLock,
   sportSeries,
-  yearAgo,
   type Moment,
   type UpcomingItem,
 } from "@/lib/today";
@@ -80,7 +79,9 @@ import { READINESS_LABELS, READINESS_REASON_LABELS, readinessSuggestsLight } fro
 import { getReadiness } from "@/domains/sport/readiness-store";
 import { rotationState, workoutFacts } from "@/domains/sport/workouts";
 import { getMonthlyIdea } from "@/domains/halloffame/ideas";
-import { listTrophies } from "@/domains/halloffame/trophies";
+import { lifeTimeline } from "@/domains/halloffame/timeline";
+import { hallBand } from "@/lib/hall-band";
+import { HallBand } from "@/components/today/hall-band";
 import { countdown } from "@/domains/travel/format";
 import { listTrips } from "@/domains/travel/trips";
 import { quoteOfDay } from "@/domains/notes/quotes";
@@ -220,9 +221,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     allowancesOn ? listAllowanceCaps(pool) : [],
     allowancesOn ? listAllowances(pool, { from: `${thisYear}-01-01` }) : [],
   ]);
-  const [trips, trophies, idea, quote, plants, listings, openLoans, objects] = await Promise.all([
+  const [trips, timeline, idea, quote, plants, listings, openLoans, objects] = await Promise.all([
     travelOn ? listTrips(pool, today) : [],
-    hallOn ? listTrophies(pool, { limit: 500 }) : [],
+    // Plan unique 17 : le bandeau se compose depuis la frise de vie ; sans le module Voyages, ni voyages ni photos.
+    hallOn ? lifeTimeline(pool, { trips: travelOn }, today) : [],
     hallOn ? getMonthlyIdea(pool, today.slice(0, 7)) : null,
     notesOn ? quoteOfDay(pool, today) : null,
     homesteadOn ? listPlants(pool) : [],
@@ -723,9 +725,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // ── Habitudes et Hall of Fame ──────────────────────────────────────────
   const todayHabits = habits.filter((h) => h.scheduled);
   const habitsDone = todayHabits.filter((h) => h.state === "done").length;
-  const lastTrophies = trophies.slice(0, 4);
-  const oneYearAgo = yearAgo(
-    trophies.map((t) => ({ id: t.id, title: t.title, on: t.earnedOn })),
+  const hallCards = hallBand(
+    timeline.flatMap((y) => y.entries),
     today,
   );
 
@@ -1436,34 +1437,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {projects.length > 0 && <ProjectsPanel projects={projects} />}
 
-      {hallOn && (
-        <Panel id="hall-of-fame" title="Hall of Fame" span={12} aside={<Link href="/hall-of-fame">Tout voir</Link>}>
-          {lastTrophies.length === 0 && !idea && oneYearAgo.length === 0 ? (
-            <Empty>Pas encore de trophée : le premier record ou le premier nouveau pays en apportera.</Empty>
-          ) : (
-            <div className="trophy-row">
-              {lastTrophies.map((t) => (
-                <Link key={t.id} className="trophy" href={`/hall-of-fame#trophee-${t.id}`}>
-                  <span className="trophy-title">{t.title}</span>
-                  <span className="tiny soft">{formatDay(t.earnedOn)}</span>
-                </Link>
-              ))}
-              {oneYearAgo.slice(0, 1).map((t) => (
-                <Link key={`an-${t.id}`} className="trophy" data-kind="year" href={`/hall-of-fame#trophee-${t.id}`}>
-                  <span className="tiny soft">Il y a un an</span>
-                  <span className="trophy-title">{t.title}</span>
-                </Link>
-              ))}
-              {idea && (
-                <Link className="trophy" data-kind="idea" href="/hall-of-fame/bucket-list">
-                  <span className="tiny soft">Idée du mois</span>
-                  <span className="trophy-title">{idea.title}</span>
-                </Link>
-              )}
-            </div>
-          )}
-        </Panel>
-      )}
+      {hallOn && <HallBand cards={hallCards} today={today} idea={idea} />}
     </TodayFrame>
   );
 }
