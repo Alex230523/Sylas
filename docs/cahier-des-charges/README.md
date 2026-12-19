@@ -23,30 +23,31 @@ SYLAS est l'application personnelle d'Alex, hébergée sur son NAS UGREEN et joi
 
 Difficulté : 1 = un week-end, 5 = plusieurs semaines avec une partie risquée. Urgence : 5 = utilisé chaque jour, à faire en premier. Le catalogue technique (identifiants, interrupteurs) est dans `src/lib/modules/registry.ts`.
 
-| Module                                             | Lot                | Difficulté | Urgence | État                       |
-| -------------------------------------------------- | ------------------ | ---------- | ------- | -------------------------- |
-| [Socle et sécurité](socle.md)                      | 0                  | 4          | 5       | Livré, en recette (lot 00) |
-| [Cockpit](cockpit.md)                              | 1, puis chaque lot | 2          | 5       | Livré, en recette (lot 01) |
-| [Agenda](agenda.md)                                | 1                  | 3          | 5       | Livré, en recette (lot 01) |
-| [Tâches](taches.md)                                | 1                  | 3          | 5       | Livré, en recette (lot 01) |
-| [Mails + tri IA](mails.md)                         | 2                  | 4          | 5       | Livré, en recette (lot 02) |
-| [Assistant SYLAS](assistant.md)                    | 2, puis chaque lot | 4          | 4       | Livré, en recette (lot 02) |
-| [Centre d'automatisations](automatisations.md)     | 2                  | 3          | 4       | Livré, en recette (lot 02) |
-| [Méga hub business](mega-hub.md)                   | 2                  | 3          | 4       | Livré, en recette (lot 02) |
-| [CRM perso/pro](crm.md)                            | 3                  | 3          | 4       | Livré, en recette (lot 03) |
-| [Santé](sante.md)                                  | 3                  | 2          | 3       | Livré, en recette (lot 03) |
-| [Documents et admin](documents.md)                 | 3                  | 2          | 3       | Livré, en recette (lot 03) |
-| [Finances](finances.md)                            | 4                  | 4          | 3       | Livré, en recette (lot 04) |
-| [Sport](sport.md)                                  | 5                  | 3          | 3       | Livré, en recette (lot 05) |
-| [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | Livré, en recette (lot 05) |
-| [Hall of Fame et objectifs](hall-of-fame.md)       | 6                  | 3          | 2       | Livré, en recette (lot 06) |
-| [Voyages et souvenirs](voyages.md)                 | 6                  | 4          | 2       | Livré, en recette (lot 06) |
-| [Notes](notes.md)                                  | 7                  | 4          | 3       | Livré, en recette (lot 07) |
-| [Homestead](homestead.md)                          | 7                  | 3          | 2       | Livré, en recette (lot 07) |
-| [Inventaire digital](inventaire.md)                | 8                  | 2          | 2       | Livré, en recette (lot 08) |
-| [Maison connectée et Streameo](maison-streameo.md) | 9                  | 3          | 1       | Livré, en recette (lot 09) |
-| [Budget](budget.md)                                | 13                 | 2          | 4       | Livré, en recette (lot 13) |
-| [Intégrations : fiche et statuts](integrations.md) | 13, puis 20        | 1          | 3       | Fiche livrée (lot 13)      |
+| Module                                             | Lot                | Difficulté | Urgence | État                           |
+| -------------------------------------------------- | ------------------ | ---------- | ------- | ------------------------------ |
+| [Socle et sécurité](socle.md)                      | 0                  | 4          | 5       | Livré, en recette (lot 00)     |
+| [Cockpit](cockpit.md)                              | 1, puis chaque lot | 2          | 5       | Livré, en recette (lot 01)     |
+| [Agenda](agenda.md)                                | 1                  | 3          | 5       | Livré, en recette (lot 01)     |
+| [Tâches](taches.md)                                | 1                  | 3          | 5       | Livré, en recette (lot 01)     |
+| [Mails + tri IA](mails.md)                         | 2                  | 4          | 5       | Livré, en recette (lot 02)     |
+| [Messages](messages.md)                            | 2                  | 3          | 4       | Livré, en recette (19/12/2026) |
+| [Assistant SYLAS](assistant.md)                    | 2, puis chaque lot | 4          | 4       | Livré, en recette (lot 02)     |
+| [Centre d'automatisations](automatisations.md)     | 2                  | 3          | 4       | Livré, en recette (lot 02)     |
+| [Méga hub business](mega-hub.md)                   | 2                  | 3          | 4       | Livré, en recette (lot 02)     |
+| [CRM perso/pro](crm.md)                            | 3                  | 3          | 4       | Livré, en recette (lot 03)     |
+| [Santé](sante.md)                                  | 3                  | 2          | 3       | Livré, en recette (lot 03)     |
+| [Documents et admin](documents.md)                 | 3                  | 2          | 3       | Livré, en recette (lot 03)     |
+| [Finances](finances.md)                            | 4                  | 4          | 3       | Livré, en recette (lot 04)     |
+| [Sport](sport.md)                                  | 5                  | 3          | 3       | Livré, en recette (lot 05)     |
+| [Journal et habitudes](journal.md)                 | 5                  | 2          | 2       | Livré, en recette (lot 05)     |
+| [Hall of Fame et objectifs](hall-of-fame.md)       | 6                  | 3          | 2       | Livré, en recette (lot 06)     |
+| [Voyages et souvenirs](voyages.md)                 | 6                  | 4          | 2       | Livré, en recette (lot 06)     |
+| [Notes](notes.md)                                  | 7                  | 4          | 3       | Livré, en recette (lot 07)     |
+| [Homestead](homestead.md)                          | 7                  | 3          | 2       | Livré, en recette (lot 07)     |
+| [Inventaire digital](inventaire.md)                | 8                  | 2          | 2       | Livré, en recette (lot 08)     |
+| [Maison connectée et Streameo](maison-streameo.md) | 9                  | 3          | 1       | Livré, en recette (lot 09)     |
+| [Budget](budget.md)                                | 13                 | 2          | 4       | Livré, en recette (lot 13)     |
+| [Intégrations : fiche et statuts](integrations.md) | 13, puis 20        | 1          | 3       | Fiche livrée (lot 13)          |
 
 ## Automatisations
 

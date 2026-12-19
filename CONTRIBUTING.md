@@ -3,7 +3,7 @@
 ## La méthode (reprise de Powerchair Manager)
 
 1. **Cahier des charges** vivant, un fichier par module : [docs/cahier-des-charges](docs/cahier-des-charges/README.md).
-2. **Lots** : un lot = une branche `lot-XX-sujet` = une pull request. Un lot ne démarre qu'une fois le précédent validé par sa recette.
+2. **Lots** : un lot = une branche `lot-XX-sujet` = une pull request vers `main`. Un lot ne démarre qu'une fois le précédent validé par sa recette. Plusieurs agents travaillent sur le dépôt : leurs règles communes sont dans [AGENTS.md](AGENTS.md) (« Travailler à plusieurs agents »).
 3. **Recette** : la CI passe, puis Alex vérifie la liste de [docs/recette/VERIFICATION-XX.md](docs/recette/README.md) sur le NAS et l'iPhone. La pull request est fusionnée seulement après.
 4. **Évolutions** : un changement hors lot a sa fiche datée dans [docs/evolutions](docs/evolutions/README.md).
 5. **Décisions** : un choix structurant a sa fiche ADR dans [docs/decisions](docs/decisions/README.md), pour savoir dans dix ans pourquoi.
@@ -31,8 +31,9 @@ Messages de commit en français, à l'impératif présent, avec le périmètre :
 ### Ajouter une migration
 
 ```bash
-npm run db:new sujet_en_minuscules   # crée db/migrations/NNNN_sujet_en_minuscules.sql
+npm run db:new sujet_en_minuscules   # crée db/migrations/AAAAMMJJHHMM_sujet_en_minuscules.sql (heure UTC)
 npm run db:migrate && npm run db:status
+npm run db:check -- origin/main       # rien de main modifié ou renommé, pas de doublon (la CI le refait)
 ```
 
 Jamais de modification d'une migration déjà appliquée (le migrateur refuse) : on corrige avec une nouvelle. Le fichier commence par un commentaire qui dit ce qu'il fait et pourquoi. Voir [db/README.md](db/README.md).

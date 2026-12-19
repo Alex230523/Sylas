@@ -14,7 +14,7 @@ import type pg from "pg";
  * - un verrou consultatif empêche deux migrateurs simultanés (web + worker
  *   qui démarrent en même temps sur le NAS).
  *
- * Deux formes de nom (intégration du 19/12/2026, docs/decisions/0058) :
+ * Deux formes de nom (intégration du 19/12/2026, docs/decisions/0054) :
  * - `NNNN_sujet.sql`, les numéros historiques (0001 à 0066), qui ne s'allongent plus ;
  * - `AAAAMMJJHHMM_sujet.sql`, l'heure UTC de création (`npm run db:new`) : deux agents qui
  *   créent une migration en même temps sur deux branches ne prennent pas le même nom.

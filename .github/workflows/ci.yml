@@ -65,7 +65,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: "Migrations de la branche face à main (ni modifiée, ni renommée, ni en double)"
-        # Sur une pull request seulement : sur main, la base est la branche elle-même (ADR 0058).
+        # Sur une pull request seulement : sur main, la base est la branche elle-même (ADR 0054).
         if: github.event_name == 'pull_request'
         run: |
           git fetch --no-tags --depth=1 origin "$GITHUB_BASE_REF"

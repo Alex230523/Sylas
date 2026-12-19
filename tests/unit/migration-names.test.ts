@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkMigrationNames, compareMigrationNames, compareWithBase, utcStamp } from "@/lib/db/migrations";
 
-/** Noms des migrations (ADR 0058) : numéros historiques, puis heure UTC de création ; jamais de doublon. */
+/** Noms des migrations (ADR 0054) : numéros historiques, puis heure UTC de création ; jamais de doublon. */
 describe("noms des migrations", () => {
   it("applique les numéros historiques avant les horodatés", () => {
     const names = ["202612191630_b.sql", "0066_a.sql", "0001_foundation.sql", "202612191629_c.sql"];

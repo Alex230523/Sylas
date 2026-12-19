@@ -17,7 +17,8 @@ Une boîte unifiée pour les trois adresses d'Alex, où chaque mail arrive déj�
 - Corriger le tri d'un mail. — **Livré** (définitif ; nourrit le jeu de test du tri).
 - Demandes d'Alex du 17 décembre 2026 : dans « À traiter », les mails des personnes du carnet de contacts passent en tête (badge « Contact ») ; un expéditeur — une adresse ou tout un domaine — se relie à une casquette (un projet) depuis un mail ou Réglages › Mails : ses mails déjà là et à venir portent cette casquette, avant la proposition de l'IA ; la fenêtre d'un projet mène à ses mails (`/mails?casquette=…`). — **Livré**.
 
-- Lot 20 : ce qui attend Alex dans Slack — messages privés sans réponse, mentions oubliées — rejoint « Qui attend quoi » dans Aujourd'hui, avec « + Tâche » et « Ignorer ». Lecture seule. — **Livré** ([runbook](../runbooks/brancher-slack.md)).
+- Lot 20 : ce qui attend Alex dans Slack — messages privés sans réponse, mentions oubliées — rejoint « Qui attend quoi » dans Aujourd'hui, avec « + Tâche » et « Ignorer ». Lecture seule. — **Livré** ([runbook](../runbooks/brancher-slack.md)). Depuis le 19/12/2026, Slack appartient au module [Messages](messages.md).
+- 19/12/2026 : un branchement Gmail ou Outlook qui échoue dit à quelle étape (application, autorisation, profil, enregistrement) et quoi vérifier ; le 403 de débit de Gmail ne se confond plus avec un manque de permission. — **Livré**.
 
 ## Données et connecteurs
 

@@ -497,6 +497,29 @@ Les contraintes de `capture_tokens` (portée « homestead ») et de `homestead_w
    → movingPlan (pur) : un carton par trajet, ~70 cm de dos, fragiles seuls, > 50 cm tel quel → étiquettes
 ```
 
+## Messages (intégration du 19/12/2026)
+
+| Table                   | Migration    | Rôle                                                                                                  |
+| ----------------------- | ------------ | ----------------------------------------------------------------------------------------------------- |
+| `slack_waiting`         | 0059         | Gagne contact, casquette, échéance de réponse, identité montrée, révision (liens d'un échange)        |
+| `shared_messages`       | 0060         | Messages du Mac ou partagés : expéditeur et texte chiffrés, réseau, date, liens, `from_bridge` (0061) |
+| `message_receipts`      | 0061         | Empreintes opaques déjà reçues du Mac : un message n'entre qu'une fois                                |
+| `capture_tokens`        | 0061         | Portée `messages` : dépôt seulement                                                                   |
+| `message_relay_reports` | 202612191544 | Dernier bilan de la relève par jeton (états d'une liste fermée)                                       |
+
+```
+ Mac : launchd (local.sylas.releve, toutes les 2 min) → agent.py 2.0 → releve.py (copie installée, empreinte vérifiée)
+   Beeper Desktop (GET 127.0.0.1:23373, jeton du Trousseau) → textes privés entrants des comptes choisis
+   → POST /api/capture/messages (HTTPS par Tailscale, jeton « Messages » du Trousseau)
+       { check } → vérifie le jeton (met à jour last_used_at : l'indicateur voit le passage)
+       { items } → messages.receive → message_receipts + shared_messages (chiffré) + une alerte non lue
+       { status } → messages.relay.report → message_relay_reports (+ événement si un état change)
+ Slack : connecteur (10 min) → slack_waiting → une alerte par relevé
+ /messages : Slack en attente + shared_messages, liens contact / casquette / échéance ; Réglages › Messages : indicateur
+```
+
+Le module `messages` a son interrupteur : coupé, la page le dit et `messages.receive` refuse (l'agent réessaie au passage suivant, rien n'est perdu tant que Beeper garde le texte).
+
 ## Journal d'événements ([ADR 0005](decisions/0005-journal-d-evenements.md))
 
 ```

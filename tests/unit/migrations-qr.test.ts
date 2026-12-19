@@ -17,7 +17,7 @@ function folder(files: Record<string, string>): string {
 
 describe("migrations du dépôt", () => {
   // Le doublon est refusé par readMigrationFiles, sauf les trois migrations Messages appliquées
-  // en production sous les numéros 0059 à 0061 (ADR 0058) ; les nouvelles portent l'heure UTC.
+  // en production sous les numéros 0059 à 0061 (ADR 0054) ; les nouvelles portent l'heure UTC.
   it("sont rangées dans l'ordre, à partir de 0001, sans autre doublon que les trois Messages", async () => {
     const files = await readMigrationFiles(MIGRATIONS);
     expect(files.length).toBeGreaterThanOrEqual(7);

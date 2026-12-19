@@ -1,7 +1,7 @@
 /**
  * npm run db:new -- sujet_en_minuscules
  *
- * Crée db/migrations/AAAAMMJJHHMM_sujet.sql, préfixé de l'heure UTC (docs/decisions/0058) :
+ * Crée db/migrations/AAAAMMJJHHMM_sujet.sql, préfixé de l'heure UTC (docs/decisions/0054) :
  * deux agents qui créent une migration au même moment sur deux branches ne prennent pas le même
  * nom, sans avoir à se réserver un numéro. Une migration appliquée ne se modifie jamais : toute
  * correction passe par un nouveau fichier.

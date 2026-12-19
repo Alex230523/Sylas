@@ -8,7 +8,7 @@ import { createScratchDatabase, MIGRATIONS_DIR, type ScratchDatabase } from "../
 
 /**
  * Les trois migrations Messages appliquées en production le 18/12/2026 sous 0059, 0060 et 0061
- * (ADR 0058) : elles gardent leur nom, donc leur historique ; chaque installation, quel que soit
+ * (ADR 0054) : elles gardent leur nom, donc leur historique ; chaque installation, quel que soit
  * son passé, converge vers la même liste sans rien rejouer.
  */
 const OFFICIAL_SAME_NUMBERS = ["0059_remarques_ecartees.sql", "0060_vo2_max.sql", "0061_chevauchements_acceptes.sql"];
