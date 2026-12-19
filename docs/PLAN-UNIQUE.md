@@ -34,10 +34,10 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 10  | Fil chronologique                                           | 08         | **en revue** | #134, voir ci-dessous |
 | 11  | Tâches, attentes et alertes                                 | 10         | **en revue** | #135, voir ci-dessous |
 | 12  | Santé et sport (aperçu)                                     | —          | **en revue** | #136, voir ci-dessous |
-| 13  | Agenda : lecture et création                                | —          | à faire      |                       |
-| 14  | Agenda : gestes et déplacement                              | 13         | à faire      |                       |
-| 15  | Agenda : chevauchements acceptés                            | 13         | à faire      |                       |
-| 16  | Semaine et arbitrage                                        | 15         | à faire      |                       |
+| 13  | Agenda : lecture et création                                | —          | **en revue** | #137, voir ci-dessous |
+| 14  | Agenda : gestes et déplacement                              | 13         | **en revue** | #138, voir ci-dessous |
+| 15  | Agenda : chevauchements acceptés                            | 13         | **en revue** | #139, voir ci-dessous |
+| 16  | Semaine et arbitrage                                        | 15         | **en revue** | #140, voir ci-dessous |
 | 17  | Hall of Fame (bandeau)                                      | 07         | à faire      |                       |
 | 18  | Socle des douze fenêtres                                    | 07, 10     | à faire      |                       |
 | 19  | Réunions, anniversaires et voyages                          | 18, 03     | à faire      |                       |
@@ -309,3 +309,79 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Tests.** Unitaires `health-tiles` (moyenne et comparaison, dernière valeur, série incomplète, aucune mesure, date future ignorée) et `sport` (VO2 max reçue, la dernière du jour) ; E2E `lot-14b` « plan 12 » : verrouillé → résumé, Déverrouiller, aucune tuile, **aucune valeur dans le HTML** et `no-store` ; ouvert → six tuiles, VO2 max « dernière mesure », poids, période Année, audit écrit ; 390 px ; **expiration pendant la consultation** → les tuiles disparaissent seules et Déverrouiller revient ; axe.
 
 **Non vérifié ici.** M1 (image absente) ; Safari ; le déverrouillage par passkey lui-même (le test rajeunit la session, comme les autres tests de la zone santé) ; l'état d'erreur (non provoqué en test). Sources manquantes : VO2 max tant que l'export d'Apple Santé ne la coche pas ; « objectif de pas tenu 5 jours sur 7 » de la maquette (aucun objectif de pas dans SYLAS).
+
+## Étape 13 — Agenda : lecture et création
+
+**Existant (vérifié).** Un clic sur un rendez-vous quittait la semaine pour la fiche `/agenda/evenements/[id]` (le défilement et la semaine choisie se perdaient au retour) ; « Nouvel événement » était un panneau dépliant en bas de page. Les blocs de moins de 15 minutes prenaient la hauteur d'un quart d'heure, avec l'heure et le titre sur deux lignes tronquées ; le détail ne passait que par une infobulle `title`.
+
+**Ce qui change.**
+
+- **Fenêtre sur place** (`EventWindow`) : un clic sur un rendez-vous l'ouvre à côté du bloc — à droite s'il y a la place, sinon à gauche, toujours entière à l'écran ; **sur téléphone, un panneau en bas**. `<dialog>` natif : focus gardé, Échap ferme, le focus revient au bloc. La page derrière ne bouge pas (même semaine, même défilement). Un clic avec Cmd, Ctrl ou la molette ouvre toujours la fiche.
+- **Formulaires réutilisés** : la fenêtre charge l'événement (`GET /api/calendar/events/[id]`, lecture seule) et montre le **formulaire de modification de la fiche** (`EventEditor`), ou « Calendrier en lecture seule » ; une date d'une série propose sa propre suppression. Supprimer ferme la fenêtre au lieu de revenir à `/agenda`. « Ouvrir la fiche complète » reste à un lien.
+- **« + Nouvel événement »** dans l'en-tête de l'agenda : la même fenêtre avec le formulaire de création ; tant que le titre est vide, elle s'appelle **« Nouvel événement »** ; **rien n'est écrit avant « Enregistrer »** (fermer sans enregistrer n'écrit rien). Le bouton s'appelle désormais « Enregistrer ».
+- **Blocs courts** : moins de 30 minutes, le titre sur une ligne avec l'heure compacte si elle tient (« 10:30 ») ; 10 minutes ou moins, le titre seul ; **au focus**, le bloc s'agrandit avec l'heure, le lieu et le calendrier ; **au toucher**, la fenêtre donne tout le détail.
+
+**Préservé.** Glisser une tâche du carnet sur la grille et la remettre au carnet ; couloirs des chevauchements ; liste par jour sur téléphone ; actions et droits (`calendar.event.update`, `calendar.event.delete`, `calendar.occurrence.delete`) ; la fiche complète.
+
+**Tests.** Unitaires `calendar-layout` (placement : droite, gauche au bord, bas de l'écran, ni l'un ni l'autre, téléphone ; tailles 5, 10, 15, 29, 30, 45 min ; heure compacte) ; E2E `lot-14b` « plan 13 » : blocs de 5, 10 et 15 min sur une ligne, chevauchement côte à côte, focus clavier qui montre le détail, Entrée ouvre, Échap ferme et rend le focus, défilement et adresse inchangés, dimanche 23 h 30 → fenêtre à gauche et entière, lecture seule sans formulaire, brouillon sans écriture puis enregistrement, panneau bas à 390 px, axe ; `socle` passe par la fenêtre.
+
+**Non vérifié ici.** Safari et le toucher réel sur iPhone (le téléphone est simulé en largeur) ; un lecteur d'écran réel.
+
+## Étape 14 — Agenda : gestes et déplacement
+
+**Existant (vérifié).** La grille acceptait une tâche glissée du carnet (glisser natif, avec « Choisir » au clavier) et un créneau né d'une tâche se glissait vers le carnet. Aucun geste ne créait un rendez-vous ni n'en déplaçait un : il fallait passer par le formulaire.
+
+**Ce qui change.**
+
+- **Tracer un créneau** sur la grille vide : à la souris (après 4 px de mouvement), ou au doigt par un **appui long** (400 ms) puis glisser — bouger avant l'appui long fait défiler la page comme avant. L'aperçu « Nouvel événement » et ses heures suivent le pointeur au quart d'heure ; au lâcher, **la même fenêtre de création** s'ouvre **préremplie** (jour, début, fin ; minuit devient le lendemain 00:00). Rien n'est écrit avant « Enregistrer ».
+- **Déplacer un rendez-vous** : glisser son bloc montre un **aperçu** à la place d'arrivée, **deux lignes discrètes** et **les deux heures** ; le bloc d'origine pâlit. Même durée, au quart d'heure, dans la grille (6 h → minuit), vers un autre jour en changeant de colonne. Au lâcher, une seule écriture (`calendar.event.update`, qui part vers Apple Calendar par la file d'envoi CalDAV, comme toute modification) ; l'aperçu reste jusqu'à la relecture de la semaine.
+- **Annulation** : Échap pendant le geste, ou une interruption du navigateur ; un lâcher à la même place n'écrit rien ; le clic qui suit un déplacement n'ouvre pas la fenêtre.
+- **Échec visible** : si le serveur refuse (calendrier fermé entre-temps, conflit), le message s'affiche et le bloc revient à sa place.
+- **Doublons** : un second déplacement attend la fin du premier ; la création passe par le formulaire, protégé contre le double clic depuis l'étape 09.
+- **Récurrence** : **une date d'une série ne se déplace pas** à la souris, et SYLAS ne change jamais toute la série sans choix explicite (« Ouvre la fiche » ; ses horaires se changent dans Apple Calendar, comme avant). Ne bougent pas non plus : calendrier en lecture seule, rendez-vous annulé, rendez-vous sur plusieurs jours (une phrase dit pourquoi).
+- **Alternative clavier** : « + Nouvel événement » (jour et heures au clavier) et, pour déplacer, la fenêtre du rendez-vous (Entrée sur le bloc, puis ses heures).
+
+- Au passage : le test des trains de `lot-06` échouait le soir (rendez-vous qui passe minuit sans jour de fin), comme celui d'intégration à l'étape 12 ; il donne maintenant le jour de fin.
+
+**Préservé.** Glisser une tâche du carnet sur la grille ou dans une période de flow, et un créneau né d'une tâche vers le carnet (glisser natif, inchangé) ; le défilement au doigt ; le clic qui ouvre la fenêtre (étape 13).
+
+**Tests.** Unitaires `calendar-layout` (+5) : heure au quart d'heure, créneau tracé dans les deux sens, déplacement qui garde la durée et la grille, minuit = lendemain, **heure d'été** (déplacé au 28 mars 2027 : mêmes heures, une heure de durée). E2E `lot-14b` « plan 14 » : tracé souris prérempli 16:00–17:30 sans écriture, Échap pendant le tracé, appui long au doigt (et défilement s'il bouge avant), double clic sur Enregistrer = une création, **déplacement au lendemain** avec aperçu, deux lignes et heures, base mise à jour (60 min gardées, envoi en attente vers Apple Calendar), série refusée avec sa raison, **refus du serveur** (message, bloc à sa place, base inchangée), lecture seule, clic simple qui ouvre toujours la fenêtre, axe.
+
+**Non vérifié ici.** Le toucher réel sur iPad/iPhone (l'appui long est simulé par des événements de pointeur) ; Safari ; un conflit distant réel avec iCloud (le refus du serveur est simulé en fermant le calendrier) ; un rendez-vous qui traverse 2 h-3 h la nuit du changement d'heure (hors de la grille 6 h → minuit).
+
+## Étape 15 — Agenda : chevauchements acceptés
+
+**Existant (vérifié).** `findConflicts` (`src/lib/today.ts`) repérait les rendez-vous qui se chevauchent pour la semaine d'Aujourd'hui (« SYLAS propose ») ; `busyBetween` (`src/domains/calendar/events.ts`) prévenait « Tu as déjà… » en plaçant une tâche. Aucun moyen de dire « c'est voulu » : un chevauchement accepté alertait pour toujours, et rien n'alertait en créant ou en déplaçant un rendez-vous.
+
+**Ce qui change.**
+
+- **Une exception pour une paire précise d'occurrences** (`src/lib/overlaps.ts`, pur) : chaque occurrence est désignée par sa sorte, son élément et **ses deux heures** (`event:<id>@<début>/<fin>`) ; une date d'une série a donc la sienne. « Garder les deux cette fois » enregistre **cette seule paire** (table `overlap_acceptances`, migration **0061**, sans titre ; actions `calendar.overlap.accept` et `calendar.overlap.reactivate`, refusées à un proche ; une IA propose, Alex valide).
+- **Réévaluée si les horaires changent** : une heure modifiée fait une autre paire, qui alerte à nouveau.
+- **La salle reste occupée pour un tiers** : garder Salle 18–19 h et l'appel au garagiste 18 h 20–18 h 25 ne libère rien ; **une réunion à 18 h 22 alerte encore** (avec l'appel), et « Tu as déjà… » cite toujours la salle.
+- **Au chevauchement, trois choix avant d'écrire** : en créant (« + Nouvel événement », tracé sur la grille) ou en déplaçant à la souris, « **Garder les deux cette fois** » (enregistre et garde la paire), « **Déplacer** » (on choisit une autre heure ; rien n'est écrit), « **Annuler** » (rien n'est écrit).
+- **Activité flexible** (reliée à une habitude, ou dans la casquette Sport) : pas de blocage, un **avertissement discret** dans la liste de la semaine.
+- **Liste de la semaine** sous la grille (elle ne la pousse pas pendant un geste) : chaque chevauchement avec « Garder les deux cette fois » et « Déplacer » (ouvre la fenêtre du rendez-vous) ; les paires gardées repliées, avec **« Réactiver l'alerte »**.
+- **Aujourd'hui** : la semaine et « SYLAS propose » ne comptent plus une paire gardée.
+- **Non touchés** : le conflit de versions avec Apple Calendar (`ConflictPanel`) et les conflits hors ligne.
+- Au passage, trois tests qui dépendaient de l'heure du jour : la ligne imminente du fil (étape 10) quand une autre ligne commence avant la visio, le bouton « Fait » d'une tâche passée qui porte aussi son titre, et les créations des étapes 13 et 14 qui peuvent tomber sur un rendez-vous existant (elles gardent alors les deux).
+
+**Tests.** Unitaires `overlaps` (7) : la paire gardée et elle seule, réunion à 18 h 22, réévaluation à l'heure changée, flexible, **deux occurrences d'une même série** (garder un lundi ne vaut pas le suivant), annulé / journée entière / bord à bord, clé sans titre, semaine d'Aujourd'hui ; intégration `chevauchements` (2) : garder deux fois = une ligne et un événement, sans titre en base, salle toujours occupée pour un tiers, réactiver, refus d'une clé inventée, d'un proche et d'une IA seule ; E2E `lot-14b` « plan 15 » : flexible discret, garder, réunion à 18 h 22 qui alerte encore (sans la salle flexible), Annuler et Déplacer sans écriture, Garder qui enregistre la paire, réactiver, réévaluer après changement d'heure, déplacement à la souris qui propose les trois choix, axe.
+
+**Non vérifié ici.** Safari ; une tâche à heure fixe (non placée dans l'agenda) dans la liste de la semaine de l'agenda — elle y entre dès qu'elle est placée, comme un rendez-vous ; les chevauchements d'une semaine à l'autre (la liste couvre la semaine affichée).
+
+## Étape 16 — Semaine et arbitrage
+
+**Existant (vérifié).** `WeekPanel` (`src/components/today/week.tsx`) montrait sept colonnes, la légende des casquettes et « Aujourd'hui » en bleu pâle ; un conflit s'écrivait en étiquette (« Conflit : A / B »). « SYLAS propose » (`conflictSuggestion`, `src/lib/today.ts`) nommait seulement un **jour** presque libre et renvoyait vers l'agenda (« Arranger dans l'agenda ») : aucun créneau précis, aucun aperçu, rien à cliquer sur place. Les rendez-vous n'étaient pas teintés, et une échéance ne se distinguait d'un rendez-vous que par un bord en tirets.
+
+**Ce qui change.**
+
+- **Présentation (maquette M2)** : chaque rendez-vous est teinté de sa casquette, bord gauche franc, l'heure au-dessus ; les **échéances** passent en tête de colonne, sur fond ambré (« Échéance · … ») ; les rendez-vous en conflit sont **encadrés en rouge** et portent « · conflit » à côté de l'heure (l'étiquette « Conflit : A / B » reste, trois au plus par jour puis « + N autres conflits »). La proposition reste en bas.
+- **Un créneau précis, avec aperçu** : la proposition nomme le rendez-vous à déplacer et un créneau où il tient **entier** — le jour le moins chargé d'ici dimanche, **à la même heure** si elle est libre, sinon au premier créneau libre entre 8 h et 20 h (pas de 30 min), à défaut plus tard le jour même ; jamais un créneau qui commence dans moins d'un quart d'heure. Le créneau apparaît **en pointillés** dans sa colonne (« Proposé · 15:30 – 16:00 ») : rien n'est encore déplacé.
+- **Qui bouge** : une activité **flexible** (habitude, casquette Sport) avant un rendez-vous — l'appel pendant la salle déplace la salle ; sinon le second rendez-vous. **Ne bougent jamais d'ici** : une série récurrente, un calendrier en lecture seule, le créneau d'une tâche planifiée, et un rendez-vous dont l'envoi vers Apple Calendar est **en échec ou en conflit de synchronisation** (`eventsWithSyncTrouble`) — un nouvel horaire passerait par-dessus la décision à prendre dans Réglages › Agenda. La proposition dit alors pourquoi, sans bouton « Déplacer ».
+- **« Déplacer » revérifie au clic** (`/api/agenda/occupation`) : un rendez-vous arrivé depuis l'affichage sur le créneau arrête tout (« Ce créneau n'est plus libre : … ») ; sinon `PATCH /api/calendar/events/:id` (`calendar.event.update`, qui met l'envoi en attente comme tout déplacement). Un refus ou une panne du serveur : message, **rien n'a changé**. Le message reste affiché même quand la proposition disparaît au rafraîchissement.
+- **« Laisser » sépare deux gestes** : « **Ignorer cette proposition** » (le chevauchement **reste signalé** dans la semaine et l'agenda ; la proposition passe au conflit suivant — table `overlap_suggestion_dismissals`, migration **0062**, sans titre ; action `calendar.overlap.dismiss_suggestion`, permise à une IA puisqu'elle ne change rien à l'agenda) et « **Accepter ce chevauchement** » (l'action de l'étape 15, `calendar.overlap.accept` : la paire n'est plus signalée). « Ouvrir l'agenda » reste là.
+- **Non touchés** : les conflits de synchronisation avec Apple Calendar (`ConflictPanel`, boîte d'envoi) ; la liste des chevauchements de l'agenda (étape 15).
+
+**Tests.** Unitaires `today` (+8) : créneau à la même heure le jour le plus libre, premier créneau libre dès 8 h, **appel pendant la salle** (la salle bouge), **série récurrente** (l'autre bouge, ou rien), **lecture seule** et **conflit de synchro** (rien à déplacer), **troisième rendez-vous** (les trois encadrés, créneau qui les évite tous, repli le jour même), ignorer ≠ accepter, marge d'un quart d'heure ; intégration `chevauchements` (+2) : ignorer deux fois = une ligne et un événement sans contenu, ignorée n'est pas acceptée, refus d'un proche ; envois en échec ou en conflit repérés. E2E `lot-14b` « plan 16 » : texte et heure du chevauchement, conflit encadré, aperçu en pointillés, axe ; **échec distant** (502 simulé : message, base inchangée) ; **revérification au clic** (un rendez-vous posé sur le créneau entre l'affichage et le clic) ; Déplacer au créneau montré, conflit disparu ; Laisser › Ignorer (alerte gardée) puis Accepter (alerte retirée) ; **calendrier en lecture seule** puis **série** (raison écrite, pas de bouton) ; téléphone 390 px sans débordement.
+
+**Non vérifié ici.** Un vrai envoi vers iCloud après « Déplacer » (l'envoi part en attente, comme un déplacement à la souris) ; Safari ; un chevauchement qui traverse minuit.

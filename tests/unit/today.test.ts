@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   conflictSuggestion,
+  freeSlotOn,
   describeCountdown,
   directionsUrl,
   findConflicts,
@@ -152,12 +153,15 @@ describe("finitions du cockpit (maquette du 15 décembre)", () => {
       ],
       [],
     );
-    expect(conflictSuggestion(week, "2026-12-16", new Date("2026-12-16T10:00:00Z"))).toEqual({
+    expect(conflictSuggestion(week, "2026-12-16", new Date("2026-12-16T10:00:00Z"))).toMatchObject({
       day: "2026-12-17",
       first: "Démo Prêt",
       second: "Appel comptable",
       // Mercredi est aujourd'hui, vendredi a 2 h, samedi 30 min, dimanche est chargé.
       freeDay: "2026-12-19",
+      // Sans événement d'agenda derrière, rien ne se déplace d'ici.
+      move: null,
+      locked: "readonly",
     });
     expect(conflictSuggestion(week, "2026-12-18", new Date("2026-12-18T10:00:00Z"))).toBeNull();
     // Jeudi, une fois l'appel commencé, il n'y a plus rien à déplacer.
@@ -195,5 +199,95 @@ describe("finitions du cockpit (maquette du 15 décembre)", () => {
     expect(years.sessions.map((b) => b.label)).toEqual(["2022", "2023", "2024", "2025", "2026"]);
     expect(years.sessions.map((b) => b.value)).toEqual([1, 0, 0, 1, 6]);
     expect(years.runKm.at(-1)!.value).toBe(36.3);
+  });
+});
+
+describe("semaine et arbitrage (plan unique 16)", () => {
+  // Décembre : Bruxelles est à UTC+1. Mercredi 16 est aujourd'hui.
+  const now = new Date("2026-12-16T10:00:00Z");
+  const key = (id: string, start: string, end: string) =>
+    `event:00000000-0000-4000-8000-${id.padStart(12, "0")}@${new Date(start).toISOString()}/${new Date(end).toISOString()}`;
+  const rdv = (id: string, start: string, end: string, extra: Partial<WeekEvent> = {}) =>
+    ev(id, start, end, { eventId: id, slotKey: key(id, start, end), lock: null, ...extra });
+  const base = [
+    rdv("1", "2026-12-17T14:00:00Z", "2026-12-17T15:00:00Z", { title: "Démo" }),
+    rdv("2", "2026-12-17T14:30:00Z", "2026-12-17T15:00:00Z", { title: "Appel" }),
+    rdv("3", "2026-12-18T09:00:00Z", "2026-12-18T11:00:00Z", { title: "Atelier" }),
+    rdv("4", "2026-12-19T09:00:00Z", "2026-12-19T09:30:00Z", { title: "Réunion" }),
+    rdv("5", "2026-12-20T08:00:00Z", "2026-12-20T15:00:00Z", { title: "Long" }),
+  ];
+  const weekOf = (events: WeekEvent[], accepted?: Set<string>) => weekOverview("2026-12-14", events, [], accepted);
+
+  it("propose un créneau précis : le jour le plus libre, à la même heure", () => {
+    const s = conflictSuggestion(weekOf(base), "2026-12-16", now)!;
+    expect(s.at).toBe("15:30");
+    expect(s.move).toMatchObject({ eventId: "2", title: "Appel", date: "2026-12-19", startTime: "15:30", endTime: "16:00" });
+    expect(s.move!.start).toBe("2026-12-19T14:30:00.000Z");
+    expect(s.key).toBe(
+      [key("1", "2026-12-17T14:00:00Z", "2026-12-17T15:00:00Z"), key("2", "2026-12-17T14:30:00Z", "2026-12-17T15:00:00Z")].sort().join("|"),
+    );
+    expect(s.locked).toBeNull();
+  });
+
+  it("prend le premier créneau libre à partir de 8 h quand la même heure est prise", () => {
+    const events = [...base.filter((e) => e.id !== "4"), rdv("4", "2026-12-19T14:00:00Z", "2026-12-19T15:30:00Z", { title: "Réunion" })];
+    expect(conflictSuggestion(weekOf(events), "2026-12-16", now)!.move).toMatchObject({ date: "2026-12-19", startTime: "08:00" });
+  });
+
+  it("un appel pendant la salle : c'est la séance, flexible, qui bouge", () => {
+    const events = [
+      rdv("6", "2026-12-17T17:00:00Z", "2026-12-17T18:30:00Z", { title: "Salle", flexible: true }),
+      rdv("7", "2026-12-17T17:20:00Z", "2026-12-17T17:40:00Z", { title: "Appel garagiste" }),
+    ];
+    expect(conflictSuggestion(weekOf(events), "2026-12-16", now)!.move).toMatchObject({ eventId: "6", title: "Salle" });
+  });
+
+  it("une série récurrente ne bouge pas d'ici : l'autre rendez-vous bouge, ou rien", () => {
+    const one = [base[0]!, { ...base[1]!, lock: "recurring" as const }];
+    expect(conflictSuggestion(weekOf(one), "2026-12-16", now)!.move).toMatchObject({ eventId: "1" });
+    const both = one.map((e) => ({ ...e, lock: "recurring" as const }));
+    expect(conflictSuggestion(weekOf(both), "2026-12-16", now)).toMatchObject({ move: null, locked: "recurring" });
+  });
+
+  it("un agenda en lecture seule ou un envoi en conflit de synchro : rien à déplacer", () => {
+    const readonly = base.slice(0, 2).map((e) => ({ ...e, lock: "readonly" as const }));
+    expect(conflictSuggestion(weekOf(readonly), "2026-12-16", now)).toMatchObject({ move: null, locked: "readonly" });
+    const sync = base.slice(0, 2).map((e) => ({ ...e, lock: "sync" as const }));
+    expect(conflictSuggestion(weekOf(sync), "2026-12-16", now)).toMatchObject({ move: null, locked: "sync" });
+  });
+
+  it("un troisième rendez-vous : les trois sont encadrés, et le créneau proposé les évite tous", () => {
+    const third = rdv("8", "2026-12-17T14:45:00Z", "2026-12-17T15:15:00Z", { title: "Troisième" });
+    const week = weekOf([...base.slice(0, 2), third]);
+    expect(week[3]!.conflictIds.sort()).toEqual(["1", "2", "8"]);
+    expect(week[3]!.conflicts).toHaveLength(3);
+    // Plus aucun autre jour libre : la proposition reste jeudi, hors des trois.
+    const loaded = (day: string) => rdv(`9${day}`, `${day}T07:00:00Z`, `${day}T14:00:00Z`, { title: "Plein" });
+    const crowded = weekOf([...base.slice(0, 2), third, loaded("2026-12-18"), loaded("2026-12-19"), loaded("2026-12-20")]);
+    const move = conflictSuggestion(crowded, "2026-12-16", now)!.move!;
+    expect(move.date).toBe("2026-12-17");
+    const [from, to] = [new Date(move.start).getTime(), new Date(move.end).getTime()];
+    for (const e of [...base.slice(0, 2), third].filter((e) => e.eventId !== move.eventId))
+      expect(from < e.end.getTime() && e.start.getTime() < to).toBe(false);
+  });
+
+  it("ignorer une proposition laisse la place à la suivante, le chevauchement reste signalé", () => {
+    const third = rdv("8", "2026-12-17T14:45:00Z", "2026-12-17T15:15:00Z", { title: "Troisième" });
+    const week = weekOf([...base, third]);
+    const first = conflictSuggestion(week, "2026-12-16", now)!;
+    const next = conflictSuggestion(week, "2026-12-16", now, new Set(), new Set([first.key!]))!;
+    expect(next.key).not.toBe(first.key);
+    expect(week[3]!.conflicts).toHaveLength(3);
+    // Accepter, en revanche, retire la paire des conflits eux-mêmes.
+    expect(weekOf([...base, third], new Set([first.key!]))[3]!.conflicts).toHaveLength(2);
+  });
+
+  it("jamais un créneau qui commence dans moins d'un quart d'heure", () => {
+    const week = weekOf([rdv("1", "2026-12-16T11:00:00Z", "2026-12-16T12:00:00Z")]);
+    const slot = freeSlotOn(week[2]!, week[2]!.events[0]!, new Date("2026-12-16T07:50:00Z"));
+    // 8 h 50 à Bruxelles : 9 h est trop proche, 9 h 30 convient… mais la même heure (12 h) passe d'abord.
+    expect(slot).toMatchObject({ startTime: "12:00" });
+    const busy = weekOf([rdv("1", "2026-12-16T07:00:00Z", "2026-12-16T18:30:00Z")]);
+    expect(freeSlotOn(busy[2]!, ev("x", "2026-12-16T08:00:00Z", "2026-12-16T09:00:00Z", { eventId: "x" }), now)).toBeNull();
   });
 });

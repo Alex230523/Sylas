@@ -21,6 +21,9 @@ import { ProjectsPanel } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
 import { FinancesPanel } from "@/components/today/finances";
 import { SportViews } from "@/components/today/sport-views";
+import { acceptedOverlaps, dismissedOverlapSuggestions, flexibleEvents } from "@/domains/calendar/overlaps";
+import { eventsWithSyncTrouble } from "@/domains/calendar/outbox";
+import { slotKey } from "@/lib/overlaps";
 import type { HealthView } from "@/components/today/health-grid";
 import { HEALTH_TILES, healthFrom, healthTiles } from "@/lib/health-tiles";
 import { metricCoverage, readMetric, readSleepHours } from "@/domains/health/metrics";
@@ -39,6 +42,7 @@ import {
   momentOf,
   nextUp,
   weekOverview,
+  type MoveLock,
   sportSeries,
   yearAgo,
   type Moment,
@@ -46,7 +50,7 @@ import {
 } from "@/lib/today";
 import { listOccurrences, type OccurrenceView } from "@/domains/calendar/events";
 import { listCategories } from "@/domains/tasks/categories";
-import { countTaskViews, listTasks, type Task } from "@/domains/tasks/tasks";
+import { countTaskViews, listTasks, tasksPlannedIn, type Task } from "@/domains/tasks/tasks";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listNotifications } from "@/lib/notifications/notifications";
 import { listModules } from "@/lib/modules/settings";
@@ -471,9 +475,34 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const focusTask = current?.item.kind === "task" ? current.item.id : undone[0]?.id;
 
   // ── Semaine et projets ─────────────────────────────────────────────────
+  // Plan unique 15 : une paire gardée (« Garder les deux cette fois ») ne compte plus comme conflit.
+  const weekSlotKey = (o: (typeof weekEvents)[number]) => slotKey({ kind: "event", id: o.eventId, start: o.start, end: o.end });
+  const acceptedPairs = agendaOn ? await acceptedOverlaps(pool, weekEvents.map(weekSlotKey)) : new Set<string>();
+  // Plan unique 16 : ce que la proposition « Déplacer » peut bouger, et les propositions déjà ignorées.
+  const weekIds = agendaOn ? [...new Set(weekEvents.map((o) => o.eventId))] : [];
+  const [dismissedSuggestions, weekFlexible, weekSyncTrouble, weekPlanned] = await Promise.all([
+    agendaOn ? dismissedOverlapSuggestions(pool, weekEvents.map(weekSlotKey)) : Promise.resolve(new Set<string>()),
+    flexibleEvents(pool, weekIds),
+    eventsWithSyncTrouble(pool, weekIds),
+    tasksPlannedIn(pool, weekIds),
+  ]);
+  const moveLock = (o: (typeof weekEvents)[number]): MoveLock | null =>
+    !o.writable
+      ? "readonly"
+      : o.recurring
+        ? "recurring"
+        : weekSyncTrouble.has(o.eventId)
+          ? "sync"
+          : weekPlanned.has(o.eventId)
+            ? "task"
+            : null;
   const week = weekOverview(
     monday,
     (agendaOn ? weekEvents : []).map((o) => ({
+      slotKey: weekSlotKey(o),
+      eventId: o.eventId,
+      lock: moveLock(o),
+      flexible: weekFlexible.has(o.eventId),
       id: `${o.eventId}-${o.start.toISOString()}`,
       title: o.title,
       start: o.start,
@@ -487,6 +516,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     openTasks
       .filter((t) => t.dueOn && t.dueOn >= monday && t.dueOn <= sunday)
       .map((t) => ({ id: t.id, title: t.title, dueOn: t.dueOn!, contextId: t.contextId, contextColor: t.contextColor })),
+    acceptedPairs,
   );
   const projects = buildProjectCards(contexts, hubApps, openTasks, weekEvents, today, now);
 
@@ -1390,7 +1420,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           week={week}
           today={today}
           hats={contexts.filter((c) => c.color).map((c) => ({ id: c.id, label: c.label, color: c.color! }))}
-          suggestion={conflictSuggestion(week, today, now)}
+          suggestion={conflictSuggestion(week, today, now, acceptedPairs, dismissedSuggestions)}
         />
       )}
 

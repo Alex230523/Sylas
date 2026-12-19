@@ -704,6 +704,8 @@ export type OccurrenceView = {
   syncState: CalendarEvent["syncState"];
   recurring: boolean;
   calendarName: string;
+  /** Le calendrier accepte les modifications (plan unique 14 : seuls ceux-là se déplacent à la souris). */
+  writable: boolean;
   contextId: string | null;
   contextLabel: string | null;
   contextColor: string | null;
@@ -722,12 +724,13 @@ export async function listOccurrences(db: Queryable, start: Date, end: Date): Pr
     sync_state: CalendarEvent["syncState"];
     recurring: boolean;
     calendar_name: string;
+    writable: boolean;
     context_id: string | null;
     context_label: string | null;
     context_color: string | null;
   }>(
     `SELECT o.event_item_id AS event_id, coalesce(o.title, i.title) AS title, o.starts_at, o.ends_at, o.all_day, e.location, e.status,
-            e.sync_state, e.recurring, cal.display_name AS calendar_name, i.context_id, ctx.label AS context_label, ctx.color AS context_color
+            e.sync_state, e.recurring, cal.display_name AS calendar_name, cal.writable, i.context_id, ctx.label AS context_label, ctx.color AS context_color
        FROM calendar_occurrences o
        JOIN calendar_events e ON e.item_id = o.event_item_id
        JOIN items i ON i.id = e.item_id
@@ -749,6 +752,7 @@ export async function listOccurrences(db: Queryable, start: Date, end: Date): Pr
     syncState: r.sync_state,
     recurring: r.recurring,
     calendarName: r.calendar_name,
+    writable: r.writable,
     contextId: r.context_id,
     contextLabel: r.context_label,
     contextColor: r.context_color,
@@ -844,10 +848,10 @@ export async function busyBetween(
   db: Queryable,
   start: Date,
   end: Date,
-): Promise<{ timed: { title: string; start: Date; end: Date }[]; allDay: string[] }> {
+): Promise<{ timed: { eventId: string; title: string; start: Date; end: Date }[]; allDay: string[] }> {
   const occurrences = (await listOccurrences(db, start, end)).filter((o) => o.status !== "cancelled" && o.start < end && o.end > start);
   return {
-    timed: occurrences.filter((o) => !o.allDay).map((o) => ({ title: o.title, start: o.start, end: o.end })),
+    timed: occurrences.filter((o) => !o.allDay).map((o) => ({ eventId: o.eventId, title: o.title, start: o.start, end: o.end })),
     allDay: occurrences.filter((o) => o.allDay).map((o) => o.title),
   };
 }

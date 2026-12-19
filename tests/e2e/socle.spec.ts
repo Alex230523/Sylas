@@ -360,8 +360,12 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
 
   await page.goto("/agenda");
   await expect(page.getByRole("heading", { name: "Agenda", level: 1 })).toBeVisible();
-  await page.getByText("Nouvel événement").click();
-  await page.getByLabel("Titre").fill("Réunion e2e");
+  // Plan unique 13 : « + Nouvel événement » ouvre la fenêtre de l'agenda, sur place.
+  await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+  await expect(page.getByRole("dialog", { name: "Nouvel événement" })).toBeVisible();
+  // La fenêtre prend le titre tapé : on la vise ensuite sans son nom.
+  const draft = page.getByRole("dialog");
+  await draft.getByLabel("Titre").fill("Réunion e2e");
   // Douze heures loin de maintenant, le même jour : une réunion à 10 h « en cours » pendant la suite
   // captait le mémo dicté du lot 7 quand les tests tournaient entre 10 h et 11 h.
   // Jamais entre 5 h et 9 h non plus : elle chevaucherait la période de flow de 6 h à 8 h du test suivant,
@@ -369,10 +373,10 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
   const twelveHoursAway = Math.min(22, (new Date().getHours() + 12) % 24);
   const hour = twelveHoursAway >= 5 && twelveHoursAway < 9 ? 11 : twelveHoursAway;
   const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
-  await page.getByLabel("Heure de début").fill(hh(hour));
-  await page.getByLabel("Heure de fin").fill(hh(hour + 1));
-  await page.getByRole("button", { name: "Créer l'événement" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Événement ajouté" })).toBeVisible();
+  await draft.getByLabel("Heure de début").fill(hh(hour));
+  await draft.getByLabel("Heure de fin").fill(hh(hour + 1));
+  await draft.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const event = page.getByRole("link", { name: /Réunion e2e/ }).first();
   await expect(event).toBeVisible();
   await expectNoA11yViolations(page);
@@ -386,7 +390,9 @@ test("agenda : événement créé dans SYLAS et tâche placée dans un créneau 
   await expect(page.getByRole("status").filter({ hasText: /placée le/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Préparer le budget du club/ }).first()).toBeVisible();
 
+  // Un clic ouvre la fenêtre de l'événement ; sa fiche complète est à un lien.
   await event.click();
+  await page.getByRole("dialog", { name: "Réunion e2e" }).getByRole("link", { name: "Ouvrir la fiche complète" }).click();
   await expect(page.getByRole("heading", { name: "Réunion e2e", level: 1 })).toBeVisible();
   await expect(page.getByText("Création en cours d'envoi")).toBeVisible();
   await page.getByRole("textbox", { name: "Tâche", exact: true }).fill("Imprimer l'ordre du jour");

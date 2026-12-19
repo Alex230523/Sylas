@@ -365,6 +365,8 @@ test("trains : un trajet habituel, ses prochains trains ici et dans Aujourd'hui 
     location: "Gare-Témoin Sud",
     startDate: localDate(start),
     startTime: hhmm(start),
+    // Le jour de fin aussi : lancé après 20 h, le rendez-vous finit le lendemain.
+    endDate: localDate(new Date(start.getTime() + 3_600_000)),
     endTime: hhmm(new Date(start.getTime() + 3_600_000)),
   });
   await page.goto("/");

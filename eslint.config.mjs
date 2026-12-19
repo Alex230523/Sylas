@@ -85,6 +85,12 @@ const writesGoThroughActions = {
             message: "Écriture d'une fenêtre de projet : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/calendar/overlaps",
+            importNames: ["acceptOverlap", "reactivateOverlap", "dismissOverlapSuggestion"],
+            message:
+              "Chevauchement gardé, réactivé ou proposition ignorée : actions « calendar.overlap.accept », « calendar.overlap.reactivate » et « calendar.overlap.dismiss_suggestion » (ADR 0045).",
+          },
+          {
             name: "@/domains/assistant/remarks",
             importNames: ["dismissRemark"],
             message: "Écarter une remarque de SYLAS : action « cockpit.remark.dismiss » (ADR 0045).",
