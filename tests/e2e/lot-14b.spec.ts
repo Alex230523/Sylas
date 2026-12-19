@@ -2646,6 +2646,8 @@ test("plan 23 : historique mesuré (fait, à moitié, manqué, mesure absente, �
   // Apple Santé : pas de minutes sur Aujourd'hui.
   await expect(habits.getByRole("listitem").filter({ hasText: "Méditation (e2e-23)" }).locator("meter")).toHaveCount(0);
   if (process.env.SYLAS_E2E_CAPTURES) await habits.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan23-aujourdhui-1440.png` });
+  // Le ruban du haut reste collé en défilant : axe compterait comme masqué ce qui passe dessous (« Ouvrir » du hub, en CI).
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
 
   // L'historique sans reconfirmation : la méditation est en « mesure absente », ses minutes masquées.
