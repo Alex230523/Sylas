@@ -473,3 +473,14 @@ export function habitForEvent<H extends { name: string }>(title: string, habits:
   });
   return matches.length === 1 ? matches[0]! : null;
 }
+
+/**
+ * Plan unique 27 : quel périmètre des Finances montrer pour une casquette : aucun filtre → le premier ; une casquette (ou sa mère)
+ * qui a un budget → le sien ; sinon `null` (« pas de budget pour cette casquette »).
+ */
+export function perimeterFor(hat: string, ids: readonly string[], parents: Readonly<Record<string, string>> = {}): string | null {
+  if (!hat) return ids[0] ?? null;
+  if (ids.includes(hat)) return hat;
+  const parent = parents[hat];
+  return parent && ids.includes(parent) ? parent : null;
+}
