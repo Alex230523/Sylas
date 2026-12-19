@@ -7,8 +7,9 @@ import { signed } from "@/domains/business/project-card";
 import { Empty } from "../hud";
 import { SwitchButtons, Switcher } from "../switcher";
 import { formatDay, formatLongDate, formatTime } from "../format";
-import { FundingForm, PayoutForm, ProjectDescription, ProjectSettingsControls, RemoveButton, WindowOpened } from "./forms";
+import { PayoutForm, ProjectDescription, ProjectSettingsControls, RemoveButton, WindowOpened } from "./forms";
 import { AllowancesBlock, ClubChips, ClubIndicators } from "./project-club";
+import { ClubFinanceBlock } from "./project-club-finance";
 import type { ProjectWindowData } from "@/server/project-window";
 
 const EUR = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
@@ -118,7 +119,7 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
 
           {data.notes && <NotesBlock data={data} />}
           {data.allowances && <AllowancesBlock data={data} />}
-          {data.funding && <FundingBlock data={data} />}
+          {data.funding && <ClubFinanceBlock data={data} isClub={data.club !== null} />}
           {data.payouts && <PayoutsBlock data={data} />}
         </div>
       </div>
@@ -256,122 +257,6 @@ function NotesBlock({ data }: { data: ProjectWindowData }) {
         · écris une nouvelle note là-bas, elle sera rangée dans ce projet.
       </p>
     </details>
-  );
-}
-
-function FundingBlock({ data }: { data: ProjectWindowData }) {
-  const funding = data.funding!;
-  const sponsors = funding.filter((f) => f.kind === "sponsor");
-  const subsidies = funding.filter((f) => f.kind === "subsidy");
-  const total = (list: typeof funding) => list.reduce((n, f) => n + f.amountEur, 0);
-  return (
-    <section aria-labelledby="pw-funding" className="pw-section">
-      <h3 id="pw-funding">Sponsors et subsides</h3>
-      <dl className="kpis">
-        <div>
-          <dt>Sponsors</dt>
-          <dd>{sponsors.length ? `${eur(total(sponsors))}${sponsors.every((s) => s.perYear) ? " / an" : ""}` : "—"}</dd>
-        </div>
-        <div>
-          <dt>Subsides</dt>
-          <dd>{subsidies.length ? eur(total(subsidies)) : "—"}</dd>
-        </div>
-        <div>
-          <dt>Prochaine démarche</dt>
-          <dd>
-            {(() => {
-              const next = funding.filter((f) => f.nextOn && f.nextOn >= data.today).sort((a, b) => a.nextOn!.localeCompare(b.nextOn!))[0];
-              return next ? `${next.name} · ${formatDay(next.nextOn!)}` : "—";
-            })()}
-          </dd>
-        </div>
-      </dl>
-      <div className="pw-cards">
-        {(
-          [
-            ["sponsor", "Sponsors", sponsors, "Versement"],
-            ["subsidy", "Subsides", subsidies, "Prochaine demande"],
-          ] as const
-        ).map(([kind, title, list, col]) => (
-          <div key={kind} className="stack" style={{ gap: 6 }}>
-            <h4>{title}</h4>
-            {list.length === 0 ? (
-              <Empty>{kind === "sponsor" ? "Aucun sponsor noté." : "Aucun subside noté."}</Empty>
-            ) : (
-              <ul className="pw-funding">
-                {list.map((f) => (
-                  <li key={f.id}>
-                    <details>
-                      <summary>
-                        <span className="pw-funding-name">{f.name}</span>
-                        <span className="mono">
-                          {eur(f.amountEur)}
-                          {f.perYear ? " / an" : ""}
-                        </span>
-                        <span className="soft">
-                          {kind === "sponsor"
-                            ? (f.payment ?? "—")
-                            : [f.nextStep, f.nextOn ? formatDay(f.nextOn) : null].filter(Boolean).join(" · ") || "—"}
-                          <span className="sr"> ({col})</span>
-                        </span>
-                      </summary>
-                      <dl className="sheet-facts">
-                        {f.conditions && (
-                          <div>
-                            <dt>Conditions</dt>
-                            <dd>{f.conditions}</dd>
-                          </div>
-                        )}
-                        {f.since && (
-                          <div>
-                            <dt>Depuis</dt>
-                            <dd>{formatDay(f.since)}</dd>
-                          </div>
-                        )}
-                        {f.endsOn && (
-                          <div>
-                            <dt>Jusqu&apos;au</dt>
-                            <dd>{formatDay(f.endsOn)}</dd>
-                          </div>
-                        )}
-                        {kind === "sponsor" && f.nextOn && (
-                          <div>
-                            <dt>À rediscuter</dt>
-                            <dd>{formatDay(f.nextOn)}</dd>
-                          </div>
-                        )}
-                        {f.contactItemId && (
-                          <div>
-                            <dt>Contact</dt>
-                            <dd>
-                              <Link href={`/contacts/${f.contactItemId}`}>{f.contactName ?? "Fiche contact"}</Link>
-                            </dd>
-                          </div>
-                        )}
-                        {f.notes && (
-                          <div>
-                            <dt>Notes</dt>
-                            <dd>{f.notes}</dd>
-                          </div>
-                        )}
-                      </dl>
-                      <RemoveButton path={`/api/business/funding/${f.id}`} label={f.name} question={`Sortir « ${f.name} » de la liste ?`} />
-                    </details>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <details
-              id={kind === "sponsor" ? "pw-action-sponsor" : undefined}
-              open={(kind === "sponsor" && data.focus === "sponsor") || undefined}
-            >
-              <summary className="btn small">{kind === "sponsor" ? "Ajouter un sponsor" : "Ajouter un subside"}</summary>
-              <FundingForm contextId={data.context.id} kind={kind} contacts={data.contacts} />
-            </details>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 

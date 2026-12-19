@@ -3409,3 +3409,118 @@ test("plan 31 : Tigerstorm — saison et année civile, classement et prochain m
   await pool.query(`DELETE FROM allowances WHERE note = 'Ancienne (e2e-31)'`);
   await pool.query(`UPDATE project_settings SET description = NULL WHERE context_id = 'tigerstorm'`);
 });
+
+test("plan 32 : finances du club — compte du club et saison, origines, subside en deux tranches rapproché sans doublon, promesse sans montant, compte perso écarté, sources", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const season = seasonOf(today);
+  const day = (n: number) => addDays(season.start, n);
+  const section = () => page.getByRole("region", { name: `Finances du club · saison ${season.label}` });
+
+  // Sans compte du club : la fenêtre le dit, sans chiffre.
+  await page.goto("/projets/tigerstorm");
+  await expect(section().getByText("compte du club pas encore relié").first()).toBeVisible();
+  await expect(section().getByText(/Le compte du club n'est pas encore relié/)).toBeVisible();
+
+  // Un compte du club (budget d'Actual sous la casquette Tigerstorm) et un compte perso, fictifs.
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, context_id, config)
+     VALUES ('actual-club-e2e32', 'actual-budget', 'Budget du club (e2e-32)', false, 'tigerstorm', '{"budgetName":"Compte du club (e2e-32)"}'),
+            ('actual-perso-e2e32', 'actual-budget', 'Budget perso (e2e-32)', false, 'perso', '{"budgetName":"Perso (e2e-32)"}')`,
+  );
+  await pool.query(
+    `INSERT INTO finance_accounts (connector_id, remote_id, name) VALUES ('actual-club-e2e32', 'club', 'Compte du club'), ('actual-perso-e2e32', 'perso', 'Compte perso')`,
+  );
+  await pool.query(
+    `INSERT INTO finance_categories (connector_id, remote_id, name, group_name, is_income)
+     VALUES ('actual-club-e2e32', 'subsides', 'Subsides', 'Rentrées', true), ('actual-club-e2e32', 'sponsors', 'Sponsors', 'Rentrées', true),
+            ('actual-club-e2e32', 'salle', 'Salle', 'Club', false)`,
+  );
+  const tx = async (key: string, connector: string, on: string, cents: number, payee: string, category: string | null) => {
+    const id = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO items (kind, title, source, context_id) VALUES ('transaction', $1, 'actual', $2) RETURNING id`,
+        [payee, connector.includes("club") ? "tigerstorm" : "perso"],
+      )
+    ).rows[0]!.id;
+    await pool.query(
+      `INSERT INTO finance_transactions (item_id, connector_id, remote_id, account_remote_id, booked_on, amount_cents, payee, category_remote_id, fingerprint)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $3)`,
+      [id, connector, key, connector.includes("club") ? "club" : "perso", on, cents, payee, category],
+    );
+    return id;
+  };
+  await tx("e32-1", "actual-club-e2e32", day(10), 300000, "Organisme public (e2e-32)", "subsides");
+  await tx("e32-2", "actual-club-e2e32", day(12), 250000, "Sponsor fictif (e2e-32)", "sponsors");
+  await tx("e32-3", "actual-club-e2e32", day(14), -45000, "Salle fictive (e2e-32)", "salle");
+  await tx("e32-4", "actual-perso-e2e32", day(15), 250000, "Virement perso (e2e-32)", null);
+
+  await page.reload();
+  const money = section().locator(".pw-money > li");
+  await expect(money.filter({ hasText: "Revenus" }).locator("strong")).toHaveText(/^5\s?500,00\s€$/);
+  await expect(money.filter({ hasText: "Dépenses" }).locator("strong")).toHaveText(/^450,00\s€$/);
+  await expect(section().locator(".pw-origins > li")).toHaveCount(2);
+  await expect(section().locator(".pw-origins > li").first()).toContainText("Subsides");
+
+  // Un subside de 6 000 € en deux tranches, puis une promesse de sponsor sans montant.
+  await section().getByText("Ajouter un subside").click();
+  const add = section().getByRole("form", { name: "Ajouter un subside" });
+  await add.getByLabel("Organisme").fill("Subside (e2e-32)");
+  await add.getByLabel("Montant (€)").fill("6000");
+  await add.getByLabel("Rapport à rendre le").fill(day(130));
+  await add.getByRole("button", { name: "Ajouter le subside" }).click();
+  const subsidy = section().locator(".pw-funding > li").filter({ hasText: "Subside (e2e-32)" });
+  await expect(subsidy).toBeVisible();
+  await subsidy.locator("summary").click();
+  for (const [due, amount] of [
+    [day(5), "3000"],
+    [day(160), "3000"],
+  ] as const) {
+    const tranche = subsidy.getByRole("form", { name: "Ajouter une tranche : Subside (e2e-32)" });
+    await tranche.getByLabel("Tranche attendue le").fill(due);
+    await tranche.getByLabel("Montant de la tranche (€)").fill(amount);
+    await tranche.getByRole("button", { name: "Ajouter la tranche" }).click();
+    await expect(subsidy.getByText("Tranche ajoutée.").first()).toBeVisible();
+  }
+  await expect(subsidy.locator(".facts-list").first().locator("li")).toHaveCount(2);
+
+  // Rapprochement : le compte perso n'est pas proposé ; une rentrée rapprochée ne l'est plus ensuite.
+  const link = subsidy.getByRole("form", { name: "Rapprocher un versement : Subside (e2e-32)" });
+  const options = await link.getByRole("combobox").locator("option").allInnerTexts();
+  expect(options.join("|")).toContain("Organisme public (e2e-32)");
+  expect(options.join("|")).not.toContain("Virement perso (e2e-32)");
+  const target = options.find((o) => o.includes("Organisme public (e2e-32)"))!;
+  await link.getByRole("combobox").selectOption({ label: target });
+  await link.getByRole("button", { name: "Rapprocher" }).click();
+  await expect(subsidy.getByText(/encaissé 3\s?000,00\s€ · reste 3\s?000,00\s€/)).toBeVisible();
+  await expect(subsidy.locator(".pw-state", { hasText: "Reçue" })).toHaveCount(1);
+  await expect(subsidy.locator(".pw-state", { hasText: "Attendue" })).toHaveCount(1);
+  const after = await subsidy.getByRole("form", { name: "Rapprocher un versement : Subside (e2e-32)" }).locator("option").allInnerTexts();
+  expect(after.join("|")).not.toContain("Organisme public (e2e-32)");
+  // Les revenus de la saison ne doublent pas.
+  await expect(money.filter({ hasText: "Revenus" }).locator("strong")).toHaveText(/^5\s?500,00\s€$/);
+
+  await section().getByText("Ajouter un sponsor").click();
+  const sponsor = section().getByRole("form", { name: "Ajouter un sponsor" });
+  await sponsor.getByLabel("Sponsor", { exact: true }).fill("Sponsor promis (e2e-32)");
+  await sponsor.getByLabel("Où en est-on").selectOption("promised");
+  await sponsor.getByRole("button", { name: "Ajouter le sponsor" }).click();
+  const promised = section().locator(".pw-funding > li").filter({ hasText: "Sponsor promis (e2e-32)" });
+  await expect(promised.locator("summary")).toContainText("montant à venir");
+  await expect(promised.locator("summary")).toContainText("promis");
+  await expect(money.filter({ hasText: "Sponsors accordés" })).toContainText(/promesses? sans montant/);
+  await expect(section().getByText(/^Sources : revenus, dépenses et versements du compte « Compte du club \(e2e-32\) »/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await section().screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan32-finances-1440.png` });
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await section().screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan32-finances-390.png` });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`UPDATE project_funding SET archived_at = now() WHERE name LIKE '%(e2e-32)' AND archived_at IS NULL`);
+  await pool.query(`DELETE FROM connectors WHERE id IN ('actual-club-e2e32', 'actual-perso-e2e32')`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-32)' AND archived_at IS NULL`);
+});
