@@ -4656,6 +4656,17 @@ tr[aria-current="true"] td {
 .fiche-draft p {
   margin: 0;
 }
+.fiche-locked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.fiche-locked p {
+  margin: 0;
+}
 .fiche-unavailable {
   list-style: none;
   margin: 0;

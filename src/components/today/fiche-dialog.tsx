@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FICHE_PARAM, mergeFiche, parseFicheRef, type Fiche, type FicheAction, type FicheKind } from "@/lib/fiche";
+import { ReconfirmIdentity } from "../auth/reconfirm";
 import { Feedback, useAction } from "../use-action";
 import { ApiError, api } from "../use-api";
 
@@ -146,8 +147,22 @@ export function FicheHost({
     if (ref && dialog.current?.open) dialog.current.querySelector<HTMLElement>(".fiche-close")?.focus();
   }, [ref]);
 
-  const fiche: Fiche | null =
+  const merged: Fiche | null =
     status.state === "ready" && remote ? mergeFiche(status.fiche, preview?.fiche ?? null, preview?.pin) : (preview?.fiche ?? null);
+  // Plan unique 20 : le détail médical disparaît à la fin de la reconfirmation, fenêtre ouverte ou non.
+  const until = merged?.health && "until" in merged.health ? merged.health.until : null;
+  const [expiredAt, setExpiredAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (!until) return;
+    const timer = window.setTimeout(() => setExpiredAt(until), Math.max(0, Date.parse(until) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [until]);
+  const expired = until !== null && expiredAt === until;
+  const healthLocked = Boolean(merged?.health && ("locked" in merged.health || expired));
+  const fiche: Fiche | null =
+    merged && healthLocked
+      ? { ...merged, facts: merged.facts.filter((f) => !f.sensitive), links: merged.links.filter((l) => !l.sensitive) }
+      : merged;
 
   const act = useCallback(
     (action: Extract<FicheAction, { kind: "call" }>) =>
@@ -273,6 +288,16 @@ export function FicheHost({
                 </div>
               ))}
             </dl>
+          )}
+          {healthLocked && (
+            <div className="fiche-locked">
+              <p className="tiny">
+                {expired
+                  ? "Détail médical masqué : la reconfirmation de 30 minutes a expiré."
+                  : "Le détail médical s'affiche après une reconfirmation de moins de 30 minutes."}
+              </p>
+              <ReconfirmIdentity label="Déverrouiller" onDone={() => setAttempt((n) => n + 1)} />
+            </div>
           )}
           {fiche && fiche.links.length > 0 && (
             <nav className="fiche-links" aria-labelledby="fiche-links-title">

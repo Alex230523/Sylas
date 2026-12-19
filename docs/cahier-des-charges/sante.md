@@ -44,7 +44,7 @@ Agenda (rendez-vous au titre neutre), CRM (soignants), Documents (coffre), Tâch
 
 ## Notes
 
-Zone sensible ([ADR 0024](../decisions/0024-sante-chiffree.md)) : tout le contenu est chiffré par l'application, avec un contexte propre à chaque ligne et colonne ; il faut une connexion de moins de 30 minutes pour lire le dossier, et chaque ouverture est notée à l'audit ; « C'est pris » pour un créneau marche sans reconfirmer et sans montrer un nom ; aucune notification ne nomme un traitement ; rien n'est jamais envoyé à Claude.
+Zone sensible ([ADR 0024](../decisions/0024-sante-chiffree.md)) : tout le contenu est chiffré par l'application, avec un contexte propre à chaque ligne et colonne ; il faut une connexion de moins de 30 minutes pour lire le dossier, et chaque ouverture est notée à l'audit ; « C'est pris » pour un créneau marche sans reconfirmer et sans montrer un nom ; la fenêtre d'une prise ou d'un rendez-vous médical sur Aujourd'hui (plan unique 20) ne montre noms, doses, soignant et motif qu'après une reconfirmation de moins de 30 minutes, les masque à l'expiration et note chaque ouverture à l'audit ; aucune notification ne nomme un traitement ; rien n'est jamais envoyé à Claude.
 
 ## Points ouverts
 
@@ -59,6 +59,6 @@ Détail technique : [src/domains/health/README.md](../../src/domains/health/READ
 - **Événements émis** : `health.intake_recorded` (statut et nombre seulement), `health.metrics_received` (nombre et sortes de mesures, jamais une valeur), `shopping.list_changed`, plus `item.*` et `link.*` du socle.
 - **Événements écoutés** : aucun.
 - **Écrans** : `/sante` (zone protégée), `/sante/mesures` (zone protégée), `/sante/prises`, `/courses`, widgets « Prises du jour » et « À ne pas oublier » du cockpit.
-- **Routes** : `/api/medical/treatments` (+ `/[id]`, `/[id]/restock`), `/api/medical/intakes`, `/api/medical/slots`, `/api/medical/conditions`, `/api/medical/vaccines`, `/api/medical/appointments`, `/api/medical/practitioners` (+ `/[id]`) ; `/api/shopping` (+ `/[id]`, `/clear`).
+- **Routes** : `/api/medical/treatments` (+ `/[id]`, `/[id]/restock`), `/api/medical/intakes`, `/api/medical/slots` (+ `/saute`, « Pas ce soir », plan unique 20), `/api/medical/conditions`, `/api/medical/vaccines`, `/api/medical/appointments`, `/api/medical/practitioners` (+ `/[id]`) ; `/api/shopping` (+ `/[id]`, `/clear`).
 - **Tests** : `tests/unit/sante.test.ts`, `tests/integration/sante.integration.ts` (dont « rien en clair » sur toute la base), parcours E2E « santé ».
 - **Recette** : [VERIFICATION-03.md](../recette/VERIFICATION-03.md).

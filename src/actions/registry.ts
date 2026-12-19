@@ -102,6 +102,7 @@ const ACTIONS = {
   "health.treatment.delete": health.deleteTreatmentAction,
   "health.intake.record": health.recordIntakeAction,
   "health.slot.confirm": health.confirmSlotAction,
+  "health.slot.skip": health.skipSlotAction,
   "mail.handled.set": mail.setHandledAction,
   "mail.archive": mail.archiveMailAction,
   "mail.draft.save": mail.saveDraftAction,

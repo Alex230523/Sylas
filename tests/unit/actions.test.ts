@@ -110,6 +110,8 @@ describe("règle commune d'autorisation (ADR 0045)", () => {
       "health.shopping.done",
       "health.shopping.remove",
       "health.slot.confirm",
+      // « Pas ce soir » comme « C'est pris » : un créneau, aucun nom (plan unique 20).
+      "health.slot.skip",
     ]);
   });
 

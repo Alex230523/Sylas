@@ -150,16 +150,38 @@ export const slotInputSchema = z.object({
  * n'est lu, seulement écrit (utilisable depuis le cockpit ou la notification).
  */
 export async function confirmSlot(db: Queryable, input: z.input<typeof slotInputSchema>, actor: Actor): Promise<number> {
+  return markSlot(db, input, "taken", actor);
+}
+
+/**
+ * « Pas ce soir » (plan unique 20) : chaque prise du créneau encore à noter passe à « sautée ».
+ * Une prise déjà notée (prise ou sautée) ne bouge pas : un « pas ce soir » arrivé après un
+ * « c'est pris » ne rend pas la dose au stock.
+ */
+export async function skipSlot(db: Queryable, input: z.input<typeof slotInputSchema>, actor: Actor): Promise<number> {
+  return markSlot(db, input, "skipped", actor);
+}
+
+/** Le créneau exact (jour et heure) : seulement ce qui y est prévu, et seulement ce qui n'est pas encore noté. */
+async function markSlot(db: Queryable, input: z.input<typeof slotInputSchema>, status: "taken" | "skipped", actor: Actor): Promise<number> {
   const data = slotInputSchema.parse(input);
   const slot = (await daySchedule(db, data.date)).find((s) => s.time === data.time);
   if (!slot) throw new AppError("NOT_FOUND", "aucune prise prévue à cette heure");
   return withTransaction(db, async (client) => {
     let count = 0;
     for (const entry of slot.entries) {
-      if (entry.status === null && (await record(client, entry.treatmentId, slot.at, "taken"))) count++;
+      if (entry.status !== null) continue;
+      // Relu sous le verrou du traitement : un second appui pendant le premier trouve la prise déjà notée.
+      await client.query(`SELECT 1 FROM health_treatments WHERE item_id = $1 FOR UPDATE`, [entry.treatmentId]);
+      const already = await client.query(`SELECT 1 FROM health_intakes WHERE treatment_item_id = $1 AND slot_at = $2`, [
+        entry.treatmentId,
+        slot.at,
+      ]);
+      if (already.rowCount) continue;
+      if (await record(client, entry.treatmentId, slot.at, status)) count++;
     }
     // Un seul événement pour le créneau, sans dire lesquels.
-    if (count) await emitEvent(client, { type: "health.intake_recorded", actor, itemId: null, payload: { status: "taken", count } });
+    if (count) await emitEvent(client, { type: "health.intake_recorded", actor, itemId: null, payload: { status, count } });
     return count;
   });
 }
