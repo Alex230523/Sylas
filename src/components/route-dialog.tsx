@@ -17,7 +17,16 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
  * On la ferme donc nous-mêmes, juste avant son retrait, sans revenir une
  * seconde fois en arrière.
  */
-export function RouteDialog({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
+export function RouteDialog({
+  labelledBy,
+  variant,
+  children,
+}: {
+  labelledBy: string;
+  /** « project » (plan unique 30) : grande fenêtre arrondie dont l'en-tête teinté prend toute la largeur, fermée par une croix. */
+  variant?: "project";
+  children: ReactNode;
+}) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   // Vrai quand la fermeture vient du changement d'adresse : alors, pas de router.back().
@@ -37,7 +46,7 @@ export function RouteDialog({ labelledBy, children }: { labelledBy: string; chil
   return (
     <dialog
       ref={ref}
-      className="sheet wide"
+      className={variant ? `sheet wide ${variant}` : "sheet wide"}
       aria-labelledby={labelledBy}
       onClose={() => {
         if (!leftByRoute.current) router.back();
@@ -47,9 +56,15 @@ export function RouteDialog({ labelledBy, children }: { labelledBy: string; chil
       }}
     >
       <div className="sheet-body">
-        <button type="button" className="btn small sheet-close" onClick={() => ref.current?.close()}>
-          Fermer
-        </button>
+        {variant ? (
+          <button type="button" className="sheet-x" aria-label="Fermer" onClick={() => ref.current?.close()}>
+            <span aria-hidden="true">×</span>
+          </button>
+        ) : (
+          <button type="button" className="btn small sheet-close" onClick={() => ref.current?.close()}>
+            Fermer
+          </button>
+        )}
         {children}
       </div>
     </dialog>

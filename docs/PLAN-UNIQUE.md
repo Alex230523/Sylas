@@ -50,8 +50,8 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 26  | Page Finances                                               | 25         | **fait**     | #150, voir ci-dessous |
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | **fait**     | #152, voir ci-dessous |
 | 28  | Projets : vue de pilotage                                   | 01         | **fait**     | #153, voir ci-dessous |
-| 29  | Cartes Mes projets                                          | 01, 28     | **en revue** | voir ci-dessous       |
-| 30  | Fenêtre projet commune                                      | 07, 29     | à faire      |                       |
+| 29  | Cartes Mes projets                                          | 01, 28     | **fait**     | #154, voir ci-dessous |
+| 30  | Fenêtre projet commune                                      | 07, 29     | **en revue** | voir ci-dessous       |
 | 31  | Tigerstorm : club et défraiements                           | 30         | à faire      |                       |
 | 32  | Tigerstorm : finances du club                               | 30, 25     | à faire      |                       |
 | 33  | PRÊT : activité et support                                  | 30         | à faire      |                       |
@@ -625,6 +625,42 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Sources manquantes.** M1 (maquette non jointe). L'historique ne commence qu'au premier jour où l'application a été lue : sur la vraie base, les écarts sur un an apparaîtront avec le temps. Pas de lien direct vers l'application elle-même (son adresse n'est pas toujours connue).
 
 **Non vérifié ici.** Les vraies applications (Parasport Manager, Prêt, Volte) ; Safari et l'iPhone.
+
+## Étape 30 — Fenêtre projet commune
+
+**Existant (vérifié sur la branche de l'étape 29).** La fenêtre partagée (`business/project-window.tsx`, ouverte par `@modal/(.)projets/[id]` dans `RouteDialog`, ou en page entière `/projets/<id>`) avait l'initiale, le lien des mails, le prochain rendez-vous, le choix de période, les notes et les courbes. Elle avait aussi un tableau à trois colonnes (Quoi, Échéance, Source), sans état ; les notes étaient au-dessus des chiffres. Les maquettes M2 et M3 (« Version 3 — Projet Tigerstorm / Prêt, ouvert », canevas « SYLAS — ergonomie et allègement ») servent de référence.
+
+**Réouverture depuis /hub et Aujourd'hui : déjà réglée par l'étape 07, prouvée ici.** Avant d'écrire, une sonde a fait 32 cycles sur la version de l'étape 29 : ouvrir au clavier, fermer par Échap, la croix, le précédent du navigateur ou un clic sur le voile, au doigt, depuis /hub et depuis Aujourd'hui. Chaque réouverture a fonctionné, sans calque résiduel, et le focus est revenu sur la carte. Le constat du plan date de `337b077`, avant l'étape 07. Le code de fermeture n'est donc pas réécrit ; deux tests le gardent : `plan-07.spec.ts` et « plan 30 : dix cycles » ci-dessous.
+
+**Ce qui change.**
+
+- **Grande fenêtre blanche arrondie** (18 px) sur un voile gris plus marqué ; **en-tête teinté sur toute la largeur** de la couleur du projet ; **croix** (« Fermer ») en haut à droite. `RouteDialog` gagne la variante `project` ; l'historique des habitudes garde l'ancienne fenêtre.
+- **Identité** : initiale, nom, sous-titre (profil du projet quand SYLAS le connaît — « Club » pour Tigerstorm, « Société » pour Prêt — puis les applications branchées). Pas de description inventée : un projet générique dit seulement ses applications.
+- **Liens de contexte selon le profil et les modules** : Mails du projet, Documents, Notes ; pour une application branchée, ses demandes dans le méga hub et l'application elle-même (adresse web seulement, nouvel onglet) ; Finances pour le club.
+- **Indicateurs d'en-tête** : prochain rendez-vous (ou « aucun d'ici 60 jours »), étoile et statut (étape 28).
+- **Tableau Quoi / Échéance / Source / État.** L'état est calculé et dit en mots : En retard, Aujourd'hui, Demain, Dans n jours (7 au plus), Planifié, Sans échéance, En cours, On attend X, Nouvelle demande. Les tâches en attente ont maintenant leur ligne. La source mène à la liste de la tâche (Tâches › Projets) ou à la page de l'application (adresse web seulement). Sur téléphone, chaque ligne devient un petit bloc dont chaque case garde son intitulé.
+- **Quatre indicateurs** : ceux des applications d'abord (valeur, courbe, écart seulement sur une série comparable comme sur les cartes, « selon <application> »), complétés par ce que SYLAS compte lui-même : Tâches ouvertes, En retard, Mails à traiter, Documents. Aucun chiffre inventé. Le choix 7 jours / 1 mois / 1 an n'apparaît que s'il y a un historique.
+- **Notes** sous les indicateurs, repliées.
+- Les blocs propres (défraiements, sponsors et subsides, versements) restent en dessous, inchangés : ils sont l'objet des étapes 31 à 34.
+
+**États.** Vide (« Rien d'ouvert pour ce projet »), sans application (indicateurs de SYLAS et phrase qui le dit), application sans chiffre, pas d'historique, sans rendez-vous, module éteint (lien absent), hors ligne (la visite n'est pas notée, les formulaires disent que SYLAS ne répond pas : étape 07).
+
+**Tests.** Unitaires (+6, `project-window-30`) : états d'une ligne, ordre, profil, liens selon les modules, adresse d'application refusée si ce n'est pas une adresse web. E2E `lot-14b` « plan 30 » :
+
+- fenêtre de Volte (générique) : voile, croix au focus, quatre colonnes, chaque état, lien de source, quatre indicateurs, notes repliées sous les indicateurs ;
+- Tigerstorm : profil, liens, rendez-vous ;
+- page directe de Parasport Manager avec `?periode=1a` ;
+- 390 px (fenêtre sans débordement, intitulés des cases) et axe ;
+- « plan 30 : dix cycles » : dix ouvertures au clavier (fermées par la croix, Échap ou le précédent) puis dix au doigt, depuis /hub et Aujourd'hui, chacune sans calque ni élément inerte, le focus rendu à la carte.
+
+Tests adaptés :
+
+- `lot-07` : les notes sont repliées ;
+- « fenêtre Prêt » de `lot-14b` : sans application, pas de choix de période. La vérification de `?periode=` est passée sur Parasport Manager.
+
+**Sources manquantes.** Pas de description d'un projet dans SYLAS (« ASBL · foot en fauteuil électrique · Bruxelles » de la maquette) : à ajouter aux casquettes si Alex le souhaite. Classement et prochain match (Tigerstorm) : étape 31.
+
+**Non vérifié ici.** Safari, l'iPhone réel.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

@@ -132,7 +132,9 @@ test("notes d'un projet : rangée dans Tigerstorm, ligne → tâche, fenêtre du
   await expectNoA11yViolations(page);
 
   await page.goto("/projets/tigerstorm");
-  const notes = page.getByRole("region", { name: "Notes" });
+  // Plan unique 30 : les notes du projet sont sous les indicateurs, repliées.
+  const notes = page.locator("details.pw-fold");
+  await notes.getByText(/^Notes \(\d+\)$/).click();
   await expect(notes.getByRole("link", { name: "Saison prochaine (e2e)" })).toBeVisible();
   await notes.getByRole("link", { name: "Notes de Tigerstorm" }).click();
   await page.waitForURL(/projet=tigerstorm/);
