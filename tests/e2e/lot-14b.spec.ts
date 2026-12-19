@@ -3,6 +3,8 @@ import { runAction } from "../../src/actions/run";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 import { createTask } from "../../src/domains/tasks/tasks";
+import { createProject } from "../../src/domains/tasks/projects";
+import { upsertParcelFromMail } from "../../src/domains/mail/parcels";
 import { setModuleEnabled } from "../../src/lib/modules/settings";
 import { createTrip } from "../../src/domains/travel/trips";
 import { addBucketItem, setBucketDone } from "../../src/domains/halloffame/bucket";
@@ -2140,4 +2142,225 @@ test("plan 20 : prise, kiné et séance ; verrou Santé, détail masqué à l'ex
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[treatment.id, appointment, eventId]]);
+});
+
+test("plan 21 : colis, échéance et dossier depuis leur source ; complets puis partiels ; reçu et payée une seule fois, Reporter", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+  const count = async (sql: string, values: unknown[] = []) => Number((await pool.query<{ n: string }>(sql, values)).rows[0]!.n);
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, config) VALUES ('e2e-21', 'gmail', 'Gmail e2e-21', false, '{"address":"alex@example.test","provider":"google"}')
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  const mail = async (key: string, subject: string, body: string, type: string, dueOn: string | null) => {
+    const item = await createItem(pool, { kind: "mail", title: subject, source: "e2e-21", externalId: key }, "connector:e2e-21");
+    await pool.query(
+      `INSERT INTO mail_messages (item_id, connector_id, provider_id, thread_id, folder, from_name, from_address, subject, body_text, attachments, received_at)
+       VALUES ($1, 'e2e-21', $2, $2, 'inbox', 'Fournisseur Exemple', 'factures@example.test', $3, $4, '[]', now())`,
+      [item.id, key, subject, body],
+    );
+    await pool.query(
+      `INSERT INTO mail_triage (item_id, status, type, urgency, method, due_on, needs_reply) VALUES ($1, 'done', $2, 2, 'ai', $3, false)`,
+      [item.id, type, dueOn],
+    );
+    return item.id;
+  };
+
+  // ── Échéance, depuis le fil : montant, compte, communication ; copier, puis « Marquer payée » d'un double clic = une fois.
+  const bill = await mail(
+    "e2e-21-f",
+    "Facture salle (e2e-21)",
+    "Montant à payer : 45,00 €\nÀ verser sur BE68 5390 0754 7034\nCommunication : +++123/4567/89002+++",
+    "facture",
+    today,
+  );
+  const feed = page.getByRole("region", { name: /Le fil de la journée/ });
+  await page.goto("/?moment=journee");
+  const billRow = feed.locator(".feed-row", { hasText: "Facture salle (e2e-21)" });
+  await billRow.scrollIntoViewIfNeeded();
+  await billRow.click();
+  await expect(page).toHaveURL(new RegExp(`fiche=echeance%3A${bill}`));
+  await expect(fiche).toHaveAccessibleName("Facture salle (e2e-21)");
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Échéance");
+  const facts = fiche.locator(".fiche-facts");
+  await expect(facts).toContainText("45,00");
+  await expect(facts).toContainText("BE68 5390 0754 7034");
+  await expect(facts).toContainText("+++123/4567/89002+++");
+  await expect(fiche.getByRole("navigation", { name: "Lié dans SYLAS" }).getByRole("link", { name: /Mail reçu ·/ })).toHaveAttribute(
+    "href",
+    `/mails/${bill}`,
+  );
+  await fiche.getByRole("button", { name: "Copier la communication" }).click();
+  await expect(fiche.getByText("Communication copiée : +++123/4567/89002+++")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("+++123/4567/89002+++");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan21-echeance.png` });
+  const transactions = await count(`SELECT count(*) AS n FROM finance_transactions`);
+  await fiche.getByRole("button", { name: "Marquer payée" }).dblclick();
+  await expect(fiche.getByText("Facture notée payée dans SYLAS. Aucun virement n'est parti.")).toBeVisible();
+  await expect(fiche.getByRole("button", { name: "Marquer payée" })).toHaveCount(0);
+  await expect.poll(() => count(`SELECT count(*) AS n FROM mail_bill_payments WHERE mail_item_id = $1`, [bill])).toBe(1);
+  expect(await count(`SELECT count(*) AS n FROM events WHERE type = 'mail.bill_paid' AND item_id = $1`, [bill])).toBe(1);
+  expect(await count(`SELECT count(*) AS n FROM finance_transactions`)).toBe(transactions);
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+  // Rangée : elle quitte le fil du jour.
+  await page.reload();
+  await expect(feed.locator(".feed-row", { hasText: "Facture salle (e2e-21)" })).toHaveCount(0);
+
+  // Échéance partielle, depuis la liste des factures (hors du fil) ; « précédent » revient à la liste.
+  const partial = await mail(
+    "e2e-21-p",
+    "Facture partielle (e2e-21)",
+    "Votre facture est disponible dans votre espace client.",
+    "facture",
+    addDays(today, 5),
+  );
+  await page.goto("/mails?vue=factures");
+  await page.getByRole("button", { name: /^Échéance .* : Facture partielle \(e2e-21\)$/ }).click();
+  await expect(page).toHaveURL(new RegExp(`vue=factures.*fiche=echeance%3A${partial}`));
+  await expect(fiche.locator(".fiche-facts")).toContainText("non précisé dans le mail");
+  await expect(fiche.locator(".fiche-unavailable")).toContainText(
+    "« Copier la communication » indisponible : le mail ne contient pas de communication structurée valide",
+  );
+  await expect(fiche.getByRole("button", { name: "Marquer payée" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(/\/mails\?vue=factures$/);
+
+  // ── Colis complet, depuis « À savoir » (hors du fil) : suivi externe, puis « Marquer reçu » d'un double clic = une fois.
+  const parcelOf = async (key: string, order: string, tracking: string | null, expectedOn: string) => {
+    const source = await mail(key, `Commande ${order} (e2e-21)`, "Merci pour votre commande.", "commande", null);
+    const parcel = await withTransaction(pool, (client) =>
+      upsertParcelFromMail(
+        client,
+        {
+          merchant: "Boutique Exemple",
+          orderNumber: order,
+          carrier: tracking ? "Transporteur Exemple" : null,
+          trackingNumber: tracking ? "EX21" : null,
+          trackingUrl: tracking,
+          status: "shipped",
+          orderedOn: today,
+          expectedOn,
+          deliveredOn: null,
+        },
+        { itemId: source, contextId: null, receivedOn: today },
+        "owner",
+      ),
+    );
+    return parcel!.itemId;
+  };
+  const parcel = await parcelOf("e2e-21-c", "E2E-21-C", "https://suivi.example.test/EX21", today);
+  const parcelTitle = (await pool.query<{ t: string }>(`SELECT title AS t FROM items WHERE id = $1`, [parcel])).rows[0]!.t;
+  await page.goto("/");
+  const knows = page.locator(".facts-list");
+  const openParcel = knows.getByRole("button", { name: new RegExp(`^Ouvrir : ${parcelTitle.replace(/[()]/g, "\\$&")}`) });
+  if ((await openParcel.count()) > 0) await openParcel.click();
+  // « À savoir » n'en montre que trois : sinon, la fenêtre s'ouvre par son adresse.
+  else await page.goto(`/?fiche=colis:${parcel}`);
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Colis");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Transporteur Exemple");
+  await expect(fiche.locator(".fiche-facts")).toContainText("EX21");
+  const follow = fiche.getByRole("link", { name: /Suivre le colis/ });
+  await expect(follow).toHaveAttribute("href", "https://suivi.example.test/EX21");
+  await expect(follow).toHaveAttribute("target", "_blank");
+  await expect(fiche.getByRole("navigation", { name: "Lié dans SYLAS" }).getByRole("link", { name: /Commande E2E-21-C/ })).toBeVisible();
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan21-colis.png` });
+  const delivered = () =>
+    count(`SELECT count(*) AS n FROM events WHERE type = 'parcel.updated' AND item_id = $1 AND payload->>'status' = 'delivered'`, [parcel]);
+  await fiche.getByRole("button", { name: "Marquer reçu" }).dblclick();
+  await expect(open).toHaveCount(0);
+  await expect.poll(delivered).toBe(1);
+  await page.goto(`/?fiche=colis:${parcel}`);
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Marquer reçu » indisponible : déjà reçu le ");
+  await expect(fiche.getByRole("button", { name: "Marquer reçu" })).toHaveCount(0);
+  expect(await delivered()).toBe(1);
+  await page.keyboard.press("Escape");
+
+  // Colis sans suivi, depuis « Colis suivis » des mails : « Marquer reçu » passe en action principale.
+  const bare = await parcelOf("e2e-21-s", "E2E-21-S", null, addDays(today, 2));
+  const bareTitle = (await pool.query<{ t: string }>(`SELECT title AS t FROM items WHERE id = $1`, [bare])).rows[0]!.t;
+  await page.goto("/mails?vue=commandes");
+  await page.getByRole("button", { name: `Fenêtre du colis : ${bareTitle}` }).click();
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Suivre le colis » indisponible : aucun lien de suivi");
+  await expect(fiche.locator(".fiche-actions .btn.primary")).toHaveText("Marquer reçu");
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(/\/mails\?vue=commandes$/);
+
+  // ── Dossier, depuis une tâche du fil (ouverture enchaînée) : Reporter la bonne tâche, puis Commencer depuis les projets.
+  const project = await createProject(
+    pool,
+    { title: "Subside (e2e-21)", contextId: "tigerstorm", filingOn: addDays(today, 20), requestedEur: 8000 },
+    "owner",
+  );
+  const first = await createTask(
+    pool,
+    { title: "Rédiger le budget (e2e-21)", projectId: project.id, dueOn: today, dueTime: "07:10" },
+    "owner",
+  );
+  const second = await createTask(pool, { title: "Relire le dossier (e2e-21)", projectId: project.id, dueOn: addDays(today, 3) }, "owner");
+  await page.goto("/?moment=journee");
+  const taskRow = feed.locator(".feed-row", { hasText: "Rédiger le budget (e2e-21)" });
+  await taskRow.scrollIntoViewIfNeeded();
+  await taskRow.click();
+  await fiche
+    .getByRole("navigation", { name: "Lié dans SYLAS" })
+    .getByRole("button", { name: /Subside \(e2e-21\)/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`fiche=projet%3A${project.id}`));
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Projet");
+  await expect(fiche.locator(".fiche-when")).toContainText("dans 20 jours");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Tigerstorm");
+  await expect(fiche.locator(".fiche-facts")).toContainText("2 sur 2 · Rédiger le budget (e2e-21)");
+  await expect(fiche.locator(".fiche-facts")).toContainText(/8\s000,00\s€/);
+  await expect(fiche.getByRole("link", { name: "Commencer" })).toHaveAttribute("href", `/concentration?tache=${first.id}`);
+  await fiche.getByRole("button", { name: "Reporter" }).click();
+  await fiche.getByLabel("Nouvelle date pour « Rédiger le budget (e2e-21) »").fill(addDays(today, 6));
+  await fiche.locator("form").getByRole("button", { name: "Reporter" }).click();
+  // Ouverte depuis la tâche, la fenêtre du projet se ferme sur la tâche, relue avec sa nouvelle date.
+  await expect(fiche).toHaveAccessibleName("Rédiger le budget (e2e-21)");
+  await expect(page).toHaveURL(new RegExp(`fiche=tache%3A${first.id}`));
+  await expect(fiche.locator(".fiche-when")).not.toContainText("Aujourd'hui");
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+  await expect
+    .poll(async () => (await pool.query<{ d: string }>(`SELECT due_on::text AS d FROM tasks WHERE item_id = $1`, [first.id])).rows[0]!.d)
+    .toBe(addDays(today, 6));
+  expect((await pool.query<{ d: string }>(`SELECT due_on::text AS d FROM tasks WHERE item_id = $1`, [second.id])).rows[0]!.d).toBe(
+    addDays(today, 3),
+  );
+
+  await page.goto("/taches/projets");
+  await page.getByRole("button", { name: "Fenêtre du projet : Subside (e2e-21)" }).click();
+  // La bonne tâche est maintenant la plus proche : « Relire le dossier ».
+  const start = fiche.getByRole("link", { name: "Commencer" });
+  await expect(start).toHaveAttribute("href", `/concentration?tache=${second.id}`);
+  await expectNoA11yViolations(page);
+  await start.click();
+  await expect(page).toHaveURL(new RegExp(`/concentration\\?tache=${second.id}`));
+  // « précédent » : la liste des projets, fenêtre rouverte.
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/taches/projets\\?fiche=projet%3A${project.id}`));
+  await expect(fiche).toHaveAccessibleName("Subside (e2e-21)");
+  await page.keyboard.press("Escape");
+
+  // Dossier partiel, à 390 px : ni date, ni montant, ni tâche ; les deux actions omises avec leur raison.
+  const empty = await createProject(pool, { title: "Chariot (e2e-21)" }, "owner");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/taches/projets?fiche=projet:${empty.id}`);
+  await expect(fiche.locator(".fiche-when")).toHaveText("Pas de date de dépôt notée");
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Commencer » indisponible : aucune tâche restante dans ce projet");
+  const box = (await fiche.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await expect(fiche.locator(".fiche-unavailable")).toBeInViewport();
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan21-projet-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-21)%' AND archived_at IS NULL`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[parcel, bare]]);
 });

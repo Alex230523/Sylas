@@ -6,8 +6,10 @@ import { localDate } from "@/lib/time";
 import { syncCalendarList } from "@/domains/calendar/calendars";
 import { createLocalEvent } from "@/domains/calendar/events";
 import { readFiche } from "@/domains/cockpit/fiches";
-import { upsertParcelFromMail } from "@/domains/mail/parcels";
-import { createTask } from "@/domains/tasks/tasks";
+import { setParcelStatus, upsertParcelFromMail } from "@/domains/mail/parcels";
+import { markBillPaid } from "@/domains/mail/bills";
+import { createProject, updateProject } from "@/domains/tasks/projects";
+import { createTask, updateTask } from "@/domains/tasks/tasks";
 import { setApiKey } from "@/ai/settings";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { linkItems } from "@/lib/items/links";
@@ -218,11 +220,13 @@ describe("fenêtres d'Aujourd'hui", () => {
         "owner",
       ),
     );
-    // Un colis sans suivi reste un colis : l'action mène aux commandes.
+    // Un colis sans suivi reste un colis : « Marquer reçu » devient l'action principale (plan unique 21).
     expect(await readFiche(db.pool, ref(`colis:${parcel!.itemId}`), today)).toMatchObject({
       tag: "Colis",
       when: "Attendu : aujourd'hui",
-      primary: { label: "Voir les commandes", href: "/mails?vue=commandes#colis" },
+      primary: { kind: "call", label: "Marquer reçu", path: `/api/parcels/${parcel!.itemId}`, body: { status: "delivered" } },
+      secondary: null,
+      unavailable: [{ label: "Suivre le colis", reason: "aucun lien de suivi dans les mails reçus pour ce colis" }],
     });
   });
 
@@ -522,6 +526,261 @@ describe("fenêtres d'Aujourd'hui", () => {
         primary: null,
         unavailable: expect.arrayContaining([{ label: "Démarrer la séance", reason: "la séance du jour est déjà faite" }]),
       });
+    });
+  });
+});
+
+describe("colis, échéances et dossiers (plan unique 21)", () => {
+  const count = async (sql: string, values: unknown[] = []) => Number((await db.pool.query<{ n: string }>(sql, values)).rows[0]!.n);
+  const mail = async (key: string, subject: string, body: string, type: string, dueOn: string | null, contextId: string | null = null) => {
+    const item = await createItem(
+      db.pool,
+      { kind: "mail", title: subject, source: "mail-perso", externalId: key, contextId },
+      "connector:mail-perso",
+    );
+    await db.pool.query(
+      `INSERT INTO mail_messages (item_id, connector_id, provider_id, thread_id, folder, from_name, from_address, subject, body_text, attachments, received_at)
+       VALUES ($1, 'mail-perso', $2, $2, 'inbox', 'Fournisseur Exemple', 'factures@example.test', $3, $4, '[]', now())`,
+      [item.id, key, subject, body],
+    );
+    await db.pool.query(
+      `INSERT INTO mail_triage (item_id, status, type, urgency, method, due_on, needs_reply) VALUES ($1, 'done', $2, 2, 'ai', $3, false)`,
+      [item.id, type, dueOn],
+    );
+    return item.id;
+  };
+
+  it("colis complet : créneau, contenu, prix, suivi, mails ; « Marquer reçu » deux fois ne note qu'une réception", async () => {
+    const order = await mail("c21", "Votre commande 402-0000000-2100021", "Merci pour votre commande.", "commande", null);
+    const parcel = await withTransaction(db.pool, (client) =>
+      upsertParcelFromMail(
+        client,
+        {
+          merchant: "Amazon",
+          orderNumber: "402-0000000-2100021",
+          carrier: "Transporteur Exemple",
+          trackingNumber: "EX210021",
+          trackingUrl: "https://suivi.example.test/EX210021",
+          status: "shipped",
+          orderedOn: addDays(today, -2),
+          expectedOn: addDays(today, 1),
+          deliveredOn: null,
+        },
+        { itemId: order, contextId: null, receivedOn: today },
+        "owner",
+      ),
+    );
+    await db.pool.query(
+      `INSERT INTO amazon_order_lines (order_id, product_key, ordered_on, product_name, quantity, unit_price_cents, currency)
+       VALUES ('402-0000000-2100021', 'B0EXEMPLE1', $1, 'Câble de recharge (essai 21)', 2, 1250, 'EUR'),
+              ('402-0000000-2100021', 'B0EXEMPLE2', $1, 'Housse fictive (essai 21)', 1, 1999, 'EUR')`,
+      [addDays(today, -2)],
+    );
+    const id = parcel!.itemId;
+    const fiche = await readFiche(db.pool, ref(`colis:${id}`), today);
+    expect(fiche).toMatchObject({
+      tag: "Colis",
+      when: "Attendu : demain",
+      primary: { kind: "link", label: "Suivre le colis", href: "https://suivi.example.test/EX210021", external: true },
+      secondary: { kind: "call", label: "Marquer reçu" },
+      unavailable: [],
+    });
+    const fact = (label: string) => fiche.facts.find((f) => f.label === label)?.value;
+    expect(fact("Créneau")).toBe("Demain, sans heure annoncée");
+    expect(fact("Contenu")).toBe("2 × Câble de recharge (essai 21) · Housse fictive (essai 21)");
+    expect(fact("Prix")).toMatch(/^44,99\s€$/);
+    expect(fact("Suivi")).toBe("EX210021");
+    expect(fiche.links).toContainEqual({ kind: "Mail", label: "Votre commande 402-0000000-2100021", href: `/mails/${order}` });
+
+    const events = () => count(`SELECT count(*) AS n FROM events WHERE type = 'parcel.updated' AND item_id = $1`, [id]);
+    const before = await events();
+    await setParcelStatus(db.pool, id, "delivered", "owner", today);
+    await setParcelStatus(db.pool, id, "delivered", "owner", today);
+    expect(await events()).toBe(before + 1);
+    // Livré et hors de la liste des colis ouverts, il reste lisible ; plus rien à marquer.
+    const delivered = await readFiche(db.pool, ref(`colis:${id}`), addDays(today, 30));
+    expect(delivered).toMatchObject({ when: expect.stringMatching(/^Reçu le /), primary: { label: "Suivre le colis" }, secondary: null });
+    expect(delivered.unavailable).toContainEqual({ label: "Marquer reçu", reason: expect.stringMatching(/^déjà reçu le /) });
+    expect(delivered.facts.find((f) => f.label === "Retour")!.value).toMatch(/^délai fini le /);
+  });
+
+  it("échéance complète : montant, compte, communication, budget, sortie ; « Marquer payée » local et une seule fois", async () => {
+    await db.pool.query(
+      `INSERT INTO connectors (id, kind, label, enabled, context_id, config) VALUES ('actual-ts', 'actual-budget', 'Budget du club', true, 'tigerstorm', '{"budgetName":"Budget du club"}')`,
+    );
+    await db.pool.query(
+      `INSERT INTO finance_categories (connector_id, remote_id, name, group_name) VALUES ('actual-ts', 'materiel', 'Matériel', 'Club'), ('actual-ts', 'salle', 'Salle', 'Club')`,
+    );
+    await db.pool.query(
+      `INSERT INTO finance_budget_months (connector_id, month, category_remote_id, budgeted_cents, spent_cents, balance_cents)
+       VALUES ('actual-ts', $1, 'materiel', 30000, -10000, 20000), ('actual-ts', $1, 'salle', 20000, -5000, 15000)`,
+      [`${today.slice(0, 7)}-01`],
+    );
+    const body = [
+      "Bonjour,",
+      "Veuillez trouver votre facture n° 2100021.",
+      "Montant à payer : 45,00 €",
+      "À verser sur BE68 5390 0754 7034 avec la communication +++123/4567/89002+++",
+    ].join("\n");
+    const bill = await mail("f21", "Facture location salle (essai 21)", body, "facture", addDays(today, 3), "tigerstorm");
+    const transactions = () => count(`SELECT count(*) AS n FROM finance_transactions`);
+    const fiche = await readFiche(db.pool, ref(`echeance:${bill}`), today);
+    const fact = (label: string) => fiche.facts.find((f) => f.label === label)?.value;
+    expect(fiche).toMatchObject({
+      tag: "Échéance",
+      title: "Facture location salle (essai 21)",
+      primary: { kind: "call", label: "Marquer payée", path: `/api/mails/${bill}/payee`, method: "POST", keepOpen: true },
+      secondary: { kind: "copy", label: "Copier la communication", text: "+++123/4567/89002+++" },
+      unavailable: [],
+    });
+    expect(fiche.when).toMatch(/^À payer : /);
+    expect(fact("Montant")).toMatch(/^45,00\s€$/);
+    expect(fact("Tiers")).toBe("Fournisseur Exemple");
+    expect(fact("Compte")).toBe("BE68 5390 0754 7034");
+    expect(fact("Communication")).toBe("+++123/4567/89002+++");
+    expect(fact("Budget restant")).toMatch(/^350,00\s€ ce mois · Budget du club$/);
+    expect(fact("État")).toBe("à payer");
+    expect(fiche.links[0]).toMatchObject({ kind: "Mail reçu", href: `/mails/${bill}` });
+
+    // La banque a déjà vu passer une sortie avec cette communication : la fenêtre la montre, sans rien écrire.
+    const outflow = await createItem(
+      db.pool,
+      { kind: "transaction", title: "Salle Exemple", source: "actual-ts", externalId: "t21" },
+      "connector:actual-ts",
+    );
+    await db.pool.query(
+      `INSERT INTO finance_transactions (item_id, connector_id, remote_id, account_remote_id, booked_on, amount_cents, payee, notes, fingerprint)
+       VALUES ($1, 'actual-ts', 't21', 'compte-club', $2, -4500, 'Salle Exemple', 'Virement +++123/4567/89002+++', 't21')`,
+      [outflow.id, today],
+    );
+    const seen = await readFiche(db.pool, ref(`echeance:${bill}`), today);
+    expect(seen.links).toContainEqual(expect.objectContaining({ kind: "Finances", href: `/finances/transactions/${outflow.id}` }));
+    expect(seen.facts.find((f) => f.label === "État")!.value).toMatch(/^une sortie de −45/);
+
+    const before = await transactions();
+    const paidEvents = () => count(`SELECT count(*) AS n FROM events WHERE type = 'mail.bill_paid'`);
+    const first = await markBillPaid(db.pool, bill, "owner", today);
+    const second = await markBillPaid(db.pool, bill, "owner", addDays(today, 1));
+    expect(first).toEqual({ paidOn: today });
+    expect(second).toEqual({ paidOn: today });
+    expect(await paidEvents()).toBe(1);
+    expect(await transactions()).toBe(before);
+    expect(await count(`SELECT count(*) AS n FROM mail_messages WHERE item_id = $1 AND handled_at IS NOT NULL`, [bill])).toBe(1);
+    const paid = await readFiche(db.pool, ref(`echeance:${bill}`), today);
+    expect(paid.primary).toBeNull();
+    expect(paid.unavailable).toContainEqual({ label: "Marquer payée", reason: expect.stringMatching(/^déjà notée payée le /) });
+    expect(paid.facts.find((f) => f.label === "État")!.value).toMatch(/^payée le .* \(noté dans SYLAS\)$/);
+  });
+
+  it("échéance partielle : sans montant, communication ni date ; un mail qui n'est pas une facture n'en a pas", async () => {
+    const bill = await mail("p21", "Votre facture (essai 21)", "Votre facture est disponible dans votre espace client.", "facture", null);
+    const fiche = await readFiche(db.pool, ref(`echeance:${bill}`), today);
+    expect(fiche).toMatchObject({ when: "Date limite non précisée", primary: { label: "Marquer payée" }, secondary: null });
+    expect(fiche.facts).toContainEqual({ label: "Montant", value: "non précisé dans le mail" });
+    expect(fiche.facts.map((f) => f.label)).not.toContain("Communication");
+    expect(fiche.facts.map((f) => f.label)).not.toContain("Budget restant");
+    expect(fiche.unavailable).toContainEqual({
+      label: "Copier la communication",
+      reason: "le mail ne contient pas de communication structurée valide",
+    });
+    // Le mail garde sa fenêtre, qui mène à celle de la facture.
+    expect((await readFiche(db.pool, ref(`mail:${bill}`), today)).links).toContainEqual({
+      kind: "Échéance",
+      label: "Fenêtre de la facture",
+      fiche: `echeance:${bill}`,
+    });
+    const other = await mail("a21", "Inscription au tournoi (essai 21)", "Avant le 31.", "action", today);
+    await expect(readFiche(db.pool, ref(`echeance:${other}`), today)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(markBillPaid(db.pool, other, "owner")).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  });
+
+  it("dossier complet : dépôt, tâches restantes, montant, annexe ; Commencer la bonne tâche, Reporter sans toucher aux autres", async () => {
+    const project = await createProject(
+      db.pool,
+      { title: "Subside 2027 (essai 21)", contextId: "tigerstorm", filingOn: addDays(today, 20), requestedEur: 8000 },
+      "owner",
+    );
+    const later = await createTask(
+      db.pool,
+      { title: "Relire le dossier (essai 21)", projectId: project.id, dueOn: addDays(today, 10) },
+      "owner",
+    );
+    const first = await createTask(
+      db.pool,
+      { title: "Rédiger le budget (essai 21)", projectId: project.id, dueOn: addDays(today, 2) },
+      "owner",
+    );
+    await createTask(db.pool, { title: "Attendre l'attestation (essai 21)", projectId: project.id, status: "waiting" }, "owner");
+    const done = await createTask(db.pool, { title: "Lire l'appel (essai 21)", projectId: project.id }, "owner");
+    await updateTask(db.pool, done.id, { status: "done" }, "owner", today);
+    const annex = await createItem(db.pool, { kind: "document", title: "Budget prévisionnel (essai 21)", source: "sylas" }, "owner");
+    await linkItems(db.pool, { fromItemId: annex.id, toItemId: project.id, relation: "related" }, "owner");
+
+    const fiche = await readFiche(db.pool, ref(`projet:${project.id}`), today);
+    const fact = (label: string) => fiche.facts.find((f) => f.label === label)?.value;
+    expect(fiche).toMatchObject({
+      tag: "Projet",
+      title: "Subside 2027 (essai 21)",
+      when: expect.stringMatching(/^Dépôt : .*, dans 20 jours$/),
+      primary: { kind: "link", label: "Commencer", href: `/concentration?tache=${first.id}` },
+      secondary: { kind: "date", label: "Reporter", path: `/api/tasks/${first.id}`, field: "dueOn", min: today, value: addDays(today, 3) },
+      unavailable: [],
+    });
+    expect(fact("Projet")).toBe("Tigerstorm");
+    expect(fact("Montant demandé")).toMatch(/^8\s000,00\s€$/);
+    expect(fact("Tâches restantes")).toMatch(/^3 sur 4 · Rédiger le budget \(essai 21\) \(/);
+    expect(fiche.links).toContainEqual({ kind: "Annexe", label: "Budget prévisionnel (essai 21)", href: `/documents/${annex.id}` });
+    expect(fiche.links).toContainEqual({ kind: "Tâches", label: "Liste des tâches du projet", href: `/taches/projets/${project.id}` });
+
+    // « Reporter » : la date choisie va à cette tâche-là, et la suivante devient la bonne.
+    await updateTask(db.pool, first.id, { dueOn: addDays(today, 15) }, "owner", today);
+    const after = await readFiche(db.pool, ref(`projet:${project.id}`), today);
+    expect(after.primary).toMatchObject({ href: `/concentration?tache=${later.id}` });
+    // La tâche d'une ligne de fil mène à son projet.
+    expect((await readFiche(db.pool, ref(`tache:${later.id}`), today)).links).toContainEqual({
+      kind: "Projet",
+      label: "Subside 2027 (essai 21)",
+      fiche: `projet:${project.id}`,
+    });
+  });
+
+  it("dossier partiel : sans date ni montant ; terminé ou sans tâche, ni Commencer ni Reporter, avec la raison", async () => {
+    const project = await createProject(db.pool, { title: "Chariot (essai 21)" }, "owner");
+    const empty = await readFiche(db.pool, ref(`projet:${project.id}`), today);
+    expect(empty).toMatchObject({ when: "Pas de date de dépôt notée", primary: null, secondary: null });
+    expect(empty.facts).toContainEqual({ label: "Date de dépôt", value: "non notée (page du projet)" });
+    expect(empty.facts).toContainEqual({ label: "Montant demandé", value: "non noté (page du projet)" });
+    expect(empty.facts).toContainEqual({ label: "Tâches restantes", value: "aucune tâche dans ce projet" });
+    expect(empty.unavailable).toEqual([
+      { label: "Commencer", reason: "aucune tâche restante dans ce projet" },
+      { label: "Reporter", reason: "aucune tâche restante dans ce projet" },
+    ]);
+    const weekly = await createTask(
+      db.pool,
+      { title: "Point hebdo (essai 21)", projectId: project.id, dueOn: today, recurrence: "FREQ=WEEKLY" },
+      "owner",
+    );
+    const repeating = await readFiche(db.pool, ref(`projet:${project.id}`), today);
+    expect(repeating.primary).toMatchObject({ href: `/concentration?tache=${weekly.id}` });
+    expect(repeating.secondary).toBeNull();
+    expect(repeating.unavailable).toContainEqual({
+      label: "Reporter",
+      reason: "« Point hebdo (essai 21) » se répète : reporte une date depuis la tâche",
+    });
+    // Le dossier se note sur la page du projet, et s'efface aussi.
+    const noted = await updateProject(db.pool, project.id, { filingOn: addDays(today, 5), requestedEur: 1250.5 }, "owner");
+    expect(noted).toMatchObject({ filingOn: addDays(today, 5), requestedEur: 1250.5 });
+    expect(await updateProject(db.pool, project.id, { requestedEur: null }, "owner")).toMatchObject({
+      requestedEur: null,
+      filingOn: addDays(today, 5),
+    });
+    await updateProject(db.pool, project.id, { status: "done" }, "owner");
+    expect((await readFiche(db.pool, ref(`projet:${project.id}`), today)).unavailable).toContainEqual({
+      label: "Commencer",
+      reason: "le projet est terminé",
+    });
+    await expect(readFiche(db.pool, ref("projet:00000000-0000-4000-8000-000000000021"), today)).rejects.toMatchObject({
+      code: "NOT_FOUND",
     });
   });
 });

@@ -456,7 +456,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       action: { kind: "link", label: m.triage.needsReply ? "Répondre" : "Ouvrir", href: `/mails/${m.itemId}` },
       href: `/mails/${m.itemId}`,
       hrefLabel: "Ouvrir le mail",
-      fiche: `mail:${m.itemId}`,
+      // Une facture ouvre sa fenêtre d'échéance (plan unique 21) ; un autre mail à date garde celle du mail.
+      fiche: m.triage.type === "facture" ? `echeance:${m.itemId}` : `mail:${m.itemId}`,
       details: [{ label: "Échéance", value: "aujourd'hui" }],
     })),
   ]);
@@ -559,13 +560,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         : p.expectedOn
           ? `attendu ${formatDay(p.expectedOn)}`
           : "en route";
-    // Le lien de suivi vient d'un mail (contenu externe) : seulement une adresse https entière.
-    const tracking = p.trackingUrl && /^https:\/\/[^\s]+$/.test(p.trackingUrl) ? p.trackingUrl : null;
-    facts.push(
-      tracking
-        ? { kind: "Colis", text: `${p.title} · ${when}`, href: tracking, action: "Suivre", external: true }
-        : { kind: "Colis", text: `${p.title} · ${when}`, href: `/elements/${p.itemId}`, action: "Voir" },
-    );
+    // La ligne ouvre la fenêtre du colis (plan unique 21) : « Suivre le colis » et « Marquer reçu » y sont.
+    facts.push({
+      kind: "Colis",
+      text: `${p.title} · ${when}`,
+      href: `/elements/${p.itemId}`,
+      action: "Ouvrir",
+      fiche: `colis:${p.itemId}`,
+    });
   }
   // Un document à la fois (les deux plus proches), puis le reste en une ligne.
   for (const d of renewDocs.slice(0, 2)) {
@@ -1455,7 +1457,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {/* Plan unique 18 : la fenêtre unique des lignes du fil, ouverte par l'adresse (`?fiche=`). */}
       <FicheHost
-        kinds={["evenement", "tache", "mail", "colis", "anniversaire", "seance", "prises"]}
+        kinds={["evenement", "tache", "mail", "colis", "anniversaire", "seance", "prises", "echeance", "projet"]}
         previews={Object.fromEntries(feed.map((e) => [e.fiche, feedFiche(e)]))}
       />
     </TodayFrame>

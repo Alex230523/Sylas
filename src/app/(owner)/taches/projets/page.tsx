@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ContextChip, Empty } from "@/components/hud";
 import { ProjectCreateForm } from "@/components/tasks/project-forms";
+import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listProjects, PROJECT_STATUS_LABELS } from "@/domains/tasks/projects";
 import { getPool } from "@/server/runtime";
@@ -59,6 +60,10 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                       <span className="mono tiny muted">
                         {p.doneTasks}/{total}
                       </span>
+                      {/* La fenêtre du dossier (plan unique 21) : dépôt, tâches restantes, montant ; Commencer, Reporter. */}
+                      <FicheButton fiche={`projet:${p.id}`} className="btn small" label={`Fenêtre du projet : ${p.title}`}>
+                        Fenêtre
+                      </FicheButton>
                     </span>
                   </div>
                   <div className="bar" role="img" aria-label={`${progress} % des tâches faites`}>
@@ -70,6 +75,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           </ul>
         )}
       </section>
+      <FicheHost kinds={["projet", "tache"]} />
     </div>
   );
 }

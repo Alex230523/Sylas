@@ -173,6 +173,8 @@ export const EVENT_SCHEMAS = {
   "slack.waiting_synced": z.object({ waiting: count, answered: count }),
   "slack.waiting_changed": z.object({ action: z.enum(["dismissed", "task"]) }),
   "parcel.updated": z.object({ status: parcelStatus }),
+  // Plan unique 21 : une facture notée payée dans SYLAS (statut local : aucun virement, aucune transaction).
+  "mail.bill_paid": z.object({}),
   // Lot 2 · IA et assistant (ADR 0017, 0019)
   "ai.proposal_created": z.object({ kind: id, source: proposalSource }),
   "ai.proposal_decided": z.object({ kind: id, decision: z.enum(["accepted", "rejected", "failed"]) }),
@@ -447,6 +449,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.send_failed": "Envoi de mail en échec",
   "mail.archive_requested": "Mail à ranger chez le fournisseur",
   "parcel.updated": "Colis mis à jour",
+  "mail.bill_paid": "Facture notée payée",
   "ai.proposal_created": "Proposition de l'IA",
   "ai.proposal_decided": "Proposition de l'IA : décision",
   "assistant.briefing_created": "Briefing rédigé",

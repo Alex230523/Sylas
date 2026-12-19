@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { formatDay } from "@/components/format";
 import { ContextChip, Panel } from "@/components/hud";
 import { ProjectEditor, ProjectTaskForm } from "@/components/tasks/project-forms";
 import { TaskList } from "@/components/tasks/task-list";
@@ -12,6 +13,8 @@ import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Projet" };
+
+const eur = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
 
 /** Un projet : ses tâches rangées par rubrique, ses sous-projets, ses réglages. */
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
@@ -48,6 +51,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           <span className="mono tiny muted">
             {project.doneTasks} faite(s) · {project.openTasks} ouverte(s)
           </span>
+          {project.filingOn && <span className="mono tiny">Dépôt le {formatDay(project.filingOn)}</span>}
+          {project.requestedEur !== null && <span className="mono tiny">Demandé : {eur.format(project.requestedEur)}</span>}
         </div>
       </div>
       <div className="g">
@@ -88,7 +93,15 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           )}
           <Panel id="reglages-projet" title="Réglages du projet" span={12}>
             <ProjectEditor
-              project={{ id: project.id, title: project.title, notes: project.notes, contextId: project.contextId, status: project.status }}
+              project={{
+                id: project.id,
+                title: project.title,
+                notes: project.notes,
+                contextId: project.contextId,
+                status: project.status,
+                filingOn: project.filingOn,
+                requestedEur: project.requestedEur,
+              }}
               contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
             />
           </Panel>
