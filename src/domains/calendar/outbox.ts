@@ -85,3 +85,25 @@ export async function pendingChangesCount(db: Queryable): Promise<{ pending: num
   ).rows[0]!;
   return row;
 }
+
+/**
+ * Les événements, parmi ceux donnés, dont le dernier envoi vers Apple Calendar
+ * est en échec ou en conflit de synchronisation (moins de 30 jours), ou dont
+ * la suppression part. La proposition d'Aujourd'hui ne les déplace pas (plan
+ * unique 16) : un nouvel horaire passerait par-dessus la décision qu'Alex doit
+ * prendre dans Réglages › Agenda.
+ */
+export async function eventsWithSyncTrouble(db: Queryable, eventIds: readonly string[]): Promise<Set<string>> {
+  if (!eventIds.length) return new Set();
+  const rows = await db.query<{ event_item_id: string }>(
+    `SELECT e.item_id AS event_item_id FROM calendar_events e
+      WHERE e.item_id = ANY($1::uuid[])
+        AND (e.sync_state = 'pending_delete' OR EXISTS (
+          SELECT 1 FROM calendar_outbox o
+           WHERE o.event_item_id = e.item_id
+             AND (o.status = 'failed' OR (o.status = 'conflict' AND o.processed_at > now() - interval '30 days'))
+             AND NOT EXISTS (SELECT 1 FROM calendar_outbox n WHERE n.event_item_id = o.event_item_id AND n.id > o.id)))`,
+    [[...new Set(eventIds)]],
+  );
+  return new Set(rows.rows.map((r) => r.event_item_id));
+}

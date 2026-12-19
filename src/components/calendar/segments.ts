@@ -1,4 +1,5 @@
 import type { OccurrenceView } from "@/domains/calendar/events";
+import { slotKey } from "@/lib/overlaps";
 import { addDays, localDate, localTime, startOfLocalDay } from "@/lib/time";
 import type { WeekSegment } from "./week-planner";
 
@@ -16,6 +17,8 @@ export function toWeekSegments(
   occurrences: OccurrenceView[],
   days: string[],
   plannedTasks: ReadonlyMap<string, string> = new Map(),
+  /** Rendez-vous flexibles (habitude, sport) : un chevauchement n'y est qu'un avertissement (plan unique 15). */
+  flexible: ReadonlySet<string> = new Set(),
 ): WeekSegment[] {
   const segments: WeekSegment[] = [];
   for (const o of occurrences) {
@@ -30,6 +33,13 @@ export function toWeekSegments(
       contextLabel: o.contextLabel,
       contextColor: o.contextColor,
       calendarName: o.calendarName,
+      // La clé de l'occurrence (plan unique 15) : ce que « Garder les deux cette fois » enregistre.
+      slot: slotKey({ kind: "event", id: o.eventId, start: o.start, end: o.end }),
+      flexible: flexible.has(o.eventId),
+      writable: o.writable,
+      recurring: o.recurring,
+      // Une date d'une série : son début, proposé à la suppression dans la fenêtre (plan unique 13).
+      occurrenceStart: o.recurring ? o.start.toISOString() : null,
       // Une date d'une série ouvre l'événement sur cette date (pour la supprimer seule).
       href: o.recurring ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}` : `/agenda/evenements/${o.eventId}`,
     };
@@ -46,12 +56,18 @@ export function toWeekSegments(
             endMinutes: 1440,
             timeLabel: "Journée",
             allDay: true,
+            movable: false,
           });
         }
       }
       continue;
     }
     const timeLabel = `${localTime(o.start)}–${localTime(o.end)}`;
+    // Plan unique 14 : se déplace à la souris un rendez-vous simple, d'un seul jour, dans un calendrier modifiable.
+    // Une date d'une série, un créneau né d'une tâche (il se glisse vers le carnet) ou un événement annulé, non.
+    const sameDay =
+      localDate(o.start) === localDate(o.end) || (localTime(o.end) === "00:00" && localDate(o.end) === addDays(localDate(o.start), 1));
+    const movable = o.writable && !o.recurring && !base.taskId && o.status !== "cancelled" && sameDay;
     for (const day of days) {
       const dayStart = startOfLocalDay(day);
       const dayEnd = startOfLocalDay(addDays(day, 1));
@@ -67,6 +83,7 @@ export function toWeekSegments(
         endMinutes: segEnd.getTime() === dayEnd.getTime() ? 1440 : minutesOf(segEnd),
         timeLabel,
         allDay: false,
+        movable,
       });
     }
   }

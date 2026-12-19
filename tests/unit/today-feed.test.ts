@@ -19,6 +19,7 @@ const entry = (key: string, start: string | null, end: string | null, more: Part
   href: "/",
   hrefLabel: "Ouvrir",
   details: [],
+  fiche: `fil:${key}`,
   ...more,
 });
 
