@@ -1004,7 +1004,8 @@ test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 e
 
   await page.goto("/agenda");
   const week = page.getByRole("region", { name: "Semaine" });
-  const block = (title: string) => week.getByRole("link", { name: new RegExp(title.replace(/[()]/g, "\\$&")) });
+  // Tous les caractères spéciaux d'une expression régulière sont échappés, barre oblique inverse comprise (alerte CodeQL).
+  const block = (title: string) => week.getByRole("link", { name: new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) });
   // Courts : une ligne ; l'heure compacte pour 15 min, le titre seul pour 5 et 10 min.
   for (const [title, size] of [
     ["Appel 5 (e2e-13)", "tiny"],
@@ -2263,7 +2264,7 @@ test("plan 21 : colis, échéance et dossier depuis leur source ; complets puis 
   const parcelTitle = (await pool.query<{ t: string }>(`SELECT title AS t FROM items WHERE id = $1`, [parcel])).rows[0]!.t;
   await page.goto("/");
   const knows = page.locator(".facts-list");
-  const openParcel = knows.getByRole("button", { name: new RegExp(`^Ouvrir : ${parcelTitle.replace(/[()]/g, "\\$&")}`) });
+  const openParcel = knows.getByRole("button", { name: new RegExp(`^Ouvrir : ${parcelTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
   if ((await openParcel.count()) > 0) await openParcel.click();
   // « À savoir » n'en montre que trois : sinon, la fenêtre s'ouvre par son adresse.
   else await page.goto(`/?fiche=colis:${parcel}`);
