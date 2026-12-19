@@ -6,7 +6,7 @@ import { localDate } from "@/lib/time";
 import { Empty } from "../hud";
 import { SwitchButtons, Switcher } from "../switcher";
 import { formatDay, formatLongDate, formatTime } from "../format";
-import { AllowanceForm, CapForm, FundingForm, PayoutForm, RemoveButton } from "./forms";
+import { AllowanceForm, CapForm, FundingForm, PayoutForm, ProjectSettingsControls, RemoveButton } from "./forms";
 import type { ProjectWindowData } from "@/server/project-window";
 
 const EUR = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
@@ -50,6 +50,7 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
             </p>
           )}
           <SwitchButtons label="Évolution sur" options={ranges} />
+          <ProjectSettingsControls contextId={context.id} status={data.settings.status} favorite={data.settings.favorite} asPage={asPage} />
         </header>
 
         <section aria-labelledby="pw-todo" className="pw-section">

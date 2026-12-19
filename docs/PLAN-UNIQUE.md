@@ -49,7 +49,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 25  | Prévision financière commune                                | —          | **fait**     | #149, voir ci-dessous |
 | 26  | Page Finances                                               | 25         | **fait**     | #150, voir ci-dessous |
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | à faire      |                       |
-| 28  | Projets : vue de pilotage                                   | 01         | à faire      |                       |
+| 28  | Projets : vue de pilotage                                   | 01         | **en revue** | voir ci-dessous       |
 | 29  | Cartes Mes projets                                          | 01, 28     | à faire      |                       |
 | 30  | Fenêtre projet commune                                      | 07, 29     | à faire      |                       |
 | 31  | Tigerstorm : club et défraiements                           | 30         | à faire      |                       |
@@ -563,6 +563,26 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Sources manquantes.** Les **récurrences confirmées** n'existent pas : l'échéancier montre les abonnements **détectés** (trois paiements réguliers au moins), dit comme tels. Les revenus attendus n'apparaissent que datés dans Actual. Le filtre porte sur un périmètre (casquette), pas sur un compte bancaire seul.
 
 **Non vérifié ici.** Un vrai budget Actual ; Safari et l'iPhone.
+
+## Étape 28 — Projets : vue de pilotage
+
+**Existant (vérifié sur `727fe11`).** `/hub` montrait les cartes `ProjectsPanel` (une par casquette professionnelle, bulles, trois chiffres de l'application branchée, « ouverts dans l'application »), dans l'ordre des casquettes, sans statut, sans favori, sans tri ni filtre ; ni prochaine action, ni personne attendue, ni éléments liés ; la source des chiffres n'était pas nommée (« chiffres : application pas encore branchée » seulement) et une application en erreur montrait ses anciens chiffres comme frais.
+
+**Ce qui change.**
+
+- **Statut et étoile** (`project_settings`, migration `202612191818_reglages_des_projets`) : actif, en attente, archivé ; favori. Changés dans la fenêtre du projet (bouton « Mettre en favori », menu « Statut du projet »), action `business.project.settings` (sur validation pour un agent, comme tout le module ; refusée à un proche). La casquette n'est pas touchée : un projet archivé garde son agenda, ses mails et ses tâches.
+- **/hub** : `ProjectsPanel` réutilisé, avec filtres **Actifs** (défaut), **En attente**, **Archivés**, **Favoris**, **Tous**, et tri **Prochaine échéance** (prochaine action datée ou prochain rendez-vous) ou **Activité récente** ; favoris toujours d'abord. Les deux choix vivent dans l'adresse (`?projets=`, `?ordre=`) : ouvrir un projet (fenêtre) puis le fermer les garde.
+- **Sur chaque carte** (vue complète) : prochaine action, prochain rendez-vous (90 jours), qui on attend (et combien d'autres), mails à traiter, documents et contacts liés (vers Mails, Documents et Contacts filtrés), et **Chiffres** : l'application et sa dernière lecture, ou « sans application branchée », ou « en erreur : derniers chiffres lus il y a … », ou « chiffres indisponibles ».
+- **Contexte et projet de tâches** : la vue le dit — un projet est une casquette ; les listes de tâches sont dans Tâches › Projets.
+- **Aujourd'hui** : seuls les projets actifs, favoris d'abord.
+- **Requêtes** : le pilotage se lit en quatre requêtes, quel que soit le nombre de projets (test qui compte les requêtes pour deux et cinq projets).
+- **Proches** : rien n'est accordé au rôle `sylas_member` (test : lecture refusée par PostgreSQL) ; `/hub` et la fenêtre restent réservés à Alex.
+
+**Tests.** Unitaires (+6) : prochaine action, qui on attend, filtres et tri, schéma des réglages, droits (proche, agent, Alex). Intégration `projects-pilotage` (+3) : statut et étoile sans toucher la casquette, refus pour une catégorie du calendrier, événement sans nom ; rendez-vous, attente, éléments liés, nombre de requêtes constant ; proche refusé. E2E `lot-14b` « plan 28 » : carte de Volte (prochaine action, attente, liens), tri et filtre dans l'adresse, fenêtre (favori, statut) et filtres gardés à la fermeture, En attente en tête étoilé, Aujourd'hui sans le projet en attente, 390 px, axe.
+
+**Sources manquantes.** Les prochaines actions viennent des tâches de la casquette ; un projet sans tâche ni rendez-vous le dit. Les contacts liés sont ceux rangés sous la casquette (pas encore les participants des rendez-vous).
+
+**Non vérifié ici.** De vraies applications branchées (Parasport Manager, Prêt, Volte) ; Safari et l'iPhone.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

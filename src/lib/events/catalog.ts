@@ -398,6 +398,8 @@ export const EVENT_SCHEMAS = {
   "business.allowance_changed": z.object({ action: z.enum(["created", "deleted"]), kind: allowanceKind }),
   "business.funding_changed": z.object({ action: z.enum(["created", "updated", "archived"]), kind: z.enum(["sponsor", "subsidy"]) }),
   "business.payout_changed": z.object({ action: z.enum(["created", "deleted"]), kind: z.enum(["royalties", "dividend", "other"]) }),
+  // Plan unique 28 : statut ou étoile d'un projet (jamais son nom).
+  "project.settings_changed": z.object({ status: z.enum(["active", "waiting", "archived"]), favorite: z.boolean() }),
 } as const;
 
 export type EventType = keyof typeof EVENT_SCHEMAS;
@@ -587,6 +589,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "business.allowance_changed": "Projets : journée défrayée",
   "business.funding_changed": "Projets : sponsor ou subside",
   "business.payout_changed": "Projets : versement reçu",
+  "project.settings_changed": "Projets : statut ou favori",
   "ai.prices_updated": "IA : prix d'un modèle",
   "ai.provider_changed": "IA : fournisseur",
   "ai.route_changed": "IA : modèle d'un usage",

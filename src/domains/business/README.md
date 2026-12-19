@@ -4,13 +4,14 @@ Ce que la page Aujourd'hui montre quand on ouvre un projet (Tigerstorm, Prêt, P
 
 ## Tables (`db/migrations/0035_fenetres_des_projets.sql`)
 
-| Table                  | Contenu                                                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------------------------------- |
-| `allowance_caps`       | Plafonds annuels (et journaliers) des défraiements, par année et par régime ; 2026 posé par la migration |
-| `allowances`           | Une journée défrayée par régime et par jour (coach volontaire, volontaire, travailleur social)           |
-| `project_funding`      | Sponsors et subsides d'un projet : montant, versement ou prochaine démarche, conditions, contact du CRM  |
-| `income_payouts`       | Versements d'une société à Alex : droits d'auteur, dividendes, autre ; brut et précompte retenu          |
-| `hub_metric_snapshots` | Une valeur par indicateur du méga hub et par jour, écrite à chaque synchronisation (`hub/sync.ts`)       |
+| Table                  | Contenu                                                                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `allowance_caps`       | Plafonds annuels (et journaliers) des défraiements, par année et par régime ; 2026 posé par la migration        |
+| `allowances`           | Une journée défrayée par régime et par jour (coach volontaire, volontaire, travailleur social)                  |
+| `project_funding`      | Sponsors et subsides d'un projet : montant, versement ou prochaine démarche, conditions, contact du CRM         |
+| `income_payouts`       | Versements d'une société à Alex : droits d'auteur, dividendes, autre ; brut et précompte retenu                 |
+| `project_settings`     | Plan unique 28 : statut d'un projet (actif, en attente, archivé) et son étoile ; la casquette n'est pas touchée |
+| `hub_metric_snapshots` | Une valeur par indicateur du méga hub et par jour, écrite à chaque synchronisation (`hub/sync.ts`)              |
 
 Ces lignes ne sont pas des éléments (`items`) : ce sont des écritures, comme les coûts fixes du budget (lot 13). Un sponsor désigne sa fiche de contact par `contact_item_id`.
 
@@ -33,3 +34,7 @@ Ces lignes ne sont pas des éléments (`items`) : ce sont des écritures, comme 
 - Les plafonds changent chaque 1er janvier : la fenêtre demande celui de l'année quand il manque, rien ne le devine.
 - Les finances du club (revenus, dépenses de la saison) attendent qu'un budget Actual soit relié à son contexte.
 - La part des droits d'auteur dans les revenus (30 % au plus) n'est pas calculée : SYLAS ne connaît pas les autres revenus d'Alex.
+
+## Pilotage des projets (plan unique 28)
+
+`projects.ts` : `setProjectSettings` (action `business.project.settings`, route `PATCH /api/projets/<casquette>`), `getProjectSettings`, `projectPilotage` (statut, étoile, prochain rendez-vous à 90 jours, qui on attend, mails à traiter, documents, personnes du carnet, dernière activité — **quatre requêtes** quel que soit le nombre de projets), `nextActionOf`, `waitingOf`. `project-arrange.ts` (sans base, importable par le navigateur) : statuts, filtres (`actifs`, `en-attente`, `archives`, `favoris`, `tous`), tris (`echeance`, `activite`) et `arrangeProjects` (favoris d'abord). Événement `project.settings_changed` (statut et étoile, jamais le nom). Rien n'est accordé au rôle des proches.

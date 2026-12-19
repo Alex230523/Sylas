@@ -104,7 +104,7 @@ import { ageLabel, ageTone, followUpText, loanReminderText } from "@/lib/today-p
 import { Suspense } from "react";
 import { getHomeStation, listTrainRoutes, trainBoards, trainsToAppointments } from "@/domains/travel/trains";
 import { AwaitAppointmentTrains, AwaitTrainBoards } from "@/components/travel/train-board";
-import { buildProjectCards } from "@/server/project-cards";
+import { buildProjectCards, loadPilotage } from "@/server/project-cards";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Aujourd'hui" };
@@ -534,7 +534,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       .map((t) => ({ id: t.id, title: t.title, dueOn: t.dueOn!, contextId: t.contextId, contextColor: t.contextColor })),
     acceptedPairs,
   );
-  const projects = buildProjectCards(contexts, hubApps, openTasks, weekEvents, today, now);
+  // Plan unique 28 : un projet en attente ou archivé quitte Aujourd'hui (il reste dans Projets) ; les favoris d'abord.
+  const pilotage = await loadPilotage(pool, contexts, now);
+  const projects = buildProjectCards(contexts, hubApps, openTasks, weekEvents, today, now, pilotage)
+    .filter((p) => p.status === "active")
+    .sort((a, b) => Number(b.favorite) - Number(a.favorite));
 
   // ── À savoir ───────────────────────────────────────────────────────────
   const lateLoans = openLoans.filter((l) => l.dueOn && l.dueOn < today);

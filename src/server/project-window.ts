@@ -31,6 +31,7 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { isProjectContext, personalSpaceHref } from "@/lib/contexts/projects";
 import { listModules } from "@/lib/modules/settings";
 import { addDays, localDate } from "@/lib/time";
+import { getProjectSettings, type ProjectStatus } from "@/domains/business/projects";
 import { getPool } from "./runtime";
 
 /**
@@ -71,6 +72,8 @@ export type KpiView = {
 
 export type ProjectWindowData = {
   context: { id: string; label: string; color: string | null };
+  /** Plan unique 28 : statut et étoile du projet (sans ligne : actif, pas favori). */
+  settings: { status: ProjectStatus; favorite: boolean };
   today: string;
   range: HistoryRange;
   todo: TodoRow[];
@@ -122,7 +125,7 @@ export async function loadProjectWindow(contextId: string, range: HistoryRange):
   const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
   const features = FEATURES[contextId] ?? {};
 
-  const [tasks, apps, upcoming, funding, payouts, allowances, notes] = await Promise.all([
+  const [tasks, apps, upcoming, funding, payouts, allowances, notes, settings] = await Promise.all([
     tasksOn ? listTasks(pool, { view: "contextes", contextId, today, limit: 200 }) : [],
     hubOn ? listHubApps(pool) : [],
     listOccurrences(pool, new Date(), new Date(Date.now() + 60 * 86_400_000)),
@@ -130,6 +133,7 @@ export async function loadProjectWindow(contextId: string, range: HistoryRange):
     listPayouts(pool, contextId),
     features.allowances ? listAllowances(pool, { from: `${year - 3}-01-01` }) : Promise.resolve([]),
     notesOn ? listNotes(pool, { contextId, limit: 200 }) : Promise.resolve(null),
+    getProjectSettings(pool, contextId),
   ]);
   const myApps = apps.filter((a) => a.contextId === contextId && a.enabled);
   const [hubEntries, history] = await Promise.all([
@@ -231,6 +235,7 @@ export async function loadProjectWindow(contextId: string, range: HistoryRange):
 
   return {
     context: { id: context.id, label: context.label, color: context.color },
+    settings,
     today,
     range,
     todo,
