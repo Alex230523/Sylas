@@ -16,7 +16,7 @@ describe("fenêtres d'Aujourd'hui (plan unique 18)", () => {
     for (const bad of [
       null,
       "",
-      `projet:${id}`,
+      `dossier:${id}`,
       "tache:12",
       `tache:${id}@2026-12-19T08:30:00.000Z`,
       `evenement:${id}@demain`,
@@ -188,5 +188,14 @@ describe("santé et sport (plan unique 20)", () => {
       "prises:2026-12-19T20:00@x",
     ])
       expect(parseFicheRef(bad)).toBeNull();
+  });
+});
+
+describe("colis, échéances et dossiers (plan unique 21)", () => {
+  it("lit les références d'une échéance et d'un projet", () => {
+    expect(parseFicheRef(`echeance:${id}`)).toEqual({ kind: "echeance", id, occurrence: null });
+    expect(parseFicheRef(`projet:${id}`)).toEqual({ kind: "projet", id, occurrence: null });
+    expect(parseFicheRef("echeance:2026-12-19")).toBeNull();
+    expect(parseFicheRef(`projet:${id}@2026-12-19T08:30:00.000Z`)).toBeNull();
   });
 });

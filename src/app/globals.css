@@ -1230,6 +1230,17 @@ legend {
 .due[data-tone="today"] {
   color: var(--warn);
 }
+/* Plan unique 21 : l'échéance d'une facture ouvre sa fenêtre ; elle se lit comme un lien, cible de 24 px au moins. */
+.due-open {
+  border: 0;
+  padding: 0 2px;
+  min-height: 24px;
+  min-width: 24px;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .level {
   font-family: var(--font-mono);
   font-size: 10.5px;

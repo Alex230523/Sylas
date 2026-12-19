@@ -6,6 +6,12 @@ import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import type { Option } from "./task-editor";
 
+/** « 8 000,50 » ou « 8000.5 » → 8000.5 ; vide → null (un projet qui n'est pas un dossier). */
+const amountOf = (raw: string): number | null => {
+  const clean = raw.replace(/\s/g, "").replace(",", ".");
+  return clean ? Number(clean) : null;
+};
+
 /** Création d'un projet (ou d'un sous-projet). */
 export function ProjectCreateForm({ contexts, parents }: { contexts: Option[]; parents: Option[] }) {
   const { busy, error, run } = useAction();
@@ -97,12 +103,20 @@ export function ProjectTaskForm({ projectId }: { projectId: string }) {
   );
 }
 
-/** Renommer, changer le contexte ou l'état, archiver un projet. */
+/** Renommer, changer le contexte ou l'état, noter le dossier (date de dépôt, montant demandé), archiver un projet. */
 export function ProjectEditor({
   project,
   contexts,
 }: {
-  project: { id: string; title: string; notes: string | null; contextId: string | null; status: string };
+  project: {
+    id: string;
+    title: string;
+    notes: string | null;
+    contextId: string | null;
+    status: string;
+    filingOn: string | null;
+    requestedEur: number | null;
+  };
   contexts: Option[];
 }) {
   const router = useRouter();
@@ -120,6 +134,8 @@ export function ProjectEditor({
                 notes: String(data.get("notes") ?? "").trim() || null,
                 contextId: String(data.get("contextId") ?? "") || null,
                 status: String(data.get("status")),
+                filingOn: String(data.get("filingOn") ?? "") || null,
+                requestedEur: amountOf(String(data.get("requestedEur") ?? "")),
               },
             }),
           "Projet enregistré.",
@@ -149,6 +165,21 @@ export function ProjectEditor({
             <option value="paused">En pause</option>
             <option value="done">Terminé</option>
           </select>
+        </label>
+        <label className="field">
+          <span>Date de dépôt du dossier</span>
+          <input className="input" name="filingOn" type="date" defaultValue={project.filingOn ?? ""} />
+        </label>
+        <label className="field">
+          <span>Montant demandé (€)</span>
+          <input
+            className="input"
+            name="requestedEur"
+            inputMode="decimal"
+            defaultValue={project.requestedEur === null ? "" : String(project.requestedEur).replace(".", ",")}
+            pattern="[0-9 ]*([,.][0-9]{1,2})?"
+            placeholder="Facultatif"
+          />
         </label>
       </div>
       <label className="field">

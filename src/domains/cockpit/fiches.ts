@@ -27,8 +27,14 @@ import { getPerson } from "../crm/people";
 import { listTickets } from "../halloffame/tickets";
 import { getAwayPlan } from "../home/away";
 import { getMailDetail } from "../mail/inbox";
-import { listOpenParcels } from "../mail/parcels";
-import { getTask, STATUS_LABELS } from "../tasks/tasks";
+import { getParcel } from "../mail/parcels";
+import { getTask, listTasks, STATUS_LABELS, type Task } from "../tasks/tasks";
+import { getProject, PROJECT_STATUS_LABELS } from "../tasks/projects";
+import { orderContents } from "../inventory/amazon";
+import { formatCents } from "../finances/format";
+import { listBudgets, monthBudget } from "../finances/overview";
+import { communicationDigits, findAmountDue, findIban, findStructuredCommunication } from "../mail/bill-details";
+import { findBillOutflow, getBillPayment } from "../mail/bills";
 import { getTrip, listTrips, tripChecklist } from "../travel/trips";
 
 /**
@@ -47,6 +53,8 @@ const MODULE_OF: Record<FicheRef["kind"], string> = {
   voyage: "voyages",
   seance: "sport",
   prises: "sante",
+  echeance: "mails",
+  projet: "taches",
 };
 
 /**
@@ -118,6 +126,18 @@ function followUp(history: { status: string }[]): string {
   const skipped = history.filter((h) => h.status === "skipped").length;
   const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
   return `suivi sur 14 jours : ${plural(taken, "prise")}${skipped ? `, ${plural(skipped, "sautée")}` : ""}`;
+}
+
+/**
+ * Ce qu'il reste à dépenser ce mois dans le budget de la casquette (plan unique 21) : la somme des
+ * restes des catégories de dépense, telle qu'Actual la donne. Rien sans budget pour cette casquette.
+ */
+async function remainingBudget(db: Queryable, contextId: string | null, today: string): Promise<{ name: string; cents: number } | null> {
+  if (!contextId || !(await isModuleEnabled(db, "finances"))) return null;
+  const budget = (await listBudgets(db)).find((b) => b.enabled && b.contextId === contextId);
+  if (!budget) return null;
+  const lines = (await monthBudget(db, budget.connectorId, `${today.slice(0, 7)}-01`)).filter((l) => !l.income);
+  return lines.length ? { name: budget.name, cents: lines.reduce((sum, l) => sum + l.balanceCents, 0) } : null;
 }
 
 const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: string, ctx: FicheContext) => Promise<Fiche | null>> = {
@@ -309,7 +329,6 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
         { label: "État", value: STATUS_LABELS[task.status] },
         ...(task.estimateMinutes ? [{ label: "Durée prévue", value: `${task.estimateMinutes} min` }] : []),
         ...(task.contextLabel ? [{ label: "Casquette", value: task.contextLabel }] : []),
-        ...(task.projectTitle ? [{ label: "Projet", value: task.projectTitle }] : []),
         ...(task.subtasksTotal ? [{ label: "Sous-tâches", value: `${task.subtasksOpen} sur ${task.subtasksTotal} à faire` }] : []),
         ...(task.waitingFor ? [{ label: "En attente de", value: task.waitingFor }] : []),
         ...(task.notes ? [{ label: "Notes", value: task.notes }] : []),
@@ -319,6 +338,8 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
         ...(task.parentTaskId && task.parentTitle
           ? [{ kind: "Tâche parente", label: task.parentTitle, fiche: `tache:${task.parentTaskId}` }]
           : []),
+        // Le projet s'ouvre dans sa propre fenêtre (plan unique 21) : dossier, dépôt, tâches restantes.
+        ...(task.projectId && task.projectTitle ? [{ kind: "Projet", label: task.projectTitle, fiche: `projet:${task.projectId}` }] : []),
       ],
       primary: open
         ? {
@@ -353,32 +374,271 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
         ...(mail.contextLabel ? [{ label: "Casquette", value: mail.contextLabel }] : []),
         { label: "Compte", value: mail.accountLabel },
       ],
-      links: [],
+      // Une facture a sa propre fenêtre (plan unique 21) : montant, communication, « Marquer payée ».
+      links: mail.triage.type === "facture" ? [{ kind: "Échéance", label: "Fenêtre de la facture", fiche: `echeance:${mail.itemId}` }] : [],
       primary: { kind: "link", label: "Ouvrir le mail", href: `/mails/${mail.itemId}` },
       secondary: mail.triage.needsReply ? { kind: "link", label: "Répondre", href: `/mails/${mail.itemId}#reponse` } : null,
     };
   },
 
   async colis(db, ref, today) {
-    const parcel = (await listOpenParcels(db, today)).find((p) => p.itemId === ref.id);
+    const parcel = await getParcel(db, ref.id);
     if (!parcel) return null;
     const STATUS = { ordered: "Commandé", shipped: "Expédié", delivered: "Livré", returned: "Retourné", cancelled: "Annulé" } as const;
+    const [links, contents] = await Promise.all([
+      listLinks(db, parcel.itemId),
+      parcel.orderNumber && (await isModuleEnabled(db, "inventaire")) ? orderContents(db, parcel.orderNumber) : null,
+    ]);
+    // Le lien de suivi vient d'un mail (contenu externe) : seulement une adresse https entière.
+    const tracking = parcel.trackingUrl && /^https:\/\/[^\s]+$/.test(parcel.trackingUrl) ? parcel.trackingUrl : null;
+    const open = parcel.status === "ordered" || parcel.status === "shipped";
+    const mails = links.filter((l) => l.item.kind === "mail" && !l.item.archived).map((l) => l.item);
+    const unavailable: FicheUnavailable[] = [];
+    if (!tracking) unavailable.push({ label: "Suivre le colis", reason: "aucun lien de suivi dans les mails reçus pour ce colis" });
+    if (!open)
+      unavailable.push({
+        label: "Marquer reçu",
+        reason:
+          parcel.status === "delivered"
+            ? `déjà reçu${parcel.deliveredOn ? ` le ${dateLabel(parcel.deliveredOn)}` : ""}`
+            : `colis ${STATUS[parcel.status].toLowerCase()}`,
+      });
+    const received = open
+      ? ({
+          kind: "call",
+          label: "Marquer reçu",
+          path: `/api/parcels/${parcel.itemId}`,
+          method: "PATCH",
+          body: { status: "delivered" },
+          notice: "Colis noté reçu.",
+        } as const)
+      : null;
+    const items = contents?.items ?? [];
     return {
       tag: "Colis",
       title: parcel.title,
-      when: parcel.expectedOn ? `Attendu : ${dayLabel(parcel.expectedOn, today).toLowerCase()}` : STATUS[parcel.status],
+      when:
+        open && parcel.expectedOn
+          ? `Attendu : ${dayLabel(parcel.expectedOn, today).toLowerCase()}`
+          : parcel.status === "delivered" && parcel.deliveredOn
+            ? `Reçu le ${dateLabel(parcel.deliveredOn)}`
+            : STATUS[parcel.status],
       facts: [
+        // Le créneau n'est connu qu'au jour près : les mails de livraison ne donnent pas d'heure fiable.
+        ...(open
+          ? [
+              {
+                label: "Créneau",
+                value: parcel.expectedOn ? `${dayLabel(parcel.expectedOn, today)}, sans heure annoncée` : "pas encore annoncé",
+              },
+            ]
+          : []),
+        ...(items.length
+          ? [
+              {
+                label: "Contenu",
+                value: `${items
+                  .slice(0, 3)
+                  .map((i) => `${i.quantity > 1 ? `${i.quantity} × ` : ""}${i.name}`)
+                  .join(" · ")}${items.length > 3 ? ` · et ${items.length - 3} autre${items.length > 4 ? "s" : ""}` : ""}`,
+              },
+            ]
+          : []),
         { label: "Commande", value: [parcel.merchant, parcel.orderNumber ?? ""].filter(Boolean).join(" · ") },
         { label: "État", value: STATUS[parcel.status] },
         ...(parcel.carrier ? [{ label: "Transporteur", value: parcel.carrier }] : []),
-        ...(parcel.returnUntil ? [{ label: "Retour", value: `possible jusqu'au ${dateLabel(parcel.returnUntil)}` }] : []),
+        ...(parcel.trackingNumber ? [{ label: "Suivi", value: parcel.trackingNumber }] : []),
+        ...(contents?.totalCents != null && contents.currency === "EUR"
+          ? [{ label: "Prix", value: formatCents(contents.totalCents) }]
+          : []),
+        ...(parcel.returnUntil && parcel.status !== "returned" && parcel.status !== "cancelled"
+          ? [
+              {
+                label: "Retour",
+                value:
+                  parcel.returnUntil >= today
+                    ? `possible jusqu'au ${dateLabel(parcel.returnUntil)}`
+                    : `délai fini le ${dateLabel(parcel.returnUntil)}`,
+              },
+            ]
+          : []),
       ],
-      links: [{ kind: "Mails", label: "Les commandes", href: "/mails?vue=commandes#colis" }],
-      // Un colis sans suivi reste un colis : l'action renvoie alors à la liste des commandes.
-      primary: parcel.trackingUrl
-        ? { kind: "link", label: "Suivre le colis", href: parcel.trackingUrl, external: true }
-        : { kind: "link", label: "Voir les commandes", href: "/mails?vue=commandes#colis" },
-      secondary: null,
+      links: [
+        // La confirmation de commande et le mail d'expédition : les mails qui ont fait le colis.
+        ...mails.slice(0, 4).map((l) => ({ kind: "Mail", label: l.title, href: `/mails/${l.id}` })),
+        { kind: "Mails", label: "Toutes les commandes", href: "/mails?vue=commandes#colis" },
+      ],
+      // Un colis sans suivi reste un colis : « Marquer reçu » passe alors en action principale.
+      primary: tracking ? { kind: "link", label: "Suivre le colis", href: tracking, external: true } : received,
+      secondary: tracking ? received : null,
+      unavailable,
+    };
+  },
+
+  async echeance(db, ref, today) {
+    const mail = await getMailDetail(db, ref.id);
+    // Une échéance est une facture ; un autre mail à date garde sa fiche de mail.
+    if (!mail || mail.triage.type !== "facture") return null;
+    const text = `${mail.subject}\n${mail.bodyText ?? ""}`;
+    const communication = findStructuredCommunication(text);
+    const iban = findIban(text);
+    const amount = findAmountDue(text);
+    const received = localDate(mail.receivedAt);
+    const [payment, outflow, links, budget] = await Promise.all([
+      getBillPayment(db, mail.itemId),
+      communication && (await isModuleEnabled(db, "finances"))
+        ? findBillOutflow(db, communicationDigits(communication), addDays(received, -3))
+        : null,
+      listLinks(db, mail.itemId),
+      remainingBudget(db, mail.contextId, today),
+    ]);
+    const due = mail.triage.dueOn;
+    const late = due !== null && due < today && !payment;
+    const from = mail.from?.name || mail.from?.address || "Expéditeur inconnu";
+    const task = links.find((l) => l.item.kind === "task" && !l.item.archived)?.item;
+    const unavailable: FicheUnavailable[] = [];
+    if (payment) unavailable.push({ label: "Marquer payée", reason: `déjà notée payée le ${dateLabel(payment.paidOn)}` });
+    if (!communication)
+      unavailable.push({ label: "Copier la communication", reason: "le mail ne contient pas de communication structurée valide" });
+    return {
+      tag: "Échéance",
+      title: mail.subject || "(sans objet)",
+      when: due ? `${late ? "En retard depuis" : "À payer"} : ${dayLabel(due, today).toLowerCase()}` : "Date limite non précisée",
+      facts: [
+        { label: "Date limite", value: due ? dateLabel(due) : "non précisée dans le mail" },
+        { label: "Montant", value: amount !== null ? formatCents(amount) : "non précisé dans le mail" },
+        { label: "Tiers", value: from },
+        ...(iban ? [{ label: "Compte", value: iban }] : []),
+        ...(communication ? [{ label: "Communication", value: communication }] : []),
+        ...(budget ? [{ label: "Budget restant", value: `${formatCents(budget.cents)} ce mois · ${budget.name}` }] : []),
+        {
+          label: "État",
+          value: payment
+            ? `payée le ${dateLabel(payment.paidOn)} (noté dans SYLAS)`
+            : outflow
+              ? `une sortie de ${formatCents(outflow.amountCents)} porte cette communication (${dateLabel(outflow.bookedOn)})`
+              : late
+                ? "en retard"
+                : "à payer",
+        },
+      ],
+      links: [
+        { kind: "Mail reçu", label: `${from} · ${dateLabel(received)}`, href: `/mails/${mail.itemId}` },
+        ...(outflow
+          ? [
+              {
+                kind: "Finances",
+                label: `Sortie du ${dateLabel(outflow.bookedOn)} · ${formatCents(outflow.amountCents)}`,
+                href: `/finances/transactions/${outflow.itemId}`,
+              },
+            ]
+          : []),
+        ...(task ? [{ kind: "Tâche", label: task.title, fiche: `tache:${task.id}` }] : []),
+      ],
+      // Un statut local : SYLAS ne vire rien et n'écrit aucune transaction (la dépense arrive par la banque).
+      primary: payment
+        ? null
+        : {
+            kind: "call",
+            label: "Marquer payée",
+            path: `/api/mails/${mail.itemId}/payee`,
+            method: "POST",
+            body: {},
+            notice: "Facture notée payée dans SYLAS. Aucun virement n'est parti.",
+            keepOpen: true,
+          },
+      secondary: communication
+        ? { kind: "copy", label: "Copier la communication", text: communication, notice: `Communication copiée : ${communication}` }
+        : null,
+      unavailable,
+    };
+  },
+
+  async projet(db, ref, today) {
+    const project = await getProject(db, ref.id);
+    if (!project) return null;
+    const [tasks, links] = await Promise.all([listTasks(db, { projectId: project.id, today }), listLinks(db, project.id)]);
+    const top = tasks.filter((t) => !t.parentTaskId);
+    // Les tâches restantes, la plus proche à échéance d'abord, puis l'ordre du projet.
+    const remaining = top
+      .filter((t) => t.status !== "done" && t.status !== "cancelled")
+      .sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") || a.position - b.position);
+    // La bonne tâche : la première qui n'attend personne.
+    const next = remaining.find((t) => t.status !== "waiting" && t.status !== "someday");
+    const finished = project.status === "done";
+    const where = [project.contextLabel, project.parentTitle].filter(Boolean).join(" › ");
+    const filing = project.filingOn;
+    const unavailable: FicheUnavailable[] = [];
+    const nobody = finished
+      ? "le projet est terminé"
+      : remaining.length
+        ? "les tâches restantes attendent quelqu'un ou sont pour plus tard"
+        : "aucune tâche restante dans ce projet";
+    if (!next || finished) {
+      unavailable.push({ label: "Commencer", reason: nobody }, { label: "Reporter", reason: nobody });
+    } else if (next.recurrence) {
+      unavailable.push({ label: "Reporter", reason: `« ${next.title} » se répète : reporte une date depuis la tâche` });
+    }
+    const dueLabel = (t: Task) => (t.dueOn ? ` (${dayLabel(t.dueOn, today).toLowerCase()})` : "");
+    return {
+      tag: "Projet",
+      title: project.title,
+      when: filing
+        ? `Dépôt : ${dayLabel(filing, today).toLowerCase()}${filing > today ? `, dans ${daysBetween(today, filing)} jours` : filing < today ? ", date passée" : ""}`
+        : "Pas de date de dépôt notée",
+      facts: [
+        ...(where ? [{ label: "Projet", value: where }] : []),
+        {
+          label: "Dossier",
+          value: `${project.title}${project.status === "active" ? "" : ` · ${PROJECT_STATUS_LABELS[project.status].toLowerCase()}`}`,
+        },
+        { label: "Date de dépôt", value: filing ? dateLabel(filing) : "non notée (page du projet)" },
+        {
+          label: "Tâches restantes",
+          value: remaining.length
+            ? `${remaining.length} sur ${top.length} · ${remaining
+                .slice(0, 3)
+                .map((t) => `${t.title}${dueLabel(t)}`)
+                .join(" · ")}`
+            : top.length
+              ? "aucune, tout est fait"
+              : "aucune tâche dans ce projet",
+        },
+        {
+          label: "Montant demandé",
+          value: project.requestedEur !== null ? formatCents(Math.round(project.requestedEur * 100)) : "non noté (page du projet)",
+        },
+      ],
+      links: [
+        ...links
+          .filter((l) => !l.item.archived && (l.item.kind === "document" || l.item.kind === "mail" || l.item.kind === "note"))
+          .slice(0, 5)
+          .map((l) =>
+            l.item.kind === "document"
+              ? { kind: "Annexe", label: l.item.title, href: `/documents/${l.item.id}` }
+              : l.item.kind === "mail"
+                ? { kind: "Échange", label: l.item.title, href: `/mails/${l.item.id}` }
+                : { kind: "Note", label: l.item.title, href: `/notes/${l.item.id}` },
+          ),
+        { kind: "Tâches", label: "Liste des tâches du projet", href: `/taches/projets/${project.id}` },
+      ],
+      primary: next && !finished ? { kind: "link", label: "Commencer", href: `/concentration?tache=${next.id}` } : null,
+      secondary:
+        next && !finished && !next.recurrence
+          ? {
+              kind: "date",
+              label: "Reporter",
+              prompt: `Nouvelle date pour « ${next.title} »`,
+              path: `/api/tasks/${next.id}`,
+              method: "PATCH",
+              body: {},
+              field: "dueOn",
+              min: today,
+              value: next.dueOn && next.dueOn >= today ? addDays(next.dueOn, 1) : addDays(today, 1),
+              notice: "Tâche reportée.",
+            }
+          : null,
+      unavailable,
     };
   },
 

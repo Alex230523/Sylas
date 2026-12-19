@@ -192,6 +192,35 @@ export async function listOpenParcels(db: Queryable, today = localDate()): Promi
   }));
 }
 
+/** Un colis, quel que soit son état (la fenêtre d'un colis livré, retourné ou annulé reste lisible). */
+export async function getParcel(db: Queryable, itemId: string): Promise<(Parcel & { trackingNumber: string | null }) | null> {
+  if (!z.uuid().safeParse(itemId).success) return null;
+  const r = (
+    await db.query<ParcelRow & { title: string }>(
+      `SELECT p.item_id, i.title, p.merchant, p.order_number, p.carrier, p.tracking_number, p.tracking_url, p.ordered_on::text,
+              p.expected_on::text, p.delivered_on::text, p.return_until::text, p.status
+         FROM parcels p JOIN items i ON i.id = p.item_id
+        WHERE p.item_id = $1 AND i.archived_at IS NULL`,
+      [itemId],
+    )
+  ).rows[0];
+  if (!r) return null;
+  return {
+    itemId: r.item_id,
+    title: r.title,
+    merchant: r.merchant,
+    orderNumber: r.order_number,
+    carrier: r.carrier,
+    trackingNumber: r.tracking_number,
+    trackingUrl: r.tracking_url,
+    status: r.status,
+    orderedOn: r.ordered_on,
+    expectedOn: r.expected_on,
+    deliveredOn: r.delivered_on,
+    returnUntil: r.return_until,
+  };
+}
+
 export const parcelStatusSchema = z.enum(["ordered", "shipped", "delivered", "returned", "cancelled"]);
 
 /** Alex corrige l'état d'un colis (reçu, retourné, annulé). */

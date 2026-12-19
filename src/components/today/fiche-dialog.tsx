@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FICHE_PARAM, mergeFiche, parseFicheRef, type Fiche, type FicheAction, type FicheKind } from "@/lib/fiche";
 import { ReconfirmIdentity } from "../auth/reconfirm";
+import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { ApiError, api } from "../use-api";
 
@@ -90,6 +91,9 @@ export function FicheHost({
   // Le brouillon d'un message et les actions déjà faites ne valent que pour la fiche ouverte.
   const [drafting, setDrafting] = useState<{ ref: string; text: string; hint: string; copied: string } | null>(null);
   const [done, setDone] = useState<{ ref: string; labels: string[]; notice: string } | null>(null);
+  // Plan unique 21 : une date à choisir (« Reporter ») et ce qu'une copie vient de faire, pour la fiche ouverte.
+  const [choosing, setChoosing] = useState<{ ref: string; action: Extract<FicheAction, { kind: "date" }>; value: string } | null>(null);
+  const [copied, setCopied] = useState<{ ref: string; notice: string } | null>(null);
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [loaded, setStatus] = useState<Status | null>(null);
@@ -165,7 +169,7 @@ export function FicheHost({
       : merged;
 
   const act = useCallback(
-    (action: Extract<FicheAction, { kind: "call" }>) =>
+    (action: Pick<Extract<FicheAction, { kind: "call" }>, "path" | "method" | "body" | "label" | "notice" | "keepOpen">) =>
       void run(() => api(action.path, { method: action.method, body: action.body })).then((ok) => {
         if (!ok) return;
         router.refresh();
@@ -178,6 +182,17 @@ export function FicheHost({
   );
   const draft = drafting?.ref === ref ? drafting : null;
   const doneHere = done?.ref === ref ? done : null;
+  const choice = choosing?.ref === ref ? choosing : null;
+  const copiedHere = copied?.ref === ref ? copied.notice : null;
+  const copyText = async (action: Extract<FicheAction, { kind: "copy" }>) => {
+    if (!ref) return;
+    try {
+      await navigator.clipboard.writeText(action.text);
+      setCopied({ ref, notice: action.notice });
+    } catch {
+      setCopied({ ref, notice: `Copie impossible ici : recopie ${action.text} à la main.` });
+    }
+  };
   const copy = async () => {
     if (!draft) return;
     try {
@@ -204,6 +219,18 @@ export function FicheHost({
     if (action.kind === "call")
       return (
         <button type="button" className={className} disabled={busy} onClick={() => act(action)}>
+          {action.label}
+        </button>
+      );
+    if (action.kind === "copy")
+      return (
+        <button type="button" className={className} onClick={() => void copyText(action)}>
+          {action.label}
+        </button>
+      );
+    if (action.kind === "date")
+      return (
+        <button type="button" className={className} onClick={() => ref && setChoosing({ ref, action, value: action.value })}>
           {action.label}
         </button>
       );
@@ -334,7 +361,40 @@ export function FicheHost({
             </nav>
           )}
           <Feedback error={error} code={errorCode} notice={doneHere?.notice} />
-          {draft ? (
+          {copiedHere && (
+            <p className="tiny" role="status">
+              {copiedHere}
+            </p>
+          )}
+          {choice ? (
+            <form
+              className="fiche-draft"
+              onSubmit={submitHandler(() => {
+                const { action, value } = choice;
+                act({ ...action, body: { ...action.body, [action.field]: value } });
+              })}
+            >
+              <label className="field">
+                <span>{choice.action.prompt}</span>
+                <input
+                  className="input"
+                  type="date"
+                  required
+                  min={choice.action.min}
+                  value={choice.value}
+                  onChange={(e) => setChoosing({ ...choice, value: e.target.value })}
+                />
+              </label>
+              <div className="fiche-actions">
+                <button type="submit" className="btn primary" disabled={busy || !choice.value}>
+                  {choice.action.label}
+                </button>
+                <button type="button" className="btn" onClick={() => setChoosing(null)}>
+                  Retour à la fiche
+                </button>
+              </div>
+            </form>
+          ) : draft ? (
             <div className="fiche-draft">
               <label className="field">
                 <span>Message</span>
@@ -387,15 +447,18 @@ export function FicheButton({
   fiche,
   className,
   label,
+  tone,
   children,
 }: {
   fiche: string;
   className?: string;
   label?: string;
+  /** La teinte d'une échéance (« late », « today ») : le bouton garde la couleur du texte qu'il remplace. */
+  tone?: string;
   children: ReactNode;
 }) {
   return (
-    <button type="button" className={className} aria-haspopup="dialog" aria-label={label} onClick={() => openFiche(fiche)}>
+    <button type="button" className={className} data-tone={tone} aria-haspopup="dialog" aria-label={label} onClick={() => openFiche(fiche)}>
       {children}
     </button>
   );

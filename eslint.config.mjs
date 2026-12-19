@@ -211,6 +211,11 @@ const writesGoThroughActions = {
             message: "État d'un colis : action « mail.parcel.set_status ».",
           },
           {
+            name: "@/domains/mail/bills",
+            importNames: ["markBillPaid"],
+            message: "Facture payée : action « mail.bill.mark_paid ».",
+          },
+          {
             name: "@/domains/mail/triage",
             importNames: ["correctTriage", "requeueTriage"],
             message: "Tri d'un mail : passer par une action (ADR 0045).",

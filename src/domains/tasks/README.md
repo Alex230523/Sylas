@@ -6,27 +6,27 @@ TypeScript pur comme tout le cœur (ADR 0002) : aucune importation de Next.js ou
 
 ## Fichiers
 
-| Fichier               | Rôle                                                                                                           | Pur ? |
-| --------------------- | -------------------------------------------------------------------------------------------------------------- | ----- |
-| `tasks.ts`            | Créer, modifier, changer l'état (sous-tâches et occurrence suivante), archiver ; vues et compteurs ; priorités | non   |
-| `compose.ts`          | Tâche détaillée : personnes de Contacts (« Concerne ») et sous-tâches avec date, durée, personne, d'un coup    | non   |
-| `projects.ts`         | Projets et sous-projets (un niveau), avancement                                                                | non   |
-| `categories.ts`       | Catégories du menu déroulant                                                                                   | non   |
-| `templates.ts`        | Modèles de préparation/suivi : réglages, et application à une occurrence d'événement (une seule fois)          | non   |
-| `deadlines.ts`        | Échéances récurrentes : réglages, et création des tâches `leadDays` jours avant (tâche du worker)              | non   |
-| `capture.ts`          | Jetons de capture (empreinte SHA-256) et transformation d'une phrase en tâche « à trier »                      | non   |
-| `urgency.ts`          | Urgence = poids de l'importance × facteur de temps (barème dans le cahier des charges)                         | oui   |
-| `quick-add.ts`        | Analyse d'une phrase française (dates, heures, #contexte, @catégorie, !importance, ~durée, répétition)         | oui   |
-| `recurrence-rules.ts` | Sous-ensemble RRULE accepté, écriture canonique, description en français (utilisable dans le navigateur)       | oui   |
-| `recurrence.ts`       | Prochaine date d'une répétition (ical.js ; fin de mois respectée pour « chaque mois »)                         | oui   |
-| `template-match.ts`   | Un modèle s'applique-t-il à un événement (mot-clé entier, contexte, annulé) ?                                  | oui   |
+| Fichier               | Rôle                                                                                                                  | Pur ? |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------- | ----- |
+| `tasks.ts`            | Créer, modifier, changer l'état (sous-tâches et occurrence suivante), archiver ; vues et compteurs ; priorités        | non   |
+| `compose.ts`          | Tâche détaillée : personnes de Contacts (« Concerne ») et sous-tâches avec date, durée, personne, d'un coup           | non   |
+| `projects.ts`         | Projets et sous-projets (un niveau), avancement ; dossier facultatif (date de dépôt, montant demandé, plan unique 21) | non   |
+| `categories.ts`       | Catégories du menu déroulant                                                                                          | non   |
+| `templates.ts`        | Modèles de préparation/suivi : réglages, et application à une occurrence d'événement (une seule fois)                 | non   |
+| `deadlines.ts`        | Échéances récurrentes : réglages, et création des tâches `leadDays` jours avant (tâche du worker)                     | non   |
+| `capture.ts`          | Jetons de capture (empreinte SHA-256) et transformation d'une phrase en tâche « à trier »                             | non   |
+| `urgency.ts`          | Urgence = poids de l'importance × facteur de temps (barème dans le cahier des charges)                                | oui   |
+| `quick-add.ts`        | Analyse d'une phrase française (dates, heures, #contexte, @catégorie, !importance, ~durée, répétition)                | oui   |
+| `recurrence-rules.ts` | Sous-ensemble RRULE accepté, écriture canonique, description en français (utilisable dans le navigateur)              | oui   |
+| `recurrence.ts`       | Prochaine date d'une répétition (ical.js ; fin de mois respectée pour « chaque mois »)                                | oui   |
+| `template-match.ts`   | Un modèle s'applique-t-il à un événement (mot-clé entier, contexte, annulé) ?                                         | oui   |
 
 ## Tables (migration 0008)
 
 | Table                        | Contenu                                                                                                                                               |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `tasks`                      | Une ligne par tâche (clé = `items.id`) : état, importance, échéance (+ heure), « à faire le », durée, rubrique, répétition, parent, projet, catégorie |
-| `projects`                   | Une ligne par projet (clé = `items.id`) : parent éventuel, état                                                                                       |
+| `projects`                   | Une ligne par projet (clé = `items.id`) : parent éventuel, état ; date de dépôt et montant demandé d'un dossier (migration 0063)                      |
 | `task_categories`            | Catégories (identifiant, libellé, ordre, archivage)                                                                                                   |
 | `task_templates` / `_steps`  | Modèles et leurs étapes (titre, décalage en jours, importance)                                                                                        |
 | `task_template_applications` | Mémoire des applications (modèle, événement, début) : jamais deux fois                                                                                |

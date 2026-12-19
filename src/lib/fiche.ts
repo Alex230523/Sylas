@@ -8,13 +8,25 @@ import { addDays, localDate, localTime } from "./time";
  */
 
 /** Les sortes que la route sait relire (les autres fiches se composent depuis la ligne du fil). */
-export const FICHE_KINDS = ["evenement", "tache", "mail", "colis", "anniversaire", "voyage", "seance", "prises"] as const;
+export const FICHE_KINDS = [
+  "evenement",
+  "tache",
+  "mail",
+  "colis",
+  "anniversaire",
+  "voyage",
+  "seance",
+  "prises",
+  "echeance",
+  "projet",
+] as const;
 export type FicheKind = (typeof FICHE_KINDS)[number];
 
 /**
  * Une référence d'adresse : `evenement:<id>`, `evenement:<id>@<début ISO>` (une date d'une série), `tache:<id>`…
  * La séance du jour se désigne par sa date (`seance:2026-12-19`), un créneau de prises par sa date et son
- * heure exactes (`prises:2026-12-19T20:00`, plan unique 20).
+ * heure exactes (`prises:2026-12-19T20:00`, plan unique 20). Une échéance désigne la facture reçue par
+ * mail (`echeance:<mail>`), un projet son dossier (`projet:<projet>`, plan unique 21).
  */
 export type FicheRef = { kind: FicheKind; id: string; occurrence: string | null };
 
@@ -66,7 +78,25 @@ export type FicheAction =
       keepOpen?: boolean;
     }
   /** Un brouillon à relire et copier dans la fenêtre (plan unique 19) : rien ne part. */
-  | { kind: "draft"; label: string; text: string; hint: string };
+  | { kind: "draft"; label: string; text: string; hint: string }
+  /** Copier un texte exact (une communication structurée, plan unique 21) ; la fenêtre reste ouverte. */
+  | { kind: "copy"; label: string; text: string; notice: string }
+  /**
+   * Choisir une date dans la fenêtre, puis l'appel à une route existante avec cette date dans `field`
+   * (« Reporter », plan unique 21). `min` : pas avant ce jour.
+   */
+  | {
+      kind: "date";
+      label: string;
+      prompt: string;
+      path: string;
+      method: "PATCH";
+      body: Record<string, unknown>;
+      field: string;
+      min: string;
+      value: string;
+      notice: string;
+    };
 
 /** Une action qui ne peut pas se faire d'ici, avec sa raison écrite (« Omettre toute action impossible avec motif visible »). */
 export type FicheUnavailable = { label: string; reason: string };

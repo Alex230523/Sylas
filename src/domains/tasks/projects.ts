@@ -27,6 +27,9 @@ export const projectInputSchema = z.object({
     .regex(/^[a-z0-9][a-z0-9:_-]*$/)
     .default("sylas"),
   externalId: z.string().min(1).max(500).nullish(),
+  // Plan unique 21 : un projet qui est un dossier (subside, demande) a une date de dépôt et un montant demandé.
+  filingOn: z.iso.date().nullish(),
+  requestedEur: z.number().min(0).max(100_000_000).multipleOf(0.01).nullish(),
 });
 
 export const projectPatchSchema = z
@@ -36,6 +39,8 @@ export const projectPatchSchema = z
     contextId: slug.nullable().optional(),
     parentProjectId: z.uuid().nullable().optional(),
     status: z.enum(PROJECT_STATUSES).optional(),
+    filingOn: z.iso.date().nullable().optional(),
+    requestedEur: z.number().min(0).max(100_000_000).multipleOf(0.01).nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, "rien à modifier");
 
@@ -49,6 +54,10 @@ export type Project = {
   parentProjectId: string | null;
   parentTitle: string | null;
   status: ProjectStatus;
+  /** Date de dépôt du dossier (AAAA-MM-JJ), quand le projet en est un. */
+  filingOn: string | null;
+  /** Montant demandé, en euros. */
+  requestedEur: number | null;
   openTasks: number;
   doneTasks: number;
   createdAt: Date;
@@ -57,7 +66,8 @@ export type Project = {
 
 const SELECT_PROJECT = `
   SELECT i.id, i.title, i.summary AS notes, i.context_id, c.label AS context_label, c.color AS context_color,
-         p.parent_project_id, parent.title AS parent_title, p.status, i.created_at, i.updated_at,
+         p.parent_project_id, parent.title AS parent_title, p.status, p.filing_on::text AS filing_on,
+         p.requested_eur::text AS requested_eur, i.created_at, i.updated_at,
          (SELECT count(*) FROM tasks t JOIN items ti ON ti.id = t.item_id
            WHERE t.project_id = p.item_id AND ti.archived_at IS NULL AND t.parent_task_id IS NULL
              AND t.status NOT IN ('done', 'cancelled'))::int AS open_tasks,
@@ -79,6 +89,8 @@ type ProjectRecord = {
   parent_project_id: string | null;
   parent_title: string | null;
   status: ProjectStatus;
+  filing_on: string | null;
+  requested_eur: string | null;
   open_tasks: number;
   done_tasks: number;
   created_at: Date;
@@ -96,6 +108,8 @@ function toProject(r: ProjectRecord): Project {
     parentProjectId: r.parent_project_id,
     parentTitle: r.parent_title,
     status: r.status,
+    filingOn: r.filing_on,
+    requestedEur: r.requested_eur === null ? null : Number(r.requested_eur),
     openTasks: r.open_tasks,
     doneTasks: r.done_tasks,
     createdAt: r.created_at,
@@ -157,8 +171,9 @@ export async function createProject(db: Queryable, input: z.input<typeof project
         actor,
       );
       await client.query(
-        `INSERT INTO projects (item_id, parent_project_id, status, completed_at) VALUES ($1, $2, $3, CASE WHEN $3 = 'done' THEN now() END)`,
-        [item.id, data.parentProjectId ?? null, data.status],
+        `INSERT INTO projects (item_id, parent_project_id, status, completed_at, filing_on, requested_eur)
+         VALUES ($1, $2, $3, CASE WHEN $3 = 'done' THEN now() END, $4, $5)`,
+        [item.id, data.parentProjectId ?? null, data.status, data.filingOn ?? null, data.requestedEur ?? null],
       );
       return (await getProject(client, item.id))!;
     }),
@@ -191,6 +206,17 @@ export async function updateProject(db: Queryable, id: string, patch: z.input<ty
           data.status,
         ]);
         fields.push("status");
+      }
+      for (const [key, column] of [
+        ["filingOn", "filing_on"],
+        ["requestedEur", "requested_eur"],
+      ] as const) {
+        if (data[key] === undefined) continue;
+        const changed = await client.query(`UPDATE projects SET ${column} = $2 WHERE item_id = $1 AND ${column} IS DISTINCT FROM $2`, [
+          id,
+          data[key],
+        ]);
+        if (changed.rowCount) fields.push(key);
       }
       if (fields.length) {
         await client.query(`UPDATE items SET updated_at = now() WHERE id = $1`, [id]);

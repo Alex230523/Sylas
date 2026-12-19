@@ -111,6 +111,7 @@ const ACTIONS = {
   "mail.triage.correct": mail.correctTriageAction,
   "mail.triage.requeue": mail.requeueTriageAction,
   "mail.parcel.set_status": mail.setParcelStatusAction,
+  "mail.bill.mark_paid": mail.markBillPaidAction,
   "mail.sender_context.set": mail.setSenderContextAction,
   "mail.sender_context.remove": mail.removeSenderContextAction,
   "slack.waiting.dismiss": mail.dismissSlackAction,

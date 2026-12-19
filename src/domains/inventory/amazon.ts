@@ -286,3 +286,26 @@ export async function ignoreAmazonLines(
     return { ignored };
   });
 }
+
+export type OrderContents = { items: { name: string; quantity: number }[]; totalCents: number | null; currency: string | null };
+
+/**
+ * Le contenu d'une commande Amazon d'après l'export déposé (plan unique 21 : la fenêtre d'un colis).
+ * Le total n'est rendu que si chaque article a un prix, dans une seule devise : sinon il serait faux.
+ */
+export async function orderContents(db: Queryable, orderId: string): Promise<OrderContents | null> {
+  const rows = (
+    await db.query<{ product_name: string; quantity: number; unit_price_cents: string | null; currency: string | null }>(
+      `SELECT product_name, quantity, unit_price_cents::text, currency FROM amazon_order_lines WHERE order_id = $1 ORDER BY product_name`,
+      [orderId],
+    )
+  ).rows;
+  if (!rows.length) return null;
+  const currencies = new Set(rows.map((r) => r.currency));
+  const priced = rows.every((r) => r.unit_price_cents !== null) && currencies.size === 1 && !currencies.has(null);
+  return {
+    items: rows.map((r) => ({ name: r.product_name, quantity: r.quantity })),
+    totalCents: priced ? rows.reduce((sum, r) => sum + Number(r.unit_price_cents) * r.quantity, 0) : null,
+    currency: priced ? rows[0]!.currency : null,
+  };
+}
