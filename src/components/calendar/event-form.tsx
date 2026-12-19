@@ -74,7 +74,23 @@ function SpanFields({
   );
 }
 
-export function EventCreateForm({ calendars, defaultDate }: { calendars: Option[]; defaultDate: string }) {
+export function EventCreateForm({
+  calendars,
+  defaultDate,
+  defaultStart = "09:00",
+  defaultEnd = "10:00",
+  onTitleChange,
+  onSaved,
+}: {
+  calendars: Option[];
+  defaultDate: string;
+  defaultStart?: string;
+  defaultEnd?: string;
+  /** Le titre tapé, pour l'en-tête de la fenêtre (« Nouvel événement » tant qu'il est vide). */
+  onTitleChange?: (title: string) => void;
+  /** Après l'enregistrement (la fenêtre se ferme) ; rien n'est écrit avant. */
+  onSaved?: () => void;
+}) {
   const { busy, error, notice, run } = useAction();
   const [allDay, setAllDay] = useState(false);
   return (
@@ -94,13 +110,17 @@ export function EventCreateForm({ calendars, defaultDate }: { calendars: Option[
             }),
           "Événement ajouté ; il part vers Apple Calendar.",
         );
-        if (ok) form.reset();
+        if (ok) {
+          form.reset();
+          onTitleChange?.("");
+          onSaved?.();
+        }
       })}
     >
       <div className="form-grid">
         <label className="field">
           <span>Titre</span>
-          <input className="input" name="title" required maxLength={500} />
+          <input className="input" name="title" required maxLength={500} onChange={(e) => onTitleChange?.(e.target.value.trim())} />
         </label>
         <label className="field">
           <span>Calendrier</span>
@@ -121,7 +141,7 @@ export function EventCreateForm({ calendars, defaultDate }: { calendars: Option[
       <SpanFields
         allDay={allDay}
         setAllDay={setAllDay}
-        defaults={{ startDate: defaultDate, startTime: "09:00", endDate: "", endTime: "10:00" }}
+        defaults={{ startDate: defaultDate, startTime: defaultStart, endDate: "", endTime: defaultEnd }}
       />
       <label className="field">
         <span>Notes</span>
@@ -130,7 +150,7 @@ export function EventCreateForm({ calendars, defaultDate }: { calendars: Option[
       <Feedback error={error} notice={notice} />
       <div>
         <button type="submit" className="btn primary" disabled={busy}>
-          Créer l&apos;événement
+          Enregistrer
         </button>
       </div>
     </form>
@@ -141,6 +161,7 @@ export function EventEditor({
   event,
   occurrences = [],
   selected = null,
+  onDeleted,
 }: {
   event: {
     id: string;
@@ -159,6 +180,8 @@ export function EventEditor({
   occurrences?: { start: string; label: string }[];
   /** La date ouverte depuis l'agenda. */
   selected?: string | null;
+  /** Dans la fenêtre de l'agenda : rester sur la semaine plutôt que revenir à /agenda. */
+  onDeleted?: () => void;
 }) {
   const router = useRouter();
   const { busy, error, notice, run } = useAction();
@@ -217,14 +240,17 @@ export function EventEditor({
             className="btn danger"
             disabled={busy}
             onClick={async () => {
-              if (await run(() => api(`/api/calendar/events/${event.id}`, { method: "DELETE" }))) router.push("/agenda");
+              if (await run(() => api(`/api/calendar/events/${event.id}`, { method: "DELETE" }))) {
+                if (onDeleted) onDeleted();
+                else router.push("/agenda");
+              }
             }}
           >
             Supprimer
           </button>
         )}
       </div>
-      {event.recurring && <SeriesDelete eventId={event.id} occurrences={occurrences} selected={selected} />}
+      {event.recurring && <SeriesDelete eventId={event.id} occurrences={occurrences} selected={selected} onDeleted={onDeleted} />}
     </form>
   );
 }
@@ -237,10 +263,12 @@ function SeriesDelete({
   eventId,
   occurrences,
   selected,
+  onDeleted,
 }: {
   eventId: string;
   occurrences: { start: string; label: string }[];
   selected: string | null;
+  onDeleted?: () => void;
 }) {
   const router = useRouter();
   const { busy, error, notice, run } = useAction();
@@ -266,7 +294,8 @@ function SeriesDelete({
       scope === "this" ? "Date supprimée de la série (Apple Calendar suit)." : undefined,
     );
     if (ok) {
-      if (scope === "this") router.refresh();
+      if (onDeleted) onDeleted();
+      else if (scope === "this") router.refresh();
       else router.push("/agenda");
     }
   };
