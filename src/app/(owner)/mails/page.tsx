@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Empty } from "@/components/hud";
 import { MailList } from "@/components/mail/mail-list";
 import { ParcelStatus } from "@/components/mail/mail-detail";
+import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import { formatDay } from "@/components/format";
 import { localDate } from "@/lib/time";
 import { countMailViews, listMailAccounts, listMails, MAIL_VIEW_LABELS, MAIL_VIEWS, type MailView } from "@/domains/mail/inbox";
@@ -135,7 +136,7 @@ export default async function MailsPage({
               <span>{q ? `Recherche « ${q} »` : MAIL_VIEW_LABELS[view]}</span>
               <span>{mails.length}</span>
             </h2>
-            <MailList mails={mails} today={today} empty={q ? "Aucun mail ne contient ces mots." : EMPTY[view]} />
+            <MailList mails={mails} today={today} empty={q ? "Aucun mail ne contient ces mots." : EMPTY[view]} preview />
           </section>
         </>
       )}
@@ -169,13 +170,20 @@ export default async function MailsPage({
                       </>
                     )}
                   </span>
-                  <ParcelStatus id={p.itemId} status={p.status} />
+                  <span className="cluster">
+                    {/* La fenêtre du colis (plan unique 21) : contenu, suivi, retour, « Marquer reçu ». */}
+                    <FicheButton fiche={`colis:${p.itemId}`} className="btn small" label={`Fenêtre du colis : ${p.title}`}>
+                      Fenêtre
+                    </FicheButton>
+                    <ParcelStatus id={p.itemId} status={p.status} />
+                  </span>
                 </li>
               ))}
             </ul>
           )}
         </section>
       )}
+      <FicheHost kinds={["colis", "echeance", "mail", "tache", "projet"]} />
     </div>
   );
 }

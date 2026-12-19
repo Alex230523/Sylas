@@ -2,6 +2,8 @@ import { z } from "zod";
 import { discardDraft, draftInputSchema, queueReply, saveDraft } from "../domains/mail/drafts";
 import { setMailHandled } from "../domains/mail/inbox";
 import { queueArchive, retryReply } from "../domains/mail/outbox";
+import { markBillPaid } from "../domains/mail/bills";
+import { createTaskFromMail } from "../domains/mail/mail-tasks";
 import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
 import { removeSenderContext, senderContextSchema, senderSchema, setSenderContext } from "../domains/mail/senders";
 import { dismissSlackWaiting, slackWaitingToTask } from "../domains/mail/slack";
@@ -105,6 +107,31 @@ export const setParcelStatusAction = defineAction({
   agents: "autonomous",
   input: z.object({ id: z.uuid(), status: parcelStatusSchema }),
   run: ({ db, actor }, input) => setParcelStatus(db, input.id, input.status, actor),
+});
+
+/**
+ * Plan unique 21 : une facture notée payée, statut local. Aucun virement, aucune transaction :
+ * la dépense arrive par la banque. Une IA ne l'affirme pas seule.
+ */
+export const markBillPaidAction = defineAction({
+  name: "mail.bill.mark_paid",
+  module: "mails",
+  summary: "Noter une facture reçue par mail comme payée (sans virement)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id: mailId }),
+  run: ({ db, actor }, input) => markBillPaid(db, input.id, actor),
+});
+
+/** Plan unique 22 : la tâche liée à un mail, depuis sa fenêtre ; un mail qui a déjà la sienne la garde. */
+export const createMailTaskAction = defineAction({
+  name: "mail.task.create",
+  module: "mails",
+  summary: "Créer la tâche liée à un mail (jamais deux fois)",
+  effect: "create",
+  agents: "autonomous",
+  input: z.object({ id: mailId }),
+  run: ({ db, actor }, input) => createTaskFromMail(db, input.id, actor),
 });
 
 export const setSenderContextAction = defineAction({

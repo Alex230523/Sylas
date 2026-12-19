@@ -1,9 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
+import { runAction } from "../../src/actions/run";
 import { createLocalEvent } from "../../src/domains/calendar/events";
+import { syncCalendarList } from "../../src/domains/calendar/calendars";
 import { createTask } from "../../src/domains/tasks/tasks";
+import { createProject } from "../../src/domains/tasks/projects";
+import { upsertParcelFromMail } from "../../src/domains/mail/parcels";
+import { setModuleEnabled } from "../../src/lib/modules/settings";
+import { createTrip } from "../../src/domains/travel/trips";
+import { addBucketItem, setBucketDone } from "../../src/domains/halloffame/bucket";
 import { createPerson } from "../../src/domains/crm/people";
-import { createPool, type Pool } from "../../src/lib/db";
-import { addDays, localDate, localTime } from "../../src/lib/time";
+import { createTicket } from "../../src/domains/halloffame/tickets";
+import { createTreatment } from "../../src/domains/health/treatments";
+import { createAppointment } from "../../src/domains/health/records";
+import { createItem } from "../../src/lib/items/items";
+import { linkItems } from "../../src/lib/items/links";
+import { getAiSettings, setApiKey } from "../../src/ai/settings";
+import { createPool, withTransaction, type Pool } from "../../src/lib/db";
+import { addDays, localDate, localTime, startOfWeek } from "../../src/lib/time";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -22,6 +35,20 @@ let page: Page;
 let pool: Pool;
 let taskId = "";
 const today = localDate();
+
+/**
+ * Plan unique 15 : un rendez-vous enregistré par-dessus un autre propose d'abord trois choix. Les tests des
+ * étapes 13 et 14 ne visent pas ce cas, mais l'agenda de test peut déjà être occupé à cette heure-là.
+ */
+async function keepIfOverlap(scope: import("@playwright/test").Locator) {
+  const prompt = scope.getByRole("group", { name: "Chevauchement" });
+  // Le choix arrive après la lecture de l'agenda : on l'attend un peu, sans échouer s'il ne vient pas.
+  const shown = await prompt
+    .waitFor({ state: "visible", timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  if (shown) await prompt.getByRole("button", { name: "Garder les deux cette fois" }).click();
+}
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -76,12 +103,14 @@ test("le fil ouvre une fenêtre de détail, rendue au clavier", async () => {
 
 test("la semaine écrit le conflit en toutes lettres", async () => {
   const week = page.getByRole("region", { name: /^La semaine/ });
-  await expect(week.getByText("Conflit : Match amical (e2e-14b) / Appel sponsor (e2e-14b)")).toBeVisible();
+  // Encadrés, et « · conflit » écrit à côté de l'heure (plan unique 16) : l'étiquette du jour peut se replier en « + N ».
+  for (const title of ["Match amical (e2e-14b)", "Appel sponsor (e2e-14b)"])
+    await expect(week.locator("li[data-conflict]").filter({ hasText: title })).toContainText("· conflit");
   // Finitions du cockpit : la proposition de SYLAS et la légende des casquettes.
   // Le conflit de 22 h 30 est encore à venir tant qu'il n'est pas 22 h 30 à Bruxelles.
   if (localTime(new Date()) < "22:30") {
     await expect(week.getByText(/SYLAS propose : .* se chevauchent/)).toBeVisible();
-    await expect(week.getByRole("link", { name: "Arranger dans l'agenda" })).toBeVisible();
+    await expect(week.getByRole("group", { name: "Proposition de SYLAS" }).getByRole("link", { name: "Ouvrir l'agenda" })).toBeVisible();
   }
   await expect(week.getByRole("list", { name: "Couleurs des casquettes" })).toContainText("Tigerstorm");
 });
@@ -128,7 +157,8 @@ test("le filtre par casquette ne garde que Prêt, et la carte Prêt a sa bulle r
   await hats.getByRole("button", { name: "Prêt" }).click();
   await expect(hats.getByRole("button", { name: "Prêt" })).toHaveAttribute("aria-pressed", "true");
   await expect(feed.getByRole("button", { name: /Match amical \(e2e-14b\)/ })).toBeHidden();
-  await expect(feed.getByRole("button", { name: /Relire la convention \(e2e-14b\)/ })).toBeVisible();
+  // La ligne elle-même (après 21 h, son bouton « Fait » porte aussi le titre dans son nom).
+  await expect(feed.locator(".feed-row", { hasText: "Relire la convention (e2e-14b)" })).toBeVisible();
   const projects = page.getByRole("region", { name: /^Projets/ });
   // Le Homestead n'est pas un projet suivi en chiffres : ses rappels vivent dans « À savoir ».
   await expect(projects.getByRole("listitem").filter({ hasText: "Homestead" })).toHaveCount(0);
@@ -139,11 +169,16 @@ test("le filtre par casquette ne garde que Prêt, et la carte Prêt a sa bulle r
 });
 
 test("le mode concentration coche la tâche", async () => {
+  // La ligne, pas son bouton « Fait » (présent après 21 h, qui porte aussi le titre).
   await page
     .getByRole("region", { name: /Le fil de la journée/ })
-    .getByRole("button", { name: /Relire la convention \(e2e-14b\)/ })
+    .locator(".feed-row", { hasText: "Relire la convention (e2e-14b)" })
     .click();
-  await page.getByRole("dialog").getByRole("link", { name: "En concentration" }).click();
+  // Plan unique 22 : la concentration est dans « Lié dans SYLAS », les actions étant « Marquer faite » et « Reporter à demain ».
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: /Travailler dessus/ })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/concentration\\?tache=${taskId}$`));
   await expect(page.getByRole("heading", { name: "Relire la convention (e2e-14b)", level: 1 })).toBeVisible();
   // 25 minutes prévues : le minuteur part de 25:00.
@@ -690,7 +725,14 @@ test("plan 10 : le fil aligne heure, point, badge et action ; Fait n'ouvre pas l
   expect(await nowLine.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(29, 78, 216)");
   // Imminent : la visio dans vingt minutes, sur fond lavande, avec son badge et « Rejoindre » à droite.
   const visioRow = row(/Visio du club \(e2e-10\)/);
-  await expect(visioRow).toHaveAttribute("data-imminent", "true");
+  // Une seule ligne imminente : la visio, sauf si une autre ligne du jour commence avant elle
+  // (le soir, « Relire la convention » à 21 h passe devant une visio de 21 h 17, à raison).
+  const imminent = feed.locator("li[data-imminent]");
+  await expect(imminent).toHaveCount(1);
+  if ((await visioRow.getAttribute("data-imminent")) !== "true") {
+    const first = (await imminent.locator(".feed-time").textContent())!.trim();
+    expect(first <= hhmm(soon)).toBe(true);
+  }
   await expect(visioRow.getByText("Visio", { exact: true })).toBeVisible();
   const join = visioRow.getByRole("link", { name: "Rejoindre : Visio du club (e2e-10)" });
   await expect(join).toHaveAttribute("href", "https://meet.example.test/club");
@@ -807,7 +849,16 @@ test("plan 11 : Tâches, Qui attend quoi et À savoir en rangées compactes ; re
   const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
   const threshold = facts.getByRole("link", { name: /^Voir : Travailleur social : 8\d % du plafond/ });
   await expect(threshold).toHaveAttribute("href", "/projets/tigerstorm#defraiements");
-  await expect(facts.getByRole("link", { name: /^Fiche : / }).first()).toHaveAttribute("href", /^\/contacts\/[0-9a-f-]{36}$/);
+  // Un anniversaire ouvre sa fenêtre (plan unique 19), qui mène à la fiche du contact.
+  await facts
+    .getByRole("button", { name: /^Ouvrir : / })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: /^Contact · Fiche de / })).toHaveAttribute(
+    "href",
+    /^\/contacts\/[0-9a-f-]{36}$/,
+  );
+  await page.keyboard.press("Escape");
 
   // SYLAS a remarqué : la bonne remarque disparaît après « Plus tard », les autres restent.
   const remark = page.getByRole("region", { name: "SYLAS a remarqué" });
@@ -919,4 +970,1628 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
 
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await pool.query(`DELETE FROM health_metrics WHERE kind = 'vo2max' AND day = $1`, [vo2Day]);
+});
+
+test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 et 15 min ; brouillon sans écriture ; lecture seule ; téléphone", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sunday = addDays(startOfWeek(today), 6);
+  const make = (title: string, date: string, start: string, end: string, calendarId?: string) =>
+    createLocalEvent(pool, { title, startDate: date, startTime: start, endTime: end, ...(calendarId ? { calendarId } : {}) }, "owner");
+  await make("Appel 5 (e2e-13)", today, "10:00", "10:05");
+  await make("Café 10 (e2e-13)", today, "10:10", "10:20");
+  await make("Point 15 (e2e-13)", today, "10:30", "10:45");
+  await make("Chevauche A (e2e-13)", today, "13:00", "14:00");
+  await make("Chevauche B (e2e-13)", today, "13:30", "14:30");
+  await make("Tard le dimanche (e2e-13)", sunday, "23:30", "23:45");
+  // Un calendrier en lecture seule (abonnement), sur son propre compte pour ne rien retirer à l'agenda de test :
+  // créé modifiable, le temps d'y poser un rendez-vous, puis fermé, comme après une synchro.
+  await withTransaction(pool, async (client) => {
+    await client.query(
+      `INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-abonnement', 'demo-calendar', 'Abonnement e2e', false)`,
+    );
+    await syncCalendarList(
+      client,
+      "e2e-abonnement",
+      [{ url: "https://calendrier.example.test/e2e-13/", displayName: "Abonnement e2e-13", color: null, ctag: null }],
+      { writable: true, actor: "system" },
+    );
+  });
+  const subscription = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Abonnement e2e-13'`)).rows[0]!.id;
+  await pool.query(`UPDATE calendars SET is_default = false WHERE id = $1`, [subscription]);
+  await make("Lecture seule (e2e-13)", today, "16:00", "17:00", subscription);
+  await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [subscription]);
+  const count = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM calendar_events`)).rows[0]!.n);
+
+  await page.goto("/agenda");
+  const week = page.getByRole("region", { name: "Semaine" });
+  // Tous les caractères spéciaux d'une expression régulière sont échappés, barre oblique inverse comprise (alerte CodeQL).
+  const block = (title: string) => week.getByRole("link", { name: new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) });
+  // Courts : une ligne ; l'heure compacte pour 15 min, le titre seul pour 5 et 10 min.
+  for (const [title, size] of [
+    ["Appel 5 (e2e-13)", "tiny"],
+    ["Café 10 (e2e-13)", "tiny"],
+    ["Point 15 (e2e-13)", "short"],
+  ] as const) {
+    await expect(block(title)).toHaveAttribute("data-size", size);
+    expect(await block(title).evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+  }
+  await expect(block("Point 15 (e2e-13)").locator(".event-time")).toHaveText("10:30");
+  // Chevauchement : deux couloirs côte à côte. L'ordre des couloirs dépend des autres rendez-vous du jour
+  // (ceux d'autres tests, posés par rapport à l'heure du passage) : on vérifie qu'ils ne se recouvrent pas.
+  const [a, b] = [await block("Chevauche A (e2e-13)").boundingBox(), await block("Chevauche B (e2e-13)").boundingBox()];
+  expect(a!.x + a!.width <= b!.x + 1 || b!.x + b!.width <= a!.x + 1).toBe(true);
+
+  // Au clavier : le focus montre le détail complet, Entrée ouvre la fenêtre, Échap la ferme et rend le focus.
+  await block("Appel 5 (e2e-13)").scrollIntoViewIfNeeded();
+  await block("Appel 5 (e2e-13)").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(block("Appel 5 (e2e-13)").locator(".event-more")).toBeVisible();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press("Enter");
+  const tiny = page.getByRole("dialog", { name: "Appel 5 (e2e-13)" });
+  await expect(tiny).toBeVisible();
+  await expect(tiny.getByText(/10:00–10:05/)).toBeVisible();
+  await expect(tiny.getByRole("button", { name: "Enregistrer" })).toBeVisible();
+  const placed = (await tiny.boundingBox())!;
+  const anchor = (await block("Appel 5 (e2e-13)").boundingBox())!;
+  // À côté du bloc, jamais dessus : à droite, ou à gauche si la colonne est au bord.
+  expect(placed.x >= anchor.x + anchor.width - 1 || placed.x + placed.width <= anchor.x + 1).toBe(true);
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(tiny).toHaveCount(0);
+  await expect(block("Appel 5 (e2e-13)")).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await expect(page).toHaveURL(/\/agenda$/);
+
+  // Au bord droit (dimanche, 23 h 30) : la fenêtre passe à gauche et reste entière à l'écran.
+  await block("Tard le dimanche (e2e-13)").click();
+  const edge = page.getByRole("dialog", { name: "Tard le dimanche (e2e-13)" });
+  await expect(edge).toHaveAttribute("data-side", "left");
+  const box = (await edge.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  await edge.getByRole("button", { name: "Fermer" }).click();
+
+  // Lecture seule : les détails, pas de formulaire.
+  await block("Lecture seule (e2e-13)").click();
+  const readOnly = page.getByRole("dialog", { name: "Lecture seule (e2e-13)" });
+  await expect(readOnly.getByText(/Calendrier en lecture seule/)).toBeVisible();
+  await expect(readOnly.getByRole("button", { name: "Enregistrer" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Brouillon : « Nouvel événement » tant que le titre est vide, rien d'écrit avant « Enregistrer ».
+  const before = await count();
+  await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+  const draft = page.getByRole("dialog", { name: "Nouvel événement" });
+  await expect(draft).toBeVisible();
+  await draft.getByLabel("Titre").fill("Brouillon (e2e-13)");
+  await expect(page.getByRole("dialog", { name: "Brouillon (e2e-13)" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await count()).toBe(before);
+  await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+  await expect(page.getByRole("dialog", { name: "Nouvel événement" }).getByLabel("Titre")).toHaveValue("");
+  await page.getByRole("dialog", { name: "Nouvel événement" }).getByLabel("Titre").fill("Enregistré (e2e-13)");
+  await page.getByRole("dialog", { name: "Enregistré (e2e-13)" }).getByRole("button", { name: "Enregistrer" }).click();
+  await keepIfOverlap(page.getByRole("dialog"));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(count).toBe(before + 1);
+  await expect(page).toHaveURL(/\/agenda$/);
+
+  // Téléphone : un panneau en bas de l'écran.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/agenda");
+  await page
+    .getByRole("list", { name: "Semaine, jour par jour" })
+    .getByRole("link", { name: /Point 15 \(e2e-13\)/ })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Point 15 (e2e-13)" });
+  await expect(sheet).toHaveAttribute("data-side", "bottom");
+  const bottom = (await sheet.boundingBox())!;
+  expect(Math.round(bottom.y + bottom.height)).toBe(844);
+  await expect(sheet.getByRole("button", { name: "Enregistrer" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [subscription]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-13)%' AND archived_at IS NULL`);
+});
+
+test("plan 14 : tracer un créneau ouvre le formulaire prérempli ; déplacer avec aperçu ; série, lecture seule et refus du serveur", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const monday = startOfWeek(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  // Deux jours voisins sans rendez-vous de test, et jamais aujourd'hui (chargé par les autres tests).
+  const index = days.indexOf(today) <= 1 ? 3 : 0;
+  const day = days[index]!;
+  const next = days[index + 1]!;
+  const count = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM calendar_events`)).rows[0]!.n);
+  const column = (d: string) => page.locator(".week-col").nth(days.indexOf(d));
+  const yAt = async (d: string, minutes: number) => {
+    const box = (await column(d).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + ((minutes - 360) / 1080) * box.height };
+  };
+  const moving = await createLocalEvent(
+    pool,
+    { title: "Déplacer (e2e-14)", startDate: day, startTime: "18:00", endTime: "19:00" },
+    "owner",
+  );
+  await page.goto("/agenda");
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
+
+  // Tracer à la souris de 16 h à 17 h 30 : le formulaire s'ouvre prérempli, rien n'est écrit.
+  const before = await count();
+  let from = await yAt(day, 16 * 60);
+  let to = await yAt(day, 17 * 60 + 30);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await expect(column(day).locator(".slot-draft")).toContainText("16:00–17:30");
+  await page.mouse.up();
+  const draft = page.getByRole("dialog", { name: "Nouvel événement" });
+  await expect(draft).toBeVisible();
+  await expect(draft.getByLabel("Début", { exact: true })).toHaveValue(day);
+  await expect(draft.getByLabel("Heure de début")).toHaveValue("16:00");
+  await expect(draft.getByLabel("Heure de fin")).toHaveValue("17:30");
+  expect(await count()).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(column(day).locator(".slot-draft")).toHaveCount(0);
+  expect(await count()).toBe(before);
+
+  // Échap pendant le tracé annule tout.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(column(day).locator(".slot-draft")).toHaveCount(0);
+
+  // Au doigt : un appui long, puis glisser ; bouger avant l'appui long, c'est défiler.
+  from = await yAt(day, 12 * 60);
+  to = await yAt(day, 13 * 60);
+  const touch = (type: string, x: number, y: number, target: "column" | "window") =>
+    column(day).evaluate(
+      (el, [type, x, y, target]) => {
+        const init = {
+          pointerId: 7,
+          pointerType: "touch",
+          isPrimary: true,
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+          button: 0,
+        } as PointerEventInit;
+        (target === "column" ? el : window).dispatchEvent(new PointerEvent(type as string, init));
+      },
+      [type, x, y, target] as const,
+    );
+  await touch("pointerdown", from.x, from.y, "column");
+  await touch("pointermove", from.x, from.y + 30, "window");
+  await touch("pointerup", from.x, from.y + 30, "window");
+  await expect(column(day).locator(".slot-draft")).toHaveCount(0);
+  await touch("pointerdown", from.x, from.y, "column");
+  await page.waitForTimeout(500);
+  await touch("pointermove", to.x, to.y, "window");
+  await touch("pointerup", to.x, to.y, "window");
+  const touched = page.getByRole("dialog", { name: "Nouvel événement" });
+  await expect(touched.getByLabel("Heure de début")).toHaveValue("12:00");
+  await expect(touched.getByLabel("Heure de fin")).toHaveValue("13:00");
+  // Enregistré une fois, même cliqué deux fois.
+  await touched.getByLabel("Titre").fill("Tracé au doigt (e2e-14)");
+  await page.getByRole("dialog", { name: "Tracé au doigt (e2e-14)" }).getByRole("button", { name: "Enregistrer" }).dblclick();
+  await keepIfOverlap(page.getByRole("dialog"));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(count).toBe(before + 1);
+
+  // Déplacer : aperçu, deux lignes et les deux heures ; vers le lendemain, une heure plus tard, même durée.
+  const block = page.getByRole("link", { name: /Déplacer \(e2e-14\)/ });
+  const grab = (await block.boundingBox())!;
+  const hour = (await column(day).boundingBox())!.height / 18;
+  const nextBox = (await column(next).boundingBox())!;
+  const press = { x: grab.x + grab.width / 2, y: grab.y + 10 };
+  await page.mouse.move(press.x, press.y);
+  await page.mouse.down();
+  await page.mouse.move(nextBox.x + nextBox.width / 2, press.y + hour, { steps: 8 });
+  await expect(column(next).locator(".slot-move")).toContainText("19:00 → 20:00");
+  await expect(column(next).locator(".slot-line")).toHaveCount(2);
+  await expect(block).toHaveAttribute("data-moving", "true");
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const row = (
+        await pool.query<{ starts: string; minutes: number; sync: string }>(
+          `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'YYYY-MM-DD HH24:MI') AS starts,
+                  (extract(epoch FROM ends_at - starts_at) / 60)::int AS minutes, sync_state AS sync
+             FROM calendar_events WHERE item_id = $1`,
+          [moving.id],
+        )
+      ).rows[0]!;
+      return `${row.starts} ${row.minutes} ${row.sync}`;
+    })
+    .toMatch(new RegExp(`^${next} 19:00 60 pending_(create|update)$`));
+  await expect(column(next).getByRole("link", { name: /Déplacer \(e2e-14\)/ })).toBeVisible();
+
+  // Une date d'une série ne bouge pas : la raison s'affiche, rien n'est écrit.
+  const series = page.getByRole("link", { name: /Atelier hebdo \(e2e\)/ }).first();
+  if (await series.count()) {
+    const box = (await series.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + 80, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByText(/SYLAS ne change jamais toute la série sans ton choix/)).toBeVisible();
+  }
+
+  // Refus du serveur (calendrier passé en lecture seule entre-temps) : message, et le bloc revient à sa place.
+  await withTransaction(pool, async (client) => {
+    await client.query(`INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-14', 'demo-calendar', 'Agenda e2e-14', false)`);
+    await syncCalendarList(
+      client,
+      "e2e-14",
+      [{ url: "https://calendrier.example.test/e2e-14/", displayName: "Agenda e2e-14", color: null, ctag: null }],
+      { writable: true, actor: "system" },
+    );
+  });
+  const other = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Agenda e2e-14'`)).rows[0]!.id;
+  await pool.query(`UPDATE calendars SET is_default = false WHERE id = $1`, [other]);
+  const refused = await createLocalEvent(
+    pool,
+    { title: "Refusé (e2e-14)", startDate: day, startTime: "09:00", endTime: "09:30", calendarId: other },
+    "owner",
+  );
+  await page.goto("/agenda");
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [other]);
+  const refusedBlock = page.getByRole("link", { name: /Refusé \(e2e-14\)/ });
+  const start = (await refusedBlock.boundingBox())!;
+  // Le message s'affiche au-dessus de la grille et la décale : on compare la place DANS la colonne.
+  const inColumn = async () => (await refusedBlock.boundingBox())!.y - (await column(day).boundingBox())!.y;
+  const placeBefore = await inColumn();
+  await page.mouse.move(start.x + start.width / 2, start.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2, start.y + 6 + 80, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByRole("alert").filter({ hasText: "Ce calendrier est en lecture seule dans SYLAS." })).toBeVisible();
+  await expect(column(day).locator(".slot-move")).toHaveCount(0);
+  expect(await inColumn()).toBeCloseTo(placeBefore, 0);
+  const unchanged = await pool.query<{ t: string }>(
+    `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS t FROM calendar_events WHERE item_id = $1`,
+    [refused.id],
+  );
+  expect(unchanged.rows[0]!.t).toBe("09:00");
+
+  // Lecture seule, une fois relue : le geste dit pourquoi le rendez-vous ne bouge pas.
+  await page.goto("/agenda");
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const locked = (await refusedBlock.boundingBox())!;
+  await page.mouse.move(locked.x + locked.width / 2, locked.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(locked.x + locked.width / 2, locked.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByText("Calendrier en lecture seule : ce rendez-vous se déplace à sa source.")).toBeVisible();
+  // Un simple clic ouvre toujours la fenêtre (sans déplacement).
+  await refusedBlock.click();
+  await expect(page.getByRole("dialog", { name: "Refusé (e2e-14)" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expectNoA11yViolations(page);
+
+  await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [other]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-14)%' AND archived_at IS NULL`);
+});
+
+test("plan 15 : chevauchement gardé pour une seule paire, réactivé, réévalué ; trois choix avant d'écrire ; flexible discret", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const monday = startOfWeek(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const index = days.indexOf(today) <= 2 ? 5 : 1;
+  const day = days[index]!;
+  const salle = await createLocalEvent(pool, { title: "Salle (e2e-15)", startDate: day, startTime: "18:00", endTime: "19:00" }, "owner");
+  await pool.query(`UPDATE items SET context_id = 'sport' WHERE id = $1`, [salle.id]);
+  const garage = await createLocalEvent(
+    pool,
+    { title: "Appel garagiste (e2e-15)", startDate: day, startTime: "18:20", endTime: "18:25" },
+    "owner",
+  );
+  const accepted = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM overlap_acceptances`)).rows[0]!.n);
+  const events = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM calendar_events`)).rows[0]!.n);
+  const before = await accepted();
+
+  await page.goto("/agenda");
+  const list = page.getByRole("region", { name: "Chevauchements de la semaine" });
+  const pairRow = list.getByRole("listitem").filter({ hasText: "Appel garagiste (e2e-15)" }).filter({ hasText: "Salle (e2e-15)" });
+  // La salle est une activité flexible : un avertissement discret.
+  await expect(pairRow.first()).toHaveAttribute("data-flexible", "true");
+  await pairRow
+    .first()
+    .getByRole("button", { name: /^Garder les deux cette fois/ })
+    .click();
+  await expect.poll(accepted).toBe(before + 1);
+  const kept = list.locator("details.overlap-kept");
+  await expect(kept.locator("summary")).toContainText("Chevauchements gardés");
+
+  // Nouveau rendez-vous à 18 h 22 : il alerte encore, la paire gardée ne libère pas le créneau.
+  const create = async (title: string, start: string, end: string) => {
+    await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+    const win = page.getByRole("dialog");
+    await win.getByLabel("Titre").fill(title);
+    await win.getByLabel("Début", { exact: true }).fill(day);
+    await win.getByLabel("Heure de début").fill(start);
+    await win.getByLabel("Heure de fin").fill(end);
+    await win.getByRole("button", { name: "Enregistrer" }).click();
+    return win;
+  };
+  const countBefore = await events();
+  let form = await create("Réunion (e2e-15)", "18:22", "18:40");
+  const prompt = form.getByRole("group", { name: "Chevauchement" });
+  await expect(prompt).toContainText("« Appel garagiste (e2e-15) » (18:20–18:25)");
+  // La salle, flexible, ne bloque pas : elle n'est pas dans les trois choix.
+  await expect(prompt).not.toContainText("Salle (e2e-15)");
+  await expectNoA11yViolations(page);
+  // « Annuler » : rien n'est écrit, la fenêtre se ferme.
+  await prompt.getByRole("button", { name: "Annuler" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await events()).toBe(countBefore);
+  // « Déplacer » : le choix se retire et l'heure de début reprend la main.
+  form = await create("Réunion (e2e-15)", "18:22", "18:40");
+  await form.getByRole("group", { name: "Chevauchement" }).getByRole("button", { name: "Déplacer" }).click();
+  await expect(form.getByLabel("Heure de début")).toBeFocused();
+  expect(await events()).toBe(countBefore);
+  // « Garder les deux cette fois » : enregistré, et cette paire seulement est gardée.
+  await form.getByRole("button", { name: "Enregistrer" }).click();
+  await form.getByRole("group", { name: "Chevauchement" }).getByRole("button", { name: "Garder les deux cette fois" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(events).toBe(countBefore + 1);
+  await expect.poll(accepted).toBe(before + 2);
+
+  // Réactiver l'alerte d'une paire gardée : elle revient dans la liste.
+  await page.goto("/agenda");
+  await kept.locator("summary").click();
+  const keptRows = kept.getByRole("listitem");
+  const keptCount = await keptRows.count();
+  await keptRows
+    .first()
+    .getByRole("button", { name: /^Réactiver l'alerte/ })
+    .click();
+  await expect.poll(accepted).toBe(before + 2 - 1);
+  await expect(kept.getByRole("listitem")).toHaveCount(keptCount - 1);
+
+  // Réévalué : l'appel change d'heure, la paire gardée ne correspond plus et l'alerte revient.
+  await runAction(pool, { kind: "owner" }, "calendar.event.update", {
+    id: garage.id,
+    patch: { allDay: false, startDate: day, startTime: "18:21", endDate: day, endTime: "18:26" },
+  });
+  await page.goto("/agenda");
+  const active = list.locator(":scope > ul").getByRole("listitem");
+  await expect(active.filter({ hasText: "Appel garagiste (e2e-15)" }).filter({ hasText: "Salle (e2e-15)" })).toHaveCount(1);
+
+  // Glissé sur l'appel : les trois choix avant d'écrire ; « Annuler » laisse tout en place.
+  const free = await createLocalEvent(pool, { title: "Libre (e2e-15)", startDate: day, startTime: "20:00", endTime: "20:30" }, "owner");
+  await page.goto("/agenda");
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const block = page.getByRole("link", { name: /Libre \(e2e-15\)/ });
+  const box = (await block.boundingBox())!;
+  const hour = (await page.locator(".week-col").nth(index).boundingBox())!.height / 18;
+  await page.mouse.move(box.x + box.width / 2, box.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 5 - hour * 1.65, { steps: 8 });
+  await page.mouse.up();
+  const dragPrompt = page.getByRole("group", { name: "Chevauchement" });
+  await expect(dragPrompt).toContainText("(e2e-15)");
+  await dragPrompt.getByRole("button", { name: "Annuler" }).click();
+  await expect(dragPrompt).toHaveCount(0);
+  const stayed = await pool.query<{ t: string }>(
+    `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS t FROM calendar_events WHERE item_id = $1`,
+    [free.id],
+  );
+  expect(stayed.rows[0]!.t).toBe("20:00");
+  await expectNoA11yViolations(page);
+
+  await pool.query(`DELETE FROM overlap_acceptances`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-15)%' AND archived_at IS NULL`);
+});
+
+test("plan 16 : la proposition donne un créneau précis avec aperçu ; Déplacer revérifie au clic ; Laisser ignore ou accepte ; lecture seule, série, échec distant", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const monday = startOfWeek(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  // Un jour à venir de cette semaine : la proposition ne règle jamais un conflit passé.
+  const day = days.find((d) => d > today);
+  test.skip(!day, "dimanche : la semaine affichée n'a plus de jour à venir");
+  const event = (title: string, start: string, end: string, calendarId?: string) =>
+    createLocalEvent(pool, { title, startDate: day!, startTime: start, endTime: end, ...(calendarId ? { calendarId } : {}) }, "owner");
+  const startOf = async (id: string) =>
+    (
+      await pool.query<{ d: string; t: string }>(
+        `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'YYYY-MM-DD') AS d, to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS t
+           FROM calendar_events WHERE item_id = $1`,
+        [id],
+      )
+    ).rows[0]!;
+  const count = async (table: string) => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM ${table}`)).rows[0]!.n);
+  const week = page.getByRole("region", { name: /^La semaine/ });
+  const proposal = week.getByRole("group", { name: "Proposition de SYLAS" });
+  // Le message reste sous la proposition, même quand elle disparaît au rafraîchissement.
+  const feedback = week.locator(".week-suggestion-zone > p[role]");
+  // La page ne propose que le premier conflit à venir : on ignore ceux des autres tests jusqu'au nôtre.
+  const proposalFor = async (title: string) => {
+    // Douze ne suffisaient plus un samedi soir : le jour visé est alors le dimanche, où s'accumulent les conflits des autres tests.
+    for (let i = 0; i < 30; i++) {
+      await page.goto("/");
+      await expect(proposal).toBeVisible();
+      if ((await proposal.textContent())?.includes(title)) return;
+      await proposal.getByRole("button", { name: "Laisser" }).click();
+      await proposal.getByRole("button", { name: "Ignorer cette proposition" }).click();
+      await expect(feedback).toContainText("Proposition ignorée");
+    }
+    throw new Error(`aucune proposition pour ${title}`);
+  };
+
+  const demo = await event("Démo (e2e-16)", "15:00", "16:00");
+  const call = await event("Appel (e2e-16)", "15:30", "16:00");
+  await proposalFor("Appel (e2e-16)");
+  await expect(proposal).toContainText("« Démo (e2e-16) » et « Appel (e2e-16) » se chevauchent à 15:30.");
+  await expect(proposal).toContainText(/Déplacer « Appel \(e2e-16\) » à .*, \d{2}:\d{2} – \d{2}:\d{2}/);
+  // Le conflit encadré et dit en toutes lettres ; l'aperçu en pointillés dans la colonne du créneau.
+  const conflicted = week.locator("li[data-conflict]").filter({ hasText: "(e2e-16)" });
+  await expect(conflicted).toHaveCount(2);
+  await expect(conflicted.first()).toContainText("· conflit");
+  const preview = week.locator(".week-preview");
+  await expect(preview).toContainText("Appel (e2e-16)");
+  const slot = async () => {
+    const text = (await preview.textContent())!;
+    const [, startTime] = /(\d{2}:\d{2}) – (\d{2}:\d{2})/.exec(text)!;
+    const date = await week
+      .locator(".week-grid > li")
+      .filter({ has: page.locator(".week-preview") })
+      .getAttribute("data-day");
+    return { date: date!, startTime: startTime! };
+  };
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  // Données fictives des tests seulement : la capture accompagne la revue de l'étape.
+  if (process.env.SYLAS_E2E_CAPTURES) await week.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan16-semaine-1440.png` });
+
+  // Échec distant : le serveur ne répond pas, rien ne bouge et l'écran le dit.
+  await page.route("**/api/calendar/events/**", (route) =>
+    route.request().method() === "PATCH" ? route.fulfill({ status: 502, body: "Bad gateway" }) : route.continue(),
+  );
+  await proposal.getByRole("button", { name: "Déplacer" }).click();
+  await expect(feedback).toContainText("Rien n'a changé.");
+  await page.unroute("**/api/calendar/events/**");
+  expect((await startOf(call.id)).t).toBe("15:30");
+
+  // Revérification au clic : un rendez-vous est arrivé sur le créneau proposé depuis l'affichage.
+  const target = await slot();
+  const [h, m] = target.startTime.split(":").map(Number);
+  const plus = (minutes: number) =>
+    `${String(Math.floor((h! * 60 + m! + minutes) / 60)).padStart(2, "0")}:${String((m! + minutes) % 60).padStart(2, "0")}`;
+  const intruder = await createLocalEvent(
+    pool,
+    { title: "Arrivé entre-temps (e2e-16)", startDate: target.date, startTime: target.startTime, endTime: plus(10) },
+    "owner",
+  );
+  await proposal.getByRole("button", { name: "Déplacer" }).click();
+  await expect(feedback).toContainText("Ce créneau n'est plus libre : « Arrivé entre-temps (e2e-16) »");
+  expect((await startOf(call.id)).t).toBe("15:30");
+
+  // Déplacer, une fois relu : le rendez-vous part au créneau montré, et le conflit disparaît.
+  await proposalFor("Appel (e2e-16)");
+  const chosen = await slot();
+  expect(chosen).not.toEqual(target);
+  await proposal.getByRole("button", { name: "Déplacer" }).click();
+  await expect(feedback).toContainText("« Appel (e2e-16) » est déplacé");
+  await expect.poll(() => startOf(call.id)).toEqual({ d: chosen.date, t: chosen.startTime });
+  await page.goto("/");
+  await expect(week.locator("li[data-conflict]").filter({ hasText: "Appel (e2e-16)" })).toHaveCount(0);
+
+  // Laisser › Ignorer : la proposition s'en va, le chevauchement reste signalé.
+  await event("Point (e2e-16)", "15:15", "15:45");
+  await proposalFor("Point (e2e-16)");
+  const dismissedBefore = await count("overlap_suggestion_dismissals");
+  const acceptedBefore = await count("overlap_acceptances");
+  await proposal.getByRole("button", { name: "Laisser" }).click();
+  await expect(proposal.getByRole("button", { name: "Laisser" })).toHaveAttribute("aria-expanded", "true");
+  await proposal.getByRole("button", { name: "Ignorer cette proposition" }).click();
+  await expect(feedback).toContainText("le chevauchement reste signalé");
+  await expect.poll(() => count("overlap_suggestion_dismissals")).toBe(dismissedBefore + 1);
+  expect(await count("overlap_acceptances")).toBe(acceptedBefore);
+  await page.goto("/");
+  await expect(week.locator("li[data-conflict]").filter({ hasText: "Point (e2e-16)" })).toHaveCount(1);
+  await expect(proposal.filter({ hasText: "Point (e2e-16)" })).toHaveCount(0);
+
+  // Laisser › Accepter ce chevauchement : il n'est plus signalé du tout.
+  await pool.query(`DELETE FROM overlap_suggestion_dismissals WHERE pair_key LIKE $1`, [`%${demo.id}%`]);
+  await proposalFor("Point (e2e-16)");
+  await proposal.getByRole("button", { name: "Laisser" }).click();
+  await proposal.getByRole("button", { name: "Accepter ce chevauchement" }).click();
+  await expect(feedback).toContainText("Chevauchement accepté");
+  await expect.poll(() => count("overlap_acceptances")).toBe(acceptedBefore + 1);
+  await page.goto("/");
+  await expect(week.locator("li[data-conflict]").filter({ hasText: "Point (e2e-16)" })).toHaveCount(0);
+
+  // Agenda en lecture seule, puis série récurrente : rien ne se déplace d'ici, et la raison est écrite.
+  await withTransaction(pool, async (client) => {
+    await client.query(`INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-16', 'demo-calendar', 'Agenda e2e-16', false)`);
+    await syncCalendarList(
+      client,
+      "e2e-16",
+      [{ url: "https://calendrier.example.test/e2e-16/", displayName: "Agenda e2e-16", color: null, ctag: null }],
+      { writable: true, actor: "system" },
+    );
+  });
+  const other = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Agenda e2e-16'`)).rows[0]!.id;
+  await pool.query(`UPDATE calendars SET is_default = false WHERE id = $1`, [other]);
+  const a = await event("Club (e2e-16 lecture)", "17:00", "18:00", other);
+  const b = await event("Visio (e2e-16 lecture)", "17:20", "17:40", other);
+  await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [other]);
+  await proposalFor("(e2e-16 lecture)");
+  await expect(proposal).toContainText("Rien à déplacer d'ici : leur calendrier est en lecture seule dans SYLAS.");
+  await expect(proposal.getByRole("button", { name: "Déplacer" })).toHaveCount(0);
+  await expect(week.locator(".week-preview")).toHaveCount(0);
+  await pool.query(`UPDATE calendars SET writable = true WHERE id = $1`, [other]);
+  await pool.query(`UPDATE calendar_events SET recurring = true WHERE item_id = ANY($1::uuid[])`, [[a.id, b.id]]);
+  await proposalFor("(e2e-16 lecture)");
+  await expect(proposal).toContainText("c'est une série récurrente");
+  await expect(proposal.getByRole("button", { name: "Déplacer" })).toHaveCount(0);
+
+  // Téléphone : la proposition et ses boutons tiennent dans l'écran, la semaine défile dans son cadre.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await proposal.scrollIntoViewIfNeeded();
+  const box = (await proposal.getByRole("button", { name: "Laisser" }).boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.height).toBeGreaterThanOrEqual(36);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.SYLAS_E2E_CAPTURES) await proposal.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan16-proposition-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [other]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-16%' AND archived_at IS NULL`);
+  await pool.query(`DELETE FROM overlap_acceptances WHERE pair_key LIKE $1`, [`%${demo.id}%`]);
+  // Les propositions des autres tests, ignorées pour atteindre la nôtre, reviennent.
+  await pool.query(`DELETE FROM overlap_suggestion_dismissals`);
+  expect(intruder.id).toBeTruthy();
+});
+
+test("plan 17 : Hall of Fame en bandeau ; souvenir d'il y a un an souligné d'or ; fiche, ligne ou album ; deux ouvertures sans rechargement ; clavier, toucher, photo absente", async ({
+  browser,
+}) => {
+  test.skip(today.endsWith("-02-29"), "le 29 février n'a pas d'anniversaire exact l'année d'avant");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+  const memory = await runAction(pool, { kind: "owner" }, "hof.trophy.create", {
+    title: "Souvenir d'essai (e2e-17)",
+    category: "vie",
+    earnedOn: yearAgo,
+  });
+  const line = await addBucketItem(pool, "Ligne d'essai (e2e-17)", "owner");
+  await setBucketDone(pool, line, true, "owner", today);
+  // Un voyage avec une photo connue : la route gardée la refuse ici (pas d'Immich), la carte garde un visuel neutre.
+  const trip = await createTrip(pool, { title: "Escapade (e2e-17)", startsOn: today, endsOn: today }, "owner", today);
+  const asset = "0b5e1c3a-1d2f-4e5a-8b6c-7d8e9f0a1b2c";
+  await pool.query(`UPDATE trips SET cover_asset_id = $2 WHERE item_id = $1`, [trip, asset]);
+  await pool.query(
+    `INSERT INTO trip_photos (trip_id, asset_id, taken_at, local_day, video, favorite) VALUES ($1, $2, now(), $3, false, false)`,
+    [trip, asset, today],
+  );
+
+  await page.goto("/");
+  const band = page.getByRole("region", { name: /^Hall of Fame/ });
+  await expect(band).toBeVisible();
+  expect(await band.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(17, 24, 39)");
+  const cards = band.getByRole("list", { name: "Souvenirs et trophées" }).getByRole("listitem");
+  // Le souvenir d'il y a un an en premier, souligné d'or, étiquette dorée et légende blanche.
+  const first = cards.first();
+  await expect(first).toHaveAttribute("data-anniversary", "exact");
+  await expect(first).toContainText("Il y a un an aujourd'hui");
+  await expect(first).toContainText("Souvenir d'essai (e2e-17)");
+  const firstLink = first.getByRole("link");
+  expect(await firstLink.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(252, 211, 77)");
+  expect(await first.locator(".hall-label").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(252, 211, 77)");
+  expect(await first.locator(".hall-title").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(255, 255, 255)");
+  // Photo refusée par la route : visuel neutre, jamais d'image cassée.
+  const tripCard = cards.filter({ hasText: "Escapade (e2e-17)" });
+  // Les photos se chargent à l'approche de l'écran : on amène le bandeau.
+  await band.scrollIntoViewIfNeeded();
+  await expect(tripCard.locator(".hall-visual[data-failed]")).toContainText("Photo indisponible");
+  await expect(tripCard.locator("img")).toHaveCount(0);
+  await expect(tripCard).toContainText("1 photo");
+  // Sans photo du tout : le visuel neutre, sans message.
+  await expect(first.locator(".hall-visual:not([data-failed])")).toHaveCount(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await band.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan17-hall-1440.png` });
+
+  // Clavier : le souvenir s'ouvre sur sa fiche précise, encadrée et focalisée ; retour à Aujourd'hui.
+  await page.evaluate(() => ((window as unknown as { sansRechargement: boolean }).sansRechargement = true));
+  await firstLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/hall-of-fame#trophee-${memory.id}$`));
+  const target = page.locator(`#trophee-${memory.id}`);
+  await expect(target).toHaveAttribute("data-target", "");
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await page.goBack();
+  await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
+  await expect(band).toBeVisible();
+
+  // Seconde ouverture, sans rechargement : la ligne cochée de la bucket list, encadrée à son tour.
+  await cards.filter({ hasText: "Ligne d'essai (e2e-17)" }).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/hall-of-fame/bucket-list#ligne-${line}$`));
+  await expect(page.locator(`#ligne-${line}`)).toHaveAttribute("data-target", "");
+  expect(await page.evaluate(() => (window as unknown as { sansRechargement?: boolean }).sansRechargement)).toBe(true);
+  await page.goBack();
+
+  // Le voyage ouvre son album autorisé (les photos de sa fiche).
+  await cards.filter({ hasText: "Escapade (e2e-17)" }).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/voyages/${trip}#photos$`));
+  await expect(page.getByRole("region", { name: /^Photos/ })).toBeInViewport();
+  expect(await page.evaluate(() => (window as unknown as { sansRechargement?: boolean }).sansRechargement)).toBe(true);
+  await page.goBack();
+
+  // Tout le Hall of Fame.
+  await band.getByRole("link", { name: "Tout le Hall of Fame" }).click();
+  await expect(page.getByRole("heading", { name: "Hall of Fame", level: 1 })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Téléphone au doigt : la carte suivante dépasse du bord, la rangée glisse, un toucher ouvre la carte.
+  const phone = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const mobile = await phone.newPage();
+  await mobile.goto("/");
+  const row = mobile.getByRole("list", { name: "Souvenirs et trophées" });
+  await row.scrollIntoViewIfNeeded();
+  const frame = (await row.boundingBox())!;
+  const second = (await row.getByRole("listitem").nth(1).boundingBox())!;
+  expect(second.x).toBeLessThan(frame.x + frame.width);
+  expect(second.x + second.width).toBeGreaterThan(frame.x + frame.width);
+  expect(await mobile.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await row.evaluate((el) => el.scrollBy({ left: 400 }));
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await mobile
+      .getByRole("region", { name: /^Hall of Fame/ })
+      .screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan17-hall-390.png` });
+  await row.evaluate((el) => el.scrollTo({ left: 0 }));
+  await row.getByRole("listitem").first().getByRole("link").tap();
+  await expect(mobile).toHaveURL(new RegExp(`/hall-of-fame#trophee-${memory.id}$`));
+  await phone.close();
+
+  await runAction(pool, { kind: "owner" }, "hof.trophy.remove", { id: memory.id });
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[line, trip]]);
+});
+
+test("plan 18 : une fenêtre unique par l'adresse ; Échap, voile, historique, enchaînée, lien direct ; erreur et reprise, verrouillé, introuvable", async ({
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const parent = await createTask(pool, { title: "Dossier (e2e-18)", dueOn: addDays(today, 3) }, "owner");
+  const child = await createTask(
+    pool,
+    { title: "Annexe (e2e-18)", parentTaskId: parent.id, dueOn: today, dueTime: "07:05", estimateMinutes: 20 },
+    "owner",
+  );
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+  const feed = page.getByRole("region", { name: /Le fil de la journée/ });
+  const row = feed.locator(".feed-row", { hasText: "Annexe (e2e-18)" });
+
+  await page.goto("/?moment=journee");
+  await row.scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`[?&]fiche=tache%3A${child.id}`));
+  await expect(fiche).toHaveAccessibleName("Annexe (e2e-18)");
+  // Badge en haut à gauche, croix à droite, titre puis date, détails, « Lié dans SYLAS », deux actions.
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Tâche");
+  await expect(fiche.locator(".fiche-when")).toHaveText("Aujourd'hui, 07:05");
+  await expect(fiche.locator(".fiche-facts")).toContainText("20 min");
+  const links = fiche.getByRole("navigation", { name: "Lié dans SYLAS" });
+  await expect(links.getByRole("link", { name: /Ouvrir la tâche/ })).toHaveAttribute("href", `/taches/${child.id}`);
+  await expect(fiche.getByRole("button", { name: "Marquer faite" })).toBeVisible();
+  await expect(fiche.getByRole("button", { name: "Reporter à demain" })).toBeVisible();
+  await expect(links.getByRole("link", { name: /Travailler dessus/ })).toHaveAttribute("href", `/concentration?tache=${child.id}`);
+  const close = fiche.getByRole("button", { name: "Fermer" });
+  const [head, cross] = [await fiche.locator(".fiche-tag").boundingBox(), await close.boundingBox()];
+  expect(cross!.x).toBeGreaterThan(head!.x + head!.width);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan18-fiche-1440.png` });
+
+  // Échap : fermée, l'adresse revient, le focus retrouve la ligne, la page n'a pas bougé, aucun voile ne reste.
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+  await expect(page).not.toHaveURL(/fiche=/);
+  await expect(row).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await row.click();
+  await expect(fiche).toHaveAccessibleName("Annexe (e2e-18)");
+
+  // Ouverture enchaînée : la tâche parente, puis « précédent » revient sur la première, puis ferme.
+  await links.getByRole("button", { name: /Dossier \(e2e-18\)/ }).click();
+  await expect(fiche).toHaveAccessibleName("Dossier (e2e-18)");
+  await expect(page).toHaveURL(new RegExp(`fiche=tache%3A${parent.id}`));
+  await page.goBack();
+  await expect(fiche).toHaveAccessibleName("Annexe (e2e-18)");
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page).not.toHaveURL(/fiche=/);
+
+  // Clic sur le voile : fermée, et la page répond aussitôt.
+  await row.click();
+  await expect(open).toHaveCount(1);
+  await page.mouse.click(8, 500);
+  await expect(open).toHaveCount(0);
+  await row.click();
+  await expect(open).toHaveCount(1);
+  await close.click();
+  await expect(open).toHaveCount(0);
+
+  // Lien direct : la fiche s'ouvre au chargement ; la croix retire le paramètre sans quitter la page.
+  await page.goto(`/?fiche=tache:${parent.id}`);
+  await expect(fiche).toHaveAccessibleName("Dossier (e2e-18)");
+  const length = await page.evaluate(() => history.length);
+  await close.click();
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
+  expect(await page.evaluate(() => history.length)).toBe(length);
+
+  // Erreur puis reprise : le contenu du fil reste lisible, « Réessayer » relit la fiche. Le service worker
+  // voit passer les lectures : sans lui, Playwright peut simuler la panne.
+  const offline = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 1440, height: 1000 },
+    serviceWorkers: "block",
+  });
+  const cut = await offline.newPage();
+  await cut.goto("/?moment=journee");
+  await cut.route("**/api/aujourdhui/fiches/**", (route) => route.fulfill({ status: 503, body: "indisponible" }));
+  const cutFiche = cut.getByRole("dialog");
+  await cut
+    .getByRole("region", { name: /Le fil de la journée/ })
+    .locator(".feed-row", { hasText: "Annexe (e2e-18)" })
+    .click();
+  await expect(cutFiche.getByRole("alert")).toContainText("La fiche n'a pas pu être relue.");
+  await expect(cutFiche).toHaveAccessibleName("Annexe (e2e-18)");
+  await expect(cutFiche.getByRole("button", { name: "Marquer faite" })).toHaveCount(0);
+  await cut.unroute("**/api/aujourdhui/fiches/**");
+  await cutFiche.getByRole("button", { name: "Réessayer" }).click();
+  await expect(cutFiche.getByRole("button", { name: "Marquer faite" })).toBeVisible();
+  await expect(cutFiche.getByRole("alert")).toHaveCount(0);
+  await offline.close();
+  await page.goto("/?moment=journee");
+  await row.click();
+
+  // L'action principale écrit, ferme la fiche et rafraîchit le fil.
+  await fiche.getByRole("button", { name: "Marquer faite" }).click();
+  await expect(open).toHaveCount(0);
+  await expect
+    .poll(async () => (await pool.query<{ status: string }>(`SELECT status FROM tasks WHERE item_id = $1`, [child.id])).rows[0]?.status)
+    .toBe("done");
+
+  // Introuvable, puis verrouillé (module coupé) : la raison est écrite, sans « Réessayer ».
+  await page.goto("/?fiche=mail:00000000-0000-4000-8000-000000000018");
+  await expect(fiche.getByRole("alert")).toContainText("Cet élément n'existe plus");
+  await expect(fiche.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+  await setModuleEnabled(pool, "mails", false, "owner");
+  try {
+    await page.goto("/?fiche=mail:00000000-0000-4000-8000-000000000018");
+    await expect(fiche.getByRole("alert")).toContainText("Verrouillé. Ce module est coupé dans Réglages.");
+  } finally {
+    await setModuleEnabled(pool, "mails", true, "owner");
+  }
+
+  // Téléphone : la fenêtre tient dans l'écran, ses actions comprises.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/?fiche=tache:${parent.id}`);
+  const box = (await fiche.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await expect(fiche.getByRole("link", { name: /Ouvrir la tâche/ })).toBeInViewport();
+  await expect(fiche.getByRole("button", { name: "Fermer" })).toBeInViewport();
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan18-fiche-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[parent.id, child.id]]);
+});
+
+test("plan 19 : visio, anniversaire et voyage depuis leur source ; complètes puis partielles ; retour sans perte de contexte", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+
+  // ── Visio, depuis le fil : invités, ordre du jour, rappel, note liée.
+  const person = await createPerson(
+    pool,
+    {
+      givenName: "Camille",
+      familyName: "Visio (e2e-19)",
+      emails: [{ label: "perso", value: "camille.e2e19@example.test" }],
+      inICloud: false,
+    },
+    "owner",
+  );
+  const visio = await createLocalEvent(
+    pool,
+    {
+      title: "Budget du club (e2e-19)",
+      startDate: today,
+      startTime: "23:30",
+      endTime: "23:50",
+      location: "https://visio.example.test/budget-e2e19",
+      notes: "Budget 2027 et licences",
+    },
+    "owner",
+  );
+  await pool.query(`UPDATE calendar_events SET ics = replace(ics, 'END:VEVENT', $2) WHERE item_id = $1`, [
+    visio.id,
+    [
+      "ATTENDEE:mailto:camille.e2e19@example.test",
+      "ATTENDEE:mailto:yan.e2e19@example.test",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "DESCRIPTION:Rappel",
+      "TRIGGER:-PT10M",
+      "END:VALARM",
+      "END:VEVENT",
+    ].join("\r\n"),
+  ]);
+  const note = await createItem(pool, { kind: "note", title: "Notes budget (e2e-19)" }, "owner");
+  await linkItems(pool, { fromItemId: note.id, toItemId: visio.id, relation: "prepares" }, "owner");
+  const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+  // La clé déjà posée par les parcours d'avant (fausse API Claude) est remise telle quelle à la fin.
+  const saved = (
+    await pool.query<{ k: string | null; h: string | null }>(`SELECT api_key_encrypted AS k, api_key_hint AS h FROM ai_settings WHERE id`)
+  ).rows[0];
+  if ((await getAiSettings(pool, {})).keySource !== null) await setApiKey(pool, keyring, null, "owner");
+
+  await page.goto("/?moment=journee");
+  const row = page.getByRole("region", { name: /Le fil de la journée/ }).locator(".feed-row", { hasText: "Budget du club (e2e-19)" });
+  await row.scrollIntoViewIfNeeded();
+  await row.click();
+  await expect(fiche).toHaveAccessibleName("Budget du club (e2e-19)");
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Visio");
+  const facts = fiche.locator(".fiche-facts");
+  await expect(facts).toContainText("visio.example.test (https://visio.example.test/budget-e2e19)");
+  await expect(facts).toContainText("Camille Visio (e2e-19) + 1 autre invité");
+  await expect(facts).toContainText("Budget 2027 et licences");
+  await expect(facts).toContainText("10 minutes avant");
+  const links = fiche.getByRole("navigation", { name: "Lié dans SYLAS" });
+  await expect(links.getByRole("link", { name: /Note · Notes budget \(e2e-19\)/ })).toHaveAttribute("href", `/notes/${note.id}`);
+  await expect(links.getByRole("link", { name: /Contact · Camille Visio/ })).toHaveAttribute("href", `/contacts/${person.id}`);
+  // Le lien externe : https seulement, nouvel onglet, sans référent.
+  const join = fiche.getByRole("link", { name: /Rejoindre la visio/ });
+  await expect(join).toHaveAttribute("href", "https://visio.example.test/budget-e2e19");
+  await expect(join).toHaveAttribute("rel", "noreferrer noopener");
+  await expect(join).toHaveAttribute("target", "_blank");
+  // Sans clé Claude : « Préparer avec SYLAS » est omis, et la raison est écrite.
+  await expect(fiche.getByRole("link", { name: "Préparer avec SYLAS" })).toHaveCount(0);
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Préparer avec SYLAS » indisponible : pas encore de clé Claude");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan19-visio.png` });
+
+  // Avec une clé : la question part dans l'Assistant, prête à relire, sans le titre ni l'ordre du jour ; « précédent » rouvre la fiche.
+  await setApiKey(pool, keyring, "sk-ant-e2e-19-00000000000000000000", "owner");
+  await page.reload();
+  await fiche.getByRole("link", { name: "Préparer avec SYLAS" }).click();
+  await expect(page).toHaveURL(/\/assistant\?preparer=/);
+  const question = page.getByRole("textbox").first();
+  await expect(question).toHaveValue(/^Aide-moi à préparer mon rendez-vous d'aujourd'hui à 23:30/);
+  await expect(question).not.toHaveValue(/Budget/);
+  await page.goBack();
+  await expect(fiche).toHaveAccessibleName("Budget du club (e2e-19)");
+  await setApiKey(pool, keyring, null, "owner");
+
+  // Visio partielle : un lien seul, rien d'inventé.
+  const bare = await createLocalEvent(
+    pool,
+    {
+      title: "Point rapide (e2e-19)",
+      startDate: today,
+      startTime: "23:40",
+      endTime: "23:45",
+      location: "https://visio.example.test/court",
+    },
+    "owner",
+  );
+  await page.goto(`/?fiche=evenement:${bare.id}`);
+  await expect(fiche.locator(".fiche-facts dt")).toHaveText(["Lien", "Calendrier"]);
+
+  // ── Anniversaire, depuis « À savoir » : complet, puis brouillon, puis rappel noté une seule fois.
+  const [month, day] = [Number(today.slice(5, 7)), Number(today.slice(8, 10))];
+  const sam = await createPerson(
+    pool,
+    {
+      givenName: "Sam",
+      familyName: "Anniv (e2e-19)",
+      birthday: { month, day, year: Number(today.slice(0, 4)) - 31 },
+      giftIdeas: "Livre de cuisine",
+      customFields: [{ label: "Ville", value: "Ixelles" }],
+      inICloud: false,
+    },
+    "owner",
+  );
+  await page.goto("/");
+  const facts2 = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
+  await facts2.getByRole("button", { name: /Sam Anniv \(e2e-19\), 31 ans/ }).click();
+  await expect(fiche).toHaveAccessibleName("Sam Anniv (e2e-19) a 31 ans");
+  await expect(fiche.locator(".fiche-when")).toHaveText("Aujourd'hui");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Livre de cuisine");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Ixelles");
+  await expect(fiche.getByRole("navigation", { name: "Lié dans SYLAS" }).getByRole("link", { name: /Fiche de Sam/ })).toHaveAttribute(
+    "href",
+    `/contacts/${sam.id}`,
+  );
+  await fiche.getByRole("button", { name: "Écrire un message" }).click();
+  const message = fiche.getByRole("textbox", { name: "Message" });
+  await expect(message).toHaveValue(/^Joyeux anniversaire Sam ! 31 ans/);
+  await fiche.getByRole("button", { name: "Copier le texte" }).click();
+  await expect(fiche.getByText("Texte copié. Rien n'est parti.")).toBeVisible();
+  await fiche.getByRole("button", { name: "Retour à la fiche" }).click();
+  const tasks = async () =>
+    Number(
+      (
+        await pool.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE kind = 'task' AND title = $1`, [
+          "Souhaiter l'anniversaire de Sam",
+        ])
+      ).rows[0]!.n,
+    );
+  const before = await tasks();
+  await fiche.getByRole("button", { name: "Rappeler plus tard" }).click();
+  await expect(fiche.getByText(/^Rappel noté pour /)).toBeVisible();
+  await expect(fiche.getByRole("button", { name: "Rappeler plus tard" })).toHaveCount(0);
+  await expect.poll(tasks).toBe(before + 1);
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+
+  // Anniversaire partiel : sans année, l'âge n'apparaît nulle part.
+  const later = addDays(today, 4);
+  const lou = await createPerson(
+    pool,
+    {
+      givenName: "Lou",
+      familyName: "Anniv (e2e-19)",
+      birthday: { month: Number(later.slice(5, 7)), day: Number(later.slice(8, 10)) },
+      inICloud: false,
+    },
+    "owner",
+  );
+  await page.goto(`/?fiche=anniversaire:${lou.id}`);
+  await expect(fiche).toHaveAccessibleName("Anniversaire de Lou Anniv (e2e-19)");
+  await expect(fiche.locator(".fiche-facts")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = (await fiche.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await expect(fiche.getByRole("button", { name: "Écrire un message" })).toBeInViewport();
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan19-anniversaire-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  // ── Voyage, dans Vacances seulement : deux fuseaux, checklist, retour ; billet absent ; Aujourd'hui renvoie vers Vacances.
+  const start = addDays(today, 2);
+  const trip = await createTrip(
+    pool,
+    { title: "Lisbonne (e2e-19)", destination: "Lisbonne", startsOn: start, endsOn: addDays(start, 3) },
+    "owner",
+    today,
+  );
+  await createTicket(
+    pool,
+    {
+      title: "Vol Bruxelles → Lisbonne (e2e-19)",
+      category: "flight",
+      city: "Lisbonne",
+      countryCode: "pt",
+      startsOn: start,
+      startsTime: "09:05",
+      endsOn: start,
+      endsTime: "11:50",
+      tripId: trip,
+    },
+    "owner",
+  );
+  const empty = await createTrip(
+    pool,
+    { title: "Escapade sans billet (e2e-19)", startsOn: start, endsOn: addDays(start, 1) },
+    "owner",
+    today,
+  );
+  await page.goto("/voyages");
+  await page.getByRole("button", { name: "Fiche du départ : Lisbonne (e2e-19)" }).click();
+  await expect(fiche).toHaveAccessibleName("Départ : Lisbonne (e2e-19)");
+  await expect(fiche.locator(".fiche-facts")).toContainText(
+    "départ 09:05 (heure de Bruxelles) → arrivée 10:50 (heure de Lisbonne, 11:50 à Bruxelles)",
+  );
+  await expect(fiche.locator(".fiche-facts")).toContainText("Pas de mode absence prévu (rien ne se déclenche sans ta validation)");
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan19-voyage.png` });
+  await fiche.getByRole("link", { name: "Checklist" }).click();
+  await expect(page).toHaveURL(new RegExp(`/voyages/${trip}#checklist$`));
+  await page.goBack();
+  await expect(fiche).toHaveAccessibleName("Départ : Lisbonne (e2e-19)");
+  await page.goto(`/voyages/${empty}`);
+  await page.getByRole("button", { name: "Fiche du départ" }).click();
+  await expect(fiche.locator(".fiche-facts")).toContainText("Aucun billet de transport avec une heure");
+  await page.goto(`/?fiche=voyage:${trip}`);
+  await expect(fiche.getByText("Cette fiche ne se gère pas d'ici.")).toBeVisible();
+  await expect(fiche.getByRole("link", { name: "Ouvrir Vacances" })).toHaveAttribute("href", "/voyages");
+  await expect(fiche.getByRole("link", { name: "Checklist" })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  await pool.query(`UPDATE ai_settings SET api_key_encrypted = $1, api_key_hint = $2 WHERE id`, [saved?.k ?? null, saved?.h ?? null]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-19)%' AND archived_at IS NULL`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE kind = 'task' AND title = $1`, ["Souhaiter l'anniversaire de Sam"]);
+});
+
+test("plan 20 : prise, kiné et séance ; verrou Santé, détail masqué à l'expiration, créneau exact sans double prise", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+  const feed = page.getByRole("region", { name: /Le fil de la journée/ });
+
+  // ── Prise, depuis le fil.
+  const treatment = await createTreatment(
+    pool,
+    keyring,
+    { kind: "supplement", name: "Magnésium (e2e-20)", details: "pendant le repas", times: ["23:57"], stock: 6 },
+    "owner",
+    today,
+  );
+  const intakes = async () =>
+    Number(
+      (await pool.query<{ n: string }>(`SELECT count(*) AS n FROM health_intakes WHERE treatment_item_id = $1`, [treatment.id])).rows[0]!.n,
+    );
+
+  // Verrouillée (connexion de plus de 30 minutes) : des heures et des nombres, jamais un nom.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '40 minutes'`);
+  await page.goto("/?moment=soir");
+  const slotRow = feed.locator(".feed-row", { hasText: "Prises de 23 h 57" });
+  await slotRow.scrollIntoViewIfNeeded();
+  await slotRow.click();
+  await expect(fiche).toHaveAccessibleName(/^Prises de 23 h 57/);
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Prise");
+  await expect(fiche.locator(".fiche-locked")).toContainText("après une reconfirmation de moins de 30 minutes");
+  await expect(fiche.getByRole("button", { name: "Déverrouiller" })).toBeVisible();
+  await expect(fiche).not.toContainText("Magnésium");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Aujourd'hui à 23 h 57");
+  await expectNoA11yViolations(page);
+
+  // Reconfirmée, presque à la fin des 30 minutes : le détail s'affiche, puis se masque seul, fenêtre ouverte.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '30 minutes' + interval '8 seconds'`);
+  await page.reload();
+  await expect(fiche.locator(".fiche-facts")).toContainText("Magnésium (e2e-20)");
+  await expect(fiche.locator(".fiche-facts")).toContainText("pendant le repas");
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan20-prise-ouverte.png` });
+  await expect(fiche.locator(".fiche-locked")).toContainText("la reconfirmation de 30 minutes a expiré", { timeout: 15_000 });
+  await expect(fiche).not.toContainText("Magnésium");
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+
+  // « C'est pris » pour CE créneau, un double appui ne note qu'une prise ; ensuite plus rien à noter.
+  await page.reload();
+  const before = await intakes();
+  await fiche.getByRole("button", { name: "C'est pris" }).dblclick();
+  await expect(open).toHaveCount(0);
+  await expect.poll(intakes).toBe(before + 1);
+  const slot = await pool.query<{ t: string }>(
+    `SELECT to_char(slot_at AT TIME ZONE 'Europe/Brussels', 'YYYY-MM-DD HH24:MI') AS t FROM health_intakes WHERE treatment_item_id = $1`,
+    [treatment.id],
+  );
+  expect(slot.rows[0]!.t).toBe(`${today} 23:57`);
+  await page.goto(`/?fiche=prises:${today}T23:57`);
+  await expect(fiche.getByRole("button", { name: "C'est pris" })).toHaveCount(0);
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("tout ce créneau est déjà noté");
+
+  // ── Kiné : adresse et itinéraire pour tous ; le motif seulement reconfirmé.
+  const appointment = await createAppointment(
+    pool,
+    keyring,
+    { date: today, time: "23:20", reason: "Épaule (e2e-20)", notes: "Douleur après le développé", calendarTitle: "Rendez-vous (e2e-20)" },
+    "owner",
+  );
+  const eventId = (await pool.query<{ e: string }>(`SELECT event_item_id AS e FROM health_appointments WHERE item_id = $1`, [appointment]))
+    .rows[0]!.e;
+  await pool.query(`UPDATE calendar_events SET location = 'Rue de l''Exemple 12, Bruxelles' WHERE item_id = $1`, [eventId]);
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '40 minutes'`);
+  await page.goto("/?moment=soir");
+  const kine = feed.locator(".feed-row", { hasText: "Rendez-vous (e2e-20)" });
+  await kine.scrollIntoViewIfNeeded();
+  await kine.click();
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Santé");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Rue de l'Exemple 12, Bruxelles");
+  await expect(fiche).not.toContainText("Épaule");
+  await expect(fiche.getByRole("link", { name: /Itinéraire/ })).toHaveAttribute("href", /^https:\/\/maps\.apple\.com\/\?daddr=/);
+  await expect(fiche.getByRole("link", { name: "Déplacer" })).toHaveAttribute("href", `/agenda/evenements/${eventId}`);
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.reload();
+  await expect(fiche.locator(".fiche-facts")).toContainText("Épaule (e2e-20)");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Douleur après le développé");
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan20-kine.png` });
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+
+  // ── Séance du jour, par son adresse : tous les jours d'entraînement le temps du test, une séance dans la rotation.
+  const settings = (await pool.query<{ w: number[] }>(`SELECT training_weekdays AS w FROM sport_settings`)).rows[0];
+  await pool.query(`UPDATE sport_settings SET training_weekdays = '{1,2,3,4,5,6,7}'`);
+  await runAction(pool, { kind: "owner" }, "sport.routine.create", { name: "Séance (e2e-20)", content: "Tractions, rowing" });
+  await page.goto(`/?fiche=seance:${today}`);
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Séance");
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Déplacer » indisponible : la rotation suit tes jours d'entraînement");
+  // Faite ou prévue : jamais « Démarrer » pour une séance déjà faite.
+  if ((await fiche.getByRole("link", { name: "Démarrer la séance" }).count()) === 0)
+    await expect(fiche.locator(".fiche-unavailable")).toContainText("la séance du jour est déjà faite");
+  await expect(fiche.getByRole("navigation", { name: "Lié dans SYLAS" }).getByRole("link", { name: /Plan ·/ })).toHaveAttribute(
+    "href",
+    "/sport/plan#jours",
+  );
+  await pool.query(`UPDATE sport_settings SET training_weekdays = $1`, [settings?.w ?? []]);
+  await pool.query(`UPDATE sport_routines SET archived_at = now() WHERE name = 'Séance (e2e-20)'`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/?fiche=evenement:${eventId}`);
+  const box = (await fiche.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[treatment.id, appointment, eventId]]);
+});
+
+test("plan 21 : colis, échéance et dossier depuis leur source ; complets puis partiels ; reçu et payée une seule fois, Reporter", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+  const count = async (sql: string, values: unknown[] = []) => Number((await pool.query<{ n: string }>(sql, values)).rows[0]!.n);
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, config) VALUES ('e2e-21', 'gmail', 'Gmail e2e-21', false, '{"address":"alex@example.test","provider":"google"}')
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  const mail = async (key: string, subject: string, body: string, type: string, dueOn: string | null) => {
+    const item = await createItem(pool, { kind: "mail", title: subject, source: "e2e-21", externalId: key }, "connector:e2e-21");
+    await pool.query(
+      `INSERT INTO mail_messages (item_id, connector_id, provider_id, thread_id, folder, from_name, from_address, subject, body_text, attachments, received_at)
+       VALUES ($1, 'e2e-21', $2, $2, 'inbox', 'Fournisseur Exemple', 'factures@example.test', $3, $4, '[]', now())`,
+      [item.id, key, subject, body],
+    );
+    await pool.query(
+      `INSERT INTO mail_triage (item_id, status, type, urgency, method, due_on, needs_reply) VALUES ($1, 'done', $2, 2, 'ai', $3, false)`,
+      [item.id, type, dueOn],
+    );
+    return item.id;
+  };
+
+  // ── Échéance, depuis le fil : montant, compte, communication ; copier, puis « Marquer payée » d'un double clic = une fois.
+  const bill = await mail(
+    "e2e-21-f",
+    "Facture salle (e2e-21)",
+    "Montant à payer : 45,00 €\nÀ verser sur BE68 5390 0754 7034\nCommunication : +++123/4567/89002+++",
+    "facture",
+    today,
+  );
+  const feed = page.getByRole("region", { name: /Le fil de la journée/ });
+  await page.goto("/?moment=journee");
+  const billRow = feed.locator(".feed-row", { hasText: "Facture salle (e2e-21)" });
+  await billRow.scrollIntoViewIfNeeded();
+  await billRow.click();
+  await expect(page).toHaveURL(new RegExp(`fiche=echeance%3A${bill}`));
+  await expect(fiche).toHaveAccessibleName("Facture salle (e2e-21)");
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Échéance");
+  const facts = fiche.locator(".fiche-facts");
+  await expect(facts).toContainText("45,00");
+  await expect(facts).toContainText("BE68 5390 0754 7034");
+  await expect(facts).toContainText("+++123/4567/89002+++");
+  await expect(fiche.getByRole("navigation", { name: "Lié dans SYLAS" }).getByRole("link", { name: /Mail reçu ·/ })).toHaveAttribute(
+    "href",
+    `/mails/${bill}`,
+  );
+  await fiche.getByRole("button", { name: "Copier la communication" }).click();
+  await expect(fiche.getByText("Communication copiée : +++123/4567/89002+++")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("+++123/4567/89002+++");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan21-echeance.png` });
+  const transactions = await count(`SELECT count(*) AS n FROM finance_transactions`);
+  await fiche.getByRole("button", { name: "Marquer payée" }).dblclick();
+  await expect(fiche.getByText("Facture notée payée dans SYLAS. Aucun virement n'est parti.")).toBeVisible();
+  await expect(fiche.getByRole("button", { name: "Marquer payée" })).toHaveCount(0);
+  await expect.poll(() => count(`SELECT count(*) AS n FROM mail_bill_payments WHERE mail_item_id = $1`, [bill])).toBe(1);
+  expect(await count(`SELECT count(*) AS n FROM events WHERE type = 'mail.bill_paid' AND item_id = $1`, [bill])).toBe(1);
+  expect(await count(`SELECT count(*) AS n FROM finance_transactions`)).toBe(transactions);
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+  // Rangée : elle quitte le fil du jour.
+  await page.reload();
+  await expect(feed.locator(".feed-row", { hasText: "Facture salle (e2e-21)" })).toHaveCount(0);
+
+  // Échéance partielle, depuis la liste des factures (hors du fil) ; « précédent » revient à la liste.
+  const partial = await mail(
+    "e2e-21-p",
+    "Facture partielle (e2e-21)",
+    "Votre facture est disponible dans votre espace client.",
+    "facture",
+    addDays(today, 5),
+  );
+  await page.goto("/mails?vue=factures");
+  await page.getByRole("button", { name: /^Échéance .* : Facture partielle \(e2e-21\)$/ }).click();
+  await expect(page).toHaveURL(new RegExp(`vue=factures.*fiche=echeance%3A${partial}`));
+  await expect(fiche.locator(".fiche-facts")).toContainText("non précisé dans le mail");
+  await expect(fiche.locator(".fiche-unavailable")).toContainText(
+    "« Copier la communication » indisponible : le mail ne contient pas de communication structurée valide",
+  );
+  await expect(fiche.getByRole("button", { name: "Marquer payée" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(/\/mails\?vue=factures$/);
+
+  // ── Colis complet, depuis « À savoir » (hors du fil) : suivi externe, puis « Marquer reçu » d'un double clic = une fois.
+  const parcelOf = async (key: string, order: string, tracking: string | null, expectedOn: string) => {
+    const source = await mail(key, `Commande ${order} (e2e-21)`, "Merci pour votre commande.", "commande", null);
+    const parcel = await withTransaction(pool, (client) =>
+      upsertParcelFromMail(
+        client,
+        {
+          merchant: "Boutique Exemple",
+          orderNumber: order,
+          carrier: tracking ? "Transporteur Exemple" : null,
+          trackingNumber: tracking ? "EX21" : null,
+          trackingUrl: tracking,
+          status: "shipped",
+          orderedOn: today,
+          expectedOn,
+          deliveredOn: null,
+        },
+        { itemId: source, contextId: null, receivedOn: today },
+        "owner",
+      ),
+    );
+    return parcel!.itemId;
+  };
+  const parcel = await parcelOf("e2e-21-c", "E2E-21-C", "https://suivi.example.test/EX21", today);
+  const parcelTitle = (await pool.query<{ t: string }>(`SELECT title AS t FROM items WHERE id = $1`, [parcel])).rows[0]!.t;
+  await page.goto("/");
+  const knows = page.locator(".facts-list");
+  const openParcel = knows.getByRole("button", { name: new RegExp(`^Ouvrir : ${parcelTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
+  if ((await openParcel.count()) > 0) await openParcel.click();
+  // « À savoir » n'en montre que trois : sinon, la fenêtre s'ouvre par son adresse.
+  else await page.goto(`/?fiche=colis:${parcel}`);
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Colis");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Transporteur Exemple");
+  await expect(fiche.locator(".fiche-facts")).toContainText("EX21");
+  const follow = fiche.getByRole("link", { name: /Suivre le colis/ });
+  await expect(follow).toHaveAttribute("href", "https://suivi.example.test/EX21");
+  await expect(follow).toHaveAttribute("target", "_blank");
+  await expect(fiche.getByRole("navigation", { name: "Lié dans SYLAS" }).getByRole("link", { name: /Commande E2E-21-C/ })).toBeVisible();
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan21-colis.png` });
+  const delivered = () =>
+    count(`SELECT count(*) AS n FROM events WHERE type = 'parcel.updated' AND item_id = $1 AND payload->>'status' = 'delivered'`, [parcel]);
+  await fiche.getByRole("button", { name: "Marquer reçu" }).dblclick();
+  await expect(open).toHaveCount(0);
+  await expect.poll(delivered).toBe(1);
+  await page.goto(`/?fiche=colis:${parcel}`);
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Marquer reçu » indisponible : déjà reçu le ");
+  await expect(fiche.getByRole("button", { name: "Marquer reçu" })).toHaveCount(0);
+  expect(await delivered()).toBe(1);
+  await page.keyboard.press("Escape");
+
+  // Colis sans suivi, depuis « Colis suivis » des mails : « Marquer reçu » passe en action principale.
+  const bare = await parcelOf("e2e-21-s", "E2E-21-S", null, addDays(today, 2));
+  const bareTitle = (await pool.query<{ t: string }>(`SELECT title AS t FROM items WHERE id = $1`, [bare])).rows[0]!.t;
+  await page.goto("/mails?vue=commandes");
+  await page.getByRole("button", { name: `Fenêtre du colis : ${bareTitle}` }).click();
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Suivre le colis » indisponible : aucun lien de suivi");
+  await expect(fiche.locator(".fiche-actions .btn.primary")).toHaveText("Marquer reçu");
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(/\/mails\?vue=commandes$/);
+
+  // ── Dossier, depuis une tâche du fil (ouverture enchaînée) : Reporter la bonne tâche, puis Commencer depuis les projets.
+  const project = await createProject(
+    pool,
+    { title: "Subside (e2e-21)", contextId: "tigerstorm", filingOn: addDays(today, 20), requestedEur: 8000 },
+    "owner",
+  );
+  const first = await createTask(
+    pool,
+    { title: "Rédiger le budget (e2e-21)", projectId: project.id, dueOn: today, dueTime: "07:10" },
+    "owner",
+  );
+  const second = await createTask(pool, { title: "Relire le dossier (e2e-21)", projectId: project.id, dueOn: addDays(today, 3) }, "owner");
+  await page.goto("/?moment=journee");
+  const taskRow = feed.locator(".feed-row", { hasText: "Rédiger le budget (e2e-21)" });
+  await taskRow.scrollIntoViewIfNeeded();
+  await taskRow.click();
+  await fiche
+    .getByRole("navigation", { name: "Lié dans SYLAS" })
+    .getByRole("button", { name: /Subside \(e2e-21\)/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`fiche=projet%3A${project.id}`));
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Projet");
+  await expect(fiche.locator(".fiche-when")).toContainText("dans 20 jours");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Tigerstorm");
+  await expect(fiche.locator(".fiche-facts")).toContainText("2 sur 2 · Rédiger le budget (e2e-21)");
+  await expect(fiche.locator(".fiche-facts")).toContainText(/8\s000,00\s€/);
+  await expect(fiche.getByRole("link", { name: "Commencer" })).toHaveAttribute("href", `/concentration?tache=${first.id}`);
+  await fiche.getByRole("button", { name: "Reporter" }).click();
+  await fiche.getByLabel("Nouvelle date pour « Rédiger le budget (e2e-21) »").fill(addDays(today, 6));
+  await fiche.locator("form").getByRole("button", { name: "Reporter" }).click();
+  // Ouverte depuis la tâche, la fenêtre du projet se ferme sur la tâche, relue avec sa nouvelle date.
+  await expect(fiche).toHaveAccessibleName("Rédiger le budget (e2e-21)");
+  await expect(page).toHaveURL(new RegExp(`fiche=tache%3A${first.id}`));
+  await expect(fiche.locator(".fiche-when")).not.toContainText("Aujourd'hui");
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+  await expect
+    .poll(async () => (await pool.query<{ d: string }>(`SELECT due_on::text AS d FROM tasks WHERE item_id = $1`, [first.id])).rows[0]!.d)
+    .toBe(addDays(today, 6));
+  expect((await pool.query<{ d: string }>(`SELECT due_on::text AS d FROM tasks WHERE item_id = $1`, [second.id])).rows[0]!.d).toBe(
+    addDays(today, 3),
+  );
+
+  await page.goto("/taches/projets");
+  await page.getByRole("button", { name: "Fenêtre du projet : Subside (e2e-21)" }).click();
+  // La bonne tâche est maintenant la plus proche : « Relire le dossier ».
+  const start = fiche.getByRole("link", { name: "Commencer" });
+  await expect(start).toHaveAttribute("href", `/concentration?tache=${second.id}`);
+  await expectNoA11yViolations(page);
+  await start.click();
+  await expect(page).toHaveURL(new RegExp(`/concentration\\?tache=${second.id}`));
+  // « précédent » : la liste des projets, fenêtre rouverte.
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/taches/projets\\?fiche=projet%3A${project.id}`));
+  await expect(fiche).toHaveAccessibleName("Subside (e2e-21)");
+  await page.keyboard.press("Escape");
+
+  // Dossier partiel, à 390 px : ni date, ni montant, ni tâche ; les deux actions omises avec leur raison.
+  const empty = await createProject(pool, { title: "Chariot (e2e-21)" }, "owner");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/taches/projets?fiche=projet:${empty.id}`);
+  await expect(fiche.locator(".fiche-when")).toHaveText("Pas de date de dépôt notée");
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Commencer » indisponible : aucune tâche restante dans ce projet");
+  const box = (await fiche.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await expect(fiche.locator(".fiche-unavailable")).toBeInViewport();
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan21-projet-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-21)%' AND archived_at IS NULL`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[parcel, bare]]);
+});
+
+test("plan 22 : tâche, mail et lot à valider depuis leur source ; occurrence reportée seule, tâche liée créée une fois, périmètre avant confirmation, échecs seuls relancés", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+  const links = fiche.getByRole("navigation", { name: "Lié dans SYLAS" });
+  const count = async (sql: string, values: unknown[] = []) => Number((await pool.query<{ n: string }>(sql, values)).rows[0]!.n);
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, status, config) VALUES
+       ('e2e-22', 'gmail', 'Gmail e2e-22', true, 'ok', '{"address":"alex@example.test","provider":"google"}'),
+       ('e2e-22-actual', 'actual-budget', 'Budget e2e-22', true, 'ok', '{"budgetName":"Budget (e2e-22)"}')
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  const mail = async (key: string, subject: string, body: string, options: Record<string, unknown> = {}) => {
+    const item = await createItem(
+      pool,
+      { kind: "mail", title: subject, source: "e2e-22", externalId: key, contextId: (options.contextId as string) ?? null },
+      "connector:e2e-22",
+    );
+    await pool.query(
+      `INSERT INTO mail_messages (item_id, connector_id, provider_id, thread_id, folder, from_name, from_address, subject, body_text, attachments, received_at)
+       VALUES ($1, 'e2e-22', $2, $2, 'inbox', 'Camille Exemple', 'camille@example.test', $3, $4, $5, now())`,
+      [item.id, key, subject, body, JSON.stringify(options.attachments ?? [])],
+    );
+    await pool.query(
+      `INSERT INTO mail_triage (item_id, status, type, urgency, method, summary, due_on, needs_reply) VALUES ($1, 'done', $2, $3, 'ai', $4, $5, $6)`,
+      [
+        item.id,
+        options.type ?? "action",
+        options.urgency ?? 2,
+        options.summary ?? null,
+        options.dueOn ?? null,
+        options.needsReply ?? false,
+      ],
+    );
+    return item.id;
+  };
+
+  // ── Tâche répétée, depuis le fil : montant et facture du mail d'origine ; « Reporter à demain » ne déplace que cette fois.
+  const bill = await mail("e2e-22-f", "Facture électricité (e2e-22)", "Montant à payer : 98,00 €\nCommunication : +++123/4567/89002+++", {
+    type: "facture",
+    dueOn: addDays(today, 6),
+  });
+  const task = await createTask(
+    pool,
+    { title: "Payer l'électricité (e2e-22)", dueOn: today, dueTime: "07:20", contextId: "perso", recurrence: "FREQ=MONTHLY" },
+    "owner",
+  );
+  await linkItems(pool, { fromItemId: task.id, toItemId: bill, relation: "created_from" }, "owner");
+  const feed = page.getByRole("region", { name: /Le fil de la journée/ });
+  await page.goto("/?moment=journee");
+  const row = feed.locator(".feed-row", { hasText: "Payer l'électricité (e2e-22)" });
+  await row.scrollIntoViewIfNeeded();
+  await row.click();
+  await expect(fiche).toHaveAccessibleName("Payer l'électricité (e2e-22)");
+  const facts = fiche.locator(".fiche-facts");
+  await expect(facts).toContainText("98,00");
+  await expect(facts).toContainText("par toi, depuis le mail « Facture électricité (e2e-22) »");
+  await expect(facts).toContainText("chaque mois");
+  await expect(fiche.locator(".fiche-actions .btn.primary")).toHaveText("Marquer faite");
+  // La facture s'ouvre dans sa fenêtre, « précédent » revient à la tâche.
+  await links.getByRole("button", { name: /Facture · Facture électricité/ }).click();
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Échéance");
+  await page.goBack();
+  await expect(fiche).toHaveAccessibleName("Payer l'électricité (e2e-22)");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan22-tache.png` });
+  await fiche.getByRole("button", { name: "Reporter à demain" }).click();
+  await expect(open).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        (
+          await pool.query<{ d: string; s: string }>(`SELECT due_on::text AS d, series_due_on::text AS s FROM tasks WHERE item_id = $1`, [
+            task.id,
+          ])
+        ).rows[0],
+    )
+    .toEqual({ d: addDays(today, 1), s: today });
+  await expect(feed.locator(".feed-row", { hasText: "Payer l'électricité (e2e-22)" })).toHaveCount(0);
+
+  // Tâche partielle, depuis « Qui attend quoi » (hors du fil) : sans date, sans montant ni répétition.
+  await createTask(pool, { title: "Attendre le devis (e2e-22)", status: "waiting", waitingFor: "le plombier" }, "owner");
+  await page.goto("/");
+  const waiting = page.getByRole("region", { name: /^Qui attend quoi/ });
+  await waiting.getByRole("button", { name: "Attendre le devis (e2e-22)", exact: true }).click();
+  await expect(fiche.locator(".fiche-when")).toHaveText("Sans date");
+  await expect(facts).not.toContainText("Répétition");
+  await expect(facts).toContainText("le plombier");
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+
+  // ── Mail complet, depuis « On t'attend » : priorité, pièce jointe, réponse prête, projet ; la tâche liée d'un double clic = une.
+  const reply = await mail("e2e-22-m", "Feuille de match à renvoyer (e2e-22)", "Bonjour, la feuille en pièce jointe.", {
+    urgency: 4,
+    needsReply: true,
+    contextId: "tigerstorm",
+    dueOn: addDays(today, 2),
+    summary: "Renvoyer la feuille de match signée (e2e-22)",
+    attachments: [{ id: "pj", filename: "Feuille-de-match.pdf", mimeType: "application/pdf", size: 20480, inline: false }],
+  });
+  await pool.query(
+    `INSERT INTO mail_drafts (mail_item_id, to_addresses, subject, body, ai_generated, message_id_header)
+     VALUES ($1, '[{"name":null,"address":"camille@example.test"}]', 'Re: Feuille', 'Voici la feuille signée.', true, '<e2e-22@example.test>')`,
+    [reply],
+  );
+  const sent: string[] = [];
+  const watch = (request: import("@playwright/test").Request) => {
+    if (request.method() !== "GET" && /\/send|\/archive/.test(request.url())) sent.push(request.url());
+  };
+  page.on("request", watch);
+  await page.reload();
+  await waiting.getByRole("button", { name: "Feuille de match à renvoyer (e2e-22)", exact: true }).click();
+  await expect(fiche.locator(".fiche-when")).toContainText("critique");
+  await expect(facts).toContainText("Feuille-de-match.pdf");
+  await expect(facts).toContainText("oui, à relire (préparée par SYLAS)");
+  await expect(fiche.getByRole("link", { name: "Relire la réponse" })).toHaveAttribute("href", `/mails/${reply}#reponse`);
+  await expect(links.getByRole("link", { name: /Projet · Tigerstorm/ })).toHaveAttribute("href", "/projets/tigerstorm");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan22-mail.png` });
+  const created = () => count(`SELECT count(*) AS n FROM item_links WHERE to_item_id = $1 AND relation = 'created_from'`, [reply]);
+  await links.getByRole("button", { name: /Créer « Renvoyer la feuille de match signée \(e2e-22\) »/ }).dblclick();
+  await expect(links.getByRole("button", { name: /Tâche · Renvoyer la feuille de match signée \(e2e-22\)/ })).toBeVisible();
+  await expect(
+    fiche.getByText(/^Tâche créée : « Renvoyer la feuille de match signée \(e2e-22\) »\.$|^La tâche existait déjà/),
+  ).toBeVisible();
+  expect(await created()).toBe(1);
+  page.off("request", watch);
+  expect(sent).toEqual([]);
+  await page.keyboard.press("Escape");
+
+  // Mail partiel, depuis la liste des mails (« Aperçu ») : pièce jointe indisponible, pas de réponse à relire ; « précédent » revient à la liste.
+  const info = await mail("e2e-22-p", "Info sans réponse (e2e-22)", "Pour info.", {
+    urgency: 3,
+    attachments: [{ id: "pj2", filename: "Annexe.pdf", mimeType: "application/pdf", size: 1024, inline: false }],
+  });
+  await pool.query(`UPDATE mail_messages SET removed_remotely_at = now() WHERE item_id = $1`, [info]);
+  await page.goto("/mails");
+  await page.getByRole("button", { name: "Aperçu : Info sans réponse (e2e-22)" }).click();
+  await expect(facts).toContainText("Annexe.pdf · indisponible : supprimée chez le fournisseur");
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Relire la réponse » indisponible : ce mail n'attend pas de réponse");
+  await expect(fiche.getByRole("link", { name: "Ouvrir le mail" })).toHaveAttribute("href", `/mails/${info}`);
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(/\/mails$/);
+
+  // ── À valider, depuis la carte « À valider » : le périmètre et l'incertain avant confirmation, puis seuls les échecs relancés.
+  await pool.query(
+    `INSERT INTO finance_accounts (connector_id, remote_id, name) VALUES ('e2e-22-actual', 'compte', 'Compte (e2e-22)') ON CONFLICT DO NOTHING`,
+  );
+  await pool.query(
+    `INSERT INTO finance_categories (connector_id, remote_id, name, group_name) VALUES ('e2e-22-actual', 'courses', 'Courses', 'Vie'), ('e2e-22-actual', 'transport', 'Transport', 'Vie')
+     ON CONFLICT DO NOTHING`,
+  );
+  const proposal = async (key: string, label: string, cents: number, category: string, confidence: number) => {
+    const item = await createItem(
+      pool,
+      { kind: "transaction", title: label, source: "e2e-22-actual", externalId: key },
+      "connector:e2e-22-actual",
+    );
+    await pool.query(
+      `INSERT INTO finance_transactions (item_id, connector_id, remote_id, account_remote_id, booked_on, amount_cents, payee, fingerprint,
+                                         suggestion_status, suggested_category_remote_id, suggestion_confidence, suggested_at)
+       VALUES ($1, 'e2e-22-actual', $2, 'compte', $3, $4, $5, $2, 'proposed', $6, $7, now())`,
+      [item.id, key, today, cents, label, category, confidence],
+    );
+    return item.id;
+  };
+  const sure = await proposal("e2e-22-1", "Supermarché (e2e-22)", -4520, "courses", 0.97);
+  const changed = await proposal("e2e-22-2", "Boulangerie (e2e-22)", -420, "courses", 0.95);
+  const unsure = await proposal("e2e-22-3", "Paiement Exemple (e2e-22)", -1500, "transport", 0.62);
+  await page.goto("/");
+  await page
+    .getByRole("region", { name: /^À valider/ })
+    .getByRole("button", { name: /^Classer \d+ transactions? proposées? par Claude$/ })
+    .click();
+  await expect(page).toHaveURL(/fiche=valider%3Aclassement/);
+  await expect(fiche.locator(".fiche-tag")).toHaveText("À valider");
+  await expect(facts).toContainText("Budget (e2e-22)");
+  await expect(facts).toContainText("« Paiement Exemple (e2e-22) »");
+  await expect(fiche.getByRole("link", { name: "Voir une par une" })).toHaveAttribute("href", "/finances/transactions?vue=a-classer");
+  await fiche.getByRole("button", { name: "Tout valider" }).click();
+  const scope = fiche.getByRole("group", { name: "Avant de confirmer" });
+  await expect(scope).toContainText("à regarder : ");
+  await expect(scope).toContainText("« Paiement Exemple (e2e-22) »");
+  // Rien n'est parti avant la confirmation.
+  const status = async (id: string) =>
+    (await pool.query<{ s: string }>(`SELECT suggestion_status AS s FROM finance_transactions WHERE item_id = $1`, [id])).rows[0]!.s;
+  expect(await status(sure)).toBe("proposed");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = (await fiche.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan22-valider-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // Écartée entre-temps : un échec, pas une panne ; les autres passent.
+  await pool.query(`UPDATE finance_transactions SET suggestion_status = 'rejected' WHERE item_id = $1`, [changed]);
+  await scope.getByRole("button", { name: /^Valider les \d+$/ }).click();
+  await expect(fiche.getByText(/catégories validées ; 1 échec/)).toBeVisible();
+  expect([await status(sure), await status(unsure), await status(changed)]).toEqual(["accepted", "accepted", "rejected"]);
+  await page.keyboard.press("Escape");
+
+  // Une écriture vers Actual abandonnée : la fenêtre, ouverte depuis Finances, ne relance qu'elle.
+  await pool.query(
+    `UPDATE finance_category_outbox SET status = 'failed', attempts = 10, last_error = 'Actual injoignable', done_at = now()
+      WHERE transaction_item_id = $1 AND status = 'pending'`,
+    [unsure],
+  );
+  await page.goto("/finances");
+  await page.getByRole("button", { name: "Valider les propositions de Claude" }).click();
+  await expect(facts).toContainText("« Paiement Exemple (e2e-22) » — Actual ne répondait pas");
+  await fiche.getByRole("button", { name: "Réessayer les échecs" }).click();
+  await expect(fiche.getByText(/écritures? relancées? vers Actual\./)).toBeVisible();
+  await expect
+    .poll(() => count(`SELECT count(*) AS n FROM finance_category_outbox WHERE transaction_item_id = $1 AND status = 'pending'`, [unsure]))
+    .toBe(1);
+  expect(
+    await count(`SELECT count(*) AS n FROM finance_category_outbox WHERE transaction_item_id = $1 AND status = 'pending'`, [sure]),
+  ).toBe(1);
+  await page.keyboard.press("Escape");
+
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-22)%' AND archived_at IS NULL`);
+  // Les comptes d'essai partent avec leurs mails et leurs écritures : rien ne reste en attente pour la suite.
+  await pool.query(`DELETE FROM connectors WHERE id IN ('e2e-22', 'e2e-22-actual')`);
 });

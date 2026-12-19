@@ -13,7 +13,7 @@ import { HabitChecklist } from "@/components/journal/journal-forms";
 import { PendingWorkoutActions } from "@/components/sport/workout-forms";
 import { toTaskItem } from "@/components/tasks/to-item";
 import { DayFeed } from "@/components/today/day-feed";
-import { meetingUrl, sortFeed, type FeedEntry } from "@/lib/today-feed";
+import { feedFiche, meetingUrl, sortFeed, type FeedEntry } from "@/lib/today-feed";
 import { NextUp } from "@/components/today/next-up";
 import { NextTrip } from "@/components/today/next-trip";
 import { TodayFrame } from "@/components/today/today-frame";
@@ -21,6 +21,9 @@ import { ProjectsPanel } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
 import { FinancesPanel } from "@/components/today/finances";
 import { SportViews } from "@/components/today/sport-views";
+import { acceptedOverlaps, dismissedOverlapSuggestions, flexibleEvents } from "@/domains/calendar/overlaps";
+import { eventsWithSyncTrouble } from "@/domains/calendar/outbox";
+import { slotKey } from "@/lib/overlaps";
 import type { HealthView } from "@/components/today/health-grid";
 import { HEALTH_TILES, healthFrom, healthTiles } from "@/lib/health-tiles";
 import { metricCoverage, readMetric, readSleepHours } from "@/domains/health/metrics";
@@ -39,14 +42,14 @@ import {
   momentOf,
   nextUp,
   weekOverview,
+  type MoveLock,
   sportSeries,
-  yearAgo,
   type Moment,
   type UpcomingItem,
 } from "@/lib/today";
 import { listOccurrences, type OccurrenceView } from "@/domains/calendar/events";
 import { listCategories } from "@/domains/tasks/categories";
-import { countTaskViews, listTasks, type Task } from "@/domains/tasks/tasks";
+import { countTaskViews, listTasks, tasksPlannedIn, type Task } from "@/domains/tasks/tasks";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listNotifications } from "@/lib/notifications/notifications";
 import { listModules } from "@/lib/modules/settings";
@@ -76,7 +79,10 @@ import { READINESS_LABELS, READINESS_REASON_LABELS, readinessSuggestsLight } fro
 import { getReadiness } from "@/domains/sport/readiness-store";
 import { rotationState, workoutFacts } from "@/domains/sport/workouts";
 import { getMonthlyIdea } from "@/domains/halloffame/ideas";
-import { listTrophies } from "@/domains/halloffame/trophies";
+import { lifeTimeline } from "@/domains/halloffame/timeline";
+import { hallBand } from "@/lib/hall-band";
+import { HallBand } from "@/components/today/hall-band";
+import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import { countdown } from "@/domains/travel/format";
 import { listTrips } from "@/domains/travel/trips";
 import { quoteOfDay } from "@/domains/notes/quotes";
@@ -118,6 +124,8 @@ type Fact = {
   tone?: "critical" | "warning";
   external?: boolean;
   prepare?: { title: string; text: string };
+  /** Plan unique 19 : la ligne ouvre une fiche (`anniversaire:<id>`) plutôt qu'une page. */
+  fiche?: string;
 };
 
 /**
@@ -216,9 +224,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     allowancesOn ? listAllowanceCaps(pool) : [],
     allowancesOn ? listAllowances(pool, { from: `${thisYear}-01-01` }) : [],
   ]);
-  const [trips, trophies, idea, quote, plants, listings, openLoans, objects] = await Promise.all([
+  const [trips, timeline, idea, quote, plants, listings, openLoans, objects] = await Promise.all([
     travelOn ? listTrips(pool, today) : [],
-    hallOn ? listTrophies(pool, { limit: 500 }) : [],
+    // Plan unique 17 : le bandeau se compose depuis la frise de vie ; sans le module Voyages, ni voyages ni photos.
+    hallOn ? lifeTimeline(pool, { trips: travelOn }, today) : [],
     hallOn ? getMonthlyIdea(pool, today.slice(0, 7)) : null,
     notesOn ? quoteOfDay(pool, today) : null,
     homesteadOn ? listPlants(pool) : [],
@@ -309,6 +318,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         action: visio ? { kind: "link", label: "Rejoindre", href: visio, external: true } : undefined,
         href: eventHref(o),
         hrefLabel: "Ouvrir le rendez-vous",
+        fiche: `evenement:${o.eventId}${o.recurring ? `@${o.start.toISOString()}` : ""}`,
         habit: eventHabit(o.eventId, o.title),
         eventId: o.eventId,
         vacationHref: vacationHref(o.contextId, today),
@@ -345,6 +355,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             : { kind: "task-done", taskId: t.id, label: "Fait" },
         href: `/taches/${t.id}`,
         hrefLabel: "Ouvrir la tâche",
+        fiche: `tache:${t.id}`,
         taskId: done ? undefined : t.id,
         details: [
           { label: "Heure", value: t.dueTime! },
@@ -372,6 +383,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       action: s.pending > 0 ? { kind: "slot-taken", date: today, time: s.time, label: "C'est pris" } : undefined,
       href: "/sante/prises",
       hrefLabel: "Détail des prises",
+      fiche: `prises:${today}T${s.time}`,
       details: [{ label: "À prendre", value: `${s.pending} sur ${s.entries.length}` }],
     })),
     // Colis attendus aujourd'hui : la journée, sans heure inventée.
@@ -395,6 +407,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           : { kind: "link", label: "Suivre", href: "/mails?vue=commandes#colis" },
         href: "/mails?vue=commandes#colis",
         hrefLabel: "Voir les commandes",
+        fiche: `colis:${p.itemId}`,
         details: [{ label: "Commande", value: [p.merchant, p.orderNumber ?? ""].filter(Boolean).join(" · ") }],
       })),
     // La séance du jour, prévue ou faite (barrée).
@@ -421,6 +434,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             action: sportPlan.kind === "planned" ? { kind: "link", label: "Commencer", href: "/sport/seances" } : undefined,
             href: "/sport/seances",
             hrefLabel: "Ouvrir les séances",
+            fiche: `seance:${today}`,
             details: [{ label: "Séance", value: sportPlan.routine!.name }],
           } satisfies FeedEntry,
         ]
@@ -442,6 +456,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       action: { kind: "link", label: m.triage.needsReply ? "Répondre" : "Ouvrir", href: `/mails/${m.itemId}` },
       href: `/mails/${m.itemId}`,
       hrefLabel: "Ouvrir le mail",
+      // Une facture ouvre sa fenêtre d'échéance (plan unique 21) ; un autre mail à date garde celle du mail.
+      fiche: m.triage.type === "facture" ? `echeance:${m.itemId}` : `mail:${m.itemId}`,
       details: [{ label: "Échéance", value: "aujourd'hui" }],
     })),
   ]);
@@ -471,9 +487,34 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const focusTask = current?.item.kind === "task" ? current.item.id : undone[0]?.id;
 
   // ── Semaine et projets ─────────────────────────────────────────────────
+  // Plan unique 15 : une paire gardée (« Garder les deux cette fois ») ne compte plus comme conflit.
+  const weekSlotKey = (o: (typeof weekEvents)[number]) => slotKey({ kind: "event", id: o.eventId, start: o.start, end: o.end });
+  const acceptedPairs = agendaOn ? await acceptedOverlaps(pool, weekEvents.map(weekSlotKey)) : new Set<string>();
+  // Plan unique 16 : ce que la proposition « Déplacer » peut bouger, et les propositions déjà ignorées.
+  const weekIds = agendaOn ? [...new Set(weekEvents.map((o) => o.eventId))] : [];
+  const [dismissedSuggestions, weekFlexible, weekSyncTrouble, weekPlanned] = await Promise.all([
+    agendaOn ? dismissedOverlapSuggestions(pool, weekEvents.map(weekSlotKey)) : Promise.resolve(new Set<string>()),
+    flexibleEvents(pool, weekIds),
+    eventsWithSyncTrouble(pool, weekIds),
+    tasksPlannedIn(pool, weekIds),
+  ]);
+  const moveLock = (o: (typeof weekEvents)[number]): MoveLock | null =>
+    !o.writable
+      ? "readonly"
+      : o.recurring
+        ? "recurring"
+        : weekSyncTrouble.has(o.eventId)
+          ? "sync"
+          : weekPlanned.has(o.eventId)
+            ? "task"
+            : null;
   const week = weekOverview(
     monday,
     (agendaOn ? weekEvents : []).map((o) => ({
+      slotKey: weekSlotKey(o),
+      eventId: o.eventId,
+      lock: moveLock(o),
+      flexible: weekFlexible.has(o.eventId),
       id: `${o.eventId}-${o.start.toISOString()}`,
       title: o.title,
       start: o.start,
@@ -487,6 +528,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     openTasks
       .filter((t) => t.dueOn && t.dueOn >= monday && t.dueOn <= sunday)
       .map((t) => ({ id: t.id, title: t.title, dueOn: t.dueOn!, contextId: t.contextId, contextColor: t.contextColor })),
+    acceptedPairs,
   );
   const projects = buildProjectCards(contexts, hubApps, openTasks, weekEvents, today, now);
 
@@ -506,7 +548,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       kind: "Anniversaire",
       text: `${p.displayName}${b.age ? `, ${b.age} ans` : ""} · ${b.inDays === 0 ? "aujourd'hui" : formatDay(b.date)}`,
       href: `/contacts/${p.id}`,
-      action: "Fiche",
+      action: "Ouvrir",
+      fiche: `anniversaire:${p.id}`,
       tone: b.inDays === 0 ? "warning" : undefined,
     });
   }
@@ -517,13 +560,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         : p.expectedOn
           ? `attendu ${formatDay(p.expectedOn)}`
           : "en route";
-    // Le lien de suivi vient d'un mail (contenu externe) : seulement une adresse https entière.
-    const tracking = p.trackingUrl && /^https:\/\/[^\s]+$/.test(p.trackingUrl) ? p.trackingUrl : null;
-    facts.push(
-      tracking
-        ? { kind: "Colis", text: `${p.title} · ${when}`, href: tracking, action: "Suivre", external: true }
-        : { kind: "Colis", text: `${p.title} · ${when}`, href: `/elements/${p.itemId}`, action: "Voir" },
-    );
+    // La ligne ouvre la fenêtre du colis (plan unique 21) : « Suivre le colis » et « Marquer reçu » y sont.
+    facts.push({
+      kind: "Colis",
+      text: `${p.title} · ${when}`,
+      href: `/elements/${p.itemId}`,
+      action: "Ouvrir",
+      fiche: `colis:${p.itemId}`,
+    });
   }
   // Un document à la fois (les deux plus proches), puis le reste en une ligne.
   for (const d of renewDocs.slice(0, 2)) {
@@ -640,6 +684,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const plan = rotation?.plan ?? null;
   const lightSession = Boolean(readiness && readinessSuggestsLight(readiness.level));
   const toClassify = budgets.reduce((n, b) => n + b.toClassify, 0);
+  // Plan unique 22 : le lot de catégories proposées par Claude, et les écritures vers Actual en échec, se valident dans une fenêtre.
+  const classProposals = budgets.reduce((n, b) => n + b.proposals, 0);
+  const failedWrites = budgets.reduce((n, b) => n + b.failedWrites, 0);
   // « On t'attend » : les mails à traiter qui demandent une réponse (le tri l'a dit), les plus urgents d'abord.
   const replyMails = mails.filter((m) => m.triage.needsReply !== false).slice(0, 3);
   // Lot 20 : ce qui attend une réponse dans Slack (messages privés, mentions), relevé par le connecteur.
@@ -693,9 +740,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // ── Habitudes et Hall of Fame ──────────────────────────────────────────
   const todayHabits = habits.filter((h) => h.scheduled);
   const habitsDone = todayHabits.filter((h) => h.state === "done").length;
-  const lastTrophies = trophies.slice(0, 4);
-  const oneYearAgo = yearAgo(
-    trophies.map((t) => ({ id: t.id, title: t.title, on: t.earnedOn })),
+  const hallCards = hallBand(
+    timeline.flatMap((y) => y.entries),
     today,
   );
 
@@ -979,7 +1025,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
 
           <div className="today-boxes">
-            {assistantOn && (
+            {(assistantOn || classProposals + failedWrites > 0) && (
               <Panel
                 id="propositions"
                 title="À valider"
@@ -991,7 +1037,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   </span>
                 }
               >
-                {proposals.length === 0 ? (
+                {classProposals + failedWrites > 0 && (
+                  <p className="validate-batch">
+                    <FicheButton fiche="valider:classement" className="btn small">
+                      {classProposals > 0
+                        ? `Classer ${plural(classProposals, "transaction")} proposée${classProposals > 1 ? "s" : ""} par Claude`
+                        : `${plural(failedWrites, "catégorie")} à réécrire dans Actual`}
+                    </FicheButton>
+                  </p>
+                )}
+                {!assistantOn ? null : proposals.length === 0 ? (
                   <Empty>Aucune proposition de SYLAS en attente.</Empty>
                 ) : (
                   <div className="stack" style={{ gap: 8 }}>
@@ -1007,7 +1062,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             )}
             {mailsOn && (
               <Panel id="mails" title="Mails à traiter" span={12} aside={mailCounts ? <b>{mailCounts["a-traiter"]}</b> : undefined}>
-                <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact />
+                <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact preview />
                 <Link className="lnk" href="/mails">
                   Boîte unifiée →
                 </Link>
@@ -1059,7 +1114,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     </span>
                     <span className="fact-text">{f.text}</span>
                     {/* Le nom accessible reprend la ligne : cinq « Voir » d'affilée ne disent rien à l'oreille. */}
-                    {f.prepare ? (
+                    {f.fiche ? (
+                      <FicheButton fiche={f.fiche} className="fact-open tiny" label={`${f.action} : ${f.text}`}>
+                        {f.action}
+                      </FicheButton>
+                    ) : f.prepare ? (
                       <PrepareMessage
                         action={f.action}
                         label={f.text}
@@ -1262,7 +1321,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                                   Mail
                                 </span>
                                 <span className="fact-text">
-                                  <Link href={`/mails/${m.itemId}`}>{subject}</Link>
+                                  {/* Plan unique 22 : la ligne ouvre la fenêtre du mail (résumé, pièce jointe, réponse prête, tâche liée). */}
+                                  <FicheButton fiche={`mail:${m.itemId}`} className="fact-title-open">
+                                    {subject}
+                                  </FicheButton>
                                   <span className="fact-source">{m.from?.name || m.from?.address || "expéditeur inconnu"}</span>
                                 </span>
                                 <span className="fact-age" data-tone={ageTone(age, 2, 3)}>
@@ -1324,7 +1386,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                                 Tâche
                               </span>
                               <span className="fact-text">
-                                <Link href={`/taches/${t.id}`}>{t.title}</Link>
+                                {/* Plan unique 22 : la ligne ouvre la fenêtre de la tâche. */}
+                                <FicheButton fiche={`tache:${t.id}`} className="fact-title-open">
+                                  {t.title}
+                                </FicheButton>
                                 <span className="fact-source">{t.waitingFor ?? "une réponse"}</span>
                               </span>
                               <span className="fact-age" data-tone={ageTone(age, 7, 14)}>
@@ -1390,7 +1455,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           week={week}
           today={today}
           hats={contexts.filter((c) => c.color).map((c) => ({ id: c.id, label: c.label, color: c.color! }))}
-          suggestion={conflictSuggestion(week, today, now)}
+          suggestion={conflictSuggestion(week, today, now, acceptedPairs, dismissedSuggestions)}
         />
       )}
 
@@ -1406,34 +1471,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {projects.length > 0 && <ProjectsPanel projects={projects} />}
 
-      {hallOn && (
-        <Panel id="hall-of-fame" title="Hall of Fame" span={12} aside={<Link href="/hall-of-fame">Tout voir</Link>}>
-          {lastTrophies.length === 0 && !idea && oneYearAgo.length === 0 ? (
-            <Empty>Pas encore de trophée : le premier record ou le premier nouveau pays en apportera.</Empty>
-          ) : (
-            <div className="trophy-row">
-              {lastTrophies.map((t) => (
-                <Link key={t.id} className="trophy" href={`/hall-of-fame#trophee-${t.id}`}>
-                  <span className="trophy-title">{t.title}</span>
-                  <span className="tiny soft">{formatDay(t.earnedOn)}</span>
-                </Link>
-              ))}
-              {oneYearAgo.slice(0, 1).map((t) => (
-                <Link key={`an-${t.id}`} className="trophy" data-kind="year" href={`/hall-of-fame#trophee-${t.id}`}>
-                  <span className="tiny soft">Il y a un an</span>
-                  <span className="trophy-title">{t.title}</span>
-                </Link>
-              ))}
-              {idea && (
-                <Link className="trophy" data-kind="idea" href="/hall-of-fame/bucket-list">
-                  <span className="tiny soft">Idée du mois</span>
-                  <span className="trophy-title">{idea.title}</span>
-                </Link>
-              )}
-            </div>
-          )}
-        </Panel>
-      )}
+      {hallOn && <HallBand cards={hallCards} today={today} idea={idea} />}
+
+      {/* Plan unique 18 : la fenêtre unique des lignes du fil, ouverte par l'adresse (`?fiche=`). */}
+      <FicheHost
+        kinds={["evenement", "tache", "mail", "colis", "anniversaire", "seance", "prises", "echeance", "projet", "valider"]}
+        previews={Object.fromEntries(feed.map((e) => [e.fiche, feedFiche(e)]))}
+      />
     </TodayFrame>
   );
 }

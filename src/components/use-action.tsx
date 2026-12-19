@@ -24,7 +24,11 @@ export function useAction() {
     setErrorCode(e instanceof ApiError ? e.code : "");
   };
 
-  const run = async (work: () => Promise<unknown>, success = ""): Promise<boolean> => {
+  /**
+   * `refresh: false` : ne pas relire la page tout de suite (une fenêtre d'Aujourd'hui qui reste ouverte :
+   * le routeur réécrirait l'adresse sans la fenêtre, plan unique 22) ; l'appelant relit plus tard.
+   */
+  const run = async (work: () => Promise<unknown>, success = "", options: { refresh?: boolean } = {}): Promise<boolean> => {
     setBusy(true);
     setError("");
     setErrorCode("");
@@ -32,7 +36,7 @@ export function useAction() {
     try {
       await work();
       setNotice(success);
-      router.refresh();
+      if (options.refresh !== false) router.refresh();
       return true;
     } catch (e) {
       fail(e, "L'opération a échoué : réessaie.");

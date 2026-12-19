@@ -57,7 +57,7 @@ const writesGoThroughActions = {
         paths: [
           {
             name: "@/domains/tasks/tasks",
-            importNames: ["createTask", "createTaskLinkedTo", "updateTask", "setTaskStatus", "archiveTask"],
+            importNames: ["createTask", "createTaskLinkedTo", "updateTask", "setTaskStatus", "archiveTask", "postponeTask"],
             message: "Écriture d'une tâche : passer par une action (ownerAction, ADR 0045).",
           },
           {
@@ -83,6 +83,12 @@ const writesGoThroughActions = {
               "deletePayout",
             ],
             message: "Écriture d'une fenêtre de projet : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/calendar/overlaps",
+            importNames: ["acceptOverlap", "reactivateOverlap", "dismissOverlapSuggestion"],
+            message:
+              "Chevauchement gardé, réactivé ou proposition ignorée : actions « calendar.overlap.accept », « calendar.overlap.reactivate » et « calendar.overlap.dismiss_suggestion » (ADR 0045).",
           },
           {
             name: "@/domains/assistant/remarks",
@@ -113,6 +119,11 @@ const writesGoThroughActions = {
             name: "@/domains/tasks/deadlines",
             importNames: ["saveDeadline", "deleteDeadline"],
             message: "Échéance récurrente : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
+            name: "@/domains/finances/proposals",
+            importNames: ["acceptProposals", "retryFailedWrites"],
+            message: "Lot de propositions : actions « finances.suggestion.accept_all » et « finances.writes.retry_failed ».",
           },
           {
             name: "@/domains/finances/categories",
@@ -170,7 +181,7 @@ const writesGoThroughActions = {
           },
           {
             name: "@/domains/health/intakes",
-            importNames: ["recordIntake", "confirmSlot"],
+            importNames: ["recordIntake", "confirmSlot", "skipSlot"],
             message: "Prise notée : passer par une action (ownerAction, ADR 0045).",
           },
           {
@@ -203,6 +214,16 @@ const writesGoThroughActions = {
             name: "@/domains/mail/parcels",
             importNames: ["setParcelStatus"],
             message: "État d'un colis : action « mail.parcel.set_status ».",
+          },
+          {
+            name: "@/domains/mail/mail-tasks",
+            importNames: ["createTaskFromMail"],
+            message: "Tâche liée à un mail : action « mail.task.create ».",
+          },
+          {
+            name: "@/domains/mail/bills",
+            importNames: ["markBillPaid"],
+            message: "Facture payée : action « mail.bill.mark_paid ».",
           },
           {
             name: "@/domains/mail/triage",

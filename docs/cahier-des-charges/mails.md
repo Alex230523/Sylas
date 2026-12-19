@@ -53,11 +53,11 @@ Sécurité : un mail est une donnée non fiable (injection de prompt). L'IA qui 
 
 Détail technique : [src/domains/mail/README.md](../../src/domains/mail/README.md).
 
-- **Tables** (migration 0011) : `oauth_apps`, `oauth_states`, `mail_messages`, `mail_triage`, `mail_drafts`, `mail_outbox`, `parcels`.
-- **Événements émis** : `mail.received`, `mail.triaged`, `mail.reply_queued`, `mail.sent`, `mail.send_failed`, `mail.archive_requested`, `parcel.updated`, plus `item.*` du socle (dont `item.updated` : traité, brouillon, tri relancé) et `connector.sync_*`.
+- **Tables** (migration 0011) : `oauth_apps`, `oauth_states`, `mail_messages`, `mail_triage`, `mail_drafts`, `mail_outbox`, `parcels` ; `mail_bill_payments` (migration 0063, plan unique 21 : une facture notée payée dans SYLAS, statut local).
+- **Événements émis** : `mail.received`, `mail.triaged`, `mail.reply_queued`, `mail.sent`, `mail.send_failed`, `mail.archive_requested`, `parcel.updated`, `mail.bill_paid` (plan unique 21, sans montant ni tiers), plus `item.*` du socle (dont `item.updated` : traité, brouillon, tri relancé) et `connector.sync_*`.
 - **Événements écoutés** : aucun directement ; les règles du centre d'automatisations écoutent `mail.triaged`, `mail.received` et `mail.sent`.
 - **Écrans** : `/mails` (vues, comptes, recherche, colis), `/mails/[id]` (tri, actions, éléments liés, contenu, réponse), `/mails/digest`, Réglages › Mails, widgets « Mails à traiter » et « Colis » du cockpit.
-- **Routes** : `/api/mails/[id]` (traité), `/triage` (corriger), `/triage/relance`, `/draft` (proposer, enregistrer, supprimer), `/send`, `/archive`, `/html` ; `/api/parcels/[id]` ; `/api/mail/oauth-apps`, `/api/mail/accounts`, `/api/mail/accounts/[id]`, `/api/mail/oauth/retour`.
+- **Routes** : `/api/mails/[id]` (traité), `/triage` (corriger), `/triage/relance`, `/draft` (proposer, enregistrer, supprimer), `/send`, `/archive`, `/html`, `/payee` (facture payée, plan unique 21), `/tache` (tâche liée au mail, jamais deux fois, plan unique 22) ; `/api/parcels/[id]` ; `/api/mail/oauth-apps`, `/api/mail/accounts`, `/api/mail/accounts/[id]`, `/api/mail/oauth/retour`.
 - **Connecteurs** : `src/connectors/gmail.ts` (+ `google/`), `src/connectors/outlook.ts` (+ `microsoft/`), `src/connectors/oauth.ts`, `src/connectors/mail-accounts.ts`.
 - **Tests** : `tests/unit/mail.test.ts`, `tests/integration/mail.integration.ts` (faux Gmail et faux Graph), jeu de test du tri `tests/unit/ai-eval.test.ts` (+ `npm run ai:eval`), parcours E2E « mails » et « fiche d'un mail ».
 - **Recette** : [VERIFICATION-02.md](../recette/VERIFICATION-02.md).

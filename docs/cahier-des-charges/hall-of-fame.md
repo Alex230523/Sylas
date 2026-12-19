@@ -11,6 +11,7 @@ La mémoire des réussites : trophées automatiques, billets, frise de vie, obje
 - Trophées automatiques. — **Livré** ([ADR 0031](../decisions/0031-hall-of-fame.md)) : record battu, médaille, compétence maîtrisée et objectif du Sport, nouveau pays, ligne de la bucket list cochée, objectif de l'année atteint ; chacun une seule fois (code unique), rattrapés chaque matin ; trophées ajoutés à la main (un permis, un diplôme…).
 - Historique des billets (ciné, concerts, voyages, événements). — **Livré** : 15 sortes, à venir et passés, filtres par année et par sorte, rattachés seuls au voyage de leurs dates, au mail d'origine et à l'événement de l'agenda.
 - Frise de vie. — **Livré** : voyages, billets, trophées, lignes cochées et objectifs atteints, année par année.
+- Bandeau d'Aujourd'hui (plan unique 17). — **Livré** : le souvenir d'il y a un an en premier, puis les plus récents, avec la couverture du voyage quand SYLAS en connaît une ; chaque carte ouvre la fiche précise (trophée, billet, ligne), ou l'album du voyage. Sans le module Voyages, ni voyages ni photos.
 - Objectifs annuels à progression automatique. — **Livré** : mesures calculées (pays, nouveaux pays, voyages, billets, séances, kilomètres, trophées, bucket list) ou tenues à la main ; rythme par rapport à l'année écoulée.
 - Récap annuel. — **Livré** : chiffres de l'année et texte du cadre hexagonal (huit lignes), proposé par Claude Sonnet ou composé par SYLAS, réécrit par Alex.
 - Bucket list (liste « Lore » de Notion) : lignes ajoutées, renommées, cochées avec leur date ; idée du mois.

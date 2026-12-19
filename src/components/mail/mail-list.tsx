@@ -1,23 +1,28 @@
 import Link from "next/link";
 import { ContextChip, Empty } from "../hud";
 import { formatAgo, formatDue } from "../format";
+import { FicheButton } from "../today/fiche-dialog";
 import type { MailListItem } from "@/domains/mail/inbox";
 import { MAIL_TYPE_LABELS, senderLabel, URGENCY_LABELS } from "@/domains/mail/message";
 
 /**
  * Liste de mails (boîte unifiée, cockpit) : expéditeur, objet, résumé de l'IA,
- * type, urgence, échéance, compte et contexte. Composant serveur, sans état.
+ * type, urgence, échéance, compte et contexte. Composant serveur, sans état ; l'échéance d'une
+ * facture ouvre sa fenêtre (la page doit poser un `FicheHost` qui l'accepte).
  */
 export function MailList({
   mails,
   today,
   empty,
   compact = false,
+  preview = false,
 }: {
   mails: MailListItem[];
   today: string;
   empty: string;
   compact?: boolean;
+  /** Un bouton « Aperçu » par mail, qui ouvre sa fenêtre (plan unique 22) : la page pose un `FicheHost` qui l'accepte. */
+  preview?: boolean;
 }) {
   if (!mails.length) return <Empty>{empty}</Empty>;
   return (
@@ -48,13 +53,29 @@ export function MailList({
                   {URGENCY_LABELS[m.triage.urgency]!}
                 </span>
               )}
-              {due && (
-                <span className="due mono tiny" data-tone={due.tone}>
-                  {due.label}
-                </span>
-              )}
+              {due &&
+                (m.triage.type === "facture" ? (
+                  // Une facture à date ouvre sa fenêtre d'échéance (plan unique 21) : montant, communication, « Marquer payée ».
+                  <FicheButton
+                    fiche={`echeance:${m.itemId}`}
+                    className="due due-open"
+                    tone={due.tone}
+                    label={`Échéance ${due.label} : ${m.subject || "(sans objet)"}`}
+                  >
+                    {due.label}
+                  </FicheButton>
+                ) : (
+                  <span className="due mono tiny" data-tone={due.tone}>
+                    {due.label}
+                  </span>
+                ))}
               {!compact && m.contextLabel && <ContextChip label={m.contextLabel} color={m.contextColor} />}
               {m.hasAttachments && <span className="mono tiny muted">Pj</span>}
+              {preview && (
+                <FicheButton fiche={`mail:${m.itemId}`} className="due-open mail-preview" label={`Aperçu : ${m.subject || "(sans objet)"}`}>
+                  Aperçu
+                </FicheButton>
+              )}
             </div>
           </li>
         );

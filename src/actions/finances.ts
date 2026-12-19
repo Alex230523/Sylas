@@ -12,6 +12,7 @@ import {
 import { advanceSchema, markAdvance } from "../domains/finances/advances";
 import { acceptSuggestion, rejectSuggestion, setTransactionCategory, undoAutoCategory } from "../domains/finances/categories";
 import { financeSettingsPatchSchema, updateFinanceSettings } from "../domains/finances/settings";
+import { acceptAllSchema, acceptProposals, retryFailedWrites } from "../domains/finances/proposals";
 import { defineAction } from "./action";
 
 /**
@@ -48,6 +49,31 @@ export const decideSuggestionAction = defineAction({
   input: z.object({ id: transactionId, decision: z.enum(["accepter", "ecarter"]) }),
   run: ({ db, actor }, input) =>
     input.decision === "accepter" ? acceptSuggestion(db, input.id, actor) : rejectSuggestion(db, input.id, actor),
+});
+
+/**
+ * Plan unique 22 : « Tout valider » le lot montré dans la fenêtre « À valider », et seulement lui.
+ * Interdit à une IA comme la décision une par une : c'est le choix d'Alex.
+ */
+export const acceptAllSuggestionsAction = defineAction({
+  name: "finances.suggestion.accept_all",
+  module: "finances",
+  summary: "Valider d'un coup les catégories proposées par Claude (le lot montré)",
+  effect: "update",
+  agents: "forbidden",
+  input: acceptAllSchema,
+  run: ({ db, actor }, input) => acceptProposals(db, input.itemIds, actor),
+});
+
+/** Plan unique 22 : relancer seulement les écritures vers Actual restées en échec. */
+export const retryFailedWritesAction = defineAction({
+  name: "finances.writes.retry_failed",
+  module: "finances",
+  summary: "Relancer les catégories qui n'ont pas pu être écrites dans Actual",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({}),
+  run: ({ db, actor }) => retryFailedWrites(db, actor),
 });
 
 export const undoAutoCategoryAction = defineAction({

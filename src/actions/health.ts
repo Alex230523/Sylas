@@ -13,7 +13,7 @@ import {
   saveHealthProfile,
 } from "../domains/health/dossier";
 import { addShoppingItem, clearDoneShopping, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
-import { confirmSlot, intakeInputSchema, recordIntake, slotInputSchema } from "../domains/health/intakes";
+import { confirmSlot, intakeInputSchema, recordIntake, skipSlot, slotInputSchema } from "../domains/health/intakes";
 import {
   appointmentInputSchema,
   appointmentNotesSchema,
@@ -277,6 +277,17 @@ export const confirmSlotAction = defineAction({
   effect: "create",
   input: slotInputSchema,
   run: async ({ db, actor }, input) => ({ recorded: await confirmSlot(db, input, actor) }),
+});
+
+// Plan unique 20 : « Pas ce soir » depuis la fenêtre d'une prise, sans reconfirmer (rien n'est lu).
+export const skipSlotAction = defineAction({
+  ...health,
+  recentAuth: false,
+  name: "health.slot.skip",
+  summary: "Noter « pas ce soir » pour tout un créneau (rend le nombre de prises sautées)",
+  effect: "create",
+  input: slotInputSchema,
+  run: async ({ db, actor }, input) => ({ skipped: await skipSlot(db, input, actor) }),
 });
 
 // La liste des courses de la santé (compléments à racheter…) : pas de connexion

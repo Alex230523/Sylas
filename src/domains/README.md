@@ -2,30 +2,31 @@
 
 Un dossier par module, à partir du lot 1 (noms en anglais ; l'identifiant du module, en français, est celui de `src/lib/modules/registry.ts`).
 
-| Dossier       | Module                                                    | Lot | Contrat                        |
-| ------------- | --------------------------------------------------------- | --- | ------------------------------ |
-| `tasks/`      | Tâches (`taches`)                                         | 1   | [README](tasks/README.md)      |
-| `calendar/`   | Agenda (`agenda`)                                         | 1   | [README](calendar/README.md)   |
-| `mail/`       | Mails + tri IA (`mails`)                                  | 2   | [README](mail/README.md)       |
-| `assistant/`  | Assistant SYLAS (`assistant`)                             | 2   | [README](assistant/README.md)  |
-| `hub/`        | Méga hub business (`mega-hub`)                            | 2   | [README](hub/README.md)        |
-| `crm/`        | CRM perso/pro (`crm`)                                     | 3   | [README](crm/README.md)        |
-| `health/`     | Santé (`sante`)                                           | 3   | [README](health/README.md)     |
-| `documents/`  | Documents et admin (`documents`)                          | 3   | [README](documents/README.md)  |
-| `finances/`   | Finances (`finances`)                                     | 4   | [README](finances/README.md)   |
-| `sport/`      | Sport (`sport`)                                           | 5   | [README](sport/README.md)      |
-| `journal/`    | Journal et habitudes (`journal`)                          | 5   | [README](journal/README.md)    |
-| `travel/`     | Voyages et souvenirs (`voyages`)                          | 6   | [README](travel/README.md)     |
-| `halloffame/` | Hall of Fame et objectifs (`hall-of-fame`)                | 6   | [README](halloffame/README.md) |
-| `notes/`      | Notes (`notes`)                                           | 7   | [README](notes/README.md)      |
-| `homestead/`  | Homestead (`homestead`)                                   | 7   | [README](homestead/README.md)  |
-| `inventory/`  | Inventaire digital (`inventaire`)                         | 8   | [README](inventory/README.md)  |
-| `home/`       | Maison connectée (`maison-streameo`)                      | 9   | [README](home/README.md)       |
-| `streameo/`   | Streameo (`maison-streameo`)                              | 9   | [README](streameo/README.md)   |
-| `budget/`     | Budget de SYLAS (Réglages › Budget, sans interrupteur)    | 13  | [README](budget/README.md)     |
-| `business/`   | Fenêtres des projets (défraiements, sponsors, versements) | 14B | [README](business/README.md)   |
-| `members/`    | Proches invités et espaces partagés (Réglages › Proches)  | 16  | [README](members/README.md)    |
-| `offline/`    | Hors ligne : copie de l'appareil (page Hors ligne)        | 19  | [README](offline/README.md)    |
+| Dossier       | Module                                                     | Lot   | Contrat                        |
+| ------------- | ---------------------------------------------------------- | ----- | ------------------------------ |
+| `tasks/`      | Tâches (`taches`)                                          | 1     | [README](tasks/README.md)      |
+| `calendar/`   | Agenda (`agenda`)                                          | 1     | [README](calendar/README.md)   |
+| `mail/`       | Mails + tri IA (`mails`)                                   | 2     | [README](mail/README.md)       |
+| `assistant/`  | Assistant SYLAS (`assistant`)                              | 2     | [README](assistant/README.md)  |
+| `hub/`        | Méga hub business (`mega-hub`)                             | 2     | [README](hub/README.md)        |
+| `crm/`        | CRM perso/pro (`crm`)                                      | 3     | [README](crm/README.md)        |
+| `health/`     | Santé (`sante`)                                            | 3     | [README](health/README.md)     |
+| `documents/`  | Documents et admin (`documents`)                           | 3     | [README](documents/README.md)  |
+| `finances/`   | Finances (`finances`)                                      | 4     | [README](finances/README.md)   |
+| `sport/`      | Sport (`sport`)                                            | 5     | [README](sport/README.md)      |
+| `journal/`    | Journal et habitudes (`journal`)                           | 5     | [README](journal/README.md)    |
+| `travel/`     | Voyages et souvenirs (`voyages`)                           | 6     | [README](travel/README.md)     |
+| `halloffame/` | Hall of Fame et objectifs (`hall-of-fame`)                 | 6     | [README](halloffame/README.md) |
+| `notes/`      | Notes (`notes`)                                            | 7     | [README](notes/README.md)      |
+| `homestead/`  | Homestead (`homestead`)                                    | 7     | [README](homestead/README.md)  |
+| `inventory/`  | Inventaire digital (`inventaire`)                          | 8     | [README](inventory/README.md)  |
+| `home/`       | Maison connectée (`maison-streameo`)                       | 9     | [README](home/README.md)       |
+| `streameo/`   | Streameo (`maison-streameo`)                               | 9     | [README](streameo/README.md)   |
+| `budget/`     | Budget de SYLAS (Réglages › Budget, sans interrupteur)     | 13    | [README](budget/README.md)     |
+| `business/`   | Fenêtres des projets (défraiements, sponsors, versements)  | 14B   | [README](business/README.md)   |
+| `members/`    | Proches invités et espaces partagés (Réglages › Proches)   | 16    | [README](members/README.md)    |
+| `offline/`    | Hors ligne : copie de l'appareil (page Hors ligne)         | 19    | [README](offline/README.md)    |
+| `cockpit/`    | Fenêtres d'Aujourd'hui : lecture à l'ouverture (`cockpit`) | PU 18 | [README](cockpit/README.md)    |
 
 Le centre d'automatisations (`automatisations`, lot 2) n'a pas de dossier ici : il relie les modules, il vit dans [`src/automations`](../automations/README.md). L'IA (passerelle, prompts, jeu de test) est dans [`src/ai`](../ai/README.md).
 

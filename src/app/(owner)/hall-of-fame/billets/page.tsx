@@ -10,6 +10,7 @@ import { countriesByName, countryName } from "@/domains/travel/countries";
 import { listTrips } from "@/domains/travel/trips";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { TargetMark } from "@/components/target-mark";
 
 export const metadata = { title: "Billets" };
 
@@ -98,6 +99,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="stack">
+      <TargetMark />
       <div>
         <h1 className="page-title">Billets</h1>
         <p className="page-intro">
