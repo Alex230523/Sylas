@@ -356,9 +356,10 @@ test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en dou
   }
   await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveCount(1);
   await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveAttribute("href", "/hub");
-  // Contacts juste sous Mails (le nom d'un lien porte aussi son compteur éventuel).
+  // Mails, Messages puis Contacts (décision d'Alex du 19/12 ; le nom d'un lien porte aussi son compteur éventuel).
   const names = (await menu.getByRole("link").allInnerTexts()).map((n) => n.split("\n")[0]!.trim());
-  expect(names.indexOf("Contacts")).toBe(names.indexOf("Mails") + 1);
+  expect(names.indexOf("Messages")).toBe(names.indexOf("Mails") + 1);
+  expect(names.indexOf("Contacts")).toBe(names.indexOf("Messages") + 1);
   await expect(menu.getByRole("link", { name: "Courses", exact: true })).toBeVisible();
   await expectNoA11yViolations(page);
 

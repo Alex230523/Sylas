@@ -98,7 +98,7 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Ce qui change.**
 
 - Plus de titre « Domaines » : un fin trait décoratif (`.side-sep`, `aria-hidden`) et un espace régulier ; la règle `.side-label` est retirée de `globals.css` (plus aucun usage).
-- Entrées du quotidien : Aujourd'hui, Agenda, Tâches, Mails, **Contacts (juste sous Mails)**, Notes, **Projets (une seule fois, vers /hub ; marqué aussi sur une fenêtre /projets/…)**.
+- Entrées du quotidien : Aujourd'hui, Agenda, Tâches, Mails, **Contacts (juste sous Mails)**, Notes, — depuis le 19/12, décision d'Alex : Mails, Messages, puis Contacts — **Projets (une seule fois, vers /hub ; marqué aussi sur une fenêtre /projets/…)**.
 - Section « Organisation » supprimée après réaffectation : ses modules sont ceux du quotidien (`DAILY` dans `sitemap.ts`, jamais montré en section, mais qui garde leurs onglets : Tâches › Projets reste la vue métier `/taches/projets`, Mails › Newsletters, Contacts › Organisations, Notes › Graphe…). **Courses** passe dans la Maison.
 - **Déposer** quitte le menu et devient un onglet de **Documents** (`/documents`, `/deposer`) : l'adresse et les imports sont inchangés, la recherche ⌘K le propose (« Déposer un texte ou un document »).
 - **Vacances** est le premier onglet de Voyages (`/voyages`) ; la recherche dit « Vacances et voyages ».
@@ -568,5 +568,5 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 
 Demande d'Alex du 19/12 : intégrer les travaux de Codex/ChatGPT (module Messages, relève Beeper du Mac, corrections Outlook et Gmail), unifier GitHub et prévenir les conflits entre agents. Ce n'est pas une étape du plan ; l'étape 27 attend le prochain numéro d'Alex.
 
-- **Fait (branche `integration/messages`, pull request vers `main`)** : module Messages à part des Mails, migrations Messages sous leur nom de production et noms horodatés pour la suite ([ADR 0054](decisions/0054-noms-de-migrations-horodates.md)), `db:check` en CI, agent Python 2.0 (unique implémentation, empreintes relues, mise à jour sans perdre la progression), indicateur de la relève dans SYLAS, diagnostic des branchements de mails, règles communes des agents ([AGENTS.md](../AGENTS.md)). Détail : [évolution J](evolutions/2026-12-19-j-integration-messages.md).
+- **Fait (branche `integration/messages`, pull request vers `main`)** : module Messages à part des Mails, migrations Messages sous leur nom de production et noms horodatés pour la suite ([ADR 0054](decisions/0054-noms-de-migrations-horodates.md)), `db:check` en CI, agent Python 2.0 (unique implémentation, empreintes relues, mise à jour sans perdre la progression), indicateur de la relève dans SYLAS, diagnostic des branchements de mails, règles communes des agents ([AGENTS.md](../AGENTS.md)) ; dans le menu, Messages entre Mails et Contacts (choix d'Alex du 19/12). Détail : [évolution J](evolutions/2026-12-19-j-integration-messages.md).
 - **Reste à faire sur le Mac, après validation d'Alex** : sauvegarde, déploiement, `agent.py update`, vérification de l'indicateur, révocation de l'ancien jeton Messages, retrait de l'extension Chrome.
