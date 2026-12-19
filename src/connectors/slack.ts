@@ -95,7 +95,8 @@ export async function collectSlackWaiting(api: SlackApi, config: Config, now: Da
 export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config, Secrets> {
   return {
     kind: "slack",
-    module: "mails",
+    // Slack appartient au module Messages (19/12/2026) : couper Messages arrête aussi sa relève.
+    module: "messages",
     label: "Slack",
     description: "Messages privés et mentions qui attendent une réponse d'Alex, en lecture seule.",
     configSchema: slackConfigSchema,

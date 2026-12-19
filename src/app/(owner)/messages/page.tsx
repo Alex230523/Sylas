@@ -2,6 +2,8 @@ import { contactOptions } from "@/domains/messages/links";
 import { listContexts } from "@/lib/contexts/contexts";
 import { localDate } from "@/lib/time";
 import Link from "next/link";
+import { Empty } from "@/components/hud";
+import { isModuleEnabled } from "@/lib/modules/settings";
 import { requireOwnerPage } from "@/server/session";
 import { ShareMessage } from "@/components/messages/share";
 import { listShared } from "@/domains/messages/shared";
@@ -17,6 +19,16 @@ export const metadata = { title: "Messages" };
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ contact?: string; partage?: string }> }) {
   await requireOwnerPage();
   const db = getPool();
+  if (!(await isModuleEnabled(db, "messages"))) {
+    return (
+      <div className="stack">
+        <h1 className="page-title">Messages</h1>
+        <Empty>
+          Le module Messages est coupé : Slack et la relève du Mac ne sont plus lus. <Link href="/reglages/modules">Le rallumer</Link>.
+        </Empty>
+      </div>
+    );
+  }
   const slack = await getConnector(db, SLACK_CONNECTOR_ID);
   const { contact, partage } = await searchParams;
   const [rows, shared, contacts, all] = await Promise.all([

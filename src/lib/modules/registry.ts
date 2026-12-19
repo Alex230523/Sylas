@@ -1,5 +1,6 @@
 /**
- * Catalogue des modules de SYLAS, repris du plan directeur (20 modules, lots 0 à 9).
+ * Catalogue des modules de SYLAS, repris du plan directeur (20 modules, lots 0 à 9), plus Messages
+ * (intégration du 19/12/2026), séparé des Mails.
  *
  * C'est la source de vérité des métadonnées (nom, lot, difficulté, urgence) ;
  * la base ne garde que l'interrupteur choisi (table module_settings). Quand un
@@ -74,6 +75,17 @@ export const MODULES: readonly ModuleDefinition[] = [
     status: "en recette",
     toggleable: true,
     summary: "Boîte unifiée Outlook + Gmail, classement par contexte et type, résumé, échéance extraite, brouillon.",
+  },
+  {
+    id: "messages",
+    label: "Messages",
+    lot: 2,
+    difficulty: 3,
+    urgency: 4,
+    status: "en recette",
+    toggleable: true,
+    summary:
+      "Slack, et par le Mac (Beeper) WhatsApp, Messenger, Instagram et LinkedIn : ce qui attend une réponse, relié aux contacts, casquettes et tâches. Lecture seule, rien n'est envoyé.",
   },
   {
     id: "assistant",

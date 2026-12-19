@@ -13,6 +13,7 @@ import * as inventory from "./inventory";
 import * as journal from "./journal";
 import * as mail from "./mail";
 import * as members from "./members";
+import * as messages from "./messages";
 import * as spaces from "./spaces";
 import * as notes from "./notes";
 import * as organization from "./organization";
@@ -121,12 +122,12 @@ const ACTIONS = {
   "mail.task.create": mail.createMailTaskAction,
   "mail.sender_context.set": mail.setSenderContextAction,
   "mail.sender_context.remove": mail.removeSenderContextAction,
-  "messages.receive": mail.receiveAction,
-  "messages.share": mail.shareAction,
-  "messages.remove": mail.deleteSharedAction,
-  "slack.waiting.dismiss": mail.dismissSlackAction,
-  "slack.waiting.links": mail.slackLinksAction,
-  "slack.waiting.to_task": mail.slackToTaskAction,
+  "messages.receive": messages.receiveAction,
+  "messages.share": messages.shareAction,
+  "messages.remove": messages.deleteSharedAction,
+  "slack.waiting.dismiss": messages.dismissSlackAction,
+  "slack.waiting.links": messages.slackLinksAction,
+  "slack.waiting.to_task": messages.slackToTaskAction,
   "crm.person.create": crm.createPersonAction,
   "crm.person.update": crm.updatePersonAction,
   "crm.person.delete": crm.deletePersonAction,

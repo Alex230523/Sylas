@@ -4,7 +4,8 @@ import { OfflineKeeper } from "@/components/offline/offline-keeper";
 import { ModuleTabs, SideNav } from "@/components/shell/nav";
 import { ErrorAlerts } from "@/components/shell/error-alerts";
 import { unreadCount } from "@/lib/notifications/notifications";
-import { countSlackWaiting } from "@/domains/mail/slack";
+import { isModuleEnabled } from "@/lib/modules/settings";
+import { countMessagesToHandle } from "@/domains/messages/counts";
 import { countMailViews } from "@/domains/mail/inbox";
 import { getPool } from "@/server/runtime";
 import { getOwnerSession } from "@/server/session";
@@ -31,8 +32,8 @@ export default async function OwnerLayout({ children, modal }: { children: React
       (c) => c["a-traiter"],
       () => null,
     ),
-    Promise.all([countSlackWaiting(pool), pool.query<{ n: number }>("SELECT count(*)::int AS n FROM shared_messages")])
-      .then(([n, r]) => n + (r.rows[0]?.n ?? 0))
+    isModuleEnabled(pool, "messages")
+      .then((on) => (on ? countMessagesToHandle(pool) : 0))
       .catch(() => null),
   ]);
   // SYLAS n'est joignable que par Tailscale (adresse *.ts.net) : ailleurs, c'est un accès local.

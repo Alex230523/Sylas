@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { Actor } from "../../lib/audit/audit";
 import type { Keyring } from "../../lib/crypto/field-encryption";
 import { withTransaction, type Queryable } from "../../lib/db";
+import { AppError } from "../../lib/errors";
+import { isModuleEnabled } from "../../lib/modules/settings";
 import { notify } from "../../lib/notifications/notifications";
 import { shareSchema, shareMessage } from "./shared";
 
@@ -12,6 +14,8 @@ export const bridgeInput = z.strictObject({
     .max(20),
 });
 export async function receiveMessages(db: Queryable, keys: Keyring, input: z.infer<typeof bridgeInput>, actor: Actor) {
+  // Module coupé : la relève du Mac est refusée, et le dit (elle garde son curseur et réessaiera).
+  if (!(await isModuleEnabled(db, "messages"))) throw new AppError("CONFLICT", "Le module Messages est coupé dans SYLAS.");
   return withTransaction(db, async (client) => {
     let added = 0;
     for (const { digest, ...message } of input.items) {
@@ -25,9 +29,12 @@ export async function receiveMessages(db: Queryable, keys: Keyring, input: z.inf
       await notify(client, {
         level: "info",
         title: "Messages",
-        body: added === 1 ? "Un nouveau message reçu." : added + " nouveaux messages reçus.",
+        // Pas de compte : l'alerte reste la même tant qu'elle n'est pas lue, un nombre y serait vite faux.
+        body: "De nouveaux messages sont arrivés.",
         source: "messages",
         href: "/messages",
+        // Une seule alerte non lue à la fois : une relève toutes les deux minutes ne doit pas empiler les notifications.
+        dedupeKey: "messages:nouveaux",
         push: true,
       });
     return { added };

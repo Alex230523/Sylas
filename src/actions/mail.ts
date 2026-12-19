@@ -1,5 +1,3 @@
-import { linkInput, saveLinks } from "../domains/messages/links";
-import { bridgeInput, receiveMessages } from "../domains/messages/bridge";
 import { z } from "zod";
 import { discardDraft, draftInputSchema, queueReply, saveDraft } from "../domains/mail/drafts";
 import { setMailHandled } from "../domains/mail/inbox";
@@ -8,10 +6,8 @@ import { markBillPaid } from "../domains/mail/bills";
 import { createTaskFromMail } from "../domains/mail/mail-tasks";
 import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
 import { removeSenderContext, senderContextSchema, senderSchema, setSenderContext } from "../domains/mail/senders";
-import { dismissSlackWaiting, slackWaitingToTask } from "../domains/mail/slack";
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
-import { shareSchema, shareMessage, deleteShared } from "../domains/messages/shared";
-import { defineAction, keyringOf } from "./action";
+import { defineAction } from "./action";
 
 /**
  * Actions des mails (lot 15). ADR 0050 :
@@ -158,69 +154,4 @@ export const removeSenderContextAction = defineAction({
     await removeSenderContext(db, input.sender, actor);
     return { removed: true };
   },
-});
-
-/** Lot 20 : ce qui attend Alex dans Slack. L'ignorer ou en faire une tâche, une IA le fait seule (comme « traité »). */
-const slackWaitingId = z.string().regex(/^(dm|mention):[A-Z0-9:.]+$/);
-
-export const dismissSlackAction = defineAction({
-  name: "slack.waiting.dismiss",
-  module: "mails",
-  summary: "Ignorer un message Slack qui attend une réponse (jusqu'au prochain message)",
-  effect: "update",
-  agents: "autonomous",
-  input: z.object({ id: slackWaitingId }),
-  run: async ({ db, actor }, input) => {
-    await dismissSlackWaiting(db, input.id, actor);
-    return { dismissed: true };
-  },
-});
-
-export const slackToTaskAction = defineAction({
-  name: "slack.waiting.to_task",
-  module: "mails",
-  summary: "Faire une tâche « Répondre à … » d'un message Slack, avec son lien",
-  effect: "create",
-  agents: "autonomous",
-  input: z.object({ id: slackWaitingId }),
-  run: ({ db, actor }, input) => slackWaitingToTask(db, input.id, actor),
-});
-
-export const slackLinksAction = defineAction({
-  name: "slack.waiting.links",
-  module: "mails",
-  summary: "Relier un échange à un contact et à un contexte, choisir une échéance",
-  effect: "update",
-  agents: "forbidden",
-  input: linkInput,
-  run: ({ db, actor }, data) => saveLinks(db, data, actor),
-});
-
-export const receiveAction = defineAction({
-  name: "messages.receive",
-  module: "mails",
-  summary: "Déposer les nouveaux messages du Mac",
-  effect: "create",
-  agents: "forbidden",
-  tokenScopes: ["messages"],
-  input: bridgeInput,
-  run: (ctx, input) => receiveMessages(ctx.db, keyringOf(ctx), input, ctx.actor),
-});
-export const shareAction = defineAction({
-  name: "messages.share",
-  module: "mails",
-  summary: "Garder un extrait partagé",
-  effect: "create",
-  agents: "forbidden",
-  input: shareSchema,
-  run: (ctx, input) => shareMessage(ctx.db, keyringOf(ctx), input, ctx.actor),
-});
-export const deleteSharedAction = defineAction({
-  name: "messages.remove",
-  module: "mails",
-  summary: "Supprimer un extrait partagé",
-  effect: "delete",
-  agents: "forbidden",
-  input: z.strictObject({ id: z.uuid() }),
-  run: ({ db, actor }, { id }) => deleteShared(db, id, actor),
 });
