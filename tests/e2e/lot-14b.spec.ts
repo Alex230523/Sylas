@@ -20,6 +20,7 @@ import { addDays, localDate, localTime, startOfWeek } from "../../src/lib/time";
 import { createHabit, setHabitMeasure } from "../../src/domains/journal/habits";
 import { notify } from "../../src/lib/notifications/notifications";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
+import { addMonths } from "../../src/domains/finances/format";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
@@ -2833,4 +2834,119 @@ test("plan 24 : concentration lue depuis une échéance (onglet caché, veille, 
 
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-24)%' AND archived_at IS NULL`);
   await pool.query(`UPDATE notifications SET read_at = now() WHERE source = 'e2e-24' AND read_at IS NULL`);
+});
+
+test("plan 26 : page Finances — quatre vues, cartes solde, prévu, entrées, sorties ; six mois réels puis trois prévus ; 30 jours ; filtre de compte ; patrimoine et classement gardés", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const month = `${today.slice(0, 7)}-01`;
+  const monthOf = (offset: number) => addMonths(month, offset);
+  // Un passage interrompu ne laisse pas de doublons.
+  await pool.query(`DELETE FROM connectors WHERE id = 'actual-e2e-26'`);
+  await pool.query(`DELETE FROM items WHERE title LIKE '%(e2e-26)' AND kind = 'transaction'`);
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, status, last_sync_at, context_id, config)
+     VALUES ('actual-e2e-26', 'actual-budget', 'Prêt (e2e-26)', true, 'ok', now(), 'pret', '{"budgetName":"Prêt (e2e-26)"}')
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  await pool.query(
+    `INSERT INTO finance_accounts (connector_id, remote_id, name, off_budget, balance_cents) VALUES ('actual-e2e-26', 'courant', 'Courant (e2e-26)', false, 100000)
+     ON CONFLICT DO NOTHING`,
+  );
+  let k = 0;
+  const tx = async (on: string, cents: number, payee: string) => {
+    k++;
+    const item = (
+      await pool.query<{ id: string }>(`INSERT INTO items (kind, title, source) VALUES ('transaction', $1, 'actual') RETURNING id`, [
+        `${payee} (e2e-26)`,
+      ])
+    ).rows[0]!.id;
+    await pool.query(
+      `INSERT INTO finance_transactions (item_id, connector_id, remote_id, account_remote_id, booked_on, amount_cents, payee, fingerprint)
+       VALUES ($1, 'actual-e2e-26', $2, 'courant', $3, $4, $5, 'f')`,
+      [item, `e2e26-${k}`, on, cents, `${payee} (e2e-26)`],
+    );
+  };
+  // Six mois réels, sauf il y a trois mois (mois sans données) ; puis ce mois-ci, et ce qui est daté à l'avance.
+  for (const offset of [-5, -4, -2, -1]) {
+    await tx(`${monthOf(offset).slice(0, 7)}-05`, 150000, "Versement Prêt");
+    await tx(`${monthOf(offset).slice(0, 7)}-12`, -40000, "Hébergement");
+  }
+  await tx(month, 150000, "Versement Prêt");
+  const soon = addDays(today, 3);
+  const next = `${monthOf(1).slice(0, 7)}-02`;
+  await tx(soon, -5000, "Nom de domaine");
+  await tx(next, -12000, "Hébergement");
+  await tx(`${monthOf(2).slice(0, 7)}-05`, 150000, "Versement Prêt");
+  const restCents = soon < monthOf(1) ? -5000 : 0;
+
+  await page.goto("/finances?comptes=pret");
+  await expect(page.getByRole("heading", { level: 1, name: "Finances" })).toBeVisible();
+  await expect(page.getByText(/· comptes Prêt, synchronisés/)).toBeVisible();
+  const scope = page.getByRole("navigation", { name: "Comptes" });
+  await expect(scope.getByRole("link", { name: "Prêt", exact: true })).toHaveAttribute("aria-current", "page");
+  const views = page.getByRole("group", { name: "Vue des finances" });
+  await expect(views.getByRole("button")).toHaveText(["Vue rapide", "Solde prévu", "Catégories", "Abonnements"]);
+
+  // Quatre cartes, dans l'ordre M7, chacune dite réelle, prévue ou mêlée.
+  const cards = page.locator(".fin-cards > div");
+  await expect(cards).toHaveCount(4);
+  await expect(cards.nth(0)).toContainText(/Solde au .* réel/);
+  await expect(cards.nth(0)).toContainText(/1\s000,00\s€/);
+  await expect(cards.nth(1)).toContainText(/Prévu au .* prévu/);
+  await expect(cards.nth(1)).toContainText(new RegExp(`${restCents ? "950,00" : "1\\s000,00"}\\s€`));
+  await expect(cards.nth(2)).toContainText("Entrées de");
+  await expect(cards.nth(3)).toContainText("Sorties de");
+
+  // Neuf mois : six réels (dont le mois en cours, et un mois sans données), puis trois prévus.
+  const table = page.getByRole("table", { name: /Entrées et sorties par mois, comptes Prêt/ });
+  await expect(table.getByRole("row")).toHaveCount(10);
+  await expect(table.getByRole("rowheader").filter({ hasText: "(en cours)" })).toHaveCount(1);
+  await expect(table.getByRole("rowheader").filter({ hasText: "(prévu)" })).toHaveCount(3);
+  await expect(table.getByRole("row").filter({ hasText: "pas de données" })).toHaveCount(1);
+  await expect(page.getByText("Prévu (teinte claire, pointillé)")).toBeVisible();
+
+  // Dans les 30 jours : le nom de domaine et l'hébergement de début de mois prochain, signés.
+  const upcoming = page.getByRole("region", { name: "Dans les 30 prochains jours" });
+  await expect(upcoming.getByText("Nom de domaine (e2e-26)")).toBeVisible();
+  if (next <= addDays(today, 30)) await expect(upcoming.getByText("Hébergement (e2e-26)")).toBeVisible();
+  await expect(upcoming.getByText(/−50,00\s€/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.locator("main").screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan26-vue-rapide-1440.png` });
+
+  // Les trois autres vues s'ouvrent sans recharger, et ont quelque chose à montrer.
+  await views.getByRole("button", { name: "Solde prévu" }).click();
+  const curve = page.getByRole("region", { name: /^Solde, de / });
+  await expect(curve).toBeVisible();
+  await curve.getByText("Voir les valeurs").click();
+  await expect(curve.getByRole("table", { name: /Solde jour par jour/ })).toBeVisible();
+  await expect(curve.getByRole("cell", { name: "prévu" }).first()).toBeVisible();
+  await views.getByRole("button", { name: "Catégories" }).click();
+  await expect(page.getByRole("region", { name: /^Dépenses par catégorie/ })).toBeVisible();
+  await views.getByRole("button", { name: "Abonnements" }).click();
+  await expect(page.getByRole("region", { name: "Abonnements" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Patrimoine, banques et classement restent là, dessous.
+  await expect(page.getByRole("region", { name: /Patrimoine net/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Banques" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /À classer/ })).toBeVisible();
+
+  // Le filtre de compte : le perso n'a pas les chiffres de Prêt.
+  await scope.getByRole("link", { name: "Perso", exact: true }).click();
+  await expect(page.getByText(/· comptes Perso, synchronisés/)).toBeVisible();
+  // (« À classer », dessous, montre tous les budgets : seule la prévision est filtrée.)
+  await expect(page.locator(".fin-forecast").getByText("Nom de domaine (e2e-26)")).toHaveCount(0);
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/finances?comptes=pret");
+  await expect(cards).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan26-vue-rapide-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`DELETE FROM connectors WHERE id = 'actual-e2e-26'`);
+  await pool.query(`DELETE FROM items WHERE title LIKE '%(e2e-26)' AND kind = 'transaction'`);
 });

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { monthFlow } from "@/domains/finances/month-flow";
+import { monthFlow, monthlyFlows } from "@/domains/finances/month-flow";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -92,5 +92,27 @@ describe("le mois en un coup d'œil", () => {
       categories: [],
       otherCents: 0,
     });
+  });
+});
+
+describe("mois par mois, par périmètre (plan unique 26)", () => {
+  it("six mois jusqu'au mois en cours : un mois sans transaction dit « pas de données »", async () => {
+    const months = ["2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"];
+    const flows = await monthlyFlows(db.pool, ["actual-test"], months, "2026-12-31");
+    expect(flows).toHaveLength(6);
+    expect(flows.slice(0, 4).every((f) => f.empty && f.incomeCents === 0)).toBe(true);
+    expect(flows[4]).toMatchObject({ month: "2026-11-01", spentCents: 11100, empty: false });
+    expect(flows[5]).toMatchObject({ month: "2026-12-01", incomeCents: 250000, empty: false });
+    // Un autre budget ne s'y mêle pas.
+    expect((await monthlyFlows(db.pool, ["un-autre"], months, "2026-12-31")).every((f) => f.empty)).toBe(true);
+  });
+
+  it("la répartition détaillée garde toutes les catégories, un périmètre et une date limite", async () => {
+    const all = await monthFlow(db.pool, "2026-12-01", { connectorIds: ["actual-test"], top: 100 });
+    expect(all.otherCents).toBe(0);
+    expect(all.categories.length).toBeGreaterThan(5);
+    const early = await monthFlow(db.pool, "2026-12-01", { connectorIds: ["actual-test"], until: "2026-12-06" });
+    expect(early.categories.find((c) => c.name === "Courses")?.spentCents).toBe(20000);
+    expect((await monthFlow(db.pool, "2026-12-01", { connectorIds: ["un-autre"] })).spentCents).toBe(0);
   });
 });
