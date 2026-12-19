@@ -4504,6 +4504,151 @@ tr[aria-current="true"] td {
   white-space: pre-line;
 }
 
+/* La fenêtre unique d'Aujourd'hui (plan unique 18, maquette M6) : une carte blanche sur voile gris. */
+.sheet.fiche {
+  border: 0;
+  border-radius: 16px;
+  width: min(460px, calc(100vw - 32px));
+  box-shadow: 0 24px 48px rgba(16, 24, 40, 0.25);
+}
+.sheet.fiche::backdrop {
+  background: rgba(17, 24, 39, 0.45);
+}
+.fiche-body {
+  gap: 14px;
+  padding: 22px;
+}
+.fiche-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.fiche-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.fiche-tag {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-soft);
+  background: #f3f4f6;
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+.fiche-heading h2 {
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.fiche-when {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+.fiche-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: #f3f4f6;
+  color: var(--text-soft);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.fiche-close:hover {
+  background: #e5e7eb;
+}
+/* Deux colonnes : le libellé, puis la valeur. */
+.fiche-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(88px, max-content) minmax(0, 1fr);
+  gap: 9px 12px;
+  font-size: 14px;
+}
+.fiche-facts > div {
+  display: contents;
+}
+.fiche-facts dt {
+  color: var(--muted);
+}
+.fiche-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.fiche-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fiche-links-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.fiche-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.fiche-link:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.fiche-link-kind {
+  color: var(--muted);
+}
+.fiche-chevron {
+  color: var(--accent);
+  font-size: 18px;
+}
+.fiche-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fiche-actions .btn {
+  min-height: 44px;
+}
+.fiche-error {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--danger);
+  font-size: 14px;
+}
+.fiche-error p {
+  margin: 0;
+}
+
 /* Petits chiffres (sport, projets). */
 .kpis {
   margin: 0;

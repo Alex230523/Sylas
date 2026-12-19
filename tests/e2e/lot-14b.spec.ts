@@ -3,6 +3,7 @@ import { runAction } from "../../src/actions/run";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
 import { createTask } from "../../src/domains/tasks/tasks";
+import { setModuleEnabled } from "../../src/lib/modules/settings";
 import { createTrip } from "../../src/domains/travel/trips";
 import { addBucketItem, setBucketDone } from "../../src/domains/halloffame/bucket";
 import { createPerson } from "../../src/domains/crm/people";
@@ -1648,4 +1649,139 @@ test("plan 17 : Hall of Fame en bandeau ; souvenir d'il y a un an souligné d'or
 
   await runAction(pool, { kind: "owner" }, "hof.trophy.remove", { id: memory.id });
   await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[line, trip]]);
+});
+
+test("plan 18 : une fenêtre unique par l'adresse ; Échap, voile, historique, enchaînée, lien direct ; erreur et reprise, verrouillé, introuvable", async ({
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const parent = await createTask(pool, { title: "Dossier (e2e-18)", dueOn: addDays(today, 3) }, "owner");
+  const child = await createTask(
+    pool,
+    { title: "Annexe (e2e-18)", parentTaskId: parent.id, dueOn: today, dueTime: "07:05", estimateMinutes: 20 },
+    "owner",
+  );
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+  const feed = page.getByRole("region", { name: /Le fil de la journée/ });
+  const row = feed.locator(".feed-row", { hasText: "Annexe (e2e-18)" });
+
+  await page.goto("/?moment=journee");
+  await row.scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`[?&]fiche=tache%3A${child.id}`));
+  await expect(fiche).toHaveAccessibleName("Annexe (e2e-18)");
+  // Badge en haut à gauche, croix à droite, titre puis date, détails, « Lié dans SYLAS », deux actions.
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Tâche");
+  await expect(fiche.locator(".fiche-when")).toHaveText("Aujourd'hui, 07:05");
+  await expect(fiche.locator(".fiche-facts")).toContainText("20 min");
+  const links = fiche.getByRole("navigation", { name: "Lié dans SYLAS" });
+  await expect(links.getByRole("link", { name: /Ouvrir la tâche/ })).toHaveAttribute("href", `/taches/${child.id}`);
+  await expect(fiche.getByRole("button", { name: "Marquer faite" })).toBeVisible();
+  await expect(fiche.getByRole("link", { name: "En concentration" })).toBeVisible();
+  const close = fiche.getByRole("button", { name: "Fermer" });
+  const [head, cross] = [await fiche.locator(".fiche-tag").boundingBox(), await close.boundingBox()];
+  expect(cross!.x).toBeGreaterThan(head!.x + head!.width);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan18-fiche-1440.png` });
+
+  // Échap : fermée, l'adresse revient, le focus retrouve la ligne, la page n'a pas bougé, aucun voile ne reste.
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+  await expect(page).not.toHaveURL(/fiche=/);
+  await expect(row).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await row.click();
+  await expect(fiche).toHaveAccessibleName("Annexe (e2e-18)");
+
+  // Ouverture enchaînée : la tâche parente, puis « précédent » revient sur la première, puis ferme.
+  await links.getByRole("button", { name: /Dossier \(e2e-18\)/ }).click();
+  await expect(fiche).toHaveAccessibleName("Dossier (e2e-18)");
+  await expect(page).toHaveURL(new RegExp(`fiche=tache%3A${parent.id}`));
+  await page.goBack();
+  await expect(fiche).toHaveAccessibleName("Annexe (e2e-18)");
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page).not.toHaveURL(/fiche=/);
+
+  // Clic sur le voile : fermée, et la page répond aussitôt.
+  await row.click();
+  await expect(open).toHaveCount(1);
+  await page.mouse.click(8, 500);
+  await expect(open).toHaveCount(0);
+  await row.click();
+  await expect(open).toHaveCount(1);
+  await close.click();
+  await expect(open).toHaveCount(0);
+
+  // Lien direct : la fiche s'ouvre au chargement ; la croix retire le paramètre sans quitter la page.
+  await page.goto(`/?fiche=tache:${parent.id}`);
+  await expect(fiche).toHaveAccessibleName("Dossier (e2e-18)");
+  const length = await page.evaluate(() => history.length);
+  await close.click();
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
+  expect(await page.evaluate(() => history.length)).toBe(length);
+
+  // Erreur puis reprise : le contenu du fil reste lisible, « Réessayer » relit la fiche. Le service worker
+  // voit passer les lectures : sans lui, Playwright peut simuler la panne.
+  const offline = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 1440, height: 1000 },
+    serviceWorkers: "block",
+  });
+  const cut = await offline.newPage();
+  await cut.goto("/?moment=journee");
+  await cut.route("**/api/aujourdhui/fiches/**", (route) => route.fulfill({ status: 503, body: "indisponible" }));
+  const cutFiche = cut.getByRole("dialog");
+  await cut
+    .getByRole("region", { name: /Le fil de la journée/ })
+    .locator(".feed-row", { hasText: "Annexe (e2e-18)" })
+    .click();
+  await expect(cutFiche.getByRole("alert")).toContainText("La fiche n'a pas pu être relue.");
+  await expect(cutFiche).toHaveAccessibleName("Annexe (e2e-18)");
+  await expect(cutFiche.getByRole("button", { name: "Marquer faite" })).toHaveCount(0);
+  await cut.unroute("**/api/aujourdhui/fiches/**");
+  await cutFiche.getByRole("button", { name: "Réessayer" }).click();
+  await expect(cutFiche.getByRole("button", { name: "Marquer faite" })).toBeVisible();
+  await expect(cutFiche.getByRole("alert")).toHaveCount(0);
+  await offline.close();
+  await page.goto("/?moment=journee");
+  await row.click();
+
+  // L'action principale écrit, ferme la fiche et rafraîchit le fil.
+  await fiche.getByRole("button", { name: "Marquer faite" }).click();
+  await expect(open).toHaveCount(0);
+  await expect
+    .poll(async () => (await pool.query<{ status: string }>(`SELECT status FROM tasks WHERE item_id = $1`, [child.id])).rows[0]?.status)
+    .toBe("done");
+
+  // Introuvable, puis verrouillé (module coupé) : la raison est écrite, sans « Réessayer ».
+  await page.goto("/?fiche=mail:00000000-0000-4000-8000-000000000018");
+  await expect(fiche.getByRole("alert")).toContainText("Cet élément n'existe plus");
+  await expect(fiche.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+  await setModuleEnabled(pool, "mails", false, "owner");
+  try {
+    await page.goto("/?fiche=mail:00000000-0000-4000-8000-000000000018");
+    await expect(fiche.getByRole("alert")).toContainText("Verrouillé. Ce module est coupé dans Réglages.");
+  } finally {
+    await setModuleEnabled(pool, "mails", true, "owner");
+  }
+
+  // Téléphone : la fenêtre tient dans l'écran, ses actions comprises.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/?fiche=tache:${parent.id}`);
+  const box = (await fiche.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await expect(fiche.getByRole("link", { name: /Ouvrir la tâche/ })).toBeInViewport();
+  await expect(fiche.getByRole("button", { name: "Fermer" })).toBeInViewport();
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan18-fiche-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[parent.id, child.id]]);
 });

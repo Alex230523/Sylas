@@ -8,7 +8,18 @@
  * derrière) est grisée ; une ligne RÉALISÉE (tâche faite, prises notées,
  * séance faite) est barrée ; une ligne ANNULÉE est barrée avec son badge.
  */
+import type { Fiche } from "./fiche";
+
 export type FeedKind = "event" | "task" | "slot" | "parcel" | "sport" | "mail";
+
+export const FEED_KIND_LABELS: Record<FeedKind, string> = {
+  event: "Rendez-vous",
+  task: "Tâche",
+  slot: "Prises",
+  parcel: "Colis",
+  sport: "Séance",
+  mail: "Mail",
+};
 
 export type FeedAction =
   /** Cocher la tâche, sans ouvrir sa fiche. */
@@ -50,7 +61,54 @@ export type FeedEntry = {
   eventId?: string;
   /** Un rendez-vous de vacances : lecture seule ici, le séjour se gère dans Vacances (plan unique 03). */
   vacationHref?: string;
+  /**
+   * La fenêtre de la ligne (plan unique 18) : une référence relue par la route (`evenement:<id>`,
+   * `tache:<id>`…), ou `fil:<clé>` pour une fiche composée depuis la ligne seule (prises, séance).
+   */
+  fiche: string;
 };
+
+/**
+ * La fiche d'une ligne, telle que le fil la connaît déjà : elle s'affiche tout de suite, avant
+ * (ou à la place de) la fiche relue. `pin` : son action seconde (l'habitude du rendez-vous) passe
+ * devant celle de la fiche relue.
+ */
+export function feedFiche(e: FeedEntry): { fiche: Fiche; pin: boolean } {
+  const habit = e.habit;
+  const secondary: Fiche["secondary"] = habit
+    ? habit.suggested && e.eventId
+      ? {
+          kind: "call",
+          label: `Relier à « ${habit.name} »`,
+          path: `/api/calendar/events/${e.eventId}/habitude`,
+          method: "PUT",
+          body: { habitId: habit.id },
+          notice: "Habitude reliée.",
+        }
+      : {
+          kind: "call",
+          label: habit.done ? `Décocher « ${habit.name} »` : `Cocher « ${habit.name} »`,
+          path: `/api/journal/habitudes/${habit.id}/coche`,
+          method: "PUT",
+          body: { day: habit.day, done: !habit.done },
+          notice: habit.done ? "Habitude décochée." : "Habitude cochée.",
+        }
+    : e.taskId
+      ? { kind: "link", label: "En concentration", href: `/concentration?tache=${e.taskId}` }
+      : null;
+  return {
+    fiche: {
+      tag: e.cancelled ? "Annulé" : (e.tag ?? FEED_KIND_LABELS[e.kind]),
+      title: e.title,
+      when: e.time === "Journée" ? "Aujourd'hui" : `Aujourd'hui, ${e.time}`,
+      facts: e.details,
+      links: e.vacationHref ? [{ kind: "Vacances", label: "Ouvrir dans Vacances", href: e.vacationHref }] : [],
+      primary: { kind: "link", label: e.hrefLabel, href: e.href },
+      secondary,
+    },
+    pin: Boolean(habit),
+  };
+}
 
 /** Une ligne est imminente quand elle commence dans l'heure, ou, à défaut, quand elle est en cours (fond lavande). */
 export const IMMINENT_MINUTES = 60;

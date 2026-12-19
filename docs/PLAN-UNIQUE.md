@@ -39,7 +39,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 15  | Agenda : chevauchements acceptés                            | 13         | **en revue** | #139, voir ci-dessous |
 | 16  | Semaine et arbitrage                                        | 15         | **en revue** | #140, voir ci-dessous |
 | 17  | Hall of Fame (bandeau)                                      | 07         | **en revue** | #141, voir ci-dessous |
-| 18  | Socle des douze fenêtres                                    | 07, 10     | à faire      |                       |
+| 18  | Socle des douze fenêtres                                    | 07, 10     | **en revue** | voir ci-dessous       |
 | 19  | Réunions, anniversaires et voyages                          | 18, 03     | à faire      |                       |
 | 20  | Séances, rendez-vous médicaux et prises                     | 18         | à faire      |                       |
 | 21  | Colis, factures et dossiers projet                          | 18         | à faire      |                       |
@@ -401,3 +401,19 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Tests.** Unitaires `hall-band` (5) : souvenir d'il y a un an en premier, à trois jours près (photo à égalité), rien de souligné sans souvenir, huit cartes au plus, 29 février, étiquettes de la maquette ; intégration `hall-of-fame` (+1) : fiche précise de chaque sorte, photo d'un voyage et d'un trophée « nouveau pays », album quand il y a des photos, rien de Voyages quand le module est coupé ; E2E `lot-14b` « plan 17 » : couleurs (fond, or, blanc), souvenir d'il y a un an en premier, **photo refusée** (visuel neutre, aucune image cassée), **sans photo**, axe ; **clavier** (Entrée → fiche encadrée et focalisée), **retour**, **seconde ouverture sans rechargement** (ligne de la bucket list encadrée), album du voyage, « Tout le Hall of Fame » ; **téléphone tactile** (carte suivante qui dépasse, rangée qui glisse, toucher qui ouvre), sans débordement. Le parcours « dix cycles » de l'étape 07 ouvre toujours un trophée depuis le bandeau.
 
 **Non vérifié ici.** Une vraie photo d'Immich (aucun Immich dans les tests de bout en bout) ; Safari et un vrai glissé au doigt (le défilement est simulé). La maquette M1 n'est pas jointe.
+
+## Étape 18 — Socle des douze fenêtres
+
+**Existant (vérifié).** Le fil ouvrait un `Dialog` (`src/components/dialog.tsx`) : titre, sous-titre « sorte · heure », une liste de faits composée par la page au rendu, un lien principal, et selon le cas l'habitude, Vacances ou la concentration. Pas de badge ni de croix, pas de « Lié dans SYLAS », rien de relu à l'ouverture, aucune adresse : pas de lien direct, « précédent » quittait la page, pas d'erreur ni de reprise. Aucune structure commune aux douze fenêtres de M6.
+
+**Ce qui change.**
+
+- **Une fiche typée** (`src/lib/fiche.ts`, pur) : badge, titre, date, détails, « Lié dans SYLAS » (une adresse ou une autre fiche), deux actions au plus (un lien, ou l'appel d'une route existante). Chaque sorte la remplit ; les étapes 19 à 22 enrichiront les variantes.
+- **Une seule fenêtre** (`FicheHost`, `src/components/today/fiche-dialog.tsx`, maquette M6) : carte blanche sur voile gris, badge en haut à gauche, croix à droite, titre puis date, détails en deux colonnes, rangées bordées avec chevron, action principale bleue et seconde.
+- **Adaptateurs de lecture** (`src/domains/cockpit/fiches.ts`) et **route** `GET /api/aujourdhui/fiches/[ref]` : rendez-vous (une date d'une série a ses heures), tâche, mail, colis, **relus à l'ouverture** ; session d'Alex exigée, module coupé → « Verrouillé », élément disparu → « Cet élément n'existe plus », autre panne → message et **« Réessayer »**. Ce que le fil sait déjà s'affiche aussitôt, et reste lisible pendant une panne ; l'habitude du rendez-vous et le lien Vacances viennent du fil. Les prises et la séance gardent la fiche du fil, sans donnée de santé (étape 20).
+- **L'adresse porte la fiche** (`?fiche=tache:<id>`) : **lien direct** (s'ouvre au chargement ; la croix retire le paramètre sans ajouter d'entrée d'historique), **« précédent »** ferme, une fiche **ouverte depuis une autre** (« Tâche parente ») se referme sur la première. Échap, la croix et un clic sur le voile ferment ; le **focus** revient sur la ligne, la page **ne défile pas**, aucun voile ne reste. La fiche se lit dans l'adresse elle-même : un clic arrivé pendant l'hydratation ouvrait l'adresse sans ouvrir la fenêtre.
+- Une action qui écrit (« Marquer faite », cocher l'habitude) ferme la fiche et rafraîchit le fil.
+
+**Tests.** Unitaires `fiche` (4) : références (dont une date de série, et tout ce qui est refusé), fusion (la fiche relue prime, liens du fil ajoutés sans doublon, habitude en seconde action), fiche composée depuis le fil ; intégration `fiches` (4) : visio (lien https seulement), date de série et date inventée, tâche faite d'ici ou en concentration puis sans action une fois finie, mail avec résumé et « Répondre », colis sans suivi, module coupé, élément introuvable. E2E `lot-14b` « plan 18 » : badge, croix, date, détails, rangées, deux actions, axe ; **Échap** (adresse rendue, focus sur la ligne, défilement inchangé, aucun voile) ; **enchaînée** puis **historique** (deux « précédent ») ; **clic sur le voile** ; **lien direct** ; **erreur puis reprise** (lecture coupée, contenu du fil visible, « Réessayer ») ; écriture qui ferme ; **introuvable** et **verrouillé** ; téléphone 390 px. Les parcours existants du fil (fenêtre au clavier, concentration, Vacances) passent par la nouvelle fenêtre.
+
+**Non vérifié ici.** Safari et un vrai toucher ; les douze variantes de M6 (étapes 19 à 22). M6 est l'artboard « Version 2 — Fenêtres » du canevas.
