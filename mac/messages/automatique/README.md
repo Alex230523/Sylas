@@ -1,0 +1,145 @@
+# SYLAS · Relève Beeper sur Mac (agent Python, version 2)
+
+Le service `local.sylas.releve` démarre à l'ouverture de session et lance un passage toutes les deux
+minutes. Il lit Beeper Desktop sur le Mac (API locale, `127.0.0.1:23373`) et dépose les nouveaux textes
+privés entrants dans SYLAS, en HTTPS, avec un jeton de portée **Messages**.
+
+## Ce qui a changé en version 2 (19/12/2026)
+
+| Version 1 (installée le 18/12)                                                              | Version 2                                                                                                   |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Charge `~/Sylas/app/mac/messages/releve.py`, le fichier du dépôt.                           | Charge **sa propre copie**, installée avec lui dans `~/Library/Application Support/SYLAS-Relève/releve.py`. |
+| Une mise à jour de SYLAS qui change `releve.py` arrête le service (« version différente »). | Une mise à jour de SYLAS ne change rien au service. Il change de version seulement par `agent.py update`.   |
+| Une seule empreinte acceptée, écrite en dur.                                                | Une liste d'empreintes relues (`TRUSTED`) ; le test CI échoue si la version du dépôt n'y est pas.           |
+| État visible seulement par la commande `status` ou l'extension Chrome.                      | Bilan envoyé à SYLAS après chaque passage : **Réglages → Messages → Relève automatique**, aussi sur iPhone. |
+
+Le bilan est une liste fermée : réseau, état (`ok`, `catching_up`, `disconnected`, `beeper_error`,
+`sylas_error`, `error`), heure du passage, nombre d'ajouts. Ni texte, ni nom de contact, ni identifiant
+de compte, ni jeton. SYLAS refuse tout autre champ.
+
+## Passer de la version 1 à la version 2
+
+Après la mise à jour de SYLAS sur le Mac (le dépôt `~/Sylas/app` contient alors l'agent 2) :
+
+```bash
+/usr/bin/python3 -I ~/Sylas/app/mac/messages/automatique/agent.py update
+/usr/bin/python3 -I "$HOME/Library/Application Support/SYLAS-Relève/agent.py" version
+/usr/bin/python3 -I "$HOME/Library/Application Support/SYLAS-Relève/agent.py" status
+```
+
+`update` attend la fin d'un passage en cours, copie l'agent et `releve.py`, puis relance un passage. Il ne
+touche **ni au Trousseau, ni aux comptes choisis, ni à la progression** : pas de nouvelle date de départ,
+pas de jeton à ressaisir. Le service garde le même nom et le même plist. Attendu : « Agent 2.0 ·
+releve.py 1.0 », puis « 4/4 comptes à jour ». Dans SYLAS, Réglages → Messages affiche alors l'état par
+compte.
+
+Si `update` répond « Agent non installé », le service n'est pas chargé : vérifie avec `status` avant de
+faire quoi que ce soit, et n'installe pas une seconde fois.
+
+## Première installation (seulement si aucun service ne tourne)
+
+1. Laisse Beeper, Tailscale et Docker ouverts. Arrête toute relève en Terminal (Ctrl+C).
+2. Dans SYLAS, Réglages → Raccourcis iOS : crée un jeton « Messages ». Il ne s'affiche qu'une fois.
+3. Dans le Terminal, sans sudo :
+
+   ```bash
+   /usr/bin/python3 -I ~/Sylas/app/mac/messages/automatique/agent.py install
+   ```
+
+4. Vérifie le domaine affiché et réponds `oui`. Colle le jeton Beeper (lecture seule), choisis
+   uniquement les comptes personnels, colle le jeton SYLAS. La frappe est invisible. Autorise le
+   Trousseau si macOS le demande.
+5. Dans Réglages Système → Général → Ouverture et extensions, ajoute Beeper aux applications ouvertes à
+   la connexion et autorise l'agent en arrière-plan.
+
+Une installation crée une nouvelle date de départ : les messages antérieurs ne sont pas importés.
+
+## Remplacer le jeton SYLAS (après une fuite)
+
+Un jeton affiché dans un Terminal, une capture ou une conversation est **compromis** : on le remplace, sans
+réinstaller (les comptes, la date de départ et la progression restent).
+
+1. Dans SYLAS, Réglages → Raccourcis iOS : crée un nouveau jeton « Messages ». Ne le colle nulle part ailleurs
+   que dans l'invite de l'étape 2.
+2. Dans le Terminal :
+
+   ```bash
+   /usr/bin/python3 -I "$HOME/Library/Application Support/SYLAS-Relève/agent.py" token
+   ```
+
+   L'agent vérifie le nouveau jeton auprès de SYLAS, attend la fin d'un passage en cours, puis l'enregistre
+   dans le Trousseau. La frappe est invisible ; rien n'est affiché ni écrit ailleurs.
+
+3. Dans Raccourcis iOS, **révoque l'ancien** (le plus ancien jeton Messages). Réglages → Messages ne doit plus
+   signaler qu'un seul jeton actif, et le prochain passage (deux minutes) le montre à jour.
+
+La commande `token` existe à partir de l'agent 2.0 : lancer `update` d'abord.
+
+## Veille, redémarrage, reprise
+
+Pendant la veille, rien ne tourne. Au réveil, launchd relance un passage. Chaque compte repart de son
+dernier passage réussi, avec cinq minutes de recouvrement et douze heures de rattrapage par passage
+(« rattrapage en cours » dans SYLAS tant qu'il reste du retard). Seuls les textes encore présents dans
+Beeper sont récupérés. SYLAS dédoublonne chaque message par une empreinte opaque (`message_receipts`) :
+un message déjà reçu, même supprimé depuis, n'est jamais importé deux fois.
+
+Dans SYLAS, l'indicateur passe à « en retard » après six minutes sans passage et à « arrêtée » après une
+heure (Mac en veille, éteint, session fermée, Beeper fermé).
+
+## Certificats
+
+Le Python de macOS (`/usr/bin/python3`) n'utilise pas le Trousseau système pour TLS. À chaque passage,
+l'agent exporte les certificats racines du système (`racines.pem`) et les donne à son propre Python. La
+vérification TLS reste **toujours** active : un certificat refusé donne « Certificat à vérifier », jamais
+une connexion non vérifiée.
+
+## Mettre à jour `releve.py` (pour qui développe)
+
+`releve.py` est exécuté avec les jetons en mémoire : une version modifiée doit être relue avant de
+tourner. La procédure :
+
+1. Modifier `releve.py` et ses tests (`test_releve.py`).
+2. Relire le changement, puis ajouter sa nouvelle empreinte à `TRUSTED` dans `agent.py`, avec un numéro
+   de version (`python3 -c "import agent; print(agent.fingerprint(open('../releve.py','rb').read()))"`
+   depuis ce dossier). Garder les anciennes tant qu'un Mac peut les avoir installées.
+3. La CI lance `test_agent.py` : elle échoue si la version du dépôt n'est pas dans `TRUSTED`.
+4. Après déploiement, Alex lance `agent.py update`. Jusque-là, le service garde l'ancienne version.
+
+Ne jamais modifier une empreinte pour faire passer une version non relue.
+
+## Commandes
+
+| Commande (`/usr/bin/python3 -I <agent.py> …`) | Effet                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `install` (depuis le dépôt)                   | Première installation : comptes, jetons, nouvelle date de départ.               |
+| `update` (depuis le dépôt)                    | Passe à la version du dépôt, garde Trousseau et progression.                    |
+| `token`                                       | Remplace le seul jeton SYLAS (vérifié avant), garde le reste.                   |
+| `status`                                      | Dernier bilan local et état de chaque compte.                                   |
+| `version`                                     | Versions de l'agent et de `releve.py` installés.                                |
+| `badge`                                       | Ancienne extension Chrome (facultative, remplacée par l'indicateur dans SYLAS). |
+| `remove`                                      | Décharge le service, efface son entrée du Trousseau et ses fichiers.            |
+
+## L'extension Chrome
+
+L'indicateur intégré à SYLAS la remplace : il marche aussi dans Safari et sur l'iPhone, sans
+installation ni hôte de messagerie native. Une fois l'indicateur vérifié dans Réglages → Messages,
+retire l'extension dans `chrome://extensions` ; `remove` efface aussi l'hôte natif. La commande `badge`
+reste pour l'instant, pour ne rien casser chez qui l'utilise.
+
+## Retrait et retour au mode manuel
+
+```bash
+/usr/bin/python3 -I ~/Sylas/app/mac/messages/automatique/agent.py remove
+```
+
+Les messages déjà dans SYLAS restent. Les jetons restent valides chez Beeper et SYLAS tant que tu ne les
+révoques pas (SYLAS : Réglages → Raccourcis iOS).
+
+## Tests
+
+```bash
+cd mac/messages/automatique && python3 -m unittest -v
+cd mac/messages && python3 -m unittest -v test_releve
+```
+
+Données fictives, services simulés : ni Trousseau, ni réseau, ni Beeper.

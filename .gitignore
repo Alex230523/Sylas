@@ -27,3 +27,13 @@ blob-report/
 # Systèmes
 .DS_Store
 Thumbs.db
+
+# Données de déploiement, sauvegardes et caches Python locaux (jamais publiés : AGENTS.md)
+/deploy/data/
+*.dump
+*.tar.gz
+SYLAS-sauvegarde-*
+SYLAS-BDD-*
+/_transfert-claude/
+__pycache__/
+*.pyc

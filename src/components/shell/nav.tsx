@@ -19,12 +19,14 @@ import { currentPage, moduleOf, QUICK_LINKS, SITE } from "./sitemap";
 export function SideNav({
   unread,
   toProcess,
+  messages,
   privateAccess,
   now,
 }: {
   unread: number;
   /** Mails à traiter ; null quand le compte n'a pas pu se faire (la page reste utilisable). */
   toProcess: number | null;
+  messages: number | null;
   privateAccess: boolean;
   now: string;
 }) {
@@ -85,7 +87,14 @@ export function SideNav({
           <nav aria-label="Navigation principale" onKeyDown={closeOnEscape}>
             <ul className="side-list">
               {QUICK_LINKS.map((link) => {
-                const count = link.count === "notifications" ? unread : link.count === "mails" ? (toProcess ?? 0) : 0;
+                const count =
+                  link.count === "notifications"
+                    ? unread
+                    : link.count === "mails"
+                      ? (toProcess ?? 0)
+                      : link.count === "messages"
+                        ? (messages ?? 0)
+                        : 0;
                 const active =
                   link.href === "/"
                     ? pathname === "/"
@@ -191,8 +200,9 @@ export function SideNav({
   );
 }
 
-function countLabel(kind: "notifications" | "mails", n: number): string {
+function countLabel(kind: "notifications" | "mails" | "messages", n: number): string {
   const s = n > 1 ? "s" : "";
+  if (kind === "messages") return `${n} échange${s} à traiter`;
   return kind === "notifications" ? `${n} notification${s} non lue${s}` : `${n} mail${s} à traiter`;
 }
 

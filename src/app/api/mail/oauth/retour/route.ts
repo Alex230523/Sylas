@@ -1,3 +1,4 @@
+import { failureDiagnostic } from "@/connectors/mail-failure";
 import { pendingPurpose } from "@/connectors/oauth";
 import { finishOAuthReturn, OAuthReturnError, returnFailure } from "@/connectors/oauth-return";
 import { publicUrl } from "@/lib/env";
@@ -38,7 +39,10 @@ export async function GET(request: Request) {
         : await pendingPurpose(getPool(), url.searchParams.get("state")).catch(() => null);
     if (purpose) back = new URL(PAGES[purpose], publicUrl());
     const failure = returnFailure(error);
-    if (!failure.expected) getLogger().warn("branchement OAuth en échec", { error: String(error) });
+    // Un échec traduit par mailFailure est « attendu » pour l'écran, mais sa cause reste utile au diagnostic.
+    const diagnostic = failureDiagnostic(error);
+    if (!failure.expected || diagnostic)
+      getLogger().warn("branchement OAuth en échec", { purpose: purpose ?? "inconnu", ...(diagnostic ?? {}) });
     back.searchParams.set("erreur", failure.message.slice(0, 200));
     if (failure.reconfirm) back.searchParams.set("reconfirmer", "1");
   }

@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import type { Queryable } from "../db";
+import { compareMigrationNames, MIGRATION_FILE_NAME } from "../db/migrations";
 import { listModules } from "../modules/settings";
 
 /**
@@ -16,12 +17,11 @@ import { listModules } from "../modules/settings";
 /** Première migration que l'étape 05 doit voir appliquée (casquettes et habitudes). */
 export const WATCHED_FROM = "0049";
 
-const MIGRATION_NAME = /^\d{4}_[a-z0-9_]+\.sql$/;
-
 /** Noms des migrations connues de ce code (sans lire leur contenu). `null` si le dossier n'est pas embarqué. */
 export async function listMigrationNames(directory: string): Promise<string[] | null> {
   try {
-    return (await readdir(directory)).filter((n) => MIGRATION_NAME.test(n)).sort();
+    // Les noms horodatés (ADR 0054) comptent aussi, dans l'ordre d'application du migrateur.
+    return (await readdir(directory)).filter((n) => MIGRATION_FILE_NAME.test(n)).sort(compareMigrationNames);
   } catch {
     return null;
   }
@@ -69,7 +69,7 @@ export async function readDeploymentState(
     web: options.web,
     workers: workers.rows.map((r) => ({ version: r.version, startedAt: r.started_at, beatAt: r.beat_at })),
     expectedMigrations: options.expectedMigrations,
-    appliedMigrations: applied.rows[0]?.names ?? [],
+    appliedMigrations: [...(applied.rows[0]?.names ?? [])].sort(compareMigrationNames),
     modules: {
       enabled: available.filter((m) => m.enabled).length,
       available: available.length,

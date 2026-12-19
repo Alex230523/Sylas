@@ -1,3 +1,6 @@
+import { notificationIdentity } from "../domains/messages/links";
+import { slackDigest } from "../domains/messages/digest";
+import { notify } from "../lib/notifications/notifications";
 import { z } from "zod";
 import {
   applySlackWaiting,
@@ -92,7 +95,8 @@ export async function collectSlackWaiting(api: SlackApi, config: Config, now: Da
 export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config, Secrets> {
   return {
     kind: "slack",
-    module: "mails",
+    // Slack appartient au module Messages (19/12/2026) : couper Messages arrête aussi sa relève.
+    module: "messages",
     label: "Slack",
     description: "Messages privés et mentions qui attendent une réponse d'Alex, en lecture seule.",
     configSchema: slackConfigSchema,
@@ -106,9 +110,20 @@ export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config
         sleep: deps.sleep,
         signal: ctx.signal,
       });
-      const found = await collectSlackWaiting(api, ctx.config, deps.now?.() ?? new Date());
+      const now = deps.now?.() ?? new Date();
+      const found = await collectSlackWaiting(api, ctx.config, now);
       const counts = await applySlackWaiting(ctx.client, ctx.connectorId, found, `connector:${ctx.connectorId}`);
-      return { counts: { created: counts.waiting, updated: counts.answered } };
+      const digest = slackDigest(
+        ctx.cursor,
+        found.map((f) => f.messageTs),
+        now,
+      );
+      if (digest.notification) {
+        const fresh = found.filter((f) => Number(f.messageTs) > Number(ctx.cursor));
+        const identity = fresh.length === 1 && fresh[0]?.kind === "dm" ? await notificationIdentity(ctx.client, fresh[0].id) : null;
+        await notify(ctx.client, { ...digest.notification, body: identity || digest.notification.body });
+      }
+      return { cursor: digest.cursor, counts: { created: counts.waiting, updated: counts.answered } };
     },
   };
 }

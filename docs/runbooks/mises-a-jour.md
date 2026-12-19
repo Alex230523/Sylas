@@ -19,7 +19,34 @@ Rien ne se met à jour tout seul : fusionner une pull request sur GitHub ne chan
 ~/SYLAS/app/deploy/mettre-a-jour.sh     # sur le NAS : /volume1/sylas/app/deploy/mettre-a-jour.sh
 ```
 
-Le script (`deploy/mettre-a-jour.sh`) s'arrête avant de toucher à quoi que ce soit si Docker ne répond pas, s'il reste moins de 10 Go libres, si le code a été modifié sur la machine ou s'il n'est pas sur `main`. Il récupère `main`, reconstruit les images, redémarre, puis affiche le journal des migrations. Déjà à jour : il ne fait rien (`--forcer` pour reconstruire quand même).
+Le script (`deploy/mettre-a-jour.sh`) s'arrête avant de toucher à quoi que ce soit si Docker ne répond pas, s'il reste moins de 10 Go libres, s'il n'est pas sur `main`, si le code a été modifié sur la machine (fichier suivi modifié, ou fichier non suivi que `main` apporte aussi), ou si une migration existante change entre la version installée et `main` ([ADR 0054](../decisions/0054-noms-de-migrations-horodates.md)). Sinon, il montre les commits et les migrations nouvelles, **demande confirmation** (`--oui` pour s'en passer), sauvegarde la base (`deploy/data/backups/local/avant-mise-a-jour-<version>-<date>.dump`, relu par `pg_restore --list`), avance `main`, reconstruit, redémarre et vérifie le code de sortie des migrations. Chaque passage s'inscrit dans `deploy/data/deploiements.log`. Déjà à jour : il ne fait rien (`--forcer` pour reconstruire quand même). Si la relève des messages du Mac a changé, il rappelle la commande `agent.py update`.
+
+Il ne supprime, n'écrase et ne met de côté **aucune** modification locale : c'est une décision d'Alex (section suivante).
+
+### Le code a été modifié sur la machine
+
+1. Garder une copie datée, hors du dépôt, sans rien changer :
+
+   ```bash
+   ~/Sylas/app/deploy/mettre-a-jour.sh --sauver-copie-locale
+   ```
+
+   Elle va dans `~/Sylas/copies-locales/<date>/` : `modifications.patch` (fichiers suivis), `non-suivis.tar` et sa liste, l'état et la version. Jamais `deploy/data`, `deploy/secrets`, `deploy/.env` ni les sauvegardes.
+
+2. Vérifier que ce travail est bien sur `main` (une pull request fusionnée, ou le dire à l'agent qui l'a fait). **Si ce n'est pas le cas, s'arrêter ici.**
+3. Seulement alors, réaligner le code — ces deux commandes effacent les modifications locales, d'où la copie :
+
+   ```bash
+   cd ~/Sylas/app
+   git checkout -- .
+   xargs -0 rm -f -- < ~/Sylas/copies-locales/<date>/non-suivis.liste
+   ```
+
+4. Relancer `mettre-a-jour.sh`. Pour revenir en arrière : `git apply ~/Sylas/copies-locales/<date>/modifications.patch` et `tar -xf ~/Sylas/copies-locales/<date>/non-suivis.tar`.
+
+### Revenir à la version d'avant
+
+Le script l'affiche à la fin, avec les vraies valeurs. Les images de la version précédente restent sur la machine (elles portent son numéro) : `cd ~/Sylas/app/deploy && SYLAS_VERSION=<avant> docker compose up -d --no-build`. Une migration déjà appliquée ne se défait pas, mais l'ancienne version ignore celles qu'elle ne connaît pas (ADR 0054) ; pour revenir aussi à la base d'avant, restaurer le dump `avant-mise-a-jour-…` ([restaurer.md](restaurer.md)). Ne jamais déployer la copie de travail de Codex `~/Sylas-fusion-54bf989` : elle renommerait les migrations Messages de la production.
 
 Pour vérifier ensuite ce qui tourne vraiment (images, worker, migrations, service worker), sans rien changer : `~/SYLAS/app/deploy/diagnostic-version.sh` ([verifier-la-version](verifier-la-version.md)).
 

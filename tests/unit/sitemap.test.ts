@@ -54,9 +54,10 @@ describe("plan du site", () => {
     expect(QUICK_LINKS.find((l) => l.label === "Projets")?.href).toBe("/hub");
     expect(shown).not.toContain("Déposer");
     expect(shown).not.toContain("Organisation");
-    // Contacts juste sous Mails ; Courses dans la Maison ; le dépôt dans Documents ; les vacances dans Voyages.
+    // Mails, Messages puis Contacts (décision d'Alex du 19/12) ; Courses dans la Maison ; le dépôt dans Documents ; les vacances dans Voyages.
     const labels = QUICK_LINKS.map((l) => l.label);
-    expect(labels.indexOf("Contacts")).toBe(labels.indexOf("Mails") + 1);
+    expect(labels.indexOf("Messages")).toBe(labels.indexOf("Mails") + 1);
+    expect(labels.indexOf("Contacts")).toBe(labels.indexOf("Messages") + 1);
     expect(moduleOf("/courses")?.section.id).toBe("maison");
     expect(moduleOf("/deposer")?.module.id).toBe("documents");
     expect(currentPage(moduleOf("/deposer")!.module, "/deposer")?.label).toBe("Déposer");
@@ -71,6 +72,7 @@ describe("plan du site", () => {
     expect(QUICK_LINKS.filter((l) => l.count).map((l) => [l.label, l.count])).toEqual([
       ["Aujourd'hui", "notifications"],
       ["Mails", "mails"],
+      ["Messages", "messages"],
     ]);
   });
 });

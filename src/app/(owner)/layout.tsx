@@ -4,6 +4,8 @@ import { OfflineKeeper } from "@/components/offline/offline-keeper";
 import { ModuleTabs, SideNav } from "@/components/shell/nav";
 import { ErrorAlerts } from "@/components/shell/error-alerts";
 import { unreadCount } from "@/lib/notifications/notifications";
+import { isModuleEnabled } from "@/lib/modules/settings";
+import { countMessagesToHandle } from "@/domains/messages/counts";
 import { countMailViews } from "@/domains/mail/inbox";
 import { getPool } from "@/server/runtime";
 import { getOwnerSession } from "@/server/session";
@@ -24,12 +26,15 @@ export default async function OwnerLayout({ children, modal }: { children: React
   if (session.role !== "owner") redirect("/proches");
   const pool = getPool();
   // Le compteur « À traiter » du menu : un échec ne doit pas faire tomber toutes les pages.
-  const [unread, toProcess] = await Promise.all([
+  const [unread, toProcess, messages] = await Promise.all([
     unreadCount(pool),
     countMailViews(pool).then(
       (c) => c["a-traiter"],
       () => null,
     ),
+    isModuleEnabled(pool, "messages")
+      .then((on) => (on ? countMessagesToHandle(pool) : 0))
+      .catch(() => null),
   ]);
   // SYLAS n'est joignable que par Tailscale (adresse *.ts.net) : ailleurs, c'est un accès local.
   const host = (await headers()).get("host") ?? "";
@@ -37,7 +42,7 @@ export default async function OwnerLayout({ children, modal }: { children: React
 
   return (
     <div className="shell">
-      <SideNav unread={unread} toProcess={toProcess} privateAccess={privateAccess} now={new Date().toISOString()} />
+      <SideNav messages={messages} unread={unread} toProcess={toProcess} privateAccess={privateAccess} now={new Date().toISOString()} />
       {/* Une erreur qu'aucun écran n'a attrapée s'affiche au lieu d'un clic sans effet. */}
       <ErrorAlerts />
       <div className="content">

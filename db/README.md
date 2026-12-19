@@ -18,10 +18,10 @@ Le schéma de SYLAS est entièrement décrit par les migrations SQL de `migratio
 | `0012_automations.sql`            | Lot 2 : règles du centre d'automatisations et leur journal                                                                                                                      |
 | `0013_hub.sql`                    | Lot 2 : tâches, demandes, indicateurs et fermetures du méga hub ; activité GitHub                                                                                               |
 
-## Règles (vérifiées par le migrateur et les tests)
+## Règles (vérifiées par le migrateur, les tests et la CI)
 
 1. **Une migration appliquée ne se modifie jamais.** Le migrateur enregistre l'empreinte SHA-256 de chaque fichier et refuse de continuer si elle change. On corrige avec une **nouvelle** migration : `npm run db:new sujet`.
-2. Nom : `NNNN_sujet_en_minuscules.sql`, numéros croissants et uniques. Un trou est permis : deux pull requests ouvertes en même temps prennent chacune son numéro (le suivant du plus grand numéro **de toutes les branches ouvertes**), et elles se fusionnent dans n'importe quel ordre. Le migrateur applique ce qui manque, par nom.
+2. Nom : `AAAAMMJJHHMM_sujet_en_minuscules.sql`, l'heure UTC de création, posée par `npm run db:new sujet` ([ADR 0054](../docs/decisions/0054-noms-de-migrations-horodates.md)). Deux agents qui créent une migration en même temps sur deux branches ne prennent pas le même nom, sans rien réserver. Les numéros à quatre chiffres (`0001` à `0066`) sont l'historique : ils passent avant les noms horodatés et on n'en crée plus. Seuls `0059_liens_messages`, `0060_messages_partages` et `0061_passerelle_messages` partagent leur numéro avec une migration de `main` (appliquées en production le 18/12 sous ces noms, ils les gardent). Le migrateur applique ce qui manque, par nom, et refuse deux fichiers de même nom.
 3. Pas de `BEGIN` / `COMMIT` dans un fichier : toutes les migrations en attente passent dans **une seule transaction** (tout ou rien), sous verrou consultatif.
 4. Chaque fichier commence par un commentaire : ce qu'il fait et pourquoi. Chaque colonne non évidente a son commentaire.
 5. Les contraintes vivent dans la base (CHECK, clés étrangères, index uniques, triggers) : elles protègent les données même si le code se trompe.
@@ -38,3 +38,10 @@ Commandes utiles :
 npm run db:status                          # état de chaque migration
 psql "$DATABASE_URL" -c '\dt'              # tables (si psql est installé)
 ```
+
+## Plusieurs agents, plusieurs branches
+
+- Avant de fusionner, la CI lance `npm run db:check -- origin/main` : aucune migration de `main` modifiée, renommée ou supprimée ; les nouvelles horodatées, plus récentes que la dernière de `main`, pas dans le futur ; aucun doublon. À lancer aussi en local avant d'ouvrir une pull request.
+- Si `main` a reçu entre-temps une migration plus récente que celle de la branche, `db:check` échoue : recréer la migration de la branche avec `npm run db:new` (nouveau nom, même contenu) **tant qu'elle n'a été appliquée nulle part** ailleurs qu'en local. Une base locale qui l'a déjà reçue se recrée (`npm run db:local`).
+- Une migration appliquée en production ne se renomme jamais, ne se modifie jamais, et on ne supprime ni table ni donnée pour régler un conflit de noms.
+- Ancienne image après une nouvelle migration : son migrateur ignore les migrations qu'il ne connaît pas (il les signale) et ne rejoue rien de ce qui est déjà enregistré. Ne jamais déployer la copie de travail `~/Sylas-fusion-54bf989` de Codex : elle renomme les trois migrations Messages (0061 à 0063) et réécrirait l'historique de la production.

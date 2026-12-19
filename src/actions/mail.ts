@@ -6,7 +6,6 @@ import { markBillPaid } from "../domains/mail/bills";
 import { createTaskFromMail } from "../domains/mail/mail-tasks";
 import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
 import { removeSenderContext, senderContextSchema, senderSchema, setSenderContext } from "../domains/mail/senders";
-import { dismissSlackWaiting, slackWaitingToTask } from "../domains/mail/slack";
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
 import { defineAction } from "./action";
 
@@ -155,30 +154,4 @@ export const removeSenderContextAction = defineAction({
     await removeSenderContext(db, input.sender, actor);
     return { removed: true };
   },
-});
-
-/** Lot 20 : ce qui attend Alex dans Slack. L'ignorer ou en faire une tâche, une IA le fait seule (comme « traité »). */
-const slackWaitingId = z.string().regex(/^(dm|mention):[A-Z0-9:.]+$/);
-
-export const dismissSlackAction = defineAction({
-  name: "slack.waiting.dismiss",
-  module: "mails",
-  summary: "Ignorer un message Slack qui attend une réponse (jusqu'au prochain message)",
-  effect: "update",
-  agents: "autonomous",
-  input: z.object({ id: slackWaitingId }),
-  run: async ({ db, actor }, input) => {
-    await dismissSlackWaiting(db, input.id, actor);
-    return { dismissed: true };
-  },
-});
-
-export const slackToTaskAction = defineAction({
-  name: "slack.waiting.to_task",
-  module: "mails",
-  summary: "Faire une tâche « Répondre à … » d'un message Slack, avec son lien",
-  effect: "create",
-  agents: "autonomous",
-  input: z.object({ id: slackWaitingId }),
-  run: ({ db, actor }, input) => slackWaitingToTask(db, input.id, actor),
 });

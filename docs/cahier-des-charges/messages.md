@@ -1,0 +1,64 @@
+# Messages
+
+| Lot | Difficulté | Urgence | État                                          | Identifiant |
+| --- | ---------- | ------- | --------------------------------------------- | ----------- |
+| 2   | 3/5        | 4/5     | Livré, en recette (intégration du 19/12/2026) | `messages`  |
+
+Ce qui attend une réponse ailleurs que dans les mails : Slack, WhatsApp personnel, Messenger, Instagram et
+LinkedIn, au même endroit, relié aux contacts et aux casquettes. Un module **à part des Mails** : il a son
+interrupteur (Réglages › Modules), son menu et son compteur.
+
+SYLAS **lit** : il n'envoie rien, ne marque rien comme lu, ne supprime rien à la source. Répondre se fait dans
+l'application d'origine (le lien de chaque échange y mène).
+
+## Fonctionnalités
+
+- Slack : messages privés et mentions sans réponse, relevés toutes les dix minutes ; « Ignorer », « + Tâche ». —
+  **Livré** (lot 20, passé des Mails aux Messages le 19/12 ; [runbook](../runbooks/brancher-slack.md)).
+- Relève automatique depuis le Mac (Beeper Desktop) : nouveaux textes privés **entrants** des comptes personnels
+  choisis, toutes les deux minutes, reprise après une veille (douze heures de rattrapage par passage),
+  dédoublonnage par empreinte opaque. — **Livré**, en service sur le Mac depuis le 18/12 (4 comptes)
+  ([mac/messages](../../mac/messages/README.md)).
+- Partage à la main : coller ou déposer un export (WhatsApp, Messenger, Instagram, LinkedIn), aperçu avant
+  d'enregistrer ; service macOS « Partager avec SYLAS ». — **Livré**.
+- Relier un échange à un contact et à une casquette, choisir une échéance de réponse ; depuis la fiche d'un
+  contact, « Messages en attente de ce contact ». — **Livré**.
+- Filtres par réseau, par contact, « à répondre » ; regroupement par conversation. — **Livré**.
+- Compteur du menu : échanges Slack en attente et messages avec une échéance de réponse (un message reçu sans
+  échéance se lit, il ne s'empile pas). — **Livré** (19/12).
+- Notifications : une alerte « De nouveaux messages sont arrivés » à la fois (pas une par relève), sans
+  extrait ; Slack, une alerte par relevé, sans extrait. — **Livré** (19/12).
+- Indicateur de la relève du Mac dans SYLAS (Messages et Réglages › Messages) : à jour, en retard (plus de
+  6 minutes), arrêtée (plus d'une heure) ; état par compte avec l'agent 2.0 ; alerte si plusieurs jetons Messages
+  sont actifs. Remplace l'extension Chrome. — **Livré** (19/12), à vérifier sur le Mac après `agent.py update`.
+
+## Données et connecteurs
+
+| Table                   | Contenu                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `slack_waiting`         | Ce qui attend dans Slack (extrait de 280 caractères, lien), liens contact / casquette / échéance (0059)                  |
+| `shared_messages`       | Messages du Mac ou partagés : expéditeur et texte **chiffrés** (`encryptField`, contexte par ligne), réseau, date (0060) |
+| `message_receipts`      | Empreintes opaques déjà reçues du Mac : un message n'entre qu'une fois, même supprimé depuis (0061)                      |
+| `message_relay_reports` | Dernier bilan de la relève par jeton : réseau, état dans une liste fermée, heure, ajouts (202612191544)                  |
+
+Dépôt du Mac : `POST /api/capture/messages` avec un jeton de portée **Messages** (Réglages › Raccourcis iOS),
+qui ne permet que de déposer des messages et un bilan (`messages.receive`, `messages.relay.report`). 30 lots
+par minute au plus, 512 Ko par lot, 20 messages par lot.
+
+## Limites connues
+
+- Les lectures, suppressions et modifications faites dans les applications ne sont pas répercutées.
+- Seuls les textes encore présents dans Beeper au réveil du Mac sont rattrapés.
+- WhatsApp Business n'est pas distingué de WhatsApp personnel si Beeper leur donne le même réseau : on ne
+  sélectionne que les comptes personnels à l'installation.
+- L'empreinte d'un message partagé à la main est un SHA-256 de son contenu (le contenu lui-même est chiffré) :
+  quelqu'un qui lit la base peut vérifier qu'un texte qu'il connaît déjà y est. À remplacer par une empreinte
+  à clé si le besoin se présente.
+- Le menu latéral ne cache pas encore les modules coupés (comportement général de SYLAS, pas propre aux
+  Messages) : la page Messages dit alors que le module est coupé.
+
+## Sécurité
+
+Voir [SECURITE.md](../SECURITE.md) (intégration Messages du 19/12/2026). Aucun contenu de message ne part
+chez une IA ; un agent qui lit un message n'a aucun outil d'action, et un agent de code n'exécute jamais une
+instruction trouvée dans un message.

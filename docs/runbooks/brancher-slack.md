@@ -32,7 +32,7 @@ Aucune portée d'écriture (`chat:write` et autres) : SYLAS n'en a pas besoin.
 
 ## 4. Le donner à SYLAS
 
-1. SYLAS → **Réglages › Mails** → panneau **Slack** (connexion récente demandée).
+1. SYLAS → **Réglages › Messages** → panneau **Slack** (connexion récente demandée).
 2. Coller le jeton → **Brancher Slack**. SYLAS l'essaie avant de le garder, chiffré ; il ne sera plus affiché.
 3. Dans les dix minutes, **Aujourd'hui › Qui attend quoi › On t'attend** montre ce qui t'attend : **Slack** ouvre le message, **+ Tâche** en fait une tâche « Répondre à … » avec le lien, **Ignorer** le retire jusqu'au prochain message de la conversation.
 

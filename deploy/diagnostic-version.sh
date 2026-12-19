@@ -118,12 +118,12 @@ else
     expected="$(ls db/migrations | grep '\.sql$' | sort)"
     pending="$(comm -23 <(echo "$expected") <(echo "$applied") | sed 's/\.sql$//' | tr '\n' ' ')"
     unknown="$(comm -13 <(echo "$expected") <(echo "$applied") | sed 's/\.sql$//' | tr '\n' ' ')"
-    observed="$(echo "$applied" | wc -l | tr -d ' '), dernière $(echo "$applied" | tail -1 | cut -c1-4)"
-    row "Migrations de la base" "$(echo "$expected" | wc -l | tr -d ' '), dernière $(echo "$expected" | tail -1 | cut -c1-4)" \
+    observed="$(echo "$applied" | wc -l | tr -d ' '), dernière $(echo "$applied" | tail -1 | cut -d_ -f1)"
+    row "Migrations de la base" "$(echo "$expected" | wc -l | tr -d ' '), dernière $(echo "$expected" | tail -1 | cut -d_ -f1)" \
       "$observed" "$([ -z "$pending$unknown" ] && echo ok || echo ecart)"
     [ -n "$pending" ] && echo "    en attente : $pending"
     [ -n "$unknown" ] && echo "    inconnues du code (base plus récente que le code) : $unknown"
-    recent_missing="$(comm -23 <(echo "$expected" | awk '$0 >= "0049"') <(echo "$applied") | cut -c1-4 | tr '\n' ' ')"
+    recent_missing="$(comm -23 <(echo "$expected" | awk '$0 >= "0049"') <(echo "$applied") | cut -d_ -f1 | tr '\n' ' ')"
     row "Migrations 0049 et suivantes" "toutes appliquées" "${recent_missing:+manquantes : }${recent_missing:-toutes appliquées}" \
       "$([ -z "$recent_missing" ] && echo ok || echo ecart)"
   fi

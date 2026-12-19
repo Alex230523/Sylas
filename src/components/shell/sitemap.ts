@@ -25,7 +25,7 @@ const PLAN_PARTS = [
 
 /**
  * Les entrées du quotidien, en haut du menu latéral, au-dessus des sections
- * (plan unique, étape 02, 18/12/2026) : Contacts juste sous Mails, Projets une
+ * (plan unique, étape 02, 18/12/2026) : Mails, Messages puis Contacts (décision d'Alex du 19/12) ; Projets une
  * seule fois. « Déposer » a rejoint Documents, Courses la Maison ; il n'y a
  * plus de section « Organisation » (ses modules sont ici).
  */
@@ -33,13 +33,15 @@ export type QuickLink = {
   href: string;
   label: string;
   /** Le compteur affiché à droite : notifications non lues, ou mails à traiter. */
-  count?: "notifications" | "mails";
+  count?: "notifications" | "mails" | "messages";
 };
 export const QUICK_LINKS: readonly QuickLink[] = [
   { href: "/", label: "Aujourd'hui", count: "notifications" },
   { href: "/agenda", label: "Agenda" },
   { href: "/taches", label: "Tâches" },
   { href: "/mails", label: "Mails", count: "mails" },
+  // Décision d'Alex du 19/12/2026 : Messages entre Mails et Contacts (remplace « Contacts juste sous Mails » du plan 02).
+  { href: "/messages", label: "Messages", count: "messages" },
   { href: "/contacts", label: "Contacts" },
   { href: "/notes", label: "Notes" },
   // Les projets et leurs applications (Parasport Manager, Prêt, Volte, GitHub) : la seule entrée Projets du menu.
@@ -74,6 +76,7 @@ export const DAILY: SiteSection = {
         { href: "/mails/digest", label: "Newsletters" },
       ],
     },
+    single("messages", "Messages", "/messages"),
     {
       id: "contacts",
       label: "Contacts",

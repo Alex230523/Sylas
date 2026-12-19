@@ -26,6 +26,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
     "db:status": "tsx --env-file-if-exists=.env.local scripts/migrate.ts --status",
     "db:new": "tsx scripts/new-migration.ts",
+    "db:check": "tsx scripts/check-migrations.ts",
     "db:check-auth": "tsx --env-file-if-exists=.env.local scripts/check-auth-schema.ts",
     "demo:seed": "tsx --env-file-if-exists=.env.local scripts/demo-seed.ts",
     "owner:status": "tsx --env-file-if-exists=.env.local scripts/owner-status.ts",

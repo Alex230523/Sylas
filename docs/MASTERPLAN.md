@@ -29,7 +29,8 @@ SYLAS est le système d'exploitation personnel d'Alex : il centralise, relie et 
 - Audit et plan complets : document « SYLAS — Masterplan 2.0 : audit, écarts et plan » (15/12/2026), tenu hors du dépôt.
 - Lot 19 « Hors ligne v1 » : copie chiffrée sur l'appareil (tâches, agenda des 30 jours, notes récentes), page Hors ligne servie par le service worker sans réseau, opérations rejouables sans doublon au retour du réseau, conflit montré à Alex au lieu d'un écrasement.
 
-- **Plan unique du 18 décembre** (45 étapes, maquettes M1 à M8) : suivi étape par étape dans [PLAN-UNIQUE.md](PLAN-UNIQUE.md), une étape à la fois sur le numéro donné par Alex. Étape 01 en revue.
+- **Plan unique du 18 décembre** (45 étapes, maquettes M1 à M8) : suivi étape par étape dans [PLAN-UNIQUE.md](PLAN-UNIQUE.md), une étape à la fois sur le numéro donné par Alex. Étapes 01 à 26 fusionnées (19/12).
+- **Intégration Messages du 19/12** (travaux de Codex) : module Messages (Slack, relève Beeper du Mac, messages partagés), un seul agent Mac (Python), noms de migrations horodatés ([ADR 0054](decisions/0054-noms-de-migrations-horodates.md)) et règles communes des agents dans [AGENTS.md](../AGENTS.md). En revue ; aucun déploiement sans validation d'Alex.
 
 ## Décisions d'Alex (15 décembre 2026)
 

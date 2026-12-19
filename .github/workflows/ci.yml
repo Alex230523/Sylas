@@ -64,6 +64,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: "Migrations de la branche face à main (ni modifiée, ni renommée, ni en double)"
+        # Sur une pull request seulement : sur main, la base est la branche elle-même (ADR 0054).
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "$GITHUB_BASE_REF"
+          npm run db:check -- "origin/$GITHUB_BASE_REF"
       - name: Lint (les erreurs apparaissent aussi en annotations)
         run: |
           # Le rapport va dans le dossier temporaire du runner, HORS du dépôt :
@@ -79,6 +85,10 @@ jobs:
         run: scripts/ci-annotate.sh "Types" npm run typecheck
       - name: Tests unitaires
         run: scripts/ci-annotate.sh "Tests unitaires" npm test
+      - name: Relève du Mac (agent Python, réponses simulées, ni Trousseau ni réseau)
+        run: |
+          (cd mac/messages && python3 -m unittest -v test_releve)
+          (cd mac/messages/automatique && python3 -m unittest -v test_agent)
       - name: "Migrations (deux fois : la seconde ne doit rien appliquer)"
         run: npm run db:migrate && npm run db:migrate && npm run db:status
       - name: Schéma d'authentification conforme à Better Auth

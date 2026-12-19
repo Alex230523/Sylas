@@ -90,7 +90,7 @@ export function createSlackApi(options: {
           throw new ConnectorAuthError(
             code === "missing_scope"
               ? "le jeton Slack n'a pas toutes les autorisations : refais l'étape 2 du runbook « brancher Slack »"
-              : `jeton Slack refusé (${code}) : colle un nouveau jeton dans Réglages › Mails`,
+              : `jeton Slack refusé (${code}) : colle un nouveau jeton dans Réglages › Messages`,
           );
         }
         throw new SlackApiError(code);

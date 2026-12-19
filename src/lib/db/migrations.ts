@@ -1,36 +1,135 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import pg from "pg";
+import type pg from "pg";
 
 /**
- * Migrations SQL numérotées (db/migrations/NNNN_sujet.sql), appliquées dans
- * l'ordre. Règles (db/README.md) :
+ * Migrations SQL (db/migrations/), appliquées dans l'ordre de leur nom. Règles (db/README.md) :
  *
- * - une migration appliquée ne se modifie JAMAIS : sa somme SHA-256 est
- *   enregistrée et le migrateur refuse de continuer si le fichier a changé ;
+ * - une migration appliquée ne se modifie JAMAIS, ni son nom : sa somme SHA-256 est
+ *   enregistrée sous son nom et le migrateur refuse de continuer si le fichier a changé ;
  *   on corrige en ajoutant une nouvelle migration ;
  * - toutes les migrations en attente passent dans UNE transaction : soit tout
  *   s'applique, soit rien (base jamais à moitié migrée) ;
  * - un verrou consultatif empêche deux migrateurs simultanés (web + worker
  *   qui démarrent en même temps sur le NAS).
+ *
+ * Deux formes de nom (intégration du 19/12/2026, docs/decisions/0054) :
+ * - `NNNN_sujet.sql`, les numéros historiques (0001 à 0066), qui ne s'allongent plus ;
+ * - `AAAAMMJJHHMM_sujet.sql`, l'heure UTC de création (`npm run db:new`) : deux agents qui
+ *   créent une migration en même temps sur deux branches ne prennent pas le même nom.
+ * Les numéros historiques passent avant les horodatés ; à l'intérieur de chaque forme,
+ * l'ordre est celui du nom.
  */
-const FILE_NAME = /^(\d{4})_[a-z0-9_]+\.sql$/;
+export const MIGRATION_FILE_NAME = /^(\d{4}|\d{12})_[a-z0-9_]+\.sql$/;
+const FILE_NAME = MIGRATION_FILE_NAME;
 const LOCK_KEY = 5_141_700_042; // arbitraire, propre à SYLAS
+
+/**
+ * La seule exception au numéro unique. Ces trois migrations du module Messages ont été écrites
+ * sur le Mac d'Alex en même temps que 0059_remarques_ecartees, 0060_vo2_max et
+ * 0061_chevauchements_acceptes sur GitHub, et appliquées en production le 18/12/2026 sous ces
+ * noms. Le nom est l'identité d'une migration dans `schema_migrations` : les garder évite de
+ * réécrire l'historique de la production, et une ancienne image ne rejouera jamais leur SQL.
+ * Elles ne dépendent d'aucune des migrations qui partagent leur numéro, ni l'inverse (vérifié :
+ * tables et contraintes distinctes), donc l'ordre entre elles est indifférent.
+ */
+export const SHARED_LEGACY_NUMBERS: ReadonlySet<string> = new Set([
+  "0059_liens_messages.sql",
+  "0060_messages_partages.sql",
+  "0061_passerelle_messages.sql",
+]);
 
 export type MigrationFile = { name: string; checksum: string; sql: string };
 export type MigrationState = { name: string; state: "applied" | "pending" | "modified" | "unknown" };
 
+/** Ordre d'application : numéros historiques (4 chiffres), puis horodatés (12 chiffres), chacun par nom. */
+export function compareMigrationNames(a: string, b: string): number {
+  const width = (name: string) => name.indexOf("_");
+  return width(a) - width(b) || (a < b ? -1 : a > b ? 1 : 0);
+}
+
+/** Vérifie les noms d'une liste de migrations (forme, doublons) et la rend dans l'ordre d'application. */
+export function checkMigrationNames(names: readonly string[]): string[] {
+  const sorted = [...names].sort(compareMigrationNames);
+  const owners = new Map<string, string>();
+  for (const name of sorted) {
+    const match = FILE_NAME.exec(name);
+    if (!match) {
+      throw new Error(`Nom de migration invalide : ${name} (attendu AAAAMMJJHHMM_sujet.sql en minuscules, créé par npm run db:new)`);
+    }
+    const prefix = match[1] as string;
+    const owner = owners.get(prefix);
+    if (owner && !(SHARED_LEGACY_NUMBERS.has(name) || SHARED_LEGACY_NUMBERS.has(owner))) {
+      throw new Error(`Numéro de migration en double : ${prefix} (${owner} et ${name}). Recréer la plus récente avec npm run db:new.`);
+    }
+    owners.set(prefix, name);
+  }
+  return sorted;
+}
+
+/** Le dernier numéro historique : au-delà, une nouvelle migration porte l'heure de sa création. */
+export const LAST_LEGACY_NUMBER = 66;
+
+/**
+ * Ce qu'une branche fait aux migrations de sa base (main), pour la CI et avant toute fusion
+ * (`npm run db:check`, scripts/check-migrations.ts). Renvoie les problèmes, vide si tout va bien :
+ * - une migration de la base modifiée, renommée ou supprimée (elle a pu être appliquée) ;
+ * - une nouvelle migration au mauvais format, ou plus ancienne que la plus récente de la base :
+ *   l'ordre d'une installation neuve doit rester celui des fusions ;
+ * - un nom en double (deux agents, deux branches).
+ */
+export function compareWithBase(base: ReadonlyMap<string, string>, head: ReadonlyMap<string, string>, now: Date = new Date()): string[] {
+  const problems: string[] = [];
+  try {
+    checkMigrationNames([...head.keys()]);
+  } catch (error) {
+    problems.push((error as Error).message);
+  }
+  for (const [name, sql] of base) {
+    const mine = head.get(name);
+    if (mine === undefined)
+      problems.push(`Migration de main supprimée ou renommée : ${name}. Une migration publiée ne change jamais de nom.`);
+    else if (mine !== sql) problems.push(`Migration de main modifiée : ${name}. Corriger avec une nouvelle migration (npm run db:new).`);
+  }
+  const stamp = (name: string) => name.slice(0, name.indexOf("_"));
+  const latest =
+    [...base.keys()]
+      .map(stamp)
+      .filter((p) => p.length === 12)
+      .sort()
+      .at(-1) ?? "";
+  const ceiling = utcStamp(new Date(now.getTime() + 24 * 3600_000));
+  for (const name of head.keys()) {
+    if (base.has(name)) continue;
+    const prefix = stamp(name);
+    if (prefix.length === 4) {
+      if (Number(prefix) > LAST_LEGACY_NUMBER) {
+        problems.push(
+          `Nouvelle migration numérotée : ${name}. Les numéros s'arrêtent à ${LAST_LEGACY_NUMBER} ; utiliser npm run db:new (heure UTC).`,
+        );
+      }
+      continue;
+    }
+    if (prefix <= latest) {
+      problems.push(
+        `Migration plus ancienne que la dernière de main (${latest}) : ${name}. Recréer avec npm run db:new après avoir rattrapé main.`,
+      );
+    }
+    if (prefix > ceiling) problems.push(`Migration datée dans le futur : ${name}.`);
+  }
+  return problems;
+}
+
+/** 2026-12-19T16:30Z → « 202612191630 » : le préfixe d'une nouvelle migration. */
+export function utcStamp(date: Date): string {
+  return date.toISOString().slice(0, 16).replace(/[-T:]/g, "");
+}
+
 export async function readMigrationFiles(directory: string): Promise<MigrationFile[]> {
-  const names = (await readdir(directory)).filter((n) => n.endsWith(".sql")).sort();
-  const seen = new Set<string>();
+  const names = checkMigrationNames((await readdir(directory)).filter((n) => n.endsWith(".sql")));
   const files: MigrationFile[] = [];
   for (const name of names) {
-    const match = FILE_NAME.exec(name);
-    if (!match) throw new Error(`Nom de migration invalide : ${name} (attendu NNNN_sujet.sql en minuscules)`);
-    const number = match[1] as string;
-    if (seen.has(number)) throw new Error(`Numéro de migration en double : ${number}`);
-    seen.add(number);
     const sql = await readFile(path.join(directory, name), "utf8");
     files.push({ name, sql, checksum: createHash("sha256").update(sql).digest("hex") });
   }
@@ -96,8 +195,8 @@ export async function migrationStatus(client: pg.ClientBase, directory: string):
     if (checksum === undefined) return { name: file.name, state: "pending" };
     return { name: file.name, state: checksum === file.checksum ? "applied" : "modified" };
   });
-  for (const row of rows) {
-    if (!files.some((f) => f.name === row.name)) states.push({ name: row.name, state: "unknown" });
+  for (const name of recorded.keys()) {
+    if (!files.some((f) => f.name === name)) states.push({ name, state: "unknown" });
   }
   return states;
 }

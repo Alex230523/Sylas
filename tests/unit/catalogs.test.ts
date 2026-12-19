@@ -77,9 +77,10 @@ describe("journal d'événements et audit", () => {
 });
 
 describe("modules du plan directeur", () => {
-  it("liste les 20 modules, du lot 0 au lot 9, sans doublon", () => {
-    expect(MODULES).toHaveLength(20);
-    expect(new Set(MODULES.map((m) => m.id)).size).toBe(20);
+  it("liste les 20 modules du plan directeur et Messages, du lot 0 au lot 9, sans doublon", () => {
+    expect(MODULES).toHaveLength(21);
+    expect(new Set(MODULES.map((m) => m.id)).size).toBe(21);
+    expect(findModule("messages")).toMatchObject({ toggleable: true });
     for (const m of MODULES) {
       expect(m.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(m.lot).toBeGreaterThanOrEqual(0);

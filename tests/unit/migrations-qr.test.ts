@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { readMigrationFiles } from "@/lib/db/migrations";
+import { readMigrationFiles, SHARED_LEGACY_NUMBERS } from "@/lib/db/migrations";
 import { qrMatrix, qrPath } from "@/lib/qr";
 
 /** Règles des migrations SQL (db/README.md) et encodeur QR du TOTP. */
@@ -16,15 +16,18 @@ function folder(files: Record<string, string>): string {
 }
 
 describe("migrations du dépôt", () => {
-  // Un trou est permis : deux pull requests ouvertes en même temps prennent
-  // deux numéros différents, et l'ordre de leurs fusions ne doit pas casser
-  // main. Le doublon, lui, est refusé par readMigrationFiles.
-  it("sont numérotées sans doublon, dans l'ordre, à partir de 0001", async () => {
+  // Le doublon est refusé par readMigrationFiles, sauf les trois migrations Messages appliquées
+  // en production sous les numéros 0059 à 0061 (ADR 0054) ; les nouvelles portent l'heure UTC.
+  it("sont rangées dans l'ordre, à partir de 0001, sans autre doublon que les trois Messages", async () => {
     const files = await readMigrationFiles(MIGRATIONS);
     expect(files.length).toBeGreaterThanOrEqual(7);
-    const numbers = files.map((file) => Number(file.name.slice(0, 4)));
-    expect(numbers[0]).toBe(1);
-    numbers.slice(1).forEach((n, index) => expect(n).toBeGreaterThan(numbers[index]!));
+    const prefixes = files.map((file) => file.name.slice(0, file.name.indexOf("_")));
+    expect(prefixes[0]).toBe("0001");
+    const shared = files.filter((f) => SHARED_LEGACY_NUMBERS.has(f.name)).map((f) => f.name);
+    expect(shared).toEqual([...SHARED_LEGACY_NUMBERS]);
+    const others = files.filter((f) => !SHARED_LEGACY_NUMBERS.has(f.name)).map((f) => f.name.slice(0, f.name.indexOf("_")));
+    others.slice(1).forEach((p, index) => expect(p.length > others[index]!.length || p > others[index]!).toBe(true));
+    expect(files.every((f) => /^(\d{4}|\d{12})_/.test(f.name))).toBe(true);
   });
 
   it("ne contiennent ni BEGIN ni COMMIT (le migrateur gère la transaction)", async () => {

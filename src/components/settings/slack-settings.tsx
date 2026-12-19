@@ -5,7 +5,7 @@ import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
 /**
- * Réglages › Mails › Slack (lot 20) : coller le jeton utilisateur de
+ * Réglages › Messages › Slack (lot 20) : coller le jeton utilisateur de
  * l'application interne créée dans l'espace Slack. SYLAS l'essaie avant de le
  * garder, chiffré ; il n'est plus jamais affiché.
  */

@@ -9,6 +9,10 @@ node_modules
 .env*
 deploy
 docs
+mac
+*.dump
+*.tar.gz
+__pycache__
 coverage
 playwright-report
 test-results

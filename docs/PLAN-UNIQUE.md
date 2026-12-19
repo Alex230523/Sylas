@@ -44,10 +44,10 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 20  | Séances, rendez-vous médicaux et prises                     | 18         | **en revue** | #144, voir ci-dessous |
 | 21  | Colis, factures et dossiers projet                          | 18         | **en revue** | #145, voir ci-dessous |
 | 22  | Tâches, validations et mails                                | 18         | **en revue** | #146, voir ci-dessous |
-| 23  | Habitudes et mesures                                        | 03         | **en revue** | #147, voir ci-dessous |
-| 24  | Concentration                                               | —          | **en revue** | #148, voir ci-dessous |
-| 25  | Prévision financière commune                                | —          | **en revue** | #149, voir ci-dessous |
-| 26  | Page Finances                                               | 25         | **en revue** | #150, voir ci-dessous |
+| 23  | Habitudes et mesures                                        | 03         | **fait**     | #147, voir ci-dessous |
+| 24  | Concentration                                               | —          | **fait**     | #148, voir ci-dessous |
+| 25  | Prévision financière commune                                | —          | **fait**     | #149, voir ci-dessous |
+| 26  | Page Finances                                               | 25         | **fait**     | #150, voir ci-dessous |
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | à faire      |                       |
 | 28  | Projets : vue de pilotage                                   | 01         | à faire      |                       |
 | 29  | Cartes Mes projets                                          | 01, 28     | à faire      |                       |
@@ -98,7 +98,7 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Ce qui change.**
 
 - Plus de titre « Domaines » : un fin trait décoratif (`.side-sep`, `aria-hidden`) et un espace régulier ; la règle `.side-label` est retirée de `globals.css` (plus aucun usage).
-- Entrées du quotidien : Aujourd'hui, Agenda, Tâches, Mails, **Contacts (juste sous Mails)**, Notes, **Projets (une seule fois, vers /hub ; marqué aussi sur une fenêtre /projets/…)**.
+- Entrées du quotidien : Aujourd'hui, Agenda, Tâches, Mails, **Contacts (juste sous Mails)**, Notes, — depuis le 19/12, décision d'Alex : Mails, Messages, puis Contacts — **Projets (une seule fois, vers /hub ; marqué aussi sur une fenêtre /projets/…)**.
 - Section « Organisation » supprimée après réaffectation : ses modules sont ceux du quotidien (`DAILY` dans `sitemap.ts`, jamais montré en section, mais qui garde leurs onglets : Tâches › Projets reste la vue métier `/taches/projets`, Mails › Newsletters, Contacts › Organisations, Notes › Graphe…). **Courses** passe dans la Maison.
 - **Déposer** quitte le menu et devient un onglet de **Documents** (`/documents`, `/deposer`) : l'adresse et les imports sont inchangés, la recherche ⌘K le propose (« Déposer un texte ou un document »).
 - **Vacances** est le premier onglet de Voyages (`/voyages`) ; la recherche dit « Vacances et voyages ».
@@ -563,3 +563,10 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Sources manquantes.** Les **récurrences confirmées** n'existent pas : l'échéancier montre les abonnements **détectés** (trois paiements réguliers au moins), dit comme tels. Les revenus attendus n'apparaissent que datés dans Actual. Le filtre porte sur un périmètre (casquette), pas sur un compte bancaire seul.
 
 **Non vérifié ici.** Un vrai budget Actual ; Safari et l'iPhone.
+
+## Hors plan — intégration du module Messages (19/12/2026)
+
+Demande d'Alex du 19/12 : intégrer les travaux de Codex/ChatGPT (module Messages, relève Beeper du Mac, corrections Outlook et Gmail), unifier GitHub et prévenir les conflits entre agents. Ce n'est pas une étape du plan ; l'étape 27 attend le prochain numéro d'Alex.
+
+- **Fait (branche `integration/messages`, pull request vers `main`)** : module Messages à part des Mails, migrations Messages sous leur nom de production et noms horodatés pour la suite ([ADR 0054](decisions/0054-noms-de-migrations-horodates.md)), `db:check` en CI, agent Python 2.0 (unique implémentation, empreintes relues, mise à jour sans perdre la progression), indicateur de la relève dans SYLAS, diagnostic des branchements de mails, règles communes des agents ([AGENTS.md](../AGENTS.md)) ; dans le menu, Messages entre Mails et Contacts (choix d'Alex du 19/12). Détail : [évolution J](evolutions/2026-12-19-j-integration-messages.md).
+- **Reste à faire sur le Mac, après validation d'Alex** : sauvegarde, déploiement, `agent.py update`, vérification de l'indicateur, révocation de l'ancien jeton Messages, retrait de l'extension Chrome.
