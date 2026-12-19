@@ -48,7 +48,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 24  | Concentration                                               | —          | **fait**     | #148, voir ci-dessous |
 | 25  | Prévision financière commune                                | —          | **fait**     | #149, voir ci-dessous |
 | 26  | Page Finances                                               | 25         | **fait**     | #150, voir ci-dessous |
-| 27  | Finances sur Aujourd'hui                                    | 25, 26     | à faire      |                       |
+| 27  | Finances sur Aujourd'hui                                    | 25, 26     | **fait**     | #152, voir ci-dessous |
 | 28  | Projets : vue de pilotage                                   | 01         | **en revue** | voir ci-dessous       |
 | 29  | Cartes Mes projets                                          | 01, 28     | **en revue** | voir ci-dessous       |
 | 30  | Fenêtre projet commune                                      | 07, 29     | à faire      |                       |
@@ -564,6 +564,28 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 
 **Non vérifié ici.** Un vrai budget Actual ; Safari et l'iPhone.
 
+## Étape 27 — Finances sur Aujourd'hui
+
+**Existant (vérifié sur `727fe11`).** Le bloc d'Aujourd'hui (`components/today/finances.tsx`) montrait quatre tuiles — solde de tous les budgets additionnés, entrées et sorties du mois passées, reste du mois — et cinq catégories en barres d'une seule couleur, calculées à part (`listBudgets` + `monthFlow` sur tous les budgets). Ni le prévu de fin de mois, ni les mouvements à venir, ni l'accès bancaire de la maquette M1 ; perso et club additionnés, donc des chiffres différents de la page Finances. Le filtre par casquette ne touchait pas le bloc.
+
+**Ce qui change.**
+
+- **Données** : `todayFinance` (`src/domains/finances/today.ts`) reprend la prévision de l'étape 25 (`financeForecast`, `forecastCards(…, "aujourdhui")`) et les catégories du même `monthFlow` que l'étape 26, périmètre par périmètre. Aucun calcul nouveau : les deux pages disent les mêmes montants (test d'intégration et de bout en bout).
+- **Ordre M1** : solde (neutre ; « Solde aujourd'hui » si la synchro est du jour, sinon « Solde au … »), entrées du mois (vert), sorties du mois (ambre), prévu à la fin du mois (bleu), chacun avec sa note (« dont … encore à venir ») et, pour les lecteurs d'écran, réel, prévu ou mêlé.
+- **Gauche** : dépenses par catégorie, couleurs vérifiées (contraste, daltonisme) qui suivent le nom de la catégorie, montants écrits ; « Autres » et « À classer » en gris.
+- **Droite** : les cinq prochains mouvements (30 jours), datés, signés, avec leur source, puis « N autres dans Finances » ; l'**alerte de renouvellement** de l'accès bancaire (le plus proche, 30 jours avant la fin, ou dès que la banque demande un nouveau consentement ; durée de l'accès dite).
+- **Gardés** : le reste du mois (en détail sous le titre), le lien « à classer », l'encart « Brancher » sans budget, « Ouvrir Finances » vers le même périmètre.
+- **Casquette** : un bloc par périmètre ; le filtre (dans le navigateur, sans relire) montre celui de la casquette ou de sa mère, sinon « Pas de budget pour cette casquette » — jamais les chiffres d'un autre périmètre. `?casquette=` montre le bon bloc dès le premier rendu.
+- **Bloc absent, diagnostic** : il n'est absent que si le module Finances est coupé (Réglages › Modules). Sinon un état : aucun budget (Brancher), première lecture en attente, budget en panne (chiffres datés, avertissement), lecture impossible (message, recharger ; l'erreur est journalisée sans contenu). La version servie se vérifie par `deploy/diagnostic-version.sh` (étape 05).
+
+**Tests.** Unitaires (+4) : libellés M1, périmètre selon la casquette, couleurs des catégories, accès à renouveler. Intégration `finances-aujourdhui` (+3) : mêmes centimes que les cartes de la page Finances et mêmes catégories, valeurs de M1, panne, module coupé, jamais lu, aucun budget. E2E `lot-14b` « plan 27 » : ordre et couleurs, comparaison avec `/finances?comptes=pret`, barres de couleurs distinctes, à venir signé, accès dans 23 jours, reste du mois, à classer, filtre de casquette (Prêt, sans filtre, casquette sans budget), panne, 390 px, axe.
+
+**Sources manquantes.** La date d'un accès bancaire n'est connue que si Alex l'a notée (Réglages › Finances) ; sans elle, seule la demande de la banque déclenche l'alerte. Les mouvements à venir sont ceux de l'étape 25 (Actual daté, factures lues, abonnements détectés).
+
+**Hors ligne.** La copie hors ligne (tâches, agenda, notes) ne contient aucune donnée financière, exprès ; le bloc n'existe qu'en ligne.
+
+**Non vérifié ici.** Un vrai budget Actual et un vrai accès bancaire ; Safari et l'iPhone.
+
 ## Étape 28 — Projets : vue de pilotage
 
 **Existant (vérifié sur `727fe11`).** `/hub` montrait les cartes `ProjectsPanel` (une par casquette professionnelle, bulles, trois chiffres de l'application branchée, « ouverts dans l'application »), dans l'ordre des casquettes, sans statut, sans favori, sans tri ni filtre ; ni prochaine action, ni personne attendue, ni éléments liés ; la source des chiffres n'était pas nommée (« chiffres : application pas encore branchée » seulement) et une application en erreur montrait ses anciens chiffres comme frais.
@@ -606,7 +628,7 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 
-Demande d'Alex du 19/12 : intégrer les travaux de Codex/ChatGPT (module Messages, relève Beeper du Mac, corrections Outlook et Gmail), unifier GitHub et prévenir les conflits entre agents. Ce n'est pas une étape du plan ; l'étape 27 attend le prochain numéro d'Alex.
+Demande d'Alex du 19/12 : intégrer les travaux de Codex/ChatGPT (module Messages, relève Beeper du Mac, corrections Outlook et Gmail), unifier GitHub et prévenir les conflits entre agents. Ce n'est pas une étape du plan.
 
 - **Fait (branche `integration/messages`, pull request vers `main`)** : module Messages à part des Mails, migrations Messages sous leur nom de production et noms horodatés pour la suite ([ADR 0054](decisions/0054-noms-de-migrations-horodates.md)), `db:check` en CI, agent Python 2.0 (unique implémentation, empreintes relues, mise à jour sans perdre la progression), indicateur de la relève dans SYLAS, diagnostic des branchements de mails, règles communes des agents ([AGENTS.md](../AGENTS.md)) ; dans le menu, Messages entre Mails et Contacts (choix d'Alex du 19/12). Détail : [évolution J](evolutions/2026-12-19-j-integration-messages.md).
 - **Reste à faire sur le Mac, après validation d'Alex** : sauvegarde, déploiement, `agent.py update`, vérification de l'indicateur, révocation de l'ancien jeton Messages, retrait de l'extension Chrome.
