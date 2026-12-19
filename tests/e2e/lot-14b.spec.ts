@@ -983,7 +983,8 @@ test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 e
 
   await page.goto("/agenda");
   const week = page.getByRole("region", { name: "Semaine" });
-  const block = (title: string) => week.getByRole("link", { name: new RegExp(title.replace(/[()]/g, "\\$&")) });
+  // Tous les caractères spéciaux d'une expression régulière sont échappés, barre oblique inverse comprise (alerte CodeQL).
+  const block = (title: string) => week.getByRole("link", { name: new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) });
   // Courts : une ligne ; l'heure compacte pour 15 min, le titre seul pour 5 et 10 min.
   for (const [title, size] of [
     ["Appel 5 (e2e-13)", "tiny"],
