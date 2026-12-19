@@ -2956,6 +2956,145 @@ test("plan 26 : page Finances — quatre vues, cartes solde, prévu, entrées, s
   await pool.query(`DELETE FROM items WHERE title LIKE '%(e2e-26)' AND kind = 'transaction'`);
 });
 
+test("plan 27 : Finances sur Aujourd'hui — ordre M1, mêmes montants que Finances, catégories en couleur, à venir signé, accès bancaire, casquette, panne", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const month = `${today.slice(0, 7)}-01`;
+  await pool.query(`DELETE FROM connectors WHERE id = 'actual-e2e-27'`);
+  await pool.query(`DELETE FROM items WHERE title LIKE '%(e2e-27)' AND kind = 'transaction'`);
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, status, last_sync_at, context_id, config)
+     VALUES ('actual-e2e-27', 'actual-budget', 'Prêt (e2e-27)', true, 'ok', now(), 'pret', '{"budgetName":"Prêt (e2e-27)"}')`,
+  );
+  // Un compte relié à la banque, dont l'accès de 180 jours finit dans 23 jours.
+  await pool.query(
+    `INSERT INTO finance_accounts (connector_id, remote_id, name, off_budget, balance_cents, bank_sync_source, consent_given_on, consent_days)
+     VALUES ('actual-e2e-27', 'courant', 'Courant (e2e-27)', false, 200000, 'goCardless', $1::date - 157, 180)`,
+    [today],
+  );
+  await pool.query(
+    `INSERT INTO finance_categories (connector_id, remote_id, name, group_name) VALUES
+       ('actual-e2e-27', 'hebergement', 'Hébergement', 'Fixe'), ('actual-e2e-27', 'materiel', 'Matériel', 'Variable')`,
+  );
+  let k = 0;
+  const tx = async (on: string, cents: number, payee: string, category: string | null = null) => {
+    k++;
+    const item = (
+      await pool.query<{ id: string }>(`INSERT INTO items (kind, title, source) VALUES ('transaction', $1, 'actual') RETURNING id`, [
+        `${payee} (e2e-27)`,
+      ])
+    ).rows[0]!.id;
+    await pool.query(
+      `INSERT INTO finance_transactions (item_id, connector_id, remote_id, account_remote_id, booked_on, amount_cents, payee, category_remote_id, fingerprint)
+       VALUES ($1, 'actual-e2e-27', $2, 'courant', $3, $4, $5, $6, 'f')`,
+      [item, `e2e27-${k}`, on, cents, `${payee} (e2e-27)`, category],
+    );
+  };
+  await tx(month, 150000, "Versement Prêt");
+  await tx(month, -40000, "Hébergement", "hebergement");
+  await tx(month, -9000, "Clavier", "materiel");
+  await tx(addDays(today, 3), -5000, "Nom de domaine");
+  await tx(addDays(today, 5), 20000, "Remboursement");
+
+  // La casquette Prêt montre le périmètre Prêt, dès l'ouverture.
+  await page.goto("/?moment=journee&casquette=pret");
+  const panel = page.getByRole("region", { name: /^Finances ·/ });
+  await expect(panel).toHaveCount(1);
+  await expect(panel.getByText(/^Prêt · budget Prêt \(e2e-27\) · lu /)).toBeVisible();
+  const cards = panel.locator(".today-fin-cards > div");
+  await expect(cards).toHaveCount(4);
+  expect(await cards.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).toEqual([
+    "balance",
+    "income",
+    "spent",
+    "endOfMonth",
+  ]);
+  await expect(cards.nth(0)).toContainText("Solde aujourd'hui");
+  await expect(cards.nth(1)).toContainText("Entrées du mois");
+  await expect(cards.nth(2)).toContainText("Sorties du mois");
+  await expect(cards.nth(3)).toContainText(/Prévu au /);
+  // Entrées vertes, sorties ambre, prévu bleu, solde neutre.
+  const colors = await cards.locator(".fin-value").evaluateAll((els) => els.map((e) => getComputedStyle(e).color));
+  expect(colors.slice(1)).toEqual(["rgb(4, 120, 87)", "rgb(180, 83, 9)", "rgb(29, 78, 216)"]);
+  const values = Object.fromEntries(
+    await cards.evaluateAll((els) =>
+      els.map((e) => [(e as HTMLElement).dataset.key!, (e.querySelector(".fin-value")!.textContent ?? "").replace(/[+−\s]/g, "")]),
+    ),
+  );
+
+  // Barres de couleurs différentes, montants écrits.
+  const bars = panel.locator(".spend-bars li");
+  await expect(bars.filter({ hasText: "Hébergement" })).toContainText(/400,00\s€/);
+  const barColors = await panel.locator(".spend-track > span").evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
+  expect(new Set(barColors).size).toBe(barColors.length);
+  // À venir, daté et signé ; l'accès bancaire à renouveler.
+  const upcoming = panel.locator(".fin-upcoming");
+  await expect(upcoming.getByText("Nom de domaine (e2e-27)")).toBeVisible();
+  await expect(upcoming.getByText(/−50,00\s€/)).toBeVisible();
+  await expect(upcoming.getByText(/\+200,00\s€/)).toBeVisible();
+  await expect(
+    panel.getByText(/Connexion à la banque \(Courant \(e2e-27\)\) : à renouveler dans 23 jours \(tous les 180 jours\)/),
+  ).toBeVisible();
+  // Gardés : le reste du mois en détail, le lien de classement, et « Ouvrir Finances » vers le même périmètre.
+  await expect(panel.getByText(/reste du mois à ce jour \+1\s010,00\s€/)).toBeVisible();
+  await expect(panel.getByRole("link", { name: /à classer$/ })).toHaveAttribute("href", "/finances/transactions?vue=a-classer");
+  await expect(panel.getByRole("link", { name: "Ouvrir Finances" })).toHaveAttribute("href", "/finances?comptes=pret");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await panel.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan27-aujourdhui-1440.png` });
+
+  // La page Finances, même jour, même périmètre : les mêmes montants.
+  await page.goto("/finances?comptes=pret");
+  for (const key of ["balance", "income", "spent", "endOfMonth"]) {
+    const text = (await page.locator(`.fin-cards > div[data-key="${key}"] .fin-value`).textContent()) ?? "";
+    expect(text.replace(/[+−\s]/g, ""), key).toBe(values[key]);
+  }
+
+  // Sans filtre : le premier périmètre (Perso) ; le bloc Prêt est caché, rien n'est relu.
+  await page.goto("/?moment=journee");
+  const hats = page.getByRole("group", { name: "Casquette" });
+  await expect(page.getByRole("region", { name: /^Finances ·/ })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: /^Finances ·/ }).getByText(/^Prêt · /)).toHaveCount(0);
+  await hats.getByRole("button", { name: "Prêt" }).click();
+  await expect(page.getByRole("region", { name: /^Finances ·/ }).getByText(/^Prêt · budget Prêt \(e2e-27\) · lu /)).toBeVisible();
+  // Une casquette sans budget le dit, au lieu de montrer les chiffres d'une autre.
+  const withBudget = (
+    await pool.query<{ context_id: string }>(
+      `SELECT DISTINCT context_id FROM connectors WHERE kind = 'actual-budget' AND enabled AND context_id IS NOT NULL`,
+    )
+  ).rows.map((r) => r.context_id);
+  const without = (
+    await pool.query<{ label: string }>(
+      `SELECT label FROM contexts WHERE parent_id IS NULL AND archived_at IS NULL AND id <> 'homestead' AND NOT (id = ANY($1::text[])) ORDER BY label LIMIT 1`,
+      [withBudget],
+    )
+  ).rows[0]?.label;
+  if (without) {
+    await hats.getByRole("button", { name: without, exact: true }).click();
+    const none = page.getByRole("region", { name: /^Finances ·/ });
+    await expect(none.getByText("Pas de budget pour cette casquette")).toBeVisible();
+    await expect(none.locator(".today-fin-cards")).toHaveCount(0);
+  }
+
+  // Budget en panne : les derniers chiffres, et l'avertissement.
+  await pool.query(`UPDATE connectors SET status = 'error' WHERE id = 'actual-e2e-27'`);
+  await page.goto("/?moment=journee&casquette=pret");
+  await expect(page.getByRole("region", { name: /^Finances ·/ }).getByText(/Le budget « Prêt \(e2e-27\) » est en panne/)).toBeVisible();
+
+  // Téléphone : rien ne déborde.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?moment=journee&casquette=pret");
+  await expect(page.getByRole("region", { name: /^Finances ·/ }).locator(".today-fin-cards > div")).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page
+      .getByRole("region", { name: /^Finances ·/ })
+      .screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan27-aujourdhui-390.png` });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`DELETE FROM connectors WHERE id = 'actual-e2e-27'`);
+  await pool.query(`DELETE FROM items WHERE title LIKE '%(e2e-27)' AND kind = 'transaction'`);
+});
+
 test("plan 28 : Projets — filtres et tri dans l'adresse, favoris, prochaine action et rendez-vous, qui on attend, liés, source des chiffres, détail sans perdre les filtres", async () => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await pool.query(`DELETE FROM project_settings WHERE context_id IN ('pret', 'tigerstorm', 'volte')`);
