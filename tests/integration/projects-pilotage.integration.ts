@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getProjectSettings, projectPilotage, setProjectSettings } from "@/domains/business/projects";
+import { getProjectSettings, markProjectSeen, projectPilotage, setProjectSettings } from "@/domains/business/projects";
 import { createLocalEvent } from "@/domains/calendar/events";
-import { createTask } from "@/domains/tasks/tasks";
+import { createTask, setTaskStatus } from "@/domains/tasks/tasks";
 import type { Queryable } from "@/lib/db";
 import { withMemberScope } from "@/lib/db/member-scope";
 import { listEvents } from "@/lib/events/events";
@@ -99,6 +99,30 @@ describe("pilotage des projets", () => {
     expect(pret.nextEvent).toMatchObject({ title: "Réunion (exemple)" });
     expect(pret.lastActivity).toBeInstanceOf(Date);
     expect(map.get("tigerstorm")).toMatchObject({ status: "active", favorite: false, nextEvent: null, waiting: null });
+  });
+
+  it("plan 29 : la visite d'un projet, puis ce qui est arrivé depuis (mails, tâches ajoutées et faites)", async () => {
+    const before = await projectPilotage(db.pool, ["tigerstorm"], now);
+    expect(before.get("tigerstorm")!.sinceVisit).toBeNull();
+    const seen = new Date(Date.now() - 60 * 60_000);
+    expect(await markProjectSeen(db.pool, "tigerstorm", "owner", seen)).toBe(true);
+    // Rouvrir dans les cinq minutes ne déplace pas la visite et n'écrit rien.
+    expect(await markProjectSeen(db.pool, "tigerstorm", "owner", new Date(seen.getTime() + 2 * 60_000))).toBe(false);
+    expect(await listEvents(db.pool, { type: "project.seen" })).toHaveLength(1);
+    await expect(markProjectSeen(db.pool, "couple", "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    await db.pool.query(
+      `INSERT INTO items (kind, title, source, context_id) VALUES ('mail', 'Convocation (exemple)', 'test', 'tigerstorm')`,
+    );
+    const added = await createTask(db.pool, { title: "Réserver la salle (exemple)", contextId: "tigerstorm" }, "owner");
+    await setTaskStatus(db.pool, added.id, "done", "owner");
+    // Une tâche faite puis rangée compte encore.
+    await db.pool.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [added.id]);
+    const after = (await projectPilotage(db.pool, ["tigerstorm"], now)).get("tigerstorm")!;
+    expect(after.sinceVisit).toMatchObject({ seenAt: seen, mails: 1, newTasks: 1, doneTasks: 1 });
+    // Le statut et l'étoile n'ont pas bougé ; la casquette non plus.
+    expect(after).toMatchObject({ status: "active", favorite: false });
+    expect(JSON.stringify((await listEvents(db.pool, { type: "project.seen" })).map((e) => e.payload))).toBe("[{}]");
   });
 
   it("un proche ne lit rien des projets", async () => {

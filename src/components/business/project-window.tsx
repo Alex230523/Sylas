@@ -6,7 +6,7 @@ import { localDate } from "@/lib/time";
 import { Empty } from "../hud";
 import { SwitchButtons, Switcher } from "../switcher";
 import { formatDay, formatLongDate, formatTime } from "../format";
-import { AllowanceForm, CapForm, FundingForm, PayoutForm, ProjectSettingsControls, RemoveButton } from "./forms";
+import { AllowanceForm, CapForm, FundingForm, PayoutForm, ProjectSettingsControls, RemoveButton, WindowOpened } from "./forms";
 import type { ProjectWindowData } from "@/server/project-window";
 
 const EUR = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
@@ -26,6 +26,7 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
   return (
     <Switcher initial={data.range}>
       <div className="project-window" style={context.color ? ({ "--chip": context.color } as CSSProperties) : undefined}>
+        <WindowOpened contextId={context.id} focusId={data.focus ? `pw-action-${data.focus}` : null} />
         <header className="pw-head">
           <span className="pw-badge" aria-hidden="true">
             {context.label.slice(0, 1)}
@@ -266,7 +267,7 @@ function AllowancesBlock({ data }: { data: ProjectWindowData }) {
           </ul>
         </details>
       )}
-      <details>
+      <details id="pw-action-defraiement" open={data.focus === "defraiement" || undefined}>
         <summary className="btn small">Noter une journée défrayée</summary>
         <AllowanceForm today={data.today} contextId={data.context.id} dailyCaps={dailyCaps} />
       </details>
@@ -376,7 +377,10 @@ function FundingBlock({ data }: { data: ProjectWindowData }) {
                 ))}
               </ul>
             )}
-            <details>
+            <details
+              id={kind === "sponsor" ? "pw-action-sponsor" : undefined}
+              open={(kind === "sponsor" && data.focus === "sponsor") || undefined}
+            >
               <summary className="btn small">{kind === "sponsor" ? "Ajouter un sponsor" : "Ajouter un subside"}</summary>
               <FundingForm contextId={data.context.id} kind={kind} contacts={data.contacts} />
             </details>
@@ -460,7 +464,7 @@ function PayoutsBlock({ data }: { data: ProjectWindowData }) {
           {block.previous.length > 0 && (
             <p className="tiny soft">{block.previous.map((p) => `${p.year} : ${eur(p.grossEur)}`).join(" · ")}</p>
           )}
-          <details>
+          <details id="pw-action-versement" open={data.focus === "versement" || undefined}>
             <summary className="btn small">Noter un versement</summary>
             <PayoutForm contextId={data.context.id} today={data.today} />
           </details>

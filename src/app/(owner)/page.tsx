@@ -104,7 +104,7 @@ import { ageLabel, ageTone, followUpText, loanReminderText } from "@/lib/today-p
 import { Suspense } from "react";
 import { getHomeStation, listTrainRoutes, trainBoards, trainsToAppointments } from "@/domains/travel/trains";
 import { AwaitAppointmentTrains, AwaitTrainBoards } from "@/components/travel/train-board";
-import { buildProjectCards, loadPilotage } from "@/server/project-cards";
+import { buildProjectCards, loadMetricHistory, loadPilotage } from "@/server/project-cards";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Aujourd'hui" };
@@ -535,8 +535,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     acceptedPairs,
   );
   // Plan unique 28 : un projet en attente ou archivé quitte Aujourd'hui (il reste dans Projets) ; les favoris d'abord.
-  const pilotage = await loadPilotage(pool, contexts, now);
-  const projects = buildProjectCards(contexts, hubApps, openTasks, weekEvents, today, now, pilotage)
+  const [pilotage, metricHistory] = await Promise.all([loadPilotage(pool, contexts, now), loadMetricHistory(pool, hubApps, today)]);
+  const projects = buildProjectCards(contexts, hubApps, openTasks, weekEvents, today, now, {
+    pilotage,
+    history: metricHistory,
+    modules: new Set(modules.filter((m) => m.enabled).map((m) => m.id)),
+  })
     .filter((p) => p.status === "active")
     .sort((a, b) => Number(b.favorite) - Number(a.favorite));
 
