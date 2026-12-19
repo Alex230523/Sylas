@@ -21,7 +21,8 @@ import type pg from "pg";
  * Les numéros historiques passent avant les horodatés ; à l'intérieur de chaque forme,
  * l'ordre est celui du nom.
  */
-const FILE_NAME = /^(\d{4}|\d{12})_[a-z0-9_]+\.sql$/;
+export const MIGRATION_FILE_NAME = /^(\d{4}|\d{12})_[a-z0-9_]+\.sql$/;
+const FILE_NAME = MIGRATION_FILE_NAME;
 const LOCK_KEY = 5_141_700_042; // arbitraire, propre à SYLAS
 
 /**
