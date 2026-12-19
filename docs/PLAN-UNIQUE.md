@@ -49,7 +49,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 25  | Prévision financière commune                                | —          | **fait**     | #149, voir ci-dessous |
 | 26  | Page Finances                                               | 25         | **fait**     | #150, voir ci-dessous |
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | **fait**     | #152, voir ci-dessous |
-| 28  | Projets : vue de pilotage                                   | 01         | **en revue** | voir ci-dessous       |
+| 28  | Projets : vue de pilotage                                   | 01         | **fait**     | #153, voir ci-dessous |
 | 29  | Cartes Mes projets                                          | 01, 28     | **en revue** | voir ci-dessous       |
 | 30  | Fenêtre projet commune                                      | 07, 29     | à faire      |                       |
 | 31  | Tigerstorm : club et défraiements                           | 30         | à faire      |                       |
