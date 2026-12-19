@@ -8,6 +8,8 @@ import { createTrip } from "../../src/domains/travel/trips";
 import { addBucketItem, setBucketDone } from "../../src/domains/halloffame/bucket";
 import { createPerson } from "../../src/domains/crm/people";
 import { createTicket } from "../../src/domains/halloffame/tickets";
+import { createTreatment } from "../../src/domains/health/treatments";
+import { createAppointment } from "../../src/domains/health/records";
 import { createItem } from "../../src/lib/items/items";
 import { linkItems } from "../../src/lib/items/links";
 import { getAiSettings, setApiKey } from "../../src/ai/settings";
@@ -1411,7 +1413,8 @@ test("plan 16 : la proposition donne un créneau précis avec aperçu ; Déplace
   const feedback = week.locator(".week-suggestion-zone > p[role]");
   // La page ne propose que le premier conflit à venir : on ignore ceux des autres tests jusqu'au nôtre.
   const proposalFor = async (title: string) => {
-    for (let i = 0; i < 12; i++) {
+    // Douze ne suffisaient plus un samedi soir : le jour visé est alors le dimanche, où s'accumulent les conflits des autres tests.
+    for (let i = 0; i < 30; i++) {
       await page.goto("/");
       await expect(proposal).toBeVisible();
       if ((await proposal.textContent())?.includes(title)) return;
@@ -2025,4 +2028,116 @@ test("plan 19 : visio, anniversaire et voyage depuis leur source ; complètes pu
   await pool.query(`UPDATE ai_settings SET api_key_encrypted = $1, api_key_hint = $2 WHERE id`, [saved?.k ?? null, saved?.h ?? null]);
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-19)%' AND archived_at IS NULL`);
   await pool.query(`UPDATE items SET archived_at = now() WHERE kind = 'task' AND title = $1`, ["Souhaiter l'anniversaire de Sam"]);
+});
+
+test("plan 20 : prise, kiné et séance ; verrou Santé, détail masqué à l'expiration, créneau exact sans double prise", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+  const feed = page.getByRole("region", { name: /Le fil de la journée/ });
+
+  // ── Prise, depuis le fil.
+  const treatment = await createTreatment(
+    pool,
+    keyring,
+    { kind: "supplement", name: "Magnésium (e2e-20)", details: "pendant le repas", times: ["23:57"], stock: 6 },
+    "owner",
+    today,
+  );
+  const intakes = async () =>
+    Number(
+      (await pool.query<{ n: string }>(`SELECT count(*) AS n FROM health_intakes WHERE treatment_item_id = $1`, [treatment.id])).rows[0]!.n,
+    );
+
+  // Verrouillée (connexion de plus de 30 minutes) : des heures et des nombres, jamais un nom.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '40 minutes'`);
+  await page.goto("/?moment=soir");
+  const slotRow = feed.locator(".feed-row", { hasText: "Prises de 23 h 57" });
+  await slotRow.scrollIntoViewIfNeeded();
+  await slotRow.click();
+  await expect(fiche).toHaveAccessibleName(/^Prises de 23 h 57/);
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Prise");
+  await expect(fiche.locator(".fiche-locked")).toContainText("après une reconfirmation de moins de 30 minutes");
+  await expect(fiche.getByRole("button", { name: "Déverrouiller" })).toBeVisible();
+  await expect(fiche).not.toContainText("Magnésium");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Aujourd'hui à 23 h 57");
+  await expectNoA11yViolations(page);
+
+  // Reconfirmée, presque à la fin des 30 minutes : le détail s'affiche, puis se masque seul, fenêtre ouverte.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '30 minutes' + interval '8 seconds'`);
+  await page.reload();
+  await expect(fiche.locator(".fiche-facts")).toContainText("Magnésium (e2e-20)");
+  await expect(fiche.locator(".fiche-facts")).toContainText("pendant le repas");
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan20-prise-ouverte.png` });
+  await expect(fiche.locator(".fiche-locked")).toContainText("la reconfirmation de 30 minutes a expiré", { timeout: 15_000 });
+  await expect(fiche).not.toContainText("Magnésium");
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+
+  // « C'est pris » pour CE créneau, un double appui ne note qu'une prise ; ensuite plus rien à noter.
+  await page.reload();
+  const before = await intakes();
+  await fiche.getByRole("button", { name: "C'est pris" }).dblclick();
+  await expect(open).toHaveCount(0);
+  await expect.poll(intakes).toBe(before + 1);
+  const slot = await pool.query<{ t: string }>(
+    `SELECT to_char(slot_at AT TIME ZONE 'Europe/Brussels', 'YYYY-MM-DD HH24:MI') AS t FROM health_intakes WHERE treatment_item_id = $1`,
+    [treatment.id],
+  );
+  expect(slot.rows[0]!.t).toBe(`${today} 23:57`);
+  await page.goto(`/?fiche=prises:${today}T23:57`);
+  await expect(fiche.getByRole("button", { name: "C'est pris" })).toHaveCount(0);
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("tout ce créneau est déjà noté");
+
+  // ── Kiné : adresse et itinéraire pour tous ; le motif seulement reconfirmé.
+  const appointment = await createAppointment(
+    pool,
+    keyring,
+    { date: today, time: "23:20", reason: "Épaule (e2e-20)", notes: "Douleur après le développé", calendarTitle: "Rendez-vous (e2e-20)" },
+    "owner",
+  );
+  const eventId = (await pool.query<{ e: string }>(`SELECT event_item_id AS e FROM health_appointments WHERE item_id = $1`, [appointment]))
+    .rows[0]!.e;
+  await pool.query(`UPDATE calendar_events SET location = 'Rue de l''Exemple 12, Bruxelles' WHERE item_id = $1`, [eventId]);
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '40 minutes'`);
+  await page.goto("/?moment=soir");
+  const kine = feed.locator(".feed-row", { hasText: "Rendez-vous (e2e-20)" });
+  await kine.scrollIntoViewIfNeeded();
+  await kine.click();
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Santé");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Rue de l'Exemple 12, Bruxelles");
+  await expect(fiche).not.toContainText("Épaule");
+  await expect(fiche.getByRole("link", { name: /Itinéraire/ })).toHaveAttribute("href", /^https:\/\/maps\.apple\.com\/\?daddr=/);
+  await expect(fiche.getByRole("link", { name: "Déplacer" })).toHaveAttribute("href", `/agenda/evenements/${eventId}`);
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.reload();
+  await expect(fiche.locator(".fiche-facts")).toContainText("Épaule (e2e-20)");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Douleur après le développé");
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan20-kine.png` });
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+
+  // ── Séance du jour, par son adresse : tous les jours d'entraînement le temps du test, une séance dans la rotation.
+  const settings = (await pool.query<{ w: number[] }>(`SELECT training_weekdays AS w FROM sport_settings`)).rows[0];
+  await pool.query(`UPDATE sport_settings SET training_weekdays = '{1,2,3,4,5,6,7}'`);
+  await runAction(pool, { kind: "owner" }, "sport.routine.create", { name: "Séance (e2e-20)", content: "Tractions, rowing" });
+  await page.goto(`/?fiche=seance:${today}`);
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Séance");
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Déplacer » indisponible : la rotation suit tes jours d'entraînement");
+  // Faite ou prévue : jamais « Démarrer » pour une séance déjà faite.
+  if ((await fiche.getByRole("link", { name: "Démarrer la séance" }).count()) === 0)
+    await expect(fiche.locator(".fiche-unavailable")).toContainText("la séance du jour est déjà faite");
+  await expect(fiche.getByRole("navigation", { name: "Lié dans SYLAS" }).getByRole("link", { name: /Plan ·/ })).toHaveAttribute(
+    "href",
+    "/sport/plan#jours",
+  );
+  await pool.query(`UPDATE sport_settings SET training_weekdays = $1`, [settings?.w ?? []]);
+  await pool.query(`UPDATE sport_routines SET archived_at = now() WHERE name = 'Séance (e2e-20)'`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/?fiche=evenement:${eventId}`);
+  const box = (await fiche.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[treatment.id, appointment, eventId]]);
 });

@@ -1,4 +1,16 @@
 import { getAiSettings } from "../../ai/settings";
+import { audit } from "../../lib/audit/audit";
+import type { Keyring } from "../../lib/crypto/field-encryption";
+import { directionsUrl } from "../../lib/today";
+import { weatherAtHour, type Weather } from "../assistant/weather";
+import { daySchedule, listIntakeHistory } from "../health/intakes";
+import { formatSlot } from "../health/format";
+import { HEALTH_CONTEXT, open } from "../health/secure";
+import { getTreatment } from "../health/treatments";
+import { getReadiness } from "../sport/readiness-store";
+import { READINESS_LABELS, READINESS_REASON_LABELS } from "../sport/readiness";
+import { FEELINGS, formatDuration } from "../sport/format";
+import { listWorkouts, rotationState } from "../sport/workouts";
 import { AppError } from "../../lib/errors";
 import type { Queryable } from "../../lib/db";
 import type { Fiche, FicheLink, FicheRef, FicheUnavailable } from "../../lib/fiche";
@@ -33,7 +45,24 @@ const MODULE_OF: Record<FicheRef["kind"], string> = {
   colis: "mails",
   anniversaire: "crm",
   voyage: "voyages",
+  seance: "sport",
+  prises: "sante",
 };
+
+/**
+ * Ce que la route sait de la session (plan unique 20) : le trousseau et la fin de la reconfirmation
+ * seulement si elle date de moins de 30 minutes — sans eux, une fiche de santé ne montre que des
+ * heures et des nombres —, et la météo, lue seulement quand une fiche la demande.
+ */
+export type FicheContext = { keyring: Keyring | null; healthUntil: Date | null; weather: () => Promise<Weather | null> };
+const LOCKED: FicheContext = { keyring: null, healthUntil: null, weather: async () => null };
+
+/** Le détail médical n'est lu qu'avec le trousseau, et chaque lecture se note au journal (sans contenu). */
+async function openHealth(db: Queryable, ctx: FicheContext): Promise<Keyring | null> {
+  if (!ctx.keyring || !ctx.healthUntil) return null;
+  await audit(db, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "fenetre" } });
+  return ctx.keyring;
+}
 
 const DAY = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const dayLabel = (day: string, today: string) => {
@@ -76,15 +105,23 @@ function linkedRow(kind: string, id: string, title: string): FicheLink | null {
   }
 }
 
-export async function readFiche(db: Queryable, ref: FicheRef, today = localDate()): Promise<Fiche> {
+export async function readFiche(db: Queryable, ref: FicheRef, today = localDate(), ctx: FicheContext = LOCKED): Promise<Fiche> {
   if (!(await isModuleEnabled(db, MODULE_OF[ref.kind]))) throw new AppError("FORBIDDEN", "ce module est coupé dans Réglages");
-  const fiche = await READERS[ref.kind](db, ref, today);
+  const fiche = await READERS[ref.kind](db, ref, today, ctx);
   if (!fiche) throw new AppError("NOT_FOUND", "cet élément n'existe plus");
   return fiche;
 }
 
-const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: string) => Promise<Fiche | null>> = {
-  async evenement(db, ref, today) {
+/** « suivi sur 14 jours : 12 prises, 2 sautées » : des nombres, sans nom. */
+function followUp(history: { status: string }[]): string {
+  const taken = history.filter((h) => h.status === "taken").length;
+  const skipped = history.filter((h) => h.status === "skipped").length;
+  const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+  return `suivi sur 14 jours : ${plural(taken, "prise")}${skipped ? `, ${plural(skipped, "sautée")}` : ""}`;
+}
+
+const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: string, ctx: FicheContext) => Promise<Fiche | null>> = {
+  async evenement(db, ref, today, ctx) {
     const event = await getCalendarEvent(db, ref.id);
     if (!event) return null;
     // Une date d'une série : ses heures à elle, lues dans les occurrences calculées.
@@ -106,6 +143,65 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
       ? `${dayLabel(day, today)}, toute la journée`
       : `${dayLabel(day, today)}, ${localTime(start)} – ${localTime(end)}`;
     const week: FicheLink = { kind: "Agenda", label: `La semaine du ${dateLabel(day)}`, href: `/agenda?semaine=${day}` };
+
+    // Un rendez-vous médical (kiné…, plan unique 20) : son événement porte un titre neutre, le détail est dans la Santé.
+    const appointment = (await isModuleEnabled(db, "sante"))
+      ? (
+          await db.query<{ item_id: string; practitioner_item_id: string | null; reason_enc: string | null; notes_enc: string | null }>(
+            `SELECT a.item_id, a.practitioner_item_id, a.reason_enc, a.notes_enc FROM health_appointments a JOIN items i ON i.id = a.item_id
+              WHERE a.event_item_id = $1 AND i.archived_at IS NULL`,
+            [event.id],
+          )
+        ).rows[0]
+      : undefined;
+    if (appointment) {
+      const keyring = await openHealth(db, ctx);
+      const sky = day === today && !event.allDay ? await ctx.weather().then((w) => (w ? weatherAtHour(w, localTime(start)) : null)) : null;
+      const practitioner =
+        keyring && appointment.practitioner_item_id
+          ? (
+              await db.query<{ title: string; specialty_enc: string | null }>(
+                `SELECT i.title, p.specialty_enc FROM items i LEFT JOIN health_practitioners p ON p.person_item_id = i.id WHERE i.id = $1`,
+                [appointment.practitioner_item_id],
+              )
+            ).rows[0]
+          : undefined;
+      const specialty = practitioner?.specialty_enc
+        ? open(keyring!, practitioner.specialty_enc, HEALTH_CONTEXT.practitionerSpecialty(appointment.practitioner_item_id!))
+        : null;
+      const reason = keyring ? open(keyring, appointment.reason_enc, HEALTH_CONTEXT.appointmentReason(appointment.item_id)) : null;
+      const notes = keyring ? open(keyring, appointment.notes_enc, HEALTH_CONTEXT.appointmentNotes(appointment.item_id)) : null;
+      const linked = keyring ? await listLinks(db, appointment.item_id) : [];
+      return {
+        tag: "Santé",
+        title: event.title,
+        when,
+        facts: [
+          ...(event.location ? [{ label: "Adresse", value: event.location }] : []),
+          ...(sky ? [{ label: "Météo", value: sky }] : []),
+          ...(practitioner ? [{ label: "Avec", value: [practitioner.title, specialty].filter(Boolean).join(" · "), sensitive: true }] : []),
+          ...(reason ? [{ label: "Motif", value: reason, sensitive: true }] : []),
+          ...(notes ? [{ label: "À dire", value: notes, sensitive: true }] : []),
+        ],
+        links: [
+          ...linked
+            .filter((l) => !l.item.archived)
+            .map((l) => linkedRow(l.item.kind, l.item.id, l.item.title))
+            .filter((l): l is FicheLink => l !== null)
+            .map((l) => ({ ...l, sensitive: true })),
+          { kind: "Santé", label: "Rendez-vous médicaux", href: "/sante/dossier#rendez-vous" },
+        ],
+        primary: event.location ? { kind: "link", label: "Itinéraire", href: directionsUrl(event.location), external: true } : null,
+        secondary: event.writable && !event.recurring ? { kind: "link", label: "Déplacer", href } : null,
+        unavailable: [
+          ...(!event.location ? [{ label: "Itinéraire", reason: "pas d'adresse sur le rendez-vous" }] : []),
+          ...(!event.writable || event.recurring
+            ? [{ label: "Déplacer", reason: event.recurring ? "c'est une série récurrente" : "son calendrier est en lecture seule" }]
+            : []),
+        ],
+        health: keyring && ctx.healthUntil ? { until: ctx.healthUntil.toISOString() } : { locked: true },
+      };
+    }
 
     // Un créneau de vacances se lit ici et se gère dans Vacances (Voyages) : aucune action de séjour d'Aujourd'hui.
     const vacation = event.contextId
@@ -402,6 +498,148 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
       ],
       primary: { kind: "link", label: "Ouvrir le voyage", href: `/voyages/${trip.id}` },
       secondary: { kind: "link", label: "Checklist", href: `/voyages/${trip.id}#checklist` },
+    };
+  },
+
+  async seance(db, ref, today, ctx) {
+    const day = ref.id;
+    const state = await rotationState(db, day);
+    const plan = state.plan;
+    if (plan.kind === "none" || !plan.routine) return null;
+    const routine = plan.routine;
+    // La forme du jour vient des mesures de santé : seulement après une reconfirmation récente.
+    const healthOpen = Boolean(ctx.keyring && ctx.healthUntil);
+    const readiness = healthOpen && state.readinessEnabled ? await getReadiness(db, day) : null;
+    const last = (await listWorkouts(db, { status: "done", limit: 60 })).find(
+      (w) => w.routineId === routine.id && localDate(w.startedAt) < day,
+    );
+    const done = plan.kind === "done";
+    return {
+      tag: "Séance",
+      title: `Séance : ${routine.name}`,
+      when:
+        plan.kind === "rest"
+          ? `Repos aujourd'hui · prochaine séance ${shortDay(plan.nextDay)}`
+          : done
+            ? `${dayLabel(day, today)} · faite`
+            : `${dayLabel(day, today)} · prévue`,
+      facts: [
+        ...(routine.content ? [{ label: "Exercices", value: routine.content }] : []),
+        ...(last
+          ? [
+              {
+                label: "La dernière fois",
+                value: [
+                  shortDay(localDate(last.startedAt)),
+                  last.durationSeconds ? formatDuration(last.durationSeconds) : "",
+                  last.feeling ? `ressenti : ${FEELINGS[last.feeling - 1]?.toLowerCase()}` : "",
+                  last.light ? "version allégée" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              },
+            ]
+          : []),
+        ...(readiness
+          ? [
+              {
+                label: "Forme du jour",
+                value: [READINESS_LABELS[readiness.level], ...readiness.reasons.map((r) => READINESS_REASON_LABELS[r])].join(" · "),
+                sensitive: true,
+              },
+            ]
+          : []),
+        ...(readiness && (readiness.level === "low" || readiness.level === "fair") && routine.lightContent
+          ? [{ label: "Version allégée", value: routine.lightContent, sensitive: true }]
+          : []),
+      ],
+      links: [
+        { kind: "Plan", label: "Jours d'entraînement et rotation", href: "/sport/plan#jours" },
+        { kind: "Progrès", label: "Temps d'entraînement par semaine", href: "/sport/progres#volume" },
+      ],
+      // Une séance déjà faite aujourd'hui ne se démarre pas une seconde fois.
+      primary: done ? null : { kind: "link", label: "Démarrer la séance", href: "/sport/seances#ajouter" },
+      secondary: null,
+      unavailable: [
+        ...(done ? [{ label: "Démarrer la séance", reason: "la séance du jour est déjà faite" }] : []),
+        { label: "Déplacer", reason: "la rotation suit tes jours d'entraînement : change-les dans Sport › Plan" },
+      ],
+      health: state.readinessEnabled
+        ? healthOpen && ctx.healthUntil
+          ? { until: ctx.healthUntil.toISOString() }
+          : { locked: true }
+        : undefined,
+    };
+  },
+
+  async prises(db, ref, today, ctx) {
+    const [date, time] = ref.id.split("T") as [string, string];
+    const keyring = await openHealth(db, ctx);
+    const slot = (await daySchedule(db, date, keyring)).find((s) => s.time === time);
+    if (!slot) return null;
+    // Même écriture que la ligne du fil (« 8 h », « 23 h 57 ») : la fenêtre reprend le libellé qu'on vient de cliquer.
+    const hour = formatSlot(time);
+    const taken = slot.entries.filter((e) => e.status === "taken").length;
+    const skipped = slot.entries.filter((e) => e.status === "skipped").length;
+    const body = { date, time };
+    const facts: Fiche["facts"] = [
+      { label: "Créneau", value: `${dayLabel(date, today)} à ${hour}` },
+      { label: "À prendre", value: `${slot.pending} sur ${slot.entries.length}` },
+      ...(taken || skipped
+        ? [
+            {
+              label: "Déjà noté",
+              value: [taken ? `${taken} pris` : "", skipped ? `${skipped} sauté${skipped > 1 ? "s" : ""}` : ""].filter(Boolean).join(", "),
+            },
+          ]
+        : []),
+    ];
+    if (keyring) {
+      const history = await listIntakeHistory(db, keyring, 14);
+      for (const entry of slot.entries) {
+        const treatment = await getTreatment(db, keyring, entry.treatmentId);
+        if (!treatment) continue;
+        const followed = history.filter((h) => h.treatmentId === entry.treatmentId);
+        facts.push({
+          label: treatment.name,
+          value: [
+            entry.dose,
+            treatment.details,
+            treatment.daysLeft !== null ? `stock : ${treatment.daysLeft} jour${treatment.daysLeft > 1 ? "s" : ""}` : "",
+            followUp(followed),
+            entry.status === "taken" ? "pris" : entry.status === "skipped" ? "sauté" : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          sensitive: true,
+        });
+      }
+    }
+    return {
+      tag: "Prise",
+      title: `Prises de ${hour}`,
+      when: `${dayLabel(date, today)}, ${hour}`,
+      facts,
+      links: [
+        { kind: "Courses", label: "Liste de courses", href: "/courses" },
+        { kind: "Santé", label: "Détail et historique des prises", href: "/sante/prises#detail" },
+      ],
+      // Le créneau exact (jour et heure) part avec l'action ; un créneau entièrement noté n'offre plus rien.
+      primary: slot.pending
+        ? { kind: "call", label: "C'est pris", path: "/api/medical/slots", method: "POST", body, notice: "Prises notées." }
+        : null,
+      secondary: slot.pending
+        ? {
+            kind: "call",
+            label: time >= "17:00" ? "Pas ce soir" : "Pas cette fois",
+            path: "/api/medical/slots/saute",
+            method: "POST",
+            body,
+            notice: "Prises sautées.",
+          }
+        : null,
+      unavailable: slot.pending ? [] : [{ label: "C'est pris", reason: "tout ce créneau est déjà noté" }],
+      health: keyring && ctx.healthUntil ? { until: ctx.healthUntil.toISOString() } : { locked: true },
     };
   },
 };

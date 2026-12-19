@@ -174,3 +174,19 @@ describe("variantes visio, anniversaire et voyage (plan unique 19)", () => {
     expect(mergeFiche(loaded, local).links).toEqual([]);
   });
 });
+
+describe("santé et sport (plan unique 20)", () => {
+  it("désigne la séance par son jour et un créneau de prises par son jour et son heure exacts", () => {
+    expect(parseFicheRef("seance:2026-12-19")).toEqual({ kind: "seance", id: "2026-12-19", occurrence: null });
+    expect(parseFicheRef("prises:2026-12-19T20:00")).toEqual({ kind: "prises", id: "2026-12-19T20:00", occurrence: null });
+    for (const bad of [
+      "seance:demain",
+      "seance:2026-13-01",
+      "prises:2026-12-19",
+      "prises:2026-12-19T25:00",
+      `seance:${id}`,
+      "prises:2026-12-19T20:00@x",
+    ])
+      expect(parseFicheRef(bad)).toBeNull();
+  });
+});

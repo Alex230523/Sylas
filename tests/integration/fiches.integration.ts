@@ -16,6 +16,12 @@ import { addInteractionNote } from "@/domains/crm/interactions";
 import { createPerson } from "@/domains/crm/people";
 import { createTicket } from "@/domains/halloffame/tickets";
 import { createTrip } from "@/domains/travel/trips";
+import { createTreatment, getTreatment } from "@/domains/health/treatments";
+import { confirmSlot, skipSlot } from "@/domains/health/intakes";
+import { createAppointment, savePractitioner } from "@/domains/health/records";
+import { createRoutine, updateSportSettings } from "@/domains/sport/plan";
+import { createManualWorkout } from "@/domains/sport/workouts";
+import type { FicheContext } from "@/domains/cockpit/fiches";
 import { parseFicheRef } from "@/lib/fiche";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -364,6 +370,158 @@ describe("fenêtres d'Aujourd'hui", () => {
     expect((await readFiche(db.pool, ref(`voyage:${far}`), today)).facts).toContainEqual({
       label: "Trajet",
       value: "Vol vers New York · départ 10:00 (heure de Bruxelles) → arrivée 18:30 (heure de Bruxelles ; fuseau de New York inconnu)",
+    });
+  });
+
+  describe("santé (plan unique 20)", () => {
+    const until = new Date(Date.now() + 20 * 60_000);
+    const open = (weather: FicheContext["weather"] = async () => null): FicheContext => ({ keyring, healthUntil: until, weather });
+    const audits = async () =>
+      Number((await db.pool.query<{ n: string }>(`SELECT count(*) AS n FROM audit_log WHERE action = 'health.record_viewed'`)).rows[0]!.n);
+
+    it("une prise : verrouillée, des heures et des nombres ; ouverte, le détail ; le créneau exact, sans double prise", async () => {
+      const magnesium = await createTreatment(
+        db.pool,
+        keyring,
+        { kind: "supplement", name: "Magnésium (essai 20)", details: "pendant le repas", times: ["20:00"], stock: 10 },
+        "owner",
+        today,
+      );
+      const slot = ref(`prises:${today}T20:00`);
+      const locked = await readFiche(db.pool, slot, today);
+      expect(locked).toMatchObject({
+        tag: "Prise",
+        title: "Prises de 20 h",
+        when: "Aujourd'hui, 20 h",
+        health: { locked: true },
+        primary: { kind: "call", label: "C'est pris", path: "/api/medical/slots", body: { date: today, time: "20:00" } },
+        secondary: { label: "Pas ce soir", path: "/api/medical/slots/saute", body: { date: today, time: "20:00" } },
+      });
+      expect(JSON.stringify(locked)).not.toContain("Magnésium");
+      const before = await audits();
+      const detailed = await readFiche(db.pool, slot, today, open());
+      expect(await audits()).toBe(before + 1);
+      expect(detailed.health).toEqual({ until: until.toISOString() });
+      expect(detailed.facts.find((f) => f.label === "Magnésium (essai 20)")).toMatchObject({ sensitive: true });
+      expect(detailed.facts.find((f) => f.label === "Magnésium (essai 20)")!.value).toContain("pendant le repas");
+      expect(detailed.facts.find((f) => f.label === "Magnésium (essai 20)")!.value).toContain("suivi sur 14 jours : 0 prise");
+
+      // « C'est pris » deux fois : une seule prise, le stock ne baisse qu'une fois ; « Pas ce soir » ensuite ne rend rien.
+      expect(await confirmSlot(db.pool, { date: today, time: "20:00" }, "owner")).toBe(1);
+      expect(await confirmSlot(db.pool, { date: today, time: "20:00" }, "owner")).toBe(0);
+      expect(await skipSlot(db.pool, { date: today, time: "20:00" }, "owner")).toBe(0);
+      expect((await getTreatment(db.pool, keyring, magnesium.id))!.stock).toBe(9);
+      expect(await readFiche(db.pool, slot, today)).toMatchObject({
+        primary: null,
+        secondary: null,
+        unavailable: [{ label: "C'est pris", reason: "tout ce créneau est déjà noté" }],
+      });
+      await expect(readFiche(db.pool, ref(`prises:${today}T03:00`), today)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
+
+    it("« Pas ce soir » saute le créneau sans toucher au stock", async () => {
+      const zinc = await createTreatment(
+        db.pool,
+        keyring,
+        { kind: "supplement", name: "Zinc (essai 20)", times: ["21:30"], stock: 5 },
+        "owner",
+        today,
+      );
+      expect(await skipSlot(db.pool, { date: today, time: "21:30" }, "owner")).toBe(1);
+      expect((await getTreatment(db.pool, keyring, zinc.id))!.stock).toBe(5);
+      expect(await confirmSlot(db.pool, { date: today, time: "21:30" }, "owner")).toBe(0);
+    });
+
+    it("un rendez-vous de kiné : adresse et météo pour tous, motif et soignant seulement après reconfirmation", async () => {
+      const doctor = await createPerson(db.pool, { givenName: "Kiné", familyName: "Exemple", inICloud: false }, "owner");
+      await savePractitioner(db.pool, keyring, { personId: doctor.id, specialty: "Kinésithérapie" }, "owner");
+      const id = await createAppointment(
+        db.pool,
+        keyring,
+        {
+          date: today,
+          time: "17:00",
+          practitionerId: doctor.id,
+          reason: "Épaule (essai 20)",
+          notes: "Douleur après le développé",
+          calendarTitle: "Rendez-vous",
+        },
+        "owner",
+      );
+      const eventId = (await db.pool.query<{ e: string }>(`SELECT event_item_id AS e FROM health_appointments WHERE item_id = $1`, [id]))
+        .rows[0]!.e;
+      await db.pool.query(`UPDATE calendar_events SET location = 'Rue de l''Exemple 12, Bruxelles' WHERE item_id = $1`, [eventId]);
+      const weather = async () =>
+        ({
+          place: "Bruxelles",
+          current: { temperature: 6, code: 61, description: "pluie", windKmh: 10 },
+          today: { min: 3, max: 7, code: 61, description: "pluie", precipitationChance: 80 },
+          hours: [{ hour: "17:00", temperature: 5, code: 61, description: "pluie", precipitationChance: 80 }],
+          fetchedAt: new Date(),
+        }) as Awaited<ReturnType<FicheContext["weather"]>>;
+      const locked = await readFiche(db.pool, ref(`evenement:${eventId}`), today, { keyring: null, healthUntil: null, weather });
+      expect(locked).toMatchObject({
+        tag: "Santé",
+        title: "Rendez-vous",
+        health: { locked: true },
+        primary: { kind: "link", label: "Itinéraire", external: true },
+      });
+      expect(locked.facts.map((f) => f.label)).toEqual(["Adresse", "Météo"]);
+      expect(JSON.stringify(locked)).not.toMatch(/Épaule|Kinésithérapie|développé/);
+      const opened = await readFiche(db.pool, ref(`evenement:${eventId}`), today, open(weather));
+      expect(opened.facts).toEqual(
+        expect.arrayContaining([
+          { label: "Avec", value: "Kiné Exemple · Kinésithérapie", sensitive: true },
+          { label: "Motif", value: "Épaule (essai 20)", sensitive: true },
+          { label: "À dire", value: "Douleur après le développé", sensitive: true },
+        ]),
+      );
+      expect(opened.health).toEqual({ until: until.toISOString() });
+    });
+
+    it("la séance du jour : exercices, la dernière fois, forme seulement reconfirmée ; jamais deux fois", async () => {
+      await updateSportSettings(db.pool, { trainingWeekdays: [1, 2, 3, 4, 5, 6, 7], readinessEnabled: true }, "owner");
+      const routine = await createRoutine(
+        db.pool,
+        { name: "Séance B (essai 20)", content: "Tractions, rowing", lightContent: "Tractions" },
+        "owner",
+      );
+      await createManualWorkout(
+        db.pool,
+        { sport: "strength", day: addDays(today, -3), time: "18:00", durationMinutes: 50, routineId: routine.id, feeling: 4 },
+        "owner",
+      );
+      // La rotation : B faite il y a 3 jours, donc A aujourd'hui ; A faite il y a 6 jours (sa « dernière fois »).
+      const a = await createRoutine(db.pool, { name: "Séance A (essai 20)", content: "Squats" }, "owner");
+      await createManualWorkout(
+        db.pool,
+        { sport: "strength", day: addDays(today, -6), time: "18:00", durationMinutes: 40, routineId: a.id, feeling: 4 },
+        "owner",
+      );
+      await db.pool.query(
+        `INSERT INTO sport_readiness (day, level, reasons) VALUES ($1, 'low', '{short_night}') ON CONFLICT (day) DO UPDATE SET level = 'low', reasons = '{short_night}'`,
+        [today],
+      );
+      const locked = await readFiche(db.pool, ref(`seance:${today}`), today);
+      expect(locked.tag).toBe("Séance");
+      expect(locked.health).toEqual({ locked: true });
+      expect(locked.facts.some((f) => f.label === "Forme du jour")).toBe(false);
+      expect(locked.primary).toMatchObject({ label: "Démarrer la séance" });
+      const opened = await readFiche(db.pool, ref(`seance:${today}`), today, open());
+      expect(opened.title).toBe("Séance : Séance A (essai 20)");
+      expect(opened.facts).toEqual(
+        expect.arrayContaining([
+          { label: "Exercices", value: "Squats" },
+          { label: "Forme du jour", value: expect.stringContaining("Forme basse"), sensitive: true },
+        ]),
+      );
+      expect(opened.facts.find((f) => f.label === "La dernière fois")!.value).toMatch(/40 min · ressenti : bonne$/);
+      // Faite aujourd'hui : rien à démarrer, et la raison est écrite.
+      await createManualWorkout(db.pool, { sport: "strength", day: today, time: "00:01", durationMinutes: 45, routineId: a.id }, "owner");
+      expect(await readFiche(db.pool, ref(`seance:${today}`), today)).toMatchObject({
+        primary: null,
+        unavailable: expect.arrayContaining([{ label: "Démarrer la séance", reason: "la séance du jour est déjà faite" }]),
+      });
     });
   });
 });

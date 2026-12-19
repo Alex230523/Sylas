@@ -383,7 +383,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       action: s.pending > 0 ? { kind: "slot-taken", date: today, time: s.time, label: "C'est pris" } : undefined,
       href: "/sante/prises",
       hrefLabel: "Détail des prises",
-      fiche: `fil:s-${s.time}`,
+      fiche: `prises:${today}T${s.time}`,
       details: [{ label: "À prendre", value: `${s.pending} sur ${s.entries.length}` }],
     })),
     // Colis attendus aujourd'hui : la journée, sans heure inventée.
@@ -434,7 +434,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             action: sportPlan.kind === "planned" ? { kind: "link", label: "Commencer", href: "/sport/seances" } : undefined,
             href: "/sport/seances",
             hrefLabel: "Ouvrir les séances",
-            fiche: "fil:sport-jour",
+            fiche: `seance:${today}`,
             details: [{ label: "Séance", value: sportPlan.routine!.name }],
           } satisfies FeedEntry,
         ]
@@ -1455,7 +1455,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {/* Plan unique 18 : la fenêtre unique des lignes du fil, ouverte par l'adresse (`?fiche=`). */}
       <FicheHost
-        kinds={["evenement", "tache", "mail", "colis", "anniversaire"]}
+        kinds={["evenement", "tache", "mail", "colis", "anniversaire", "seance", "prises"]}
         previews={Object.fromEntries(feed.map((e) => [e.fiche, feedFiche(e)]))}
       />
     </TodayFrame>

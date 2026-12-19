@@ -8,21 +8,28 @@ import { addDays, localDate, localTime } from "./time";
  */
 
 /** Les sortes que la route sait relire (les autres fiches se composent depuis la ligne du fil). */
-export const FICHE_KINDS = ["evenement", "tache", "mail", "colis", "anniversaire", "voyage"] as const;
+export const FICHE_KINDS = ["evenement", "tache", "mail", "colis", "anniversaire", "voyage", "seance", "prises"] as const;
 export type FicheKind = (typeof FICHE_KINDS)[number];
 
-/** Une référence d'adresse : `evenement:<id>`, `evenement:<id>@<début ISO>` (une date d'une série), `tache:<id>`… */
+/**
+ * Une référence d'adresse : `evenement:<id>`, `evenement:<id>@<début ISO>` (une date d'une série), `tache:<id>`…
+ * La séance du jour se désigne par sa date (`seance:2026-12-19`), un créneau de prises par sa date et son
+ * heure exactes (`prises:2026-12-19T20:00`, plan unique 20).
+ */
 export type FicheRef = { kind: FicheKind; id: string; occurrence: string | null };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const SLOT = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/;
+const ID_OF: Partial<Record<FicheKind, RegExp>> = { seance: DAY, prises: SLOT };
 
 export function parseFicheRef(value: string | null | undefined): FicheRef | null {
   if (!value || value.length > 120) return null;
   const match = /^([a-z]+):([^@]+)(?:@(.+))?$/.exec(value);
   if (!match) return null;
   const [, kind, id, occurrence] = match;
-  if (!(FICHE_KINDS as readonly string[]).includes(kind!) || !UUID.test(id!)) return null;
+  if (!(FICHE_KINDS as readonly string[]).includes(kind!) || !(ID_OF[kind as FicheKind] ?? UUID).test(id!)) return null;
   if (occurrence !== undefined && (kind !== "evenement" || !ISO.test(occurrence) || Number.isNaN(Date.parse(occurrence)))) return null;
   return { kind: kind as FicheKind, id: id!, occurrence: occurrence ?? null };
 }
@@ -34,10 +41,13 @@ export function formatFicheRef(ref: FicheRef): string {
 /** Le paramètre d'adresse qui porte la fiche ouverte : un lien direct, et « précédent » qui la ferme. */
 export const FICHE_PARAM = "fiche";
 
-export type FicheFact = { label: string; value: string };
+/** `sensitive` : un détail médical, masqué dès que la reconfirmation de 30 minutes expire (plan unique 20). */
+export type FicheFact = { label: string; value: string; sensitive?: boolean };
 
 /** Une rangée de « Lié dans SYLAS » : une adresse de l'application, ou une autre fiche (ouverture enchaînée). */
-export type FicheLink = { kind: string; label: string } & ({ href: string; fiche?: never } | { fiche: string; href?: never });
+export type FicheLink = { kind: string; label: string; sensitive?: boolean } & (
+  { href: string; fiche?: never } | { fiche: string; href?: never }
+);
 
 /**
  * Une action : un lien (dans SYLAS, ou externe — une visio, un suivi de colis), ou un appel à une
@@ -70,6 +80,11 @@ export type Fiche = {
   primary: FicheAction | null;
   secondary: FicheAction | null;
   unavailable?: FicheUnavailable[];
+  /**
+   * Une fiche de santé (plan unique 20) : ouverte, son détail vaut jusqu'à la fin de la reconfirmation ;
+   * verrouillée, elle ne montre que des heures et des nombres et propose de reconfirmer.
+   */
+  health?: { until: string } | { locked: true };
 };
 
 /**

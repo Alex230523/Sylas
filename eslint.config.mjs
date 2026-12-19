@@ -176,7 +176,7 @@ const writesGoThroughActions = {
           },
           {
             name: "@/domains/health/intakes",
-            importNames: ["recordIntake", "confirmSlot"],
+            importNames: ["recordIntake", "confirmSlot", "skipSlot"],
             message: "Prise notée : passer par une action (ownerAction, ADR 0045).",
           },
           {
