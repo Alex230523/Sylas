@@ -11,6 +11,7 @@ import { yearStats } from "@/domains/halloffame/recap";
 import { listTrophies, type Trophy } from "@/domains/halloffame/trophies";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { TargetMark } from "@/components/target-mark";
 
 export const metadata = { title: "Hall of Fame" };
 
@@ -38,6 +39,7 @@ export default async function HallOfFamePage() {
 
   return (
     <div className="stack">
+      <TargetMark />
       <div>
         <h1 className="page-title">Hall of Fame</h1>
         <p className="page-intro">
