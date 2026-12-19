@@ -1396,7 +1396,8 @@ test("plan 16 : la proposition donne un créneau précis avec aperçu ; Déplace
   const feedback = week.locator(".week-suggestion-zone > p[role]");
   // La page ne propose que le premier conflit à venir : on ignore ceux des autres tests jusqu'au nôtre.
   const proposalFor = async (title: string) => {
-    for (let i = 0; i < 12; i++) {
+    // Douze ne suffisaient plus un samedi soir : le jour visé est alors le dimanche, où s'accumulent les conflits des autres tests.
+    for (let i = 0; i < 30; i++) {
       await page.goto("/");
       await expect(proposal).toBeVisible();
       if ((await proposal.textContent())?.includes(title)) return;
