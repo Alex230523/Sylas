@@ -70,7 +70,7 @@ import { countOpenShopping } from "@/domains/health/shopping";
 import { listBudgets, monthBudget, overspent } from "@/domains/finances/overview";
 import { listAllowanceCaps, listAllowances } from "@/domains/business/business";
 import { ALLOWANCE_LABELS, allowanceProgress } from "@/domains/business/format";
-import { monthFlow } from "@/domains/finances/month-flow";
+import { todayFinance, type TodayFinance } from "@/domains/finances/today";
 import { monthOf } from "@/domains/finances/format";
 import { describeFrequency, describeStreak } from "@/domains/journal/format";
 import { isWritten } from "@/domains/journal/entries";
@@ -95,7 +95,7 @@ import { listLoans } from "@/domains/inventory/loans";
 import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
 import { listConnectors } from "@/connectors/store";
-import { getKeyring, getPool, getTrainSource } from "@/server/runtime";
+import { getKeyring, getLogger, getPool, getTrainSource } from "@/server/runtime";
 import { listSlackWaiting } from "@/domains/mail/slack";
 import { SlackWaitingActions } from "@/components/today/slack-waiting";
 import { PrepareMessage } from "@/components/today/prepare-message";
@@ -196,13 +196,17 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     hubOn ? listHubApps(pool) : [],
   ]);
   // Les prises se lisent SANS le trousseau : une heure et un nombre, jamais un nom.
-  const [slots, birthdays, expiring, shopping, budgets, flow] = await Promise.all([
+  const [slots, birthdays, expiring, shopping, budgets, finance] = await Promise.all([
     healthOn ? daySchedule(pool, today) : [],
     crmOn ? listPeople(pool, { birthdayWithinDays: 14, sort: "birthday" }, now) : [],
     documentsOn ? countExpiringDocuments(pool, today) : null,
     healthOn ? countOpenShopping(pool) : 0,
     financesOn ? listBudgets(pool) : [],
-    financesOn ? monthFlow(pool, monthOf(today)) : null,
+    // Plan unique 27 : la prévision commune, pour le périmètre de la casquette filtrée (sinon Perso).
+    todayFinance(pool, today).catch((error: unknown): TodayFinance => {
+      getLogger().warn("finances sur Aujourd'hui illisibles", { error: error instanceof Error ? error.name : "inconnue" });
+      return { state: "error" };
+    }),
   ]);
   // Mails à échéance aujourd'hui pour le fil (plan unique 10).
   const dueMails = mailsOn ? await mailsDueOn(pool, today) : [];
@@ -1474,15 +1478,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         />
       )}
 
-      {budgets.length > 0 && flow && <FinancesPanel budgets={budgets} flow={flow} monthName={MONTHS[month - 1]!} />}
-      {financesOn && budgets.length === 0 && (
-        <Panel id="finances" title={`Finances · ${MONTHS[month - 1]}`} span={12} aside={<Link href="/reglages/finances">Brancher</Link>}>
-          <p className="soft">
-            Aucun budget branché pour l&apos;instant. Branche Actual Budget dans <Link href="/reglages/finances">Réglages › Finances</Link>{" "}
-            : le solde, les entrées, les sorties et les dépenses du mois s&apos;afficheront ici.
-          </p>
-        </Panel>
-      )}
+      <FinancesPanel
+        data={finance}
+        monthName={MONTHS[month - 1]!}
+        hat={hat}
+        hats={contexts.filter((c) => c.id !== "homestead" && !c.parent_id).map((c) => ({ id: c.id, label: c.label }))}
+        parents={Object.fromEntries(contexts.filter((c) => c.parent_id).map((c) => [c.id, c.parent_id!]))}
+      />
 
       {projects.length > 0 && <ProjectsPanel projects={projects} />}
 

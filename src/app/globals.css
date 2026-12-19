@@ -6080,6 +6080,47 @@ strong.pw-amount {
   font-weight: 400;
   color: var(--text-soft);
 }
+/* Plan unique 27 (M1) : solde neutre, entrées vertes, sorties ambre, prévu bleu ; la teinte du fond
+   répète le libellé, jamais seule (le signe et le mot « prévu » sont lus aussi). */
+.today-fin-cards > div[data-key="income"] {
+  background: #ecfdf3;
+}
+.today-fin-cards > div[data-key="income"] .fin-value {
+  color: #047857;
+}
+.today-fin-cards > div[data-key="spent"] {
+  background: #fff7ed;
+}
+.today-fin-cards > div[data-key="spent"] .fin-value {
+  color: #b45309;
+}
+.today-fin-cards > div[data-key="endOfMonth"] {
+  background: #eef2ff;
+}
+.today-fin-cards > div[data-key="endOfMonth"] .fin-value {
+  color: #1d4ed8;
+}
+.today-fin-cards .fin-value {
+  font-size: 22px;
+}
+.today-fin-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-start;
+}
+.today-fin-split > :first-child {
+  flex: 3 1 420px;
+  min-width: 0;
+}
+.today-fin-split > :last-child {
+  flex: 2 1 280px;
+  min-width: 0;
+}
+.today-fin-split .fin-upcoming li {
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  font-size: 14px;
+}
 .spend-bars {
   list-style: none;
   margin: 0;

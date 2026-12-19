@@ -13,6 +13,8 @@ export type LinkedAccount = {
   budgetName: string | null;
   /** Fin de l'accès (AAAA-MM-JJ), si Alex a noté la date du consentement. */
   expiresOn: string | null;
+  /** Durée d'un consentement de cette banque, en jours (90 par défaut, 180 chez beaucoup de banques belges). */
+  consentDays: number;
   /** Fin déjà rappelée par une tâche (une seule tâche par consentement). */
   remindedFor: string | null;
   /** État donné par Actual (« reauth-required » : la banque demande un nouveau consentement). */
@@ -45,6 +47,7 @@ export async function linkedAccounts(db: Queryable): Promise<LinkedAccount[]> {
     name: r.name,
     budgetName: r.budget_name,
     expiresOn: r.consent_given_on ? consentExpiry(r.consent_given_on, r.consent_days) : null,
+    consentDays: r.consent_days,
     remindedFor: r.consent_reminded_for,
     bankSyncStatus: r.bank_sync_status,
   }));
