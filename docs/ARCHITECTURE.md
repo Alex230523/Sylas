@@ -551,21 +551,22 @@ Routes API du lot 00 :
 
 Routes API du lot 01 :
 
-| Route                                                       | Méthodes                 | Rôle                                                             |
-| ----------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------- |
-| `/api/tasks`, `/api/tasks/quick`                            | POST                     | Créer une tâche (formulaire, ou phrase en français)              |
-| `/api/tasks/[id]`                                           | PATCH, DELETE            | Modifier (dont cocher), archiver                                 |
-| `/api/tasks/[id]/plan`                                      | POST                     | Placer la tâche dans un créneau (événement + lien + jour prévu)  |
-| `/api/projects`, `/api/projects/[id]`                       | POST, PATCH, DELETE      | Projets                                                          |
-| `/api/task-categories`, `/[id]`                             | POST, PATCH              | Catégories                                                       |
-| `/api/task-templates`, `/[id]`                              | POST, PUT, PATCH, DELETE | Modèles de préparation et de suivi                               |
-| `/api/recurring-deadlines`, `/[id]`                         | POST, PUT, DELETE        | Échéances récurrentes                                            |
-| `/api/capture-tokens`, `/[id]`                              | POST, DELETE             | Jetons des Raccourcis iOS (création : connexion récente)         |
-| `/api/capture`                                              | POST                     | Entrée des Raccourcis iOS (jeton, sans session ni Origin)        |
-| `/api/calendar/events`, `/[id]`                             | POST, PATCH, DELETE      | Événements (partent vers Apple Calendar)                         |
-| `/api/calendars/[id]`                                       | PATCH                    | Contexte, synchronisation, calendrier par défaut                 |
-| `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm` | POST                     | Brancher iCloud ou le flux Parasport Manager (connexion récente) |
-| `/api/calendar/outbox/[id]/retry`                           | POST                     | Relancer un envoi « en échec »                                   |
+| Route                                                       | Méthodes                 | Rôle                                                                               |
+| ----------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------- |
+| `/api/tasks`, `/api/tasks/quick`                            | POST                     | Créer une tâche (formulaire, ou phrase en français)                                |
+| `/api/tasks/[id]`                                           | PATCH, DELETE            | Modifier (dont cocher), archiver                                                   |
+| `/api/tasks/[id]/plan`                                      | POST                     | Placer la tâche dans un créneau (événement + lien + jour prévu)                    |
+| `/api/tasks/[id]/reporter`                                  | POST                     | Reporter la tâche ; une tâche répétée garde le rythme de sa série (plan unique 22) |
+| `/api/projects`, `/api/projects/[id]`                       | POST, PATCH, DELETE      | Projets                                                                            |
+| `/api/task-categories`, `/[id]`                             | POST, PATCH              | Catégories                                                                         |
+| `/api/task-templates`, `/[id]`                              | POST, PUT, PATCH, DELETE | Modèles de préparation et de suivi                                                 |
+| `/api/recurring-deadlines`, `/[id]`                         | POST, PUT, DELETE        | Échéances récurrentes                                                              |
+| `/api/capture-tokens`, `/[id]`                              | POST, DELETE             | Jetons des Raccourcis iOS (création : connexion récente)                           |
+| `/api/capture`                                              | POST                     | Entrée des Raccourcis iOS (jeton, sans session ni Origin)                          |
+| `/api/calendar/events`, `/[id]`                             | POST, PATCH, DELETE      | Événements (partent vers Apple Calendar)                                           |
+| `/api/calendars/[id]`                                       | PATCH                    | Contexte, synchronisation, calendrier par défaut                                   |
+| `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm` | POST                     | Brancher iCloud ou le flux Parasport Manager (connexion récente)                   |
+| `/api/calendar/outbox/[id]/retry`                           | POST                     | Relancer un envoi « en échec »                                                     |
 
 Routes API du lot 02 :
 
@@ -598,6 +599,7 @@ Routes API du lot 03 :
 | `/api/medical/treatments`, `/[id]`, `/[id]/restock`                                   | POST, PATCH, DELETE      | Traitements (connexion récente)                                                                         |
 | `/api/medical/intakes`, `/api/medical/slots`, `/api/medical/slots/saute`              | POST                     | Prise notée ; « C'est pris » ou « Pas ce soir » pour un créneau (session seulement, aucun nom)          |
 | `/api/mails/[id]/payee`                                                               | POST                     | Facture notée payée dans SYLAS (statut local : aucun virement, aucune transaction), plan unique 21      |
+| `/api/mails/[id]/tache`                                                               | POST                     | Tâche liée au mail, créée une seule fois (plan unique 22)                                               |
 | `/api/medical/conditions`, `/vaccines`, `/appointments`, `/practitioners` (+ `/[id]`) | POST, PUT, PATCH, DELETE | Dossier de santé (connexion récente)                                                                    |
 | `/api/shopping`, `/[id]`, `/clear`                                                    | POST, PATCH, DELETE      | Liste de courses                                                                                        |
 | `/api/documents/coffre`                                                               | POST                     | Ranger un fichier dans le coffre (formulaire, connexion récente)                                        |
@@ -608,15 +610,16 @@ Routes API du lot 03 :
 
 Routes API du lot 04 :
 
-| Route                                                                | Méthodes  | Rôle                                                                                            |
-| -------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------- |
-| `/api/finances/actual/essai`, `/api/finances/actual`                 | POST      | Essayer le mot de passe d'Actual et lister ses budgets ; suivre des budgets (connexion récente) |
-| `/api/finances/actual/mot-de-passe`                                  | PUT       | Nouveau mot de passe d'Actual, essayé puis recopié (connexion récente)                          |
-| `/api/finances/budgets/[id]`                                         | PATCH     | Entité (contexte) d'un budget ; ses transactions suivent                                        |
-| `/api/finances/comptes`                                              | PATCH     | Date et durée du consentement bancaire d'un compte                                              |
-| `/api/finances/reglages`                                             | PATCH     | Classement par Claude, seuil, plafond, synchro bancaire                                         |
-| `/api/finances/transactions/[id]/categorie`                          | PUT       | Catégorie choisie par Alex                                                                      |
-| `/api/finances/transactions/[id]/proposition`, `/annuler`, `/avance` | POST, PUT | Accepter ou écarter la proposition de Claude ; annuler son classement ; avance pour une entité  |
+| Route                                                                | Méthodes  | Rôle                                                                                                 |
+| -------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------- |
+| `/api/finances/actual/essai`, `/api/finances/actual`                 | POST      | Essayer le mot de passe d'Actual et lister ses budgets ; suivre des budgets (connexion récente)      |
+| `/api/finances/actual/mot-de-passe`                                  | PUT       | Nouveau mot de passe d'Actual, essayé puis recopié (connexion récente)                               |
+| `/api/finances/budgets/[id]`                                         | PATCH     | Entité (contexte) d'un budget ; ses transactions suivent                                             |
+| `/api/finances/comptes`                                              | PATCH     | Date et durée du consentement bancaire d'un compte                                                   |
+| `/api/finances/reglages`                                             | PATCH     | Classement par Claude, seuil, plafond, synchro bancaire                                              |
+| `/api/finances/transactions/[id]/categorie`                          | PUT       | Catégorie choisie par Alex                                                                           |
+| `/api/finances/transactions/[id]/proposition`, `/annuler`, `/avance` | POST, PUT | Accepter ou écarter la proposition de Claude ; annuler son classement ; avance pour une entité       |
+| `/api/finances/propositions`, `/api/finances/ecritures`              | POST      | « Tout valider » le lot montré ; relancer les seules écritures vers Actual en échec (plan unique 22) |
 
 ## Worker
 

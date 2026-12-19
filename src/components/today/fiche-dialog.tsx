@@ -94,6 +94,8 @@ export function FicheHost({
   // Plan unique 21 : une date à choisir (« Reporter ») et ce qu'une copie vient de faire, pour la fiche ouverte.
   const [choosing, setChoosing] = useState<{ ref: string; action: Extract<FicheAction, { kind: "date" }>; value: string } | null>(null);
   const [copied, setCopied] = useState<{ ref: string; notice: string } | null>(null);
+  // Plan unique 22 : le périmètre d'une action sur plusieurs éléments, montré avant qu'elle parte.
+  const [confirming, setConfirming] = useState<{ ref: string; action: Extract<FicheAction, { kind: "confirm" }> } | null>(null);
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [loaded, setStatus] = useState<Status | null>(null);
@@ -168,21 +170,47 @@ export function FicheHost({
       ? { ...merged, facts: merged.facts.filter((f) => !f.sensitive), links: merged.links.filter((l) => !l.sensitive) }
       : merged;
 
+  // Une action qui garde la fenêtre ouverte ne relit la page qu'à sa fermeture : le rafraîchissement du
+  // routeur réécrit l'adresse sans `?fiche=` (il ne connaît pas l'entrée ajoutée par la fenêtre), et la
+  // fermait aussitôt — le rappel noté ou « 10 validées, 2 en échec » ne restait pas à l'écran.
+  const stale = useRef(false);
   const act = useCallback(
-    (action: Pick<Extract<FicheAction, { kind: "call" }>, "path" | "method" | "body" | "label" | "notice" | "keepOpen">) =>
-      void run(() => api(action.path, { method: action.method, body: action.body })).then((ok) => {
+    (action: Pick<Extract<FicheAction, { kind: "call" }>, "path" | "method" | "body" | "label" | "notice" | "keepOpen" | "reload">) => {
+      let reply: unknown = null;
+      const stays = Boolean(ref && (action.reload || action.keepOpen));
+      void run(
+        async () => {
+          reply = await api(action.path, { method: action.method, body: action.body });
+        },
+        "",
+        { refresh: !stays },
+      ).then((ok) => {
         if (!ok) return;
-        router.refresh();
-        // Une action qui laisse quelque chose à dire (un rappel noté) garde la fiche ouverte, et ne se refait pas d'un second clic.
-        if (action.keepOpen && ref)
-          setDone({ ref, labels: [...(done?.ref === ref ? done.labels : []), action.label], notice: action.notice });
-        else closeFiche();
-      }),
-    [run, router, ref, done],
+        // La réponse peut dire elle-même ce qui s'est passé (« 10 validées, 2 en échec »).
+        const said =
+          reply && typeof (reply as { notice?: unknown }).notice === "string" ? (reply as { notice: string }).notice : action.notice;
+        if (stays) stale.current = true;
+        if (action.reload && ref) {
+          // Relire la fiche : ce qui reste à faire (les échecs) s'y montre, le bouton reste s'il a encore à faire.
+          setCopied({ ref, notice: said });
+          setAttempt((n) => n + 1);
+        } else if (action.keepOpen && ref) {
+          // Une action qui laisse quelque chose à dire (un rappel noté) garde la fiche ouverte, et ne se refait pas d'un second clic.
+          setDone({ ref, labels: [...(done?.ref === ref ? done.labels : []), action.label], notice: said });
+        } else closeFiche();
+      });
+    },
+    [run, ref, done],
   );
+  useEffect(() => {
+    if (open || !stale.current) return;
+    stale.current = false;
+    router.refresh();
+  }, [open, router]);
   const draft = drafting?.ref === ref ? drafting : null;
   const doneHere = done?.ref === ref ? done : null;
   const choice = choosing?.ref === ref ? choosing : null;
+  const confirm = confirming?.ref === ref ? confirming.action : null;
   const copiedHere = copied?.ref === ref ? copied.notice : null;
   const copyText = async (action: Extract<FicheAction, { kind: "copy" }>) => {
     if (!ref) return;
@@ -225,6 +253,12 @@ export function FicheHost({
     if (action.kind === "copy")
       return (
         <button type="button" className={className} onClick={() => void copyText(action)}>
+          {action.label}
+        </button>
+      );
+    if (action.kind === "confirm")
+      return (
+        <button type="button" className={className} disabled={busy} onClick={() => ref && setConfirming({ ref, action })}>
           {action.label}
         </button>
       );
@@ -333,8 +367,23 @@ export function FicheHost({
               </p>
               <ul>
                 {fiche.links.map((l) => (
-                  <li key={l.href ?? l.fiche}>
-                    {l.fiche ? (
+                  <li key={l.href ?? l.fiche ?? l.label}>
+                    {l.call ? (
+                      <button
+                        type="button"
+                        className="fiche-link"
+                        disabled={busy}
+                        onClick={() => act({ ...l.call!, label: l.label, notice: "C'est fait.", reload: true })}
+                      >
+                        <span>
+                          <span className="fiche-link-kind">{l.kind} · </span>
+                          {l.label}
+                        </span>
+                        <span className="fiche-chevron" aria-hidden="true">
+                          +
+                        </span>
+                      </button>
+                    ) : l.fiche ? (
                       <button type="button" className="fiche-link" onClick={() => openFiche(l.fiche)}>
                         <span>
                           <span className="fiche-link-kind">{l.kind} · </span>
@@ -366,7 +415,34 @@ export function FicheHost({
               {copiedHere}
             </p>
           )}
-          {choice ? (
+          {confirm ? (
+            <div className="fiche-draft" role="group" aria-labelledby="fiche-scope-title">
+              <p id="fiche-scope-title" className="fiche-links-title">
+                Avant de confirmer
+              </p>
+              <ul className="fiche-scope">
+                {confirm.scope.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <div className="fiche-actions">
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirming(null);
+                    act({ ...confirm, reload: true });
+                  }}
+                >
+                  {confirm.confirmLabel}
+                </button>
+                <button type="button" className="btn" onClick={() => setConfirming(null)}>
+                  Retour à la fiche
+                </button>
+              </div>
+            </div>
+          ) : choice ? (
             <form
               className="fiche-draft"
               onSubmit={submitHandler(() => {

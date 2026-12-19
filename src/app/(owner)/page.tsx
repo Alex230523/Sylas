@@ -684,6 +684,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const plan = rotation?.plan ?? null;
   const lightSession = Boolean(readiness && readinessSuggestsLight(readiness.level));
   const toClassify = budgets.reduce((n, b) => n + b.toClassify, 0);
+  // Plan unique 22 : le lot de catégories proposées par Claude, et les écritures vers Actual en échec, se valident dans une fenêtre.
+  const classProposals = budgets.reduce((n, b) => n + b.proposals, 0);
+  const failedWrites = budgets.reduce((n, b) => n + b.failedWrites, 0);
   // « On t'attend » : les mails à traiter qui demandent une réponse (le tri l'a dit), les plus urgents d'abord.
   const replyMails = mails.filter((m) => m.triage.needsReply !== false).slice(0, 3);
   // Lot 20 : ce qui attend une réponse dans Slack (messages privés, mentions), relevé par le connecteur.
@@ -1022,7 +1025,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
 
           <div className="today-boxes">
-            {assistantOn && (
+            {(assistantOn || classProposals + failedWrites > 0) && (
               <Panel
                 id="propositions"
                 title="À valider"
@@ -1034,7 +1037,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   </span>
                 }
               >
-                {proposals.length === 0 ? (
+                {classProposals + failedWrites > 0 && (
+                  <p className="validate-batch">
+                    <FicheButton fiche="valider:classement" className="btn small">
+                      {classProposals > 0
+                        ? `Classer ${plural(classProposals, "transaction")} proposée${classProposals > 1 ? "s" : ""} par Claude`
+                        : `${plural(failedWrites, "catégorie")} à réécrire dans Actual`}
+                    </FicheButton>
+                  </p>
+                )}
+                {!assistantOn ? null : proposals.length === 0 ? (
                   <Empty>Aucune proposition de SYLAS en attente.</Empty>
                 ) : (
                   <div className="stack" style={{ gap: 8 }}>
@@ -1050,7 +1062,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             )}
             {mailsOn && (
               <Panel id="mails" title="Mails à traiter" span={12} aside={mailCounts ? <b>{mailCounts["a-traiter"]}</b> : undefined}>
-                <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact />
+                <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact preview />
                 <Link className="lnk" href="/mails">
                   Boîte unifiée →
                 </Link>
@@ -1309,7 +1321,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                                   Mail
                                 </span>
                                 <span className="fact-text">
-                                  <Link href={`/mails/${m.itemId}`}>{subject}</Link>
+                                  {/* Plan unique 22 : la ligne ouvre la fenêtre du mail (résumé, pièce jointe, réponse prête, tâche liée). */}
+                                  <FicheButton fiche={`mail:${m.itemId}`} className="fact-title-open">
+                                    {subject}
+                                  </FicheButton>
                                   <span className="fact-source">{m.from?.name || m.from?.address || "expéditeur inconnu"}</span>
                                 </span>
                                 <span className="fact-age" data-tone={ageTone(age, 2, 3)}>
@@ -1371,7 +1386,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                                 Tâche
                               </span>
                               <span className="fact-text">
-                                <Link href={`/taches/${t.id}`}>{t.title}</Link>
+                                {/* Plan unique 22 : la ligne ouvre la fenêtre de la tâche. */}
+                                <FicheButton fiche={`tache:${t.id}`} className="fact-title-open">
+                                  {t.title}
+                                </FicheButton>
                                 <span className="fact-source">{t.waitingFor ?? "une réponse"}</span>
                               </span>
                               <span className="fact-age" data-tone={ageTone(age, 7, 14)}>
@@ -1457,7 +1475,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {/* Plan unique 18 : la fenêtre unique des lignes du fil, ouverte par l'adresse (`?fiche=`). */}
       <FicheHost
-        kinds={["evenement", "tache", "mail", "colis", "anniversaire", "seance", "prises", "echeance", "projet"]}
+        kinds={["evenement", "tache", "mail", "colis", "anniversaire", "seance", "prises", "echeance", "projet", "valider"]}
         previews={Object.fromEntries(feed.map((e) => [e.fiche, feedFiche(e)]))}
       />
     </TodayFrame>

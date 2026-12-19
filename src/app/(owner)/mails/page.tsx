@@ -136,7 +136,7 @@ export default async function MailsPage({
               <span>{q ? `Recherche « ${q} »` : MAIL_VIEW_LABELS[view]}</span>
               <span>{mails.length}</span>
             </h2>
-            <MailList mails={mails} today={today} empty={q ? "Aucun mail ne contient ces mots." : EMPTY[view]} />
+            <MailList mails={mails} today={today} empty={q ? "Aucun mail ne contient ces mots." : EMPTY[view]} preview />
           </section>
         </>
       )}
@@ -183,7 +183,7 @@ export default async function MailsPage({
           )}
         </section>
       )}
-      <FicheHost kinds={["colis", "echeance", "mail", "tache"]} />
+      <FicheHost kinds={["colis", "echeance", "mail", "tache", "projet"]} />
     </div>
   );
 }

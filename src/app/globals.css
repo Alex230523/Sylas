@@ -1230,6 +1230,36 @@ legend {
 .due[data-tone="today"] {
   color: var(--warn);
 }
+/* Plan unique 22 : le titre d'une ligne de « Qui attend quoi » ouvre sa fenêtre ; il se lit comme le texte qu'il était. */
+.fact-title-open {
+  border: 0;
+  padding: 0;
+  min-height: 24px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+.fact-title-open:hover {
+  text-decoration-color: currentColor;
+}
+.validate-batch {
+  margin: 0 0 10px;
+}
+.mail-preview {
+  color: var(--accent);
+}
+/* Le périmètre d'une action sur plusieurs éléments, avant confirmation. */
+.fiche-scope {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
 /* Plan unique 21 : l'échéance d'une facture ouvre sa fenêtre ; elle se lit comme un lien, cible de 24 px au moins. */
 .due-open {
   border: 0;

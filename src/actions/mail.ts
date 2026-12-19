@@ -3,6 +3,7 @@ import { discardDraft, draftInputSchema, queueReply, saveDraft } from "../domain
 import { setMailHandled } from "../domains/mail/inbox";
 import { queueArchive, retryReply } from "../domains/mail/outbox";
 import { markBillPaid } from "../domains/mail/bills";
+import { createTaskFromMail } from "../domains/mail/mail-tasks";
 import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
 import { removeSenderContext, senderContextSchema, senderSchema, setSenderContext } from "../domains/mail/senders";
 import { dismissSlackWaiting, slackWaitingToTask } from "../domains/mail/slack";
@@ -120,6 +121,17 @@ export const markBillPaidAction = defineAction({
   agents: "validation",
   input: z.object({ id: mailId }),
   run: ({ db, actor }, input) => markBillPaid(db, input.id, actor),
+});
+
+/** Plan unique 22 : la tâche liée à un mail, depuis sa fenêtre ; un mail qui a déjà la sienne la garde. */
+export const createMailTaskAction = defineAction({
+  name: "mail.task.create",
+  module: "mails",
+  summary: "Créer la tâche liée à un mail (jamais deux fois)",
+  effect: "create",
+  agents: "autonomous",
+  input: z.object({ id: mailId }),
+  run: ({ db, actor }, input) => createTaskFromMail(db, input.id, actor),
 });
 
 export const setSenderContextAction = defineAction({

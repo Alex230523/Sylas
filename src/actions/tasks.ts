@@ -8,6 +8,8 @@ import {
   createTaskLinkedTo,
   dueTimeNeedsDate,
   getTask,
+  localDateSchema,
+  postponeTask,
   setTaskStatus,
   taskFieldsSchema,
   taskPatchSchema,
@@ -69,6 +71,17 @@ export const updateTaskAction = defineAction({
   agents: "autonomous",
   input: z.object({ id: z.uuid(), patch: taskPatchSchema }),
   run: ({ db, actor }, { id, patch }) => updateTask(db, id, patch, actor),
+});
+
+/** Plan unique 22 : reporter une tâche à une date ; une tâche répétée ne déplace que cette occurrence. */
+export const postponeTaskAction = defineAction({
+  name: "tasks.postpone",
+  module: "taches",
+  summary: "Reporter une tâche (une tâche répétée garde le rythme de sa série)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id: z.uuid(), to: localDateSchema }),
+  run: ({ db, actor }, { id, to }) => postponeTask(db, id, to, actor),
 });
 
 export const archiveTaskAction = defineAction({

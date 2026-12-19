@@ -15,11 +15,14 @@ export function MailList({
   today,
   empty,
   compact = false,
+  preview = false,
 }: {
   mails: MailListItem[];
   today: string;
   empty: string;
   compact?: boolean;
+  /** Un bouton « Aperçu » par mail, qui ouvre sa fenêtre (plan unique 22) : la page pose un `FicheHost` qui l'accepte. */
+  preview?: boolean;
 }) {
   if (!mails.length) return <Empty>{empty}</Empty>;
   return (
@@ -68,6 +71,11 @@ export function MailList({
                 ))}
               {!compact && m.contextLabel && <ContextChip label={m.contextLabel} color={m.contextColor} />}
               {m.hasAttachments && <span className="mono tiny muted">Pj</span>}
+              {preview && (
+                <FicheButton fiche={`mail:${m.itemId}`} className="due-open mail-preview" label={`Aperçu : ${m.subject || "(sans objet)"}`}>
+                  Aperçu
+                </FicheButton>
+              )}
             </div>
           </li>
         );

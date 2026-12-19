@@ -164,15 +164,16 @@ describe("fenêtres d'Aujourd'hui", () => {
     });
   });
 
-  it("relit une tâche : faite d'ici, ou en concentration ; une tâche finie n'a plus d'action", async () => {
+  it("relit une tâche : faite ou reportée d'ici (plan unique 22), la concentration en lien ; une tâche finie n'a plus d'action", async () => {
     const task = await createTask(db.pool, { title: "Relire (essai 18)", dueOn: today, dueTime: "14:30", estimateMinutes: 30 }, "owner");
     const fiche = await readFiche(db.pool, ref(`tache:${task.id}`), today);
     expect(fiche).toMatchObject({
       tag: "Tâche",
       when: "Aujourd'hui, 14:30",
       primary: { kind: "call", label: "Marquer faite", path: `/api/tasks/${task.id}`, method: "PATCH", body: { status: "done" } },
-      secondary: { kind: "link", label: "En concentration", href: `/concentration?tache=${task.id}` },
+      secondary: { kind: "call", label: "Reporter à demain", path: `/api/tasks/${task.id}/reporter`, body: { to: addDays(today, 1) } },
     });
+    expect(fiche.links).toContainEqual({ kind: "Concentration", label: "Travailler dessus", href: `/concentration?tache=${task.id}` });
     expect(fiche.facts).toContainEqual({ label: "Durée prévue", value: "30 min" });
     await db.pool.query(`UPDATE tasks SET status = 'done', completed_at = now() WHERE item_id = $1`, [task.id]);
     expect(await readFiche(db.pool, ref(`tache:${task.id}`), today)).toMatchObject({ primary: null, secondary: null });
@@ -194,12 +195,15 @@ describe("fenêtres d'Aujourd'hui", () => {
       [mail.id, today],
     );
     const fiche = await readFiche(db.pool, ref(`mail:${mail.id}`), today);
+    // Plan unique 22 : sans réponse préparée, « Relire la réponse » est omis avec sa raison ; le mail s'ouvre en seconde action.
     expect(fiche).toMatchObject({
       tag: "Échéance",
-      primary: { href: `/mails/${mail.id}` },
-      secondary: { label: "Répondre", href: `/mails/${mail.id}#reponse` },
+      primary: null,
+      secondary: { label: "Ouvrir le mail", href: `/mails/${mail.id}` },
+      unavailable: [{ label: "Relire la réponse", reason: "aucune réponse préparée : écris-la ou demande-la depuis le mail" }],
     });
-    expect(fiche.when).toMatch(/^Camille Exemple · reçu aujourd'hui à \d{2}:\d{2}$/);
+    // La priorité haute se dit dans la date (plan unique 22).
+    expect(fiche.when).toMatch(/^Camille Exemple · reçu aujourd'hui à \d{2}:\d{2} · haute$/);
     expect(fiche.facts).toContainEqual({ label: "En résumé", value: "Signer et renvoyer" });
 
     const parcel = await withTransaction(db.pool, (client) =>
