@@ -53,3 +53,46 @@ export function timeAtPercent(percent: number): string {
   const minutes = Math.min(Math.max(Math.round(((percent / 100) * span) / 15) * 15, 0), span - 15) + DAY_START_HOUR * 60;
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
+
+/** Un rectangle à l'écran (celui de l'élément cliqué), en pixels. */
+export type AnchorRect = { top: number; left: number; right: number; bottom: number };
+export type WindowPlacement = { side: "right" | "left" | "bottom"; top: number; left: number };
+
+/** Sous cette largeur, la fenêtre devient un panneau en bas de l'écran (plan unique 13). */
+export const SHEET_BREAKPOINT = 700;
+
+/**
+ * Où ouvrir la fenêtre d'un événement (plan unique 13) : à droite de ce qu'on
+ * a cliqué s'il y a la place, sinon à gauche, sinon du côté le plus large,
+ * toujours entière à l'écran. Sur téléphone, un panneau en bas.
+ */
+export function placeWindow(
+  anchor: AnchorRect,
+  viewport: { width: number; height: number },
+  size: { width: number; height: number },
+  margin = 8,
+): WindowPlacement {
+  if (viewport.width <= SHEET_BREAKPOINT) return { side: "bottom", top: 0, left: 0 };
+  const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
+  const rightRoom = viewport.width - margin - anchor.right;
+  const leftRoom = anchor.left - margin;
+  const side = rightRoom >= size.width + margin || rightRoom >= leftRoom ? "right" : "left";
+  const left = side === "right" ? anchor.right + margin : anchor.left - margin - size.width;
+  return {
+    side,
+    left: clamp(left, margin, viewport.width - margin - size.width),
+    top: clamp(anchor.top, margin, viewport.height - margin - size.height),
+  };
+}
+
+/** Taille d'affichage d'un événement : très court (≤ 10 min), court (< 30 min) ou normal. */
+export function eventSize(minutes: number): "tiny" | "short" | "normal" {
+  if (minutes <= 10) return "tiny";
+  if (minutes < 30) return "short";
+  return "normal";
+}
+
+/** « 09:05 » → « 9:05 » : l'heure de début, la plus courte possible pour un petit bloc. */
+export function compactTime(minutes: number): string {
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+}

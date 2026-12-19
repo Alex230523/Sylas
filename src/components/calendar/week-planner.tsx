@@ -2,12 +2,14 @@
 
 import { SPECIAL_DAY_LABELS, type SpecialDay } from "@/lib/special-days";
 import Link from "next/link";
-import { useState, type CSSProperties, type DragEvent } from "react";
-import { formatDay } from "../format";
+import { useState, type CSSProperties, type DragEvent, type MouseEvent } from "react";
+import { formatDateTime, formatDay } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import { Carnet, PLANNED_MIME, TASK_MIME, type CarnetTask } from "./carnet";
-import { DAY_END_HOUR, DAY_START_HOUR, layoutDay, timeAtPercent, verticalPercent } from "./layout";
+import { EventDetails } from "./event-details";
+import { EventWindow, rectOf } from "./event-window";
+import { compactTime, DAY_END_HOUR, DAY_START_HOUR, eventSize, layoutDay, timeAtPercent, verticalPercent, type AnchorRect } from "./layout";
 
 /**
  * Vue semaine de l'agenda (grand écran) et liste par jour (iPhone).
@@ -34,6 +36,8 @@ export type WeekSegment = {
   contextLabel: string | null;
   contextColor: string | null;
   calendarName: string;
+  /** Début (ISO) d'une date d'une série ; null pour un événement simple. */
+  occurrenceStart: string | null;
   href: string;
 };
 
@@ -86,21 +90,54 @@ function startReturn(event: DragEvent<HTMLElement>, taskId: string, title: strin
   event.dataTransfer.effectAllowed = "move";
 }
 
-function EventBlock({ segment, style }: { segment: WeekSegment; style?: CSSProperties }) {
+/**
+ * Un rendez-vous dans la grille (plan unique 13). Un clic ouvre sa fenêtre sur
+ * place (un clic avec Cmd, Ctrl ou la molette ouvre toujours la fiche) ; un
+ * bloc court garde son titre sur une ligne, avec l'heure si elle tient ; le
+ * détail complet apparaît au focus et dans la fenêtre au toucher.
+ */
+function EventBlock({
+  segment,
+  style,
+  onOpen,
+}: {
+  segment: WeekSegment;
+  style?: CSSProperties;
+  onOpen: (segment: WeekSegment, anchor: AnchorRect) => void;
+}) {
   const taskId = segment.taskId;
+  const size = segment.allDay ? "normal" : eventSize(segment.endMinutes - segment.startMinutes);
+  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    onOpen(segment, rectOf(event.currentTarget));
+  };
   return (
     <Link
       href={segment.href}
       className="event"
+      data-size={size}
+      onClick={open}
       draggable={taskId ? true : undefined}
       onDragStart={taskId ? (event) => startReturn(event, taskId, segment.title) : undefined}
       data-cancelled={segment.cancelled || undefined}
       data-pending={segment.pending || undefined}
       style={{ ...style, "--chip": segment.contextColor ?? undefined } as CSSProperties}
-      title={`${segment.title} · ${segment.timeLabel}${segment.location ? ` · ${segment.location}` : ""} · ${segment.calendarName}`}
     >
-      <span className="event-time mono">{segment.timeLabel}</span>
+      {size === "normal" ? (
+        <span className="event-time mono">{segment.timeLabel}</span>
+      ) : (
+        // Court : l'heure de début, compacte, devant le titre ; très court : le titre seul (l'heure reste lue).
+        <span className="event-time mono" aria-hidden={size === "tiny" || undefined}>
+          {compactTime(segment.startMinutes)}
+        </span>
+      )}
       <span className="event-title">{segment.title}</span>
+      <span className="event-more">
+        {size !== "normal" && <span className="sr">{segment.timeLabel}, </span>}
+        {segment.location && <span>{segment.location} · </span>}
+        <span>{segment.calendarName}</span>
+      </span>
       {segment.pending && <span className="sr"> (envoi vers Apple Calendar en cours)</span>}
       {segment.cancelled && <span className="sr"> (annulé)</span>}
     </Link>
@@ -147,6 +184,10 @@ export function WeekPlanner({
 }) {
   const { error, notice, run } = useAction();
   const [dropDay, setDropDay] = useState<string | null>(null);
+  // La fenêtre d'un rendez-vous : le bloc cliqué et sa place à l'écran (plan unique 13).
+  const [opened, setOpened] = useState<{ segment: WeekSegment; anchor: AnchorRect } | null>(null);
+  const openEvent = (segment: WeekSegment, anchor: AnchorRect) => setOpened({ segment, anchor });
+  const closeEvent = () => setOpened(null);
   const hours = Array.from({ length: DAY_END_HOUR - DAY_START_HOUR }, (_, i) => DAY_START_HOUR + i);
 
   const plan = (taskId: string, date: string, time: string, durationMinutes?: number) =>
@@ -198,7 +239,7 @@ export function WeekPlanner({
                 {segments
                   .filter((s) => s.allDay && s.date === day)
                   .map((s) => (
-                    <EventBlock key={s.key} segment={s} />
+                    <EventBlock key={s.key} segment={s} onOpen={openEvent} />
                   ))}
               </div>
             ))}
@@ -241,6 +282,7 @@ export function WeekPlanner({
                     <EventBlock
                       key={s.key}
                       segment={s}
+                      onOpen={openEvent}
                       style={{
                         position: "absolute",
                         top: `${top}%`,
@@ -279,7 +321,7 @@ export function WeekPlanner({
                     ))}
                     {items.map((s) => (
                       <li key={s.key}>
-                        <EventBlock segment={s} />
+                        <EventBlock segment={s} onOpen={openEvent} />
                       </li>
                     ))}
                   </ul>
@@ -293,6 +335,36 @@ export function WeekPlanner({
       </div>
 
       <Carnet tasks={tasks} today={today} canPlan={canPlan} />
+
+      <EventWindow
+        anchor={opened?.anchor ?? null}
+        onClose={closeEvent}
+        title={opened?.segment.title ?? ""}
+        subtitle={
+          opened && (
+            <>
+              {opened.segment.allDay
+                ? `${formatDay(opened.segment.date)}, journée entière`
+                : `${formatDay(opened.segment.date)}, ${opened.segment.timeLabel}`}
+              {opened.segment.location && ` · ${opened.segment.location}`} · {opened.segment.calendarName}
+              {opened.segment.cancelled && " · annulé"}
+            </>
+          )
+        }
+      >
+        {opened && (
+          <EventDetails
+            key={opened.segment.key}
+            eventId={opened.segment.eventId}
+            occurrence={
+              opened.segment.occurrenceStart
+                ? { start: opened.segment.occurrenceStart, label: formatDateTime(new Date(opened.segment.occurrenceStart)) }
+                : null
+            }
+            onDone={closeEvent}
+          />
+        )}
+      </EventWindow>
     </div>
   );
 }

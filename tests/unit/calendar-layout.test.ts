@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutDay, timeAtPercent, verticalPercent } from "@/components/calendar/layout";
+import { compactTime, eventSize, layoutDay, placeWindow, timeAtPercent, verticalPercent } from "@/components/calendar/layout";
 import { toWeekSegments } from "@/components/calendar/segments";
 import { formatDue, formatMinutes } from "@/components/format";
 import type { OccurrenceView } from "@/domains/calendar/events";
@@ -80,5 +80,39 @@ describe("libellés", () => {
     expect(formatDue("2026-11-20", null, "2026-11-01").tone).toBe("later");
     expect(formatMinutes(45)).toBe("45 min");
     expect(formatMinutes(90)).toBe("1 h 30");
+  });
+});
+
+/** Plan unique 13 : la fenêtre d'un rendez-vous et les blocs courts. */
+describe("placeWindow", () => {
+  const viewport = { width: 1440, height: 900 };
+  const size = { width: 380, height: 420 };
+  it("s'ouvre à droite du bloc quand la place y est", () => {
+    expect(placeWindow({ top: 200, left: 300, right: 420, bottom: 240 }, viewport, size)).toEqual({ side: "right", left: 428, top: 200 });
+  });
+  it("passe à gauche au bord droit de l'écran", () => {
+    expect(placeWindow({ top: 200, left: 1200, right: 1320, bottom: 240 }, viewport, size)).toEqual({ side: "left", left: 812, top: 200 });
+  });
+  it("reste entière à l'écran : un bloc tout en bas remonte la fenêtre", () => {
+    expect(placeWindow({ top: 880, left: 300, right: 420, bottom: 896 }, viewport, size).top).toBe(900 - 8 - 420);
+  });
+  it("sans place d'aucun côté, choisit le plus large et se colle au bord", () => {
+    const narrow = { width: 760, height: 700 };
+    const placed = placeWindow({ top: 10, left: 320, right: 460, bottom: 40 }, narrow, size);
+    expect(placed.side).toBe("left");
+    expect(placed.left).toBe(8);
+  });
+  it("devient un panneau bas sur téléphone", () => {
+    expect(placeWindow({ top: 10, left: 10, right: 100, bottom: 40 }, { width: 390, height: 844 }, size).side).toBe("bottom");
+  });
+});
+
+describe("eventSize et compactTime", () => {
+  it("classe les événements de 5, 10, 15 et 45 minutes", () => {
+    expect([5, 10, 15, 29, 30, 45].map(eventSize)).toEqual(["tiny", "tiny", "short", "short", "normal", "normal"]);
+  });
+  it("écrit l'heure de début la plus courte possible", () => {
+    expect(compactTime(9 * 60 + 5)).toBe("9:05");
+    expect(compactTime(23 * 60 + 50)).toBe("23:50");
   });
 });

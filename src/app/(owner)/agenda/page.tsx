@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatAgo, formatDay } from "@/components/format";
-import { EventCreateForm } from "@/components/calendar/event-form";
+import { NewEventButton } from "@/components/calendar/new-event";
 import { toWeekSegments } from "@/components/calendar/segments";
 import { FlowSettings, FlowWeek } from "@/components/calendar/flow-panel";
 import { WeekPlanner, type FlowBand } from "@/components/calendar/week-planner";
@@ -104,17 +104,25 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
             )}
           </p>
         </div>
-        <nav className="cluster" aria-label="Changer de semaine">
-          <Link className="btn small" href={`/agenda?semaine=${addDays(monday, -7)}`}>
-            ← Précédente
-          </Link>
-          <Link className="btn small" href="/agenda" aria-current={monday === startOfWeek(today) ? "page" : undefined}>
-            Cette semaine
-          </Link>
-          <Link className="btn small" href={`/agenda?semaine=${addDays(monday, 7)}`}>
-            Suivante →
-          </Link>
-        </nav>
+        <div className="cluster">
+          {writable.length > 0 && (
+            <NewEventButton
+              calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
+              defaultDate={days.includes(today) ? today : days[0]!}
+            />
+          )}
+          <nav className="cluster" aria-label="Changer de semaine">
+            <Link className="btn small" href={`/agenda?semaine=${addDays(monday, -7)}`}>
+              ← Précédente
+            </Link>
+            <Link className="btn small" href="/agenda" aria-current={monday === startOfWeek(today) ? "page" : undefined}>
+              Cette semaine
+            </Link>
+            <Link className="btn small" href={`/agenda?semaine=${addDays(monday, 7)}`}>
+              Suivante →
+            </Link>
+          </nav>
+        </div>
       </div>
 
       <WeekPlanner
@@ -148,20 +156,6 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
         />
       </section>
-
-      {writable.length > 0 && (
-        <details className="panel">
-          <summary className="lbl" style={{ cursor: "pointer", marginBottom: 0, minHeight: 44, alignItems: "center" }}>
-            <span>Nouvel événement</span>
-          </summary>
-          <div style={{ marginTop: 14 }}>
-            <EventCreateForm
-              calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
-              defaultDate={days.includes(today) ? today : days[0]!}
-            />
-          </div>
-        </details>
-      )}
     </div>
   );
 }

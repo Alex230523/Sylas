@@ -30,6 +30,8 @@ export function toWeekSegments(
       contextLabel: o.contextLabel,
       contextColor: o.contextColor,
       calendarName: o.calendarName,
+      // Une date d'une série : son début, proposé à la suppression dans la fenêtre (plan unique 13).
+      occurrenceStart: o.recurring ? o.start.toISOString() : null,
       // Une date d'une série ouvre l'événement sur cette date (pour la supprimer seule).
       href: o.recurring ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}` : `/agenda/evenements/${o.eventId}`,
     };
