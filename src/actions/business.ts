@@ -14,6 +14,7 @@ import {
   saveAllowanceCap,
   updateFunding,
 } from "../domains/business/business";
+import { projectSettingsInput, setProjectSettings } from "../domains/business/projects";
 import { defineAction } from "./action";
 
 /**
@@ -102,4 +103,15 @@ export const deletePayoutAction = defineAction({
   agents: "validation",
   input: id,
   run: ({ db, actor, meta }, input) => deletePayout(db, input.id, actor, meta),
+});
+
+/** Plan unique 28 : le statut (actif, en attente, archivé) et l'étoile d'un projet. Comme tout le module, une IA le propose, Alex valide. */
+export const setProjectSettingsAction = defineAction({
+  name: "business.project.settings",
+  module: "cockpit",
+  summary: "Changer le statut ou l'étoile d'un projet (la casquette ne change pas)",
+  effect: "update",
+  agents: "validation",
+  input: projectSettingsInput,
+  run: ({ db, actor }, input) => setProjectSettings(db, input, actor),
 });

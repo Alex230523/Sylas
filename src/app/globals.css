@@ -5125,6 +5125,49 @@ tr[aria-current="true"] td {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* Plan unique 28 : le pilotage d'un projet (vue complète de /hub). Ses liens passent au-dessus du lien de la carte. */
+.pilot {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+/* Libellé au-dessus de la valeur : une carte fait 260 px, une colonne de
+   libellés y mangeait la moitié de la largeur. */
+.pilot > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pilot dt {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.pilot dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.projects .pilot a {
+  position: relative;
+  z-index: 1;
+}
+.pilot-star {
+  color: #b45309;
+}
+.pilot-status {
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin-left: 6px;
+  background: var(--panel-raised);
+  color: var(--text-soft);
+  vertical-align: middle;
+}
 .bubbles {
   margin: 0;
   display: flex;

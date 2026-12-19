@@ -8,6 +8,13 @@ import { latestBriefing } from "@/domains/assistant/briefings";
 import { HUB_VIEWS, hubCounts, listGithubActivity, listHubApps, listHubEntries, type HubView } from "@/domains/hub/hub";
 import { PRIORITY_LABELS } from "@/domains/hub/requests";
 import { ProjectsPanel } from "@/components/today/projects";
+import {
+  arrangeProjects,
+  PROJECT_FILTERS,
+  PROJECT_ORDERS,
+  type ProjectFilter,
+  type ProjectOrder,
+} from "@/domains/business/project-arrange";
 import { loadProjectCards } from "@/server/project-cards";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -33,11 +40,22 @@ const TREND: Record<string, string> = { up: "↑", down: "↓", flat: "→" };
  * urgence ; leurs indicateurs ; l'activité GitHub ; le point du lundi.
  * SYLAS n'agit dans une application qu'après ton clic.
  */
-export default async function HubPage({ searchParams }: { searchParams: Promise<{ vue?: string; tri?: string; app?: string }> }) {
+export default async function HubPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ vue?: string; tri?: string; app?: string; projets?: string; ordre?: string }>;
+}) {
   await requireOwnerPage();
   const params = await searchParams;
   const view: HubView = (HUB_VIEWS as readonly string[]).includes(params.vue ?? "") ? (params.vue as HubView) : "tout";
   const sort = params.tri === "app" ? "app" : "urgence";
+  // Plan unique 28 : statut et tri des projets dans l'adresse ; ouvrir un projet (fenêtre) puis le fermer les garde.
+  const filter: ProjectFilter = (PROJECT_FILTERS as readonly string[]).includes(params.projets ?? "")
+    ? (params.projets as ProjectFilter)
+    : "actifs";
+  const order: ProjectOrder = (PROJECT_ORDERS as readonly string[]).includes(params.ordre ?? "")
+    ? (params.ordre as ProjectOrder)
+    : "echeance";
   const pool = getPool();
   const today = localDate();
   const [projects, apps, entries, counts, github, weekly] = await Promise.all([
@@ -50,7 +68,14 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
   ]);
   const link = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
-    const merged = { vue: view === "tout" ? undefined : view, tri: sort === "app" ? "app" : undefined, app: params.app, ...patch };
+    const merged = {
+      vue: view === "tout" ? undefined : view,
+      tri: sort === "app" ? "app" : undefined,
+      app: params.app,
+      projets: filter === "actifs" ? undefined : filter,
+      ordre: order === "echeance" ? undefined : order,
+      ...patch,
+    };
     for (const [k, v] of Object.entries(merged)) if (v) next.set(k, v);
     const qs = next.toString();
     return qs ? `/hub?${qs}` : "/hub";
@@ -71,7 +96,23 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
         </Link>
       </div>
 
-      <ProjectsPanel projects={projects} full />
+      <ProjectsPanel
+        projects={arrangeProjects(projects, filter, order)}
+        full
+        controls={{
+          filter,
+          order,
+          total: projects.length,
+          href: (patch) => {
+            const nextFilter = patch.projets ?? filter;
+            const nextOrder = patch.ordre ?? order;
+            return link({
+              projets: nextFilter === "actifs" ? undefined : nextFilter,
+              ordre: nextOrder === "echeance" ? undefined : nextOrder,
+            });
+          },
+        }}
+      />
 
       {apps.length === 0 && (
         <section className="panel">

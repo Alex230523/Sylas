@@ -9,6 +9,7 @@ import {
   PAYOUT_LABELS,
   type PayoutKind,
 } from "@/domains/business/format";
+import { PROJECT_STATUS_LABELS, PROJECT_STATUSES, type ProjectStatus } from "@/domains/business/project-arrange";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -334,5 +335,64 @@ export function RemoveButton({ path, label, question }: { path: string; label: s
       </button>
       <Feedback error={error} />
     </>
+  );
+}
+
+/**
+ * Plan unique 28 : l'étoile et le statut d'un projet, dans sa fenêtre. Dans la fenêtre d'Aujourd'hui ou
+ * de Projets, on ne relit pas la page (le routeur fermerait la fenêtre, plan unique 22) : l'état affiché
+ * change tout de suite, la liste derrière se met à jour à la fermeture.
+ */
+export function ProjectSettingsControls({
+  contextId,
+  status: initialStatus,
+  favorite: initialFavorite,
+  asPage,
+}: {
+  contextId: string;
+  status: ProjectStatus;
+  favorite: boolean;
+  asPage: boolean;
+}) {
+  const { busy, error, notice, run } = useAction();
+  const [favorite, setFavorite] = useState(initialFavorite);
+  const [status, setStatus] = useState(initialStatus);
+  const save = async (patch: { favorite?: boolean; status?: ProjectStatus }, message: string) => {
+    const ok = await run(() => api(`/api/projets/${encodeURIComponent(contextId)}`, { method: "PATCH", body: patch }), message, {
+      refresh: asPage,
+    });
+    if (ok) {
+      if (patch.favorite !== undefined) setFavorite(patch.favorite);
+      if (patch.status !== undefined) setStatus(patch.status);
+    }
+  };
+  return (
+    <div className="cluster pw-settings">
+      <button
+        type="button"
+        className="btn small"
+        aria-pressed={favorite}
+        disabled={busy}
+        onClick={() => void save({ favorite: !favorite }, favorite ? "Retiré des favoris." : "Ajouté aux favoris.")}
+      >
+        {favorite ? "★ Favori" : "☆ Mettre en favori"}
+      </button>
+      <label className="field" style={{ margin: 0 }}>
+        <span className="sr">Statut du projet</span>
+        <select
+          className="input select"
+          value={status}
+          disabled={busy}
+          onChange={(e) => void save({ status: e.target.value as ProjectStatus }, "Statut enregistré.")}
+        >
+          {PROJECT_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {PROJECT_STATUS_LABELS[s]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Feedback error={error} notice={notice} />
+    </div>
   );
 }

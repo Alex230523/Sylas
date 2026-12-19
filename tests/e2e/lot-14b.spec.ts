@@ -395,9 +395,10 @@ test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en dou
   );
   await page.goto("/projets/tigerstorm");
   await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveAttribute("aria-current", "page");
-  // La recherche garde l'accès au dépôt.
+  // La recherche garde l'accès au dépôt. La page projet porte aussi le menu
+  // « Statut du projet » (plan 28) : la recherche se vise par son nom.
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox").fill("Déposer");
+  await page.getByRole("combobox", { name: /Rechercher dans SYLAS/ }).fill("Déposer");
   await expect(page.getByRole("option", { name: /Déposer un texte ou un document/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -3093,4 +3094,78 @@ test("plan 27 : Finances sur Aujourd'hui — ordre M1, mêmes montants que Finan
 
   await pool.query(`DELETE FROM connectors WHERE id = 'actual-e2e-27'`);
   await pool.query(`DELETE FROM items WHERE title LIKE '%(e2e-27)' AND kind = 'transaction'`);
+});
+
+test("plan 28 : Projets — filtres et tri dans l'adresse, favoris, prochaine action et rendez-vous, qui on attend, liés, source des chiffres, détail sans perdre les filtres", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await pool.query(`DELETE FROM project_settings WHERE context_id IN ('pret', 'tigerstorm', 'volte')`);
+  await createTask(pool, { title: "Envoyer la facture (e2e-28)", contextId: "volte", dueOn: addDays(today, 1) }, "owner");
+  await createTask(
+    pool,
+    { title: "Attendre le devis (e2e-28)", contextId: "volte", status: "waiting", waitingFor: "le graphiste" },
+    "owner",
+  );
+
+  await page.goto("/hub");
+  const panel = page.getByRole("region", { name: /^Projets/ });
+  const filters = panel.getByRole("navigation", { name: "Projets à montrer" });
+  await expect(filters.getByRole("link", { name: "Actifs" })).toHaveAttribute("aria-current", "page");
+  await expect(panel.getByRole("link", { name: "Tâches › Projets" })).toBeVisible();
+  const volte = panel.locator(".projects > li").filter({ has: page.getByRole("link", { name: "Volte", exact: true }) });
+  await expect(volte.getByText("Prochaine action")).toBeVisible();
+  await expect(volte.getByRole("link", { name: /^Envoyer la facture \(e2e-28\) · / })).toBeVisible();
+  await expect(volte.getByRole("link", { name: "le graphiste · Attendre le devis (e2e-28)" })).toBeVisible();
+  await expect(volte.getByRole("link", { name: /mails? à traiter$/ })).toHaveAttribute("href", "/mails?vue=tout&casquette=volte");
+  await expect(volte.getByRole("link", { name: /documents?$/ })).toHaveAttribute("href", "/documents?contexte=volte");
+  // Sans application branchée, la carte le dit une fois, sans ligne « Chiffres » en double.
+  await expect(volte.getByText("Chiffres : application pas encore branchée.")).toBeVisible();
+  await expect(volte.locator(".pilot dt", { hasText: "Chiffres" })).toHaveCount(0);
+  const parasport = panel.locator(".projects > li").filter({ has: page.getByRole("link", { name: "Parasport Manager", exact: true }) });
+  await expect(parasport.locator(".pilot").getByText(/^Powerchair Manager(, lus | en erreur| à réautoriser)/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await panel.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan28-projets-1440.png` });
+
+  // Tri par activité, puis filtre : les deux restent dans l'adresse.
+  await panel.getByRole("link", { name: "Activité récente" }).click();
+  await expect(page).toHaveURL(/\/hub\?ordre=activite$/);
+  await filters.getByRole("link", { name: "Tous" }).click();
+  await expect(page).toHaveURL(/projets=tous/);
+  await expect(page).toHaveURL(/ordre=activite/);
+
+  // Le détail d'un projet s'ouvre en fenêtre ; on le met en favori et en attente ; on ferme : filtres gardés.
+  await volte.getByRole("link", { name: "Volte", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Volte" })).toBeVisible();
+  await dialog.getByRole("button", { name: "☆ Mettre en favori" }).click();
+  await expect(dialog.getByRole("button", { name: "★ Favori" })).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByLabel("Statut du projet").selectOption("waiting");
+  await expect(dialog.getByText("Statut enregistré.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/projets=tous/);
+  await expect(page).toHaveURL(/ordre=activite/);
+  expect((await pool.query(`SELECT status, favorite FROM project_settings WHERE context_id = 'volte'`)).rows[0]).toEqual({
+    status: "waiting",
+    favorite: true,
+  });
+
+  // Actifs : Volte n'y est plus ; En attente : il y est, étoilé, en tête.
+  await page.goto("/hub");
+  await expect(panel.getByRole("link", { name: "Volte", exact: true })).toHaveCount(0);
+  await filters.getByRole("link", { name: "En attente" }).click();
+  await expect(panel.locator(".projects > li").first()).toContainText("Volte");
+  await expect(panel.locator(".projects > li").first().getByText("(favori)")).toBeAttached();
+  await expect(panel.locator(".projects > li").first().getByText("En attente", { exact: true })).toBeVisible();
+  // Aujourd'hui ne montre que les projets actifs.
+  await page.goto("/?moment=journee");
+  await expect(page.getByRole("region", { name: /^Projets/ }).getByRole("link", { name: "Volte", exact: true })).toHaveCount(0);
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/hub?projets=tous");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`DELETE FROM project_settings WHERE context_id = 'volte'`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-28)' AND archived_at IS NULL`);
 });
