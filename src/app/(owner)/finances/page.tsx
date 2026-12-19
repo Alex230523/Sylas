@@ -5,8 +5,11 @@ import { ContextChip, Empty, Panel, StatusDot, type Status } from "@/components/
 import { BudgetHistoryTable } from "@/components/finances/budget-history";
 import { NetWorthChart } from "@/components/finances/net-worth-chart";
 import { TransactionTable } from "@/components/finances/transaction-table";
+import { BalanceCurve, FlowBars } from "@/components/finances/forecast-charts";
+import { CategoryBreakdown, ForecastCards, SubscriptionSchedule, UpcomingList } from "@/components/finances/forecast-lists";
+import { SwitchButtons, Switcher } from "@/components/switcher";
 import { addDays, localDate } from "@/lib/time";
-import { bankSyncStatusLabel, formatCents, formatSignedCents, monthLabel } from "@/domains/finances/format";
+import { addMonths, bankSyncStatusLabel, formatCents, formatSignedCents, monthLabel } from "@/domains/finances/format";
 import {
   budgetHistory,
   listBudgets,
@@ -19,10 +22,18 @@ import {
   type BudgetSummary,
 } from "@/domains/finances/overview";
 import { getFinanceSettings } from "@/domains/finances/settings";
+import { loadFinanceForecast } from "@/server/finance-page";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Finances" };
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Le mois qui suit, AAAA-MM-01 (la courbe du solde va jusqu'à sa fin). */
+function addMonthsLabel(month: string): string {
+  return addMonths(month, 1);
+}
 
 function budgetStatus(b: BudgetSummary): { status: Status; label: string } {
   if (!b.enabled) return { status: "unknown", label: "Coupé" };
@@ -33,22 +44,38 @@ function budgetStatus(b: BudgetSummary): { status: Status; label: string } {
   return { status: "ok", label: "À jour" };
 }
 
+const VIEWS = [
+  { id: "rapide", label: "Vue rapide" },
+  { id: "solde", label: "Solde prévu" },
+  { id: "categories", label: "Catégories" },
+  { id: "abonnements", label: "Abonnements" },
+] as const;
+
 /**
- * Finances (lot 4, ADR 0026) : Actual Budget tient les comptes ; SYLAS montre
- * ce qui demande Alex (à classer, propositions de Claude), le patrimoine net,
- * les dépassements du mois et l'état des banques.
+ * Finances (lot 4, ADR 0026 ; plan unique 26, maquette M7) : en tête, la prévision de l'étape 25
+ * pour un périmètre à la fois (perso par défaut) en quatre vues — vue rapide (solde, prévu,
+ * entrées, sorties ; neuf mois de barres ; les 30 jours à venir), solde prévu, catégories,
+ * abonnements. Dessous, inchangés : patrimoine net, budgets, à classer, dépassements, banques,
+ * historique du budget.
  */
-export default async function FinancesPage() {
+export default async function FinancesPage({ searchParams }: { searchParams: Promise<{ comptes?: string; vue?: string }> }) {
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
   const month = `${today.slice(0, 7)}-01`;
-  const [budgets, toClassify, settings, personal] = await Promise.all([
+  const params = await searchParams;
+  const view = VIEWS.some((v) => v.id === params.vue) ? params.vue! : "rapide";
+  const [budgets, toClassify, settings, personal, forecastView] = await Promise.all([
     listBudgets(pool),
     listTransactions(pool, { view: "a-classer" }),
     getFinanceSettings(pool),
     personalBudgetIds(pool),
+    loadFinanceForecast(pool, today, params.comptes),
   ]);
+  const perimeter = forecastView.perimeter;
+  const forecast = forecastView.forecast;
+  const budgetSources = perimeter?.sources.filter((x) => x.kind === "budget" && x.syncedAt) ?? [];
+  const syncedAt = budgetSources.length ? new Date(Math.min(...budgetSources.map((x) => x.syncedAt!.getTime()))) : null;
   const [series, history, categoryLists, budgetLines] = await Promise.all([
     netWorthSeries(pool, personal, today, 12),
     budgetHistory(pool, personal, today, 12),
@@ -71,10 +98,16 @@ export default async function FinancesPage() {
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
         <div>
           <h1 className="page-title">Finances</h1>
-          <p className="page-intro">
-            Actual Budget tient les comptes (un budget par entité, banques reliées par Enable Banking). Ici : ce qui attend ton clic, les
-            propositions de Claude, le patrimoine et les dépassements du mois.
-          </p>
+          {perimeter ? (
+            <p className="page-intro">
+              {capitalize(monthLabel(month))} · comptes {perimeter.label}, synchronisés {formatAgo(syncedAt?.toISOString() ?? null)}
+            </p>
+          ) : (
+            <p className="page-intro">
+              Actual Budget tient les comptes (un budget par entité, banques reliées par Enable Banking). Ici : ce qui attend ton clic, les
+              propositions de Claude, le patrimoine et les dépassements du mois.
+            </p>
+          )}
         </div>
         <div className="cluster">
           {publicUrl && (
@@ -104,6 +137,79 @@ export default async function FinancesPage() {
           la date dans <Link href="/reglages/finances#comptes">Réglages › Finances</Link>.
         </p>
       ))}
+
+      {forecast.state === "empty" && forecast.reason === "never_synced" && (
+        <p className="alert">Première lecture d&apos;Actual en cours : la prévision apparaîtra dès que les comptes seront lus.</p>
+      )}
+      {perimeter && (
+        <section className="fin-forecast" aria-label={`Prévision, comptes ${perimeter.label}`}>
+          {forecast.state === "ready" && forecast.perimeters.length > 1 && (
+            <nav className="segmented fin-scope" aria-label="Comptes">
+              {forecast.perimeters.map((p) => (
+                <Link key={p.id} href={`/finances?comptes=${p.id}`} aria-current={p.id === perimeter.id ? "page" : undefined}>
+                  {p.label}
+                </Link>
+              ))}
+            </nav>
+          )}
+          {perimeter.partial && (
+            <p className="alert" data-tone="warning">
+              Prévision partielle :{" "}
+              {perimeter.sources
+                .filter((x) => x.broken || !x.syncedAt)
+                .map(
+                  (x) =>
+                    `${x.name} ${x.syncedAt ? `en panne, chiffres du ${formatDay(x.syncedAt.toISOString().slice(0, 10))}` : "jamais lu"}`,
+                )
+                .join(" ; ")}
+              .
+            </p>
+          )}
+          <Switcher initial={view}>
+            <SwitchButtons label="Vue des finances" options={VIEWS} />
+            <div data-when="rapide" className="stack">
+              <ForecastCards cards={forecastView.cards} />
+              <div className="fin-split">
+                <Panel id="flux" title="Entrées et sorties, passées et prévues" span={12}>
+                  <FlowBars bars={forecastView.bars} caption={`Entrées et sorties par mois, comptes ${perimeter.label}`} />
+                </Panel>
+                <Panel id="a-venir" title="Dans les 30 prochains jours" span={12}>
+                  <UpcomingList movements={perimeter.projection.next30.movements} />
+                </Panel>
+              </div>
+            </div>
+            <div data-when="solde">
+              <Panel id="solde-prevu" title={`Solde, de ${monthLabel(month)} à fin ${monthLabel(addMonthsLabel(month))}`} span={12}>
+                <BalanceCurve projection={perimeter.projection} />
+              </Panel>
+            </div>
+            <div data-when="categories">
+              <Panel id="categories" title={`Dépenses par catégorie, ${monthLabel(month)}`} span={12}>
+                <CategoryBreakdown categories={forecastView.categories} plannedCents={perimeter.projection.rest.spentCents} />
+              </Panel>
+            </div>
+            <div data-when="abonnements">
+              <Panel id="abonnements" title="Abonnements" span={12}>
+                <SubscriptionSchedule subscriptions={forecastView.subscriptions} />
+              </Panel>
+            </div>
+          </Switcher>
+          {perimeter.billsWithoutAmount > 0 && (
+            <p className="tiny soft">
+              {perimeter.billsWithoutAmount} facture{perimeter.billsWithoutAmount > 1 ? "s" : ""} à échéance sans montant lisible : non
+              comptée{perimeter.billsWithoutAmount > 1 ? "s" : ""}. <Link href="/mails?vue=factures">Les voir</Link>
+            </p>
+          )}
+          <p className="tiny soft">
+            Réel : passé par la banque (Actual). Prévu : daté à l&apos;avance dans Actual, factures reçues par mail ni payées ni vues en
+            banque, abonnements estimés. Sources :{" "}
+            {perimeter.sources
+              .map((x) => `${x.name}${x.syncedAt ? ` (lu ${formatAgo(x.syncedAt.toISOString())})` : " (jamais lu)"}`)
+              .join(", ")}
+            .
+          </p>
+        </section>
+      )}
 
       {budgets.length === 0 ? (
         <Panel id="commencer" title="Commencer" span={12}>

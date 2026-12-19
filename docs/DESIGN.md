@@ -86,6 +86,10 @@ Chaque contexte a sa couleur, une **donnée** (Réglages › Contextes), transmi
 
 Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom aux couleurs de SYLAS.
 
+## Page Finances (plan unique 26)
+
+Maquette M7. En tête, le mois et les comptes montrés (« Décembre 2026 · comptes Perso, synchronisés il y a 2 h »), le choix des comptes (`.fin-scope`, un périmètre à la fois), puis quatre vues (`Switcher`) : **Vue rapide**, **Solde prévu**, **Catégories**, **Abonnements**. Vue rapide : quatre cartes blanches (`.fin-cards`) dans l'ordre solde, prévu, entrées, sorties, chacune avec une pastille « réel », « prévu » ou « réel + prévu » ; dessous, environ 62 % pour neuf paires de barres (`.flow-bars` : entrées bleu `#1D4ED8`, sorties orange `#E8891C`, pleines pour le réel, teintes claires pointillées pour le prévu, mois en cours en gras, trait vertical avant les mois prévus, légende, tableau pour les lecteurs d'écran) et 38 % pour la liste datée des 30 jours (`.fin-upcoming`, entrées en vert). Sous 900 px, deux cartes par rangée et une colonne. Patrimoine net, budgets, à classer, dépassements, banques et historique restent dessous.
+
 ## Agenda (plan unique 13)
 
 - Un clic sur un rendez-vous ouvre sa **fenêtre** (`EventWindow`, `.event-window`) à côté du bloc : à droite s'il y a la place, sinon à gauche, toujours entière à l'écran (`placeWindow`) ; sous 700 px, un panneau en bas. Le formulaire est celui de la fiche ; la fiche complète reste à un lien, et un clic avec Cmd ou Ctrl l'ouvre directement. « + Nouvel événement » ouvre la même fenêtre ; son titre reste « Nouvel événement » tant que le champ est vide, et rien n'est écrit avant « Enregistrer ».

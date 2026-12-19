@@ -3,9 +3,9 @@ import { isModuleEnabled } from "../../lib/modules/settings";
 import { addDays, localDate } from "../../lib/time";
 import { communicationDigits, findAmountDue, findStructuredCommunication } from "../mail/bill-details";
 import { findBillOutflow } from "../mail/bills";
-import { addMonths } from "./format";
+import { addMonths, monthEnd } from "./format";
 import { detectSubscriptions } from "./overview";
-import { dedupePlanned, payeeKey, project, type PastMovement, type PlannedMovement, type Projection } from "./projection";
+import { AHEAD_MONTHS, dedupePlanned, payeeKey, project, type PastMovement, type PlannedMovement, type Projection } from "./projection";
 
 /**
  * Prévision des finances par périmètre (plan unique 25) : lit la base et passe la main à
@@ -29,6 +29,8 @@ export type ForecastSource = {
 
 export type PerimeterForecast = {
   id: string;
+  /** Les budgets lus du périmètre (pour les catégories et les abonnements de la page Finances). */
+  connectorIds: string[];
   label: string;
   color: string | null;
   projection: Projection;
@@ -80,9 +82,10 @@ export async function financeForecast(db: Queryable, today = localDate()): Promi
   const synced = budgets.filter((b) => b.last_sync_at);
   if (!synced.length) return { state: "empty", reason: "never_synced" };
 
-  const until30 = addDays(today, 30);
   const month = `${today.slice(0, 7)}-01`;
-  const bills = (await isModuleEnabled(db, "mails")) ? await openBills(db, today, until30) : [];
+  // Jusqu'à la fin du troisième mois suivant (barres de la page Finances) ; les 30 jours glissants en sont une partie.
+  const horizon = monthEnd(addMonths(month, AHEAD_MONTHS));
+  const bills = (await isModuleEnabled(db, "mails")) ? await openBills(db, today, horizon) : [];
 
   const groups = new Map<string, BudgetRow[]>();
   for (const b of budgets) groups.set(b.context_id ?? "", [...(groups.get(b.context_id ?? "") ?? []), b]);
@@ -106,7 +109,7 @@ export async function financeForecast(db: Queryable, today = localDate()): Promi
              JOIN items i ON i.id = t.item_id AND i.archived_at IS NULL
              JOIN finance_accounts a ON a.connector_id = t.connector_id AND a.remote_id = t.account_remote_id AND NOT a.closed AND NOT a.off_budget
             WHERE t.connector_id = $1 AND NOT t.starting_balance AND t.booked_on >= $2::date AND t.booked_on <= $3::date`,
-          [b.id, month, until30],
+          [b.id, month, horizon],
         )
       ).rows;
       for (const m of moves) {
@@ -118,7 +121,7 @@ export async function financeForecast(db: Queryable, today = localDate()): Promi
         }
       }
       for (const s of await detectSubscriptions(db, b.id, today)) {
-        for (const on of occurrences(s.nextOn, s.cadence, own, until30)) {
+        for (const on of occurrences(s.nextOn, s.cadence, own, horizon)) {
           subscriptions.push({
             on,
             amountCents: -s.amountCents,
@@ -162,6 +165,7 @@ export async function financeForecast(db: Queryable, today = localDate()): Promi
     }
     perimeters.push({
       id: id || "sans",
+      connectorIds: live.map((b) => b.id),
       label: rows[0]!.context_label ?? "Sans casquette",
       color: rows[0]!.context_color,
       projection: project({ today, asOf, balanceCents, past, planned: dedupePlanned(actual, counted, subscriptions, actualKeys) }),

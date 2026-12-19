@@ -47,7 +47,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 23  | Habitudes et mesures                                        | 03         | **en revue** | #147, voir ci-dessous |
 | 24  | Concentration                                               | —          | **en revue** | #148, voir ci-dessous |
 | 25  | Prévision financière commune                                | —          | **en revue** | #149, voir ci-dessous |
-| 26  | Page Finances                                               | 25         | à faire      |                       |
+| 26  | Page Finances                                               | 25         | **en revue** | #150, voir ci-dessous |
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | à faire      |                       |
 | 28  | Projets : vue de pilotage                                   | 01         | à faire      |                       |
 | 29  | Cartes Mes projets                                          | 01, 28     | à faire      |                       |
@@ -532,7 +532,7 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 - **Mouvements à venir non rapprochés**, en centimes (`projection.ts`, pur) :
   - Actual : tout mouvement daté après la synchro (échéance planifiée) ;
   - factures reçues par mail avec montant et échéance (en retard de 30 jours au plus), ni notées payées ni retrouvées en banque par leur communication structurée — une facture en retard compte au lendemain du solde ; une sans montant lisible n'est pas comptée, seulement signalée ;
-  - abonnements détectés, **estimés**, sauf si Actual annonce déjà le même bénéficiaire à cinq jours près.
+  - abonnements détectés, **estimés**, sauf si Actual annonce déjà le même bénéficiaire à quinze jours près (cinq jours à l'étape 25, élargi à l'étape 26 : voir plus bas).
 - **Passé, reste à venir, fin de mois, 30 jours glissants** séparés ; les virements entre comptes du budget s'annulent, un virement vers un compte hors budget baisse le disponible sans être une dépense.
 - **Sources et date de synchro** par périmètre ; une source en panne garde ses derniers chiffres, datés, et rend la prévision **partielle** ; un budget jamais lu n'est que nommé. États : module coupé, aucun budget, jamais synchronisé, prêt.
 - **Cartes** (`forecastCards`) : ordre M1 `solde, entrées, sorties, prévu` et M7 `solde, prévu, entrées, sorties` ; chaque carte est **réelle** (« Solde au 19 décembre »), **prévue** (« Prévu au 31 décembre », « après 4 mouvements prévus ») ou **mixte** (« Entrées de décembre · dont 650,00 € encore à venir »).
@@ -542,3 +542,24 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Sources manquantes.** Les revenus attendus (salaire, versements de Prêt) ne sont prévus que si Actual les date à l'avance ; les abonnements ne détectent que des dépenses. Une facture notée payée mais pas encore vue en banque n'est plus comptée (un jour de retard au plus, la synchro bancaire tournant toutes les 8 heures). Les « récurrences confirmées » par Alex n'existent pas encore : les abonnements sont estimés. Les écrans viennent aux étapes 26 et 27 ; M1 non jointe.
 
 **Non vérifié ici.** Un vrai budget Actual avec des échéances planifiées.
+
+## Étape 26 — Page Finances
+
+**Existant (vérifié).** `/finances` s'ouvrait sur le patrimoine net (courbe de douze mois, tous comptes « hors budget » compris : une autre mesure que le disponible), les budgets, « À classer », les dépassements, les banques et l'historique du budget. Aucune prévision, aucune vue par périmètre (le patrimoine prend les budgets « perso »), pas d'entrées et sorties mois par mois, pas de liste datée à venir ; les abonnements n'étaient visibles que dans la revue du mois.
+
+**Ce qui change.**
+
+- **En tête** : le mois et les comptes montrés, avec leur synchro (« Décembre 2026 · comptes Perso, synchronisés il y a 2 h ») ; le choix des **comptes** (un périmètre de l'étape 25 à la fois, `?comptes=`) ; quatre vues sans recharger (`?vue=` pour l'ouverture).
+- **Vue rapide** : quatre cartes blanches **solde, prévu, entrées, sorties**, issues de `forecastCards(…, "finances")`, chacune marquée **réel**, **prévu** ou **réel + prévu** ; dessous, 62 % pour **neuf paires de barres** — cinq mois passés, le mois en cours (réel plein, reste à venir en teinte claire pointillée, libellé en gras), trois mois prévus après un trait vertical — avec légende, tableau pour les lecteurs d'écran et « pas de données » pour un mois sans transaction ; 38 % pour les **30 prochains jours**, datés et signés, avec leur source (Actual, facture reçue, abonnement estimé, virement).
+- **Solde prévu** : le solde jour par jour du 1er du mois à la fin du mois suivant, trait plein jusqu'à la synchro puis pointillé, le creux à venir nommé avec ses causes (« Le creux du 2 janv. vient de Loyer et Assurance auto le même jour »), valeurs en tableau.
+- **Catégories** : toutes les catégories du mois (dépenses passées), leur part, et l'écart à la moyenne des trois mois d'avant au-delà de 15 % ; ce qui reste prévu est dit à part.
+- **Abonnements** : l'échéancier des abonnements détectés (prochaine date, rythme, paiements vus, montant), coût par mois et par an.
+- **Gardés dessous** : patrimoine net, budgets, à classer (et « Valider les propositions de Claude »), dépassements, banques, historique.
+- **Correctif de l'étape 25** : un abonnement détecté (payé d'habitude le 12) et l'échéance qu'Actual date au 2 pour le même bénéficiaire comptaient deux fois, l'écart toléré étant de cinq jours. Il est de quinze jours ; le test de bout en bout l'a trouvé.
+- États : prévision partielle (source en panne, chiffres datés), première lecture en cours, aucun budget (« Commencer »), factures sans montant signalées.
+
+**Tests.** Unitaires (+3) : trois mois prévus, solde jour par jour réel puis prévu, abonnement et échéance d'Actual du même bénéficiaire à dix jours d'écart comptés une fois. Intégration `finances-month` (+2) : six mois avec mois vides et un autre budget écarté ; toutes les catégories, un périmètre, une date limite. E2E `lot-14b` « plan 26 » : six mois réels (dont un vide) puis trois prévus, mois en cours distingué, tableau accessible, cartes dans l'ordre et leur nature, 30 jours, les trois autres vues, patrimoine et classement gardés, filtre de compte (Prêt puis Perso sans les chiffres de Prêt), 390 px, axe.
+
+**Sources manquantes.** Les **récurrences confirmées** n'existent pas : l'échéancier montre les abonnements **détectés** (trois paiements réguliers au moins), dit comme tels. Les revenus attendus n'apparaissent que datés dans Actual. Le filtre porte sur un périmètre (casquette), pas sur un compte bancaire seul.
+
+**Non vérifié ici.** Un vrai budget Actual ; Safari et l'iPhone.

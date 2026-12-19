@@ -5884,7 +5884,11 @@ strong.pw-amount {
 .switcher[data-choice="1a"] [data-when]:not([data-when="1a"]),
 .switcher[data-choice="14j"] [data-when]:not([data-when="14j"]),
 .switcher[data-choice="mois"] [data-when]:not([data-when="mois"]),
-.switcher[data-choice="annee"] [data-when]:not([data-when="annee"]) {
+.switcher[data-choice="annee"] [data-when]:not([data-when="annee"]),
+.switcher[data-choice="rapide"] [data-when]:not([data-when="rapide"]),
+.switcher[data-choice="solde"] [data-when]:not([data-when="solde"]),
+.switcher[data-choice="categories"] [data-when]:not([data-when="categories"]),
+.switcher[data-choice="abonnements"] [data-when]:not([data-when="abonnements"]) {
   display: none;
 }
 
@@ -6355,4 +6359,183 @@ strong.pw-amount {
 .overlap-kept .overlap-item {
   border-left-color: var(--border);
   background: transparent;
+}
+
+/* Page Finances (plan unique 26, maquette M7) : la prévision en tête, quatre vues. */
+.fin-forecast {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fin-forecast .switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fin-forecast .switcher > .segmented {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+.fin-scope {
+  align-self: flex-start;
+}
+.fin-scope > a {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-soft);
+  text-decoration: none;
+}
+.fin-scope > a[aria-current="page"] {
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+.fin-cards {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.fin-cards > div {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fin-cards dt {
+  font-size: 13px;
+  color: var(--text-soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
+.fin-nature {
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: var(--panel-raised);
+  color: var(--text-soft);
+}
+.fin-cards > div[data-nature="prevu"] .fin-nature {
+  background: #eef2ff;
+  color: #1e40af;
+}
+.fin-cards dd {
+  margin: 0;
+}
+.fin-value {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  /* Le signe reste collé au montant : « + » seul sur une ligne se lisait comme une erreur sur téléphone. */
+  white-space: nowrap;
+}
+@media (max-width: 500px) {
+  .fin-value {
+    font-size: 19px;
+  }
+}
+.fin-cards > div[data-key="endOfMonth"] .fin-value {
+  color: #1d4ed8;
+}
+.fin-note {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.fin-split {
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  gap: 14px;
+}
+.fin-split > * {
+  min-width: 0;
+}
+.flow-bars {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flow-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.flow-legend [data-key]::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.flow-legend [data-key="income"]::before {
+  background: #1d4ed8;
+}
+.flow-legend [data-key="spent"]::before {
+  background: #e8891c;
+}
+.flow-legend [data-key="planned"]::before {
+  background: #c7d2fe;
+  border: 1px dashed #1d4ed8;
+}
+.fin-upcoming {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fin-upcoming li {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.fin-upcoming li:last-child {
+  border-bottom: 0;
+}
+.fin-upcoming [data-sign="plus"] {
+  color: #047857;
+  font-weight: 600;
+}
+.fin-upcoming [data-sign="minus"] {
+  font-weight: 600;
+}
+.fin-warn {
+  color: #b45309;
+}
+.spend-bars li[data-over] .spend-track > span {
+  background: #e8891c;
+}
+.balance-curve {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .fin-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fin-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Les panneaux de la prévision ne vivent pas dans la grille de 12 : leur « span » n'y vaut rien. */
+.fin-forecast .panel {
+  grid-column: auto;
 }

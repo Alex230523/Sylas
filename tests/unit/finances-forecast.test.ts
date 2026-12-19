@@ -76,6 +76,13 @@ describe("projection", () => {
     expect(kept.map((m) => m.source)).toEqual(["actual", "abonnement"]);
     expect(kept[1]!.on).toBe("2026-12-30");
   });
+
+  it("ni même quand Actual l'a daté dix jours plus tôt que d'habitude", () => {
+    const rent = { ...planned("2027-01-12", -75_000, { source: "abonnement", estimated: true }), key: "hébergement exemple" };
+    expect(dedupePlanned([planned("2027-01-02", -75_000)], [], [rent], [{ key: "hébergement exemple", on: "2027-01-02" }])).toHaveLength(1);
+    const far = { ...rent, on: "2027-01-20" };
+    expect(dedupePlanned([planned("2027-01-02", -75_000)], [], [far], [{ key: "hébergement exemple", on: "2027-01-02" }])).toHaveLength(2);
+  });
 });
 
 describe("cartes", () => {
@@ -124,5 +131,34 @@ describe("dates d'un abonnement", () => {
     expect(occurrences("2026-12-15", "mensuel", "2026-12-19", "2027-01-18")).toEqual(["2027-01-15"]);
     expect(occurrences("2026-12-31", "mensuel", "2026-12-19", "2027-03-01")).toEqual(["2026-12-31", "2027-01-31", "2027-02-28"]);
     expect(occurrences("2027-03-01", "annuel", "2026-12-19", "2027-01-18")).toEqual([]);
+  });
+});
+
+describe("page Finances : mois à venir et solde jour par jour", () => {
+  const p = project({
+    today: "2026-12-19",
+    asOf: "2026-12-19",
+    balanceCents: 100_000,
+    past: [
+      { on: "2026-12-02", amountCents: 250_000, transfer: false },
+      { on: "2026-12-10", amountCents: -40_000, transfer: false },
+    ],
+    planned: [planned("2026-12-24", 20_000), planned("2027-01-02", -75_000), planned("2027-02-05", 230_000), planned("2027-03-31", -1_000)],
+  });
+
+  it("trois mois prévus après le mois en cours, prévus seulement", () => {
+    expect(p.ahead).toEqual([
+      { month: "2027-01-01", incomeCents: 0, spentCents: 75_000, movements: 1 },
+      { month: "2027-02-01", incomeCents: 230_000, spentCents: 0, movements: 1 },
+      { month: "2027-03-01", incomeCents: 0, spentCents: 1_000, movements: 1 },
+    ]);
+  });
+
+  it("le solde de chaque jour, réel jusqu'à la synchro puis prévu, jusqu'à la fin du mois suivant", () => {
+    expect(p.daily[0]).toEqual({ on: "2026-12-01", balanceCents: 100_000 - 250_000 + 40_000, planned: false });
+    expect(p.daily.find((d) => d.on === "2026-12-10")).toEqual({ on: "2026-12-10", balanceCents: 100_000, planned: false });
+    expect(p.daily.find((d) => d.on === "2026-12-19")).toEqual({ on: "2026-12-19", balanceCents: 100_000, planned: false });
+    expect(p.daily.find((d) => d.on === "2026-12-24")).toEqual({ on: "2026-12-24", balanceCents: 120_000, planned: true });
+    expect(p.daily.at(-1)).toEqual({ on: "2027-01-31", balanceCents: 45_000, planned: true });
   });
 });

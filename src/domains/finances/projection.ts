@@ -1,5 +1,5 @@
 import { addDays } from "../../lib/time";
-import { formatCents, monthEnd } from "./format";
+import { addMonths, formatCents, monthEnd } from "./format";
 
 /**
  * Prévision commune des finances (plan unique 25) : la même donnée pour Aujourd'hui (M1) et
@@ -54,7 +54,14 @@ export type Projection = {
   rest: Flow & { movements: PlannedMovement[] };
   endOfMonthCents: number;
   next30: Flow & { movements: PlannedMovement[]; balanceCents: number };
+  /** Plan unique 26 : les trois mois suivants, prévus seulement (ce qu'on sait d'ici là). */
+  ahead: { month: string; incomeCents: number; spentCents: number; movements: number }[];
+  /** Plan unique 26 : le solde jour par jour, du 1er du mois à la fin du mois suivant ; réel jusqu'à `asOf`. */
+  daily: { on: string; balanceCents: number; planned: boolean }[];
 };
+
+/** Combien de mois au-delà du mois en cours la prévision regarde (les barres de la page Finances). */
+export const AHEAD_MONTHS = 3;
 
 function flowOf(list: readonly { amountCents: number; transfer: boolean }[]): Flow {
   let incomeCents = 0;
@@ -92,7 +99,30 @@ export function project(input: ProjectionInput): Projection {
     rest: { ...restFlow, movements: rest },
     endOfMonthCents: input.balanceCents + net(restFlow),
     next30: { ...next30Flow, movements: next30, balanceCents: input.balanceCents + net(next30Flow) },
+    ahead: Array.from({ length: AHEAD_MONTHS }, (_, i) => {
+      const m = addMonths(month, i + 1);
+      const inMonth = after.filter((x) => x.on >= m && x.on <= monthEnd(m));
+      const f = flowOf(inMonth);
+      return { month: m, incomeCents: f.incomeCents, spentCents: f.spentCents, movements: inMonth.length };
+    }),
+    daily: dailyBalance(input, month, monthEnd(addMonths(month, 1)), after),
   };
+}
+
+/**
+ * Le solde de chaque jour : avant la synchro, le solde moins ce qui est passé après ce jour ; après,
+ * le solde plus ce qui est prévu d'ici là. Une seule formule pour les deux côtés, donc pas de marche
+ * au jour de la synchro.
+ */
+function dailyBalance(input: ProjectionInput, from: string, to: string, planned: readonly PlannedMovement[]) {
+  const out: Projection["daily"] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    let cents = input.balanceCents;
+    for (const m of input.past) if (m.on > d) cents -= m.amountCents;
+    for (const m of planned) if (m.on <= d) cents += m.amountCents;
+    out.push({ on: d, balanceCents: cents, planned: d > input.asOf });
+  }
+  return out;
 }
 
 /** Clé de rapprochement d'un bénéficiaire : minuscules, sans espaces en trop. */
@@ -102,16 +132,20 @@ export function payeeKey(label: string | null | undefined): string {
 
 /**
  * Pas de double compte : un abonnement détecté ne compte pas si Actual annonce déjà un mouvement
- * du même bénéficiaire à cinq jours près (une échéance planifiée dans Actual) ; une facture ne
+ * du même bénéficiaire à quinze jours près (une échéance planifiée dans Actual, même déplacée de
+ * quelques jours : un loyer prévu le 2 et habituellement payé le 12 ne compte qu'une fois) ; une facture ne
  * compte pas si un mouvement d'Actual porte sa communication (`matchedBills`, lu en base).
  */
+/** Écart toléré entre une échéance d'Actual et l'abonnement détecté du même bénéficiaire (plan unique 26). */
+const NEAR_DAYS = 15;
+
 export function dedupePlanned(
   actual: readonly PlannedMovement[],
   bills: readonly (PlannedMovement & { key: string })[],
   subscriptions: readonly (PlannedMovement & { key: string })[],
   actualKeys: readonly { key: string; on: string }[],
 ): PlannedMovement[] {
-  const near = (a: string, b: string) => Math.abs(Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) <= 5 * 86_400_000;
+  const near = (a: string, b: string) => Math.abs(Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) <= NEAR_DAYS * 86_400_000;
   const subs = subscriptions.filter((s) => !actualKeys.some((k) => k.key === s.key && near(k.on, s.on)));
   return [...actual, ...bills.map(({ key: _key, ...b }) => b), ...subs.map(({ key: _key, ...s }) => s)];
 }
