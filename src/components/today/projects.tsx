@@ -230,20 +230,21 @@ function Pilotage({ p }: { p: ProjectCard }) {
           </Link>
         </dd>
       </div>
-      <div>
-        <dt>Chiffres</dt>
-        <dd className="soft">
-          {p.sources.length === 0
-            ? "sans application branchée"
-            : p.sources
-                .map((s) =>
-                  SOURCE_STATE[s.status]
-                    ? `${s.label} ${SOURCE_STATE[s.status]} : ${s.lastSuccessAt ? `derniers chiffres lus ${formatAgo(s.lastSuccessAt)}` : "chiffres indisponibles"}`
-                    : `${s.label}, lus ${formatAgo(s.lastSuccessAt)}`,
-                )
-                .join(" · ")}
-        </dd>
-      </div>
+      {/* Sans application branchée, la carte le dit déjà au-dessus : pas de doublon. */}
+      {p.sources.length > 0 && (
+        <div>
+          <dt>Chiffres</dt>
+          <dd className="soft">
+            {p.sources
+              .map((s) =>
+                SOURCE_STATE[s.status]
+                  ? `${s.label} ${SOURCE_STATE[s.status]} : ${s.lastSuccessAt ? `derniers chiffres lus ${formatAgo(s.lastSuccessAt)}` : "chiffres indisponibles"}`
+                  : `${s.label}, lus ${formatAgo(s.lastSuccessAt)}`,
+              )
+              .join(" · ")}
+          </dd>
+        </div>
+      )}
     </dl>
   );
 }

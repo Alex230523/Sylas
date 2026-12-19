@@ -395,9 +395,10 @@ test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en dou
   );
   await page.goto("/projets/tigerstorm");
   await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveAttribute("aria-current", "page");
-  // La recherche garde l'accès au dépôt.
+  // La recherche garde l'accès au dépôt. La page projet porte aussi le menu
+  // « Statut du projet » (plan 28) : la recherche se vise par son nom.
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox").fill("Déposer");
+  await page.getByRole("combobox", { name: /Rechercher dans SYLAS/ }).fill("Déposer");
   await expect(page.getByRole("option", { name: /Déposer un texte ou un document/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -2977,7 +2978,11 @@ test("plan 28 : Projets — filtres et tri dans l'adresse, favoris, prochaine ac
   await expect(volte.getByRole("link", { name: "le graphiste · Attendre le devis (e2e-28)" })).toBeVisible();
   await expect(volte.getByRole("link", { name: /mails? à traiter$/ })).toHaveAttribute("href", "/mails?vue=tout&casquette=volte");
   await expect(volte.getByRole("link", { name: /documents?$/ })).toHaveAttribute("href", "/documents?contexte=volte");
-  await expect(volte.getByText(/sans application branchée|lus |en erreur|à réautoriser|jamais lue/)).toBeVisible();
+  // Sans application branchée, la carte le dit une fois, sans ligne « Chiffres » en double.
+  await expect(volte.getByText("Chiffres : application pas encore branchée.")).toBeVisible();
+  await expect(volte.locator(".pilot dt", { hasText: "Chiffres" })).toHaveCount(0);
+  const parasport = panel.locator(".projects > li").filter({ has: page.getByRole("link", { name: "Parasport Manager", exact: true }) });
+  await expect(parasport.locator(".pilot").getByText(/^Powerchair Manager(, lus | en erreur| à réautoriser)/)).toBeVisible();
   await expectNoA11yViolations(page);
   if (process.env.SYLAS_E2E_CAPTURES) await panel.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan28-projets-1440.png` });
 

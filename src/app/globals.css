@@ -5135,13 +5135,16 @@ tr[aria-current="true"] td {
   border-top: 1px solid var(--border);
   padding-top: 10px;
 }
+/* Libellé au-dessus de la valeur : une carte fait 260 px, une colonne de
+   libellés y mangeait la moitié de la largeur. */
 .pilot > div {
-  display: grid;
-  grid-template-columns: 122px minmax(0, 1fr);
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .pilot dt {
   color: var(--text-soft);
+  font-size: 12px;
 }
 .pilot dd {
   margin: 0;
@@ -5164,12 +5167,6 @@ tr[aria-current="true"] td {
   background: var(--panel-raised);
   color: var(--text-soft);
   vertical-align: middle;
-}
-@media (max-width: 500px) {
-  .pilot > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
 }
 .bubbles {
   margin: 0;
