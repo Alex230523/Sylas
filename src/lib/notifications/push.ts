@@ -3,6 +3,7 @@ import { z } from "zod";
 import { sendNotification } from "web-push";
 import type { VapidConfig } from "../env";
 import type { Queryable } from "../db";
+import { pushesHeld } from "../focus";
 import { getNotification, PUSHED_LEVELS, type Notification } from "./notifications";
 
 /**
@@ -162,7 +163,40 @@ export async function pushNotificationIfNeeded(db: Queryable, notificationId: st
   if (!notification || notification.pushed_at || !send) return false;
   // warning et critical partent toujours ; une notification « info » seulement si elle le demande (briefing…).
   if (!PUSHED_LEVELS.has(notification.level) && !notification.push) return false;
+  // Plan unique 24 : pendant une séance de concentration, seule une alerte critique sonne ; le reste
+  // est retenu, puis annoncé d'un seul message à la fin (`releaseHeldPushes`).
+  if (notification.level !== "critical" && (await pushesHeld(db))) {
+    await db.query(`UPDATE notifications SET push_held_at = now() WHERE id = $1 AND push_held_at IS NULL`, [notificationId]);
+    return false;
+  }
   await sendPushToAll(db, pushPayloadFor(notification), send);
   await db.query(`UPDATE notifications SET pushed_at = now() WHERE id = $1`, [notificationId]);
   return true;
+}
+
+/**
+ * Fin de séance (plan unique 24) : les notifications retenues pendant la concentration partent en
+ * un seul message, sans leur titre (l'écran verrouillé l'afficherait), avec le lien vers la liste d'Aujourd'hui.
+ * Celles déjà lues dans SYLAS ne sonnent pas. Idempotent : une notification n'est annoncée qu'une fois.
+ */
+export async function releaseHeldPushes(db: Queryable, send: PushSender | null): Promise<number> {
+  if (!send || (await pushesHeld(db))) return 0;
+  const released = await db.query<{ unread: boolean }>(
+    `UPDATE notifications SET pushed_at = now()
+      WHERE push_held_at IS NOT NULL AND pushed_at IS NULL
+      RETURNING read_at IS NULL AS unread`,
+  );
+  const count = released.rows.filter((r) => r.unread).length;
+  if (!count) return 0;
+  await sendPushToAll(
+    db,
+    {
+      title: "Pendant ta concentration",
+      body: count > 1 ? `${count} notifications t'attendent dans SYLAS.` : "Une notification t'attend dans SYLAS.",
+      href: "/#notifications",
+      tag: "concentration",
+    },
+    send,
+  );
+  return count;
 }

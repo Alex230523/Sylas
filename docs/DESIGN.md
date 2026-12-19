@@ -107,6 +107,8 @@ Sous 700 px, une barre d'onglets fixe en bas (`.tabbar`, maquette « Sur iPhone 
 
 La seule page sombre de SYLAS (`.focus-page`, maquette « Version 3 ») : fond `#0F172A`, texte `#F8FAFC`, secondaire `#94A3B8`, anneau du minuteur `#38BDF8`, « Terminé » vert `#16A34A`. Elle couvre tout l'écran ; le menu latéral ne s'affiche pas sur `/concentration`.
 
+Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre, le badge casquette · projet et, si le projet est un dossier, sa date de dépôt (`.focus-badges`) ; en haut, l'heure de fin (« jusqu'à 15 h 05 ») et, **seulement** si un téléphone abonné peut sonner, « notifications de SYLAS retenues sur ton téléphone, sauf les urgentes » ; en bas à gauche, ce qui vient ensuite et le départ quand un train réel est connu ; en bas à droite, ce qui est arrivé pendant la séance, puis le total. À zéro, le minuteur s'arrête sur « 00:00 » sans rien cocher. Une autre séance ouverte se signale dans un cadre (`.focus-other`). Sur Aujourd'hui, le bouton devient « Mode concentration · en cours ».
+
 ## Mouvement
 
 L'orbe respire doucement. `prefers-reduced-motion` coupe toutes les animations.

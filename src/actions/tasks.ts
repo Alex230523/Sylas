@@ -16,6 +16,14 @@ import {
   updateTask,
 } from "../domains/tasks/tasks";
 import { composeExtrasSchema, composeTask } from "../domains/tasks/compose";
+import {
+  changeFocusSession,
+  endFocusSession,
+  focusChangeSchema,
+  focusEndSchema,
+  focusStartSchema,
+  startFocusSession,
+} from "../domains/tasks/focus";
 import { defineAction } from "./action";
 
 /**
@@ -82,6 +90,40 @@ export const postponeTaskAction = defineAction({
   agents: "autonomous",
   input: z.object({ id: z.uuid(), to: localDateSchema }),
   run: ({ db, actor }, { id, to }) => postponeTask(db, id, to, actor),
+});
+
+/*
+ * Plan unique 24 : les séances de concentration. Elles disent ce qu'Alex fait en ce moment et
+ * retiennent ses notifications : une IA ne les commence ni ne les finit.
+ */
+export const startFocusAction = defineAction({
+  name: "tasks.focus.start",
+  module: "taches",
+  summary: "Commencer une séance de concentration (une seule à la fois)",
+  effect: "create",
+  agents: "forbidden",
+  input: focusStartSchema,
+  run: ({ db, actor }, input) => startFocusSession(db, input, actor),
+});
+
+export const changeFocusAction = defineAction({
+  name: "tasks.focus.change",
+  module: "taches",
+  summary: "Mettre en pause, reprendre ou prolonger de 10 minutes la séance de concentration",
+  effect: "update",
+  agents: "forbidden",
+  input: focusChangeSchema.extend({ id: z.uuid() }),
+  run: ({ db, actor }, { id, ...input }) => changeFocusSession(db, id, input, actor),
+});
+
+export const endFocusAction = defineAction({
+  name: "tasks.focus.end",
+  module: "taches",
+  summary: "Finir la séance de concentration (« Terminé » coche aussi la tâche)",
+  effect: "update",
+  agents: "forbidden",
+  input: focusEndSchema.extend({ id: z.uuid() }),
+  run: ({ db, actor }, { id, ...input }) => endFocusSession(db, id, input, actor),
 });
 
 export const archiveTaskAction = defineAction({

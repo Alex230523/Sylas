@@ -22,11 +22,14 @@ export function NextUp({
   items,
   renderedAt,
   travel = {},
+  focusOngoing = false,
 }: {
   items: UpcomingItem[];
   renderedAt: string;
   /** Ligne du trajet par rendez-vous (identifiant de l'élément), rendue par le serveur. */
   travel?: Record<string, ReactNode>;
+  /** Plan unique 24 : une séance de concentration est ouverte ; le bouton la reprend au lieu d'en proposer une autre. */
+  focusOngoing?: boolean;
 }) {
   const router = useRouter();
   const [now, setNow] = useState(() => new Date(renderedAt));
@@ -48,7 +51,11 @@ export function NextUp({
     }
   }, [now, renderedAt, router]);
   const found = nextUp(items, now);
-  const focusHref = found?.item.kind === "task" ? `/concentration?tache=${found.item.id}` : "/concentration";
+  const focusHref = focusOngoing
+    ? "/concentration"
+    : found?.item.kind === "task"
+      ? `/concentration?tache=${found.item.id}`
+      : "/concentration";
   return (
     <div className="today-top">
       <section className="next-up" aria-label="Prochaine chose">
@@ -78,6 +85,7 @@ export function NextUp({
       </section>
       <Link className="btn focus-out" href={focusHref}>
         Mode concentration
+        {focusOngoing && <span className="focus-out-ongoing"> · en cours</span>}
       </Link>
     </div>
   );

@@ -6,20 +6,21 @@ TypeScript pur comme tout le cœur (ADR 0002) : aucune importation de Next.js ou
 
 ## Fichiers
 
-| Fichier               | Rôle                                                                                                                                                                                                                         | Pur ? |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `tasks.ts`            | Créer, modifier, changer l'état (sous-tâches et occurrence suivante), archiver ; vues et compteurs ; priorités ; « Reporter » une tâche (`postponeTask` : une tâche répétée ne déplace que cette occurrence, plan unique 22) | non   |
-| `compose.ts`          | Tâche détaillée : personnes de Contacts (« Concerne ») et sous-tâches avec date, durée, personne, d'un coup                                                                                                                  | non   |
-| `projects.ts`         | Projets et sous-projets (un niveau), avancement ; dossier facultatif (date de dépôt, montant demandé, plan unique 21)                                                                                                        | non   |
-| `categories.ts`       | Catégories du menu déroulant                                                                                                                                                                                                 | non   |
-| `templates.ts`        | Modèles de préparation/suivi : réglages, et application à une occurrence d'événement (une seule fois)                                                                                                                        | non   |
-| `deadlines.ts`        | Échéances récurrentes : réglages, et création des tâches `leadDays` jours avant (tâche du worker)                                                                                                                            | non   |
-| `capture.ts`          | Jetons de capture (empreinte SHA-256) et transformation d'une phrase en tâche « à trier »                                                                                                                                    | non   |
-| `urgency.ts`          | Urgence = poids de l'importance × facteur de temps (barème dans le cahier des charges)                                                                                                                                       | oui   |
-| `quick-add.ts`        | Analyse d'une phrase française (dates, heures, #contexte, @catégorie, !importance, ~durée, répétition)                                                                                                                       | oui   |
-| `recurrence-rules.ts` | Sous-ensemble RRULE accepté, écriture canonique, description en français (utilisable dans le navigateur)                                                                                                                     | oui   |
-| `recurrence.ts`       | Prochaine date d'une répétition (ical.js ; fin de mois respectée pour « chaque mois »)                                                                                                                                       | oui   |
-| `template-match.ts`   | Un modèle s'applique-t-il à un événement (mot-clé entier, contexte, annulé) ?                                                                                                                                                | oui   |
+| Fichier               | Rôle                                                                                                                                                                                                                                                | Pur ? |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `tasks.ts`            | Créer, modifier, changer l'état (sous-tâches et occurrence suivante), archiver ; vues et compteurs ; priorités ; « Reporter » une tâche (`postponeTask` : une tâche répétée ne déplace que cette occurrence, plan unique 22)                        | non   |
+| `focus.ts`            | Séances de concentration (plan unique 24) : commencer (une seule ouverte, l'ancienne « remplacée »), pause, reprise, « + 10 min », fin explicite unique (« Terminé » coche la tâche dans la même transaction) ; ce qui est arrivé pendant la séance |
+| `compose.ts`          | Tâche détaillée : personnes de Contacts (« Concerne ») et sous-tâches avec date, durée, personne, d'un coup                                                                                                                                         | non   |
+| `projects.ts`         | Projets et sous-projets (un niveau), avancement ; dossier facultatif (date de dépôt, montant demandé, plan unique 21)                                                                                                                               | non   |
+| `categories.ts`       | Catégories du menu déroulant                                                                                                                                                                                                                        | non   |
+| `templates.ts`        | Modèles de préparation/suivi : réglages, et application à une occurrence d'événement (une seule fois)                                                                                                                                               | non   |
+| `deadlines.ts`        | Échéances récurrentes : réglages, et création des tâches `leadDays` jours avant (tâche du worker)                                                                                                                                                   | non   |
+| `capture.ts`          | Jetons de capture (empreinte SHA-256) et transformation d'une phrase en tâche « à trier »                                                                                                                                                           | non   |
+| `urgency.ts`          | Urgence = poids de l'importance × facteur de temps (barème dans le cahier des charges)                                                                                                                                                              | oui   |
+| `quick-add.ts`        | Analyse d'une phrase française (dates, heures, #contexte, @catégorie, !importance, ~durée, répétition)                                                                                                                                              | oui   |
+| `recurrence-rules.ts` | Sous-ensemble RRULE accepté, écriture canonique, description en français (utilisable dans le navigateur)                                                                                                                                            | oui   |
+| `recurrence.ts`       | Prochaine date d'une répétition (ical.js ; fin de mois respectée pour « chaque mois »)                                                                                                                                                              | oui   |
+| `template-match.ts`   | Un modèle s'applique-t-il à un événement (mot-clé entier, contexte, annulé) ?                                                                                                                                                                       | oui   |
 
 ## Tables (migration 0008)
 
@@ -32,6 +33,7 @@ TypeScript pur comme tout le cœur (ADR 0002) : aucune importation de Next.js ou
 | `task_template_applications` | Mémoire des applications (modèle, événement, début) : jamais deux fois                                                                                                                                                                     |
 | `recurring_deadlines`        | Échéances récurrentes (première date, règle, délai de préparation)                                                                                                                                                                         |
 | `recurring_deadline_tasks`   | Tâche créée pour chaque date d'échéance : jamais deux fois                                                                                                                                                                                 |
+| `focus_sessions`             | Plan unique 24 (migration 0066) : une séance de concentration, son échéance absolue quand elle tourne, ses secondes figées en pause, sa fin (`done`, `stopped`, `replaced`) ; une seule ouverte à la fois                                  |
 | `capture_tokens`             | Jetons des Raccourcis iOS (empreinte, 4 derniers caractères, dates, révocation)                                                                                                                                                            |
 
 Le titre, les notes (`items.summary`), le contexte et la recherche ⌘K d'une tâche ou d'un projet sont dans `items`.
@@ -52,11 +54,11 @@ Lectures ajoutées le 17 décembre : `listUnscheduledTasks` (le carnet de l'agen
 
 ## Événements émis
 
-`item.created`, `item.updated` (UN événement par action, liste des champs changés), `item.archived`, `task.status_changed`, `task.completed`, `task.captured`, `automation.template_applied`, `automation.deadline_task_created`, `deadline.changed` (échéance ajoutée, modifiée ou retirée), `task_category.changed`, `task_template.changed` (modèle ajouté, modifié, activé, coupé ou retiré), `link.created`. Aucune charge utile ne contient de titre (règle du journal).
+`item.created`, `item.updated` (UN événement par action, liste des champs changés), `item.archived`, `task.status_changed`, `task.completed`, `task.captured`, `focus.started`, `focus.changed`, `focus.ended` (identifiants, durée, issue ; jamais le titre), `automation.template_applied`, `automation.deadline_task_created`, `deadline.changed` (échéance ajoutée, modifiée ou retirée), `task_category.changed`, `task_template.changed` (modèle ajouté, modifié, activé, coupé ou retiré), `link.created`. Aucune charge utile ne contient de titre (règle du journal).
 
 ## Interface et routes
 
-Pages `src/app/(owner)/taches/**`, réglages `reglages/taches` et `reglages/raccourcis`, composants `src/components/tasks/*` ; routes `src/app/api/tasks/**`, `projects/**`, `task-categories/**`, `task-templates/**`, `recurring-deadlines/**`, `capture-tokens/**`, `capture`.
+Pages `src/app/(owner)/taches/**`, réglages `reglages/taches` et `reglages/raccourcis`, composants `src/components/tasks/*` ; routes `src/app/api/tasks/**`, `concentration/**`, `projects/**`, `task-categories/**`, `task-templates/**`, `recurring-deadlines/**`, `capture-tokens/**`, `capture`.
 
 ## Tests
 
