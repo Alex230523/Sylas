@@ -1,3 +1,4 @@
+import { mailFailure } from "./mail-failure";
 import { z } from "zod";
 import { AppError } from "../lib/errors";
 import { withTransaction, type Pool } from "../lib/db";
@@ -133,7 +134,9 @@ export async function completeMailConnection(
   if (input.error || !input.code) {
     throw new AppError("INVALID_INPUT", input.error === "access_denied" ? "accès refusé chez le fournisseur" : "autorisation interrompue");
   }
-  const app = await readOAuthApp(pool, keyring, provider);
+  const app = await readOAuthApp(pool, keyring, provider).catch((e: unknown) => {
+    throw mailFailure(provider, "application", e);
+  });
   const secrets = await exchangeCode({
     provider,
     app,
@@ -143,8 +146,12 @@ export async function completeMailConnection(
     endpoints: deps.endpoints,
     fetch: deps.fetch,
     now,
+  }).catch((e: unknown) => {
+    throw mailFailure(provider, "autorisation", e);
   });
-  const address = await accountAddress(provider, secrets, deps);
+  const address = await accountAddress(provider, secrets, deps).catch((e: unknown) => {
+    throw mailFailure(provider, "profil", e);
+  });
   const kind = MAIL_KINDS[provider];
 
   return withTransaction(pool, async (client) => {
@@ -158,7 +165,7 @@ export async function completeMailConnection(
         ).rows[0];
     const existingRow = existing ? await getConnector(client, existing.id) : undefined;
     if (existingRow && String(existingRow.config.address ?? "").toLowerCase() !== address) {
-      throw new AppError("CONFLICT", `ce compte est relié à une autre adresse : autorise ${String(existingRow.config.address)}`);
+      throw new AppError("CONFLICT", "ce compte est relié à une autre adresse : sélectionne la boîte d’origine");
     }
     const id = existingRow?.id ?? `mail-${addressSlug(address)}`;
     const previous = existingRow ? mailAccountConfigSchema.safeParse(existingRow.config) : null;
@@ -189,6 +196,8 @@ export async function completeMailConnection(
       ...options.meta,
     });
     return { connectorId: id, created: !existingRow };
+  }).catch((e: unknown) => {
+    throw mailFailure(provider, "enregistrement", e);
   });
 }
 

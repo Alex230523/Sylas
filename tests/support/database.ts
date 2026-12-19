@@ -31,8 +31,11 @@ function adminUrl(): string {
   return url;
 }
 
-/** Crée une base vide en UTF-8 avec la locale « builtin » (comme le NAS) et la migre. */
-export async function createScratchDatabase(prefix: string): Promise<ScratchDatabase> {
+/**
+ * Crée une base vide en UTF-8 avec la locale « builtin » (comme le NAS) et la migre. `directory` :
+ * un autre dossier de migrations (une installation plus ancienne), ou `null` pour la laisser vide.
+ */
+export async function createScratchDatabase(prefix: string, directory: string | null = MIGRATIONS_DIR): Promise<ScratchDatabase> {
   const name = `sylas_${prefix}_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
   const admin = new pg.Client({ connectionString: adminUrl(), application_name: "sylas-tests-admin" });
   await admin.connect();
@@ -44,12 +47,14 @@ export async function createScratchDatabase(prefix: string): Promise<ScratchData
   }
   const url = new URL(adminUrl());
   url.pathname = `/${name}`;
-  const client = new pg.Client({ connectionString: url.toString(), application_name: "sylas-tests-migrate" });
-  await client.connect();
-  try {
-    await migrate(client, MIGRATIONS_DIR);
-  } finally {
-    await client.end();
+  if (directory) {
+    const client = new pg.Client({ connectionString: url.toString(), application_name: "sylas-tests-migrate" });
+    await client.connect();
+    try {
+      await migrate(client, directory);
+    } finally {
+      await client.end();
+    }
   }
   return {
     name,

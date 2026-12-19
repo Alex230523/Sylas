@@ -693,7 +693,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // « On t'attend » : les mails à traiter qui demandent une réponse (le tri l'a dit), les plus urgents d'abord.
   const replyMails = mails.filter((m) => m.triage.needsReply !== false).slice(0, 3);
   // Lot 20 : ce qui attend une réponse dans Slack (messages privés, mentions), relevé par le connecteur.
-  const slackWaiting = mailsOn ? await listSlackWaiting(pool, { limit: 4 }) : [];
+  const slackWaiting = await listSlackWaiting(pool, { limit: 4 });
   const pendingVisit = rotation?.pending[0] ?? null;
   // Une remarque écartée ne revient pas de la journée (plan unique 11).
   const showLight = lightSession && plan?.kind === "planned" && !dismissed.has("seance-allegee");
@@ -1292,7 +1292,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               )}
             </Panel>
           )}
-          {(tasksOn || mailsOn) && (
+          {(tasksOn || mailsOn || slackWaiting.length > 0) && (
             <Panel
               id="attente"
               title="Qui attend quoi"
@@ -1342,6 +1342,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                             );
                           })}
                         </ul>
+                      )}
+                      {slackWaiting.length > 0 && (
+                        <Link className="lnk" href="/messages">
+                          Messages · Tout voir →
+                        </Link>
                       )}
                       {slackWaiting.length > 0 && (
                         <ul className="facts-list waiting-list" aria-label="Slack">

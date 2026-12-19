@@ -166,6 +166,9 @@ test("réglages › Mails : applications gardées, et « Brancher » ouvre bien 
 
   await page.reload();
   const connect = page.getByRole("region", { name: "Brancher une boîte" });
+  await expect(connect.getByLabel("Nom de la boîte")).toHaveCSS("background-image", "none");
+  await expect(connect.getByLabel("Fournisseur")).not.toHaveCSS("background-image", "none");
+  await expect(connect.getByRole("button", { name: "Brancher Gmail" })).toBeVisible();
   await connect.getByLabel("Nom de la boîte").fill("Gmail du club (essai)");
   await connect.getByRole("button", { name: /Brancher/ }).click();
   await page.waitForURL(/^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth/);
@@ -176,6 +179,7 @@ test("réglages › Mails : applications gardées, et « Brancher » ouvre bien 
 
   await page.goto("/reglages/mails");
   await connect.getByLabel("Fournisseur").selectOption("microsoft");
+  await expect(connect.getByRole("button", { name: "Brancher Outlook" })).toBeVisible();
   await connect.getByLabel("Nom de la boîte").fill("Outlook perso (essai)");
   await connect.getByRole("button", { name: /Brancher/ }).click();
   await page.waitForURL(/^https:\/\/login\.microsoftonline\.com\/consumers\/oauth2\/v2\.0\/authorize/);
@@ -682,7 +686,7 @@ test("Aujourd'hui : briefing du matin, météo, mails, colis et méga hub", asyn
 
 test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « Qui attend quoi », une tâche d'un clic", async () => {
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
-  await page.goto("/reglages/mails");
+  await page.goto("/reglages/messages");
   const panel = page.getByRole("region", { name: "Slack" });
   await panel.getByLabel(/Jeton utilisateur/).fill("xoxp-faux-0000");
   await panel.getByRole("button", { name: "Brancher Slack" }).click();
@@ -694,6 +698,17 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « Qui attend quoi »
 
   // Le worker relève Slack.
   expect(await worker.connector("slack")).toMatchObject({ status: "ok" });
+  await page.goto("/messages");
+  const inbox = page.getByRole("region", { name: "Conversations" });
+  await inbox.getByRole("button", { name: "Filtres" }).click();
+  await inbox.getByLabel("Type").selectOption("dm");
+  await inbox.getByRole("button", { name: /Léa Témoin/ }).click();
+  await page.getByLabel("Brouillon personnel").fill("Réponse privée");
+  const back = page.getByRole("button", { name: "← Conversations" });
+  if (await back.isVisible()) await back.click();
+  await inbox.getByLabel("Type").selectOption("mention");
+  await inbox.getByRole("button", { name: /Léa Témoin/ }).click();
+  await expect(page.getByLabel("Brouillon personnel")).toHaveValue("");
   await page.goto("/");
   const waiting = page.getByRole("region", { name: "Qui attend quoi" }).getByRole("list", { name: "Slack" });
   await expect(waiting.getByRole("listitem")).toHaveCount(2);

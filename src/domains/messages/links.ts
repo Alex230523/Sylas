@@ -1,0 +1,73 @@
+import { z } from "zod";
+import { withTransaction, type Queryable } from "../../lib/db";
+import { AppError } from "../../lib/errors";
+import type { Actor } from "../../lib/audit/audit";
+import { emitEvent } from "../../lib/events/events";
+
+export const linkInput = z
+  .strictObject({
+    id: z.uuid().or(
+      z
+        .string()
+        .max(180)
+        .regex(/^(dm|mention):[A-Z0-9:.]+$/),
+    ),
+    personId: z.uuid().nullable(),
+    contextId: z
+      .string()
+      .max(100)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+      .nullable(),
+    due: z.iso
+      .date()
+      .refine((value) => value >= "2000-01-01", "Date trop ancienne")
+      .nullable(),
+    showIdentity: z.boolean(),
+    revision: z.number().int().nonnegative(),
+  })
+  .refine((data) => !data.showIdentity || (!!data.personId && data.id.startsWith("dm:")), "Choisis un contact pour cet échange privé.");
+
+export async function saveLinks(db: Queryable, data: z.infer<typeof linkInput>, actor: Actor) {
+  return withTransaction(db, async (client) => {
+    const shared = !data.id.includes(":");
+    const result = await client.query(
+      shared
+        ? `UPDATE shared_messages w SET person_id=$2,context_id=$3,reply_due=$4,link_revision=link_revision+1
+WHERE w.id=$1 AND NOT $5::boolean AND w.link_revision=$6
+AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM crm_people p JOIN items i ON i.id=p.item_id WHERE p.item_id=$2 AND i.archived_at IS NULL AND p.sync_state<>'pending_delete'))
+AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM contexts c WHERE c.id=$3 AND c.archived_at IS NULL))
+RETURNING id`
+        : `UPDATE slack_waiting w SET person_id=$2,context_id=$3,reply_due=$4,show_identity=$5,link_revision=link_revision+1
+WHERE w.id=$1 AND w.status='waiting' AND w.link_revision=$6
+AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM crm_people p JOIN items i ON i.id=p.item_id WHERE p.item_id=$2 AND i.archived_at IS NULL AND p.sync_state<>'pending_delete'))
+AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM contexts c WHERE c.id=$3 AND c.archived_at IS NULL))
+RETURNING id`,
+      [data.id, data.personId, data.contextId, data.due, data.showIdentity, data.revision],
+    );
+    if (!result.rows.length)
+      throw new AppError("CONFLICT", "Échange modifié ou lien indisponible. Actualise les messages et vérifie les champs.");
+    await emitEvent(client, { type: shared ? "messages.shared_changed" : "slack.waiting_changed", actor, payload: { action: "links" } });
+    return { saved: true };
+  });
+}
+
+export async function contactOptions(db: Queryable) {
+  return (
+    await db.query<{ id: string; label: string }>(`SELECT i.id, i.title AS label FROM crm_people p JOIN items i ON i.id=p.item_id
+WHERE i.archived_at IS NULL AND p.sync_state<>'pending_delete' ORDER BY lower(i.title),i.id`)
+  ).rows;
+}
+
+export async function notificationIdentity(db: Queryable, id: string) {
+  const row = (
+    await db.query<{ person: string; context: string | null }>(
+      `SELECT i.title AS person, c.label AS context FROM slack_waiting w
+JOIN crm_people p ON p.item_id=w.person_id AND p.sync_state<>'pending_delete'
+JOIN items i ON i.id=p.item_id AND i.archived_at IS NULL
+LEFT JOIN contexts c ON c.id=w.context_id AND c.archived_at IS NULL
+WHERE w.id=$1 AND w.status='waiting' AND w.kind='dm' AND w.show_identity`,
+      [id],
+    )
+  ).rows[0];
+  return row ? [row.person, row.context].filter(Boolean).join(" · ").slice(0, 130) : null;
+}

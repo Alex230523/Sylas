@@ -18,7 +18,7 @@ export type { AgentPolicy } from "../lib/agents";
  */
 
 /** Une porte des Raccourcis : son jeton ne permet que les actions de sa portée. */
-export const TOKEN_SCOPES = ["capture", "homestead"] as const;
+export const TOKEN_SCOPES = ["capture", "homestead", "messages"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 /**

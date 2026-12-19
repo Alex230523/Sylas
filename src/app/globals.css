@@ -474,7 +474,18 @@ p {
   font-weight: 500;
   color: var(--text-soft);
 }
-.input,
+.input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background-color: var(--panel);
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+}
 /*
  * Menus déroulants : la flèche native de Safari (⌃⌄) et sa hauteur fixe
  * juraient avec les champs. On garde le contrôle natif (clavier, VoiceOver,
@@ -6210,6 +6221,37 @@ strong.pw-amount {
 }
 .wish-state {
   flex: none;
+}
+
+/* Réglages des mails : chaque ligne utilise la largeur disponible. */
+.mail-account {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+  overflow-wrap: anywhere;
+}
+.mail-connect,
+.mail-config {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  align-items: end;
+}
+.mail-connect .field,
+.mail-config .field {
+  min-width: 0;
+}
+.mail-config .toggle {
+  min-height: 44px;
+}
+.mail-config .btn,
+.mail-connect .btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 540px) {
+  .mail-config .btn,
+  .mail-connect .btn {
+    width: 100%;
+  }
 }
 
 /* Panneau repliable (prochains trains, prises du jour : plan unique 09). Le titre est le bouton. */

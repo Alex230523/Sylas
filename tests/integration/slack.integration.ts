@@ -71,6 +71,14 @@ describe("Slack", () => {
   });
 
   it("ignore un message jusqu'au suivant, et en fait une tâche avec son lien", async () => {
+    const links = { id: "dm:D0LEA", personId: null, contextId: "tigerstorm", due: "2027-01-15", showIdentity: false, revision: 0 };
+    await runAction(db.pool, { kind: "owner" }, "slack.waiting.links", links);
+    await expect(runAction(db.pool, { kind: "owner" }, "slack.waiting.links", links)).rejects.toMatchObject({ code: "CONFLICT" });
+    expect((await listSlackWaiting(db.pool)).find((w) => w.id === links.id)).toMatchObject({
+      contextId: "tigerstorm",
+      due: links.due,
+      revision: 1,
+    });
     await runAction(db.pool, { kind: "owner" }, "slack.waiting.dismiss", { id: "dm:D0LEA" });
     await sync();
     expect((await listSlackWaiting(db.pool)).map((w) => w.id)).not.toContain("dm:D0LEA");

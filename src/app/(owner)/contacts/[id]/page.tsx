@@ -109,6 +109,9 @@ export default async function PersonPage({
             </span>
           )}
         </h1>
+        <Link className="lnk" href={"/messages?contact=" + person.id}>
+          Messages en attente de ce contact →
+        </Link>
         {(person.jobTitle || person.organization) && (
           <p className="soft">
             {person.jobTitle}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mentionAnswered, pendingInConversation, slackExcerpt, slackPermalink } from "@/domains/mail/slack";
+import { mentionAnswered, pendingInConversation, slackExcerpt, slackPermalink } from "@/domains/messages/slack";
 
 const msg = (ts: string, user: string | null, bot = false) => ({ ts, user, bot, text: "" });
 

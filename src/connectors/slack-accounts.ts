@@ -9,7 +9,7 @@ import { requestSync, saveConnector, setConnectorEnabled } from "./store";
 import { ConnectorAuthError } from "./types";
 
 /**
- * Branchement de Slack depuis Réglages › Mails (lot 20) : Alex colle le jeton
+ * Branchement de Slack depuis Réglages › Messages (lot 20) : Alex colle le jeton
  * utilisateur de l'application interne qu'il a créée (runbook
  * « brancher-slack »). SYLAS l'essaie (auth.test) avant de le garder, chiffré ;
  * l'audit ne note ni le jeton ni l'espace.

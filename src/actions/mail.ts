@@ -1,3 +1,5 @@
+import { linkInput, saveLinks } from "../domains/messages/links";
+import { bridgeInput, receiveMessages } from "../domains/messages/bridge";
 import { z } from "zod";
 import { discardDraft, draftInputSchema, queueReply, saveDraft } from "../domains/mail/drafts";
 import { setMailHandled } from "../domains/mail/inbox";
@@ -8,7 +10,8 @@ import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
 import { removeSenderContext, senderContextSchema, senderSchema, setSenderContext } from "../domains/mail/senders";
 import { dismissSlackWaiting, slackWaitingToTask } from "../domains/mail/slack";
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
-import { defineAction } from "./action";
+import { shareSchema, shareMessage, deleteShared } from "../domains/messages/shared";
+import { defineAction, keyringOf } from "./action";
 
 /**
  * Actions des mails (lot 15). ADR 0050 :
@@ -181,4 +184,43 @@ export const slackToTaskAction = defineAction({
   agents: "autonomous",
   input: z.object({ id: slackWaitingId }),
   run: ({ db, actor }, input) => slackWaitingToTask(db, input.id, actor),
+});
+
+export const slackLinksAction = defineAction({
+  name: "slack.waiting.links",
+  module: "mails",
+  summary: "Relier un échange à un contact et à un contexte, choisir une échéance",
+  effect: "update",
+  agents: "forbidden",
+  input: linkInput,
+  run: ({ db, actor }, data) => saveLinks(db, data, actor),
+});
+
+export const receiveAction = defineAction({
+  name: "messages.receive",
+  module: "mails",
+  summary: "Déposer les nouveaux messages du Mac",
+  effect: "create",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: bridgeInput,
+  run: (ctx, input) => receiveMessages(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+export const shareAction = defineAction({
+  name: "messages.share",
+  module: "mails",
+  summary: "Garder un extrait partagé",
+  effect: "create",
+  agents: "forbidden",
+  input: shareSchema,
+  run: (ctx, input) => shareMessage(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+export const deleteSharedAction = defineAction({
+  name: "messages.remove",
+  module: "mails",
+  summary: "Supprimer un extrait partagé",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, { id }) => deleteShared(db, id, actor),
 });

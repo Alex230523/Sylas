@@ -64,6 +64,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: "Migrations de la branche face à main (ni modifiée, ni renommée, ni en double)"
+        # Sur une pull request seulement : sur main, la base est la branche elle-même (ADR 0058).
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "$GITHUB_BASE_REF"
+          npm run db:check -- "origin/$GITHUB_BASE_REF"
       - name: Lint (les erreurs apparaissent aussi en annotations)
         run: |
           # Le rapport va dans le dossier temporaire du runner, HORS du dépôt :

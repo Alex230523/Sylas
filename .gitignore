@@ -27,3 +27,9 @@ blob-report/
 # Systèmes
 .DS_Store
 Thumbs.db
+
+# Données de déploiement et caches Python locaux
+/deploy/data/
+*.dump
+__pycache__/
+*.pyc
