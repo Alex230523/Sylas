@@ -42,7 +42,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 18  | Socle des douze fenêtres                                    | 07, 10     | **en revue** | #142, voir ci-dessous |
 | 19  | Réunions, anniversaires et voyages                          | 18, 03     | **en revue** | #143, voir ci-dessous |
 | 20  | Séances, rendez-vous médicaux et prises                     | 18         | **en revue** | #144, voir ci-dessous |
-| 21  | Colis, factures et dossiers projet                          | 18         | à faire      |                       |
+| 21  | Colis, factures et dossiers projet                          | 18         | **en revue** | #145, voir ci-dessous |
 | 22  | Tâches, validations et mails                                | 18         | à faire      |                       |
 | 23  | Habitudes et mesures                                        | 03         | à faire      |                       |
 | 24  | Concentration                                               | —          | à faire      |                       |
