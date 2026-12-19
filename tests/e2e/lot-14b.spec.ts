@@ -2259,7 +2259,7 @@ test("plan 21 : colis, échéance et dossier depuis leur source ; complets puis 
   const parcelTitle = (await pool.query<{ t: string }>(`SELECT title AS t FROM items WHERE id = $1`, [parcel])).rows[0]!.t;
   await page.goto("/");
   const knows = page.locator(".facts-list");
-  const openParcel = knows.getByRole("button", { name: new RegExp(`^Ouvrir : ${parcelTitle.replace(/[()]/g, "\\$&")}`) });
+  const openParcel = knows.getByRole("button", { name: new RegExp(`^Ouvrir : ${parcelTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
   if ((await openParcel.count()) > 0) await openParcel.click();
   // « À savoir » n'en montre que trois : sinon, la fenêtre s'ouvre par son adresse.
   else await page.goto(`/?fiche=colis:${parcel}`);
