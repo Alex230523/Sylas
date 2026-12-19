@@ -179,6 +179,21 @@ Règles, toutes nécessaires pour que SYLAS ne perde rien :
 - SYLAS **remplace** tous les indicateurs de l'application à chaque lecture : un indicateur qui n'est plus rendu disparaît.
 - Des totaux seulement, jamais une donnée sur une personne.
 
+### Indicateurs du club (facultatifs, plan unique 31)
+
+Une application qui gère un club (Parasport Manager pour Tigerstorm) peut envoyer ces clés. SYLAS les montre dans la fenêtre du club : en-tête « Championnat » et ligne « Le club · saison ». Sans elles, la fenêtre dit « pas encore envoyé » ; SYLAS n'invente rien.
+
+| `key`                | Ce que c'est                       | Exemple de `label`             | `unit` |
+| -------------------- | ---------------------------------- | ------------------------------ | ------ |
+| `club.players`       | Joueurs actifs                     | « Joueurs actifs »             | `null` |
+| `club.coaches`       | Coachs actifs                      | « Coachs actifs »              | `null` |
+| `club.matches`       | Matchs joués, saison en cours      | « Matchs joués »               | `null` |
+| `club.attendance`    | Présence aux entraînements         | « Présence aux entraînements » | `%`    |
+| `club.ranking`       | Place au classement du championnat | « Classement »                 | `null` |
+| `club.ranking_teams` | Nombre d'équipes du championnat    | « Équipes »                    | `null` |
+
+La saison sportive va de septembre à août ; `period` peut le rappeler (« saison »). Ce sont des totaux, jamais une donnée sur une personne.
+
 ## Fermer une tâche : `POST /tasks/{id}/close`
 
 SYLAS n'appelle cette route qu'**après la validation d'Alex** : son clic sur « Fermer dans l'app » dans le méga hub, ou l'acceptation d'une proposition de l'assistant. `{id}` est l'`id` de la tâche, encodé pour l'adresse (`CONTRACT_PATHS.closeTask`).

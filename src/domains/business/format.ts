@@ -16,10 +16,32 @@ export const ALLOWANCE_LABELS: Record<AllowanceKind, string> = {
   social_worker: "Travailleur social",
 };
 
-/** Les deux seuils d'alerte d'Alex : 80 % puis 95 % du plafond de l'année. */
+/** Les deux seuils d'alerte par défaut : 80 % puis 95 % du plafond de l'année (réglables par plafond, plan unique 31). */
 export const ALLOWANCE_THRESHOLDS = [0.8, 0.95] as const;
 
-export type AllowanceCap = { year: number; kind: AllowanceKind; yearlyCapEur: number; dailyCapEur: number | null; source: string };
+export type AllowanceCap = {
+  year: number;
+  kind: AllowanceKind;
+  yearlyCapEur: number;
+  dailyCapEur: number | null;
+  source: string;
+  /** Seuils d'alerte de ce plafond (part du plafond) ; absents, ceux par défaut. */
+  warnRatio?: number;
+  criticalRatio?: number;
+};
+
+/** Les seuils d'un plafond : les siens, sinon 80 % et 95 %. */
+export function capThresholds(cap: Pick<AllowanceCap, "warnRatio" | "criticalRatio">): readonly [number, number] {
+  return [cap.warnRatio ?? ALLOWANCE_THRESHOLDS[0], cap.criticalRatio ?? ALLOWANCE_THRESHOLDS[1]];
+}
+
+/**
+ * Une projection n'est montrée que si elle est fiable : au moins cinq journées notées et un mois écoulé
+ * dans l'année. Avant, une seule journée en janvier « atteindrait le plafond en mars » ; la fenêtre dit
+ * plutôt qu'il est trop tôt.
+ */
+export const PROJECTION_MIN_DAYS = 5;
+export const PROJECTION_MIN_ELAPSED = 30;
 
 export type AllowanceProgress = {
   kind: AllowanceKind;
@@ -31,8 +53,12 @@ export type AllowanceProgress = {
   /** Journées encore possibles au plafond journalier ; null sans plafond par jour. */
   daysLeft: number | null;
   averageEur: number | null;
-  /** Date où le plafond serait atteint au rythme observé depuis le 1er janvier, si c'est cette année. */
+  /** Date où le plafond serait atteint au rythme observé depuis le 1er janvier, si c'est cette année et si la projection est fiable. */
   reachedOn: string | null;
+  /** « fiable » : la projection est calculée ; « tôt » : pas encore assez de journées ou de temps écoulé. */
+  projection: "reliable" | "early";
+  /** Les seuils d'alerte de ce plafond. */
+  thresholds: readonly [number, number];
   level: "ok" | "warning" | "critical";
 };
 
@@ -50,8 +76,10 @@ export function allowanceProgress(
   const leftEur = round2(Math.max(0, cap.yearlyCapEur - doneEur));
   const ratio = cap.yearlyCapEur > 0 ? doneEur / cap.yearlyCapEur : 0;
   const elapsed = daysBetween(`${year}-01-01`, today) + 1;
+  const reliable = mine.length >= PROJECTION_MIN_DAYS && elapsed >= PROJECTION_MIN_ELAPSED;
+  const thresholds = capThresholds(cap);
   let reachedOn: string | null = null;
-  if (doneEur > 0 && leftEur > 0 && today.startsWith(`${year}-`)) {
+  if (reliable && doneEur > 0 && leftEur > 0 && today.startsWith(`${year}-`)) {
     const perDay = doneEur / elapsed;
     const date = addDays(today, Math.ceil(leftEur / perDay));
     if (date.startsWith(`${year}-`)) reachedOn = date;
@@ -66,13 +94,20 @@ export function allowanceProgress(
     daysLeft: cap.dailyCapEur ? Math.floor(leftEur / cap.dailyCapEur) : null,
     averageEur: mine.length ? round2(doneEur / mine.length) : null,
     reachedOn,
-    level: ratio >= ALLOWANCE_THRESHOLDS[1] ? "critical" : ratio >= ALLOWANCE_THRESHOLDS[0] ? "warning" : "ok",
+    projection: reliable ? "reliable" : "early",
+    thresholds,
+    level: ratio >= thresholds[1] ? "critical" : ratio >= thresholds[0] ? "warning" : "ok",
   };
 }
 
 /** Le seuil franchi par un ajout (le plus haut), ou null : pour n'alerter qu'au passage. */
-export function crossedThreshold(capEur: number, beforeEur: number, afterEur: number): number | null {
-  const crossed = ALLOWANCE_THRESHOLDS.filter((t) => beforeEur < t * capEur && afterEur >= t * capEur);
+export function crossedThreshold(
+  capEur: number,
+  beforeEur: number,
+  afterEur: number,
+  thresholds: readonly number[] = ALLOWANCE_THRESHOLDS,
+): number | null {
+  const crossed = thresholds.filter((t) => beforeEur < t * capEur && afterEur >= t * capEur);
   return crossed.length ? crossed[crossed.length - 1]! : null;
 }
 

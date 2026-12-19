@@ -1,18 +1,18 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { ALLOWANCE_LABELS, HISTORY_LABELS, HISTORY_RANGES, PAYOUT_LABELS, type HistoryRange } from "@/domains/business/format";
+import { HISTORY_LABELS, HISTORY_RANGES, PAYOUT_LABELS, type HistoryRange } from "@/domains/business/format";
 import { ROYALTIES_CAP_2026_EUR, TAX_NOTES, TAX_NOTES_CHECKED_ON } from "@/domains/business/tax-notes";
 import { localDate } from "@/lib/time";
 import { signed } from "@/domains/business/project-card";
 import { Empty } from "../hud";
 import { SwitchButtons, Switcher } from "../switcher";
 import { formatDay, formatLongDate, formatTime } from "../format";
-import { AllowanceForm, CapForm, FundingForm, PayoutForm, ProjectSettingsControls, RemoveButton, WindowOpened } from "./forms";
+import { FundingForm, PayoutForm, ProjectDescription, ProjectSettingsControls, RemoveButton, WindowOpened } from "./forms";
+import { AllowancesBlock, ClubChips, ClubIndicators } from "./project-club";
 import type { ProjectWindowData } from "@/server/project-window";
 
 const EUR = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
 const eur = (n: number) => EUR.format(n);
-const pct = (ratio: number) => `${Math.round(ratio * 100)} %`;
 
 /**
  * Le contenu d'une fenêtre de projet (lot 14B) : à faire et rappels, chiffres
@@ -46,6 +46,7 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            <ProjectDescription contextId={context.id} description={data.settings.description} />
             {data.links.length > 0 && (
               <p className="pw-links">
                 {data.links.map((l, i) => (
@@ -65,16 +66,20 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
             )}
           </div>
           <div className="pw-head-side">
-            <p className="pw-chip">
-              <span className="tiny">Prochain rendez-vous</span>
-              {data.nextEvent ? (
-                <Link href={data.nextEvent.href}>
-                  {data.nextEvent.title} · {formatDay(localDate(new Date(data.nextEvent.start)))}, {formatTime(data.nextEvent.start)}
-                </Link>
-              ) : (
-                <span>aucun d&apos;ici 60 jours</span>
-              )}
-            </p>
+            {data.club ? (
+              <ClubChips club={data.club} nextEvent={data.nextEvent} />
+            ) : (
+              <p className="pw-chip">
+                <span className="tiny">Prochain rendez-vous</span>
+                {data.nextEvent ? (
+                  <Link href={data.nextEvent.href}>
+                    {data.nextEvent.title} · {formatDay(localDate(new Date(data.nextEvent.start)))}, {formatTime(data.nextEvent.start)}
+                  </Link>
+                ) : (
+                  <span>aucun d&apos;ici 60 jours</span>
+                )}
+              </p>
+            )}
             <ProjectSettingsControls
               contextId={context.id}
               status={data.settings.status}
@@ -89,6 +94,8 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
             <h3 id="pw-todo">À faire, rappels et renouvellements</h3>
             {data.todo.length === 0 ? <Empty>Rien d&apos;ouvert pour ce projet.</Empty> : <TodoTable data={data} />}
           </section>
+
+          {data.club && <ClubIndicators club={data.club} />}
 
           <section aria-labelledby="pw-kpis" className="pw-section">
             <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
@@ -249,117 +256,6 @@ function NotesBlock({ data }: { data: ProjectWindowData }) {
         · écris une nouvelle note là-bas, elle sera rangée dans ce projet.
       </p>
     </details>
-  );
-}
-
-function AllowancesBlock({ data }: { data: ProjectWindowData }) {
-  const block = data.allowances!;
-  const year = Number(data.today.slice(0, 4));
-  const soon = block.progress.find((p) => p.reachedOn);
-  const dailyCaps = Object.fromEntries(block.caps.filter((c) => c.year === year).map((c) => [c.kind, c.dailyCapEur]));
-  return (
-    <section aria-labelledby="pw-allowances" id="defraiements" className="pw-section">
-      <div className="row">
-        <h3 id="pw-allowances">Mes défraiements {year}</h3>
-        <span className="tiny soft">Remise à zéro le 1er janvier · alerte à 80 % et à 95 %</span>
-      </div>
-      {soon && (
-        <p className="alert" data-tone="warning">
-          Au rythme actuel, le plafond « {ALLOWANCE_LABELS[soon.kind]} » sera atteint vers le {formatDay(soon.reachedOn!)}.
-          {soon.daysLeft !== null &&
-            ` Il reste ${soon.daysLeft} journée${soon.daysLeft > 1 ? "s" : ""} défrayable${soon.daysLeft > 1 ? "s" : ""}.`}
-        </p>
-      )}
-      {block.progress.length === 0 && block.missingCaps.length === 0 && <Empty>Aucun plafond pour {year}.</Empty>}
-      <div className="pw-cards">
-        {block.progress.map((p) => {
-          const cap = block.caps.find((c) => c.year === year && c.kind === p.kind)!;
-          const previous = block.years.filter((y) => y.kind === p.kind && y.year < year);
-          return (
-            <article key={p.kind} className="pw-card" data-level={p.level}>
-              <div className="row">
-                <h4>{ALLOWANCE_LABELS[p.kind]}</h4>
-                <span className="tiny soft">
-                  {cap.dailyCapEur ? `${eur(cap.dailyCapEur)} par jour · ` : ""}
-                  {cap.source}
-                </span>
-              </div>
-              <p className="pw-amount">
-                <strong className="mono">{eur(p.doneEur)}</strong> <span className="soft">sur {eur(p.capEur)}</span>{" "}
-                <span className="pill" data-tone={p.level === "ok" ? "ok" : "critical"}>
-                  {pct(p.ratio)}
-                </span>
-              </p>
-              <div
-                className="pw-bar"
-                role="progressbar"
-                aria-label={`${ALLOWANCE_LABELS[p.kind]} : part du plafond utilisée`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.min(100, Math.round(p.ratio * 100))}
-              >
-                <span style={{ width: `${Math.min(100, p.ratio * 100)}%` }} />
-                <i aria-hidden="true" />
-              </div>
-              <dl className="kpis">
-                <div>
-                  <dt>Journées</dt>
-                  <dd>{p.days}</dd>
-                </div>
-                <div>
-                  <dt>{p.daysLeft !== null ? "Encore possibles" : "Moyenne par journée"}</dt>
-                  <dd>{p.daysLeft !== null ? `${p.daysLeft} j` : p.averageEur !== null ? eur(p.averageEur) : "—"}</dd>
-                </div>
-                <div>
-                  <dt>Reste</dt>
-                  <dd>{eur(p.leftEur)}</dd>
-                </div>
-              </dl>
-              {previous.length > 0 && (
-                <p className="tiny soft">Années précédentes : {previous.map((y) => `${y.year} · ${eur(y.totalEur)}`).join(" ; ")}</p>
-              )}
-              <details>
-                <summary className="tiny">Corriger le plafond {year}</summary>
-                <CapForm year={year} kind={p.kind} yearlyCapEur={cap.yearlyCapEur} dailyCapEur={cap.dailyCapEur} />
-              </details>
-            </article>
-          );
-        })}
-        {block.missingCaps.map((kind) => (
-          <article key={kind} className="pw-card">
-            <h4>{ALLOWANCE_LABELS[kind]}</h4>
-            <p className="tiny">Le plafond {year} n&apos;est pas encore saisi : la loi l&apos;indexe chaque 1er janvier.</p>
-            <CapForm year={year} kind={kind} yearlyCapEur={null} dailyCapEur={null} />
-          </article>
-        ))}
-      </div>
-      {block.recent.length > 0 && (
-        <details>
-          <summary className="tiny">Dernières journées notées ({block.recent.length})</summary>
-          <ul className="facts-list">
-            {block.recent.map((a) => (
-              <li key={a.id}>
-                <span className="mono tiny">{formatDay(a.day)}</span>
-                <span className="fact-text">
-                  {ALLOWANCE_LABELS[a.kind]}
-                  {a.note ? ` · ${a.note}` : ""}
-                </span>
-                <span className="mono">{eur(a.amountEur)}</span>
-                <RemoveButton
-                  path={`/api/business/allowances/${a.id}`}
-                  label={`la journée du ${formatDay(a.day)}`}
-                  question={`Retirer la journée du ${formatDay(a.day)} ?`}
-                />
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <details id="pw-action-defraiement" open={data.focus === "defraiement" || undefined}>
-        <summary className="btn small">Noter une journée défrayée</summary>
-        <AllowanceForm today={data.today} contextId={data.context.id} dailyCaps={dailyCaps} />
-      </details>
-    </section>
   );
 }
 

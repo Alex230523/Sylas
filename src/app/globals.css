@@ -6065,7 +6065,74 @@ strong.pw-amount {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: var(--text-soft);
+  background: var(--warn);
+}
+/* Plan unique 31 : le second seuil, plus sombre ; la position de chaque seuil vient du plafond. */
+.pw-bar > i[data-critical] {
+  background: var(--danger);
+}
+/* Une petite barre par année civile des défraiements. */
+.pw-years {
+  margin: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.pw-years figcaption {
+  align-self: center;
+}
+.pw-years ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+.pw-years li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.pw-year-bar {
+  display: block;
+  width: 28px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--chip, var(--accent)) 40%, var(--panel));
+}
+.pw-years li[data-current] .pw-year-bar {
+  background: var(--chip, var(--accent));
+}
+/* La description d'un projet, écrite par Alex, et le lien qui propose de l'écrire. */
+.pw-desc {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.lnk-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  min-height: 24px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pw-desc-form {
+  align-items: flex-end;
+}
+.pw-chip-big {
+  font-size: 18px;
+  font-weight: 700;
 }
 .pw-funding {
   list-style: none;

@@ -46,3 +46,7 @@ Ces lignes ne sont pas des éléments (`items`) : ce sont des écritures, comme 
 ## Fenêtre commune d'un projet (plan unique 30)
 
 `project-profile.ts` (sans base) : `projectProfileLabel` (« Club », « Société », ou rien), `todoState` (état d'une ligne, en mots), `todoOrder`, `profileLinks` (liens d'en-tête selon le profil et les modules ; l'adresse d'une application n'est un lien que si elle est en `https://`). `src/server/project-window.ts` assemble la fenêtre : lignes à faire (tâches ouvertes et en attente, entrées du méga hub), quatre indicateurs (`indicators` : ceux de l'application, puis tâches ouvertes, en retard, mails à traiter, documents). Écart des indicateurs : `comparableChange`, comme sur les cartes.
+
+## Tigerstorm : club et défraiements (plan unique 31)
+
+`club.ts` (sans base) : `seasonOf` (saison sportive de septembre à août — les défraiements, eux, suivent l'année civile), `clubFigures` (indicateurs `club.*` d'une application allumée, celle de la casquette d'abord ; voir le contrat SYLAS), `rankingLabel`, `isMatch`. `format.ts` : seuils par plafond (`capThresholds`, `warnRatio`/`criticalRatio`, 0,8 et 0,95 par défaut), projection seulement fiable (`PROJECTION_MIN_DAYS`, `PROJECTION_MIN_ELAPSED`), `crossedThreshold` avec les seuils du plafond. `business.ts` : `saveAllowanceCap` garde les seuils quand on ne les donne pas. `projects.ts` : description d'un projet dans `project_settings.description` (migration `202612192106_tigerstorm_club_defraiements`).
