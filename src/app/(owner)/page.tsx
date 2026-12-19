@@ -82,7 +82,7 @@ import { getMonthlyIdea } from "@/domains/halloffame/ideas";
 import { lifeTimeline } from "@/domains/halloffame/timeline";
 import { hallBand } from "@/lib/hall-band";
 import { HallBand } from "@/components/today/hall-band";
-import { FicheHost } from "@/components/today/fiche-dialog";
+import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import { countdown } from "@/domains/travel/format";
 import { listTrips } from "@/domains/travel/trips";
 import { quoteOfDay } from "@/domains/notes/quotes";
@@ -124,6 +124,8 @@ type Fact = {
   tone?: "critical" | "warning";
   external?: boolean;
   prepare?: { title: string; text: string };
+  /** Plan unique 19 : la ligne ouvre une fiche (`anniversaire:<id>`) plutôt qu'une page. */
+  fiche?: string;
 };
 
 /**
@@ -545,7 +547,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       kind: "Anniversaire",
       text: `${p.displayName}${b.age ? `, ${b.age} ans` : ""} · ${b.inDays === 0 ? "aujourd'hui" : formatDay(b.date)}`,
       href: `/contacts/${p.id}`,
-      action: "Fiche",
+      action: "Ouvrir",
+      fiche: `anniversaire:${p.id}`,
       tone: b.inDays === 0 ? "warning" : undefined,
     });
   }
@@ -1097,7 +1100,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     </span>
                     <span className="fact-text">{f.text}</span>
                     {/* Le nom accessible reprend la ligne : cinq « Voir » d'affilée ne disent rien à l'oreille. */}
-                    {f.prepare ? (
+                    {f.fiche ? (
+                      <FicheButton fiche={f.fiche} className="fact-open tiny" label={`${f.action} : ${f.text}`}>
+                        {f.action}
+                      </FicheButton>
+                    ) : f.prepare ? (
                       <PrepareMessage
                         action={f.action}
                         label={f.text}
@@ -1447,7 +1454,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       {hallOn && <HallBand cards={hallCards} today={today} idea={idea} />}
 
       {/* Plan unique 18 : la fenêtre unique des lignes du fil, ouverte par l'adresse (`?fiche=`). */}
-      <FicheHost previews={Object.fromEntries(feed.map((e) => [e.fiche, feedFiche(e)]))} />
+      <FicheHost
+        kinds={["evenement", "tache", "mail", "colis", "anniversaire"]}
+        previews={Object.fromEntries(feed.map((e) => [e.fiche, feedFiche(e)]))}
+      />
     </TodayFrame>
   );
 }

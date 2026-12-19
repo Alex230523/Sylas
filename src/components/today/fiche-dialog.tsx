@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { FICHE_PARAM, mergeFiche, parseFicheRef, type Fiche, type FicheAction } from "@/lib/fiche";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { FICHE_PARAM, mergeFiche, parseFicheRef, type Fiche, type FicheAction, type FicheKind } from "@/lib/fiche";
 import { Feedback, useAction } from "../use-action";
 import { ApiError, api } from "../use-api";
 
@@ -72,15 +72,32 @@ type Status = { ref: string } & (
 
 export type FichePreview = { fiche: Fiche; pin: boolean };
 
-export function FicheHost({ previews }: { previews: Record<string, FichePreview> }) {
+/** Où une sorte de fiche se gère, quand ce n'est pas ici (« Voyage » : dans Vacances seulement). */
+const ELSEWHERE: Partial<Record<FicheKind, { label: string; href: string }>> = {
+  voyage: { label: "Ouvrir Vacances", href: "/voyages" },
+};
+
+export function FicheHost({
+  previews = {},
+  kinds,
+}: {
+  previews?: Record<string, FichePreview>;
+  /** Les sortes que cet espace ouvre ; les autres renvoient vers le leur (plan unique 19). */
+  kinds: readonly FicheKind[];
+}) {
   const ref = useSyncExternalStore(subscribe, currentRef, noRef);
+  // Le brouillon d'un message et les actions déjà faites ne valent que pour la fiche ouverte.
+  const [drafting, setDrafting] = useState<{ ref: string; text: string; hint: string; copied: string } | null>(null);
+  const [done, setDone] = useState<{ ref: string; labels: string[]; notice: string } | null>(null);
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [loaded, setStatus] = useState<Status | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { busy, error, errorCode, run } = useAction();
   const preview = ref ? previews[ref] : undefined;
-  const remote = parseFicheRef(ref);
+  const parsed = parseFicheRef(ref);
+  const elsewhere = parsed && !kinds.includes(parsed.kind) ? (ELSEWHERE[parsed.kind] ?? { label: "Retour à l'accueil", href: "/" }) : null;
+  const remote = elsewhere ? null : parsed;
 
   // Relire la fiche à chaque ouverture (et à chaque « Réessayer ») : jamais une fiche d'avant-hier en cache.
   useEffect(() => {
@@ -134,16 +151,41 @@ export function FicheHost({ previews }: { previews: Record<string, FichePreview>
 
   const act = useCallback(
     (action: Extract<FicheAction, { kind: "call" }>) =>
-      void run(() => api(action.path, { method: action.method, body: action.body }), action.notice).then((ok) => {
+      void run(() => api(action.path, { method: action.method, body: action.body })).then((ok) => {
         if (!ok) return;
-        closeFiche();
         router.refresh();
+        // Une action qui laisse quelque chose à dire (un rappel noté) garde la fiche ouverte, et ne se refait pas d'un second clic.
+        if (action.keepOpen && ref)
+          setDone({ ref, labels: [...(done?.ref === ref ? done.labels : []), action.label], notice: action.notice });
+        else closeFiche();
       }),
-    [run, router],
+    [run, router, ref, done],
   );
+  const draft = drafting?.ref === ref ? drafting : null;
+  const doneHere = done?.ref === ref ? done : null;
+  const copy = async () => {
+    if (!draft) return;
+    try {
+      await navigator.clipboard.writeText(draft.text);
+      setDrafting({ ...draft, copied: "Texte copié. Rien n'est parti." });
+    } catch {
+      setDrafting({ ...draft, copied: "Copie impossible ici : sélectionne le texte à la main." });
+    }
+  };
 
   const button = (action: FicheAction, primary: boolean) => {
     const className = primary ? "btn primary" : "btn";
+    if (doneHere?.labels.includes(action.label)) return null;
+    if (action.kind === "draft")
+      return (
+        <button
+          type="button"
+          className={className}
+          onClick={() => ref && setDrafting({ ref, text: action.text, hint: action.hint, copied: "" })}
+        >
+          {action.label}
+        </button>
+      );
     if (action.kind === "call")
       return (
         <button type="button" className={className} disabled={busy} onClick={() => act(action)}>
@@ -211,7 +253,16 @@ export function FicheHost({ previews }: { previews: Record<string, FichePreview>
               )}
             </div>
           )}
-          {!fiche && !remote && <p className="fiche-error">Cette ligne n&apos;est plus dans le fil d&apos;aujourd&apos;hui.</p>}
+          {elsewhere ? (
+            <p className="fiche-error">
+              Cette fiche ne se gère pas d&apos;ici.{" "}
+              <Link className="btn small" href={elsewhere.href}>
+                {elsewhere.label}
+              </Link>
+            </p>
+          ) : (
+            !fiche && !remote && <p className="fiche-error">Cette ligne n&apos;est plus dans le fil d&apos;aujourd&apos;hui.</p>
+          )}
 
           {fiche && fiche.facts.length > 0 && (
             <dl className="fiche-facts">
@@ -257,15 +308,70 @@ export function FicheHost({ previews }: { previews: Record<string, FichePreview>
               </ul>
             </nav>
           )}
-          <Feedback error={error} code={errorCode} />
-          {fiche && (fiche.primary || fiche.secondary) && (
-            <footer className="fiche-actions">
-              {fiche.primary && button(fiche.primary, true)}
-              {fiche.secondary && button(fiche.secondary, !fiche.primary)}
-            </footer>
+          <Feedback error={error} code={errorCode} notice={doneHere?.notice} />
+          {draft ? (
+            <div className="fiche-draft">
+              <label className="field">
+                <span>Message</span>
+                <textarea
+                  className="input"
+                  rows={5}
+                  value={draft.text}
+                  onChange={(e) => setDrafting({ ...draft, text: e.target.value, copied: "" })}
+                />
+              </label>
+              <p className="tiny soft">{draft.hint}</p>
+              <div className="fiche-actions">
+                <button type="button" className="btn primary" onClick={() => void copy()}>
+                  Copier le texte
+                </button>
+                <button type="button" className="btn" onClick={() => setDrafting(null)}>
+                  Retour à la fiche
+                </button>
+              </div>
+              <p className="tiny" role="status">
+                {draft.copied}
+              </p>
+            </div>
+          ) : (
+            fiche &&
+            (fiche.primary || fiche.secondary) && (
+              <footer className="fiche-actions">
+                {fiche.primary && button(fiche.primary, true)}
+                {fiche.secondary && button(fiche.secondary, !fiche.primary)}
+              </footer>
+            )
           )}
+          {fiche?.unavailable?.length ? (
+            <ul className="fiche-unavailable">
+              {fiche.unavailable.map((u) => (
+                <li key={u.label}>
+                  « {u.label} » indisponible : {u.reason}.
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       )}
     </dialog>
+  );
+}
+
+/** Un bouton qui ouvre une fiche, pour les cartes hors du fil (« À savoir », Voyages…). */
+export function FicheButton({
+  fiche,
+  className,
+  label,
+  children,
+}: {
+  fiche: string;
+  className?: string;
+  label?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className={className} aria-haspopup="dialog" aria-label={label} onClick={() => openFiche(fiche)}>
+      {children}
+    </button>
   );
 }

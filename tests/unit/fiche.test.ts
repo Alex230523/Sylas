@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { formatFicheRef, mergeFiche, parseFicheRef, type Fiche } from "@/lib/fiche";
+import { eventReminderMinutes } from "@/domains/calendar/ics";
+import { reminderLabel } from "@/domains/cockpit/fiches";
+import { formatFicheRef, meetingPreparationDraft, mergeFiche, parseFicheRef, type Fiche } from "@/lib/fiche";
+import { sameClock, zoneOfCountry } from "@/lib/time-zones";
 import { feedFiche, type FeedEntry } from "@/lib/today-feed";
 
 const id = "0b5e1c3a-1d2f-4e5a-8b6c-7d8e9f0a1b2c";
@@ -98,5 +101,76 @@ describe("fenêtres d'Aujourd'hui (plan unique 18)", () => {
       links: [{ kind: "Vacances", label: "Ouvrir dans Vacances", href: "/voyages/v" }],
     });
     expect(feedFiche(entry({ cancelled: true, tag: "Visio" })).fiche.tag).toBe("Annulé");
+  });
+});
+
+describe("variantes visio, anniversaire et voyage (plan unique 19)", () => {
+  it("lit les rappels d'une invitation, en minutes avant", () => {
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//essai//FR",
+      "BEGIN:VEVENT",
+      "UID:essai-19@example.test",
+      "DTSTAMP:20261219T080000Z",
+      "DTSTART:20261219T093000Z",
+      "DTEND:20261219T101500Z",
+      "SUMMARY:Réunion",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER:-PT10M",
+      "END:VALARM",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER:-P1D",
+      "END:VALARM",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER;RELATED=END:-PT5M",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    expect(eventReminderMinutes(ics)).toEqual([1440, 10]);
+    expect([10, 60, 1440, 2880, 0].map(reminderLabel)).toEqual([
+      "10 minutes avant",
+      "1 h avant",
+      "1 jour avant",
+      "2 jours avant",
+      "à l'heure du début",
+    ]);
+  });
+
+  it("prépare la question de l'Assistant sans recopier le titre ni l'ordre du jour", () => {
+    const start = new Date("2026-12-19T08:30:00Z");
+    expect(meetingPreparationDraft(start, "2026-12-19")).toBe(
+      "Aide-moi à préparer mon rendez-vous d'aujourd'hui à 09:30 : ce qu'il faut savoir, les mails et documents liés, et les points à aborder.",
+    );
+    expect(meetingPreparationDraft(start, "2026-12-18")).toContain("de demain à 09:30");
+    expect(meetingPreparationDraft(start, "2026-12-01")).toContain("du 19/12/2026 à 09:30");
+  });
+
+  it("connaît le fuseau d'un pays à un seul fuseau, et ne devine pas les autres", () => {
+    expect(zoneOfCountry("pt")).toBe("Europe/Lisbon");
+    expect(zoneOfCountry("JP")).toBe("Asia/Tokyo");
+    expect(zoneOfCountry("US")).toBeNull();
+    expect(zoneOfCountry(null)).toBeNull();
+    const winter = new Date("2026-12-19T10:00:00Z");
+    expect(sameClock(winter, "Europe/Paris", "Europe/Brussels")).toBe(true);
+    expect(sameClock(winter, "Europe/Lisbon", "Europe/Brussels")).toBe(false);
+  });
+
+  it("une rangée du fil déjà portée par une action de la fiche relue ne se répète pas", () => {
+    const loaded: Fiche = {
+      tag: "Vacances",
+      title: "Congé",
+      when: "Aujourd'hui",
+      facts: [],
+      links: [],
+      primary: { kind: "link", label: "Ouvrir dans Vacances", href: "/voyages/v" },
+      secondary: null,
+    };
+    const local: Fiche = { ...loaded, primary: null, links: [{ kind: "Vacances", label: "Ouvrir dans Vacances", href: "/voyages/v" }] };
+    expect(mergeFiche(loaded, local).links).toEqual([]);
   });
 });
