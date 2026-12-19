@@ -27,6 +27,7 @@ import { getTrip, tripChecklist, tripSpending } from "@/domains/travel/trips";
 import { immichStatus } from "@/connectors/photos-accounts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 
 export const metadata = { title: "Voyage" };
 
@@ -74,6 +75,11 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             </span>
           )}
           {trip.status === "upcoming" && trip.startsOn && <span className="chip">Départ {countdown(today, trip.startsOn)}</span>}
+          {(trip.status === "upcoming" || trip.status === "ongoing") && trip.startsOn && (
+            <FicheButton fiche={`voyage:${trip.id}`} className="btn small">
+              Fiche du départ
+            </FicheButton>
+          )}
           {trip.destination && <span className="chip">{trip.destination}</span>}
           {trip.countries.map((c) => (
             <span key={c} className="chip">
@@ -316,6 +322,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
           />
         </Panel>
       </div>
+      <FicheHost kinds={["voyage"]} />
     </div>
   );
 }

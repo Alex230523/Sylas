@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { formatAgo, formatDay } from "@/components/format";
-import { EventCreateForm } from "@/components/calendar/event-form";
+import { NewEventButton } from "@/components/calendar/new-event";
 import { toWeekSegments } from "@/components/calendar/segments";
 import { FlowSettings, FlowWeek } from "@/components/calendar/flow-panel";
 import { WeekPlanner, type FlowBand } from "@/components/calendar/week-planner";
 import { listPeople } from "@/domains/crm/people";
 import { specialDaysBetween, withoutDuplicateDays, type SpecialDay } from "@/lib/special-days";
-import { addDays, isLocalDate, localDate, startOfLocalDay, startOfWeek } from "@/lib/time";
+import { addDays, isLocalDate, localDate, localTime, startOfLocalDay, startOfWeek } from "@/lib/time";
+import { findOverlaps, slotKey, type Slot } from "@/lib/overlaps";
+import { acceptedOverlaps, flexibleEvents } from "@/domains/calendar/overlaps";
+import type { OverlapView } from "@/components/calendar/overlap-list";
 import { listCalendars } from "@/domains/calendar/calendars";
 import { listOccurrences } from "@/domains/calendar/events";
 import { flowOccurrences, listFlowBlocks, listFlowTasks } from "@/domains/calendar/flow";
@@ -66,6 +69,27 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
       .map((t) => ({ id: t.id, title: t.title, estimateMinutes: t.estimateMinutes, done: t.status === "done" })),
   }));
   const plannedTasks = await tasksPlannedIn(pool, [...new Set(occurrences.map((o) => o.eventId))]);
+  // Plan unique 15 : les chevauchements de la semaine, ceux qu'Alex a gardés, et les activités flexibles.
+  const flexible = await flexibleEvents(
+    pool,
+    occurrences.map((o) => o.eventId),
+  );
+  const slots: (Slot & { date: string })[] = occurrences.map((o) => ({
+    kind: "event",
+    id: o.eventId,
+    title: o.title,
+    start: o.start,
+    end: o.end,
+    flexible: flexible.has(o.eventId),
+    cancelled: o.status === "cancelled",
+    allDay: o.allDay,
+    date: localDate(o.start),
+  }));
+  const accepted = await acceptedOverlaps(pool, slots.map(slotKey));
+  const overlaps: OverlapView[] = findOverlaps(slots, accepted).map((o) => {
+    const side = (s: Slot) => ({ title: s.title, time: `${localTime(s.start)}–${localTime(s.end)}`, slot: slotKey(s), eventId: s.id });
+    return { key: o.key, date: localDate(o.b.start), accepted: o.accepted, flexible: o.flexible, a: side(o.a), b: side(o.b) };
+  });
   const carnet = tasks.map((t) => ({
     id: t.id,
     title: t.title,
@@ -104,27 +128,37 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
             )}
           </p>
         </div>
-        <nav className="cluster" aria-label="Changer de semaine">
-          <Link className="btn small" href={`/agenda?semaine=${addDays(monday, -7)}`}>
-            ← Précédente
-          </Link>
-          <Link className="btn small" href="/agenda" aria-current={monday === startOfWeek(today) ? "page" : undefined}>
-            Cette semaine
-          </Link>
-          <Link className="btn small" href={`/agenda?semaine=${addDays(monday, 7)}`}>
-            Suivante →
-          </Link>
-        </nav>
+        <div className="cluster">
+          {writable.length > 0 && (
+            <NewEventButton
+              calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
+              defaultDate={days.includes(today) ? today : days[0]!}
+            />
+          )}
+          <nav className="cluster" aria-label="Changer de semaine">
+            <Link className="btn small" href={`/agenda?semaine=${addDays(monday, -7)}`}>
+              ← Précédente
+            </Link>
+            <Link className="btn small" href="/agenda" aria-current={monday === startOfWeek(today) ? "page" : undefined}>
+              Cette semaine
+            </Link>
+            <Link className="btn small" href={`/agenda?semaine=${addDays(monday, 7)}`}>
+              Suivante →
+            </Link>
+          </nav>
+        </div>
       </div>
 
       <WeekPlanner
         days={days}
         today={today}
-        segments={toWeekSegments(occurrences, days, plannedTasks)}
+        segments={toWeekSegments(occurrences, days, plannedTasks, flexible)}
+        overlaps={overlaps}
         specials={specials}
         flows={flows}
         tasks={carnet}
         canPlan={writable.length > 0}
+        calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
       />
 
       <section className="panel" aria-labelledby="t-flow">
@@ -148,20 +182,6 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
         />
       </section>
-
-      {writable.length > 0 && (
-        <details className="panel">
-          <summary className="lbl" style={{ cursor: "pointer", marginBottom: 0, minHeight: 44, alignItems: "center" }}>
-            <span>Nouvel événement</span>
-          </summary>
-          <div style={{ marginTop: 14 }}>
-            <EventCreateForm
-              calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
-              defaultDate={days.includes(today) ? today : days[0]!}
-            />
-          </div>
-        </details>
-      )}
     </div>
   );
 }

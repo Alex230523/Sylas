@@ -6,6 +6,9 @@ import { formatAgo } from "@/components/format";
 import { getConversation, listConversations } from "@/domains/assistant/chat";
 import { listProposals } from "@/domains/assistant/proposals";
 import { getAiSettings } from "@/ai/settings";
+import { getCalendarEvent } from "@/domains/calendar/events";
+import { meetingPreparationDraft, parseFicheRef } from "@/lib/fiche";
+import { localDate } from "@/lib/time";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -16,10 +19,14 @@ export const metadata = { title: "Assistant" };
  * données et PROPOSE des actions, à valider ici. Voix du navigateur sur Mac,
  * « Dis Siri, SYLAS » sur iPhone (Réglages › Raccourcis).
  */
-export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
+export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ c?: string; preparer?: string }> }) {
   await requireOwnerPage();
-  const { c } = await searchParams;
+  const { c, preparer } = await searchParams;
   const pool = getPool();
+  // Plan unique 19 : « Préparer avec SYLAS » depuis la fenêtre d'une visio ouvre une conversation neuve, la question prête à relire.
+  const prepared = !c ? parseFicheRef(preparer) : null;
+  const preparedEvent = prepared?.kind === "evenement" ? await getCalendarEvent(pool, prepared.id) : undefined;
+  const draft = preparedEvent ? meetingPreparationDraft(preparedEvent.start, localDate()) : undefined;
   const [conversations, current, pending, settings] = await Promise.all([
     listConversations(pool, 20),
     c ? getConversation(pool, c) : null,
@@ -69,6 +76,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
               error: p.error,
             }))}
             tainted={current?.conversation.tainted ?? false}
+            draft={draft}
           />
         </section>
 

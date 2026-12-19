@@ -1230,6 +1230,17 @@ legend {
 .due[data-tone="today"] {
   color: var(--warn);
 }
+/* Plan unique 21 : l'échéance d'une facture ouvre sa fenêtre ; elle se lit comme un lien, cible de 24 px au moins. */
+.due-open {
+  border: 0;
+  padding: 0 2px;
+  min-height: 24px;
+  min-width: 24px;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .level {
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -1426,6 +1437,68 @@ details > summary::-webkit-details-marker {
   background-size: 100% calc(100% / 18);
   min-width: 0;
 }
+/* Plan unique 14 : on trace et on déplace sur la grille ; pas de sélection de texte ni de menu d'appui long. */
+.week-col {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.week-col .event[data-movable] {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.week-col .event[data-moving] {
+  opacity: 0.35;
+}
+.slot-draft,
+.slot-move {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  padding: 3px 5px;
+  font-size: 12px;
+  line-height: 1.3;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.slot-draft {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  border: 1px dashed var(--accent);
+}
+.slot-move {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  border: 1px solid var(--accent);
+  box-shadow: 0 6px 16px rgba(16, 24, 40, 0.18);
+}
+.slot-move[data-saving] {
+  opacity: 0.75;
+}
+.slot-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  border-top: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  pointer-events: none;
+}
+.slot-line > span {
+  position: absolute;
+  right: 2px;
+  top: -16px;
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--accent);
+}
+.slot-line[data-end] > span {
+  top: 2px;
+}
 .week-col[data-today] {
   background-color: color-mix(in srgb, var(--accent) 4%, transparent);
 }
@@ -1435,6 +1508,8 @@ details > summary::-webkit-details-marker {
   background-color: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .event {
+  /* Bloc conteneur du détail caché (.event-more) ; la grille le repasse en absolu. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -1468,6 +1543,94 @@ details > summary::-webkit-details-marker {
 }
 .event-title {
   overflow-wrap: anywhere;
+}
+/* Plan unique 13 : un bloc court tient sur une ligne — l'heure compacte si elle tient, puis le titre. */
+.event[data-size="short"],
+.event[data-size="tiny"] {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.event[data-size="short"] .event-title,
+.event[data-size="tiny"] .event-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  min-width: 0;
+}
+.event[data-size="tiny"] .event-time {
+  display: none;
+}
+/* Le détail (lieu, calendrier) : lu par les lecteurs d'écran, montré au focus clavier. */
+.event-more {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.event:focus-visible {
+  z-index: 5;
+}
+.week-col .event:focus-visible {
+  height: auto !important;
+  flex-direction: column;
+  white-space: normal;
+  box-shadow: 0 6px 16px rgba(16, 24, 40, 0.18);
+}
+.event:focus-visible .event-time {
+  display: inline;
+}
+.event:focus-visible .event-title {
+  white-space: normal;
+  overflow: visible;
+}
+.event:focus-visible .event-more {
+  position: static;
+  width: auto;
+  height: auto;
+  clip: auto;
+  white-space: normal;
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
+/* La fenêtre d'un rendez-vous : à côté du bloc cliqué, en panneau bas sur téléphone. */
+.event-window {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0;
+  width: min(400px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 20px 48px rgba(16, 24, 40, 0.22);
+}
+.event-window::backdrop {
+  background: rgba(17, 24, 39, 0.12);
+}
+.event-window[data-side="bottom"] {
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 85vh;
+  border-radius: 16px 16px 0 0;
+}
+.event-window .sheet-head h2 {
+  overflow-wrap: anywhere;
+}
+.event-notes {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 14px;
 }
 .agenda-list {
   display: none;
@@ -2338,8 +2501,16 @@ details > summary.lnk {
   align-content: start;
   background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%);
 }
-.trophies li:target {
+.trophies li:target,
+.trophies li[data-target] {
   border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+/* Plan unique 17 : la ligne ou le billet ouvert depuis le Hall of Fame d'Aujourd'hui. */
+li[data-target]:not(.trophies li) {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 .trophy-mark {
   font-family: var(--font-mono);
@@ -4344,6 +4515,177 @@ tr[aria-current="true"] td {
   white-space: pre-line;
 }
 
+/* La fenêtre unique d'Aujourd'hui (plan unique 18, maquette M6) : une carte blanche sur voile gris. */
+.sheet.fiche {
+  border: 0;
+  border-radius: 16px;
+  width: min(460px, calc(100vw - 32px));
+  box-shadow: 0 24px 48px rgba(16, 24, 40, 0.25);
+}
+.sheet.fiche::backdrop {
+  background: rgba(17, 24, 39, 0.45);
+}
+.fiche-body {
+  gap: 14px;
+  padding: 22px;
+}
+.fiche-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.fiche-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.fiche-tag {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-soft);
+  background: #f3f4f6;
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+.fiche-heading h2 {
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.fiche-when {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+.fiche-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: #f3f4f6;
+  color: var(--text-soft);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.fiche-close:hover {
+  background: #e5e7eb;
+}
+/* Deux colonnes : le libellé, puis la valeur. */
+.fiche-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(88px, max-content) minmax(0, 1fr);
+  gap: 9px 12px;
+  font-size: 14px;
+}
+.fiche-facts > div {
+  display: contents;
+}
+.fiche-facts dt {
+  color: var(--muted);
+}
+.fiche-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.fiche-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fiche-links-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.fiche-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.fiche-link:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.fiche-link-kind {
+  color: var(--muted);
+}
+.fiche-chevron {
+  color: var(--accent);
+  font-size: 18px;
+}
+.fiche-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fiche-actions .btn {
+  min-height: 44px;
+}
+.fiche-error {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--danger);
+  font-size: 14px;
+}
+.fiche-error p {
+  margin: 0;
+}
+.fiche-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fiche-draft p {
+  margin: 0;
+}
+.fiche-locked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.fiche-locked p {
+  margin: 0;
+}
+.fiche-unavailable {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 /* Petits chiffres (sport, projets). */
 .kpis {
   margin: 0;
@@ -4383,7 +4725,20 @@ tr[aria-current="true"] td {
 .facts-list > li + li {
   border-top: 1px solid var(--border);
 }
-.facts-list a.tiny {
+/* Plan unique 19 : une ligne qui ouvre une fiche (anniversaire) a l'air d'un lien. */
+.facts-list .fact-open {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.facts-list .fact-open:hover {
+  text-decoration: underline;
+}
+.facts-list a.tiny,
+.facts-list .fact-open {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
@@ -4552,7 +4907,7 @@ tr[aria-current="true"] td {
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
   padding: 10px;
-  min-height: 180px;
+  min-height: 240px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -4611,18 +4966,51 @@ tr[aria-current="true"] td {
   flex-direction: column;
   gap: 4px;
 }
+/* Plan unique 16 (maquette) : chaque rendez-vous teinté de sa casquette, bord gauche franc, l'heure au-dessus. */
 .week-grid ul li {
   border-left: 3px solid var(--chip, var(--accent));
-  padding-left: 6px;
-  font-size: 13px;
+  background: color-mix(in srgb, var(--chip, var(--accent)) 8%, var(--panel));
+  border-radius: 4px;
+  padding: 5px 7px;
+  font-size: 12px;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+.week-time {
+  display: block;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft, #374151);
 }
 .week-grid ul li[data-cancelled] {
   color: var(--muted);
 }
+/* Un conflit s'encadre en rouge, et « · conflit » le dit en toutes lettres à côté de l'heure. */
+.week-grid ul li[data-conflict] {
+  outline: 2px solid var(--danger);
+  outline-offset: -1px;
+}
+/* Une échéance n'est pas un rendez-vous : fond ambré, sans bord de casquette. */
 .week-grid .week-deadline {
-  border-left-style: dashed;
+  border-left: 0;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
+  border-radius: 6px;
+  font-weight: 600;
+  color: #92400e;
+}
+.week-grid .week-deadline .week-time {
+  display: inline;
+  color: inherit;
+}
+.week-grid .week-deadline a {
+  color: inherit;
+}
+/* L'aperçu du créneau proposé : en pointillés, rien n'est encore déplacé. */
+.week-grid .week-preview {
+  border: 2px dashed var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong, var(--text));
 }
 
 /* Finances : un solde par budget, côte à côte. */
@@ -4727,33 +5115,142 @@ tr[aria-current="true"] td {
   background: var(--success);
 }
 
-/* Aujourd'hui : les derniers trophées en rangée. Un nom à part : « .trophies » est la grille de la page
-   Hall of Fame, que cette règle écrasait (cartes écrasées en une rangée, plan unique 07). */
-.trophy-row {
+/* Aujourd'hui : le Hall of Fame en bandeau bleu nuit (plan unique 17, maquette M2). Des noms à part :
+   « .trophies » est la grille de la page Hall of Fame, qu'une règle trop large écrasait (plan unique 07). */
+.hall-band {
+  --hall-bg: #111827;
+  --hall-card: #1f2937;
+  --hall-visual: #374151;
+  --hall-gold: #fcd34d;
+  --hall-ink: #ffffff;
+  --hall-soft: #d1d5db;
+  background: var(--hall-bg);
+  border-color: var(--hall-bg);
+  color: var(--hall-ink);
   display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
+  flex-direction: column;
+  gap: 14px;
 }
-.trophy {
-  flex: 0 0 200px;
+.hall-band-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.hall-band-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--hall-ink);
+}
+.hall-band-head a {
+  color: #93c5fd;
+  font-size: 13px;
+  min-height: 24px;
+}
+.hall-band-empty {
+  margin: 0;
+  color: var(--hall-soft);
+}
+/* Une rangée qui défile au doigt, s'arrête sur chaque carte, et laisse dépasser la suivante. */
+.hall-cards {
+  list-style: none;
+  margin: 0;
+  padding: 2px 2px 8px;
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  overscroll-behavior-x: contain;
+}
+.hall-cards > li {
+  flex: none;
+  width: min(240px, 72%);
+  scroll-snap-align: start;
+}
+.hall-cards > li[data-anniversary] {
+  width: min(300px, 80%);
+}
+.hall-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--hall-card);
+  border: 2px solid transparent;
+  border-radius: 14px;
+  overflow: hidden;
+  color: var(--hall-ink);
+  text-decoration: none;
+}
+.hall-cards > li[data-anniversary] .hall-card {
+  border-color: var(--hall-gold);
+}
+.hall-card:hover .hall-title {
+  text-decoration: underline;
+}
+.hall-card:focus-visible {
+  outline: 3px solid var(--hall-ink);
+  outline-offset: 2px;
+}
+.hall-photo,
+.hall-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  background: var(--hall-visual);
+  color: var(--hall-soft);
+}
+/* Le visuel neutre : un signe par sorte, sans photo inventée. */
+.hall-visual::before {
+  font-size: 34px;
+  line-height: 1;
+  opacity: 0.55;
+  content: "◆";
+}
+.hall-visual[data-kind="trip"]::before {
+  content: "✈";
+}
+.hall-visual[data-kind="ticket"]::before {
+  content: "▤";
+}
+.hall-visual[data-kind="bucket"]::before {
+  content: "✓";
+}
+.hall-visual[data-kind="idea"]::before {
+  content: "✦";
+}
+.hall-visual[data-failed] {
+  flex-direction: column;
+  gap: 6px;
+}
+.hall-visual-note {
+  font-size: 12px;
+}
+.hall-card-text {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  color: var(--text);
-  min-height: 44px;
 }
-.trophy[data-kind="year"] {
-  background: var(--accent-soft);
-}
-.trophy[data-kind="idea"] {
-  background: var(--warn-soft);
-}
-.trophy-title {
+.hall-label {
+  font-size: 12px;
   font-weight: 600;
+  color: var(--hall-gold);
+}
+.hall-title {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.hall-detail {
+  font-size: 12px;
+  color: var(--hall-soft);
+  overflow-wrap: anywhere;
 }
 
 /* Mode concentration (maquette du 16 décembre) : plein écran sombre, par-dessus tout. */
@@ -5524,6 +6021,34 @@ strong.pw-amount {
   padding: 10px 14px;
   font-size: 14px;
 }
+.week-suggestion > p:first-child {
+  margin: 0;
+  flex: 1 1 400px;
+}
+.week-suggestion-actions,
+.week-suggestion-leave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.week-suggestion-actions .btn.primary {
+  background: var(--success);
+  border-color: var(--success);
+}
+.week-suggestion-leave {
+  flex-basis: 100%;
+}
+.week-suggestion-leave p {
+  margin: 0;
+  flex-basis: 100%;
+}
+.week-suggestion-zone > p[role] {
+  margin: 6px 0 0;
+}
+.week-suggestion-zone > p[data-tone="critical"] {
+  color: var(--danger);
+}
 @media (max-width: 640px) {
   .spend-bars li {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -5706,4 +6231,51 @@ strong.pw-amount {
   .health-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Chevauchements (plan unique 15) : trois choix avant d'écrire ; la liste de la semaine au-dessus de la grille. */
+.overlap-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border));
+  border-radius: 10px;
+  background: var(--warn-soft);
+}
+.overlap-prompt p {
+  margin: 0;
+}
+.overlap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.overlap-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border-left: 3px solid var(--warn);
+  background: var(--warn-soft);
+  font-size: 13px;
+}
+/* Une activité flexible : un avertissement discret, sans fond d'alerte. */
+.overlap-item[data-flexible] {
+  border-left-color: var(--border-strong);
+  background: var(--panel-raised);
+  color: var(--text-soft);
+}
+.overlap-kept > summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.overlap-kept .overlap-item {
+  border-left-color: var(--border);
+  background: transparent;
 }

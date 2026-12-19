@@ -116,6 +116,10 @@ export const EVENT_SCHEMAS = {
   // Plan unique 03 : « manual » = la casquette choisie par Alex sur la fiche (null : sans casquette).
   "calendar.event_classified": z.object({ contextId: id.nullable(), via: z.enum(["invite", "name", "manual"]) }),
   "calendar.event_habit_linked": z.object({ linked: z.boolean() }),
+  // Plan unique 15 : une paire de chevauchement acceptée ou réactivée (aucune clé ni aucun titre).
+  "calendar.overlap_accepted": z.object({}),
+  "calendar.overlap_reactivated": z.object({}),
+  "calendar.overlap_suggestion_dismissed": z.object({}),
   // Lot 1 · Automatisations du lot (modèles de préparation, échéances récurrentes)
   "automation.template_applied": z.object({ templateId: id, tasksCreated: z.number().int().nonnegative() }),
   "automation.deadline_task_created": z.object({ deadlineId: id, dueOn: z.string() }),
@@ -169,6 +173,8 @@ export const EVENT_SCHEMAS = {
   "slack.waiting_synced": z.object({ waiting: count, answered: count }),
   "slack.waiting_changed": z.object({ action: z.enum(["dismissed", "task"]) }),
   "parcel.updated": z.object({ status: parcelStatus }),
+  // Plan unique 21 : une facture notée payée dans SYLAS (statut local : aucun virement, aucune transaction).
+  "mail.bill_paid": z.object({}),
   // Lot 2 · IA et assistant (ADR 0017, 0019)
   "ai.proposal_created": z.object({ kind: id, source: proposalSource }),
   "ai.proposal_decided": z.object({ kind: id, decision: z.enum(["accepted", "rejected", "failed"]) }),
@@ -411,6 +417,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "calendar.change_failed": "Agenda : envoi en échec",
   "calendar.event_classified": "Agenda : rendez-vous rangé dans une sous-casquette",
   "calendar.event_habit_linked": "Agenda : rendez-vous relié à une habitude",
+  "calendar.overlap_accepted": "Agenda : chevauchement gardé cette fois",
+  "calendar.overlap_reactivated": "Agenda : alerte de chevauchement réactivée",
+  "calendar.overlap_suggestion_dismissed": "Agenda : proposition de SYLAS ignorée",
   "automation.template_applied": "Modèle de tâches appliqué",
   "automation.deadline_task_created": "Échéance récurrente : tâche créée",
   "deadline.changed": "Échéance récurrente : ajoutée, modifiée ou retirée",
@@ -440,6 +449,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.send_failed": "Envoi de mail en échec",
   "mail.archive_requested": "Mail à ranger chez le fournisseur",
   "parcel.updated": "Colis mis à jour",
+  "mail.bill_paid": "Facture notée payée",
   "ai.proposal_created": "Proposition de l'IA",
   "ai.proposal_decided": "Proposition de l'IA : décision",
   "assistant.briefing_created": "Briefing rédigé",

@@ -39,7 +39,7 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `wor
 
 ## Liens avec les autres modules
 
-Santé (mesures chiffrées, forme du jour), Journal (séances et lieux de la journée, habitudes cochées seules), Tâches (entretien du matériel), Cockpit (séance du jour, arrivée à confirmer), briefing du matin (« Séance prévue aujourd'hui », ajouté hors de Claude), Hall of Fame (médailles, plus tard).
+Santé (mesures chiffrées, forme du jour), Journal (séances et lieux de la journée, habitudes cochées seules), Tâches (entretien du matériel), Cockpit (séance du jour et sa fenêtre — exercices, la dernière fois, forme du jour masquée sans reconfirmation, « Démarrer la séance » omis si elle est faite : plan unique 20 ; arrivée à confirmer), briefing du matin (« Séance prévue aujourd'hui », ajouté hors de Claude), Hall of Fame (médailles, plus tard).
 
 ## Notes
 
