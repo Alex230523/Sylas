@@ -4,12 +4,15 @@ import { SlackConnectForm } from "@/components/settings/slack-settings";
 import { formatAgo } from "@/components/format";
 import { SLACK_CONNECTOR_ID } from "@/connectors/slack-accounts";
 import { getConnector } from "@/connectors/store";
+import { RelayDetails } from "@/components/messages/relay";
+import { relayOverview } from "@/domains/messages/relay";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 export const metadata = { title: "Réglages des messages" };
 export default async function MessageSettings() {
   await requireOwnerPage();
-  const slack = await getConnector(getPool(), SLACK_CONNECTOR_ID);
+  const db = getPool();
+  const [slack, relay] = await Promise.all([getConnector(db, SLACK_CONNECTOR_ID), relayOverview(db)]);
   return (
     <div className="stack">
       <Link className="lnk" href="/messages">
@@ -33,7 +36,7 @@ export default async function MessageSettings() {
         )}
         <SlackConnectForm connected={Boolean(slack)} />
       </Panel>
-      <Panel id="mac" title="Passerelle Mac" span={12}>
+      <Panel id="mac" title="Partager un message à la main" span={12}>
         <p>
           Depuis WhatsApp personnel, Messenger, Instagram ou LinkedIn, copie le texte puis ouvre{" "}
           <Link className="lnk" href="/messages?partage=WhatsApp">
@@ -41,18 +44,17 @@ export default async function MessageSettings() {
           </Link>
           . Tu peux aussi choisir un fichier exporté. Seul l’extrait confirmé est enregistré.{" "}
         </p>
-        <h3>Relève automatique avec Beeper Desktop</h3>
+      </Panel>
+      <Panel id="releve" title="Relève automatique (Beeper sur le Mac)" span={12}>
+        <RelayDetails relay={relay} />
         <p>
-          Sur le Mac, configure les comptes personnels de ton choix dans Beeper. Dans{" "}
+          Un agent du Mac lit dans Beeper Desktop les nouveaux textes privés entrants des comptes personnels choisis, toutes les deux
+          minutes, et les dépose ici avec un jeton « Messages » créé dans{" "}
           <Link className="lnk" href="/reglages/raccourcis">
             Raccourcis iOS
           </Link>
-          , crée un jeton « Messages ». Depuis le dossier SYLAS, lance <code>python3 mac/messages/releve.py</code>. Le terminal demande les
-          deux jetons et les comptes à relever.
-        </p>
-        <p>
-          Seuls les nouveaux textes privés entrants sont importés. Laisse Beeper et le terminal ouverts. Les suppressions et lectures ne
-          sont pas répercutées. Arrête la relève avec Ctrl+C.
+          . Il ne marque rien comme lu et n&apos;envoie rien. L&apos;installation et la mise à jour se font dans le Terminal du Mac : voir{" "}
+          <code>mac/messages/README.md</code>.
         </p>
       </Panel>
     </div>

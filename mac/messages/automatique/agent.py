@@ -1,4 +1,10 @@
-"""Lanceur local de la relève SYLAS. Aucun secret en argument ou dans les journaux."""
+"""Lanceur local de la relève SYLAS. Aucun secret en argument ou dans les journaux.
+
+Version 2 (intégration du 19/12/2026) : le service charge sa propre copie de releve.py, installée
+avec lui, et plus celle du dépôt. Une mise à jour de SYLAS sur le Mac ne l'arrête donc plus ; il
+change de version seulement par « agent.py update », qui garde le Trousseau et la progression.
+Après chaque passage, il envoie à SYLAS un bilan fermé (réseau, état, heure, nombre d'ajouts).
+"""
 import types
 import base64
 import ctypes as ct
@@ -16,18 +22,28 @@ import time
 
 HOME = Path.home()
 ROOT = HOME / "Sylas/app"
-SOURCE = ROOT / "mac/messages/releve.py"
+# Le releve.py lu par domain() pour retrouver deploy/.env (même chemin qu'en version 1).
+DOMAIN_SOURCE = ROOT / "mac/messages/releve.py"
 BASE = HOME / "Library/Application Support/SYLAS-Relève"
 LABEL = "local.sylas.releve"
 PLIST = HOME / "Library/LaunchAgents" / (LABEL + ".plist")
 GUI = "gui/" + str(os.getuid())
 STATUS = BASE / "etat.json"
+SOURCE = BASE / "releve.py"
 CA = BASE / "racines.pem"
 HERE = Path(__file__).resolve().parent
+# La version à installer : celle du dépôt d'où l'on lance install ou update.
+REPO_SOURCE = HERE.parent / "releve.py"
 CHROME = HOME / "Library/Application Support/Google/Chrome/NativeMessagingHosts/local.sylas.etat.json"
 PYTHON = "/usr/bin/python3"
 KEY = b"SYLAS - Releve Beeper"
 ACCOUNT = b"messages-v1"
+VERSION = "2.0"
+# Versions de releve.py relues et validées avec cet agent (empreinte → version). On n'en ajoute une
+# qu'après relecture, dans une pull request : test_agent.py échoue si la version du dépôt n'y est pas.
+TRUSTED = {"609c21f40c5243e689a1b5a38eab788c65e63335a4cb34658eb1bd4dc60a1793": "1.0"}
+REQUIRED = ("Failure", "request", "domain", "configure", "load_state", "cycle", "summary", "stamp")
+FILES = ("agent.py", "badge.js", "bridge.py", "public.key", "background.js")
 
 
 class Problem(Exception):
@@ -84,13 +100,25 @@ def refresh():
     os.environ["SSL_CERT_FILE"] = str(CA)
 
 
-def load_source():
-    data = SOURCE.read_bytes().replace(b"\r\n",b"\n").rstrip()
-    if hashlib.sha256(data).hexdigest() != "609c21f40c5243e689a1b5a38eab788c65e63335a4cb34658eb1bd4dc60a1793":
-        raise Problem("Version de releve.py différente · vérifier avant activation")
+def fingerprint(data):
+    return hashlib.sha256(data.replace(b"\r\n",b"\n").rstrip()).hexdigest()
+
+
+def load_source(path=None):
+    path = path or SOURCE
+    try:
+        data = path.read_bytes().replace(b"\r\n",b"\n").rstrip()
+    except FileNotFoundError:
+        raise Problem("releve.py absent · lance agent.py update depuis le dépôt") from None
+    # Le code n'est exécuté qu'après la vérification : une copie modifiée ne tourne jamais.
+    if fingerprint(data) not in TRUSTED:
+        raise Problem("Version de releve.py non validée pour cet agent · vérifier avant activation")
     module = types.ModuleType("sylas_releve")
-    module.__file__ = str(SOURCE)
-    exec(compile(data, str(SOURCE), "exec"), module.__dict__)
+    # domain() lit deploy/.env à côté du dépôt, comme en version 1.
+    module.__file__ = str(DOMAIN_SOURCE)
+    exec(compile(data, str(path), "exec"), module.__dict__)
+    if any(not hasattr(module, name) for name in REQUIRED):
+        raise Problem("releve.py incomplet pour cet agent")
     return module
 
 
@@ -109,8 +137,38 @@ def read_status():
         return "Aucun état récent"
 
 
+def account_state(text):
+    # Une liste fermée : aucun texte venu de Beeper ou d'un message n'est transmis à SYLAS.
+    if text == "À jour":
+        return "ok"
+    if text == "Rattrapage en cours":
+        return "catching_up"
+    if text.startswith("Compte déconnecté"):
+        return "disconnected"
+    if text.startswith("Beeper"):
+        return "beeper_error"
+    if text.startswith("SYLAS") or text.startswith("Réponse SYLAS"):
+        return "sylas_error"
+    return "error"
+
+
+def send_report(module, config, rows):
+    status = dict(version=VERSION, accounts=[dict(platform=row["name"], state=account_state(row.get("status", "")),
+                                                  checked=row["checked"], added=int(row.get("added", 0))) for row in rows])
+    try:
+        module.request(config["host"], "/api/capture/messages", config["sylas"], {"status": status})
+    except module.Failure:
+        # Un SYLAS plus ancien ne connaît pas le bilan : la relève, elle, a déjà eu lieu.
+        pass
+
+
 def synchronize(module, config):
-    if module.domain() != config["host"]:
+    try:
+        host = module.domain()
+    except (module.Failure, OSError):
+        # Dépôt déplacé ou deploy/.env absent : le domaine du Trousseau, vérifié à l'installation, fait foi.
+        host = None
+    if host is not None and host != config["host"]:
         raise Problem("Domaine modifié · vérifier la configuration")
     try:
         result = module.request(config["host"], "/api/capture/messages", config["sylas"], {"check":True})
@@ -124,6 +182,7 @@ def synchronize(module, config):
     rows = list(state["accounts"].values())
     if not rows or len(rows) != len(config["selected"]):
         raise Problem("État des comptes incomplet")
+    send_report(module, config, rows)
     done = sum(row["status"] == "À jour" for row in rows)
     msg = "%d/%d comptes à jour" % (done, len(rows))
     if any(row["status"] == "Rattrapage en cours" for row in rows):
@@ -157,7 +216,7 @@ def install():
         raise Problem("Arrête la relève manuelle avec Ctrl+C puis recommence.")
     if launch("print", GUI + "/be.sylas.messages.releve") == 0:
         raise Problem("Suspends d’abord la relève Swift avec service.sh pause.")
-    module = load_source()
+    module = load_source(REPO_SOURCE)
     refresh()
     host = module.domain()
     if not re.fullmatch(r"[a-z0-9-]+[.][a-z0-9-]+[.]ts[.]net", host):
@@ -169,8 +228,7 @@ def install():
         captured = module.configure(host)
     except module.Failure as exc:
         raise Problem(str(exc)) from None
-    for name in ("agent.py", "badge.js", "bridge.py", "public.key", "background.js"):
-        write(BASE / name, (HERE / ("public.b64" if name == "public.key" else name)).read_bytes(), 0o700 if name == "bridge.py" else 0o600)
+    copy_files()
     stop()
     keychain("save", captured)
     if keychain("read") != captured:
@@ -187,6 +245,31 @@ def install():
     for _ in range(25):
         time.sleep(1)
         if read_status() not in ("Démarrage demandé", "Connexion en cours"):
+            break
+    print(read_status())
+
+
+def copy_files():
+    write(SOURCE, REPO_SOURCE.read_bytes())
+    for name in FILES:
+        write(BASE / name, (HERE / ("public.b64" if name == "public.key" else name)).read_bytes(), 0o700 if name == "bridge.py" else 0o600)
+
+
+def update():
+    """Passe le service installé à la version du dépôt sans toucher au Trousseau ni à la progression."""
+    if not PLIST.exists() or launch("print", GUI + "/" + LABEL):
+        raise Problem("Agent non installé · utilise install.")
+    load_source(REPO_SOURCE)
+    with (BASE/"verrou").open("a") as lock:
+        # Attend la fin d'un passage en cours : jamais deux versions en même temps.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        copy_files()
+        report("Mise à jour installée")
+    launch("kickstart", GUI + "/" + LABEL)
+    print("Agent", VERSION, "installé. Vérification du passage…")
+    for _ in range(25):
+        time.sleep(1)
+        if read_status() != "Mise à jour installée":
             break
     print(read_status())
 
@@ -212,6 +295,12 @@ def extension():
 
 
 def main(action):
+    if action == "version":
+        try:
+            print("Agent", VERSION, "· releve.py", TRUSTED[fingerprint(SOURCE.read_bytes())])
+        except (OSError, KeyError):
+            print("Agent", VERSION, "· releve.py à installer")
+        return
     if action == "status":
         print(read_status() if sys.platform != "darwin" or launch("print", GUI + "/" + LABEL) == 0 else "Agent non chargé")
         try:
@@ -238,6 +327,8 @@ def main(action):
 
     elif action == "install":
         install()
+    elif action == "update":
+        update()
     elif action == "badge":
         extension()
     elif action == "remove":
@@ -245,14 +336,14 @@ def main(action):
         keychain("delete")
         if CHROME.exists():
             CHROME.unlink()
-        for name in ("agent.py","bridge.py","public.key","badge.js","background.js","verrou","progression.json","racines.pem","etat.json",
+        for name in ("agent.py","releve.py","bridge.py","public.key","badge.js","background.js","verrou","progression.json","racines.pem","etat.json",
                      "Extension/manifest.json","Extension/badge.js","Extension/background.js"):
             path = BASE/name
             if path.exists():
                 path.unlink()
         print("Agent et entrée du Trousseau supprimés. Retire aussi l’extension de Chrome si installée.")
     else:
-        raise Problem("Commande attendue : install, status, badge ou remove.")
+        raise Problem("Commande attendue : install, update, status, version, badge ou remove.")
 
 
 if __name__ == "__main__":

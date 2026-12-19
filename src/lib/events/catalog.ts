@@ -175,6 +175,8 @@ export const EVENT_SCHEMAS = {
   "crm.linkedin_imported": z.object({ connections: count, linked: count, alreadyLinked: count, notInContacts: count, ambiguous: count }),
   // Lot 20 · Slack : des comptes, jamais un nom, un canal ni un message.
   "messages.shared_changed": z.object({ action: z.enum(["created", "deleted", "links"]) }),
+  // Intégration du 19/12/2026 : la relève du Mac a changé d'état (des comptes, jamais un réseau ni un nom).
+  "messages.relay_changed": z.object({ accounts: count, ok: count }),
   "slack.waiting_synced": z.object({ waiting: count, answered: count }),
   "slack.waiting_changed": z.object({ action: z.enum(["dismissed", "task", "links"]) }),
   "parcel.updated": z.object({ status: parcelStatus }),
@@ -456,6 +458,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",
+  "messages.relay_changed": "Messages : état de la relève du Mac",
   "slack.waiting_synced": "Slack : messages qui t'attendent relevés",
   "slack.waiting_changed": "Slack : liens, suivi ou tâche modifiés",
   "mail.send_failed": "Envoi de mail en échec",

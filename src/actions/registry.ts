@@ -123,6 +123,7 @@ const ACTIONS = {
   "mail.sender_context.set": mail.setSenderContextAction,
   "mail.sender_context.remove": mail.removeSenderContextAction,
   "messages.receive": messages.receiveAction,
+  "messages.relay.report": messages.relayReportAction,
   "messages.share": messages.shareAction,
   "messages.remove": messages.deleteSharedAction,
   "slack.waiting.dismiss": messages.dismissSlackAction,

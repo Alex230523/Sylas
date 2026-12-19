@@ -1,0 +1,112 @@
+import { z } from "zod";
+import type { Actor } from "../../lib/audit/audit";
+import { withTransaction, type Queryable } from "../../lib/db";
+import { emitEvent } from "../../lib/events/events";
+import { platforms, type Platform } from "./share-format";
+
+/**
+ * L'indicateur de la relève du Mac (agent Beeper), lu dans SYLAS plutôt que par une extension
+ * Chrome : il s'affiche aussi sur l'iPhone et dans Safari, et ne demande aucune installation.
+ *
+ * Deux sources, de la plus sûre à la plus détaillée :
+ * - l'heure de dernière utilisation du jeton Messages, que tout agent met à jour à chaque passage
+ *   (il vérifie son jeton avant de relever) : elle marche aussi avec l'agent installé le 18/12 ;
+ * - le bilan que l'agent 2.x envoie après chaque passage : un état par compte, choisi dans une
+ *   liste fermée. Aucun texte libre ne vient du Mac, donc rien de ce qu'un message contient ne
+ *   peut s'afficher ici.
+ */
+export const RELAY_STATES = ["ok", "catching_up", "disconnected", "beeper_error", "sylas_error", "error"] as const;
+export type RelayState = (typeof RELAY_STATES)[number];
+
+export const relayReportInput = z.strictObject({
+  status: z.strictObject({
+    version: z.string().regex(/^[0-9]{1,3}[.][0-9]{1,3}$/),
+    accounts: z
+      .array(
+        z.strictObject({
+          platform: z.enum(platforms),
+          state: z.enum(RELAY_STATES),
+          checked: z.iso.datetime(),
+          added: z.number().int().min(0).max(10000),
+        }),
+      )
+      .max(10),
+  }),
+});
+export type RelayReport = z.infer<typeof relayReportInput>["status"];
+
+export async function reportRelay(db: Queryable, tokenId: string, input: z.infer<typeof relayReportInput>, actor: Actor) {
+  const { version, accounts } = input.status;
+  return withTransaction(db, async (client) => {
+    const before = await client.query<{ accounts: RelayReport["accounts"] }>(
+      "SELECT accounts FROM message_relay_reports WHERE token_id=$1 FOR UPDATE",
+      [tokenId],
+    );
+    await client.query(
+      `INSERT INTO message_relay_reports(token_id, reported_at, agent_version, accounts) VALUES($1, now(), $2, $3)
+       ON CONFLICT (token_id) DO UPDATE SET reported_at=now(), agent_version=EXCLUDED.agent_version, accounts=EXCLUDED.accounts`,
+      [tokenId, version, JSON.stringify(accounts)],
+    );
+    // Un bilan toutes les deux minutes : on ne trace que les changements d'état, pas chaque passage
+    // (le journal d'événements ne s'efface pas).
+    const summary = (rows: RelayReport["accounts"]) => rows.map((a) => `${a.platform}:${a.state}`).join(",");
+    const changed = !before.rows[0] || summary(before.rows[0].accounts) !== summary(accounts);
+    if (changed) {
+      await emitEvent(client, {
+        type: "messages.relay_changed",
+        actor,
+        payload: { accounts: accounts.length, ok: accounts.filter((a) => a.state === "ok").length },
+      });
+    }
+    return { saved: true };
+  });
+}
+
+/** Au-delà, l'agent a manqué au moins deux passages (un toutes les deux minutes). */
+export const RELAY_FRESH_MS = 6 * 60_000;
+/** Au-delà, la relève est considérée comme arrêtée (Mac en veille, éteint, Beeper fermé…). */
+export const RELAY_STALE_MS = 60 * 60_000;
+
+export type RelayOverview = {
+  /** `never` : aucun jeton Messages n'a encore servi. */
+  state: "fresh" | "late" | "stopped" | "never";
+  lastSeen: Date | null;
+  /** Jetons Messages encore actifs. Plus d'un : l'ancien n'a sans doute pas été révoqué. */
+  activeTokens: { label: string; hint: string; created_at: Date; last_used_at: Date | null }[];
+  report: { reported_at: Date; version: string; accounts: RelayReport["accounts"] } | null;
+  /** Dernier message reçu par la relève, par réseau (heure de réception côté Beeper). */
+  lastReceived: Partial<Record<Platform, Date>>;
+};
+
+export function relayState(lastSeen: Date | null, now: Date): RelayOverview["state"] {
+  if (!lastSeen) return "never";
+  const age = now.getTime() - lastSeen.getTime();
+  if (age <= RELAY_FRESH_MS) return "fresh";
+  return age <= RELAY_STALE_MS ? "late" : "stopped";
+}
+
+export async function relayOverview(db: Queryable, now = new Date()): Promise<RelayOverview> {
+  const [tokens, report, received] = await Promise.all([
+    db.query<{ label: string; hint: string; created_at: Date; last_used_at: Date | null }>(
+      `SELECT label, token_hint AS hint, created_at, last_used_at FROM capture_tokens
+       WHERE scope='messages' AND revoked_at IS NULL ORDER BY created_at`,
+    ),
+    db.query<{ reported_at: Date; version: string; accounts: RelayReport["accounts"] }>(
+      `SELECT r.reported_at, r.agent_version AS version, r.accounts FROM message_relay_reports r
+       JOIN capture_tokens t ON t.id=r.token_id AND t.revoked_at IS NULL
+       ORDER BY r.reported_at DESC LIMIT 1`,
+    ),
+    db.query<{ platform: Platform; at: Date }>(
+      `SELECT platform, max(received_at) AS at FROM shared_messages WHERE from_bridge GROUP BY platform`,
+    ),
+  ]);
+  const seen = tokens.rows.map((t) => t.last_used_at).filter((d): d is Date => d !== null);
+  const lastSeen = seen.length ? new Date(Math.max(...seen.map((d) => d.getTime()))) : null;
+  return {
+    state: relayState(lastSeen, now),
+    lastSeen,
+    activeTokens: tokens.rows,
+    report: report.rows[0] ?? null,
+    lastReceived: Object.fromEntries(received.rows.map((r) => [r.platform, r.at])),
+  };
+}

@@ -4,6 +4,10 @@ import { setModuleEnabled } from "@/lib/modules/settings";
 import { bridgeInput, receiveMessages } from "@/domains/messages/bridge";
 import { countMessagesToHandle } from "@/domains/messages/counts";
 import { listShared } from "@/domains/messages/shared";
+import { relayOverview, relayReportInput, reportRelay } from "@/domains/messages/relay";
+import { authenticateCaptureToken, createCaptureToken, revokeCaptureToken } from "@/domains/tasks/capture";
+import { runAction } from "@/actions/run";
+import { listEvents } from "@/lib/events/events";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -61,5 +65,45 @@ describe("Relève des messages", () => {
     expect(receipts.rows).toHaveLength(3);
     await setModuleEnabled(db.pool, "messages", true, "owner");
     expect(await receiveMessages(db.pool, keyring, bridgeInput.parse({ items: [item(4)] }), "owner")).toEqual({ added: 1 });
+  });
+
+  it("montre l'état de la relève sans rien de ce que contiennent les messages", async () => {
+    expect((await relayOverview(db.pool)).state).toBe("never");
+    const { token, record } = await createCaptureToken(db.pool, { label: "Relève du Mac", scope: "messages" }, "owner");
+    const owner = (await authenticateCaptureToken(db.pool, token, "messages"))!;
+    let overview = await relayOverview(db.pool);
+    expect(overview.state).toBe("fresh");
+    expect(overview.report).toBeNull();
+    expect(overview.lastReceived.Messenger).toBeInstanceOf(Date);
+
+    const checked = new Date().toISOString();
+    const report = (state: string) => ({ status: { version: "2.0", accounts: [{ platform: "Messenger", state, checked, added: 1 }] } });
+    const principal = { kind: "token", scope: "messages", tokenId: owner.id } as const;
+    await runAction(db.pool, principal, "messages.relay.report", report("ok"), {});
+    await runAction(db.pool, principal, "messages.relay.report", report("ok"), {});
+    await runAction(db.pool, principal, "messages.relay.report", report("disconnected"), {});
+    overview = await relayOverview(db.pool);
+    expect(overview.report).toMatchObject({ version: "2.0", accounts: [{ platform: "Messenger", state: "disconnected" }] });
+    // Un événement par changement d'état, pas un par passage.
+    expect((await listEvents(db.pool, { type: "messages.relay_changed" })).length).toBe(2);
+
+    // Un texte libre ou un champ en plus n'entre pas : seul l'état fermé passe.
+    expect(relayReportInput.safeParse(report("Compte de Jean Dupont")).success).toBe(false);
+    expect(relayReportInput.safeParse({ status: { version: "2.0", accounts: [], text: "x" } }).success).toBe(false);
+    // Le jeton de capture de tâches ne dépose pas de bilan.
+    await expect(
+      runAction(db.pool, { kind: "token", scope: "capture", tokenId: owner.id }, "messages.relay.report", report("ok"), {}),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    // Deux jetons actifs : le second signale l'ancien jeton à révoquer.
+    const second = await createCaptureToken(db.pool, { label: "Nouveau jeton", scope: "messages" }, "owner");
+    expect((await relayOverview(db.pool)).activeTokens).toHaveLength(2);
+    await revokeCaptureToken(db.pool, record.id, "owner");
+    overview = await relayOverview(db.pool);
+    expect(overview.activeTokens.map((t) => t.hint)).toEqual([second.record.hint]);
+    // Le bilan du jeton révoqué ne s'affiche plus.
+    expect(overview.report).toBeNull();
+    await reportRelay(db.pool, second.record.id, relayReportInput.parse(report("ok")), "owner");
+    expect((await relayOverview(db.pool)).report?.accounts[0]?.state).toBe("ok");
   });
 });

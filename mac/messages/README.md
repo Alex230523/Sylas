@@ -1,44 +1,50 @@
-# Relève locale de SYLAS
+# Messages sur le Mac
 
-Le service « Partager avec SYLAS » reste indépendant. Pour la relève automatique, utilise le service ci-dessous ou le mode Terminal, un seul à la fois.
+Deux outils, indépendants l'un de l'autre :
 
-## Agent Python déjà installé
+| Outil                   | Ce qu'il fait                                                                                                           | Fichiers                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| **Relève automatique**  | Toutes les deux minutes, lit dans Beeper Desktop les nouveaux textes privés **entrants** et les dépose dans SYLAS.      | `releve.py`, `automatique/`  |
+| **Partager avec SYLAS** | Menu Services de macOS : copie un texte sélectionné et ouvre « Ajouter un message » dans SYLAS. Rien n'est envoyé seul. | `main.swift`, `installer.sh` |
 
-Si le service local.sylas.releve est chargé, conserve-le. N’active pas le service Swift en parallèle.
-Vérifie avec la commande suivante.
+La relève ne marque rien comme lu, n'envoie rien, ne supprime rien dans Beeper. Elle lit les comptes
+personnels choisis à l'installation (WhatsApp personnel, Messenger, Instagram, LinkedIn) et rien d'autre.
 
-    /usr/bin/python3 -I "$HOME/Library/Application Support/SYLAS-Relève/agent.py" status
+## Une seule relève officielle : l'agent Python
 
-La version Python et le badge Chrome sont conservés dans le dossier automatique.
-Un remplacement de jeton par réinstallation change la date de départ.
-Pour les tests locaux, lance aussi la suite dans automatique avec python3 -m unittest.
+Le 19/12/2026, deux implémentations coexistaient : l'agent Python (`automatique/agent.py`, service
+`local.sylas.releve`) et un agent Swift (`agent.swift`, service `be.sylas.messages.releve`). **L'agent
+Python est l'implémentation officielle** et la seule maintenue :
 
-## Activer le service Swift
+- c'est celui qui tourne sur le Mac depuis le 18/12 (4 comptes sur 4 à jour) ;
+- il est testé en CI (`test_agent.py`, `test_releve.py`), sans Trousseau ni réseau ;
+- il garde ses jetons dans le Trousseau sans jamais les passer en argument d'une commande.
 
-1. Vérifie que le serveur SYLAS a reçu la migration 0063 (anciennement 0061) et la route de dépôt. Arrête une éventuelle relève en Terminal avec Ctrl+C.
-2. Connecte dans Beeper Desktop les comptes personnels souhaités. Active son API locale et crée un jeton de lecture seule. Garde Beeper ouvert pendant la relève. Pour une reprise sans intervention, ajoute Beeper aux applications ouvertes avec ta session Mac.
-3. Dans SYLAS, ouvre Réglages → Raccourcis iOS et crée un jeton Messages.
-4. Depuis la racine du dépôt, exécute la commande suivante.
+L'agent Swift a été retiré du dépôt. `service.sh` ne sert plus qu'à vérifier qu'il ne tourne pas
+(`bash mac/messages/service.sh etat`) et à le retirer s'il avait été installé (`… retirer`).
+**Jamais les deux en même temps** : l'agent Python refuse de s'installer si le service Swift est chargé.
+
+Détails de l'agent (installation, mise à jour, vérification, retrait) : [automatique/README.md](automatique/README.md).
+
+## Mode Terminal (dépannage)
+
+`/usr/bin/python3 mac/messages/releve.py` lance une relève tant que la fenêtre reste ouverte. Elle ne
+garde pas sa progression. Ne la lance jamais pendant que le service tourne (l'agent refuse alors de
+s'installer, et les deux enverraient les mêmes messages — SYLAS les dédoublonne, mais c'est inutile).
+
+## Partager avec SYLAS
 
 ```bash
-bash mac/messages/service.sh installer
+bash mac/messages/installer.sh https://ton-domaine.ts.net
 ```
 
-Vérifie le domaine affiché. Saisis les jetons dans les invites masquées et choisis les numéros des comptes séparés par des espaces. Exclus les comptes professionnels. Les autorisations de l’API peuvent être plus larges que la sélection. La relève retient uniquement les textes privés entrants des comptes sélectionnés. Les comptes WhatsApp Business ne sont pas distingués automatiquement si Beeper leur attribue le même nom de réseau.
+Sélectionne du texte dans n'importe quelle application, puis Services → Partager avec SYLAS. Le texte
+reste au plus 90 secondes dans le presse-papiers, puis SYLAS s'ouvre sur « Ajouter un message » : tu
+vérifies avant d'enregistrer.
 
-Le programme vérifie les jetons avant leur enregistrement dans le trousseau macOS. Le service utilisateur démarre à l’ouverture de session et tente un passage toutes les deux minutes. Le Terminal peut être fermé. Une veille du Mac, une déconnexion ou la fermeture de Beeper interrompt la relève. Après reprise, le service repart du dernier passage réussi de chaque compte, avec cinq minutes de recouvrement et douze heures de rattrapage maximum par compte et par passage. Seuls les textes encore disponibles dans Beeper peuvent être récupérés. Les messages antérieurs à la première configuration sont exclus.
+## Ce qu'il ne faut jamais faire
 
-## Vérifier et piloter
-
-Envoie un message test depuis un autre compte, puis vérifie la présence d’un seul extrait dans Messages après deux passages. Un bilan local décrit le dernier passage, indépendamment de l’état actuel de Beeper. Le fichier etat.json contient les dates, les compteurs, les plateformes et des empreintes de compte. Les extraits sont limités à 4 000 unités UTF-16. Les lectures, suppressions et modifications ne sont pas synchronisées.
-
-| Commande depuis le dépôt                 | Effet                                                                   |
-| ---------------------------------------- | ----------------------------------------------------------------------- |
-| `bash mac/messages/service.sh etat`      | Affiche le dernier bilan et le statut du service                        |
-| `bash mac/messages/service.sh pause`     | Suspend les passages et le démarrage automatique                        |
-| `bash mac/messages/service.sh reprendre` | Reprend avec les jetons et dates existants                              |
-| `bash mac/messages/service.sh installer` | Reconfigure les comptes et les jetons, avec une nouvelle date de départ |
-| `bash mac/messages/service.sh retirer`   | Retire le service, ses jetons locaux et son bilan                       |
-| `bash mac/messages/service.sh test`      | Vérifie la compilation et le lancement sans accès au trousseau          |
-
-Pour révoquer les jetons, utilise aussi les réglages de Beeper et de SYLAS. Le retrait du service laisse les extraits existants dans SYLAS. Pour remplacer un programme déjà installé par une nouvelle version, retire-le puis réinstalle-le. Le mode temporaire `/usr/bin/python3 mac/messages/releve.py` conserve sa configuration uniquement pendant son exécution.
+- Afficher, coller ou partager un jeton (Beeper ou SYLAS), `.env`, ou le contenu du Trousseau.
+- Désactiver la vérification TLS. L'agent exporte les certificats racines du système pour son propre
+  Python, la vérification reste active.
+- Modifier l'empreinte de `releve.py` dans `agent.py` pour faire passer une version non relue.

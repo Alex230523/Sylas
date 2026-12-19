@@ -14,6 +14,8 @@ import { listSlackWaiting } from "@/domains/mail/slack";
 import { fromSlack } from "@/domains/messages/inbox";
 import { MessageInbox } from "@/components/messages/inbox";
 import { formatAgo } from "@/components/format";
+import { RelayLine } from "@/components/messages/relay";
+import { relayOverview } from "@/domains/messages/relay";
 
 export const metadata = { title: "Messages" };
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ contact?: string; partage?: string }> }) {
@@ -31,11 +33,12 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   }
   const slack = await getConnector(db, SLACK_CONNECTOR_ID);
   const { contact, partage } = await searchParams;
-  const [rows, shared, contacts, all] = await Promise.all([
+  const [rows, shared, contacts, all, relay] = await Promise.all([
     slack?.enabled ? listSlackWaiting(db, { limit: 201 }) : Promise.resolve([]),
     listShared(db, getKeyring()),
     contactOptions(db),
     listContexts(db),
+    relayOverview(db),
   ]);
   const contexts = all.filter((c) => !c.archived_at).map(({ id, label }) => ({ id, label }));
   const names = new Map(contacts.map((c) => [c.id, c.label]));
@@ -68,6 +71,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
                   ? "Slack · Dernière synchronisation " + formatAgo(slack.last_success_at)
                   : "Slack · Première synchronisation en attente."}
       </p>
+      {relay.state !== "never" && <RelayLine relay={relay} />}
       <ShareMessage source={partage} />
       {items.length > 200 && <p>Recherche limitée aux 200 éléments les plus récents.</p>}
       {

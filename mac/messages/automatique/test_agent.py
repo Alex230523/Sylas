@@ -27,9 +27,13 @@ class Test(unittest.TestCase):
         self.sent=[]
         self.received=[]
         self.routes=[]
+        self.reports=[]
         def request(host,route,token,body=None):
             if host:
                 if body.get("check"): return {"ok":True}
+                if "status" in body:
+                    self.reports.append(body["status"])
+                    return {"ok":True}
                 self.sent.extend(body["items"])
                 return {"ok":True,"added":len(body["items"])}
             if route=="/v1/accounts":return self.accounts
@@ -92,6 +96,54 @@ class Test(unittest.TestCase):
         self.assertFalse(self.m.load_state(self.path,self.cfg)["accounts"])
     def test_missing_status(self):
         self.assertEqual(b.status(),"À vérifier")
+    def test_report(self):
+        self.sync()
+        self.assertEqual(len(self.reports),1)
+        report=self.reports[0]
+        self.assertEqual(report["version"],a.VERSION)
+        self.assertEqual([(r["platform"],r["state"],r["added"]) for r in report["accounts"]],[("Messenger","ok",0)])
+        self.assertNotIn("demo",json.dumps(report))
+    def test_report_states(self):
+        self.accounts.clear()
+        self.sync()
+        self.assertEqual(self.reports[-1]["accounts"][0]["state"],"disconnected")
+        for text,state in [("Beeper · HTTP 401. Vérifie le jeton et sa portée.","beeper_error"),("SYLAS · HTTP 500.","sylas_error"),
+                           ("Rattrapage en cours","catching_up"),("contenu inattendu","error")]:
+            self.assertEqual(a.account_state(text),state)
+    def test_report_old_server(self):
+        request=self.m.request
+        def old(host,route,token,body=None):
+            if host and "status" in body: raise self.m.Failure("SYLAS · HTTP 400.")
+            return request(host,route,token,body)
+        self.m.request=old
+        self.assertEqual(self.sync()["status"],"À jour")
+        self.assertEqual(b.status(),"1/1 comptes à jour")
+    def test_missing_repository(self):
+        def gone(): raise self.m.Failure("Domaine SYLAS absent de deploy/.env.")
+        self.m.domain=gone
+        self.assertEqual(self.sync()["status"],"À jour")
+    def test_trusted_repository_version(self):
+        # Modifier releve.py demande de relire la nouvelle version et d'ajouter son empreinte à TRUSTED.
+        self.assertIn(a.fingerprint(a.REPO_SOURCE.read_bytes()),a.TRUSTED)
+    def test_missing_installed_copy(self):
+        a.SOURCE.unlink()
+        with self.assertRaisesRegex(a.Problem,"update"): a.load_source()
+    def test_update_keeps_configuration(self):
+        a.SOURCE.unlink()
+        a.PLIST.write_bytes(b"")
+        progress=self.base/"progression.json"
+        progress.write_text("{}")
+        calls=[]
+        with patch.object(a,"launch",side_effect=lambda *cmd: calls.append(cmd) or 0),patch.object(a,"keychain") as keychain,patch.object(time,"sleep"),contextlib.redirect_stdout(io.StringIO()):
+            a.update()
+        keychain.assert_not_called()
+        self.assertIn(a.fingerprint(a.SOURCE.read_bytes()),a.TRUSTED)
+        self.assertEqual(progress.read_text(),"{}")
+        self.assertTrue((self.base/"agent.py").exists())
+        self.assertIn(("kickstart",a.GUI+"/"+a.LABEL),calls)
+    def test_update_requires_install(self):
+        with patch.object(a,"launch",return_value=1):
+            with self.assertRaisesRegex(a.Problem,"install"): a.update()
     def test_refuse_parallel(self):
         with patch.object(a,"launch",return_value=0),patch.object(a.sp,"run",return_value=Mock(returncode=1)),patch.object(sys.stdin,"isatty",return_value=True):
             with self.assertRaisesRegex(a.Problem,"Swift"):

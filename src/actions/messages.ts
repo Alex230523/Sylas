@@ -2,7 +2,9 @@ import { z } from "zod";
 import { dismissSlackWaiting, slackWaitingToTask } from "../domains/mail/slack";
 import { bridgeInput, receiveMessages } from "../domains/messages/bridge";
 import { linkInput, saveLinks } from "../domains/messages/links";
+import { relayReportInput, reportRelay } from "../domains/messages/relay";
 import { deleteShared, shareMessage, shareSchema } from "../domains/messages/shared";
+import { AppError } from "../lib/errors";
 import { defineAction, keyringOf } from "./action";
 
 /**
@@ -75,4 +77,19 @@ export const deleteSharedAction = defineAction({
   agents: "forbidden",
   input: z.strictObject({ id: z.uuid() }),
   run: ({ db, actor }, { id }) => deleteShared(db, id, actor),
+});
+
+export const relayReportAction = defineAction({
+  name: "messages.relay.report",
+  module: "messages",
+  summary: "Noter le bilan d'un passage de la relève du Mac (états par compte, sans contenu)",
+  effect: "update",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: relayReportInput,
+  run: ({ db, actor, principal }, input) => {
+    // Le bilan appartient au jeton qui l'envoie : seul l'agent du Mac en a un.
+    if (principal.kind !== "token") throw new AppError("FORBIDDEN", "Bilan réservé à la relève du Mac.");
+    return reportRelay(db, principal.tokenId, input, actor);
+  },
 });

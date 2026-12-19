@@ -14,14 +14,13 @@ export async function POST(request: Request) {
     if (!allowRequest("messages:" + owner.id, 30, 60000)) throw new AppError("RATE_LIMITED", "Trop de lots reçus.");
     const body = await readJson(request, z.unknown(), 512 * 1024);
     if (z.strictObject({ check: z.literal(true) }).safeParse(body).success) return json({ ok: true });
-    const result = await runAction(
-      getPool(),
-      { kind: "token", scope: "messages", tokenId: owner.id },
-      "messages.receive",
-      body,
-      requestMeta(request),
-      { keyring: getKeyring },
-    );
+    const principal = { kind: "token", scope: "messages", tokenId: owner.id } as const;
+    // Bilan d'un passage (agent 2.x) : états par compte, sans contenu. Le reste est un lot de messages.
+    if (body && typeof body === "object" && "status" in body) {
+      await runAction(getPool(), principal, "messages.relay.report", body, requestMeta(request));
+      return json({ ok: true });
+    }
+    const result = await runAction(getPool(), principal, "messages.receive", body, requestMeta(request), { keyring: getKeyring });
     return json({ ok: true, added: result.added });
   } catch (error) {
     return failure(error);
