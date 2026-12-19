@@ -166,6 +166,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const agendaOn = on("agenda");
   const tasksOn = on("taches");
   const mailsOn = on("mails");
+  const messagesOn = on("messages");
   const assistantOn = on("assistant");
   const hubOn = on("mega-hub");
   const crmOn = on("crm");
@@ -693,7 +694,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // « On t'attend » : les mails à traiter qui demandent une réponse (le tri l'a dit), les plus urgents d'abord.
   const replyMails = mails.filter((m) => m.triage.needsReply !== false).slice(0, 3);
   // Lot 20 : ce qui attend une réponse dans Slack (messages privés, mentions), relevé par le connecteur.
-  const slackWaiting = await listSlackWaiting(pool, { limit: 4 });
+  // Slack appartient au module Messages depuis l'intégration du 19/12/2026 : coupé, il ne s'affiche plus ici.
+  const slackWaiting = messagesOn ? await listSlackWaiting(pool, { limit: 4 }) : [];
   const pendingVisit = rotation?.pending[0] ?? null;
   // Une remarque écartée ne revient pas de la journée (plan unique 11).
   const showLight = lightSession && plan?.kind === "planned" && !dismissed.has("seance-allegee");

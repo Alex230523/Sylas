@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mailFailure } from "@/connectors/mail-failure";
+import { failureDiagnostic, mailFailure } from "@/connectors/mail-failure";
 import { ConnectorAuthError } from "@/connectors/types";
 import { ApiStatusError, createBearerFetch } from "@/connectors/http-json";
 import { AppError } from "@/lib/errors";
@@ -16,6 +16,19 @@ describe("Diagnostic du branchement des mails", () => {
     expect(mailFailure("microsoft", "autorisation", new ConnectorAuthError("(invalid_grant)")).message).toContain("Code refusé");
     expect(mailFailure("microsoft", "profil", new ConnectorAuthError("refus")).message).toContain("User.Read");
     expect(mailFailure("google", "profil", new ApiStatusError("privé", 503)).message).toContain("HTTP 503");
+  });
+  it("garde pour le journal la classe, le statut et le code OAuth, jamais le message", () => {
+    const secret = "code=4/0AbCdEf jeton";
+    expect(failureDiagnostic(mailFailure("microsoft", "autorisation", new ConnectorAuthError(`(invalid_client) ${secret}`)))).toEqual({
+      type: "ConnectorAuthError",
+      code: "invalid_client",
+    });
+    expect(failureDiagnostic(mailFailure("google", "profil", new ApiStatusError(secret, 503)))).toEqual({
+      type: "ApiStatusError",
+      status: 503,
+    });
+    expect(JSON.stringify(failureDiagnostic(mailFailure("google", "enregistrement", new Error(secret))))).not.toContain("jeton");
+    expect(failureDiagnostic(new AppError("CONFLICT", "déjà relié"))).toBeNull();
   });
   it("préserve les erreurs applicatives déjà explicites", () => {
     const error = new AppError("RECENT_AUTH_REQUIRED");
