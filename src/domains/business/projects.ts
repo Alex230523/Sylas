@@ -51,6 +51,30 @@ export async function setProjectSettings(db: Queryable, input: z.infer<typeof pr
   });
 }
 
+/**
+ * Plan unique 29 : Alex vient d'ouvrir la fenêtre du projet. La carte résumera ce qui a changé depuis.
+ * Une ouverture dans les cinq minutes qui suivent la précédente ne compte pas : rouvrir la fenêtre pour
+ * une deuxième chose n'efface pas le résumé, et le journal des événements ne se remplit pas d'allers-retours.
+ * Rend `true` si la visite a été notée.
+ */
+export async function markProjectSeen(db: Queryable, contextId: string, actor: Actor, now = new Date()): Promise<boolean> {
+  return withTransaction(db, async (client) => {
+    const context = (
+      await client.query<{ id: string; parent_id: string | null }>(`SELECT id, parent_id FROM contexts WHERE id = $1`, [contextId])
+    ).rows[0];
+    if (!context || !isProjectContext(context)) throw new AppError("NOT_FOUND", "Ce projet n'existe pas.");
+    const updated = await client.query(
+      `INSERT INTO project_settings (context_id, seen_at) VALUES ($1, $2)
+       ON CONFLICT (context_id) DO UPDATE SET seen_at = EXCLUDED.seen_at
+        WHERE project_settings.seen_at IS NULL OR project_settings.seen_at < $2::timestamptz - interval '5 minutes'`,
+      [contextId, now],
+    );
+    if (!updated.rowCount) return false;
+    await emitEvent(client, { type: "project.seen", actor, payload: {} });
+    return true;
+  });
+}
+
 /** Statut et étoile d'un projet ; sans ligne, il est actif et pas favori. */
 export async function getProjectSettings(db: Queryable, contextId: string): Promise<{ status: ProjectStatus; favorite: boolean }> {
   const row = (
@@ -71,6 +95,11 @@ export type ProjectPilotage = {
   lastActivity: Date | null;
   /** Qui on attend (tâches « en attente » qui nomment quelqu'un). */
   waiting: Waiting | null;
+  /**
+   * Plan unique 29 : la dernière ouverture du projet, et ce qui est arrivé depuis (mails reçus, tâches
+   * ajoutées, tâches faites). Null tant que le projet n'a jamais été ouvert.
+   */
+  sinceVisit: { seenAt: Date; mails: number; newTasks: number; doneTasks: number } | null;
 };
 
 /** Combien de jours devant soi on cherche le prochain rendez-vous d'un projet. */
@@ -83,24 +112,42 @@ const EMPTY: ProjectPilotage = {
   counts: { mails: 0, documents: 0, contacts: 0 },
   lastActivity: null,
   waiting: null,
+  sinceVisit: null,
 };
 
 export async function projectPilotage(db: Queryable, contextIds: readonly string[], now: Date): Promise<Map<string, ProjectPilotage>> {
   const out = new Map(contextIds.map((id) => [id, { ...EMPTY, counts: { ...EMPTY.counts } }]));
   if (!contextIds.length) return out;
   const [settings, counts, events, waiting] = await Promise.all([
-    db.query<{ context_id: string; status: ProjectStatus; favorite: boolean }>(
-      `SELECT context_id, status, favorite FROM project_settings WHERE context_id = ANY($1::text[])`,
+    db.query<{ context_id: string; status: ProjectStatus; favorite: boolean; seen_at: Date | null }>(
+      `SELECT context_id, status, favorite, seen_at FROM project_settings WHERE context_id = ANY($1::text[])`,
       [contextIds],
     ),
-    db.query<{ context_id: string; mails: number; documents: number; contacts: number; last_activity: Date | null }>(
+    // Depuis la dernière visite : un mail compte à son arrivée dans SYLAS, une tâche à sa création et
+    // à sa fin. Une tâche faite peut être archivée ensuite : elle compte quand même.
+    db.query<{
+      context_id: string;
+      mails: number;
+      documents: number;
+      contacts: number;
+      last_activity: Date | null;
+      new_mails: number;
+      new_tasks: number;
+      done_tasks: number;
+    }>(
       `SELECT i.context_id,
-              count(*) FILTER (WHERE i.kind = 'mail' AND m.folder = 'inbox' AND m.handled_at IS NULL)::int AS mails,
-              count(*) FILTER (WHERE i.kind = 'document')::int AS documents,
-              count(*) FILTER (WHERE i.kind = 'person')::int AS contacts,
-              max(i.updated_at) AS last_activity
-         FROM items i LEFT JOIN mail_messages m ON m.item_id = i.id
-        WHERE i.archived_at IS NULL AND i.context_id = ANY($1::text[])
+              count(*) FILTER (WHERE i.archived_at IS NULL AND i.kind = 'mail' AND m.folder = 'inbox' AND m.handled_at IS NULL)::int AS mails,
+              count(*) FILTER (WHERE i.archived_at IS NULL AND i.kind = 'document')::int AS documents,
+              count(*) FILTER (WHERE i.archived_at IS NULL AND i.kind = 'person')::int AS contacts,
+              max(i.updated_at) FILTER (WHERE i.archived_at IS NULL) AS last_activity,
+              count(*) FILTER (WHERE i.kind = 'mail' AND i.created_at > ps.seen_at)::int AS new_mails,
+              count(*) FILTER (WHERE i.kind = 'task' AND i.created_at > ps.seen_at)::int AS new_tasks,
+              count(*) FILTER (WHERE i.kind = 'task' AND t.status = 'done' AND t.completed_at > ps.seen_at)::int AS done_tasks
+         FROM items i
+         LEFT JOIN mail_messages m ON m.item_id = i.id
+         LEFT JOIN tasks t ON t.item_id = i.id
+         LEFT JOIN project_settings ps ON ps.context_id = i.context_id
+        WHERE i.context_id = ANY($1::text[]) AND (i.archived_at IS NULL OR (ps.seen_at IS NOT NULL AND i.updated_at > ps.seen_at))
         GROUP BY i.context_id`,
       [contextIds],
     ),
@@ -108,11 +155,18 @@ export async function projectPilotage(db: Queryable, contextIds: readonly string
     listTasks(db, { view: "en-attente", limit: 500 }),
   ]);
   for (const [id, p] of out) p.waiting = waitingOf(waiting, id);
-  for (const s of settings.rows) Object.assign(out.get(s.context_id)!, { status: s.status, favorite: s.favorite });
+  for (const s of settings.rows) {
+    Object.assign(out.get(s.context_id)!, {
+      status: s.status,
+      favorite: s.favorite,
+      sinceVisit: s.seen_at ? { seenAt: s.seen_at, mails: 0, newTasks: 0, doneTasks: 0 } : null,
+    });
+  }
   for (const c of counts.rows) {
     const p = out.get(c.context_id)!;
     p.counts = { mails: c.mails, documents: c.documents, contacts: c.contacts };
     p.lastActivity = c.last_activity;
+    if (p.sinceVisit) Object.assign(p.sinceVisit, { mails: c.new_mails, newTasks: c.new_tasks, doneTasks: c.done_tasks });
   }
   // listOccurrences rend les occurrences dans l'ordre : la première d'une casquette est la prochaine.
   for (const o of events) {

@@ -49,8 +49,8 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 25  | Prévision financière commune                                | —          | **fait**     | #149, voir ci-dessous |
 | 26  | Page Finances                                               | 25         | **fait**     | #150, voir ci-dessous |
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | **fait**     | #152, voir ci-dessous |
-| 28  | Projets : vue de pilotage                                   | 01         | **en revue** | voir ci-dessous       |
-| 29  | Cartes Mes projets                                          | 01, 28     | à faire      |                       |
+| 28  | Projets : vue de pilotage                                   | 01         | **fait**     | #153, voir ci-dessous |
+| 29  | Cartes Mes projets                                          | 01, 28     | **en revue** | voir ci-dessous       |
 | 30  | Fenêtre projet commune                                      | 07, 29     | à faire      |                       |
 | 31  | Tigerstorm : club et défraiements                           | 30         | à faire      |                       |
 | 32  | Tigerstorm : finances du club                               | 30, 25     | à faire      |                       |
@@ -605,6 +605,26 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Sources manquantes.** Les prochaines actions viennent des tâches de la casquette ; un projet sans tâche ni rendez-vous le dit. Les contacts liés sont ceux rangés sous la casquette (pas encore les participants des rendez-vous).
 
 **Non vérifié ici.** De vraies applications branchées (Parasport Manager, Prêt, Volte) ; Safari et l'iPhone.
+
+## Étape 29 — Cartes Mes projets
+
+**Existant (vérifié sur la branche de l'étape 28, `plan-28-pilotage-projets`).** Les cartes avaient bulles d'état, trois chiffres et leur tendance en mots (« en hausse », dite par l'application), et un lien CSS qui couvrait toute la carte : impossible d'y poser une autre cible. L'historique des indicateurs (`hub_metric_snapshots`, lot 14B) n'était lu que par la fenêtre du projet. La maquette M1 n'est pas jointe au plan : la carte suit sa description écrite.
+
+**Ce qui change.**
+
+- **En-tête** : initiale colorée (couleur de la casquette en bordure et en teinte, lettre sombre pour rester lisible), nom, sous-titre (l'application qui alimente la carte, ou « Sans application branchée »). **Seul l'en-tête ouvre le projet** ; le reste de la carte n'est plus couvert.
+- **Trois chiffres au plus**, chacun avec sa courbe et son écart (« +3 (+8 %) ») sur **7 jours**, **1 mois** (défaut) ou **1 an**, au choix sur la carte sans recharger. Les chiffres viennent de l'historique du hub. **Un écart ne s'affiche que sur une série comparable** : un point connu au début de la période (à 10 % près : un jour sur 7, trois sur un mois, 37 sur un an) et un plus récent ; sinon la carte dit « pas d'écart : historique depuis le … », ou à défaut la tendance « selon l'application », ou « pas encore d'historique ».
+- **Depuis la dernière visite** : ouvrir la fenêtre d'un projet note la visite (`project_settings.seen_at`, migration `202612191936_projets_derniere_visite`, action `business.project.seen`, `POST /api/projets/<casquette>/vu`, événement `project.seen` sans contenu ; une réouverture dans les cinq minutes ne compte pas). La carte dit ensuite « Depuis ta dernière visite (il y a 2 j) : 2 mails arrivés, 1 tâche faite, Fauteuils suivis +3. », « Rien de neuf depuis… », ou, jamais ouvert, « Première visite : rien à comparer pour l'instant ». Compté dans la requête existante : le pilotage reste à quatre requêtes, l'historique en ajoute une, quel que soit le nombre de projets.
+- **Deux actions** par carte, selon le projet et les modules allumés : Tigerstorm « Noter un défraiement » (la fenêtre s'ouvre sur ce formulaire, `?action=defraiement`) ; Prêt « Noter un versement » (`?action=versement`) ; une application branchée « Demandes et tâches (n) » (méga hub) ; puis « Mails du projet », « Ajouter un sponsor », « Documents ». Un module éteint retire son action ; un proche n'a accès à rien de tout cela.
+- **Aujourd'hui et /hub** montrent la même carte ; le pilotage de l'étape 28 reste sous la carte dans /hub.
+
+**États.** Vide (aucun projet, ou aucun dans le filtre), sans application (sous-titre), application sans chiffre (« Aucun chiffre envoyé pour l'instant »), application en erreur (ligne Chiffres du pilotage), pas d'historique, première visite. Hors ligne, la visite n'est pas notée et rien ne casse. Aucun chiffre inventé : sans historique, ni courbe ni écart.
+
+**Tests.** Unitaires (+11, `project-cards-29`) : écarts sur un an d'historique, historique trop court (aucun écart), lecture manquée dans la tolérance ou non, base à zéro, changement depuis la visite, résumé, actions par projet et par module, actions de fenêtre connues, visite interdite à une IA, carte assemblée. Intégration (+1, `projects-pilotage`) : visite notée une fois en cinq minutes, refus pour une catégorie, mails et tâches ajoutés et faits depuis (tâche faite puis rangée comprise), événement sans contenu. E2E `lot-14b` « plan 29 » : initiale, sous-titre, écart sur 1 mois puis 7 jours et 1 an avec un an d'historique fictif, première visite, carte sans application ni chiffre, clic hors de l'en-tête sans effet, actions de Tigerstorm, Prêt et Parasport Manager chacune seule, visite puis retour (« Rien de neuf ») puis une tâche ajoutée, Aujourd'hui, 390 px, axe. Les tests existants qui cliquaient au bas de la carte cliquent maintenant l'en-tête.
+
+**Sources manquantes.** M1 (maquette non jointe). L'historique ne commence qu'au premier jour où l'application a été lue : sur la vraie base, les écarts sur un an apparaîtront avec le temps. Pas de lien direct vers l'application elle-même (son adresse n'est pas toujours connue).
+
+**Non vérifié ici.** Les vraies applications (Parasport Manager, Prêt, Volte) ; Safari et l'iPhone.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

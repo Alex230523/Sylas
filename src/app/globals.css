@@ -5104,28 +5104,124 @@ tr[aria-current="true"] td {
 .projects h3 a {
   color: var(--text);
 }
-/* Toute la carte d'un projet est cliquable : le lien du titre s'étend sur elle. */
+/*
+ * Plan unique 29 : seul l'en-tête d'une carte (initiale, nom, sous-titre) ouvre le projet ; le lien
+ * du nom s'étend sur lui. Les chiffres, la période et les actions restent des cibles à part.
+ */
 .projects > li {
+  transition: box-shadow 0.15s ease;
+}
+.projects > li:has(.pc-head:hover) {
+  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.1);
+}
+.pc-head {
   position: relative;
-  transition:
-    box-shadow 0.15s ease,
-    transform 0.12s ease;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--radius-small);
 }
 .projects .card-link::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -4px;
   border-radius: inherit;
 }
-.projects > li:hover {
-  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.1);
-  transform: translateY(-1px);
-}
-.projects > li:has(.card-link:focus-visible) {
+.pc-head:has(.card-link:focus-visible) {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
-/* Plan unique 28 : le pilotage d'un projet (vue complète de /hub). Ses liens passent au-dessus du lien de la carte. */
+/* L'initiale garde le texte sombre : une couleur de casquette claire (orange, jaune) ne le rendrait pas lisible en blanc. */
+.pc-initial {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 2px solid var(--chip, var(--accent));
+  background: color-mix(in srgb, var(--chip, var(--accent)) 16%, var(--panel));
+  color: var(--text);
+  font-weight: 700;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pc-id {
+  min-width: 0;
+}
+.pc-sub {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.pc-figures {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pc-figures > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: baseline;
+}
+.pc-figures dt {
+  font-size: 12px;
+  color: var(--text-soft);
+  min-width: 0;
+}
+.pc-figures dd {
+  margin: 0;
+}
+.pc-value {
+  font-weight: 600;
+  font-size: 15px;
+}
+.pc-trend {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pc-spark {
+  flex: none;
+  width: 88px;
+  height: 22px;
+}
+.pc-spark polyline {
+  stroke: var(--chip, var(--accent));
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.projects .switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.projects .segmented {
+  display: flex;
+}
+.projects .segmented > button {
+  flex: 1;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.pc-since {
+  margin: 0;
+}
+.pc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+.pc-actions .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+/* Plan unique 28 : le pilotage d'un projet (vue complète de /hub). */
 .pilot {
   margin: 0;
   display: flex;
@@ -5150,10 +5246,6 @@ tr[aria-current="true"] td {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.projects .pilot a {
-  position: relative;
-  z-index: 1;
 }
 .pilot-star {
   color: #b45309;

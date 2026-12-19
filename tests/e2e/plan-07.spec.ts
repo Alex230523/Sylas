@@ -147,7 +147,7 @@ test("un lien suivi depuis la fenêtre la ferme, et la page suivante répond", a
   }
 });
 
-test("la carte entière s'ouvre au clavier et au toucher ; le lien direct est une page", async ({ browser }) => {
+test("l'en-tête de la carte s'ouvre au clavier et au toucher ; le lien direct est une page", async ({ browser }) => {
   await page.goto("/");
   await card("Tigerstorm").focus();
   await page.keyboard.press("Enter");
@@ -175,9 +175,10 @@ test("la carte entière s'ouvre au clavier et au toucher ; le lien direct est un
       .getByRole("listitem")
       .filter({ has: touch.getByRole("link", { name: "Prêt", exact: true }) });
     await item.scrollIntoViewIfNeeded();
-    const box = (await item.boundingBox())!;
-    // Un toucher loin du titre, en bas de la carte : la carte entière est la cible.
-    await touch.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 10);
+    // Un toucher loin du titre, au bas de l'en-tête de la carte (initiale, nom, sous-titre) : tout l'en-tête est
+    // la cible. Depuis le plan unique 29, le reste de la carte porte ses propres actions et n'ouvre pas le projet.
+    const box = (await item.locator(".pc-head").boundingBox())!;
+    await touch.touchscreen.tap(box.x + box.width - 10, box.y + box.height - 4);
     await expect(touch.getByRole("dialog", { name: "Prêt" })).toBeVisible();
     await touch.getByRole("dialog", { name: "Prêt" }).getByRole("button", { name: "Fermer" }).tap();
     await expect(touch).toHaveURL(`${E2E_BASE_URL}/`);

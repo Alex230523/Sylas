@@ -1,18 +1,34 @@
 import Link from "next/link";
-import type { CSSProperties } from "react";
 import { Empty, Panel } from "../hud";
-import { formatAgo, formatDay, formatTime } from "../format";
-import { localDate } from "@/lib/time";
-import { PROJECT_STATUS_LABELS, type ProjectFilter, type ProjectOrder } from "@/domains/business/project-arrange";
+import { ProjectCardItem } from "./project-card";
+import type { ProjectFilter, ProjectOrder, ProjectStatus } from "@/domains/business/project-arrange";
+import type { HistoryRange } from "@/domains/business/format";
+import type { ProjectAction, SinceVisit } from "@/domains/business/project-card";
 import type { Bubbles } from "@/lib/today";
-import type { ProjectStatus } from "@/domains/business/project-arrange";
 
 export type ProjectCard = {
   id: string;
   label: string;
   color: string | null;
   bubbles: Bubbles;
-  metrics: { label: string; value: number; unit: string | null; trend: "up" | "down" | "flat" | null }[];
+  /** Plan unique 29 : sous le nom, les applications qui alimentent la carte (ou leur absence). */
+  subtitle: string;
+  /**
+   * Trois chiffres au plus, avec leur historique : la courbe et l'écart de chaque période. L'écart est
+   * null quand la série ne couvre pas la période (pas d'écart inventé) ; `since` dit depuis quand on sait.
+   */
+  metrics: {
+    label: string;
+    value: number;
+    unit: string | null;
+    trend: "up" | "down" | "flat" | null;
+    since: string | null;
+    ranges: Record<HistoryRange, { change: { delta: number; percent: number | null } | null; points: string }>;
+  }[];
+  /** Ce qui a changé depuis la dernière ouverture du projet ; null avant la première. */
+  sinceVisit: SinceVisit | null;
+  /** Deux actions au plus, selon le projet et les modules allumés. */
+  actions: ProjectAction[];
   hubOpen: number;
   connected: boolean;
   /** Plan unique 28 : de quoi piloter le projet (vue complète de /hub). */
@@ -29,14 +45,12 @@ export type ProjectCard = {
   sources: { label: string; status: string; lastSuccessAt: string | null }[];
 };
 
-const TREND = { up: "en hausse", down: "en baisse", flat: "stable" } as const;
-
 /**
  * Les projets (une carte par casquette professionnelle), avec les bulles
  * qu'Alex a définies : rouge pour aujourd'hui, jaune pour plus tard, bleu
  * pour un rendez-vous de la semaine, vert quand tout est en ordre. Les
  * chiffres viennent de l'application branchée au méga hub ; sans elle, la
- * carte le dit au lieu d'inventer.
+ * carte le dit au lieu d'inventer. La carte elle-même : `project-card.tsx`.
  */
 const FILTER_LABELS: Record<ProjectFilter, string> = {
   actifs: "Actifs",
@@ -46,7 +60,6 @@ const FILTER_LABELS: Record<ProjectFilter, string> = {
   tous: "Tous",
 };
 const ORDER_LABELS: Record<ProjectOrder, string> = { echeance: "Prochaine échéance", activite: "Activité récente" };
-const SOURCE_STATE: Record<string, string> = { error: "en erreur", needs_auth: "à réautoriser", never: "jamais lue" };
 
 /** Les commandes de la vue complète (/hub) : statut et tri, dans l'adresse (le détail d'un projet les garde). */
 export type PilotageControls = {
@@ -103,148 +116,10 @@ export function ProjectsPanel({
       ) : (
         <ul className="projects">
           {projects.map((p) => (
-            <li key={p.id} data-hat={p.id} style={p.color ? ({ "--chip": p.color } as CSSProperties) : undefined}>
-              <h3>
-                {/* Le lien couvre toute la carte (CSS) : un clic n'importe où ouvre la fenêtre du projet. */}
-                <Link href={`/projets/${p.id}`} className="card-link">
-                  {p.label}
-                </Link>
-                {p.favorite && (
-                  <span className="pilot-star">
-                    {" "}
-                    ★<span className="sr"> (favori)</span>
-                  </span>
-                )}
-                {p.status !== "active" && <span className="pilot-status"> {PROJECT_STATUS_LABELS[p.status]}</span>}
-              </h3>
-              <p className="bubbles">
-                {p.bubbles.red > 0 && (
-                  <span className="bubble" data-tone="red">
-                    {p.bubbles.red}
-                    <span className="sr"> pour aujourd&apos;hui ou en retard</span>
-                  </span>
-                )}
-                {p.bubbles.yellow > 0 && (
-                  <span className="bubble" data-tone="yellow">
-                    {p.bubbles.yellow}
-                    <span className="sr"> à faire, pas urgent</span>
-                  </span>
-                )}
-                {p.bubbles.blue > 0 && (
-                  <span className="bubble" data-tone="blue">
-                    {p.bubbles.blue}
-                    <span className="sr"> rendez-vous cette semaine</span>
-                  </span>
-                )}
-                {p.bubbles.ok && (
-                  <span className="bubble" data-tone="green">
-                    ✓<span className="sr"> tout est en ordre</span>
-                  </span>
-                )}
-              </p>
-              {p.metrics.length > 0 ? (
-                <dl className="kpis">
-                  {p.metrics.map((m) => (
-                    <div key={m.label}>
-                      <dt>{m.label}</dt>
-                      <dd>
-                        {m.value.toLocaleString("fr-BE")}
-                        {m.unit ? ` ${m.unit}` : ""}
-                        {m.trend && <span className="tiny soft"> · {TREND[m.trend]}</span>}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="tiny soft">
-                  {p.connected ? "Aucun chiffre envoyé pour l'instant." : "Chiffres : application pas encore branchée."}
-                </p>
-              )}
-              {p.hubOpen > 0 && (
-                <p className="tiny">
-                  {p.hubOpen} ouvert{p.hubOpen > 1 ? "s" : ""} dans l&apos;application
-                </p>
-              )}
-              {full && <Pilotage p={p} />}
-            </li>
+            <ProjectCardItem key={p.id} p={p} full={full} />
           ))}
         </ul>
       )}
     </Panel>
-  );
-}
-
-/** Le pilotage d'un projet, en lignes courtes ; chaque lien passe au-dessus du lien de la carte. */
-function Pilotage({ p }: { p: ProjectCard }) {
-  return (
-    <dl className="pilot">
-      <div>
-        <dt>Prochaine action</dt>
-        <dd>
-          {p.nextAction ? (
-            <Link href={p.nextAction.href}>
-              {p.nextAction.title}
-              {p.nextAction.dueOn ? ` · ${formatDay(p.nextAction.dueOn)}` : ""}
-            </Link>
-          ) : (
-            <span className="soft">aucune tâche ouverte</span>
-          )}
-        </dd>
-      </div>
-      <div>
-        <dt>Prochain rendez-vous</dt>
-        <dd>
-          {p.nextEvent ? (
-            <Link href={p.nextEvent.href}>
-              {p.nextEvent.title} · {formatDay(localDate(new Date(p.nextEvent.start)))}, {formatTime(p.nextEvent.start)}
-            </Link>
-          ) : (
-            <span className="soft">aucun d&apos;ici 90 jours</span>
-          )}
-        </dd>
-      </div>
-      {p.waiting && (
-        <div>
-          <dt>On attend</dt>
-          <dd>
-            <Link href={p.waiting.href}>
-              {p.waiting.who} · {p.waiting.title}
-            </Link>
-            {p.waiting.others > 0 && <span className="soft"> (+ {p.waiting.others})</span>}
-          </dd>
-        </div>
-      )}
-      <div>
-        <dt>Lié</dt>
-        <dd>
-          <Link href={`/mails?vue=tout&casquette=${p.id}`}>
-            {p.counts.mails} mail{p.counts.mails > 1 ? "s" : ""} à traiter
-          </Link>
-          {" · "}
-          <Link href={`/documents?contexte=${p.id}`}>
-            {p.counts.documents} document{p.counts.documents > 1 ? "s" : ""}
-          </Link>
-          {" · "}
-          <Link href={`/contacts?contexte=${p.id}`}>
-            {p.counts.contacts} contact{p.counts.contacts > 1 ? "s" : ""}
-          </Link>
-        </dd>
-      </div>
-      {/* Sans application branchée, la carte le dit déjà au-dessus : pas de doublon. */}
-      {p.sources.length > 0 && (
-        <div>
-          <dt>Chiffres</dt>
-          <dd className="soft">
-            {p.sources
-              .map((s) =>
-                SOURCE_STATE[s.status]
-                  ? `${s.label} ${SOURCE_STATE[s.status]} : ${s.lastSuccessAt ? `derniers chiffres lus ${formatAgo(s.lastSuccessAt)}` : "chiffres indisponibles"}`
-                  : `${s.label}, lus ${formatAgo(s.lastSuccessAt)}`,
-              )
-              .join(" · ")}
-          </dd>
-        </div>
-      )}
-    </dl>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ALLOWANCE_KINDS,
   ALLOWANCE_LABELS,
@@ -395,4 +395,23 @@ export function ProjectSettingsControls({
       <Feedback error={error} notice={notice} />
     </div>
   );
+}
+
+/**
+ * Plan unique 29 : la fenêtre d'un projet note sa propre ouverture (la carte résume ensuite ce qui a
+ * changé depuis), et, ouverte par une action de carte (`?action=`), amène le formulaire visé sous les
+ * yeux, son premier champ prêt. Hors ligne, la visite n'est simplement pas notée.
+ */
+export function WindowOpened({ contextId, focusId }: { contextId: string; focusId: string | null }) {
+  useEffect(() => {
+    api(`/api/projets/${encodeURIComponent(contextId)}/vu`, { method: "POST", body: {} }).catch(() => undefined);
+  }, [contextId]);
+  useEffect(() => {
+    if (!focusId) return;
+    const target = document.getElementById(focusId);
+    if (!target) return;
+    target.scrollIntoView({ block: "center" });
+    target.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea")?.focus({ preventScroll: true });
+  }, [focusId]);
+  return null;
 }

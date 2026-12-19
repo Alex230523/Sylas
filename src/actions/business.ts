@@ -14,7 +14,7 @@ import {
   saveAllowanceCap,
   updateFunding,
 } from "../domains/business/business";
-import { projectSettingsInput, setProjectSettings } from "../domains/business/projects";
+import { markProjectSeen, projectSettingsInput, setProjectSettings } from "../domains/business/projects";
 import { defineAction } from "./action";
 
 /**
@@ -114,4 +114,18 @@ export const setProjectSettingsAction = defineAction({
   agents: "validation",
   input: projectSettingsInput,
   run: ({ db, actor }, input) => setProjectSettings(db, input, actor),
+});
+
+/**
+ * Plan unique 29 : la fenêtre d'un projet note qu'Alex l'a ouverte (la carte résume ce qui a changé
+ * depuis). Rien à proposer pour une IA : une visite est un geste d'Alex.
+ */
+export const markProjectSeenAction = defineAction({
+  name: "business.project.seen",
+  module: "cockpit",
+  summary: "Noter l'ouverture de la fenêtre d'un projet",
+  effect: "update",
+  agents: "forbidden",
+  input: z.strictObject({ contextId: z.string().trim().min(1).max(60) }),
+  run: async ({ db, actor }, input) => ({ noted: await markProjectSeen(db, input.contextId, actor) }),
 });

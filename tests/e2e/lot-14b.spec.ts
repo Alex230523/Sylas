@@ -197,14 +197,15 @@ test("le mode concentration coche la tâche", async () => {
 });
 
 test("la carte Tigerstorm s'ouvre en fenêtre : un sponsor et une journée défrayée", async () => {
-  // Depuis la page Projets, un clic n'importe où sur la carte (pas seulement le titre) ouvre la fenêtre.
+  // Depuis la page Projets, un clic n'importe où sur l'en-tête de la carte (initiale, nom, sous-titre) ouvre
+  // la fenêtre ; depuis le plan 29, le reste de la carte (chiffres, période, actions) n'est plus couvert.
   await page.goto("/hub");
   const hubCard = page
     .getByRole("region", { name: /^Projets/ })
     .getByRole("listitem")
     .filter({ hasText: "Tigerstorm" });
-  const box = (await hubCard.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 12);
+  const box = (await hubCard.locator(".pc-head").boundingBox())!;
+  await page.mouse.click(box.x + box.width - 12, box.y + box.height - 6);
   await expect(page.getByRole("dialog", { name: "Tigerstorm" })).toBeVisible();
   await expect(page).toHaveURL(/\/projets\/tigerstorm$/);
 
@@ -214,8 +215,8 @@ test("la carte Tigerstorm s'ouvre en fenêtre : un sponsor et une journée défr
     .getByRole("listitem")
     .filter({ hasText: "Tigerstorm" });
   await card.scrollIntoViewIfNeeded();
-  const cardBox = (await card.boundingBox())!;
-  await page.mouse.click(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height - 12);
+  const cardBox = (await card.locator(".pc-head").boundingBox())!;
+  await page.mouse.click(cardBox.x + cardBox.width - 12, cardBox.y + cardBox.height - 6);
   const dialog = page.getByRole("dialog", { name: "Tigerstorm" });
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/\/projets\/tigerstorm$/);
@@ -3117,8 +3118,8 @@ test("plan 28 : Projets — filtres et tri dans l'adresse, favoris, prochaine ac
   await expect(volte.getByRole("link", { name: "le graphiste · Attendre le devis (e2e-28)" })).toBeVisible();
   await expect(volte.getByRole("link", { name: /mails? à traiter$/ })).toHaveAttribute("href", "/mails?vue=tout&casquette=volte");
   await expect(volte.getByRole("link", { name: /documents?$/ })).toHaveAttribute("href", "/documents?contexte=volte");
-  // Sans application branchée, la carte le dit une fois, sans ligne « Chiffres » en double.
-  await expect(volte.getByText("Chiffres : application pas encore branchée.")).toBeVisible();
+  // Sans application branchée, la carte le dit une fois (sous-titre, plan 29), sans ligne « Chiffres » en double.
+  await expect(volte.getByText("Sans application branchée", { exact: true })).toBeVisible();
   await expect(volte.locator(".pilot dt", { hasText: "Chiffres" })).toHaveCount(0);
   const parasport = panel.locator(".projects > li").filter({ has: page.getByRole("link", { name: "Parasport Manager", exact: true }) });
   await expect(parasport.locator(".pilot").getByText(/^Powerchair Manager(, lus | en erreur| à réautoriser)/)).toBeVisible();
@@ -3168,4 +3169,120 @@ test("plan 28 : Projets — filtres et tri dans l'adresse, favoris, prochaine ac
 
   await pool.query(`DELETE FROM project_settings WHERE context_id = 'volte'`);
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-28)' AND archived_at IS NULL`);
+});
+
+test("plan 29 : cartes Mes projets — en-tête seul pour ouvrir, chiffres avec courbe et écart sur 7 jours, 1 mois, 1 an, première visite puis retour, deux actions chacune indépendante", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await pool.query(`UPDATE project_settings SET seen_at = NULL`);
+  // L'application branchée à Parasport Manager (lot 2) et son premier indicateur : un an d'historique fictif.
+  const app = (
+    await pool.query<{ id: string; app: string; key: string }>(
+      `SELECT c.id, c.config->>'appId' AS app, m.key FROM connectors c JOIN hub_metrics m ON m.connector_id = c.id
+        WHERE c.kind = 'sylas-contract' ORDER BY m.position, m.key LIMIT 1`,
+    )
+  ).rows[0]!;
+  await pool.query(
+    `INSERT INTO hub_metric_snapshots (connector_id, key, day, value)
+     SELECT $1, $2, ($3::date - n), 30 + (400 - n) / 40 FROM generate_series(1, 400) AS n
+     ON CONFLICT DO NOTHING`,
+    [app.id, app.key, today],
+  );
+
+  await page.goto("/hub");
+  const panel = page.getByRole("region", { name: /^Projets/ });
+  const card = (label: string) => panel.locator(".projects > li").filter({ has: page.getByRole("link", { name: label, exact: true }) });
+  const parasport = card("Parasport Manager");
+  const tigerstorm = card("Tigerstorm");
+  const volte = card("Volte");
+
+  // Initiale colorée, sous-titre, trois chiffres au plus avec courbe et écart (1 mois par défaut), première visite.
+  await expect(parasport.locator(".pc-initial")).toHaveText("P");
+  await expect(parasport.getByText("Powerchair Manager", { exact: true })).toBeVisible();
+  expect(await parasport.locator(".pc-figures > div").count()).toBeLessThanOrEqual(3);
+  const first = parasport.locator(".pc-figures > div").first();
+  await expect(first.locator(".pc-trend:visible")).toHaveCount(1);
+  await expect(first.locator(".pc-trend:visible")).toContainText(/^\+\d+ \(\+\d+ %\) sur 1 mois$/);
+  await expect(first.locator(".pc-trend:visible svg")).toBeVisible();
+  const periods = parasport.getByRole("group", { name: "Période des chiffres de Parasport Manager" });
+  await periods.getByRole("button", { name: "7 jours" }).click();
+  await expect(periods.getByRole("button", { name: "7 jours" })).toHaveAttribute("aria-pressed", "true");
+  await expect(first.locator(".pc-trend:visible")).toContainText(/sur 7 jours$/);
+  await periods.getByRole("button", { name: "1 an" }).click();
+  await expect(first.locator(".pc-trend:visible")).toContainText(/sur 1 an$/);
+  await expect(page).toHaveURL(/\/hub$/);
+  await expect(parasport.getByText(/^Première visite/)).toBeVisible();
+
+  // Projet sans application et sans chiffre : le sous-titre le dit, ni courbe ni choix de période.
+  await expect(volte.getByText("Sans application branchée", { exact: true })).toBeVisible();
+  await expect(volte.locator(".pc-figures")).toHaveCount(0);
+  await expect(volte.getByRole("group", { name: /^Période/ })).toHaveCount(0);
+
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await panel.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan29-projets-1440.png` });
+
+  // Un clic dans la carte hors de l'en-tête n'ouvre rien.
+  await parasport.locator(".pc-since").click();
+  await expect(page).toHaveURL(/\/hub$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Les actions, chacune seule : Tigerstorm ouvre sa fenêtre sur le formulaire du défraiement, puis ses mails.
+  const actions = tigerstorm.locator(".pc-actions");
+  await expect(actions.getByRole("link")).toHaveCount(2);
+  await actions.getByRole("link", { name: "Noter un défraiement" }).click();
+  const dialog = page.getByRole("dialog", { name: "Tigerstorm" });
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/projets\/tigerstorm\?action=defraiement$/);
+  await expect(dialog.locator("#pw-action-defraiement")).toHaveAttribute("open", "");
+  await expect(dialog.getByRole("button", { name: "Noter la journée" })).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/hub$/);
+  await actions.getByRole("link", { name: "Mails du projet" }).click();
+  await expect(page).toHaveURL(/\/mails\?vue=tout&casquette=tigerstorm$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/hub$/);
+  // Prêt : le versement ; Parasport Manager : les demandes et tâches de son application.
+  await card("Prêt").locator(".pc-actions").getByRole("link", { name: "Noter un versement" }).click();
+  await expect(page.getByRole("dialog", { name: "Prêt" }).locator("#pw-action-versement")).toHaveAttribute("open", "");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/hub$/);
+  await parasport
+    .locator(".pc-actions")
+    .getByRole("link", { name: /^Demandes et tâches/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/hub\\?app=${app.app}$`));
+
+  // Ouvrir le projet (son nom) note la visite ; au retour, la carte dit ce qui a changé depuis.
+  await page.goto("/hub");
+  const seen = page.waitForResponse((r) => r.url().endsWith("/api/projets/powerchair-manager/vu") && r.request().method() === "POST");
+  await parasport.getByRole("link", { name: "Parasport Manager", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Parasport Manager" })).toBeVisible();
+  expect((await seen).ok()).toBe(true);
+  await page.keyboard.press("Escape");
+  // Échap revient en arrière : on attend la fin de ce retour avant de recharger (sinon le rechargement l'interrompt).
+  await expect(page).toHaveURL(/\/hub$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await expect(parasport.getByText(/^Rien de neuf depuis ta dernière visite \(à l'instant\)\.$/)).toBeVisible();
+  await createTask(pool, { title: "Préparer la démo (e2e-29)", contextId: "powerchair-manager" }, "owner");
+  await page.reload();
+  await expect(parasport.getByText(/^Depuis ta dernière visite \(à l'instant\) : 1 tâche ajoutée\.$/)).toBeVisible();
+  expect((await pool.query(`SELECT count(*)::int AS n FROM events WHERE type = 'project.seen'`)).rows[0].n).toBeGreaterThanOrEqual(1);
+
+  // Aujourd'hui : les mêmes cartes, avec leurs actions.
+  await page.goto("/?moment=journee");
+  const today29 = page.getByRole("region", { name: /^Projets/ });
+  await expect(today29.getByRole("link", { name: "Noter un défraiement" })).toBeVisible();
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/hub");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await card("Parasport Manager").screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan29-projets-390.png` });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`DELETE FROM hub_metric_snapshots WHERE connector_id = $1 AND key = $2 AND day < $3`, [app.id, app.key, today]);
+  await pool.query(`UPDATE project_settings SET seen_at = NULL`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-29)' AND archived_at IS NULL`);
 });

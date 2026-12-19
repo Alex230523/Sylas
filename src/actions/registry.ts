@@ -45,6 +45,7 @@ const ACTIONS = {
   "sport.maintenance_done": tasks.maintenanceDoneAction,
   "business.allowance_cap.save": business.saveAllowanceCapAction,
   "business.project.settings": business.setProjectSettingsAction,
+  "business.project.seen": business.markProjectSeenAction,
   "business.allowance.create": business.createAllowanceAction,
   "business.allowance.delete": business.deleteAllowanceAction,
   "business.funding.create": business.createFundingAction,

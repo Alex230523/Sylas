@@ -32,6 +32,7 @@ import { isProjectContext, personalSpaceHref } from "@/lib/contexts/projects";
 import { listModules } from "@/lib/modules/settings";
 import { addDays, localDate } from "@/lib/time";
 import { getProjectSettings, type ProjectStatus } from "@/domains/business/projects";
+import { PROJECT_FEATURES, type WindowAction } from "@/domains/business/project-card";
 import { getPool } from "./runtime";
 
 /**
@@ -39,16 +40,6 @@ import { getPool } from "./runtime";
  * `/projets/[id]` et pour la fenêtre ouverte depuis Aujourd'hui. Tout est
  * réel : un bloc sans données le dit, rien n'est inventé.
  */
-
-/**
- * Les blocs propres à certains projets : les défraiements d'Alex et les
- * financements du club pour Tigerstorm, les versements de la société pour
- * Prêt. Un autre contexte qui reçoit de telles lignes les montre aussi.
- */
-const FEATURES: Record<string, { allowances?: boolean; funding?: boolean; payouts?: boolean }> = {
-  tigerstorm: { allowances: true, funding: true },
-  pret: { payouts: true },
-};
 
 export type TodoRow = {
   key: string;
@@ -76,6 +67,8 @@ export type ProjectWindowData = {
   settings: { status: ProjectStatus; favorite: boolean };
   today: string;
   range: HistoryRange;
+  /** Plan unique 29 : le formulaire qu'une action de carte demande d'ouvrir (`?action=`). */
+  focus: WindowAction | null;
   todo: TodoRow[];
   nextEvent: { title: string; start: string; href: string } | null;
   appsConnected: number;
@@ -110,7 +103,11 @@ export async function personalContextRedirect(contextId: string): Promise<string
   return context && !isProjectContext(context) ? personalSpaceHref(context) : null;
 }
 
-export async function loadProjectWindow(contextId: string, range: HistoryRange): Promise<ProjectWindowData | null> {
+export async function loadProjectWindow(
+  contextId: string,
+  range: HistoryRange,
+  focus: WindowAction | null = null,
+): Promise<ProjectWindowData | null> {
   const pool = getPool();
   const contexts = await listContexts(pool);
   const context = contexts.find((c) => c.id === contextId);
@@ -123,7 +120,8 @@ export async function loadProjectWindow(contextId: string, range: HistoryRange):
   const tasksOn = modules.find((m) => m.id === "taches")?.enabled ?? false;
   const crmOn = modules.find((m) => m.id === "crm")?.enabled ?? false;
   const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
-  const features = FEATURES[contextId] ?? {};
+  // Les blocs propres à certains projets (défraiements, financements, versements) : project-card.ts.
+  const features = PROJECT_FEATURES[contextId] ?? {};
 
   const [tasks, apps, upcoming, funding, payouts, allowances, notes, settings] = await Promise.all([
     tasksOn ? listTasks(pool, { view: "contextes", contextId, today, limit: 200 }) : [],
@@ -238,6 +236,7 @@ export async function loadProjectWindow(contextId: string, range: HistoryRange):
     settings,
     today,
     range,
+    focus,
     todo,
     nextEvent: next
       ? {
