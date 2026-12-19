@@ -174,7 +174,11 @@ test("le mode concentration coche la tâche", async () => {
     .getByRole("region", { name: /Le fil de la journée/ })
     .locator(".feed-row", { hasText: "Relire la convention (e2e-14b)" })
     .click();
-  await page.getByRole("dialog").getByRole("link", { name: "En concentration" }).click();
+  // Plan unique 22 : la concentration est dans « Lié dans SYLAS », les actions étant « Marquer faite » et « Reporter à demain ».
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: /Travailler dessus/ })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/concentration\\?tache=${taskId}$`));
   await expect(page.getByRole("heading", { name: "Relire la convention (e2e-14b)", level: 1 })).toBeVisible();
   // 25 minutes prévues : le minuteur part de 25:00.
@@ -1699,7 +1703,8 @@ test("plan 18 : une fenêtre unique par l'adresse ; Échap, voile, historique, e
   const links = fiche.getByRole("navigation", { name: "Lié dans SYLAS" });
   await expect(links.getByRole("link", { name: /Ouvrir la tâche/ })).toHaveAttribute("href", `/taches/${child.id}`);
   await expect(fiche.getByRole("button", { name: "Marquer faite" })).toBeVisible();
-  await expect(fiche.getByRole("link", { name: "En concentration" })).toBeVisible();
+  await expect(fiche.getByRole("button", { name: "Reporter à demain" })).toBeVisible();
+  await expect(links.getByRole("link", { name: /Travailler dessus/ })).toHaveAttribute("href", `/concentration?tache=${child.id}`);
   const close = fiche.getByRole("button", { name: "Fermer" });
   const [head, cross] = [await fiche.locator(".fiche-tag").boundingBox(), await close.boundingBox()];
   expect(cross!.x).toBeGreaterThan(head!.x + head!.width);
@@ -2365,4 +2370,228 @@ test("plan 21 : colis, échéance et dossier depuis leur source ; complets puis 
 
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-21)%' AND archived_at IS NULL`);
   await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[parcel, bare]]);
+});
+
+test("plan 22 : tâche, mail et lot à valider depuis leur source ; occurrence reportée seule, tâche liée créée une fois, périmètre avant confirmation, échecs seuls relancés", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+  const links = fiche.getByRole("navigation", { name: "Lié dans SYLAS" });
+  const count = async (sql: string, values: unknown[] = []) => Number((await pool.query<{ n: string }>(sql, values)).rows[0]!.n);
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, status, config) VALUES
+       ('e2e-22', 'gmail', 'Gmail e2e-22', true, 'ok', '{"address":"alex@example.test","provider":"google"}'),
+       ('e2e-22-actual', 'actual-budget', 'Budget e2e-22', true, 'ok', '{"budgetName":"Budget (e2e-22)"}')
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  const mail = async (key: string, subject: string, body: string, options: Record<string, unknown> = {}) => {
+    const item = await createItem(
+      pool,
+      { kind: "mail", title: subject, source: "e2e-22", externalId: key, contextId: (options.contextId as string) ?? null },
+      "connector:e2e-22",
+    );
+    await pool.query(
+      `INSERT INTO mail_messages (item_id, connector_id, provider_id, thread_id, folder, from_name, from_address, subject, body_text, attachments, received_at)
+       VALUES ($1, 'e2e-22', $2, $2, 'inbox', 'Camille Exemple', 'camille@example.test', $3, $4, $5, now())`,
+      [item.id, key, subject, body, JSON.stringify(options.attachments ?? [])],
+    );
+    await pool.query(
+      `INSERT INTO mail_triage (item_id, status, type, urgency, method, summary, due_on, needs_reply) VALUES ($1, 'done', $2, $3, 'ai', $4, $5, $6)`,
+      [
+        item.id,
+        options.type ?? "action",
+        options.urgency ?? 2,
+        options.summary ?? null,
+        options.dueOn ?? null,
+        options.needsReply ?? false,
+      ],
+    );
+    return item.id;
+  };
+
+  // ── Tâche répétée, depuis le fil : montant et facture du mail d'origine ; « Reporter à demain » ne déplace que cette fois.
+  const bill = await mail("e2e-22-f", "Facture électricité (e2e-22)", "Montant à payer : 98,00 €\nCommunication : +++123/4567/89002+++", {
+    type: "facture",
+    dueOn: addDays(today, 6),
+  });
+  const task = await createTask(
+    pool,
+    { title: "Payer l'électricité (e2e-22)", dueOn: today, dueTime: "07:20", contextId: "perso", recurrence: "FREQ=MONTHLY" },
+    "owner",
+  );
+  await linkItems(pool, { fromItemId: task.id, toItemId: bill, relation: "created_from" }, "owner");
+  const feed = page.getByRole("region", { name: /Le fil de la journée/ });
+  await page.goto("/?moment=journee");
+  const row = feed.locator(".feed-row", { hasText: "Payer l'électricité (e2e-22)" });
+  await row.scrollIntoViewIfNeeded();
+  await row.click();
+  await expect(fiche).toHaveAccessibleName("Payer l'électricité (e2e-22)");
+  const facts = fiche.locator(".fiche-facts");
+  await expect(facts).toContainText("98,00");
+  await expect(facts).toContainText("par toi, depuis le mail « Facture électricité (e2e-22) »");
+  await expect(facts).toContainText("chaque mois");
+  await expect(fiche.locator(".fiche-actions .btn.primary")).toHaveText("Marquer faite");
+  // La facture s'ouvre dans sa fenêtre, « précédent » revient à la tâche.
+  await links.getByRole("button", { name: /Facture · Facture électricité/ }).click();
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Échéance");
+  await page.goBack();
+  await expect(fiche).toHaveAccessibleName("Payer l'électricité (e2e-22)");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan22-tache.png` });
+  await fiche.getByRole("button", { name: "Reporter à demain" }).click();
+  await expect(open).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        (
+          await pool.query<{ d: string; s: string }>(`SELECT due_on::text AS d, series_due_on::text AS s FROM tasks WHERE item_id = $1`, [
+            task.id,
+          ])
+        ).rows[0],
+    )
+    .toEqual({ d: addDays(today, 1), s: today });
+  await expect(feed.locator(".feed-row", { hasText: "Payer l'électricité (e2e-22)" })).toHaveCount(0);
+
+  // Tâche partielle, depuis « Qui attend quoi » (hors du fil) : sans date, sans montant ni répétition.
+  await createTask(pool, { title: "Attendre le devis (e2e-22)", status: "waiting", waitingFor: "le plombier" }, "owner");
+  await page.goto("/");
+  const waiting = page.getByRole("region", { name: /^Qui attend quoi/ });
+  await waiting.getByRole("button", { name: "Attendre le devis (e2e-22)", exact: true }).click();
+  await expect(fiche.locator(".fiche-when")).toHaveText("Sans date");
+  await expect(facts).not.toContainText("Répétition");
+  await expect(facts).toContainText("le plombier");
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+
+  // ── Mail complet, depuis « On t'attend » : priorité, pièce jointe, réponse prête, projet ; la tâche liée d'un double clic = une.
+  const reply = await mail("e2e-22-m", "Feuille de match à renvoyer (e2e-22)", "Bonjour, la feuille en pièce jointe.", {
+    urgency: 4,
+    needsReply: true,
+    contextId: "tigerstorm",
+    dueOn: addDays(today, 2),
+    summary: "Renvoyer la feuille de match signée (e2e-22)",
+    attachments: [{ id: "pj", filename: "Feuille-de-match.pdf", mimeType: "application/pdf", size: 20480, inline: false }],
+  });
+  await pool.query(
+    `INSERT INTO mail_drafts (mail_item_id, to_addresses, subject, body, ai_generated, message_id_header)
+     VALUES ($1, '[{"name":null,"address":"camille@example.test"}]', 'Re: Feuille', 'Voici la feuille signée.', true, '<e2e-22@example.test>')`,
+    [reply],
+  );
+  const sent: string[] = [];
+  const watch = (request: import("@playwright/test").Request) => {
+    if (request.method() !== "GET" && /\/send|\/archive/.test(request.url())) sent.push(request.url());
+  };
+  page.on("request", watch);
+  await page.reload();
+  await waiting.getByRole("button", { name: "Feuille de match à renvoyer (e2e-22)", exact: true }).click();
+  await expect(fiche.locator(".fiche-when")).toContainText("critique");
+  await expect(facts).toContainText("Feuille-de-match.pdf");
+  await expect(facts).toContainText("oui, à relire (préparée par SYLAS)");
+  await expect(fiche.getByRole("link", { name: "Relire la réponse" })).toHaveAttribute("href", `/mails/${reply}#reponse`);
+  await expect(links.getByRole("link", { name: /Projet · Tigerstorm/ })).toHaveAttribute("href", "/projets/tigerstorm");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan22-mail.png` });
+  const created = () => count(`SELECT count(*) AS n FROM item_links WHERE to_item_id = $1 AND relation = 'created_from'`, [reply]);
+  await links.getByRole("button", { name: /Créer « Renvoyer la feuille de match signée \(e2e-22\) »/ }).dblclick();
+  await expect(links.getByRole("button", { name: /Tâche · Renvoyer la feuille de match signée \(e2e-22\)/ })).toBeVisible();
+  await expect(
+    fiche.getByText(/^Tâche créée : « Renvoyer la feuille de match signée \(e2e-22\) »\.$|^La tâche existait déjà/),
+  ).toBeVisible();
+  expect(await created()).toBe(1);
+  page.off("request", watch);
+  expect(sent).toEqual([]);
+  await page.keyboard.press("Escape");
+
+  // Mail partiel, depuis la liste des mails (« Aperçu ») : pièce jointe indisponible, pas de réponse à relire ; « précédent » revient à la liste.
+  const info = await mail("e2e-22-p", "Info sans réponse (e2e-22)", "Pour info.", {
+    urgency: 3,
+    attachments: [{ id: "pj2", filename: "Annexe.pdf", mimeType: "application/pdf", size: 1024, inline: false }],
+  });
+  await pool.query(`UPDATE mail_messages SET removed_remotely_at = now() WHERE item_id = $1`, [info]);
+  await page.goto("/mails");
+  await page.getByRole("button", { name: "Aperçu : Info sans réponse (e2e-22)" }).click();
+  await expect(facts).toContainText("Annexe.pdf · indisponible : supprimée chez le fournisseur");
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Relire la réponse » indisponible : ce mail n'attend pas de réponse");
+  await expect(fiche.getByRole("link", { name: "Ouvrir le mail" })).toHaveAttribute("href", `/mails/${info}`);
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(/\/mails$/);
+
+  // ── À valider, depuis la carte « À valider » : le périmètre et l'incertain avant confirmation, puis seuls les échecs relancés.
+  await pool.query(
+    `INSERT INTO finance_accounts (connector_id, remote_id, name) VALUES ('e2e-22-actual', 'compte', 'Compte (e2e-22)') ON CONFLICT DO NOTHING`,
+  );
+  await pool.query(
+    `INSERT INTO finance_categories (connector_id, remote_id, name, group_name) VALUES ('e2e-22-actual', 'courses', 'Courses', 'Vie'), ('e2e-22-actual', 'transport', 'Transport', 'Vie')
+     ON CONFLICT DO NOTHING`,
+  );
+  const proposal = async (key: string, label: string, cents: number, category: string, confidence: number) => {
+    const item = await createItem(
+      pool,
+      { kind: "transaction", title: label, source: "e2e-22-actual", externalId: key },
+      "connector:e2e-22-actual",
+    );
+    await pool.query(
+      `INSERT INTO finance_transactions (item_id, connector_id, remote_id, account_remote_id, booked_on, amount_cents, payee, fingerprint,
+                                         suggestion_status, suggested_category_remote_id, suggestion_confidence, suggested_at)
+       VALUES ($1, 'e2e-22-actual', $2, 'compte', $3, $4, $5, $2, 'proposed', $6, $7, now())`,
+      [item.id, key, today, cents, label, category, confidence],
+    );
+    return item.id;
+  };
+  const sure = await proposal("e2e-22-1", "Supermarché (e2e-22)", -4520, "courses", 0.97);
+  const changed = await proposal("e2e-22-2", "Boulangerie (e2e-22)", -420, "courses", 0.95);
+  const unsure = await proposal("e2e-22-3", "Paiement Exemple (e2e-22)", -1500, "transport", 0.62);
+  await page.goto("/");
+  await page
+    .getByRole("region", { name: /^À valider/ })
+    .getByRole("button", { name: /^Classer \d+ transactions? proposées? par Claude$/ })
+    .click();
+  await expect(page).toHaveURL(/fiche=valider%3Aclassement/);
+  await expect(fiche.locator(".fiche-tag")).toHaveText("À valider");
+  await expect(facts).toContainText("Budget (e2e-22)");
+  await expect(facts).toContainText("« Paiement Exemple (e2e-22) »");
+  await expect(fiche.getByRole("link", { name: "Voir une par une" })).toHaveAttribute("href", "/finances/transactions?vue=a-classer");
+  await fiche.getByRole("button", { name: "Tout valider" }).click();
+  const scope = fiche.getByRole("group", { name: "Avant de confirmer" });
+  await expect(scope).toContainText("à regarder : ");
+  await expect(scope).toContainText("« Paiement Exemple (e2e-22) »");
+  // Rien n'est parti avant la confirmation.
+  const status = async (id: string) =>
+    (await pool.query<{ s: string }>(`SELECT suggestion_status AS s FROM finance_transactions WHERE item_id = $1`, [id])).rows[0]!.s;
+  expect(await status(sure)).toBe("proposed");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = (await fiche.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan22-valider-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // Écartée entre-temps : un échec, pas une panne ; les autres passent.
+  await pool.query(`UPDATE finance_transactions SET suggestion_status = 'rejected' WHERE item_id = $1`, [changed]);
+  await scope.getByRole("button", { name: /^Valider les \d+$/ }).click();
+  await expect(fiche.getByText(/catégories validées ; 1 échec/)).toBeVisible();
+  expect([await status(sure), await status(unsure), await status(changed)]).toEqual(["accepted", "accepted", "rejected"]);
+  await page.keyboard.press("Escape");
+
+  // Une écriture vers Actual abandonnée : la fenêtre, ouverte depuis Finances, ne relance qu'elle.
+  await pool.query(
+    `UPDATE finance_category_outbox SET status = 'failed', attempts = 10, last_error = 'Actual injoignable', done_at = now()
+      WHERE transaction_item_id = $1 AND status = 'pending'`,
+    [unsure],
+  );
+  await page.goto("/finances");
+  await page.getByRole("button", { name: "Valider les propositions de Claude" }).click();
+  await expect(facts).toContainText("« Paiement Exemple (e2e-22) » — Actual ne répondait pas");
+  await fiche.getByRole("button", { name: "Réessayer les échecs" }).click();
+  await expect(fiche.getByText(/écritures? relancées? vers Actual\./)).toBeVisible();
+  await expect
+    .poll(() => count(`SELECT count(*) AS n FROM finance_category_outbox WHERE transaction_item_id = $1 AND status = 'pending'`, [unsure]))
+    .toBe(1);
+  expect(
+    await count(`SELECT count(*) AS n FROM finance_category_outbox WHERE transaction_item_id = $1 AND status = 'pending'`, [sure]),
+  ).toBe(1);
+  await page.keyboard.press("Escape");
+
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-22)%' AND archived_at IS NULL`);
+  // Les comptes d'essai partent avec leurs mails et leurs écritures : rien ne reste en attente pour la suite.
+  await pool.query(`DELETE FROM connectors WHERE id IN ('e2e-22', 'e2e-22-actual')`);
 });

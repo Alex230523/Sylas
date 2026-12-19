@@ -32,9 +32,17 @@ import { getTask, listTasks, STATUS_LABELS, type Task } from "../tasks/tasks";
 import { getProject, PROJECT_STATUS_LABELS } from "../tasks/projects";
 import { orderContents } from "../inventory/amazon";
 import { formatCents } from "../finances/format";
-import { listBudgets, monthBudget } from "../finances/overview";
+import { getTransaction, listBudgets, monthBudget } from "../finances/overview";
 import { communicationDigits, findAmountDue, findIban, findStructuredCommunication } from "../mail/bill-details";
 import { findBillOutflow, getBillPayment } from "../mail/bills";
+import { getOpenDraft } from "../mail/drafts";
+import { mailTaskTitle, taskFromMail } from "../mail/mail-tasks";
+import { URGENCY_LABELS } from "../mail/message";
+import { importsForMail } from "../documents/imports";
+import { describeRecurrence } from "../tasks/recurrence-rules";
+import { proposalBatch } from "../finances/proposals";
+import { listContexts, topContext } from "../../lib/contexts/contexts";
+import { isProjectContext } from "../../lib/contexts/projects";
 import { getTrip, listTrips, tripChecklist } from "../travel/trips";
 
 /**
@@ -55,6 +63,7 @@ const MODULE_OF: Record<FicheRef["kind"], string> = {
   prises: "sante",
   echeance: "mails",
   projet: "taches",
+  valider: "finances",
 };
 
 /**
@@ -82,6 +91,23 @@ const dayLabel = (day: string, today: string) => {
 };
 const DATE = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const dateLabel = (day: string) => DATE.format(new Date(`${day}T12:00:00Z`));
+const MONTH = new Intl.DateTimeFormat("fr-BE", { month: "long", year: "numeric", timeZone: "UTC" });
+const EUR = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Qui a créé un élément, lu dans l'événement de sa création (plan unique 22) : jamais deviné. */
+async function createdBy(db: Queryable, itemId: string): Promise<string | null> {
+  const actor = (
+    await db.query<{ actor: string }>(`SELECT actor FROM events WHERE item_id = $1 AND type = 'item.created' ORDER BY id LIMIT 1`, [itemId])
+  ).rows[0]?.actor;
+  if (!actor) return null;
+  if (actor === "owner") return "par toi";
+  if (actor === "ai") return "par l'assistant";
+  if (actor.startsWith("automation:")) return "par SYLAS (règle automatique)";
+  if (actor === "connector:notion") return "importée de Notion";
+  if (actor.startsWith("connector:")) return "importée";
+  if (actor.startsWith("member:")) return "par un proche";
+  return "par SYLAS";
+}
 const SHORT = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const shortDay = (day: string) => SHORT.format(new Date(`${day}T12:00:00Z`));
 
@@ -321,25 +347,97 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
     if (!task) return null;
     const open = task.status !== "done" && task.status !== "cancelled";
     const due = task.dueOn ?? task.plannedOn;
+    const [links, creator] = await Promise.all([listLinks(db, task.id), createdBy(db, task.id)]);
+    const live = links.filter((l) => !l.item.archived);
+    // D'où vient la tâche : l'élément dont elle est « créée depuis », sinon personne.
+    const source = live.find((l) => l.relation === "created_from" && l.outgoing)?.item ?? null;
+    const sourceMail = source?.kind === "mail" ? await getMailDetail(db, source.id) : null;
+    // La facture qu'elle règle : le mail d'origine, ou un mail relié, quand le tri l'a reconnu comme facture.
+    const billId = sourceMail?.triage.type === "facture" ? sourceMail.itemId : null;
+    const bill =
+      billId !== null
+        ? sourceMail
+        : await (async () => {
+            for (const l of live.filter((x) => x.item.kind === "mail")) {
+              const m = await getMailDetail(db, l.item.id);
+              if (m?.triage.type === "facture") return m;
+            }
+            return null;
+          })();
+    const billText = bill ? `${bill.subject}\n${bill.bodyText ?? ""}` : "";
+    const billAmount = bill ? findAmountDue(billText) : null;
+    const communication = bill ? findStructuredCommunication(billText) : null;
+    const financesOn = await isModuleEnabled(db, "finances");
+    // Le mouvement : une transaction reliée (avance à se faire rembourser…), sinon la sortie qui porte la communication de la facture.
+    const movement = financesOn
+      ? await (async () => {
+          const linked = live.find((l) => l.item.kind === "transaction")?.item;
+          if (linked) {
+            const t = await getTransaction(db, linked.id);
+            if (t) return { itemId: t.itemId, bookedOn: t.bookedOn, amountCents: t.amountCents, linked: true };
+          }
+          if (communication && bill) {
+            const out = await findBillOutflow(db, communicationDigits(communication), addDays(localDate(bill.receivedAt), -3));
+            if (out) return { ...out, linked: false };
+          }
+          return null;
+        })()
+      : null;
+    const amountCents = movement?.linked ? Math.abs(movement.amountCents) : billAmount;
+    const origin = [
+      creator,
+      source?.kind === "mail"
+        ? `depuis le mail « ${source.title} »`
+        : source?.kind === "task"
+          ? "répétition de la tâche précédente"
+          : source
+            ? `depuis « ${source.title} »`
+            : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    const repeat = task.recurrence
+      ? `${describeRecurrence(task.recurrence)}${task.recurrenceBasis === "completion" ? ", après chaque fois faite" : ""}${
+          task.seriesDueOn ? ` · cette fois reportée, la série reste au ${dateLabel(task.seriesDueOn)}` : ""
+        }`
+      : null;
+    const tomorrow = addDays(today, 1);
+    const closedReason = task.status === "done" ? "la tâche est déjà faite" : "la tâche est annulée";
     return {
       tag: "Tâche",
       title: task.title,
       when: due ? `${dayLabel(due, today)}${task.dueTime ? `, ${task.dueTime}` : ""}` : "Sans date",
       facts: [
         { label: "État", value: STATUS_LABELS[task.status] },
+        ...(task.dueOn ? [{ label: "Échéance", value: `${dateLabel(task.dueOn)}${task.dueTime ? ` à ${task.dueTime}` : ""}` }] : []),
+        ...(amountCents !== null ? [{ label: "Montant", value: formatCents(amountCents) }] : []),
+        ...(task.contextLabel ? [{ label: "Contexte", value: task.contextLabel }] : []),
+        ...(origin ? [{ label: "Créée", value: origin }] : []),
+        ...(repeat ? [{ label: "Répétition", value: repeat }] : []),
         ...(task.estimateMinutes ? [{ label: "Durée prévue", value: `${task.estimateMinutes} min` }] : []),
-        ...(task.contextLabel ? [{ label: "Casquette", value: task.contextLabel }] : []),
         ...(task.subtasksTotal ? [{ label: "Sous-tâches", value: `${task.subtasksOpen} sur ${task.subtasksTotal} à faire` }] : []),
         ...(task.waitingFor ? [{ label: "En attente de", value: task.waitingFor }] : []),
         ...(task.notes ? [{ label: "Notes", value: task.notes }] : []),
       ],
       links: [
+        ...(bill ? [{ kind: "Facture", label: bill.subject || "(sans objet)", fiche: `echeance:${bill.itemId}` }] : []),
+        ...(sourceMail && !bill ? [{ kind: "Mail", label: sourceMail.subject || "(sans objet)", fiche: `mail:${sourceMail.itemId}` }] : []),
+        ...(movement
+          ? [
+              {
+                kind: "Finances",
+                label: `${movement.linked ? "Mouvement" : "Sortie"} du ${dateLabel(movement.bookedOn)} · ${formatCents(movement.amountCents)}`,
+                href: `/finances/transactions/${movement.itemId}`,
+              },
+            ]
+          : []),
         { kind: "Tâche", label: "Ouvrir la tâche", href: `/taches/${task.id}` },
         ...(task.parentTaskId && task.parentTitle
           ? [{ kind: "Tâche parente", label: task.parentTitle, fiche: `tache:${task.parentTaskId}` }]
           : []),
         // Le projet s'ouvre dans sa propre fenêtre (plan unique 21) : dossier, dépôt, tâches restantes.
         ...(task.projectId && task.projectTitle ? [{ kind: "Projet", label: task.projectTitle, fiche: `projet:${task.projectId}` }] : []),
+        ...(open ? [{ kind: "Concentration", label: "Travailler dessus", href: `/concentration?tache=${task.id}` }] : []),
       ],
       primary: open
         ? {
@@ -351,7 +449,23 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
             notice: "Tâche faite.",
           }
         : null,
-      secondary: open ? { kind: "link", label: "En concentration", href: `/concentration?tache=${task.id}` } : null,
+      // Une tâche répétée ne déplace que cette fois-ci : la série garde son rythme (plan unique 22).
+      secondary: open
+        ? {
+            kind: "call",
+            label: "Reporter à demain",
+            path: `/api/tasks/${task.id}/reporter`,
+            method: "POST",
+            body: { to: tomorrow },
+            notice: "Tâche reportée à demain.",
+          }
+        : null,
+      unavailable: open
+        ? []
+        : [
+            { label: "Marquer faite", reason: closedReason },
+            { label: "Reporter à demain", reason: closedReason },
+          ],
     };
   },
 
@@ -362,22 +476,203 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
     const received = localDate(mail.receivedAt);
     // Le résumé du tri d'abord (« Signer et renvoyer avant vendredi »), sinon l'aperçu du mail.
     const summary = mail.triageDetail.summary ?? mail.summary;
+    const [draft, task, account, contexts, imports] = await Promise.all([
+      getOpenDraft(db, mail.itemId),
+      taskFromMail(db, mail.itemId),
+      db.query<{ status: string; enabled: boolean }>(`SELECT status, enabled FROM connectors WHERE id = $1`, [mail.connectorId]),
+      listContexts(db),
+      isModuleEnabled(db, "documents").then((on) =>
+        on ? importsForMail(db, mail.itemId) : new Map<string, { documentId: string | null }>(),
+      ),
+    ]);
+    const urgency = mail.triage.urgency ?? 0;
+    const files = mail.attachments.filter((a) => !a.inline);
+    // Une pièce jointe se télécharge chez le fournisseur : supprimé là-bas, ou compte débranché, elle n'est plus disponible.
+    const state = account.rows[0];
+    const unreachable = mail.removedRemotely
+      ? "supprimée chez le fournisseur"
+      : !state?.enabled || state.status === "needs_auth" || state.status === "error"
+        ? "compte mail débranché (Réglages › Mails)"
+        : null;
+    const filed = files.flatMap((a) => {
+      const documentId = imports.get(a.id)?.documentId;
+      return documentId ? [{ kind: "Pièce jointe", label: a.filename, href: `/documents/${documentId}` }] : [];
+    });
+    const context = contexts.find((c) => c.id === mail.contextId) ?? null;
+    const top = context ? (contexts.find((c) => c.id === topContext(contexts, context.id)) ?? context) : null;
+    const project = top && isProjectContext(top) ? top : null;
+    const tag = mail.triage.dueOn ? "Échéance" : "Mail";
     return {
-      tag: mail.triage.dueOn ? "Échéance" : "Mail",
+      tag,
       title: mail.subject || "(sans objet)",
-      when: `${from} · reçu ${received === today ? "aujourd'hui" : `le ${dateLabel(received)}`} à ${localTime(mail.receivedAt)}`,
+      // La priorité haute ou critique se dit avec l'expéditeur et la date, comme sur la maquette.
+      when: `${from} · reçu ${received === today ? "aujourd'hui" : `le ${dateLabel(received)}`} à ${localTime(mail.receivedAt)}${
+        urgency >= 3 ? ` · ${URGENCY_LABELS[urgency]}` : ""
+      }`,
       facts: [
         ...(summary ? [{ label: "En résumé", value: summary }] : []),
+        ...(files.length
+          ? [
+              {
+                label: files.length > 1 ? "Pièces jointes" : "Pièce jointe",
+                value: `${files.map((a) => a.filename).join(", ")}${unreachable ? ` · indisponible : ${unreachable}` : ""}`,
+              },
+            ]
+          : []),
         ...(mail.triage.dueOn ? [{ label: "Échéance", value: dayLabel(mail.triage.dueOn, today) }] : []),
         ...(mail.triageDetail.dueReason ? [{ label: "Pourquoi", value: mail.triageDetail.dueReason }] : []),
-        ...(mail.attachments.length ? [{ label: "Pièces jointes", value: mail.attachments.map((a) => a.filename).join(", ") }] : []),
-        ...(mail.contextLabel ? [{ label: "Casquette", value: mail.contextLabel }] : []),
+        ...(draft
+          ? [{ label: "Réponse prête", value: `oui, à relire${draft.aiGenerated && !draft.editedByOwner ? " (préparée par SYLAS)" : ""}` }]
+          : mail.triage.needsReply
+            ? [{ label: "Réponse prête", value: "pas encore" }]
+            : []),
+        ...(mail.contextLabel && !project ? [{ label: "Casquette", value: mail.contextLabel }] : []),
         { label: "Compte", value: mail.accountLabel },
       ],
-      // Une facture a sa propre fenêtre (plan unique 21) : montant, communication, « Marquer payée ».
-      links: mail.triage.type === "facture" ? [{ kind: "Échéance", label: "Fenêtre de la facture", fiche: `echeance:${mail.itemId}` }] : [],
-      primary: { kind: "link", label: "Ouvrir le mail", href: `/mails/${mail.itemId}` },
-      secondary: mail.triage.needsReply ? { kind: "link", label: "Répondre", href: `/mails/${mail.itemId}#reponse` } : null,
+      links: [
+        ...(project
+          ? [
+              {
+                kind: "Projet",
+                label: [project.label, context && context.id !== project.id ? context.label : null].filter(Boolean).join(" · "),
+                href: `/projets/${project.id}`,
+              },
+            ]
+          : []),
+        // La tâche liée : celle qui existe déjà, sinon un geste qui la crée (jamais deux).
+        task
+          ? { kind: "Tâche", label: task.title, fiche: `tache:${task.id}` }
+          : {
+              kind: "Tâche",
+              label: `Créer « ${mailTaskTitle({ summary, subject: mail.subject })} »`,
+              call: { path: `/api/mails/${mail.itemId}/tache`, method: "POST" as const, body: {} },
+            },
+        // Une facture a sa propre fenêtre (plan unique 21) : montant, communication, « Marquer payée ».
+        ...(mail.triage.type === "facture" ? [{ kind: "Échéance", label: "Fenêtre de la facture", fiche: `echeance:${mail.itemId}` }] : []),
+        ...filed,
+      ],
+      // Aucun envoi d'ici : la réponse se relit, et part du mail, après un clic sur « Envoyer ».
+      primary: draft ? { kind: "link", label: "Relire la réponse", href: `/mails/${mail.itemId}#reponse` } : null,
+      secondary: { kind: "link", label: "Ouvrir le mail", href: `/mails/${mail.itemId}` },
+      unavailable: draft
+        ? []
+        : [
+            {
+              label: "Relire la réponse",
+              reason: mail.triage.needsReply
+                ? "aucune réponse préparée : écris-la ou demande-la depuis le mail"
+                : "ce mail n'attend pas de réponse",
+            },
+          ],
+    };
+  },
+
+  async valider(db, _ref, today) {
+    if (!(await isModuleEnabled(db, "finances"))) return null;
+    const { proposals, threshold, failedWrites, aiCostEur } = await proposalBatch(db);
+    const sure = proposals.filter((p) => p.confidence >= threshold);
+    const unsure = proposals.filter((p) => p.confidence < threshold);
+    const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+    const months = [...new Set(proposals.map((p) => p.bookedOn.slice(0, 7)))];
+    const monthName = months.length === 1 ? MONTH.format(new Date(`${months[0]}-15T12:00:00Z`)) : null;
+    const budgets = [...new Set(proposals.map((p) => p.budget))];
+    const times = proposals.map((p) => p.suggestedAt).sort((a, b) => a.getTime() - b.getTime());
+    const at = (d: Date) => `${dayLabel(localDate(d), today).toLowerCase()} à ${localTime(d)}`;
+    const look = (p: (typeof proposals)[number]) =>
+      `« ${p.label} » ${formatCents(p.amountCents)} → ${p.category} (${Math.round(p.confidence * 100)} %)`;
+    const categories = [...proposals.reduce((m, p) => m.set(p.category, (m.get(p.category) ?? 0) + 1), new Map<string, number>())]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([name, n]) => `${name} ${n}`);
+    const retry = failedWrites.length
+      ? ({
+          kind: "call",
+          label: "Réessayer les échecs",
+          path: "/api/finances/ecritures",
+          method: "POST",
+          body: {},
+          notice: "Écritures relancées.",
+          reload: true,
+        } as const)
+      : null;
+    const oneByOne = { kind: "link", label: "Voir une par une", href: "/finances/transactions?vue=a-classer" } as const;
+    const percent = Math.round(threshold * 100);
+    return {
+      tag: "À valider",
+      title: proposals.length
+        ? `Classer ${plural(proposals.length, "transaction")}${monthName ? ` de ${monthName}` : ""}`
+        : failedWrites.length
+          ? "Catégories à réécrire dans Actual"
+          : "Rien à valider",
+      when: times.length ? `Proposé par SYLAS ${at(times[times.length - 1]!)}` : "Aucune proposition en attente",
+      facts: [
+        ...(proposals.length
+          ? [
+              { label: "Provenance", value: `Claude, classement des dépenses · ${budgets.join(", ")}` },
+              {
+                label: "Heure",
+                // Un lot fait dans la même minute a une seule heure.
+                value:
+                  at(times[0]!) === at(times[times.length - 1]!) ? at(times[0]!) : `de ${at(times[0]!)} à ${at(times[times.length - 1]!)}`,
+              },
+              {
+                label: "Volume",
+                value: `${plural(proposals.length, "transaction")} · ${formatCents(proposals.reduce((n, p) => n + p.amountCents, 0))}`,
+              },
+              { label: "Sûres", value: `${sure.length} sur ${proposals.length} (au moins ${percent} %)` },
+              {
+                label: "À regarder",
+                value: unsure.length
+                  ? `${unsure.length} : ${unsure.slice(0, 4).map(look).join(" · ")}${unsure.length > 4 ? " · …" : ""}`
+                  : "aucune",
+              },
+              { label: "Catégories", value: categories.join(", ") },
+              {
+                label: "Coût IA",
+                value:
+                  aiCostEur === null ? "inconnu (aucun appel retrouvé)" : aiCostEur < 0.005 ? "moins de 0,01 €" : EUR.format(aiCostEur),
+              },
+            ]
+          : []),
+        ...(failedWrites.length
+          ? [
+              {
+                label: "Écritures en échec",
+                value: `${failedWrites.length} : ${failedWrites
+                  .slice(0, 3)
+                  .map((f) => `« ${f.label} »`)
+                  .join(", ")} — Actual ne répondait pas`,
+              },
+            ]
+          : []),
+      ],
+      links: [
+        {
+          kind: "Finances",
+          label: `Revue du mois${monthName ? ` de ${monthName}` : ""}`,
+          href: months.length === 1 ? `/finances/revue?mois=${months[0]}` : "/finances/revue",
+        },
+        ...(proposals.length && retry ? [{ kind: "Finances", label: "Voir une par une", href: oneByOne.href }] : []),
+      ],
+      // « Tout valider » montre d'abord le périmètre et ce qui est incertain ; il ne vaut que pour ce lot.
+      primary: proposals.length
+        ? {
+            kind: "confirm",
+            label: "Tout valider",
+            scope: [
+              `${plural(proposals.length, "catégorie")} proposée${proposals.length > 1 ? "s" : ""} par Claude, ${budgets.join(", ")}.`,
+              `${sure.length} sûre${sure.length > 1 ? "s" : ""} (au moins ${percent} %).`,
+              unsure.length ? `${unsure.length} à regarder : ${unsure.map(look).join(" · ")}.` : "Aucune incertaine.",
+              "Elles partent vers Actual à la prochaine synchronisation ; une catégorie se change ensuite une par une.",
+            ],
+            confirmLabel: `Valider les ${proposals.length}`,
+            path: "/api/finances/propositions",
+            method: "POST",
+            body: { itemIds: proposals.map((p) => p.itemId) },
+            notice: "Catégories validées.",
+          }
+        : retry,
+      secondary: proposals.length ? (retry ?? oneByOne) : null,
+      unavailable: proposals.length ? [] : [{ label: "Tout valider", reason: "aucune catégorie proposée en attente" }],
     };
   },
 

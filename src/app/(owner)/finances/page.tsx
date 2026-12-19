@@ -1,3 +1,4 @@
+import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import Link from "next/link";
 import { formatAgo, formatDay } from "@/components/format";
 import { ContextChip, Empty, Panel, StatusDot, type Status } from "@/components/hud";
@@ -58,6 +59,8 @@ export default async function FinancesPage() {
   const problems = budgets.filter((b) => budgetStatus(b).status === "critical" || b.failedWrites > 0 || b.bankSyncError);
   const soon = budgets.filter((b) => b.nextConsentExpiry && b.nextConsentExpiry <= addDays(today, 14));
   const publicUrl = budgets.find((b) => b.publicUrl)?.publicUrl ?? null;
+  // Plan unique 22 : le lot proposé par Claude (et les écritures en échec) se valide dans une fenêtre, périmètre montré d'abord.
+  const batch = budgets.reduce((n, b) => n + b.proposals + b.failedWrites, 0);
   const worth = series.at(-1)?.worthCents ?? null;
   const yearAgo = series[0]?.worthCents ?? null;
   const overspentCount = budgetLines.reduce((n, b) => n + b.lines.length, 0);
@@ -165,6 +168,13 @@ export default async function FinancesPage() {
           </Panel>
 
           <Panel id="a-classer" title="À classer" span={12} aside={<b>{toClassify.total}</b>}>
+            {batch > 0 && (
+              <p className="validate-batch">
+                <FicheButton fiche="valider:classement" className="btn small">
+                  Valider les propositions de Claude
+                </FicheButton>
+              </p>
+            )}
             {toClassify.total === 0 ? (
               <Empty>Tout est classé.</Empty>
             ) : (
@@ -255,6 +265,7 @@ export default async function FinancesPage() {
           </Panel>
         </div>
       )}
+      <FicheHost kinds={["valider"]} />
     </div>
   );
 }

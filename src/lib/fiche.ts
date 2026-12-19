@@ -19,6 +19,7 @@ export const FICHE_KINDS = [
   "prises",
   "echeance",
   "projet",
+  "valider",
 ] as const;
 export type FicheKind = (typeof FICHE_KINDS)[number];
 
@@ -26,7 +27,8 @@ export type FicheKind = (typeof FICHE_KINDS)[number];
  * Une référence d'adresse : `evenement:<id>`, `evenement:<id>@<début ISO>` (une date d'une série), `tache:<id>`…
  * La séance du jour se désigne par sa date (`seance:2026-12-19`), un créneau de prises par sa date et son
  * heure exactes (`prises:2026-12-19T20:00`, plan unique 20). Une échéance désigne la facture reçue par
- * mail (`echeance:<mail>`), un projet son dossier (`projet:<projet>`, plan unique 21).
+ * mail (`echeance:<mail>`), un projet son dossier (`projet:<projet>`, plan unique 21). Le lot de catégories
+ * que Claude propose se désigne par `valider:classement` (plan unique 22).
  */
 export type FicheRef = { kind: FicheKind; id: string; occurrence: string | null };
 
@@ -34,7 +36,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const SLOT = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/;
-const ID_OF: Partial<Record<FicheKind, RegExp>> = { seance: DAY, prises: SLOT };
+const ID_OF: Partial<Record<FicheKind, RegExp>> = { seance: DAY, prises: SLOT, valider: /^classement$/ };
 
 export function parseFicheRef(value: string | null | undefined): FicheRef | null {
   if (!value || value.length > 120) return null;
@@ -56,9 +58,14 @@ export const FICHE_PARAM = "fiche";
 /** `sensitive` : un détail médical, masqué dès que la reconfirmation de 30 minutes expire (plan unique 20). */
 export type FicheFact = { label: string; value: string; sensitive?: boolean };
 
-/** Une rangée de « Lié dans SYLAS » : une adresse de l'application, ou une autre fiche (ouverture enchaînée). */
+/**
+ * Une rangée de « Lié dans SYLAS » : une adresse de l'application, une autre fiche (ouverture enchaînée),
+ * ou un geste qui crée l'élément lié (« Créer la tâche », plan unique 22), puis relit la fiche.
+ */
 export type FicheLink = { kind: string; label: string; sensitive?: boolean } & (
-  { href: string; fiche?: never } | { fiche: string; href?: never }
+  | { href: string; fiche?: never; call?: never }
+  | { fiche: string; href?: never; call?: never }
+  | { call: { path: string; method: "POST"; body: unknown }; href?: never; fiche?: never }
 );
 
 /**
@@ -76,6 +83,25 @@ export type FicheAction =
       notice: string;
       /** Garder la fiche ouverte et dire ce qui est fait (le bouton disparaît : pas de second rappel). */
       keepOpen?: boolean;
+      /**
+       * Garder la fiche ouverte et la relire (plan unique 22) : ce qui reste après l'action s'affiche, le
+       * bouton reste s'il a encore à faire. La réponse peut porter son propre `notice` (« 10 validées, 2 en échec »).
+       */
+      reload?: boolean;
+    }
+  /**
+   * Une action qui touche plusieurs éléments (« Tout valider », plan unique 22) : un premier clic montre
+   * le périmètre et les incertitudes, rien ne part avant « confirmLabel ».
+   */
+  | {
+      kind: "confirm";
+      label: string;
+      scope: string[];
+      confirmLabel: string;
+      path: string;
+      method: "POST";
+      body: unknown;
+      notice: string;
     }
   /** Un brouillon à relire et copier dans la fenêtre (plan unique 19) : rien ne part. */
   | { kind: "draft"; label: string; text: string; hint: string }
@@ -126,10 +152,11 @@ export function mergeFiche(loaded: Fiche, local: Fiche | null, localSecondary = 
   if (!local) return loaded;
   const hrefOf = (a: FicheAction | null) => (a?.kind === "link" ? a.href : undefined);
   // Un lien du fil déjà porté par une rangée ou par une action de la fiche relue ne se répète pas.
-  const known = new Set([...loaded.links.map((l) => l.href ?? l.fiche), hrefOf(loaded.primary), hrefOf(loaded.secondary)]);
+  const key = (l: FicheLink) => l.href ?? l.fiche ?? l.label;
+  const known = new Set([...loaded.links.map(key), hrefOf(loaded.primary), hrefOf(loaded.secondary)]);
   return {
     ...loaded,
-    links: [...loaded.links, ...local.links.filter((l) => !known.has(l.href ?? l.fiche))],
+    links: [...loaded.links, ...local.links.filter((l) => !known.has(key(l)))],
     primary: loaded.primary ?? local.primary,
     secondary: localSecondary && local.secondary ? local.secondary : (loaded.secondary ?? local.secondary),
   };

@@ -124,6 +124,8 @@ export type Task = {
   importance: number;
   dueOn: string | null;
   dueTime: string | null;
+  /** Une occurrence reportée seule (plan unique 22) : la date que la série avait prévue pour elle. */
+  seriesDueOn: string | null;
   plannedOn: string | null;
   estimateMinutes: number | null;
   waitingFor: string | null;
@@ -157,6 +159,7 @@ type TaskRecord = {
   status: TaskStatus;
   importance: number;
   due_on: string | null;
+  series_due_on: string | null;
   due_time: string | null;
   planned_on: string | null;
   estimate_minutes: number | null;
@@ -176,7 +179,7 @@ type TaskRecord = {
 const SELECT_TASK = `
   SELECT i.id, i.title, i.summary AS notes, i.context_id, c.label AS context_label, c.color AS context_color,
          t.project_id, pi.title AS project_title, t.parent_task_id, parent.title AS parent_title,
-         t.category_id, tc.label AS category_label, t.status, t.importance, t.due_on,
+         t.category_id, tc.label AS category_label, t.status, t.importance, t.due_on, t.series_due_on,
          to_char(t.due_time, 'HH24:MI') AS due_time, t.planned_on, t.estimate_minutes, t.waiting_for, t.heading,
          t.recurrence, t.recurrence_basis, t.position, t.completed_at, i.created_at, i.updated_at, i.source,
          (SELECT count(*) FROM tasks s JOIN items si ON si.id = s.item_id
@@ -208,6 +211,7 @@ function toTask(r: TaskRecord, today: string): Task {
     status: r.status,
     importance: r.importance,
     dueOn: r.due_on,
+    seriesDueOn: r.series_due_on,
     dueTime: r.due_time,
     plannedOn: r.planned_on,
     estimateMinutes: r.estimate_minutes,
@@ -388,6 +392,8 @@ export async function updateTask(db: Queryable, id: string, patch: TaskPatch, ac
         sets.push(`${column} = $${values.length}`);
         fields.push(field);
       }
+      // Une échéance changée depuis la tâche déplace la série : l'éventuel report d'une seule occurrence est oublié.
+      if (fields.includes("dueOn") && current.series_due_on) sets.push("series_due_on = NULL");
       if (sets.length) {
         await client.query(`UPDATE tasks SET ${sets.join(", ")} WHERE item_id = $1`, values);
         // L'élément est « modifié » même si seul un champ de la tâche a changé (tri des éléments récents).
@@ -398,6 +404,37 @@ export async function updateTask(db: Queryable, id: string, patch: TaskPatch, ac
       return (await getTask(client, id, today))!;
     }),
   );
+}
+
+/**
+ * « Reporter à demain » (plan unique 22) : déplace la date de CETTE tâche. Pour une tâche répétée,
+ * la série garde son rythme : la date qu'elle avait prévue reste dans `series_due_on`, et la suivante
+ * se calcule depuis elle. Une tâche sans échéance mais planifiée déplace sa date de planification.
+ */
+export async function postponeTask(db: Queryable, id: string, to: string, actor: Actor, today = localDate()): Promise<Task> {
+  if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND");
+  const day = localDateSchema.parse(to);
+  if (day < today) throw new AppError("INVALID_INPUT", "on ne reporte pas dans le passé");
+  return withTransaction(db, async (client) => {
+    const current = (await client.query<TaskRecord>(`${SELECT_TASK} WHERE t.item_id = $1 AND i.archived_at IS NULL FOR UPDATE OF t`, [id]))
+      .rows[0];
+    if (!current) throw new AppError("NOT_FOUND");
+    if (isClosed(current.status)) throw new AppError("CONFLICT", "cette tâche est déjà faite");
+    const planned = !current.due_on && current.planned_on !== null;
+    const field = planned ? "plannedOn" : "dueOn";
+    if ((planned ? current.planned_on : current.due_on) !== day) {
+      await client.query(
+        planned
+          ? `UPDATE tasks SET planned_on = $2 WHERE item_id = $1`
+          : `UPDATE tasks SET series_due_on = CASE WHEN recurrence IS NOT NULL THEN coalesce(series_due_on, due_on) END, due_on = $2
+              WHERE item_id = $1`,
+        [id, day],
+      );
+      await client.query(`UPDATE items SET updated_at = now() WHERE id = $1`, [id]);
+      await emitEvent(client, { type: "item.updated", actor, itemId: id, payload: { fields: [field] } });
+    }
+    return (await getTask(client, id, today))!;
+  });
 }
 
 /** Change l'état d'une tâche (case à cocher, menu « en attente »…). */
@@ -462,7 +499,8 @@ async function completeParentIfDone(client: PoolClient, parentId: string, actor:
 
 /** Crée l'occurrence suivante d'une tâche récurrente (et ses sous-tâches, remises à faire). */
 async function spawnNextOccurrence(client: PoolClient, current: TaskRecord, actor: Actor, today: string): Promise<string | null> {
-  const dueOn = nextDueDate(current.recurrence!, current.recurrence_basis ?? "due", current.due_on, today);
+  // Une occurrence reportée seule garde la date de la série : la suivante se calcule depuis elle (plan unique 22).
+  const dueOn = nextDueDate(current.recurrence!, current.recurrence_basis ?? "due", current.series_due_on ?? current.due_on, today);
   if (!dueOn) return null;
   const next = await createTask(
     client,

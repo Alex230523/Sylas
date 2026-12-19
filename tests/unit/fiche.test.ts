@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eventReminderMinutes } from "@/domains/calendar/ics";
 import { reminderLabel } from "@/domains/cockpit/fiches";
+import { mailTaskTitle } from "@/domains/mail/mail-tasks";
 import { formatFicheRef, meetingPreparationDraft, mergeFiche, parseFicheRef, type Fiche } from "@/lib/fiche";
 import { sameClock, zoneOfCountry } from "@/lib/time-zones";
 import { feedFiche, type FeedEntry } from "@/lib/today-feed";
@@ -197,5 +198,19 @@ describe("colis, échéances et dossiers (plan unique 21)", () => {
     expect(parseFicheRef(`projet:${id}`)).toEqual({ kind: "projet", id, occurrence: null });
     expect(parseFicheRef("echeance:2026-12-19")).toBeNull();
     expect(parseFicheRef(`projet:${id}@2026-12-19T08:30:00.000Z`)).toBeNull();
+  });
+});
+
+describe("tâches, validations et mails (plan unique 22)", () => {
+  it("le lot à valider a une seule adresse", () => {
+    expect(parseFicheRef("valider:classement")).toEqual({ kind: "valider", id: "classement", occurrence: null });
+    expect(parseFicheRef("valider:tout")).toBeNull();
+    expect(parseFicheRef(`valider:${id}`)).toBeNull();
+  });
+
+  it("le titre d'une tâche liée à un mail : le résumé du tri, sinon l'objet sans « Re : »", () => {
+    expect(mailTaskTitle({ summary: "Renvoyer la feuille de match", subject: "Re: Feuille" })).toBe("Renvoyer la feuille de match");
+    expect(mailTaskTitle({ summary: null, subject: "RE: Fwd: Feuille de match" })).toBe("Feuille de match");
+    expect(mailTaskTitle({ summary: "  ", subject: "" })).toBe("Traiter un mail");
   });
 });

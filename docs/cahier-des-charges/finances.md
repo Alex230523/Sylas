@@ -58,10 +58,10 @@ Les montants sont en centimes, comme dans Actual. SYLAS n'écrit que la catégor
 Détail technique : [src/domains/finances/README.md](../../src/domains/finances/README.md).
 
 - **Tables** (migration 0017) : `finance_budgets`, `finance_accounts`, `finance_categories`, `finance_transactions`, `finance_category_outbox`, `finance_budget_months`, `finance_settings`.
-- **Événements émis** : `finance.category_queued`, `finance.category_pushed`, `finance.category_conflicted`, `finance.category_failed`, `finance.suggestion_made`, `finance.bank_sync_requested`, `finance.advance_marked`, plus `item.*` et `connector.sync_*`.
+- **Événements émis** : `finance.category_queued` (raison `retry` : écriture en échec relancée, plan unique 22), `finance.category_pushed`, `finance.category_conflicted`, `finance.category_failed`, `finance.suggestion_made`, `finance.bank_sync_requested`, `finance.advance_marked`, plus `item.*` et `connector.sync_*`.
 - **Événements écoutés** : aucun.
 - **Écrans** : `/finances`, `/finances/transactions`, `/finances/transactions/[id]`, `/finances/revue`, Réglages › Finances, panneau « Finances » du cockpit.
-- **Routes** : `/api/finances/actual` (+ `/essai`, `/mot-de-passe`), `/api/finances/budgets/[id]`, `/api/finances/comptes`, `/api/finances/reglages`, `/api/finances/transactions/[id]/categorie`, `/proposition`, `/annuler`, `/avance`.
+- **Routes** : `/api/finances/actual` (+ `/essai`, `/mot-de-passe`), `/api/finances/budgets/[id]`, `/api/finances/comptes`, `/api/finances/reglages`, `/api/finances/transactions/[id]/categorie`, `/proposition`, `/annuler`, `/avance` ; `/api/finances/propositions` (« Tout valider » le lot montré) et `/api/finances/ecritures` (relancer les écritures en échec), plan unique 22.
 - **Connecteurs** : `src/connectors/actual-budget.ts`, `actual/api.ts`, `actual/server.ts`, `finance-accounts.ts`.
 - **Déploiement** : profil Docker `finances` (`actual`), Caddy `:8020`, `tmpfs` du worker, sauvegarde de `data/actual`, `restore-actual.sh`.
 - **Tests** : `tests/unit/finances.test.ts`, `tests/integration/finances.integration.ts` et `finances-review.integration.ts` (faux Actual, fausse API Claude), `tests/integration/actual.integration.ts` (vrai serveur et vraie bibliothèque d'Actual), parcours E2E « lot-4 », sauvegarde et test de restauration d'Actual en CI.

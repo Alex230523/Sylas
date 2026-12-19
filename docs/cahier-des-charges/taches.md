@@ -67,10 +67,10 @@ Agenda (préparation, suivi, créneau), Mails, CRM, Méga hub, Notes, Homestead.
 
 Détail technique : [src/domains/tasks/README.md](../../src/domains/tasks/README.md).
 
-- **Tables** (migration 0008) : `task_categories`, `projects` (date de dépôt et montant demandé d'un dossier : migration 0063, plan unique 21), `tasks`, `task_templates`, `task_template_steps`, `task_template_applications`, `recurring_deadlines`, `recurring_deadline_tasks`, `capture_tokens`.
+- **Tables** (migration 0008) : `task_categories`, `projects` (date de dépôt et montant demandé d'un dossier : migration 0063, plan unique 21), `tasks.series_due_on` (occurrence reportée seule : migration 0064, plan unique 22), `tasks`, `task_templates`, `task_template_steps`, `task_template_applications`, `recurring_deadlines`, `recurring_deadline_tasks`, `capture_tokens`.
 - **Événements émis** : `item.created` / `item.updated` / `item.archived` (socle), `task.status_changed`, `task.completed` (avec l'identifiant de la suivante si récurrente), `task.captured`, `automation.template_applied`, `automation.deadline_task_created`, `deadline.changed` (échéance ajoutée, modifiée ou retirée), `task_category.changed`, `task_template.changed` (modèle ajouté, modifié, activé, coupé ou retiré), `link.created` (sous-tâche suivante, préparation, créneau).
 - **Événements écoutés** : aucun (les modèles lisent l'agenda par sa fonction publique, toutes les 10 minutes).
 - **Écrans** : `/taches` (vues), `/taches/[id]`, `/taches/projets`, `/taches/projets/[id]`, Réglages › Tâches, Réglages › Raccourcis iOS, widgets du cockpit.
-- **Routes** : `/api/tasks`, `/api/tasks/quick`, `/api/tasks/[id]`, `/api/tasks/[id]/plan`, `/api/projects`, `/api/task-categories`, `/api/task-templates`, `/api/recurring-deadlines`, `/api/capture-tokens`, `/api/capture` (jeton).
+- **Routes** : `/api/tasks`, `/api/tasks/quick`, `/api/tasks/[id]`, `/api/tasks/[id]/plan`, `/api/tasks/[id]/reporter` (plan unique 22 : une tâche répétée ne déplace que cette occurrence), `/api/projects`, `/api/task-categories`, `/api/task-templates`, `/api/recurring-deadlines`, `/api/capture-tokens`, `/api/capture` (jeton).
 - **Tests** : `tests/unit/tasks.test.ts`, `tests/integration/tasks.integration.ts`, `tests/integration/notion-import.integration.ts`, parcours E2E « tâches », « projets », « raccourci iOS ».
 - **Recette** : [VERIFICATION-01.md](../recette/VERIFICATION-01.md).

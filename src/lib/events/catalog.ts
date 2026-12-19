@@ -220,7 +220,8 @@ export const EVENT_SCHEMAS = {
   "agent.policy_changed": z.object({ policy: z.enum(["autonomous", "validation", "forbidden", "default"]) }),
   "agents.paused": z.object({ paused: z.boolean() }),
   // Lot 4 · Finances (ADR 0026, 0027) : jamais un montant, un bénéficiaire ni une catégorie.
-  "finance.category_queued": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
+  // « retry » : une écriture en échec relancée par Alex (plan unique 22).
+  "finance.category_queued": z.object({ reason: z.enum(["alex", "claude", "undo", "retry"]) }),
   "finance.category_pushed": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
   "finance.category_conflicted": z.object({ reason: z.enum(["alex", "claude", "undo"]) }),
   "finance.category_failed": z.object({ attempts: count }),
