@@ -221,7 +221,11 @@ test("documents : un PDF rangé dans le coffre chiffré, ouvert, puis à renouve
 test("Aujourd'hui et réglages du lot 3", async () => {
   await page.goto("/");
   const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
-  await expect(facts.getByRole("link", { name: /^Fiche : Marie Exemple/ })).toBeVisible();
+  // Plan unique 19 : l'anniversaire ouvre sa fenêtre, qui mène à la fiche du contact.
+  await facts.getByRole("button", { name: /^Ouvrir : Marie Exemple/ }).click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: /Fiche de Marie/ })).toHaveAttribute("href", /^\/contacts\//);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   // Plan unique 09 : les prises se replient ; fermées quand tout est noté, elles se rouvrent d'un clic.
   const intakes = page.getByRole("region", { name: /Prises du jour/ });
   await intakes.getByText("Prises du jour").click();

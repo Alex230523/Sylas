@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Empty, Panel } from "@/components/hud";
 import { TripForm } from "@/components/memory/trip-forms";
+import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import { localDate } from "@/lib/time";
 import { countryName } from "@/domains/travel/countries";
 import { countdown, formatDateRange, nightsBetween, TRIP_STATUS_LABELS } from "@/domains/travel/format";
@@ -29,6 +30,12 @@ function TripLine({ trip, today }: { trip: Trip; today: string }) {
     <li className="stack" style={{ gap: 2 }}>
       <div className="row">
         <Link href={`/voyages/${trip.id}`}>{trip.title}</Link>
+        {/* Plan unique 19 : la fenêtre du départ, dans Vacances seulement (Aujourd'hui n'en montre que le créneau). */}
+        {(trip.status === "upcoming" || trip.status === "ongoing") && trip.startsOn && (
+          <FicheButton fiche={`voyage:${trip.id}`} className="btn small" label={`Fiche du départ : ${trip.title}`}>
+            Départ
+          </FicheButton>
+        )}
         <span className="mono tiny" data-tone={trip.status === "ongoing" ? "warning" : undefined}>
           {trip.status === "upcoming" && trip.startsOn ? countdown(today, trip.startsOn) : TRIP_STATUS_LABELS[trip.status]}
         </span>
@@ -159,6 +166,7 @@ export default async function TravelPage() {
           <TripForm today={today} />
         </Panel>
       </div>
+      <FicheHost kinds={["voyage"]} />
     </div>
   );
 }

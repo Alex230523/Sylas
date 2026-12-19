@@ -99,18 +99,21 @@ export function Chat({
   messages: initialMessages,
   proposals: initialProposals,
   tainted: initialTainted,
+  draft,
 }: {
   conversationId: string | null;
   messages: ChatMessage[];
   proposals: ProposalView[];
   tainted: boolean;
+  /** Une question préparée ailleurs (« Préparer avec SYLAS »), à relire : jamais envoyée seule. */
+  draft?: string;
 }) {
   const router = useRouter();
   const [conversationId, setConversationId] = useState(initialId);
   const [messages, setMessages] = useState(initialMessages);
   const [proposals, setProposals] = useState(initialProposals);
   const [tainted, setTainted] = useState(initialTainted);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draft ?? "");
   const [orb, setOrb] = useState<OrbState>("idle");
   const [error, setError] = useState("");
   const voice = useBrowserSupports(() => speechRecognition() !== null);

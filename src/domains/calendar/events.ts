@@ -11,6 +11,7 @@ import {
   buildEventObject,
   cutSeries,
   eventParticipantEmails,
+  eventReminderMinutes,
   expandOccurrences,
   parseEventObject,
   patchEventObject,
@@ -854,4 +855,15 @@ export async function busyBetween(
     timed: occurrences.filter((o) => !o.allDay).map((o) => ({ eventId: o.eventId, title: o.title, start: o.start, end: o.end })),
     allDay: occurrences.filter((o) => o.allDay).map((o) => o.title),
   };
+}
+
+/**
+ * Ce que l'invitation d'un événement dit en plus (plan unique 19, fenêtre « Visio ») : ses rappels,
+ * en minutes avant, et les adresses invitées (organisateur compris). Lecture seule.
+ */
+export async function eventInvitation(db: Queryable, id: string): Promise<{ reminders: number[]; invited: string[] } | null> {
+  if (!z.uuid().safeParse(id).success) return null;
+  const row = (await db.query<{ ics: string }>(`SELECT ics FROM calendar_events WHERE item_id = $1`, [id])).rows[0];
+  if (!row) return null;
+  return { reminders: eventReminderMinutes(row.ics), invited: eventParticipantEmails(row.ics) };
 }

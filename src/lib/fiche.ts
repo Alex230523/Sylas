@@ -1,12 +1,14 @@
+import { addDays, localDate, localTime } from "./time";
+
 /**
  * Les fenêtres d'Aujourd'hui (plan unique 18, maquette M6) : une seule fiche,
  * typée, que chaque sorte remplit. Badge, titre, date, détails en deux
  * colonnes, « Lié dans SYLAS » et deux actions au plus. Pur : la page, la
- * route de lecture et les tests partagent ces types sans rien importer d'autre.
+ * route de lecture et les tests partagent ces types.
  */
 
 /** Les sortes que la route sait relire (les autres fiches se composent depuis la ligne du fil). */
-export const FICHE_KINDS = ["evenement", "tache", "mail", "colis"] as const;
+export const FICHE_KINDS = ["evenement", "tache", "mail", "colis", "anniversaire", "voyage"] as const;
 export type FicheKind = (typeof FICHE_KINDS)[number];
 
 /** Une référence d'adresse : `evenement:<id>`, `evenement:<id>@<début ISO>` (une date d'une série), `tache:<id>`… */
@@ -43,7 +45,21 @@ export type FicheLink = { kind: string; label: string } & ({ href: string; fiche
  */
 export type FicheAction =
   | { kind: "link"; label: string; href: string; external?: boolean }
-  | { kind: "call"; label: string; path: string; method: "POST" | "PUT" | "PATCH"; body: unknown; notice: string };
+  | {
+      kind: "call";
+      label: string;
+      path: string;
+      method: "POST" | "PUT" | "PATCH";
+      body: unknown;
+      notice: string;
+      /** Garder la fiche ouverte et dire ce qui est fait (le bouton disparaît : pas de second rappel). */
+      keepOpen?: boolean;
+    }
+  /** Un brouillon à relire et copier dans la fenêtre (plan unique 19) : rien ne part. */
+  | { kind: "draft"; label: string; text: string; hint: string };
+
+/** Une action qui ne peut pas se faire d'ici, avec sa raison écrite (« Omettre toute action impossible avec motif visible »). */
+export type FicheUnavailable = { label: string; reason: string };
 
 export type Fiche = {
   tag: string;
@@ -53,6 +69,7 @@ export type Fiche = {
   links: FicheLink[];
   primary: FicheAction | null;
   secondary: FicheAction | null;
+  unavailable?: FicheUnavailable[];
 };
 
 /**
@@ -62,11 +79,26 @@ export type Fiche = {
  */
 export function mergeFiche(loaded: Fiche, local: Fiche | null, localSecondary = false): Fiche {
   if (!local) return loaded;
-  const known = new Set(loaded.links.map((l) => l.href ?? l.fiche));
+  const hrefOf = (a: FicheAction | null) => (a?.kind === "link" ? a.href : undefined);
+  // Un lien du fil déjà porté par une rangée ou par une action de la fiche relue ne se répète pas.
+  const known = new Set([...loaded.links.map((l) => l.href ?? l.fiche), hrefOf(loaded.primary), hrefOf(loaded.secondary)]);
   return {
     ...loaded,
     links: [...loaded.links, ...local.links.filter((l) => !known.has(l.href ?? l.fiche))],
     primary: loaded.primary ?? local.primary,
     secondary: localSecondary && local.secondary ? local.secondary : (loaded.secondary ?? local.secondary),
   };
+}
+
+/**
+ * « Préparer avec SYLAS » (plan unique 19) : la phrase que l'Assistant reçoit, prête à relire, jamais
+ * envoyée seule. Elle désigne le rendez-vous par son heure, sans recopier son titre ni son ordre du
+ * jour : ce texte vient souvent d'une invitation (contenu externe) et ne doit pas devenir une
+ * consigne d'Alex. L'Assistant lit le rendez-vous lui-même, et une conversation qui lit un contenu
+ * externe perd ses actions.
+ */
+export function meetingPreparationDraft(start: Date, today: string): string {
+  const day = localDate(start);
+  const when = day === today ? "d'aujourd'hui" : day === addDays(today, 1) ? "de demain" : `du ${day.split("-").reverse().join("/")}`;
+  return `Aide-moi à préparer mon rendez-vous ${when} à ${localTime(start)} : ce qu'il faut savoir, les mails et documents liés, et les points à aborder.`;
 }

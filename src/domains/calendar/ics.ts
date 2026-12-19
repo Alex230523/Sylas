@@ -165,6 +165,24 @@ export function eventParticipantEmails(ics: string): string[] {
   return [...emails];
 }
 
+/**
+ * Les rappels d'un événement (VALARM à déclenchement relatif au début), en minutes avant, du plus
+ * tôt au plus tard (plan unique 19). Un rappel à une date fixe ou après le début est ignoré.
+ */
+export function eventReminderMinutes(ics: string): number[] {
+  const { master } = masterOf(parseCalendar(ics));
+  const minutes = new Set<number>();
+  for (const alarm of master.getAllSubcomponents("valarm")) {
+    const trigger = alarm.getFirstProperty("trigger");
+    const value = trigger?.getFirstValue();
+    if (!(value instanceof ICAL.Duration)) continue;
+    if (String(trigger?.getParameter("related") ?? "START").toUpperCase() !== "START") continue;
+    const seconds = value.toSeconds();
+    if (seconds <= 0) minutes.add(Math.round(-seconds / 60));
+  }
+  return [...minutes].sort((a, b) => b - a);
+}
+
 /** Garde-fou contre une règle de répétition sans fin très dense (ex. toutes les minutes). */
 const MAX_ITERATIONS = 20_000;
 

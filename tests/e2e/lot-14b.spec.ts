@@ -7,6 +7,10 @@ import { setModuleEnabled } from "../../src/lib/modules/settings";
 import { createTrip } from "../../src/domains/travel/trips";
 import { addBucketItem, setBucketDone } from "../../src/domains/halloffame/bucket";
 import { createPerson } from "../../src/domains/crm/people";
+import { createTicket } from "../../src/domains/halloffame/tickets";
+import { createItem } from "../../src/lib/items/items";
+import { linkItems } from "../../src/lib/items/links";
+import { getAiSettings, setApiKey } from "../../src/ai/settings";
 import { createPool, withTransaction, type Pool } from "../../src/lib/db";
 import { addDays, localDate, localTime, startOfWeek } from "../../src/lib/time";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
@@ -837,7 +841,16 @@ test("plan 11 : Tâches, Qui attend quoi et À savoir en rangées compactes ; re
   const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
   const threshold = facts.getByRole("link", { name: /^Voir : Travailleur social : 8\d % du plafond/ });
   await expect(threshold).toHaveAttribute("href", "/projets/tigerstorm#defraiements");
-  await expect(facts.getByRole("link", { name: /^Fiche : / }).first()).toHaveAttribute("href", /^\/contacts\/[0-9a-f-]{36}$/);
+  // Un anniversaire ouvre sa fenêtre (plan unique 19), qui mène à la fiche du contact.
+  await facts
+    .getByRole("button", { name: /^Ouvrir : / })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: /^Contact · Fiche de / })).toHaveAttribute(
+    "href",
+    /^\/contacts\/[0-9a-f-]{36}$/,
+  );
+  await page.keyboard.press("Escape");
 
   // SYLAS a remarqué : la bonne remarque disparaît après « Plus tard », les autres restent.
   const remark = page.getByRole("region", { name: "SYLAS a remarqué" });
@@ -1784,4 +1797,232 @@ test("plan 18 : une fenêtre unique par l'adresse ; Échap, voile, historique, e
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[parent.id, child.id]]);
+});
+
+test("plan 19 : visio, anniversaire et voyage depuis leur source ; complètes puis partielles ; retour sans perte de contexte", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const fiche = page.getByRole("dialog");
+  const open = page.locator("dialog[open]");
+
+  // ── Visio, depuis le fil : invités, ordre du jour, rappel, note liée.
+  const person = await createPerson(
+    pool,
+    {
+      givenName: "Camille",
+      familyName: "Visio (e2e-19)",
+      emails: [{ label: "perso", value: "camille.e2e19@example.test" }],
+      inICloud: false,
+    },
+    "owner",
+  );
+  const visio = await createLocalEvent(
+    pool,
+    {
+      title: "Budget du club (e2e-19)",
+      startDate: today,
+      startTime: "23:30",
+      endTime: "23:50",
+      location: "https://visio.example.test/budget-e2e19",
+      notes: "Budget 2027 et licences",
+    },
+    "owner",
+  );
+  await pool.query(`UPDATE calendar_events SET ics = replace(ics, 'END:VEVENT', $2) WHERE item_id = $1`, [
+    visio.id,
+    [
+      "ATTENDEE:mailto:camille.e2e19@example.test",
+      "ATTENDEE:mailto:yan.e2e19@example.test",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "DESCRIPTION:Rappel",
+      "TRIGGER:-PT10M",
+      "END:VALARM",
+      "END:VEVENT",
+    ].join("\r\n"),
+  ]);
+  const note = await createItem(pool, { kind: "note", title: "Notes budget (e2e-19)" }, "owner");
+  await linkItems(pool, { fromItemId: note.id, toItemId: visio.id, relation: "prepares" }, "owner");
+  const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+  // La clé déjà posée par les parcours d'avant (fausse API Claude) est remise telle quelle à la fin.
+  const saved = (
+    await pool.query<{ k: string | null; h: string | null }>(`SELECT api_key_encrypted AS k, api_key_hint AS h FROM ai_settings WHERE id`)
+  ).rows[0];
+  if ((await getAiSettings(pool, {})).keySource !== null) await setApiKey(pool, keyring, null, "owner");
+
+  await page.goto("/?moment=journee");
+  const row = page.getByRole("region", { name: /Le fil de la journée/ }).locator(".feed-row", { hasText: "Budget du club (e2e-19)" });
+  await row.scrollIntoViewIfNeeded();
+  await row.click();
+  await expect(fiche).toHaveAccessibleName("Budget du club (e2e-19)");
+  await expect(fiche.locator(".fiche-tag")).toHaveText("Visio");
+  const facts = fiche.locator(".fiche-facts");
+  await expect(facts).toContainText("visio.example.test (https://visio.example.test/budget-e2e19)");
+  await expect(facts).toContainText("Camille Visio (e2e-19) + 1 autre invité");
+  await expect(facts).toContainText("Budget 2027 et licences");
+  await expect(facts).toContainText("10 minutes avant");
+  const links = fiche.getByRole("navigation", { name: "Lié dans SYLAS" });
+  await expect(links.getByRole("link", { name: /Note · Notes budget \(e2e-19\)/ })).toHaveAttribute("href", `/notes/${note.id}`);
+  await expect(links.getByRole("link", { name: /Contact · Camille Visio/ })).toHaveAttribute("href", `/contacts/${person.id}`);
+  // Le lien externe : https seulement, nouvel onglet, sans référent.
+  const join = fiche.getByRole("link", { name: /Rejoindre la visio/ });
+  await expect(join).toHaveAttribute("href", "https://visio.example.test/budget-e2e19");
+  await expect(join).toHaveAttribute("rel", "noreferrer noopener");
+  await expect(join).toHaveAttribute("target", "_blank");
+  // Sans clé Claude : « Préparer avec SYLAS » est omis, et la raison est écrite.
+  await expect(fiche.getByRole("link", { name: "Préparer avec SYLAS" })).toHaveCount(0);
+  await expect(fiche.locator(".fiche-unavailable")).toContainText("« Préparer avec SYLAS » indisponible : pas encore de clé Claude");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan19-visio.png` });
+
+  // Avec une clé : la question part dans l'Assistant, prête à relire, sans le titre ni l'ordre du jour ; « précédent » rouvre la fiche.
+  await setApiKey(pool, keyring, "sk-ant-e2e-19-00000000000000000000", "owner");
+  await page.reload();
+  await fiche.getByRole("link", { name: "Préparer avec SYLAS" }).click();
+  await expect(page).toHaveURL(/\/assistant\?preparer=/);
+  const question = page.getByRole("textbox").first();
+  await expect(question).toHaveValue(/^Aide-moi à préparer mon rendez-vous d'aujourd'hui à 23:30/);
+  await expect(question).not.toHaveValue(/Budget/);
+  await page.goBack();
+  await expect(fiche).toHaveAccessibleName("Budget du club (e2e-19)");
+  await setApiKey(pool, keyring, null, "owner");
+
+  // Visio partielle : un lien seul, rien d'inventé.
+  const bare = await createLocalEvent(
+    pool,
+    {
+      title: "Point rapide (e2e-19)",
+      startDate: today,
+      startTime: "23:40",
+      endTime: "23:45",
+      location: "https://visio.example.test/court",
+    },
+    "owner",
+  );
+  await page.goto(`/?fiche=evenement:${bare.id}`);
+  await expect(fiche.locator(".fiche-facts dt")).toHaveText(["Lien", "Calendrier"]);
+
+  // ── Anniversaire, depuis « À savoir » : complet, puis brouillon, puis rappel noté une seule fois.
+  const [month, day] = [Number(today.slice(5, 7)), Number(today.slice(8, 10))];
+  const sam = await createPerson(
+    pool,
+    {
+      givenName: "Sam",
+      familyName: "Anniv (e2e-19)",
+      birthday: { month, day, year: Number(today.slice(0, 4)) - 31 },
+      giftIdeas: "Livre de cuisine",
+      customFields: [{ label: "Ville", value: "Ixelles" }],
+      inICloud: false,
+    },
+    "owner",
+  );
+  await page.goto("/");
+  const facts2 = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
+  await facts2.getByRole("button", { name: /Sam Anniv \(e2e-19\), 31 ans/ }).click();
+  await expect(fiche).toHaveAccessibleName("Sam Anniv (e2e-19) a 31 ans");
+  await expect(fiche.locator(".fiche-when")).toHaveText("Aujourd'hui");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Livre de cuisine");
+  await expect(fiche.locator(".fiche-facts")).toContainText("Ixelles");
+  await expect(fiche.getByRole("navigation", { name: "Lié dans SYLAS" }).getByRole("link", { name: /Fiche de Sam/ })).toHaveAttribute(
+    "href",
+    `/contacts/${sam.id}`,
+  );
+  await fiche.getByRole("button", { name: "Écrire un message" }).click();
+  const message = fiche.getByRole("textbox", { name: "Message" });
+  await expect(message).toHaveValue(/^Joyeux anniversaire Sam ! 31 ans/);
+  await fiche.getByRole("button", { name: "Copier le texte" }).click();
+  await expect(fiche.getByText("Texte copié. Rien n'est parti.")).toBeVisible();
+  await fiche.getByRole("button", { name: "Retour à la fiche" }).click();
+  const tasks = async () =>
+    Number(
+      (
+        await pool.query<{ n: string }>(`SELECT count(*) AS n FROM items WHERE kind = 'task' AND title = $1`, [
+          "Souhaiter l'anniversaire de Sam",
+        ])
+      ).rows[0]!.n,
+    );
+  const before = await tasks();
+  await fiche.getByRole("button", { name: "Rappeler plus tard" }).click();
+  await expect(fiche.getByText(/^Rappel noté pour /)).toBeVisible();
+  await expect(fiche.getByRole("button", { name: "Rappeler plus tard" })).toHaveCount(0);
+  await expect.poll(tasks).toBe(before + 1);
+  await page.keyboard.press("Escape");
+  await expect(open).toHaveCount(0);
+
+  // Anniversaire partiel : sans année, l'âge n'apparaît nulle part.
+  const later = addDays(today, 4);
+  const lou = await createPerson(
+    pool,
+    {
+      givenName: "Lou",
+      familyName: "Anniv (e2e-19)",
+      birthday: { month: Number(later.slice(5, 7)), day: Number(later.slice(8, 10)) },
+      inICloud: false,
+    },
+    "owner",
+  );
+  await page.goto(`/?fiche=anniversaire:${lou.id}`);
+  await expect(fiche).toHaveAccessibleName("Anniversaire de Lou Anniv (e2e-19)");
+  await expect(fiche.locator(".fiche-facts")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = (await fiche.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await expect(fiche.getByRole("button", { name: "Écrire un message" })).toBeInViewport();
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan19-anniversaire-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  // ── Voyage, dans Vacances seulement : deux fuseaux, checklist, retour ; billet absent ; Aujourd'hui renvoie vers Vacances.
+  const start = addDays(today, 2);
+  const trip = await createTrip(
+    pool,
+    { title: "Lisbonne (e2e-19)", destination: "Lisbonne", startsOn: start, endsOn: addDays(start, 3) },
+    "owner",
+    today,
+  );
+  await createTicket(
+    pool,
+    {
+      title: "Vol Bruxelles → Lisbonne (e2e-19)",
+      category: "flight",
+      city: "Lisbonne",
+      countryCode: "pt",
+      startsOn: start,
+      startsTime: "09:05",
+      endsOn: start,
+      endsTime: "11:50",
+      tripId: trip,
+    },
+    "owner",
+  );
+  const empty = await createTrip(
+    pool,
+    { title: "Escapade sans billet (e2e-19)", startsOn: start, endsOn: addDays(start, 1) },
+    "owner",
+    today,
+  );
+  await page.goto("/voyages");
+  await page.getByRole("button", { name: "Fiche du départ : Lisbonne (e2e-19)" }).click();
+  await expect(fiche).toHaveAccessibleName("Départ : Lisbonne (e2e-19)");
+  await expect(fiche.locator(".fiche-facts")).toContainText(
+    "départ 09:05 (heure de Bruxelles) → arrivée 10:50 (heure de Lisbonne, 11:50 à Bruxelles)",
+  );
+  await expect(fiche.locator(".fiche-facts")).toContainText("Pas de mode absence prévu (rien ne se déclenche sans ta validation)");
+  if (process.env.SYLAS_E2E_CAPTURES) await fiche.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan19-voyage.png` });
+  await fiche.getByRole("link", { name: "Checklist" }).click();
+  await expect(page).toHaveURL(new RegExp(`/voyages/${trip}#checklist$`));
+  await page.goBack();
+  await expect(fiche).toHaveAccessibleName("Départ : Lisbonne (e2e-19)");
+  await page.goto(`/voyages/${empty}`);
+  await page.getByRole("button", { name: "Fiche du départ" }).click();
+  await expect(fiche.locator(".fiche-facts")).toContainText("Aucun billet de transport avec une heure");
+  await page.goto(`/?fiche=voyage:${trip}`);
+  await expect(fiche.getByText("Cette fiche ne se gère pas d'ici.")).toBeVisible();
+  await expect(fiche.getByRole("link", { name: "Ouvrir Vacances" })).toHaveAttribute("href", "/voyages");
+  await expect(fiche.getByRole("link", { name: "Checklist" })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  await pool.query(`UPDATE ai_settings SET api_key_encrypted = $1, api_key_hint = $2 WHERE id`, [saved?.k ?? null, saved?.h ?? null]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-19)%' AND archived_at IS NULL`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE kind = 'task' AND title = $1`, ["Souhaiter l'anniversaire de Sam"]);
 });
