@@ -51,9 +51,9 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | **fait**     | #152, voir ci-dessous |
 | 28  | Projets : vue de pilotage                                   | 01         | **fait**     | #153, voir ci-dessous |
 | 29  | Cartes Mes projets                                          | 01, 28     | **fait**     | #154, voir ci-dessous |
-| 30  | Fenêtre projet commune                                      | 07, 29     | **en revue** | voir ci-dessous       |
-| 31  | Tigerstorm : club et défraiements                           | 30         | **en revue** | voir ci-dessous       |
-| 32  | Tigerstorm : finances du club                               | 30, 25     | **en revue** | voir ci-dessous       |
+| 30  | Fenêtre projet commune                                      | 07, 29     | **fait**     | #155, voir ci-dessous |
+| 31  | Tigerstorm : club et défraiements                           | 30         | **fait**     | #156, voir ci-dessous |
+| 32  | Tigerstorm : finances du club                               | 30, 25     | **fait**     | #157, voir ci-dessous |
 | 33  | PRÊT : activité et support                                  | 30         | à faire      |                       |
 | 34  | PRÊT : revenus personnels                                   | 30         | à faire      |                       |
 | 35  | Contacts : fusion avec accord                               | 03         | à faire      |                       |
