@@ -167,6 +167,7 @@ const ACTIONS = {
   "journal.entry.save": journal.saveEntryAction,
   "journal.day.capture": journal.captureDayAction,
   "journal.habit.check": journal.checkHabitAction,
+  "journal.habit.measure": journal.measureHabitAction,
   "journal.habit.create": journal.createHabitAction,
   "journal.habit.update": journal.updateHabitAction,
   "journal.habit.move": journal.moveHabitAction,

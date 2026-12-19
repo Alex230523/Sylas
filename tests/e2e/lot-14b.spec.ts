@@ -17,6 +17,7 @@ import { linkItems } from "../../src/lib/items/links";
 import { getAiSettings, setApiKey } from "../../src/ai/settings";
 import { createPool, withTransaction, type Pool } from "../../src/lib/db";
 import { addDays, localDate, localTime, startOfWeek } from "../../src/lib/time";
+import { createHabit, setHabitMeasure } from "../../src/domains/journal/habits";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -306,7 +307,8 @@ test("l'historique des habitudes s'ouvre en fenêtre et change de période", asy
     .getByRole("region", { name: /Habitudes du jour/ })
     .getByRole("link", { name: "Historique" })
     .click();
-  const dialog = page.getByRole("dialog", { name: "Historique des habitudes" });
+  // Plan unique 23 : le titre dit la période (« Habitudes · les 14 derniers jours »).
+  const dialog = page.getByRole("dialog", { name: /^Habitudes · / });
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/\/journal\/historique$/);
   await expect(dialog.getByRole("table", { name: /14 jours/ })).toBeVisible();
@@ -316,7 +318,9 @@ test("l'historique des habitudes s'ouvre en fenêtre et change de période", asy
   await expect(dialog.getByRole("table", { name: /14 jours/ })).toBeHidden();
   // Sous la grille, une carte par habitude, comme dans la maquette.
   await expect(dialog.getByRole("list", { name: "Habitudes en graphes, année" })).toBeVisible();
-  await expect(dialog.getByRole("list", { name: "Habitudes en graphes, année" }).getByRole("listitem").first()).toContainText("% tenue");
+  await expect(dialog.getByRole("list", { name: "Habitudes en graphes, année" }).getByRole("listitem").first()).toContainText(
+    /% tenue|en moyenne|Rien de mesuré|Masqué|—/,
+  );
   await expectNoA11yViolations(page);
 });
 
@@ -2594,4 +2598,117 @@ test("plan 22 : tâche, mail et lot à valider depuis leur source ; occurrence r
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-22)%' AND archived_at IS NULL`);
   // Les comptes d'essai partent avec leurs mails et leurs écritures : rien ne reste en attente pour la suite.
   await pool.query(`DELETE FROM connectors WHERE id IN ('e2e-22', 'e2e-22-actual')`);
+});
+
+test("plan 23 : historique mesuré (fait, à moitié, manqué, mesure absente, à venir), trois graphes avec unités ; jauge et saisie sur Aujourd'hui ; Apple Santé après reconfirmation", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const yesterday = addDays(today, -1);
+  const keyring = parseKeyring(E2E_ENCRYPTION_KEYS);
+  await pool.query(`UPDATE habits SET archived_at = now() WHERE name LIKE '%(e2e-23)%' AND archived_at IS NULL`);
+  const reading = await createHabit(
+    pool,
+    { name: "Lecture (e2e-23)", frequency: "daily", measure: { kind: "pages", target: 10 } },
+    "owner",
+  );
+  const screen = await createHabit(
+    pool,
+    { name: "Écran (e2e-23)", frequency: "daily", measure: { kind: "bedtime", target: "23:00" } },
+    "owner",
+  );
+  const meditation = await createHabit(
+    pool,
+    { name: "Méditation (e2e-23)", frequency: "daily", measure: { kind: "minutes", target: 5, source: "apple_sante" } },
+    "owner",
+  );
+  // Les nouvelles habitudes passent en tête : l'historique les montre dans ses trois graphes.
+  await pool.query(`UPDATE habits SET position = -3 WHERE id = $1`, [reading]);
+  await pool.query(`UPDATE habits SET position = -2 WHERE id = $1`, [screen]);
+  await pool.query(`UPDATE habits SET position = -1 WHERE id = $1`, [meditation]);
+  await setHabitMeasure(pool, reading, { day: today, value: 5 }, "owner", today);
+  await setHabitMeasure(pool, reading, { day: yesterday, value: 12 }, "owner", today);
+  await setHabitMeasure(pool, reading, { day: addDays(today, -2), value: 0 }, "owner", today);
+  await saveDailyMetrics(pool, keyring, [{ kind: "mindful", day: today, value: 6 }]);
+
+  // Aujourd'hui : jauge et quantité par ligne ; le dernier écran se note pour hier soir, à 00 h 15.
+  await page.goto("/");
+  const habits = page.getByRole("region", { name: /Habitudes du jour/ });
+  const readingRow = habits.getByRole("listitem").filter({ hasText: "Lecture (e2e-23)" });
+  await expect(readingRow.getByText("5 / 10 pages")).toBeVisible();
+  await expect(readingRow.locator("meter")).toHaveAttribute("value", "5");
+  const screenRow = habits.getByRole("listitem").filter({ hasText: "Écran (e2e-23)" });
+  await expect(screenRow.getByText("Hier soir : pas noté")).toBeVisible();
+  await screenRow.getByRole("button", { name: "Noter Écran (e2e-23)" }).click();
+  await screenRow.getByLabel("Dernier écran hier soir").fill("00:15");
+  await screenRow.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(screenRow.getByText("Hier soir : 00 h 15 · trop tard")).toBeVisible();
+  // Apple Santé : pas de minutes sur Aujourd'hui.
+  await expect(habits.getByRole("listitem").filter({ hasText: "Méditation (e2e-23)" }).locator("meter")).toHaveCount(0);
+  if (process.env.SYLAS_E2E_CAPTURES) await habits.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan23-aujourdhui-1440.png` });
+  await expectNoA11yViolations(page);
+
+  // L'historique sans reconfirmation : la méditation est en « mesure absente », ses minutes masquées.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '40 minutes'`);
+  await page.goto("/journal/historique");
+  await expect(page.getByRole("heading", { level: 1, name: "Habitudes · les 14 derniers jours" })).toBeVisible();
+  const grid = page.getByRole("table", { name: /14 jours/ });
+  const row = (name: string) => grid.getByRole("row").filter({ hasText: name });
+  const cells = row("Lecture (e2e-23)").getByRole("cell");
+  await expect(cells.nth(13)).toHaveAttribute("data-state", "partial");
+  await expect(cells.nth(12)).toHaveAttribute("data-state", "done");
+  await expect(cells.nth(11)).toHaveAttribute("data-state", "missed");
+  await expect(cells.nth(10)).toHaveAttribute("data-state", "absent");
+  await expect(cells.nth(13)).toContainText("à moitié");
+  await expect(row("Écran (e2e-23)").getByRole("cell").nth(12)).toHaveAttribute("data-state", "missed");
+  await expect(row("Méditation (e2e-23)").getByRole("cell").nth(13)).toHaveAttribute("data-state", "absent");
+  await expect(grid.getByRole("columnheader", { name: "Série" })).toBeVisible();
+  const charts = page.getByRole("list", { name: "Habitudes en graphes, 14 jours" });
+  await expect(charts.getByRole("listitem")).toHaveCount(3);
+  await expect(charts.getByRole("listitem").nth(0)).toContainText("Lecture (e2e-23) · pages par jour");
+  await expect(charts.getByRole("listitem").nth(0)).toContainText("Cible de 10 pages tenue 1 jour sur 3 mesurés");
+  await expect(charts.getByRole("listitem").nth(1)).toContainText("heure du dernier écran, par jour");
+  await expect(charts.getByRole("listitem").nth(1)).toContainText("00 h 15 en moyenne");
+  await expect(charts.getByRole("listitem").nth(1)).toContainText("Avant 23 h 00 : 0 soir sur 1 mesuré");
+  await expect(charts.getByRole("listitem").nth(2)).toContainText("Masqué");
+  await expect(charts.getByRole("listitem").nth(2).getByRole("button", { name: "Voir les minutes" })).toBeVisible();
+  await expect(page.getByText("Mesure absente (rien de noté)").first()).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Après reconfirmation : la cible configurée (5 min) décide, pas dix.
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.reload();
+  await expect(row("Méditation (e2e-23)").getByRole("cell").nth(13)).toHaveAttribute("data-state", "done");
+  await expect(charts.getByRole("listitem").nth(2)).toContainText("6 min en moyenne");
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.locator("main").screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan23-historique-1440.png` });
+
+  // Le mois : titre du mois, jours à venir ; l'année : douze mois.
+  await page.getByRole("button", { name: "Mois" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(/^Habitudes · \p{L}+ \d{4}$/u);
+  const month = page.getByRole("table", { name: /mois/ });
+  const [year, monthNumber] = today.split("-").map(Number) as [number, number];
+  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const monthRow = month.getByRole("row").filter({ hasText: "Lecture (e2e-23)" });
+  await expect(monthRow.locator('td[data-state="upcoming"]')).toHaveCount(daysInMonth - Number(today.slice(8)));
+  await expect(month.getByRole("columnheader")).toHaveCount(daysInMonth + 2);
+  await page.getByRole("button", { name: "Année" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Habitudes · les 12 derniers mois" })).toBeVisible();
+  await expect(page.getByRole("table", { name: /année/ }).getByRole("columnheader")).toHaveCount(14);
+
+  // Téléphone : rien ne déborde.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "14 jours" }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan23-historique-390.png`, fullPage: true });
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: /Habitudes du jour/ }).getByText("5 / 10 pages")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page
+      .getByRole("region", { name: /Habitudes du jour/ })
+      .screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan23-aujourdhui-390.png` });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`UPDATE habits SET archived_at = now() WHERE name LIKE '%(e2e-23)%' AND archived_at IS NULL`);
+  await pool.query(`DELETE FROM health_metrics WHERE kind = 'mindful' AND day = $1`, [today]);
 });

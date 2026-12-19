@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { describeMeasure, formatMeasureValue, measureState, measureTarget, type HabitMeasure } from "@/domains/journal/format";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -21,6 +22,11 @@ export type HabitCheck = {
   /** Aujourd'hui est l'un de ses jours prévus (plan unique 03). */
   planned?: boolean;
   detail: string;
+  /**
+   * Plan unique 23 : ce que l'habitude mesure, le jour noté (la veille au soir pour le dernier
+   * écran) et la valeur, ou null si rien n'est noté. Absent pour une habitude sans mesure.
+   */
+  measure?: { kind: HabitMeasure; day: string; value: number | null } | null;
 };
 
 export function HabitChecklist({ day, habits }: { day: string; habits: HabitCheck[] }) {
@@ -50,6 +56,7 @@ export function HabitChecklist({ day, habits }: { day: string; habits: HabitChec
                   {!h.scheduled ? " · pas prévue aujourd'hui" : ""}
                   {h.planned ? " · jour prévu" : ""}
                 </span>
+                {h.measure && <HabitMeasureLine habit={h} measure={h.measure} />}
               </div>
             </li>
           );
@@ -58,6 +65,99 @@ export function HabitChecklist({ day, habits }: { day: string; habits: HabitChec
       <Feedback error={error} />
     </div>
   );
+}
+
+/**
+ * Jauge et quantité d'une habitude mesurée (plan unique 23, maquette M4) : « 5 / 10 pages »,
+ * ou « Hier soir : 00 h 15 » pour le dernier écran, et une saisie courte. Les minutes d'Apple
+ * Santé n'ont pas de ligne ici : elles se lisent dans l'historique, après reconfirmation.
+ */
+function HabitMeasureLine({ habit, measure }: { habit: HabitCheck; measure: NonNullable<HabitCheck["measure"]> }) {
+  const { busy, error, run } = useAction();
+  const [open, setOpen] = useState(false);
+  const m = measure.kind;
+  const bedtime = m.kind === "bedtime";
+  const target = measureTarget(m);
+  const value = measure.value;
+  const quantity =
+    value === null
+      ? bedtime
+        ? "Hier soir : pas noté"
+        : `Pas encore noté · cible ${describeMeasure(m)}`
+      : bedtime
+        ? `Hier soir : ${formatMeasureValue(m, value)} · ${measureState(m, value) === "done" ? "à temps" : "trop tard"}`
+        : `${formatMeasureValue(m, value).replace(/ (pages?|min)$/, "")} / ${describeMeasure(m)}`;
+  const save = (body: Record<string, unknown>) =>
+    run(() => api(`/api/journal/habitudes/${habit.id}/mesure`, { method: "PUT", body: { day: measure.day, ...body } }));
+  return (
+    <div className="habit-measure">
+      <div className="cluster" style={{ gap: 8 }}>
+        {!bedtime && (
+          <meter
+            min={0}
+            max={target}
+            low={target / 2}
+            high={target}
+            optimum={target}
+            value={Math.min(value ?? 0, target)}
+            aria-hidden="true"
+          />
+        )}
+        <span className="tiny mono">{quantity}</span>
+        <button type="button" className="btn small" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {value === null ? "Noter" : "Corriger"}
+          <span className="sr"> {habit.name}</span>
+        </button>
+      </div>
+      {open && (
+        <form
+          className="cluster"
+          style={{ gap: 6 }}
+          onSubmit={submitHandler(async (data) => {
+            const raw = String(data.get("value") ?? "").replace(",", ".");
+            const ok = await save(bedtime ? { time: raw } : { value: Number(raw) });
+            if (ok) setOpen(false);
+          })}
+        >
+          <label className="field" style={{ maxWidth: 160 }}>
+            <span className="tiny">{bedtime ? "Dernier écran hier soir" : m.kind === "pages" ? "Pages lues" : "Minutes"}</span>
+            {bedtime ? (
+              <input className="input mono" name="value" type="time" required defaultValue={value === null ? "" : clock(value)} />
+            ) : (
+              <input
+                className="input mono"
+                name="value"
+                inputMode="decimal"
+                required
+                pattern="[0-9]+([.,][0-9]+)?"
+                defaultValue={value === null ? "" : String(value).replace(".", ",")}
+              />
+            )}
+          </label>
+          <button type="submit" className="btn small primary" disabled={busy}>
+            Enregistrer
+          </button>
+          {value !== null && (
+            <button
+              type="button"
+              className="btn small"
+              disabled={busy}
+              onClick={() => void save({ value: null }).then((ok) => ok && setOpen(false))}
+            >
+              Effacer
+            </button>
+          )}
+        </form>
+      )}
+      <Feedback error={error} />
+    </div>
+  );
+}
+
+/** 1455 → « 00:15 », pour remplir le champ heure. */
+function clock(value: number): string {
+  const v = Math.round(value) % 1440;
+  return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
 }
 
 export function EntryEditor({ day, mood, text, isToday }: { day: string; mood: number | null; text: string | null; isToday: boolean }) {
@@ -143,6 +243,7 @@ export type HabitRow = {
     | { kind: "steps"; min: number }
     | { kind: "mindful"; minMinutes: number }
     | null;
+  measure: HabitMeasure | null;
 };
 
 const DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
@@ -151,6 +252,8 @@ function HabitFields({ habit, sports }: { habit?: HabitRow; sports: Option[] }) 
   const [frequency, setFrequency] = useState(habit?.frequency ?? "daily");
   const [rule, setRule] = useState<string>(habit?.autoRule?.kind ?? "");
   const auto = habit?.autoRule;
+  const measure = habit?.measure ?? null;
+  const [measureKind, setMeasureKind] = useState<string>(measure?.kind ?? "");
   return (
     <div className="stack">
       <label className="field">
@@ -193,6 +296,53 @@ function HabitFields({ habit, sports }: { habit?: HabitRow; sports: Option[] }) 
         <label className="field" style={{ maxWidth: 200 }}>
           <span>Fois par semaine</span>
           <input className="input mono" name="timesPerWeek" type="number" min={1} max={7} defaultValue={habit?.timesPerWeek ?? 3} />
+        </label>
+      )}
+      {/* Plan unique 23 : la cible est celle qu'Alex choisit ; aucune valeur n'est imposée. */}
+      <label className="field">
+        <span>Se mesure</span>
+        <select className="select" name="measure" value={measureKind} onChange={(e) => setMeasureKind(e.target.value)}>
+          <option value="">Non, elle se coche</option>
+          <option value="pages">En pages lues</option>
+          <option value="minutes">En minutes</option>
+          <option value="bedtime">À l&apos;heure du dernier écran</option>
+        </select>
+      </label>
+      {(measureKind === "pages" || measureKind === "minutes") && (
+        <div className="form-grid">
+          <label className="field">
+            <span>{measureKind === "pages" ? "Cible (pages par jour)" : "Cible (minutes par jour)"}</span>
+            <input
+              className="input mono"
+              name="measureTarget"
+              type="number"
+              min={1}
+              max={measureKind === "pages" ? 2000 : 600}
+              required
+              defaultValue={measure && measure.kind === measureKind ? measure.target : ""}
+            />
+          </label>
+          {measureKind === "minutes" && (
+            <label className="field">
+              <span>Minutes lues</span>
+              <select className="select" name="measureSource" defaultValue={measure?.kind === "minutes" ? measure.source : "saisie"}>
+                <option value="saisie">Notées à la main</option>
+                <option value="apple_sante">Dans Apple Santé (pleine conscience)</option>
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+      {measureKind === "bedtime" && (
+        <label className="field" style={{ maxWidth: 220 }}>
+          <span>Plus d&apos;écran après</span>
+          <input
+            className="input mono"
+            name="measureTime"
+            type="time"
+            required
+            defaultValue={measure?.kind === "bedtime" ? measure.target : ""}
+          />
         </label>
       )}
       <label className="field">
@@ -259,7 +409,8 @@ function HabitFields({ habit, sports }: { habit?: HabitRow; sports: Option[] }) 
             type="number"
             min={1}
             max={240}
-            defaultValue={auto?.kind === "mindful" ? auto.minMinutes : 10}
+            required
+            defaultValue={auto?.kind === "mindful" ? auto.minMinutes : ""}
           />
         </label>
       )}
@@ -281,6 +432,15 @@ function habitBody(data: FormData) {
           : rule === "mindful"
             ? { kind: "mindful", minMinutes: Number(data.get("ruleMindful") ?? 0) }
             : null;
+  const kind = String(data.get("measure") ?? "");
+  const measure =
+    kind === "pages"
+      ? { kind, target: Number(data.get("measureTarget")) }
+      : kind === "minutes"
+        ? { kind, target: Number(data.get("measureTarget")), source: String(data.get("measureSource") ?? "saisie") }
+        : kind === "bedtime"
+          ? { kind, target: String(data.get("measureTime") ?? "") }
+          : null;
   return {
     name: String(data.get("name") ?? ""),
     frequency,
@@ -288,6 +448,7 @@ function habitBody(data: FormData) {
     timesPerWeek: frequency === "weekly" ? Number(data.get("timesPerWeek") ?? 1) : null,
     autoRule,
     plannedWeekdays: [1, 2, 3, 4, 5, 6, 7].filter((d) => data.get(`prevu-${d}`) === "on"),
+    measure,
   };
 }
 

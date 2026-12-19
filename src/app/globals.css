@@ -5819,6 +5819,18 @@ strong.pw-amount {
   background: transparent;
   border-style: dashed;
 }
+/* Plan unique 23 : une mesure absente (rien de noté) n'est ni grise ni verte ; un jour à venir est vide. */
+.habit-grid td[data-state="absent"],
+.habit-legend [data-state="absent"]::before {
+  background: transparent;
+  border-style: dotted;
+  color: var(--muted);
+}
+.habit-grid td[data-state="upcoming"],
+.habit-legend [data-state="upcoming"]::before {
+  background: transparent;
+  border-color: var(--border);
+}
 .habit-legend {
   display: flex;
   flex-wrap: wrap;
@@ -5873,6 +5885,18 @@ strong.pw-amount {
 .habit-charts strong {
   font-size: 18px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Jauge et quantité d'une habitude mesurée, sur Aujourd'hui (plan unique 23). */
+.habit-measure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.habit-measure meter {
+  width: 96px;
+  height: 8px;
 }
 
 /* Barre d'onglets du téléphone (maquette « Sur iPhone ») : seulement sous 700 px. */

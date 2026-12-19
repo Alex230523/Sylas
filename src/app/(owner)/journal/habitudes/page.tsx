@@ -69,6 +69,7 @@ export default async function HabitsPage() {
                   plannedWeekdays: h.habit.plannedWeekdays,
                   timesPerWeek: h.habit.timesPerWeek,
                   autoRule: h.habit.autoRule,
+                  measure: h.habit.measure,
                 }}
                 sports={sports}
                 first={i === 0}
