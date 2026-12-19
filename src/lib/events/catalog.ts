@@ -253,6 +253,8 @@ export const EVENT_SCHEMAS = {
   "journal.entry_written": z.object({ first: z.boolean() }),
   "journal.day_captured": z.object({ automatic: z.boolean() }),
   "habit.checked": z.object({ habitId: id, done: z.boolean(), source: z.enum(["alex", "auto"]) }),
+  // Plan unique 23 : une mesure notée ou effacée — jamais sa valeur.
+  "habit.measured": z.object({ habitId: id, cleared: z.boolean() }),
   "habit.changed": z.object({ habitId: id, action: z.enum(["created", "updated", "archived"]) }),
   // Lot 5 · Import du Habits Tracker de Notion (scripts/import-notion.ts --habitudes).
   "import.notion_habits_completed": z.object({ habits: count, checks: count, existing: count }),
@@ -502,6 +504,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "journal.entry_written": "Journal : entrée écrite",
   "journal.day_captured": "Journal : journée photographiée",
   "habit.checked": "Habitude cochée",
+  "habit.measured": "Mesure d'une habitude notée",
   "habit.changed": "Habitude modifiée",
   "import.notion_habits_completed": "Import Notion : habitudes",
   "travel.country_discovered": "Voyages : nouveau pays",

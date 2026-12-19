@@ -316,7 +316,7 @@ const writesGoThroughActions = {
           },
           {
             name: "@/domains/journal/habits",
-            importNames: ["createHabit", "updateHabit", "moveHabit", "archiveHabit", "checkHabit"],
+            importNames: ["createHabit", "updateHabit", "moveHabit", "archiveHabit", "checkHabit", "setHabitMeasure"],
             message: "Écriture d'une habitude : passer par une action (ownerAction, ADR 0045).",
           },
           {

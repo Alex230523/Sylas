@@ -6,7 +6,9 @@ import {
   createHabit,
   habitCheckSchema,
   habitInputSchema,
+  habitMeasureInputSchema,
   moveHabit,
+  setHabitMeasure,
   updateHabit,
 } from "../domains/journal/habits";
 import { isLocalDate } from "../lib/time";
@@ -51,6 +53,17 @@ export const checkHabitAction = defineAction({
   agents: "forbidden",
   input: z.object({ id, check: habitCheckSchema }),
   run: ({ db, actor }, input) => checkHabit(db, input.id, input.check, actor),
+});
+
+/** Plan unique 23 : noter la mesure d'un jour (pages, minutes, heure du dernier écran). Comme une coche : à Alex seul. */
+export const measureHabitAction = defineAction({
+  name: "journal.habit.measure",
+  module: "journal",
+  summary: "Noter la mesure d'une habitude pour un jour (pages, minutes, heure du dernier écran)",
+  effect: "update",
+  agents: "forbidden",
+  input: z.object({ id, measure: habitMeasureInputSchema }),
+  run: ({ db, actor }, input) => setHabitMeasure(db, input.id, input.measure, actor),
 });
 
 export const createHabitAction = defineAction({

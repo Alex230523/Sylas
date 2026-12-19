@@ -182,53 +182,255 @@ export function entryTitle(day: string): string {
   return `Journal du ${date}`;
 }
 
-// ── Historique des habitudes (lot 14B, fenêtre « Historique ») ─────────
+// ── Mesures (plan unique 23) ───────────────────────────────────────────
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Ce qu'une habitude mesure, et la cible qu'Alex a configurée (jamais une cible imposée) :
+ * des pages lues, des minutes (notées, ou lues dans Apple Santé pour la pleine conscience),
+ * ou l'heure du dernier écran (« plus d'écran après 23 h »).
+ */
+export const measureSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("pages"), target: z.number().int().min(1).max(2000) }),
+  z.object({
+    kind: z.literal("minutes"),
+    target: z.number().int().min(1).max(600),
+    source: z.enum(["saisie", "apple_sante"]).default("saisie"),
+  }),
+  z.object({ kind: z.literal("bedtime"), target: z.string().regex(TIME, "heure au format HH:MM") }),
+]);
+export type HabitMeasure = z.infer<typeof measureSchema>;
+
+/**
+ * L'heure du dernier écran se range sur la soirée qu'elle termine, en minutes depuis minuit ce
+ * jour-là : 23:20 vaut 1400, et 00:15 (avant midi, donc la nuit suivante) vaut 1455.
+ */
+export function bedtimeValue(time: string): number {
+  if (!TIME.test(time)) throw new Error(`heure invalide : ${time}`);
+  const [h, m] = time.split(":").map(Number) as [number, number];
+  return h * 60 + m + (h < 12 ? 1440 : 0);
+}
+
+/** « 23 h 20 », « 00 h 15 ». */
+export function formatBedtime(value: number): string {
+  const v = Math.round(value) % 1440;
+  return `${String(Math.floor(v / 60)).padStart(2, "0")} h ${String(v % 60).padStart(2, "0")}`;
+}
+
+export function measureTarget(measure: HabitMeasure): number {
+  return measure.kind === "bedtime" ? bedtimeValue(measure.target) : measure.target;
+}
+
+/** Une valeur mesurée : faite (cible tenue), à moitié (un peu, pas assez) ou manquée (rien, ou trop tard). */
+export function measureState(measure: HabitMeasure, value: number): "done" | "partial" | "missed" {
+  const target = measureTarget(measure);
+  if (measure.kind === "bedtime") return value <= target ? "done" : "missed";
+  return value >= target ? "done" : value > 0 ? "partial" : "missed";
+}
+
+/** « 10 pages », « 15 min (Apple Santé) », « plus d'écran après 23 h 00 ». */
+export function describeMeasure(measure: HabitMeasure): string {
+  if (measure.kind === "pages") return `${measure.target} page${measure.target > 1 ? "s" : ""}`;
+  if (measure.kind === "minutes") return `${measure.target} min${measure.source === "apple_sante" ? " (Apple Santé)" : ""}`;
+  return `plus d'écran après ${formatBedtime(bedtimeValue(measure.target))}`;
+}
+
+/** Une valeur dans son unité : « 5 pages », « 12 min », « 00 h 15 ». */
+export function formatMeasureValue(measure: HabitMeasure, value: number): string {
+  if (measure.kind === "bedtime") return formatBedtime(value);
+  const n = Math.round(value * 10) / 10;
+  const text = String(n).replace(".", ",");
+  return measure.kind === "pages" ? `${text} page${n > 1 ? "s" : ""}` : `${text} min`;
+}
+
+// ── Historique des habitudes (lot 14B, fenêtre « Historique » ; plan unique 23) ──
 
 export const HABIT_PERIODS = { "14j": "14 jours", mois: "Mois", annee: "Année" } as const;
 export type HabitPeriod = keyof typeof HABIT_PERIODS;
 
-export type HabitCell = { label: string; title: string; state: "done" | "missed" | "off" | "partial"; rate: number | null };
+/**
+ * L'état d'une case : faite, à moitié, manquée, pas prévue, mesure absente (une habitude mesurée
+ * sans rien de noté ce jour-là : on ne sait pas, ce n'est pas un échec), ou à venir (mois en cours).
+ */
+export type HabitCellState = "done" | "partial" | "missed" | "off" | "absent" | "upcoming";
+
+export type HabitCell = {
+  label: string;
+  title: string;
+  state: HabitCellState;
+  /** Sur l'année : la part tenue du mois (à moitié compte pour moitié), sur les jours observés. */
+  rate: number | null;
+  /** La valeur mesurée (un jour), ou la moyenne du mois (l'année) ; null sans mesure. */
+  value: number | null;
+};
+
+/** Ce qu'on sait d'une habitude jour par jour : ses coches (faite ou décochée exprès) et ses mesures. */
+export type HabitObservations = {
+  checks: ReadonlyMap<string, boolean>;
+  values: ReadonlyMap<string, number>;
+  measure: HabitMeasure | null;
+};
+
+export const STATE_TEXT: Record<HabitCellState, string> = {
+  done: "fait",
+  partial: "à moitié",
+  missed: "pas fait",
+  off: "pas prévu",
+  absent: "mesure absente",
+  upcoming: "à venir",
+};
+
+/**
+ * L'état d'un jour. Une valeur mesurée décide (sauf une coche « faite » d'Alex, qui l'emporte) ;
+ * sans valeur, la coche ; sans rien, une habitude mesurée a sa « mesure absente », une habitude
+ * à cocher est « pas faite » (comme avant). Un jour non prévu fait reste fait.
+ */
+export function dayState(habit: HabitSchedule, day: string, data: HabitObservations, today: string): HabitCellState {
+  if (day > today) return "upcoming";
+  const check = data.checks.get(day);
+  const value = data.values.get(day);
+  const fromValue = data.measure && value !== undefined ? measureState(data.measure, value) : null;
+  const state: HabitCellState =
+    check === true ? "done" : fromValue ? fromValue : check === false ? "missed" : data.measure ? "absent" : "missed";
+  if (!isScheduledOn(habit, day) && state !== "done") return "off";
+  return state;
+}
+
+/** Les jours d'une période : 14 jours glissants, le mois civil en cours (jours à venir compris), ou les douze derniers mois. */
+export function periodDays(period: HabitPeriod, today: string): string[] {
+  if (period === "14j") return Array.from({ length: 14 }, (_, i) => addDays(today, i - 13));
+  const [y, m] = today.split("-").map(Number) as [number, number];
+  const first = period === "mois" ? `${today.slice(0, 7)}-01` : `${m === 12 ? y : y - 1}-${String((m % 12) + 1).padStart(2, "0")}-01`;
+  const last = period === "mois" ? `${today.slice(0, 7)}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}` : today;
+  const days: string[] = [];
+  for (let day = first; day <= last; day = addDays(day, 1)) days.push(day);
+  return days;
+}
 
 const MONTH_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
+const shortDate = (day: string) => `${Number(day.slice(8))} ${MONTH_SHORT[Number(day.slice(5, 7)) - 1]}`;
+
+/** La part tenue sur des jours observés : faite compte 1, à moitié ½ ; les jours sans mesure ni prévision n'y entrent pas. */
+function rateOf(states: readonly HabitCellState[]): number | null {
+  const observed = states.filter((s) => s === "done" || s === "partial" || s === "missed").length;
+  if (!observed) return null;
+  return (states.filter((s) => s === "done").length + states.filter((s) => s === "partial").length / 2) / observed;
+}
+
+const average = (values: readonly number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+
 /**
- * Les cases d'une habitude sur la période : un jour par case sur 14 ou 30
- * jours ; un mois par case sur l'année (avec son taux, « à moitié » entre
- * un tiers et deux tiers des jours prévus).
+ * Les cases d'une habitude sur la période : un jour par case sur 14 jours et sur le mois (à venir
+ * compris) ; un mois par case sur l'année, avec sa part tenue (« à moitié » entre un et deux tiers)
+ * et la moyenne de ce qui a été mesuré.
  */
-export function habitCells(habit: HabitSchedule, doneDays: ReadonlySet<string>, today: string, period: HabitPeriod): HabitCell[] {
+export function habitCells(habit: HabitSchedule, data: HabitObservations, today: string, period: HabitPeriod): HabitCell[] {
+  const days = periodDays(period, today);
   if (period !== "annee") {
-    const count = period === "14j" ? 14 : 30;
-    return Array.from({ length: count }, (_, i) => {
-      const day = addDays(today, i - count + 1);
-      const scheduled = isScheduledOn(habit, day);
-      const done = doneDays.has(day);
+    return days.map((day) => {
+      const state = dayState(habit, day, data, today);
+      const value = data.values.get(day) ?? null;
       return {
         label: String(Number(day.slice(8))),
-        title: `${day} : ${done ? "fait" : scheduled ? "pas fait" : "pas prévu"}`,
-        state: done ? "done" : scheduled ? "missed" : "off",
+        title: `${shortDate(day)} : ${STATE_TEXT[state]}${value !== null && data.measure ? ` (${formatMeasureValue(data.measure, value)})` : ""}`,
+        state,
         rate: null,
+        value,
       };
     });
   }
-  const [y, m] = today.split("-").map(Number) as [number, number];
-  return Array.from({ length: 12 }, (_, i) => {
-    const month = ((m - 12 + i + 12 * 2) % 12) + 1;
-    const year = y - (month > m ? 1 : 0);
-    const first = `${year}-${String(month).padStart(2, "0")}-01`;
-    let scheduled = 0;
-    let done = 0;
-    for (let day = first; day.slice(0, 7) === first.slice(0, 7) && day <= today; day = addDays(day, 1)) {
-      if (!isScheduledOn(habit, day)) continue;
-      scheduled++;
-      if (doneDays.has(day)) done++;
-    }
-    const rate = scheduled ? done / scheduled : null;
+  const months = [...new Set(days.map((d) => d.slice(0, 7)))];
+  return months.map((month) => {
+    const inMonth = days.filter((d) => d.startsWith(month));
+    const states = inMonth.map((d) => dayState(habit, d, data, today));
+    const rate = rateOf(states);
+    const value = average(inMonth.flatMap((d) => (data.values.has(d) ? [data.values.get(d)!] : [])));
+    const label = MONTH_SHORT[Number(month.slice(5)) - 1]!;
+    const absent = states.filter((s) => s === "absent").length;
     return {
-      label: MONTH_SHORT[month - 1]!,
-      title: `${MONTH_SHORT[month - 1]} ${year} : ${rate === null ? "rien de prévu" : `${Math.round(rate * 100)} %`}`,
-      state: rate === null ? "off" : rate >= 2 / 3 ? "done" : rate >= 1 / 3 ? "partial" : "missed",
+      label,
+      title: `${label} ${month.slice(0, 4)} : ${rate === null ? (absent ? "aucune mesure" : "rien de prévu") : `${Math.round(rate * 100)} %`}${
+        absent && rate !== null ? `, ${absent} jour${absent > 1 ? "s" : ""} sans mesure` : ""
+      }`,
+      state: rate === null ? (absent ? "absent" : "off") : rate >= 2 / 3 ? "done" : rate >= 1 / 3 ? "partial" : "missed",
       rate,
+      value,
     };
   });
+}
+
+export type HabitStats = {
+  /** Part tenue sur les jours observés de la période (null : rien d'observé). */
+  rate: number | null;
+  done: number;
+  partial: number;
+  missed: number;
+  /** Jours prévus sans mesure (habitude mesurée) : ni réussis ni manqués. */
+  absent: number;
+  /** La plus longue série de la période (pas la série en cours). */
+  bestRun: { value: number; unit: "jours" | "semaines" };
+  /** Moyenne des valeurs mesurées sur la période, et sur combien de jours. */
+  average: number | null;
+  measured: number;
+  /** Jours mesurés où la cible est tenue. */
+  met: number;
+};
+
+/** Ce qu'on peut vérifier d'une habitude sur la période : chaque nombre se recompte dans la grille. */
+export function habitStats(habit: HabitSchedule, data: HabitObservations, today: string, period: HabitPeriod): HabitStats {
+  const days = periodDays(period, today).filter((d) => d <= today);
+  const states = days.map((d) => dayState(habit, d, data, today));
+  const count = (s: HabitCellState) => states.filter((x) => x === s).length;
+  const values = days.flatMap((d) => (data.values.has(d) ? [data.values.get(d)!] : []));
+  let bestRun: HabitStats["bestRun"];
+  if (habit.frequency === "weekly") {
+    const target = habit.timesPerWeek ?? 1;
+    const done = new Set(days.filter((_, i) => states[i] === "done"));
+    let run = 0;
+    let best = 0;
+    for (let week = startOfWeek(days[0]!); week <= today; week = addDays(week, 7)) {
+      run = weekCount(done, week) >= target ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+    bestRun = { value: best, unit: "semaines" };
+  } else {
+    let run = 0;
+    let best = 0;
+    for (const [i, day] of days.entries()) {
+      if (!isScheduledOn(habit, day) && states[i] !== "done") continue;
+      run = states[i] === "done" ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+    bestRun = { value: best, unit: "jours" };
+  }
+  return {
+    rate: rateOf(states),
+    done: count("done"),
+    partial: count("partial"),
+    missed: count("missed"),
+    absent: count("absent"),
+    bestRun,
+    average: average(values),
+    measured: values.length,
+    met: data.measure ? values.filter((v) => measureState(data.measure!, v) === "done").length : 0,
+  };
+}
+
+/** Les jours faits (coche, ou cible mesurée tenue) : la série en cours se compte sur eux. */
+export function doneDaysOf(data: HabitObservations): Set<string> {
+  const done = new Set<string>();
+  for (const [day, value] of data.values) if (data.measure && measureState(data.measure, value) === "done") done.add(day);
+  for (const [day, checked] of data.checks) if (checked) done.add(day);
+  return done;
+}
+
+/** Le titre de la période : « les 14 derniers jours », « décembre 2026 », « les 12 derniers mois ». */
+export function periodTitle(period: HabitPeriod, today: string): string {
+  if (period === "14j") return "les 14 derniers jours";
+  if (period === "annee") return "les 12 derniers mois";
+  return new Intl.DateTimeFormat("fr-BE", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(`${today.slice(0, 7)}-15T12:00:00Z`),
+  );
 }

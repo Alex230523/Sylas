@@ -4,19 +4,29 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { addDays, isLocalDate, localDate, weekdayOf } from "../../lib/time";
+import type { Keyring } from "../../lib/crypto/field-encryption";
+import { readMetric } from "../health/metrics";
 import {
   autoRuleMet,
   autoRuleSchema,
+  bedtimeValue,
   completionRate,
+  doneDaysOf,
   habitCells,
+  habitStats,
   habitStreak,
   isScheduledOn,
+  measureSchema,
+  periodDays,
   weekCount,
   type AutoRule,
   type DayFacts,
   type HabitCell,
   type HabitFrequency,
+  type HabitMeasure,
+  type HabitObservations,
   type HabitPeriod,
+  type HabitStats,
 } from "./format";
 
 /**
@@ -39,6 +49,8 @@ export type Habit = {
    * de la fréquence : une habitude « tous les jours » le reste, sa série et sa réussite ne changent pas (plan unique 03).
    */
   plannedWeekdays: number[];
+  /** Ce qu'elle mesure et sa cible (plan unique 23) ; null : une habitude à cocher. */
+  measure: HabitMeasure | null;
 };
 
 export type HabitDay = {
@@ -56,6 +68,12 @@ export type HabitDay = {
   weekDone: number;
   /** Les 14 derniers jours, du plus ancien à aujourd'hui (pour la petite frise). */
   recent: { day: string; done: boolean; scheduled: boolean }[];
+  /**
+   * La mesure notée (plan unique 23) : aujourd'hui, ou hier soir pour l'heure du dernier écran
+   * (`value` null : rien de noté). Null pour une habitude sans mesure, ou dont les minutes viennent
+   * d'Apple Santé : Aujourd'hui ne montre pas de mesure de santé.
+   */
+  measured: { day: string; value: number | null } | null;
 };
 
 type Row = {
@@ -68,6 +86,7 @@ type Row = {
   auto_rule: unknown;
   source: "sylas" | "notion";
   planned_weekdays: number[];
+  measure: unknown;
 };
 
 function toHabit(r: Row): Habit {
@@ -82,49 +101,77 @@ function toHabit(r: Row): Habit {
     autoRule: rule?.success ? rule.data : null,
     source: r.source,
     plannedWeekdays: r.planned_weekdays,
+    measure: r.measure ? (measureSchema.safeParse(r.measure).data ?? null) : null,
   };
 }
 
 export async function listHabits(db: Queryable): Promise<Habit[]> {
   return (
     await db.query<Row>(
-      `SELECT id, name, position, frequency, weekdays, times_per_week, auto_rule, source, planned_weekdays
+      `SELECT id, name, position, frequency, weekdays, times_per_week, auto_rule, source, planned_weekdays, measure
          FROM habits WHERE archived_at IS NULL ORDER BY position, created_at`,
     )
   ).rows.map(toHabit);
 }
 
-/** Jours cochés (faits) de chaque habitude depuis `from`. */
-async function doneDaysSince(db: Queryable, from: string): Promise<Map<string, Set<string>>> {
-  const rows = (
-    await db.query<{ habit_id: string; day: string }>(`SELECT habit_id, day::text AS day FROM habit_checks WHERE done AND day >= $1`, [
-      from,
-    ])
-  ).rows;
-  const out = new Map<string, Set<string>>();
-  for (const r of rows) {
-    const set = out.get(r.habit_id) ?? new Set<string>();
-    set.add(r.day);
-    out.set(r.habit_id, set);
+/**
+ * Ce qu'on sait de chaque habitude depuis `from` : ses coches (faite, ou décochée exprès) et ses
+ * mesures notées. Les minutes d'Apple Santé ne s'ajoutent qu'avec le trousseau (reconfirmation) :
+ * elles sont chiffrées, et chaque lecture se note au journal d'audit, sans valeur.
+ */
+async function observationsSince(
+  db: Queryable,
+  habits: readonly Habit[],
+  from: string,
+  to: string,
+  keyring: Keyring | null = null,
+): Promise<Map<string, HabitObservations>> {
+  const [checks, values] = await Promise.all([
+    db.query<{ habit_id: string; day: string; done: boolean }>(
+      `SELECT habit_id, day::text AS day, done FROM habit_checks WHERE day >= $1`,
+      [from],
+    ),
+    db.query<{ habit_id: string; day: string; value: string }>(
+      `SELECT habit_id, day::text AS day, value::text FROM habit_measures WHERE day >= $1`,
+      [from],
+    ),
+  ]);
+  const out = new Map<string, HabitObservations & { checks: Map<string, boolean>; values: Map<string, number> }>();
+  for (const habit of habits) out.set(habit.id, { checks: new Map(), values: new Map(), measure: habit.measure });
+  for (const r of checks.rows) out.get(r.habit_id)?.checks.set(r.day, r.done);
+  for (const r of values.rows) {
+    const data = out.get(r.habit_id);
+    // Une habitude passée en minutes d'Apple Santé ne relit pas d'anciennes saisies : une seule source à la fois.
+    if (data && !(data.measure?.kind === "minutes" && data.measure.source === "apple_sante")) data.values.set(r.day, Number(r.value));
+  }
+  const fromHealth = habits.filter((h) => h.measure?.kind === "minutes" && h.measure.source === "apple_sante");
+  if (keyring && fromHealth.length) {
+    const mindful = await readMetric(db, keyring, "mindful", from, to);
+    await audit(db, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "habitudes" } });
+    for (const habit of fromHealth) for (const p of mindful) out.get(habit.id)!.values.set(p.day, p.value);
   }
   return out;
 }
 
-/** Le tableau du jour : chaque habitude, son état, sa série, sa réussite sur 30 jours. */
+/** Le tableau du jour : chaque habitude, son état, sa série, sa réussite sur 30 jours, sa mesure notée. */
 export async function habitBoard(db: Queryable, today = localDate()): Promise<HabitDay[]> {
   const habits = await listHabits(db);
-  const done = await doneDaysSince(db, addDays(today, -400));
+  const observations = await observationsSince(db, habits, addDays(today, -400), today);
   const todayChecks = await db.query<{ habit_id: string; done: boolean; source: string }>(
     `SELECT habit_id, done, source FROM habit_checks WHERE day = $1`,
     [today],
   );
   const checks = new Map(todayChecks.rows.map((r) => [r.habit_id, r]));
   return habits.map((habit) => {
-    const days = done.get(habit.id) ?? new Set<string>();
+    const data = observations.get(habit.id)!;
+    const days = doneDaysOf(data);
     const check = checks.get(habit.id);
+    // Le dernier écran d'aujourd'hui n'est connu que ce soir : la ligne montre celui d'hier soir.
+    const measuredDay = habit.measure?.kind === "bedtime" ? addDays(today, -1) : today;
+    const fromHealth = habit.measure?.kind === "minutes" && habit.measure.source === "apple_sante";
     return {
       habit,
-      state: check ? (check.done ? "done" : "undone") : "none",
+      state: check ? (check.done ? "done" : "undone") : days.has(today) ? "done" : "none",
       automatic: check?.source === "auto",
       scheduled: isScheduledOn(habit, today),
       planned: habit.plannedWeekdays.includes(weekdayOf(today) + 1),
@@ -135,28 +182,50 @@ export async function habitBoard(db: Queryable, today = localDate()): Promise<Ha
         const day = addDays(today, i - 13);
         return { day, done: days.has(day), scheduled: isScheduledOn(habit, day) };
       }),
+      measured: habit.measure && !fromHealth ? { day: measuredDay, value: data.values.get(measuredDay) ?? null } : null,
     };
   });
 }
 
-/** L'historique des habitudes sur une période (fenêtre « Historique » de la page Aujourd'hui, lot 14B). */
+export type HabitHistoryRow = { habit: Habit; cells: HabitCell[]; streak: HabitDay["streak"]; rate: number | null; stats: HabitStats };
+
+/**
+ * L'historique des habitudes sur une période (fenêtre « Historique », lot 14B ; plan unique 23) :
+ * les cases, la série en cours, et ce qui se vérifie sur la période (part tenue sur les jours
+ * observés, plus longue série, moyenne de ce qui est mesuré). `keyring` : seulement après une
+ * reconfirmation, pour les minutes d'Apple Santé.
+ */
 export async function habitHistory(
   db: Queryable,
   period: HabitPeriod,
   today = localDate(),
-): Promise<{ habit: Habit; cells: HabitCell[]; streak: HabitDay["streak"]; rate: number | null }[]> {
+  options: { keyring?: Keyring | null } = {},
+): Promise<HabitHistoryRow[]> {
+  return (await habitHistoryViews(db, today, options))[period];
+}
+
+/** Les trois périodes d'un coup (la fenêtre les rend toutes) : une seule lecture, une seule note d'audit. */
+export async function habitHistoryViews(
+  db: Queryable,
+  today = localDate(),
+  options: { keyring?: Keyring | null } = {},
+): Promise<Record<HabitPeriod, HabitHistoryRow[]>> {
   const habits = await listHabits(db);
-  const done = await doneDaysSince(db, addDays(today, -400));
-  const days = period === "14j" ? 14 : period === "mois" ? 30 : 365;
-  return habits.map((habit) => {
-    const doneDays = done.get(habit.id) ?? new Set<string>();
-    return {
-      habit,
-      cells: habitCells(habit, doneDays, today, period),
-      streak: habitStreak(habit, doneDays, today),
-      rate: completionRate(habit, doneDays, today, days),
-    };
-  });
+  const from = [addDays(today, -400), periodDays("annee", today)[0]!].sort()[0]!;
+  const observations = await observationsSince(db, habits, from, today, options.keyring ?? null);
+  const view = (period: HabitPeriod) =>
+    habits.map((habit) => {
+      const data = observations.get(habit.id)!;
+      const stats = habitStats(habit, data, today, period);
+      return {
+        habit,
+        cells: habitCells(habit, data, today, period),
+        streak: habitStreak(habit, doneDaysOf(data), today),
+        rate: stats.rate,
+        stats,
+      };
+    });
+  return { "14j": view("14j"), mois: view("mois"), annee: view("annee") };
 }
 
 /** Habitudes faites un jour donné (journal du soir). */
@@ -179,6 +248,8 @@ export const habitInputSchema = z
     autoRule: autoRuleSchema.nullish(),
     /** Absent à la modification : les jours prévus restent ceux d'avant. */
     plannedWeekdays: z.array(z.number().int().min(1).max(7)).max(7).optional(),
+    /** Plan unique 23 : ce qu'elle mesure et sa cible. Absent à la modification : la mesure reste ; null : la retirer. */
+    measure: measureSchema.nullish(),
   })
   .transform((h) => ({
     ...h,
@@ -197,8 +268,8 @@ export async function createHabit(db: Queryable, input: z.input<typeof habitInpu
     if (count >= 30) throw new AppError("CONFLICT", "trente habitudes au plus");
     const id = (
       await client.query<{ id: string }>(
-        `INSERT INTO habits (name, frequency, weekdays, times_per_week, auto_rule, planned_weekdays, position)
-         VALUES ($1, $2, $3, $4, $5, $6, (SELECT coalesce(max(position), 0) + 1 FROM habits)) RETURNING id`,
+        `INSERT INTO habits (name, frequency, weekdays, times_per_week, auto_rule, planned_weekdays, measure, position)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, (SELECT coalesce(max(position), 0) + 1 FROM habits)) RETURNING id`,
         [
           data.name,
           data.frequency,
@@ -206,6 +277,7 @@ export async function createHabit(db: Queryable, input: z.input<typeof habitInpu
           data.timesPerWeek,
           data.autoRule ? JSON.stringify(data.autoRule) : null,
           data.plannedWeekdays ?? [],
+          data.measure ? JSON.stringify(data.measure) : null,
         ],
       )
     ).rows[0]!.id;
@@ -226,7 +298,8 @@ export async function updateHabit(db: Queryable, id: string, input: z.input<type
   await withTransaction(db, async (client) => {
     const result = await client.query(
       `UPDATE habits SET name = $2, frequency = $3, weekdays = $4, times_per_week = $5, auto_rule = $6,
-              planned_weekdays = coalesce($7::smallint[], planned_weekdays)
+              planned_weekdays = coalesce($7::smallint[], planned_weekdays),
+              measure = CASE WHEN $8 THEN $9::jsonb ELSE measure END
         WHERE id = $1 AND archived_at IS NULL`,
       [
         id,
@@ -236,6 +309,8 @@ export async function updateHabit(db: Queryable, id: string, input: z.input<type
         data.timesPerWeek,
         data.autoRule ? JSON.stringify(data.autoRule) : null,
         data.plannedWeekdays ?? null,
+        data.measure !== undefined,
+        data.measure ? JSON.stringify(data.measure) : null,
       ],
     );
     if (!result.rowCount) throw new AppError("NOT_FOUND", "habitude introuvable");
@@ -304,6 +379,58 @@ export async function checkHabit(
       [id, data.day, data.done],
     );
     await emitEvent(client, { type: "habit.checked", actor, payload: { habitId: id, done: data.done, source: "alex" } });
+  });
+}
+
+export const habitMeasureInputSchema = z.union([
+  z.object({ day: z.string().refine(isLocalDate, "date invalide"), value: z.number().min(0).max(10000).nullable() }),
+  /** L'heure du dernier écran, rangée sur la soirée `day` : « 00:15 » est la nuit suivante. */
+  z.object({
+    day: z.string().refine(isLocalDate, "date invalide"),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "heure au format HH:MM"),
+  }),
+]);
+
+/**
+ * Note la mesure d'un jour (plan unique 23) : des pages, des minutes, ou l'heure du dernier écran.
+ * `value: null` efface ce qui était noté (le jour redevient « mesure absente »). Pas l'avenir, ni au-delà
+ * des 60 derniers jours ; jamais pour des minutes lues dans Apple Santé (une seule source).
+ */
+export async function setHabitMeasure(
+  db: Queryable,
+  id: string,
+  input: z.input<typeof habitMeasureInputSchema>,
+  actor: Actor,
+  today = localDate(),
+): Promise<{ value: number | null }> {
+  if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND", "habitude introuvable");
+  const data = habitMeasureInputSchema.parse(input);
+  if (data.day > today || data.day < addDays(today, -HABIT_EDIT_DAYS)) {
+    throw new AppError("INVALID_INPUT", `on note aujourd'hui ou l'un des ${HABIT_EDIT_DAYS} derniers jours`);
+  }
+  return withTransaction(db, async (client) => {
+    const habit = (await listHabits(client)).find((h) => h.id === id);
+    if (!habit) throw new AppError("NOT_FOUND", "habitude introuvable");
+    if (!habit.measure) throw new AppError("INVALID_INPUT", "cette habitude ne se mesure pas : elle se coche");
+    if (habit.measure.kind === "minutes" && habit.measure.source === "apple_sante") {
+      throw new AppError("INVALID_INPUT", "ces minutes viennent d'Apple Santé : elles ne se notent pas à la main");
+    }
+    // Effacer (`value: null`) vaut pour toutes les mesures ; noter demande une heure pour le dernier écran, un nombre sinon.
+    const wrongShape = "time" in data ? habit.measure.kind !== "bedtime" : data.value !== null && habit.measure.kind === "bedtime";
+    if (wrongShape) {
+      throw new AppError("INVALID_INPUT", habit.measure.kind === "bedtime" ? "donne une heure (HH:MM)" : "donne un nombre");
+    }
+    const value = "time" in data ? bedtimeValue(data.time) : data.value;
+    if (value === null) await client.query(`DELETE FROM habit_measures WHERE habit_id = $1 AND day = $2`, [id, data.day]);
+    else
+      await client.query(
+        `INSERT INTO habit_measures (habit_id, day, value) VALUES ($1, $2, $3)
+         ON CONFLICT (habit_id, day) DO UPDATE SET value = EXCLUDED.value, source = 'alex', updated_at = now()`,
+        [id, data.day, value],
+      );
+    // Jamais la valeur dans l'événement : seulement qu'une mesure a été notée (ou effacée).
+    await emitEvent(client, { type: "habit.measured", actor, payload: { habitId: id, cleared: value === null } });
+    return { value };
   });
 }
 

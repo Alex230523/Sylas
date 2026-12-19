@@ -32,6 +32,7 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `jou
 
 Agenda (rendez-vous du jour), Sport (séances, arrivées à la salle, habitudes cochées seules), Santé (nuit, pas, pleine conscience pour les règles, jamais affichés dans le journal), Tâches (tâches faites), Cockpit (habitudes du jour, journal écrit ou à écrire), Voyages et Hall of Fame (plus tard).
 
+- Plan unique 23 : une habitude peut se **mesurer** — pages ou minutes par jour, ou heure du dernier écran — avec la cible choisie par Alex (aucune imposée). Saisie depuis Aujourd'hui, la Santé ou le journal d'un jour ; minutes de pleine conscience lues dans Apple Santé seulement après reconfirmation. L'historique distingue fait, à moitié, pas fait, mesure absente et pas prévu, et montre trois graphes avec unités. Pas d'import iPhone pour l'heure du dernier écran (saisie). — **Livré**.
 - Plan unique 03 : des jours prévus par habitude (Salle lundi, mercredi, vendredi), à part de la fréquence (sa série ne change pas) ; un rendez-vous relié à une habitude la coche depuis la fiche, Aujourd'hui ou la Santé ; le titre d'un rendez-vous ne fait plus qu'une suggestion. Une seule coche par habitude et par jour, et une coche d'Alex prime sur Apple Santé.
 
 ## Notes
@@ -46,10 +47,10 @@ Le texte et la journée photographiée sont chiffrés ; l'humeur est un chiffre 
 
 Détail technique : [src/domains/journal/README.md](../../src/domains/journal/README.md).
 
-- **Tables** (migration 0019) : `habits`, `habit_checks`, `journal_entries`.
-- **Événements émis** : `journal.entry_written`, `journal.day_captured`, `habit.checked`, `habit.changed`, `import.notion_habits_completed`, plus `item.*`.
+- **Tables** (migration 0019) : `habits`, `habit_checks`, `journal_entries` ; `habits.measure` et `habit_measures` (0065).
+- **Événements émis** : `journal.entry_written`, `journal.day_captured`, `habit.checked`, `habit.changed`, `habit.measured`, `import.notion_habits_completed`, plus `item.*`.
 - **Événements écoutés** : `sport.workout_recorded` et `health.metrics_received` (« Habitudes cochées seules »).
-- **Écrans** : `/journal` (aujourd'hui), `/journal/[jour]`, `/journal/habitudes`, panneau « Journal du jour » du cockpit.
-- **Routes** : `/api/journal/[jour]` (+ `/journee`), `/api/journal/habitudes` (+ `/[id]`, `/[id]/deplacer`, `/[id]/coche`).
-- **Tests** : `tests/unit/journal-habitudes.test.ts`, `tests/integration/journal-habitudes.integration.ts`, parcours E2E « lot-5 ».
+- **Écrans** : `/journal` (aujourd'hui), `/journal/[jour]`, `/journal/habitudes`, `/journal/historique`, panneau « Journal du jour » du cockpit.
+- **Routes** : `/api/journal/[jour]` (+ `/journee`), `/api/journal/habitudes` (+ `/[id]`, `/[id]/deplacer`, `/[id]/coche`, `/[id]/mesure`).
+- **Tests** : `tests/unit/journal-habitudes.test.ts`, `tests/integration/journal-habitudes.integration.ts`, `tests/integration/habitudes-mesures.integration.ts`, parcours E2E « lot-5 ».
 - **Recette** : [VERIFICATION-05.md](../recette/VERIFICATION-05.md).

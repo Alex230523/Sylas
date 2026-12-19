@@ -135,6 +135,7 @@ export function JournalDayView({ data }: { data: JournalDayData }) {
                 state: h.state,
                 automatic: h.automatic,
                 scheduled: h.scheduled,
+                measure: h.habit.measure && h.measured ? { kind: h.habit.measure, ...h.measured } : null,
                 detail: [
                   describeFrequency(h.habit),
                   h.habit.frequency === "weekly" ? `${h.weekDone}/${h.habit.timesPerWeek} cette semaine` : "",
