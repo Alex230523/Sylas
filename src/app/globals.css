@@ -5859,3 +5859,50 @@ strong.pw-amount {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Chevauchements (plan unique 15) : trois choix avant d'écrire ; la liste de la semaine au-dessus de la grille. */
+.overlap-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border));
+  border-radius: 10px;
+  background: var(--warn-soft);
+}
+.overlap-prompt p {
+  margin: 0;
+}
+.overlap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.overlap-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border-left: 3px solid var(--warn);
+  background: var(--warn-soft);
+  font-size: 13px;
+}
+/* Une activité flexible : un avertissement discret, sans fond d'alerte. */
+.overlap-item[data-flexible] {
+  border-left-color: var(--border-strong);
+  background: var(--panel-raised);
+  color: var(--text-soft);
+}
+.overlap-kept > summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.overlap-kept .overlap-item {
+  border-left-color: var(--border);
+  background: transparent;
+}

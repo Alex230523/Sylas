@@ -23,6 +23,7 @@ import {
 } from "../domains/calendar/flow";
 import { eventContextSchema, eventHabitSchema, linkEventHabit, setEventContext } from "../domains/calendar/event-links";
 import { retryOutboxEntry } from "../domains/calendar/outbox";
+import { acceptOverlap, overlapAcceptSchema, overlapReactivateSchema, reactivateOverlap } from "../domains/calendar/overlaps";
 import { calendarShareSchema, setCalendarShared } from "../domains/calendar/shared-calendar";
 import { deadlineInputSchema, deleteDeadline, saveDeadline } from "../domains/tasks/deadlines";
 import { defineAction } from "./action";
@@ -231,4 +232,27 @@ export const removeFlowTaskAction = defineAction({
   agents: "autonomous",
   input: z.object({ taskId: id }),
   run: ({ db, actor }, input) => removeTaskFromFlow(db, input.taskId, actor),
+});
+
+// ── Chevauchements acceptés (plan unique 15) ──────────────────────────────
+// Accepter un chevauchement, c'est la décision d'Alex sur son propre emploi du temps :
+// une IA le propose, Alex valide.
+export const acceptOverlapAction = defineAction({
+  name: "calendar.overlap.accept",
+  module: "agenda",
+  summary: "Garder deux rendez-vous qui se chevauchent, cette fois (cette paire seulement)",
+  effect: "create",
+  agents: "validation",
+  input: overlapAcceptSchema,
+  run: ({ db, actor }, input) => acceptOverlap(db, input, actor),
+});
+
+export const reactivateOverlapAction = defineAction({
+  name: "calendar.overlap.reactivate",
+  module: "agenda",
+  summary: "Réactiver l'alerte d'un chevauchement accepté",
+  effect: "delete",
+  agents: "autonomous",
+  input: overlapReactivateSchema,
+  run: ({ db, actor }, input) => reactivateOverlap(db, input, actor),
 });

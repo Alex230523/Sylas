@@ -34,6 +34,7 @@ Le cœur commun de SYLAS, en **TypeScript pur** : aucune importation de Next.js,
 | `patch.ts`                   | `patchOf` : schéma de modification sans valeurs par défaut (un champ absent reste absent) — lot 7                                                              |
 | `today.ts`                   | Page Aujourd'hui (lot 14B) : moment de la journée, prochaine chose, semaine (conflits, journées chargées), bulles des projets, « il y a un an » — pur          |
 | `today-feed.ts`              | Fil d'Aujourd'hui (plan unique 10) : ligne Maintenant, imminent, passé, simultanéité, adresse de visio, tri — pur                                              |
+| `overlaps.ts`                | Chevauchements acceptés (plan unique 15) : clé d'une occurrence et d'une paire, paires qui se chevauchent, gardées ou flexibles — pur                          |
 | `qr.ts`                      | Encodeur QR sans dépendance (repris de Parasport Manager), pour le secret TOTP                                                                                 |
 
 ## Règles

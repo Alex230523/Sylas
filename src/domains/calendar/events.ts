@@ -848,10 +848,10 @@ export async function busyBetween(
   db: Queryable,
   start: Date,
   end: Date,
-): Promise<{ timed: { title: string; start: Date; end: Date }[]; allDay: string[] }> {
+): Promise<{ timed: { eventId: string; title: string; start: Date; end: Date }[]; allDay: string[] }> {
   const occurrences = (await listOccurrences(db, start, end)).filter((o) => o.status !== "cancelled" && o.start < end && o.end > start);
   return {
-    timed: occurrences.filter((o) => !o.allDay).map((o) => ({ title: o.title, start: o.start, end: o.end })),
+    timed: occurrences.filter((o) => !o.allDay).map((o) => ({ eventId: o.eventId, title: o.title, start: o.start, end: o.end })),
     allDay: occurrences.filter((o) => o.allDay).map((o) => o.title),
   };
 }

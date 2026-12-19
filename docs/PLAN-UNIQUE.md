@@ -36,7 +36,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 12  | Santé et sport (aperçu)                                     | —          | **en revue** | #136, voir ci-dessous |
 | 13  | Agenda : lecture et création                                | —          | **en revue** | #137, voir ci-dessous |
 | 14  | Agenda : gestes et déplacement                              | 13         | **en revue** | #138, voir ci-dessous |
-| 15  | Agenda : chevauchements acceptés                            | 13         | à faire      |                       |
+| 15  | Agenda : chevauchements acceptés                            | 13         | **en revue** | #139, voir ci-dessous |
 | 16  | Semaine et arbitrage                                        | 15         | à faire      |                       |
 | 17  | Hall of Fame (bandeau)                                      | 07         | à faire      |                       |
 | 18  | Socle des douze fenêtres                                    | 07, 10     | à faire      |                       |
@@ -348,3 +348,23 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Tests.** Unitaires `calendar-layout` (+5) : heure au quart d'heure, créneau tracé dans les deux sens, déplacement qui garde la durée et la grille, minuit = lendemain, **heure d'été** (déplacé au 28 mars 2027 : mêmes heures, une heure de durée). E2E `lot-14b` « plan 14 » : tracé souris prérempli 16:00–17:30 sans écriture, Échap pendant le tracé, appui long au doigt (et défilement s'il bouge avant), double clic sur Enregistrer = une création, **déplacement au lendemain** avec aperçu, deux lignes et heures, base mise à jour (60 min gardées, envoi en attente vers Apple Calendar), série refusée avec sa raison, **refus du serveur** (message, bloc à sa place, base inchangée), lecture seule, clic simple qui ouvre toujours la fenêtre, axe.
 
 **Non vérifié ici.** Le toucher réel sur iPad/iPhone (l'appui long est simulé par des événements de pointeur) ; Safari ; un conflit distant réel avec iCloud (le refus du serveur est simulé en fermant le calendrier) ; un rendez-vous qui traverse 2 h-3 h la nuit du changement d'heure (hors de la grille 6 h → minuit).
+
+## Étape 15 — Agenda : chevauchements acceptés
+
+**Existant (vérifié).** `findConflicts` (`src/lib/today.ts`) repérait les rendez-vous qui se chevauchent pour la semaine d'Aujourd'hui (« SYLAS propose ») ; `busyBetween` (`src/domains/calendar/events.ts`) prévenait « Tu as déjà… » en plaçant une tâche. Aucun moyen de dire « c'est voulu » : un chevauchement accepté alertait pour toujours, et rien n'alertait en créant ou en déplaçant un rendez-vous.
+
+**Ce qui change.**
+
+- **Une exception pour une paire précise d'occurrences** (`src/lib/overlaps.ts`, pur) : chaque occurrence est désignée par sa sorte, son élément et **ses deux heures** (`event:<id>@<début>/<fin>`) ; une date d'une série a donc la sienne. « Garder les deux cette fois » enregistre **cette seule paire** (table `overlap_acceptances`, migration **0061**, sans titre ; actions `calendar.overlap.accept` et `calendar.overlap.reactivate`, refusées à un proche ; une IA propose, Alex valide).
+- **Réévaluée si les horaires changent** : une heure modifiée fait une autre paire, qui alerte à nouveau.
+- **La salle reste occupée pour un tiers** : garder Salle 18–19 h et l'appel au garagiste 18 h 20–18 h 25 ne libère rien ; **une réunion à 18 h 22 alerte encore** (avec l'appel), et « Tu as déjà… » cite toujours la salle.
+- **Au chevauchement, trois choix avant d'écrire** : en créant (« + Nouvel événement », tracé sur la grille) ou en déplaçant à la souris, « **Garder les deux cette fois** » (enregistre et garde la paire), « **Déplacer** » (on choisit une autre heure ; rien n'est écrit), « **Annuler** » (rien n'est écrit).
+- **Activité flexible** (reliée à une habitude, ou dans la casquette Sport) : pas de blocage, un **avertissement discret** dans la liste de la semaine.
+- **Liste de la semaine** sous la grille (elle ne la pousse pas pendant un geste) : chaque chevauchement avec « Garder les deux cette fois » et « Déplacer » (ouvre la fenêtre du rendez-vous) ; les paires gardées repliées, avec **« Réactiver l'alerte »**.
+- **Aujourd'hui** : la semaine et « SYLAS propose » ne comptent plus une paire gardée.
+- **Non touchés** : le conflit de versions avec Apple Calendar (`ConflictPanel`) et les conflits hors ligne.
+- Au passage, trois tests qui dépendaient de l'heure du jour : la ligne imminente du fil (étape 10) quand une autre ligne commence avant la visio, le bouton « Fait » d'une tâche passée qui porte aussi son titre, et les créations des étapes 13 et 14 qui peuvent tomber sur un rendez-vous existant (elles gardent alors les deux).
+
+**Tests.** Unitaires `overlaps` (7) : la paire gardée et elle seule, réunion à 18 h 22, réévaluation à l'heure changée, flexible, **deux occurrences d'une même série** (garder un lundi ne vaut pas le suivant), annulé / journée entière / bord à bord, clé sans titre, semaine d'Aujourd'hui ; intégration `chevauchements` (2) : garder deux fois = une ligne et un événement, sans titre en base, salle toujours occupée pour un tiers, réactiver, refus d'une clé inventée, d'un proche et d'une IA seule ; E2E `lot-14b` « plan 15 » : flexible discret, garder, réunion à 18 h 22 qui alerte encore (sans la salle flexible), Annuler et Déplacer sans écriture, Garder qui enregistre la paire, réactiver, réévaluer après changement d'heure, déplacement à la souris qui propose les trois choix, axe.
+
+**Non vérifié ici.** Safari ; une tâche à heure fixe (non placée dans l'agenda) dans la liste de la semaine de l'agenda — elle y entre dès qu'elle est placée, comme un rendez-vous ; les chevauchements d'une semaine à l'autre (la liste couvre la semaine affichée).

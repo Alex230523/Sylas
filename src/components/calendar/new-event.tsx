@@ -47,6 +47,7 @@ export function NewEventWindow({
         defaultEndDate={slot.endDate === slot.startDate ? "" : slot.endDate}
         onTitleChange={setTitle}
         onSaved={close}
+        onCancel={close}
       />
     </EventWindow>
   );
