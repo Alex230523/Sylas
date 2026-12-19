@@ -120,7 +120,7 @@ export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; 
   return (
     <form
       method="post"
-      className="form-grid"
+      className="form-grid mail-connect"
       onSubmit={submitHandler(async (data) => {
         // Le fournisseur attendu est celui choisi : une adresse vers l'autre est refusée.
         const chosen = String(data.get("provider")) === "microsoft" ? "microsoft" : "google";
@@ -154,7 +154,13 @@ export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; 
       </label>
       <label className="field">
         <span>Nom de la boîte</span>
-        <input className="input" name="label" required maxLength={80} placeholder="Gmail du club" />
+        <input
+          className="input"
+          name="label"
+          required
+          maxLength={80}
+          placeholder={provider === "google" ? "Gmail du club" : "Outlook personnel"}
+        />
       </label>
       <label className="field">
         <span>Contexte par défaut</span>
@@ -169,7 +175,7 @@ export function ConnectMailbox({ ready, contexts }: { ready: { google: boolean; 
       </label>
       <div className="cluster" style={{ gridColumn: "1 / -1" }}>
         <button type="submit" className="btn primary" disabled={busy || (!ready.google && !ready.microsoft)}>
-          {busy ? "Ouverture de la page du fournisseur…" : "Brancher (ouvre la page du fournisseur)"}
+          {busy ? "Ouverture de la page du fournisseur…" : provider === "google" ? "Brancher Gmail" : "Brancher Outlook"}
         </button>
         {!ready.google && !ready.microsoft && (
           <span className="tiny soft">Enregistre d&apos;abord l&apos;application Google ou Microsoft ci-dessus.</span>
@@ -191,7 +197,7 @@ const STATUS: Record<MailAccountView["status"], string> = {
 export function MailAccountCard({ account, contexts }: { account: MailAccountView; contexts: Context[] }) {
   const { busy, error, errorCode, notice, run, leave, leavingTo } = useAction();
   return (
-    <div className="stack" style={{ gap: 8 }}>
+    <div className="stack mail-account" style={{ gap: 8 }}>
       <p>
         <strong>{account.label}</strong> <span className="mono tiny muted">{account.address}</span>
       </p>
@@ -199,10 +205,16 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
         {STATUS[account.status]} · lue <Ago date={account.lastSuccessAt} /> · {account.messages} mail(s) dans SYLAS
         {account.enabled ? "" : " · débranchée"}
       </p>
-      {account.lastError && <p className="tiny warn">{account.lastError}</p>}
+      {account.lastError && (
+        <p role="status" className="alert" data-tone="warning">
+          {account.provider === "google" && account.lastError === "Gmail indisponible (HTTP 403)"
+            ? "Gmail limite temporairement les requêtes (403). Laisse la boîte branchée. SYLAS réessaiera lors de la prochaine synchronisation."
+            : account.lastError}
+        </p>
+      )}
       <form
         method="post"
-        className="form-grid"
+        className="form-grid mail-config"
         onSubmit={submitHandler(async (data) => {
           const months = String(data.get("archiveSinceMonths") ?? "");
           await run(
@@ -236,10 +248,11 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
           </select>
         </label>
         <label className="field">
-          <span>Archive importée (mois, vide = tout)</span>
+          <span>Archive importée (mois)</span>
           <input
             className="input"
             name="archiveSinceMonths"
+            placeholder="Vide = tout"
             type="number"
             min={1}
             max={600}
@@ -251,13 +264,13 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
           <span>Tri des nouveaux mails par l&apos;IA</span>
         </label>
         <div className="cluster" style={{ gridColumn: "1 / -1" }}>
-          <button type="submit" className="btn small" disabled={busy}>
+          <button type="submit" className="btn primary" disabled={busy}>
             Enregistrer
           </button>
           {(account.status === "needs_auth" || !account.enabled) && (
             <button
               type="button"
-              className="btn small primary"
+              className="btn primary"
               disabled={busy}
               onClick={() =>
                 void leave(account.provider, async () => {
@@ -274,7 +287,7 @@ export function MailAccountCard({ account, contexts }: { account: MailAccountVie
           {account.enabled && (
             <button
               type="button"
-              className="btn small danger"
+              className="btn danger"
               disabled={busy}
               onClick={() => {
                 if (window.confirm(`Débrancher « ${account.label} » ? Les mails déjà importés restent dans SYLAS.`)) {

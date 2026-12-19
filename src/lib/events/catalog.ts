@@ -166,8 +166,9 @@ export const EVENT_SCHEMAS = {
   // Lot 20 · LinkedIn : seulement des comptes, jamais un nom ni un lien.
   "crm.linkedin_imported": z.object({ connections: count, linked: count, alreadyLinked: count, notInContacts: count, ambiguous: count }),
   // Lot 20 · Slack : des comptes, jamais un nom, un canal ni un message.
+  "messages.shared_changed": z.object({ action: z.enum(["created", "deleted", "links"]) }),
   "slack.waiting_synced": z.object({ waiting: count, answered: count }),
-  "slack.waiting_changed": z.object({ action: z.enum(["dismissed", "task"]) }),
+  "slack.waiting_changed": z.object({ action: z.enum(["dismissed", "task", "links"]) }),
   "parcel.updated": z.object({ status: parcelStatus }),
   // Lot 2 · IA et assistant (ADR 0017, 0019)
   "ai.proposal_created": z.object({ kind: id, source: proposalSource }),
@@ -435,8 +436,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.sent": "Mail envoyé",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
+  "messages.shared_changed": "Messages : extrait partagé modifié",
   "slack.waiting_synced": "Slack : messages qui t'attendent relevés",
-  "slack.waiting_changed": "Slack : message ignoré ou devenu tâche",
+  "slack.waiting_changed": "Slack : liens, suivi ou tâche modifiés",
   "mail.send_failed": "Envoi de mail en échec",
   "mail.archive_requested": "Mail à ranger chez le fournisseur",
   "parcel.updated": "Colis mis à jour",

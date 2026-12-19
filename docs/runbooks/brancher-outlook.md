@@ -64,3 +64,14 @@ Chaque échec dit quoi faire, le bouton redevient cliquable et ce qui était sai
 - **« SYLAS ne répond pas »** : vérifier Tailscale, puis réessayer.
 - **« HTTP 502 »**, **« Réponse inattendue »** ou **« n'a pas rendu l'adresse »** : recharger la page, puis rebrancher.
 - **« pas la page de Microsoft »** : SYLAS a refusé de quitter la page vers une autre adresse ; recharger, puis rebrancher. Si cela se répète, ne pas insister et le signaler.
+
+## Si Microsoft confirme le consentement mais que la boîte reste absente
+
+La redirection se fait dans le même onglet. Le courriel de Microsoft ne confirme que l’autorisation. Lire l’étape affichée en haut de Réglages › Mails.
+
+- **Application** — vérifier la configuration enregistrée.
+- **Autorisation** — si Microsoft refuse le client, vérifier la valeur du secret, sa validité et le client correspondant. Si le code est refusé, recommencer dans un seul onglet avec une nouvelle demande.
+- **Profil** — vérifier le compte personnel sélectionné et la permission déléguée User.Read si l’accès est refusé.
+- **Enregistrement** — vérifier le stockage de SYLAS et la liste des boîtes avant de réessayer.
+
+Ne jamais transmettre l’adresse complète du retour, les jetons ou le secret. Pour confirmer la réussite, vérifier la présence de la boîte puis la date de première lecture.

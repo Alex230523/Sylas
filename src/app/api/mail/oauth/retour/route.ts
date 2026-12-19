@@ -38,7 +38,7 @@ export async function GET(request: Request) {
         : await pendingPurpose(getPool(), url.searchParams.get("state")).catch(() => null);
     if (purpose) back = new URL(PAGES[purpose], publicUrl());
     const failure = returnFailure(error);
-    if (!failure.expected) getLogger().warn("branchement OAuth en échec", { error: String(error) });
+    if (!failure.expected) getLogger().warn("branchement OAuth en échec", { purpose: purpose ?? "inconnu" });
     back.searchParams.set("erreur", failure.message.slice(0, 200));
     if (failure.reconfirm) back.searchParams.set("reconfirmer", "1");
   }

@@ -38,3 +38,14 @@ Commandes utiles :
 npm run db:status                          # état de chaque migration
 psql "$DATABASE_URL" -c '\dt'              # tables (si psql est installé)
 ```
+
+## Convergence des migrations Messages
+
+Les fichiers de main 0059_remarques_ecartees et 0060_vo2_max conservent leurs noms.
+Les trois migrations locales Messages passent de 0059, 0060, 0061 à 0061, 0062, 0063 dans le même ordre.
+Le contenu SQL reste identique octet pour octet. Le migrateur reconnaît uniquement ces trois anciens noms complets.
+Sous verrou, dans la transaction de migration, il actualise le nom dans schema_migrations si l’empreinte correspond.
+La date et l’empreinte sont conservées. Un doublon ou une empreinte différente bloque la transaction.
+La consultation du statut reconnaît les deux conventions sans renommer de ligne.
+Après convergence, une ancienne image qui contient les noms locaux ne doit plus lancer son migrateur.
+Pour revenir à l’ancien historique, restaurer une sauvegarde antérieure dans une base séparée et valider avant bascule.

@@ -35,6 +35,7 @@ const SECTIONS = [
     title: "Mails",
     text: "Applications Google et Microsoft, boîtes branchées (Gmail, Workspace de Prêt, Outlook).",
   },
+  { href: "/reglages/messages", title: "Messages", text: "Brancher Slack et consulter son état de synchronisation." },
   { href: "/reglages/ia", title: "IA", text: "Clé Claude, dépense par usage, derniers appels, lieu de la météo." },
   {
     href: "/reglages/budget",

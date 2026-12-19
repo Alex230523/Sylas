@@ -13,7 +13,7 @@ import { api } from "../use-api";
 export type TokenRow = {
   id: string;
   label: string;
-  scope: "capture" | "assistant" | "documents" | "sante" | "sport" | "notes" | "streameo" | "homestead";
+  scope: "capture" | "assistant" | "documents" | "sante" | "sport" | "notes" | "streameo" | "homestead" | "messages";
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -28,6 +28,7 @@ const SCOPE_LABELS: Record<TokenRow["scope"], string> = {
   sport: "arrivée à la salle",
   notes: "mémo vocal (notes)",
   streameo: "Streameo (lectures)",
+  messages: "Messages (dépôt uniquement)",
   homestead: "Homestead (partage et dictée)",
 };
 
@@ -139,6 +140,7 @@ export function CaptureTokens({
             <option value="assistant">Assistant (Dis Siri, SYLAS)</option>
             <option value="documents">Documents (Range ce ticket)</option>
             <option value="sante">Apple Santé (séances et mesures)</option>
+            <option value="messages">Messages (passerelle Mac)</option>
             <option value="sport">Sport (arrivée à la salle)</option>
             <option value="notes">Notes (mémo vocal après une réunion)</option>
             <option value="streameo">Streameo (lectures envoyées par Streameo)</option>

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import pg from "pg";
+import type pg from "pg";
 
 /**
  * Migrations SQL numérotées (db/migrations/NNNN_sujet.sql), appliquées dans
@@ -37,6 +37,30 @@ export async function readMigrationFiles(directory: string): Promise<MigrationFi
   return files;
 }
 
+// Les trois scripts Messages ont circulé localement avant la fusion.
+// Les noms officiels de main restent inchangés. Aucun SQL métier ne doit être rejoué.
+const MESSAGE_NAMES = [
+  ["0059_liens_messages.sql", "0061_liens_messages.sql"],
+  ["0060_messages_partages.sql", "0062_messages_partages.sql"],
+  ["0061_passerelle_messages.sql", "0063_passerelle_messages.sql"],
+] as const;
+
+function resolveMessageNames(recorded: Map<string, string>, files: MigrationFile[]) {
+  const changes: { previous: string; current: string; checksum: string }[] = [];
+  for (const [previous, current] of MESSAGE_NAMES) {
+    const checksum = recorded.get(previous);
+    if (checksum === undefined) continue;
+    const target = files.find((file) => file.name === current);
+    if (!target || target.checksum !== checksum || recorded.has(current)) {
+      throw new Error(`Historique Messages ambigu ou empreinte différente : ${previous}. Migration interrompue.`);
+    }
+    recorded.delete(previous);
+    recorded.set(current, checksum);
+    changes.push({ previous, current, checksum });
+  }
+  return changes;
+}
+
 async function ensureTable(client: pg.ClientBase) {
   await client.query(
     `CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -62,6 +86,15 @@ export async function migrate(client: pg.ClientBase, directory: string, log: (me
         r.checksum,
       ]),
     );
+    for (const { previous, current, checksum } of resolveMessageNames(existing, files)) {
+      const updated = await client.query("UPDATE schema_migrations SET name = $1 WHERE name = $2 AND checksum = $3", [
+        current,
+        previous,
+        checksum,
+      ]);
+      if (updated.rowCount !== 1) throw new Error(`Historique modifié pendant la migration : ${previous}`);
+      log(`Nom de migration harmonisé : ${previous} → ${current}`);
+    }
     for (const file of files) {
       const checksum = existing.get(file.name);
       if (checksum !== undefined) {
@@ -91,13 +124,14 @@ export async function migrationStatus(client: pg.ClientBase, directory: string):
   await ensureTable(client);
   const rows = (await client.query<{ name: string; checksum: string }>("SELECT name, checksum FROM schema_migrations")).rows;
   const recorded = new Map(rows.map((r) => [r.name, r.checksum]));
+  resolveMessageNames(recorded, files);
   const states: MigrationState[] = files.map((file) => {
     const checksum = recorded.get(file.name);
     if (checksum === undefined) return { name: file.name, state: "pending" };
     return { name: file.name, state: checksum === file.checksum ? "applied" : "modified" };
   });
-  for (const row of rows) {
-    if (!files.some((f) => f.name === row.name)) states.push({ name: row.name, state: "unknown" });
+  for (const name of recorded.keys()) {
+    if (!files.some((f) => f.name === name)) states.push({ name, state: "unknown" });
   }
   return states;
 }

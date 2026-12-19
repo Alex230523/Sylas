@@ -14,8 +14,6 @@ import { createTask } from "../tasks/tasks";
  * Un message privé compte une ligne par conversation (« Léa t'a écrit, 3
  * messages ») ; une mention, une ligne par message.
  */
-export type SlackMessageLite = { ts: string; user: string | null; bot: boolean; text: string };
-
 export type WaitingFound = {
   id: string;
   kind: "dm" | "mention";
@@ -39,49 +37,21 @@ export type SlackWaiting = {
   permalink: string;
   receivedAt: Date;
   taskId: string | null;
+  personId?: string | null;
+  contextId?: string | null;
+  due?: string | null;
+  showIdentity?: boolean;
+  revision?: number;
 };
 
-/** Texte lisible d'un message Slack : liens et mentions simplifiés, une ligne, 280 caractères. */
-export function slackExcerpt(text: string): string {
-  return text
-    .replace(/<@[A-Z0-9]+(?:\|([^>]+))?>/g, (_m, name: string | undefined) => `@${name ?? "quelqu'un"}`)
-    .replace(/<#[A-Z0-9]+\|([^>]*)>/g, "#$1")
-    .replace(/<(https?:[^|>]+)\|([^>]+)>/g, "$2")
-    .replace(/<(https?:[^>]+)>/g, "$1")
-    .replace(/<!(here|channel|everyone)>/g, "@$1")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 280);
-}
+export { type SlackMessageLite, slackExcerpt, pendingInConversation, mentionAnswered, slackPermalink } from "../messages/slack";
 
-/**
- * Dans une conversation privée (messages du plus récent au plus ancien), ce
- * qui est arrivé après la dernière réponse d'Alex. Les robots ne comptent pas :
- * un rappel automatique n'attend pas de réponse.
- */
-export function pendingInConversation(messages: readonly SlackMessageLite[], me: string): SlackMessageLite[] {
-  const pending: SlackMessageLite[] = [];
-  for (const m of messages) {
-    if (m.user === me) break;
-    if (!m.bot && m.user) pending.push(m);
-  }
-  return pending;
+export async function countSlackWaiting(db: Queryable): Promise<number> {
+  const { rows } = await db.query<{ total: number }>(
+    `SELECT count(*)::int AS total FROM slack_waiting w JOIN connectors c ON c.id=w.connector_id AND c.enabled WHERE w.status='waiting'`,
+  );
+  return rows[0]?.total ?? 0;
 }
-
-/** Une mention est répondue si Alex a écrit après elle, dans son fil ou dans le canal. */
-export function mentionAnswered(mention: { ts: string }, later: readonly SlackMessageLite[], me: string): boolean {
-  return later.some((m) => m.user === me && Number(m.ts) > Number(mention.ts));
-}
-
-/** Lien vers un message dans Slack (adresse de l'espace donnée par Slack, en https). */
-export function slackPermalink(teamUrl: string, channelId: string, ts: string): string {
-  const base = teamUrl.endsWith("/") ? teamUrl : `${teamUrl}/`;
-  return `${base}archives/${channelId}/p${ts.replace(".", "")}`;
-}
-
 /**
  * Range la liste relevée par le connecteur. Une ligne ignorée le reste tant
  * qu'aucun message plus récent n'arrive ; ce qui n'est plus relevé a reçu sa
@@ -102,7 +72,9 @@ export async function applySlackWaiting(
          ON CONFLICT (id) DO UPDATE SET
            place = EXCLUDED.place, author = EXCLUDED.author, excerpt = EXCLUDED.excerpt, messages = EXCLUDED.messages,
            permalink = EXCLUDED.permalink, received_at = EXCLUDED.received_at,
-           status = CASE
+           reply_due=CASE WHEN slack_waiting.status<>'waiting' AND slack_waiting.message_ts::numeric < EXCLUDED.message_ts::numeric THEN NULL ELSE slack_waiting.reply_due END,
+link_revision=slack_waiting.link_revision+CASE WHEN slack_waiting.message_ts<>EXCLUDED.message_ts THEN 1 ELSE 0 END,
+status = CASE
              WHEN slack_waiting.status = 'dismissed' AND slack_waiting.message_ts::numeric >= EXCLUDED.message_ts::numeric THEN 'dismissed'
              ELSE 'waiting' END,
            message_ts = EXCLUDED.message_ts
@@ -135,7 +107,7 @@ export async function applySlackWaiting(
 
 export async function listSlackWaiting(db: Queryable, options: { limit?: number } = {}): Promise<SlackWaiting[]> {
   const { rows } = await db.query<SlackWaiting>(
-    `SELECT w.id, w.kind, w.place, w.author, w.excerpt, w.messages, w.permalink, w.received_at AS "receivedAt", w.task_id AS "taskId"
+    `SELECT w.id, w.kind, w.place, w.author, w.excerpt, w.messages, w.permalink, w.received_at AS "receivedAt", w.task_id AS "taskId",w.person_id AS "personId",w.context_id AS "contextId",w.reply_due::text AS due,w.show_identity AS "showIdentity",w.link_revision AS revision
        FROM slack_waiting w JOIN connectors c ON c.id = w.connector_id AND c.enabled
       WHERE w.status = 'waiting'
       ORDER BY w.received_at DESC
@@ -147,8 +119,17 @@ export async function listSlackWaiting(db: Queryable, options: { limit?: number 
 
 async function waitingRow(db: Queryable, id: string) {
   const row = (
-    await db.query<{ kind: "dm" | "mention"; place: string; author: string; excerpt: string; permalink: string; task_id: string | null }>(
-      `SELECT kind, place, author, excerpt, permalink, task_id FROM slack_waiting WHERE id = $1 AND status = 'waiting' FOR UPDATE`,
+    await db.query<{
+      kind: "dm" | "mention";
+      place: string;
+      author: string;
+      excerpt: string;
+      permalink: string;
+      task_id: string | null;
+      context_id: string | null;
+      due: string | null;
+    }>(
+      `SELECT kind, place, author, excerpt, permalink, task_id,context_id,reply_due::text AS due FROM slack_waiting WHERE id = $1 AND status = 'waiting' FOR UPDATE`,
       [id],
     )
   ).rows[0];
@@ -173,7 +154,7 @@ export async function slackWaitingToTask(db: Queryable, id: string, actor: Actor
     const title = row.kind === "dm" ? `Répondre à ${row.author} (Slack)` : `Répondre à ${row.author} dans ${row.place} (Slack)`;
     const task = await createTask(
       client,
-      { title: title.slice(0, 500), notes: `${row.excerpt}\n\n${row.permalink}`.slice(0, 5000) },
+      { contextId: row.context_id, dueOn: row.due, title: title.slice(0, 500), notes: `${row.excerpt}\n\n${row.permalink}`.slice(0, 5000) },
       actor,
     );
     await client.query(`UPDATE slack_waiting SET task_id = $2 WHERE id = $1`, [id, task.id]);
