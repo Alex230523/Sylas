@@ -422,3 +422,45 @@ describe("carnet de voyage", () => {
     expect((await getItem(db.pool, trip))!.kind).toBe("trip");
   });
 });
+
+describe("bandeau Hall of Fame d'Aujourd'hui (plan unique 17)", () => {
+  it("donne à chaque souvenir sa fiche précise et sa photo connue ; sans Voyages, ni voyage ni photo", async () => {
+    const cover = "0b5e1c3a-1d2f-4e5a-8b6c-7d8e9f0a1b2c";
+    const trip = await createTrip(
+      db.pool,
+      { title: "Escapade (essai 17)", startsOn: addDays(today, -40), endsOn: addDays(today, -38) },
+      "owner",
+      today,
+    );
+    const place = await createPlace(db.pool, { name: "Bergen (essai 17)", countryCode: "NO", latitude: 60.39, longitude: 5.32 }, "owner", {
+      today,
+    });
+    await addStop(db.pool, trip, { placeId: place }, "owner", today);
+    await db.pool.query(`UPDATE trips SET cover_asset_id = $2 WHERE item_id = $1`, [trip, cover]);
+    const trophy = await createTrophy(db.pool, { title: "Nouveau fjord (essai 17)", earnedOn: addDays(today, -39) }, "owner");
+    await db.pool.query(`UPDATE trophies SET source_item_id = $2 WHERE item_id = $1`, [trophy, place]);
+    const plain = await createTrophy(db.pool, { title: "Sans photo (essai 17)", earnedOn: addDays(today, -2) }, "owner");
+
+    const entries = (await lifeTimeline(db.pool, {}, today)).flatMap((y) => y.entries);
+    expect(entries.find((e) => e.id === trip)).toMatchObject({ kind: "trip", photo: cover, href: `/voyages/${trip}` });
+    expect(entries.find((e) => e.id === trophy)).toMatchObject({ photo: cover, href: `/hall-of-fame#trophee-${trophy}` });
+    expect(entries.find((e) => e.id === plain)).toMatchObject({ photo: null });
+    const bucket = entries.find((e) => e.kind === "bucket")!;
+    expect(bucket.href).toBe(`/hall-of-fame/bucket-list#ligne-${bucket.id}`);
+
+    // Avec des photos lues d'Immich, le voyage ouvre son album.
+    await db.pool.query(
+      `INSERT INTO trip_photos (trip_id, asset_id, taken_at, local_day, video, favorite) VALUES ($1, $2, now() - interval '39 days', $3, false, false)`,
+      [trip, cover, addDays(today, -39)],
+    );
+    const withAlbum = (await lifeTimeline(db.pool, {}, today)).flatMap((y) => y.entries);
+    expect(withAlbum.find((e) => e.id === trip)).toMatchObject({
+      href: `/voyages/${trip}#photos`,
+      detail: expect.stringContaining("1 photo"),
+    });
+
+    const locked = (await lifeTimeline(db.pool, { trips: false }, today)).flatMap((y) => y.entries);
+    expect(locked.some((e) => e.kind === "trip")).toBe(false);
+    expect(locked.find((e) => e.id === trophy)).toMatchObject({ photo: null });
+  });
+});
