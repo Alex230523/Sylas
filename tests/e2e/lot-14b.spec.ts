@@ -933,7 +933,9 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
   await expect(tiles).toHaveCount(0);
   const locked = await page.request.get("/?moment=journee");
   expect(locked.headers()["cache-control"]).toMatch(/no-store/);
-  const lockedHtml = await locked.text();
+  // Les horodatages ISO de la page (« 16:42:43.722Z ») contiennent parfois « 43.7 » : on les retire avant de chercher
+  // la valeur, sinon le test échoue une seconde sur six cents (vu en CI le 19/12/2026) sans qu'aucune mesure ait fui.
+  const lockedHtml = (await locked.text()).replace(/\d{2}:\d{2}:\d{2}\.\d{3}Z/g, "");
   for (const value of secret) expect(lockedHtml).not.toContain(value);
   await expectNoA11yViolations(page);
 
