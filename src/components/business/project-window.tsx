@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { ALLOWANCE_LABELS, HISTORY_LABELS, HISTORY_RANGES, PAYOUT_LABELS, type HistoryRange } from "@/domains/business/format";
 import { ROYALTIES_CAP_2026_EUR, TAX_NOTES, TAX_NOTES_CHECKED_ON } from "@/domains/business/tax-notes";
 import { localDate } from "@/lib/time";
+import { signed } from "@/domains/business/project-card";
 import { Empty } from "../hud";
 import { SwitchButtons, Switcher } from "../switcher";
 import { formatDay, formatLongDate, formatTime } from "../format";
@@ -23,144 +24,231 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
   const Title = asPage ? "h1" : "h2";
   const { context } = data;
   const ranges = (Object.keys(HISTORY_RANGES) as HistoryRange[]).map((r) => ({ id: r, label: HISTORY_LABELS[r] }));
+  const hasHistory = data.kpis.some((k) => k.since);
   return (
     <Switcher initial={data.range}>
       <div className="project-window" style={context.color ? ({ "--chip": context.color } as CSSProperties) : undefined}>
         <WindowOpened contextId={context.id} focusId={data.focus ? `pw-action-${data.focus}` : null} />
+        {/* Plan unique 30 : en-tête teinté sur toute la largeur — identité, indicateurs d'en-tête, liens du projet. */}
         <header className="pw-head">
           <span className="pw-badge" aria-hidden="true">
-            {context.label.slice(0, 1)}
+            {context.label.slice(0, 1).toUpperCase()}
           </span>
-          <div className="stack" style={{ gap: 2, flex: 1 }}>
+          <div className="pw-id">
             <Title id="pw-title">{context.label}</Title>
-            <p className="tiny soft">
-              {data.appsConnected
-                ? `${data.appsConnected} application${data.appsConnected > 1 ? "s" : ""} branchée${data.appsConnected > 1 ? "s" : ""}`
-                : "Aucune application branchée"}
-              {" · "}
-              {/* Les mails du projet : sa casquette, posée aussi par les expéditeurs reliés (Réglages › Mails). */}
-              <Link href={`/mails?vue=tout&casquette=${context.id}`}>Mails du projet</Link>
+            <p className="pw-sub">
+              {[
+                data.profile,
+                data.appsConnected
+                  ? `${data.appsConnected} application${data.appsConnected > 1 ? "s" : ""} branchée${data.appsConnected > 1 ? "s" : ""}`
+                  : "Aucune application branchée",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
+            {data.links.length > 0 && (
+              <p className="pw-links">
+                {data.links.map((l, i) => (
+                  <span key={l.href}>
+                    {i > 0 && " · "}
+                    {l.external ? (
+                      <a href={l.href} target="_blank" rel="noopener noreferrer">
+                        {l.label}
+                        <span className="sr"> (nouvel onglet)</span>
+                      </a>
+                    ) : (
+                      <Link href={l.href}>{l.label}</Link>
+                    )}
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
-          {data.nextEvent && (
+          <div className="pw-head-side">
             <p className="pw-chip">
-              <span className="tiny soft">Prochain rendez-vous</span>
-              <Link href={data.nextEvent.href}>
-                {data.nextEvent.title} · {formatDay(localDate(new Date(data.nextEvent.start)))}, {formatTime(data.nextEvent.start)}
-              </Link>
+              <span className="tiny">Prochain rendez-vous</span>
+              {data.nextEvent ? (
+                <Link href={data.nextEvent.href}>
+                  {data.nextEvent.title} · {formatDay(localDate(new Date(data.nextEvent.start)))}, {formatTime(data.nextEvent.start)}
+                </Link>
+              ) : (
+                <span>aucun d&apos;ici 60 jours</span>
+              )}
             </p>
-          )}
-          <SwitchButtons label="Évolution sur" options={ranges} />
-          <ProjectSettingsControls contextId={context.id} status={data.settings.status} favorite={data.settings.favorite} asPage={asPage} />
+            <ProjectSettingsControls
+              contextId={context.id}
+              status={data.settings.status}
+              favorite={data.settings.favorite}
+              asPage={asPage}
+            />
+          </div>
         </header>
 
-        <section aria-labelledby="pw-todo" className="pw-section">
-          <h3 id="pw-todo">À faire, rappels et renouvellements</h3>
-          {data.todo.length === 0 ? (
-            <Empty>Rien d&apos;ouvert pour ce projet.</Empty>
-          ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Quoi</th>
-                    <th scope="col">Échéance</th>
-                    <th scope="col">Source</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.todo.map((t) => (
-                    <tr key={t.key}>
-                      <td>
-                        <Link href={t.href}>{t.title}</Link>
-                      </td>
-                      <td className="mono" data-tone={t.late ? "critical" : undefined}>
-                        {t.dueOn ? `${t.late ? "En retard · " : ""}${formatDay(t.dueOn)}${t.dueTime ? ` ${t.dueTime}` : ""}` : "—"}
-                      </td>
-                      <td className="soft">{t.source}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        {data.notes && (
-          <section aria-labelledby="pw-notes" className="pw-section">
-            <h3 id="pw-notes">Notes</h3>
-            {data.notes.length === 0 ? (
-              <Empty>Pas encore de note pour ce projet.</Empty>
-            ) : (
-              <ul className="pw-notes">
-                {data.notes.map((n) => (
-                  <li key={n.id}>
-                    <Link href={`/notes/${n.id}`}>{n.title}</Link>
-                    {n.pinned && <span className="chip">Épinglée</span>}
-                    {n.excerpt && <span className="tiny soft pw-note-excerpt">{n.excerpt}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="tiny">
-              <Link href={`/notes?projet=${context.id}`}>
-                {data.notesTotal > data.notes.length ? `Les ${data.notesTotal} notes de ${context.label}` : `Notes de ${context.label}`}
-              </Link>{" "}
-              · écris une nouvelle note là-bas, elle sera rangée dans ce projet.
-            </p>
+        <div className="pw-content">
+          <section aria-labelledby="pw-todo" className="pw-section">
+            <h3 id="pw-todo">À faire, rappels et renouvellements</h3>
+            {data.todo.length === 0 ? <Empty>Rien d&apos;ouvert pour ce projet.</Empty> : <TodoTable data={data} />}
           </section>
-        )}
 
-        <section aria-labelledby="pw-kpis" className="pw-section">
-          <h3 id="pw-kpis">Chiffres</h3>
-          {data.kpis.length === 0 ? (
-            <Empty>
-              {data.appsConnected
-                ? "L'application n'envoie pas encore de chiffres."
-                : "Chiffres : application pas encore branchée (Réglages › Applications)."}
-            </Empty>
-          ) : (
+          <section aria-labelledby="pw-kpis" className="pw-section">
+            <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+              <h3 id="pw-kpis">Indicateurs</h3>
+              {hasHistory && <SwitchButtons label="Évolution sur" options={ranges} />}
+            </div>
             <ul className="pw-kpis">
-              {data.kpis.map((k) => (
-                <li key={k.key}>
-                  <span className="tiny soft">{k.label}</span>
-                  <strong className="mono">
-                    {k.value.toLocaleString("fr-BE")}
-                    {k.unit ? ` ${k.unit}` : ""}
-                  </strong>
-                  {ranges.map(({ id }) => {
-                    const r = k.ranges[id];
-                    return (
-                      <div key={id} data-when={id} className="stack" style={{ gap: 4 }}>
-                        {r.percent !== null ? (
-                          <span className="tiny" data-tone={r.percent < 0 ? "critical" : "ok"}>
-                            {r.percent > 0 ? "+" : ""}
-                            {r.percent} % sur {HISTORY_LABELS[id]}
-                          </span>
-                        ) : (
-                          <span className="tiny soft">
-                            {k.since ? `Historique depuis le ${formatDay(k.since)}` : "Pas encore d'historique"}
-                          </span>
-                        )}
-                        {r.points && (
-                          <svg viewBox="0 0 200 36" className="pw-spark" aria-hidden="true">
-                            <polyline points={r.points} fill="none" />
-                          </svg>
-                        )}
-                      </div>
-                    );
-                  })}
-                </li>
-              ))}
+              {data.indicators.map((ind) =>
+                ind.kind === "app" ? <AppIndicator key={ind.kpi.key} k={ind.kpi} /> : <CountIndicator key={ind.key} ind={ind} />,
+              )}
             </ul>
-          )}
-        </section>
+            {data.kpis.length === 0 && (
+              <p className="tiny soft">
+                {data.appsConnected
+                  ? "L'application n'envoie pas encore de chiffres : ces indicateurs sont ceux que SYLAS compte lui-même."
+                  : "Aucune application branchée (Réglages › Applications) : ces indicateurs sont ceux que SYLAS compte lui-même."}
+              </p>
+            )}
+          </section>
 
-        {data.allowances && <AllowancesBlock data={data} />}
-        {data.funding && <FundingBlock data={data} />}
-        {data.payouts && <PayoutsBlock data={data} />}
+          {data.notes && <NotesBlock data={data} />}
+          {data.allowances && <AllowancesBlock data={data} />}
+          {data.funding && <FundingBlock data={data} />}
+          {data.payouts && <PayoutsBlock data={data} />}
+        </div>
       </div>
     </Switcher>
+  );
+}
+
+/**
+ * Quoi / Échéance / Source / État. L'état est calculé et dit en mots ; la source mène à son origine
+ * (liste de tâches, page de l'application). Sur téléphone, chaque ligne devient un petit bloc lisible.
+ */
+function TodoTable({ data }: { data: ProjectWindowData }) {
+  return (
+    <div className="table-wrap pw-table-wrap">
+      <table className="table pw-todo">
+        <thead>
+          <tr>
+            <th scope="col">Quoi</th>
+            <th scope="col">Échéance</th>
+            <th scope="col">Source</th>
+            <th scope="col">État</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.todo.map((t) => (
+            <tr key={t.key}>
+              <td data-label="Quoi">
+                <Link href={t.href}>{t.title}</Link>
+              </td>
+              <td data-label="Échéance" className="mono">
+                {t.dueOn ? `${formatDay(t.dueOn)}${t.dueTime ? ` ${t.dueTime}` : ""}` : "—"}
+              </td>
+              <td data-label="Source" className="soft">
+                {t.sourceHref ? (
+                  t.sourceExternal ? (
+                    <a href={t.sourceHref} target="_blank" rel="noopener noreferrer">
+                      {t.source}
+                      <span className="sr"> (nouvel onglet)</span>
+                    </a>
+                  ) : (
+                    <Link href={t.sourceHref}>{t.source}</Link>
+                  )
+                ) : (
+                  t.source
+                )}
+              </td>
+              <td data-label="État">
+                <span className="pw-state" data-tone={t.state.tone}>
+                  {t.state.label}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const RANGE_IDS = Object.keys(HISTORY_RANGES) as HistoryRange[];
+
+function AppIndicator({ k }: { k: ProjectWindowData["kpis"][number] }) {
+  return (
+    <li>
+      <span className="tiny soft">{k.label}</span>
+      <strong className="mono">
+        {k.value.toLocaleString("fr-BE")}
+        {k.unit ? ` ${k.unit}` : ""}
+      </strong>
+      {RANGE_IDS.map((id) => {
+        const r = k.ranges[id];
+        return (
+          <div key={id} data-when={id} className="stack" style={{ gap: 4 }}>
+            {r.delta !== null ? (
+              <span className="tiny">
+                {signed(r.delta)}
+                {r.percent !== null && ` (${signed(r.percent)} %)`} sur {HISTORY_LABELS[id]}
+              </span>
+            ) : (
+              <span className="tiny soft">
+                {k.since ? `Pas d'écart : historique depuis le ${formatDay(k.since)}` : "Pas encore d'historique"}
+              </span>
+            )}
+            {r.points && (
+              <svg viewBox="0 0 200 36" preserveAspectRatio="none" className="pw-spark" aria-hidden="true">
+                <polyline points={r.points} fill="none" />
+              </svg>
+            )}
+          </div>
+        );
+      })}
+      <span className="tiny soft">selon {k.app}</span>
+    </li>
+  );
+}
+
+function CountIndicator({ ind }: { ind: Extract<ProjectWindowData["indicators"][number], { kind: "count" }> }) {
+  return (
+    <li>
+      <span className="tiny soft">{ind.label}</span>
+      <strong className="mono">
+        {ind.href ? <Link href={ind.href}>{ind.value.toLocaleString("fr-BE")}</Link> : ind.value.toLocaleString("fr-BE")}
+      </strong>
+      <span className="tiny soft">{ind.note}</span>
+    </li>
+  );
+}
+
+/** Les notes du projet, sous les indicateurs et repliées : on les ouvre quand on en a besoin. */
+function NotesBlock({ data }: { data: ProjectWindowData }) {
+  const notes = data.notes!;
+  const { context } = data;
+  return (
+    <details className="pw-section pw-fold">
+      <summary>
+        <h3 id="pw-notes">Notes ({data.notesTotal})</h3>
+      </summary>
+      {notes.length === 0 ? (
+        <Empty>Pas encore de note pour ce projet.</Empty>
+      ) : (
+        <ul className="pw-notes">
+          {notes.map((n) => (
+            <li key={n.id}>
+              <Link href={`/notes/${n.id}`}>{n.title}</Link>
+              {n.pinned && <span className="chip">Épinglée</span>}
+              {n.excerpt && <span className="tiny soft pw-note-excerpt">{n.excerpt}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="tiny">
+        <Link href={`/notes?projet=${context.id}`}>
+          {data.notesTotal > notes.length ? `Les ${data.notesTotal} notes de ${context.label}` : `Notes de ${context.label}`}
+        </Link>{" "}
+        · écris une nouvelle note là-bas, elle sera rangée dans ce projet.
+      </p>
+    </details>
   );
 }
 

@@ -22,7 +22,7 @@ export default async function ProjectModal({
   const data = await loadProjectWindow(id, parseRange(query.periode), parseWindowAction(query.action));
   if (!data) notFound();
   return (
-    <RouteDialog labelledBy="pw-title">
+    <RouteDialog labelledBy="pw-title" variant="project">
       <ProjectWindow data={data} asPage={false} />
     </RouteDialog>
   );

@@ -287,10 +287,8 @@ test("plan 01 : Couple, Famille, Amis, Foyer et Vacances restent des catégories
 test("ouverte directement, la fenêtre Prêt est une page : un versement et ses repères", async () => {
   await page.goto("/projets/pret?periode=1a");
   await expect(page.getByRole("heading", { name: "Prêt", level: 1 })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Évolution sur" }).getByRole("button", { name: "1 an" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  // Sans application branchée, pas de choix de période (plan unique 30) : `?periode=` se vérifie sur Parasport Manager (« plan 30 »).
+  await expect(page.getByRole("group", { name: "Évolution sur" })).toHaveCount(0);
   await page.getByText("Noter un versement").click();
   const form = page.getByRole("form", { name: "Noter un versement" });
   await form.getByLabel("Montant brut (€)").fill("1000");
@@ -3146,4 +3144,164 @@ test("plan 29 : cartes Mes projets — en-tête seul pour ouvrir, chiffres avec 
   await pool.query(`DELETE FROM hub_metric_snapshots WHERE connector_id = $1 AND key = $2 AND day < $3`, [app.id, app.key, today]);
   await pool.query(`UPDATE project_settings SET seen_at = NULL`);
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-29)' AND archived_at IS NULL`);
+});
+
+test("plan 30 : fenêtre commune — en-tête teinté et croix, Quoi / Échéance / Source / État, quatre indicateurs, notes repliées, page directe, téléphone", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const list = await createProject(pool, { title: "Lancement (e2e-30)", contextId: "volte" }, "owner");
+  for (const [title, dueOn] of [
+    ["Payer l'hébergement (e2e-30)", addDays(today, -2)],
+    ["Envoyer la maquette (e2e-30)", today],
+    ["Relire le contrat (e2e-30)", addDays(today, 3)],
+    ["Préparer la version 2 (e2e-30)", addDays(today, 40)],
+  ] as const) {
+    await createTask(pool, { title, contextId: "volte", dueOn, projectId: list.id }, "owner");
+  }
+  await createTask(
+    pool,
+    { title: "Recevoir le devis (e2e-30)", contextId: "volte", status: "waiting", waitingFor: "le comptable" },
+    "owner",
+  );
+
+  // Un projet générique (Volte), ouvert depuis /hub.
+  await page.goto("/hub");
+  await page
+    .getByRole("region", { name: /^Projets/ })
+    .getByRole("link", { name: "Volte", exact: true })
+    .click();
+  const volte = page.getByRole("dialog", { name: "Volte" });
+  await expect(volte).toBeVisible();
+  await expect(page.locator("dialog.sheet.project")).toHaveCount(1);
+  await expect(volte.locator(".pw-sub")).toHaveText("Aucune application branchée");
+  await expect(volte.getByRole("button", { name: "Fermer" })).toBeFocused();
+  // Le tableau : quatre colonnes, l'état en mots, la source mène à la liste de tâches.
+  const table = volte.getByRole("table");
+  await expect(table.getByRole("columnheader")).toHaveText(["Quoi", "Échéance", "Source", "État"]);
+  const row = (title: string) => table.getByRole("row").filter({ hasText: title });
+  await expect(row("Payer l'hébergement (e2e-30)").getByRole("cell").last()).toHaveText("En retard");
+  await expect(row("Envoyer la maquette (e2e-30)").getByRole("cell").last()).toHaveText("Aujourd'hui");
+  await expect(row("Relire le contrat (e2e-30)").getByRole("cell").last()).toHaveText("Dans 3 jours");
+  await expect(row("Préparer la version 2 (e2e-30)").getByRole("cell").last()).toHaveText("Planifié");
+  await expect(row("Recevoir le devis (e2e-30)").getByRole("cell").last()).toHaveText("On attend le comptable");
+  await expect(row("Payer l'hébergement (e2e-30)").getByRole("link", { name: "Tâche · Lancement (e2e-30)" })).toHaveAttribute(
+    "href",
+    `/taches/projets/${list.id}`,
+  );
+  // Quatre indicateurs (sans application : ce que SYLAS compte), puis les notes, repliées.
+  const kpis = volte.getByRole("region", { name: "Indicateurs" });
+  await expect(kpis.locator(".pw-kpis > li")).toHaveCount(4);
+  await expect(kpis.locator(".pw-kpis > li").filter({ hasText: "En retard" }).locator("strong")).toHaveText("1");
+  await expect(kpis.getByRole("group", { name: "Évolution sur" })).toHaveCount(0);
+  const notes = volte.locator("details.pw-fold");
+  await expect(notes).not.toHaveAttribute("open", "");
+  expect(await volte.evaluate((d) => d.querySelector("#pw-kpis")!.compareDocumentPosition(d.querySelector("#pw-notes")!))).toBe(
+    4 /* Node.DOCUMENT_POSITION_FOLLOWING */,
+  );
+  await expectNoA11yViolations(page);
+  await volte.getByRole("button", { name: "Fermer" }).click();
+  await expect(page).toHaveURL(/\/hub$/);
+
+  // Le club (Tigerstorm) : son profil et ses liens.
+  await page
+    .getByRole("region", { name: /^Projets/ })
+    .getByRole("link", { name: "Tigerstorm", exact: true })
+    .click();
+  const club = page.getByRole("dialog", { name: "Tigerstorm" });
+  await expect(club.locator(".pw-sub")).toHaveText(/^Club · /);
+  await expect(club.getByRole("link", { name: "Mails du projet" })).toHaveAttribute("href", "/mails?vue=tout&casquette=tigerstorm");
+  await expect(club.getByText("Prochain rendez-vous")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan30-tigerstorm-1440.png` });
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/hub$/);
+
+  // Une application branchée, en page directe : ses indicateurs avec la période de l'adresse, ses demandes.
+  await page.goto("/projets/powerchair-manager?periode=1a");
+  await expect(page.getByRole("heading", { name: "Parasport Manager", level: 1 })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Évolution sur" }).getByRole("button", { name: "1 an" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByText("selon Powerchair Manager").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Demandes Powerchair Manager" })).toBeVisible();
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan30-parasport-page-1440.png`, fullPage: true });
+
+  // Téléphone : la fenêtre tient dans l'écran, chaque ligne du tableau garde ses intitulés.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/hub");
+  await page
+    .getByRole("region", { name: /^Projets/ })
+    .getByRole("link", { name: "Volte", exact: true })
+    .click();
+  await expect(volte).toBeVisible();
+  expect(await page.locator("dialog[open]").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+  await expect(row("Payer l'hébergement (e2e-30)").getByText("En retard")).toBeVisible();
+  expect(
+    await row("Payer l'hébergement (e2e-30)")
+      .getByRole("cell")
+      .nth(3)
+      .evaluate((td) => getComputedStyle(td, "::before").content),
+  ).toContain("État");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan30-volte-390.png` });
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/hub$/);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-30)' AND archived_at IS NULL`);
+});
+
+test("plan 30 : dix cycles ouvrir, fermer, précédent, rouvrir — clavier et toucher, depuis /hub et Aujourd'hui, sans calque résiduel", async ({
+  browser,
+}) => {
+  const free = async (p: Page) => {
+    await expect(p.getByRole("dialog")).toHaveCount(0);
+    expect(await p.evaluate(() => document.querySelectorAll("dialog[open], [inert]").length)).toBe(0);
+  };
+  const link = (p: Page) => p.getByRole("region", { name: /^Projets/ }).getByRole("link", { name: "Tigerstorm", exact: true });
+  for (const path of ["/hub", "/?moment=journee"]) {
+    await page.goto(path);
+    for (let n = 1; n <= 10; n++) {
+      const close = (["croix", "Échap", "précédent"] as const)[n % 3]!;
+      await link(page).focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "Tigerstorm" });
+      await expect(dialog, `${path} cycle ${n}`).toBeVisible();
+      await expect(page).toHaveURL(/\/projets\/tigerstorm$/);
+      if (close === "croix") await dialog.getByRole("button", { name: "Fermer" }).press("Enter");
+      if (close === "Échap") await page.keyboard.press("Escape");
+      if (close === "précédent") await page.goBack();
+      await expect(page).not.toHaveURL(/\/projets\//);
+      await free(page);
+      await expect(link(page)).toBeFocused();
+    }
+  }
+  const phone = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const touch = await phone.newPage();
+    for (const path of ["/hub", "/?moment=journee"]) {
+      await touch.goto(path);
+      for (let n = 1; n <= 10; n++) {
+        await link(touch).scrollIntoViewIfNeeded();
+        await link(touch).tap();
+        const dialog = touch.getByRole("dialog", { name: "Tigerstorm" });
+        await expect(dialog, `${path} toucher ${n}`).toBeVisible();
+        if (n % 2) await dialog.getByRole("button", { name: "Fermer" }).tap();
+        else await touch.goBack();
+        await expect(touch).not.toHaveURL(/\/projets\//);
+        await free(touch);
+      }
+    }
+  } finally {
+    await phone.close();
+  }
 });

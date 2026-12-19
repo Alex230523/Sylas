@@ -14,7 +14,6 @@ import {
   ALLOWANCE_KINDS,
   HISTORY_RANGES,
   allowanceProgress,
-  metricChange,
   payoutsOfYear,
   sparkline,
   type AllowanceCap,
@@ -31,8 +30,16 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { isProjectContext, personalSpaceHref } from "@/lib/contexts/projects";
 import { listModules } from "@/lib/modules/settings";
 import { addDays, localDate } from "@/lib/time";
-import { getProjectSettings, type ProjectStatus } from "@/domains/business/projects";
-import { PROJECT_FEATURES, type WindowAction } from "@/domains/business/project-card";
+import { getProjectSettings, projectPilotage, type ProjectStatus } from "@/domains/business/projects";
+import { PROJECT_FEATURES, comparableChange, type WindowAction } from "@/domains/business/project-card";
+import {
+  profileLinks,
+  projectProfileLabel,
+  todoOrder,
+  todoState,
+  type ProfileLink,
+  type TodoState,
+} from "@/domains/business/project-profile";
 import { getPool } from "./runtime";
 
 /**
@@ -46,9 +53,14 @@ export type TodoRow = {
   title: string;
   dueOn: string | null;
   dueTime: string | null;
+  /** D'où vient la ligne (« Tâche », le nom de l'application) et, si elle en a une, l'adresse de sa source. */
   source: string;
+  sourceHref: string | null;
+  sourceExternal: boolean;
   href: string;
   late: boolean;
+  /** Plan unique 30 : l'état calculé, dit en mots. */
+  state: TodoState;
 };
 export type KpiView = {
   key: string;
@@ -57,9 +69,13 @@ export type KpiView = {
   unit: string | null;
   app: string;
   since: string | null;
-  /** L'évolution sur chaque période : la fenêtre passe de l'une à l'autre sans rien relire. */
-  ranges: Record<HistoryRange, { percent: number | null; points: string }>;
+  /** L'évolution sur chaque période : la fenêtre passe de l'une à l'autre sans rien relire. Écart seulement sur une série comparable. */
+  ranges: Record<HistoryRange, { delta: number | null; percent: number | null; points: string }>;
 };
+
+/** Plan unique 30 : quatre indicateurs ; ceux de l'application d'abord, puis ce que SYLAS compte lui-même. */
+export type Indicator =
+  { kind: "app"; kpi: KpiView } | { kind: "count"; key: string; label: string; value: number; note: string; href: string | null };
 
 export type ProjectWindowData = {
   context: { id: string; label: string; color: string | null };
@@ -73,6 +89,10 @@ export type ProjectWindowData = {
   nextEvent: { title: string; start: string; href: string } | null;
   appsConnected: number;
   kpis: KpiView[];
+  indicators: Indicator[];
+  /** Plan unique 30 : ce que le projet est (« Club », « Société »), et les liens de contexte de l'en-tête. */
+  profile: string | null;
+  links: ProfileLink[];
   allowances: {
     progress: AllowanceProgress[];
     missingCaps: AllowanceKind[];
@@ -123,8 +143,10 @@ export async function loadProjectWindow(
   // Les blocs propres à certains projets (défraiements, financements, versements) : project-card.ts.
   const features = PROJECT_FEATURES[contextId] ?? {};
 
-  const [tasks, apps, upcoming, funding, payouts, allowances, notes, settings] = await Promise.all([
+  const [tasks, waitingTasks, apps, upcoming, funding, payouts, allowances, notes, settings, pilotage] = await Promise.all([
     tasksOn ? listTasks(pool, { view: "contextes", contextId, today, limit: 200 }) : [],
+    // Plan unique 30 : les tâches en attente ont leur ligne, avec qui on attend.
+    tasksOn ? listTasks(pool, { view: "en-attente", contextId, today, limit: 50 }) : [],
     hubOn ? listHubApps(pool) : [],
     listOccurrences(pool, new Date(), new Date(Date.now() + 60 * 86_400_000)),
     listFunding(pool, contextId),
@@ -132,6 +154,7 @@ export async function loadProjectWindow(
     features.allowances ? listAllowances(pool, { from: `${year - 3}-01-01` }) : Promise.resolve([]),
     notesOn ? listNotes(pool, { contextId, limit: 200 }) : Promise.resolve(null),
     getProjectSettings(pool, contextId),
+    projectPilotage(pool, [contextId], new Date()),
   ]);
   const myApps = apps.filter((a) => a.contextId === contextId && a.enabled);
   const [hubEntries, history] = await Promise.all([
@@ -139,21 +162,26 @@ export async function loadProjectWindow(
     metricHistory(
       pool,
       myApps.map((a) => a.connectorId),
-      addDays(today, -HISTORY_RANGES["1a"]),
+      // La tolérance du début d'une période d'un an (comparableChange) remonte un peu avant.
+      addDays(today, -HISTORY_RANGES["1a"] - 40),
     ),
   ]);
 
   const todo: TodoRow[] = [
-    ...tasks.map((t) => {
+    ...[...tasks, ...waitingTasks].map((t) => {
       const day = t.dueOn ?? t.plannedOn;
       return {
         key: t.id,
         title: t.title,
         dueOn: day,
         dueTime: t.dueTime,
-        source: "Tâche",
+        // Le contexte d'une tâche : sa liste dans Tâches › Projets, quand elle en a une.
+        source: t.projectTitle ? `Tâche · ${t.projectTitle}` : "Tâche",
+        sourceHref: t.projectId ? `/taches/projets/${t.projectId}` : null,
+        sourceExternal: false,
         href: `/taches/${t.id}`,
-        late: Boolean(day && day < today),
+        late: Boolean(day && day < today && t.status !== "waiting"),
+        state: todoState({ status: t.status, dueOn: day, waitingFor: t.waitingFor }, today),
       };
     }),
     ...hubEntries.map((e) => ({
@@ -162,11 +190,15 @@ export async function loadProjectWindow(
       dueOn: e.dueOn,
       dueTime: null,
       source: e.appLabel,
+      // La source d'une entrée du méga hub : la page de l'application, quand elle la donne (adresse web seulement).
+      sourceHref: e.url && /^https:\/\//.test(e.url) ? e.url : null,
+      sourceExternal: true,
       href: `/elements/${e.itemId}`,
       late: Boolean(e.dueOn && e.dueOn < today),
+      state: todoState({ status: e.status, dueOn: e.dueOn, kind: e.kind }, today),
     })),
   ]
-    .sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"))
+    .sort(todoOrder)
     .slice(0, 12);
 
   const next = upcoming.find((o) => o.contextId === contextId && o.status !== "cancelled");
@@ -180,7 +212,8 @@ export async function loadProjectWindow(
           return [
             r,
             {
-              percent: metricChange(points, today, r)?.percent ?? null,
+              delta: comparableChange(points, today, r)?.delta ?? null,
+              percent: comparableChange(points, today, r)?.percent ?? null,
               points: sparkline(points.filter((p) => p.day >= from).map((p) => p.value)),
             },
           ];
@@ -197,6 +230,40 @@ export async function loadProjectWindow(
       };
     }),
   );
+
+  // Quatre indicateurs : ceux des applications d'abord ; ce qui manque, SYLAS le compte (tâches, retards,
+  // mails à traiter, documents). Jamais de chiffre inventé : un compte de zéro est un vrai zéro.
+  const counts = pilotage.get(contextId)?.counts ?? { mails: 0, documents: 0, contacts: 0 };
+  const lateCount = todo.filter((t) => t.late).length;
+  const own: Indicator[] = [
+    {
+      kind: "count",
+      key: "tasks",
+      label: "Tâches ouvertes",
+      value: tasks.length + waitingTasks.length,
+      note: waitingTasks.length ? `dont ${waitingTasks.length} en attente` : "dans SYLAS",
+      href: tasksOn ? "/taches?vue=contextes" : null,
+    },
+    { kind: "count", key: "late", label: "En retard", value: lateCount, note: lateCount ? "à reprendre" : "rien en retard", href: null },
+    {
+      kind: "count",
+      key: "mails",
+      label: "Mails à traiter",
+      value: counts.mails,
+      note: "rangés dans ce projet",
+      href: `/mails?vue=tout&casquette=${encodeURIComponent(contextId)}`,
+    },
+    {
+      kind: "count",
+      key: "documents",
+      label: "Documents",
+      value: counts.documents,
+      note: "rangés dans ce projet",
+      href: `/documents?contexte=${encodeURIComponent(contextId)}`,
+    },
+  ];
+  const indicators: Indicator[] = [...kpis.map((kpi): Indicator => ({ kind: "app", kpi })), ...own].slice(0, 4);
+  const enabled = new Set(modules.filter((m) => m.enabled).map((m) => m.id));
 
   let allowanceBlock: ProjectWindowData["allowances"] = null;
   if (features.allowances || allowances.length) {
@@ -249,6 +316,9 @@ export async function loadProjectWindow(
       : null,
     appsConnected: myApps.length,
     kpis,
+    indicators,
+    profile: projectProfileLabel(contextId),
+    links: profileLinks(contextId, myApps, enabled),
     allowances: allowanceBlock,
     funding: features.funding || funding.length ? funding : null,
     contacts:
