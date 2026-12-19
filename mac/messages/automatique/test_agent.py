@@ -144,6 +144,27 @@ class Test(unittest.TestCase):
     def test_update_requires_install(self):
         with patch.object(a,"launch",return_value=1):
             with self.assertRaisesRegex(a.Problem,"install"): a.update()
+    def test_replace_token_keeps_everything_else(self):
+        cfg=dict(self.cfg,sylas="sylas_cap_ancien",beeper="beeper-fictif")
+        store={"value":cfg}
+        def keychain(action,value=None):
+            if action=="save": store["value"]=value
+            return store["value"]
+        checked=[]
+        request=self.m.request
+        def check(host,route,token,body=None):
+            if host: checked.append(token)
+            return request(host,route,token,body)
+        self.m.request=check
+        with patch.object(a,"keychain",side_effect=keychain),patch.object(a,"load_source",return_value=self.m),patch.object(sys.stdin,"isatty",return_value=True),patch.object(a,"getpass",return_value="sylas_cap_nouveau"),contextlib.redirect_stdout(io.StringIO()):
+            a.replace_token()
+        self.assertEqual(checked,["sylas_cap_nouveau"])
+        self.assertEqual(store["value"],dict(cfg,sylas="sylas_cap_nouveau"))
+    def test_replace_token_refuses_same_or_foreign(self):
+        cfg=dict(self.cfg,sylas="sylas_cap_ancien")
+        for value in ("sylas_cap_ancien","beeper-123"):
+            with patch.object(a,"keychain",return_value=cfg),patch.object(a,"load_source",return_value=self.m),patch.object(sys.stdin,"isatty",return_value=True),patch.object(a,"getpass",return_value=value),contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(a.Problem): a.replace_token()
     def test_refuse_parallel(self):
         with patch.object(a,"launch",return_value=0),patch.object(a.sp,"run",return_value=Mock(returncode=1)),patch.object(sys.stdin,"isatty",return_value=True):
             with self.assertRaisesRegex(a.Problem,"Swift"):

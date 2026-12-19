@@ -54,6 +54,27 @@ faire quoi que ce soit, et n'installe pas une seconde fois.
 
 Une installation crée une nouvelle date de départ : les messages antérieurs ne sont pas importés.
 
+## Remplacer le jeton SYLAS (après une fuite)
+
+Un jeton affiché dans un Terminal, une capture ou une conversation est **compromis** : on le remplace, sans
+réinstaller (les comptes, la date de départ et la progression restent).
+
+1. Dans SYLAS, Réglages → Raccourcis iOS : crée un nouveau jeton « Messages ». Ne le colle nulle part ailleurs
+   que dans l'invite de l'étape 2.
+2. Dans le Terminal :
+
+   ```bash
+   /usr/bin/python3 -I "$HOME/Library/Application Support/SYLAS-Relève/agent.py" token
+   ```
+
+   L'agent vérifie le nouveau jeton auprès de SYLAS, attend la fin d'un passage en cours, puis l'enregistre
+   dans le Trousseau. La frappe est invisible ; rien n'est affiché ni écrit ailleurs.
+
+3. Dans Raccourcis iOS, **révoque l'ancien** (le plus ancien jeton Messages). Réglages → Messages ne doit plus
+   signaler qu'un seul jeton actif, et le prochain passage (deux minutes) le montre à jour.
+
+La commande `token` existe à partir de l'agent 2.0 : lancer `update` d'abord.
+
 ## Veille, redémarrage, reprise
 
 Pendant la veille, rien ne tourne. Au réveil, launchd relance un passage. Chaque compte repart de son
@@ -92,6 +113,7 @@ Ne jamais modifier une empreinte pour faire passer une version non relue.
 | --------------------------------------------- | ------------------------------------------------------------------------------- |
 | `install` (depuis le dépôt)                   | Première installation : comptes, jetons, nouvelle date de départ.               |
 | `update` (depuis le dépôt)                    | Passe à la version du dépôt, garde Trousseau et progression.                    |
+| `token`                                       | Remplace le seul jeton SYLAS (vérifié avant), garde le reste.                   |
 | `status`                                      | Dernier bilan local et état de chaque compte.                                   |
 | `version`                                     | Versions de l'agent et de `releve.py` installés.                                |
 | `badge`                                       | Ancienne extension Chrome (facultative, remplacée par l'indicateur dans SYLAS). |

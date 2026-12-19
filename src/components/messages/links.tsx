@@ -11,6 +11,8 @@ export function MessageLinks({ item, contacts, contexts }: { item: Conversation;
   const [identity, setIdentity] = useState(item.showIdentity);
   const [term, setTerm] = useState("");
   const { run, busy, error, notice } = useAction();
+  // Le lien vers la fiche prend l'identifiant du carnet, jamais la valeur lue dans le menu (CodeQL : texte du DOM réinterprété).
+  const chosen = contacts.find((p) => p.id === person);
   const options = contacts.filter((p) => p.id === person || p.label.toLowerCase().includes(term.trim().toLowerCase()));
   return (
     <details>
@@ -70,8 +72,8 @@ export function MessageLinks({ item, contacts, contexts }: { item: Conversation;
               ))}
             </select>
           </label>
-          {person && contacts.some((p) => p.id === person) && (
-            <Link className="lnk" target="_blank" rel="noopener" href={"/contacts/" + person}>
+          {chosen && (
+            <Link className="lnk" target="_blank" rel="noopener" href={`/contacts/${encodeURIComponent(chosen.id)}`}>
               Vérifier la fiche ↗
             </Link>
           )}

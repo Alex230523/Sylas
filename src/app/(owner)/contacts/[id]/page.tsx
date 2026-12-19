@@ -109,9 +109,6 @@ export default async function PersonPage({
             </span>
           )}
         </h1>
-        <Link className="lnk" href={"/messages?contact=" + person.id}>
-          Messages en attente de ce contact →
-        </Link>
         {(person.jobTitle || person.organization) && (
           <p className="soft">
             {person.jobTitle}
@@ -133,6 +130,10 @@ export default async function PersonPage({
               {t}
             </Link>
           ))}
+          {/* Dans la rangée des puces : collé sous le titre, le lien serrait celui de l'organisation sous 24 px (WCAG 2.5.8). */}
+          <Link className="chip" href={"/messages?contact=" + person.id}>
+            Messages en attente de ce contact →
+          </Link>
         </div>
       </div>
 

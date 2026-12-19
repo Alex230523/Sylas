@@ -54,10 +54,10 @@ describe("plan du site", () => {
     expect(QUICK_LINKS.find((l) => l.label === "Projets")?.href).toBe("/hub");
     expect(shown).not.toContain("Déposer");
     expect(shown).not.toContain("Organisation");
-    // Messages entre Mails et Contacts ; Courses dans la Maison ; le dépôt dans Documents ; les vacances dans Voyages.
+    // Contacts juste sous Mails (plan 02), Messages juste après ; Courses dans la Maison ; le dépôt dans Documents ; les vacances dans Voyages.
     const labels = QUICK_LINKS.map((l) => l.label);
-    expect(labels.indexOf("Messages")).toBe(labels.indexOf("Mails") + 1);
-    expect(labels.indexOf("Contacts")).toBe(labels.indexOf("Messages") + 1);
+    expect(labels.indexOf("Contacts")).toBe(labels.indexOf("Mails") + 1);
+    expect(labels.indexOf("Messages")).toBe(labels.indexOf("Contacts") + 1);
     expect(moduleOf("/courses")?.section.id).toBe("maison");
     expect(moduleOf("/deposer")?.module.id).toBe("documents");
     expect(currentPage(moduleOf("/deposer")!.module, "/deposer")?.label).toBe("Déposer");

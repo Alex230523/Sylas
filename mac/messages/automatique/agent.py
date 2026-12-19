@@ -9,6 +9,7 @@ import types
 import base64
 import ctypes as ct
 import fcntl
+from getpass import getpass
 import hashlib
 import json
 import os
@@ -274,6 +275,31 @@ def update():
     print(read_status())
 
 
+def replace_token():
+    """Remplace le seul jeton SYLAS (après une fuite) : comptes, Beeper, date de départ et progression restent."""
+    if not sys.stdin.isatty():
+        raise Problem("Ouvre un Terminal interactif.")
+    config = keychain("read")
+    module = load_source()
+    print("Crée d'abord un nouveau jeton « Messages » dans SYLAS (Réglages → Raccourcis iOS). La frappe est invisible.")
+    token = getpass("Nouveau jeton SYLAS de portée Messages : ").strip()
+    if not token.startswith("sylas_cap_") or token == config["sylas"]:
+        raise Problem("Jeton refusé : il doit venir de SYLAS et être différent de l’actuel.")
+    try:
+        check = module.request(config["host"], "/api/capture/messages", token, {"check": True})
+    except module.Failure as exc:
+        raise Problem(str(exc)) from None
+    if not isinstance(check, dict) or check.get("ok") is not True:
+        raise Problem("Vérification du nouveau jeton impossible.")
+    with (BASE/"verrou").open("a") as lock:
+        # Pas de passage pendant l'échange : il partirait avec l'ancien jeton.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        keychain("save", dict(config, sylas=token))
+        if keychain("read").get("sylas") != token:
+            raise Problem("Vérification du Trousseau impossible.")
+    print("Nouveau jeton enregistré dans le Trousseau. Révoque maintenant l’ancien dans SYLAS (Réglages → Raccourcis iOS).")
+
+
 def extension():
     cfg = keychain("read")
     origin = "https://" + cfg["host"] + "/*"
@@ -329,6 +355,9 @@ def main(action):
         install()
     elif action == "update":
         update()
+    elif action == "token":
+        refresh()
+        replace_token()
     elif action == "badge":
         extension()
     elif action == "remove":
@@ -343,7 +372,7 @@ def main(action):
                 path.unlink()
         print("Agent et entrée du Trousseau supprimés. Retire aussi l’extension de Chrome si installée.")
     else:
-        raise Problem("Commande attendue : install, update, status, version, badge ou remove.")
+        raise Problem("Commande attendue : install, update, token, status, version, badge ou remove.")
 
 
 if __name__ == "__main__":

@@ -176,7 +176,7 @@ Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie 
 - [ ] Lot 6 : secret `immich_db_password` et mot de passe du compte Immich copiés dans Bitwarden ; clé d'API de SYLAS créée avec `asset.read` et `asset.view` seulement ; place de la Storage Box vérifiée pour les photos.
 - [ ] Lot 7 : jeton « Notes » copié dans Bitwarden ; intégration Notion `SYLAS import` révoquée une fois l'import terminé.
 - [ ] Lot 9 : mot de passe et double authentification du compte Home Assistant, jeton longue durée de SYLAS et jeton « Streameo » copiés dans Bitwarden.
-- [ ] Messages (19/12/2026) : l'ancien jeton Messages affiché dans un Terminal est **révoqué** (Réglages › Raccourcis iOS) et remplacé par un nouveau, saisi seulement dans l'invite masquée de l'agent ; un seul jeton Messages actif (Réglages › Messages le signale sinon). Jeton local de Beeper en lecture seule.
+- [ ] Messages (19/12/2026) : l'ancien jeton Messages affiché dans un Terminal est **révoqué** (Réglages › Raccourcis iOS) et remplacé par un nouveau, saisi seulement dans l'invite masquée de `agent.py token` ([mac/messages/automatique](../mac/messages/automatique/README.md)) ; un seul jeton Messages actif (Réglages › Messages le signale sinon). Jeton local de Beeper en lecture seule.
 
 ## Signaler un problème
 
