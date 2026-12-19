@@ -13,7 +13,7 @@ import { HabitChecklist } from "@/components/journal/journal-forms";
 import { PendingWorkoutActions } from "@/components/sport/workout-forms";
 import { toTaskItem } from "@/components/tasks/to-item";
 import { DayFeed } from "@/components/today/day-feed";
-import { meetingUrl, sortFeed, type FeedEntry } from "@/lib/today-feed";
+import { feedFiche, meetingUrl, sortFeed, type FeedEntry } from "@/lib/today-feed";
 import { NextUp } from "@/components/today/next-up";
 import { NextTrip } from "@/components/today/next-trip";
 import { TodayFrame } from "@/components/today/today-frame";
@@ -82,6 +82,7 @@ import { getMonthlyIdea } from "@/domains/halloffame/ideas";
 import { lifeTimeline } from "@/domains/halloffame/timeline";
 import { hallBand } from "@/lib/hall-band";
 import { HallBand } from "@/components/today/hall-band";
+import { FicheHost } from "@/components/today/fiche-dialog";
 import { countdown } from "@/domains/travel/format";
 import { listTrips } from "@/domains/travel/trips";
 import { quoteOfDay } from "@/domains/notes/quotes";
@@ -315,6 +316,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         action: visio ? { kind: "link", label: "Rejoindre", href: visio, external: true } : undefined,
         href: eventHref(o),
         hrefLabel: "Ouvrir le rendez-vous",
+        fiche: `evenement:${o.eventId}${o.recurring ? `@${o.start.toISOString()}` : ""}`,
         habit: eventHabit(o.eventId, o.title),
         eventId: o.eventId,
         vacationHref: vacationHref(o.contextId, today),
@@ -351,6 +353,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             : { kind: "task-done", taskId: t.id, label: "Fait" },
         href: `/taches/${t.id}`,
         hrefLabel: "Ouvrir la tâche",
+        fiche: `tache:${t.id}`,
         taskId: done ? undefined : t.id,
         details: [
           { label: "Heure", value: t.dueTime! },
@@ -378,6 +381,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       action: s.pending > 0 ? { kind: "slot-taken", date: today, time: s.time, label: "C'est pris" } : undefined,
       href: "/sante/prises",
       hrefLabel: "Détail des prises",
+      fiche: `fil:s-${s.time}`,
       details: [{ label: "À prendre", value: `${s.pending} sur ${s.entries.length}` }],
     })),
     // Colis attendus aujourd'hui : la journée, sans heure inventée.
@@ -401,6 +405,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           : { kind: "link", label: "Suivre", href: "/mails?vue=commandes#colis" },
         href: "/mails?vue=commandes#colis",
         hrefLabel: "Voir les commandes",
+        fiche: `colis:${p.itemId}`,
         details: [{ label: "Commande", value: [p.merchant, p.orderNumber ?? ""].filter(Boolean).join(" · ") }],
       })),
     // La séance du jour, prévue ou faite (barrée).
@@ -427,6 +432,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             action: sportPlan.kind === "planned" ? { kind: "link", label: "Commencer", href: "/sport/seances" } : undefined,
             href: "/sport/seances",
             hrefLabel: "Ouvrir les séances",
+            fiche: "fil:sport-jour",
             details: [{ label: "Séance", value: sportPlan.routine!.name }],
           } satisfies FeedEntry,
         ]
@@ -448,6 +454,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       action: { kind: "link", label: m.triage.needsReply ? "Répondre" : "Ouvrir", href: `/mails/${m.itemId}` },
       href: `/mails/${m.itemId}`,
       hrefLabel: "Ouvrir le mail",
+      fiche: `mail:${m.itemId}`,
       details: [{ label: "Échéance", value: "aujourd'hui" }],
     })),
   ]);
@@ -1438,6 +1445,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       {projects.length > 0 && <ProjectsPanel projects={projects} />}
 
       {hallOn && <HallBand cards={hallCards} today={today} idea={idea} />}
+
+      {/* Plan unique 18 : la fenêtre unique des lignes du fil, ouverte par l'adresse (`?fiche=`). */}
+      <FicheHost previews={Object.fromEntries(feed.map((e) => [e.fiche, feedFiche(e)]))} />
     </TodayFrame>
   );
 }
