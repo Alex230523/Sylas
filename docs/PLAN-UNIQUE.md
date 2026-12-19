@@ -46,7 +46,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 22  | Tâches, validations et mails                                | 18         | **en revue** | #146, voir ci-dessous |
 | 23  | Habitudes et mesures                                        | 03         | **en revue** | #147, voir ci-dessous |
 | 24  | Concentration                                               | —          | **en revue** | #148, voir ci-dessous |
-| 25  | Prévision financière commune                                | —          | à faire      |                       |
+| 25  | Prévision financière commune                                | —          | **en revue** | #149, voir ci-dessous |
 | 26  | Page Finances                                               | 25         | à faire      |                       |
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | à faire      |                       |
 | 28  | Projets : vue de pilotage                                   | 01         | à faire      |                       |
