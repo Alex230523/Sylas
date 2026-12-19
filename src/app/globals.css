@@ -1426,6 +1426,68 @@ details > summary::-webkit-details-marker {
   background-size: 100% calc(100% / 18);
   min-width: 0;
 }
+/* Plan unique 14 : on trace et on déplace sur la grille ; pas de sélection de texte ni de menu d'appui long. */
+.week-col {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.week-col .event[data-movable] {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.week-col .event[data-moving] {
+  opacity: 0.35;
+}
+.slot-draft,
+.slot-move {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  padding: 3px 5px;
+  font-size: 12px;
+  line-height: 1.3;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.slot-draft {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  border: 1px dashed var(--accent);
+}
+.slot-move {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  border: 1px solid var(--accent);
+  box-shadow: 0 6px 16px rgba(16, 24, 40, 0.18);
+}
+.slot-move[data-saving] {
+  opacity: 0.75;
+}
+.slot-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  border-top: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  pointer-events: none;
+}
+.slot-line > span {
+  position: absolute;
+  right: 2px;
+  top: -16px;
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--accent);
+}
+.slot-line[data-end] > span {
+  top: 2px;
+}
 .week-col[data-today] {
   background-color: color-mix(in srgb, var(--accent) 4%, transparent);
 }
@@ -1435,6 +1497,8 @@ details > summary::-webkit-details-marker {
   background-color: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .event {
+  /* Bloc conteneur du détail caché (.event-more) ; la grille le repasse en absolu. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -1468,6 +1532,94 @@ details > summary::-webkit-details-marker {
 }
 .event-title {
   overflow-wrap: anywhere;
+}
+/* Plan unique 13 : un bloc court tient sur une ligne — l'heure compacte si elle tient, puis le titre. */
+.event[data-size="short"],
+.event[data-size="tiny"] {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.event[data-size="short"] .event-title,
+.event[data-size="tiny"] .event-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  min-width: 0;
+}
+.event[data-size="tiny"] .event-time {
+  display: none;
+}
+/* Le détail (lieu, calendrier) : lu par les lecteurs d'écran, montré au focus clavier. */
+.event-more {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.event:focus-visible {
+  z-index: 5;
+}
+.week-col .event:focus-visible {
+  height: auto !important;
+  flex-direction: column;
+  white-space: normal;
+  box-shadow: 0 6px 16px rgba(16, 24, 40, 0.18);
+}
+.event:focus-visible .event-time {
+  display: inline;
+}
+.event:focus-visible .event-title {
+  white-space: normal;
+  overflow: visible;
+}
+.event:focus-visible .event-more {
+  position: static;
+  width: auto;
+  height: auto;
+  clip: auto;
+  white-space: normal;
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
+/* La fenêtre d'un rendez-vous : à côté du bloc cliqué, en panneau bas sur téléphone. */
+.event-window {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0;
+  width: min(400px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 20px 48px rgba(16, 24, 40, 0.22);
+}
+.event-window::backdrop {
+  background: rgba(17, 24, 39, 0.12);
+}
+.event-window[data-side="bottom"] {
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 85vh;
+  border-radius: 16px 16px 0 0;
+}
+.event-window .sheet-head h2 {
+  overflow-wrap: anywhere;
+}
+.event-notes {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 14px;
 }
 .agenda-list {
   display: none;

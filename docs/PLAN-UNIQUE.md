@@ -34,8 +34,8 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 10  | Fil chronologique                                           | 08         | **en revue** | #134, voir ci-dessous |
 | 11  | Tâches, attentes et alertes                                 | 10         | **en revue** | #135, voir ci-dessous |
 | 12  | Santé et sport (aperçu)                                     | —          | **en revue** | #136, voir ci-dessous |
-| 13  | Agenda : lecture et création                                | —          | à faire      |                       |
-| 14  | Agenda : gestes et déplacement                              | 13         | à faire      |                       |
+| 13  | Agenda : lecture et création                                | —          | **en revue** | #137, voir ci-dessous |
+| 14  | Agenda : gestes et déplacement                              | 13         | **en revue** | #138, voir ci-dessous |
 | 15  | Agenda : chevauchements acceptés                            | 13         | à faire      |                       |
 | 16  | Semaine et arbitrage                                        | 15         | à faire      |                       |
 | 17  | Hall of Fame (bandeau)                                      | 07         | à faire      |                       |
@@ -309,3 +309,42 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Tests.** Unitaires `health-tiles` (moyenne et comparaison, dernière valeur, série incomplète, aucune mesure, date future ignorée) et `sport` (VO2 max reçue, la dernière du jour) ; E2E `lot-14b` « plan 12 » : verrouillé → résumé, Déverrouiller, aucune tuile, **aucune valeur dans le HTML** et `no-store` ; ouvert → six tuiles, VO2 max « dernière mesure », poids, période Année, audit écrit ; 390 px ; **expiration pendant la consultation** → les tuiles disparaissent seules et Déverrouiller revient ; axe.
 
 **Non vérifié ici.** M1 (image absente) ; Safari ; le déverrouillage par passkey lui-même (le test rajeunit la session, comme les autres tests de la zone santé) ; l'état d'erreur (non provoqué en test). Sources manquantes : VO2 max tant que l'export d'Apple Santé ne la coche pas ; « objectif de pas tenu 5 jours sur 7 » de la maquette (aucun objectif de pas dans SYLAS).
+
+## Étape 13 — Agenda : lecture et création
+
+**Existant (vérifié).** Un clic sur un rendez-vous quittait la semaine pour la fiche `/agenda/evenements/[id]` (le défilement et la semaine choisie se perdaient au retour) ; « Nouvel événement » était un panneau dépliant en bas de page. Les blocs de moins de 15 minutes prenaient la hauteur d'un quart d'heure, avec l'heure et le titre sur deux lignes tronquées ; le détail ne passait que par une infobulle `title`.
+
+**Ce qui change.**
+
+- **Fenêtre sur place** (`EventWindow`) : un clic sur un rendez-vous l'ouvre à côté du bloc — à droite s'il y a la place, sinon à gauche, toujours entière à l'écran ; **sur téléphone, un panneau en bas**. `<dialog>` natif : focus gardé, Échap ferme, le focus revient au bloc. La page derrière ne bouge pas (même semaine, même défilement). Un clic avec Cmd, Ctrl ou la molette ouvre toujours la fiche.
+- **Formulaires réutilisés** : la fenêtre charge l'événement (`GET /api/calendar/events/[id]`, lecture seule) et montre le **formulaire de modification de la fiche** (`EventEditor`), ou « Calendrier en lecture seule » ; une date d'une série propose sa propre suppression. Supprimer ferme la fenêtre au lieu de revenir à `/agenda`. « Ouvrir la fiche complète » reste à un lien.
+- **« + Nouvel événement »** dans l'en-tête de l'agenda : la même fenêtre avec le formulaire de création ; tant que le titre est vide, elle s'appelle **« Nouvel événement »** ; **rien n'est écrit avant « Enregistrer »** (fermer sans enregistrer n'écrit rien). Le bouton s'appelle désormais « Enregistrer ».
+- **Blocs courts** : moins de 30 minutes, le titre sur une ligne avec l'heure compacte si elle tient (« 10:30 ») ; 10 minutes ou moins, le titre seul ; **au focus**, le bloc s'agrandit avec l'heure, le lieu et le calendrier ; **au toucher**, la fenêtre donne tout le détail.
+
+**Préservé.** Glisser une tâche du carnet sur la grille et la remettre au carnet ; couloirs des chevauchements ; liste par jour sur téléphone ; actions et droits (`calendar.event.update`, `calendar.event.delete`, `calendar.occurrence.delete`) ; la fiche complète.
+
+**Tests.** Unitaires `calendar-layout` (placement : droite, gauche au bord, bas de l'écran, ni l'un ni l'autre, téléphone ; tailles 5, 10, 15, 29, 30, 45 min ; heure compacte) ; E2E `lot-14b` « plan 13 » : blocs de 5, 10 et 15 min sur une ligne, chevauchement côte à côte, focus clavier qui montre le détail, Entrée ouvre, Échap ferme et rend le focus, défilement et adresse inchangés, dimanche 23 h 30 → fenêtre à gauche et entière, lecture seule sans formulaire, brouillon sans écriture puis enregistrement, panneau bas à 390 px, axe ; `socle` passe par la fenêtre.
+
+**Non vérifié ici.** Safari et le toucher réel sur iPhone (le téléphone est simulé en largeur) ; un lecteur d'écran réel.
+
+## Étape 14 — Agenda : gestes et déplacement
+
+**Existant (vérifié).** La grille acceptait une tâche glissée du carnet (glisser natif, avec « Choisir » au clavier) et un créneau né d'une tâche se glissait vers le carnet. Aucun geste ne créait un rendez-vous ni n'en déplaçait un : il fallait passer par le formulaire.
+
+**Ce qui change.**
+
+- **Tracer un créneau** sur la grille vide : à la souris (après 4 px de mouvement), ou au doigt par un **appui long** (400 ms) puis glisser — bouger avant l'appui long fait défiler la page comme avant. L'aperçu « Nouvel événement » et ses heures suivent le pointeur au quart d'heure ; au lâcher, **la même fenêtre de création** s'ouvre **préremplie** (jour, début, fin ; minuit devient le lendemain 00:00). Rien n'est écrit avant « Enregistrer ».
+- **Déplacer un rendez-vous** : glisser son bloc montre un **aperçu** à la place d'arrivée, **deux lignes discrètes** et **les deux heures** ; le bloc d'origine pâlit. Même durée, au quart d'heure, dans la grille (6 h → minuit), vers un autre jour en changeant de colonne. Au lâcher, une seule écriture (`calendar.event.update`, qui part vers Apple Calendar par la file d'envoi CalDAV, comme toute modification) ; l'aperçu reste jusqu'à la relecture de la semaine.
+- **Annulation** : Échap pendant le geste, ou une interruption du navigateur ; un lâcher à la même place n'écrit rien ; le clic qui suit un déplacement n'ouvre pas la fenêtre.
+- **Échec visible** : si le serveur refuse (calendrier fermé entre-temps, conflit), le message s'affiche et le bloc revient à sa place.
+- **Doublons** : un second déplacement attend la fin du premier ; la création passe par le formulaire, protégé contre le double clic depuis l'étape 09.
+- **Récurrence** : **une date d'une série ne se déplace pas** à la souris, et SYLAS ne change jamais toute la série sans choix explicite (« Ouvre la fiche » ; ses horaires se changent dans Apple Calendar, comme avant). Ne bougent pas non plus : calendrier en lecture seule, rendez-vous annulé, rendez-vous sur plusieurs jours (une phrase dit pourquoi).
+- **Alternative clavier** : « + Nouvel événement » (jour et heures au clavier) et, pour déplacer, la fenêtre du rendez-vous (Entrée sur le bloc, puis ses heures).
+
+- Au passage : le test des trains de `lot-06` échouait le soir (rendez-vous qui passe minuit sans jour de fin), comme celui d'intégration à l'étape 12 ; il donne maintenant le jour de fin.
+
+**Préservé.** Glisser une tâche du carnet sur la grille ou dans une période de flow, et un créneau né d'une tâche vers le carnet (glisser natif, inchangé) ; le défilement au doigt ; le clic qui ouvre la fenêtre (étape 13).
+
+**Tests.** Unitaires `calendar-layout` (+5) : heure au quart d'heure, créneau tracé dans les deux sens, déplacement qui garde la durée et la grille, minuit = lendemain, **heure d'été** (déplacé au 28 mars 2027 : mêmes heures, une heure de durée). E2E `lot-14b` « plan 14 » : tracé souris prérempli 16:00–17:30 sans écriture, Échap pendant le tracé, appui long au doigt (et défilement s'il bouge avant), double clic sur Enregistrer = une création, **déplacement au lendemain** avec aperçu, deux lignes et heures, base mise à jour (60 min gardées, envoi en attente vers Apple Calendar), série refusée avec sa raison, **refus du serveur** (message, bloc à sa place, base inchangée), lecture seule, clic simple qui ouvre toujours la fenêtre, axe.
+
+**Non vérifié ici.** Le toucher réel sur iPad/iPhone (l'appui long est simulé par des événements de pointeur) ; Safari ; un conflit distant réel avec iCloud (le refus du serveur est simulé en fermant le calendrier) ; un rendez-vous qui traverse 2 h-3 h la nuit du changement d'heure (hors de la grille 6 h → minuit).
