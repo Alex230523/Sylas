@@ -22,6 +22,8 @@ Montants en **centimes** (entiers), comme Actual : une dépense est négative, u
 | `consents.ts`      | Comptes reliés à une banque et fin de leur accès (pour la règle « Consentements bancaires »), rappel noté                                                                                                                        | non   |
 | `advances.ts`      | `markAdvance` : avance faite pour une entité → tâche « Se faire rembourser » dans son contexte                                                                                                                                   | non   |
 | `overview.ts`      | Lectures des écrans : budgets, comptes, catégories, transactions filtrées, fiche, budget du mois, historique du budget (douze mois), patrimoine net, abonnements, revue du mois                                                  | non   |
+| `projection.ts`    | Plan unique 25 : prévision d'un périmètre (passé du mois, reste à venir, fin de mois, 30 jours glissants), dédoublonnage des abonnements, cartes des deux écrans (ordre M1 et M7, réel / prévu / mixte) ; sans Node              | oui   |
+| `forecast.ts`      | Plan unique 25 : lit soldes, mouvements d'Actual, factures reçues par mail et abonnements détectés, par casquette de budget ; sources et date de synchro, panne partielle                                                        | non   |
 | `settings.ts`      | Réglages (classement par Claude, seuil, plafond, intervalle de la synchro bancaire)                                                                                                                                              | non   |
 
 ## Tables (migration 0017)

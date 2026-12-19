@@ -520,3 +520,25 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Sources manquantes.** Aucune intégration avec le mode Concentration de l'iPhone : « seuls les appels de tes favoris passent » n'est pas affiché, SYLAS ne pouvant pas le confirmer. Le départ n'apparaît qu'avec un train réel (gare de départ réglée, rendez-vous dans une gare) ; aucune durée à pied ou en voiture n'est devinée. Les notifications d'autres applications ne sont pas touchées.
 
 **Non vérifié ici.** Une vraie notification retenue puis annoncée sur l'iPhone (clés d'envoi absentes des tests) ; la veille réelle d'un Mac et Safari.
+
+## Étape 25 — Prévision financière commune
+
+**Existant (vérifié).** Le quatrième chiffre du bloc Finances d'Aujourd'hui, « Reste du mois », vaut entrées − sorties **déjà passées** (`month-flow.ts`) : ce n'est pas une prévision. Le solde additionne les budgets en état de marche, toutes casquettes confondues dès qu'il y en a plusieurs. Aucun calcul ne connaissait les mouvements à venir : ni les échéances datées dans Actual, ni les factures reçues par mail, ni les abonnements détectés (qui ne servaient qu'à la revue du mois). La page Finances (`overview.ts`) n'avait pas de prévision non plus. M7 range ses cartes « solde, prévu, entrées, sorties » ; Aujourd'hui (maquette de la page) « solde, entrées, sorties, prévu ». M1 n'est pas jointe.
+
+**Ce qui change.** Un calcul, deux ordres de cartes ; aucun écran ne change encore (étapes 26 et 27).
+
+- **Par périmètre** (`src/domains/finances/forecast.ts`) : la casquette d'un budget Actual (perso, Tigerstorm, Prêt…). Deux casquettes ne s'additionnent jamais ; une facture d'une casquette sans budget n'est versée nulle part et seulement comptée (`unassignedBills`).
+- **Solde daté** : comptes ouverts du budget (pas les « hors budget »), au jour de la dernière synchro réussie — la plus ancienne si le périmètre a plusieurs budgets.
+- **Mouvements à venir non rapprochés**, en centimes (`projection.ts`, pur) :
+  - Actual : tout mouvement daté après la synchro (échéance planifiée) ;
+  - factures reçues par mail avec montant et échéance (en retard de 30 jours au plus), ni notées payées ni retrouvées en banque par leur communication structurée — une facture en retard compte au lendemain du solde ; une sans montant lisible n'est pas comptée, seulement signalée ;
+  - abonnements détectés, **estimés**, sauf si Actual annonce déjà le même bénéficiaire à cinq jours près.
+- **Passé, reste à venir, fin de mois, 30 jours glissants** séparés ; les virements entre comptes du budget s'annulent, un virement vers un compte hors budget baisse le disponible sans être une dépense.
+- **Sources et date de synchro** par périmètre ; une source en panne garde ses derniers chiffres, datés, et rend la prévision **partielle** ; un budget jamais lu n'est que nommé. États : module coupé, aucun budget, jamais synchronisé, prêt.
+- **Cartes** (`forecastCards`) : ordre M1 `solde, entrées, sorties, prévu` et M7 `solde, prévu, entrées, sorties` ; chaque carte est **réelle** (« Solde au 19 décembre »), **prévue** (« Prévu au 31 décembre », « après 4 mouvements prévus ») ou **mixte** (« Entrées de décembre · dont 650,00 € encore à venir »).
+
+**Tests.** Unitaires `finances-forecast` (+9) : 1 000 € + 200 € − 50 € = 1 150 € ; dépense de janvier seulement dans les 30 jours ; virements internes et vers l'épargne ; rien recompté avant la date du solde ; abonnement déjà annoncé par Actual ; deux ordres de cartes ; réel, prévu, mixte ; dates d'un abonnement. Intégration `finances-prevision` (+5) : perso et club séparés, comptes hors budget exclus, passé du mois, janvier dans les 30 jours et février nulle part ; facture comptée puis retirée quand la banque la montre (rapprochement), facture sans montant signalée, facture d'une casquette sans budget écartée ; abonnement détecté ajouté, celui qu'Actual annonce écarté ; panne partielle (solde daté, source en panne, budget jamais lu) ; module coupé, aucun budget, jamais synchronisé.
+
+**Sources manquantes.** Les revenus attendus (salaire, versements de Prêt) ne sont prévus que si Actual les date à l'avance ; les abonnements ne détectent que des dépenses. Une facture notée payée mais pas encore vue en banque n'est plus comptée (un jour de retard au plus, la synchro bancaire tournant toutes les 8 heures). Les « récurrences confirmées » par Alex n'existent pas encore : les abonnements sont estimés. Les écrans viennent aux étapes 26 et 27 ; M1 non jointe.
+
+**Non vérifié ici.** Un vrai budget Actual avec des échéances planifiées.
