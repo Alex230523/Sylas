@@ -3119,6 +3119,9 @@ test("plan 29 : cartes Mes projets — en-tête seul pour ouvrir, chiffres avec 
   await expect(page.getByRole("dialog", { name: "Parasport Manager" })).toBeVisible();
   expect((await seen).ok()).toBe(true);
   await page.keyboard.press("Escape");
+  // Échap revient en arrière : on attend la fin de ce retour avant de recharger (sinon le rechargement l'interrompt).
+  await expect(page).toHaveURL(/\/hub$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   await expect(parasport.getByText(/^Rien de neuf depuis ta dernière visite \(à l'instant\)\.$/)).toBeVisible();
   await createTask(pool, { title: "Préparer la démo (e2e-29)", contextId: "powerchair-manager" }, "owner");
