@@ -1,9 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import { runAction } from "../../src/actions/run";
 import { createLocalEvent } from "../../src/domains/calendar/events";
+import { syncCalendarList } from "../../src/domains/calendar/calendars";
 import { createTask } from "../../src/domains/tasks/tasks";
+import { createTrip } from "../../src/domains/travel/trips";
+import { addBucketItem, setBucketDone } from "../../src/domains/halloffame/bucket";
 import { createPerson } from "../../src/domains/crm/people";
-import { createPool, type Pool } from "../../src/lib/db";
-import { addDays, localDate, localTime } from "../../src/lib/time";
+import { createPool, withTransaction, type Pool } from "../../src/lib/db";
+import { addDays, localDate, localTime, startOfWeek } from "../../src/lib/time";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -22,6 +26,20 @@ let page: Page;
 let pool: Pool;
 let taskId = "";
 const today = localDate();
+
+/**
+ * Plan unique 15 : un rendez-vous enregistré par-dessus un autre propose d'abord trois choix. Les tests des
+ * étapes 13 et 14 ne visent pas ce cas, mais l'agenda de test peut déjà être occupé à cette heure-là.
+ */
+async function keepIfOverlap(scope: import("@playwright/test").Locator) {
+  const prompt = scope.getByRole("group", { name: "Chevauchement" });
+  // Le choix arrive après la lecture de l'agenda : on l'attend un peu, sans échouer s'il ne vient pas.
+  const shown = await prompt
+    .waitFor({ state: "visible", timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  if (shown) await prompt.getByRole("button", { name: "Garder les deux cette fois" }).click();
+}
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -76,12 +94,14 @@ test("le fil ouvre une fenêtre de détail, rendue au clavier", async () => {
 
 test("la semaine écrit le conflit en toutes lettres", async () => {
   const week = page.getByRole("region", { name: /^La semaine/ });
-  await expect(week.getByText("Conflit : Match amical (e2e-14b) / Appel sponsor (e2e-14b)")).toBeVisible();
+  // Encadrés, et « · conflit » écrit à côté de l'heure (plan unique 16) : l'étiquette du jour peut se replier en « + N ».
+  for (const title of ["Match amical (e2e-14b)", "Appel sponsor (e2e-14b)"])
+    await expect(week.locator("li[data-conflict]").filter({ hasText: title })).toContainText("· conflit");
   // Finitions du cockpit : la proposition de SYLAS et la légende des casquettes.
   // Le conflit de 22 h 30 est encore à venir tant qu'il n'est pas 22 h 30 à Bruxelles.
   if (localTime(new Date()) < "22:30") {
     await expect(week.getByText(/SYLAS propose : .* se chevauchent/)).toBeVisible();
-    await expect(week.getByRole("link", { name: "Arranger dans l'agenda" })).toBeVisible();
+    await expect(week.getByRole("group", { name: "Proposition de SYLAS" }).getByRole("link", { name: "Ouvrir l'agenda" })).toBeVisible();
   }
   await expect(week.getByRole("list", { name: "Couleurs des casquettes" })).toContainText("Tigerstorm");
 });
@@ -128,7 +148,8 @@ test("le filtre par casquette ne garde que Prêt, et la carte Prêt a sa bulle r
   await hats.getByRole("button", { name: "Prêt" }).click();
   await expect(hats.getByRole("button", { name: "Prêt" })).toHaveAttribute("aria-pressed", "true");
   await expect(feed.getByRole("button", { name: /Match amical \(e2e-14b\)/ })).toBeHidden();
-  await expect(feed.getByRole("button", { name: /Relire la convention \(e2e-14b\)/ })).toBeVisible();
+  // La ligne elle-même (après 21 h, son bouton « Fait » porte aussi le titre dans son nom).
+  await expect(feed.locator(".feed-row", { hasText: "Relire la convention (e2e-14b)" })).toBeVisible();
   const projects = page.getByRole("region", { name: /^Projets/ });
   // Le Homestead n'est pas un projet suivi en chiffres : ses rappels vivent dans « À savoir ».
   await expect(projects.getByRole("listitem").filter({ hasText: "Homestead" })).toHaveCount(0);
@@ -139,9 +160,10 @@ test("le filtre par casquette ne garde que Prêt, et la carte Prêt a sa bulle r
 });
 
 test("le mode concentration coche la tâche", async () => {
+  // La ligne, pas son bouton « Fait » (présent après 21 h, qui porte aussi le titre).
   await page
     .getByRole("region", { name: /Le fil de la journée/ })
-    .getByRole("button", { name: /Relire la convention \(e2e-14b\)/ })
+    .locator(".feed-row", { hasText: "Relire la convention (e2e-14b)" })
     .click();
   await page.getByRole("dialog").getByRole("link", { name: "En concentration" }).click();
   await expect(page).toHaveURL(new RegExp(`/concentration\\?tache=${taskId}$`));
@@ -690,7 +712,14 @@ test("plan 10 : le fil aligne heure, point, badge et action ; Fait n'ouvre pas l
   expect(await nowLine.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(29, 78, 216)");
   // Imminent : la visio dans vingt minutes, sur fond lavande, avec son badge et « Rejoindre » à droite.
   const visioRow = row(/Visio du club \(e2e-10\)/);
-  await expect(visioRow).toHaveAttribute("data-imminent", "true");
+  // Une seule ligne imminente : la visio, sauf si une autre ligne du jour commence avant elle
+  // (le soir, « Relire la convention » à 21 h passe devant une visio de 21 h 17, à raison).
+  const imminent = feed.locator("li[data-imminent]");
+  await expect(imminent).toHaveCount(1);
+  if ((await visioRow.getAttribute("data-imminent")) !== "true") {
+    const first = (await imminent.locator(".feed-time").textContent())!.trim();
+    expect(first <= hhmm(soon)).toBe(true);
+  }
   await expect(visioRow.getByText("Visio", { exact: true })).toBeVisible();
   const join = visioRow.getByRole("link", { name: "Rejoindre : Visio du club (e2e-10)" });
   await expect(join).toHaveAttribute("href", "https://meet.example.test/club");
@@ -919,4 +948,707 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
 
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await pool.query(`DELETE FROM health_metrics WHERE kind = 'vo2max' AND day = $1`, [vo2Day]);
+});
+
+test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 et 15 min ; brouillon sans écriture ; lecture seule ; téléphone", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sunday = addDays(startOfWeek(today), 6);
+  const make = (title: string, date: string, start: string, end: string, calendarId?: string) =>
+    createLocalEvent(pool, { title, startDate: date, startTime: start, endTime: end, ...(calendarId ? { calendarId } : {}) }, "owner");
+  await make("Appel 5 (e2e-13)", today, "10:00", "10:05");
+  await make("Café 10 (e2e-13)", today, "10:10", "10:20");
+  await make("Point 15 (e2e-13)", today, "10:30", "10:45");
+  await make("Chevauche A (e2e-13)", today, "13:00", "14:00");
+  await make("Chevauche B (e2e-13)", today, "13:30", "14:30");
+  await make("Tard le dimanche (e2e-13)", sunday, "23:30", "23:45");
+  // Un calendrier en lecture seule (abonnement), sur son propre compte pour ne rien retirer à l'agenda de test :
+  // créé modifiable, le temps d'y poser un rendez-vous, puis fermé, comme après une synchro.
+  await withTransaction(pool, async (client) => {
+    await client.query(
+      `INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-abonnement', 'demo-calendar', 'Abonnement e2e', false)`,
+    );
+    await syncCalendarList(
+      client,
+      "e2e-abonnement",
+      [{ url: "https://calendrier.example.test/e2e-13/", displayName: "Abonnement e2e-13", color: null, ctag: null }],
+      { writable: true, actor: "system" },
+    );
+  });
+  const subscription = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Abonnement e2e-13'`)).rows[0]!.id;
+  await pool.query(`UPDATE calendars SET is_default = false WHERE id = $1`, [subscription]);
+  await make("Lecture seule (e2e-13)", today, "16:00", "17:00", subscription);
+  await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [subscription]);
+  const count = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM calendar_events`)).rows[0]!.n);
+
+  await page.goto("/agenda");
+  const week = page.getByRole("region", { name: "Semaine" });
+  // Tous les caractères spéciaux d'une expression régulière sont échappés, barre oblique inverse comprise (alerte CodeQL).
+  const block = (title: string) => week.getByRole("link", { name: new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) });
+  // Courts : une ligne ; l'heure compacte pour 15 min, le titre seul pour 5 et 10 min.
+  for (const [title, size] of [
+    ["Appel 5 (e2e-13)", "tiny"],
+    ["Café 10 (e2e-13)", "tiny"],
+    ["Point 15 (e2e-13)", "short"],
+  ] as const) {
+    await expect(block(title)).toHaveAttribute("data-size", size);
+    expect(await block(title).evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+  }
+  await expect(block("Point 15 (e2e-13)").locator(".event-time")).toHaveText("10:30");
+  // Chevauchement : deux couloirs côte à côte. L'ordre des couloirs dépend des autres rendez-vous du jour
+  // (ceux d'autres tests, posés par rapport à l'heure du passage) : on vérifie qu'ils ne se recouvrent pas.
+  const [a, b] = [await block("Chevauche A (e2e-13)").boundingBox(), await block("Chevauche B (e2e-13)").boundingBox()];
+  expect(a!.x + a!.width <= b!.x + 1 || b!.x + b!.width <= a!.x + 1).toBe(true);
+
+  // Au clavier : le focus montre le détail complet, Entrée ouvre la fenêtre, Échap la ferme et rend le focus.
+  await block("Appel 5 (e2e-13)").scrollIntoViewIfNeeded();
+  await block("Appel 5 (e2e-13)").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(block("Appel 5 (e2e-13)").locator(".event-more")).toBeVisible();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press("Enter");
+  const tiny = page.getByRole("dialog", { name: "Appel 5 (e2e-13)" });
+  await expect(tiny).toBeVisible();
+  await expect(tiny.getByText(/10:00–10:05/)).toBeVisible();
+  await expect(tiny.getByRole("button", { name: "Enregistrer" })).toBeVisible();
+  const placed = (await tiny.boundingBox())!;
+  const anchor = (await block("Appel 5 (e2e-13)").boundingBox())!;
+  // À côté du bloc, jamais dessus : à droite, ou à gauche si la colonne est au bord.
+  expect(placed.x >= anchor.x + anchor.width - 1 || placed.x + placed.width <= anchor.x + 1).toBe(true);
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(tiny).toHaveCount(0);
+  await expect(block("Appel 5 (e2e-13)")).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await expect(page).toHaveURL(/\/agenda$/);
+
+  // Au bord droit (dimanche, 23 h 30) : la fenêtre passe à gauche et reste entière à l'écran.
+  await block("Tard le dimanche (e2e-13)").click();
+  const edge = page.getByRole("dialog", { name: "Tard le dimanche (e2e-13)" });
+  await expect(edge).toHaveAttribute("data-side", "left");
+  const box = (await edge.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  await edge.getByRole("button", { name: "Fermer" }).click();
+
+  // Lecture seule : les détails, pas de formulaire.
+  await block("Lecture seule (e2e-13)").click();
+  const readOnly = page.getByRole("dialog", { name: "Lecture seule (e2e-13)" });
+  await expect(readOnly.getByText(/Calendrier en lecture seule/)).toBeVisible();
+  await expect(readOnly.getByRole("button", { name: "Enregistrer" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Brouillon : « Nouvel événement » tant que le titre est vide, rien d'écrit avant « Enregistrer ».
+  const before = await count();
+  await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+  const draft = page.getByRole("dialog", { name: "Nouvel événement" });
+  await expect(draft).toBeVisible();
+  await draft.getByLabel("Titre").fill("Brouillon (e2e-13)");
+  await expect(page.getByRole("dialog", { name: "Brouillon (e2e-13)" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await count()).toBe(before);
+  await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+  await expect(page.getByRole("dialog", { name: "Nouvel événement" }).getByLabel("Titre")).toHaveValue("");
+  await page.getByRole("dialog", { name: "Nouvel événement" }).getByLabel("Titre").fill("Enregistré (e2e-13)");
+  await page.getByRole("dialog", { name: "Enregistré (e2e-13)" }).getByRole("button", { name: "Enregistrer" }).click();
+  await keepIfOverlap(page.getByRole("dialog"));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(count).toBe(before + 1);
+  await expect(page).toHaveURL(/\/agenda$/);
+
+  // Téléphone : un panneau en bas de l'écran.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/agenda");
+  await page
+    .getByRole("list", { name: "Semaine, jour par jour" })
+    .getByRole("link", { name: /Point 15 \(e2e-13\)/ })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Point 15 (e2e-13)" });
+  await expect(sheet).toHaveAttribute("data-side", "bottom");
+  const bottom = (await sheet.boundingBox())!;
+  expect(Math.round(bottom.y + bottom.height)).toBe(844);
+  await expect(sheet.getByRole("button", { name: "Enregistrer" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [subscription]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-13)%' AND archived_at IS NULL`);
+});
+
+test("plan 14 : tracer un créneau ouvre le formulaire prérempli ; déplacer avec aperçu ; série, lecture seule et refus du serveur", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const monday = startOfWeek(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  // Deux jours voisins sans rendez-vous de test, et jamais aujourd'hui (chargé par les autres tests).
+  const index = days.indexOf(today) <= 1 ? 3 : 0;
+  const day = days[index]!;
+  const next = days[index + 1]!;
+  const count = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM calendar_events`)).rows[0]!.n);
+  const column = (d: string) => page.locator(".week-col").nth(days.indexOf(d));
+  const yAt = async (d: string, minutes: number) => {
+    const box = (await column(d).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + ((minutes - 360) / 1080) * box.height };
+  };
+  const moving = await createLocalEvent(
+    pool,
+    { title: "Déplacer (e2e-14)", startDate: day, startTime: "18:00", endTime: "19:00" },
+    "owner",
+  );
+  await page.goto("/agenda");
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
+
+  // Tracer à la souris de 16 h à 17 h 30 : le formulaire s'ouvre prérempli, rien n'est écrit.
+  const before = await count();
+  let from = await yAt(day, 16 * 60);
+  let to = await yAt(day, 17 * 60 + 30);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await expect(column(day).locator(".slot-draft")).toContainText("16:00–17:30");
+  await page.mouse.up();
+  const draft = page.getByRole("dialog", { name: "Nouvel événement" });
+  await expect(draft).toBeVisible();
+  await expect(draft.getByLabel("Début", { exact: true })).toHaveValue(day);
+  await expect(draft.getByLabel("Heure de début")).toHaveValue("16:00");
+  await expect(draft.getByLabel("Heure de fin")).toHaveValue("17:30");
+  expect(await count()).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(column(day).locator(".slot-draft")).toHaveCount(0);
+  expect(await count()).toBe(before);
+
+  // Échap pendant le tracé annule tout.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(column(day).locator(".slot-draft")).toHaveCount(0);
+
+  // Au doigt : un appui long, puis glisser ; bouger avant l'appui long, c'est défiler.
+  from = await yAt(day, 12 * 60);
+  to = await yAt(day, 13 * 60);
+  const touch = (type: string, x: number, y: number, target: "column" | "window") =>
+    column(day).evaluate(
+      (el, [type, x, y, target]) => {
+        const init = {
+          pointerId: 7,
+          pointerType: "touch",
+          isPrimary: true,
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+          button: 0,
+        } as PointerEventInit;
+        (target === "column" ? el : window).dispatchEvent(new PointerEvent(type as string, init));
+      },
+      [type, x, y, target] as const,
+    );
+  await touch("pointerdown", from.x, from.y, "column");
+  await touch("pointermove", from.x, from.y + 30, "window");
+  await touch("pointerup", from.x, from.y + 30, "window");
+  await expect(column(day).locator(".slot-draft")).toHaveCount(0);
+  await touch("pointerdown", from.x, from.y, "column");
+  await page.waitForTimeout(500);
+  await touch("pointermove", to.x, to.y, "window");
+  await touch("pointerup", to.x, to.y, "window");
+  const touched = page.getByRole("dialog", { name: "Nouvel événement" });
+  await expect(touched.getByLabel("Heure de début")).toHaveValue("12:00");
+  await expect(touched.getByLabel("Heure de fin")).toHaveValue("13:00");
+  // Enregistré une fois, même cliqué deux fois.
+  await touched.getByLabel("Titre").fill("Tracé au doigt (e2e-14)");
+  await page.getByRole("dialog", { name: "Tracé au doigt (e2e-14)" }).getByRole("button", { name: "Enregistrer" }).dblclick();
+  await keepIfOverlap(page.getByRole("dialog"));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(count).toBe(before + 1);
+
+  // Déplacer : aperçu, deux lignes et les deux heures ; vers le lendemain, une heure plus tard, même durée.
+  const block = page.getByRole("link", { name: /Déplacer \(e2e-14\)/ });
+  const grab = (await block.boundingBox())!;
+  const hour = (await column(day).boundingBox())!.height / 18;
+  const nextBox = (await column(next).boundingBox())!;
+  const press = { x: grab.x + grab.width / 2, y: grab.y + 10 };
+  await page.mouse.move(press.x, press.y);
+  await page.mouse.down();
+  await page.mouse.move(nextBox.x + nextBox.width / 2, press.y + hour, { steps: 8 });
+  await expect(column(next).locator(".slot-move")).toContainText("19:00 → 20:00");
+  await expect(column(next).locator(".slot-line")).toHaveCount(2);
+  await expect(block).toHaveAttribute("data-moving", "true");
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const row = (
+        await pool.query<{ starts: string; minutes: number; sync: string }>(
+          `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'YYYY-MM-DD HH24:MI') AS starts,
+                  (extract(epoch FROM ends_at - starts_at) / 60)::int AS minutes, sync_state AS sync
+             FROM calendar_events WHERE item_id = $1`,
+          [moving.id],
+        )
+      ).rows[0]!;
+      return `${row.starts} ${row.minutes} ${row.sync}`;
+    })
+    .toMatch(new RegExp(`^${next} 19:00 60 pending_(create|update)$`));
+  await expect(column(next).getByRole("link", { name: /Déplacer \(e2e-14\)/ })).toBeVisible();
+
+  // Une date d'une série ne bouge pas : la raison s'affiche, rien n'est écrit.
+  const series = page.getByRole("link", { name: /Atelier hebdo \(e2e\)/ }).first();
+  if (await series.count()) {
+    const box = (await series.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + 80, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByText(/SYLAS ne change jamais toute la série sans ton choix/)).toBeVisible();
+  }
+
+  // Refus du serveur (calendrier passé en lecture seule entre-temps) : message, et le bloc revient à sa place.
+  await withTransaction(pool, async (client) => {
+    await client.query(`INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-14', 'demo-calendar', 'Agenda e2e-14', false)`);
+    await syncCalendarList(
+      client,
+      "e2e-14",
+      [{ url: "https://calendrier.example.test/e2e-14/", displayName: "Agenda e2e-14", color: null, ctag: null }],
+      { writable: true, actor: "system" },
+    );
+  });
+  const other = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Agenda e2e-14'`)).rows[0]!.id;
+  await pool.query(`UPDATE calendars SET is_default = false WHERE id = $1`, [other]);
+  const refused = await createLocalEvent(
+    pool,
+    { title: "Refusé (e2e-14)", startDate: day, startTime: "09:00", endTime: "09:30", calendarId: other },
+    "owner",
+  );
+  await page.goto("/agenda");
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [other]);
+  const refusedBlock = page.getByRole("link", { name: /Refusé \(e2e-14\)/ });
+  const start = (await refusedBlock.boundingBox())!;
+  // Le message s'affiche au-dessus de la grille et la décale : on compare la place DANS la colonne.
+  const inColumn = async () => (await refusedBlock.boundingBox())!.y - (await column(day).boundingBox())!.y;
+  const placeBefore = await inColumn();
+  await page.mouse.move(start.x + start.width / 2, start.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2, start.y + 6 + 80, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByRole("alert").filter({ hasText: "Ce calendrier est en lecture seule dans SYLAS." })).toBeVisible();
+  await expect(column(day).locator(".slot-move")).toHaveCount(0);
+  expect(await inColumn()).toBeCloseTo(placeBefore, 0);
+  const unchanged = await pool.query<{ t: string }>(
+    `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS t FROM calendar_events WHERE item_id = $1`,
+    [refused.id],
+  );
+  expect(unchanged.rows[0]!.t).toBe("09:00");
+
+  // Lecture seule, une fois relue : le geste dit pourquoi le rendez-vous ne bouge pas.
+  await page.goto("/agenda");
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const locked = (await refusedBlock.boundingBox())!;
+  await page.mouse.move(locked.x + locked.width / 2, locked.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(locked.x + locked.width / 2, locked.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByText("Calendrier en lecture seule : ce rendez-vous se déplace à sa source.")).toBeVisible();
+  // Un simple clic ouvre toujours la fenêtre (sans déplacement).
+  await refusedBlock.click();
+  await expect(page.getByRole("dialog", { name: "Refusé (e2e-14)" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expectNoA11yViolations(page);
+
+  await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [other]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-14)%' AND archived_at IS NULL`);
+});
+
+test("plan 15 : chevauchement gardé pour une seule paire, réactivé, réévalué ; trois choix avant d'écrire ; flexible discret", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const monday = startOfWeek(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const index = days.indexOf(today) <= 2 ? 5 : 1;
+  const day = days[index]!;
+  const salle = await createLocalEvent(pool, { title: "Salle (e2e-15)", startDate: day, startTime: "18:00", endTime: "19:00" }, "owner");
+  await pool.query(`UPDATE items SET context_id = 'sport' WHERE id = $1`, [salle.id]);
+  const garage = await createLocalEvent(
+    pool,
+    { title: "Appel garagiste (e2e-15)", startDate: day, startTime: "18:20", endTime: "18:25" },
+    "owner",
+  );
+  const accepted = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM overlap_acceptances`)).rows[0]!.n);
+  const events = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM calendar_events`)).rows[0]!.n);
+  const before = await accepted();
+
+  await page.goto("/agenda");
+  const list = page.getByRole("region", { name: "Chevauchements de la semaine" });
+  const pairRow = list.getByRole("listitem").filter({ hasText: "Appel garagiste (e2e-15)" }).filter({ hasText: "Salle (e2e-15)" });
+  // La salle est une activité flexible : un avertissement discret.
+  await expect(pairRow.first()).toHaveAttribute("data-flexible", "true");
+  await pairRow
+    .first()
+    .getByRole("button", { name: /^Garder les deux cette fois/ })
+    .click();
+  await expect.poll(accepted).toBe(before + 1);
+  const kept = list.locator("details.overlap-kept");
+  await expect(kept.locator("summary")).toContainText("Chevauchements gardés");
+
+  // Nouveau rendez-vous à 18 h 22 : il alerte encore, la paire gardée ne libère pas le créneau.
+  const create = async (title: string, start: string, end: string) => {
+    await page.getByRole("button", { name: "+ Nouvel événement" }).click();
+    const win = page.getByRole("dialog");
+    await win.getByLabel("Titre").fill(title);
+    await win.getByLabel("Début", { exact: true }).fill(day);
+    await win.getByLabel("Heure de début").fill(start);
+    await win.getByLabel("Heure de fin").fill(end);
+    await win.getByRole("button", { name: "Enregistrer" }).click();
+    return win;
+  };
+  const countBefore = await events();
+  let form = await create("Réunion (e2e-15)", "18:22", "18:40");
+  const prompt = form.getByRole("group", { name: "Chevauchement" });
+  await expect(prompt).toContainText("« Appel garagiste (e2e-15) » (18:20–18:25)");
+  // La salle, flexible, ne bloque pas : elle n'est pas dans les trois choix.
+  await expect(prompt).not.toContainText("Salle (e2e-15)");
+  await expectNoA11yViolations(page);
+  // « Annuler » : rien n'est écrit, la fenêtre se ferme.
+  await prompt.getByRole("button", { name: "Annuler" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await events()).toBe(countBefore);
+  // « Déplacer » : le choix se retire et l'heure de début reprend la main.
+  form = await create("Réunion (e2e-15)", "18:22", "18:40");
+  await form.getByRole("group", { name: "Chevauchement" }).getByRole("button", { name: "Déplacer" }).click();
+  await expect(form.getByLabel("Heure de début")).toBeFocused();
+  expect(await events()).toBe(countBefore);
+  // « Garder les deux cette fois » : enregistré, et cette paire seulement est gardée.
+  await form.getByRole("button", { name: "Enregistrer" }).click();
+  await form.getByRole("group", { name: "Chevauchement" }).getByRole("button", { name: "Garder les deux cette fois" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(events).toBe(countBefore + 1);
+  await expect.poll(accepted).toBe(before + 2);
+
+  // Réactiver l'alerte d'une paire gardée : elle revient dans la liste.
+  await page.goto("/agenda");
+  await kept.locator("summary").click();
+  const keptRows = kept.getByRole("listitem");
+  const keptCount = await keptRows.count();
+  await keptRows
+    .first()
+    .getByRole("button", { name: /^Réactiver l'alerte/ })
+    .click();
+  await expect.poll(accepted).toBe(before + 2 - 1);
+  await expect(kept.getByRole("listitem")).toHaveCount(keptCount - 1);
+
+  // Réévalué : l'appel change d'heure, la paire gardée ne correspond plus et l'alerte revient.
+  await runAction(pool, { kind: "owner" }, "calendar.event.update", {
+    id: garage.id,
+    patch: { allDay: false, startDate: day, startTime: "18:21", endDate: day, endTime: "18:26" },
+  });
+  await page.goto("/agenda");
+  const active = list.locator(":scope > ul").getByRole("listitem");
+  await expect(active.filter({ hasText: "Appel garagiste (e2e-15)" }).filter({ hasText: "Salle (e2e-15)" })).toHaveCount(1);
+
+  // Glissé sur l'appel : les trois choix avant d'écrire ; « Annuler » laisse tout en place.
+  const free = await createLocalEvent(pool, { title: "Libre (e2e-15)", startDate: day, startTime: "20:00", endTime: "20:30" }, "owner");
+  await page.goto("/agenda");
+  // La liste des chevauchements peut pousser la grille vers le bas : on l'amène en haut de l'écran.
+  await page.locator(".week-body").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const block = page.getByRole("link", { name: /Libre \(e2e-15\)/ });
+  const box = (await block.boundingBox())!;
+  const hour = (await page.locator(".week-col").nth(index).boundingBox())!.height / 18;
+  await page.mouse.move(box.x + box.width / 2, box.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 5 - hour * 1.65, { steps: 8 });
+  await page.mouse.up();
+  const dragPrompt = page.getByRole("group", { name: "Chevauchement" });
+  await expect(dragPrompt).toContainText("(e2e-15)");
+  await dragPrompt.getByRole("button", { name: "Annuler" }).click();
+  await expect(dragPrompt).toHaveCount(0);
+  const stayed = await pool.query<{ t: string }>(
+    `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS t FROM calendar_events WHERE item_id = $1`,
+    [free.id],
+  );
+  expect(stayed.rows[0]!.t).toBe("20:00");
+  await expectNoA11yViolations(page);
+
+  await pool.query(`DELETE FROM overlap_acceptances`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-15)%' AND archived_at IS NULL`);
+});
+
+test("plan 16 : la proposition donne un créneau précis avec aperçu ; Déplacer revérifie au clic ; Laisser ignore ou accepte ; lecture seule, série, échec distant", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const monday = startOfWeek(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  // Un jour à venir de cette semaine : la proposition ne règle jamais un conflit passé.
+  const day = days.find((d) => d > today);
+  test.skip(!day, "dimanche : la semaine affichée n'a plus de jour à venir");
+  const event = (title: string, start: string, end: string, calendarId?: string) =>
+    createLocalEvent(pool, { title, startDate: day!, startTime: start, endTime: end, ...(calendarId ? { calendarId } : {}) }, "owner");
+  const startOf = async (id: string) =>
+    (
+      await pool.query<{ d: string; t: string }>(
+        `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'YYYY-MM-DD') AS d, to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS t
+           FROM calendar_events WHERE item_id = $1`,
+        [id],
+      )
+    ).rows[0]!;
+  const count = async (table: string) => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM ${table}`)).rows[0]!.n);
+  const week = page.getByRole("region", { name: /^La semaine/ });
+  const proposal = week.getByRole("group", { name: "Proposition de SYLAS" });
+  // Le message reste sous la proposition, même quand elle disparaît au rafraîchissement.
+  const feedback = week.locator(".week-suggestion-zone > p[role]");
+  // La page ne propose que le premier conflit à venir : on ignore ceux des autres tests jusqu'au nôtre.
+  const proposalFor = async (title: string) => {
+    // Douze ne suffisaient plus un samedi soir : le jour visé est alors le dimanche, où s'accumulent les conflits des autres tests.
+    for (let i = 0; i < 30; i++) {
+      await page.goto("/");
+      await expect(proposal).toBeVisible();
+      if ((await proposal.textContent())?.includes(title)) return;
+      await proposal.getByRole("button", { name: "Laisser" }).click();
+      await proposal.getByRole("button", { name: "Ignorer cette proposition" }).click();
+      await expect(feedback).toContainText("Proposition ignorée");
+    }
+    throw new Error(`aucune proposition pour ${title}`);
+  };
+
+  const demo = await event("Démo (e2e-16)", "15:00", "16:00");
+  const call = await event("Appel (e2e-16)", "15:30", "16:00");
+  await proposalFor("Appel (e2e-16)");
+  await expect(proposal).toContainText("« Démo (e2e-16) » et « Appel (e2e-16) » se chevauchent à 15:30.");
+  await expect(proposal).toContainText(/Déplacer « Appel \(e2e-16\) » à .*, \d{2}:\d{2} – \d{2}:\d{2}/);
+  // Le conflit encadré et dit en toutes lettres ; l'aperçu en pointillés dans la colonne du créneau.
+  const conflicted = week.locator("li[data-conflict]").filter({ hasText: "(e2e-16)" });
+  await expect(conflicted).toHaveCount(2);
+  await expect(conflicted.first()).toContainText("· conflit");
+  const preview = week.locator(".week-preview");
+  await expect(preview).toContainText("Appel (e2e-16)");
+  const slot = async () => {
+    const text = (await preview.textContent())!;
+    const [, startTime] = /(\d{2}:\d{2}) – (\d{2}:\d{2})/.exec(text)!;
+    const date = await week
+      .locator(".week-grid > li")
+      .filter({ has: page.locator(".week-preview") })
+      .getAttribute("data-day");
+    return { date: date!, startTime: startTime! };
+  };
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  // Données fictives des tests seulement : la capture accompagne la revue de l'étape.
+  if (process.env.SYLAS_E2E_CAPTURES) await week.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan16-semaine-1440.png` });
+
+  // Échec distant : le serveur ne répond pas, rien ne bouge et l'écran le dit.
+  await page.route("**/api/calendar/events/**", (route) =>
+    route.request().method() === "PATCH" ? route.fulfill({ status: 502, body: "Bad gateway" }) : route.continue(),
+  );
+  await proposal.getByRole("button", { name: "Déplacer" }).click();
+  await expect(feedback).toContainText("Rien n'a changé.");
+  await page.unroute("**/api/calendar/events/**");
+  expect((await startOf(call.id)).t).toBe("15:30");
+
+  // Revérification au clic : un rendez-vous est arrivé sur le créneau proposé depuis l'affichage.
+  const target = await slot();
+  const [h, m] = target.startTime.split(":").map(Number);
+  const plus = (minutes: number) =>
+    `${String(Math.floor((h! * 60 + m! + minutes) / 60)).padStart(2, "0")}:${String((m! + minutes) % 60).padStart(2, "0")}`;
+  const intruder = await createLocalEvent(
+    pool,
+    { title: "Arrivé entre-temps (e2e-16)", startDate: target.date, startTime: target.startTime, endTime: plus(10) },
+    "owner",
+  );
+  await proposal.getByRole("button", { name: "Déplacer" }).click();
+  await expect(feedback).toContainText("Ce créneau n'est plus libre : « Arrivé entre-temps (e2e-16) »");
+  expect((await startOf(call.id)).t).toBe("15:30");
+
+  // Déplacer, une fois relu : le rendez-vous part au créneau montré, et le conflit disparaît.
+  await proposalFor("Appel (e2e-16)");
+  const chosen = await slot();
+  expect(chosen).not.toEqual(target);
+  await proposal.getByRole("button", { name: "Déplacer" }).click();
+  await expect(feedback).toContainText("« Appel (e2e-16) » est déplacé");
+  await expect.poll(() => startOf(call.id)).toEqual({ d: chosen.date, t: chosen.startTime });
+  await page.goto("/");
+  await expect(week.locator("li[data-conflict]").filter({ hasText: "Appel (e2e-16)" })).toHaveCount(0);
+
+  // Laisser › Ignorer : la proposition s'en va, le chevauchement reste signalé.
+  await event("Point (e2e-16)", "15:15", "15:45");
+  await proposalFor("Point (e2e-16)");
+  const dismissedBefore = await count("overlap_suggestion_dismissals");
+  const acceptedBefore = await count("overlap_acceptances");
+  await proposal.getByRole("button", { name: "Laisser" }).click();
+  await expect(proposal.getByRole("button", { name: "Laisser" })).toHaveAttribute("aria-expanded", "true");
+  await proposal.getByRole("button", { name: "Ignorer cette proposition" }).click();
+  await expect(feedback).toContainText("le chevauchement reste signalé");
+  await expect.poll(() => count("overlap_suggestion_dismissals")).toBe(dismissedBefore + 1);
+  expect(await count("overlap_acceptances")).toBe(acceptedBefore);
+  await page.goto("/");
+  await expect(week.locator("li[data-conflict]").filter({ hasText: "Point (e2e-16)" })).toHaveCount(1);
+  await expect(proposal.filter({ hasText: "Point (e2e-16)" })).toHaveCount(0);
+
+  // Laisser › Accepter ce chevauchement : il n'est plus signalé du tout.
+  await pool.query(`DELETE FROM overlap_suggestion_dismissals WHERE pair_key LIKE $1`, [`%${demo.id}%`]);
+  await proposalFor("Point (e2e-16)");
+  await proposal.getByRole("button", { name: "Laisser" }).click();
+  await proposal.getByRole("button", { name: "Accepter ce chevauchement" }).click();
+  await expect(feedback).toContainText("Chevauchement accepté");
+  await expect.poll(() => count("overlap_acceptances")).toBe(acceptedBefore + 1);
+  await page.goto("/");
+  await expect(week.locator("li[data-conflict]").filter({ hasText: "Point (e2e-16)" })).toHaveCount(0);
+
+  // Agenda en lecture seule, puis série récurrente : rien ne se déplace d'ici, et la raison est écrite.
+  await withTransaction(pool, async (client) => {
+    await client.query(`INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-16', 'demo-calendar', 'Agenda e2e-16', false)`);
+    await syncCalendarList(
+      client,
+      "e2e-16",
+      [{ url: "https://calendrier.example.test/e2e-16/", displayName: "Agenda e2e-16", color: null, ctag: null }],
+      { writable: true, actor: "system" },
+    );
+  });
+  const other = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Agenda e2e-16'`)).rows[0]!.id;
+  await pool.query(`UPDATE calendars SET is_default = false WHERE id = $1`, [other]);
+  const a = await event("Club (e2e-16 lecture)", "17:00", "18:00", other);
+  const b = await event("Visio (e2e-16 lecture)", "17:20", "17:40", other);
+  await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [other]);
+  await proposalFor("(e2e-16 lecture)");
+  await expect(proposal).toContainText("Rien à déplacer d'ici : leur calendrier est en lecture seule dans SYLAS.");
+  await expect(proposal.getByRole("button", { name: "Déplacer" })).toHaveCount(0);
+  await expect(week.locator(".week-preview")).toHaveCount(0);
+  await pool.query(`UPDATE calendars SET writable = true WHERE id = $1`, [other]);
+  await pool.query(`UPDATE calendar_events SET recurring = true WHERE item_id = ANY($1::uuid[])`, [[a.id, b.id]]);
+  await proposalFor("(e2e-16 lecture)");
+  await expect(proposal).toContainText("c'est une série récurrente");
+  await expect(proposal.getByRole("button", { name: "Déplacer" })).toHaveCount(0);
+
+  // Téléphone : la proposition et ses boutons tiennent dans l'écran, la semaine défile dans son cadre.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await proposal.scrollIntoViewIfNeeded();
+  const box = (await proposal.getByRole("button", { name: "Laisser" }).boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.height).toBeGreaterThanOrEqual(36);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.SYLAS_E2E_CAPTURES) await proposal.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan16-proposition-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [other]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-16%' AND archived_at IS NULL`);
+  await pool.query(`DELETE FROM overlap_acceptances WHERE pair_key LIKE $1`, [`%${demo.id}%`]);
+  // Les propositions des autres tests, ignorées pour atteindre la nôtre, reviennent.
+  await pool.query(`DELETE FROM overlap_suggestion_dismissals`);
+  expect(intruder.id).toBeTruthy();
+});
+
+test("plan 17 : Hall of Fame en bandeau ; souvenir d'il y a un an souligné d'or ; fiche, ligne ou album ; deux ouvertures sans rechargement ; clavier, toucher, photo absente", async ({
+  browser,
+}) => {
+  test.skip(today.endsWith("-02-29"), "le 29 février n'a pas d'anniversaire exact l'année d'avant");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+  const memory = await runAction(pool, { kind: "owner" }, "hof.trophy.create", {
+    title: "Souvenir d'essai (e2e-17)",
+    category: "vie",
+    earnedOn: yearAgo,
+  });
+  const line = await addBucketItem(pool, "Ligne d'essai (e2e-17)", "owner");
+  await setBucketDone(pool, line, true, "owner", today);
+  // Un voyage avec une photo connue : la route gardée la refuse ici (pas d'Immich), la carte garde un visuel neutre.
+  const trip = await createTrip(pool, { title: "Escapade (e2e-17)", startsOn: today, endsOn: today }, "owner", today);
+  const asset = "0b5e1c3a-1d2f-4e5a-8b6c-7d8e9f0a1b2c";
+  await pool.query(`UPDATE trips SET cover_asset_id = $2 WHERE item_id = $1`, [trip, asset]);
+  await pool.query(
+    `INSERT INTO trip_photos (trip_id, asset_id, taken_at, local_day, video, favorite) VALUES ($1, $2, now(), $3, false, false)`,
+    [trip, asset, today],
+  );
+
+  await page.goto("/");
+  const band = page.getByRole("region", { name: /^Hall of Fame/ });
+  await expect(band).toBeVisible();
+  expect(await band.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(17, 24, 39)");
+  const cards = band.getByRole("list", { name: "Souvenirs et trophées" }).getByRole("listitem");
+  // Le souvenir d'il y a un an en premier, souligné d'or, étiquette dorée et légende blanche.
+  const first = cards.first();
+  await expect(first).toHaveAttribute("data-anniversary", "exact");
+  await expect(first).toContainText("Il y a un an aujourd'hui");
+  await expect(first).toContainText("Souvenir d'essai (e2e-17)");
+  const firstLink = first.getByRole("link");
+  expect(await firstLink.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(252, 211, 77)");
+  expect(await first.locator(".hall-label").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(252, 211, 77)");
+  expect(await first.locator(".hall-title").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(255, 255, 255)");
+  // Photo refusée par la route : visuel neutre, jamais d'image cassée.
+  const tripCard = cards.filter({ hasText: "Escapade (e2e-17)" });
+  // Les photos se chargent à l'approche de l'écran : on amène le bandeau.
+  await band.scrollIntoViewIfNeeded();
+  await expect(tripCard.locator(".hall-visual[data-failed]")).toContainText("Photo indisponible");
+  await expect(tripCard.locator("img")).toHaveCount(0);
+  await expect(tripCard).toContainText("1 photo");
+  // Sans photo du tout : le visuel neutre, sans message.
+  await expect(first.locator(".hall-visual:not([data-failed])")).toHaveCount(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES) await band.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan17-hall-1440.png` });
+
+  // Clavier : le souvenir s'ouvre sur sa fiche précise, encadrée et focalisée ; retour à Aujourd'hui.
+  await page.evaluate(() => ((window as unknown as { sansRechargement: boolean }).sansRechargement = true));
+  await firstLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/hall-of-fame#trophee-${memory.id}$`));
+  const target = page.locator(`#trophee-${memory.id}`);
+  await expect(target).toHaveAttribute("data-target", "");
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await page.goBack();
+  await expect(page).toHaveURL(`${E2E_BASE_URL}/`);
+  await expect(band).toBeVisible();
+
+  // Seconde ouverture, sans rechargement : la ligne cochée de la bucket list, encadrée à son tour.
+  await cards.filter({ hasText: "Ligne d'essai (e2e-17)" }).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/hall-of-fame/bucket-list#ligne-${line}$`));
+  await expect(page.locator(`#ligne-${line}`)).toHaveAttribute("data-target", "");
+  expect(await page.evaluate(() => (window as unknown as { sansRechargement?: boolean }).sansRechargement)).toBe(true);
+  await page.goBack();
+
+  // Le voyage ouvre son album autorisé (les photos de sa fiche).
+  await cards.filter({ hasText: "Escapade (e2e-17)" }).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/voyages/${trip}#photos$`));
+  await expect(page.getByRole("region", { name: /^Photos/ })).toBeInViewport();
+  expect(await page.evaluate(() => (window as unknown as { sansRechargement?: boolean }).sansRechargement)).toBe(true);
+  await page.goBack();
+
+  // Tout le Hall of Fame.
+  await band.getByRole("link", { name: "Tout le Hall of Fame" }).click();
+  await expect(page.getByRole("heading", { name: "Hall of Fame", level: 1 })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Téléphone au doigt : la carte suivante dépasse du bord, la rangée glisse, un toucher ouvre la carte.
+  const phone = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const mobile = await phone.newPage();
+  await mobile.goto("/");
+  const row = mobile.getByRole("list", { name: "Souvenirs et trophées" });
+  await row.scrollIntoViewIfNeeded();
+  const frame = (await row.boundingBox())!;
+  const second = (await row.getByRole("listitem").nth(1).boundingBox())!;
+  expect(second.x).toBeLessThan(frame.x + frame.width);
+  expect(second.x + second.width).toBeGreaterThan(frame.x + frame.width);
+  expect(await mobile.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await row.evaluate((el) => el.scrollBy({ left: 400 }));
+  await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await mobile
+      .getByRole("region", { name: /^Hall of Fame/ })
+      .screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan17-hall-390.png` });
+  await row.evaluate((el) => el.scrollTo({ left: 0 }));
+  await row.getByRole("listitem").first().getByRole("link").tap();
+  await expect(mobile).toHaveURL(new RegExp(`/hall-of-fame#trophee-${memory.id}$`));
+  await phone.close();
+
+  await runAction(pool, { kind: "owner" }, "hof.trophy.remove", { id: memory.id });
+  await pool.query(`UPDATE items SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[line, trip]]);
 });

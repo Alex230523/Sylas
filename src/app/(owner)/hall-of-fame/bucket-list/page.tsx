@@ -8,6 +8,7 @@ import { monthLabel } from "@/domains/halloffame/format";
 import { getMonthlyIdea } from "@/domains/halloffame/ideas";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { TargetMark } from "@/components/target-mark";
 
 export const metadata = { title: "Bucket list" };
 
@@ -26,6 +27,7 @@ export default async function BucketListPage() {
 
   return (
     <div className="stack">
+      <TargetMark />
       <div>
         <h1 className="page-title">Bucket list</h1>
         <p className="page-intro">Ce que tu veux vivre un jour. Cocher une ligne en fait un trophée.</p>
@@ -45,7 +47,7 @@ export default async function BucketListPage() {
             ) : (
               <ul className="list" style={{ gap: 8 }}>
                 {open.map((l) => (
-                  <li key={l.id} className="stack" style={{ gap: 2 }}>
+                  <li key={l.id} id={`ligne-${l.id}`} className="stack" style={{ gap: 2 }}>
                     <BucketLine id={l.id} title={l.title} done={false} />
                     <DetailsLine details={details.get(l.id)} />
                   </li>
@@ -60,7 +62,7 @@ export default async function BucketListPage() {
           ) : (
             <ul className="list" style={{ gap: 8 }}>
               {done.map((l) => (
-                <li key={l.id} className="stack" style={{ gap: 2 }}>
+                <li key={l.id} id={`ligne-${l.id}`} className="stack" style={{ gap: 2 }}>
                   <BucketLine id={l.id} title={l.title} done />
                   <span className="mono tiny muted">{l.doneOn ? formatDay(l.doneOn) : "coché avant SYLAS"}</span>
                   <DetailsLine details={details.get(l.id)} />

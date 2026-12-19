@@ -4,6 +4,7 @@ import { Panel } from "../hud";
 import { formatDay, formatMinutes } from "../format";
 import { localTime } from "@/lib/time";
 import type { ConflictSuggestion, WeekDay } from "@/lib/today";
+import { WeekSuggestion } from "./week-suggestion";
 
 /**
  * La semaine en pleine largeur (lot 14B) : rendez-vous et échéances par jour,
@@ -11,11 +12,14 @@ import type { ConflictSuggestion, WeekDay } from "@/lib/today";
  * une journée chargée. Les couleurs sont celles des casquettes, avec leur
  * légende ; le texte dit toujours la même chose, pour qui ne distingue pas
  * les couleurs. Un conflit à venir vient avec une proposition (maquette du
- * 15 décembre) : SYLAS ne déplace rien, il montre le jour libre et l'agenda.
+ * 15 décembre) : un créneau précis, montré en pointillés dans sa colonne, et
+ * « Déplacer » ou « Laisser » (plan unique 16). SYLAS ne déplace rien seul.
  */
 /** Une colonne reste lisible : au-delà, un lien « + N autres » mène à l'agenda du jour. */
 const MAX_EVENTS = 6;
 const MAX_DEADLINES = 3;
+/** Les rendez-vous en conflit sont déjà encadrés : trois étiquettes suffisent, le reste se compte. */
+const MAX_FLAGS = 3;
 const shown = (d: WeekDay) => Math.min(d.events.length, MAX_EVENTS) + Math.min(d.deadlines.length, MAX_DEADLINES);
 
 export function WeekPanel({
@@ -34,6 +38,19 @@ export function WeekPanel({
   const present = new Set(week.flatMap((d) => [...d.events.map((e) => e.contextId), ...d.deadlines.map((t) => t.contextId)]));
   const legend = hats.filter((h) => present.has(h.id));
   const loaded = week.filter((d) => d.loaded).length;
+  const move = suggestion?.move ?? null;
+  // L'aperçu du créneau proposé, à sa place dans la journée et en pointillés : rien n'est encore déplacé.
+  const previewAt = (d: WeekDay, visible: WeekDay["events"]) =>
+    move?.date !== d.day ? -2 : visible.findIndex((e) => !e.allDay && e.start.toISOString() > move.start);
+  const preview = (d: WeekDay) =>
+    move?.date === d.day && (
+      <li key="apercu" className="week-preview" data-preview>
+        <span className="week-time">
+          Proposé · {move.startTime} – {move.endTime}
+        </span>
+        {move.title}
+      </li>
+    );
   return (
     <Panel
       id="semaine"
@@ -61,7 +78,7 @@ export function WeekPanel({
       <div className="table-wrap">
         <ol className="week-grid">
           {week.map((d) => (
-            <li key={d.day} data-today={d.day === today || undefined} data-loaded={d.loaded || undefined}>
+            <li key={d.day} data-day={d.day} data-today={d.day === today || undefined} data-loaded={d.loaded || undefined}>
               <p className="week-day">
                 <span>
                   {formatDay(d.day)} {d.day === today && <span className="week-today">Aujourd&apos;hui</span>}
@@ -69,41 +86,51 @@ export function WeekPanel({
                 {d.busyMinutes > 0 && <span className="tiny soft">{formatMinutes(d.busyMinutes)}</span>}
               </p>
               {d.loaded && <p className="week-flag">Journée chargée</p>}
-              {d.conflicts.map(([a, b]) => (
-                <p key={`${a}-${b}`} className="week-flag" data-tone="critical">
+              {d.conflicts.slice(0, MAX_FLAGS).map(([a, b], i) => (
+                <p key={`${i}-${a}-${b}`} className="week-flag" data-tone="critical">
                   Conflit : {a} / {b}
                 </p>
               ))}
+              {d.conflicts.length > MAX_FLAGS && (
+                <p className="week-flag" data-tone="critical">
+                  {d.conflicts.length - MAX_FLAGS === 1 ? "+ 1 autre conflit" : `+ ${d.conflicts.length - MAX_FLAGS} autres conflits`}
+                </p>
+              )}
               <ul>
-                {d.events.slice(0, MAX_EVENTS).map((e) => (
-                  <li
-                    key={e.id}
-                    data-hat={e.contextId ?? ""}
-                    data-cancelled={e.cancelled || undefined}
-                    style={e.contextColor ? ({ "--chip": e.contextColor } as CSSProperties) : undefined}
-                  >
-                    <span className="mono tiny">{e.allDay ? "Journée" : localTime(e.start)}</span>{" "}
-                    {e.cancelled ? <s>{e.title}</s> : e.title}
-                    {e.vacationHref && (
-                      <>
-                        {" "}
-                        <Link className="tiny" href={e.vacationHref}>
-                          Ouvrir dans Vacances<span className="sr"> : {e.title}</span>
-                        </Link>
-                      </>
-                    )}
-                  </li>
-                ))}
+                {/* Les échéances d'abord, sur fond ambré : elles ne se confondent pas avec un rendez-vous (maquette). */}
                 {d.deadlines.slice(0, MAX_DEADLINES).map((t) => (
-                  <li
-                    key={t.id}
-                    className="week-deadline"
-                    data-hat={t.contextId ?? ""}
-                    style={t.contextColor ? ({ "--chip": t.contextColor } as CSSProperties) : undefined}
-                  >
-                    <span className="tiny">Échéance</span> <Link href={`/taches/${t.id}`}>{t.title}</Link>
+                  <li key={t.id} className="week-deadline">
+                    <span className="week-time">Échéance</span> <Link href={`/taches/${t.id}`}>{t.title}</Link>
                   </li>
                 ))}
+                {d.events.slice(0, MAX_EVENTS).map((e, i, visible) => {
+                  const conflict = d.conflictIds.includes(e.id);
+                  return [
+                    i === previewAt(d, visible) && preview(d),
+                    <li
+                      key={e.id}
+                      data-hat={e.contextId ?? ""}
+                      data-cancelled={e.cancelled || undefined}
+                      data-conflict={conflict || undefined}
+                      style={e.contextColor ? ({ "--chip": e.contextColor } as CSSProperties) : undefined}
+                    >
+                      <span className="week-time">
+                        {e.allDay ? "Journée" : localTime(e.start)}
+                        {conflict && " · conflit"}
+                      </span>
+                      {e.cancelled ? <s>{e.title}</s> : e.title}
+                      {e.vacationHref && (
+                        <>
+                          {" "}
+                          <Link className="tiny" href={e.vacationHref}>
+                            Ouvrir dans Vacances<span className="sr"> : {e.title}</span>
+                          </Link>
+                        </>
+                      )}
+                    </li>,
+                  ];
+                })}
+                {previewAt(d, d.events.slice(0, MAX_EVENTS)) === -1 && preview(d)}
               </ul>
               {d.events.length + d.deadlines.length > shown(d) && (
                 <p className="tiny">
@@ -115,21 +142,7 @@ export function WeekPanel({
           ))}
         </ol>
       </div>
-      {suggestion && (
-        <p className="week-suggestion">
-          <span>
-            <b>SYLAS propose</b> : {formatDay(suggestion.day)}, « {suggestion.first} » et « {suggestion.second} » se chevauchent.
-            {suggestion.freeDay
-              ? ` ${capitalize(formatDay(suggestion.freeDay))} est presque libre : y déplacer « ${suggestion.second} » ?`
-              : ""}
-          </span>
-          <Link className="btn small" href={`/agenda?semaine=${suggestion.day}`}>
-            Arranger dans l&apos;agenda
-          </Link>
-        </p>
-      )}
+      <WeekSuggestion suggestion={suggestion} />
     </Panel>
   );
 }
-
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

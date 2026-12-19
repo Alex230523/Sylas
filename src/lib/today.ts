@@ -1,4 +1,5 @@
-import { addDays, localDate, localTime, startOfWeek, zonedParts } from "./time";
+import { pairKey } from "./overlaps";
+import { addDays, localDate, localTime, startOfWeek, zonedParts, zonedTimeToInstant } from "./time";
 
 /**
  * Calculs purs de la page « Aujourd'hui » (lot 14B) : le moment de la journée,
@@ -125,7 +126,21 @@ export type WeekEvent = {
   contextColor: string | null;
   /** Un rendez-vous de vacances : lecture seule, avec un lien vers son séjour dans Vacances (plan unique 03). */
   vacationHref?: string;
+  /** La clé de l'occurrence (`slotKey`), pour reconnaître un chevauchement accepté (plan unique 15). */
+  slotKey?: string;
+  /** L'événement de l'agenda (plan unique 16) : sans lui, la proposition ne peut rien déplacer. */
+  eventId?: string;
+  /**
+   * Pourquoi ce rendez-vous ne se déplace pas d'ici (plan unique 16) : une série, un calendrier en
+   * lecture seule, une tâche planifiée, ou un envoi vers Apple Calendar en échec ou en conflit — ce
+   * dernier se règle dans l'agenda, jamais par une proposition.
+   */
+  lock?: MoveLock | null;
+  /** Une séance de sport ou une habitude : c'est elle qui bouge la première (plan unique 15). */
+  flexible?: boolean;
 };
+
+export type MoveLock = "recurring" | "readonly" | "task" | "sync";
 
 export type WeekDeadline = { id: string; title: string; dueOn: string; contextId: string | null; contextColor: string | null };
 
@@ -135,6 +150,8 @@ export type WeekDay = {
   deadlines: WeekDeadline[];
   /** Paires de rendez-vous qui se chevauchent ce jour-là (titres). */
   conflicts: [string, string][];
+  /** Les rendez-vous pris dans un chevauchement (`WeekEvent.id`), encadrés dans la colonne (plan unique 16). */
+  conflictIds: string[];
   busyMinutes: number;
   loaded: boolean;
 };
@@ -143,13 +160,18 @@ export type WeekDay = {
 export const LOADED_MINUTES = 6 * 60;
 export const LOADED_EVENTS = 5;
 
-/** Rendez-vous à heure fixe qui se chevauchent (un rendez-vous annulé ne gêne personne). */
-export function findConflicts(events: WeekEvent[]): [WeekEvent, WeekEvent][] {
+/**
+ * Rendez-vous à heure fixe qui se chevauchent (un rendez-vous annulé ne gêne personne). Une paire
+ * qu'Alex a gardée (« Garder les deux cette fois », plan unique 15) n'en est plus un.
+ */
+export function findConflicts(events: WeekEvent[], accepted: ReadonlySet<string> = new Set()): [WeekEvent, WeekEvent][] {
   const timed = events.filter((e) => !e.allDay && !e.cancelled).sort((a, b) => a.start.getTime() - b.start.getTime());
   const pairs: [WeekEvent, WeekEvent][] = [];
   for (let i = 0; i < timed.length; i++) {
     for (let j = i + 1; j < timed.length; j++) {
       if (timed[j]!.start.getTime() >= timed[i]!.end.getTime()) break;
+      const [a, b] = [timed[i]!.slotKey, timed[j]!.slotKey];
+      if (a && b && accepted.has(pairKey(a, b))) continue;
       pairs.push([timed[i]!, timed[j]!]);
     }
   }
@@ -157,18 +179,25 @@ export function findConflicts(events: WeekEvent[]): [WeekEvent, WeekEvent][] {
 }
 
 /** Les sept jours à partir de `monday`, avec leurs rendez-vous, échéances, conflits et charge. */
-export function weekOverview(monday: string, events: WeekEvent[], deadlines: WeekDeadline[]): WeekDay[] {
+export function weekOverview(
+  monday: string,
+  events: WeekEvent[],
+  deadlines: WeekDeadline[],
+  accepted: ReadonlySet<string> = new Set(),
+): WeekDay[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => {
     const dayEvents = events
       .filter((e) => (e.allDay ? localDate(e.start) <= day && day < localDate(e.end) : localDate(e.start) === day))
       .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime());
     const timed = dayEvents.filter((e) => !e.allDay && !e.cancelled);
     const busyMinutes = Math.round(timed.reduce((n, e) => n + (e.end.getTime() - e.start.getTime()) / 60_000, 0));
+    const pairs = findConflicts(dayEvents, accepted);
     return {
       day,
       events: dayEvents,
       deadlines: deadlines.filter((d) => d.dueOn === day),
-      conflicts: findConflicts(dayEvents).map(([a, b]) => [a.title, b.title] as [string, string]),
+      conflicts: pairs.map(([a, b]) => [a.title, b.title] as [string, string]),
+      conflictIds: [...new Set(pairs.flatMap(([a, b]) => [a.id, b.id]))],
       busyMinutes,
       loaded: busyMinutes >= LOADED_MINUTES || timed.length >= LOADED_EVENTS,
     };
@@ -221,29 +250,132 @@ export function yearAgo<T extends { on: string }>(entries: T[], today: string, w
 
 /**
  * Une proposition pour le premier conflit à venir de la semaine (maquette du
- * 15 décembre, « SYLAS propose ») : le jour du conflit, les deux rendez-vous,
- * et le jour le moins chargé d'ici dimanche pour y déplacer le second. Un
- * conflit dont le second rendez-vous a déjà commencé ne se règle plus : il
- * est ignoré. SYLAS ne déplace rien lui-même : Alex décide depuis l'agenda.
+ * 15 décembre, « SYLAS propose » ; plan unique 16). Elle nomme le rendez-vous
+ * à déplacer et un créneau précis où il tient entier : le jour le moins chargé
+ * d'ici dimanche, à la même heure si elle est libre, sinon au premier
+ * créneau libre entre 8 h et 20 h ; à défaut, plus tard le jour même. Une
+ * séance de sport ou une habitude bouge avant un rendez-vous, et une série, un
+ * calendrier en lecture seule ou un envoi en conflit ne bougent jamais d'ici.
+ * Un conflit dont le second rendez-vous a déjà commencé ne se règle plus, et
+ * une proposition qu'Alex a ignorée (`dismissed`, clés de paire) laisse la
+ * place à la suivante. SYLAS ne déplace rien lui-même : Alex clique.
  */
-export type ConflictSuggestion = { day: string; first: string; second: string; freeDay: string | null };
+export type SuggestedMove = {
+  eventId: string;
+  title: string;
+  /** Le créneau proposé, en heure locale (la forme de `PATCH /api/calendar/events/:id`). */
+  date: string;
+  startTime: string;
+  endTime: string;
+  start: string;
+  end: string;
+};
 
-export function conflictSuggestion(week: WeekDay[], today: string, now: Date): ConflictSuggestion | null {
-  let found: { day: string; pair: [WeekEvent, WeekEvent] } | null = null;
+export type ConflictSuggestion = {
+  day: string;
+  first: string;
+  second: string;
+  /** La paire (`pairKey`), pour « ignorer » ou « accepter ce chevauchement » ; nulle sans clés d'occurrence. */
+  key: string | null;
+  firstKey: string | null;
+  secondKey: string | null;
+  /** L'heure du chevauchement. */
+  at: string;
+  freeDay: string | null;
+  move: SuggestedMove | null;
+  /** Pourquoi aucun des deux ne se déplace d'ici, quand c'est le cas. */
+  locked: MoveLock | "no-slot" | null;
+};
+
+/** Heures où une proposition peut poser un rendez-vous, et le pas des créneaux essayés. */
+export const SUGGEST_FROM = 8 * 60;
+export const SUGGEST_UNTIL = 20 * 60;
+const SUGGEST_STEP = 30;
+
+const movable = (e: WeekEvent) => Boolean(e.eventId) && !e.lock && !e.allDay && !e.cancelled && localDate(e.start) === localDate(e.end);
+const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+const minutesOf = (date: Date) => {
+  const [h, m] = localTime(date).split(":").map(Number);
+  return h! * 60 + m!;
+};
+
+/** Le premier créneau libre de `day` pour `event` (même durée), ou rien. */
+export function freeSlotOn(day: WeekDay, event: WeekEvent, now: Date): SuggestedMove | null {
+  const duration = Math.round((event.end.getTime() - event.start.getTime()) / 60_000);
+  if (duration <= 0 || duration > SUGGEST_UNTIL - SUGGEST_FROM) return null;
+  const others = day.events.filter((e) => !e.allDay && !e.cancelled && e.id !== event.id && e.eventId !== event.eventId);
+  const preferred = minutesOf(event.start);
+  const tries = [preferred];
+  for (let m = SUGGEST_FROM; m + duration <= SUGGEST_UNTIL; m += SUGGEST_STEP) if (m !== preferred) tries.push(m);
+  for (const from of tries) {
+    if (from < SUGGEST_FROM || from + duration > SUGGEST_UNTIL) continue;
+    const start = zonedTimeToInstant(day.day, hhmm(from));
+    const end = new Date(start.getTime() + duration * 60_000);
+    // Un quart d'heure de marge : proposer un créneau qui commence dans deux minutes n'aide personne.
+    if (start.getTime() < now.getTime() + 15 * 60_000) continue;
+    if (localDate(end) !== day.day) continue;
+    if (others.some((o) => o.start.getTime() < end.getTime() && start.getTime() < o.end.getTime())) continue;
+    return {
+      eventId: event.eventId!,
+      title: event.title,
+      date: day.day,
+      startTime: localTime(start),
+      endTime: localTime(end),
+      start: start.toISOString(),
+      end: end.toISOString(),
+    };
+  }
+  return null;
+}
+
+export function conflictSuggestion(
+  week: WeekDay[],
+  today: string,
+  now: Date,
+  accepted: ReadonlySet<string> = new Set(),
+  dismissed: ReadonlySet<string> = new Set(),
+): ConflictSuggestion | null {
+  let found: { day: WeekDay; pair: [WeekEvent, WeekEvent] } | null = null;
   for (const d of week) {
     if (d.day < today) continue;
-    const pair = findConflicts(d.events).find(([, b]) => b.start.getTime() > now.getTime());
+    const pair = findConflicts(d.events, accepted).find(
+      ([a, b]) => b.start.getTime() > now.getTime() && !(a.slotKey && b.slotKey && dismissed.has(pairKey(a.slotKey, b.slotKey))),
+    );
     if (pair) {
-      found = { day: d.day, pair };
+      found = { day: d, pair };
       break;
     }
   }
   if (!found) return null;
-  const day = found.day;
-  const [first, second] = [found.pair[0].title, found.pair[1].title];
-  const candidates = week.filter((d) => d.day > today && d.day !== day && !d.loaded && d.conflicts.length === 0);
-  const freeDay = candidates.sort((a, b) => a.busyMinutes - b.busyMinutes || a.day.localeCompare(b.day))[0]?.day ?? null;
-  return { day, first, second, freeDay };
+  const { day, pair } = found;
+  const [first, second] = pair;
+  const candidates = week
+    .filter((d) => d.day > today && d.day !== day.day && !d.loaded && d.conflicts.length === 0)
+    .sort((a, b) => a.busyMinutes - b.busyMinutes || a.day.localeCompare(b.day));
+  // Le rendez-vous qui bouge : une activité flexible d'abord, sinon le second (celui qui arrive par-dessus).
+  const movers = [second, first].filter(movable).sort((a, b) => Number(Boolean(b.flexible)) - Number(Boolean(a.flexible)));
+  let move: SuggestedMove | null = null;
+  for (const mover of movers) {
+    for (const d of [...candidates, day]) {
+      move = freeSlotOn(d, mover, now);
+      if (move) break;
+    }
+    if (move) break;
+  }
+  const locked = move ? null : movers.length ? "no-slot" : (second.lock ?? first.lock ?? "readonly");
+  const overlapStart = second.start.getTime() > first.start.getTime() ? second.start : first.start;
+  return {
+    day: day.day,
+    first: first.title,
+    second: second.title,
+    key: first.slotKey && second.slotKey ? pairKey(first.slotKey, second.slotKey) : null,
+    firstKey: first.slotKey ?? null,
+    secondKey: second.slotKey ?? null,
+    at: localTime(overlapStart),
+    freeDay: move ? (move.date === day.day ? null : move.date) : (candidates[0]?.day ?? null),
+    move,
+    locked,
+  };
 }
 
 // ── Santé et sport : séances et course par période ─────────────────────
