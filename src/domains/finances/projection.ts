@@ -184,15 +184,17 @@ function dayMonth(date: string): string {
  * libellés disent toujours si c'est passé ou prévu (« Solde au 19 décembre », « Prévu au
  * 31 décembre », « dont 650 € encore à venir »).
  */
-export function forecastCards(p: Projection, order: keyof typeof CARD_ORDERS, scopeLabel: string): ForecastCard[] {
+export function forecastCards(p: Projection, order: keyof typeof CARD_ORDERS, scopeLabel: string, today?: string): ForecastCard[] {
   const monthName = MONTHS[Number(p.month.slice(5, 7)) - 1]!;
+  // M1 (Aujourd'hui) parle du mois en cours sans le nommer, et d'« aujourd'hui » seulement si la synchro est du jour.
+  const short = order === "aujourdhui";
   const income = p.past.incomeCents + p.rest.incomeCents;
   const spent = p.past.spentCents + p.rest.spentCents;
   const count = p.rest.movements.length;
   const cards: Record<ForecastCard["key"], ForecastCard> = {
     balance: {
       key: "balance",
-      label: `Solde au ${dayMonth(p.asOf)}`,
+      label: short && today === p.asOf ? "Solde aujourd'hui" : `Solde au ${dayMonth(p.asOf)}`,
       cents: p.balanceCents,
       sign: p.balanceCents < 0 ? "−" : "",
       nature: "reel",
@@ -200,7 +202,7 @@ export function forecastCards(p: Projection, order: keyof typeof CARD_ORDERS, sc
     },
     income: {
       key: "income",
-      label: `Entrées de ${monthName}`,
+      label: short ? "Entrées du mois" : `Entrées de ${monthName}`,
       cents: income,
       sign: "+",
       nature: p.rest.incomeCents ? "mixte" : "reel",
@@ -208,7 +210,7 @@ export function forecastCards(p: Projection, order: keyof typeof CARD_ORDERS, sc
     },
     spent: {
       key: "spent",
-      label: `Sorties de ${monthName}`,
+      label: short ? "Sorties du mois" : `Sorties de ${monthName}`,
       cents: spent,
       sign: "−",
       nature: p.rest.spentCents ? "mixte" : "reel",

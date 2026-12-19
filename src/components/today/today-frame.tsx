@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { MOMENTS, MOMENT_LABELS, type Moment } from "@/lib/today";
+import { MOMENTS, MOMENT_LABELS, perimeterFor, type Moment } from "@/lib/today";
 
 export type Hat = { id: string; label: string; color: string | null };
 
@@ -38,12 +38,20 @@ export function TodayFrame({
   useEffect(() => {
     const node = root.current;
     if (!node) return;
-    const apply = () =>
+    const apply = () => {
       node.querySelectorAll<HTMLElement>("[data-hat]").forEach((el) => {
         const own = el.dataset.hat ?? "";
         const hide = hat !== "" && own !== hat && parents[own] !== hat;
         if (el.hidden !== hide) el.hidden = hide;
       });
+      // Plan unique 27 : un bloc Finances par périmètre ; on montre celui de la casquette (ou « pas de budget »).
+      const scopes = [...node.querySelectorAll<HTMLElement>("[data-fin-scope]")];
+      const shown = perimeterFor(hat, scopes.map((el) => el.dataset.finScope ?? "").filter(Boolean), parents);
+      scopes.forEach((el) => {
+        const hide = (el.dataset.finScope || null) !== shown;
+        if (el.hidden !== hide) el.hidden = hide;
+      });
+    };
     apply();
     // Une liste rafraîchie après un enregistrement arrive sans le filtre : on le repose.
     const observer = new MutationObserver(apply);
