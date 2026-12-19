@@ -70,11 +70,11 @@ Limite connue : iCloud s'ouvre aux applications tierces par CalDAV avec un mot d
 
 Détail technique : [src/domains/calendar/README.md](../../src/domains/calendar/README.md).
 
-- **Tables** (migration 0009) : `calendars`, `calendar_events`, `calendar_occurrences`, `calendar_outbox`.
-- **Événements émis** : `item.created` / `item.updated` / `item.archived` (socle), `calendar.change_queued`, `calendar.change_pushed`, `calendar.change_conflicted`, `calendar.change_failed`, `connector.sync_*` (runner).
+- **Tables** (migration 0009) : `calendars`, `calendar_events`, `calendar_occurrences`, `calendar_outbox` ; `overlap_acceptances` (migration 0061, plan unique 15 : les paires de chevauchement gardées, sans titre).
+- **Événements émis** : `item.created` / `item.updated` / `item.archived` (socle), `calendar.overlap_accepted`, `calendar.overlap_reactivated` (plan unique 15, sans contenu), `calendar.change_queued`, `calendar.change_pushed`, `calendar.change_conflicted`, `calendar.change_failed`, `connector.sync_*` (runner).
 - **Événements écoutés** : tous, pour réveiller l'envoi (LISTEN) ; aucun traitement selon le type.
-- **Écrans** : `/agenda` (semaine, tâches à placer, nouvel événement), `/agenda/evenements/[id]`, Réglages › Agenda, widgets « Aujourd'hui » et « Semaine » du cockpit.
-- **Routes** : `/api/calendar/events`, `/api/calendar/events/[id]`, `/api/calendars/[id]`, `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm`, `/api/calendar/outbox/[id]/retry`.
+- **Écrans** : `/agenda` (semaine, tâches à placer ; depuis le plan unique 13, un clic sur un rendez-vous ou sur « + Nouvel événement » ouvre une fenêtre sur place, à côté du bloc, en panneau bas sur téléphone), `/agenda/evenements/[id]`, Réglages › Agenda, widgets « Aujourd'hui » et « Semaine » du cockpit.
+- **Routes** : `/api/calendar/events`, `/api/calendar/events/[id]` (GET pour la fenêtre, plan unique 13 ; PATCH aussi pour un déplacement à la souris, plan unique 14), `/api/agenda/chevauchements` (plan unique 15), `/api/calendars/[id]`, `/api/calendar/connect/icloud`, `/api/calendar/connect/pcm`, `/api/calendar/outbox/[id]/retry`.
 - **Connecteurs** : `src/connectors/icloud-caldav.ts` (+ `caldav/remote.ts`), `src/connectors/pcm-calendar.ts`, `src/connectors/calendar-accounts.ts`.
 - **Tests** : `tests/unit/calendar-ics.test.ts`, `tests/integration/calendar.integration.ts` (faux serveur), `tests/integration/caldav.integration.ts` (Radicale réel), parcours E2E « agenda ».
 - **Recette** : [VERIFICATION-01.md](../recette/VERIFICATION-01.md).

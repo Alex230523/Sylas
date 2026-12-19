@@ -21,6 +21,8 @@ import { ProjectsPanel } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
 import { FinancesPanel } from "@/components/today/finances";
 import { SportViews } from "@/components/today/sport-views";
+import { acceptedOverlaps } from "@/domains/calendar/overlaps";
+import { slotKey } from "@/lib/overlaps";
 import type { HealthView } from "@/components/today/health-grid";
 import { HEALTH_TILES, healthFrom, healthTiles } from "@/lib/health-tiles";
 import { metricCoverage, readMetric, readSleepHours } from "@/domains/health/metrics";
@@ -471,9 +473,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const focusTask = current?.item.kind === "task" ? current.item.id : undone[0]?.id;
 
   // ── Semaine et projets ─────────────────────────────────────────────────
+  // Plan unique 15 : une paire gardée (« Garder les deux cette fois ») ne compte plus comme conflit.
+  const weekSlotKey = (o: (typeof weekEvents)[number]) => slotKey({ kind: "event", id: o.eventId, start: o.start, end: o.end });
+  const acceptedPairs = agendaOn ? await acceptedOverlaps(pool, weekEvents.map(weekSlotKey)) : new Set<string>();
   const week = weekOverview(
     monday,
     (agendaOn ? weekEvents : []).map((o) => ({
+      slotKey: weekSlotKey(o),
       id: `${o.eventId}-${o.start.toISOString()}`,
       title: o.title,
       start: o.start,
@@ -487,6 +493,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     openTasks
       .filter((t) => t.dueOn && t.dueOn >= monday && t.dueOn <= sunday)
       .map((t) => ({ id: t.id, title: t.title, dueOn: t.dueOn!, contextId: t.contextId, contextColor: t.contextColor })),
+    acceptedPairs,
   );
   const projects = buildProjectCards(contexts, hubApps, openTasks, weekEvents, today, now);
 
@@ -1390,7 +1397,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           week={week}
           today={today}
           hats={contexts.filter((c) => c.color).map((c) => ({ id: c.id, label: c.label, color: c.color! }))}
-          suggestion={conflictSuggestion(week, today, now)}
+          suggestion={conflictSuggestion(week, today, now, acceptedPairs)}
         />
       )}
 

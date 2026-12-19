@@ -83,6 +83,15 @@ Chaque contexte a sa couleur, une **donnée** (Réglages › Contextes), transmi
 
 Carte du monde (lot 6) : fond Protomaps en variante « light », boutons de zoom aux couleurs de SYLAS.
 
+## Agenda (plan unique 13)
+
+- Un clic sur un rendez-vous ouvre sa **fenêtre** (`EventWindow`, `.event-window`) à côté du bloc : à droite s'il y a la place, sinon à gauche, toujours entière à l'écran (`placeWindow`) ; sous 700 px, un panneau en bas. Le formulaire est celui de la fiche ; la fiche complète reste à un lien, et un clic avec Cmd ou Ctrl l'ouvre directement. « + Nouvel événement » ouvre la même fenêtre ; son titre reste « Nouvel événement » tant que le champ est vide, et rien n'est écrit avant « Enregistrer ».
+- Blocs courts (`data-size`) : moins de 30 minutes, une ligne avec l'heure compacte (« 9:05 ») puis le titre ; 10 minutes ou moins, le titre seul. Au focus clavier, le bloc s'agrandit et montre l'heure, le lieu et le calendrier (`.event-more`, lu aussi par les lecteurs d'écran).
+
+- **Gestes** (plan unique 14) : tracer sur la grille vide (souris, ou appui long au doigt puis glisser) dessine « Nouvel événement » en pointillés (`.slot-draft`) et ouvre la fenêtre de création préremplie ; glisser un rendez-vous montre sa place d'arrivée (`.slot-move`), deux lignes pointillées et les deux heures, le bloc d'origine pâli. Échap annule. Une date d'une série, un calendrier en lecture seule ou un rendez-vous sur plusieurs jours ne bougent pas, et une phrase dit pourquoi.
+
+- **Chevauchements** (plan unique 15) : sous la grille, la liste de la semaine (`.overlap-list`), bord orange ; avec une activité flexible (salle, habitude, sport), gris discret. Avant d'écrire un rendez-vous qui en chevauche un autre (création, déplacement), trois choix (`.overlap-prompt`) : « Garder les deux cette fois », « Déplacer », « Annuler ». Les paires gardées se replient sous « Chevauchements gardés », avec « Réactiver l'alerte ».
+
 ## Plan 3D du Homestead (lot 10)
 
 La scène suit le guide esthétique de la page Notion « Projet Homestead » (« gris, bois, verdure, arches, cours d'eau ») en version **méditerranéenne douce** : pierre grise `#D9D3C7`, enduit clair `#EFEBE4`, bois `#C9A57A`, tuiles `#C98B6B`, toits végétalisés `#9DBB8C`, eau `#7FB4F5`, feuillages vert olive, sol `#DCE6D2`, ombres douces du soleil. Ces matières vivent dans `src/components/homestead/plan/scene.ts` (WebGL ne lit pas le CSS) ; la partie choisie prend la couleur d'accent. En vue réseau, le reste s'efface (plus clair, translucide) et les lignes du réseau ressortent, chaque sorte avec sa couleur **et** son trait (plein, tirets), toujours accompagnée d'une légende écrite. Les fenêtres flottantes sont des cartes blanches à ombre portée ; sur téléphone, elles s'empilent sous la vue.

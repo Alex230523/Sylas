@@ -1,3 +1,4 @@
+import { pairKey } from "./overlaps";
 import { addDays, localDate, localTime, startOfWeek, zonedParts } from "./time";
 
 /**
@@ -125,6 +126,8 @@ export type WeekEvent = {
   contextColor: string | null;
   /** Un rendez-vous de vacances : lecture seule, avec un lien vers son séjour dans Vacances (plan unique 03). */
   vacationHref?: string;
+  /** La clé de l'occurrence (`slotKey`), pour reconnaître un chevauchement accepté (plan unique 15). */
+  slotKey?: string;
 };
 
 export type WeekDeadline = { id: string; title: string; dueOn: string; contextId: string | null; contextColor: string | null };
@@ -143,13 +146,18 @@ export type WeekDay = {
 export const LOADED_MINUTES = 6 * 60;
 export const LOADED_EVENTS = 5;
 
-/** Rendez-vous à heure fixe qui se chevauchent (un rendez-vous annulé ne gêne personne). */
-export function findConflicts(events: WeekEvent[]): [WeekEvent, WeekEvent][] {
+/**
+ * Rendez-vous à heure fixe qui se chevauchent (un rendez-vous annulé ne gêne personne). Une paire
+ * qu'Alex a gardée (« Garder les deux cette fois », plan unique 15) n'en est plus un.
+ */
+export function findConflicts(events: WeekEvent[], accepted: ReadonlySet<string> = new Set()): [WeekEvent, WeekEvent][] {
   const timed = events.filter((e) => !e.allDay && !e.cancelled).sort((a, b) => a.start.getTime() - b.start.getTime());
   const pairs: [WeekEvent, WeekEvent][] = [];
   for (let i = 0; i < timed.length; i++) {
     for (let j = i + 1; j < timed.length; j++) {
       if (timed[j]!.start.getTime() >= timed[i]!.end.getTime()) break;
+      const [a, b] = [timed[i]!.slotKey, timed[j]!.slotKey];
+      if (a && b && accepted.has(pairKey(a, b))) continue;
       pairs.push([timed[i]!, timed[j]!]);
     }
   }
@@ -157,7 +165,12 @@ export function findConflicts(events: WeekEvent[]): [WeekEvent, WeekEvent][] {
 }
 
 /** Les sept jours à partir de `monday`, avec leurs rendez-vous, échéances, conflits et charge. */
-export function weekOverview(monday: string, events: WeekEvent[], deadlines: WeekDeadline[]): WeekDay[] {
+export function weekOverview(
+  monday: string,
+  events: WeekEvent[],
+  deadlines: WeekDeadline[],
+  accepted: ReadonlySet<string> = new Set(),
+): WeekDay[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => {
     const dayEvents = events
       .filter((e) => (e.allDay ? localDate(e.start) <= day && day < localDate(e.end) : localDate(e.start) === day))
@@ -168,7 +181,7 @@ export function weekOverview(monday: string, events: WeekEvent[], deadlines: Wee
       day,
       events: dayEvents,
       deadlines: deadlines.filter((d) => d.dueOn === day),
-      conflicts: findConflicts(dayEvents).map(([a, b]) => [a.title, b.title] as [string, string]),
+      conflicts: findConflicts(dayEvents, accepted).map(([a, b]) => [a.title, b.title] as [string, string]),
       busyMinutes,
       loaded: busyMinutes >= LOADED_MINUTES || timed.length >= LOADED_EVENTS,
     };
@@ -228,11 +241,16 @@ export function yearAgo<T extends { on: string }>(entries: T[], today: string, w
  */
 export type ConflictSuggestion = { day: string; first: string; second: string; freeDay: string | null };
 
-export function conflictSuggestion(week: WeekDay[], today: string, now: Date): ConflictSuggestion | null {
+export function conflictSuggestion(
+  week: WeekDay[],
+  today: string,
+  now: Date,
+  accepted: ReadonlySet<string> = new Set(),
+): ConflictSuggestion | null {
   let found: { day: string; pair: [WeekEvent, WeekEvent] } | null = null;
   for (const d of week) {
     if (d.day < today) continue;
-    const pair = findConflicts(d.events).find(([, b]) => b.start.getTime() > now.getTime());
+    const pair = findConflicts(d.events, accepted).find(([, b]) => b.start.getTime() > now.getTime());
     if (pair) {
       found = { day: d.day, pair };
       break;
