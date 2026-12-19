@@ -995,9 +995,10 @@ test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 e
     expect(await block(title).evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
   }
   await expect(block("Point 15 (e2e-13)").locator(".event-time")).toHaveText("10:30");
-  // Chevauchement : deux couloirs côte à côte.
+  // Chevauchement : deux couloirs côte à côte. L'ordre des couloirs dépend des autres rendez-vous du jour
+  // (ceux d'autres tests, posés par rapport à l'heure du passage) : on vérifie qu'ils ne se recouvrent pas.
   const [a, b] = [await block("Chevauche A (e2e-13)").boundingBox(), await block("Chevauche B (e2e-13)").boundingBox()];
-  expect(a!.x + a!.width).toBeLessThanOrEqual(b!.x + 1);
+  expect(a!.x + a!.width <= b!.x + 1 || b!.x + b!.width <= a!.x + 1).toBe(true);
 
   // Au clavier : le focus montre le détail complet, Entrée ouvre la fenêtre, Échap la ferme et rend le focus.
   await block("Appel 5 (e2e-13)").scrollIntoViewIfNeeded();
