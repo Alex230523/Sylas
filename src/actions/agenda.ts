@@ -23,7 +23,13 @@ import {
 } from "../domains/calendar/flow";
 import { eventContextSchema, eventHabitSchema, linkEventHabit, setEventContext } from "../domains/calendar/event-links";
 import { retryOutboxEntry } from "../domains/calendar/outbox";
-import { acceptOverlap, overlapAcceptSchema, overlapReactivateSchema, reactivateOverlap } from "../domains/calendar/overlaps";
+import {
+  acceptOverlap,
+  dismissOverlapSuggestion,
+  overlapAcceptSchema,
+  overlapReactivateSchema,
+  reactivateOverlap,
+} from "../domains/calendar/overlaps";
 import { calendarShareSchema, setCalendarShared } from "../domains/calendar/shared-calendar";
 import { deadlineInputSchema, deleteDeadline, saveDeadline } from "../domains/tasks/deadlines";
 import { defineAction } from "./action";
@@ -255,4 +261,15 @@ export const reactivateOverlapAction = defineAction({
   agents: "autonomous",
   input: overlapReactivateSchema,
   run: ({ db, actor }, input) => reactivateOverlap(db, input, actor),
+});
+
+// Plan unique 16 : ignorer une proposition ne change rien à l'agenda ni aux alertes ; une IA peut le faire.
+export const dismissOverlapSuggestionAction = defineAction({
+  name: "calendar.overlap.dismiss_suggestion",
+  module: "agenda",
+  summary: "Ignorer la proposition de SYLAS pour deux rendez-vous qui se chevauchent (le chevauchement reste signalé)",
+  effect: "create",
+  agents: "autonomous",
+  input: overlapAcceptSchema,
+  run: ({ db, actor }, input) => dismissOverlapSuggestion(db, input, actor),
 });

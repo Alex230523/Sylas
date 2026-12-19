@@ -4,7 +4,8 @@ import { withTransaction } from "@/lib/db";
 import { pairKey, slotKey } from "@/lib/overlaps";
 import { syncCalendarList } from "@/domains/calendar/calendars";
 import { busyBetween, createLocalEvent } from "@/domains/calendar/events";
-import { acceptedOverlaps, flexibleEvents } from "@/domains/calendar/overlaps";
+import { acceptedOverlaps, dismissedOverlapSuggestions, flexibleEvents } from "@/domains/calendar/overlaps";
+import { eventsWithSyncTrouble } from "@/domains/calendar/outbox";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -87,5 +88,42 @@ describe("chevauchements acceptés", () => {
     await expect(
       runAction(db.pool, { kind: "agent", agentId: "assistant" }, "calendar.overlap.accept", { first: key, second: other }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("ignore une proposition sans accepter le chevauchement (plan unique 16)", async () => {
+    const day = "2027-01-12";
+    const a = await createLocalEvent(db.pool, { title: "Démo (essai)", startDate: day, startTime: "15:00", endTime: "16:00" }, "owner");
+    const b = await createLocalEvent(db.pool, { title: "Appel (essai)", startDate: day, startTime: "15:30", endTime: "16:00" }, "owner");
+    const keys = [a, b].map((e) => slotKey({ kind: "event", id: e.id, start: e.start, end: e.end }));
+    const pair = await runAction(db.pool, { kind: "agent", agentId: "assistant" }, "calendar.overlap.dismiss_suggestion", {
+      first: keys[0],
+      second: keys[1],
+    });
+    await runAction(db.pool, { kind: "owner" }, "calendar.overlap.dismiss_suggestion", { first: keys[1], second: keys[0] });
+    expect(await dismissedOverlapSuggestions(db.pool, keys)).toEqual(new Set([pair]));
+    // Ignorée n'est pas acceptée : la semaine et l'agenda signalent toujours la paire.
+    expect(await acceptedOverlaps(db.pool, keys)).toEqual(new Set());
+    const dismissed = await db.pool.query(`SELECT * FROM events WHERE type = 'calendar.overlap_suggestion_dismissed'`);
+    expect(dismissed.rows).toHaveLength(1);
+    expect(dismissed.rows[0]!.payload).toEqual({});
+    await expect(
+      runAction(db.pool, { kind: "member", userId: "proche", spaces: [] }, "calendar.overlap.dismiss_suggestion", {
+        first: keys[0],
+        second: keys[1],
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("repère les envois vers Apple Calendar en échec ou en conflit, que la proposition ne touche pas", async () => {
+    const day = "2027-01-13";
+    const [ok, failed, conflict] = await Promise.all(
+      ["ok", "échec", "conflit"].map((t, i) =>
+        createLocalEvent(db.pool, { title: `${t} (essai)`, startDate: day, startTime: `0${i + 7}:00`, endTime: `0${i + 7}:30` }, "owner"),
+      ),
+    );
+    await db.pool.query(`UPDATE calendar_outbox SET status = 'done' WHERE event_item_id = $1`, [ok!.id]);
+    await db.pool.query(`UPDATE calendar_outbox SET status = 'failed' WHERE event_item_id = $1`, [failed!.id]);
+    await db.pool.query(`UPDATE calendar_outbox SET status = 'conflict', processed_at = now() WHERE event_item_id = $1`, [conflict!.id]);
+    expect(await eventsWithSyncTrouble(db.pool, [ok!.id, failed!.id, conflict!.id])).toEqual(new Set([failed!.id, conflict!.id]));
   });
 });

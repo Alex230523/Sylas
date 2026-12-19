@@ -92,12 +92,14 @@ test("le fil ouvre une fenêtre de détail, rendue au clavier", async () => {
 
 test("la semaine écrit le conflit en toutes lettres", async () => {
   const week = page.getByRole("region", { name: /^La semaine/ });
-  await expect(week.getByText("Conflit : Match amical (e2e-14b) / Appel sponsor (e2e-14b)")).toBeVisible();
+  // Encadrés, et « · conflit » écrit à côté de l'heure (plan unique 16) : l'étiquette du jour peut se replier en « + N ».
+  for (const title of ["Match amical (e2e-14b)", "Appel sponsor (e2e-14b)"])
+    await expect(week.locator("li[data-conflict]").filter({ hasText: title })).toContainText("· conflit");
   // Finitions du cockpit : la proposition de SYLAS et la légende des casquettes.
   // Le conflit de 22 h 30 est encore à venir tant qu'il n'est pas 22 h 30 à Bruxelles.
   if (localTime(new Date()) < "22:30") {
     await expect(week.getByText(/SYLAS propose : .* se chevauchent/)).toBeVisible();
-    await expect(week.getByRole("link", { name: "Arranger dans l'agenda" })).toBeVisible();
+    await expect(week.getByRole("group", { name: "Proposition de SYLAS" }).getByRole("link", { name: "Ouvrir l'agenda" })).toBeVisible();
   }
   await expect(week.getByRole("list", { name: "Couleurs des casquettes" })).toContainText("Tigerstorm");
 });
@@ -1369,4 +1371,167 @@ test("plan 15 : chevauchement gardé pour une seule paire, réactivé, réévalu
 
   await pool.query(`DELETE FROM overlap_acceptances`);
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-15)%' AND archived_at IS NULL`);
+});
+
+test("plan 16 : la proposition donne un créneau précis avec aperçu ; Déplacer revérifie au clic ; Laisser ignore ou accepte ; lecture seule, série, échec distant", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const monday = startOfWeek(today);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  // Un jour à venir de cette semaine : la proposition ne règle jamais un conflit passé.
+  const day = days.find((d) => d > today);
+  test.skip(!day, "dimanche : la semaine affichée n'a plus de jour à venir");
+  const event = (title: string, start: string, end: string, calendarId?: string) =>
+    createLocalEvent(pool, { title, startDate: day!, startTime: start, endTime: end, ...(calendarId ? { calendarId } : {}) }, "owner");
+  const startOf = async (id: string) =>
+    (
+      await pool.query<{ d: string; t: string }>(
+        `SELECT to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'YYYY-MM-DD') AS d, to_char(starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS t
+           FROM calendar_events WHERE item_id = $1`,
+        [id],
+      )
+    ).rows[0]!;
+  const count = async (table: string) => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM ${table}`)).rows[0]!.n);
+  const week = page.getByRole("region", { name: /^La semaine/ });
+  const proposal = week.getByRole("group", { name: "Proposition de SYLAS" });
+  // Le message reste sous la proposition, même quand elle disparaît au rafraîchissement.
+  const feedback = week.locator(".week-suggestion-zone > p[role]");
+  // La page ne propose que le premier conflit à venir : on ignore ceux des autres tests jusqu'au nôtre.
+  const proposalFor = async (title: string) => {
+    // Douze ne suffisaient plus un samedi soir : le jour visé est alors le dimanche, où s'accumulent les conflits des autres tests.
+    for (let i = 0; i < 30; i++) {
+      await page.goto("/");
+      await expect(proposal).toBeVisible();
+      if ((await proposal.textContent())?.includes(title)) return;
+      await proposal.getByRole("button", { name: "Laisser" }).click();
+      await proposal.getByRole("button", { name: "Ignorer cette proposition" }).click();
+      await expect(feedback).toContainText("Proposition ignorée");
+    }
+    throw new Error(`aucune proposition pour ${title}`);
+  };
+
+  const demo = await event("Démo (e2e-16)", "15:00", "16:00");
+  const call = await event("Appel (e2e-16)", "15:30", "16:00");
+  await proposalFor("Appel (e2e-16)");
+  await expect(proposal).toContainText("« Démo (e2e-16) » et « Appel (e2e-16) » se chevauchent à 15:30.");
+  await expect(proposal).toContainText(/Déplacer « Appel \(e2e-16\) » à .*, \d{2}:\d{2} – \d{2}:\d{2}/);
+  // Le conflit encadré et dit en toutes lettres ; l'aperçu en pointillés dans la colonne du créneau.
+  const conflicted = week.locator("li[data-conflict]").filter({ hasText: "(e2e-16)" });
+  await expect(conflicted).toHaveCount(2);
+  await expect(conflicted.first()).toContainText("· conflit");
+  const preview = week.locator(".week-preview");
+  await expect(preview).toContainText("Appel (e2e-16)");
+  const slot = async () => {
+    const text = (await preview.textContent())!;
+    const [, startTime] = /(\d{2}:\d{2}) – (\d{2}:\d{2})/.exec(text)!;
+    const date = await week
+      .locator(".week-grid > li")
+      .filter({ has: page.locator(".week-preview") })
+      .getAttribute("data-day");
+    return { date: date!, startTime: startTime! };
+  };
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  // Données fictives des tests seulement : la capture accompagne la revue de l'étape.
+  if (process.env.SYLAS_E2E_CAPTURES) await week.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan16-semaine-1440.png` });
+
+  // Échec distant : le serveur ne répond pas, rien ne bouge et l'écran le dit.
+  await page.route("**/api/calendar/events/**", (route) =>
+    route.request().method() === "PATCH" ? route.fulfill({ status: 502, body: "Bad gateway" }) : route.continue(),
+  );
+  await proposal.getByRole("button", { name: "Déplacer" }).click();
+  await expect(feedback).toContainText("Rien n'a changé.");
+  await page.unroute("**/api/calendar/events/**");
+  expect((await startOf(call.id)).t).toBe("15:30");
+
+  // Revérification au clic : un rendez-vous est arrivé sur le créneau proposé depuis l'affichage.
+  const target = await slot();
+  const [h, m] = target.startTime.split(":").map(Number);
+  const plus = (minutes: number) =>
+    `${String(Math.floor((h! * 60 + m! + minutes) / 60)).padStart(2, "0")}:${String((m! + minutes) % 60).padStart(2, "0")}`;
+  const intruder = await createLocalEvent(
+    pool,
+    { title: "Arrivé entre-temps (e2e-16)", startDate: target.date, startTime: target.startTime, endTime: plus(10) },
+    "owner",
+  );
+  await proposal.getByRole("button", { name: "Déplacer" }).click();
+  await expect(feedback).toContainText("Ce créneau n'est plus libre : « Arrivé entre-temps (e2e-16) »");
+  expect((await startOf(call.id)).t).toBe("15:30");
+
+  // Déplacer, une fois relu : le rendez-vous part au créneau montré, et le conflit disparaît.
+  await proposalFor("Appel (e2e-16)");
+  const chosen = await slot();
+  expect(chosen).not.toEqual(target);
+  await proposal.getByRole("button", { name: "Déplacer" }).click();
+  await expect(feedback).toContainText("« Appel (e2e-16) » est déplacé");
+  await expect.poll(() => startOf(call.id)).toEqual({ d: chosen.date, t: chosen.startTime });
+  await page.goto("/");
+  await expect(week.locator("li[data-conflict]").filter({ hasText: "Appel (e2e-16)" })).toHaveCount(0);
+
+  // Laisser › Ignorer : la proposition s'en va, le chevauchement reste signalé.
+  await event("Point (e2e-16)", "15:15", "15:45");
+  await proposalFor("Point (e2e-16)");
+  const dismissedBefore = await count("overlap_suggestion_dismissals");
+  const acceptedBefore = await count("overlap_acceptances");
+  await proposal.getByRole("button", { name: "Laisser" }).click();
+  await expect(proposal.getByRole("button", { name: "Laisser" })).toHaveAttribute("aria-expanded", "true");
+  await proposal.getByRole("button", { name: "Ignorer cette proposition" }).click();
+  await expect(feedback).toContainText("le chevauchement reste signalé");
+  await expect.poll(() => count("overlap_suggestion_dismissals")).toBe(dismissedBefore + 1);
+  expect(await count("overlap_acceptances")).toBe(acceptedBefore);
+  await page.goto("/");
+  await expect(week.locator("li[data-conflict]").filter({ hasText: "Point (e2e-16)" })).toHaveCount(1);
+  await expect(proposal.filter({ hasText: "Point (e2e-16)" })).toHaveCount(0);
+
+  // Laisser › Accepter ce chevauchement : il n'est plus signalé du tout.
+  await pool.query(`DELETE FROM overlap_suggestion_dismissals WHERE pair_key LIKE $1`, [`%${demo.id}%`]);
+  await proposalFor("Point (e2e-16)");
+  await proposal.getByRole("button", { name: "Laisser" }).click();
+  await proposal.getByRole("button", { name: "Accepter ce chevauchement" }).click();
+  await expect(feedback).toContainText("Chevauchement accepté");
+  await expect.poll(() => count("overlap_acceptances")).toBe(acceptedBefore + 1);
+  await page.goto("/");
+  await expect(week.locator("li[data-conflict]").filter({ hasText: "Point (e2e-16)" })).toHaveCount(0);
+
+  // Agenda en lecture seule, puis série récurrente : rien ne se déplace d'ici, et la raison est écrite.
+  await withTransaction(pool, async (client) => {
+    await client.query(`INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-16', 'demo-calendar', 'Agenda e2e-16', false)`);
+    await syncCalendarList(
+      client,
+      "e2e-16",
+      [{ url: "https://calendrier.example.test/e2e-16/", displayName: "Agenda e2e-16", color: null, ctag: null }],
+      { writable: true, actor: "system" },
+    );
+  });
+  const other = (await pool.query<{ id: string }>(`SELECT id FROM calendars WHERE display_name = 'Agenda e2e-16'`)).rows[0]!.id;
+  await pool.query(`UPDATE calendars SET is_default = false WHERE id = $1`, [other]);
+  const a = await event("Club (e2e-16 lecture)", "17:00", "18:00", other);
+  const b = await event("Visio (e2e-16 lecture)", "17:20", "17:40", other);
+  await pool.query(`UPDATE calendars SET writable = false WHERE id = $1`, [other]);
+  await proposalFor("(e2e-16 lecture)");
+  await expect(proposal).toContainText("Rien à déplacer d'ici : leur calendrier est en lecture seule dans SYLAS.");
+  await expect(proposal.getByRole("button", { name: "Déplacer" })).toHaveCount(0);
+  await expect(week.locator(".week-preview")).toHaveCount(0);
+  await pool.query(`UPDATE calendars SET writable = true WHERE id = $1`, [other]);
+  await pool.query(`UPDATE calendar_events SET recurring = true WHERE item_id = ANY($1::uuid[])`, [[a.id, b.id]]);
+  await proposalFor("(e2e-16 lecture)");
+  await expect(proposal).toContainText("c'est une série récurrente");
+  await expect(proposal.getByRole("button", { name: "Déplacer" })).toHaveCount(0);
+
+  // Téléphone : la proposition et ses boutons tiennent dans l'écran, la semaine défile dans son cadre.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await proposal.scrollIntoViewIfNeeded();
+  const box = (await proposal.getByRole("button", { name: "Laisser" }).boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.height).toBeGreaterThanOrEqual(36);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.SYLAS_E2E_CAPTURES) await proposal.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan16-proposition-390.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await pool.query(`UPDATE calendars SET removed_at = now() WHERE id = $1`, [other]);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-16%' AND archived_at IS NULL`);
+  await pool.query(`DELETE FROM overlap_acceptances WHERE pair_key LIKE $1`, [`%${demo.id}%`]);
+  // Les propositions des autres tests, ignorées pour atteindre la nôtre, reviennent.
+  await pool.query(`DELETE FROM overlap_suggestion_dismissals`);
+  expect(intruder.id).toBeTruthy();
 });

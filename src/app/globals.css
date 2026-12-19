@@ -4704,7 +4704,7 @@ tr[aria-current="true"] td {
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
   padding: 10px;
-  min-height: 180px;
+  min-height: 240px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -4763,18 +4763,51 @@ tr[aria-current="true"] td {
   flex-direction: column;
   gap: 4px;
 }
+/* Plan unique 16 (maquette) : chaque rendez-vous teinté de sa casquette, bord gauche franc, l'heure au-dessus. */
 .week-grid ul li {
   border-left: 3px solid var(--chip, var(--accent));
-  padding-left: 6px;
-  font-size: 13px;
+  background: color-mix(in srgb, var(--chip, var(--accent)) 8%, var(--panel));
+  border-radius: 4px;
+  padding: 5px 7px;
+  font-size: 12px;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+.week-time {
+  display: block;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft, #374151);
 }
 .week-grid ul li[data-cancelled] {
   color: var(--muted);
 }
+/* Un conflit s'encadre en rouge, et « · conflit » le dit en toutes lettres à côté de l'heure. */
+.week-grid ul li[data-conflict] {
+  outline: 2px solid var(--danger);
+  outline-offset: -1px;
+}
+/* Une échéance n'est pas un rendez-vous : fond ambré, sans bord de casquette. */
 .week-grid .week-deadline {
-  border-left-style: dashed;
+  border-left: 0;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
+  border-radius: 6px;
+  font-weight: 600;
+  color: #92400e;
+}
+.week-grid .week-deadline .week-time {
+  display: inline;
+  color: inherit;
+}
+.week-grid .week-deadline a {
+  color: inherit;
+}
+/* L'aperçu du créneau proposé : en pointillés, rien n'est encore déplacé. */
+.week-grid .week-preview {
+  border: 2px dashed var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong, var(--text));
 }
 
 /* Finances : un solde par budget, côte à côte. */
@@ -5675,6 +5708,34 @@ strong.pw-amount {
   border-radius: var(--radius-small);
   padding: 10px 14px;
   font-size: 14px;
+}
+.week-suggestion > p:first-child {
+  margin: 0;
+  flex: 1 1 400px;
+}
+.week-suggestion-actions,
+.week-suggestion-leave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.week-suggestion-actions .btn.primary {
+  background: var(--success);
+  border-color: var(--success);
+}
+.week-suggestion-leave {
+  flex-basis: 100%;
+}
+.week-suggestion-leave p {
+  margin: 0;
+  flex-basis: 100%;
+}
+.week-suggestion-zone > p[role] {
+  margin: 6px 0 0;
+}
+.week-suggestion-zone > p[data-tone="critical"] {
+  color: var(--danger);
 }
 @media (max-width: 640px) {
   .spend-bars li {

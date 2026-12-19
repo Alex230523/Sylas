@@ -50,6 +50,7 @@ const ACTIONS = {
   "calendar.event.update": agenda.updateEventAction,
   "calendar.overlap.accept": agenda.acceptOverlapAction,
   "calendar.overlap.reactivate": agenda.reactivateOverlapAction,
+  "calendar.overlap.dismiss_suggestion": agenda.dismissOverlapSuggestionAction,
   "calendar.event.delete": agenda.deleteEventAction,
   "calendar.event.set_context": agenda.setEventContextAction,
   "calendar.event.link_habit": agenda.linkEventHabitAction,
