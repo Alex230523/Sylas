@@ -16,6 +16,7 @@ import { DayFeed } from "@/components/today/day-feed";
 import { feedFiche, meetingUrl, sortFeed, type FeedEntry } from "@/lib/today-feed";
 import { NextUp } from "@/components/today/next-up";
 import { NextTrip } from "@/components/today/next-trip";
+import { openFocusSession } from "@/domains/tasks/focus";
 import { TodayFrame } from "@/components/today/today-frame";
 import { ProjectsPanel } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
@@ -240,6 +241,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const trainRoutes = travelOn ? await listTrainRoutes(pool) : [];
   // Et, avec une gare de départ, les trains vers les prochains rendez-vous dont le lieu est une gare.
   const homeStation = travelOn ? await getHomeStation(pool) : null;
+  // Plan unique 24 : une séance de concentration ouverte se reprend depuis le bouton du haut.
+  const focusOngoing = (await openFocusSession(pool)) !== null;
   const trainSource = trainRoutes.length || homeStation ? getTrainSource() : null;
   const trainBoardsLive = trainSource && trainRoutes.length ? trainBoards(pool, trainSource, { results: 2, limit: 3 }) : null;
   const appointmentTrainsLive = trainSource && homeStation ? trainsToAppointments(pool, trainSource) : null;
@@ -771,7 +774,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   return (
     <TodayFrame
       initialMoment={moment}
-      banner={<NextUp items={upcoming} renderedAt={now.toISOString()} travel={travel} />}
+      banner={<NextUp items={upcoming} renderedAt={now.toISOString()} travel={travel} focusOngoing={focusOngoing} />}
       // Le titre visible a cédé sa place (plan unique 08) : la date est dans le briefing, le titre reste pour les lecteurs d'écran.
       heading={<h1 className="sr">Aujourd&apos;hui, {formatDayLong(today)}</h1>}
       initialHat={hat}

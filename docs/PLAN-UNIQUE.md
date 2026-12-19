@@ -45,7 +45,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 21  | Colis, factures et dossiers projet                          | 18         | **en revue** | #145, voir ci-dessous |
 | 22  | Tâches, validations et mails                                | 18         | **en revue** | #146, voir ci-dessous |
 | 23  | Habitudes et mesures                                        | 03         | **en revue** | #147, voir ci-dessous |
-| 24  | Concentration                                               | —          | à faire      |                       |
+| 24  | Concentration                                               | —          | **en revue** | #148, voir ci-dessous |
 | 25  | Prévision financière commune                                | —          | à faire      |                       |
 | 26  | Page Finances                                               | 25         | à faire      |                       |
 | 27  | Finances sur Aujourd'hui                                    | 25, 26     | à faire      |                       |
@@ -502,3 +502,21 @@ Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 �
 **Sources manquantes.** Aucun **raccourci iPhone** n'envoie l'heure du dernier écran : elle se note à la main, et un jour non noté reste « mesure absente ». Aucune source de **pages lues** (Livres, Kindle) : saisie. Les lignes nourries seules de la maquette (« Prises du jour », « Sport · séance prévue », « Social ») ne sont pas des mesures : Prises et Sport restent des coches (règles existantes), Social se coche. Maquette M1 non jointe.
 
 **Non vérifié ici.** Des minutes réelles d'Apple Santé ; Safari et l'iPhone ; la saisie au doigt.
+
+## Étape 24 — Concentration
+
+**Existant (vérifié).** La page `/concentration` (lot 14B) avait le fond `#0F172A`, l'anneau cyan, la tâche, ses sous-tâches et liens, « Terminé », « Pause », « + 10 min » et un pied de page. Le minuteur **décrémentait une valeur locale** chaque seconde : un onglet en arrière-plan (horloges ralenties) ou une veille le mettaient en retard, un rechargement le remettait à zéro, et rien côté serveur ne savait qu'une séance était en cours. L'en-tête disait « une seule chose à l'écran » ; le pied comptait le total des mails à traiter et des notifications non lues, sans distinguer ce qui était arrivé pendant la séance. Aucune notification n'était réellement suspendue. La maquette M5 (« Version 3 — Mode concentration ») annonce « notifications coupées jusqu'à 15 h 05 · seuls les appels de tes favoris passent », « Ensuite : Kiné à 17 h (pars à 16 h 40) » et « Mis de côté pendant la concentration : 2 mails, 1 notification ».
+
+**Ce qui change.**
+
+- **Séance enregistrée** (`focus_sessions`, migration 0066 ; actions `tasks.focus.start`, `tasks.focus.change`, `tasks.focus.end` ; routes `/api/concentration`, `/api/concentration/[id]`, `/api/concentration/[id]/fin`). Le temps se calcule depuis une **échéance absolue** (ou des secondes figées en pause), corrigée de l'écart d'horloge de l'appareil, et se recalcule au retour d'un onglet caché, de la veille ou du cache du navigateur. Une seule séance ouverte : en commencer une autre clôt la précédente (« remplacée ») ; une autre tâche ouverte pendant une séance le signale avec « La reprendre ». Sur Aujourd'hui, le bouton devient « Mode concentration · en cours » et reprend la séance.
+- **Pause, reprise, + 10 min** : une deuxième pause ou une reprise d'une séance qui tourne ne décale rien ; « + 10 min » à zéro repart de maintenant.
+- **Zéro sans validation implicite** : le minuteur s'arrête sur 00:00, « Pause » disparaît, rien n'est coché ni clos. **Fin explicite unique** : « Terminé » clôt la séance et coche la tâche dans la même transaction, une seule fois (double clic ou deux onglets compris) ; « Arrêter la séance » clôt sans cocher.
+- **Notifications** : pendant une séance (et un quart d'heure après sa fin prévue, ou une demi-heure de pause au plus), une notification poussée non critique est **retenue** (`notifications.push_held_at`) ; à la fin, une seule notification « Pendant ta concentration : N notifications » part, sans leur titre. L'en-tête ne le dit que si un téléphone est abonné et que les clés d'envoi existent ; sinon il ne parle pas de notifications.
+- **Présentation** : badge casquette · projet, et date de dépôt quand le projet est un dossier ; heure de fin en haut ; en bas à gauche, ce qui vient ensuite et le **départ** quand un train réel est connu (iRail) ; en bas à droite, ce qui est **arrivé pendant la séance** (mails reçus, notifications créées, dont retenues) puis le total.
+
+**Tests.** Unitaires (+4) : temps depuis l'échéance après dix minutes sans battement, zéro jamais négatif, pause figée, format. Intégration `concentration` (+8) : veille, pause et double pause, reprise, « + 10 min » en pause et à zéro, zéro sans tâche cochée, double « Terminé » simultané = une fin et une tâche faite, « Arrêter » sans cocher, remplacement, unicité, tâche introuvable ; notifications retenues (avertissement et briefing), critique qui passe, un seul message de fin sans titre, rien deux fois, séance oubliée ou pause trop longue qui ne retient plus ; mails reçus pendant la séance distincts du total. E2E `lot-14b` « plan 24 » (horloge simulée) : onglet caché puis veille de dix minutes, reprise après rechargement, pause figée malgré vingt minutes et un rechargement, « + 10 min », reprise depuis Aujourd'hui, autre séance signalée, zéro sans validation, double clic sur « Terminé » = une fin, 390 px, « Arrêter la séance » ; axe.
+
+**Sources manquantes.** Aucune intégration avec le mode Concentration de l'iPhone : « seuls les appels de tes favoris passent » n'est pas affiché, SYLAS ne pouvant pas le confirmer. Le départ n'apparaît qu'avec un train réel (gare de départ réglée, rendez-vous dans une gare) ; aucune durée à pied ou en voiture n'est devinée. Les notifications d'autres applications ne sont pas touchées.
+
+**Non vérifié ici.** Une vraie notification retenue puis annoncée sur l'iPhone (clés d'envoi absentes des tests) ; la veille réelle d'un Mac et Safari.

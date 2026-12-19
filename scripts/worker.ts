@@ -47,7 +47,7 @@ import { createLogger } from "../src/lib/logger";
 import { createScheduler, type Job } from "../src/lib/jobs/scheduler";
 import { drainEvents } from "../src/lib/events/consume";
 import { listenForEvents } from "../src/lib/events/listen";
-import { pushNotificationIfNeeded, webPushSender } from "../src/lib/notifications/push";
+import { pushNotificationIfNeeded, releaseHeldPushes, webPushSender } from "../src/lib/notifications/push";
 import { checkBackup, checkConnectors, checkDatabase, checkDisk, checkRestoreTest, recordChecks } from "../src/lib/system/health";
 import { dueConnectors, listConnectors } from "../src/connectors/store";
 import { findDefinition } from "../src/connectors/registry";
@@ -213,6 +213,9 @@ const jobs: Job[] = [
         const id = String(event.payload.notificationId);
         await pushNotificationIfNeeded(client, id, sendPush);
       });
+      // Plan unique 24 : la séance de concentration finie, ce qu'elle a retenu part en un message.
+      const released = await releaseHeldPushes(pool, sendPush);
+      if (released) logger.info("notifications retenues annoncées", { count: released });
     },
   },
   {

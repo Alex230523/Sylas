@@ -14,6 +14,7 @@ Alex utilise surtout l'iPhone. SYLAS doit s'ouvrir comme une app et prévenir im
 - **Notifications Web Push** (iOS 16.4 et plus, PWA installée) avec des clés **VAPID** (`web-push`) :
   - abonnement par appareil dans Réglages › Notifications (`push_subscriptions`) ;
   - le worker pousse les notifications `warning` et `critical` en lisant le journal d'événements, une seule fois chacune (`pushed_at`) ;
+  - plan unique 24 : pendant une séance de concentration, seules les `critical` sonnent ; les autres sont retenues (`push_held_at`) puis annoncées d'un seul message, sans leur titre, à la fin de la séance ;
   - un appareil désabonné (HTTP 404/410) ou en échec 10 fois de suite est oublié.
 - Le contenu poussé est minimal (titre, début du texte, lien interne) : l'écran verrouillé l'affiche.
 - Le service worker (`public/sw.js`) ne fait **que** les notifications : aucune donnée en cache, toujours relu (`Cache-Control: no-cache`).

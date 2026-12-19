@@ -61,6 +61,11 @@ const writesGoThroughActions = {
             message: "Écriture d'une tâche : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/tasks/focus",
+            importNames: ["startFocusSession", "changeFocusSession", "endFocusSession"],
+            message: "Séance de concentration : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
             name: "@/domains/tasks/capture",
             importNames: ["captureTask"],
             message: "Capture d'une tâche : action « tasks.capture » (ADR 0045).",

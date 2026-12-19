@@ -5351,6 +5351,29 @@ tr[aria-current="true"] td {
   border-radius: 999px;
   padding: 4px 12px;
 }
+/* Plan unique 24 : le badge casquette et projet, et la date de dépôt du dossier à côté. */
+.focus-badges {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.focus-file {
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid var(--focus-line);
+}
+.focus-other {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--focus-line);
+  border-radius: 10px;
+  color: var(--focus-ink);
+  font-size: 14px;
+}
+.focus-stop {
+  color: var(--focus-soft) !important;
+}
 .focus-meta,
 .focus-notes {
   margin: 0;

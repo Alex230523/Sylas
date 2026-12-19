@@ -18,6 +18,7 @@ import { getAiSettings, setApiKey } from "../../src/ai/settings";
 import { createPool, withTransaction, type Pool } from "../../src/lib/db";
 import { addDays, localDate, localTime, startOfWeek } from "../../src/lib/time";
 import { createHabit, setHabitMeasure } from "../../src/domains/journal/habits";
+import { notify } from "../../src/lib/notifications/notifications";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
@@ -2713,4 +2714,125 @@ test("plan 23 : historique mesuré (fait, à moitié, manqué, mesure absente, �
 
   await pool.query(`UPDATE habits SET archived_at = now() WHERE name LIKE '%(e2e-23)%' AND archived_at IS NULL`);
   await pool.query(`DELETE FROM health_metrics WHERE kind = 'mindful' AND day = $1`, [today]);
+});
+
+test("plan 24 : concentration lue depuis une échéance (onglet caché, veille, reprise), pause et + 10 min, zéro sans validation, une seule fin ; badge et dossier, heure de fin, flux différé", async () => {
+  await pool.query(`UPDATE focus_sessions SET ended_at = now(), outcome = 'stopped' WHERE ended_at IS NULL`);
+  const project = await createProject(pool, { title: "Subsides (e2e-24)", contextId: "tigerstorm", filingOn: addDays(today, 22) }, "owner");
+  const task = await createTask(
+    pool,
+    { title: "Relire l'annexe (e2e-24)", contextId: "tigerstorm", projectId: project.id, estimateMinutes: 25 },
+    "owner",
+  );
+  await createTask(pool, { title: "Vérifier le montant (e2e-24)", parentTaskId: task.id }, "owner");
+  const other = await createTask(pool, { title: "Autre chose (e2e-24)" }, "owner");
+  await notify(pool, { level: "info", title: "Avant la séance (e2e-24)", source: "e2e-24" });
+  // Une page à part, à l'horloge simulée : la veille et l'onglet caché se jouent sans attendre.
+  const focus = await page.context().newPage();
+  await focus.setViewportSize({ width: 1440, height: 900 });
+  await focus.clock.install();
+  await focus.goto(`/concentration?tache=${task.id}`);
+  const top = focus.locator(".focus-top");
+  const bottom = focus.locator(".focus-bottom");
+  const clockText = focus.locator(".focus-clock");
+  await expect(focus.getByRole("heading", { level: 1, name: "Relire l'annexe (e2e-24)" })).toBeVisible();
+  await expect(focus.getByText("Tigerstorm · Subsides (e2e-24)")).toBeVisible();
+  await expect(focus.getByRole("link", { name: /^Dépôt du dossier : / })).toBeVisible();
+  await expect(top).toContainText("Mode concentration · prêt à commencer");
+  // Aucun appareil ne peut sonner ici (pas de clés d'envoi) : rien n'est dit « retenu ».
+  await expect(top).not.toContainText("notifications");
+  await expect(top).not.toContainText("favoris");
+  await expect(bottom).toContainText("En attente :");
+  await expect(clockText).toHaveText("25:00");
+  if (process.env.SYLAS_E2E_CAPTURES) await focus.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan24-avant-1440.png` });
+
+  await focus.getByRole("button", { name: "Commencer", exact: true }).click();
+  await expect(focus.getByText(/^En cours · fin prévue à \d\d:\d\d$/)).toBeVisible();
+  await expect(top).toContainText(/Mode concentration · jusqu'à \d+ h/);
+  const session = (await pool.query<{ id: string }>(`SELECT id FROM focus_sessions WHERE ended_at IS NULL AND task_id = $1`, [task.id]))
+    .rows[0]!;
+  await notify(pool, { level: "info", title: "Pendant la séance (e2e-24)", source: "e2e-24" });
+
+  // Onglet caché puis veille de dix minutes : au retour, le minuteur a avancé de dix minutes d'un coup.
+  await focus.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await focus.clock.setSystemTime(Date.now() + 10 * 60_000);
+  await focus.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(clockText).toHaveText(/^1[45]:\d\d$/);
+
+  // Reprise après rechargement : le serveur fait foi (l'écart d'horloge du navigateur est corrigé).
+  await pool.query(`UPDATE focus_sessions SET ends_at = ends_at - interval '10 minutes' WHERE id = $1`, [session.id]);
+  await focus.reload();
+  await expect(clockText).toHaveText(/^1[45]:\d\d$/);
+  await expect(bottom).toContainText(/Pendant la séance : 1 notification · en tout : /);
+
+  // Pause : le temps se fige, même dix minutes plus tard et après rechargement.
+  await focus.getByRole("button", { name: "Pause" }).click();
+  await expect(focus.getByText(/^En pause · il reste 1[45] min$/)).toBeVisible();
+  await expect(top).toContainText("Mode concentration · en pause");
+  const frozen = await clockText.textContent();
+  await focus.clock.setSystemTime(Date.now() + 20 * 60_000);
+  await focus.reload();
+  await expect(clockText).toHaveText(frozen!);
+  await focus.getByRole("button", { name: "+ 10 min" }).click();
+  await expect(focus.getByText(/^En pause · il reste 2[45] min$/)).toBeVisible();
+  await expect(focus.locator(".focus-of")).toHaveText("sur 35 minutes");
+  await focus.getByRole("button", { name: "Reprendre" }).click();
+  await expect(focus.getByRole("button", { name: "Pause" })).toBeVisible();
+  await expectNoA11yViolations(focus);
+  if (process.env.SYLAS_E2E_CAPTURES) await focus.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan24-seance-1440.png` });
+
+  // Aujourd'hui propose de reprendre la séance ouverte ; une autre tâche signale celle en cours.
+  await focus.goto("/");
+  await expect(focus.getByRole("link", { name: "Mode concentration · en cours" })).toHaveAttribute("href", "/concentration");
+  await focus.goto(`/concentration?tache=${other.id}`);
+  await expect(
+    focus.getByRole("status").filter({ hasText: "Une séance est déjà en cours sur « Relire l'annexe (e2e-24) »" }),
+  ).toBeVisible();
+  await focus.goto("/concentration");
+  await expect(focus.getByRole("heading", { level: 1, name: "Relire l'annexe (e2e-24)" })).toBeVisible();
+
+  // À zéro : rien n'est coché ni clos, la pause disparaît, « + 10 min » et « Terminé » restent.
+  await pool.query(`UPDATE focus_sessions SET ends_at = now() - interval '1 second' WHERE id = $1`, [session.id]);
+  await focus.reload();
+  await expect(clockText).toHaveText("00:00");
+  await expect(focus.getByText(/^Temps écoulé\. Rien n'est coché/)).toBeVisible();
+  await expect(focus.getByRole("button", { name: "Pause" })).toHaveCount(0);
+  const state = async () =>
+    (
+      await pool.query<{ status: string; ended: boolean }>(
+        `SELECT t.status, s.ended_at IS NOT NULL AS ended FROM tasks t, focus_sessions s WHERE t.item_id = $1 AND s.id = $2`,
+        [task.id, session.id],
+      )
+    ).rows[0];
+  expect(await state()).toEqual({ status: "todo", ended: false });
+
+  // Une seule fin, même en double clic : la tâche est cochée, la séance close une fois.
+  await focus.getByRole("button", { name: "Terminé" }).dblclick();
+  await expect(focus).toHaveURL(`${E2E_BASE_URL}/`);
+  expect(await state()).toEqual({ status: "done", ended: true });
+  const ended = await pool.query(`SELECT 1 FROM events WHERE type = 'focus.ended' AND payload->>'sessionId' = $1`, [session.id]);
+  expect(ended.rowCount).toBe(1);
+
+  // Téléphone : sans séance, le minuteur sous la tâche, rien ne déborde.
+  await focus.setViewportSize({ width: 390, height: 844 });
+  await focus.goto(`/concentration?tache=${other.id}`);
+  await expect(focus.getByRole("button", { name: "Commencer", exact: true })).toBeVisible();
+  expect(await focus.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await focus.getByRole("button", { name: "Commencer", exact: true }).click();
+  await expect(focus.getByRole("button", { name: "Arrêter la séance" })).toBeVisible();
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await focus.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan24-seance-390.png`, fullPage: true });
+  await focus.getByRole("button", { name: "Arrêter la séance" }).click();
+  await expect(focus.getByRole("button", { name: "Commencer", exact: true })).toBeVisible();
+  expect((await pool.query(`SELECT status FROM tasks WHERE item_id = $1`, [other.id])).rows[0]).toEqual({ status: "todo" });
+  await focus.close();
+
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-24)%' AND archived_at IS NULL`);
+  await pool.query(`UPDATE notifications SET read_at = now() WHERE source = 'e2e-24' AND read_at IS NULL`);
 });

@@ -100,6 +100,10 @@ export const EVENT_SCHEMAS = {
   "task.status_changed": z.object({ from: taskStatus, to: taskStatus }),
   "task.completed": z.object({ recurring: z.boolean(), nextTaskId: id.nullable() }),
   "task.captured": z.object({ via: z.enum(["shortcut", "quick-add"]) }),
+  // Plan unique 24 · Concentration : une séance, jamais le titre de la tâche.
+  "focus.started": z.object({ sessionId: id, taskId: id.nullable(), minutes: count }),
+  "focus.changed": z.object({ sessionId: id, change: z.enum(["paused", "resumed", "extended"]) }),
+  "focus.ended": z.object({ sessionId: id, outcome: z.enum(["done", "stopped", "replaced"]), focusedMinutes: count }),
   // Lot 1 · Agenda (boîte d'envoi vers Apple Calendar, ADR 0014)
   "calendar.change_queued": z.object({ operation: calendarOperation }),
   // Périodes de flow (17 décembre 2026) : ni titre ni horaire dans les charges.
@@ -414,6 +418,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "flow.task_removed": "Agenda : tâche sortie d'une période de flow",
   "task.completed": "Tâche faite",
   "task.captured": "Tâche capturée",
+  "focus.started": "Concentration commencée",
+  "focus.changed": "Concentration : pause, reprise ou prolongation",
+  "focus.ended": "Concentration finie",
   "calendar.change_queued": "Agenda : changement à envoyer",
   "calendar.change_pushed": "Agenda : changement envoyé",
   "calendar.change_conflicted": "Agenda : conflit",
