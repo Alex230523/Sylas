@@ -2,14 +2,27 @@
 
 import { SPECIAL_DAY_LABELS, type SpecialDay } from "@/lib/special-days";
 import Link from "next/link";
-import { useState, type CSSProperties, type DragEvent, type MouseEvent } from "react";
+import { useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from "react";
+import { addDays } from "@/lib/time";
 import { formatDateTime, formatDay } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import { Carnet, PLANNED_MIME, TASK_MIME, type CarnetTask } from "./carnet";
 import { EventDetails } from "./event-details";
 import { EventWindow, rectOf } from "./event-window";
-import { compactTime, DAY_END_HOUR, DAY_START_HOUR, eventSize, layoutDay, timeAtPercent, verticalPercent, type AnchorRect } from "./layout";
+import { NewEventWindow } from "./new-event";
+import { useGridGestures } from "./use-grid-gestures";
+import {
+  compactTime,
+  DAY_END_HOUR,
+  DAY_START_HOUR,
+  eventSize,
+  layoutDay,
+  spanFields,
+  timeAtPercent,
+  verticalPercent,
+  type AnchorRect,
+} from "./layout";
 
 /**
  * Vue semaine de l'agenda (grand écran) et liste par jour (iPhone).
@@ -36,6 +49,11 @@ export type WeekSegment = {
   contextLabel: string | null;
   contextColor: string | null;
   calendarName: string;
+  /** Le calendrier accepte les modifications. */
+  writable: boolean;
+  recurring: boolean;
+  /** Se déplace à la souris ou au doigt (plan unique 14). */
+  movable: boolean;
   /** Début (ISO) d'une date d'une série ; null pour un événement simple. */
   occurrenceStart: string | null;
   href: string;
@@ -100,14 +118,25 @@ function EventBlock({
   segment,
   style,
   onOpen,
+  onPointerDown,
+  consumeClick,
+  moving,
 }: {
   segment: WeekSegment;
   style?: CSSProperties;
   onOpen: (segment: WeekSegment, anchor: AnchorRect) => void;
+  /** Plan unique 14 : déplacer à la souris ou au doigt (appui long) ; absent dans la liste du téléphone. */
+  onPointerDown?: (event: PointerEvent<HTMLAnchorElement>) => void;
+  consumeClick?: () => boolean;
+  moving?: boolean;
 }) {
   const taskId = segment.taskId;
   const size = segment.allDay ? "normal" : eventSize(segment.endMinutes - segment.startMinutes);
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (consumeClick?.()) {
+      event.preventDefault();
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
     onOpen(segment, rectOf(event.currentTarget));
@@ -117,8 +146,12 @@ function EventBlock({
       href={segment.href}
       className="event"
       data-size={size}
+      data-movable={(onPointerDown && segment.movable) || undefined}
+      data-moving={moving || undefined}
       onClick={open}
-      draggable={taskId ? true : undefined}
+      onPointerDown={onPointerDown}
+      // Un lien se glisse nativement (son adresse) : coupé pour un bloc qui se déplace, gardé pour une tâche (vers le carnet).
+      draggable={taskId ? true : segment.movable ? false : undefined}
       onDragStart={taskId ? (event) => startReturn(event, taskId, segment.title) : undefined}
       data-cancelled={segment.cancelled || undefined}
       data-pending={segment.pending || undefined}
@@ -171,6 +204,7 @@ export function WeekPlanner({
   flows,
   tasks,
   canPlan,
+  calendars = [],
   specials = [],
 }: {
   days: string[];
@@ -181,6 +215,8 @@ export function WeekPlanner({
   flows: FlowBand[];
   tasks: SchedulableTask[];
   canPlan: boolean;
+  /** Calendriers modifiables, pour créer un rendez-vous tracé sur la grille (plan unique 14). */
+  calendars?: { id: string; label: string }[];
 }) {
   const { error, notice, run } = useAction();
   const [dropDay, setDropDay] = useState<string | null>(null);
@@ -188,6 +224,23 @@ export function WeekPlanner({
   const [opened, setOpened] = useState<{ segment: WeekSegment; anchor: AnchorRect } | null>(null);
   const openEvent = (segment: WeekSegment, anchor: AnchorRect) => setOpened({ segment, anchor });
   const closeEvent = () => setOpened(null);
+  // Plan unique 14 : tracer un créneau sur le vide, déplacer un rendez-vous.
+  const [draftAnchor, setDraftAnchor] = useState<AnchorRect | null>(null);
+  const grid = useGridGestures({
+    days,
+    segments,
+    canCreate: canPlan && calendars.length > 0,
+    onDraftReady: (_draft, anchor) => setDraftAnchor(anchor),
+    onMove: (segment, fields) =>
+      run(
+        () => api(`/api/calendar/events/${segment.eventId}`, { method: "PATCH", body: { allDay: false, ...fields } }),
+        `« ${segment.title} » déplacé au ${formatDay(fields.startDate)} à ${fields.startTime} ; il part vers Apple Calendar.`,
+      ),
+  });
+  const closeDraft = () => {
+    setDraftAnchor(null);
+    grid.clearDraft();
+  };
   const hours = Array.from({ length: DAY_END_HOUR - DAY_START_HOUR }, (_, i) => DAY_START_HOUR + i);
 
   const plan = (taskId: string, date: string, time: string, durationMinutes?: number) =>
@@ -218,6 +271,9 @@ export function WeekPlanner({
     <div className="planner">
       <div className="stack" style={{ minWidth: 0 }}>
         <Feedback error={error} notice={notice} />
+        <p className="tiny soft" role="status">
+          {grid.hint}
+        </p>
         {/* Grand écran : grille horaire. */}
         <section className="week" aria-label="Semaine">
           {/* Les noms des jours sont repris par l'étiquette de chaque colonne pour les lecteurs d'écran. */}
@@ -255,9 +311,11 @@ export function WeekPlanner({
             {days.map((day) => (
               <div
                 key={day}
+                ref={grid.columnRef(day)}
                 role="group"
                 aria-label={formatDay(day)}
                 className="week-col"
+                onPointerDown={grid.startDraw(day)}
                 data-today={day === today || undefined}
                 data-drop={dropDay === day || undefined}
                 onDragOver={(event) => {
@@ -283,6 +341,9 @@ export function WeekPlanner({
                       key={s.key}
                       segment={s}
                       onOpen={openEvent}
+                      onPointerDown={grid.startMove(s)}
+                      consumeClick={grid.consumeClick}
+                      moving={grid.move?.segment.key === s.key}
                       style={{
                         position: "absolute",
                         top: `${top}%`,
@@ -293,6 +354,8 @@ export function WeekPlanner({
                     />
                   );
                 })}
+                {grid.draft?.date === day && <DraftGhost start={grid.draft.start} end={grid.draft.end} />}
+                {grid.move?.date === day && <MoveGhost move={grid.move} />}
               </div>
             ))}
           </div>
@@ -336,6 +399,15 @@ export function WeekPlanner({
 
       <Carnet tasks={tasks} today={today} canPlan={canPlan} />
 
+      {grid.draft && (
+        <NewEventWindow
+          calendars={calendars}
+          anchor={grid.draft.open ? draftAnchor : null}
+          slot={spanFields(grid.draft.date, grid.draft.start, grid.draft.end, (d) => addDays(d, 1))}
+          onClose={closeDraft}
+        />
+      )}
+
       <EventWindow
         anchor={opened?.anchor ?? null}
         onClose={closeEvent}
@@ -366,5 +438,44 @@ export function WeekPlanner({
         )}
       </EventWindow>
     </div>
+  );
+}
+
+const clock = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+const placeOf = (start: number, end: number): CSSProperties => {
+  const top = verticalPercent(start);
+  return { top: `${top}%`, height: `${Math.max(verticalPercent(end) - top, 1.4)}%` };
+};
+
+/** Le créneau tracé (plan unique 14) : « Nouvel événement » et ses heures, rien d'écrit encore. */
+function DraftGhost({ start, end }: { start: number; end: number }) {
+  return (
+    <div className="slot-draft" style={placeOf(start, end)} aria-hidden="true">
+      <span className="event-title">Nouvel événement</span>
+      <span className="mono tiny">
+        {clock(start)}–{clock(end)}
+      </span>
+    </div>
+  );
+}
+
+/** L'aperçu d'un déplacement : la place d'arrivée, deux lignes discrètes et les deux heures. */
+function MoveGhost({ move }: { move: NonNullable<ReturnType<typeof useGridGestures>["move"]> }) {
+  return (
+    <>
+      <span className="slot-line" style={{ top: `${verticalPercent(move.start)}%` }} aria-hidden="true">
+        <span className="mono">{clock(move.start)}</span>
+      </span>
+      <span className="slot-line" data-end="" style={{ top: `${verticalPercent(move.end)}%` }} aria-hidden="true">
+        <span className="mono">{clock(move.end)}</span>
+      </span>
+      <div className="slot-move" data-saving={move.saving || undefined} style={placeOf(move.start, move.end)}>
+        <span className="event-title">{move.segment.title}</span>
+        <span className="mono tiny">
+          {clock(move.start)} → {clock(move.end)}
+          {move.saving && " · enregistrement…"}
+        </span>
+      </div>
+    </>
   );
 }

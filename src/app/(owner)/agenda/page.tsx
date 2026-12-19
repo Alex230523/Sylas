@@ -133,6 +133,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
         flows={flows}
         tasks={carnet}
         canPlan={writable.length > 0}
+        calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
       />
 
       <section className="panel" aria-labelledby="t-flow">
