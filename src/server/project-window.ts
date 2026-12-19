@@ -32,6 +32,7 @@ import { listModules } from "@/lib/modules/settings";
 import { addDays, localDate } from "@/lib/time";
 import { getProjectSettings, projectPilotage, type ProjectStatus } from "@/domains/business/projects";
 import { PROJECT_FEATURES, comparableChange, type WindowAction } from "@/domains/business/project-card";
+import { clubFigures, isMatch, seasonOf, type ClubFigures } from "@/domains/business/club";
 import {
   profileLinks,
   projectProfileLabel,
@@ -80,7 +81,12 @@ export type Indicator =
 export type ProjectWindowData = {
   context: { id: string; label: string; color: string | null };
   /** Plan unique 28 : statut et étoile du projet (sans ligne : actif, pas favori). */
-  settings: { status: ProjectStatus; favorite: boolean };
+  settings: { status: ProjectStatus; favorite: boolean; description: string | null };
+  /**
+   * Plan unique 31 : la vie sportive d'un club (Tigerstorm) — saison en cours, chiffres envoyés par une
+   * application (Parasport Manager), classement, prochain match. Null pour un projet qui n'est pas un club.
+   */
+  club: { season: string; figures: ClubFigures; nextMatch: { title: string; start: string; href: string } | null } | null;
   today: string;
   range: HistoryRange;
   /** Plan unique 29 : le formulaire qu'une action de carte demande d'ouvrir (`?action=`). */
@@ -202,6 +208,11 @@ export async function loadProjectWindow(
     .slice(0, 12);
 
   const next = upcoming.find((o) => o.contextId === contextId && o.status !== "cancelled");
+  const eventHref = (o: (typeof upcoming)[number]) =>
+    o.recurring ? `/agenda/evenements/${o.eventId}?occurrence=${o.start.toISOString()}` : `/agenda/evenements/${o.eventId}`;
+  // Un club : ses chiffres viennent de n'importe quelle application allumée qui envoie des indicateurs `club.*`.
+  const isClub = Boolean(features.funding || features.allowances);
+  const match = isClub ? upcoming.find((o) => o.contextId === contextId && o.status !== "cancelled" && isMatch(o.title)) : undefined;
 
   const kpis: KpiView[] = myApps.flatMap((a) =>
     a.metrics.map((m) => {
@@ -318,6 +329,13 @@ export async function loadProjectWindow(
     kpis,
     indicators,
     profile: projectProfileLabel(contextId),
+    club: isClub
+      ? {
+          season: seasonOf(today).label,
+          figures: clubFigures(apps, contextId),
+          nextMatch: match ? { title: match.title, start: match.start.toISOString(), href: eventHref(match) } : null,
+        }
+      : null,
     links: profileLinks(contextId, myApps, enabled),
     allowances: allowanceBlock,
     funding: features.funding || funding.length ? funding : null,

@@ -21,6 +21,7 @@ import { createHabit, setHabitMeasure } from "../../src/domains/journal/habits";
 import { notify } from "../../src/lib/notifications/notifications";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
 import { addMonths } from "../../src/domains/finances/format";
+import { seasonOf } from "../../src/domains/business/club";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
@@ -3348,7 +3349,8 @@ test("plan 30 : fenêtre commune — en-tête teinté et croix, Quoi / Échéanc
   const club = page.getByRole("dialog", { name: "Tigerstorm" });
   await expect(club.locator(".pw-sub")).toHaveText(/^Club · /);
   await expect(club.getByRole("link", { name: "Mails du projet" })).toHaveAttribute("href", "/mails?vue=tout&casquette=tigerstorm");
-  await expect(club.getByText("Prochain rendez-vous")).toBeVisible();
+  // Plan 31 : pour le club, la case dit « Prochain match » quand un match est à l'agenda.
+  await expect(club.getByText(/^Prochain (match|rendez-vous)$/)).toBeVisible();
   await expectNoA11yViolations(page);
   if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan30-tigerstorm-1440.png` });
   await page.keyboard.press("Escape");
@@ -3443,4 +3445,106 @@ test("plan 30 : dix cycles ouvrir, fermer, précédent, rouvrir — clavier et t
   } finally {
     await phone.close();
   }
+});
+
+test("plan 31 : Tigerstorm — saison et année civile, classement et prochain match, ligne du club depuis Parasport Manager, description, seuils réglables, plafond absent puis ressaisi, historique par année", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const year = Number(today.slice(0, 4));
+  const season = seasonOf(today).label;
+  await page.goto("/projets/tigerstorm");
+  const header = page.locator(".pw-head");
+  await expect(header.getByText(`Championnat · saison ${season}`)).toBeVisible();
+  await expect(header.getByText("pas encore envoyé")).toBeVisible();
+  await expect(header.getByText(/^Prochain (match|rendez-vous)$/)).toBeVisible();
+  const clubRow = page.getByRole("region", { name: `Le club · saison ${season}` });
+  await expect(clubRow.locator(".pw-kpis > li")).toHaveCount(4);
+  await expect(clubRow.getByText("pas encore envoyé")).toHaveCount(4);
+  await expect(clubRow.getByText(/viendront de Parasport Manager/)).toBeVisible();
+
+  // Parasport Manager envoie les chiffres du club (indicateurs fictifs) : classement et ligne du club.
+  const app = (await pool.query<{ id: string }>(`SELECT id FROM connectors WHERE kind = 'sylas-contract' LIMIT 1`)).rows[0]!;
+  await pool.query(
+    `INSERT INTO hub_metrics (connector_id, key, label, value, unit, period, trend, position)
+     VALUES ($1, 'club.players', 'Joueurs actifs', 14, NULL, 'saison', NULL, 90), ($1, 'club.coaches', 'Coachs actifs', 4, NULL, NULL, NULL, 91),
+            ($1, 'club.matches', 'Matchs joués', 9, NULL, 'saison', NULL, 92), ($1, 'club.attendance', 'Présence aux entraînements', 82, '%', '30 jours', NULL, 93),
+            ($1, 'club.ranking', 'Classement', 3, NULL, NULL, NULL, 94), ($1, 'club.ranking_teams', 'Équipes', 8, NULL, NULL, NULL, 95)`,
+    [app.id],
+  );
+  // Une année précédente de défraiements (fictive), pour l'historique par année.
+  await pool.query(`INSERT INTO allowances (kind, day, amount_eur, note) VALUES ('volunteer_coach', $1, 44.02, 'Ancienne (e2e-31)')`, [
+    `${year - 1}-06-15`,
+  ]);
+  await page.reload();
+  await expect(header.getByText("3e sur 8")).toBeVisible();
+  await expect(clubRow.locator(".pw-kpis > li").filter({ hasText: "Joueurs actifs" }).locator("strong")).toHaveText("14");
+  await expect(clubRow.locator(".pw-kpis > li").filter({ hasText: "Présence" }).locator("strong")).toHaveText("82 %");
+  await expect(clubRow.getByText(/^selon Powerchair Manager/).first()).toBeVisible();
+
+  // La description, écrite par Alex.
+  await header.getByRole("button", { name: "Ajouter une description" }).click();
+  await header.getByLabel("Description (160 caractères au plus)").fill("ASBL d'exemple · sport adapté (e2e-31)");
+  await header.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(header.getByText("ASBL d'exemple · sport adapté (e2e-31)")).toBeVisible();
+  await page.reload();
+  await expect(header.getByText("ASBL d'exemple · sport adapté (e2e-31)")).toBeVisible();
+
+  // Défraiements : année civile, deux seuils par jauge, historique par année.
+  const allowances = page.getByRole("region", { name: new RegExp(`^Mes défraiements ${year} · année civile$`) });
+  const coach = allowances.locator(".pw-card").filter({ hasText: "Défraiement de coach (volontaire)" });
+  await expect(coach.locator(".pw-bar > i")).toHaveCount(2);
+  await expect(coach.getByText(/^Alertes à 80 % et 95 %/)).toBeVisible();
+  await expect(coach.locator(".pw-years li")).toHaveCount(2);
+  await expect(coach.locator(".pw-years")).toContainText(String(year - 1));
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan31-tigerstorm-1440.png`, fullPage: true });
+
+  // Seuils réglables : 50 % et 70 % sur le plafond du coach.
+  const original = (
+    await pool.query<{ source: string }>(`SELECT source FROM allowance_caps WHERE year = $1 AND kind = 'volunteer_coach'`, [year])
+  ).rows[0]!;
+  await coach.getByText(`Corriger le plafond et les alertes ${year}`).click();
+  const capForm = coach.getByRole("form", { name: `Plafond ${year} : Défraiement de coach (volontaire)` });
+  await capForm.getByLabel("Source").fill(original.source);
+  await capForm.getByLabel("Première alerte (%)").fill("50");
+  await capForm.getByLabel("Seconde alerte (%)").fill("70");
+  await capForm.getByRole("button", { name: "Enregistrer le plafond" }).click();
+  await expect(coach.getByText(/^Alertes à 50 % et 70 %/)).toBeVisible();
+  expect(
+    (
+      await pool.query(
+        `SELECT warn_ratio::float AS w, critical_ratio::float AS c FROM allowance_caps WHERE year = $1 AND kind = 'volunteer_coach'`,
+        [year],
+      )
+    ).rows[0],
+  ).toEqual({ w: 0.5, c: 0.7 });
+
+  // Plafond absent (un nouveau 1er janvier) : la fenêtre le dit, rien n'est compté ; on le ressaisit.
+  const social = (
+    await pool.query(`SELECT yearly_cap_eur::float AS cap, source FROM allowance_caps WHERE year = $1 AND kind = 'social_worker'`, [year])
+  ).rows[0] as { cap: number; source: string };
+  await pool.query(`DELETE FROM allowance_caps WHERE year = $1 AND kind = 'social_worker'`, [year]);
+  await page.reload();
+  const missing = allowances.locator(".pw-card").filter({ hasText: "Travailleur social" });
+  await expect(missing.getByText(`Le plafond ${year} n'est pas encore saisi`, { exact: false })).toBeVisible();
+  await expect(missing.locator(".pw-bar")).toHaveCount(0);
+  const again = missing.getByRole("form", { name: `Plafond ${year} : Travailleur social` });
+  await again.getByLabel(`Plafond ${year} (€)`).fill(String(social.cap));
+  await again.getByLabel("Source").fill(social.source);
+  await again.getByRole("button", { name: "Enregistrer le plafond" }).click();
+  await expect(allowances.locator(".pw-card").filter({ hasText: "Travailleur social" }).locator(".pw-bar")).toHaveCount(1);
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.locator(".pw-head").screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan31-entete-390.png` });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`UPDATE allowance_caps SET warn_ratio = 0.8, critical_ratio = 0.95 WHERE year = $1`, [year]);
+  await pool.query(`DELETE FROM hub_metrics WHERE key LIKE 'club.%'`);
+  await pool.query(`DELETE FROM allowances WHERE note = 'Ancienne (e2e-31)'`);
+  await pool.query(`UPDATE project_settings SET description = NULL WHERE context_id = 'tigerstorm'`);
 });

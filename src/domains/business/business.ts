@@ -39,25 +39,41 @@ const optionalText = (max: number) =>
 // ── Plafonds et défraiements ───────────────────────────────────────────────
 
 export async function listAllowanceCaps(db: Queryable): Promise<AllowanceCap[]> {
-  const rows = await db.query<{ year: number; kind: AllowanceKind; yearly_cap_eur: string; daily_cap_eur: string | null; source: string }>(
-    `SELECT year, kind, yearly_cap_eur, daily_cap_eur, source FROM allowance_caps ORDER BY year DESC, kind`,
-  );
+  const rows = await db.query<{
+    year: number;
+    kind: AllowanceKind;
+    yearly_cap_eur: string;
+    daily_cap_eur: string | null;
+    source: string;
+    warn_ratio: string;
+    critical_ratio: string;
+  }>(`SELECT year, kind, yearly_cap_eur, daily_cap_eur, source, warn_ratio, critical_ratio FROM allowance_caps ORDER BY year DESC, kind`);
   return rows.rows.map((r) => ({
     year: r.year,
     kind: r.kind,
     yearlyCapEur: Number(r.yearly_cap_eur),
     dailyCapEur: r.daily_cap_eur === null ? null : Number(r.daily_cap_eur),
     source: r.source,
+    warnRatio: Number(r.warn_ratio),
+    criticalRatio: Number(r.critical_ratio),
   }));
 }
 
-export const allowanceCapSchema = z.object({
-  year: z.coerce.number().int().min(2020).max(2100),
-  kind: z.enum(ALLOWANCE_KINDS),
-  yearlyCapEur: euros(100_000),
-  dailyCapEur: euros(10_000).nullish(),
-  source: text(200),
-});
+export const allowanceCapSchema = z
+  .object({
+    year: z.coerce.number().int().min(2020).max(2100),
+    kind: z.enum(ALLOWANCE_KINDS),
+    yearlyCapEur: euros(100_000),
+    dailyCapEur: euros(10_000).nullish(),
+    source: text(200),
+    // Plan unique 31 : les seuils d'alerte, en part du plafond (0,8 pour 80 %). Absents, ils ne changent pas.
+    warnRatio: z.coerce.number().min(0.5).max(0.99).multipleOf(0.01).optional(),
+    criticalRatio: z.coerce.number().min(0.5).max(1).multipleOf(0.01).optional(),
+  })
+  .refine((v) => v.warnRatio === undefined || v.criticalRatio === undefined || v.warnRatio < v.criticalRatio, {
+    message: "Le premier seuil doit être plus bas que le second.",
+    path: ["criticalRatio"],
+  });
 
 /** Le plafond d'une année (nouveau ou corrigé) : la loi l'indexe chaque 1er janvier. */
 export async function saveAllowanceCap(
@@ -68,12 +84,28 @@ export async function saveAllowanceCap(
 ): Promise<void> {
   const data = allowanceCapSchema.parse(input);
   await withTransaction(db, async (client) => {
-    await client.query(
-      `INSERT INTO allowance_caps (year, kind, yearly_cap_eur, daily_cap_eur, source) VALUES ($1, $2, $3, $4, $5)
+    await client
+      .query(
+        `INSERT INTO allowance_caps (year, kind, yearly_cap_eur, daily_cap_eur, source, warn_ratio, critical_ratio)
+       VALUES ($1, $2, $3, $4, $5, coalesce($6, 0.8), coalesce($7, 0.95))
        ON CONFLICT (year, kind) DO UPDATE SET yearly_cap_eur = EXCLUDED.yearly_cap_eur, daily_cap_eur = EXCLUDED.daily_cap_eur,
-         source = EXCLUDED.source`,
-      [data.year, data.kind, data.yearlyCapEur, data.dailyCapEur ?? null, data.source],
-    );
+         source = EXCLUDED.source,
+         warn_ratio = coalesce($6, allowance_caps.warn_ratio), critical_ratio = coalesce($7, allowance_caps.critical_ratio)`,
+        [
+          data.year,
+          data.kind,
+          data.yearlyCapEur,
+          data.dailyCapEur ?? null,
+          data.source,
+          data.warnRatio ?? null,
+          data.criticalRatio ?? null,
+        ],
+      )
+      .catch((error: { code?: string }) => {
+        // Un seul seuil changé peut passer au-dessus de l'autre (contrainte de la table) : message clair plutôt qu'une erreur 500.
+        if (error.code === "23514") throw new AppError("INVALID_INPUT", "Le premier seuil doit être plus bas que le second.");
+        throw error;
+      });
     await emitEvent(client, { type: "business.allowance_cap_saved", actor, payload: { kind: data.kind, year: data.year } });
     await audit(client, { actor, action: "business.allowance_cap_saved", details: { kind: data.kind, year: data.year }, ...meta });
   });
@@ -160,16 +192,17 @@ export async function createAllowance(
     });
 
     const cap = (
-      await client.query<{ yearly_cap_eur: string }>(`SELECT yearly_cap_eur FROM allowance_caps WHERE year = $1 AND kind = $2`, [
-        year,
-        data.kind,
-      ])
+      await client.query<{ yearly_cap_eur: string; warn_ratio: string; critical_ratio: string }>(
+        `SELECT yearly_cap_eur, warn_ratio, critical_ratio FROM allowance_caps WHERE year = $1 AND kind = $2`,
+        [year, data.kind],
+      )
     ).rows[0];
-    const threshold = cap ? crossedThreshold(Number(cap.yearly_cap_eur), before, before + data.amountEur) : null;
+    const thresholds = cap ? [Number(cap.warn_ratio), Number(cap.critical_ratio)] : [];
+    const threshold = cap ? crossedThreshold(Number(cap.yearly_cap_eur), before, before + data.amountEur, thresholds) : null;
     const key = `allowance-${year}-${data.kind}-${threshold}`;
     if (threshold !== null && !(await notificationExists(client, key))) {
       await notify(client, {
-        level: threshold >= 0.95 ? "critical" : "warning",
+        level: threshold >= thresholds[1]! ? "critical" : "warning",
         title: `${ALLOWANCE_LABELS[data.kind]} : ${Math.round(threshold * 100)} % du plafond ${year}`,
         body: "Vérifie ce qu'il reste avant la prochaine journée défrayée.",
         href: "/projets/tigerstorm#defraiements",

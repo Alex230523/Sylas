@@ -97,11 +97,14 @@ export function CapForm({
   kind,
   yearlyCapEur,
   dailyCapEur,
+  thresholds = [0.8, 0.95],
 }: {
   year: number;
   kind: string;
   yearlyCapEur: number | null;
   dailyCapEur: number | null;
+  /** Plan unique 31 : les deux seuils d'alerte du plafond (part du plafond). */
+  thresholds?: readonly [number, number];
 }) {
   const { busy, error, notice, run } = useAction();
   const label = ALLOWANCE_LABELS[kind as keyof typeof ALLOWANCE_LABELS] ?? kind;
@@ -120,6 +123,8 @@ export function CapForm({
                 yearlyCapEur: Number(value(data, "yearly")),
                 dailyCapEur: value(data, "daily") ? Number(value(data, "daily")) : null,
                 source: value(data, "source"),
+                warnRatio: Number(value(data, "warn")) / 100,
+                criticalRatio: Number(value(data, "critical")) / 100,
               },
             }),
           "Plafond enregistré.",
@@ -137,6 +142,32 @@ export function CapForm({
       <label className="field">
         <span>Source</span>
         <input className="input" name="source" required maxLength={200} placeholder="Arrêté d'indexation, site du SPF…" />
+      </label>
+      <label className="field">
+        <span>Première alerte (%)</span>
+        <input
+          className="input"
+          name="warn"
+          type="number"
+          min={50}
+          max={99}
+          step={1}
+          required
+          defaultValue={Math.round(thresholds[0] * 100)}
+        />
+      </label>
+      <label className="field">
+        <span>Seconde alerte (%)</span>
+        <input
+          className="input"
+          name="critical"
+          type="number"
+          min={51}
+          max={100}
+          step={1}
+          required
+          defaultValue={Math.round(thresholds[1] * 100)}
+        />
       </label>
       <button type="submit" className="btn small" disabled={busy}>
         Enregistrer le plafond
@@ -414,4 +445,57 @@ export function WindowOpened({ contextId, focusId }: { contextId: string; focusI
     target.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea")?.focus({ preventScroll: true });
   }, [focusId]);
   return null;
+}
+
+/**
+ * Plan unique 31 : la description d'un projet (« ASBL · foot en fauteuil électrique · Bruxelles »).
+ * SYLAS ne l'invente pas : sans description, la fenêtre propose de l'écrire. Elle passe par l'action
+ * des réglages du projet ; l'événement ne dit que s'il y en a une.
+ */
+export function ProjectDescription({ contextId, description: initial }: { contextId: string; description: string | null }) {
+  const { busy, error, notice, run } = useAction();
+  const [description, setDescription] = useState(initial);
+  const [editing, setEditing] = useState(false);
+  if (!editing) {
+    return (
+      <p className="pw-desc">
+        {description ? <span>{description}</span> : null}
+        <button type="button" className="lnk-btn" onClick={() => setEditing(true)}>
+          {description ? "Modifier la description" : "Ajouter une description"}
+        </button>
+        <Feedback error={error} notice={notice} />
+      </p>
+    );
+  }
+  return (
+    <form
+      className="cluster pw-desc-form"
+      aria-label="Description du projet"
+      onSubmit={submitHandler(async (data) => {
+        const next = value(data, "description") || null;
+        const ok = await run(
+          () => api(`/api/projets/${encodeURIComponent(contextId)}`, { method: "PATCH", body: { description: next } }),
+          "Description enregistrée.",
+          // La fenêtre reste ouverte : relire la page la refermerait (plan unique 22). Le texte s'affiche tout de suite.
+          { refresh: false },
+        );
+        if (ok) {
+          setDescription(next);
+          setEditing(false);
+        }
+      })}
+    >
+      <label className="field" style={{ flex: "1 1 240px" }}>
+        <span>Description (160 caractères au plus)</span>
+        <input className="input" name="description" maxLength={160} defaultValue={description ?? ""} autoFocus />
+      </label>
+      <button type="submit" className="btn small" disabled={busy}>
+        Enregistrer
+      </button>
+      <button type="button" className="btn small" onClick={() => setEditing(false)}>
+        Annuler
+      </button>
+      <Feedback error={error} notice={notice} />
+    </form>
+  );
 }

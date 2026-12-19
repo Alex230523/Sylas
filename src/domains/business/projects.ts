@@ -27,26 +27,43 @@ export const projectSettingsInput = z
     contextId: z.string().trim().min(1).max(60),
     status: z.enum(PROJECT_STATUSES).optional(),
     favorite: z.boolean().optional(),
+    // Plan unique 31 : la description, écrite par Alex ; vide, elle s'efface.
+    description: z
+      .string()
+      .trim()
+      .max(160)
+      .transform((v) => v || null)
+      .nullable()
+      .optional(),
   })
-  .refine((v) => v.status !== undefined || v.favorite !== undefined, "Rien à changer.");
+  .refine((v) => v.status !== undefined || v.favorite !== undefined || v.description !== undefined, "Rien à changer.");
 
 /** Change le statut ou l'étoile d'un projet. La casquette elle-même (agenda, mails, tâches) ne bouge pas. */
-export async function setProjectSettings(db: Queryable, input: z.infer<typeof projectSettingsInput>, actor: Actor) {
+export async function setProjectSettings(db: Queryable, raw: z.input<typeof projectSettingsInput>, actor: Actor) {
+  // Relu ici aussi : un appel direct du cœur (worker, test) passe par les mêmes règles qu'une action.
+  const input = projectSettingsInput.parse(raw);
   return withTransaction(db, async (client) => {
     const context = (
       await client.query<{ id: string; parent_id: string | null }>(`SELECT id, parent_id FROM contexts WHERE id = $1`, [input.contextId])
     ).rows[0];
     if (!context || !isProjectContext(context)) throw new AppError("NOT_FOUND", "Ce projet n'existe pas.");
     const row = (
-      await client.query<{ status: ProjectStatus; favorite: boolean }>(
-        `INSERT INTO project_settings (context_id, status, favorite) VALUES ($1, coalesce($2, 'active'), coalesce($3, false))
+      await client.query<{ status: ProjectStatus; favorite: boolean; description: string | null }>(
+        `INSERT INTO project_settings (context_id, status, favorite, description)
+         VALUES ($1, coalesce($2, 'active'), coalesce($3, false), CASE WHEN $4 THEN $5 END)
          ON CONFLICT (context_id) DO UPDATE
-           SET status = coalesce($2, project_settings.status), favorite = coalesce($3, project_settings.favorite)
-         RETURNING status, favorite`,
-        [input.contextId, input.status ?? null, input.favorite ?? null],
+           SET status = coalesce($2, project_settings.status), favorite = coalesce($3, project_settings.favorite),
+               description = CASE WHEN $4 THEN $5 ELSE project_settings.description END
+         RETURNING status, favorite, description`,
+        [input.contextId, input.status ?? null, input.favorite ?? null, input.description !== undefined, input.description ?? null],
       )
     ).rows[0]!;
-    await emitEvent(client, { type: "project.settings_changed", actor, payload: { status: row.status, favorite: row.favorite } });
+    // La description n'entre pas dans l'événement : seulement le fait qu'il y en a une.
+    await emitEvent(client, {
+      type: "project.settings_changed",
+      actor,
+      payload: { status: row.status, favorite: row.favorite, described: row.description !== null },
+    });
     return row;
   });
 }
@@ -75,14 +92,18 @@ export async function markProjectSeen(db: Queryable, contextId: string, actor: A
   });
 }
 
-/** Statut et étoile d'un projet ; sans ligne, il est actif et pas favori. */
-export async function getProjectSettings(db: Queryable, contextId: string): Promise<{ status: ProjectStatus; favorite: boolean }> {
+/** Statut, étoile et description d'un projet ; sans ligne, il est actif, pas favori, sans description. */
+export async function getProjectSettings(
+  db: Queryable,
+  contextId: string,
+): Promise<{ status: ProjectStatus; favorite: boolean; description: string | null }> {
   const row = (
-    await db.query<{ status: ProjectStatus; favorite: boolean }>(`SELECT status, favorite FROM project_settings WHERE context_id = $1`, [
-      contextId,
-    ])
+    await db.query<{ status: ProjectStatus; favorite: boolean; description: string | null }>(
+      `SELECT status, favorite, description FROM project_settings WHERE context_id = $1`,
+      [contextId],
+    )
   ).rows[0];
-  return row ?? { status: "active", favorite: false };
+  return row ?? { status: "active", favorite: false, description: null };
 }
 
 export type ProjectPilotage = {

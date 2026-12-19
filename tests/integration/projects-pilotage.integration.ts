@@ -65,10 +65,10 @@ afterAll(async () => {
 
 describe("pilotage des projets", () => {
   it("statut et étoile, sans toucher à la casquette ; jamais pour une catégorie du calendrier", async () => {
-    expect(await getProjectSettings(db.pool, "pret")).toEqual({ status: "active", favorite: false });
+    expect(await getProjectSettings(db.pool, "pret")).toEqual({ status: "active", favorite: false, description: null });
     await setProjectSettings(db.pool, { contextId: "pret", favorite: true }, "owner");
     await setProjectSettings(db.pool, { contextId: "pret", status: "waiting" }, "owner");
-    expect(await getProjectSettings(db.pool, "pret")).toEqual({ status: "waiting", favorite: true });
+    expect(await getProjectSettings(db.pool, "pret")).toEqual({ status: "waiting", favorite: true, description: null });
     const context = await db.pool.query(`SELECT archived_at FROM contexts WHERE id = 'pret'`);
     expect(context.rows[0].archived_at).toBeNull();
     await expect(setProjectSettings(db.pool, { contextId: "famille", favorite: true }, "owner")).rejects.toMatchObject({
@@ -123,6 +123,20 @@ describe("pilotage des projets", () => {
     // Le statut et l'étoile n'ont pas bougé ; la casquette non plus.
     expect(after).toMatchObject({ status: "active", favorite: false });
     expect(JSON.stringify((await listEvents(db.pool, { type: "project.seen" })).map((e) => e.payload))).toBe("[{}]");
+  });
+
+  it("plan 31 : la description d'un projet, écrite puis effacée, jamais dans l'événement", async () => {
+    await setProjectSettings(db.pool, { contextId: "tigerstorm", description: "ASBL d'exemple · sport adapté" }, "owner");
+    expect(await getProjectSettings(db.pool, "tigerstorm")).toMatchObject({ description: "ASBL d'exemple · sport adapté" });
+    // Changer l'étoile ne touche pas la description.
+    await setProjectSettings(db.pool, { contextId: "tigerstorm", favorite: true }, "owner");
+    expect(await getProjectSettings(db.pool, "tigerstorm")).toMatchObject({ favorite: true, description: "ASBL d'exemple · sport adapté" });
+    await setProjectSettings(db.pool, { contextId: "tigerstorm", description: "" }, "owner");
+    expect(await getProjectSettings(db.pool, "tigerstorm")).toMatchObject({ description: null });
+    const payloads = (await listEvents(db.pool, { type: "project.settings_changed" })).map((e) => e.payload);
+    expect(JSON.stringify(payloads)).not.toContain("exemple");
+    expect(payloads.some((p) => (p as { described?: boolean }).described === true)).toBe(true);
+    await setProjectSettings(db.pool, { contextId: "tigerstorm", favorite: false }, "owner");
   });
 
   it("un proche ne lit rien des projets", async () => {

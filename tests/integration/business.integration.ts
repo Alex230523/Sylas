@@ -71,6 +71,44 @@ describe("défraiements", () => {
     const audit = (await listAudit(db.pool, { limit: 50 })).filter((a) => a.action === "business.allowance_changed");
     expect(audit).toHaveLength(5);
   });
+
+  it("plan 31 : seuils réglables par plafond, gardés quand on corrige le montant, alerte au seuil choisi", async () => {
+    // Travailleur social 2025 : un régime et une année à part, pour ne pas croiser le test précédent.
+    await saveAllowanceCap(
+      db.pool,
+      { year: 2025, kind: "social_worker", yearlyCapEur: 1000, source: "Plafond d'essai", warnRatio: 0.5, criticalRatio: 0.7 },
+      "owner",
+    );
+    // Corriger le montant sans dire les seuils les garde.
+    await saveAllowanceCap(db.pool, { year: 2025, kind: "social_worker", yearlyCapEur: 1000, source: "Plafond corrigé" }, "owner");
+    expect((await listAllowanceCaps(db.pool)).find((c) => c.year === 2025 && c.kind === "social_worker")).toMatchObject({
+      warnRatio: 0.5,
+      criticalRatio: 0.7,
+      source: "Plafond corrigé",
+    });
+    // Un seul seuil qui passerait au-dessus de l'autre : refusé proprement.
+    await expect(
+      saveAllowanceCap(db.pool, { year: 2025, kind: "social_worker", yearlyCapEur: 1000, source: "x", warnRatio: 0.8 }, "owner"),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    // Un plafond neuf sans seuils prend 80 % et 95 %.
+    await saveAllowanceCap(db.pool, { year: 2027, kind: "social_worker", yearlyCapEur: 1000, source: "Plafond d'essai" }, "owner");
+    expect((await listAllowanceCaps(db.pool)).find((c) => c.year === 2027 && c.kind === "social_worker")).toMatchObject({
+      warnRatio: 0.8,
+      criticalRatio: 0.95,
+    });
+
+    const before = (await listNotifications(db.pool)).filter((n) => n.source === "business").length;
+    await createAllowance(db.pool, { kind: "social_worker", day: "2025-05-01", amountEur: 550 }, "owner");
+    let alerts = (await listNotifications(db.pool)).filter((n) => n.source === "business");
+    expect(alerts).toHaveLength(before + 1);
+    expect(alerts.find((n) => n.title.includes("2025"))).toMatchObject({
+      title: "Travailleur social : 50 % du plafond 2025",
+      level: "warning",
+    });
+    await createAllowance(db.pool, { kind: "social_worker", day: "2025-05-02", amountEur: 200 }, "owner");
+    alerts = (await listNotifications(db.pool)).filter((n) => n.source === "business" && n.title.includes("2025"));
+    expect(alerts.map((n) => n.level).sort()).toEqual(["critical", "warning"]);
+  });
 });
 
 describe("sponsors et subsides", () => {

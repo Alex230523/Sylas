@@ -52,7 +52,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 28  | Projets : vue de pilotage                                   | 01         | **fait**     | #153, voir ci-dessous |
 | 29  | Cartes Mes projets                                          | 01, 28     | **fait**     | #154, voir ci-dessous |
 | 30  | Fenêtre projet commune                                      | 07, 29     | **en revue** | voir ci-dessous       |
-| 31  | Tigerstorm : club et défraiements                           | 30         | à faire      |                       |
+| 31  | Tigerstorm : club et défraiements                           | 30         | **en revue** | voir ci-dessous       |
 | 32  | Tigerstorm : finances du club                               | 30, 25     | à faire      |                       |
 | 33  | PRÊT : activité et support                                  | 30         | à faire      |                       |
 | 34  | PRÊT : revenus personnels                                   | 30         | à faire      |                       |
@@ -661,6 +661,50 @@ Tests adaptés :
 **Sources manquantes.** Pas de description d'un projet dans SYLAS (« ASBL · foot en fauteuil électrique · Bruxelles » de la maquette) : à ajouter aux casquettes si Alex le souhaite. Classement et prochain match (Tigerstorm) : étape 31.
 
 **Non vérifié ici.** Safari, l'iPhone réel.
+
+## Étape 31 — Tigerstorm : club et défraiements
+
+**Existant (vérifié sur la branche de l'étape 30).** Ce qui existait déjà :
+
+- les défraiements d'Alex : plafonds par année et par régime en base (migration `0035`, sources officielles ou valeur donnée par Alex), journées, journées encore possibles, avertissement « au rythme actuel », saisie et correction du plafond ;
+- les seuils fixés à 80 % et 95 % dans le code ;
+- une projection même après une seule journée ;
+- les années précédentes en une ligne de texte.
+
+Il manquait : le classement dans l'en-tête, la ligne du club, et la distinction entre saison et année civile. La maquette M2 (« Version 3 — Projet Tigerstorm, ouvert ») sert de référence. **Aucun plafond légal n'en est tiré.**
+
+**Ce qui change.**
+
+- **En-tête crème, initiale orange** : la couleur de la casquette Tigerstorm (#EA580C) teinte l'en-tête commun de l'étape 30.
+- **Description** écrite par Alex (« Ajouter une description », 160 caractères), rangée dans `project_settings.description`. Elle vaut pour tout projet. L'événement dit seulement qu'il y en a une.
+- **Championnat · saison 2026-27** : le classement (« 3e sur 8 ») vient des indicateurs `club.ranking` et `club.ranking_teams` ; sans eux, « pas encore envoyé ».
+- **Prochain match** : le prochain rendez-vous du club dont le titre contient « match ». Sinon, le prochain rendez-vous.
+- **Le club · saison** : joueurs, coachs, matchs et présence, raccordés à **Parasport Manager** par les indicateurs `club.players`, `club.coaches`, `club.matches`, `club.attendance` (contrat SYLAS, section « Indicateurs du club »). C'est l'application de la casquette qui est lue d'abord, puis toute application allumée qui les envoie. Une case sans chiffre dit « pas encore envoyé ».
+- **Deux calendriers** : la vie sportive suit la **saison** (septembre à août, `seasonOf`) ; les défraiements suivent l'**année civile** (« Mes défraiements 2026 · année civile », remise à zéro le 1er janvier quelle que soit la saison).
+- **Jauges avec les deux seuils** du plafond (ambre, puis rouge), et « Alertes à 80 % et 95 % » sous chaque jauge.
+- **Seuils réglables** par plafond (« Corriger le plafond et les alertes »), colonnes `warn_ratio` et `critical_ratio` (migration `202612192106_tigerstorm_club_defraiements`, 0,8 et 0,95 par défaut). La notification au passage d'un seuil suit ces valeurs. Corriger le montant sans toucher aux seuils les garde. Un plafond d'une nouvelle année propose les seuils de la précédente.
+- **Projection seulement si elle est fiable** : au moins cinq journées notées et un mois écoulé dans l'année. Avant, la carte le dit.
+- **Historique** : une petite barre par année civile, les précédentes puis celle en cours.
+- **Plafond absent** (nouvelle année) : la carte le dit, rien n'est compté ni alerté, et le formulaire permet de le saisir.
+- Saisie et corrections conservées : journées, retrait d'une journée, correction du plafond.
+
+**Tests.**
+
+- Unitaires (+10, `tigerstorm-31`) : saison à cheval sur deux années, remise à zéro au 1er janvier en pleine saison, seuils par défaut et réglés, passage d'un seuil réglé, projection trop tôt puis fiable, seuils ordonnés, chiffres du club (aucun, application de la casquette d'abord, application éteinte), classement en mots, reconnaissance d'un match, description.
+- Intégration (+2) :
+  - seuils gardés lors d'une correction, refus propre d'un ordre impossible, défauts d'un plafond neuf, notifications aux seuils choisis ;
+  - description écrite, gardée, effacée, jamais dans l'événement.
+- E2E `lot-14b`, test « plan 31 » :
+  - saison et « pas encore envoyé », puis classement et ligne du club avec des indicateurs fictifs de Parasport Manager ;
+  - description ;
+  - deux seuils par jauge, historique par année ;
+  - seuils réglés à 50 et 70 % ;
+  - plafond supprimé puis ressaisi ;
+  - affichage à 390 px, axe.
+
+**Sources manquantes.** Parasport Manager n'envoie pas encore les indicateurs `club.*` : à ajouter de son côté, en suivant le contrat. Le titre d'un rendez-vous est le seul signe d'un match. La saison commence en septembre ; elle n'est pas réglable.
+
+**Non vérifié ici.** Les vrais plafonds 2027 (à saisir par Alex au 1er janvier) ; Safari et l'iPhone.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

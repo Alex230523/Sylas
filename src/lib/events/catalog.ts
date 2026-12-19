@@ -399,7 +399,12 @@ export const EVENT_SCHEMAS = {
   "business.funding_changed": z.object({ action: z.enum(["created", "updated", "archived"]), kind: z.enum(["sponsor", "subsidy"]) }),
   "business.payout_changed": z.object({ action: z.enum(["created", "deleted"]), kind: z.enum(["royalties", "dividend", "other"]) }),
   // Plan unique 28 : statut ou étoile d'un projet (jamais son nom).
-  "project.settings_changed": z.object({ status: z.enum(["active", "waiting", "archived"]), favorite: z.boolean() }),
+  "project.settings_changed": z.object({
+    status: z.enum(["active", "waiting", "archived"]),
+    favorite: z.boolean(),
+    // Plan unique 31 : seulement s'il y a une description, jamais son texte.
+    described: z.boolean().optional(),
+  }),
   // Plan unique 29 : Alex a ouvert la fenêtre d'un projet (la carte résume ce qui a changé depuis).
   "project.seen": z.object({}),
 } as const;
