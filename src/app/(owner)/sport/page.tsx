@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { formatAgo, formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
+import { MuscleMap } from "@/components/sport/muscle-map";
 import { PendingWorkoutActions } from "@/components/sport/workout-forms";
 import { OverviewPanel } from "@/components/sport/overview-panel";
 import { overview, parsePeriod } from "@/domains/sport/overview";
@@ -13,6 +14,7 @@ import { listGoals } from "@/domains/sport/goals";
 import { formatGoalValue, GOAL_METRIC_LABELS } from "@/domains/sport/progress";
 import { DEFAULT_LIGHT_SESSION, READINESS_LABELS, READINESS_REASON_LABELS, readinessSuggestsLight } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
+import { todaySuggestion } from "@/domains/sport/sets";
 import { listStravaActivities, stravaActivityUrl } from "@/domains/sport/strava";
 import { listWorkouts, rotationState, workoutFacts } from "@/domains/sport/workouts";
 import { getPool } from "@/server/runtime";
@@ -32,13 +34,14 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
   const today = localDate();
   const period = parsePeriod((await searchParams).periode);
   const monday = startOfWeek(today);
-  const [state, readiness, week, goals, strava, receipts] = await Promise.all([
+  const [state, readiness, week, goals, strava, receipts, suggestion] = await Promise.all([
     rotationState(pool, today),
     getReadiness(pool, today),
     listWorkouts(pool, { from: monday, to: today, status: "done" }),
     listGoals(pool, today),
     stravaStatus(pool),
     listReceipts(pool, 1),
+    todaySuggestion(pool, today),
   ]);
   // Plan unique 39 : deux périodes de suite (la choisie et celle d'avant), pour la progression.
   const facts = await workoutFacts(pool, { from: addDays(today, -(2 * period - 1)), to: today });
@@ -125,6 +128,21 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
             )}
             {(plan.kind === "planned" || plan.kind === "next") && (
               <>
+                {suggestion && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <p className="tiny soft" style={{ margin: 0 }}>
+                      {suggestion.why}
+                    </p>
+                    {suggestion.overlap && (
+                      <p className="tiny" role="note" style={{ margin: 0 }}>
+                        {suggestion.overlap}
+                      </p>
+                    )}
+                    {suggestion.primary.length > 0 && (
+                      <MuscleMap id="muscles-suggestion" primary={suggestion.primary} secondary={suggestion.secondary} />
+                    )}
+                  </div>
+                )}
                 {plan.routine.content && <p className="prose tiny soft">{plan.routine.content}</p>}
                 {light && (
                   <div className="alert" data-tone="warning">

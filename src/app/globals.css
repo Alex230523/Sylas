@@ -7511,3 +7511,72 @@ strong.pw-amount {
 .routine-head > strong {
   flex: 1 1 12rem;
 }
+/* Plan unique 41 : silhouette des muscles et séries d'une séance. */
+.muscle-map {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.muscle-map svg {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+}
+.muscle-body {
+  fill: var(--panel-raised);
+  stroke: var(--border-strong, var(--border));
+  stroke-width: 1;
+}
+.muscle-region {
+  stroke-width: 1;
+}
+.muscle-off {
+  fill: var(--border);
+  stroke: none;
+}
+.muscle-primary {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.muscle-secondary {
+  fill: var(--hatch);
+  stroke: var(--accent);
+}
+.muscle-hatch-bg {
+  fill: var(--accent-soft);
+}
+.muscle-hatch-line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.muscle-view-label {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.muscle-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--accent);
+  vertical-align: -1px;
+}
+.muscle-key-primary {
+  background: var(--accent);
+}
+.muscle-key-secondary {
+  background: repeating-linear-gradient(45deg, var(--accent) 0 2px, var(--accent-soft) 2px 5px);
+}
+.set-exercise {
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.set-row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.set-row[data-invalid="true"] .set-value {
+  text-decoration: line-through;
+  color: var(--muted);
+}

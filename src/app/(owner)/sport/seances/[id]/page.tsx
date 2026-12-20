@@ -4,6 +4,8 @@ import { z } from "zod";
 import { formatDayLong, formatTime } from "@/components/format";
 import { Panel } from "@/components/hud";
 import { LinkManager } from "@/components/items/link-manager";
+import { MuscleMap } from "@/components/sport/muscle-map";
+import { WorkoutSets } from "@/components/sport/workout-sets";
 import { PendingWorkoutActions, WorkoutEditor } from "@/components/sport/workout-forms";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
@@ -21,7 +23,8 @@ import {
   SPORTS,
   sportLabel,
 } from "@/domains/sport/format";
-import { listRoutines } from "@/domains/sport/plan";
+import { listExercises, listRoutines } from "@/domains/sport/plan";
+import { workoutPerformance } from "@/domains/sport/sets";
 import { RECORD_LABELS, type RecordKind } from "@/domains/sport/progress";
 import { getWorkout } from "@/domains/sport/workouts";
 import { getPool } from "@/server/runtime";
@@ -48,7 +51,29 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const pool = getPool();
   const workout = await getWorkout(pool, id);
   if (!workout) notFound();
-  const [routines, equipment, links] = await Promise.all([listRoutines(pool), listEquipment(pool), listLinks(pool, id)]);
+  const [routines, equipment, links, library] = await Promise.all([
+    listRoutines(pool),
+    listEquipment(pool),
+    listLinks(pool, id),
+    listExercises(pool),
+  ]);
+  // Plan unique 41 : une séance faite suit son instantané ; une arrivée pas encore confirmée, le modèle vivant.
+  const live = workout.routineSnapshot ? null : routines.find((r) => r.id === workout.routineId);
+  const planned: RoutineSnapshot | null =
+    workout.routineSnapshot ??
+    (live
+      ? {
+          version: 1,
+          routineId: live.id,
+          name: live.name,
+          light: workout.light,
+          content: live.content,
+          lightContent: live.lightContent,
+          exercises: live.exercises,
+        }
+      : null);
+  const gym = Boolean(planned) || workout.source === "basic_fit" || ["strength", "calisthenics", "hiit"].includes(workout.sport);
+  const performance = gym ? await workoutPerformance(pool, id, planned) : null;
   const pace = formatPace(workout.sport, workout.durationSeconds, workout.distanceM);
   const facts: [string, string][] = [
     ["Sport", `${sportLabel(workout.sport)}${workout.activityName !== sportLabel(workout.sport) ? ` (${workout.activityName})` : ""}`],
@@ -106,6 +131,24 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
             </p>
           )}
         </Panel>
+
+        {performance && (
+          <Panel id="series" title="Séries" span={8}>
+            <WorkoutSets
+              workoutId={workout.id}
+              boards={performance.exercises}
+              library={library.map((e) => ({ id: e.id, label: exerciseLabel(e) }))}
+            />
+          </Panel>
+        )}
+        {performance?.muscles.source && (
+          <Panel id="muscles" title="Muscles" span={4}>
+            <MuscleMap id="muscles-seance" primary={performance.muscles.primary} secondary={performance.muscles.secondary} />
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              {performance.muscles.source === "sets" ? "D'après les séries notées." : "D'après la séance prévue : aucune série notée."}
+            </p>
+          </Panel>
+        )}
 
         {workout.routineSnapshot && (
           <Panel id="prevu" title="Séance prévue ce jour-là" span={6}>

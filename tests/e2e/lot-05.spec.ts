@@ -746,3 +746,76 @@ test("plan 40 : bibliothèque d'exercices, séances types détaillées, copie, i
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan40-plan-1440.png`, fullPage: true });
   await page.setViewportSize({ width: 1280, height: 720 });
 });
+
+test("plan 41 : séries réelles, dernière fois et records, correction, exercice sans charge, silhouette des muscles", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // Une seconde séance A, hier soir : son modèle détaillé (étape 40) est figé dessus.
+  const routineA = (await pool.query<{ id: string }>(`SELECT id FROM sport_routines WHERE name = 'A — Poussée' AND archived_at IS NULL`))
+    .rows[0]!.id;
+  const created = await page.request.post("/api/sport/seances", {
+    headers: { origin: E2E_BASE_URL },
+    data: { sport: "strength", day: yesterday, time: "18:00", durationMinutes: 50, routineId: routineA },
+  });
+  expect(created.status()).toBe(201);
+  const workoutId = (await created.json()).id as string;
+  await page.goto(`/sport/seances/${workoutId}`);
+  const series = page.getByRole("region", { name: /^Séries/ });
+  const bench = series.getByRole("region", { name: "Développé couché" });
+  await expect(bench.getByText("Prévu : 4 × 8–10 · 62,5 kg · repos 2 min")).toBeVisible();
+  // Données insuffisantes : aucune série valide encore.
+  await expect(bench.getByText(/Pas encore de série valide/)).toBeVisible();
+
+  // Trois séries ; la charge est proposée d'après le modèle (62,5 kg).
+  await expect(bench.getByLabel("Charge Développé couché", { exact: true })).toHaveValue("62,5");
+  for (const [reps, load] of [
+    ["8", "62,5"],
+    ["8", "62,5"],
+    ["3", "70"],
+  ] as const) {
+    await bench.getByLabel("Répétitions Développé couché", { exact: true }).fill(reps);
+    await bench.getByLabel("Charge Développé couché", { exact: true }).fill(load);
+    const before = await bench.getByRole("listitem").count();
+    await bench.getByRole("button", { name: /^Noter la série \d de Développé couché/ }).click();
+    await expect(bench.getByRole("listitem")).toHaveCount(before + 1);
+  }
+  await expect(bench.getByText("Série 3 : 3 × 70 kg")).toBeVisible();
+  await expect(bench.getByText(/Charge maximale : 70 kg/)).toBeVisible();
+
+  // La série 3 était aidée : elle ne compte plus, et la charge maximale redescend.
+  await bench.getByRole("button", { name: "Ne pas compter la série 3 de Développé couché" }).click();
+  await expect(bench.getByText("(ne compte pas)")).toBeVisible();
+  await expect(bench.getByText(/Charge maximale : 62,5 kg/)).toBeVisible();
+  // La série 1 était de 9 répétitions : corrigée, le record à charge égale suit.
+  await bench.locator("summary", { hasText: "Corriger" }).first().click();
+  await bench.getByLabel("Répétitions série 1 de Développé couché", { exact: true }).fill("9");
+  await bench.getByRole("button", { name: "Enregistrer la correction" }).click();
+  await expect(bench.getByText("Série 1 : 9 × 62,5 kg")).toBeVisible();
+  await expect(bench.getByText(/Répétitions à charge égale : 62,5 kg → 9/)).toBeVisible();
+
+  // Un exercice hors programme, sans charge.
+  await series.getByLabel("Autre exercice").selectOption({ label: "Tractions" });
+  await series.getByLabel("Répétitions de la 1re série").fill("12");
+  await series.getByRole("button", { name: "Ajouter à la séance" }).click();
+  const pullups = series.getByRole("region", { name: "Tractions" });
+  await expect(pullups.getByText("Série 1 : 12 au poids du corps")).toBeVisible();
+  await expect(pullups.getByText(/Charge maximale : sans lest jusqu'ici/)).toBeVisible();
+  await expect(pullups.getByText("12 répétitions sans charge")).toBeVisible();
+
+  // La silhouette et son équivalent texte : ce qui a été fait.
+  const muscles = page.getByRole("region", { name: /^Muscles/ });
+  await expect(muscles.getByRole("img", { name: /Principaux : Pectoraux, Dos/ })).toBeVisible();
+  await expect(muscles.getByText(/secondaires : Triceps, Biceps/)).toBeVisible();
+  await expect(muscles.getByText("D'après les séries notées.")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan41-seance-1440.png`, fullPage: true });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan41-seance-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
