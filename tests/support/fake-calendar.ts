@@ -71,6 +71,11 @@ export class FakeCalendarServer implements CalendarRemote {
     this.bump(calendar);
   }
 
+  /** Tout ce que le serveur garde, tous calendriers confondus (pour vérifier ce qui est parti vers « Apple »). */
+  *allObjects(): Generator<StoredObject> {
+    for (const calendar of this.calendars.values()) yield* calendar.objects.values();
+  }
+
   object(href: string): StoredObject | undefined {
     return this.calendarOf(href)?.objects.get(href);
   }

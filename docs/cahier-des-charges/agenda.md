@@ -58,7 +58,7 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `eve
 
 ## Liens avec les autres modules
 
-Tâches (préparation, suivi, créneau « Planifiée dans »), CRM (participants), Voyages, Notes (comptes rendus), Sport (séances).
+Tâches (préparation, suivi, créneau « Planifiée dans »), CRM (participants), Voyages, Notes (comptes rendus), Sport (séances ; depuis le plan unique 42, une séance prévue est reliée à son rendez-vous par le même lien « Planifiée dans », montré dans le bloc « Séance » de la fiche ; le rendez-vous envoyé à Apple ne porte qu'un titre générique).
 
 ## Notes
 

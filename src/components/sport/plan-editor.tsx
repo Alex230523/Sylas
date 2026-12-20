@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { exerciseLabel, formatPrescription, type PrescribedExercise } from "@/domains/sport/exercises";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
@@ -99,6 +100,11 @@ export function RoutineEditor({ routines, library }: { routines: RoutineRow[]; l
                 </ol>
               )}
               {r.content && <p className="prose tiny soft">{r.content}</p>}
+              <p className="tiny" style={{ margin: 0 }}>
+                <Link href={`/sport/planifier?section=salle&modele=${r.id}`}>
+                  Planifier dans l&apos;agenda<span className="sr"> : {r.name}</span>
+                </Link>
+              </p>
               <RoutineExercisesEditor routineId={r.id} routineName={r.name} saved={r.exercises} library={library} />
               <details>
                 <summary className="tiny">Modifier {r.name}</summary>

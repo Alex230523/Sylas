@@ -1,3 +1,4 @@
+import { plannedSessionOfEvent } from "@/domains/sport/planning";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatDateTime, formatDayLong } from "@/components/format";
@@ -71,7 +72,12 @@ export default async function EventPage({
   // Lot 7 : la note de réunion de l'événement, si le module Notes est actif.
   const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
   const meetingNoteId = notesOn ? ((await meetingNotesFor(pool, [id])).get(id) ?? null) : null;
-  const related = links.filter((l) => ["prepares", "follows_up", "planned_in"].includes(l.relation) && !l.outgoing);
+  // Plan unique 42 : une séance prévue a sa propre place (ci-dessous) ; les autres liens restent ceux de la préparation.
+  const related = links.filter(
+    (l) => ["prepares", "follows_up", "planned_in"].includes(l.relation) && !l.outgoing && l.item.kind !== "workout",
+  );
+  const session = await plannedSessionOfEvent(pool, id);
+  const sessionDone = session ? null : links.find((l) => l.relation === "planned_in" && !l.outgoing && l.item.kind === "workout");
   const startDate = localDate(event.start);
   const lastDay = event.allDay ? addDays(localDate(event.end), -1) : localDate(event.end);
   // Échéance proposée pour une tâche de préparation : la veille, mais jamais dans le passé.
@@ -112,6 +118,22 @@ export default async function EventPage({
       {conflict && (
         <Panel id="conflit" title="Conflit avec Apple Calendar" span={12}>
           <ConflictPanel eventId={event.id} conflictId={conflict.id} operation={conflict.operation} rows={conflictRows} />
+        </Panel>
+      )}
+      {(session || sessionDone) && (
+        <Panel id="seance" title="Séance" span={12}>
+          <p style={{ margin: 0 }}>
+            {session ? (
+              <>
+                Séance prévue : <Link href={`/sport/seances/${session.workoutId}`}>{session.name}</Link>
+                {session.state === "cancelled" ? " (annulée)" : ""}. Le détail reste dans Sport : il ne part pas vers Apple Calendar.
+              </>
+            ) : (
+              <>
+                Séance faite : <Link href={`/sport/seances/${sessionDone!.item.id}`}>{sessionDone!.item.title}</Link>.
+              </>
+            )}
+          </p>
         </Panel>
       )}
       <div className="g">

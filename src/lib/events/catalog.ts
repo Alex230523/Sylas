@@ -272,8 +272,8 @@ export const EVENT_SCHEMAS = {
   "sport.strava_archive_imported": z.object({ created: count, updated: count, merged: count, tracks: count }),
   "sport.trek_changed": z.object({ days: count }),
   "sport.plan_changed": z.object({
-    what: z.enum(["routine", "exercise"]),
-    verb: z.enum(["created", "updated", "duplicated", "archived"]),
+    what: z.enum(["routine", "exercise", "run_template", "session"]),
+    verb: z.enum(["created", "updated", "duplicated", "archived", "cancelled"]),
   }),
   // Lot 5 · Mesures d'Apple Santé (module Santé, ADR 0024) : des types de mesure et un nombre, jamais une valeur.
   "health.metrics_received": z.object({ count: count, kinds: z.array(z.string()) }),

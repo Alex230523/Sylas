@@ -43,6 +43,21 @@ import {
   workoutPatchSchema,
 } from "../domains/sport/workouts";
 import { addSet, removeSet, setInputSchema, setPatchSchema, updateSet } from "../domains/sport/sets";
+import {
+  cancelPlannedSchema,
+  cancelPlannedSession,
+  completePlannedSession,
+  planSession,
+  planSessionSchema,
+} from "../domains/sport/planning";
+import {
+  archiveRunTemplate,
+  createRunTemplate,
+  createRunTemplateFromPreset,
+  runTemplateInputSchema,
+  updateRunTemplate,
+} from "../domains/sport/run-templates";
+import { RUN_KIND_IDS } from "../domains/sport/running";
 import { companionsSchema, groupTrek, setCompanions, splitTrek, trekGroupSchema } from "../domains/sport/treks";
 import { defineAction } from "./action";
 
@@ -180,6 +195,81 @@ export const removeSetAction = defineAction({
   agents: "forbidden",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removeSet(db, input.id, actor),
+});
+
+// Plan unique 42 : modèles de sortie (préparés comme le reste du plan) et séances planifiées dans l'agenda.
+export const createRunTemplateAction = defineAction({
+  name: "sport.run_template.create",
+  module: "sport",
+  summary: "Ajouter un modèle de sortie de course (footing, fractionné, tempo, sortie longue)",
+  effect: "create",
+  agents: "autonomous",
+  input: runTemplateInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createRunTemplate(db, input, actor) }),
+});
+
+export const presetRunTemplateAction = defineAction({
+  name: "sport.run_template.preset",
+  module: "sport",
+  summary: "Créer un modèle de sortie de départ, à ajuster",
+  effect: "create",
+  agents: "autonomous",
+  input: z.object({ kind: z.enum(RUN_KIND_IDS) }),
+  run: async ({ db, actor }, input) => ({ id: await createRunTemplateFromPreset(db, input.kind, actor) }),
+});
+
+export const updateRunTemplateAction = defineAction({
+  name: "sport.run_template.update",
+  module: "sport",
+  summary: "Modifier un modèle de sortie (blocs, durée ou distance, récupération)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, template: runTemplateInputSchema }),
+  run: ({ db, actor }, input) => updateRunTemplate(db, input.id, input.template, actor),
+});
+
+export const archiveRunTemplateAction = defineAction({
+  name: "sport.run_template.archive",
+  module: "sport",
+  summary: "Retirer un modèle de sortie",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => archiveRunTemplate(db, input.id, actor),
+});
+
+// Un rendez-vous part vers Apple Calendar : comme créer un événement, une IA propose et Alex valide.
+export const planSessionAction = defineAction({
+  name: "sport.session.plan",
+  module: "sport",
+  summary: "Planifier une séance dans l'agenda (une fois, ou chaque semaine)",
+  effect: "create",
+  agents: "validation",
+  input: planSessionSchema,
+  run: ({ db, actor }, input) => planSession(db, input, actor),
+});
+
+export const cancelPlannedSessionAction = defineAction({
+  name: "sport.session.cancel",
+  module: "sport",
+  summary: "Annuler une séance prévue (ou la suite de sa série) et son rendez-vous",
+  effect: "delete",
+  agents: "validation",
+  input: cancelPlannedSchema.extend({ id }),
+  run: ({ db, actor }, input) => cancelPlannedSession(db, input.id, { scope: input.scope }, actor),
+});
+
+// « C'est fait » déclare ce qu'Alex a fait : interdit aux agents, comme ajouter une séance.
+export const completePlannedSessionAction = defineAction({
+  name: "sport.session.complete",
+  module: "sport",
+  summary: "Marquer faite une séance prévue",
+  effect: "update",
+  agents: "forbidden",
+  input: z.object({ id, durationMinutes: z.number().int().min(1).max(600).nullish() }),
+  run: async ({ db, actor }, input) => {
+    await completePlannedSession(db, input.id, { durationMinutes: input.durationMinutes }, actor);
+  },
 });
 
 export const createSkillAction = defineAction({
