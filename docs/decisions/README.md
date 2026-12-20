@@ -58,5 +58,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0052 | [Documents lus par Claude, à partir du texte extrait sur place](0052-documents-lus-par-claude.md)                                             | Acceptée                           |
 | 0053 | [Connexion récente : 30 minutes au lieu de 10](0053-connexion-recente-30-minutes.md)                                                          | Acceptée                           |
 | 0054 | [Noms de migrations horodatés ; les migrations Messages gardent leur nom](0054-noms-de-migrations-horodates.md)                               | Acceptée                           |
+| 0055 | [Contrats de couverture lus sur place, sans IA](0055-couvertures-lues-sur-place.md)                                                           | Acceptée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

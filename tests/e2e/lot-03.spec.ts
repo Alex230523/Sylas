@@ -8,6 +8,8 @@ import { addDays, localDate } from "../../src/lib/time";
 import { handleLowStock } from "../../src/automations/health-reminders";
 import { getHealthProfile } from "../../src/domains/health/dossier";
 import { runAction } from "../../src/actions/run";
+import { deleteVaultDocument, getDocument, storeInVault } from "../../src/domains/documents/documents";
+import { FICTIVE_AMENDMENT, FICTIVE_CONTRACT, scannedPdf, textPdf } from "../support/fictive-pdf";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { expectNoA11yViolations } from "./a11y";
@@ -574,4 +576,104 @@ test("plan 36 : contacts d'urgence — zone verrouillée, association du texte l
   await pool.query(`DELETE FROM health_emergency_contacts`);
   await runAction(pool, { kind: "owner" }, "health.profile.save", profileBefore, {}, { keyring: () => keyring });
   for (const id of [lina.id, omar.id]) await pool.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [id]);
+});
+
+test("plan 37 : mutuelle — contrat lu sur place, valeurs sourcées, page relue, échéance vérifiée, scan, avenant, doublon, zone verrouillée", async () => {
+  const store = (title: string, bytes: Buffer) =>
+    storeInVault(pool, keyring, { title, category: "sante" }, { name: "mutuelle-fictive.pdf", bytes }, "owner");
+  const contract = await store("Mutuelle fictive (e2e-37)", textPdf(FICTIVE_CONTRACT));
+  const aiBefore = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ai_calls`)).rows[0]!.n;
+  await reconfirm();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  // Depuis le document : lire sur place, sans IA.
+  await page.goto(`/documents/${contract}`);
+  const panel = page.getByRole("region", { name: "Couverture" });
+  await expect(panel).toContainText("sans IA et sans rien envoyer");
+  await panel.getByRole("button", { name: "Lire le contrat sur place" }).click();
+  await expect(page).toHaveURL(new RegExp(`/documents/${contract}/couverture$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Couverture — Mutuelle fictive (e2e-37)");
+  // Lu n'est pas vérifié : rien ne passe pour relu.
+  await expect(page.getByText("9 proposées, à relire")).toBeVisible();
+  const values = page.getByRole("region", { name: "Ce que dit le document" });
+  await expect(values).toContainText("Mutualité Exemple");
+  await expect(values.getByRole("list", { name: "Sources dans le document" }).first()).toContainText(
+    "p. 1 · « Organisme : Mutualité Exemple »",
+  );
+  await expect(values.getByRole("link", { name: "ouvrir le PDF à cette page" }).first()).toHaveAttribute(
+    "href",
+    `/api/documents/${contract}/fichier#page=1`,
+  );
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan37-couverture-1440.png`, fullPage: true });
+
+  // L'extrait se relit dans sa page.
+  await values.getByRole("list", { name: "Garanties" }).getByRole("link", { name: "p. 2" }).first().click();
+  await expect(page.getByRole("heading", { name: "Page 2 sur 3", level: 1 })).toBeVisible();
+  await expect(page.locator("mark").first()).toContainText("Hospitalisation en chambre commune");
+  await expectNoA11yViolations(page);
+  await page.goBack();
+
+  // L'échéance attend la vérification ; ensuite seulement, elle se pose sur le document.
+  const deadline = page.getByRole("region", { name: "Échéance" });
+  await expect(deadline).toContainText("jamais sur une supposition");
+  await values.getByRole("button", { name: "C'est bien ça : Fin de la couverture" }).click();
+  await deadline.getByRole("button", { name: /Mettre l'échéance du .* sur le document/ }).click();
+  await expect(deadline.getByText("Échéance posée sur le document.")).toBeVisible();
+  expect((await getDocument(pool, contract, keyring))!.expiresOn).toBe("2027-12-31");
+  expect((await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ai_calls`)).rows[0]!.n).toBe(aiBefore);
+
+  // Un scan : rien n'est proposé, tout se saisit.
+  const scan = await store("Mutuelle scannée (e2e-37)", scannedPdf());
+  await page.goto(`/documents/${scan}`);
+  await page.getByRole("region", { name: "Couverture" }).getByRole("button", { name: "Lire le contrat sur place" }).click();
+  await expect(page.getByText("Saisie à la main : aucun texte lisible dans ce PDF (un scan ?).")).toBeVisible();
+  await expect(page.getByText("9 à vérifier", { exact: true })).toBeVisible();
+  const scanValues = page.getByRole("region", { name: "Ce que dit le document" });
+  await scanValues.getByText("Saisir").nth(0).click();
+  await scanValues.getByLabel("Organisme", { exact: true }).fill("Mutualité Exemple");
+  await scanValues.getByRole("button", { name: "Enregistrer : Organisme" }).click();
+  await expect(page.getByText("8 à vérifier", { exact: true })).toBeVisible();
+
+  // L'avenant : reconnu, rattaché d'un geste, il remplace la garantie du contrat.
+  const amendment = await store("Avenant mutuelle (e2e-37)", textPdf(FICTIVE_AMENDMENT));
+  await page.goto(`/documents/${amendment}`);
+  await page.getByRole("region", { name: "Couverture" }).getByRole("button", { name: "Lire le contrat sur place" }).click();
+  await expect(page.locator(".chip").filter({ hasText: "Avenant" })).toBeVisible();
+  const link = page.getByRole("region", { name: "Contrat de cet avenant" });
+  await link.getByRole("button", { name: "Rattacher à ce contrat" }).click();
+  await expect(link.getByText("Avenant rattaché.")).toBeVisible();
+  await page.goto(`/documents/${contract}/couverture`);
+  const withAmendments = page.getByRole("region", { name: "Avec les avenants" });
+  await expect(withAmendments.getByRole("listitem").filter({ hasText: "plafond 4 000 €" })).toContainText("modifié par avenant");
+
+  // Le même fichier déposé deux fois : signalé, rien de supprimé.
+  const twice = await store("Mutuelle fictive, deuxième dépôt (e2e-37)", textPdf(FICTIVE_CONTRACT));
+  await page.goto(`/documents/${twice}`);
+  await page.getByRole("region", { name: "Couverture" }).getByRole("button", { name: "Lire le contrat sur place" }).click();
+  await expect(page.getByText(/Même fichier que « Mutuelle fictive \(e2e-37\) » : garde une seule fiche\./)).toBeVisible();
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/documents/${contract}/couverture`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan37-couverture-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Zone verrouillée : la fiche et sa page ne s'affichent plus, la lecture est refusée.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+  await page.goto(`/documents/${contract}/couverture`);
+  await expect(page.getByRole("button", { name: /Reconfirmer/ })).toBeVisible();
+  await expect(page.getByText("Mutualité Exemple")).toHaveCount(0);
+  await page.goto(`/documents/${contract}/couverture/page/1`);
+  await expect(page.getByText("Mutualité Exemple")).toHaveCount(0);
+  const refused = await page.request.post(`/api/documents/${contract}/couverture/lire`, { data: {}, headers: { origin: E2E_BASE_URL } });
+  expect(refused.status()).toBe(403);
+  expect((await refused.json()).error).toBe("RECENT_AUTH_REQUIRED");
+  await reconfirm();
+
+  for (const id of [contract, scan, amendment, twice]) await deleteVaultDocument(pool, id, "owner");
 });

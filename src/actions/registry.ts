@@ -3,6 +3,7 @@ import * as agenda from "./agenda";
 import * as business from "./business";
 import * as cockpit from "./cockpit";
 import * as crm from "./crm";
+import * as documents from "./documents";
 import * as finances from "./finances";
 import * as hof from "./hall-of-fame";
 import * as health from "./health";
@@ -95,6 +96,14 @@ const ACTIONS = {
   "budget.fixed_cost.create": finances.createFixedCostAction,
   "budget.fixed_cost.update": finances.updateFixedCostAction,
   "budget.fixed_cost.delete": finances.deleteFixedCostAction,
+  "documents.coverage.analyze": documents.analyzeCoverageAction,
+  "documents.coverage.manual": documents.startManualCoverageAction,
+  "documents.coverage.field.set": documents.setCoverageFieldAction,
+  "documents.coverage.field.confirm": documents.confirmCoverageFieldAction,
+  "documents.coverage.link": documents.linkAmendmentAction,
+  "documents.coverage.kind": documents.setCoverageKindAction,
+  "documents.coverage.apply_end": documents.applyCoverageEndAction,
+  "documents.coverage.delete": documents.deleteCoverageAction,
   "health.profile.save": health.saveProfileAction,
   "health.condition.create": health.createConditionAction,
   "health.condition.update": health.updateConditionAction,
