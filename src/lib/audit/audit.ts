@@ -176,6 +176,7 @@ export const AUDIT_ACTIONS = [
   "business.allowance_changed",
   "business.funding_changed",
   "business.payout_changed",
+  "business.tax_param_changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

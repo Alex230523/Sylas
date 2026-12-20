@@ -1,20 +1,17 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { HISTORY_LABELS, HISTORY_RANGES, PAYOUT_LABELS, type HistoryRange } from "@/domains/business/format";
-import { ROYALTIES_CAP_2026_EUR, TAX_NOTES, TAX_NOTES_CHECKED_ON } from "@/domains/business/tax-notes";
+import { HISTORY_LABELS, HISTORY_RANGES, type HistoryRange } from "@/domains/business/format";
 import { localDate } from "@/lib/time";
 import { signed } from "@/domains/business/project-card";
 import { Empty } from "../hud";
 import { SwitchButtons, Switcher } from "../switcher";
-import { formatDay, formatLongDate, formatTime } from "../format";
-import { PayoutForm, ProjectDescription, ProjectSettingsControls, RemoveButton, WindowOpened } from "./forms";
+import { formatDay, formatTime } from "../format";
+import { ProjectDescription, ProjectSettingsControls, WindowOpened } from "./forms";
+import { PayoutsBlock } from "./project-payouts";
 import { AllowancesBlock, ClubChips, ClubIndicators } from "./project-club";
 import { ClubFinanceBlock } from "./project-club-finance";
 import { ActivityIndicators, ActivityPanels, activityLine } from "./project-app-activity";
 import type { ProjectWindowData } from "@/server/project-window";
-
-const EUR = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
-const eur = (n: number) => EUR.format(n);
 
 /**
  * Le contenu d'une fenêtre de projet (lot 14B) : à faire et rappels, chiffres
@@ -279,102 +276,5 @@ function NotesBlock({ data }: { data: ProjectWindowData }) {
         · écris une nouvelle note là-bas, elle sera rangée dans ce projet.
       </p>
     </details>
-  );
-}
-
-function PayoutsBlock({ data }: { data: ProjectWindowData }) {
-  const block = data.payouts!;
-  const y = block.year;
-  const royalties = y.byKind.royalties;
-  const dividends = y.byKind.dividend;
-  return (
-    <section aria-labelledby="pw-payouts" className="pw-section pw-mine">
-      <div className="row">
-        <h3 id="pw-payouts">
-          Ce que {data.context.label} me rapporte · {y.year}
-        </h3>
-        <span className="tiny">
-          {eur(y.grossEur)} bruts · {eur(y.netEur)} après précompte
-        </span>
-      </div>
-      <div className="pw-cards three">
-        <article className="pw-card">
-          <h4>Droits d&apos;auteur</h4>
-          <strong className="pw-amount mono">{eur(royalties.grossEur)}</strong>
-          <div
-            className="pw-bar"
-            role="progressbar"
-            aria-label="Part du plafond annuel des droits d'auteur"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.min(100, Math.round((royalties.grossEur / ROYALTIES_CAP_2026_EUR) * 100))}
-          >
-            <span style={{ width: `${Math.min(100, (royalties.grossEur / ROYALTIES_CAP_2026_EUR) * 100)}%` }} />
-          </div>
-          <dl className="sheet-facts">
-            <div>
-              <dt>Plafond annuel 2026</dt>
-              <dd>{eur(ROYALTIES_CAP_2026_EUR)}</dd>
-            </div>
-            <div>
-              <dt>Précompte retenu</dt>
-              <dd>{eur(royalties.withheldEur)}</dd>
-            </div>
-          </dl>
-        </article>
-        <article className="pw-card">
-          <h4>Dividendes</h4>
-          <strong className="pw-amount mono">{eur(dividends.grossEur)}</strong>
-          <dl className="sheet-facts">
-            <div>
-              <dt>Précompte retenu</dt>
-              <dd>{eur(dividends.withheldEur)}</dd>
-            </div>
-          </dl>
-        </article>
-        <article className="pw-card">
-          <h4>Versements reçus</h4>
-          {block.rows.length === 0 ? (
-            <Empty>Aucun versement noté.</Empty>
-          ) : (
-            <ul className="facts-list">
-              {block.rows.slice(0, 6).map((p) => (
-                <li key={p.id}>
-                  <span className="mono tiny">{formatDay(p.paidOn)}</span>
-                  <span className="fact-text">{PAYOUT_LABELS[p.kind]}</span>
-                  <span className="mono">{eur(p.grossEur)}</span>
-                  <RemoveButton
-                    path={`/api/business/payouts/${p.id}`}
-                    label={`le versement du ${formatDay(p.paidOn)}`}
-                    question={`Retirer le versement du ${formatDay(p.paidOn)} ?`}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          {block.previous.length > 0 && (
-            <p className="tiny soft">{block.previous.map((p) => `${p.year} : ${eur(p.grossEur)}`).join(" · ")}</p>
-          )}
-          <details id="pw-action-versement" open={data.focus === "versement" || undefined}>
-            <summary className="btn small">Noter un versement</summary>
-            <PayoutForm contextId={data.context.id} today={data.today} />
-          </details>
-        </article>
-      </div>
-      <div className="pw-card">
-        <h4>Repères à voir avec ton comptable</h4>
-        <ul className="pw-notes">
-          {TAX_NOTES.map((n) => (
-            <li key={n.title}>
-              <strong>{n.title}.</strong> {n.text}
-            </li>
-          ))}
-        </ul>
-        <p className="tiny soft">
-          Repères généraux relevés le {formatLongDate(new Date(`${TAX_NOTES_CHECKED_ON}T12:00:00Z`))}, pas un conseil fiscal : les règles
-          changent chaque année.
-        </p>
-      </div>
-    </section>
   );
 }

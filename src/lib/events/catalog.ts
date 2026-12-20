@@ -401,7 +401,13 @@ export const EVENT_SCHEMAS = {
     action: z.enum(["created", "updated", "archived", "installment_added", "installment_removed", "receipt_linked", "receipt_unlinked"]),
     kind: z.enum(["sponsor", "subsidy"]),
   }),
-  "business.payout_changed": z.object({ action: z.enum(["created", "deleted"]), kind: z.enum(["royalties", "dividend", "other"]) }),
+  "business.payout_changed": z.object({
+    // Plan unique 34 : correction et rapprochement avec une rentrée du compte personnel (jamais un montant).
+    action: z.enum(["created", "deleted", "updated", "receipt_linked", "receipt_unlinked"]),
+    kind: z.enum(["royalties", "dividend", "other"]),
+  }),
+  // Plan unique 34 : un repère fiscal validé ou dévalidé par Alex (jamais sa valeur).
+  "business.tax_param_changed": z.object({ action: z.enum(["validated", "unvalidated"]) }),
   // Plan unique 28 : statut ou étoile d'un projet (jamais son nom).
   "project.settings_changed": z.object({
     status: z.enum(["active", "waiting", "archived"]),
@@ -600,6 +606,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "business.allowance_changed": "Projets : journée défrayée",
   "business.funding_changed": "Projets : sponsor ou subside",
   "business.payout_changed": "Projets : versement reçu",
+  "business.tax_param_changed": "Projets : repère fiscal validé",
   "project.settings_changed": "Projets : statut ou favori",
   "project.seen": "Projets : fenêtre ouverte",
   "ai.prices_updated": "IA : prix d'un modèle",

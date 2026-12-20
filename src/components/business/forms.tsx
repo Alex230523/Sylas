@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  ALLOWANCE_KINDS,
-  ALLOWANCE_LABELS,
-  DEFAULT_WITHHOLDING,
-  PAYOUT_KINDS,
-  PAYOUT_LABELS,
-  type PayoutKind,
-} from "@/domains/business/format";
+import { ALLOWANCE_KINDS, ALLOWANCE_LABELS } from "@/domains/business/format";
 import { PROJECT_STATUS_LABELS, PROJECT_STATUSES, type ProjectStatus } from "@/domains/business/project-arrange";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
@@ -293,74 +286,6 @@ export function FundingForm({
       <div className="cluster" style={{ gridColumn: "1 / -1" }}>
         <button type="submit" className="btn" disabled={busy}>
           {sponsor ? "Ajouter le sponsor" : "Ajouter le subside"}
-        </button>
-        <Feedback error={error} notice={notice} />
-      </div>
-    </form>
-  );
-}
-
-/** Un versement reçu : le précompte habituel de sa nature est proposé. */
-export function PayoutForm({ contextId, today }: { contextId: string; today: string }) {
-  const { busy, error, notice, run } = useAction();
-  const [kind, setKind] = useState<PayoutKind>("royalties");
-  return (
-    <form
-      className="form-grid"
-      aria-label="Noter un versement"
-      onSubmit={submitHandler(async (data, form) => {
-        const ok = await run(
-          () =>
-            api("/api/business/payouts", {
-              body: {
-                contextId,
-                kind: value(data, "kind"),
-                paidOn: value(data, "paidOn"),
-                grossEur: Number(value(data, "grossEur")),
-                withholdingRate: Number(value(data, "withholding")) / 100,
-                note: optional(data, "note"),
-              },
-            }),
-          "Versement noté.",
-        );
-        if (ok) form.reset();
-      })}
-    >
-      <label className="field">
-        <span>Nature</span>
-        <select className="input select" name="kind" value={kind} onChange={(e) => setKind(e.target.value as PayoutKind)}>
-          {PAYOUT_KINDS.map((k) => (
-            <option key={k} value={k}>
-              {PAYOUT_LABELS[k]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span>Reçu le</span>
-        <input className="input" name="paidOn" type="date" required defaultValue={today} />
-      </label>
-      <label className="field">
-        <span>Montant brut (€)</span>
-        <input className="input" name="grossEur" type="number" min={0.01} step={0.01} required />
-      </label>
-      <label className="field">
-        <span>Précompte retenu (%)</span>
-        <input
-          key={kind}
-          className="input"
-          name="withholding"
-          type="number"
-          min={0}
-          max={100}
-          step={0.1}
-          required
-          defaultValue={DEFAULT_WITHHOLDING[kind] * 100}
-        />
-      </label>
-      <div className="cluster" style={{ gridColumn: "1 / -1" }}>
-        <button type="submit" className="btn" disabled={busy}>
-          Noter le versement
         </button>
         <Feedback error={error} notice={notice} />
       </div>

@@ -23,6 +23,16 @@ import {
   removeInstallment,
   unlinkReceipt,
 } from "../domains/business/club-finance";
+import {
+  linkPayoutReceipt,
+  payoutPatchSchema,
+  payoutReceiptSchema,
+  setTaxValidation,
+  taxValidationSchema,
+  unlinkPayoutReceipt,
+  updatePayout,
+} from "../domains/business/personal-income";
+import { localDate } from "../lib/time";
 import { defineAction } from "./action";
 
 /**
@@ -153,6 +163,49 @@ export const deletePayoutAction = defineAction({
   agents: "validation",
   input: id,
   run: ({ db, actor, meta }, input) => deletePayout(db, input.id, actor, meta),
+});
+
+/** Plan unique 34 : corriger un versement (montant, date, précompte, nature). */
+export const updatePayoutAction = defineAction({
+  name: "business.payout.update",
+  module: "cockpit",
+  summary: "Corriger un versement reçu d'une société",
+  effect: "update",
+  agents: "validation",
+  input: z.strictObject({ id: z.uuid(), patch: payoutPatchSchema }),
+  run: ({ db, actor, meta }, input) => updatePayout(db, input.id, input.patch, actor, meta),
+});
+
+/** Plan unique 34 : reconnaître la rentrée du compte personnel qui correspond à un versement. */
+export const linkPayoutReceiptAction = defineAction({
+  name: "business.payout.receipt.link",
+  module: "cockpit",
+  summary: "Rapprocher un versement d'une rentrée du compte personnel",
+  effect: "update",
+  agents: "validation",
+  input: payoutReceiptSchema,
+  run: ({ db, actor, meta }, input) => linkPayoutReceipt(db, input, actor, meta),
+});
+
+export const unlinkPayoutReceiptAction = defineAction({
+  name: "business.payout.receipt.unlink",
+  module: "cockpit",
+  summary: "Défaire le rapprochement d'un versement",
+  effect: "update",
+  agents: "validation",
+  input: z.strictObject({ payoutId: z.uuid() }),
+  run: ({ db, actor, meta }, input) => unlinkPayoutReceipt(db, input.payoutId, actor, meta),
+});
+
+/** Plan unique 34 : un repère fiscal n'entre dans un calcul qu'une fois validé par Alex. Une IA ne le valide pas. */
+export const setTaxValidationAction = defineAction({
+  name: "business.tax_param.validate",
+  module: "cockpit",
+  summary: "Valider ou dévalider un repère fiscal (plafond, taux) pour une année",
+  effect: "update",
+  agents: "forbidden",
+  input: taxValidationSchema,
+  run: ({ db, actor, meta }, input) => setTaxValidation(db, input, localDate(), actor, meta),
 });
 
 /** Plan unique 28 : le statut (actif, en attente, archivé) et l'étoile d'un projet. Comme tout le module, une IA le propose, Alex valide. */

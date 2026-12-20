@@ -120,34 +120,66 @@ export const PAYOUT_LABELS: Record<PayoutKind, string> = {
   other: "Autre versement",
 };
 
-/** Précompte proposé à la saisie : 15 % sur des droits d'auteur, 30 % sur un dividende ordinaire. */
-export const DEFAULT_WITHHOLDING: Record<PayoutKind, number> = { royalties: 0.15, dividend: 0.3, other: 0 };
+export type Payout = { kind: PayoutKind; paidOn: string; grossEur: number; withholdingRate: number | null };
 
-export type Payout = { kind: PayoutKind; paidOn: string; grossEur: number; withholdingRate: number };
+type KindTotals = { grossEur: number; withheldEur: number; netEur: number | null; count: number; unknown: number };
 
 export type YearPayouts = {
   year: number;
   grossEur: number;
+  /** Précompte retenu des versements dont le taux est connu. */
   withheldEur: number;
-  netEur: number;
-  byKind: Record<PayoutKind, { grossEur: number; withheldEur: number }>;
+  /** Null dès qu'un versement de l'année n'a pas de précompte connu : un net partiel serait faux. */
+  netEur: number | null;
+  /** Versements de l'année sans précompte connu. */
+  unknown: number;
+  count: number;
+  byKind: Record<PayoutKind, KindTotals>;
 };
 
-/** Les versements d'une année, par nature : brut, précompte retenu, net. */
+/** Les versements d'une année, par nature : brut, précompte retenu (celui du relevé), net. */
 export function payoutsOfYear(payouts: readonly Payout[], year: number): YearPayouts {
-  const byKind = Object.fromEntries(PAYOUT_KINDS.map((k) => [k, { grossEur: 0, withheldEur: 0 }])) as YearPayouts["byKind"];
+  const byKind = Object.fromEntries(
+    PAYOUT_KINDS.map((k) => [k, { grossEur: 0, withheldEur: 0, netEur: 0, count: 0, unknown: 0 }]),
+  ) as Record<PayoutKind, KindTotals>;
   for (const p of payouts) {
     if (!p.paidOn.startsWith(`${year}-`)) continue;
-    byKind[p.kind].grossEur += p.grossEur;
-    byKind[p.kind].withheldEur += p.grossEur * p.withholdingRate;
+    const k = byKind[p.kind];
+    k.count += 1;
+    k.grossEur += p.grossEur;
+    if (p.withholdingRate === null) k.unknown += 1;
+    else k.withheldEur += round2(p.grossEur * p.withholdingRate);
   }
   for (const k of PAYOUT_KINDS) {
-    byKind[k].grossEur = round2(byKind[k].grossEur);
-    byKind[k].withheldEur = round2(byKind[k].withheldEur);
+    const t = byKind[k];
+    t.grossEur = round2(t.grossEur);
+    t.withheldEur = round2(t.withheldEur);
+    t.netEur = t.unknown ? null : round2(t.grossEur - t.withheldEur);
   }
-  const grossEur = round2(PAYOUT_KINDS.reduce((n, k) => n + byKind[k].grossEur, 0));
-  const withheldEur = round2(PAYOUT_KINDS.reduce((n, k) => n + byKind[k].withheldEur, 0));
-  return { year, grossEur, withheldEur, netEur: round2(grossEur - withheldEur), byKind };
+  const sum = (f: (t: KindTotals) => number) => round2(PAYOUT_KINDS.reduce((n, k) => n + f(byKind[k]), 0));
+  const grossEur = sum((t) => t.grossEur);
+  const withheldEur = sum((t) => t.withheldEur);
+  const unknown = sum((t) => t.unknown);
+  return {
+    year,
+    grossEur,
+    withheldEur,
+    netEur: unknown ? null : round2(grossEur - withheldEur),
+    unknown,
+    count: sum((t) => t.count),
+    byKind,
+  };
+}
+
+/** Les années où un versement a été noté, de la plus récente à la plus ancienne. */
+export function payoutYears(payouts: readonly Pick<Payout, "paidOn">[]): number[] {
+  return [...new Set(payouts.map((p) => Number(p.paidOn.slice(0, 4))))].sort((a, b) => b - a);
+}
+
+/** Écart entre le net attendu d'un versement et la rentrée rapprochée ; null si le net n'est pas connu. */
+export function receiptGap(p: Pick<Payout, "grossEur" | "withholdingRate">, receivedEur: number): number | null {
+  if (p.withholdingRate === null) return null;
+  return round2(receivedEur - round2(p.grossEur - round2(p.grossEur * p.withholdingRate)));
 }
 
 export const HISTORY_RANGES = { "7j": 7, "1m": 30, "1a": 365 } as const;
