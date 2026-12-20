@@ -7430,3 +7430,20 @@ strong.pw-amount {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Plan unique 38 : demandes de remboursement. */
+.claim-list {
+  gap: 12px;
+}
+.claim-item {
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.claim-warning {
+  color: var(--warn);
+}
+.claim-item fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}

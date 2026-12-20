@@ -19,6 +19,7 @@ import {
   LIST_FIELDS,
   sameContract,
   SCALAR_FIELDS,
+  type Citation,
   type CoverageFields,
   type CoverageKind,
   type EffectiveItem,
@@ -41,7 +42,7 @@ type Meta = { ipAddress?: string | null; userAgent?: string | null };
 
 export const COVERAGE_CONTEXT = (documentId: string) => `document:${documentId}:coverage`;
 
-type Stored = {
+export type Stored = {
   fields: CoverageFields;
   pages: number;
   illegiblePages: number[];
@@ -49,13 +50,22 @@ type Stored = {
   fileHash: string | null;
   /** Pourquoi la saisie est à la main (extraction interdite, choix d'Alex), s'il y a lieu. */
   manualReason: string | null;
+  /** Plan unique 38 : fiche née d'un contrat de travail, les lignes qui mentionnent l'assurance et les annexes citées. */
+  mentions?: Citation[];
+  annexesRequested?: { label: string; citation: Citation }[];
 };
 
-type Row = {
+export type CoverageOrigin = "document" | "employment";
+export type CoverageActivation = "pending" | "active" | "ended";
+
+export type Row = {
   document_item_id: string;
   kind: CoverageKind;
   read_status: "done" | "unreadable" | "manual";
   base_document_id: string | null;
+  origin: CoverageOrigin;
+  activation: CoverageActivation;
+  annex_document_id: string | null;
   data_enc: string;
   updated_at: Date;
 };
@@ -78,14 +88,15 @@ export function extractionPolicy(document: Pick<DocumentRecord, "storage" | "cat
   return { allowed: true };
 }
 
-function readRow(keyring: Keyring, row: Row): Stored {
+export function readRow(keyring: Keyring, row: Row): Stored {
   return JSON.parse(openText(keyring, row.data_enc, COVERAGE_CONTEXT(row.document_item_id))!) as Stored;
 }
 
 async function rows(db: Queryable): Promise<Row[]> {
   return (
     await db.query<Row>(
-      `SELECT c.document_item_id, c.kind, c.read_status, c.base_document_id, c.data_enc, c.updated_at
+      `SELECT c.document_item_id, c.kind, c.read_status, c.base_document_id, c.origin, c.activation, c.annex_document_id,
+              c.data_enc, c.updated_at
          FROM document_coverages c JOIN items i ON i.id = c.document_item_id
         WHERE i.archived_at IS NULL
         ORDER BY c.created_at`,
@@ -93,17 +104,17 @@ async function rows(db: Queryable): Promise<Row[]> {
   ).rows;
 }
 
-async function lockRow(db: Queryable, documentId: string): Promise<Row | undefined> {
+export async function lockRow(db: Queryable, documentId: string): Promise<Row | undefined> {
   return (
     await db.query<Row>(
-      `SELECT document_item_id, kind, read_status, base_document_id, data_enc, updated_at
+      `SELECT document_item_id, kind, read_status, base_document_id, origin, activation, annex_document_id, data_enc, updated_at
          FROM document_coverages WHERE document_item_id = $1 FOR UPDATE`,
       [documentId],
     )
   ).rows[0];
 }
 
-async function write(
+export async function write(
   db: Queryable,
   keyring: Keyring,
   documentId: string,
@@ -119,9 +130,10 @@ async function write(
   );
 }
 
-type ChangeAction = "analyzed" | "manual" | "updated" | "confirmed" | "linked" | "unlinked" | "end_applied" | "deleted";
+type ChangeAction =
+  "analyzed" | "manual" | "updated" | "confirmed" | "linked" | "unlinked" | "end_applied" | "deleted" | "activated" | "ended";
 
-async function changed(db: Queryable, actor: Actor, documentId: string, action: ChangeAction, toCheck: number): Promise<void> {
+export async function changed(db: Queryable, actor: Actor, documentId: string, action: ChangeAction, toCheck: number): Promise<void> {
   // Des nombres et un verbe : jamais une garantie, un organisme ni une date.
   await emitEvent(db, { type: "document.coverage_changed", actor, itemId: documentId, payload: { action, toCheck } });
 }
@@ -364,6 +376,18 @@ export type CoverageSummary = {
   /** Lues, pas encore relues : à ne pas prendre pour vérifiées. */
   proposed: number;
   baseDocumentId: string | null;
+  origin: CoverageOrigin;
+  activation: CoverageActivation;
+  annexDocumentId: string | null;
+};
+
+/** Ce qu'une demande de remboursement peut citer : seulement des lignes vérifiées ou saisies par Alex. */
+export type VerifiedTerms = {
+  /** D'où viennent ces lignes : la fiche elle-même, ou l'annexe reliée (contrat de travail). */
+  source: "own" | "annex";
+  guarantees: string[];
+  proofs: string[];
+  deadlines: string[];
 };
 
 export type Coverage = CoverageSummary & {
@@ -380,7 +404,27 @@ export type Coverage = CoverageSummary & {
   amendments: { documentId: string; title: string; effectiveOn: string | null }[];
   effective: Record<ListFieldName, EffectiveItem[]> | null;
   contracts: { documentId: string; title: string }[];
+  /** Contrat de travail : les lignes qui mentionnent l'assurance, les annexes citées, l'annexe reliée. */
+  mentions: Citation[];
+  annexesRequested: { label: string; citation: Citation }[];
+  annex: { documentId: string; title: string } | null;
+  annexCandidates: { documentId: string; title: string }[];
+  verified: VerifiedTerms;
 };
+
+const usable = (field: CoverageFields[ListFieldName]) =>
+  field.status === "confirmed" || field.status === "manual" ? field.items.map((i) => i.text) : [];
+
+/** Les lignes vérifiées qui comptent pour une demande : celles de l'annexe pour un contrat de travail qui en a une. */
+export function verifiedTerms(own: CoverageFields, annex: CoverageFields | null): VerifiedTerms {
+  const fields = annex ?? own;
+  return {
+    source: annex ? "annex" : "own",
+    guarantees: usable(fields.guarantees),
+    proofs: usable(fields.proofs),
+    deadlines: usable(fields.deadlines),
+  };
+}
 
 async function titles(db: Queryable, keyring: Keyring, ids: readonly string[]): Promise<Map<string, string>> {
   const map = new Map<string, string>();
@@ -403,6 +447,9 @@ function summary(row: Row, data: Stored, title: string): CoverageSummary {
     toCheck: countToCheck(data.fields),
     proposed: countProposed(data.fields),
     baseDocumentId: row.base_document_id,
+    origin: row.origin,
+    activation: row.activation,
+    annexDocumentId: row.annex_document_id,
   };
 }
 
@@ -482,6 +529,13 @@ export async function getCoverage(db: Queryable, keyring: Keyring, documentId: s
     amendments,
     effective,
     contracts: contracts.map((r) => ({ documentId: r.document_item_id, title: title(r.document_item_id) })),
+    mentions: data.mentions ?? [],
+    annexesRequested: data.annexesRequested ?? [],
+    annex: row.annex_document_id ? { documentId: row.annex_document_id, title: title(row.annex_document_id) } : null,
+    annexCandidates: others
+      .filter((r) => r.origin === "document")
+      .map((r) => ({ documentId: r.document_item_id, title: title(r.document_item_id) })),
+    verified: verifiedTerms(data.fields, row.annex_document_id ? (decoded.get(row.annex_document_id)?.fields ?? null) : null),
   };
 }
 

@@ -4,6 +4,8 @@ import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { AppError } from "@/lib/errors";
 import { coveragePageText, getCoverage } from "@/domains/documents/coverage";
+import { getHint } from "@/domains/documents/employment";
+import { getDocument } from "@/domains/documents/documents";
 import { FIELD_NAMES, type Citation } from "@/domains/documents/coverage-extract";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -35,7 +37,9 @@ export default async function CoveragePageText({ params }: { params: Promise<{ i
   const pool = getPool();
   const keyring = getKeyring();
   const coverage = await getCoverage(pool, keyring, id);
-  if (!coverage || !Number.isInteger(page)) notFound();
+  // Plan unique 38 : un contrat de travail relevé au dépôt a ses citations avant d'avoir une fiche.
+  const hint = coverage ? null : await getHint(pool, keyring, id);
+  if ((!coverage && !hint) || !Number.isInteger(page)) notFound();
   let read: { text: string; pages: number };
   try {
     read = await coveragePageText(pool, keyring, id, page, "owner");
@@ -44,11 +48,17 @@ export default async function CoveragePageText({ params }: { params: Promise<{ i
     throw error;
   }
   const citations: Citation[] = [];
-  for (const name of FIELD_NAMES) {
-    const field = coverage.fields[name];
-    if ("items" in field) for (const item of field.items) if (item.citation) citations.push(item.citation);
-    if ("citations" in field) citations.push(...field.citations, ...field.candidates.map((c) => c.citation));
+  if (coverage) {
+    for (const name of FIELD_NAMES) {
+      const field = coverage.fields[name];
+      if ("items" in field) for (const item of field.items) if (item.citation) citations.push(item.citation);
+      if ("citations" in field) citations.push(...field.citations, ...field.candidates.map((c) => c.citation));
+    }
+    citations.push(...coverage.mentions, ...coverage.annexesRequested.map((a) => a.citation));
+  } else if (hint) {
+    citations.push(...hint.mentions, ...hint.annexes.map((a) => a.citation));
   }
+  const title = coverage?.title ?? (await getDocument(pool, id, keyring))?.title ?? "Document";
   const excerpts = new Set(citations.filter((c) => c.page === page).map((c) => c.excerpt));
   const lines = read.text.split("\n");
   const first = lines.findIndex((l) => excerpts.has(l.replace(/\s+/g, " ").trim()));
@@ -57,7 +67,13 @@ export default async function CoveragePageText({ params }: { params: Promise<{ i
     <div className="stack">
       <div>
         <p className="mono tiny muted">
-          <Link href={`/documents/${id}`}>{coverage.title}</Link> / <Link href={`/documents/${id}/couverture`}>Couverture</Link>
+          <Link href={`/documents/${id}`}>{title}</Link>
+          {coverage && (
+            <>
+              {" "}
+              / <Link href={`/documents/${id}/couverture`}>Couverture</Link>
+            </>
+          )}
         </p>
         <h1 className="page-title">
           Page {page} sur {read.pages}

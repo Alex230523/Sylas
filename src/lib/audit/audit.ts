@@ -107,6 +107,8 @@ export const AUDIT_ACTIONS = [
   "documents.read_by_ai",
   "documents.coverage_analyzed",
   "documents.coverage_deleted",
+  "documents.coverage_activated",
+  "documents.claim_deleted",
   "documents.paperless_connected",
   "documents.import_requested",
   "documents.import_retried",

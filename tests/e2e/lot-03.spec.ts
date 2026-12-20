@@ -9,7 +9,7 @@ import { handleLowStock } from "../../src/automations/health-reminders";
 import { getHealthProfile } from "../../src/domains/health/dossier";
 import { runAction } from "../../src/actions/run";
 import { deleteVaultDocument, getDocument, storeInVault } from "../../src/domains/documents/documents";
-import { FICTIVE_AMENDMENT, FICTIVE_CONTRACT, scannedPdf, textPdf } from "../support/fictive-pdf";
+import { FICTIVE_AMENDMENT, FICTIVE_ANNEX, FICTIVE_CONTRACT, FICTIVE_EMPLOYMENT, scannedPdf, textPdf } from "../support/fictive-pdf";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
 import { expectNoA11yViolations } from "./a11y";
@@ -676,4 +676,128 @@ test("plan 37 : mutuelle — contrat lu sur place, valeurs sourcées, page relue
   await reconfirm();
 
   for (const id of [contract, scan, amendment, twice]) await deleteVaultDocument(pool, id, "owner");
+});
+
+test("plan 38 : assurance de l'employeur — relevée au dépôt, annexe demandée, activée seulement une fois vérifiée, remboursement suivi, rappel neutre annulé, doublon", async () => {
+  // Le dépôt passe par la vraie route du coffre : c'est là que le contrat de travail est relevé.
+  const deposit = async (title: string, pages: string[][], category: string) => {
+    const response = await page.request.post("/api/documents/coffre", {
+      headers: { origin: E2E_BASE_URL },
+      multipart: {
+        fichier: { name: "document-fictif.pdf", mimeType: "application/pdf", buffer: textPdf(pages) },
+        titre: title,
+        categorie: category,
+      },
+    });
+    expect(response.status()).toBe(201);
+    return ((await response.json()) as { id: string }).id;
+  };
+  const outboxBefore = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM mail_outbox`)).rows[0]!.n;
+  await reconfirm();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const employment = await deposit("Contrat de travail (e2e-38)", FICTIVE_EMPLOYMENT, "contrat");
+
+  // La proposition : la mention avec sa page, l'annexe à demander ; rien d'activé.
+  await page.goto(`/documents/${employment}`);
+  const panel = page.getByRole("region", { name: "Couverture" });
+  await expect(panel).toContainText("mentionne une assurance collective");
+  await expect(panel.getByRole("list", { name: "Où le contrat parle d'assurance" })).toContainText(
+    "p. 2 · « Le travailleur bénéficie de l'assurance hospitalisation collective",
+  );
+  await panel.getByRole("button", { name: "Ajouter la demande à mes tâches : annexe 3" }).click();
+  await expect(panel.getByText("Tâche ajoutée : rien n'a été envoyé.")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await panel.getByRole("button", { name: "Proposer une couverture à confirmer" }).click();
+  await expect(page).toHaveURL(new RegExp(`/documents/${employment}/couverture$`));
+  await expect(page.locator(".chip").filter({ hasText: "À confirmer" })).toBeVisible();
+  const employer = page.getByRole("region", { name: "Assurance de l'employeur" });
+  await employer.getByRole("button", { name: "Activer la couverture" }).click();
+  await expect(employer.getByText(/la mention de l'employeur ne suffit pas/)).toBeVisible();
+  await expect(page.getByRole("region", { name: /Demandes de remboursement/ })).toContainText("Couverture à confirmer");
+
+  // L'annexe : déposée, lue sur place, ses garanties, justificatifs et délais vérifiés.
+  const annex = await deposit("Annexe 3 assurance groupe (e2e-38)", FICTIVE_ANNEX, "sante");
+  await page.goto(`/documents/${annex}`);
+  await page.getByRole("region", { name: "Couverture" }).getByRole("button", { name: "Lire le contrat sur place" }).click();
+  const values = page.getByRole("region", { name: "Ce que dit le document" });
+  for (const label of ["Garanties", "Justificatifs", "Délais"]) {
+    await values.getByRole("button", { name: `C'est bien ça : ${label}` }).click();
+    await expect(values.getByRole("button", { name: `C'est bien ça : ${label}` })).toHaveCount(0);
+  }
+
+  // Reliée, l'annexe permet d'activer.
+  await page.goto(`/documents/${employment}/couverture`);
+  await employer.getByLabel("Annexe qui décrit l'assurance").selectOption({ label: "Annexe 3 assurance groupe (e2e-38)" });
+  await employer.getByRole("button", { name: "Relier l'annexe" }).click();
+  await expect(employer.getByText("Annexe reliée.")).toBeVisible();
+  await expect(employer).toContainText("2 vérifiées");
+  await employer.getByRole("button", { name: "Activer la couverture" }).click();
+  await expect(page.locator(".chip").filter({ hasText: "Active" })).toBeVisible();
+
+  // Une demande : la limite part du fait et de la clause vérifiée ; le rappel est une tâche neutre.
+  const claims = page.getByRole("region", { name: /Demandes de remboursement/ });
+  await claims.getByText("Nouvelle demande").click();
+  // Le fait il y a 20 jours : limite dans 10 jours, rappel dans 3 (dans la vue « À venir » de 14 jours).
+  const fact = addDays(today, -20);
+  await claims.getByLabel("Date du fait").fill(fact);
+  await claims.getByLabel("Délai à respecter (vérifié)").selectOption("Déclarer le sinistre dans les 30 jours");
+  await claims.getByRole("button", { name: "Ouvrir la demande" }).click();
+  await expect(claims.getByText("Demande ouverte : rien n'a été envoyé.")).toBeVisible();
+  const card = claims.getByRole("list", { name: "Demandes de remboursement" }).getByRole("listitem").first();
+  await expect(card).toContainText("À préparer");
+  await expect(card).toContainText("À envoyer avant le");
+  await expect(card).toContainText("Rappel le");
+  const reminder = (
+    await pool.query<{ title: string; summary: string | null }>(
+      `SELECT i.title, i.summary FROM coverage_claims c JOIN items i ON i.id = c.reminder_task_id WHERE c.coverage_document_id = $1`,
+      [employment],
+    )
+  ).rows[0]!;
+  expect(reminder).toEqual({ title: "Demande de remboursement à envoyer", summary: null });
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan38-employeur-1440.png`, fullPage: true });
+
+  // Les tâches à venir (et l'agenda) ne montrent que le titre neutre.
+  await page.goto("/taches?vue=a-venir");
+  await expect(page.getByText("Demande de remboursement à envoyer").first()).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/plafond|Hospitalisation :/);
+
+  // Rappel annulé, puis « J'ai envoyé » : SYLAS n'envoie rien.
+  await page.goto(`/documents/${employment}/couverture`);
+  await card.getByRole("button", { name: /^Annuler le rappel/ }).click();
+  await expect(card.getByText("Rappel annulé.").first()).toBeVisible();
+  await card.getByRole("button", { name: /^J'ai envoyé/ }).click();
+  await card.getByRole("button", { name: "Confirmer : Envoyé" }).click();
+  await expect(card.locator(".chip").filter({ hasText: "Envoyé" })).toBeVisible();
+  expect((await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM mail_outbox`)).rows[0]!.n).toBe(outboxBefore);
+
+  // Doublon de dépôt : le même contrat n'est pas reproposé.
+  const twice = await deposit("Contrat de travail, copie (e2e-38)", FICTIVE_EMPLOYMENT, "contrat");
+  await page.goto(`/documents/${twice}`);
+  await expect(page.getByRole("region", { name: "Couverture" })).toContainText("Même fichier qu'un contrat déjà déposé");
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/documents/${employment}/couverture`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan38-employeur-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Zone verrouillée : ouvrir une demande est refusé.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+  const refused = await page.request.post(`/api/documents/${employment}/couverture/demandes`, {
+    data: { triggerKind: "autre", triggerOn: today, guarantee: "x" },
+    headers: { origin: E2E_BASE_URL },
+  });
+  expect(refused.status()).toBe(403);
+  await reconfirm();
+
+  await pool.query(
+    `UPDATE items SET archived_at = now() WHERE kind = 'task' AND archived_at IS NULL
+        AND title IN ('Demande de remboursement à envoyer', 'Demander « annexe 3 » de l''assurance à l''employeur')`,
+  );
+  for (const id of [employment, annex, twice]) await deleteVaultDocument(pool, id, "owner");
 });

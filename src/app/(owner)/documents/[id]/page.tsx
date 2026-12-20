@@ -12,6 +12,8 @@ import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { localDate } from "@/lib/time";
 import { DocumentReading } from "@/components/documents/document-reading";
 import { CoverageStart } from "@/components/documents/coverage-forms";
+import { EmploymentHint } from "@/components/documents/employer-forms";
+import { getHint } from "@/domains/documents/employment";
 import { extractionPolicy, getCoverage } from "@/domains/documents/coverage";
 import { coverageState } from "@/domains/documents/coverage-extract";
 import { getDocument } from "@/domains/documents/documents";
@@ -33,13 +35,15 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const pool = getPool();
   const document = await getDocument(pool, id, recent ? getKeyring() : null);
   if (!document) notFound();
-  const [links, contexts, insight, readStatus, coverage] = await Promise.all([
+  const [links, contexts, insight, readStatus, coverage, hint] = await Promise.all([
     listLinks(pool, id),
     listContexts(pool),
     document.storage === "vault" && recent ? getDocumentInsight(pool, getKeyring(), id) : Promise.resolve(null),
     documentReadStatus(pool, id),
     recent ? getCoverage(pool, getKeyring(), id) : Promise.resolve(null),
+    recent ? getHint(pool, getKeyring(), id) : Promise.resolve(null),
   ]);
+  const duplicateOf = hint?.duplicateOf ? await getDocument(pool, hint.duplicateOf, getKeyring()) : undefined;
   const policy = extractionPolicy(document);
   const today = localDate();
   const vault = document.storage === "vault";
@@ -191,6 +195,14 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
                 Ouvrir la fiche de couverture →
               </Link>
             </div>
+          ) : hint ? (
+            <EmploymentHint
+              documentId={id}
+              status={hint.status}
+              mentions={hint.mentions}
+              annexes={hint.annexes}
+              duplicateOf={duplicateOf ? { id: duplicateOf.id, title: duplicateOf.title } : null}
+            />
           ) : (
             <CoverageStart documentId={id} canRead={policy.allowed} refusal={policy.allowed ? null : policy.reason} />
           )}
