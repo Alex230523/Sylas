@@ -141,6 +141,14 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
       {forecast.state === "empty" && forecast.reason === "never_synced" && (
         <p className="alert">Première lecture d&apos;Actual en cours : la prévision apparaîtra dès que les comptes seront lus.</p>
       )}
+      {/* Recette du plan 45 : sans budget en marche, la prévision manquait sans un mot. */}
+      {forecast.state === "empty" && forecast.reason === "no_budget" && (
+        <p className="alert">
+          Prévision indisponible : aucun budget d&apos;Actual en marche (pas encore branché, ou coupé). Branche-le ou rallume-le dans{" "}
+          <Link href="/reglages/finances">Réglages › Finances</Link> : solde prévu, entrées, sorties et 30 prochains jours
+          s&apos;afficheront ici.
+        </p>
+      )}
       {perimeter && (
         <section className="fin-forecast" aria-label={`Prévision, comptes ${perimeter.label}`}>
           {forecast.state === "ready" && forecast.perimeters.length > 1 && (

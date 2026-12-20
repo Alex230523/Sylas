@@ -6426,12 +6426,16 @@ strong.pw-amount {
   border-radius: var(--radius);
   padding: 18px;
 }
-.pw-notes {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* Repères généraux sous les repères chiffrés (plan unique 34), alignés sur eux. Classe propre depuis la recette
+   du plan 45 : elle partageait « .pw-notes » avec les notes de la fenêtre projet, et les deux règles se mêlaient
+   (retrait de 18 px et mise en ligne flexible des deux côtés). */
+.pw-tax-notes {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
   line-height: 1.5;
 }
 /* Plan unique 34 : versements de la société à Alex — total de l'exercice, lignes datées, repères. */

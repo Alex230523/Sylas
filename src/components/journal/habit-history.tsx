@@ -107,8 +107,9 @@ function source(row: HabitHistoryRow): string {
 const MARK: Partial<Record<HabitCell["state"], string>> = { done: "✓", partial: "½", absent: "?" };
 
 function Grid({ rows, period }: { rows: HabitHistoryRow[]; period: HabitPeriod }) {
+  // Un mois de cases défile sur téléphone : le cadre se prend au clavier (recette du plan unique 45, axe).
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" tabIndex={0} role="region" aria-label={`Grille des habitudes, ${HABIT_PERIODS[period].toLowerCase()}`}>
       <table className="habit-grid" data-period={period}>
         <caption className="sr">Habitudes, {HABIT_PERIODS[period].toLowerCase()}</caption>
         <thead>

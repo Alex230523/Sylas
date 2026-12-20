@@ -66,7 +66,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 42  | Course et planification dans l'agenda                       | 13, 40     | **fait**     | voir ci-dessous       |
 | 43  | Objectifs et Hall of Fame                                   | 41, 42     | **fait**     | voir ci-dessous       |
 | 44  | Conseils facultatifs                                        | 41, 42, 43 | **fait**     | voir ci-dessous       |
-| 45  | Recette finale des 18 vues                                  | toutes     | à faire      |                       |
+| 45  | Recette finale des 18 vues                                  | toutes     | **fait**     | voir ci-dessous       |
 
 Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 », « Consommer le calcul 25 »…) et celles du code : un composant partagé avant ses usages (la fenêtre du 18 avant les fiches 19 à 22), la règle des catégories (01) avant tout ce qui touche aux projets ou aux catégories.
 
@@ -1100,6 +1100,25 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-05` « plan 44 » : page coupée par défaut, option activée dans Sport › Plan, semaine expliquée, une ligne déplacée sur un rendez-vous refusée sans rien écrire, corrigée, vérifiée puis inscrite, zéro appel d'IA, 1440 et 390 px, axe.
 
 **Non vérifié ici.** Les vraies semaines d'Alex (règles éprouvées sur des données fictives) ; la durée d'une séance type est fixée à 60 minutes (une séance type n'a pas de durée en base).
+
+## Étape 45 — Recette finale des 18 vues
+
+**Existant (vérifié).** La suite de captures (`captures.spec.ts`) connaissait déjà les routes des six vues, sans comparaison ; `boutons.spec.ts` ouvre chaque page du menu ; `lot-14b` « plan 01 » à « plan 03 » prouvent la règle prioritaire (catégories, jamais des cartes projet ; Vacances en lecture sur Aujourd'hui), le menu M8 et les anciennes adresses ; les douze fenêtres ont chacune leur parcours (étapes 18 à 22). Aucune comparaison avec les maquettes ni matrice. Les références sont les artboards « Version 2 » et « Version 3 » du canevas « SYLAS — ergonomie et allègement », rendus à 1440 px pour la comparaison ; M1 et M8 ne sont pas jointes.
+
+**Ce qui change.**
+
+- **`tests/e2e/recette.spec.ts`** (projet `recette`, en dernier) : sur la démonstration, à 1440 et 390 px, les six vues (statut, un `h1`, aucune exception, aucun débordement, axe, régions dans l'ordre avec leurs boîtes, graphes) et les douze fenêtres (ouvertes depuis la page ou par lien direct, badge, croix, deux actions au plus, Échap, réouverture après actualisation, axe) ; menu M8 et catégories sur téléphone ; états vides des Finances. Captures et `recette.json` avec `SYLAS_E2E_CAPTURES`.
+- **Matrice** référence / résultat / écart / correctif / preuve : [docs/recette/RECETTE-PLAN-UNIQUE.md](recette/RECETTE-PLAN-UNIQUE.md).
+- **Écarts démontrés et corrigés** :
+  - Finances et Habitudes à 390 px : deux tableaux qui défilent ne se prenaient pas au clavier (axe) — cadres focalisables et nommés ;
+  - Prêt : deux repères généraux en retrait et sans séparateur, par une collision de classes CSS (`.pw-notes` des étapes 30 et 34) — classe propre `.pw-tax-notes` ;
+  - Finances avec un budget coupé : la prévision manquait sans un mot — message et lien ; Aujourd'hui disait « Aucun budget branché » pour un budget coupé — texte exact ;
+  - une fenêtre gérée ailleurs (un voyage ouvert depuis Aujourd'hui) ou sortie du fil restait sur « Chargement… » — « Fiche gérée ailleurs » / « Fiche introuvable ».
+- **Écarts laissés** (données de démonstration, ou choix des étapes précédentes) : listés dans la matrice.
+
+**Tests.** E2E `recette` (1 test, 18 vues × 2 largeurs) ; suite complète (voir la PR). Pas de test unitaire ni d'intégration nouveau : rien de pur ni de base n'a changé.
+
+**Non vérifié ici.** Safari et Chrome réels (non accessibles d'ici : seul Chromium automatisé) ; les vraies données d'Alex ; M1 et M8 (non jointes) ; le rendez-vous médical (pas de rendez-vous de santé dans la démonstration).
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 
