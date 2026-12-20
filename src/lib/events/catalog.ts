@@ -271,6 +271,10 @@ export const EVENT_SCHEMAS = {
   // Section Trek (17 décembre 2026) : des nombres, jamais un lieu ni une trace.
   "sport.strava_archive_imported": z.object({ created: count, updated: count, merged: count, tracks: count }),
   "sport.trek_changed": z.object({ days: count }),
+  "sport.plan_changed": z.object({
+    what: z.enum(["routine", "exercise"]),
+    verb: z.enum(["created", "updated", "duplicated", "archived"]),
+  }),
   // Lot 5 · Mesures d'Apple Santé (module Santé, ADR 0024) : des types de mesure et un nombre, jamais une valeur.
   "health.metrics_received": z.object({ count: count, kinds: z.array(z.string()) }),
   // Lot 5 · Journal et habitudes (ADR 0029) : jamais le texte, l'humeur ni le nom d'une habitude.
@@ -553,6 +557,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "sport.skill_progressed": "Sport : étape franchie",
   "sport.strava_archive_imported": "Sport : archive Strava importée",
   "sport.trek_changed": "Sport : trek regroupé",
+  "sport.plan_changed": "Sport : plan d'entraînement modifié",
   "sport.maintenance_done": "Sport : entretien fait",
   "health.metrics_received": "Santé : mesures reçues",
   "journal.entry_written": "Journal : entrée écrite",

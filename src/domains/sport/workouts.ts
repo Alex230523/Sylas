@@ -7,7 +7,7 @@ import { archiveItem, createItem, updateItem } from "../../lib/items/items";
 import { addDays, isLocalDate, isLocalTime, localDate, startOfLocalDay, TIME_ZONE, zonedTimeToInstant } from "../../lib/time";
 import { isGymSport, SPORT_IDS, workoutTitle, type Sport } from "./format";
 import type { HealthWorkout } from "./health-export";
-import { getSportSettings, listRoutines, type Routine } from "./plan";
+import { getSportSettings, listRoutines, routineSnapshot, type Routine, type RoutineSnapshot } from "./plan";
 import type { WorkoutFact } from "./progress";
 import { nextRoutine, todayPlan, type TodayPlan } from "./rotation";
 
@@ -49,7 +49,10 @@ export type Workout = {
   arrivedAt: Date | null;
   place: string | null;
   routineId: string | null;
+  /** Nom de la séance type au moment de la séance (instantané), sinon son nom actuel. */
   routineName: string | null;
+  /** Plan unique 40 : ce qu'était la séance type quand la séance a été faite. */
+  routineSnapshot: RoutineSnapshot | null;
   light: boolean;
   equipmentId: string | null;
   equipmentName: string | null;
@@ -89,6 +92,7 @@ type Row = {
   place: string | null;
   routine_id: string | null;
   routine_name: string | null;
+  routine_snapshot: RoutineSnapshot | null;
   light: boolean;
   equipment_id: string | null;
   equipment_name: string | null;
@@ -101,7 +105,7 @@ type Row = {
 const SELECT = `
   SELECT w.item_id, i.title, i.context_id, w.sport, w.activity_name, w.source, w.status, w.started_at, w.ended_at, w.duration_seconds,
          w.distance_m, w.active_kcal, w.avg_hr, w.max_hr, w.elevation_gain_m, w.indoor, w.arrived_at, w.place, w.routine_id,
-         r.name AS routine_name, w.light, w.equipment_id, e.name AS equipment_name, w.feeling, w.notes, w.record_flags,
+         coalesce(w.routine_snapshot->>'name', r.name) AS routine_name, w.routine_snapshot, w.light, w.equipment_id, e.name AS equipment_name, w.feeling, w.notes, w.record_flags,
          (w.health_workout_id IS NOT NULL) AS from_apple_health
     FROM workouts w
     JOIN items i ON i.id = w.item_id
@@ -130,6 +134,7 @@ function toWorkout(r: Row): Workout {
     place: r.place,
     routineId: r.routine_id,
     routineName: r.routine_name,
+    routineSnapshot: r.routine_snapshot,
     light: r.light,
     equipmentId: r.equipment_id,
     equipmentName: r.equipment_name,
@@ -375,6 +380,7 @@ export async function insertWorkout(client: PoolClient, data: NewWorkout, actor:
       data.notes ?? null,
     ],
   );
+  if (data.status === "done" && data.routineId) await freezeRoutine(client, item.id);
   return item.id;
 }
 
@@ -390,6 +396,37 @@ async function refreshItem(client: PoolClient, id: string, actor: Actor): Promis
     status: row.status,
   });
   await updateItem(client, id, { title, summary: row.notes ?? "", occurredAt: row.started_at }, actor);
+}
+
+/**
+ * Fige la séance type sur une séance faite (plan unique 40) : modifier,
+ * dupliquer ou retirer le modèle ensuite ne réécrit pas l'historique. Sans
+ * `refresh`, un instantané déjà pris pour la même séance type est gardé
+ * (renvoi d'Apple Santé, confirmation tardive) ; avec, il est repris du modèle
+ * actuel, parce qu'Alex vient de rattacher la séance à une séance type.
+ */
+async function freezeRoutine(client: PoolClient, id: string, options: { refresh?: boolean } = {}): Promise<void> {
+  const row = (
+    await client.query<{ status: string; routine_id: string | null; light: boolean; snapshot_routine: string | null }>(
+      `SELECT status, routine_id, light, routine_snapshot->>'routineId' AS snapshot_routine FROM workouts WHERE item_id = $1`,
+      [id],
+    )
+  ).rows[0];
+  if (!row || row.status !== "done") return;
+  if (!row.routine_id) {
+    await client.query(`UPDATE workouts SET routine_snapshot = NULL WHERE item_id = $1 AND routine_snapshot IS NOT NULL`, [id]);
+    return;
+  }
+  if (row.snapshot_routine === row.routine_id && !options.refresh) {
+    // Seule la version (allégée ou non) a pu changer : elle se note sans relire le modèle.
+    await client.query(
+      `UPDATE workouts SET routine_snapshot = jsonb_set(routine_snapshot, '{light}', to_jsonb(light)) WHERE item_id = $1`,
+      [id],
+    );
+    return;
+  }
+  const snapshot = await routineSnapshot(client, row.routine_id, row.light);
+  await client.query(`UPDATE workouts SET routine_snapshot = $2 WHERE item_id = $1`, [id, snapshot ? JSON.stringify(snapshot) : null]);
 }
 
 const optionalText = (max: number) =>
@@ -490,6 +527,8 @@ export async function updateWorkout(db: Queryable, id: string, input: z.input<ty
     if (patch.distanceKm !== undefined) set("distance_m", patch.distanceKm === null ? null : Math.round(patch.distanceKm * 1000));
     if (!sets.length) return current;
     await client.query(`UPDATE workouts SET ${sets.join(", ")} WHERE item_id = $1`, params);
+    if (patch.routineId !== undefined || patch.light !== undefined)
+      await freezeRoutine(client, id, { refresh: patch.routineId !== undefined });
     await refreshItem(client, id, actor);
     await emitEvent(client, { type: "sport.workout_changed", actor, itemId: id, payload: { fields: Object.keys(patch) } });
     return (await getWorkout(client, id))!;
@@ -514,6 +553,7 @@ export async function confirmWorkout(
         WHERE item_id = $1`,
       [id, minutes ? minutes * 60 : null],
     );
+    await freezeRoutine(client, id);
     await refreshItem(client, id, actor);
     await emitEvent(client, {
       type: "sport.workout_recorded",
@@ -776,6 +816,7 @@ export async function upsertHealthWorkouts(db: Queryable, workouts: readonly Hea
               w.indoor,
             ],
           );
+          await freezeRoutine(client, pending.item_id);
           await refreshItem(client, pending.item_id, actor);
           await emitEvent(client, {
             type: "sport.workout_recorded",

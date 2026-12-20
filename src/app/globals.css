@@ -7480,3 +7480,34 @@ strong.pw-amount {
   vertical-align: top;
   font-size: 14px;
 }
+/* Plan unique 40 : bibliothèque d'exercices et séances types. */
+.muscle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  column-gap: 12px;
+}
+.exercise-list {
+  gap: 14px;
+}
+.prescription-list {
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+.prescription-item {
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+.prescription-item .form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+}
+/* Le nom d'une séance type garde sa ligne : ses boutons passent dessous sur un téléphone. */
+.routine-head {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.routine-head > strong {
+  flex: 1 1 12rem;
+}

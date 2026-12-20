@@ -1,14 +1,23 @@
 "use client";
 
+import { exerciseLabel, formatPrescription, type PrescribedExercise } from "@/domains/sport/exercises";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import type { ExerciseRow } from "./exercise-library";
+import { RoutineExercisesEditor } from "./routine-exercises";
 
 /**
  * Plan d'entraînement (lot 5) : la rotation des séances de salle, les jours
  * d'entraînement et la forme du jour, les compétences de calisthenics.
  */
-export type RoutineRow = { id: string; name: string; content: string | null; lightContent: string | null };
+export type RoutineRow = {
+  id: string;
+  name: string;
+  content: string | null;
+  lightContent: string | null;
+  exercises: PrescribedExercise[];
+};
 
 function RoutineFields({ routine }: { routine?: RoutineRow }) {
   return (
@@ -18,7 +27,7 @@ function RoutineFields({ routine }: { routine?: RoutineRow }) {
         <input className="input" name="name" required maxLength={80} defaultValue={routine?.name ?? ""} placeholder="A — Poussée" />
       </label>
       <label className="field">
-        <span>Exercices (un par ligne)</span>
+        <span>Notes en texte libre (facultatif)</span>
         <textarea className="input textarea" name="content" maxLength={4000} defaultValue={routine?.content ?? ""} />
       </label>
       <label className="field">
@@ -35,7 +44,7 @@ const routineBody = (data: FormData) => ({
   lightContent: String(data.get("lightContent") ?? "") || null,
 });
 
-export function RoutineEditor({ routines }: { routines: RoutineRow[] }) {
+export function RoutineEditor({ routines, library }: { routines: RoutineRow[]; library: ExerciseRow[] }) {
   const { busy, error, notice, run } = useAction();
   return (
     <div className="stack">
@@ -43,7 +52,7 @@ export function RoutineEditor({ routines }: { routines: RoutineRow[] }) {
         <ol className="list" style={{ gap: 12 }}>
           {routines.map((r, i) => (
             <li key={r.id} className="stack" style={{ gap: 6 }}>
-              <div className="row" style={{ alignItems: "center" }}>
+              <div className="row routine-head">
                 <strong>
                   <span className="mono muted">{i + 1}. </span>
                   {r.name}
@@ -65,9 +74,32 @@ export function RoutineEditor({ routines }: { routines: RoutineRow[] }) {
                   >
                     Descendre<span className="sr"> {r.name}</span>
                   </button>
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(
+                        () => api(`/api/sport/rotation/${r.id}/dupliquer`, { method: "POST" }),
+                        `« ${r.name} » dupliquée en fin de rotation.`,
+                      )
+                    }
+                  >
+                    Dupliquer<span className="sr"> {r.name}</span>
+                  </button>
                 </span>
               </div>
+              {r.exercises.length > 0 && (
+                <ol className="list tiny" aria-label={`Modèle de ${r.name}`} style={{ gap: 2 }}>
+                  {r.exercises.map((e, j) => (
+                    <li key={j}>
+                      <b>{exerciseLabel(e)}</b> <span className="soft">{formatPrescription(e)}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
               {r.content && <p className="prose tiny soft">{r.content}</p>}
+              <RoutineExercisesEditor routineId={r.id} routineName={r.name} saved={r.exercises} library={library} />
               <details>
                 <summary className="tiny">Modifier {r.name}</summary>
                 <form

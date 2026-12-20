@@ -1,3 +1,4 @@
+import { prescriptionText } from "../sport/exercises";
 import { getAiSettings } from "../../ai/settings";
 import { audit } from "../../lib/audit/audit";
 import type { Keyring } from "../../lib/crypto/field-encryption";
@@ -1079,7 +1080,11 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
             ? `${dayLabel(day, today)} · faite`
             : `${dayLabel(day, today)} · prévue`,
       facts: [
-        ...(routine.content ? [{ label: "Exercices", value: routine.content }] : []),
+        ...(routine.exercises.length
+          ? [{ label: "Exercices", value: prescriptionText(routine.exercises) }]
+          : routine.content
+            ? [{ label: "Exercices", value: routine.content }]
+            : []),
         ...(last
           ? [
               {
