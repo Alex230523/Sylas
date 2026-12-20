@@ -29,7 +29,6 @@ const owner = { kind: "owner" } as const;
 // La semaine prochaine : tous ses jours sont dans le futur, quel que soit le jour du test.
 const weekStart = startOfWeek(addDays(localDate(), 7));
 const monday = weekStart;
-const wednesday = addDays(weekStart, 2);
 const friday = addDays(weekStart, 4);
 
 const enabled = (view: CoachView) => {
@@ -102,12 +101,13 @@ describe("mode local seulement", () => {
 
 describe("avec un historique", () => {
   it("objectif proche : footings seulement, repos la veille de la course", async () => {
+    // Des jours strictement passés : « lundi à 7 h » de cette semaine serait dans le futur si le test tourne lundi après minuit.
     for (let w = 1; w <= 4; w++) {
-      const base = addDays(weekStart, -7 * w);
+      const base = addDays(localDate(), -7 * w);
       await createManualWorkout(db.pool, { sport: "running", day: base, time: "07:00", durationMinutes: 50, distanceKm: 9 }, "owner");
       await createManualWorkout(
         db.pool,
-        { sport: "running", day: addDays(base, 2), time: "07:00", durationMinutes: 70, distanceKm: 13 },
+        { sport: "running", day: addDays(base, -2), time: "07:00", durationMinutes: 70, distanceKm: 13 },
         "owner",
       );
     }
@@ -127,15 +127,16 @@ describe("avec un historique", () => {
   });
 
   it("chevauchement : décalée autour d'un rendez-vous ; inscrite tout ou rien ; jamais doublée ensuite", async () => {
-    await createLocalEvent(
-      db.pool,
-      { title: "Rendez-vous fictif", startDate: wednesday, startTime: "06:45", durationMinutes: 60 },
-      "owner",
-    );
+    // Le rendez-vous se pose sur la première suggestion, à son heure habituelle (7 h) : le nombre de séances
+    // proposées dépend de l'historique, donc du jour de la semaine où le test tourne.
+    const before = enabled(await weekProposal(db.pool, { weekStart })).proposal.suggestions[0]!;
+    expect(before.time).toBe("07:00");
+    const target = before.date;
+    await createLocalEvent(db.pool, { title: "Rendez-vous fictif", startDate: target, startTime: "06:45", durationMinutes: 60 }, "owner");
     const view = enabled(await weekProposal(db.pool, { weekStart }));
-    const wed = view.proposal.suggestions.find((s) => s.date === wednesday)!;
-    expect(wed.time).toBe("08:00");
-    expect(wed.reasons).toContain("07:00 est pris dans l'agenda : à 08:00.");
+    const moved = view.proposal.suggestions.find((s) => s.date === target)!;
+    expect(moved.time).toBe("08:00");
+    expect(moved.reasons).toContain("07:00 est pris dans l'agenda : à 08:00.");
 
     const lines = view.proposal.suggestions.map((s) => ({
       section: s.section,
@@ -146,7 +147,7 @@ describe("avec un historique", () => {
       durationMinutes: s.minutes,
     }));
     // Une ligne modifiée par-dessus le rendez-vous : tout est refusé, rien n'est écrit.
-    const clash = lines.map((l) => (l.date === wednesday ? { ...l, time: "07:00" } : l));
+    const clash = lines.map((l) => (l.date === target ? { ...l, time: "07:00" } : l));
     await expect(runAction(db.pool, owner, "sport.coach.apply", { weekStart, lines: clash })).rejects.toMatchObject({ code: "CONFLICT" });
     expect(await plannedCount()).toBe(0);
     // Deux lignes l'une sur l'autre : refusé aussi.
