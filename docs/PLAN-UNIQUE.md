@@ -62,7 +62,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 38  | Assurance employeur et remboursements                       | 37         | **fait**     | voir ci-dessous       |
 | 39  | Sport : aperçu et matériel                                  | 12         | **fait**     | voir ci-dessous       |
 | 40  | Salle : bibliothèque et modèles                             | 39         | **fait**     | voir ci-dessous       |
-| 41  | Salle : performances et muscles                             | 40         | à faire      |                       |
+| 41  | Salle : performances et muscles                             | 40         | **fait**     | voir ci-dessous       |
 | 42  | Course et planification dans l'agenda                       | 13, 40     | à faire      |                       |
 | 43  | Objectifs et Hall of Fame                                   | 41, 42     | à faire      |                       |
 | 44  | Conseils facultatifs                                        | 41, 42, 43 | à faire      |                       |
@@ -993,6 +993,33 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-05` « plan 40 » : bibliothèque, séance A à 62,5 kg, copie puis retrait, fiche de la séance A du matin qui garde son ancien modèle, à 390 px séance B lestée de 10 lb interrompue par un rechargement puis reprise et enregistrée, axe.
 
 **Non vérifié ici.** Safari sur l'iPhone (stockage de l'appareil en navigation privée : la reprise n'y marche pas, l'enregistrement si) ; saisie des séries réellement faites (étape 41).
+
+## Étape 41 — Salle : performances et muscles
+
+**Existant (vérifié sur la branche de l'étape 40, 8799824, après l'étape 39).** Une séance de salle n'avait que sa durée, son ressenti et (étape 40) l'instantané de sa séance type. Aucune série réelle, aucune performance par exercice, aucun record de salle (les records existants portent sur la distance, la durée, l'allure et le dénivelé). Les exercices avaient leurs muscles (étape 40), sans aucun affichage. La rotation disait quelle séance faire, sans dire pourquoi ni ce qui avait déjà servi.
+
+**Ce qui change.**
+
+- **Séries réelles** sur la fiche d'une séance (faite, ou arrivée pas encore confirmée) : pour chaque exercice prévu par l'instantané (ou le modèle vivant pour une arrivée), et pour tout exercice ajouté pendant la séance, chaque série avec ce qui a été fait (répétitions, secondes ou mètres) et la charge en kg ou lb (lest pour un exercice au poids du corps). La charge proposée vient de la dernière série, sinon de la dernière fois, sinon du modèle.
+- **La dernière fois** (séance précédente de cet exercice) et les **records**, par exercice et par variante (une variante est un exercice à part de la bibliothèque) :
+  - **charge maximale**, comparée en kilos (135 lb s'affichent « 135 lb (61,2 kg) ») ;
+  - **répétitions à charge égale** : à chaque charge, le plus de répétitions (135 lb et 61,23 kg sont la même barre) ;
+  - **meilleur volume** d'une séance, par unité : kilos soulevés (répétitions × charge), répétitions sans charge, secondes, mètres. On n'additionne jamais deux unités.
+- **Corriger** une série, la **ne pas compter** (aidée, mal comptée : elle reste visible, barrée) ou la **retirer** (les numéros restent continus). Rien n'est gardé à part : tout se recalcule à la lecture, donc une correction se voit partout tout de suite.
+- **Données insuffisantes** : sans série valide, l'écran le dit ; la première séance d'un exercice n'a pas de « dernière fois » ; un exercice sans charge n'a pas de charge maximale (« sans lest jusqu'ici »).
+- **Silhouette face et dos**, dessinée pour SYLAS (SVG) : muscles principaux pleins, secondaires hachurés (pas la couleur seule), et l'équivalent texte dessous, qui est aussi le nom de l'image. Sur la fiche d'une séance (d'après les séries notées, sinon d'après ce qui était prévu, et l'écran dit lequel) et sur la séance suggérée.
+- **Séance suggérée expliquée** (Sport, bloc Aujourd'hui) : « Prévue aujourd'hui : B — Tirage, la suivante après A — Poussée (faite hier) », et, si ses muscles principaux ont servi ces deux derniers jours (séries notées, sinon séance prévue), « Déjà travaillé récemment : Dos (hier, A — Poussée) ». Un rappel, pas un avis médical ; la rotation ne change pas.
+- **Droits** : `sport.set.add`, `sport.set.update`, `sport.set.remove` sont **interdits aux agents** (noter une série, c'est déclarer ce qu'Alex a fait, comme ajouter une séance). Événement `sport.workout_changed` avec `fields: ["sets"]`, sans contenu.
+
+**Migration** `202612201703_salle_series` : une table `sport_sets`. Rien de modifié. À fusionner après #165 (étape 40), dont elle part.
+
+**Tests.**
+
+- Unitaires (+10, `salle-performances-41`) : volume par unité (livres converties, invalidées exclues), données insuffisantes, dernière fois et charge maximale, répétitions à charge égale entre kg et lb, correction et invalidation, exercice sans charge, écriture d'une série, muscles des deux derniers jours, explication de la séance suggérée.
+- Intégration (+7, `salle-performances`) : sans série, la séance montre le prévu ; séries notées (hors programme, sans charge, lest en lb) ; séance suivante avec dernière fois, records et variante à part ; correction, invalidation, retrait et numérotation ; arrivée acceptée, séance écartée et exercice inconnu refusés ; séance suggérée expliquée et groupe récent signalé, puis plus rien au-delà de deux jours ; droits des agents et événements.
+- E2E `lot-05` « plan 41 » : séance A d'hier, prévu affiché, données insuffisantes, trois séries, série aidée qui ne compte plus et charge maximale qui redescend, correction et record à charge égale, tractions ajoutées sans charge, silhouette et son texte, 1440 et 390 px, axe.
+
+**Non vérifié ici.** Saisie entre deux séries sur l'iPhone, en salle. La séance suggérée n'est pas vue dans l'e2e : le jour de l'essai, la séance du jour est déjà faite (l'intégration la couvre).
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

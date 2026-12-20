@@ -42,6 +42,7 @@ import {
   updateWorkout,
   workoutPatchSchema,
 } from "../domains/sport/workouts";
+import { addSet, removeSet, setInputSchema, setPatchSchema, updateSet } from "../domains/sport/sets";
 import { companionsSchema, groupTrek, setCompanions, splitTrek, trekGroupSchema } from "../domains/sport/treks";
 import { defineAction } from "./action";
 
@@ -148,6 +149,37 @@ export const archiveExerciseAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => archiveExercise(db, input.id, actor),
+});
+
+// Plan unique 41 : les séries faites. Les saisir, c'est déclarer ce qu'Alex a fait : interdit aux agents.
+export const addSetAction = defineAction({
+  name: "sport.set.add",
+  module: "sport",
+  summary: "Noter une série faite pendant une séance",
+  effect: "create",
+  agents: "forbidden",
+  input: setInputSchema.extend({ workoutId: id }),
+  run: async ({ db, actor }, { workoutId, ...set }) => ({ id: await addSet(db, workoutId, set, actor) }),
+});
+
+export const updateSetAction = defineAction({
+  name: "sport.set.update",
+  module: "sport",
+  summary: "Corriger une série, ou ne plus la compter",
+  effect: "update",
+  agents: "forbidden",
+  input: z.object({ id, set: setPatchSchema }),
+  run: ({ db, actor }, input) => updateSet(db, input.id, input.set, actor),
+});
+
+export const removeSetAction = defineAction({
+  name: "sport.set.remove",
+  module: "sport",
+  summary: "Retirer une série saisie par erreur",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeSet(db, input.id, actor),
 });
 
 export const createSkillAction = defineAction({
