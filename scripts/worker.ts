@@ -51,7 +51,7 @@ import { pushNotificationIfNeeded, releaseHeldPushes, webPushSender } from "../s
 import { checkBackup, checkConnectors, checkDatabase, checkDisk, checkRestoreTest, recordChecks } from "../src/lib/system/health";
 import { dueConnectors, listConnectors } from "../src/connectors/store";
 import { findDefinition } from "../src/connectors/registry";
-import { runConnectorPush, runConnectorSync } from "../src/connectors/runner";
+import { closeInterruptedRuns, runConnectorPush, runConnectorSync } from "../src/connectors/runner";
 import { isModuleEnabled } from "../src/lib/modules/settings";
 import { createTeiEmbedder, EmbeddingsUnavailableError } from "../src/connectors/embeddings/tei";
 import { embedPendingNotes } from "../src/domains/notes/semantic";
@@ -268,6 +268,8 @@ async function moduleOn(id: string): Promise<boolean> {
 
 // Catalogue des automatisations inscrit en base ; le journal est pris là où il en est (pas de rattrapage de l'historique).
 await startAutomations(pool);
+const interrupted = await closeInterruptedRuns(pool);
+if (interrupted) logger.warn("synchronisations interrompues au dernier arrêt, closes en échec", { runs: interrupted });
 scheduler.start();
 // Réveil immédiat quand un événement est validé (trigger events_notify de la migration 0004).
 const listener = listenForEvents(
@@ -293,5 +295,14 @@ async function shutdown(signal: string) {
   await pool.end();
   process.exit(0);
 }
+// Une erreur que personne n'attrape arrête Node sans un mot : on l'écrit d'abord au journal, puis Docker relance le worker.
+process.on("uncaughtException", (error) => {
+  logger.error("erreur non interceptée, arrêt du worker", { error });
+  process.exit(1);
+});
+process.on("unhandledRejection", (reason) => {
+  logger.error("promesse rejetée sans suite, arrêt du worker", { error: reason });
+  process.exit(1);
+});
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));

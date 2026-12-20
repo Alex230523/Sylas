@@ -3,7 +3,7 @@ import { z } from "zod";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { listEvents } from "@/lib/events/events";
 import { createLogger } from "@/lib/logger";
-import { runConnectorSync } from "@/connectors/runner";
+import { closeInterruptedRuns, runConnectorSync } from "@/connectors/runner";
 import { dueConnectors, getConnector, listRuns, readSecrets, requestSync, saveConnector, setConnectorEnabled } from "@/connectors/store";
 import { ConnectorAuthError, type ConnectorDefinition, type SyncContext } from "@/connectors/types";
 import { createTestDatabase, type TestDatabase } from "../support/database";
@@ -156,6 +156,63 @@ describe("synchronisation", () => {
     behaviour = (context) =>
       new Promise((_resolve, reject) => context.signal.addEventListener("abort", () => reject(context.signal.reason as Error)));
     expect(await sync("agenda-test", 50)).toEqual({ status: "error", error: "délai dépassé" });
+  });
+
+  it("laisse au réseau du connecteur tout le délai de la synchronisation, pas les 30 s du pool", async () => {
+    let limit = "";
+    behaviour = async (context) => {
+      limit = (await context.client.query<{ v: string }>(`SELECT current_setting('idle_in_transaction_session_timeout') AS v`)).rows[0]!.v;
+      return {};
+    };
+    // Délai de la synchronisation (1 s) + marge d'une minute, pour cette transaction seulement.
+    expect((await sync("agenda-test", 1_000)).status).toBe("ok");
+    expect(limit).toBe("61s");
+    expect((await db.pool.query<{ v: string }>(`SELECT current_setting('idle_in_transaction_session_timeout') AS v`)).rows[0]!.v).toBe(
+      "30s",
+    );
+  });
+
+  it("compte l'échec même si la connexion de la synchronisation tombe", async () => {
+    behaviour = async (context) => {
+      await context.upsertItem({ externalId: "evt-perdu", kind: "event", title: "Jamais importé" });
+      const pid = (await context.client.query<{ pid: number }>(`SELECT pg_backend_pid() AS pid`)).rows[0]!.pid;
+      // Ce que fait PostgreSQL à une transaction restée inactive trop longtemps, ou un redémarrage de la base.
+      await db.pool.query(`SELECT pg_terminate_backend($1)`, [pid]);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await context.client.query(`SELECT 1`);
+      return {};
+    };
+    expect(await sync()).toEqual({ status: "error", error: "connexion à la base perdue pendant la synchronisation" });
+
+    const connector = (await getConnector(db.pool, "agenda-test"))!;
+    expect(connector).toMatchObject({ status: "error", consecutive_failures: 1 });
+    const run = (
+      await db.pool.query<{ status: string; finished: boolean }>(
+        `SELECT status, finished_at IS NOT NULL AS finished FROM connector_runs WHERE connector_id = 'agenda-test' ORDER BY id DESC LIMIT 1`,
+      )
+    ).rows[0]!;
+    expect(run).toEqual({ status: "error", finished: true });
+    expect((await db.pool.query(`SELECT 1 FROM items WHERE external_id = 'evt-perdu'`)).rowCount).toBe(0);
+    // Le verrou est parti avec la connexion : le passage suivant tourne.
+    behaviour = async () => ({});
+    expect((await sync()).status).toBe("ok");
+  });
+
+  it("clôt au démarrage les suivis restés « en cours » après un arrêt brutal", async () => {
+    await db.pool.query(`DELETE FROM connector_runs`);
+    await db.pool.query(`INSERT INTO connector_runs (connector_id, trigger) VALUES ('agenda-test', 'schedule')`);
+    await db.pool.query(
+      `INSERT INTO connector_runs (connector_id, trigger, status, finished_at) VALUES ('agenda-test', 'schedule', 'ok', now())`,
+    );
+    expect(await closeInterruptedRuns(db.pool)).toBe(1);
+    expect(await closeInterruptedRuns(db.pool)).toBe(0);
+    const runs = (
+      await db.pool.query<{ status: string; open: boolean }>(`SELECT status, finished_at IS NULL AS open FROM connector_runs ORDER BY id`)
+    ).rows;
+    expect(runs).toEqual([
+      { status: "error", open: false },
+      { status: "ok", open: false },
+    ]);
   });
 
   it("ne lance jamais deux synchronisations du même connecteur en même temps", async () => {

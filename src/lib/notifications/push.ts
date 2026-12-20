@@ -39,12 +39,15 @@ export class PushError extends Error {
 
 /** Options d'envoi : un message garde son sens une journée, et réveille l'appareil. Exportées pour le test du chiffrement. */
 export const WEB_PUSH_OPTIONS = { TTL: 60 * 60 * 24, urgency: "high" } as const;
+/** Un service de notifications muet ne retient pas le worker (ni la transaction du journal d'événements). */
+export const WEB_PUSH_TIMEOUT_MS = 10_000;
 
 export function webPushSender(config: VapidConfig): PushSender {
   return async (subscription, payload) => {
     try {
       await sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, payload, {
         ...WEB_PUSH_OPTIONS,
+        timeout: WEB_PUSH_TIMEOUT_MS,
         vapidDetails: { subject: config.subject, publicKey: config.publicKey, privateKey: config.privateKey },
       });
     } catch (error) {
