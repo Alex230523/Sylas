@@ -92,6 +92,8 @@ export const AUDIT_ACTIONS = [
   "crm.address_book_updated",
   "crm.change_retried",
   "crm.person_deleted",
+  "crm.person_merged",
+  "crm.merge_undone",
   // Lot 3 · Santé : chaque ouverture du dossier (sans contenu, ADR 0024)
   "health.record_viewed",
   "health.record_deleted",

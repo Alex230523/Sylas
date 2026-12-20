@@ -343,3 +343,114 @@ test("LinkedIn (lot 20) : l'export relie les contacts existants à leur profil, 
       .rows[0].n,
   ).toBe(0);
 });
+
+test("plan 35 : doublons — indices, comparatif champ par champ, fusionner, ignorer ; numéro partagé ; annuler ; cercles et historique de la fiche", async () => {
+  const create = async (input: Record<string, unknown>) =>
+    (await runAction(pool, { kind: "owner" }, "crm.person.create", { inICloud: false, ...input })) as { id: string };
+  const zoe = await create({
+    givenName: "Zoé",
+    familyName: "Doublon-Essai",
+    emails: [{ label: "perso", value: "zoe.doublon@example.test" }],
+    phones: [{ label: "mobile", value: "0470 98 76 54" }],
+    notes: "Rencontrée au tournoi (fictif)",
+  });
+  const zoe2 = await create({
+    givenName: "Zoe",
+    familyName: "Doublon-Essai",
+    organization: "Club Essai",
+    emails: [{ label: null, value: "Zoe.Doublon+club@example.test" }],
+    phones: [{ label: null, value: "+32 470 98 76 54" }],
+    notes: "Préfère les messages (fictif)",
+  });
+  const tom = await create({ givenName: "Tom", familyName: "Foyer-Essai", phones: [{ label: "domicile", value: "02 555 77 66" }] });
+  const ana = await create({ givenName: "Ana", familyName: "Foyer-Essai", phones: [{ label: "domicile", value: "+32 2 555 77 66" }] });
+  // Une tâche reliée à la fiche en double : elle doit suivre la fusion.
+  const task = (await runAction(pool, { kind: "owner" }, "tasks.create", { title: "Rappeler Zoé (essai)" })) as { id: string };
+  await pool.query(`INSERT INTO item_links (from_item_id, to_item_id, relation, created_by) VALUES ($1, $2, 'involves', 'owner')`, [
+    task.id,
+    zoe2.id,
+  ]);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/contacts");
+  await page.getByRole("link", { name: /^Doublons possibles \(\d+\) →$/ }).click();
+  await expect(page.getByRole("heading", { name: "Doublons possibles", level: 1 })).toBeVisible();
+  const list = page.getByRole("region", { name: /À examiner/ });
+  const item = (name: string) => list.locator(".dup-item").filter({ hasText: name });
+  await expect(item("Zoé Doublon-Essai").getByRole("list", { name: /^Indices/ })).toContainText("Même adresse : zoe.doublon@example.test");
+  await expect(item("Zoé Doublon-Essai")).toContainText("Probable");
+  // Deux personnes d'un même foyer : un indice, pas une fusion.
+  await expect(item("Tom Foyer-Essai")).toContainText("Numéro partagé +3225557766 : peut-être deux personnes d'un même foyer");
+  await expect(item("Tom Foyer-Essai")).toContainText("À vérifier");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan35-doublons-1440.png`, fullPage: true });
+  await item("Tom Foyer-Essai")
+    .getByRole("button", { name: /^Ignorer/ })
+    .click();
+  await expect(item("Tom Foyer-Essai")).toHaveCount(0);
+
+  // Comparatif champ par champ, puis fusion avec choix.
+  await item("Zoé Doublon-Essai")
+    .getByRole("link", { name: /^Comparer et fusionner/ })
+    .click();
+  const compare = page.getByRole("region", { name: /^Comparer « / });
+  const table = compare.getByRole("region", { name: "Comparatif champ par champ" });
+  await expect(table.getByRole("row", { name: /Organisation/ })).toContainText("d'un seul côté : gardé");
+  await expect(table.getByRole("row", { name: /Prénom/ })).toContainText("différent");
+  const form = compare.getByRole("form", { name: "Fusionner les deux fiches" });
+  // Fiches propres à SYLAS : pas de case « supprimer d'iCloud ».
+  await expect(form.getByText(/des contacts iCloud/)).toHaveCount(0);
+  await form
+    .getByRole("radio", { name: /Zoé Doublon-Essai/ })
+    .first()
+    .check();
+  await form.getByRole("group", { name: "Prénom" }).getByRole("radio", { name: "Zoé" }).check();
+  await expect(form.getByRole("group", { name: "Notes" }).getByRole("radio", { name: "Garder les deux, l'un sous l'autre" })).toBeChecked();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan35-comparer-1440.png`, fullPage: true });
+  page.once("dialog", (dialog) => void dialog.accept());
+  await form.getByRole("button", { name: "Fusionner" }).click();
+  await expect(page).toHaveURL(new RegExp(`/contacts/${zoe.id}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Zoé Doublon-Essai");
+  await expect(page.getByText("Club Essai").first()).toBeVisible();
+  await expect(page.getByText("Rappeler Zoé (essai)").first()).toBeVisible();
+  const history = page.getByRole("region", { name: /Historique de la fiche/ });
+  await expect(history.getByRole("list", { name: "Fusions" })).toContainText("« Zoe Doublon-Essai » fusionnée ici");
+  await expect(history).toContainText("Contacts : fiches fusionnées");
+  expect((await page.request.get(`/contacts/${zoe2.id}`)).status()).toBe(404);
+
+  // Cercles : la fiche range ses rendez-vous dans Famille.
+  const circles = page.getByRole("region", { name: /Cercles et projets/ });
+  await circles.getByRole("checkbox", { name: "Famille" }).check();
+  await expect(circles.getByText("Cercles enregistrés.")).toBeVisible();
+  expect((await pool.query<{ tags: string[] }>(`SELECT tags FROM crm_people WHERE item_id = $1`, [zoe.id])).rows[0]!.tags).toContain(
+    "famille",
+  );
+  await circles.getByRole("checkbox", { name: "Famille" }).uncheck();
+  await expect(circles.getByRole("checkbox", { name: "Famille" })).not.toBeChecked();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan35-fiche-1440.png`, fullPage: true });
+
+  // Annuler : les deux fiches redeviennent distinctes, la tâche revient à la fiche d'origine.
+  await page.goto(`/contacts/${zoe.id}`);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await history.getByRole("button", { name: /^Annuler la fusion/ }).click();
+  await expect(history.getByText("annulée")).toBeVisible();
+  await page.goto(`/contacts/${zoe2.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Zoe Doublon-Essai");
+  await expect(page.getByText("Rappeler Zoé (essai)").first()).toBeVisible();
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/contacts/doublons?a=${zoe.id}&b=${zoe2.id}`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan35-comparer-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  for (const id of [zoe.id, zoe2.id, tom.id, ana.id, task.id]) await pool.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [id]);
+});

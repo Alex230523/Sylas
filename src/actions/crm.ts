@@ -6,6 +6,7 @@ import { retryContactOutboxEntry } from "../domains/crm/outbox";
 import { createPerson, deletePerson, personInputSchema, personPatchSchema, updatePerson } from "../domains/crm/people";
 import { addRelationship, relationshipInputSchema, removeRelationship } from "../domains/crm/relationships";
 import { importLinkedinConnections, setPersonLinkedin } from "../domains/crm/linkedin";
+import { decideDuplicate, duplicateDecisionSchema, mergeInputSchema, mergePeople, undoMerge } from "../domains/crm/merge";
 import { defineAction } from "./action";
 
 /**
@@ -151,4 +152,36 @@ export const importLinkedinAction = defineAction({
   agents: "validation",
   input: z.object({ csv: z.string().min(1).max(5_000_000) }),
   run: ({ db, actor }, input) => importLinkedinConnections(db, input.csv, actor),
+});
+
+/** Plan unique 35 : ignorer ou reporter une paire de doublons possibles (rien n'est modifié dans les fiches). */
+export const decideDuplicateAction = defineAction({
+  name: "crm.duplicate.decide",
+  module: "crm",
+  summary: "Ignorer ou reporter un doublon possible",
+  effect: "update",
+  agents: "validation",
+  input: duplicateDecisionSchema,
+  run: ({ db, actor }, input) => decideDuplicate(db, input, actor),
+});
+
+/** Plan unique 35 : fusionner deux fiches. Une IA ne fusionne jamais : c'est l'accord d'Alex. */
+export const mergePeopleAction = defineAction({
+  name: "crm.person.merge",
+  module: "crm",
+  summary: "Fusionner deux fiches (et, si demandé, supprimer la fiche en double dans iCloud)",
+  effect: "update",
+  agents: "forbidden",
+  input: mergeInputSchema,
+  run: ({ db, actor, meta }, input) => mergePeople(db, input, actor, meta),
+});
+
+export const undoMergeAction = defineAction({
+  name: "crm.merge.undo",
+  module: "crm",
+  summary: "Annuler une fusion de fiches",
+  effect: "update",
+  agents: "forbidden",
+  input: z.object({ id }),
+  run: ({ db, actor, meta }, input) => undoMerge(db, input.id, actor, meta),
 });

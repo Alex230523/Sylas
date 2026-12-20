@@ -17,6 +17,8 @@ Les personnes et organisations de la vie d'Alex, avec l'historique automatique d
 
 - Lot 20 : le lien LinkedIn d'une personne, saisi sur sa fiche ou relu dans l'export « Relations » de LinkedIn (par adresse, puis par nom s'il est unique ; un lien déjà là n'est jamais remplacé ; aucune fiche créée). Propre au CRM, jamais envoyé à iCloud. — **Livré**.
 
+- Plan unique 35 : doublons et fusion avec accord. Les doublons possibles se trouvent par adresse normalisée, numéro au format international et nom proche ; chacun se compare champ par champ, puis se fusionne, s'ignore ou se reporte de 30 jours. Rien n'est fusionné, ni supprimé d'iCloud, sans accord ; une fusion s'annule. La fiche montre ses cercles (Couple, Famille, Amis), ses projets et son historique. — **Livré**.
+
 ## Données et connecteurs
 
 Contacts iCloud (CardDAV, deux sens, [runbook](../runbooks/brancher-les-contacts-icloud.md)) ; mails et agenda, lus par leurs fonctions publiques.
@@ -48,11 +50,11 @@ Ce qui est propre au CRM (étiquettes, relances, idées cadeaux, relations, éch
 
 Détail technique : [src/domains/crm/README.md](../../src/domains/crm/README.md).
 
-- **Tables** (migration 0014) : `crm_address_books`, `crm_people`, `crm_emails`, `crm_organizations`, `crm_relationships`, `crm_interactions`, `crm_contact_outbox`.
-- **Événements émis** : `crm.contact_change_queued`, `crm.contact_change_pushed`, `crm.contact_change_conflicted`, `crm.contact_change_failed`, `crm.interaction_recorded`, plus `item.*`, `link.*` du socle et `connector.sync_*`.
+- **Tables** (migration 0014) : `crm_address_books`, `crm_people`, `crm_emails`, `crm_organizations`, `crm_relationships`, `crm_interactions`, `crm_contact_outbox` ; `crm_duplicate_decisions`, `crm_merges` et la colonne `crm_people.merged_into` (migration `202612201029_contacts_fusion`).
+- **Événements émis** : `crm.contact_change_queued`, `crm.contact_change_pushed`, `crm.contact_change_conflicted`, `crm.contact_change_failed`, `crm.interaction_recorded`, `crm.duplicate_decided`, `crm.person_merged`, `crm.merge_undone`, plus `item.*`, `link.*` du socle et `connector.sync_*`.
 - **Événements écoutés** : aucun ; les règles tournent à heure fixe ou à intervalle.
-- **Écrans** : `/contacts` (vues, recherche, nouvelle personne), `/contacts/[id]` (préparation, coordonnées, suivi et message, échanges, tâches, relations, liens), `/contacts/organisations`, `/contacts/organisations/[id]`, Réglages › Contacts, widget « Anniversaires » du cockpit, « Fiche CRM » sur la fiche d'un mail.
-- **Routes** : `/api/people` et `/api/people/[id]` (+ `/interactions`, `/relationships`, `/message`), `/api/interactions/[id]`, `/api/relationships/[id]`, `/api/organizations` et `/[id]`, `/api/contacts/connect`, `/api/address-books/[id]`, `/api/contacts/outbox/[id]/retry`.
+- **Écrans** : `/contacts` (vues, recherche, nouvelle personne, lien vers les doublons), `/contacts/doublons` (à examiner, comparaison, fusions récentes), `/contacts/[id]` (préparation, coordonnées, suivi et message, échanges, tâches, relations, liens, cercles et projets, historique), `/contacts/organisations`, `/contacts/organisations/[id]`, Réglages › Contacts, widget « Anniversaires » du cockpit, « Fiche CRM » sur la fiche d'un mail.
+- **Routes** : `/api/people` et `/api/people/[id]` (+ `/interactions`, `/relationships`, `/message`), `/api/interactions/[id]`, `/api/relationships/[id]`, `/api/organizations` et `/[id]`, `/api/contacts/connect`, `/api/address-books/[id]`, `/api/contacts/outbox/[id]/retry`, `/api/contacts/doublons`, `/api/contacts/fusions` et `/api/contacts/fusions/[id]/annuler`.
 - **Connecteurs** : `src/connectors/icloud-carddav.ts` (+ `carddav/`), `src/connectors/contacts-accounts.ts`.
-- **Tests** : `tests/unit/crm.test.ts` (vCard, formats), `tests/integration/crm.integration.ts` (faux CardDAV), `tests/integration/carddav.integration.ts` (vrai Radicale), parcours E2E « contacts ».
+- **Tests** : `tests/unit/crm.test.ts` (vCard, formats), `tests/integration/crm.integration.ts` (faux CardDAV), `tests/integration/carddav.integration.ts` (vrai Radicale), `tests/unit/contacts-dedupe-35.test.ts` et `tests/integration/contacts-merge.integration.ts` (doublons, fusion), parcours E2E « contacts » et « plan 35 ».
 - **Recette** : [VERIFICATION-03.md](../recette/VERIFICATION-03.md).

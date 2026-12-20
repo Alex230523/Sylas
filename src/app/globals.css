@@ -7324,3 +7324,39 @@ strong.pw-amount {
 .fin-forecast .panel {
   grid-column: auto;
 }
+
+/* Plan unique 35 : doublons de contacts — une paire par ligne, ses indices en puces, le comparatif. */
+.dup-list {
+  gap: 14px;
+}
+.dup-item {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.dup-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.dup-hints {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dup-hints [data-kind="shared_phone"],
+.dup-hints [data-kind="birthday_differs"] {
+  background: var(--warn-soft);
+  border-color: var(--warn-line);
+  color: #92400e;
+}
+.dup-table tr[data-state="differs"] td {
+  background: var(--warn-soft);
+}
+/* Un lien dans une phrase se distingue autrement que par la couleur (WCAG 1.4.1). */
+.dup-merges a {
+  text-decoration: underline;
+}

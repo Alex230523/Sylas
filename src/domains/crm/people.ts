@@ -148,7 +148,7 @@ export async function getPerson(db: Queryable, id: string): Promise<Person | und
 // ── Index des adresses mail ───────────────────────────────────────────────
 
 /** Remplace les adresses connues d'une personne (rattachement des mails et des invités). */
-async function setPersonEmails(client: PoolClient, personId: string, emails: LabeledValue[]): Promise<void> {
+export async function setPersonEmails(client: PoolClient, personId: string, emails: LabeledValue[]): Promise<void> {
   const unique = [...new Set(emails.map((e) => e.value.trim().toLowerCase()).filter((e) => e.includes("@") && e.length <= 320))];
   await client.query(`DELETE FROM crm_emails WHERE person_item_id = $1`, [personId]);
   if (unique.length) {
@@ -188,13 +188,24 @@ export async function applyRemoteCard(
       emails: LabeledValue[];
       organization: string | null;
       context_id: string | null;
+      merged_into: string | null;
     }>(
-      `SELECT p.item_id, p.vcard, p.etag, p.emails, p.organization, i.context_id
+      `SELECT p.item_id, p.vcard, p.etag, p.emails, p.organization, i.context_id, p.merged_into
          FROM crm_people p JOIN items i ON i.id = p.item_id
         WHERE p.address_book_id = $1 AND p.href = $2 FOR UPDATE OF p`,
       [book.id, card.href],
     )
   ).rows[0];
+  if (existing?.merged_into) {
+    // Plan unique 35 : fiche fusionnée dans une autre, dont Alex a gardé la carte dans iCloud. On note sa
+    // dernière version (pour une annulation) sans la faire revenir dans les contacts.
+    await client.query(`UPDATE crm_people SET vcard = $2, etag = $3, sync_state = 'synced' WHERE item_id = $1`, [
+      existing.item_id,
+      card.vcard,
+      card.etag,
+    ]);
+    return "skipped";
+  }
   if (existing && existing.vcard === card.vcard && existing.etag === card.etag) {
     // Rien de nouveau ; un changement local annulé par un conflit revient à « synchronisé ».
     await client.query(`UPDATE crm_people SET sync_state = 'synced' WHERE item_id = $1 AND sync_state <> 'synced'`, [existing.item_id]);
@@ -354,7 +365,7 @@ export const personPatchSchema = personFieldsSchema.partial().refine((p) => Obje
 type OutboxTarget = { item_id: string; connector_id: string; remote_url: string; href: string; etag: string | null };
 
 /** Met un changement en boîte d'envoi ; plusieurs modifications avant l'envoi n'en font qu'une. */
-async function queueChange(
+export async function queueChange(
   client: PoolClient,
   target: OutboxTarget,
   operation: "create" | "update" | "delete",

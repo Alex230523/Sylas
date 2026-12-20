@@ -36,7 +36,7 @@ export async function reconcileAddressBook(
   const counts: SyncCounts = { created: 0, updated: 0, deleted: 0, skipped: 0 };
   const local = await client.query<{ item_id: string; href: string; etag: string | null; sync_state: string }>(
     `SELECT p.item_id, p.href, p.etag, p.sync_state FROM crm_people p JOIN items i ON i.id = p.item_id
-      WHERE p.address_book_id = $1 AND i.archived_at IS NULL`,
+      WHERE p.address_book_id = $1 AND (i.archived_at IS NULL OR p.merged_into IS NOT NULL)`,
     [book.id],
   );
   const byHref = new Map(local.rows.map((r) => [r.href, r]));

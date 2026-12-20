@@ -24,6 +24,10 @@ import { PersonEventForm } from "@/components/crm/person-events";
 import { contactDueOn, formatBirthday, INTERACTION_KINDS, nextBirthday, RELATIONSHIP_KINDS } from "@/domains/crm/format";
 import { listInteractions } from "@/domains/crm/interactions";
 import { getPerson } from "@/domains/crm/people";
+import { listMerges, personHistory, personProjectContexts } from "@/domains/crm/merge";
+import { CircleToggles, UndoMergeButton } from "@/components/crm/duplicates";
+import { EVENT_LABELS, type EventType } from "@/lib/events/catalog";
+import { isProjectContext } from "@/lib/contexts/projects";
 import { listRelationships } from "@/domains/crm/relationships";
 import { getTask, isClosed } from "@/domains/tasks/tasks";
 import { getPool } from "@/server/runtime";
@@ -70,7 +74,7 @@ export default async function PersonPage({
   const person = await getPerson(pool, id);
   if (!person) notFound();
   const today = localDate();
-  const [interactions, relationships, links, contexts, meeting, events] = await Promise.all([
+  const [interactions, relationships, links, contexts, meeting, events, merges, history, projectIds] = await Promise.all([
     listInteractions(pool, id, 60),
     listRelationships(pool, id),
     listLinks(pool, id),
@@ -78,7 +82,12 @@ export default async function PersonPage({
     query["rendez-vous"] ? getCalendarEvent(pool, query["rendez-vous"]) : Promise.resolve(undefined),
     // Plan unique 03 : ses rendez-vous (invitée, ou reliée dans SYLAS), sur un an de part et d'autre.
     personEvents(pool, id, startOfLocalDay(addDays(today, -365)), startOfLocalDay(addDays(today, 366)), 8),
+    // Plan unique 35 : fusions, historique de la fiche (sans contenu) et projets où elle apparaît.
+    listMerges(pool, id),
+    personHistory(pool, id, 20),
+    personProjectContexts(pool, id),
   ]);
+  const projects = contexts.filter((c) => isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId));
   // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
   const circles = (Object.keys(CIRCLE_CONTEXTS) as (keyof typeof CIRCLE_CONTEXTS)[]).filter((c) => person.tags.includes(c));
   const circleContext = circles.length === 1 ? CIRCLE_CONTEXTS[circles[0]!] : null;
@@ -348,6 +357,61 @@ export default async function PersonPage({
             }))}
             relations={RELATION_IDS.filter((r) => r !== "member_of").map((r) => ({ id: r, label: RELATIONS[r].label }))}
           />
+        </Panel>
+
+        {/* Plan unique 35 : cercles (ils rangent ses rendez-vous) et projets où la fiche apparaît. */}
+        <Panel id="cercles" title="Cercles et projets" aside={<b>{projects.length}</b>} span={6}>
+          <CircleToggles personId={person.id} tags={person.tags} />
+          <p className="lbl tiny" style={{ marginTop: 12 }}>
+            Projets
+          </p>
+          {projects.length === 0 ? (
+            <Empty>Reliée à aucun projet : une tâche, un rendez-vous ou un sponsor de projet relié à elle l&apos;y fait apparaître.</Empty>
+          ) : (
+            <ul className="cluster" aria-label="Projets de la personne" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {projects.map((c) => (
+                <li key={c.id}>
+                  <Link className="chip" href={`/projets/${c.id}`}>
+                    {c.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        {/* Plan unique 35 : ce qui est arrivé à la fiche (création, modifications, envois, fusions), sans son contenu. */}
+        <Panel id="historique" title="Historique de la fiche" aside={<b>{history.length}</b>} span={6}>
+          {merges.length > 0 && (
+            <ul className="list" style={{ gap: 6, marginBottom: 12 }} aria-label="Fusions">
+              {merges.map((m) => (
+                <li key={m.id} className="row" style={{ flexWrap: "wrap" }}>
+                  <span>
+                    « {m.mergedName} » fusionnée ici <span className="mono tiny muted">· {formatDateTime(m.createdAt)}</span>
+                    {m.remoteDelete && <span className="tiny muted"> · supprimée d&apos;iCloud</span>}
+                  </span>
+                  {m.undoneAt ? <span className="tiny muted">annulée</span> : <UndoMergeButton id={m.id} label={m.mergedName} />}
+                </li>
+              ))}
+            </ul>
+          )}
+          {history.length === 0 ? (
+            <Empty>Aucun événement enregistré pour cette fiche.</Empty>
+          ) : (
+            <ol className="list" style={{ gap: 6 }} aria-label="Événements de la fiche, du plus récent au plus ancien">
+              {history.map((h, i) => (
+                <li key={i} className="row">
+                  <span>{EVENT_LABELS[h.type as EventType] ?? h.type}</span>
+                  <time className="mono tiny muted" dateTime={h.at.toISOString()}>
+                    {formatDateTime(h.at)}
+                  </time>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="tiny muted" style={{ marginTop: 8 }}>
+            <Link href="/contacts/doublons">Chercher des doublons →</Link>
+          </p>
         </Panel>
       </div>
 
