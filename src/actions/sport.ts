@@ -71,6 +71,7 @@ import {
 } from "../domains/sport/run-templates";
 import { RUN_KIND_IDS } from "../domains/sport/running";
 import { companionsSchema, groupTrek, setCompanions, splitTrek, trekGroupSchema } from "../domains/sport/treks";
+import { applyWeek, applyWeekSchema } from "../domains/sport/coach-store";
 import { defineAction } from "./action";
 
 /**
@@ -448,6 +449,17 @@ export const removeGoalAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => removeGoal(db, input.id, actor),
+});
+
+export const applyWeekAction = defineAction({
+  name: "sport.coach.apply",
+  module: "sport",
+  summary: "Inscrire dans l'agenda une semaine d'entraînement proposée et vérifiée",
+  effect: "create",
+  // Les mêmes droits que « Planifier une séance » (sport.session.plan), dont elle reprend le geste.
+  agents: "validation",
+  input: applyWeekSchema,
+  run: ({ db, actor }, input) => applyWeek(db, input, actor),
 });
 
 export const updateSettingsAction = defineAction({

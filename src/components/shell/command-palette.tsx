@@ -44,6 +44,7 @@ const COMMANDS: readonly Command[] = [
   { id: "sport", label: "Sport : séance du jour", hint: "Page", href: "/sport" },
   { id: "seances", label: "Séances de sport", hint: "Page", href: "/sport/seances" },
   { id: "plan-sport", label: "Plan d'entraînement : rotation, calisthenics", hint: "Page", href: "/sport/plan" },
+  { id: "conseils-sport", label: "Semaine d'entraînement proposée (conseils)", hint: "Page", href: "/sport/conseils" },
   { id: "progres", label: "Progrès : objectifs, records, médailles", hint: "Page", href: "/sport/progres" },
   { id: "materiel", label: "Matériel : vélo, chaussures, entretien", hint: "Page", href: "/sport/materiel" },
   { id: "mesures", label: "Santé : mesures (sommeil, cardio, poids)", hint: "Page", href: "/sante/mesures" },

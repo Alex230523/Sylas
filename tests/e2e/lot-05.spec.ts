@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { listAudit } from "../../src/lib/audit/audit";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
-import { addDays, localDate } from "../../src/lib/time";
+import { addDays, localDate, startOfWeek } from "../../src/lib/time";
+import { createLocalEvent } from "../../src/domains/calendar/events";
 import { autoHabits, checkReadiness } from "../../src/automations/sport-reminders";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { FAKE_GARMIN_KEY } from "../support/fake-garmin";
@@ -1082,5 +1083,85 @@ test("plan 43 : objectif daté, étapes, modification, abandon, date passée, r�
   await expectNoA11yViolations(page);
   if (process.env.SYLAS_E2E_CAPTURES)
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan43-objectif-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, modifiée, chevauchement refusé, inscrite après vérification", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const nextWeek = startOfWeek(addDays(today, 7));
+  // Coupés par défaut : rien n'est proposé.
+  await page.goto(`/sport/conseils?semaine=${nextWeek}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Semaine d'entraînement proposée" })).toBeVisible();
+  await expect(page.getByText(/Les conseils d'entraînement sont coupés/)).toBeVisible();
+  await page.getByRole("link", { name: "Sport › Plan" }).click();
+  await expect(page).toHaveURL(/\/sport\/plan/);
+  const settings = page.getByRole("region", { name: /^Jours et forme/ });
+  // Quatre jours d'entraînement le temps du test ; les jours d'avant sont remis à la fin.
+  const savedDays = (await pool.query<{ training_weekdays: number[] }>(`SELECT training_weekdays FROM sport_settings`)).rows[0]!
+    .training_weekdays;
+  for (const day of ["Lundi", "Mercredi", "Vendredi", "Samedi"]) await settings.getByLabel(day, { exact: true }).check();
+  await settings.getByLabel(/Proposer une semaine d'entraînement/).check();
+  await settings.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(settings.getByText("Réglages enregistrés.")).toBeVisible();
+
+  // Un rendez-vous fictif le lundi de la semaine prochaine, de 12 h à 13 h.
+  await createLocalEvent(
+    pool,
+    { title: "Rendez-vous fictif plan 44", startDate: nextWeek, startTime: "12:00", durationMinutes: 60 },
+    "owner",
+  );
+  const before = (await pool.query(`SELECT count(*)::int AS n FROM workouts WHERE status = 'planned'`)).rows[0].n as number;
+  const calls = (await pool.query(`SELECT count(*)::int AS n FROM ai_calls`)).rows[0].n as number;
+
+  await page.goto("/sport");
+  await page.getByRole("link", { name: "Semaine proposée" }).click();
+  await expect(page).toHaveURL(/\/sport\/conseils$/);
+  await page.goto(`/sport/conseils?semaine=${nextWeek}`);
+  const proposal = page.getByRole("region", { name: /^Proposition/ });
+  const lines = proposal.locator("li.coach-line");
+  await expect(lines.first()).toBeVisible();
+  const count = await lines.count();
+  expect(count).toBeGreaterThan(0);
+  // Chaque suggestion dit pourquoi ; le calcul est local, sans IA.
+  for (let i = 0; i < count; i++) expect(await lines.nth(i).locator(".coach-reasons li").count()).toBeGreaterThan(1);
+  const why = page.getByRole("region", { name: /^Pourquoi/ });
+  await expect(why.getByText(/Sur place, par des règles écrites, sans IA ni appel payant/)).toBeVisible();
+  await expect(why.getByText("Données manquantes")).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan44-conseils-1440.png`, fullPage: true });
+
+  // Modifier : la première séance passe le lundi à midi, par-dessus le rendez-vous.
+  const first = lines.first();
+  await first.getByLabel(/^Jour — /).selectOption(nextWeek);
+  await first.getByLabel(/^Heure — /).fill("12:00");
+  await proposal.getByRole("button", { name: "Vérifier avant d'inscrire" }).click();
+  const review = proposal.getByRole("region", { name: "À inscrire dans l'agenda" });
+  await expect(review.getByText(/à 12:00 — /)).toBeVisible();
+  await review.getByRole("button", { name: "Inscrire dans l'agenda" }).click();
+  await expect(proposal.getByText(/chevauche un rendez-vous de l'agenda/)).toBeVisible();
+  expect((await pool.query(`SELECT count(*)::int AS n FROM workouts WHERE status = 'planned'`)).rows[0].n).toBe(before);
+
+  // Corrigée à 14 h, puis inscrite après vérification.
+  await first.getByLabel(/^Heure — /).fill("14:00");
+  await proposal.getByRole("button", { name: "Vérifier avant d'inscrire" }).click();
+  await expect(review.getByText(/à 14:00 — /)).toBeVisible();
+  await review.getByRole("button", { name: "Inscrire dans l'agenda" }).click();
+  await expect(proposal.getByText(new RegExp(`${count} séances? inscrites? dans l'agenda`))).toBeVisible();
+  await expect
+    .poll(async () => (await pool.query(`SELECT count(*)::int AS n FROM workouts WHERE status = 'planned'`)).rows[0].n)
+    .toBe(before + count);
+  await expect(page.getByRole("region", { name: /^Déjà prévu cette semaine/ }).getByText(/à 14:00/)).toBeVisible();
+  expect((await pool.query(`SELECT count(*)::int AS n FROM ai_calls`)).rows[0].n).toBe(calls);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan44-conseils-390.png`, fullPage: true });
+  await pool.query(`UPDATE sport_settings SET training_weekdays = $1`, [savedDays]);
   await page.setViewportSize({ width: 1280, height: 720 });
 });

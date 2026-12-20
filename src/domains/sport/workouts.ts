@@ -240,7 +240,7 @@ export async function workoutFacts(db: Queryable, options: { from?: string; to?:
 
 // ── Rotation ───────────────────────────────────────────────────────────
 
-async function lastDoneRoutineId(db: Queryable): Promise<string | null> {
+export async function lastDoneRoutineId(db: Queryable): Promise<string | null> {
   return (
     (
       await db.query<{ routine_id: string }>(
