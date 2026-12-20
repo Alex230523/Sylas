@@ -13,6 +13,7 @@ import { ContactsAuthError, type ContactsRemote } from "@/domains/crm/remote";
 import { createPerson, getPerson, listPeople, updatePerson } from "@/domains/crm/people";
 import { pullContacts, pushContactOutbox } from "@/domains/crm/sync";
 import { parseVCard } from "@/domains/crm/vcard";
+import { mergePeople, undoMerge } from "@/domains/crm/merge";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { sampleCard } from "../support/fake-contacts";
 
@@ -166,5 +167,32 @@ describe.skipIf(!available)("CardDAV réel (Radicale)", () => {
     await remote.updateCard(card!.href, card!.vcard.replace("TITLE:Arbitre", "TITLE:Arbitre\r\nORG:Club Radicale;"), card!.etag);
     expect(await pull()).toMatchObject({ updated: 1 });
     expect((await getPerson(db.pool, marie.id))!.organization).toBe("Club Radicale");
+  });
+
+  it("plan unique 35 : fusion avec accord, suppression de la carte en double, puis annulation qui la recrée", async () => {
+    const actor = `connector:${CONTACTS_CONNECTOR_ID}` as const;
+    const pull = () => withTransaction(db.pool, (client) => pullContacts(client, CONTACTS_CONNECTOR_ID, remote, { actor }));
+    const push = () => pushContactOutbox(db.pool, CONTACTS_CONNECTOR_ID, async () => remote, { actor });
+    await remote.createCard(
+      bookUrl,
+      `${bookUrl}marie-bis.vcf`,
+      sampleCard({ uid: "marie-bis", given: "Marie", family: "Radicale", emails: ["Marie@Example.test"], birthday: "1990-12-03" }),
+    );
+    await pull();
+    const [first, second] = (await listPeople(db.pool, { q: "Marie Radicale" })).sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+    );
+    const merge = await mergePeople(db.pool, { keepId: first!.id, dropId: second!.id, deleteRemote: true }, "owner");
+    expect((await push()).pushed).toBe(2);
+    const hrefs = (await remote.listCards(bookUrl)).map((c) => c.href);
+    expect(hrefs).toContain(`${bookUrl}marie.vcf`);
+    expect(hrefs).not.toContain(`${bookUrl}marie-bis.vcf`);
+    const [kept] = await remote.fetchCards(bookUrl, [`${bookUrl}marie.vcf`]);
+    expect(parseVCard(kept!.vcard).birthday).toEqual({ month: 12, day: 3, year: 1990 });
+    await undoMerge(db.pool, merge.mergeId, "owner");
+    expect((await push()).pushed).toBe(2);
+    expect((await remote.listCards(bookUrl)).map((c) => c.href)).toContain(`${bookUrl}marie-bis.vcf`);
+    await pull();
+    expect((await getPerson(db.pool, second!.id))!.syncState).toBe("synced");
   });
 });

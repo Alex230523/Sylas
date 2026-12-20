@@ -56,7 +56,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 32  | Tigerstorm : finances du club                               | 30, 25     | **fait**     | #157, voir ci-dessous |
 | 33  | PRÊT : activité et support                                  | 30         | **fait**     | voir ci-dessous       |
 | 34  | PRÊT : revenus personnels                                   | 30         | **fait**     | voir ci-dessous       |
-| 35  | Contacts : fusion avec accord                               | 03         | à faire      |                       |
+| 35  | Contacts : fusion avec accord                               | 03         | **fait**     | voir ci-dessous       |
 | 36  | Santé : contacts d'urgence                                  | 35         | à faire      |                       |
 | 37  | Mutuelle : lire et vérifier un contrat                      | —          | à faire      |                       |
 | 38  | Assurance employeur et remboursements                       | 37         | à faire      |                       |
@@ -837,6 +837,33 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-14b` « plan 34 » : plafond à valider puis jauge ; régime incertain ; exercice précédent ; correction ; rapprochement (le compte de la société n'est jamais proposé) et écart ; accès refusé sans session (401) et depuis une autre origine (403) ; 390 px ; axe. Le test « un versement et ses repères » saisit maintenant le précompte.
 
 **Sources manquantes.** Rémunération totale (part de 30 %) ; repères 2025 du précompte ; conditions VVPR-bis des parts ; aucun budget d'Actual n'est encore rangé sous Perso pour le rapprochement. Les sources des plafonds sont professionnelles (Securex, Accountable, Baker Tilly) : le tableau officiel du SPF pour l'exercice 2027 n'a pas été trouvé.
+
+## Étape 35 — Contacts : fusion avec accord
+
+**Existant (vérifié sur `main`, 00aef47).** La création d'une personne (locale ou iCloud) et la synchronisation aller-retour avec ETag existaient depuis le lot 03, testées contre un faux serveur et un vrai Radicale. Il n'y avait ni détection de doublons, ni fusion, ni historique de la fiche ; les cercles se lisaient dans les étiquettes sans se régler sur la fiche.
+
+**Ce qui change.**
+
+- **Doublons possibles** (`/contacts/doublons`, lien depuis Contacts avec leur nombre) : chaque paire porte ses **indices** — même adresse (normalisée : casse, `+étiquette`, points et `googlemail` de Gmail), même numéro (format international, +32 par défaut, `(0)` et `00` compris), noms proches (pourcentage), même anniversaire ou anniversaire différent — et une force : « Probable » ou « À vérifier ». Un anniversaire différent fait passer « À vérifier ».
+- **Deux personnes, un numéro** : deux noms éloignés sur un même numéro donnent « Numéro partagé : peut-être deux personnes d'un même foyer », jamais « Probable ».
+- **Comparatif champ par champ** : source (iCloud ou SYLAS seul), noms, organisation, fonction, anniversaire, notes, adresses, numéros, étiquettes ; « identique », « d'un seul côté : gardé » ou « différent ». Le tableau défile seul sur téléphone.
+- **Trois choix** : **Fusionner** (fiche à garder, puis un choix par champ en désaccord ; les notes peuvent se garder l'une sous l'autre ; adresses, numéros et étiquettes s'additionnent), **Ignorer** (la paire ne revient plus), **Reporter de 30 jours**.
+- **Accord** : la fusion demande une confirmation. **Supprimer la carte en double d'iCloud** est une case à part, décochée, montrée seulement si cette fiche vient d'iCloud. Sans elle, la carte reste dans iCloud et SYLAS ne la recrée jamais en fiche.
+- **Ce qui est préservé** : la fiche gardée reçoit échanges, relations, tâches et autres liens (copiés), prêts, financements, attentes Slack, messages partagés ; la fiche fondue est archivée avec sa vCard et ses notes, et son identifiant reste désigné par `merged_into`. Une fiche utilisée par Santé ne peut pas être fondue dans une autre.
+- **Reprise, conflits, annulation** : une fusion se fait en une transaction (une coupure ne laisse rien à moitié) et se relance sans effet. Une suppression refusée par ETag suit la règle d'iCloud qui gagne, avec notification ; la fusion tient. « Annuler la fusion » remet chaque ligne à sa place, rend à la fiche gardée son état d'avant et rouvre l'autre — en recréant sa carte si elle avait été supprimée d'iCloud. Refusé si la fiche gardée a changé depuis.
+- **Fiche d'une personne** : « Cercles et projets » (cases Couple, Famille, Amis, qui rangent ses rendez-vous dans le calendrier du cercle ; projets reliés par une tâche, un rendez-vous ou un financement), « Historique de la fiche » (fusions avec leur annulation, événements sans contenu).
+- **Couple, Famille, Amis, Foyer, Vacances** restent des catégories de calendrier : aucune carte projet n'est créée.
+
+**Migration** `202612201029_contacts_fusion` : colonne `crm_people.merged_into`, tables `crm_duplicate_decisions` et `crm_merges`. Rien n'est supprimé.
+
+**Tests.**
+
+- Unitaires (+10, `contacts-dedupe-35`) : adresses, numéros, noms proches ; indices et force ; numéro partagé ; anniversaire ; champs en désaccord ; fusion des champs (choix, listes, notes l'une sous l'autre).
+- Intégration (+11, `contacts-merge`) : création manuelle et aller-retour ; indices et numéro partagé ; ignorer, reporter, remettre ; fusion sans suppression distante (carte gardée, jamais recréée, relance sans effet, historique) ; annulation ; fusion avec suppression puis annulation qui recrée ; conflit ETag ; coupure (tout ou rien) ; module protégé ; annulation refusée après modification ; garde de schéma (toute clé vers une personne est traitée).
+- Radicale (+1, `carddav`) : fusion avec accord, suppression réelle de la carte en double, puis annulation qui la recrée.
+- E2E `lot-03` « plan 35 » : indices, numéro partagé ignoré, comparatif, choix par champ, pas de case iCloud pour des fiches locales, fusion, tâche suivie, historique, cercle coché puis décoché, annulation, 390 px, axe.
+
+**Non vérifié ici.** Un vrai carnet iCloud (seuls le faux serveur et Radicale ont servi) ; Safari et l'iPhone.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

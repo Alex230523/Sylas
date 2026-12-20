@@ -6,6 +6,7 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { localDate } from "@/lib/time";
 import { writableAddressBookFor } from "@/domains/crm/address-books";
 import { listPeople, listTags, type PeopleFilter } from "@/domains/crm/people";
+import { countDuplicateCandidates } from "@/domains/crm/merge";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -38,7 +39,7 @@ export default async function ContactsPage({
   const view: View = params.vue && params.vue in VIEWS ? (params.vue as View) : "tous";
   const pool = getPool();
   const today = localDate();
-  const [people, tags, contexts, book] = await Promise.all([
+  const [people, tags, contexts, book, duplicates] = await Promise.all([
     listPeople(pool, {
       ...VIEWS[view].filter,
       q: params.q || undefined,
@@ -48,6 +49,7 @@ export default async function ContactsPage({
     listTags(pool),
     listContexts(pool),
     writableAddressBookFor(pool),
+    countDuplicateCandidates(pool, today),
   ]);
   const link = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
@@ -74,6 +76,10 @@ export default async function ContactsPage({
           </p>
         </div>
         <div className="cluster">
+          {/* Plan unique 35 : les doublons se regardent et se fusionnent avec accord, jamais d'office. */}
+          <Link className="lnk" href="/contacts/doublons">
+            {duplicates ? `Doublons possibles (${duplicates}) →` : "Doublons →"}
+          </Link>
           <Link className="lnk" href="/reglages/contacts">
             Réglages des contacts →
           </Link>
