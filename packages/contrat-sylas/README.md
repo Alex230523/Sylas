@@ -194,6 +194,30 @@ Une application qui gère un club (Parasport Manager pour Tigerstorm) peut envoy
 
 La saison sportive va de septembre à août ; `period` peut le rappeler (« saison »). Ce sont des totaux, jamais une donnée sur une personne.
 
+### Indicateurs d'une application vendue (facultatifs, plan unique 33)
+
+Une application comme Prêt peut envoyer ces clés. SYLAS les montre dans la fenêtre du projet : les cases « Unités clientes », « Propriétaires inscrits » et « Réservations de lieux » (avec leur évolution sur 7 jours, 1 mois, 1 an, à partir des relevés quotidiens), et le panneau « Propriétaires de lieux ». Sans elles, chaque case dit « pas envoyé » ; SYLAS n'invente rien.
+
+| `key`               | Ce que c'est                                    | Exemple de `label`         | `unit` |
+| ------------------- | ----------------------------------------------- | -------------------------- | ------ |
+| `units.active`      | Unités clientes actives                         | « Unités clientes »        | `null` |
+| `owners.registered` | Propriétaires de lieux inscrits                 | « Propriétaires inscrits » | `null` |
+| `owners.with_venue` | Propriétaires avec au moins un lieu publié      | « Avec un lieu publié »    | `null` |
+| `venues.published`  | Lieux publiés                                   | « Lieux publiés »          | `null` |
+| `bookings.month`    | Réservations de lieux, mois en cours            | « Réservations de lieux »  | `null` |
+| `commissions.month` | Commission de location encaissée, mois en cours | « Commission encaissée »   | `€`    |
+
+Ce sont des totaux, jamais une donnée sur une personne.
+
+**Ce que le contrat n'expose pas** (la fenêtre le dit, SYLAS ne le devine pas) :
+
+- le **type** d'une demande d'aide (bug, question, idée) : `GET /requests` n'a pas de champ pour lui. SYLAS montre la priorité et l'arrivée (application ou mail) ;
+- l'**état en ligne** de l'application et son **dernier déploiement** : SYLAS montre l'état de sa propre lecture (réussie, en panne) et, si le dépôt est suivi par le connecteur GitHub, la dernière version publiée ;
+- les **revenus** : ils ne viennent pas de l'application mais de Finances (le budget d'Actual rangé sous le projet), où « Abonnements » et « Commissions » se reconnaissent au nom de la catégorie ;
+- les **factures impayées** : ni le contrat ni Actual n'en tiennent la liste ; un rappel de relance reste une tâche (dans l'application ou dans SYLAS) qui garde sa source.
+
+Ajouter l'un de ces champs demande une nouvelle version du contrat, décidée avec Alex : aucune route n'est supposée exister.
+
 ## Fermer une tâche : `POST /tasks/{id}/close`
 
 SYLAS n'appelle cette route qu'**après la validation d'Alex** : son clic sur « Fermer dans l'app » dans le méga hub, ou l'acceptation d'une proposition de l'assistant. `{id}` est l'`id` de la tâche, encodé pour l'adresse (`CONTRACT_PATHS.closeTask`).

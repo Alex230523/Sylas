@@ -10,6 +10,7 @@ import { formatDay, formatLongDate, formatTime } from "../format";
 import { PayoutForm, ProjectDescription, ProjectSettingsControls, RemoveButton, WindowOpened } from "./forms";
 import { AllowancesBlock, ClubChips, ClubIndicators } from "./project-club";
 import { ClubFinanceBlock } from "./project-club-finance";
+import { ActivityIndicators, ActivityPanels, activityLine } from "./project-app-activity";
 import type { ProjectWindowData } from "@/server/project-window";
 
 const EUR = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
@@ -26,9 +27,14 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
   const { context } = data;
   const ranges = (Object.keys(HISTORY_RANGES) as HistoryRange[]).map((r) => ({ id: r, label: HISTORY_LABELS[r] }));
   const hasHistory = data.kpis.some((k) => k.since);
+  const activity = data.activity;
   return (
     <Switcher initial={data.range}>
-      <div className="project-window" style={context.color ? ({ "--chip": context.color } as CSSProperties) : undefined}>
+      <div
+        className="project-window"
+        data-kind={activity ? "app" : undefined}
+        style={context.color ? ({ "--chip": context.color } as CSSProperties) : undefined}
+      >
         <WindowOpened contextId={context.id} focusId={data.focus ? `pw-action-${data.focus}` : null} />
         {/* Plan unique 30 : en-tête teinté sur toute la largeur — identité, indicateurs d'en-tête, liens du projet. */}
         <header className="pw-head">
@@ -40,9 +46,13 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
             <p className="pw-sub">
               {[
                 data.profile,
-                data.appsConnected
-                  ? `${data.appsConnected} application${data.appsConnected > 1 ? "s" : ""} branchée${data.appsConnected > 1 ? "s" : ""}`
-                  : "Aucune application branchée",
+                // Plan unique 33 : une application vendue dit son domaine, la lecture du hub et sa dernière version.
+                ...(activity ? activityLine(activity) : []),
+                activity
+                  ? null
+                  : data.appsConnected
+                    ? `${data.appsConnected} application${data.appsConnected > 1 ? "s" : ""} branchée${data.appsConnected > 1 ? "s" : ""}`
+                    : "Aucune application branchée",
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -103,12 +113,16 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
               <h3 id="pw-kpis">Indicateurs</h3>
               {hasHistory && <SwitchButtons label="Évolution sur" options={ranges} />}
             </div>
-            <ul className="pw-kpis">
-              {data.indicators.map((ind) =>
-                ind.kind === "app" ? <AppIndicator key={ind.kpi.key} k={ind.kpi} /> : <CountIndicator key={ind.key} ind={ind} />,
-              )}
-            </ul>
-            {data.kpis.length === 0 && (
+            {activity ? (
+              <ActivityIndicators activity={activity} />
+            ) : (
+              <ul className="pw-kpis">
+                {data.indicators.map((ind) =>
+                  ind.kind === "app" ? <AppIndicator key={ind.kpi.key} k={ind.kpi} /> : <CountIndicator key={ind.key} ind={ind} />,
+                )}
+              </ul>
+            )}
+            {!activity && data.kpis.length === 0 && (
               <p className="tiny soft">
                 {data.appsConnected
                   ? "L'application n'envoie pas encore de chiffres : ces indicateurs sont ceux que SYLAS compte lui-même."
@@ -117,6 +131,7 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
             )}
           </section>
 
+          {activity && <ActivityPanels data={data} />}
           {data.notes && <NotesBlock data={data} />}
           {data.allowances && <AllowancesBlock data={data} />}
           {data.funding && <ClubFinanceBlock data={data} isClub={data.club !== null} />}
@@ -147,7 +162,14 @@ function TodoTable({ data }: { data: ProjectWindowData }) {
           {data.todo.map((t) => (
             <tr key={t.key}>
               <td data-label="Quoi">
-                <Link href={t.href}>{t.title}</Link>
+                {t.external ? (
+                  <a href={t.href} target="_blank" rel="noopener noreferrer">
+                    {t.title}
+                    <span className="sr"> (nouvel onglet)</span>
+                  </a>
+                ) : (
+                  <Link href={t.href}>{t.title}</Link>
+                )}
               </td>
               <td data-label="Échéance" className="mono">
                 {t.dueOn ? `${formatDay(t.dueOn)}${t.dueTime ? ` ${t.dueTime}` : ""}` : "—"}

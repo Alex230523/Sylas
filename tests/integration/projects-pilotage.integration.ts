@@ -65,10 +65,10 @@ afterAll(async () => {
 
 describe("pilotage des projets", () => {
   it("statut et étoile, sans toucher à la casquette ; jamais pour une catégorie du calendrier", async () => {
-    expect(await getProjectSettings(db.pool, "pret")).toEqual({ status: "active", favorite: false, description: null });
+    expect(await getProjectSettings(db.pool, "pret")).toEqual({ status: "active", favorite: false, description: null, githubRepo: null });
     await setProjectSettings(db.pool, { contextId: "pret", favorite: true }, "owner");
     await setProjectSettings(db.pool, { contextId: "pret", status: "waiting" }, "owner");
-    expect(await getProjectSettings(db.pool, "pret")).toEqual({ status: "waiting", favorite: true, description: null });
+    expect(await getProjectSettings(db.pool, "pret")).toEqual({ status: "waiting", favorite: true, description: null, githubRepo: null });
     const context = await db.pool.query(`SELECT archived_at FROM contexts WHERE id = 'pret'`);
     expect(context.rows[0].archived_at).toBeNull();
     await expect(setProjectSettings(db.pool, { contextId: "famille", favorite: true }, "owner")).rejects.toMatchObject({

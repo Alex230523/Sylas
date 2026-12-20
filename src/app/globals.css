@@ -6011,6 +6011,164 @@ tr[aria-current="true"] td {
   stroke-width: 2;
   stroke-linejoin: round;
 }
+/*
+ * Plan unique 33 (maquette M3) : une application vendue — en-tête menthe tiré de la teinte de la
+ * casquette (couleur relative : clair et franc, même teinte), initiale et période choisie pleines.
+ * Un navigateur sans couleur relative garde la teinte commune de l'étape 30.
+ */
+@supports (color: oklch(from red l c h)) {
+  .project-window[data-kind="app"] > .pw-head {
+    background: oklch(from var(--chip, var(--accent)) 0.982 0.022 h);
+    border-bottom-color: oklch(from var(--chip, var(--accent)) 0.925 0.075 h);
+  }
+  .project-window[data-kind="app"] .pw-sub {
+    color: oklch(from var(--chip, var(--accent)) 0.36 0.08 h);
+  }
+}
+.project-window[data-kind="app"] .segmented > button[aria-pressed="true"] {
+  background: var(--chip, var(--accent));
+  color: #fff;
+}
+.pw-kpis.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+  .pw-kpis.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .pw-kpis.four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pw-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 20px;
+  align-items: start;
+}
+.pw-activity-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .pw-activity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pw-revchart {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 12px;
+  border-bottom: 1px solid var(--border);
+  padding-top: 4px;
+}
+.pw-revcol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.pw-revarea {
+  height: 170px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.pw-revtotal {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pw-revcol[data-future] .pw-revtotal {
+  font-weight: 400;
+  color: var(--muted);
+}
+/* Un segment par sorte de revenu, de bas en haut ; 2 px de fond les séparent, le haut est arrondi. */
+.pw-revbar {
+  width: min(84px, 70%);
+  min-height: 1px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+.pw-revbar > span {
+  flex-basis: 0;
+  min-height: 1px;
+}
+.pw-revcol[data-future] .pw-revbar {
+  border: 1px dashed var(--border);
+  border-bottom: 0;
+}
+.pw-revlabel {
+  font-size: 12px;
+  color: var(--text-soft);
+  text-align: center;
+  padding: 6px 0 2px;
+  position: relative;
+  top: 1px;
+}
+.seg-subscriptions {
+  fill: #166534;
+  background: #166534;
+}
+.seg-commissions {
+  fill: #86efac;
+  background: #86efac;
+}
+.seg-other {
+  fill: #cbd5e1;
+  background: #cbd5e1;
+}
+.pw-legend {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--text-soft);
+}
+.pw-legend .sw {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.pw-fold-table > summary {
+  cursor: pointer;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+.pw-help {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.pw-help > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.pw-help > li > a {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.pw-help .tiny {
+  flex-basis: 100%;
+}
 .pw-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));

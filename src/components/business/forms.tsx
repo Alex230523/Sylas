@@ -519,6 +519,50 @@ export function ProjectDescription({ contextId, description: initial }: { contex
   );
 }
 
+/**
+ * Plan unique 33 : le dépôt GitHub suivi par un projet (« propriétaire/nom »). SYLAS ne fait que lire ce
+ * que le connecteur GitHub a relevé ; rien n'est fusionné ni relancé d'ici.
+ */
+export function GithubRepoForm({ contextId, repo }: { contextId: string; repo: string | null }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="cluster"
+      aria-label="Dépôt GitHub du projet"
+      onSubmit={submitHandler(async (data) => {
+        await run(
+          () =>
+            api(`/api/projets/${encodeURIComponent(contextId)}`, {
+              method: "PATCH",
+              body: { githubRepo: value(data, "githubRepo") || null },
+            }),
+          "Dépôt enregistré : ses pull requests apparaîtront à la prochaine ouverture.",
+          // Relire la page refermerait la fenêtre (plan unique 22).
+          { refresh: false },
+        );
+      })}
+    >
+      <label className="field" style={{ flex: "1 1 220px" }}>
+        <span>Dépôt suivi (propriétaire/nom)</span>
+        <input
+          className="input"
+          name="githubRepo"
+          maxLength={140}
+          defaultValue={repo ?? ""}
+          placeholder="exemple/application"
+          pattern="[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+"
+          spellCheck={false}
+          autoCapitalize="off"
+        />
+      </label>
+      <button type="submit" className="btn small" disabled={busy}>
+        Enregistrer
+      </button>
+      <Feedback error={error} notice={notice} />
+    </form>
+  );
+}
+
 /** Plan unique 32 : une tranche attendue d'un sponsor ou d'un subside. */
 export function InstallmentForm({ fundingId, name }: { fundingId: string; name: string }) {
   const { busy, error, notice, run } = useAction();

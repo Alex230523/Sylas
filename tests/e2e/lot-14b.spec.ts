@@ -3663,3 +3663,211 @@ test("plan 32 : finances du club — compte du club et saison, origines, subside
   await pool.query(`DELETE FROM connectors WHERE id IN ('actual-club-e2e32', 'actual-perso-e2e32')`);
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-32)' AND archived_at IS NULL`);
 });
+
+test("plan 33 : Prêt — en-tête (domaine, hub, version), quatre métriques, revenus par trimestre sommés, année ≠ période, propriétaires, demandes d'aide, rappels et GitHub liés, panne du hub, sans fusion", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const year = Number(today.slice(0, 4));
+  const head = page.locator(".pw-head");
+  const kpis = page.getByRole("region", { name: "Indicateurs" });
+  const tile = (key: string) => kpis.locator(`[data-metric="${key}"]`);
+  const revenue = page.getByRole("region", { name: `Revenus de la société, par trimestre · ${year}` });
+  const owners = page.getByRole("region", { name: "Propriétaires de lieux" });
+  const support = page.getByRole("region", { name: "Demandes d'aide" });
+  const todo = page.getByRole("region", { name: "À faire, rappels et renouvellements" });
+
+  // Rien de branché : quatre cases vides qui disent pourquoi, aucun chiffre inventé.
+  await page.goto("/projets/pret");
+  await expect(head.getByText(/pas encore branchée au méga hub/)).toBeVisible();
+  await expect(kpis.locator(".pw-kpis > li")).toHaveCount(4);
+  await expect(kpis.locator(".pw-kpis > li strong")).toHaveText(["—", "—", "—", "—"]);
+  await expect(tile("revenue.year")).toContainText("aucun budget d'Actual rangé sous ce projet");
+  await expect(revenue.getByText(/aucun budget d'Actual n'est rangé sous ce projet/)).toBeVisible();
+  await expect(owners.getByText(/pas branchée au méga hub/)).toBeVisible();
+  await expect(support.getByText(/pas branchée au méga hub/)).toBeVisible();
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan33-vide-1440.png`, fullPage: true });
+
+  // Prêt branchée au méga hub (fictif), ses indicateurs et un an d'historique des unités clientes.
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, status, last_success_at, context_id, config)
+     VALUES ('hub-e2e33', 'sylas-contract', 'Prêt', true, 'ok', now(), 'pret', '{"appId":"pret","appUrl":"https://app-pret.example.test"}'),
+            ('actual-e2e33', 'actual-budget', 'Société (e2e-33)', false, 'ok', now(), 'pret', '{"budgetName":"Société (e2e-33)"}'),
+            ('github-e2e33', 'github', 'GitHub (e2e-33)', false, 'ok', now(), NULL, '{"repos":["exemple/pret-e2e33"]}')`,
+  );
+  await pool.query(
+    `INSERT INTO hub_metrics (connector_id, key, label, value, unit, period, trend, position)
+     VALUES ('hub-e2e33', 'units.active', 'Unités clientes', 42, NULL, NULL, NULL, 1), ('hub-e2e33', 'owners.registered', 'Propriétaires inscrits', 27, NULL, NULL, NULL, 2),
+            ('hub-e2e33', 'owners.with_venue', 'Avec un lieu publié', 21, NULL, NULL, NULL, 3), ('hub-e2e33', 'venues.published', 'Lieux publiés', 24, NULL, NULL, NULL, 4),
+            ('hub-e2e33', 'bookings.month', 'Réservations de lieux', 31, NULL, 'ce mois-ci', NULL, 5),
+            ('hub-e2e33', 'commissions.month', 'Commission encaissée', 280, '€', 'ce mois-ci', NULL, 6)`,
+  );
+  await pool.query(
+    `INSERT INTO hub_metric_snapshots (connector_id, key, day, value)
+     SELECT 'hub-e2e33', 'units.active', ($1::date - n), 30 + (400 - n) / 40 FROM generate_series(1, 400) AS n`,
+    [today],
+  );
+  // Le budget de la société : abonnements, commissions et une dépense (jamais un revenu) ; un an plus tôt pour comparer.
+  await pool.query(
+    `INSERT INTO finance_accounts (connector_id, remote_id, name) VALUES ('actual-e2e33', 'societe', 'Compte de la société')`,
+  );
+  await pool.query(
+    `INSERT INTO finance_categories (connector_id, remote_id, name, group_name, is_income)
+     VALUES ('actual-e2e33', 'abos', 'Abonnements', 'Rentrées', true), ('actual-e2e33', 'com', 'Commissions de location', 'Rentrées', true)`,
+  );
+  const tx = async (key: string, on: string, cents: number, category: string) => {
+    const id = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO items (kind, title, source, context_id) VALUES ('transaction', $1, 'actual', 'pret') RETURNING id`,
+        [`Rentrée ${key} (e2e-33)`],
+      )
+    ).rows[0]!.id;
+    await pool.query(
+      `INSERT INTO finance_transactions (item_id, connector_id, remote_id, account_remote_id, booked_on, amount_cents, payee, category_remote_id, fingerprint)
+       VALUES ($1, 'actual-e2e33', $2, 'societe', $3, $4, 'Client fictif (e2e-33)', $5, $2)`,
+      [id, key, on, cents, category],
+    );
+  };
+  await tx("a1", `${year}-01-01`, 210000, "abos");
+  await tx("c1", `${year}-01-01`, 30000, "com");
+  await tx("a2", today, 90000, "abos");
+  await tx("c2", today, 15000, "com");
+  await tx("out", today, -40000, "abos");
+  await tx("old", `${year - 1}-01-01`, 100000, "abos");
+  // Deux demandes d'aide : une urgente arrivée par mail, une question dans l'application.
+  const request = async (title: string, origin: "app" | "mail", priority: string, hoursAgo: number) => {
+    const id = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO items (kind, title, source, context_id) VALUES ('app_request', $1, 'hub', 'pret') RETURNING id`,
+        [title],
+      )
+    ).rows[0]!.id;
+    await pool.query(
+      `INSERT INTO hub_requests (item_id, origin, connector_id, remote_id, app, status, priority, received_at)
+       VALUES ($1, $2, $3, $4, 'pret', 'new', $5, now() - make_interval(hours => $6))`,
+      [id, origin, origin === "app" ? "hub-e2e33" : null, origin === "app" ? title : null, priority, hoursAgo],
+    );
+  };
+  await request("Accès bloqué : code refusé (e2e-33)", "mail", "urgent", 9);
+  await request("Comment importer les membres ? (e2e-33)", "app", "normal", 3);
+  // Le renouvellement du domaine : une tâche née d'une échéance récurrente.
+  const renew = await createTask(
+    pool,
+    { title: "Renouveler le nom de domaine (e2e-33)", contextId: "pret", dueOn: addDays(today, 60) },
+    "owner",
+  );
+  const deadline = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO recurring_deadlines (title, context_id, first_due_on, recurrence) VALUES ('Nom de domaine (e2e-33)', 'pret', $1, 'FREQ=YEARLY') RETURNING id`,
+      [addDays(today, 60)],
+    )
+  ).rows[0]!.id;
+  await pool.query(`INSERT INTO recurring_deadline_tasks (deadline_id, due_on, task_item_id) VALUES ($1, $2, $3)`, [
+    deadline,
+    addDays(today, 60),
+    renew.id,
+  ]);
+  // Ce que le connecteur GitHub a lu du dépôt (fictif).
+  await pool.query(
+    `INSERT INTO github_activity (connector_id, repo, kind, remote_id, title, url, state, occurred_at) VALUES
+     ('github-e2e33', 'exemple/pret-e2e33', 'pull_request', '9', '#9 Statistiques v9 (e2e-33)', 'https://github.com/exemple/pret-e2e33/pull/9', 'open', now() - interval '1 hour'),
+     ('github-e2e33', 'exemple/pret-e2e33', 'workflow_failure', 'r1', 'CI en échec (e2e-33)', 'https://github.com/exemple/pret-e2e33/actions/runs/1', NULL, now() - interval '2 hours'),
+     ('github-e2e33', 'exemple/pret-e2e33', 'release', 'v9', 'v9', 'https://github.com/exemple/pret-e2e33/releases/v9', NULL, now() - interval '2 days')`,
+  );
+
+  await page.reload();
+  // Le dépôt se choisit dans la fenêtre ; il n'est pas encore suivi.
+  const repoForm = page.getByRole("form", { name: "Dépôt GitHub du projet" });
+  await repoForm.getByLabel("Dépôt suivi (propriétaire/nom)").fill("exemple/pret-e2e33");
+  await repoForm.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(repoForm.getByText(/Dépôt enregistré/)).toBeVisible();
+  await page.reload();
+
+  // En-tête : domaine, lecture du hub, dernière version publiée.
+  await expect(head.locator(".pw-sub")).toHaveText(
+    /^Société · app-pret\.example\.test · lue par le hub à l'instant · dernière version publiée il y a 2 j$/,
+  );
+  // Quatre métriques ; revenus de l'année (3 450 €) comparés à la même période de l'année d'avant.
+  await expect(tile("units.active").locator("strong")).toHaveText("42");
+  await expect(tile("owners.registered").locator("strong")).toHaveText("27");
+  await expect(tile("bookings.month").locator("strong")).toHaveText("31");
+  await expect(tile("revenue.year").locator("strong")).toHaveText(/^3\s?450\s€$/);
+  await expect(tile("revenue.year")).toContainText(`+245 % sur la même période de ${year - 1}`);
+  // Année ≠ période : changer la période change l'écart des unités, pas celui des revenus.
+  const switcher = kpis.getByRole("group", { name: "Évolution sur" });
+  await switcher.getByRole("button", { name: "1 an" }).click();
+  await expect(tile("units.active").locator("[data-when='1a']")).toBeVisible();
+  await expect(tile("units.active").locator("[data-when='1m']")).toBeHidden();
+  await expect(tile("revenue.year")).toContainText(`+245 % sur la même période de ${year - 1}`);
+  await expect(tile("revenue.year")).toContainText("ne suit pas la période choisie");
+  await switcher.getByRole("button", { name: "1 mois" }).click();
+
+  // Chaque trimestre : total = somme des segments ; abonnements et commissions séparés.
+  await revenue.getByText("Voir en tableau").click();
+  const rows = revenue.getByRole("table").locator("tbody tr");
+  await expect(rows).toHaveCount(4);
+  const num = (s: string) => Number(s.replace(/[^\d,-]/g, "").replace(",", "."));
+  let yearTotal = 0;
+  for (let i = 0; i < 4; i++) {
+    const cells = await rows.nth(i).locator("td").allInnerTexts();
+    if (cells.length < 4) continue; // trimestre à venir
+    const [subs, com, other, total] = cells.map(num);
+    expect(subs! + com! + other!).toBe(total);
+    yearTotal += total!;
+  }
+  expect(yearTotal).toBe(3450);
+  await expect(revenue.getByRole("img", { name: /Revenus \d{4} par trimestre/ })).toBeVisible();
+  await expect(revenue.locator(".pw-legend")).toContainText("Abonnements");
+  await expect(revenue.locator(".pw-legend")).toContainText("Commissions de location");
+
+  // Propriétaires de lieux et demandes d'aide (délai et arrivée).
+  await expect(owners.locator("dd")).toHaveText(["27", "21", "24", "31", /^280\s€$/]);
+  await expect(support.getByText(/^2 ouvertes · la plus ancienne attend depuis 9 h$/)).toBeVisible();
+  await expect(support.locator(".pw-help > li").first()).toContainText("Accès bloqué : code refusé (e2e-33)");
+  await expect(support.locator(".pw-help > li").first()).toContainText("Urgent");
+  await expect(support.locator(".pw-help > li").first()).toContainText("par mail");
+
+  // À faire : la demande urgente, le rappel lié à sa règle, la pull request et l'échec liés à GitHub.
+  const row = (title: string) => todo.locator("tbody tr").filter({ hasText: title });
+  await expect(row("Accès bloqué : code refusé (e2e-33)")).toContainText("Demande d'aide · mail");
+  await expect(row("Accès bloqué : code refusé (e2e-33)").locator(".pw-state")).toHaveText("Urgent");
+  await expect(row("Renouveler le nom de domaine (e2e-33)").getByRole("link", { name: "Rappel · échéance récurrente" })).toHaveAttribute(
+    "href",
+    "/reglages/taches",
+  );
+  const pull = row("#9 Statistiques v9 (e2e-33)");
+  await expect(pull.locator(".pw-state")).toHaveText("En revue");
+  await expect(pull.getByRole("link", { name: /#9 Statistiques v9 \(e2e-33\)/ })).toHaveAttribute(
+    "href",
+    "https://github.com/exemple/pret-e2e33/pull/9",
+  );
+  await expect(pull.getByRole("link", { name: /GitHub · exemple\/pret-e2e33/ })).toHaveAttribute("target", "_blank");
+  await expect(row("CI en échec (e2e-33)").locator(".pw-state")).toHaveText("Échec");
+  // SYLAS ne fusionne rien : aucun bouton de fusion, nulle part dans la fenêtre.
+  await expect(page.getByRole("button", { name: /fusionn|merge/i })).toHaveCount(0);
+  await expect(page.locator(".project-window").getByText(/SYLAS ne fusionne rien/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan33-pret-1440.png`, fullPage: true });
+
+  // Panne du hub : la fenêtre le dit et garde les chiffres de la dernière lecture réussie.
+  await pool.query(`UPDATE connectors SET status = 'error', last_success_at = now() - interval '3 hours' WHERE id = 'hub-e2e33'`);
+  await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: /dernière lecture de Prêt par le méga hub a échoué/ })).toBeVisible();
+  await expect(head.locator(".pw-sub")).toContainText("lecture du hub en panne (dernière réussie il y a 3 h)");
+  await expect(tile("units.active").locator("strong")).toHaveText("42");
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan33-panne-1440.png` });
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan33-pret-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`DELETE FROM connectors WHERE id IN ('hub-e2e33', 'actual-e2e33', 'github-e2e33')`);
+  await pool.query(`DELETE FROM recurring_deadlines WHERE title LIKE '%(e2e-33)'`);
+  await pool.query(`UPDATE project_settings SET github_repo = NULL WHERE context_id = 'pret'`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-33)' AND archived_at IS NULL`);
+});

@@ -7,6 +7,7 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { listOccurrences } from "../calendar/events";
 import { listTasks, type Task } from "../tasks/tasks";
+import { GITHUB_REPO_PATTERN } from "./app-activity-rules";
 import { PROJECT_STATUSES, type ProjectStatus } from "./project-arrange";
 
 export * from "./project-arrange";
@@ -35,8 +36,20 @@ export const projectSettingsInput = z
       .transform((v) => v || null)
       .nullable()
       .optional(),
+    // Plan unique 33 : le dépôt GitHub du projet (« propriétaire/nom ») ; vide, il se retire.
+    githubRepo: z
+      .string()
+      .trim()
+      .max(140)
+      .transform((v) => v || null)
+      .refine((v) => v === null || GITHUB_REPO_PATTERN.test(v), "Dépôt attendu sous la forme propriétaire/nom.")
+      .nullable()
+      .optional(),
   })
-  .refine((v) => v.status !== undefined || v.favorite !== undefined || v.description !== undefined, "Rien à changer.");
+  .refine(
+    (v) => v.status !== undefined || v.favorite !== undefined || v.description !== undefined || v.githubRepo !== undefined,
+    "Rien à changer.",
+  );
 
 /** Change le statut ou l'étoile d'un projet. La casquette elle-même (agenda, mails, tâches) ne bouge pas. */
 export async function setProjectSettings(db: Queryable, raw: z.input<typeof projectSettingsInput>, actor: Actor) {
@@ -49,13 +62,22 @@ export async function setProjectSettings(db: Queryable, raw: z.input<typeof proj
     if (!context || !isProjectContext(context)) throw new AppError("NOT_FOUND", "Ce projet n'existe pas.");
     const row = (
       await client.query<{ status: ProjectStatus; favorite: boolean; description: string | null }>(
-        `INSERT INTO project_settings (context_id, status, favorite, description)
-         VALUES ($1, coalesce($2, 'active'), coalesce($3, false), CASE WHEN $4 THEN $5 END)
+        `INSERT INTO project_settings (context_id, status, favorite, description, github_repo)
+         VALUES ($1, coalesce($2, 'active'), coalesce($3, false), CASE WHEN $4 THEN $5 END, CASE WHEN $6 THEN $7 END)
          ON CONFLICT (context_id) DO UPDATE
            SET status = coalesce($2, project_settings.status), favorite = coalesce($3, project_settings.favorite),
-               description = CASE WHEN $4 THEN $5 ELSE project_settings.description END
+               description = CASE WHEN $4 THEN $5 ELSE project_settings.description END,
+               github_repo = CASE WHEN $6 THEN $7 ELSE project_settings.github_repo END
          RETURNING status, favorite, description`,
-        [input.contextId, input.status ?? null, input.favorite ?? null, input.description !== undefined, input.description ?? null],
+        [
+          input.contextId,
+          input.status ?? null,
+          input.favorite ?? null,
+          input.description !== undefined,
+          input.description ?? null,
+          input.githubRepo !== undefined,
+          input.githubRepo ?? null,
+        ],
       )
     ).rows[0]!;
     // La description n'entre pas dans l'événement : seulement le fait qu'il y en a une.
@@ -96,14 +118,16 @@ export async function markProjectSeen(db: Queryable, contextId: string, actor: A
 export async function getProjectSettings(
   db: Queryable,
   contextId: string,
-): Promise<{ status: ProjectStatus; favorite: boolean; description: string | null }> {
+): Promise<{ status: ProjectStatus; favorite: boolean; description: string | null; githubRepo: string | null }> {
   const row = (
-    await db.query<{ status: ProjectStatus; favorite: boolean; description: string | null }>(
-      `SELECT status, favorite, description FROM project_settings WHERE context_id = $1`,
+    await db.query<{ status: ProjectStatus; favorite: boolean; description: string | null; github_repo: string | null }>(
+      `SELECT status, favorite, description, github_repo FROM project_settings WHERE context_id = $1`,
       [contextId],
     )
   ).rows[0];
-  return row ?? { status: "active", favorite: false, description: null };
+  return row
+    ? { status: row.status, favorite: row.favorite, description: row.description, githubRepo: row.github_repo }
+    : { status: "active", favorite: false, description: null, githubRepo: null };
 }
 
 export type ProjectPilotage = {
