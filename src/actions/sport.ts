@@ -10,7 +10,19 @@ import {
   saveEquipment,
   updateMaintenance,
 } from "../domains/sport/equipment";
-import { createGoal, goalInputSchema, removeGoal, renameGoal, setGoalStatus } from "../domains/sport/goals";
+import { inscribeSportGoal } from "../domains/halloffame/trophies";
+import {
+  confirmGoalResult,
+  confirmResultSchema,
+  createGoal,
+  evaluateGoals,
+  goalInputSchema,
+  goalPatchSchema,
+  removeGoal,
+  setGoalStatus,
+  setGoalStep,
+  updateGoal,
+} from "../domains/sport/goals";
 import {
   archiveExercise,
   archiveRoutine,
@@ -385,18 +397,47 @@ export const createGoalAction = defineAction({
 export const updateGoalAction = defineAction({
   name: "sport.goal.update",
   module: "sport",
-  summary: "Renommer, abandonner ou reprendre un objectif sportif",
+  summary: "Modifier, abandonner ou reprendre un objectif sportif",
   effect: "update",
   agents: "validation",
-  input: z.object({
-    id,
-    status: z.enum(["active", "abandoned"]).optional(),
-    title: z.string().trim().min(1).max(120).optional(),
-  }),
+  input: z
+    .object({ id, status: z.enum(["active", "abandoned"]).optional(), ...goalPatchSchema.shape })
+    .refine((v) => Object.keys(v).some((k) => k !== "id"), "rien à modifier"),
   run: async ({ db, actor }, input) => {
-    if (input.title) await renameGoal(db, input.id, input.title, actor);
-    if (input.status) await setGoalStatus(db, input.id, input.status, actor);
+    const { id: goalId, status, ...patch } = input;
+    if (Object.keys(patch).length) await updateGoal(db, goalId, patch, actor);
+    if (status) await setGoalStatus(db, goalId, status, actor);
+    // Nouveau jour ou nouvelle distance : chercher tout de suite la séance qui en tient lieu.
+    if (patch.raceOn !== undefined || patch.distanceKm !== undefined) await evaluateGoals(db, actor);
+    // Option Hall of Fame cochée sur un résultat déjà acquis : inscrit maintenant, une seule fois.
+    const hall = await inscribeSportGoal(db, goalId, actor);
+    return { inscribed: hall?.created ?? false };
   },
+});
+
+export const confirmGoalAction = defineAction({
+  name: "sport.goal.confirm",
+  module: "sport",
+  summary: "Confirmer le résultat d'une course (temps officiel)",
+  effect: "update",
+  // Le résultat officiel est le fait d'Alex : un agent ne l'écrit pas à sa place.
+  agents: "forbidden",
+  input: z.object({ id, ...confirmResultSchema.shape }),
+  run: async ({ db, actor }, input) => {
+    const { changed } = await confirmGoalResult(db, input.id, { seconds: input.seconds }, actor);
+    const hall = await inscribeSportGoal(db, input.id, actor);
+    return { changed, inscribed: hall?.created ?? false };
+  },
+});
+
+export const goalStepAction = defineAction({
+  name: "sport.goal.step",
+  module: "sport",
+  summary: "Cocher ou décocher une étape d'un objectif sportif",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, stepId: id, done: z.boolean() }),
+  run: ({ db, actor }, input) => setGoalStep(db, input.id, input.stepId, input.done, actor),
 });
 
 export const removeGoalAction = defineAction({

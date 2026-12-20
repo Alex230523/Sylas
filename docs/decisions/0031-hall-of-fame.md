@@ -40,3 +40,7 @@ Choix d'Alex au démarrage : les réservations sont **proposées, il valide**.
 - **Analyser les billets PDF eux-mêmes** : le corps du mail suffit presque toujours ; le PDF part dans Documents (Paperless le lit).
 - **Recalculer les trophées à chaque affichage** : impossible de garder une date de gain, et la frise changerait selon les données du jour.
 - **Garder la référence de réservation** : utile une fois, sensible toujours ; le mail relié la donne.
+
+## Mise à jour — plan unique 43 (20 décembre 2026)
+
+Un objectif du Sport n'entre plus au Hall of Fame d'office. L'objectif porte une option « Inscrire au Hall of Fame », **désactivée par défaut** ; le trophée n'arrive que si elle est cochée et que le résultat est acquis (volume atteint, ou course au temps confirmé par Alex). Raison : tout objectif atteint n'est pas une réussite qu'Alex veut garder, et le temps d'une montre n'est pas le temps officiel. Le code (`objectif-sport-<id>`) ne change pas : une seule inscription, un trophée retiré ne revient pas, et les trophées déjà gagnés restent (la migration coche l'option de leurs objectifs). Les autres trophées automatiques ne changent pas.

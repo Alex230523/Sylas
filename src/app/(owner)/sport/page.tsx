@@ -248,13 +248,13 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
               {activeGoals.map((g) => (
                 <li key={g.id} className="stack" style={{ gap: 4 }}>
                   <div className="row">
-                    <span>{g.title}</span>
+                    <Link href={`/sport/objectifs/${g.id}`}>{g.title}</Link>
                     <span className="mono tiny muted">
                       {g.progress
                         ? `${formatGoalValue(g.metric!, g.progress.value)} / ${formatGoalValue(g.metric!, g.progress.target)} ${GOAL_METRIC_LABELS[g.metric!]}`
                         : g.daysLeft !== null && g.daysLeft >= 0
                           ? `J−${g.daysLeft}`
-                          : "course passée"}
+                          : "course passée, à confirmer"}
                     </span>
                   </div>
                   {g.progress && (

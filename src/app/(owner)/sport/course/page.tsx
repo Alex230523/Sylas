@@ -45,9 +45,13 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
           <ul className="list">
             {running.map((g) => (
               <li key={g.id}>
-                <b>{g.title}</b>
+                <Link href={`/sport/objectifs/${g.id}`}>
+                  <b>{g.title}</b>
+                </Link>
                 <span className="tiny muted">
+                  {g.eventName ? ` · ${g.eventName}` : ""}
                   {g.kind === "race" && g.raceOn ? ` · le ${formatDayYear(g.raceOn)}` : ""}
+                  {g.kind === "race" && g.countdown ? ` · ${g.countdown.label}` : ""}
                   {g.raceDistanceM ? ` · ${formatDistance(g.raceDistanceM)}` : ""}
                   {g.progress ? ` · ${Math.round(g.progress.ratio * 100)} %` : ""}
                 </span>

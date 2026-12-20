@@ -64,7 +64,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 40  | Salle : bibliothèque et modèles                             | 39         | **fait**     | voir ci-dessous       |
 | 41  | Salle : performances et muscles                             | 40         | **fait**     | voir ci-dessous       |
 | 42  | Course et planification dans l'agenda                       | 13, 40     | **fait**     | voir ci-dessous       |
-| 43  | Objectifs et Hall of Fame                                   | 41, 42     | à faire      |                       |
+| 43  | Objectifs et Hall of Fame                                   | 41, 42     | **fait**     | voir ci-dessous       |
 | 44  | Conseils facultatifs                                        | 41, 42, 43 | à faire      |                       |
 | 45  | Recette finale des 18 vues                                  | toutes     | à faire      |                       |
 
@@ -1047,6 +1047,31 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-05` « plan 42 » : modèle de départ ajusté, « Planifier dans l'agenda » depuis le modèle, bibliothèque filtrée par « + », répétition, séance libre, séance ⇄ rendez-vous, contenu envoyé vérifié, import rapproché sans double compte, suite annulée, Sport › Séances prévues, 390 px, axe.
 
 **Non vérifié ici.** Un vrai calendrier iCloud et la montre d'Alex (seuil de trois heures à confirmer) ; une série répétée créée dans Apple Calendar n'est pas reconnue comme séances prévues (les répétitions viennent de SYLAS, une séance par date).
+
+## Étape 43 — Objectifs et Hall of Fame
+
+**Existant (vérifié sur `main` f53614c).** Un objectif sportif était soit un volume sur une période, soit une course datée (jour, distance, temps visé en minutes), réussie si une séance de la distance avait lieu ce jour-là ou le lendemain. Il s'ouvrait sur la fiche générique `/elements/[id]`, sans retour au sport. On pouvait le renommer, l'abandonner, le reprendre et le retirer ; ni épreuve, ni étapes, ni temps officiel. Surtout, **tout objectif atteint devenait un trophée du Hall of Fame**, d'office (règle « Trophées automatiques » et rattrapage du matin, code `objectif-sport-<id>`).
+
+**Ce qui change.**
+
+- **Objectif daté** : l'épreuve (« 20 km de Bruxelles »), le jour, la distance, la cible et son **allure** (« 2 h 00 min 00 s · 5:41 /km »), le **compte à rebours** (« dans 4 semaines et 2 jours », « c'était hier », « passée depuis 3 jours ») et l'état : à venir, aujourd'hui, date passée à confirmer, réalisé, résultat confirmé, abandonné.
+- **Étapes** (jusqu'à 20) : un libellé, un jour facultatif, une distance facultative. Une étape avec distance est **atteinte seule** par la première sortie du sport de l'objectif d'au moins 97 % de cette distance depuis le début de la préparation ; sinon Alex la coche. Une étape dont le jour est passé est « en retard », jamais effacée. Changer la liste garde les coches manuelles (même libellé).
+- **Progression** : étapes atteintes / total, et la plus longue sortie de la préparation face à la distance de l'épreuve (volume : la barre d'avant).
+- **Fiche `/sport/objectifs/[id]`** : lien direct depuis Sport, Progrès, Course et le Hall of Fame ; fil Sport / Progrès (/ Course) et « Retour aux objectifs ». Modifier (titre, épreuve, jour, distance, temps visé), abandonner, reprendre, retirer (on revient aux progrès).
+- **Résultat confirmé** : le temps officiel (« 1:58:30 »), ou celui de la séance trouvée. Possible le jour de la course ou après, même sans séance (couru sans montre) ; refusé pour une course à venir ou un objectif abandonné. Confirmer deux fois le même temps ne change rien. Une fois confirmé, le jour et la distance ne bougent plus. Changer le jour ou la distance d'une course **trouvée mais pas confirmée** la remet en cours.
+- **Hall of Fame sur option, désactivée par défaut** (« Inscrire le résultat confirmé au Hall of Fame ») : un trophée n'arrive que si l'option est cochée **et** que le résultat est acquis — course au temps confirmé, ou volume atteint. Une seule fonction décide (`goalTrophyAward`), pour les trois chemins : la confirmation (ou la case cochée après coup), la règle « Trophées automatiques » (`sport.goal_achieved`, `sport.goal_confirmed`) et le rattrapage du matin. Même code qu'avant : **une seule inscription par résultat**, et un trophée retiré ne revient pas. Décocher l'option ne retire pas un trophée déjà gagné (l'écran le dit). Corriger le temps après l'inscription est refusé (le trophée garde son texte).
+- **Préservé** : les médailles ne dépendent pas des objectifs et ne changent pas ; les trophées d'objectifs déjà gagnés restent, et la migration coche l'option de leurs objectifs (résultat tenu pour confirmé).
+- **Droits** : `sport.goal.update` (étendu) et `sport.goal.step` en validation pour les agents ; `sport.goal.confirm` **interdit aux agents** (le résultat officiel est le fait d'Alex). Événement `sport.goal_confirmed`, sans contenu.
+
+**Migration** `202612201939_objectifs_hall` : colonnes `event_name`, `hall_of_fame` (non par défaut), `result_confirmed_at`, `result_seconds` sur `sport_goals`, table `sport_goal_steps` ; mise à jour des objectifs qui ont déjà un trophée (option cochée). Rien de supprimé. Part de `main` ; indépendante de l'étape 42 (#167), seuls les fichiers de suivi se recouvrent.
+
+**Tests.**
+
+- Unitaires (+7, `sport-objectifs-43`) : compte à rebours, temps lus et écrits, allure, étapes atteintes seules, à la main ou en retard, plus longue sortie par sport, état d'un objectif daté.
+- Intégration (+8, `sport-objectifs`) : création avec épreuve et étapes (option désactivée), étape atteinte par une sortie et cochée à la main ; modification champ par champ et coches gardées, refus d'un PATCH vide et d'une épreuve sur un volume ; abandon puis reprise, date passée, temps sans séance, aucun trophée sans l'option (règle et rattrapage compris), jour figé après confirmation ; course à venir refusée ; course trouvée remise en cours ; **même course reçue de Garmin et de l'iPhone, deux fois** → un résultat, puis une seule inscription malgré deux confirmations, la règle, le rattrapage et l'option recochée ; correction refusée après inscription, option décochée sans retrait, trophée retiré qui ne revient pas ; option cochée après coup et volume atteint inscrits une fois ; agent refusé, médailles inchangées.
+- E2E `lot-05` « plan 43 » : création avec option décochée, lien direct et retour par Sport, étape, modification vers une date passée, abandon et reprise, temps officiel confirmé sans trophée, option cochée puis trophée, double envoi sans second trophée, retour du Hall of Fame vers la fiche, 1440 et 390 px, axe.
+
+**Non vérifié ici.** Les objectifs réels d'Alex (la migration n'a tourné que sur des bases d'essai) ; la notification « Nouveau trophée » n'est pas envoyée pour une inscription faite par Alex lui-même (la règle trouve le code déjà pris).
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

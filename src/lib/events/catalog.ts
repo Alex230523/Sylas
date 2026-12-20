@@ -263,6 +263,8 @@ export const EVENT_SCHEMAS = {
   "sport.workout_changed": z.object({ fields: z.array(z.string()) }),
   "sport.health_received": z.object({ workouts: count, metrics: count, ignored: count }),
   "sport.goal_achieved": z.object({ kind: z.enum(["volume", "race"]) }),
+  // Plan unique 43 : le temps confirmé reste dans l'objectif, jamais dans l'événement.
+  "sport.goal_confirmed": z.object({}),
   "sport.medal_earned": z.object({ code: z.string() }),
   "sport.record_set": z.object({ kinds: z.array(z.string()) }),
   // skillId : ajouté au lot 6 (trophée « Compétence maîtrisée ») ; absent des événements plus anciens.
@@ -552,6 +554,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "sport.workout_changed": "Sport : séance modifiée",
   "sport.health_received": "Apple Santé : envoi reçu",
   "sport.goal_achieved": "Sport : objectif atteint",
+  "sport.goal_confirmed": "Sport : résultat confirmé",
   "sport.medal_earned": "Sport : médaille",
   "sport.record_set": "Sport : nouveau record",
   "sport.skill_progressed": "Sport : étape franchie",

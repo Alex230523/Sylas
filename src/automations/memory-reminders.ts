@@ -13,7 +13,7 @@ import { listOccurrences } from "../domains/calendar/events";
 import { htmlToText, stripQuotedReply } from "../domains/mail/html";
 import { getMailDetail } from "../domains/mail/inbox";
 import { senderLabel } from "../domains/mail/message";
-import { listGoals, listMedals } from "../domains/sport/goals";
+import { goalTrophyAward, listGoals, listMedals } from "../domains/sport/goals";
 import { medalLabel } from "../domains/sport/progress";
 import { listBucket } from "../domains/halloffame/bucket";
 import { pendingBookingReads, proposeFileBooking, queueBookingRead, recordBookingRead } from "../domains/halloffame/bookings";
@@ -231,16 +231,10 @@ export async function trophySweep(pool: Pool, actor: Actor, today: string, dryRu
       sourceItemId: medal.itemId,
     });
   }
+  // Plan unique 43 : un objectif sportif n'entre au Hall of Fame que si Alex l'a demandé.
   for (const goal of await listGoals(pool, today)) {
-    if (goal.status === "achieved" && goal.achievedAt) {
-      missing.push({
-        code: `objectif-sport-${goal.id}`,
-        category: "sport",
-        title: `Objectif atteint : ${goal.title}`,
-        earnedOn: localDate(goal.achievedAt),
-        sourceItemId: goal.id,
-      });
-    }
+    const award = goalTrophyAward(goal);
+    if (award) missing.push(award);
   }
   // Lot 9 : paliers de films vus sur Streameo.
   for (const [milestone, day] of (await filmMilestoneDays(pool, FILM_MILESTONES)).reachedOn) {
