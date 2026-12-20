@@ -9,6 +9,8 @@ import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { localDate } from "@/lib/time";
 import { listEquipment } from "@/domains/sport/equipment";
+import { exerciseLabel, formatPrescription } from "@/domains/sport/exercises";
+import type { Routine, RoutineSnapshot } from "@/domains/sport/plan";
 import {
   feelingLabel,
   formatDistance,
@@ -105,6 +107,15 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           )}
         </Panel>
 
+        {workout.routineSnapshot && (
+          <Panel id="prevu" title="Séance prévue ce jour-là" span={6}>
+            <PlannedSession
+              snapshot={workout.routineSnapshot}
+              current={routines.find((r) => r.id === workout.routineSnapshot!.routineId)}
+            />
+          </Panel>
+        )}
+
         <Panel id="corriger" title="Corriger" span={6}>
           <WorkoutEditor
             workout={{
@@ -137,6 +148,45 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           />
         </Panel>
       </div>
+    </div>
+  );
+}
+
+/** Ce qu'était la séance type au moment de la séance (plan unique 40) : le modèle a pu changer depuis. */
+function PlannedSession({ snapshot, current }: { snapshot: RoutineSnapshot; current: Routine | undefined }) {
+  const same =
+    current &&
+    current.name === snapshot.name &&
+    JSON.stringify(current.exercises) === JSON.stringify(snapshot.exercises) &&
+    current.content === snapshot.content;
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <p className="tiny soft" style={{ margin: 0 }}>
+        {snapshot.name}
+        {snapshot.light && " · version allégée"}
+        {" · "}
+        {!current ? "séance type retirée de la rotation depuis" : same ? "identique au modèle actuel" : "le modèle a changé depuis"}
+      </p>
+      {snapshot.exercises.length > 0 ? (
+        <ol className="list" aria-label="Exercices prévus" style={{ gap: 4 }}>
+          {snapshot.exercises.map((e, i) => (
+            <li key={i}>
+              <b>{exerciseLabel(e)}</b> <span className="soft tiny">{formatPrescription(e)}</span>
+              {e.instructions && <span className="tiny muted"> · {e.instructions}</span>}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {(snapshot.light ? snapshot.lightContent : snapshot.content) && (
+        <p className="prose tiny" style={{ margin: 0 }}>
+          {snapshot.light ? snapshot.lightContent : snapshot.content}
+        </p>
+      )}
+      {current && !same && (
+        <p className="tiny" style={{ margin: 0 }}>
+          <Link href="/sport/plan#rotation">Voir le modèle actuel</Link>
+        </p>
+      )}
     </div>
   );
 }

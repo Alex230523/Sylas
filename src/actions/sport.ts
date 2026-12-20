@@ -12,12 +12,19 @@ import {
 } from "../domains/sport/equipment";
 import { createGoal, goalInputSchema, removeGoal, renameGoal, setGoalStatus } from "../domains/sport/goals";
 import {
+  archiveExercise,
   archiveRoutine,
   archiveSkill,
+  createExercise,
   createRoutine,
   createSkill,
+  duplicateRoutine,
+  exerciseInputSchema,
   moveRoutine,
+  routineExercisesSchema,
   routineInputSchema,
+  setRoutineExercises,
+  updateExercise,
   setSkillStep,
   skillInputSchema,
   skillStepSchema,
@@ -89,6 +96,58 @@ export const archiveRoutineAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => archiveRoutine(db, input.id, actor),
+});
+
+// Plan unique 40 : la bibliothèque d'exercices et le détail des séances types. Préparer le
+// plan est le travail d'un coach (une IA le fait seule) ; retirer attend la validation d'Alex.
+export const duplicateRoutineAction = defineAction({
+  name: "sport.routine.duplicate",
+  module: "sport",
+  summary: "Dupliquer une séance type (exercices compris) à la fin de la rotation",
+  effect: "create",
+  agents: "autonomous",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => duplicateRoutine(db, input.id, actor),
+});
+
+export const setRoutineExercisesAction = defineAction({
+  name: "sport.routine.exercises",
+  module: "sport",
+  summary: "Enregistrer les exercices d'une séance type (séries, cible, charge, repos, consignes)",
+  effect: "update",
+  agents: "autonomous",
+  input: routineExercisesSchema.extend({ id }),
+  run: ({ db, actor }, input) => setRoutineExercises(db, input.id, { exercises: input.exercises }, actor),
+});
+
+export const createExerciseAction = defineAction({
+  name: "sport.exercise.create",
+  module: "sport",
+  summary: "Ajouter un exercice à la bibliothèque",
+  effect: "create",
+  agents: "autonomous",
+  input: exerciseInputSchema,
+  run: async ({ db, actor }, input) => ({ id: await createExercise(db, input, actor) }),
+});
+
+export const updateExerciseAction = defineAction({
+  name: "sport.exercise.update",
+  module: "sport",
+  summary: "Modifier un exercice de la bibliothèque",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, exercise: exerciseInputSchema }),
+  run: ({ db, actor }, input) => updateExercise(db, input.id, input.exercise, actor),
+});
+
+export const archiveExerciseAction = defineAction({
+  name: "sport.exercise.archive",
+  module: "sport",
+  summary: "Retirer un exercice de la bibliothèque",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => archiveExercise(db, input.id, actor),
 });
 
 export const createSkillAction = defineAction({

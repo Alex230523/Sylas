@@ -95,7 +95,7 @@ test("plan : jetons de l'iPhone, rotation A → B et une compétence de calisthe
   for (const [i, routine] of routines.entries()) {
     const add = await openDetails("Ajouter une séance à la rotation");
     await add.getByLabel("Nom", { exact: true }).fill(routine.name);
-    await add.getByLabel("Exercices (un par ligne)").fill(routine.content);
+    await add.getByLabel("Notes en texte libre (facultatif)").fill(routine.content);
     if (routine.light) await add.getByLabel("Version allégée (facultatif)").fill(routine.light);
     await add.getByRole("button", { name: "Ajouter à la rotation" }).click();
     // La ligne de la rotation (et non le message, identique d'un ajout à l'autre).
@@ -649,4 +649,100 @@ test("plan 39 : Sport en sections, aperçu 7/28/90 jours, même activité Apple 
   await page.goto("/sante/mesures");
   await expect(page.getByRole("heading", { name: "Reconfirmer ton identité" })).toBeVisible();
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+});
+
+test("plan 40 : bibliothèque d'exercices, séances types détaillées, copie, instantané d'une séance faite, reprise sur téléphone", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/sport/plan");
+  const library = page.getByRole("region", { name: /^Bibliothèque d'exercices/ });
+  const exercises = [
+    { name: "Développé couché", equipment: "barbell", primary: "Pectoraux", secondary: "Triceps" },
+    { name: "Tractions", equipment: "bodyweight", primary: "Dos", secondary: "Biceps" },
+  ];
+  for (const e of exercises) {
+    const add = library.locator("details", { has: page.locator("summary", { hasText: "Ajouter un exercice" }) });
+    if (!(await add.evaluate((d) => (d as HTMLDetailsElement).open))) await add.locator("summary").click();
+    await add.getByLabel("Nom", { exact: true }).fill(e.name);
+    await add.getByLabel("Équipement").selectOption(e.equipment);
+    await add.getByRole("group", { name: "Muscles principaux" }).getByLabel(e.primary, { exact: true }).check();
+    await add
+      .getByRole("group", { name: /Muscles secondaires/ })
+      .getByLabel(e.secondary, { exact: true })
+      .check();
+    await add.getByRole("button", { name: "Ajouter à la bibliothèque" }).click();
+    await expect(library.getByText(e.name, { exact: true })).toBeVisible();
+  }
+  await expect(library.getByText("2 exercices")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // La séance A détaillée : 4 × 8–10 à 62,5 kg, deux minutes de repos.
+  const rotation = page.getByRole("region", { name: /^Rotation/ });
+  const editorA = await openDetails("Exercices de A — Poussée");
+  await editorA.getByRole("button", { name: "Ajouter un exercice à A — Poussée" }).click();
+  await editorA.getByLabel("Exercice 1").selectOption({ label: "Développé couché — Barre" });
+  await editorA.getByLabel("Séries").fill("4");
+  await editorA.getByLabel("De", { exact: true }).fill("8");
+  await editorA.getByLabel("À (facultatif)").fill("10");
+  await editorA.getByLabel("Charge").fill("62,5");
+  await editorA.getByLabel("Repos (secondes)").fill("120");
+  await editorA.getByRole("button", { name: "Enregistrer les exercices de A — Poussée" }).click();
+  const modelA = rotation.getByRole("list", { name: "Modèle de A — Poussée" });
+  await expect(modelA.getByText("4 × 8–10 · 62,5 kg · repos 2 min")).toBeVisible();
+
+  // Dupliquer : la copie arrive en fin de rotation avec ses exercices, puis se retire.
+  await rotation.getByRole("button", { name: "Dupliquer A — Poussée", exact: true }).click();
+  const copy = rotation.getByRole("list", { name: "Modèle de A — Poussée (copie)" });
+  await expect(copy.getByText("4 × 8–10 · 62,5 kg · repos 2 min")).toBeVisible();
+  await expect(rotation.getByText("3. A — Poussée (copie)")).toBeVisible();
+  const editCopy = await openDetails("Modifier A — Poussée (copie)");
+  page.once("dialog", (d) => void d.accept());
+  await editCopy.getByRole("button", { name: "Retirer de la rotation" }).click();
+  await expect(copy).toHaveCount(0);
+
+  // La séance A faite ce matin a gardé le modèle de ce jour-là (texte, sans exercices détaillés).
+  const doneA = (
+    await pool.query<{ item_id: string }>(
+      `SELECT w.item_id FROM workouts w JOIN sport_routines r ON r.id = w.routine_id
+        WHERE w.status = 'done' AND r.name = 'A — Poussée' ORDER BY w.started_at DESC LIMIT 1`,
+    )
+  ).rows[0]!.item_id;
+  await page.goto(`/sport/seances/${doneA}`);
+  const planned = page.getByRole("region", { name: /^Séance prévue ce jour-là/ });
+  await expect(planned.getByText("le modèle a changé depuis", { exact: false })).toBeVisible();
+  await expect(planned.getByText("Développé couché 4×8", { exact: false })).toBeVisible();
+  await expect(planned.getByText("62,5 kg")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  // Sur le téléphone : la séance B commencée (tractions lestées de 10 lb), l'écran qui se recharge, la saisie reprise.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/sport/plan");
+  const editorB = await openDetails("Exercices de B — Tirage");
+  await editorB.getByRole("button", { name: "Ajouter un exercice à B — Tirage" }).click();
+  await editorB.getByLabel("Exercice 1").selectOption({ label: "Tractions — Poids du corps" });
+  await editorB.getByLabel("Séries").fill("5");
+  await editorB.getByLabel("De", { exact: true }).fill("5");
+  await editorB.getByLabel("Lest (facultatif)").fill("10");
+  await editorB.getByLabel("Unité").selectOption("lb");
+  await page.reload();
+  const resumed = page.locator("details", { has: page.locator("summary", { hasText: "Exercices de B — Tirage" }) });
+  await expect(resumed.getByRole("status")).toContainText("Brouillon repris sur cet appareil");
+  await expect(resumed.getByLabel("Séries")).toHaveValue("5");
+  await expect(resumed.getByLabel("Lest (facultatif)")).toHaveValue("10");
+  await expect(resumed.getByLabel("Unité")).toHaveValue("lb");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // Le rechargement rend la page défilée : un onglet passe alors sous la barre fixe du téléphone, ce
+  // qu'axe compte comme une cible masquée. Les autres contrôles à 390 px mesurent la page en haut : pareil ici.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan40-reprise-390.png`, fullPage: true });
+  await resumed.getByRole("button", { name: "Enregistrer les exercices de B — Tirage" }).click();
+  await expect(page.getByRole("list", { name: "Modèle de B — Tirage" }).getByText("5 × 5 · poids du corps + 10 lb")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Brouillon repris sur cet appareil")).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan40-plan-1440.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
 });

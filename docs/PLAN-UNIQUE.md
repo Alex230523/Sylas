@@ -61,7 +61,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 37  | Mutuelle : lire et vérifier un contrat                      | —          | **fait**     | voir ci-dessous       |
 | 38  | Assurance employeur et remboursements                       | 37         | **fait**     | voir ci-dessous       |
 | 39  | Sport : aperçu et matériel                                  | 12         | **fait**     | voir ci-dessous       |
-| 40  | Salle : bibliothèque et modèles                             | 39         | à faire      |                       |
+| 40  | Salle : bibliothèque et modèles                             | 39         | **fait**     | voir ci-dessous       |
 | 41  | Salle : performances et muscles                             | 40         | à faire      |                       |
 | 42  | Course et planification dans l'agenda                       | 13, 40     | à faire      |                       |
 | 43  | Objectifs et Hall of Fame                                   | 41, 42     | à faire      |                       |
@@ -968,6 +968,31 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-05` « plan 39 » : envoi en double, onglets, périodes 7/28/90, prévu et réalisé, Autres, Salle, Course, liaison à l'inventaire et fiche de l'objet, matériel retiré, 390 px, axe, Santé verrouillée. `socle` suit les nouveaux onglets.
 
 **Non vérifié ici.** Un vrai envoi de Health Auto Export avec Garmin Connect et l'iPhone (le seuil de 10 minutes et le rapport de durées sont à confirmer sur les données d'Alex) ; le rendu sur l'iPhone.
+
+## Étape 40 — Salle : bibliothèque et modèles
+
+**Existant (vérifié sur `main`, d8039b4).** Une séance type de la rotation n'avait qu'un nom, un texte libre (« Développé couché 4×8 ») et une version allégée en texte. Créer, monter, descendre et retirer existaient ; dupliquer non. Aucun exercice, muscle, charge ni repos structuré. Une séance faite pointait vers sa séance type et en affichait le nom **actuel** : renommer le modèle réécrivait l'historique.
+
+**Ce qui change.**
+
+- **Bibliothèque d'exercices** (Sport › Plan) : nom, variante (« prise serrée »), équipement (poids du corps, barre, haltères, kettlebell, machine, poulie, élastique, barre de traction, anneaux, autre), muscles principaux (au moins un) et secondaires (jamais les deux à la fois), consignes. Un même nom et une même variante ne s'ajoutent pas deux fois. Un exercice encore dans une séance type ne quitte pas la bibliothèque (l'écran dit laquelle).
+- **Séance type détaillée** : des exercices de la bibliothèque, dans l'ordre (monter, descendre, enlever), avec séries, cible en répétitions, secondes ou mètres (de… à…), charge en kg ou en lb (« 62,5 » à la virgule), repos et consignes. Pour un exercice au poids du corps, la charge est un **lest** (vide : sans lest). Le texte libre et la version allégée restent.
+- **Dupliquer** une séance type : la copie, exercices compris, arrive en fin de rotation ; elle se modifie sans toucher l'original. Créer, réordonner et retirer sont inchangés ; la rotation (ordre, prochaine séance) aussi.
+- **Modèle et séance faite** : quand une séance devient faite avec une séance type (saisie, arrivée confirmée, montre reçue par Apple Santé, rattachement), SYLAS fige un **instantané** du modèle : nom, version allégée ou non, texte, exercices. Modifier, dupliquer, renommer ou retirer le modèle, ou renommer un exercice, ne change plus aucune séance faite. La fiche d'une séance montre « Séance prévue ce jour-là » et dit si le modèle a changé depuis. Rattacher une séance à une séance type reprend le modèle actuel ; la détacher efface l'instantané. Une arrivée pas encore confirmée suit le modèle vivant.
+- **Les séances déjà faites** reçoivent, à la migration, le modèle tel qu'il est (son texte) : il ne bougera plus.
+- **Reprise sur le téléphone** : ce qui est saisi dans les exercices d'une séance type et pas encore enregistré est gardé sur l'appareil. Après un rechargement ou un écran verrouillé, le bloc se rouvre avec « Brouillon repris sur cet appareil » et la saisie telle quelle ; « Revenir à la version enregistrée » l'abandonne.
+- **Fiche du jour** (cockpit) : la séance du jour liste ses exercices détaillés (« Développé couché — 4 × 8–10 · 62,5 kg · repos 2 min ») ; sans détail, le texte libre comme avant.
+- **Droits** : `sport.routine.duplicate`, `sport.routine.exercises`, `sport.exercise.create`, `sport.exercise.update` (une IA les fait seule, comme le reste du plan), `sport.exercise.archive` (validation d'Alex). Événement `sport.plan_changed` (quoi, verbe ; jamais un nom ni une charge), aussi émis désormais par la création, la modification et le retrait d'une séance type. Audit `sport.routine_duplicated`, `sport.routine_exercises_saved`, `sport.exercise_*`.
+
+**Migration** `202612201545_salle_modeles` : deux tables (`sport_exercises`, `sport_routine_exercises`), une colonne `workouts.routine_snapshot`, remplie pour les séances faites qui ont une séance type. Rien de supprimé.
+
+**Tests.**
+
+- Unitaires (+7, `salle-modeles-40`) : écriture d'une ligne (plage, charge absente, lb, secondes, mètres, poids du corps et lest, repos), texte d'une séance type, saisie à la virgule, règles (muscle principal requis, pas principal et secondaire, cible haute ≥ basse, unités connues).
+- Intégration (+9, `salle-modeles`) : bibliothèque et doublons ; séance type détaillée (kg, lb, secondes, lest) ; exercice utilisé non retirable, exercice retiré refusé, refus sans effet ; copie indépendante ; modification ultérieure du modèle et renommage d'un exercice sans effet sur la séance faite (titre, nom, instantané) ; ressenti sans effet, version allégée notée ; rattacher et détacher ; arrivée figée à la confirmation ; séance type retirée, rotation conservée ; droits des agents et événements sans contenu.
+- E2E `lot-05` « plan 40 » : bibliothèque, séance A à 62,5 kg, copie puis retrait, fiche de la séance A du matin qui garde son ancien modèle, à 390 px séance B lestée de 10 lb interrompue par un rechargement puis reprise et enregistrée, axe.
+
+**Non vérifié ici.** Safari sur l'iPhone (stockage de l'appareil en navigation privée : la reprise n'y marche pas, l'enregistrement si) ; saisie des séries réellement faites (étape 41).
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 
