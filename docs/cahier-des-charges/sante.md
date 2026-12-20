@@ -15,6 +15,7 @@ Depuis le 9 décembre 2026 ([évolution](../evolutions/2026-12-09-j-sante-en-tro
 - Médecins et rendez-vous. — **Livré** : soignants choisis dans le CRM (spécialité chiffrée), rendez-vous avec motif et notes, dans Apple Calendar sous un titre neutre si Alex le veut.
 - Vaccins. — **Livré** (date, rappel prévu, notes) ; sur le tableau de bord depuis le 9 décembre 2026, avec les rappels des 90 prochains jours.
 - Fiche de base. — **Livré** (9 décembre 2026) : groupe sanguin, allergies, contacts d'urgence, médecin traitant (choisi parmi les soignants), mutuelle, don d'organes, taille, notes ; un seul JSON chiffré.
+- Contacts d'urgence. — **Livré** (plan unique 36) : plusieurs fiches du CRM, dans l'ordre d'appel, chacune avec un numéro préféré et un lien facultatif (partenaire, parent, enfant…). Le texte libre de la fiche reste tel quel ; SYLAS propose les fiches qu'il semble nommer (même numéro, prénom et nom), et rien n'est relié sans un geste. Une fiche modifiée, fusionnée ou retirée dans Contacts se lit à l'affichage : nouveau nom, numéro disparu signalé, contact qui suit la fiche gardée, ou nom et numéro notés gardés. La relation reste dans la Santé : la fiche du contact, son historique, les notifications et les journaux n'en disent rien.
 - Prises de sang et historique. — **Livré** (9 décembre 2026) : date, soignant qui l'a demandée, laboratoire, notes, et les valeurs (analyse, valeur, unité, norme basse et haute), chacune chiffrée. Le compte rendu se colle (une analyse par ligne) et remplit le tableau ; une valeur hors norme est marquée « bas » ou « haut » ; chaque analyse mesurée au moins deux fois a sa courbe, avec la zone normale en fond.
 - Consultations. — **Livré** : l'historique des rendez-vous passés et de leurs notes, dans le dossier médical.
 - Génome. — **Base livrée** (9 décembre 2026) : le fichier brut d'un test (23andMe, AncestryDNA, MyHeritage, FamilyTreeDNA) réduit à « rsid génotype », compressé et chiffré (le fichier lui-même n'est pas gardé) ; des marqueurs suivis (rsid, libellé, note) dont SYLAS retrouve le génotype. Aucune interprétation, rien chez Claude. À compléter avec Alex.
@@ -40,7 +41,7 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `hea
 
 ## Liens avec les autres modules
 
-Agenda (rendez-vous au titre neutre), CRM (soignants), Documents (coffre), Tâches (racheter, rappels de vaccin), Cockpit (prises du jour sans nom, courses), briefing du matin (heures de prise, ajoutées par SYLAS hors de Claude), Sport (mesures d'Apple Santé ; la forme du jour n'en garde qu'un niveau et des raisons sans chiffre), Journal (habitudes cochées seules d'après la nuit, les pas, la pleine conscience).
+Agenda (rendez-vous au titre neutre), CRM (soignants ; contacts d'urgence, lus sans que le CRM le sache), Documents (coffre), Tâches (racheter, rappels de vaccin), Cockpit (prises du jour sans nom, courses), briefing du matin (heures de prise, ajoutées par SYLAS hors de Claude), Sport (mesures d'Apple Santé ; la forme du jour n'en garde qu'un niveau et des raisons sans chiffre), Journal (habitudes cochées seules d'après la nuit, les pas, la pleine conscience).
 
 ## Notes
 
@@ -55,10 +56,10 @@ Zone sensible ([ADR 0024](../decisions/0024-sante-chiffree.md)) : tout le conten
 
 Détail technique : [src/domains/health/README.md](../../src/domains/health/README.md).
 
-- **Tables** (migration 0015) : `health_treatments`, `health_intakes`, `health_conditions`, `health_practitioners`, `health_appointments`, `health_vaccines`, `shopping_list_items` ; (migration 0018) `health_metrics`.
+- **Tables** (migration 0015) : `health_treatments`, `health_intakes`, `health_conditions`, `health_practitioners`, `health_appointments`, `health_vaccines`, `shopping_list_items` ; (migration 0018) `health_metrics` ; (migration `202612201120_sante_contacts_urgence`) `health_emergency_contacts`.
 - **Événements émis** : `health.intake_recorded` (statut et nombre seulement), `health.metrics_received` (nombre et sortes de mesures, jamais une valeur), `shopping.list_changed`, plus `item.*` et `link.*` du socle.
 - **Événements écoutés** : aucun.
 - **Écrans** : `/sante` (zone protégée), `/sante/mesures` (zone protégée), `/sante/prises`, `/courses`, widgets « Prises du jour » et « À ne pas oublier » du cockpit.
-- **Routes** : `/api/medical/treatments` (+ `/[id]`, `/[id]/restock`), `/api/medical/intakes`, `/api/medical/slots` (+ `/saute`, « Pas ce soir », plan unique 20), `/api/medical/conditions`, `/api/medical/vaccines`, `/api/medical/appointments`, `/api/medical/practitioners` (+ `/[id]`) ; `/api/shopping` (+ `/[id]`, `/clear`).
-- **Tests** : `tests/unit/sante.test.ts`, `tests/integration/sante.integration.ts` (dont « rien en clair » sur toute la base), parcours E2E « santé ».
+- **Routes** : `/api/medical/treatments` (+ `/[id]`, `/[id]/restock`), `/api/medical/intakes`, `/api/medical/slots` (+ `/saute`, « Pas ce soir », plan unique 20), `/api/medical/conditions`, `/api/medical/vaccines`, `/api/medical/appointments`, `/api/medical/practitioners` (+ `/[id]`), `/api/medical/emergency-contacts` (+ `/[id]`, `/ordre`) ; `/api/shopping` (+ `/[id]`, `/clear`).
+- **Tests** : `tests/unit/sante.test.ts`, `tests/unit/sante-urgence-36.test.ts`, `tests/integration/sante.integration.ts` (dont « rien en clair » sur toute la base), `tests/integration/sante-urgence.integration.ts`, parcours E2E « santé » et « plan 36 ».
 - **Recette** : [VERIFICATION-03.md](../recette/VERIFICATION-03.md).

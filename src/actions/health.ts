@@ -39,6 +39,15 @@ import {
   treatmentPatchSchema,
   updateTreatment,
 } from "../domains/health/treatments";
+import {
+  addEmergencyContact,
+  deleteEmergencyContact,
+  emergencyContactPatchSchema,
+  emergencyContactSchema,
+  emergencyOrderSchema,
+  reorderEmergencyContacts,
+  updateEmergencyContact,
+} from "../domains/health/emergency";
 import { defineAction, keyringOf } from "./action";
 
 /**
@@ -219,6 +228,45 @@ export const deleteGenomeMarkerAction = defineAction({
   effect: "delete",
   input: id,
   run: ({ db, actor, meta }, input) => deleteGenomeMarker(db, input.id, actor, meta),
+});
+
+// Plan unique 36 : contacts d'urgence reliés aux fiches du CRM. La réponse ne dit ni qui ni quel numéro.
+export const addEmergencyContactAction = defineAction({
+  ...health,
+  name: "health.emergency_contact.add",
+  summary: "Ajouter un contact d'urgence (une fiche des contacts)",
+  effect: "create",
+  input: emergencyContactSchema,
+  run: async (ctx, input) => ({ id: await addEmergencyContact(ctx.db, keyringOf(ctx), input, ctx.actor) }),
+});
+
+export const updateEmergencyContactAction = defineAction({
+  ...health,
+  name: "health.emergency_contact.update",
+  summary: "Modifier un contact d'urgence (numéro préféré, lien, fiche)",
+  effect: "update",
+  input: z.object({ id: z.uuid(), contact: emergencyContactPatchSchema }),
+  run: async (ctx, input) => {
+    await updateEmergencyContact(ctx.db, keyringOf(ctx), input.id, input.contact, ctx.actor);
+  },
+});
+
+export const reorderEmergencyContactsAction = defineAction({
+  ...health,
+  name: "health.emergency_contact.reorder",
+  summary: "Changer l'ordre d'appel des contacts d'urgence",
+  effect: "update",
+  input: emergencyOrderSchema,
+  run: ({ db, actor }, input) => reorderEmergencyContacts(db, input, actor),
+});
+
+export const deleteEmergencyContactAction = defineAction({
+  ...health,
+  name: "health.emergency_contact.delete",
+  summary: "Retirer un contact d'urgence (la fiche reste dans Contacts)",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor, meta }, input) => deleteEmergencyContact(db, input.id, actor, meta),
 });
 
 export const createTreatmentAction = defineAction({

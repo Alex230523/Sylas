@@ -213,7 +213,7 @@ export const EVENT_SCHEMAS = {
   "health.intake_recorded": z.object({ status: z.enum(["taken", "skipped"]), count: count }),
   // Fiche, génome et marqueurs suivis (décembre 2026) : la partie et le geste, jamais le contenu.
   "health.record_changed": z.object({
-    part: z.enum(["profile", "genome", "marker"]),
+    part: z.enum(["profile", "genome", "marker", "emergency_contacts"]),
     action: z.enum(["created", "updated", "deleted"]),
   }),
   "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),
@@ -507,7 +507,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.person_merged": "Contacts : fiches fusionnées",
   "crm.merge_undone": "Contacts : fusion annulée",
   "health.intake_recorded": "Santé : prise notée",
-  "health.record_changed": "Santé : fiche ou génome modifié",
+  "health.record_changed": "Santé : fiche, génome ou contacts d'urgence modifiés",
   "shopping.list_changed": "Liste de courses modifiée",
   "document.import_queued": "Document à ranger",
   "document.import_completed": "Document rangé",

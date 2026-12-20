@@ -57,7 +57,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 33  | PRÊT : activité et support                                  | 30         | **fait**     | voir ci-dessous       |
 | 34  | PRÊT : revenus personnels                                   | 30         | **fait**     | voir ci-dessous       |
 | 35  | Contacts : fusion avec accord                               | 03         | **fait**     | voir ci-dessous       |
-| 36  | Santé : contacts d'urgence                                  | 35         | à faire      |                       |
+| 36  | Santé : contacts d'urgence                                  | 35         | **fait**     | voir ci-dessous       |
 | 37  | Mutuelle : lire et vérifier un contrat                      | —          | à faire      |                       |
 | 38  | Assurance employeur et remboursements                       | 37         | à faire      |                       |
 | 39  | Sport : aperçu et matériel                                  | 12         | à faire      |                       |
@@ -864,6 +864,31 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-03` « plan 35 » : indices, numéro partagé ignoré, comparatif, choix par champ, pas de case iCloud pour des fiches locales, fusion, tâche suivie, historique, cercle coché puis décoché, annulation, 390 px, axe.
 
 **Non vérifié ici.** Un vrai carnet iCloud (seuls le faux serveur et Radicale ont servi) ; Safari et l'iPhone.
+
+## Étape 36 — Santé : contacts d'urgence
+
+**Existant (vérifié sur la branche de l'étape 35, 85bcb33).** La fiche de base de la Santé (`health/dossier-forms.tsx`, `domains/health/dossier.ts`) gardait les contacts d'urgence dans un seul champ de texte libre (`emergencyContacts`, 1 000 caractères, dans le JSON chiffré de la fiche). Aucun lien avec Contacts, aucun ordre, aucun numéro préféré. La zone santé se verrouille déjà après 30 minutes (page et actions `recentAuth`).
+
+**Ce qui change.**
+
+- **Plusieurs fiches de Contacts, ordonnées** (`/sante`, bloc « Contacts d'urgence ») : rang d'appel, **numéro préféré** parmi ceux de la fiche (ou « le premier de sa fiche »), **lien facultatif** (partenaire, parent, enfant, frère ou sœur, autre famille, ami·e, voisin·e, collègue, autre). Monter, descendre, modifier, retirer. Lien `tel:` au format international. La « Fiche » de la Santé liste les contacts dans l'ordre.
+- **Texte libre conservé** (« Contacts d'urgence (texte libre) ») et **association manuelle** : SYLAS propose les fiches que le texte semble nommer (un numéro du texte présent sur une fiche, ou prénom et nom présents tous deux), avec « Associer ». Rien n'est relié tout seul ; le texte reste tant qu'Alex ne l'efface pas.
+- **Modification dans Contacts** : le nom suit la fiche. Un numéro choisi qui a quitté la fiche est signalé, et le premier de la fiche est proposé à la place. Une fiche sans plus aucun numéro montre le numéro noté au dernier enregistrement. Sans numéro nulle part, « Aucun numéro : ajoute-en un sur sa fiche ».
+- **Fusion dans Contacts** (étape 35) : le contact suit la fiche gardée (« Fiche fusionnée dans Contacts avec … »). Deux contacts devenus la même personne sont signalés (« Même personne que le contact n° 2 : tu peux retirer celui-ci »). Une annulation de fusion ramène le contact à sa fiche d'origine, sauf s'il a été enregistré entre-temps.
+- **Suppression dans Contacts** : le contact reste, avec le nom et le numéro notés, marqué « n'est plus dans tes contacts » ; il se rattache à une autre fiche depuis « Modifier ».
+- **Refus** : fiche inconnue, retirée ou fondue ; personne déjà présente ; numéro absent de la fiche ; plus de dix contacts ; ordre envoyé d'après une liste périmée.
+- **Relation protégée côté Santé** : identifiant de la fiche, nom, numéros et lien dans un JSON chiffré propre à la ligne, **sans clé étrangère** vers le CRM (une clé en clair dirait qui sont les contacts d'urgence). Aucun lien entre éléments, aucun événement portant la fiche : la fiche du contact, son historique (étape 35), les notifications et les journaux n'en disent rien. L'événement dit `health.record_changed` / `emergency_contacts` ; l'audit d'un retrait ne porte que l'identifiant de la ligne.
+- **Verrouillage** : actions `health.emergency_contact.add|update|reorder|delete` en `recentAuth`, fermées aux agents ; sans reconfirmation, l'écran ne montre rien et l'écriture répond 403 `RECENT_AUTH_REQUIRED`.
+
+**Migration** `202612201120_sante_contacts_urgence` : une table `health_emergency_contacts` (rang, JSON chiffré). La fiche de base et son texte libre ne sont pas touchés.
+
+**Tests.**
+
+- Unitaires (+9, `sante-urgence-36`) : même numéro écrit autrement ; numéro choisi, premier, remplacé, gardé, aucun ; lien `tel:` ; propositions par numéro et par nom, prénom seul refusé, fiche déjà reliée écartée.
+- Intégration (+8, `sante-urgence`) : migration sur une base d'avant avec texte libre (fiche identique octet pour octet) ; ordre, numéro préféré, lien, rien en clair (table, événements, audit) ; refus ; changements de la fiche ; fusion, doublon signalé, annulation ; suppression puis rattachement ; ordre et renumérotation ; rien côté CRM (liens, historique, notifications) et actions verrouillées.
+- E2E `lot-03` « plan 36 » : écran verrouillé et écriture refusée (403) ; reconfirmation ; texte libre gardé et association proposée ; ajout avec numéro fixe et lien ; ordre ; modification ; fiche du CRM sans trace ; retrait ; 390 px ; axe ; refus à nouveau après expiration.
+
+**Non vérifié ici.** Un vrai carnet iCloud ; l'appel depuis l'iPhone (lien `tel:`) ; Safari.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

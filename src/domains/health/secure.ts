@@ -29,6 +29,8 @@ export const HEALTH_CONTEXT = {
   markerLabel: (id: string) => `health:marker:${id}:label`,
   markerNote: (id: string) => `health:marker:${id}:note`,
   markerGenotype: (id: string) => `health:marker:${id}:genotype`,
+  // Plan unique 36 : un contact d'urgence (fiche du CRM, nom et numéro notés, lien), en un JSON.
+  emergencyContact: (id: string) => `health:emergency:${id}:data`,
 } as const;
 
 export function seal(keyring: Keyring, value: string | null | undefined, context: string): string | null {
