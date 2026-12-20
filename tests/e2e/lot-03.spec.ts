@@ -441,7 +441,7 @@ test("plan 35 : doublons — indices, comparatif champ par champ, fusionner, ign
   await page.goto(`/contacts/${zoe.id}`);
   page.once("dialog", (dialog) => void dialog.accept());
   await history.getByRole("button", { name: /^Annuler la fusion/ }).click();
-  await expect(history.getByText("annulée")).toBeVisible();
+  await expect(history.getByText("annulée", { exact: true })).toBeVisible();
   await page.goto(`/contacts/${zoe2.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Zoe Doublon-Essai");
   await expect(page.getByText("Rappeler Zoé (essai)").first()).toBeVisible();
