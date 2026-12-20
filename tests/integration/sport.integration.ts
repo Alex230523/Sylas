@@ -143,10 +143,10 @@ describe("Apple Santé (Health Auto Export)", () => {
   });
 
   it("un renvoi ne crée pas de doublon et ne met à jour que ce qui a changé", async () => {
-    expect((await ingestHealthExport(db.pool, keyring, body())).workouts).toEqual({ created: 0, updated: 0, merged: 0 });
+    expect((await ingestHealthExport(db.pool, keyring, body())).workouts).toEqual({ created: 0, updated: 0, merged: 0, duplicates: 0 });
     const changed = body();
     changed.data.workouts[0]!.distance = { qty: 8.4, units: "km" };
-    expect((await ingestHealthExport(db.pool, keyring, changed)).workouts).toEqual({ created: 0, updated: 1, merged: 0 });
+    expect((await ingestHealthExport(db.pool, keyring, changed)).workouts).toEqual({ created: 0, updated: 1, merged: 0, duplicates: 0 });
     expect((await listWorkouts(db.pool, { sport: "running" })).map((w) => w.title)).toEqual(["Course à pied · 8,4 km"]);
   });
 
@@ -196,7 +196,7 @@ describe("arrivée à la salle et rotation", () => {
         workouts: [workout("W-GYM-1", "Traditional Strength Training", start, 55, { activeEnergyBurned: { qty: 310, units: "kcal" } })],
       },
     });
-    expect(receipt.workouts).toEqual({ created: 0, updated: 0, merged: 1 });
+    expect(receipt.workouts).toEqual({ created: 0, updated: 0, merged: 1, duplicates: 0 });
     const [gym] = await listWorkouts(db.pool, { sport: "strength" });
     expect(gym).toMatchObject({ status: "done", routineId: routineA, source: "basic_fit", fromAppleHealth: true, durationSeconds: 3300 });
     expect(gym!.title).toBe("Séance A — Poussée");

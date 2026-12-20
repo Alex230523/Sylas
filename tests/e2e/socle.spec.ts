@@ -189,9 +189,9 @@ test("le menu latéral : sections dépliables, puis les onglets du module", asyn
   await expect(menu.getByRole("button", { name: /Santé et forme \(section de la page\)/ })).toHaveAttribute("aria-expanded", "true");
   await expect(menu.getByRole("link", { name: "Sport", exact: true })).toHaveAttribute("aria-current", "true");
   const tabs = page.getByRole("navigation", { name: "Sport" });
-  await tabs.getByRole("link", { name: "Séances" }).click();
-  await expect(page).toHaveURL(/\/sport\/seances$/);
-  await expect(tabs.getByRole("link", { name: "Séances" })).toHaveAttribute("aria-current", "page");
+  await tabs.getByRole("link", { name: "Salle", exact: true }).click();
+  await expect(page).toHaveURL(/\/sport\/salle$/);
+  await expect(tabs.getByRole("link", { name: "Salle", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Le plan du Homestead s'ouvre directement sur un réseau depuis le menu.
   await menu.getByRole("button", { name: /^Maison/ }).click();

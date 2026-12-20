@@ -43,6 +43,12 @@ export type Equipment = {
   isDefault: boolean;
   stravaGearId: string | null;
   retiredAt: Date | null;
+  /**
+   * Plan unique 39 : l'objet de l'inventaire que ce matériel EST, désigné par
+   * son identifiant d'élément (rien n'est recopié). `archived` : l'objet a
+   * quitté l'inventaire ; le lien et le kilométrage restent.
+   */
+  inventory: { itemId: string; title: string; archived: boolean } | null;
   /** Compteur de SYLAS : départ + séances attribuées. */
   km: number;
   sessions: number;
@@ -74,8 +80,13 @@ export async function listEquipment(db: Queryable, options: { includeRetired?: b
       retired_at: Date | null;
       counted_m: string;
       sessions: number;
+      inventory_item_id: string | null;
+      inventory_title: string | null;
+      inventory_archived: boolean | null;
     }>(
-      `SELECT e.id, e.kind, e.name, e.initial_km, e.is_default, e.strava_gear_id, e.retired_at,
+      `SELECT e.id, e.kind, e.name, e.initial_km, e.is_default, e.strava_gear_id, e.retired_at, e.inventory_item_id,
+              (SELECT o.title FROM items o WHERE o.id = e.inventory_item_id) AS inventory_title,
+              (SELECT o.archived_at IS NOT NULL FROM items o WHERE o.id = e.inventory_item_id) AS inventory_archived,
               coalesce(sum(w.distance_m) FILTER (WHERE w.item_id IS NOT NULL), 0) AS counted_m,
               count(w.item_id)::int AS sessions
          FROM sport_equipment e
@@ -111,6 +122,9 @@ export async function listEquipment(db: Queryable, options: { includeRetired?: b
       isDefault: r.is_default,
       stravaGearId: r.strava_gear_id,
       retiredAt: r.retired_at,
+      inventory: r.inventory_item_id
+        ? { itemId: r.inventory_item_id, title: r.inventory_title ?? "Objet", archived: r.inventory_archived ?? false }
+        : null,
       km,
       sessions: r.sessions,
       maintenance: maintenance
@@ -311,4 +325,58 @@ export async function maintenanceWithTask(db: Queryable): Promise<{ id: string; 
 
 export async function setMaintenanceTask(db: Queryable, id: string, taskItemId: string | null): Promise<void> {
   await db.query(`UPDATE sport_maintenance SET task_item_id = $2 WHERE id = $1`, [id, taskItemId]);
+}
+
+// ── Plan unique 39 : matériel ↔ inventaire ────────────────────────────────
+
+export const equipmentLinkSchema = z.object({ id: z.uuid(), inventoryItemId: z.uuid().nullable() });
+
+/**
+ * Relie un matériel à l'objet de l'inventaire qu'il est (ou l'en détache).
+ * L'objet n'est ni créé ni recopié : le matériel garde son nom, son compteur
+ * et ses entretiens ; l'inventaire garde sa fiche. Un objet n'a qu'un matériel actif.
+ */
+export async function linkEquipmentInventory(db: Queryable, input: z.input<typeof equipmentLinkSchema>, actor: Actor): Promise<void> {
+  const { id, inventoryItemId } = equipmentLinkSchema.parse(input);
+  await withTransaction(db, async (client) => {
+    const equipment = (
+      await client.query<{ retired_at: Date | null }>(`SELECT retired_at FROM sport_equipment WHERE id = $1 FOR UPDATE`, [id])
+    ).rows[0];
+    if (!equipment) throw new AppError("NOT_FOUND", "matériel introuvable");
+    if (inventoryItemId) {
+      const object = (
+        await client.query<{ archived: boolean }>(
+          `SELECT archived_at IS NOT NULL AS archived FROM items WHERE id = $1 AND kind = 'object'`,
+          [inventoryItemId],
+        )
+      ).rows[0];
+      if (!object) throw new AppError("INVALID_INPUT", "choisis un objet de l'inventaire");
+      if (object.archived) throw new AppError("INVALID_INPUT", "cet objet a été retiré de l'inventaire");
+      const taken = await client.query(`SELECT 1 FROM sport_equipment WHERE inventory_item_id = $1 AND retired_at IS NULL AND id <> $2`, [
+        inventoryItemId,
+        id,
+      ]);
+      if (taken.rowCount) throw new AppError("CONFLICT", "cet objet est déjà relié à un autre matériel");
+    }
+    await client.query(`UPDATE sport_equipment SET inventory_item_id = $2 WHERE id = $1`, [id, inventoryItemId]);
+    await audit(client, { actor, action: "sport.equipment_saved", target: id, details: { inventoryLinked: inventoryItemId !== null } });
+  });
+}
+
+/** Les objets de l'inventaire encore libres, pour relier un matériel (titre seulement). */
+export async function inventoryChoices(db: Queryable): Promise<{ itemId: string; title: string }[]> {
+  return (
+    await db.query<{ id: string; title: string }>(
+      `SELECT i.id, i.title FROM items i
+        WHERE i.kind = 'object' AND i.archived_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM sport_equipment e WHERE e.inventory_item_id = i.id AND e.retired_at IS NULL)
+        ORDER BY lower(i.title) LIMIT 500`,
+    )
+  ).rows.map((r) => ({ itemId: r.id, title: r.title }));
+}
+
+/** Le matériel de sport qu'est un objet de l'inventaire, pour sa fiche (kilométrage lu, pas recopié). */
+export async function equipmentForObject(db: Queryable, itemId: string): Promise<Equipment | null> {
+  if (!z.uuid().safeParse(itemId).success) return null;
+  return (await listEquipment(db, { includeRetired: true })).find((e) => e.inventory?.itemId === itemId) ?? null;
 }

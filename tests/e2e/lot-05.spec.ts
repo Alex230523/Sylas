@@ -11,6 +11,7 @@ import { findDefinition } from "../../src/connectors/registry";
 import { runConnectorSync } from "../../src/connectors/runner";
 import { getConnector } from "../../src/connectors/store";
 import { expectNoA11yViolations } from "./a11y";
+import { createObject } from "../../src/domains/inventory/objects";
 
 /**
  * Parcours du lot 5 (sport et journal), dans l'ordre d'une journée d'Alex :
@@ -245,7 +246,7 @@ test("une course d'Apple Santé sur les chaussures par défaut, corrigée, et un
     },
   });
   expect(run.status()).toBe(200);
-  expect((await run.json()).workouts).toEqual({ created: 1, updated: 0, merged: 0 });
+  expect((await run.json()).workouts).toEqual({ created: 1, updated: 0, merged: 0, duplicates: 0 });
 
   await page.goto("/sport/seances");
   await expect(page.getByRole("heading", { name: "Séances", level: 1 })).toBeVisible();
@@ -526,4 +527,126 @@ test("Garmin (lot 20) : la clé essayée, Body Battery et VFC dans Santé › Me
   await expect(curves.getByRole("img", { name: /^Body Battery \(Garmin\).*dernière valeur 88/ })).toBeVisible();
   await expect(page.getByRole("table", { name: "Mesures des 30 derniers jours" }).getByRole("cell", { name: "52 ms" })).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+test("plan 39 : Sport en sections, aperçu 7/28/90 jours, même activité Apple Santé + Garmin, matériel relié à l'inventaire, Santé verrouillée", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  // La même marche, envoyée deux fois par Apple Santé : par Garmin Connect et par l'iPhone.
+  const start = new Date(`${addDays(today, -2)}T16:00:00Z`);
+  const walk = (id: string, minutes: number, extra: Record<string, unknown>) => ({
+    id,
+    name: "Outdoor Walk",
+    start: hae(start),
+    end: hae(new Date(start.getTime() + minutes * 60_000)),
+    duration: minutes * 60,
+    ...extra,
+  });
+  const sent = await page.request.post("/api/capture/sante", {
+    headers: { authorization: `Bearer ${tokens.sante}` },
+    data: {
+      data: {
+        workouts: [
+          walk("E2E-GARMIN-WALK", 40, { distance: { qty: 3.6, units: "km" } }),
+          walk("E2E-IPHONE-WALK", 39, { elevationUp: { qty: 42, units: "m" } }),
+        ],
+      },
+    },
+  });
+  expect(sent.status()).toBe(200);
+  expect((await sent.json()).workouts).toEqual({ created: 1, updated: 0, merged: 0, duplicates: 1 });
+
+  // Les onglets du module, et l'aperçu en tête de page.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/sport");
+  const tabs = page.getByRole("navigation", { name: "Sport" });
+  for (const name of ["Aperçu", "Salle", "Course", "Trek", "Autres", "Matériel"])
+    await expect(tabs.getByRole("link", { name, exact: true })).toBeVisible();
+  const apercu = page.getByRole("region", { name: /^Aperçu/ });
+  await expect(apercu.getByRole("link", { name: "28 jours" })).toHaveAttribute("aria-current", "page");
+  await expect(apercu.getByText("Prévu et réalisé")).toBeVisible();
+  await apercu.getByRole("link", { name: "7 jours" }).click();
+  await expect(page).toHaveURL(/\/sport\?periode=7$/);
+  await expect(page.getByRole("region", { name: /^Aperçu/ }).getByRole("link", { name: "7 jours" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.goto("/sport?periode=90");
+  await expect(page.getByRole("region", { name: /^Aperçu/ }).getByRole("link", { name: "90 jours" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const sections = page.getByRole("region", { name: "Par section" });
+  await expect(sections.getByRole("link", { name: "Autres" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan39-apercu-1440.png`, fullPage: true });
+
+  // Autres : la marche comptée une fois, avec la distance de Garmin et le dénivelé de l'iPhone.
+  await page.goto("/sport/autres?periode=7");
+  await expect(page.getByRole("heading", { name: "Autres sports", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Par sport/ }).getByText("1 séance")).toBeVisible();
+  const autres = page.getByRole("region", { name: /^Aperçu/ });
+  await expect(autres.getByText("3,6 km")).toBeVisible();
+  await expect(autres.getByText("42 m")).toBeVisible();
+  // Salle : la rotation d'A et B ; aucune distance mesurée, ce qui se dit au lieu d'afficher zéro.
+  await page.goto("/sport/salle");
+  await expect(page.getByRole("heading", { name: "Salle", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Rotation/ }).getByRole("list", { name: "Séances de la rotation" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Aperçu/ }).getByText("non mesurée")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.goto("/sport/course?periode=7");
+  await expect(page.getByRole("heading", { name: "Course", level: 1 })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: /^Séances/ })
+      .getByRole("link")
+      .first(),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Matériel : relié à un objet de l'inventaire, sans le recopier ; le kilométrage reste lu par Sport.
+  const object = await createObject(pool, { name: "Chaussures fictives de l'inventaire", category: "sport" }, "owner");
+  await page.goto("/sport/materiel");
+  const shoes = page.getByRole("region", { name: /Chaussures de course fictives/ });
+  await shoes.getByLabel("Objet de l'inventaire").selectOption(object);
+  await shoes.getByRole("button", { name: /^Relier/ }).click();
+  await expect(shoes.getByRole("link", { name: "Chaussures fictives de l'inventaire" })).toBeVisible();
+  const km = /^[\d\s\u202f,]+ km/.exec((await shoes.locator(".big").textContent())!.trim())![0];
+  expect((await pool.query(`SELECT count(*)::int AS n FROM items WHERE title = 'Chaussures fictives de l''inventaire'`)).rows[0].n).toBe(1);
+  await expectNoA11yViolations(page);
+  await shoes.getByRole("link", { name: "Chaussures fictives de l'inventaire" }).click();
+  const fromInventory = page.getByRole("region", { name: /^Matériel de sport/ });
+  await expect(fromInventory.getByText(km)).toBeVisible();
+
+  // Retiré : il reste listé avec ses kilomètres, l'objet relié compris.
+  await page.goto("/sport/materiel");
+  await openDetails("Modifier Chaussures de course fictives");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Retirer ce matériel" }).click();
+  const retired = page.getByRole("region", { name: /^Matériel retiré/ });
+  await expect(retired.getByText("Chaussures de course fictives")).toBeVisible();
+  await expect(retired.getByText(km)).toBeVisible();
+  await expect(retired.getByText("Chaussures fictives de l'inventaire")).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const url of ["/sport", "/sport/materiel"]) {
+    await page.goto(url);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await expectNoA11yViolations(page);
+  }
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan39-materiel-390.png`, fullPage: true });
+  await page.goto("/sport");
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan39-apercu-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Santé verrouillée : Sport s'ouvre (il ne montre aucune mesure), Santé demande de se reconfirmer.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+  await page.goto("/sport/autres?periode=7");
+  await expect(page.getByRole("heading", { name: "Autres sports", level: 1 })).toBeVisible();
+  await expect(page.getByText("78,4 kg")).toHaveCount(0);
+  await page.goto("/sante/mesures");
+  await expect(page.getByRole("heading", { name: "Reconfirmer ton identité" })).toBeVisible();
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
 });

@@ -7447,3 +7447,36 @@ strong.pw-amount {
   margin: 0;
   padding: 0;
 }
+/* Plan unique 39 : aperçu du sport (7, 28 ou 90 jours). */
+.sport-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.sport-overview-tile {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.sport-overview-tile dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* La période choisie se voit, pas seulement pour un lecteur d'écran. */
+.sport-periods a[aria-current="page"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+/* Une section est l'en-tête de sa ligne : alignée comme les cellules, pas comme les en-têtes de colonne. */
+.sport-sections tbody th {
+  padding: 10px 12px 10px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+  font-size: 14px;
+}

@@ -52,7 +52,7 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `boo
 
 ## Liens avec les autres modules
 
-Documents (factures, papiers d'identité), Finances (achat relié), CRM (prêts), Tâches (rappels de prêt et de garantie), Hall of Fame (livres lus), Cockpit (lectures, prêts, garanties).
+Documents (factures, papiers d'identité), Finances (achat relié), CRM (prêts), Sport (un vélo ou des chaussures reliés à un objet, kilomètres affichés sur sa fiche : plan unique 39), Tâches (rappels de prêt et de garantie), Hall of Fame (livres lus), Cockpit (lectures, prêts, garanties).
 
 ## Notes
 

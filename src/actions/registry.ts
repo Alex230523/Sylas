@@ -242,6 +242,7 @@ const ACTIONS = {
   "sport.skill.step": sport.setSkillStepAction,
   "sport.skill.archive": sport.archiveSkillAction,
   "sport.equipment.save": sport.saveEquipmentAction,
+  "sport.equipment.link": sport.linkEquipmentInventoryAction,
   "sport.equipment.retire": sport.retireEquipmentAction,
   "sport.maintenance.add": sport.addMaintenanceAction,
   "sport.maintenance.update": sport.updateMaintenanceAction,

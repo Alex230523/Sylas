@@ -3,6 +3,8 @@ import {
   addMaintenance,
   archiveMaintenance,
   equipmentInputSchema,
+  equipmentLinkSchema,
+  linkEquipmentInventory,
   maintenanceInputSchema,
   retireEquipment,
   saveEquipment,
@@ -137,6 +139,16 @@ export const saveEquipmentAction = defineAction({
   agents: "autonomous",
   input: z.object({ id: id.nullable(), equipment: equipmentInputSchema }),
   run: async ({ db, actor }, input) => ({ id: await saveEquipment(db, input.id, input.equipment, actor) }),
+});
+
+export const linkEquipmentInventoryAction = defineAction({
+  name: "sport.equipment.link",
+  module: "sport",
+  summary: "Relier un matériel à l'objet de l'inventaire qu'il est (sans le recopier)",
+  effect: "update",
+  agents: "validation",
+  input: equipmentLinkSchema,
+  run: ({ db, actor }, input) => linkEquipmentInventory(db, input, actor),
 });
 
 export const retireEquipmentAction = defineAction({
