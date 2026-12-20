@@ -12,6 +12,8 @@ import { runConnectorSync } from "../../src/connectors/runner";
 import { getConnector } from "../../src/connectors/store";
 import { expectNoA11yViolations } from "./a11y";
 import { createObject } from "../../src/domains/inventory/objects";
+import { withTransaction } from "../../src/lib/db";
+import { syncCalendarList } from "../../src/domains/calendar/calendars";
 
 /**
  * Parcours du lot 5 (sport et journal), dans l'ordre d'une journée d'Alex :
@@ -817,5 +819,155 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await expectNoA11yViolations(page);
   if (process.env.SYLAS_E2E_CAPTURES)
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan41-seance-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test("plan 42 : modèles de sortie, planifier dans l'agenda, lien séance ⇄ rendez-vous, import rapproché, répétition annulée, séance libre", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // Un calendrier modifiable, comme après « Connecter Apple Calendar » (le test de l'agenda en crée un ; sinon, celui-ci).
+  const writable = (await pool.query(`SELECT 1 FROM calendars WHERE writable AND sync_enabled AND removed_at IS NULL`)).rowCount;
+  if (!writable)
+    await withTransaction(pool, async (client) => {
+      await client.query(
+        `INSERT INTO connectors (id, kind, label, enabled) VALUES ('e2e-sport-agenda', 'demo-calendar', 'Agenda sport e2e', false)`,
+      );
+      await syncCalendarList(
+        client,
+        "e2e-sport-agenda",
+        [{ url: "https://calendrier.example.test/sport/", displayName: "Agenda sport e2e", color: null, ctag: null }],
+        { writable: true, actor: "system" },
+      );
+    });
+
+  // Course : le modèle de départ « Fractionné », ajusté à 8 × 400 m.
+  await page.goto("/sport/course");
+  const sorties = page.getByRole("region", { name: /^Modèles de sortie/ });
+  await sorties.getByRole("button", { name: "Créer « Fractionné »" }).click();
+  await expect(
+    sorties.getByText("Échauffement 15 min facile · 6 × 400 m rapide, récup 1 min 30 · Retour au calme 10 min facile"),
+  ).toBeVisible();
+  await sorties.locator("summary", { hasText: "Modifier Fractionné" }).click();
+  const blocks = sorties.getByRole("list", { name: "Blocs de Fractionné" });
+  await blocks.getByRole("listitem").nth(1).getByLabel("Répétitions").fill("8");
+  await sorties.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(sorties.getByText(/8 × 400 m rapide, récup 1 min 30/).first()).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Depuis le modèle : « Planifier dans l'agenda », chaque semaine, deux fois, à partir d'hier matin.
+  await sorties.getByRole("link", { name: "Planifier dans l'agenda : Fractionné" }).click();
+  await expect(page.getByRole("heading", { name: "Planifier une séance", level: 1 })).toBeVisible();
+  const form = page.getByRole("region", { name: /^Nouvelle séance/ });
+  await expect(form.getByRole("radio", { name: "Course" })).toBeChecked();
+  await expect(form.getByText("Séance : Fractionné")).toBeVisible();
+  // « + » ouvre la bibliothèque de la section, filtrée.
+  await form.getByRole("button", { name: "+ Choisir dans la bibliothèque Course" }).click();
+  const library = form.getByRole("region", { name: "Bibliothèque Course" });
+  await expect(library.getByRole("button", { name: "Choisir Fractionné" })).toBeVisible();
+  await expect(library.getByText("A — Poussée")).toHaveCount(0);
+  await library.getByRole("button", { name: "Choisir Fractionné" }).click();
+  await form.getByLabel("Jour").fill(yesterday);
+  await form.getByLabel("Heure").fill("07:00");
+  await form.getByLabel("Répéter").selectOption("2");
+  await form.getByRole("button", { name: "Planifier dans l'agenda" }).click();
+  const plannedList = form.getByRole("list", { name: "Séances planifiées" });
+  await expect(plannedList.getByRole("listitem")).toHaveCount(2);
+  await expectNoA11yViolations(page);
+
+  // Séance libre : Autres, + , Vélo, demain.
+  await form.getByRole("radio", { name: "Autres" }).check();
+  await form.getByRole("button", { name: "+ Choisir dans la bibliothèque Autres" }).click();
+  await form.getByRole("region", { name: "Bibliothèque Autres" }).getByRole("button", { name: "Choisir Vélo" }).click();
+  await expect(form.getByText("Séance : Vélo")).toBeVisible();
+  await form.getByLabel("Jour").fill(addDays(today, 1));
+  await form.getByLabel("Heure").fill("10:00");
+  await form.getByLabel("Répéter").selectOption("1");
+  await form.getByRole("button", { name: "Planifier dans l'agenda" }).click();
+  await expect(plannedList.getByRole("listitem")).toHaveCount(1);
+
+  // La séance d'hier : son rendez-vous, et depuis le rendez-vous, la séance (le même lien, dans les deux sens).
+  const first = (
+    await pool.query<{ item_id: string }>(
+      `SELECT w.item_id FROM workouts w JOIN sport_run_templates t ON t.id = w.run_template_id
+        WHERE w.status = 'planned' AND t.name = 'Fractionné' ORDER BY w.started_at LIMIT 1`,
+    )
+  ).rows[0]!.item_id;
+  await page.goto(`/sport/seances/${first}`);
+  await expect(page.getByText(/Sortie prévue : Échauffement 15 min facile · 8 × 400 m/)).toBeVisible();
+  await page.getByRole("link", { name: "voir le rendez-vous" }).click();
+  await expect(page.getByRole("heading", { name: "Course — fractionné", level: 1 })).toBeVisible();
+  const seance = page.getByRole("region", { name: /^Séance/ });
+  await expect(seance.getByText(/Le détail reste dans Sport/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await seance.getByRole("link", { name: "Fractionné" }).click();
+  await expect(page).toHaveURL(new RegExp(`/sport/seances/${first}$`));
+  // Ce qui part vers Apple Calendar : un titre générique, aucune note, aucun bloc.
+  const sent = (
+    await pool.query<{ ics: string }>(
+      `SELECT e.ics FROM calendar_events e JOIN item_links l ON l.to_item_id = e.item_id AND l.relation = 'planned_in' WHERE l.from_item_id = $1`,
+      [first],
+    )
+  ).rows[0]!.ics;
+  const texts = sent.split(/\r?\n/).filter((line) => /^(SUMMARY|DESCRIPTION|LOCATION|COMMENT|X-[A-Z-]+)[;:]/.test(line));
+  expect(texts).toEqual(["SUMMARY:Course — fractionné"]);
+  for (const secret of ["× 400", "400 m", "Échauffement", "Fractionné"]) expect(sent).not.toContain(secret);
+
+  // La montre envoie la course d'hier à 7 h 10 : elle devient cette séance, sans en créer une seconde.
+  const runsBefore = (await pool.query(`SELECT 1 FROM workouts WHERE status = 'done' AND sport = 'running'`)).rowCount!;
+  const start = new Date(`${yesterday}T06:10:00Z`);
+  const sentRun = await page.request.post("/api/capture/sante", {
+    headers: { authorization: `Bearer ${tokens.sante}` },
+    data: {
+      data: {
+        workouts: [
+          {
+            id: "E2E-PLAN-42",
+            name: "Outdoor Run",
+            start: hae(start),
+            end: hae(new Date(start.getTime() + 48 * 60_000)),
+            duration: 48 * 60,
+            distance: { qty: 8.3, units: "km" },
+          },
+        ],
+      },
+    },
+  });
+  expect((await sentRun.json()).workouts).toMatchObject({ created: 0, merged: 1 });
+  expect((await pool.query(`SELECT 1 FROM workouts WHERE status = 'done' AND sport = 'running'`)).rowCount).toBe(runsBefore + 1);
+  await page.reload();
+  await expect(page.getByText(/Sortie prévue ce jour-là : Échauffement 15 min facile · 8 × 400 m/)).toBeVisible();
+  await expect(page.getByText("Prévue dans l'agenda :")).toBeVisible();
+
+  // La suivante de la série : annulée (avec son rendez-vous).
+  const second = (
+    await pool.query<{ item_id: string }>(
+      `SELECT w.item_id FROM workouts w JOIN sport_run_templates t ON t.id = w.run_template_id
+        WHERE w.status = 'planned' AND t.name = 'Fractionné' ORDER BY w.started_at LIMIT 1`,
+    )
+  ).rows[0]!.item_id;
+  await page.goto(`/sport/seances/${second}`);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Annuler celle-ci et la suite" }).click();
+  await expect(page.getByText("Séance annulée.")).toBeVisible();
+
+  // Sport : ce qui reste prévu (le vélo de demain), à 390 px.
+  await page.goto("/sport");
+  const prevues = page.getByRole("region", { name: /^Séances prévues/ });
+  await expect(prevues.getByRole("link", { name: /Vélo/ })).toBeVisible();
+  await expect(prevues.getByRole("link", { name: /Fractionné/ })).toHaveCount(0);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan42-sport-1440.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const url of ["/sport/planifier?section=salle", "/sport/course"]) {
+    await page.goto(url);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await expectNoA11yViolations(page);
+  }
+  await page.goto("/sport/planifier?section=salle");
+  await page.getByRole("button", { name: "+ Choisir dans la bibliothèque Salle" }).click();
+  await expect(page.getByRole("region", { name: "Bibliothèque Salle" }).getByRole("button", { name: "Choisir A — Poussée" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan42-planifier-390.png`, fullPage: true });
   await page.setViewportSize({ width: 1280, height: 720 });
 });

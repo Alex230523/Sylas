@@ -63,7 +63,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 39  | Sport : aperçu et matériel                                  | 12         | **fait**     | voir ci-dessous       |
 | 40  | Salle : bibliothèque et modèles                             | 39         | **fait**     | voir ci-dessous       |
 | 41  | Salle : performances et muscles                             | 40         | **fait**     | voir ci-dessous       |
-| 42  | Course et planification dans l'agenda                       | 13, 40     | à faire      |                       |
+| 42  | Course et planification dans l'agenda                       | 13, 40     | **fait**     | voir ci-dessous       |
 | 43  | Objectifs et Hall of Fame                                   | 41, 42     | à faire      |                       |
 | 44  | Conseils facultatifs                                        | 41, 42, 43 | à faire      |                       |
 | 45  | Recette finale des 18 vues                                  | toutes     | à faire      |                       |
@@ -1020,6 +1020,33 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-05` « plan 41 » : séance A d'hier, prévu affiché, données insuffisantes, trois séries, série aidée qui ne compte plus et charge maximale qui redescend, correction et record à charge égale, tractions ajoutées sans charge, silhouette et son texte, 1440 et 390 px, axe.
 
 **Non vérifié ici.** Saisie entre deux séries sur l'iPhone, en salle. La séance suggérée n'est pas vue dans l'e2e : le jour de l'essai, la séance du jour est déjà faite (l'intégration la couvre).
+
+## Étape 42 — Course et planification dans l'agenda
+
+**Existant (vérifié sur `main`, f53614c).** Aucun modèle de sortie de course. Une séance n'existait qu'une fois faite (ou arrivée à la salle) : rien ne la prévoyait dans l'agenda. Le lien « Planifiée dans » / « Créneau de » (`planned_in`) reliait seulement une tâche à son créneau. Une séance de l'agenda (habitude, casquette Sport) n'avait aucun lien vers Sport.
+
+**Ce qui change.**
+
+- **Modèles de sortie** (Sport › Course) : footing, fractionné, tempo, sortie longue, faits de blocs — échauffement, corps de séance, retour au calme —, chacun en durée ou en distance, avec son allure, ses répétitions et sa récupération entre deux répétitions. Les quatre modèles de départ se créent d'un geste (« Fractionné » : 15 min, 6 × 400 m récup 1 min 30, 10 min) puis s'ajustent ; rien n'est semé en base. Totaux par unité (« 32 min 30 + 2,4 km »), jamais convertis l'un dans l'autre.
+- **Planifier une séance** (`/sport/planifier`) : choisir Salle, Course, Trek ou Autres, puis **+** ouvre la bibliothèque de cette section (séances types, modèles de sortie, ou séance libre et son sport). Jour, heure, durée (proposée d'après le modèle), calendrier, et **répétition** chaque semaine (2 à 12 fois : une séance et un rendez-vous par date, en série).
+- **Depuis une séance** : « Planifier dans l'agenda » sur chaque séance type (Plan), chaque modèle de sortie (Course) et « Planifier de nouveau » sur une séance faite.
+- **Le même lien dans les deux sens** : la séance prévue (état `planned`) est reliée à son rendez-vous par `planned_in`, comme une tâche. La fiche de la séance mène au rendez-vous, la fiche du rendez-vous (bloc « Séance ») à la séance ; le lien reste quand la séance est faite.
+- **Rien de privé vers Apple** : le rendez-vous s'appelle « Salle », « Course — fractionné », « Trek » ou « Sport », sans note. Ni nom de séance type, ni exercice, ni charge, ni bloc ne part vers iCloud.
+- **Déplacement** : l'heure attendue est celle du rendez-vous ; le déplacer (dans SYLAS ou Apple Calendar) déplace la séance attendue. **Annulation** : supprimer le rendez-vous annule la séance ; « Annuler cette séance » ou « Annuler celle-ci et la suite » (série) supprime aussi le rendez-vous.
+- **Rapprochement sans double compte** : une séance d'Apple Santé qui commence à trois heures près d'un rendez-vous vivant, de section compatible (salle pour la salle, course pour la course, même sport pour le reste), **devient** la séance prévue (compteur `merged` du reçu) ; un renvoi ne recrée rien. Une arrivée à la salle reprend la séance de salle prévue. Sans montre, « C'est fait » (dès une heure avant le rendez-vous). Une séance prévue ne compte nulle part (statistiques, habitudes, matériel, journal : séances faites seulement).
+- **Instantané** : une sortie faite garde le modèle de ce jour-là (`run_snapshot`), comme la séance type (étape 40).
+- **Sport** : bloc « Séances prévues » (deux semaines) avec lien « Planifier ».
+- **Droits** : `sport.run_template.create/preset/update` (une IA les prépare seule), `.archive` (validation) ; `sport.session.plan` et `sport.session.cancel` (validation : un rendez-vous part vers Apple, comme `calendar.event.create`) ; `sport.session.complete` interdit aux agents. Événement `sport.plan_changed` (`run_template`, `session`, sans contenu) ; audit `sport.run_template_*`, `sport.session_planned`, `sport.session_cancelled`.
+
+**Migration** `202612201835_course_planification` : table `sport_run_templates` ; `workouts` : état `planned`, colonnes `run_template_id`, `run_snapshot`, `plan_series_id`, index des séances prévues. Rien de supprimé.
+
+**Tests.**
+
+- Unitaires (+6, `course-planification-42`) : durées et distances, quatre modèles de départ, totaux par unité, créneau estimé, récupération seulement entre répétitions, titre envoyé à Apple, section d'une séance prévue.
+- Intégration (+9, `course-agenda`, faux serveur iCloud) : modèles de départ ajustés ; rendez-vous générique sans note et rien de privé dans ce qui est envoyé ; lien dans les deux sens ; rapprochement d'un import réel, instantané, renvoi sans effet ; déplacement (l'ancienne heure ne rapproche plus, la nouvelle si) ; annulation depuis l'agenda ; répétition et « la suite » annulée ; séance libre (même sport seulement) et « C'est fait », refusé à l'avance ; salle : arrivée puis montre, une seule séance ; droits.
+- E2E `lot-05` « plan 42 » : modèle de départ ajusté, « Planifier dans l'agenda » depuis le modèle, bibliothèque filtrée par « + », répétition, séance libre, séance ⇄ rendez-vous, contenu envoyé vérifié, import rapproché sans double compte, suite annulée, Sport › Séances prévues, 390 px, axe.
+
+**Non vérifié ici.** Un vrai calendrier iCloud et la montre d'Alex (seuil de trois heures à confirmer) ; une série répétée créée dans Apple Calendar n'est pas reconnue comme séances prévues (les répétitions viennent de SYLAS, une séance par date).
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

@@ -7,6 +7,8 @@ import { formatDistance } from "@/domains/sport/format";
 import { listGoals } from "@/domains/sport/goals";
 import { parsePeriod } from "@/domains/sport/overview";
 import { sectionData } from "@/domains/sport/sections";
+import { listRunTemplates } from "@/domains/sport/run-templates";
+import { RunTemplatesEditor } from "@/components/sport/run-templates";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -18,7 +20,11 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
   const pool = getPool();
   const today = localDate();
   const period = parsePeriod((await searchParams).periode);
-  const [data, goals] = await Promise.all([sectionData(pool, "course", period, today), listGoals(pool, today)]);
+  const [data, goals, templates] = await Promise.all([
+    sectionData(pool, "course", period, today),
+    listGoals(pool, today),
+    listRunTemplates(pool),
+  ]);
   const running = goals.filter((g) => g.status === "active" && (g.kind === "race" || g.sport === "running"));
   return (
     <SportSectionView
@@ -29,6 +35,9 @@ export default async function RunningPage({ searchParams }: { searchParams: Prom
       workouts={data.workouts}
       showPlan={false}
     >
+      <Panel id="sorties" title="Modèles de sortie" span={12} aside={<Link href="/sport/planifier?section=course">Planifier</Link>}>
+        <RunTemplatesEditor templates={templates} />
+      </Panel>
       <Panel id="objectifs" title="Objectifs de course" span={12} aside={<Link href="/sport/progres">Progrès</Link>}>
         {running.length === 0 ? (
           <Empty>Aucun objectif de course en cours. Ajoute-en un dans Progrès (un semi-marathon, 500 km dans l&apos;année…).</Empty>

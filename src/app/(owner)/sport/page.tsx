@@ -15,6 +15,8 @@ import { formatGoalValue, GOAL_METRIC_LABELS } from "@/domains/sport/progress";
 import { DEFAULT_LIGHT_SESSION, READINESS_LABELS, READINESS_REASON_LABELS, readinessSuggestsLight } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
 import { todaySuggestion } from "@/domains/sport/sets";
+import { upcomingPlanned } from "@/domains/sport/planning";
+import { PLAN_SECTIONS } from "@/domains/sport/running";
 import { listStravaActivities, stravaActivityUrl } from "@/domains/sport/strava";
 import { listWorkouts, rotationState, workoutFacts } from "@/domains/sport/workouts";
 import { getPool } from "@/server/runtime";
@@ -34,7 +36,7 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
   const today = localDate();
   const period = parsePeriod((await searchParams).periode);
   const monday = startOfWeek(today);
-  const [state, readiness, week, goals, strava, receipts, suggestion] = await Promise.all([
+  const [state, readiness, week, goals, strava, receipts, suggestion, planned] = await Promise.all([
     rotationState(pool, today),
     getReadiness(pool, today),
     listWorkouts(pool, { from: monday, to: today, status: "done" }),
@@ -42,6 +44,7 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
     stravaStatus(pool),
     listReceipts(pool, 1),
     todaySuggestion(pool, today),
+    upcomingPlanned(pool, today),
   ]);
   // Plan unique 39 : deux périodes de suite (la choisie et celle d'avant), pour la progression.
   const facts = await workoutFacts(pool, { from: addDays(today, -(2 * period - 1)), to: today });
@@ -87,6 +90,31 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
       <div className="g">
         <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{period} derniers jours</span>}>
           <OverviewPanel overview={summary} base="/sport" />
+        </Panel>
+
+        <Panel id="prevues" title="Séances prévues" span={12} aside={<Link href="/sport/planifier">Planifier</Link>}>
+          {planned.length === 0 ? (
+            <Empty>
+              Rien de prévu ces deux semaines. <Link href="/sport/planifier">Planifier une séance</Link> la met dans l&apos;agenda.
+            </Empty>
+          ) : (
+            <ul className="list" aria-label="Séances prévues" style={{ gap: 6 }}>
+              {planned.map((p) => (
+                <li key={p.workoutId} className="row routine-head">
+                  <Link href={`/sport/seances/${p.workoutId}`}>
+                    {p.name}
+                    <span className="tiny muted" style={{ marginLeft: 6 }}>
+                      ({PLAN_SECTIONS[p.section]})
+                    </span>
+                  </Link>
+                  <span className="tiny muted">
+                    {formatDay(localDate(p.start))} à {formatTime(p.start)}
+                    {p.state === "missed" && " · pas encore faite"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
 
         <Panel id="aujourdhui" title="Aujourd'hui" span={6} aside={<b>{formatDay(today)}</b>}>

@@ -8,6 +8,7 @@ import { addDays, isLocalDate, isLocalTime, localDate, startOfLocalDay, TIME_ZON
 import { isGymSport, SPORT_IDS, workoutTitle, type Sport } from "./format";
 import type { HealthWorkout } from "./health-export";
 import { getSportSettings, listRoutines, routineSnapshot, type Routine, type RoutineSnapshot } from "./plan";
+import type { RunSnapshot } from "./run-templates";
 import type { WorkoutFact } from "./progress";
 import { nextRoutine, todayPlan, type TodayPlan } from "./rotation";
 
@@ -26,7 +27,8 @@ import { nextRoutine, todayPlan, type TodayPlan } from "./rotation";
  * Données sportives, pas médicales : en clair et cherchables. La rotation
  * avance sur les séances FAITES qui portent une séance de la rotation.
  */
-export type WorkoutStatus = "done" | "pending" | "dismissed";
+/** Plan unique 42 : « planned », une séance prévue dans l'agenda, qui ne compte nulle part tant qu'elle n'est pas faite. */
+export type WorkoutStatus = "done" | "pending" | "dismissed" | "planned";
 export type WorkoutSource = "apple_health" | "basic_fit" | "manual" | "strava_archive";
 
 export type Workout = {
@@ -53,6 +55,11 @@ export type Workout = {
   routineName: string | null;
   /** Plan unique 40 : ce qu'était la séance type quand la séance a été faite. */
   routineSnapshot: RoutineSnapshot | null;
+  /** Plan unique 42 : le modèle de sortie de course, et ce qu'il était le jour de la séance. */
+  runTemplateId: string | null;
+  runSnapshot: RunSnapshot | null;
+  /** Séances planifiées ensemble (répétition chaque semaine). */
+  planSeriesId: string | null;
   light: boolean;
   equipmentId: string | null;
   equipmentName: string | null;
@@ -93,6 +100,9 @@ type Row = {
   routine_id: string | null;
   routine_name: string | null;
   routine_snapshot: RoutineSnapshot | null;
+  run_template_id: string | null;
+  run_snapshot: RunSnapshot | null;
+  plan_series_id: string | null;
   light: boolean;
   equipment_id: string | null;
   equipment_name: string | null;
@@ -105,7 +115,7 @@ type Row = {
 const SELECT = `
   SELECT w.item_id, i.title, i.context_id, w.sport, w.activity_name, w.source, w.status, w.started_at, w.ended_at, w.duration_seconds,
          w.distance_m, w.active_kcal, w.avg_hr, w.max_hr, w.elevation_gain_m, w.indoor, w.arrived_at, w.place, w.routine_id,
-         coalesce(w.routine_snapshot->>'name', r.name) AS routine_name, w.routine_snapshot, w.light, w.equipment_id, e.name AS equipment_name, w.feeling, w.notes, w.record_flags,
+         coalesce(w.routine_snapshot->>'name', r.name) AS routine_name, w.routine_snapshot, w.run_template_id, w.run_snapshot, w.plan_series_id, w.light, w.equipment_id, e.name AS equipment_name, w.feeling, w.notes, w.record_flags,
          (w.health_workout_id IS NOT NULL) AS from_apple_health
     FROM workouts w
     JOIN items i ON i.id = w.item_id
@@ -135,6 +145,9 @@ function toWorkout(r: Row): Workout {
     routineId: r.routine_id,
     routineName: r.routine_name,
     routineSnapshot: r.routine_snapshot,
+    runTemplateId: r.run_template_id,
+    runSnapshot: r.run_snapshot,
+    planSeriesId: r.plan_series_id,
     light: r.light,
     equipmentId: r.equipment_id,
     equipmentName: r.equipment_name,
@@ -322,6 +335,8 @@ export type NewWorkout = {
   equipmentId?: string | null;
   feeling?: number | null;
   notes?: string | null;
+  runTemplateId?: string | null;
+  planSeriesId?: string | null;
 };
 
 async function routineName(db: Queryable, routineId: string | null | undefined): Promise<string | null> {
@@ -353,8 +368,9 @@ export async function insertWorkout(client: PoolClient, data: NewWorkout, actor:
   const equipmentId = data.equipmentId === undefined ? await defaultEquipment(client, data.sport) : data.equipmentId;
   await client.query(
     `INSERT INTO workouts (item_id, sport, activity_name, source, status, health_workout_id, started_at, ended_at, duration_seconds, distance_m,
-                           active_kcal, avg_hr, max_hr, elevation_gain_m, indoor, arrived_at, place, routine_id, light, equipment_id, feeling, notes)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
+                           active_kcal, avg_hr, max_hr, elevation_gain_m, indoor, arrived_at, place, routine_id, light, equipment_id, feeling, notes,
+                           run_template_id, plan_series_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
     [
       item.id,
       data.sport,
@@ -378,6 +394,8 @@ export async function insertWorkout(client: PoolClient, data: NewWorkout, actor:
       equipmentId,
       data.feeling ?? null,
       data.notes ?? null,
+      data.runTemplateId ?? null,
+      data.planSeriesId ?? null,
     ],
   );
   if (data.status === "done" && data.routineId) await freezeRoutine(client, item.id);
@@ -427,6 +445,52 @@ async function freezeRoutine(client: PoolClient, id: string, options: { refresh?
   }
   const snapshot = await routineSnapshot(client, row.routine_id, row.light);
   await client.query(`UPDATE workouts SET routine_snapshot = $2 WHERE item_id = $1`, [id, snapshot ? JSON.stringify(snapshot) : null]);
+}
+
+/** Fige le modèle de sortie sur une séance faite (plan unique 42), comme la séance type. */
+export async function freezeRun(client: PoolClient, id: string): Promise<void> {
+  await client.query(
+    `UPDATE workouts w SET run_snapshot = jsonb_build_object('version', 1, 'templateId', t.id, 'name', t.name, 'kind', t.kind, 'blocks', t.blocks)
+       FROM sport_run_templates t
+      WHERE w.item_id = $1 AND w.status = 'done' AND w.run_snapshot IS NULL AND t.id = w.run_template_id`,
+    [id],
+  );
+}
+
+/** Écart accepté entre l'heure prévue dans l'agenda et la séance réelle. */
+export const PLANNED_MATCH_HOURS = 3;
+
+/**
+ * La séance planifiée que cette séance réelle accomplit (plan unique 42) : un
+ * rendez-vous encore vivant (ni supprimé, ni en suppression) qui commence à
+ * trois heures près, d'une section compatible (une séance de salle pour la
+ * salle, une course pour une course, le même sport pour le reste). La plus
+ * proche gagne. Déplacer le rendez-vous déplace donc la séance attendue :
+ * on lit l'heure du rendez-vous, pas celle notée à la planification.
+ */
+async function plannedFor(client: PoolClient, w: { sport: Sport; startedAt: Date; indoor?: boolean | null }): Promise<string | null> {
+  const rows = (
+    await client.query<{ item_id: string; sport: Sport; routine_id: string | null }>(
+      `SELECT w.item_id, w.sport, w.routine_id
+         FROM workouts w
+         JOIN items i ON i.id = w.item_id
+         JOIN item_links l ON l.from_item_id = w.item_id AND l.relation = 'planned_in'
+         JOIN calendar_events e ON e.item_id = l.to_item_id
+         JOIN items ei ON ei.id = e.item_id
+        WHERE w.status = 'planned' AND i.archived_at IS NULL AND ei.archived_at IS NULL AND e.sync_state <> 'pending_delete'
+          AND e.starts_at BETWEEN $1 AND $2
+        ORDER BY abs(extract(epoch FROM e.starts_at - $3::timestamptz)), w.started_at, w.item_id
+        FOR UPDATE OF w`,
+      [
+        new Date(w.startedAt.getTime() - PLANNED_MATCH_HOURS * 3_600_000),
+        new Date(w.startedAt.getTime() + PLANNED_MATCH_HOURS * 3_600_000),
+        w.startedAt,
+      ],
+    )
+  ).rows;
+  const gym = isGymSport(w.sport, w.indoor ?? null);
+  const match = rows.find((p) => (p.routine_id || isGymSport(p.sport, null) ? gym : p.sport === w.sport || w.sport === "other"));
+  return match?.item_id ?? null;
 }
 
 const optionalText = (max: number) =>
@@ -554,6 +618,7 @@ export async function confirmWorkout(
       [id, minutes ? minutes * 60 : null],
     );
     await freezeRoutine(client, id);
+    await freezeRun(client, id);
     await refreshItem(client, id, actor);
     await emitEvent(client, {
       type: "sport.workout_recorded",
@@ -642,6 +707,21 @@ export async function recordArrival(
       await refreshItem(client, already.item_id, actor);
       await emitEvent(client, { type: "sport.arrival_noted", actor, itemId: already.item_id, payload: { routine: Boolean(routine) } });
       const workout = (await getWorkout(client, already.item_id))!;
+      return { workout, created: false, routine: routines.find((r) => r.id === workout.routineId) ?? null };
+    }
+    // Plan unique 42 : une séance de salle prévue dans l'agenda devient cette arrivée (une seule séance, liée au rendez-vous).
+    const planned = await plannedFor(client, { sport: "strength", startedAt: now, indoor: true });
+    if (planned) {
+      const next = nextRoutine(routines, await lastDoneRoutineId(client));
+      await client.query(
+        `UPDATE workouts SET status = 'pending', source = 'basic_fit', activity_name = $2, place = $2, started_at = $3, arrived_at = $3,
+                indoor = true, routine_id = coalesce(routine_id, $4)
+          WHERE item_id = $1`,
+        [planned, place, now, next?.id ?? null],
+      );
+      await refreshItem(client, planned, actor);
+      const workout = (await getWorkout(client, planned))!;
+      await emitEvent(client, { type: "sport.arrival_noted", actor, itemId: planned, payload: { routine: Boolean(workout.routineId) } });
       return { workout, created: false, routine: routines.find((r) => r.id === workout.routineId) ?? null };
     }
     const routine = nextRoutine(routines, await lastDoneRoutineId(client));
@@ -827,6 +907,43 @@ export async function upsertHealthWorkouts(db: Queryable, workouts: readonly Hea
           result.merged++;
           continue;
         }
+      }
+
+      // Plan unique 42 : la séance prévue dans l'agenda devient cette séance, au lieu d'en créer une seconde.
+      const planned = await plannedFor(client, w);
+      if (planned) {
+        await client.query(
+          `UPDATE workouts SET status = 'done', source = 'apple_health', health_workout_id = $2, sport = CASE WHEN $3 = 'other' THEN sport ELSE $3 END,
+                  activity_name = $4, started_at = $5, ended_at = $6, duration_seconds = $7, distance_m = $8, active_kcal = $9,
+                  avg_hr = $10, max_hr = $11, elevation_gain_m = $12, indoor = coalesce($13, indoor)
+            WHERE item_id = $1`,
+          [
+            planned,
+            w.healthId,
+            w.sport,
+            w.name,
+            w.startedAt,
+            w.endedAt,
+            w.durationSeconds,
+            w.distanceM,
+            w.activeKcal,
+            w.avgHr,
+            w.maxHr,
+            w.elevationGainM,
+            w.indoor,
+          ],
+        );
+        await freezeRoutine(client, planned);
+        await freezeRun(client, planned);
+        await refreshItem(client, planned, actor);
+        await emitEvent(client, {
+          type: "sport.workout_recorded",
+          actor,
+          itemId: planned,
+          payload: { source: "apple_health", sport: w.sport, via: "merge" },
+        });
+        result.merged++;
+        continue;
       }
 
       let routineId: string | null = null;

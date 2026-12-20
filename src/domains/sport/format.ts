@@ -134,7 +134,7 @@ export function workoutTitle(input: {
   activityName: string;
   routineName?: string | null;
   distanceM?: number | null;
-  status?: "done" | "pending" | "dismissed";
+  status?: "done" | "pending" | "dismissed" | "planned";
 }): string {
   const base = input.routineName
     ? `Séance ${input.routineName}`
@@ -143,7 +143,7 @@ export function workoutTitle(input: {
       : input.sport === "other"
         ? input.activityName.trim()
         : SPORTS[input.sport].label;
-  const title = input.status === "pending" ? `${base} (à confirmer)` : base;
+  const title = input.status === "pending" ? `${base} (à confirmer)` : input.status === "planned" ? `${base} (prévue)` : base;
   return title.slice(0, 500) || "Séance";
 }
 

@@ -5,6 +5,7 @@ import { formatDayLong, formatTime } from "@/components/format";
 import { Panel } from "@/components/hud";
 import { LinkManager } from "@/components/items/link-manager";
 import { MuscleMap } from "@/components/sport/muscle-map";
+import { PlannedSessionActions } from "@/components/sport/planned-actions";
 import { WorkoutSets } from "@/components/sport/workout-sets";
 import { PendingWorkoutActions, WorkoutEditor } from "@/components/sport/workout-forms";
 import { listLinks } from "@/lib/items/links";
@@ -25,6 +26,9 @@ import {
 } from "@/domains/sport/format";
 import { listExercises, listRoutines } from "@/domains/sport/plan";
 import { workoutPerformance } from "@/domains/sport/sets";
+import { eventOfSession, plannedIsDue, sectionOfPlanned } from "@/domains/sport/planning";
+import { getRunTemplate } from "@/domains/sport/run-templates";
+import { formatBlocks } from "@/domains/sport/running";
 import { RECORD_LABELS, type RecordKind } from "@/domains/sport/progress";
 import { getWorkout } from "@/domains/sport/workouts";
 import { getPool } from "@/server/runtime";
@@ -51,12 +55,22 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const pool = getPool();
   const workout = await getWorkout(pool, id);
   if (!workout) notFound();
-  const [routines, equipment, links, library] = await Promise.all([
+  const [routines, equipment, links, library, event, runTemplate] = await Promise.all([
     listRoutines(pool),
     listEquipment(pool),
     listLinks(pool, id),
     listExercises(pool),
+    eventOfSession(pool, id),
+    workout.runTemplateId && !workout.runSnapshot ? getRunTemplate(pool, workout.runTemplateId) : null,
   ]);
+  // Plan unique 42 : la sortie prévue (instantané une fois faite, modèle vivant avant).
+  const runBlocks = workout.runSnapshot?.blocks ?? runTemplate?.blocks ?? null;
+  const section = sectionOfPlanned(workout);
+  const planAgain = workout.routineId
+    ? `/sport/planifier?section=salle&modele=${workout.routineId}`
+    : workout.runTemplateId
+      ? `/sport/planifier?section=course&modele=${workout.runTemplateId}`
+      : `/sport/planifier?section=${section}`;
   // Plan unique 41 : une séance faite suit son instantané ; une arrivée pas encore confirmée, le modèle vivant.
   const live = workout.routineSnapshot ? null : routines.find((r) => r.id === workout.routineId);
   const planned: RoutineSnapshot | null =
@@ -73,7 +87,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
         }
       : null);
   const gym = Boolean(planned) || workout.source === "basic_fit" || ["strength", "calisthenics", "hiit"].includes(workout.sport);
-  const performance = gym ? await workoutPerformance(pool, id, planned) : null;
+  const performance = gym && workout.status !== "planned" ? await workoutPerformance(pool, id, planned) : null;
   const pace = formatPace(workout.sport, workout.durationSeconds, workout.distanceM);
   const facts: [string, string][] = [
     ["Sport", `${sportLabel(workout.sport)}${workout.activityName !== sportLabel(workout.sport) ? ` (${workout.activityName})` : ""}`],
@@ -104,6 +118,43 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
             ` · record : ${workout.recordFlags.map((f) => RECORD_LABELS[f as RecordKind] ?? f).join(", ")}`}
         </p>
       </div>
+
+      {workout.status === "planned" && (
+        <div className="alert" data-tone="info">
+          <p style={{ marginBottom: 8 }}>
+            {event?.live ? (
+              <>
+                Séance prévue le {formatDayLong(localDate(event.start))} à {formatTime(event.start)} :{" "}
+                <Link href={`/agenda/evenements/${event.id}`}>voir le rendez-vous</Link>. La séance de ta montre viendra s&apos;y ranger.
+              </>
+            ) : (
+              "Son rendez-vous a été supprimé de l'agenda : cette séance prévue est annulée."
+            )}
+          </p>
+          <PlannedSessionActions
+            id={workout.id}
+            label={workout.title}
+            canComplete={Boolean(event?.live) && plannedIsDue(event!.start)}
+            inSeries={Boolean(workout.planSeriesId)}
+          />
+        </div>
+      )}
+      {workout.status !== "planned" && event && (
+        <p className="tiny soft">
+          Prévue dans l&apos;agenda : <Link href={`/agenda/evenements/${event.id}`}>voir le rendez-vous</Link>.
+        </p>
+      )}
+      {runBlocks && (
+        <p className="tiny">
+          <b>Sortie {workout.runSnapshot ? "prévue ce jour-là" : "prévue"}</b> : {formatBlocks(runBlocks)}
+        </p>
+      )}
+
+      {workout.status === "done" && (
+        <p className="tiny">
+          <Link href={planAgain}>Planifier de nouveau dans l&apos;agenda</Link>
+        </p>
+      )}
 
       {workout.status === "pending" && (
         <div className="alert" data-tone="warning">
