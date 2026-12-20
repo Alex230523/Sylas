@@ -58,7 +58,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 34  | PRÊT : revenus personnels                                   | 30         | **fait**     | voir ci-dessous       |
 | 35  | Contacts : fusion avec accord                               | 03         | **fait**     | voir ci-dessous       |
 | 36  | Santé : contacts d'urgence                                  | 35         | **fait**     | voir ci-dessous       |
-| 37  | Mutuelle : lire et vérifier un contrat                      | —          | à faire      |                       |
+| 37  | Mutuelle : lire et vérifier un contrat                      | —          | **fait**     | voir ci-dessous       |
 | 38  | Assurance employeur et remboursements                       | 37         | à faire      |                       |
 | 39  | Sport : aperçu et matériel                                  | 12         | à faire      |                       |
 | 40  | Salle : bibliothèque et modèles                             | 39         | à faire      |                       |
@@ -889,6 +889,33 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-03` « plan 36 » : écran verrouillé et écriture refusée (403) ; reconfirmation ; texte libre gardé et association proposée ; ajout avec numéro fixe et lien ; ordre ; modification ; fiche du CRM sans trace ; retrait ; 390 px ; axe ; refus à nouveau après expiration.
 
 **Non vérifié ici.** Un vrai carnet iCloud ; l'appel depuis l'iPhone (lien `tel:`) ; Safari.
+
+## Étape 37 — Mutuelle : lire et vérifier un contrat
+
+**Existant (vérifié sur `main`, 71ab2d7).** Documents rangeait un contrat au coffre chiffré et pouvait le faire lire par Claude (ADR 0052), mais jamais un document de santé, jamais un scan, et sans lien entre une valeur lue et sa page. Aucune fiche de couverture, aucune notion d'avenant ni de doublon. Le texte d'un PDF s'extrayait d'un bloc (`pdfText`), sans les pages.
+
+**Ce qui change.**
+
+- **Lecture sur place** ([ADR 0055](decisions/0055-couvertures-lues-sur-place.md)) : sur un PDF du coffre, « Lire le contrat sur place » extrait le texte page par page (`pdfPages`, `unpdf`, sans réseau) et le lit avec des règles : libellés (« Organisme : », « Date d'effet : »…), sections (Garanties, Exclusions, Justificatifs, Procédure, Délais) et tout délai écrit ailleurs (« dans les 30 jours », « stage d'attente »). Aucun fournisseur d'IA, quelle que soit la catégorie.
+- **Fiche privée de couverture** (`/documents/[id]/couverture`, zone protégée) : organisme, numéro, période, garanties, exclusions, justificatifs, procédure, délais. Chaque valeur proposée renvoie à **sa page et sa ligne** ; « p. 2 » ouvre le texte de la page, lignes reprises surlignées (`/couverture/page/[n]`), et « ouvrir le PDF à cette page » ouvre le fichier à la bonne page.
+- **États** : proposé (lu, pas encore relu), vérifié (« C'est bien ça »), saisi (corrigé ou entré par Alex), **à vérifier** quand c'est absent, contradictoire (les valeurs lues sont montrées, chacune avec sa page, à garder d'un geste) ou illisible. L'en-tête ne dit jamais « vérifié » pour une valeur seulement proposée.
+- **Une relecture** ne défait rien de ce qu'Alex a vérifié ou saisi ; une ligne gardée telle quelle à la correction garde sa source.
+- **Saisie à la main** quand la lecture est interdite : papier d'identité, document resté dans Paperless (pas rapatrié), photo (pas de reconnaissance de texte locale). Un scan sans texte donne une fiche « illisible », tout à vérifier.
+- **Avenant** : reconnu en tête de document, rattaché d'un geste au contrat de même numéro ; « Avec les avenants » montre les garanties et exclusions du contrat, celles de l'avenant remplaçant celles qui portent le même nom. Le contrat lui-même n'est pas réécrit.
+- **Doublon** : le même fichier (empreinte chiffrée) ou le même contrat à la même date d'effet est signalé des deux côtés ; rien n'est supprimé seul.
+- **Aucune échéance sur une supposition** : la lecture ne crée ni tâche, ni proposition, ni date d'expiration. La fin de couverture ne devient l'échéance du document (avec son rappel existant) qu'une fois vérifiée ou saisie.
+- **Liste** `/documents/couvertures`, et un bloc « Couverture » sur la fiche du document.
+- **Droits** : actions `documents.coverage.*` (lire, à la main, corriger, vérifier, rattacher, nature, échéance, supprimer), connexion récente, fermées aux agents. Fiche chiffrée (`document:<id>:coverage`) ; événement `document.coverage_changed` (verbe et nombre) ; audit `documents.coverage_analyzed` (catégorie, pages) et `documents.coverage_deleted` ; ouvrir une page est noté comme une ouverture du fichier.
+
+**Migration** `202612201237_couvertures` : une table `document_coverages`. Rien de modifié.
+
+**Tests.**
+
+- Unitaires (+11, `couverture-37`, sur des PDF fictifs écrits par `tests/support/fictive-pdf.ts`) : dates en chiffres et en lettres ; illisible ; contrat fictif lu avec pages et extraits ; absent, contradictoire, date illisible ; délai hors section ; scan ; page scannée au milieu ; avenant et garantie remplacée ; doublon ; relecture qui garde le vérifié ; état de la fiche.
+- Intégration (+9, `couvertures`) : rien ne part (aucun appel d'IA), aucune tâche ni échéance, rien en clair ; vérifier, corriger, relire, poser l'échéance ; contradiction tranchée avec sa page ; scan ; photo refusée puis saisie ; politique ; avenant rattaché, garantie remplacée, document effacé ; doublon des deux côtés ; droits (connexion récente, agents refusés).
+- E2E `lot-03` « plan 37 » : lecture depuis le document, valeurs et sources, page relue et surlignée, échéance après vérification seulement, scan saisi à la main, avenant rattaché, doublon signalé, 390 px, axe, zone verrouillée (page, texte de page et lecture refusés).
+
+**Non vérifié ici.** Un vrai contrat de mutuelle (mise en page réelle) ; l'ouverture du PDF à la bonne page dans Safari et sur l'iPhone.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

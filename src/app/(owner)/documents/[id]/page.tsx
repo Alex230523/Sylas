@@ -11,6 +11,9 @@ import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { localDate } from "@/lib/time";
 import { DocumentReading } from "@/components/documents/document-reading";
+import { CoverageStart } from "@/components/documents/coverage-forms";
+import { extractionPolicy, getCoverage } from "@/domains/documents/coverage";
+import { coverageState } from "@/domains/documents/coverage-extract";
 import { getDocument } from "@/domains/documents/documents";
 import { documentReadStatus, getDocumentInsight, NEVER_READ } from "@/domains/documents/reading";
 import { CATEGORIES, expiryLabel, expiryState, formatSize } from "@/domains/documents/format";
@@ -30,12 +33,14 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const pool = getPool();
   const document = await getDocument(pool, id, recent ? getKeyring() : null);
   if (!document) notFound();
-  const [links, contexts, insight, readStatus] = await Promise.all([
+  const [links, contexts, insight, readStatus, coverage] = await Promise.all([
     listLinks(pool, id),
     listContexts(pool),
     document.storage === "vault" && recent ? getDocumentInsight(pool, getKeyring(), id) : Promise.resolve(null),
     documentReadStatus(pool, id),
+    recent ? getCoverage(pool, getKeyring(), id) : Promise.resolve(null),
   ]);
+  const policy = extractionPolicy(document);
   const today = localDate();
   const vault = document.storage === "vault";
   const state = expiryState(document.expiresOn, document.remindDays, today);
@@ -170,6 +175,26 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
             />
           </Panel>
         )}
+
+        <Panel id="couverture" title="Couverture" span={12}>
+          {!recent ? (
+            <p className="tiny soft">
+              Mutuelle, assurance : la fiche de couverture est dans la zone protégée. Reconfirme ton identité pour la voir.
+            </p>
+          ) : coverage ? (
+            <div className="stack">
+              <p>
+                {coverage.kind === "contract" ? "Contrat" : "Avenant"}
+                {coverage.insurer ? ` · ${coverage.insurer}` : ""} · {coverageState(coverage.toCheck, coverage.proposed).toLowerCase()}
+              </p>
+              <Link className="lnk" href={`/documents/${id}/couverture`}>
+                Ouvrir la fiche de couverture →
+              </Link>
+            </div>
+          ) : (
+            <CoverageStart documentId={id} canRead={policy.allowed} refusal={policy.allowed ? null : policy.reason} />
+          )}
+        </Panel>
 
         <Panel id="liens" title="Liens" aside={<b>{links.length}</b>} span={vault && recent ? 6 : 12}>
           <LinkManager

@@ -7377,3 +7377,56 @@ strong.pw-amount {
   margin: 0;
   color: var(--warn);
 }
+/* Plan unique 37 : fiche de couverture d'un contrat. */
+.coverage-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  gap: 12px 16px;
+  margin: 0;
+}
+.coverage-fields dt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  font-weight: 600;
+}
+.coverage-fields dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.coverage-status[data-tone="warning"] {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.coverage-status[data-tone="ok"] {
+  color: var(--success);
+}
+.coverage-sources,
+.coverage-items {
+  gap: 4px;
+}
+/* Un lien dans une phrase se distingue autrement que par la couleur (WCAG 1.4.1). */
+.coverage-sources a,
+.coverage-note a,
+.coverage-alerts a {
+  text-decoration: underline;
+}
+.coverage-page {
+  display: grid;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.coverage-page mark {
+  background: var(--warn-soft);
+  outline: 1px solid var(--warn-line);
+}
+@media (max-width: 640px) {
+  .coverage-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
