@@ -69,10 +69,12 @@ describe("objectif daté : épreuve, étapes, compte à rebours", () => {
       ["Dossard retiré", "pending"],
     ]);
 
-    // Une sortie de 10 km aujourd'hui atteint la première étape ; la seconde se coche à la main.
+    // Une sortie de 10 km atteint la première étape ; la seconde se coche à la main. La sortie est d'hier, et la
+    // préparation commencée avant-hier : « aujourd'hui à 7 h » serait dans le futur si le test tourne après minuit.
+    await db.pool.query(`UPDATE items SET created_at = now() - interval '2 days' WHERE id = $1`, [id]);
     const run = await createManualWorkout(
       db.pool,
-      { sport: "running", day: today, time: "07:00", durationMinutes: 55, distanceKm: 10 },
+      { sport: "running", day: yesterday, time: "07:00", durationMinutes: 55, distanceKm: 10 },
       "owner",
     );
     const dossard = goal.steps[1]!;
@@ -168,8 +170,9 @@ describe("abandon et date passée", () => {
   });
 
   it("changer le jour d'une course trouvée mais pas confirmée la remet en cours", async () => {
-    const id = await createGoal(db.pool, { kind: "race", title: "5 km du jour fictif", raceOn: today, distanceKm: 5 }, "owner");
-    await createManualWorkout(db.pool, { sport: "running", day: today, time: "12:00", durationMinutes: 26, distanceKm: 5.05 }, "owner");
+    // Hier plutôt qu'aujourd'hui à midi : jamais dans le futur, quelle que soit l'heure du test.
+    const id = await createGoal(db.pool, { kind: "race", title: "5 km d'hier fictif", raceOn: yesterday, distanceKm: 5 }, "owner");
+    await createManualWorkout(db.pool, { sport: "running", day: yesterday, time: "12:00", durationMinutes: 26, distanceKm: 5.05 }, "owner");
     await evaluateGoals(db.pool, "owner", today);
     expect((await getGoal(db.pool, id, today))!.status).toBe("achieved");
     await runAction(db.pool, owner, "sport.goal.update", { id, raceOn: addDays(today, 7) });
@@ -255,7 +258,7 @@ describe("double import et une seule inscription", () => {
         sport: "running",
         metric: "sessions",
         target: 2,
-        startsOn: today,
+        startsOn: yesterday,
         endsOn: addDays(today, 30),
         hallOfFame: true,
       },
