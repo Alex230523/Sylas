@@ -4,7 +4,7 @@ import { formatDateTime, formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { BarChart } from "@/components/charts/bar-chart";
 import { TrendChart } from "@/components/charts/trend-chart";
-import { ProfileForm } from "@/components/health/dossier-forms";
+import { EmergencyContactsEditor, ProfileForm } from "@/components/health/dossier-forms";
 import { DeleteRecordButton, VaccineForm } from "@/components/health/forms";
 import { HealthLocked } from "@/components/health/lock";
 import { HabitChecklist } from "@/components/journal/journal-forms";
@@ -15,6 +15,7 @@ import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
 import { addDays, localDate, startOfWeek } from "@/lib/time";
 import { BLOOD_TYPES, getHealthProfile, listLabReports } from "@/domains/health/dossier";
+import { choosablePeople, emergencySuggestions, listEmergencyContacts } from "@/domains/health/emergency";
 import { formatDose, formatSchedule } from "@/domains/health/format";
 import { LAB_FLAG_LABELS, labFlag } from "@/domains/health/lab-format";
 import { readMetric } from "@/domains/health/metrics";
@@ -46,19 +47,22 @@ export default async function HealthDashboardPage() {
   const today = localDate();
   await audit(pool, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "tableau-de-bord" } });
   const firstWeek = addDays(startOfWeek(today), -7 * (WEEKS - 1));
-  const [profile, vaccines, appointments, practitioners, treatments, labs, workouts, sleep, weight, habits] = await Promise.all([
-    getHealthProfile(pool, keyring),
-    listVaccines(pool, keyring),
-    listAppointments(pool, keyring),
-    listPractitioners(pool, keyring),
-    listTreatments(pool, keyring),
-    listLabReports(pool, keyring),
-    listWorkouts(pool, { from: firstWeek, to: today, status: "done", limit: 500 }),
-    readMetric(pool, keyring, "sleep", addDays(today, -29), today),
-    readMetric(pool, keyring, "weight", addDays(today, -364), today),
-    // Les habitudes vivent dans le Journal ; la santé les montre aussi (demande d'Alex du 17/12).
-    habitBoard(pool, today),
-  ]);
+  const [profile, emergency, people, vaccines, appointments, practitioners, treatments, labs, workouts, sleep, weight, habits] =
+    await Promise.all([
+      getHealthProfile(pool, keyring),
+      listEmergencyContacts(pool, keyring),
+      choosablePeople(pool),
+      listVaccines(pool, keyring),
+      listAppointments(pool, keyring),
+      listPractitioners(pool, keyring),
+      listTreatments(pool, keyring),
+      listLabReports(pool, keyring),
+      listWorkouts(pool, { from: firstWeek, to: today, status: "done", limit: 500 }),
+      readMetric(pool, keyring, "sleep", addDays(today, -29), today),
+      readMetric(pool, keyring, "weight", addDays(today, -364), today),
+      // Les habitudes vivent dans le Journal ; la santé les montre aussi (demande d'Alex du 17/12).
+      habitBoard(pool, today),
+    ]);
   const closesAt = new Date(session.sessionCreatedAt.getTime() + RECENT_AUTH_SECONDS * 1000);
   const upcoming = appointments.filter((a) => localDate(a.startsAt) >= today).reverse();
   const active = treatments.filter((t) => t.active);
@@ -79,7 +83,15 @@ export default async function HealthDashboardPage() {
     ["Groupe sanguin", profile.bloodType ?? "—"],
     ["Allergies", profile.allergies ?? "—"],
     ["Médecin traitant", doctor?.name ?? "—"],
-    ["Contacts d'urgence", profile.emergencyContacts ?? "—"],
+    [
+      "Contacts d'urgence",
+      emergency.length
+        ? emergency
+            .filter((c) => !c.duplicateOf)
+            .map((c) => `${c.position}. ${c.name}${c.relationLabel ? ` (${c.relationLabel})` : ""} — ${c.phone ?? "pas de numéro"}`)
+            .join("\n")
+        : (profile.emergencyContacts ?? "—"),
+    ],
     ["Mutuelle", profile.insurer ?? "—"],
     ["Don d'organes", ORGAN_DONOR[profile.organDonor]],
     ["Taille", profile.heightCm ? `${profile.heightCm} cm` : "—"],
@@ -171,6 +183,19 @@ export default async function HealthDashboardPage() {
               <VaccineForm />
             </div>
           </details>
+        </Panel>
+
+        <Panel id="urgence" title="Contacts d'urgence" aside={<b>{emergency.length}</b>} span={12}>
+          <p className="tiny muted">
+            Dans l&apos;ordre où les appeler. Reliés à leurs fiches de Contacts, qui n&apos;en montrent rien : le lien et le numéro choisi
+            restent ici, chiffrés.
+          </p>
+          <EmergencyContactsEditor
+            contacts={emergency}
+            people={people}
+            freeText={profile.emergencyContacts}
+            suggestions={emergencySuggestions(profile.emergencyContacts, people, emergency)}
+          />
         </Panel>
 
         <Panel id="a-venir" title="À venir" span={6}>

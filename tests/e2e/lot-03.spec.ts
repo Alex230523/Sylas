@@ -6,6 +6,7 @@ import { createPool, type Pool } from "../../src/lib/db";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { addDays, localDate } from "../../src/lib/time";
 import { handleLowStock } from "../../src/automations/health-reminders";
+import { getHealthProfile } from "../../src/domains/health/dossier";
 import { runAction } from "../../src/actions/run";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_FAKE_AI_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { FakeAnthropicRemote, reply } from "../support/fake-anthropic";
@@ -453,4 +454,124 @@ test("plan 35 : doublons — indices, comparatif champ par champ, fusionner, ign
   await page.setViewportSize({ width: 1280, height: 720 });
 
   for (const id of [zoe.id, zoe2.id, tom.id, ana.id, task.id]) await pool.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [id]);
+});
+
+test("plan 36 : contacts d'urgence — zone verrouillée, association du texte libre, ajout, ordre, numéro préféré, rien côté CRM", async () => {
+  await pool.query(`DELETE FROM health_emergency_contacts`);
+  // La fiche de base d'avant, remise telle quelle à la fin.
+  const profileBefore = await getHealthProfile(pool, keyring);
+  const create = async (input: Record<string, unknown>) =>
+    (await runAction(pool, { kind: "owner" }, "crm.person.create", { inICloud: false, ...input })) as { id: string };
+  const lina = await create({ givenName: "Lina", familyName: "Repère-Essai", phones: [{ label: "mobile", value: "0471 11 22 33" }] });
+  const omar = await create({
+    givenName: "Omar",
+    familyName: "Repère-Essai",
+    phones: [
+      { label: "mobile", value: "0472 99 88 77" },
+      { label: "fixe", value: "02 555 44 33" },
+    ],
+  });
+
+  // Verrouillé : rien ne s'affiche, et l'écriture est refusée sans reconfirmer.
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+  await page.goto("/sante");
+  await expect(page.getByRole("button", { name: /Reconfirmer/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Contacts d'urgence/ })).toHaveCount(0);
+  const refused = await page.request.post("/api/medical/emergency-contacts", {
+    data: { personId: lina.id },
+    headers: { origin: E2E_BASE_URL },
+  });
+  expect(refused.status()).toBe(403);
+  expect((await refused.json()).error).toBe("RECENT_AUTH_REQUIRED");
+  expect((await pool.query(`SELECT 1 FROM health_emergency_contacts`)).rowCount).toBe(0);
+
+  // Reconfirmé : le texte libre est gardé, et SYLAS propose de le relier à la fiche, sans rien faire seul.
+  await reconfirm();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/sante");
+  await page.getByText("Modifier la fiche").click();
+  await page.getByLabel("Contacts d'urgence (texte libre)").fill("Lina Repère-Essai, 0471 11 22 33");
+  await page.getByRole("button", { name: "Enregistrer la fiche" }).click();
+  await expect(page.getByText("Fiche enregistrée.")).toBeVisible();
+  const panel = page.getByRole("region", { name: /Contacts d'urgence/ });
+  await expect(panel.getByText("Lina Repère-Essai, 0471 11 22 33")).toBeVisible();
+  expect((await pool.query(`SELECT 1 FROM health_emergency_contacts`)).rowCount).toBe(0);
+  const proposals = panel.getByRole("list", { name: "Fiches qui semblent nommées dans ce texte" });
+  await expect(proposals).toContainText("même numéro");
+  await proposals.getByRole("button", { name: "Associer Lina Repère-Essai" }).click();
+  const list = panel.getByRole("list", { name: "Contacts d'urgence, dans l'ordre d'appel" });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("link", { name: "0471 11 22 33 · mobile" })).toHaveAttribute("href", "tel:+32471112233");
+  await expect(proposals).toHaveCount(0);
+
+  // Ajout : la fiche, puis son numéro fixe et le lien.
+  await panel.getByText("Ajouter un contact d'urgence").click();
+  const add = panel.locator("form").filter({ has: page.getByRole("button", { name: "Ajouter", exact: true }) });
+  await add.getByLabel("Personne (dans les contacts)").fill("omar rep");
+  await add.getByRole("button", { name: "Omar Repère-Essai" }).click();
+  await add.locator('select[name="phone"]').selectOption("02 555 44 33");
+  await add.locator('select[name="relation"]').selectOption("parent");
+  await add.getByRole("button", { name: "Ajouter", exact: true }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("listitem").nth(1)).toContainText("2. Omar Repère-Essai");
+  await expect(list.getByRole("listitem").nth(1)).toContainText("parent");
+
+  // L'ordre d'appel : Omar passe en premier, la fiche de base le suit.
+  await list.getByRole("button", { name: "Monter Omar Repère-Essai" }).click();
+  await expect(list.getByRole("listitem").first()).toContainText("1. Omar Repère-Essai");
+  await expect(page.getByRole("region", { name: "Fiche" })).toContainText("1. Omar Repère-Essai (parent) — 02 555 44 33");
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan36-sante-1440.png`, fullPage: true });
+
+  // Modifier : numéro préféré et lien.
+  const omarItem = list.getByRole("listitem").first();
+  await omarItem.getByText("Modifier").click();
+  await omarItem.locator('select[name="phone"]').selectOption("0472 99 88 77");
+  await omarItem.locator('select[name="relation"]').selectOption("sibling");
+  await omarItem.getByRole("button", { name: "Enregistrer Omar Repère-Essai" }).click();
+  await expect(list.getByRole("listitem").first()).toContainText("frère ou sœur");
+  await expect(list.getByRole("listitem").first().getByRole("link", { name: "0472 99 88 77 · mobile" })).toBeVisible();
+
+  // La fiche du CRM n'en montre rien, son historique non plus ; aucune notification.
+  await page.goto(`/contacts/${omar.id}`);
+  await expect(page.getByRole("heading", { name: "Omar Repère-Essai", level: 1 })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/urgence/i);
+  expect((await pool.query(`SELECT 1 FROM item_links WHERE from_item_id = $1 OR to_item_id = $1`, [omar.id])).rowCount).toBe(0);
+  expect(JSON.stringify((await pool.query(`SELECT payload FROM events WHERE type = 'health.record_changed'`)).rows)).not.toContain(omar.id);
+
+  // Retirer : la fiche reste dans Contacts ; Lina remonte en premier.
+  await page.goto("/sante");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await list.getByRole("button", { name: "Retirer Omar Repère-Essai" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("listitem").first()).toContainText("1. Lina Repère-Essai");
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/sante#urgence");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan36-sante-390.png`, fullPage: true });
+
+  // Session trop ancienne entre-temps : modifier est refusé, la page se referme.
+  const remaining = (await pool.query<{ id: string }>(`SELECT id FROM health_emergency_contacts`)).rows[0]!.id;
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+  expect(
+    (
+      await page.request.patch(`/api/medical/emergency-contacts/${remaining}`, {
+        data: { relation: "friend" },
+        headers: { origin: E2E_BASE_URL },
+      })
+    ).status(),
+  ).toBe(403);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Reconfirmer/ })).toBeVisible();
+  await reconfirm();
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`DELETE FROM health_emergency_contacts`);
+  await runAction(pool, { kind: "owner" }, "health.profile.save", profileBefore, {}, { keyring: () => keyring });
+  for (const id of [lina.id, omar.id]) await pool.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [id]);
 });

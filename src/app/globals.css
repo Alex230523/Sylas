@@ -7360,3 +7360,20 @@ strong.pw-amount {
 .dup-merges a {
   text-decoration: underline;
 }
+/* Plan unique 36 : contacts d'urgence de la Santé. */
+.emergency-list {
+  gap: 8px;
+}
+.emergency-item {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.emergency-item[data-state="removed"] b {
+  color: var(--muted);
+}
+.emergency-notice {
+  margin: 0;
+  color: var(--warn);
+}

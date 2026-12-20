@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { parseLabText, type LabValue } from "@/domains/health/lab-format";
 import { GENOME_PROVIDERS } from "@/domains/health/genome-format";
+import { EMERGENCY_RELATIONS, telHref } from "@/domains/health/emergency-format";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api, upload } from "../use-api";
@@ -98,7 +99,7 @@ export function ProfileForm({
         <textarea className="textarea" name="allergies" rows={2} maxLength={1000} defaultValue={profile.allergies ?? ""} />
       </label>
       <label className="field">
-        <span>Contacts d&apos;urgence</span>
+        <span>Contacts d&apos;urgence (texte libre)</span>
         <textarea className="textarea" name="emergencyContacts" rows={2} maxLength={1000} defaultValue={profile.emergencyContacts ?? ""} />
       </label>
       <label className="field">
@@ -402,6 +403,268 @@ export function MarkerForm() {
       <div>
         <button type="submit" className="btn small" disabled={busy}>
           Suivre ce marqueur
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── Contacts d'urgence (plan unique 36) ───────────────────────────────────
+
+type Phone = { label: string | null; value: string };
+export type EmergencyContactView = {
+  id: string;
+  position: number;
+  personId: string | null;
+  name: string;
+  relation: string | null;
+  relationLabel: string | null;
+  phones: Phone[];
+  chosenPhone: string | null;
+  savedPhone: string | null;
+  phone: string | null;
+  phoneLabel: string | null;
+  state: "active" | "merged" | "removed";
+  notices: string[];
+};
+export type ChoosablePerson = { id: string; name: string; phones: readonly Phone[] };
+export type EmergencySuggestionView = { personId: string; name: string; phone: string | null; reason: "phone" | "name" };
+
+const RELATION_OPTIONS = Object.entries(EMERGENCY_RELATIONS);
+const phoneText = (p: Phone) => (p.label ? `${p.value} (${p.label})` : p.value);
+const simple = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/**
+ * Les contacts d'urgence : des fiches du CRM, dans l'ordre où les appeler.
+ * Ce qui les relie (lien, numéro choisi) reste dans la Santé ; la fiche du
+ * contact, dans Contacts, n'en montre rien.
+ */
+export function EmergencyContactsEditor({
+  contacts,
+  people,
+  freeText,
+  suggestions,
+}: {
+  contacts: EmergencyContactView[];
+  people: ChoosablePerson[];
+  freeText: string | null;
+  suggestions: EmergencySuggestionView[];
+}) {
+  const { busy, error, notice, run } = useAction();
+  const move = (index: number, delta: number) => {
+    const ids = contacts.map((c) => c.id);
+    const [moved] = ids.splice(index, 1);
+    ids.splice(index + delta, 0, moved!);
+    void run(() => api("/api/medical/emergency-contacts/ordre", { method: "PUT", body: { ids } }), "Ordre enregistré.");
+  };
+  return (
+    <div className="stack">
+      {contacts.length === 0 ? (
+        <p className="muted">Aucun contact d&apos;urgence relié à une fiche pour l&apos;instant.</p>
+      ) : (
+        <ol className="list emergency-list" aria-label="Contacts d'urgence, dans l'ordre d'appel">
+          {contacts.map((c, index) => (
+            <li key={c.id} className="emergency-item" data-state={c.state}>
+              <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                <div className="stack" style={{ gap: 2 }}>
+                  <span>
+                    <span className="mono tiny">{c.position}.</span> <b>{c.name}</b>{" "}
+                    {c.relationLabel && <span className="chip">{c.relationLabel}</span>}
+                  </span>
+                  {c.phone ? (
+                    <a className="lnk mono" href={telHref(c.phone)}>
+                      {c.phone}
+                      {c.phoneLabel ? ` · ${c.phoneLabel}` : ""}
+                    </a>
+                  ) : (
+                    <span className="tiny muted">Pas de numéro</span>
+                  )}
+                </div>
+                <div className="cluster">
+                  <button type="button" className="btn small" disabled={busy || index === 0} onClick={() => move(index, -1)}>
+                    Monter<span className="sr"> {c.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={busy || index === contacts.length - 1}
+                    onClick={() => move(index, 1)}
+                  >
+                    Descendre<span className="sr"> {c.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small danger"
+                    disabled={busy}
+                    onClick={() =>
+                      window.confirm(`Retirer ${c.name} des contacts d'urgence ? Sa fiche reste dans Contacts.`) &&
+                      void run(() => api(`/api/medical/emergency-contacts/${c.id}`, { method: "DELETE" }), "Contact retiré.")
+                    }
+                  >
+                    Retirer<span className="sr"> {c.name}</span>
+                  </button>
+                </div>
+              </div>
+              {c.notices.map((text) => (
+                <p key={text} className="tiny emergency-notice">
+                  {text}
+                </p>
+              ))}
+              <details>
+                <summary className="tiny" style={{ cursor: "pointer" }}>
+                  Modifier<span className="sr"> {c.name}</span>
+                </summary>
+                <EmergencyContactForm contact={c} people={people} />
+              </details>
+            </li>
+          ))}
+        </ol>
+      )}
+      <Feedback error={error} notice={notice} />
+
+      {freeText && (
+        <div className="stack emergency-freetext">
+          <p className="tiny muted">Texte libre noté dans la fiche (gardé tel quel, tant que tu ne l&apos;effaces pas) :</p>
+          <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{freeText}</p>
+          {suggestions.length > 0 && (
+            <ul className="list" aria-label="Fiches qui semblent nommées dans ce texte">
+              {suggestions.map((s) => (
+                <li key={s.personId} className="cluster">
+                  <span>
+                    {s.name}
+                    <span className="tiny muted"> · {s.reason === "phone" ? "même numéro" : "même nom"}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(
+                        () => api("/api/medical/emergency-contacts", { body: { personId: s.personId, phone: s.phone } }),
+                        "Contact associé.",
+                      )
+                    }
+                  >
+                    Associer<span className="sr"> {s.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <details>
+        <summary className="tiny" style={{ cursor: "pointer" }}>
+          Ajouter un contact d&apos;urgence
+        </summary>
+        <EmergencyContactForm people={people} />
+      </details>
+    </div>
+  );
+}
+
+/** Ajouter (sans `contact`) ou modifier un contact : la fiche, le numéro à appeler, le lien. */
+function EmergencyContactForm({ contact, people }: { contact?: EmergencyContactView; people: ChoosablePerson[] }) {
+  const { busy, error, notice, run } = useAction();
+  const current = contact?.personId ? (people.find((p) => p.id === contact.personId) ?? null) : null;
+  const [chosen, setChosen] = useState<ChoosablePerson | null>(current);
+  const [query, setQuery] = useState("");
+  const q = simple(query.trim());
+  const results = !chosen && q.length >= 2 ? people.filter((p) => simple(p.name).includes(q)).slice(0, 8) : [];
+  // Une fiche retirée des contacts : seul le numéro gardé reste proposable, jusqu'à ce qu'Alex choisisse une autre fiche.
+  const phones: readonly Phone[] = chosen ? chosen.phones : contact?.savedPhone ? [{ label: "noté", value: contact.savedPhone }] : [];
+  const changePerson = !contact || contact.state === "removed";
+  return (
+    <form
+      className="stack"
+      style={{ marginTop: 8 }}
+      onSubmit={submitHandler(async (data, form) => {
+        const phone = value(data, "phone");
+        const relation = value(data, "relation");
+        if (!contact) {
+          if (!chosen) return;
+          const ok = await run(
+            () => api("/api/medical/emergency-contacts", { body: { personId: chosen.id, phone, relation } }),
+            "Contact d'urgence ajouté.",
+          );
+          if (ok) {
+            form.reset();
+            setChosen(null);
+            setQuery("");
+          }
+          return;
+        }
+        const body: Record<string, unknown> = { phone, relation };
+        if (chosen && chosen.id !== contact.personId) body.personId = chosen.id;
+        await run(() => api(`/api/medical/emergency-contacts/${contact.id}`, { method: "PATCH", body }), "Contact modifié.");
+      })}
+    >
+      {changePerson && (
+        <label className="field">
+          <span>{contact ? "Relier à une fiche des contacts" : "Personne (dans les contacts)"}</span>
+          <input
+            className="input"
+            value={chosen ? chosen.name : query}
+            onChange={(e) => {
+              setChosen(null);
+              setQuery(e.target.value);
+            }}
+            placeholder="Rechercher un nom"
+            autoComplete="off"
+            required={!contact}
+          />
+        </label>
+      )}
+      {results.length > 0 && (
+        <ul className="list" aria-label="Personnes trouvées">
+          {results.map((p) => (
+            <li key={p.id}>
+              <button type="button" className="btn small" onClick={() => setChosen(p)}>
+                {p.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(chosen || contact) && (
+        <div className="form-grid">
+          <label className="field">
+            <span>Numéro à appeler</span>
+            <select className="select" name="phone" defaultValue={contact?.chosenPhone ?? ""} key={chosen?.id ?? "aucune"}>
+              <option value="">{chosen ? "Le premier de sa fiche" : "Aucun"}</option>
+              {phones.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {phoneText(p)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Lien (facultatif)</span>
+            <select className="select" name="relation" defaultValue={contact?.relation ?? ""}>
+              <option value="">Non précisé</option>
+              {RELATION_OPTIONS.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {chosen && chosen.phones.length === 0 && (
+        <p className="tiny emergency-notice">Pas de numéro sur sa fiche : ajoute-en un dans Contacts pour pouvoir l&apos;appeler.</p>
+      )}
+      <Feedback error={error} notice={notice} />
+      <div>
+        <button type="submit" className="btn small" disabled={busy || (!contact && !chosen)}>
+          {contact ? "Enregistrer" : "Ajouter"}
+          {contact && <span className="sr"> {contact.name}</span>}
         </button>
       </div>
     </form>
