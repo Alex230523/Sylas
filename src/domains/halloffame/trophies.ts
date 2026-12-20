@@ -8,6 +8,7 @@ import { isLocalDate, localDate } from "../../lib/time";
 import { listSkills } from "../sport/plan";
 import { medalLabel, RECORD_LABELS, type RecordKind } from "../sport/progress";
 import { sportLabel } from "../sport/format";
+import { getGoal, goalTrophyAward } from "../sport/goals";
 import { getWorkout } from "../sport/workouts";
 import { countryName } from "../travel/countries";
 import { getPlace, personalContextId } from "../travel/places";
@@ -155,6 +156,23 @@ export async function awardTrophy(db: Queryable, award: TrophyAward, actor: Acto
   });
 }
 
+/**
+ * Plan unique 43 : inscrire au Hall of Fame le résultat d'un objectif
+ * sportif, s'il le mérite (`goalTrophyAward`). Même code que la règle et le
+ * rattrapage : une seule inscription, et un trophée retiré ne revient pas.
+ */
+export async function inscribeSportGoal(db: Queryable, goalId: string, actor: Actor): Promise<{ id: string; created: boolean } | null> {
+  const goal = await getGoal(db, goalId);
+  const award = goal ? goalTrophyAward(goal) : null;
+  return award ? awardTrophy(db, award, actor) : null;
+}
+
+/** L'écran d'où vient un trophée automatique, quand il en a un (objectif sportif). */
+export function trophySourceHref(trophy: Pick<Trophy, "code" | "sourceItemId">): string | null {
+  if (trophy.code?.startsWith("objectif-sport-") && trophy.sourceItemId) return `/sport/objectifs/${trophy.sourceItemId}`;
+  return null;
+}
+
 export async function getTrophy(db: Queryable, id: string): Promise<Trophy | null> {
   if (!z.uuid().safeParse(id).success) return null;
   const row = (await db.query<TrophyRow>(`${SELECT} WHERE t.item_id = $1 AND i.archived_at IS NULL`, [id])).rows[0];
@@ -210,6 +228,7 @@ export const TROPHY_EVENTS = [
   "sport.medal_earned",
   "sport.skill_progressed",
   "sport.goal_achieved",
+  "sport.goal_confirmed",
   "travel.country_discovered",
   "hof.bucket_checked",
   "hof.goal_achieved",
@@ -259,17 +278,13 @@ export async function trophyForEvent(db: Queryable, event: TrophyEvent): Promise
       if (!skill) return null;
       return { code: `competence-${skillId}`, category: "sport", title: `Compétence maîtrisée : ${skill.name}`, earnedOn: day };
     }
-    case "sport.goal_achieved": {
+    // Plan unique 43 : plus d'inscription d'office. L'objectif doit avoir
+    // l'option Hall of Fame, et une course, un temps confirmé.
+    case "sport.goal_achieved":
+    case "sport.goal_confirmed": {
       if (!event.itemId) return null;
-      const goal = await getItem(db, event.itemId);
-      if (!goal) return null;
-      return {
-        code: `objectif-sport-${event.itemId}`,
-        category: "sport",
-        title: `Objectif atteint : ${goal.title}`,
-        earnedOn: day,
-        sourceItemId: event.itemId,
-      };
+      const goal = await getGoal(db, event.itemId);
+      return goal ? goalTrophyAward(goal) : null;
     }
     case "travel.country_discovered": {
       if (!event.itemId) return null;

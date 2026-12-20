@@ -8,7 +8,7 @@ La mémoire des réussites : trophées automatiques, billets, frise de vie, obje
 
 ## Fonctionnalités
 
-- Trophées automatiques. — **Livré** ([ADR 0031](../decisions/0031-hall-of-fame.md)) : record battu, médaille, compétence maîtrisée et objectif du Sport, nouveau pays, ligne de la bucket list cochée, objectif de l'année atteint ; chacun une seule fois (code unique), rattrapés chaque matin ; trophées ajoutés à la main (un permis, un diplôme…).
+- Trophées automatiques. — **Livré** ([ADR 0031](../decisions/0031-hall-of-fame.md)) : record battu, médaille, compétence maîtrisée et objectif du Sport (depuis le plan unique 43 : seulement si l'option « Inscrire au Hall of Fame » de l'objectif est cochée — non par défaut — et, pour une course, une fois le temps confirmé ; le trophée renvoie à la fiche de l'objectif), nouveau pays, ligne de la bucket list cochée, objectif de l'année atteint ; chacun une seule fois (code unique), rattrapés chaque matin ; trophées ajoutés à la main (un permis, un diplôme…).
 - Historique des billets (ciné, concerts, voyages, événements). — **Livré** : 15 sortes, à venir et passés, filtres par année et par sorte, rattachés seuls au voyage de leurs dates, au mail d'origine et à l'événement de l'agenda.
 - Frise de vie. — **Livré** : voyages, billets, trophées, lignes cochées et objectifs atteints, année par année.
 - Bandeau d'Aujourd'hui (plan unique 17). — **Livré** : le souvenir d'il y a un an en premier, puis les plus récents, avec la couverture du voyage quand SYLAS en connaît une ; chaque carte ouvre la fiche précise (trophée, billet, ligne), ou l'album du voyage. Sans le module Voyages, ni voyages ni photos.
@@ -54,7 +54,7 @@ Détail technique : [src/domains/halloffame/README.md](../../src/domains/halloff
 
 - **Tables** (migration 0021) : `tickets`, `booking_extractions`, `trophies`, `life_goals`, `year_recaps`, `monthly_ideas`.
 - **Événements émis** : `hof.ticket_filed`, `hof.booking_read`, `hof.trophy_earned`, `hof.bucket_checked`, `hof.goal_achieved`, `hof.recap_computed`, `hof.idea_proposed`, plus `item.*` et `link.*`.
-- **Événements écoutés** : `mail.triaged` (« Réservation → tout se range ») ; `sport.record_set`, `sport.medal_earned`, `sport.skill_progressed`, `sport.goal_achieved`, `travel.country_discovered`, `hof.bucket_checked`, `hof.goal_achieved` (« Trophées automatiques »).
+- **Événements écoutés** : `mail.triaged` (« Réservation → tout se range ») ; `sport.record_set`, `sport.medal_earned`, `sport.skill_progressed`, `sport.goal_achieved`, `sport.goal_confirmed`, `travel.country_discovered`, `hof.bucket_checked`, `hof.goal_achieved` (« Trophées automatiques »).
 - **Écrans** : `/hall-of-fame`, `/hall-of-fame/billets`, `/hall-of-fame/objectifs`, `/hall-of-fame/bucket-list`, `/hall-of-fame/frise`, `/hall-of-fame/recap`, propositions de l'Assistant, panneau « Hall of Fame » du cockpit.
 - **Routes** : `/api/hall-of-fame/billets` (+ `/[id]`), `/api/hall-of-fame/trophees` (+ `/[id]`), `/api/hall-of-fame/objectifs` (+ `/[id]`), `/api/hall-of-fame/bucket-list` (+ `/[id]`), `/api/hall-of-fame/recap` (+ `/[annee]`) ; la proposition `file_booking` passe par `/api/assistant/proposals/[id]`.
 - **Prompts** : `src/ai/prompts/booking.ts`, `monthly-idea.ts`, `year-frame.ts` (et `travel-journal.ts` pour le carnet).

@@ -264,6 +264,8 @@ const ACTIONS = {
   "sport.maintenance.archive": sport.archiveMaintenanceAction,
   "sport.goal.create": sport.createGoalAction,
   "sport.goal.update": sport.updateGoalAction,
+  "sport.goal.confirm": sport.confirmGoalAction,
+  "sport.goal.step": sport.goalStepAction,
   "sport.goal.remove": sport.removeGoalAction,
   "sport.settings.update": sport.updateSettingsAction,
   "sport.workout.create": sport.createWorkoutAction,

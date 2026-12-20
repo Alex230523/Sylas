@@ -8,7 +8,7 @@ import { LIFE_GOAL_LABELS, monthLabel, PACE_LABELS, TROPHY_CATEGORIES, TROPHY_LA
 import { listLifeGoals } from "@/domains/halloffame/goals";
 import { getMonthlyIdea } from "@/domains/halloffame/ideas";
 import { yearStats } from "@/domains/halloffame/recap";
-import { listTrophies, type Trophy } from "@/domains/halloffame/trophies";
+import { listTrophies, trophySourceHref, type Trophy } from "@/domains/halloffame/trophies";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 import { TargetMark } from "@/components/target-mark";
@@ -136,6 +136,11 @@ export default async function HallOfFamePage() {
                           {formatDay(t.earnedOn)}
                           {t.description ? ` · ${t.description}` : ""}
                         </span>
+                        {trophySourceHref(t) && (
+                          <Link className="tiny" href={trophySourceHref(t)!}>
+                            Voir dans Sport<span className="sr"> : {t.title}</span>
+                          </Link>
+                        )}
                         <TrophyRemove id={t.id} title={t.title} />
                       </li>
                     ))}

@@ -340,3 +340,118 @@ export function activeWeekStreak(facts: readonly WorkoutFact[], today: string): 
   }
   return streak;
 }
+
+// ── Objectif daté : compte à rebours, étapes, résultat (plan unique 43) ──
+
+/** « dans 3 semaines et 2 jours », « demain », « aujourd'hui », « passée depuis 4 jours ». */
+export function countdown(today: string, on: string): { days: number; label: string } {
+  const days = daysBetween(today, on);
+  if (days === 0) return { days, label: "aujourd'hui" };
+  if (days === 1) return { days, label: "demain" };
+  if (days === -1) return { days, label: "c'était hier" };
+  if (days < 0) return { days, label: `passée depuis ${-days} jours` };
+  if (days < 14) return { days, label: `dans ${days} jours` };
+  const weeks = Math.floor(days / 7);
+  const rest = days % 7;
+  return { days, label: `dans ${weeks} semaines${rest ? ` et ${rest} jour${rest > 1 ? "s" : ""}` : ""}` };
+}
+
+/** « 1 h 45 min 12 s », « 52 min 03 s » : un temps de course se lit à la seconde. */
+export function formatRaceTime(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  const mm = String(m).padStart(h ? 2 : 1, "0");
+  return h ? `${h} h ${mm} min ${String(s).padStart(2, "0")} s` : `${mm} min ${String(s).padStart(2, "0")} s`;
+}
+
+/** Un temps officiel saisi : « 1:45:12 », « 52:03 », « 1 h 45 », « 105 » (minutes). Null si illisible. */
+export function parseRaceTime(value: string): number | null {
+  const text = value.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!text) return null;
+  const colon = /^(\d{1,3}):([0-5]\d)(?::([0-5]\d))?$/.exec(text);
+  if (colon) {
+    const [, a, b, c] = colon;
+    return c === undefined ? Number(a) * 60 + Number(b) : Number(a) * 3600 + Number(b) * 60 + Number(c);
+  }
+  if (/^\d{1,4}$/.test(text)) return Number(text) * 60 || null;
+  const words = /^(?:(\d{1,3}) ?h)? ?(?:(\d{1,2}) ?(?:min|m)?)? ?(?:(\d{1,2}) ?s)?$/.exec(text);
+  if (words && (words[1] || words[2] || words[3])) {
+    const total = Number(words[1] ?? 0) * 3600 + Number(words[2] ?? 0) * 60 + Number(words[3] ?? 0);
+    return total > 0 ? total : null;
+  }
+  return null;
+}
+
+/** L'allure d'un temps visé sur une distance : « 5:41 /km ». */
+export function targetPace(distanceM: number, seconds: number): string {
+  const perKm = Math.round(seconds / (distanceM / 1000));
+  return `${Math.floor(perKm / 60)}:${String(perKm % 60).padStart(2, "0")} /km`;
+}
+
+export type GoalStep = { id: string; label: string; dueOn: string | null; distanceM: number | null; doneOn: string | null };
+
+export type StepState = GoalStep & {
+  /** Atteinte : par une séance assez longue (`itemId`), ou cochée par Alex. */
+  reachedOn: string | null;
+  itemId: string | null;
+  state: "reached" | "late" | "pending";
+};
+
+/**
+ * Les étapes d'une préparation. Une étape avec une distance est atteinte par
+ * la première séance du sport de l'objectif (course à pied par défaut) d'au
+ * moins cette distance, faite depuis le début de la préparation ; sinon, ou
+ * en plus, Alex la coche. Une étape dont le jour est passé sans être atteinte
+ * est « en retard », jamais effacée.
+ */
+export function stepStates(
+  steps: readonly GoalStep[],
+  facts: readonly WorkoutFact[],
+  options: { sport: Sport | null; since: string; today: string },
+): StepState[] {
+  const sport = options.sport ?? "running";
+  const eligible = facts
+    .filter((f) => f.sport === sport && f.day >= options.since && f.day <= options.today)
+    .sort((a, b) => a.day.localeCompare(b.day));
+  return steps.map((step) => {
+    const run = step.distanceM ? eligible.find((f) => (f.distanceM ?? 0) >= step.distanceM! * 0.97) : undefined;
+    const reachedOn = step.doneOn && (!run || step.doneOn < run.day) ? step.doneOn : (run?.day ?? null);
+    const state = reachedOn ? "reached" : step.dueOn && step.dueOn < options.today ? "late" : "pending";
+    return { ...step, reachedOn, itemId: reachedOn && run && reachedOn === run.day ? run.itemId : null, state };
+  });
+}
+
+/** La plus longue séance de la préparation, face à la distance de l'épreuve. */
+export function longestSince(facts: readonly WorkoutFact[], sport: Sport | null, since: string, today: string): WorkoutFact | null {
+  const s = sport ?? "running";
+  return (
+    facts
+      .filter((f) => f.sport === s && f.day >= since && f.day <= today && f.distanceM)
+      .sort((a, b) => (b.distanceM ?? 0) - (a.distanceM ?? 0) || a.day.localeCompare(b.day))[0] ?? null
+  );
+}
+
+/**
+ * Où en est un objectif daté. « past » : le jour est passé sans résultat
+ * trouvé ni confirmé ; il reste ouvert (Alex peut confirmer un temps fait hors
+ * de SYLAS, ou abandonner).
+ */
+export type GoalState = "upcoming" | "today" | "past" | "achieved" | "confirmed" | "abandoned";
+
+export function goalState(g: {
+  kind: "volume" | "race";
+  status: "active" | "achieved" | "abandoned";
+  raceOn: string | null;
+  endsOn: string | null;
+  confirmed: boolean;
+  today: string;
+}): GoalState {
+  if (g.status === "abandoned") return "abandoned";
+  if (g.confirmed) return "confirmed";
+  if (g.status === "achieved") return "achieved";
+  const on = g.kind === "race" ? g.raceOn : g.endsOn;
+  if (!on) return "upcoming";
+  if (on === g.today) return "today";
+  return on < g.today ? "past" : "upcoming";
+}

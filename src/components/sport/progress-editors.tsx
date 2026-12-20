@@ -39,6 +39,7 @@ export function GoalForm({ sports, today, yearEnd }: { sports: Option[]; today: 
                 target: decimal(data.get("target")),
                 startsOn: String(data.get("startsOn") ?? today),
                 endsOn: String(data.get("endsOn") ?? yearEnd),
+                hallOfFame: data.get("hallOfFame") === "on",
               }
             : {
                 kind,
@@ -47,6 +48,8 @@ export function GoalForm({ sports, today, yearEnd }: { sports: Option[]; today: 
                 raceOn: String(data.get("raceOn") ?? ""),
                 distanceKm: decimal(data.get("distanceKm")),
                 targetMinutes: data.get("targetMinutes") ? Number(data.get("targetMinutes")) : null,
+                eventName: String(data.get("eventName") ?? "") || null,
+                hallOfFame: data.get("hallOfFame") === "on",
               };
         const ok = await run(() => api("/api/sport/objectifs", { body }), "Objectif ajouté.");
         if (ok) {
@@ -115,6 +118,10 @@ export function GoalForm({ sports, today, yearEnd }: { sports: Option[]; today: 
           ) : (
             <>
               <label className="field">
+                <span>Épreuve (facultatif)</span>
+                <input className="input" name="eventName" maxLength={120} placeholder="20 km de Bruxelles" />
+              </label>
+              <label className="field">
                 <span>Jour de la course</span>
                 <input className="input mono" type="date" name="raceOn" required />
               </label>
@@ -129,6 +136,10 @@ export function GoalForm({ sports, today, yearEnd }: { sports: Option[]; today: 
             </>
           )}
         </div>
+        <label className="toggle">
+          <input type="checkbox" name="hallOfFame" />{" "}
+          {kind === "race" ? "Inscrire le résultat confirmé au Hall of Fame" : "Inscrire l'objectif atteint au Hall of Fame"}
+        </label>
       </div>
       <Feedback error={error} notice={notice} />
       <div>
@@ -140,7 +151,18 @@ export function GoalForm({ sports, today, yearEnd }: { sports: Option[]; today: 
   );
 }
 
-export function GoalActions({ id, title, status }: { id: string; title: string; status: "active" | "achieved" | "abandoned" }) {
+export function GoalActions({
+  id,
+  title,
+  status,
+  hideRemove = false,
+}: {
+  id: string;
+  title: string;
+  status: "active" | "achieved" | "abandoned";
+  /** Sur la fiche de l'objectif, « Retirer » ramène aux progrès (RemoveGoalButton). */
+  hideRemove?: boolean;
+}) {
   const { busy, error, run } = useAction();
   return (
     <span className="cluster">
@@ -164,16 +186,18 @@ export function GoalActions({ id, title, status }: { id: string; title: string; 
           Reprendre<span className="sr"> « {title} »</span>
         </button>
       )}
-      <button
-        type="button"
-        className="btn small danger"
-        disabled={busy}
-        onClick={() =>
-          window.confirm(`Retirer l'objectif « ${title} » ?`) && void run(() => api(`/api/sport/objectifs/${id}`, { method: "DELETE" }))
-        }
-      >
-        Retirer<span className="sr"> « {title} »</span>
-      </button>
+      {!hideRemove && (
+        <button
+          type="button"
+          className="btn small danger"
+          disabled={busy}
+          onClick={() =>
+            window.confirm(`Retirer l'objectif « ${title} » ?`) && void run(() => api(`/api/sport/objectifs/${id}`, { method: "DELETE" }))
+          }
+        >
+          Retirer<span className="sr"> « {title} »</span>
+        </button>
+      )}
       <Feedback error={error} />
     </span>
   );

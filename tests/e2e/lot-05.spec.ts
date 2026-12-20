@@ -971,3 +971,108 @@ test("plan 42 : modèles de sortie, planifier dans l'agenda, lien séance ⇄ re
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan42-planifier-390.png`, fullPage: true });
   await page.setViewportSize({ width: 1280, height: 720 });
 });
+
+test("plan 43 : objectif daté, étapes, modification, abandon, date passée, résultat confirmé et Hall of Fame une seule fois", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/sport/progres");
+  const form = await openDetails("Ajouter un objectif");
+  await form.getByLabel("Course datée").check();
+  await form.getByLabel("Objectif", { exact: true }).fill("Semi fictif du plan 43");
+  await form.getByLabel("Épreuve (facultatif)").fill("Semi de Fictiville");
+  await form.getByLabel("Jour de la course").fill(addDays(today, 30));
+  await form.getByLabel("Distance (km)").fill("21,1");
+  await form.getByLabel("Temps visé (min, facultatif)").fill("120");
+  // L'option Hall of Fame est décochée par défaut.
+  await expect(form.getByLabel("Inscrire le résultat confirmé au Hall of Fame")).not.toBeChecked();
+  await form.getByRole("button", { name: "Ajouter l'objectif" }).click();
+  await expect(form.getByText("Objectif ajouté.")).toBeVisible();
+
+  // Lien direct vers la fiche, puis retour au sport et retour à la fiche.
+  await page.getByRole("link", { name: "Semi fictif du plan 43" }).click();
+  await expect(page).toHaveURL(/\/sport\/objectifs\/[0-9a-f-]{36}$/);
+  const goalUrl = page.url();
+  const goalId = goalUrl.split("/").pop()!;
+  await expect(page.getByRole("heading", { level: 1, name: "Semi fictif du plan 43" })).toBeVisible();
+  const course = page.getByRole("region", { name: /^La course/ });
+  await expect(course.getByText("Semi de Fictiville")).toBeVisible();
+  await expect(course.getByText("2 h 00 min 00 s · 5:41 /km")).toBeVisible();
+  await expect(course.getByText("dans 4 semaines et 2 jours")).toBeVisible();
+  await page.getByRole("link", { name: "Sport", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/sport$/);
+  await page
+    .getByRole("region", { name: /^Objectifs/ })
+    .getByRole("link", { name: "Semi fictif du plan 43" })
+    .click();
+  await expect(page).toHaveURL(goalUrl);
+
+  // Une étape, ajoutée depuis la fiche : à venir.
+  const progression = page.getByRole("region", { name: /^Progression/ });
+  await progression.locator("summary", { hasText: "Ajouter ou retirer une étape" }).click();
+  await progression.getByLabel("Étape", { exact: true }).fill("Sortie de 15 km");
+  await progression.getByLabel("Distance (km, facultatif)").fill("15");
+  await progression.getByRole("button", { name: "Ajouter l'étape" }).click();
+  await expect(progression.getByText(/· à venir · 15,0 km/)).toBeVisible();
+  await expect(progression.getByText("0/1")).toBeVisible();
+
+  // Modification : nouveau titre et course avancée à hier (date passée).
+  const edit = page.getByRole("region", { name: /^Modifier/ });
+  await edit.getByLabel("Objectif", { exact: true }).fill("Semi fictif avancé");
+  await edit.getByLabel("Jour de la course").fill(yesterday);
+  await edit.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Semi fictif avancé" })).toBeVisible();
+  await expect(page.getByText(/date passée, résultat à confirmer/).first()).toBeVisible();
+
+  // Abandon : plus de confirmation possible ; reprise.
+  await edit.getByRole("button", { name: /^Abandonner/ }).click();
+  await expect(page.getByText("Semi de Fictiville · abandonné", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirmer le résultat" })).toHaveCount(0);
+  await edit.getByRole("button", { name: /^Reprendre/ }).click();
+  await expect(page.getByRole("button", { name: "Confirmer le résultat" })).toBeVisible();
+
+  // Temps officiel confirmé, option désactivée : rien au Hall of Fame.
+  const result = page.getByRole("region", { name: /^Résultat/ });
+  await result.getByLabel("Temps officiel").fill("1:58:30");
+  await result.getByRole("button", { name: "Confirmer le résultat" }).click();
+  await expect(result.getByText("Temps officiel : 1 h 58 min 30 s")).toBeVisible();
+  await expect(result.getByText("temps visé tenu")).toBeVisible();
+  const count = async () =>
+    (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM trophies WHERE code = $1`, [`objectif-sport-${goalId}`])).rows[0]!.n;
+  expect(await count()).toBe(0);
+  await expect(result.getByRole("link", { name: "voir le trophée" })).toHaveCount(0);
+
+  // L'option cochée : inscrit, une seule fois même cochée à nouveau.
+  await result.getByLabel("Inscrire le résultat confirmé au Hall of Fame").check();
+  await expect(result.getByRole("link", { name: "voir le trophée" })).toBeVisible();
+  for (const hallOfFame of [false, true]) {
+    const r = await page.request.patch(`/api/sport/objectifs/${goalId}`, { headers: { origin: E2E_BASE_URL }, data: { hallOfFame } });
+    expect(r.status()).toBe(200);
+  }
+  const again = await page.request.post(`/api/sport/objectifs/${goalId}/resultat`, {
+    headers: { origin: E2E_BASE_URL },
+    data: { seconds: 7110 },
+  });
+  expect(await again.json()).toMatchObject({ changed: false, inscribed: false });
+  expect(await count()).toBe(1);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan43-objectif-1440.png`, fullPage: true });
+
+  // Le trophée, et son chemin de retour vers le sport.
+  await result.getByRole("link", { name: "voir le trophée" }).click();
+  await expect(page).toHaveURL(/\/hall-of-fame#trophee-/);
+  // La navigation du routeur ne pose pas toujours :target : le trophée se vise par l'ancre de l'adresse.
+  const trophy = page.locator(`li#${new URL(page.url()).hash.slice(1)}`);
+  await expect(trophy.locator("strong")).toHaveText("Semi de Fictiville en 1 h 58 min 30 s");
+  await trophy.getByRole("link", { name: /^Voir dans Sport/ }).click();
+  await expect(page).toHaveURL(goalUrl);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan43-objectif-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+});

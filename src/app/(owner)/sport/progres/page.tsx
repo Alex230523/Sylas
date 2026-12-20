@@ -11,6 +11,7 @@ import {
   activeWeekStreak,
   computeRecords,
   formatGoalValue,
+  formatRaceTime,
   GOAL_METRIC_LABELS,
   nextMedals,
   sportTotals,
@@ -103,12 +104,13 @@ export default async function ProgressPage() {
                   <li key={g.id} className="stack" style={{ gap: 4 }}>
                     <div className="row" style={{ alignItems: "center", flexWrap: "wrap" }}>
                       <span>
-                        <Link href={`/elements/${g.id}`}>{g.title}</Link>
+                        <Link href={`/sport/objectifs/${g.id}`}>{g.title}</Link>
                         <span className="tiny muted">
                           {" "}
-                          · {g.sport ? sportLabel(g.sport) : "tous les sports"}
-                          {g.status === "achieved" && " · atteint ✓"}
+                          {g.eventName ? `· ${g.eventName} ` : ""}· {g.sport ? sportLabel(g.sport) : "tous les sports"}
+                          {g.status === "achieved" && (g.resultConfirmedAt ? " · confirmé ✓" : " · atteint ✓")}
                           {g.status === "abandoned" && " · abandonné"}
+                          {g.trophyId && " · au Hall of Fame"}
                         </span>
                       </span>
                       <GoalActions id={g.id} title={g.title} status={g.status} />
@@ -132,11 +134,14 @@ export default async function ProgressPage() {
                       <p className="tiny soft">
                         {formatKm((g.raceDistanceM ?? 0) / 1000)} le {formatDay(g.raceOn!)}
                         {g.raceTargetSeconds ? ` · visé ${formatDuration(g.raceTargetSeconds)}` : ""}
-                        {g.result
-                          ? ` · réalisé en ${formatDuration(g.result.durationSeconds)}`
-                          : g.daysLeft !== null && g.daysLeft >= 0
-                            ? ` · dans ${g.daysLeft} jour${g.daysLeft > 1 ? "s" : ""}`
-                            : " · pas de séance trouvée ce jour-là"}
+                        {g.resultSeconds
+                          ? ` · temps officiel ${formatRaceTime(g.resultSeconds)}`
+                          : g.result
+                            ? ` · réalisé en ${formatDuration(g.result.durationSeconds)}`
+                            : g.countdown && g.daysLeft !== null && g.daysLeft >= 0
+                              ? ` · ${g.countdown.label}`
+                              : " · pas de séance trouvée ce jour-là"}
+                        {g.steps.length > 0 && ` · étapes ${g.steps.filter((s) => s.state === "reached").length}/${g.steps.length}`}
                       </p>
                     )}
                   </li>
