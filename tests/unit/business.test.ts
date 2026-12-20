@@ -78,7 +78,7 @@ describe("versements", () => {
     expect(y.grossEur).toBe(6000);
     expect(y.withheldEur).toBe(1350);
     expect(y.netEur).toBe(4650);
-    expect(y.byKind.royalties).toEqual({ grossEur: 3000, withheldEur: 450 });
+    expect(y.byKind.royalties).toEqual({ grossEur: 3000, withheldEur: 450, netEur: 2550, count: 1, unknown: 0 });
   });
 });
 

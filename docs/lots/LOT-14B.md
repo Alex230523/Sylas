@@ -22,14 +22,14 @@
 
 ## Suite : les fenêtres (deuxième pull request)
 
-| Fonction                                                                                                                                                   | Où                                                                               |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Une carte de projet s'ouvre en fenêtre par-dessus Aujourd'hui ; son adresse (`/projets/tigerstorm`) ouverte directement donne une page entière             | `src/app/(owner)/@modal`, `projets/[id]`, `src/components/route-dialog.tsx`      |
-| Toute fenêtre : à faire et rappels (tâches du contexte, tâches et demandes de ses applications), chiffres du méga hub sur 7 jours, 1 mois, 1 an            | `src/server/project-window.ts`, `src/components/business/project-window.tsx`     |
-| Tigerstorm : mes défraiements (coach volontaire, travailleur social) avec plafond, reste, journées possibles, date prévue du plafond, alertes à 80 et 95 % | `src/domains/business/`, migration `0035`                                        |
-| Tigerstorm : sponsors (nom, montant, versement) et subsides (montant, prochaine démarche) ; le détail au clic (conditions, depuis, contrat, fiche contact) | `project_funding`                                                                |
-| Prêt : ce que la société me rapporte (droits d'auteur et plafond annuel, dividendes, précompte, versements) et repères fiscaux datés                       | `income_payouts`, `tax-notes.ts`                                                 |
-| Historique des habitudes en fenêtre : 14 jours, un mois (une case par jour) ou l'année (une case par mois avec son taux), série en cours                   | `src/app/(owner)/journal/historique`, `src/components/journal/habit-history.tsx` |
+| Fonction                                                                                                                                                                  | Où                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Une carte de projet s'ouvre en fenêtre par-dessus Aujourd'hui ; son adresse (`/projets/tigerstorm`) ouverte directement donne une page entière                            | `src/app/(owner)/@modal`, `projets/[id]`, `src/components/route-dialog.tsx`             |
+| Toute fenêtre : à faire et rappels (tâches du contexte, tâches et demandes de ses applications), chiffres du méga hub sur 7 jours, 1 mois, 1 an                           | `src/server/project-window.ts`, `src/components/business/project-window.tsx`            |
+| Tigerstorm : mes défraiements (coach volontaire, travailleur social) avec plafond, reste, journées possibles, date prévue du plafond, alertes à 80 et 95 %                | `src/domains/business/`, migration `0035`                                               |
+| Tigerstorm : sponsors (nom, montant, versement) et subsides (montant, prochaine démarche) ; le détail au clic (conditions, depuis, contrat, fiche contact)                | `project_funding`                                                                       |
+| Prêt : ce que la société me rapporte (droits d'auteur et plafond annuel, dividendes, précompte, versements) et repères fiscaux datés, sourcés et validés (plan unique 34) | `income_payouts`, `income_payout_receipts`, `tax_parameter_validations`, `tax-notes.ts` |
+| Historique des habitudes en fenêtre : 14 jours, un mois (une case par jour) ou l'année (une case par mois avec son taux), série en cours                                  | `src/app/(owner)/journal/historique`, `src/components/journal/habit-history.tsx`        |
 
 Les chiffres d'un projet n'ont d'historique qu'à partir de cette version : chaque synchronisation du méga hub garde désormais la valeur du jour (`hub_metric_snapshots`). Avant deux valeurs, la fenêtre écrit « Pas encore d'historique ».
 
@@ -89,7 +89,7 @@ Une migration : `0034_couleurs_des_contextes.sql` change la couleur des six cont
 - Finances : pas de mouvements « à venir » ni de « prévu au 31 » tant que SYLAS ne lit pas les échéances programmées d'Actual.
 - Finances du club (revenus et dépenses de la saison) : pas encore, il faut relier le budget Actual du club à son contexte.
 - Joueurs, coachs, classement, prochain match : viendront de Parasport Manager quand il sera branché au méga hub ; la fenêtre affiche ce que l'application envoie, sans rien inventer.
-- La part des droits d'auteur dans tes revenus (30 % au plus) n'est pas calculée : SYLAS ne connaît pas tes autres revenus.
+- La part des droits d'auteur dans tes revenus (30 % au plus) n'est pas calculée : SYLAS ne connaît pas tes autres revenus. Les repères fiscaux n'entrent dans un calcul qu'une fois validés (plan unique 34).
 - La météo reste le lieu choisi dans Réglages › IA (Bruxelles par défaut) ; la position de l'iPhone et les suppositions (« tu étais à la salle ») attendent les lots des agents et du hors-ligne.
 - « Il y a un an » ne lit que les trophées ; les souvenirs de voyage et le journal suivront.
 - Le filtre par casquette ne cache que ce qui porte un contexte : une notification ou un mail n'en a pas.

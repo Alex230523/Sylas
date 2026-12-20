@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, request as apiRequest, test, type Page } from "@playwright/test";
 import { runAction } from "../../src/actions/run";
 import { createLocalEvent } from "../../src/domains/calendar/events";
 import { syncCalendarList } from "../../src/domains/calendar/calendars";
@@ -22,6 +22,7 @@ import { notify } from "../../src/lib/notifications/notifications";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
 import { addMonths } from "../../src/domains/finances/format";
 import { seasonOf } from "../../src/domains/business/club";
+import { paramsOf } from "../../src/domains/business/tax-notes";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
@@ -293,7 +294,9 @@ test("ouverte directement, la fenêtre Prêt est une page : un versement et ses 
   await page.getByText("Noter un versement").click();
   const form = page.getByRole("form", { name: "Noter un versement" });
   await form.getByLabel("Montant brut (€)").fill("1000");
-  await expect(form.getByLabel("Précompte retenu (%)")).toHaveValue("15");
+  // Plan unique 34 : aucun taux proposé tant que le repère n'est pas validé ; on saisit celui du relevé.
+  await expect(form.getByLabel("Précompte retenu (%)")).toHaveValue("");
+  await form.getByLabel("Précompte retenu (%)").fill("15");
   await form.getByRole("button", { name: "Noter le versement" }).click();
   const mine = page.getByRole("region", { name: /Ce que Prêt me rapporte/ });
   await expect(mine.getByText(/150,00\s€/).first()).toBeVisible();
@@ -3870,4 +3873,168 @@ test("plan 33 : Prêt — en-tête (domaine, hub, version), quatre métriques, r
   await pool.query(`DELETE FROM recurring_deadlines WHERE title LIKE '%(e2e-33)'`);
   await pool.query(`UPDATE project_settings SET github_repo = NULL WHERE context_id = 'pret'`);
   await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-33)' AND archived_at IS NULL`);
+});
+
+test("plan 34 : Prêt — versements à toi par exercice, brut / retenu / net, repère validé avant la jauge, exercice précédent, correction, rapprochement avec le compte perso, données incomplètes, accès refusé", async () => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const year = Number(today.slice(0, 4));
+  const cap = paramsOf("royalties.cap", year)[0] ?? null;
+  const previousCap = paramsOf("royalties.cap", year - 1)[0] ?? null;
+  // Les versements des tests précédents (lot 14B) ne doivent pas se mêler aux chiffres attendus ici.
+  await pool.query(`DELETE FROM income_payouts WHERE context_id = 'pret' AND note LIKE '%(e2e-%'`);
+  // Un compte perso et le compte de la société (fictifs) : seul le premier sert au rapprochement.
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, status, last_success_at, context_id, config)
+     VALUES ('actual-e2e34', 'actual-budget', 'Perso (e2e-34)', false, 'ok', now(), 'perso', '{"budgetName":"Perso (e2e-34)"}'),
+            ('actual-e2e34s', 'actual-budget', 'Société (e2e-34)', false, 'ok', now(), 'pret', '{"budgetName":"Société (e2e-34)"}')`,
+  );
+  await pool.query(
+    `INSERT INTO finance_accounts (connector_id, remote_id, name) VALUES ('actual-e2e34', 'courant', 'Compte courant (e2e-34)'),
+                                                                        ('actual-e2e34s', 'societe', 'Compte de la société (e2e-34)')`,
+  );
+  const tx = async (connector: string, account: string, key: string, on: string, cents: number) => {
+    const id = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO items (kind, title, source, context_id) VALUES ('transaction', $1, 'actual', $2) RETURNING id`,
+        [`Rentrée ${key} (e2e-34)`, connector === "actual-e2e34" ? "perso" : "pret"],
+      )
+    ).rows[0]!.id;
+    await pool.query(
+      `INSERT INTO finance_transactions (item_id, connector_id, remote_id, account_remote_id, booked_on, amount_cents, payee, fingerprint)
+       VALUES ($1, $2, $3, $4, $5, $6, 'Société fictive (e2e-34)', $3)`,
+      [id, connector, key, account, on, cents],
+    );
+  };
+  await tx("actual-e2e34", "courant", "net", `${year}-01-03`, 255000);
+  await tx("actual-e2e34", "courant", "autre", `${year}-01-04`, 120000);
+  await tx("actual-e2e34s", "societe", "societe", `${year}-01-03`, 1000000);
+  await pool.query(
+    `INSERT INTO income_payouts (context_id, kind, paid_on, gross_eur, withholding_rate, note)
+     VALUES ('pret', 'royalties', $1, 3000, 0.15, 'Droits (e2e-34)'), ('pret', 'dividend', $2, 1000, NULL, 'Dividende (e2e-34)'),
+            ('pret', 'royalties', $3, 1200, 0.15, 'Ancien (e2e-34)')`,
+    [`${year}-01-02`, `${year}-01-02`, `${year - 1}-05-02`],
+  );
+  await pool.query(`DELETE FROM tax_parameter_validations`);
+
+  await page.goto("/projets/pret");
+  const mine = page.getByRole("region", { name: "Ce que Prêt me rapporte" });
+  const current = mine.locator(`[data-exercice="${year}"]`);
+  const money = (n: number) => new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 }).format(n);
+  // Une ligne par son en-tête : les menus « Nature » des formulaires repliés portent tous les libellés.
+  // Ouvrir « Corriger ou rapprocher » sans le refermer : il reste ouvert après un enregistrement.
+  const openFix = async (li: ReturnType<typeof item>) => {
+    const details = li.locator("details.pw-payout-fix");
+    if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+  };
+  const item = (label: string) => current.locator(".pw-payouts > li").filter({ has: page.locator(".pw-payout-head", { hasText: label }) });
+  const previous = mine.locator(`[data-exercice="${year - 1}"]`);
+  // Brut et retenu connus ; le net reste incomplet tant qu'un précompte manque.
+  await expect(current.locator(".pw-mine-total")).toContainText(
+    /4\s000,00\s€ bruts · 450,00\s€ retenus · net incomplet : 1 versement sans précompte connu/,
+  );
+  await expect(current.locator(".pw-mine-total")).toContainText("0 sur 2 rapprochés");
+  // Les versements à toi ne se mêlent pas aux revenus de la société.
+  await expect(mine.getByText(/ne comptent pas dans les revenus de la société/)).toBeVisible();
+
+  const royalties = current.getByRole("article", { name: "Droits d'auteur sur le logiciel" });
+  const guidance = current.locator(".pw-guidance");
+  if (cap) {
+    // Le plafond relevé n'entre dans la jauge qu'une fois validé.
+    await expect(royalties.getByRole("progressbar")).toHaveCount(0);
+    await expect(royalties.getByText(/Jauge affichée une fois le plafond \d{4} validé/)).toBeVisible();
+    const capRow = guidance.locator(".pw-params > li").filter({ hasText: cap.label }).first();
+    await expect(capRow.getByText("à valider")).toBeVisible();
+    await expect(capRow.getByRole("link", { name: /Securex/ })).toHaveAttribute("target", "_blank");
+    if (process.env.SYLAS_E2E_CAPTURES)
+      await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan34-a-valider-1440.png`, fullPage: true });
+    await capRow.getByRole("button", { name: `Valider : ${cap.label}` }).click();
+    await expect(capRow.getByText(/^validé le /)).toBeVisible();
+    const bar = royalties.getByRole("progressbar", { name: `Part du plafond ${year} des droits d'auteur` });
+    await expect(bar).toHaveAttribute("aria-valuenow", String(Math.round((3000 / cap.value) * 100)));
+  } else {
+    await expect(royalties.getByText(`Plafond ${year} non relevé : pas de jauge.`)).toBeVisible();
+  }
+  // Un régime incertain est signalé (VVPR-bis, s'il est relevé pour l'année).
+  if (paramsOf("dividend.vvprbis", year).length) await expect(guidance.getByText("régime incertain").first()).toBeVisible();
+
+  // Exercice précédent : ses versements et ses propres repères, sans repère inventé.
+  await mine
+    .getByRole("group", { name: "Exercice" })
+    .getByRole("button", { name: String(year - 1) })
+    .click();
+  await expect(previous).toBeVisible();
+  await expect(current).toBeHidden();
+  await expect(previous.locator(".pw-mine-total")).toContainText(/1\s200,00\s€ bruts · 180,00\s€ retenus · 1\s020,00\s€ nets/);
+  if (previousCap)
+    await expect(previous.getByRole("article", { name: "Droits d'auteur sur le logiciel" })).toContainText(
+      `Plafond annuel ${year - 1}${money(previousCap.value)}`,
+    );
+  const prevDividend = previous.getByRole("article", { name: "Dividendes" });
+  if (!paramsOf("dividend.withholding", year - 1).length)
+    await expect(prevDividend.getByText(`non relevé pour ${year - 1}`).first()).toBeVisible();
+  await mine
+    .getByRole("group", { name: "Exercice" })
+    .getByRole("button", { name: String(year) })
+    .click();
+
+  // Correction : le précompte du dividende enfin connu ; le net devient complet.
+  const dividendItem = item("Dividende");
+  await openFix(dividendItem);
+  const fix = dividendItem.getByRole("form", { name: /^Corriger le versement du / });
+  await fix.getByLabel("Précompte retenu (%)").fill("30");
+  await fix.getByRole("button", { name: "Enregistrer la correction" }).click();
+  await expect(current.locator(".pw-mine-total")).toContainText(/4\s000,00\s€ bruts · 750,00\s€ retenus · 3\s250,00\s€ nets/);
+  await expect(item("Dividende")).toContainText("corrigé");
+
+  // Rapprochement : seules les rentrées du compte perso sont proposées, jamais celles de la société.
+  const royaltyItem = item("Droits d'auteur");
+  await openFix(royaltyItem);
+  const link = royaltyItem.getByRole("form", { name: /^Rapprocher : versement du / });
+  const options = await link.locator("option").allInnerTexts();
+  expect(options.some((o) => o.includes("Compte de la société"))).toBe(false);
+  expect(options.filter((o) => o.includes("Compte courant (e2e-34)"))).toHaveLength(2);
+  await link.getByLabel("Rentrée du compte personnel").selectOption({ label: options.find((o) => /2\s550,00\s€/.test(o))! });
+  await link.getByRole("button", { name: "Rapprocher" }).click();
+  const linked = item("Droits d'auteur");
+  await expect(linked.getByText("rapproché", { exact: true })).toBeVisible();
+  await expect(linked.locator(".pw-gap")).toHaveCount(0);
+  // Une rentrée qui ne correspond pas au net attendu : l'écart est dit.
+  const dividendAgain = item("Dividende");
+  await openFix(dividendAgain);
+  const link2 = dividendAgain.getByRole("form", { name: /^Rapprocher : versement du / });
+  const options2 = await link2.locator("option").allInnerTexts();
+  await link2.getByLabel("Rentrée du compte personnel").selectOption({ label: options2.find((o) => /1\s200,00\s€.*\(e2e-34\)/.test(o))! });
+  await link2.getByRole("button", { name: "Rapprocher" }).click();
+  await expect(item("Dividende").locator(".pw-gap")).toContainText(/écart de 500,00\s€/);
+  await expect(current.locator(".pw-mine-total")).toContainText("tous rapprochés");
+  await expect(mine.getByRole("table")).toBeVisible(); // historique sur deux exercices
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan34-pret-1440.png`, fullPage: true });
+
+  // Accès refusé : sans session, et depuis une autre origine même avec la session.
+  const anonymous = await apiRequest.newContext({ baseURL: E2E_BASE_URL, extraHTTPHeaders: { origin: E2E_BASE_URL } });
+  const body = { contextId: "pret", kind: "royalties", paidOn: today, grossEur: 1, withholdingRate: null };
+  expect((await anonymous.post("/api/business/payouts", { data: body })).status()).toBe(401);
+  expect(
+    (await anonymous.post("/api/business/reperes-fiscaux", { data: { key: "royalties.cap", incomeYear: year, validated: true } })).status(),
+  ).toBe(401);
+  await anonymous.dispose();
+  const foreign = await page.request.post("/api/business/payouts", { data: body, headers: { origin: "https://ailleurs.example.test" } });
+  expect(foreign.status()).toBe(403);
+  expect((await pool.query(`SELECT 1 FROM income_payouts WHERE gross_eur = 1`)).rowCount).toBe(0);
+
+  // Téléphone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan34-pret-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await pool.query(`DELETE FROM income_payouts WHERE note LIKE '%(e2e-34)'`);
+  await pool.query(`DELETE FROM tax_parameter_validations`);
+  await pool.query(`DELETE FROM connectors WHERE id IN ('actual-e2e34', 'actual-e2e34s')`);
+  await pool.query(`UPDATE items SET archived_at = now() WHERE title LIKE '%(e2e-34)' AND archived_at IS NULL`);
 });

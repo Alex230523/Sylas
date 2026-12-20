@@ -1,24 +1,16 @@
 import "server-only";
 import { listOccurrences } from "@/domains/calendar/events";
-import {
-  allowanceTotals,
-  listAllowanceCaps,
-  listAllowances,
-  listPayouts,
-  metricHistory,
-  type PayoutRow,
-} from "@/domains/business/business";
+import { allowanceTotals, listAllowanceCaps, listAllowances, metricHistory } from "@/domains/business/business";
+import { personalIncome } from "@/domains/business/personal-income";
 import {
   ALLOWANCE_KINDS,
   HISTORY_RANGES,
   allowanceProgress,
-  payoutsOfYear,
   sparkline,
   type AllowanceCap,
   type AllowanceKind,
   type AllowanceProgress,
   type HistoryRange,
-  type YearPayouts,
 } from "@/domains/business/format";
 import { listHubApps, listHubEntries } from "@/domains/hub/hub";
 import { listPeople } from "@/domains/crm/people";
@@ -28,6 +20,7 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { isProjectContext, personalSpaceHref } from "@/lib/contexts/projects";
 import { listModules } from "@/lib/modules/settings";
 import { addDays, localDate } from "@/lib/time";
+import { buildPayouts, type PayoutsView } from "./project-payouts";
 import { getProjectSettings, projectPilotage, type ProjectStatus } from "@/domains/business/projects";
 import { PROJECT_FEATURES, comparableChange, type WindowAction } from "@/domains/business/project-card";
 import { clubFigures, isMatch, seasonOf, type ClubFigures } from "@/domains/business/club";
@@ -116,7 +109,8 @@ export type ProjectWindowData = {
   funding: ClubFinance | null;
   /** Les fiches du CRM qu'un sponsor ou un subside peut désigner comme contact. */
   contacts: { id: string; name: string }[];
-  payouts: { rows: PayoutRow[]; year: YearPayouts; previous: { year: number; grossEur: number }[] } | null;
+  /** Plan unique 34 : ce que la société verse à Alex, par exercice, à part des revenus de la société. */
+  payouts: PayoutsView | null;
   /** Les notes rangées dans ce projet (17 décembre), les plus récentes d'abord ; null si le module Notes est éteint. */
   notes: { id: string; title: string; excerpt: string | null; pinned: boolean; updatedAt: string }[] | null;
   notesTotal: number;
@@ -163,7 +157,7 @@ export async function loadProjectWindow(
     hubOn ? listHubApps(pool) : [],
     listOccurrences(pool, new Date(), new Date(Date.now() + 60 * 86_400_000)),
     clubFinance(pool, contextId, seasonOf(today), today),
-    listPayouts(pool, contextId),
+    personalIncome(pool, contextId, today),
     features.allowances ? listAllowances(pool, { from: `${year - 3}-01-01` }) : Promise.resolve([]),
     notesOn ? listNotes(pool, { contextId, limit: 200 }) : Promise.resolve(null),
     getProjectSettings(pool, contextId),
@@ -353,15 +347,7 @@ export async function loadProjectWindow(
     };
   }
 
-  let payoutBlock: ProjectWindowData["payouts"] = null;
-  if (features.payouts || payouts.length) {
-    const years = [...new Set(payouts.map((p) => Number(p.paidOn.slice(0, 4))))].filter((y) => y < year).sort((a, b) => b - a);
-    payoutBlock = {
-      rows: payouts,
-      year: payoutsOfYear(payouts, year),
-      previous: years.slice(0, 3).map((y) => ({ year: y, grossEur: payoutsOfYear(payouts, y).grossEur })),
-    };
-  }
+  const payoutBlock: ProjectWindowData["payouts"] = features.payouts || payouts.payouts.length ? buildPayouts(payouts, today) : null;
 
   return {
     context: { id: context.id, label: context.label, color: context.color },

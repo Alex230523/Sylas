@@ -55,7 +55,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 31  | Tigerstorm : club et défraiements                           | 30         | **fait**     | #156, voir ci-dessous |
 | 32  | Tigerstorm : finances du club                               | 30, 25     | **fait**     | #157, voir ci-dessous |
 | 33  | PRÊT : activité et support                                  | 30         | **fait**     | voir ci-dessous       |
-| 34  | PRÊT : revenus personnels                                   | 30         | à faire      |                       |
+| 34  | PRÊT : revenus personnels                                   | 30         | **fait**     | voir ci-dessous       |
 | 35  | Contacts : fusion avec accord                               | 03         | à faire      |                       |
 | 36  | Santé : contacts d'urgence                                  | 35         | à faire      |                       |
 | 37  | Mutuelle : lire et vérifier un contrat                      | —          | à faire      |                       |
@@ -796,6 +796,47 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 **Sources manquantes.** Prêt n'envoie pas encore ces indicateurs ; le budget de la société n'est pas encore rangé sous la casquette Prêt ; le dépôt de Prêt n'est pas encore suivi par le connecteur GitHub.
 
 **Non vérifié ici.** Les vraies données de Prêt ; Safari et l'iPhone.
+
+## Étape 34 — PRÊT : revenus personnels
+
+**Existant (vérifié sur `main`, def7d0b).** Le bloc « Ce que Prêt me rapporte » existait (lot 14B) : droits d'auteur avec une jauge sur un plafond 2026 écrit en dur, dividendes, versements, quatre repères en texte libre (« relevés le 15 décembre ») sans source. Le précompte était obligatoire et proposé d'office (15 %, 30 %). Pas de correction, pas de rapprochement, pas d'exercice précédent, et le net comptait un précompte deviné. La maquette M3 sert de référence pour la présentation, jamais pour les chiffres.
+
+**Couverture champ par champ (maquette M3 → SYLAS).**
+
+| Maquette                                   | Source dans SYLAS                                                               | État                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------- |
+| Total annuel brut, en-tête                 | `income_payouts` de l'exercice                                                  | fait, avec retenu et net              |
+| Droits d'auteur : montant                  | versements de nature « droits d'auteur »                                        | fait                                  |
+| Jauge et « Plafond annuel 2026 »           | repère `royalties.cap` (daté, sourcé), jauge seulement s'il est validé          | fait                                  |
+| « Part de tes revenus · max 30 % »         | aucune : SYLAS ne connaît pas la rémunération totale                            | « source manquante », repère 30 % dit |
+| Précompte 15 % retenu                      | taux du relevé saisi par versement (jamais deviné)                              | fait, « pas encore connu » possible   |
+| Dividendes : précompte ordinaire, VVPR-bis | repères `dividend.withholding`, `dividend.vvprbis` (deux périodes en 2026)      | fait, VVPR-bis signalé « incertain »  |
+| « 1re tranche exonérée »                   | repère `dividend.exemption` (source SPF Finances)                               | fait                                  |
+| Versements reçus, datés                    | lignes de l'exercice, avec retenu, net, rapprochement                           | fait                                  |
+| « 2025 : … · 2024 : … »                    | historique brut / retenu / net par exercice, et un exercice se choisit          | fait                                  |
+| Repères à voir avec ton comptable          | repères de l'exercice avec valeur, période, sources, date du relevé, validation | fait                                  |
+| « SYLAS met de côté le précompte… »        | rien ne le fait                                                                 | retiré : l'écran ne le promet plus    |
+
+**Ce qui change.**
+
+- **Repères fiscaux datés, sourcés, validés** (`src/domains/business/tax-notes.ts`) : chaque valeur porte son année de revenus, sa période si elle change en cours d'année, le jour du relevé (20/12/2026) et ses sources (nature dite : officielle ou professionnelle). Une valeur n'entre dans un calcul — la jauge, le précompte proposé à la saisie — qu'une fois **validée par Alex** pour cette année et cette **valeur exacte** (`tax_parameter_validations`). Si le repère change dans le code, la validation ne vaut plus. Un régime qui dépend d'une condition qu'SYLAS ignore (attestation du travail des arts, conditions VVPR-bis, part de 30 %) est signalé « incertain ». Aucun taux ni plafond n'est tiré de la maquette.
+- **Brut, retenu, net** séparés partout ; un précompte inconnu rend le net « incomplet » au lieu d'un chiffre faux.
+- **Exercice précédent** : un choix d'exercice dans l'encadré, sans recharger ; chaque exercice garde ses propres repères (plafond 2025 : 75 360 €) et dit « non relevé » quand il n'y en a pas.
+- **Correction** d'un versement (nature, date, brut, précompte), marquée « corrigé ».
+- **Rapprochement** avec une rentrée du **compte personnel** (budget d'Actual de la casquette Perso) : jamais le compte de la société, ni une dépense, ni un virement interne ; une rentrée ne sert qu'une fois. L'écart avec le net attendu est dit.
+- **Société et versements personnels séparés** : l'encadré le dit, et le rapprochement refuse le compte de la société.
+
+**Actions et routes** : `business.payout.update` (PATCH `/api/business/payouts/[id]`), `business.payout.receipt.link` / `.unlink` (`/api/business/payouts/[id]/rapprochement`), `business.tax_param.validate` (POST `/api/business/reperes-fiscaux`, interdite aux agents : la valeur validée est celle du relevé, jamais celle de la requête). Événements `business.payout_changed` (nouvelles natures) et `business.tax_param_changed`, sans montant.
+
+**Migration** `202612200844_pret_revenus_personnels` : précompte facultatif, `updated_at` des versements, tables `income_payout_receipts` et `tax_parameter_validations`.
+
+**Tests.**
+
+- Unitaires (+9, `personal-income-34`) : net inconnu sans fausser le brut, exercice précédent, écart de rapprochement, précompte vide ≠ zéro, chaque repère daté et sourcé, période du VVPR-bis, validation liée à la valeur exacte, assemblage avant et après validation.
+- Intégration (+4, `personal-income`) : correction et événements sans montant ; rapprochement seulement depuis le compte perso, une fois, défait, retiré avec le versement ; sans budget perso ; validation qui ignore une valeur de la requête.
+- E2E `lot-14b` « plan 34 » : plafond à valider puis jauge ; régime incertain ; exercice précédent ; correction ; rapprochement (le compte de la société n'est jamais proposé) et écart ; accès refusé sans session (401) et depuis une autre origine (403) ; 390 px ; axe. Le test « un versement et ses repères » saisit maintenant le précompte.
+
+**Sources manquantes.** Rémunération totale (part de 30 %) ; repères 2025 du précompte ; conditions VVPR-bis des parts ; aucun budget d'Actual n'est encore rangé sous Perso pour le rapprochement. Les sources des plafonds sont professionnelles (Securex, Accountable, Baker Tilly) : le tableau officiel du SPF pour l'exercice 2027 n'a pas été trouvé.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

@@ -443,7 +443,8 @@ export type PayoutRow = {
   kind: PayoutKind;
   paidOn: string;
   grossEur: number;
-  withholdingRate: number;
+  /** Null : précompte pas encore connu (plan unique 34). */
+  withholdingRate: number | null;
   note: string | null;
 };
 
@@ -454,7 +455,7 @@ export async function listPayouts(db: Queryable, contextId: string): Promise<Pay
     kind: PayoutKind;
     paid_on: string;
     gross_eur: string;
-    withholding_rate: string;
+    withholding_rate: string | null;
     note: string | null;
   }>(
     `SELECT id, context_id, kind, paid_on::text AS paid_on, gross_eur, withholding_rate, note
@@ -467,7 +468,7 @@ export async function listPayouts(db: Queryable, contextId: string): Promise<Pay
     kind: r.kind,
     paidOn: r.paid_on,
     grossEur: Number(r.gross_eur),
-    withholdingRate: Number(r.withholding_rate),
+    withholdingRate: r.withholding_rate === null ? null : Number(r.withholding_rate),
     note: r.note,
   }));
 }
@@ -477,7 +478,8 @@ export const payoutSchema = z.object({
   kind: z.enum(PAYOUT_KINDS),
   paidOn: localDateSchema,
   grossEur: euros(10_000_000),
-  withholdingRate: z.coerce.number().min(0).max(1),
+  // Null : « pas encore connu ». Jamais un taux deviné (plan unique 34).
+  withholdingRate: z.number().min(0).max(1).nullable(),
   note: optionalText(200),
 });
 
