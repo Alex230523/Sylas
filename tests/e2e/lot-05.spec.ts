@@ -1087,6 +1087,8 @@ test("plan 43 : objectif daté, étapes, modification, abandon, date passée, r�
 });
 
 test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, modifiée, chevauchement refusé, inscrite après vérification", async () => {
+  // Le jour relu au début du test (voir « plan 42 ») : jamais un jour de retard sur le serveur après minuit.
+  const today = localDate();
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const nextWeek = startOfWeek(addDays(today, 7));
