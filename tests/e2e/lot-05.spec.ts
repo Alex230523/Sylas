@@ -823,6 +823,10 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
 });
 
 test("plan 42 : modèles de sortie, planifier dans l'agenda, lien séance ⇄ rendez-vous, import rapproché, répétition annulée, séance libre", async () => {
+  // Le jour relu au début du test, pas au chargement du fichier : une suite lancée avant minuit avait un jour de
+  // retard sur le serveur dès minuit passé (compte à rebours, séance « d'hier »), et le test échouait à tort.
+  const today = localDate();
+  const yesterday = addDays(today, -1);
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.setViewportSize({ width: 1440, height: 1000 });
   // Un calendrier modifiable, comme après « Connecter Apple Calendar » (le test de l'agenda en crée un ; sinon, celui-ci).
@@ -973,6 +977,10 @@ test("plan 42 : modèles de sortie, planifier dans l'agenda, lien séance ⇄ re
 });
 
 test("plan 43 : objectif daté, étapes, modification, abandon, date passée, résultat confirmé et Hall of Fame une seule fois", async () => {
+  // Le jour relu au début du test, pas au chargement du fichier : une suite lancée avant minuit avait un jour de
+  // retard sur le serveur dès minuit passé (compte à rebours, séance « d'hier »), et le test échouait à tort.
+  const today = localDate();
+  const yesterday = addDays(today, -1);
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/sport/progres");
