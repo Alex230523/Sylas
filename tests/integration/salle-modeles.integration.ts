@@ -21,8 +21,10 @@ import { createTestDatabase, type TestDatabase } from "../support/database";
  * instantané sur chaque séance faite. Données FICTIVES.
  */
 let db: TestDatabase;
-const today = localDate();
-const yesterday = addDays(today, -1);
+// Jour de référence : hier. Une séance « du jour à 6 h 30 » ne peut pas être dans le futur, et le
+// domaine la refuserait si le test tournait entre minuit et l'heure dite.
+const refDay = addDays(localDate(), -1);
+const yesterday = addDays(refDay, -1);
 const agent = { kind: "agent", agentId: "assistant" } as const;
 
 let bench: string;
@@ -199,7 +201,7 @@ describe("modèle et séance faite", () => {
   it("une séance type retirée garde son nom et ses exercices sur les séances faites ; la rotation continue", async () => {
     const done = await createManualWorkout(
       db.pool,
-      { sport: "strength", day: today, time: "06:30", durationMinutes: 50, routineId: routineB },
+      { sport: "strength", day: refDay, time: "06:30", durationMinutes: 50, routineId: routineB },
       "owner",
     );
     const before = (await getWorkout(db.pool, done))!.routineSnapshot;
@@ -207,7 +209,7 @@ describe("modèle et séance faite", () => {
     await archiveRoutine(db.pool, routineB, "owner");
     expect((await getWorkout(db.pool, done))!.routineSnapshot).toEqual(before);
     expect((await getWorkout(db.pool, done))!.routineName).toBe("B — Tirage (essai)");
-    const state = await rotationState(db.pool, addDays(today, 1));
+    const state = await rotationState(db.pool, addDays(refDay, 1));
     expect(state.routines.map((r) => r.id)).toEqual([routineA, extra.id]);
   });
 });
