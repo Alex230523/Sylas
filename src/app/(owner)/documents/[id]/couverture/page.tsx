@@ -15,7 +15,11 @@ import {
   ReanalyzeCoverage,
 } from "@/components/documents/coverage-forms";
 import { isRecentAuth } from "@/lib/auth/owner";
-import { extractionPolicy, getCoverage } from "@/domains/documents/coverage";
+import { ClaimCard, NewClaim } from "@/components/documents/claim-forms";
+import { ActivateCoverage, AnnexRequest, CitationList, LinkAnnex } from "@/components/documents/employer-forms";
+import { localDate } from "@/lib/time";
+import { listClaims } from "@/domains/documents/claims";
+import { extractionPolicy, getCoverage, listCoverages } from "@/domains/documents/coverage";
 import {
   DATE_FIELDS,
   coverageState,
@@ -88,11 +92,23 @@ export default async function CoveragePage({ params }: { params: Promise<{ id: s
   }
   const pool = getPool();
   const keyring = getKeyring();
-  const [document, coverage] = await Promise.all([getDocument(pool, id, keyring), getCoverage(pool, keyring, id)]);
+  const [document, coverage, claims, all] = await Promise.all([
+    getDocument(pool, id, keyring),
+    getCoverage(pool, keyring, id),
+    listClaims(pool, keyring, id),
+    listCoverages(pool, keyring),
+  ]);
+  const today = localDate();
   if (!document || !coverage) notFound();
   const canRead = extractionPolicy(document).allowed;
   const end = coverage.fields.periodEnd;
   const endChecked = end.value && (end.status === "confirmed" || end.status === "manual");
+  const employment = coverage.origin === "employment";
+  // Un changement de contrat : les autres couvertures d'employeur encore actives, que celle-ci remplacerait.
+  const replaces = all
+    .filter((c) => c.origin === "employment" && c.activation === "active" && c.documentId !== id)
+    .map((c) => ({ documentId: c.documentId, title: c.title }));
+  const ACTIVATION = { pending: "À confirmer", active: "Active", ended: "Terminée" } as const;
 
   return (
     <div className="stack">
@@ -103,13 +119,22 @@ export default async function CoveragePage({ params }: { params: Promise<{ id: s
         </p>
         <h1 className="page-title">Couverture — {document.title}</h1>
         <div className="cluster" style={{ marginBottom: 8 }}>
-          <span className="chip">{coverage.kind === "contract" ? "Contrat" : "Avenant"}</span>
-          <span className="chip">
-            {coverage.readStatus === "done" ? "Lu sur place" : coverage.readStatus === "unreadable" ? "Illisible" : "Saisi à la main"}
-          </span>
-          <span className="chip" data-tone={coverage.toCheck ? "warning" : undefined}>
-            {coverageState(coverage.toCheck, coverage.proposed)}
-          </span>
+          <span className="chip">{employment ? "Assurance de l'employeur" : coverage.kind === "contract" ? "Contrat" : "Avenant"}</span>
+          {(employment || coverage.activation !== "active") && (
+            <span className="chip" data-tone={coverage.activation === "pending" ? "warning" : undefined}>
+              {ACTIVATION[coverage.activation]}
+            </span>
+          )}
+          {!employment && (
+            <>
+              <span className="chip">
+                {coverage.readStatus === "done" ? "Lu sur place" : coverage.readStatus === "unreadable" ? "Illisible" : "Saisi à la main"}
+              </span>
+              <span className="chip" data-tone={coverage.toCheck ? "warning" : undefined}>
+                {coverageState(coverage.toCheck, coverage.proposed)}
+              </span>
+            </>
+          )}
         </div>
         <p className="page-intro">
           Lu sur cette machine, sans IA ni envoi. Une valeur « proposée » vient du document : relis-la contre sa page avant de dire que
@@ -117,13 +142,13 @@ export default async function CoveragePage({ params }: { params: Promise<{ id: s
         </p>
       </div>
 
-      {(coverage.manualReason || coverage.illegiblePages.length > 0 || coverage.duplicates.length > 0) && (
+      {((coverage.manualReason && !employment) || coverage.illegiblePages.length > 0 || coverage.duplicates.length > 0) && (
         <section className="panel" aria-labelledby="t-avertissements">
           <h2 id="t-avertissements" className="lbl">
             <span>À savoir</span>
           </h2>
           <div className="stack coverage-alerts">
-            {coverage.manualReason && (
+            {coverage.manualReason && !employment && (
               <p className="alert" data-tone="warning">
                 Saisie à la main : {coverage.manualReason}.
               </p>
@@ -145,82 +170,139 @@ export default async function CoveragePage({ params }: { params: Promise<{ id: s
       )}
 
       <div className="g">
-        <Panel id="valeurs" title="Ce que dit le document" span={12}>
-          <dl className="coverage-fields">
-            {ORDER.map((name) => {
-              const label = FIELD_LABELS[name];
-              const isList = (LIST_FIELDS as readonly string[]).includes(name);
-              const field = isList ? coverage.fields[name as ListFieldName] : coverage.fields[name as ScalarFieldName];
-              const scalar = !isList ? coverage.fields[name as ScalarFieldName] : null;
-              const list = isList ? coverage.fields[name as ListFieldName] : null;
-              const date = DATE_FIELDS.includes(name as ScalarFieldName);
-              return (
-                <Fragment key={name}>
-                  <dt>
-                    {label}
-                    <span className="chip coverage-status" data-tone={TONE[field.status]}>
-                      {STATUS_LABELS[field.status]}
-                      {field.reason ? ` · ${REASON_LABELS[field.reason]}` : ""}
-                    </span>
-                  </dt>
-                  <dd className="stack" style={{ gap: 6 }}>
-                    {scalar &&
-                      (scalar.value ? (
-                        <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{date ? formatDayYear(scalar.value) : scalar.value}</p>
-                      ) : (
-                        <p className="tiny muted" style={{ margin: 0 }}>
-                          —
-                        </p>
+        {employment && (
+          <Panel id="employeur" title="Assurance de l'employeur" span={12}>
+            <div className="stack">
+              <p className="tiny soft">
+                Le contrat de travail en parle ; seules les garanties vérifiées (dans l&apos;annexe reliée ou saisies ici) l&apos;activent.
+              </p>
+              <CitationList documentId={id} citations={coverage.mentions} label="Où le contrat parle d'assurance" />
+              {coverage.annexesRequested.length > 0 && (
+                <ul className="list" aria-label="Annexes citées">
+                  {coverage.annexesRequested.map((a) => (
+                    <AnnexRequest key={a.label} documentId={id} label={a.label} citation={a.citation} />
+                  ))}
+                </ul>
+              )}
+              {coverage.annex && (
+                <p className="coverage-note">
+                  Garanties lues dans l&apos;annexe{" "}
+                  <Link href={`/documents/${coverage.annex.documentId}/couverture`}>« {coverage.annex.title} »</Link>
+                  {coverage.verified.guarantees.length
+                    ? ` : ${coverage.verified.guarantees.length} vérifiée${coverage.verified.guarantees.length > 1 ? "s" : ""}.`
+                    : " : aucune encore vérifiée."}
+                </p>
+              )}
+              <LinkAnnex documentId={id} candidates={coverage.annexCandidates} current={coverage.annexDocumentId} />
+              {coverage.activation === "pending" && <ActivateCoverage documentId={id} replaces={replaces} />}
+              {coverage.activation === "ended" && <p className="tiny muted">Terminée : un contrat plus récent l&apos;a remplacée.</p>}
+            </div>
+          </Panel>
+        )}
+
+        {employment && coverage.annex ? (
+          <Panel id="valeurs" title="Ce que couvre l'annexe" span={12}>
+            <div className="stack">
+              <p className="tiny soft coverage-note">
+                Seules les lignes vérifiées de l&apos;annexe comptent ici. Pour en vérifier d&apos;autres, ouvre{" "}
+                <Link href={`/documents/${coverage.annex.documentId}/couverture`}>la fiche de l&apos;annexe</Link>.
+              </p>
+              {(["guarantees", "proofs", "deadlines"] as const).map((name) => (
+                <div key={name} className="stack" style={{ gap: 4 }}>
+                  <h3 className="tiny">{FIELD_LABELS[name]} (vérifiés)</h3>
+                  {coverage.verified[name].length ? (
+                    <ul className="list coverage-items" aria-label={`${FIELD_LABELS[name]} vérifiés`}>
+                      {coverage.verified[name].map((text) => (
+                        <li key={text}>{text}</li>
                       ))}
-                    {scalar && <Sources documentId={id} citations={scalar.citations} />}
-                    {scalar?.candidates.length ? (
-                      <ul className="list" aria-label={`Valeurs lues pour ${label}`}>
-                        {scalar.candidates.map((c, i) => (
-                          <li key={i} className="stack" style={{ gap: 2 }}>
-                            <span className="cluster">
-                              <b>{date ? formatDayYear(c.value) : c.value}</b>
-                              <PickCandidate documentId={id} field={name} value={c.value} label={`${label} ${c.value}`} />
-                            </span>
-                            <Sources documentId={id} citations={[c.citation]} />
-                          </li>
+                    </ul>
+                  ) : (
+                    <p className="tiny muted" style={{ margin: 0 }}>
+                      Aucune ligne vérifiée.
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Panel>
+        ) : (
+          <Panel id="valeurs" title="Ce que dit le document" span={12}>
+            <dl className="coverage-fields">
+              {ORDER.map((name) => {
+                const label = FIELD_LABELS[name];
+                const isList = (LIST_FIELDS as readonly string[]).includes(name);
+                const field = isList ? coverage.fields[name as ListFieldName] : coverage.fields[name as ScalarFieldName];
+                const scalar = !isList ? coverage.fields[name as ScalarFieldName] : null;
+                const list = isList ? coverage.fields[name as ListFieldName] : null;
+                const date = DATE_FIELDS.includes(name as ScalarFieldName);
+                return (
+                  <Fragment key={name}>
+                    <dt>
+                      {label}
+                      <span className="chip coverage-status" data-tone={TONE[field.status]}>
+                        {STATUS_LABELS[field.status]}
+                        {field.reason ? ` · ${REASON_LABELS[field.reason]}` : ""}
+                      </span>
+                    </dt>
+                    <dd className="stack" style={{ gap: 6 }}>
+                      {scalar &&
+                        (scalar.value ? (
+                          <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{date ? formatDayYear(scalar.value) : scalar.value}</p>
+                        ) : (
+                          <p className="tiny muted" style={{ margin: 0 }}>
+                            —
+                          </p>
                         ))}
-                      </ul>
-                    ) : null}
-                    {list &&
-                      (list.items.length ? (
-                        <ul className="list coverage-items" aria-label={label}>
-                          {list.items.map((item, i) => (
-                            <li key={i}>
-                              <span>{item.text}</span>
-                              {item.citation ? (
-                                <Sources documentId={id} citations={[item.citation]} />
-                              ) : (
-                                <span className="tiny muted"> (saisi)</span>
-                              )}
+                      {scalar && <Sources documentId={id} citations={scalar.citations} />}
+                      {scalar?.candidates.length ? (
+                        <ul className="list" aria-label={`Valeurs lues pour ${label}`}>
+                          {scalar.candidates.map((c, i) => (
+                            <li key={i} className="stack" style={{ gap: 2 }}>
+                              <span className="cluster">
+                                <b>{date ? formatDayYear(c.value) : c.value}</b>
+                                <PickCandidate documentId={id} field={name} value={c.value} label={`${label} ${c.value}`} />
+                              </span>
+                              <Sources documentId={id} citations={[c.citation]} />
                             </li>
                           ))}
                         </ul>
-                      ) : (
-                        <p className="tiny muted" style={{ margin: 0 }}>
-                          —
-                        </p>
-                      ))}
-                    <div className="cluster">
-                      {field.status === "proposed" && <ConfirmField documentId={id} field={name} label={label} />}
-                      <EditField
-                        documentId={id}
-                        field={name}
-                        label={label}
-                        type={isList ? "list" : date ? "date" : name === "procedure" ? "long" : "text"}
-                        value={isList ? list!.items.map((i) => i.text) : scalar!.value}
-                      />
-                    </div>
-                  </dd>
-                </Fragment>
-              );
-            })}
-          </dl>
-        </Panel>
+                      ) : null}
+                      {list &&
+                        (list.items.length ? (
+                          <ul className="list coverage-items" aria-label={label}>
+                            {list.items.map((item, i) => (
+                              <li key={i}>
+                                <span>{item.text}</span>
+                                {item.citation ? (
+                                  <Sources documentId={id} citations={[item.citation]} />
+                                ) : (
+                                  <span className="tiny muted"> (saisi)</span>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="tiny muted" style={{ margin: 0 }}>
+                            —
+                          </p>
+                        ))}
+                      <div className="cluster">
+                        {field.status === "proposed" && <ConfirmField documentId={id} field={name} label={label} />}
+                        <EditField
+                          documentId={id}
+                          field={name}
+                          label={label}
+                          type={isList ? "list" : date ? "date" : name === "procedure" ? "long" : "text"}
+                          value={isList ? list!.items.map((i) => i.text) : scalar!.value}
+                        />
+                      </div>
+                    </dd>
+                  </Fragment>
+                );
+              })}
+            </dl>
+          </Panel>
+        )}
 
         {coverage.effective && (
           <Panel id="avec-avenants" title="Avec les avenants" span={12}>
@@ -267,21 +349,50 @@ export default async function CoveragePage({ params }: { params: Promise<{ id: s
           </Panel>
         )}
 
-        <Panel id="echeance" title="Échéance" span={6}>
-          {endChecked ? (
-            <ApplyCoverageEnd documentId={id} label={formatDayYear(end.value!)} />
-          ) : (
-            <p className="tiny soft">
-              L&apos;échéance ne se pose qu&apos;une fois la fin de couverture vérifiée ou saisie : jamais sur une supposition.
-            </p>
-          )}
-          {document.expiresOn && <p className="tiny muted">Échéance actuelle du document : {formatDayYear(document.expiresOn)}.</p>}
+        <Panel id="demandes" title="Demandes de remboursement" aside={<b>{claims.length}</b>} span={12}>
+          <div className="stack">
+            {coverage.activation === "active" ? (
+              <details>
+                <summary className="tiny" style={{ cursor: "pointer" }}>
+                  Nouvelle demande
+                </summary>
+                <NewClaim documentId={id} guarantees={coverage.verified.guarantees} deadlines={coverage.verified.deadlines} today={today} />
+              </details>
+            ) : (
+              <p className="tiny soft">
+                {coverage.activation === "pending"
+                  ? "Couverture à confirmer : une demande s'ouvre une fois les garanties vérifiées et la couverture activée."
+                  : "Couverture terminée : les nouvelles demandes se font sur la couverture active ; celles-ci restent suivies."}
+              </p>
+            )}
+            {claims.length > 0 && (
+              <ul className="list claim-list" aria-label="Demandes de remboursement">
+                {claims.map((c) => (
+                  <ClaimCard key={c.id} claim={c} today={today} />
+                ))}
+              </ul>
+            )}
+            <p className="tiny muted">SYLAS n&apos;envoie rien : chaque état est ce que tu déclares.</p>
+          </div>
         </Panel>
 
-        <Panel id="gestes" title="Fiche" span={coverage.kind === "amendment" ? 12 : 6}>
+        {!employment && (
+          <Panel id="echeance" title="Échéance" span={6}>
+            {endChecked ? (
+              <ApplyCoverageEnd documentId={id} label={formatDayYear(end.value!)} />
+            ) : (
+              <p className="tiny soft">
+                L&apos;échéance ne se pose qu&apos;une fois la fin de couverture vérifiée ou saisie : jamais sur une supposition.
+              </p>
+            )}
+            {document.expiresOn && <p className="tiny muted">Échéance actuelle du document : {formatDayYear(document.expiresOn)}.</p>}
+          </Panel>
+        )}
+
+        <Panel id="gestes" title="Fiche" span={coverage.kind === "amendment" || employment ? 12 : 6}>
           <div className="cluster">
-            {canRead && <ReanalyzeCoverage documentId={id} />}
-            <CoverageKindSwitch documentId={id} kind={coverage.kind} />
+            {canRead && !employment && <ReanalyzeCoverage documentId={id} />}
+            {!employment && <CoverageKindSwitch documentId={id} kind={coverage.kind} />}
             <DeleteCoverage documentId={id} />
           </div>
         </Panel>

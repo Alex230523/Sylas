@@ -3,7 +3,9 @@ import { formatDayYear } from "@/components/format";
 import { Empty } from "@/components/hud";
 import { ReconfirmIdentity } from "@/components/auth/reconfirm";
 import { isRecentAuth } from "@/lib/auth/owner";
+import { listClaims } from "@/domains/documents/claims";
 import { listCoverages } from "@/domains/documents/coverage";
+import { CLAIM_STATUS_LABELS, TRIGGER_KINDS } from "@/domains/documents/employment-insurance";
 import { coverageState } from "@/domains/documents/coverage-extract";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -14,7 +16,10 @@ export const metadata = { title: "Couvertures" };
 export default async function CoveragesPage() {
   const session = await requireOwnerPage();
   const recent = isRecentAuth(session.sessionCreatedAt);
-  const coverages = recent ? await listCoverages(getPool(), getKeyring()) : [];
+  const [coverages, claims] = recent
+    ? await Promise.all([listCoverages(getPool(), getKeyring()), listClaims(getPool(), getKeyring())])
+    : [[], []];
+  const titleOf = (id: string) => coverages.find((c) => c.documentId === id)?.title ?? "Document";
   return (
     <div className="stack">
       <div>
@@ -51,7 +56,10 @@ export default async function CoveragesPage() {
                   <td>
                     <Link href={`/documents/${c.documentId}/couverture`}>{c.title}</Link>
                   </td>
-                  <td>{c.kind === "contract" ? "Contrat" : "Avenant"}</td>
+                  <td>
+                    {c.origin === "employment" ? "Employeur" : c.kind === "contract" ? "Contrat" : "Avenant"}
+                    {c.activation !== "active" ? (c.activation === "pending" ? " · à confirmer" : " · terminée") : ""}
+                  </td>
                   <td>{c.insurer ?? "—"}</td>
                   <td className="mono tiny">
                     {c.periodStart ? formatDayYear(c.periodStart) : "?"} → {c.periodEnd ? formatDayYear(c.periodEnd) : "?"}
@@ -62,6 +70,27 @@ export default async function CoveragesPage() {
             </tbody>
           </table>
         </div>
+      )}
+      {recent && claims.length > 0 && (
+        <section className="panel" aria-labelledby="t-demandes">
+          <h2 id="t-demandes" className="lbl">
+            <span>Demandes de remboursement</span>
+            <span>{claims.length}</span>
+          </h2>
+          <ul className="list">
+            {claims.map((c) => (
+              <li key={c.id} className="cluster">
+                <Link href={`/documents/${c.coverageDocumentId}/couverture#demandes`}>
+                  {TRIGGER_KINDS[c.triggerKind]} du {formatDayYear(c.triggerOn)}
+                </Link>
+                <span className="chip">{CLAIM_STATUS_LABELS[c.status]}</span>
+                <span className="tiny muted">
+                  {titleOf(c.coverageDocumentId)} · {c.deadlineOn ? `avant le ${formatDayYear(c.deadlineOn)}` : "échéance inconnue"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

@@ -223,9 +223,17 @@ export const EVENT_SCHEMAS = {
   "document.import_failed": z.object({ attempts: count }),
   // Zone « Déposer » (17 décembre 2026) : combien, jamais quoi.
   "document.read": z.object({ facts: count, tasks: count }),
+  // Plan unique 38 : un contrat de travail relevé au dépôt (état et nombre d'annexes citées, rien d'autre).
+  "document.coverage_hint": z.object({ status: z.enum(["proposed", "duplicate", "accepted", "dismissed"]), annexes: count }),
+  // Une demande de remboursement : son état, jamais le fait ni la garantie.
+  "document.claim_changed": z.object({
+    action: z.enum(["created", "status", "proof", "reminder_cancelled", "reminder_restored", "deleted"]),
+    status: z.enum(["to_prepare", "sent", "info_requested", "reimbursed", "refused"]).nullable(),
+    reminder: z.boolean(),
+  }),
   // Plan unique 37 : un verbe et le nombre de champs à vérifier, jamais une valeur lue.
   "document.coverage_changed": z.object({
-    action: z.enum(["analyzed", "manual", "updated", "confirmed", "linked", "unlinked", "end_applied", "deleted"]),
+    action: z.enum(["analyzed", "manual", "updated", "confirmed", "linked", "unlinked", "end_applied", "deleted", "activated", "ended"]),
     toCheck: count,
   }),
   "drop.sorted": z.object({ items: count }),
@@ -519,6 +527,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "document.import_failed": "Document : rangement en échec",
   "document.read": "Document lu par Claude",
   "document.coverage_changed": "Document : fiche de couverture modifiée",
+  "document.coverage_hint": "Document : assurance de l'employeur relevée",
+  "document.claim_changed": "Document : demande de remboursement suivie",
   "drop.sorted": "Dépôt trié",
   "agent.created": "Agents : agent créé",
   "agent.updated": "Agents : agent modifié",

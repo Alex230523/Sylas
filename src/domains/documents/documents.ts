@@ -17,6 +17,7 @@ import {
   type FileType,
   type Storage,
 } from "./format";
+import { noteEmploymentHint } from "./hints";
 import { DOCUMENT_CONTEXT, openFile, openText, sealFile, sealText } from "./secure";
 
 /**
@@ -362,6 +363,8 @@ export async function storeInVault(
       item.id,
       sealFile(keyring, file.bytes, DOCUMENT_CONTEXT.content(item.id)),
     ]);
+    // Plan unique 38 : un contrat de travail qui parle d'assurance collective est relevé, sur place.
+    await noteEmploymentHint(client, keyring, item.id, file.bytes, type, data.category, actor);
     // Jamais le titre ni le nom du fichier à l'audit : la catégorie et la taille.
     await audit(client, {
       actor,

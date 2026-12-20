@@ -109,3 +109,37 @@ export const FICTIVE_AMENDMENT: string[][] = [
     "- Hospitalisation en chambre commune : 100 % des frais, plafond 4 000 € par an",
   ],
 ];
+
+/** Plan unique 38 : contrat de travail fictif qui mentionne une assurance groupe et renvoie à son annexe. */
+export const FICTIVE_EMPLOYMENT: string[][] = [
+  [
+    "Contrat de travail d'employé à durée indéterminée (document fictif)",
+    "Entre Exemple SA (example.test), l'employeur, et Personne Fictive, le travailleur.",
+    "Article 4 — Rémunération : 3 200 € bruts par mois.",
+  ],
+  [
+    "Article 9 — Avantages",
+    "Le travailleur bénéficie de l'assurance hospitalisation collective de l'employeur,",
+    "selon le règlement repris en annexe 3.",
+    "Article 10 — Préavis : selon la loi.",
+  ],
+];
+
+/** Plan unique 38 : l'annexe 3, qui décrit vraiment les garanties (lue comme au plan 37). */
+export const FICTIVE_ANNEX: string[][] = [
+  [
+    "Annexe 3 — Règlement de l'assurance hospitalisation collective (document fictif)",
+    "Organisme : Assurance Fictive SA",
+    "Numéro de contrat : COL-2027-0007",
+    "Date d'effet : 01/03/2027",
+    "Garanties",
+    "- Hospitalisation : frais réels, plafond 5 000 € par an",
+    "- Soins ambulatoires liés : 80 %",
+    "Justificatifs à fournir",
+    "- Facture d'hospitalisation",
+    "- Formulaire de déclaration signé",
+    "Délais",
+    "- Déclarer le sinistre dans les 30 jours",
+    "- Envoyer les pièces au plus tard 2 mois après la sortie",
+  ],
+];

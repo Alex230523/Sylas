@@ -13,6 +13,27 @@ import {
   setCoverageKind,
   startManualCoverage,
 } from "../domains/documents/coverage";
+import {
+  claimInputSchema,
+  claimProofSchema,
+  claimReminderSchema,
+  claimStatusSchema,
+  createClaim,
+  deleteClaim,
+  setClaimProof,
+  setClaimReminder,
+  setClaimStatus,
+} from "../domains/documents/claims";
+import {
+  acceptHint,
+  activateCoverage,
+  activateSchema,
+  annexLinkSchema,
+  annexTaskSchema,
+  dismissHint,
+  linkAnnex,
+  requestAnnexTask,
+} from "../domains/documents/employment";
 import { defineAction, keyringOf } from "./action";
 
 /**
@@ -93,4 +114,96 @@ export const deleteCoverageAction = defineAction({
   effect: "delete",
   input: documentId,
   run: ({ db, actor, meta }, input) => deleteCoverage(db, input.documentId, actor, meta),
+});
+
+// ── Plan unique 38 : assurance de l'employeur et remboursements ─────────────
+
+export const acceptHintAction = defineAction({
+  ...coverage,
+  name: "documents.coverage.hint.accept",
+  summary: "Faire d'une assurance relevée dans un contrat de travail une couverture à confirmer",
+  effect: "create",
+  input: documentId,
+  run: (ctx, input) => acceptHint(ctx.db, keyringOf(ctx), input.documentId, ctx.actor),
+});
+
+export const dismissHintAction = defineAction({
+  ...coverage,
+  name: "documents.coverage.hint.dismiss",
+  summary: "Écarter une assurance relevée dans un contrat de travail",
+  effect: "update",
+  input: documentId,
+  run: (ctx, input) => dismissHint(ctx.db, keyringOf(ctx), input.documentId, ctx.actor),
+});
+
+export const annexTaskAction = defineAction({
+  ...coverage,
+  name: "documents.coverage.annex_task",
+  summary: "Ajouter une tâche pour demander l'annexe d'assurance à l'employeur",
+  effect: "create",
+  input: annexTaskSchema,
+  run: async (ctx, input) => ({ id: await requestAnnexTask(ctx.db, keyringOf(ctx), input, ctx.actor) }),
+});
+
+export const linkAnnexAction = defineAction({
+  ...coverage,
+  name: "documents.coverage.annex",
+  summary: "Relier l'annexe qui décrit l'assurance de l'employeur",
+  effect: "update",
+  input: annexLinkSchema,
+  run: ({ db, actor }, input) => linkAnnex(db, input, actor),
+});
+
+export const activateCoverageAction = defineAction({
+  ...coverage,
+  name: "documents.coverage.activate",
+  summary: "Activer une couverture d'employeur dont les garanties sont vérifiées",
+  effect: "update",
+  input: activateSchema,
+  run: (ctx, input) => activateCoverage(ctx.db, keyringOf(ctx), input, ctx.actor, ctx.meta),
+});
+
+export const createClaimAction = defineAction({
+  ...coverage,
+  name: "documents.claim.create",
+  summary: "Ouvrir une demande de remboursement (rien n'est envoyé)",
+  effect: "create",
+  input: claimInputSchema,
+  run: (ctx, input) => createClaim(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const setClaimStatusAction = defineAction({
+  ...coverage,
+  name: "documents.claim.status",
+  summary: "Noter l'état d'une demande de remboursement",
+  effect: "update",
+  input: claimStatusSchema,
+  run: (ctx, input) => setClaimStatus(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const setClaimProofAction = defineAction({
+  ...coverage,
+  name: "documents.claim.proof",
+  summary: "Cocher un justificatif d'une demande de remboursement",
+  effect: "update",
+  input: claimProofSchema,
+  run: (ctx, input) => setClaimProof(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const setClaimReminderAction = defineAction({
+  ...coverage,
+  name: "documents.claim.reminder",
+  summary: "Annuler ou rétablir le rappel d'une demande de remboursement",
+  effect: "update",
+  input: claimReminderSchema,
+  run: (ctx, input) => setClaimReminder(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const deleteClaimAction = defineAction({
+  ...coverage,
+  name: "documents.claim.delete",
+  summary: "Supprimer une demande de remboursement",
+  effect: "delete",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor, meta }, input) => deleteClaim(db, input.id, actor, meta),
 });

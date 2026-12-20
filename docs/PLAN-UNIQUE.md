@@ -59,7 +59,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 35  | Contacts : fusion avec accord                               | 03         | **fait**     | voir ci-dessous       |
 | 36  | Santé : contacts d'urgence                                  | 35         | **fait**     | voir ci-dessous       |
 | 37  | Mutuelle : lire et vérifier un contrat                      | —          | **fait**     | voir ci-dessous       |
-| 38  | Assurance employeur et remboursements                       | 37         | à faire      |                       |
+| 38  | Assurance employeur et remboursements                       | 37         | **fait**     | voir ci-dessous       |
 | 39  | Sport : aperçu et matériel                                  | 12         | à faire      |                       |
 | 40  | Salle : bibliothèque et modèles                             | 39         | à faire      |                       |
 | 41  | Salle : performances et muscles                             | 40         | à faire      |                       |
@@ -916,6 +916,31 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-03` « plan 37 » : lecture depuis le document, valeurs et sources, page relue et surlignée, échéance après vérification seulement, scan saisi à la main, avenant rattaché, doublon signalé, 390 px, axe, zone verrouillée (page, texte de page et lecture refusés).
 
 **Non vérifié ici.** Un vrai contrat de mutuelle (mise en page réelle) ; l'ouverture du PDF à la bonne page dans Safari et sur l'iPhone.
+
+## Étape 38 — Assurance employeur et remboursements
+
+**Existant (vérifié sur la branche de l'étape 37, ffb6614).** La fiche de couverture du plan 37 lisait un contrat de mutuelle ou d'assurance ; rien ne regardait un contrat de travail au dépôt, aucune notion de couverture « à confirmer », d'annexe, ni de demande de remboursement. Les tâches et leurs rappels existaient (module Tâches).
+
+**Ce qui change.**
+
+- **Au dépôt** d'un PDF au coffre (route du coffre, « Déposer », pièce jointe rangée : tous passent par `storeInVault`), SYLAS regarde sur place, sans IA, si c'est un **contrat de travail** qui mentionne une **assurance collective** (assurance groupe, hospitalisation collective, soins de santé…) et quelles **annexes** il cite (« annexe 3 », « règlement de l'assurance groupe »). Il ne note qu'une proposition chiffrée, avec la page et la ligne. Rien d'autre : ni fiche, ni tâche, ni date. Jamais pour un document rangé en Identité ou Santé.
+- **Sur la fiche du document** : la mention, l'annexe citée avec « Ajouter la demande à mes tâches » (une tâche, sur demande ; rien n'est envoyé), puis « Proposer une couverture à confirmer » ou « Ce n'est pas une assurance ».
+- **Couverture à confirmer** : née vide de garanties. **Elle ne s'active jamais sur la seule mention de l'employeur** : il faut relier l'annexe (déposée et lue comme au plan 37) et en vérifier les garanties, ou saisir les garanties soi-même. Avec l'annexe reliée, la page montre ce que couvre l'annexe (lignes vérifiées seulement).
+- **Changement de contrat** : activer la couverture d'un nouveau contrat de travail alors qu'une autre est active demande de confirmer qu'elle la remplace ; l'ancienne devient « terminée », ses demandes en cours restent suivies, aucune nouvelle demande ne s'y ouvre.
+- **Demandes de remboursement** (couverture active) : le fait (libellé neutre : hospitalisation, consultation…), sa date, la **garantie vérifiée** concernée, le **délai vérifié** à respecter. Justificatifs repris des lignes vérifiées, à cocher. Suivi **à préparer → envoyé → complément demandé → remboursé / refusé** ; on ne passe pas à « remboursé » sans « envoyé ». Chaque état est ce qu'Alex déclare : **aucune transmission automatique**.
+- **Rappels calculés** : limite = date du fait + délai de la clause vérifiée (« dans les 30 jours », « 2 mois après » ; une carence n'est pas un délai). Rappel une semaine avant (jamais dans le passé ni après la limite), en tâche **au titre neutre** (« Demande de remboursement à envoyer »), sans note : l'agenda, les tâches et Aujourd'hui ne montrent rien de médical. Un complément demandé avec une date donne son propre rappel. **Échéance inconnue** (aucune clause vérifiée, ou clause sans durée) : aucune date, aucun rappel, et l'écran le dit. **Rappel annulé** : la tâche se ferme, aucun changement d'état ne la recrée tant qu'Alex ne le rétablit pas.
+- **Doublons** : le même contrat déposé deux fois n'est pas reproposé (empreinte du fichier) ; une demande pour la même garantie à la même date est refusée.
+- **Droits** : actions `documents.coverage.hint.accept|hint.dismiss|annex_task|annex|activate` et `documents.claim.create|status|proof|reminder|delete`, connexion récente, fermées aux agents. Demandes chiffrées (`coverage-claim:<id>:data`), propositions chiffrées (`document:<id>:coverage-hint`) ; événements `document.coverage_hint` et `document.claim_changed` sans contenu ; audit `documents.coverage_activated`, `documents.claim_deleted`.
+
+**Migration** `202612201344_assurance_employeur` : trois colonnes sur `document_coverages` (origine, activation, annexe ; les fiches existantes restent actives), tables `coverage_hints` et `coverage_claims`.
+
+**Tests.**
+
+- Unitaires (+8, `assurance-employeur-38`) : mention et annexe relevées avec leur page ; rien sans contrat de travail ou sans assurance ; durées des clauses, carence écartée ; limite (fin de mois comprise) ; rappel ; passages d'état ; titres neutres.
+- Intégration (+12, `assurance-employeur`) : relevé au dépôt sans rien créer d'autre ; doublon de dépôt ; document en santé non regardé ; activation refusée sur la mention seule, puis sur l'annexe non vérifiée, acceptée une fois vérifiée ; tâche d'annexe sur demande ; demande avec rappel neutre, rien en clair, rien d'envoyé, états et complément ; échéance inconnue ; clause ou garantie non vérifiée refusée ; doublon de demande ; rappel annulé qui ne revient pas, rétabli ; changement de contrat ; droits.
+- E2E `lot-03` « plan 38 » : dépôt par la route du coffre, proposition et page, tâche d'annexe, activation refusée puis acceptée après vérification de l'annexe, demande et rappel neutre, tâches à venir sans rien de médical, rappel annulé, « J'ai envoyé » sans envoi, doublon de dépôt, 390 px, axe, refus hors zone protégée. Le test « plan 35 » vise désormais « annulée » exactement (il pouvait trouver aussi « fusion annulée »).
+
+**Non vérifié ici.** Un vrai contrat de travail et une vraie annexe d'assurance groupe ; l'affichage dans l'agenda de l'iPhone.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 
