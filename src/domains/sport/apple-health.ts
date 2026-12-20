@@ -14,7 +14,7 @@ import { upsertHealthWorkouts } from "./workouts";
  * Tout ou rien, dans une transaction.
  */
 export type HealthReceipt = {
-  workouts: { created: number; updated: number; merged: number };
+  workouts: { created: number; updated: number; merged: number; duplicates: number };
   metrics: number;
   ignored: number;
   /** Phrase courte pour la réponse HTTP (l'app ne l'affiche pas, mais elle aide au réglage). */
@@ -37,8 +37,11 @@ export async function ingestHealthExport(
     // Section Trek : température et route d'une séance de plein air. Une trace déjà là (archive Strava) n'est pas remplacée.
     for (const w of parsed.workouts) {
       if (w.temperatureC === null && !w.route) continue;
-      const id = (await client.query<{ item_id: string }>(`SELECT item_id FROM workouts WHERE health_workout_id = $1`, [w.healthId]))
-        .rows[0]?.item_id;
+      const id = (
+        await client.query<{ item_id: string }>(`SELECT item_id FROM workouts WHERE health_workout_id = $1 OR $1 = ANY(health_alias_ids)`, [
+          w.healthId,
+        ])
+      ).rows[0]?.item_id;
       if (!id) continue;
       if (w.temperatureC !== null) await client.query(`UPDATE workouts SET temperature_c = $2 WHERE item_id = $1`, [id, w.temperatureC]);
       const hasTrack = (await client.query(`SELECT 1 FROM workout_tracks WHERE workout_item_id = $1`, [id])).rowCount;
@@ -62,10 +65,11 @@ export async function ingestHealthExport(
     const parts = [
       workouts.created + workouts.merged ? `${workouts.created + workouts.merged} séance(s) nouvelle(s)` : "",
       workouts.updated ? `${workouts.updated} mise(s) à jour` : "",
+      workouts.duplicates ? `${workouts.duplicates} en double (comptée(s) une fois)` : "",
       metrics ? `${metrics} mesure(s)` : "",
     ].filter(Boolean);
     return {
-      workouts: { created: workouts.created, updated: workouts.updated, merged: workouts.merged },
+      workouts: { created: workouts.created, updated: workouts.updated, merged: workouts.merged, duplicates: workouts.duplicates },
       metrics,
       ignored: parsed.ignored,
       message: parts.length ? `Reçu : ${parts.join(", ")}.` : "Reçu : rien de nouveau.",

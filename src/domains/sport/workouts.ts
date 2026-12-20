@@ -625,7 +625,29 @@ export async function recordArrival(
   });
 }
 
-export type HealthUpsertResult = { created: number; updated: number; merged: number; createdIds: string[] };
+export type HealthUpsertResult = {
+  created: number;
+  updated: number;
+  merged: number;
+  /** Même activité reçue sous un autre identifiant (montre Garmin et iPhone, par exemple) : rattachée, comptée une fois. */
+  duplicates: number;
+  createdIds: string[];
+};
+
+/** Deux enregistrements de la même activité : même sport (ou l'un « autre »), début à 10 minutes près, durées proches. */
+export const DUPLICATE_START_MINUTES = 10;
+export function sameActivity(
+  a: { sport: Sport; startedAt: Date; durationSeconds: number | null },
+  b: { sport: Sport; startedAt: Date; durationSeconds: number | null },
+): boolean {
+  if (a.sport !== b.sport && a.sport !== "other" && b.sport !== "other") return false;
+  if (Math.abs(a.startedAt.getTime() - b.startedAt.getTime()) > DUPLICATE_START_MINUTES * 60_000) return false;
+  if (a.durationSeconds && b.durationSeconds) {
+    const ratio = a.durationSeconds / b.durationSeconds;
+    if (ratio < 0.75 || ratio > 1 / 0.75) return false;
+  }
+  return true;
+}
 
 /**
  * Range les séances reçues d'Apple Santé (dans la transaction de l'appelant
@@ -639,19 +661,31 @@ export type HealthUpsertResult = { created: number; updated: number; merged: num
  */
 export async function upsertHealthWorkouts(db: Queryable, workouts: readonly HealthWorkout[], actor: Actor): Promise<HealthUpsertResult> {
   return withTransaction(db, async (client) => {
-    const result: HealthUpsertResult = { created: 0, updated: 0, merged: 0, createdIds: [] };
+    const result: HealthUpsertResult = { created: 0, updated: 0, merged: 0, duplicates: 0, createdIds: [] };
     const sorted = [...workouts].sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
     for (const w of sorted) {
       const known = (
-        await client.query<{ item_id: string }>(`SELECT item_id FROM workouts WHERE health_workout_id = $1 FOR UPDATE`, [w.healthId])
+        await client.query<{ item_id: string; primary: boolean; merged: boolean }>(
+          `SELECT item_id, health_workout_id = $1 AS primary, cardinality(health_alias_ids) > 0 AS merged
+             FROM workouts WHERE health_workout_id = $1 OR $1 = ANY(health_alias_ids) FOR UPDATE`,
+          [w.healthId],
+        )
       ).rows[0];
       if (known) {
+        // Séance reçue deux fois (plan 39) : la copie ne fait que combler les vides, et la source
+        // d'origine n'efface pas ce que la copie a apporté. Sinon chaque nouvel envoi des deux
+        // sources réécrirait l'une par l'autre, à chaque synchronisation.
+        const fill = !known.primary ? "fill" : known.merged ? "keep" : "replace";
+        const set = (column: string, param: string) =>
+          fill === "fill" ? `coalesce(${column}, ${param})` : fill === "keep" ? `coalesce(${param}, ${column})` : param;
+        const columns = ["ended_at", "duration_seconds", "distance_m", "active_kcal", "avg_hr", "max_hr", "elevation_gain_m", "indoor"];
+        const values = columns.map((c, i) => set(c, `$${i + 2}`));
+        const name = fill === "fill" ? "coalesce(activity_name, $10)" : "$10";
         const changed = await client.query(
-          `UPDATE workouts SET ended_at = $2, duration_seconds = $3, distance_m = $4, active_kcal = $5, avg_hr = $6, max_hr = $7,
-                  elevation_gain_m = $8, indoor = $9, activity_name = $10
+          `UPDATE workouts SET ${columns.map((c, i) => `${c} = ${values[i]}`).join(", ")}, activity_name = ${name}
             WHERE item_id = $1
-              AND (ended_at, duration_seconds, distance_m, active_kcal, avg_hr, max_hr, elevation_gain_m, indoor, activity_name)
-                  IS DISTINCT FROM ($2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+              AND (${columns.join(", ")}, activity_name)
+                  IS DISTINCT FROM (${values.join(", ")}, ${name})`,
           [known.item_id, w.endedAt, w.durationSeconds, w.distanceM, w.activeKcal, w.avgHr, w.maxHr, w.elevationGainM, w.indoor, w.name],
         );
         if (changed.rowCount) {
@@ -659,6 +693,51 @@ export async function upsertHealthWorkouts(db: Queryable, workouts: readonly Hea
           const archived = (await client.query(`SELECT 1 FROM items WHERE id = $1 AND archived_at IS NOT NULL`, [known.item_id])).rowCount;
           if (!archived) await refreshItem(client, known.item_id, actor);
         }
+        continue;
+      }
+
+      // La même activité, déjà reçue d'une autre source d'Apple Santé : on la complète sans rien écraser.
+      const nearby = (
+        await client.query<{ item_id: string; sport: Sport; started_at: Date; duration_seconds: number | null }>(
+          `SELECT w.item_id, w.sport, w.started_at, w.duration_seconds FROM workouts w JOIN items i ON i.id = w.item_id
+            WHERE w.status = 'done' AND w.health_workout_id IS NOT NULL AND i.archived_at IS NULL
+              AND w.started_at BETWEEN $1 AND $2
+            ORDER BY abs(extract(epoch FROM w.started_at - $3::timestamptz)) FOR UPDATE OF w`,
+          [
+            new Date(w.startedAt.getTime() - DUPLICATE_START_MINUTES * 60_000),
+            new Date(w.startedAt.getTime() + DUPLICATE_START_MINUTES * 60_000),
+            w.startedAt,
+          ],
+        )
+      ).rows.find((r) => sameActivity({ sport: r.sport, startedAt: r.started_at, durationSeconds: r.duration_seconds }, w));
+      if (nearby) {
+        await client.query(
+          `UPDATE workouts SET health_alias_ids = array_append(health_alias_ids, $2),
+                  ended_at = coalesce(ended_at, $3), duration_seconds = coalesce(duration_seconds, $4),
+                  distance_m = coalesce(distance_m, $5), active_kcal = coalesce(active_kcal, $6), avg_hr = coalesce(avg_hr, $7),
+                  max_hr = coalesce(max_hr, $8), elevation_gain_m = coalesce(elevation_gain_m, $9), indoor = coalesce(indoor, $10)
+            WHERE item_id = $1`,
+          [
+            nearby.item_id,
+            w.healthId,
+            w.endedAt,
+            w.durationSeconds,
+            w.distanceM,
+            w.activeKcal,
+            w.avgHr,
+            w.maxHr,
+            w.elevationGainM,
+            w.indoor,
+          ],
+        );
+        await refreshItem(client, nearby.item_id, actor);
+        await emitEvent(client, {
+          type: "sport.workout_changed",
+          actor,
+          itemId: nearby.item_id,
+          payload: { fields: ["duplicate_source"] },
+        });
+        result.duplicates++;
         continue;
       }
 

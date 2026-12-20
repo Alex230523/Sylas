@@ -4,7 +4,8 @@ import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { EquipmentActions, EquipmentForm, MaintenanceActions, MaintenanceForm } from "@/components/sport/progress-editors";
 import { localDate } from "@/lib/time";
-import { EQUIPMENT_LABELS, listEquipment } from "@/domains/sport/equipment";
+import { InventoryLink } from "@/components/sport/inventory-link";
+import { EQUIPMENT_LABELS, inventoryChoices, listEquipment } from "@/domains/sport/equipment";
 import { formatKm } from "@/domains/sport/format";
 import { listStravaGear } from "@/domains/sport/strava";
 import { getPool } from "@/server/runtime";
@@ -27,7 +28,14 @@ export default async function EquipmentPage() {
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
-  const [equipment, stravaGear] = await Promise.all([listEquipment(pool), listStravaGear(pool)]);
+  const [all, stravaGear, choices] = await Promise.all([
+    listEquipment(pool, { includeRetired: true }),
+    listStravaGear(pool),
+    inventoryChoices(pool),
+  ]);
+  const equipment = all.filter((e) => !e.retiredAt);
+  // Plan unique 39 : un matériel retiré garde son kilométrage et son lien à l'inventaire, en lecture.
+  const retired = all.filter((e) => e.retiredAt);
   const gearOptions = stravaGear.map((g) => ({ id: g.id, label: `${g.name} (${EQUIPMENT_LABELS[g.kind].toLowerCase()})` }));
 
   return (
@@ -43,7 +51,7 @@ export default async function EquipmentPage() {
         {equipment.length === 0 && (
           <Panel id="vide" title="Matériel" span={12}>
             <Empty>
-              Aucun matériel suivi. Ajoute ton vélo (avec son compteur actuel) puis les entretiens à suivre : chaîne, pneus, révision.
+              Aucun matériel en service. Ajoute ton vélo (avec son compteur actuel) puis les entretiens à suivre : chaîne, pneus, révision.
             </Empty>
           </Panel>
         )}
@@ -108,6 +116,7 @@ export default async function EquipmentPage() {
                     ))}
                   </ul>
                 )}
+                <InventoryLink equipmentId={e.id} equipmentName={e.name} current={e.inventory} choices={choices} />
                 <MaintenanceForm equipmentId={e.id} equipmentName={e.name} today={today} />
                 <EquipmentActions
                   equipment={{
@@ -124,6 +133,23 @@ export default async function EquipmentPage() {
             </Panel>
           );
         })}
+        {retired.length > 0 && (
+          <Panel id="retire" title="Matériel retiré" span={12} aside={<b>{retired.length}</b>}>
+            <ul className="list" aria-label="Matériel retiré">
+              {retired.map((e) => (
+                <li key={e.id} className="cluster">
+                  <b>{e.name}</b>
+                  <span className="mono">{formatKm(e.km)}</span>
+                  <span className="tiny muted">
+                    {EQUIPMENT_LABELS[e.kind]} · {e.sessions} séance{e.sessions > 1 ? "s" : ""} · retiré le{" "}
+                    {formatDay(localDate(e.retiredAt!))}
+                    {e.inventory ? ` · inventaire : ${e.inventory.title}${e.inventory.archived ? " (retiré)" : ""}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
         <Panel id="ajouter" title="Ajouter du matériel" span={12}>
           <EquipmentForm stravaGear={gearOptions} />
         </Panel>

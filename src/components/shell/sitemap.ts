@@ -123,11 +123,13 @@ export const SITE: readonly SiteSection[] = [
         label: "Sport",
         href: "/sport",
         pages: [
-          { href: "/sport", label: "Aujourd'hui" },
-          { href: "/sport/seances", label: "Séances" },
-          { href: "/sport/treks", label: "Treks" },
-          { href: "/sport/plan", label: "Plan" },
-          { href: "/sport/progres", label: "Progrès" },
+          // Plan unique 39 : Aperçu, Salle, Course, Trek, Autres, Matériel. Séances, Plan et Progrès restent
+          // des pages (liens depuis l'aperçu et les sections) ; leurs adresses ne changent pas.
+          { href: "/sport", label: "Aperçu" },
+          { href: "/sport/salle", label: "Salle" },
+          { href: "/sport/course", label: "Course" },
+          { href: "/sport/treks", label: "Trek" },
+          { href: "/sport/autres", label: "Autres" },
           { href: "/sport/materiel", label: "Matériel" },
         ],
       },

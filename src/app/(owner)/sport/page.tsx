@@ -3,6 +3,8 @@ import Link from "next/link";
 import { formatAgo, formatDay, formatTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PendingWorkoutActions } from "@/components/sport/workout-forms";
+import { OverviewPanel } from "@/components/sport/overview-panel";
+import { overview, parsePeriod } from "@/domains/sport/overview";
 import { addDays, localDate, startOfWeek } from "@/lib/time";
 import { stravaStatus } from "@/connectors/sport-accounts";
 import { listReceipts } from "@/domains/sport/apple-health";
@@ -12,11 +14,11 @@ import { formatGoalValue, GOAL_METRIC_LABELS } from "@/domains/sport/progress";
 import { DEFAULT_LIGHT_SESSION, READINESS_LABELS, READINESS_REASON_LABELS, readinessSuggestsLight } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
 import { listStravaActivities, stravaActivityUrl } from "@/domains/sport/strava";
-import { listWorkouts, rotationState } from "@/domains/sport/workouts";
+import { listWorkouts, rotationState, workoutFacts } from "@/domains/sport/workouts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
-export const metadata = { title: "Sport" };
+export const metadata = { title: "Sport — aperçu" };
 
 /**
  * Sport (lot 5, ADR 0028) : la séance du jour (rotation, forme du jour,
@@ -24,10 +26,11 @@ export const metadata = { title: "Sport" };
  * si Strava est branché, ses activités des 7 derniers jours (affichées
  * seulement, jamais gardées plus longtemps ni envoyées à Claude).
  */
-export default async function SportPage() {
+export default async function SportPage({ searchParams }: { searchParams: Promise<{ periode?: string }> }) {
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
+  const period = parsePeriod((await searchParams).periode);
   const monday = startOfWeek(today);
   const [state, readiness, week, goals, strava, receipts] = await Promise.all([
     rotationState(pool, today),
@@ -37,6 +40,15 @@ export default async function SportPage() {
     stravaStatus(pool),
     listReceipts(pool, 1),
   ]);
+  // Plan unique 39 : deux périodes de suite (la choisie et celle d'avant), pour la progression.
+  const facts = await workoutFacts(pool, { from: addDays(today, -(2 * period - 1)), to: today });
+  const summary = overview(
+    facts,
+    period,
+    today,
+    state.trainingWeekdays,
+    state.pending.map((w) => localDate(w.startedAt)),
+  );
   const stravaActivities = strava.connector?.enabled ? await listStravaActivities(pool) : [];
   const recent = await listWorkouts(pool, { from: addDays(today, -7), to: today, status: "done" });
   const plan = state.plan;
@@ -70,12 +82,16 @@ export default async function SportPage() {
       )}
 
       <div className="g">
+        <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{period} derniers jours</span>}>
+          <OverviewPanel overview={summary} base="/sport" />
+        </Panel>
+
         <Panel id="aujourdhui" title="Aujourd'hui" span={6} aside={<b>{formatDay(today)}</b>}>
           <div className="stack">
             {plan.kind === "none" && (
               <Empty>
-                Pas encore de rotation. Crée tes séances (A, B, C, D…) dans <Link href="/sport/plan">Plan</Link> : SYLAS annoncera la
-                suivante.
+                Pas encore de rotation. Crée tes séances (A, B, C, D…) dans <Link href="/sport/plan">Salle › Rotation</Link> : SYLAS
+                annoncera la suivante.
               </Empty>
             )}
             {plan.kind === "planned" && (
@@ -118,6 +134,9 @@ export default async function SportPage() {
                   </div>
                 )}
               </>
+            )}
+            {!readiness && state.readinessEnabled && (
+              <p className="tiny soft">Forme du jour : pas encore de mesure reçue (sommeil, récupération) aujourd&apos;hui.</p>
             )}
             {readiness && state.readinessEnabled && (
               <p className="tiny soft">

@@ -60,7 +60,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 36  | Santé : contacts d'urgence                                  | 35         | **fait**     | voir ci-dessous       |
 | 37  | Mutuelle : lire et vérifier un contrat                      | —          | **fait**     | voir ci-dessous       |
 | 38  | Assurance employeur et remboursements                       | 37         | **fait**     | voir ci-dessous       |
-| 39  | Sport : aperçu et matériel                                  | 12         | à faire      |                       |
+| 39  | Sport : aperçu et matériel                                  | 12         | **fait**     | voir ci-dessous       |
 | 40  | Salle : bibliothèque et modèles                             | 39         | à faire      |                       |
 | 41  | Salle : performances et muscles                             | 40         | à faire      |                       |
 | 42  | Course et planification dans l'agenda                       | 13, 40     | à faire      |                       |
@@ -941,6 +941,33 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-03` « plan 38 » : dépôt par la route du coffre, proposition et page, tâche d'annexe, activation refusée puis acceptée après vérification de l'annexe, demande et rappel neutre, tâches à venir sans rien de médical, rappel annulé, « J'ai envoyé » sans envoi, doublon de dépôt, 390 px, axe, refus hors zone protégée. Le test « plan 35 » vise désormais « annulée » exactement (il pouvait trouver aussi « fusion annulée »).
 
 **Non vérifié ici.** Un vrai contrat de travail et une vraie annexe d'assurance groupe ; l'affichage dans l'agenda de l'iPhone.
+
+## Étape 39 — Sport : aperçu et matériel
+
+**Existant (vérifié sur `main`, 2fb91fb ; rebasé sur d8039b4).** Sport avait sept onglets techniques (tableau, Séances, Plan, Progrès, Treks, Matériel, Strava) et pas de vue par discipline. Le tableau montrait la séance du jour, la semaine et les objectifs, sans période ni comparaison, et sans distinguer le prévu du réalisé. Garmin Connect et l'iPhone écrivent chacun la même activité dans Apple Santé, sous deux identifiants : SYLAS la comptait deux fois. Le matériel n'avait aucun lien avec l'inventaire, et le matériel retiré disparaissait de l'écran.
+
+**Ce qui change.**
+
+- **Onglets** : Aperçu, Salle, Course, Trek, Autres, Matériel. Séances, Plan et Progrès restent des pages, atteintes depuis les sections ; les adresses ne changent pas.
+- **Aperçu sur 7, 28 ou 90 jours** (`?periode=`), en tête de Sport et de chaque section : volume (temps, séances), fréquence par semaine et jours actifs, distance, dénivelé, régularité (semaines actives), progression contre la période d'avant de même longueur. Une mesure qu'aucune séance n'a donne « non mesurée », jamais zéro ; une séance sans durée est signalée. Pas de progression sans période d'avant.
+- **Prévu et réalisé** : les jours d'entraînement réglés dans Plan contre les jours faits — prévus, faits, manqués, hors plan, à confirmer (arrivée à la salle). Sans jours réglés, l'écran le dit et renvoie à Plan.
+- **Salle** (musculation, calisthenics, HIIT, cardio, yoga, et toute séance de la salle) : aperçu avec prévu et réalisé, rotation et prochaine séance, compétences. **Course** : sorties et objectifs de course. **Trek** : la page des treks, inchangée. **Autres** : par sport.
+- **Forme et objectifs** : le niveau de la forme du jour (jamais une mesure) et les objectifs restent sur l'aperçu ; sans mesure reçue, il le dit.
+- **La même activité, deux sources** : à la réception, une séance du même sport (ou « autre »), commencée à 10 minutes près, de durée proche, est reconnue comme la même. Elle reste **une** séance ; le second identifiant est gardé (`health_alias_ids`) pour qu'un nouvel envoi ne la recrée pas, et ses mesures ne comblent que les vides. Une source ne réécrit plus l'autre à chaque synchronisation. Le reçu dit « N en double (comptée(s) une fois) ».
+- **Matériel et inventaire** : un vélo ou des chaussures se relient à un objet de l'inventaire par son identifiant ; rien n'est recopié. Un objet n'a qu'un matériel actif. La fiche de l'objet montre les kilomètres lus dans Sport. Un objet retiré de l'inventaire garde le lien (marqué « retiré ») ; on ne relie pas un objet retiré.
+- **Matériel retiré** : listé à part, avec ses kilomètres, ses séances et l'objet relié ; ses entretiens restent en base.
+- **Santé verrouillée** : l'aperçu ne lit aucune mesure chiffrée, donc Sport s'ouvre sans reconfirmation et Santé reste fermée.
+- **Droits** : action `sport.equipment.link` (agents : validation), route `PUT /api/sport/materiel/[id]/inventaire`, audit `sport.equipment_saved` (`inventoryLinked`). Événement `sport.workout_changed` (`duplicate_source`) quand une copie complète une séance.
+
+**Migration** `202612201442_sport_apercu_materiel` : deux colonnes ajoutées (`workouts.health_alias_ids`, `sport_equipment.inventory_item_id`, `ON DELETE SET NULL`) et deux index. Rien de supprimé ni de réécrit.
+
+**Tests.**
+
+- Unitaires (+7, `sport-apercu-39`) : sections, périodes, statistiques avec mesures absentes, prévu et réalisé, progression, même activité (sport, 10 minutes, durées).
+- Intégration (+6, `sport-apercu`) : Garmin Connect + iPhone → une séance complétée sans écraser, renvois sans effet, comptée une fois ; deux sports au même moment restent deux ; données absentes ; matériel relié sans copie, unique par objet, objet retiré, matériel retiré qui garde kilomètres et entretien ; droit de l'action ; aperçu sans mesure de santé. Les tests existants vérifient le nouveau compteur `duplicates`.
+- E2E `lot-05` « plan 39 » : envoi en double, onglets, périodes 7/28/90, prévu et réalisé, Autres, Salle, Course, liaison à l'inventaire et fiche de l'objet, matériel retiré, 390 px, axe, Santé verrouillée. `socle` suit les nouveaux onglets.
+
+**Non vérifié ici.** Un vrai envoi de Health Auto Export avec Garmin Connect et l'iPhone (le seuil de 10 minutes et le rapport de durées sont à confirmer sur les données d'Alex) ; le rendu sur l'iPhone.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

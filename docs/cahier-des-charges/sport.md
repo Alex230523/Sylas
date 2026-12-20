@@ -13,7 +13,8 @@ Le journal de toutes les séances, la rotation des séances de salle, la forme d
 - Objectifs (courses, volume, records), statistiques, médailles. — **Livré** : objectifs de volume (séances, kilomètres ou heures sur une période, en avance ou en retard) et courses datées (réussies si une séance de la distance a lieu ce jour-là ou le lendemain) ; records (distance, durée, allure, dénivelé) ; médailles par paliers (séances, salle, course, vélo, marche, natation) ; temps d'entraînement par semaine sur 12 semaines ; totaux de l'année.
 - Forme du jour. — **Livré** : nuit courte, variabilité cardiaque en baisse ou pouls au repos plus haut → version allégée proposée ; niveau et raisons sans chiffre hors de la zone santé ; pas un avis médical.
 - Treks (17 décembre 2026). — **Livré** : Sport › Treks, avec les totaux (distance, dénivelé, jours de marche, nuits dehors), la carte de toutes les traces centrée sur la Belgique (survol : nom, kilomètres et date ; clic : la fiche), la liste, et les treks de plusieurs jours (étapes reliées, nuits en vert sur la carte et dans la liste). Fiche : distance, dénivelé, temps, calories, température, compagnons (Contacts). Sources : l'archive Strava ([importer-archive-strava.md](../runbooks/importer-archive-strava.md)) et la route envoyée par Apple Santé.
-- Matériel. — **Livré** : vélos et chaussures, kilomètres comptés sur les séances, entretiens par intervalle de kilomètres, compteur de Strava affiché pour comparer.
+- Matériel. — **Livré** : vélos et chaussures, kilomètres comptés sur les séances, entretiens par intervalle de kilomètres, compteur de Strava affiché pour comparer. Plan unique 39 : relié à un objet de l'inventaire par son identifiant (rien n'est recopié, un objet par matériel actif, kilomètres affichés sur la fiche de l'objet) ; le matériel retiré reste listé avec ses kilomètres.
+- Sections et aperçu (plan unique 39). — **Livré** : onglets Aperçu, Salle, Course, Trek, Autres, Matériel ; aperçu sur 7, 28 ou 90 jours (volume, fréquence, distance, dénivelé, régularité, progression contre la période d'avant) ; prévu (jours d'entraînement) et réalisé ; une mesure absente est « non mesurée », jamais zéro.
 
 ## Données et connecteurs
 
@@ -21,7 +22,7 @@ Le journal de toutes les séances, la rotation des séances de salle, la forme d
 - **Basic-Fit** : automatisation « Arrivée » de Raccourcis sur `POST /api/capture/sport` avec un jeton « Sport ». Pas à pas : [raccourci-basic-fit.md](../runbooks/raccourci-basic-fit.md).
 - **Strava** (application d'Alex, OAuth, lecture seule) : activités des 7 derniers jours et matériel, **affichés seulement** (cache de 7 jours, jamais chez Claude). Pas à pas : [brancher-strava.md](../runbooks/brancher-strava.md).
 
-Lot 20 : montre **Garmin**. Séances, sommeil, pas et pouls au repos passent par Apple Santé (Garmin Connect y écrit) ; la Body Battery et la variabilité cardiaque de la nuit arrivent par l'API personnelle de Garmin (connecteur `garmin`, toutes les six heures). Une valeur par jour et par mesure : Garmin passe devant Apple Santé pour ces deux mesures ([runbook](../runbooks/brancher-garmin.md)).
+Lot 20 : montre **Garmin**. Séances, sommeil, pas et pouls au repos passent par Apple Santé (Garmin Connect y écrit ; la même séance écrite aussi par l'iPhone n'est comptée qu'une fois depuis le plan unique 39) ; la Body Battery et la variabilité cardiaque de la nuit arrivent par l'API personnelle de Garmin (connecteur `garmin`, toutes les six heures). Une valeur par jour et par mesure : Garmin passe devant Apple Santé pour ces deux mesures ([runbook](../runbooks/brancher-garmin.md)).
 
 ## Automatisations
 
@@ -39,7 +40,7 @@ Types inscrits dans la table `items` (catalogue `src/lib/items/kinds.ts`) : `wor
 
 ## Liens avec les autres modules
 
-Santé (mesures chiffrées, forme du jour), Journal (séances et lieux de la journée, habitudes cochées seules), Tâches (entretien du matériel), Cockpit (séance du jour et sa fenêtre — exercices, la dernière fois, forme du jour masquée sans reconfirmation, « Démarrer la séance » omis si elle est faite : plan unique 20 ; arrivée à confirmer), briefing du matin (« Séance prévue aujourd'hui », ajouté hors de Claude), Hall of Fame (médailles, plus tard).
+Santé (mesures chiffrées, forme du jour), Journal (séances et lieux de la journée, habitudes cochées seules), Tâches (entretien du matériel), Inventaire (matériel relié à un objet, plan unique 39), Cockpit (séance du jour et sa fenêtre — exercices, la dernière fois, forme du jour masquée sans reconfirmation, « Démarrer la séance » omis si elle est faite : plan unique 20 ; arrivée à confirmer), briefing du matin (« Séance prévue aujourd'hui », ajouté hors de Claude), Hall of Fame (médailles, plus tard).
 
 ## Notes
 
@@ -48,14 +49,15 @@ Rien du sport ne part chez Claude. Les séances ne sont pas chiffrées (ce sont 
 ## Points ouverts
 
 - Le niveau « Standard » de l'API Strava demande un abonnement Strava au développeur (Alex) depuis juin 2026 : sans lui, Strava reste débranché, le module marche sans.
-- Plan de course (séances vers un objectif de course), segments, comparaison entre deux périodes : plus tard.
+- Plan de course (séances vers un objectif de course), segments : plus tard (étapes 42 et 43). La comparaison avec la période d'avant est faite (étape 39).
+- Le seuil « même activité » (10 minutes, durées proches) est à confirmer sur de vrais envois d'Alex.
 - Médailles et records dans le Hall of Fame : avec ce module.
 
 ## Contrat du module
 
 Détail technique : [src/domains/sport/README.md](../../src/domains/sport/README.md).
 
-- **Tables** (migration 0018) : `sport_settings`, `sport_routines`, `sport_equipment`, `workouts`, `sport_maintenance`, `sport_goals`, `sport_medals`, `sport_skills`, `sport_skill_steps`, `sport_readiness`, `apple_health_receipts`, `strava_activities`, `strava_gear` ; les mesures dans `health_metrics` (module Santé).
+- **Tables** (migration 0018 ; `workouts.health_alias_ids` et `sport_equipment.inventory_item_id` depuis `202612201442_sport_apercu_materiel`) : `sport_settings`, `sport_routines`, `sport_equipment`, `workouts`, `sport_maintenance`, `sport_goals`, `sport_medals`, `sport_skills`, `sport_skill_steps`, `sport_readiness`, `apple_health_receipts`, `strava_activities`, `strava_gear` ; les mesures dans `health_metrics` (module Santé).
 - **Événements émis** : `sport.workout_recorded`, `sport.arrival_noted`, `sport.workout_dismissed`, `sport.workout_changed`, `sport.health_received`, `sport.goal_achieved`, `sport.medal_earned`, `sport.record_set`, `sport.skill_progressed`, `sport.maintenance_done`, `health.metrics_received`, plus `item.*` et `connector.sync_*`.
 - **Événements écoutés** : `sport.workout_recorded` (« Séance enregistrée seule », « Habitudes cochées seules »), `health.metrics_received` (« Séance adaptée à la forme », « Habitudes cochées seules »).
 - **Écrans** : `/sport`, `/sport/seances`, `/sport/seances/[id]`, `/sport/plan`, `/sport/progres`, `/sport/materiel`, Réglages › Sport, `/sante/mesures`, panneau « Sport » du cockpit.

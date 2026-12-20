@@ -14,6 +14,8 @@ import { OBJECT_CATEGORIES, WARRANTY_LABELS, warrantyState } from "@/domains/inv
 import { furnitureOfObject, placesOf, shelfTargets } from "@/domains/inventory/library";
 import { listLoans } from "@/domains/inventory/loans";
 import { documentCandidates, getObject, objectDocuments, objectPlaces, objectPurchase } from "@/domains/inventory/objects";
+import { equipmentForObject, EQUIPMENT_LABELS } from "@/domains/sport/equipment";
+import { formatKm } from "@/domains/sport/format";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -41,6 +43,8 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
       shelfTargets(pool, "home"),
       shelfTargets(pool, "homestead"),
     ]);
+  // Plan unique 39 : le matériel de sport que cet objet est, s'il est relié (kilométrage lu dans Sport, jamais recopié ici).
+  const sportEquipment = await equipmentForObject(pool, id);
   const targets = { home: homeTargets, homestead: homesteadTargets };
   const linkedDocs = new Set(documents.map((d) => d.id));
   const open = loans.find((l) => !l.returnedOn);
@@ -199,6 +203,16 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
             }))}
           />
         </Panel>
+        {sportEquipment && (
+          <Panel id="sport" title="Matériel de sport" span={12}>
+            <p className="coverage-note">
+              {EQUIPMENT_LABELS[sportEquipment.kind]} suivi dans <Link href="/sport/materiel">Sport › Matériel</Link> :{" "}
+              <b>{formatKm(sportEquipment.km)}</b>, {sportEquipment.sessions} séance{sportEquipment.sessions > 1 ? "s" : ""}
+              {sportEquipment.retiredAt ? " (retiré)" : ""}.
+            </p>
+          </Panel>
+        )}
+
         <Panel id="pret" title="Prêt" span={8}>
           {open ? (
             <div className="cluster">
