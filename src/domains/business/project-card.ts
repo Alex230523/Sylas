@@ -12,9 +12,10 @@ import { HISTORY_RANGES, type HistoryRange } from "./format";
  * pour Tigerstorm, les versements de la société pour Prêt. La fenêtre les montre ; la carte en tire ses
  * actions.
  */
-export const PROJECT_FEATURES: Record<string, { allowances?: boolean; funding?: boolean; payouts?: boolean }> = {
+export const PROJECT_FEATURES: Record<string, { allowances?: boolean; funding?: boolean; payouts?: boolean; activity?: boolean }> = {
   tigerstorm: { allowances: true, funding: true },
-  pret: { payouts: true },
+  // Plan unique 33 : `activity` = le projet est une application vendue (clients, revenus de la société, support, dépôt).
+  pret: { payouts: true, activity: true },
 };
 
 /** Ce qu'une action de carte ouvre dans la fenêtre du projet (`?action=`). */

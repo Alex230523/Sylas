@@ -54,7 +54,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 30  | Fenêtre projet commune                                      | 07, 29     | **fait**     | #155, voir ci-dessous |
 | 31  | Tigerstorm : club et défraiements                           | 30         | **fait**     | #156, voir ci-dessous |
 | 32  | Tigerstorm : finances du club                               | 30, 25     | **fait**     | #157, voir ci-dessous |
-| 33  | PRÊT : activité et support                                  | 30         | à faire      |                       |
+| 33  | PRÊT : activité et support                                  | 30         | **fait**     | voir ci-dessous       |
 | 34  | PRÊT : revenus personnels                                   | 30         | à faire      |                       |
 | 35  | Contacts : fusion avec accord                               | 03         | à faire      |                       |
 | 36  | Santé : contacts d'urgence                                  | 35         | à faire      |                       |
@@ -764,6 +764,38 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 **Sources manquantes.** Le compte du club n'est relié que si un budget d'Actual est rangé sous la casquette Tigerstorm. Le rapprochement est manuel (pas de proposition automatique par bénéficiaire). Les dépenses ne sont pas ventilées par saison au-delà du total.
 
 **Non vérifié ici.** Le vrai budget du club dans Actual ; Safari et l'iPhone.
+
+## Étape 33 — PRÊT : activité et support
+
+**Existant (vérifié sur `main`, def7d0b).** La fenêtre commune (étape 30) avait déjà le choix 7 jours / 1 mois / 1 an, les indicateurs génériques d'une application avec leur courbe, et « Ce que Prêt me rapporte ». Il manquait les revenus de la société par trimestre, les panneaux propriétaires et demandes d'aide, et l'en-tête propre à une application vendue. La maquette M3 sert de référence.
+
+**Ce qui change.**
+
+- **En-tête** (Prêt seul, `PROJECT_FEATURES.pret.activity`) : teinte menthe de la casquette, initiale et période choisie en vert foncé. La ligne dit le domaine (tiré de l'adresse de l'application), l'état de la **lecture du hub** (« lue par le hub il y a 2 h », « en panne », « pas encore branchée ») et la **dernière version publiée** si le dépôt est suivi.
+- **Quatre métriques** :
+  - Unités clientes, Propriétaires inscrits, Réservations de lieux : indicateurs de l'application (clés stables du contrat, voir ci-dessous), avec leur écart sur la **période choisie** ;
+  - Revenus de l'année (société) : de Finances, du 1er janvier à aujourd'hui, comparés à la **même période de l'année d'avant**. Cette case ne suit pas la période choisie, et le dit.
+- **Revenus de la société, par trimestre** (à gauche) : barres empilées Abonnements / Commissions de location / Autres rentrées, total au-dessus. Le total est **exactement la somme des segments**. Un trimestre à venir est en pointillés, « à venir ». Les catégories d'Actual se reconnaissent à leur nom (« Abonnements », « Commissions… ») ; le reste est compté à part, jamais mêlé. Seul le budget d'Actual rangé sous la casquette Prêt compte ; dépenses et virements internes sont écartés. Graphe `role="img"` avec un résumé, légende, et « Voir en tableau ».
+- **Propriétaires de lieux** (à droite) : inscrits, avec au moins un lieu publié, lieux publiés, réservations du mois, commission du mois.
+- **Demandes d'aide** (à droite) : nombre d'ouvertes, attente de la plus ancienne, délai médian de clôture sur 90 jours ; les cinq plus urgentes, avec priorité et arrivée (application ou mail).
+- **À faire et rappels** :
+  - une tâche née d'une **échéance récurrente** (domaine, assurance…) est un « Rappel · échéance récurrente », lié à Réglages › Tâches ;
+  - une **demande d'aide** dit « Demande d'aide · mail » ou « · Prêt » ; une demande urgente est « Urgent » ;
+  - les **pull requests ouvertes** du dépôt suivi (« En revue ») et les **échecs des Actions** de 7 jours (« Échec ») ouvrent GitHub dans un nouvel onglet. **SYLAS ne fusionne rien** : aucun bouton de fusion, la décision se prend sur GitHub.
+- **Dépôt GitHub** : un champ « propriétaire/nom » dans la fenêtre (colonne `project_settings.github_repo`, migration `202612192338_pret_activite`, action `business.project.settings` existante). Le connecteur GitHub doit suivre ce dépôt ; sinon la fenêtre le dit.
+- **Panne du hub** : bandeau « la dernière lecture a échoué », chiffres de la dernière lecture réussie, lien vers Réglages › Méga hub.
+
+**Données non exposées par le hub** (documentées dans `packages/contrat-sylas/README.md`, sans inventer de route) : type d'une demande (bug, question, idée), état en ligne et dernier déploiement de l'application, factures impayées. Les revenus viennent de Finances, pas de l'application.
+
+**Tests.**
+
+- Unitaires (+10, `app-activity-33`) : sorte de revenu ; total = somme des segments ; trimestre ; écart sur l'année seulement s'il y a de quoi comparer ; demandes (ouvertes, plus ancienne, médiane sur 90 jours, ordre) ; délai lisible et « Urgent » ; domaine ; dépôt `propriétaire/nom` ; assemblage sans aucune source ; revenus suivant l'année.
+- Intégration (+6, `app-activity`) : seul le budget de la société (pas le perso, ni dépenses, ni virements), même période de l'année d'avant ; projet sans budget ; demandes ouvertes et fermées depuis 90 jours ; dépôt rien lu puis lu (autre dépôt écarté) ; réglage du dépôt sans toucher à l'étoile, adresse refusée ; tâches nées d'une échéance.
+- E2E `lot-14b` « plan 33 » : rien de branché (quatre cases vides qui disent pourquoi) ; Prêt, budget et dépôt fictifs ; en-tête ; métriques ; période qui change les unités et pas les revenus ; somme des segments au tableau ; propriétaires ; demandes ; rappel, demande, pull request et échec liés à leurs sources ; aucun bouton de fusion ; panne du hub ; 390 px ; axe.
+
+**Sources manquantes.** Prêt n'envoie pas encore ces indicateurs ; le budget de la société n'est pas encore rangé sous la casquette Prêt ; le dépôt de Prêt n'est pas encore suivi par le connecteur GitHub.
+
+**Non vérifié ici.** Les vraies données de Prêt ; Safari et l'iPhone.
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

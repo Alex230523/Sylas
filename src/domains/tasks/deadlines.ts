@@ -219,3 +219,16 @@ export async function generateDeadlineTasks(db: Queryable, actor: Actor, today =
   }
   return created;
 }
+
+/**
+ * Plan unique 33 : parmi ces tâches, celles qu'une échéance récurrente a créées (renouvellement d'un
+ * domaine, d'une assurance…). La fenêtre d'un projet les présente comme des rappels, liés à leur règle.
+ */
+export async function tasksFromDeadlines(db: Queryable, taskIds: readonly string[]): Promise<Set<string>> {
+  if (!taskIds.length) return new Set();
+  const rows = await db.query<{ task_item_id: string }>(
+    `SELECT task_item_id FROM recurring_deadline_tasks WHERE task_item_id = ANY($1::uuid[])`,
+    [taskIds],
+  );
+  return new Set(rows.rows.map((r) => r.task_item_id));
+}

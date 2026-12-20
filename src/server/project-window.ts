@@ -40,6 +40,9 @@ import {
   type ProfileLink,
   type TodoState,
 } from "@/domains/business/project-profile";
+import { companyRevenue, repoSummary, supportRequests } from "@/domains/business/app-activity";
+import { tasksFromDeadlines } from "@/domains/tasks/deadlines";
+import { buildActivity, type ProjectActivity } from "./project-activity";
 import { getPool } from "./runtime";
 
 /**
@@ -58,6 +61,8 @@ export type TodoRow = {
   sourceHref: string | null;
   sourceExternal: boolean;
   href: string;
+  /** Plan unique 33 : la ligne mène hors de SYLAS (une pull request sur GitHub). */
+  external?: boolean;
   late: boolean;
   /** Plan unique 30 : l'état calculé, dit en mots. */
   state: TodoState;
@@ -80,7 +85,9 @@ export type Indicator =
 export type ProjectWindowData = {
   context: { id: string; label: string; color: string | null };
   /** Plan unique 28 : statut et étoile du projet (sans ligne : actif, pas favori). */
-  settings: { status: ProjectStatus; favorite: boolean; description: string | null };
+  settings: { status: ProjectStatus; favorite: boolean; description: string | null; githubRepo: string | null };
+  /** Plan unique 33 : l'activité d'une application vendue (Prêt) ; null pour les autres projets. */
+  activity: ProjectActivity | null;
   /**
    * Plan unique 31 : la vie sportive d'un club (Tigerstorm) — saison en cours, chiffres envoyés par une
    * application (Parasport Manager), classement, prochain match. Null pour un projet qui n'est pas un club.
@@ -163,13 +170,27 @@ export async function loadProjectWindow(
     projectPilotage(pool, [contextId], new Date()),
   ]);
   const myApps = apps.filter((a) => a.contextId === contextId && a.enabled);
-  const [hubEntries, history] = await Promise.all([
+  const now = new Date();
+  const [hubEntries, history, revenue, requests, repo, fromDeadlines] = await Promise.all([
     Promise.all(myApps.map((a) => listHubEntries(pool, { app: a.appId, limit: 20 }, today))).then((lists) => lists.flat()),
     metricHistory(
       pool,
       myApps.map((a) => a.connectorId),
       // La tolérance du début d'une période d'un an (comparableChange) remonte un peu avant.
       addDays(today, -HISTORY_RANGES["1a"] - 40),
+    ),
+    features.activity ? companyRevenue(pool, contextId, today) : null,
+    features.activity && hubOn
+      ? supportRequests(
+          pool,
+          myApps.map((a) => a.appId),
+          now,
+        )
+      : [],
+    settings.githubRepo ? repoSummary(pool, settings.githubRepo, now) : null,
+    tasksFromDeadlines(
+      pool,
+      [...tasks, ...waitingTasks].map((t) => t.id),
     ),
   ]);
 
@@ -181,9 +202,14 @@ export async function loadProjectWindow(
         title: t.title,
         dueOn: day,
         dueTime: t.dueTime,
-        // Le contexte d'une tâche : sa liste dans Tâches › Projets, quand elle en a une.
-        source: t.projectTitle ? `Tâche · ${t.projectTitle}` : "Tâche",
-        sourceHref: t.projectId ? `/taches/projets/${t.projectId}` : null,
+        // Le contexte d'une tâche : sa liste dans Tâches › Projets, quand elle en a une ; une tâche née d'une
+        // échéance récurrente (domaine, assurance…) est un rappel, lié à sa règle (plan unique 33).
+        ...(fromDeadlines.has(t.id)
+          ? { source: "Rappel · échéance récurrente", sourceHref: "/reglages/taches" }
+          : {
+              source: t.projectTitle ? `Tâche · ${t.projectTitle}` : "Tâche",
+              sourceHref: t.projectId ? `/taches/projets/${t.projectId}` : null,
+            }),
         sourceExternal: false,
         href: `/taches/${t.id}`,
         late: Boolean(day && day < today && t.status !== "waiting"),
@@ -195,14 +221,42 @@ export async function loadProjectWindow(
       title: e.title,
       dueOn: e.dueOn,
       dueTime: null,
-      source: e.appLabel,
+      source: e.kind === "request" ? `Demande d'aide · ${e.origin === "mail" ? "mail" : e.appLabel}` : e.appLabel,
       // La source d'une entrée du méga hub : la page de l'application, quand elle la donne (adresse web seulement).
       sourceHref: e.url && /^https:\/\//.test(e.url) ? e.url : null,
       sourceExternal: true,
       href: `/elements/${e.itemId}`,
       late: Boolean(e.dueOn && e.dueOn < today),
-      state: todoState({ status: e.status, dueOn: e.dueOn, kind: e.kind }, today),
+      state: todoState({ status: e.status, dueOn: e.dueOn, kind: e.kind, priority: e.priority }, today),
     })),
+    // Plan unique 33 : ce que le dépôt attend (lu par le connecteur GitHub). SYLAS ne fusionne rien : la
+    // ligne ouvre la pull request sur GitHub, où Alex décide.
+    ...(repo?.openPulls.slice(0, 3).map((p): TodoRow => ({
+      key: `gh:${p.url}`,
+      title: p.title,
+      dueOn: null,
+      dueTime: null,
+      source: `GitHub · ${repo.repo}`,
+      sourceHref: p.url,
+      sourceExternal: true,
+      href: p.url,
+      external: true,
+      late: false,
+      state: { label: "En revue", tone: "wait" },
+    })) ?? []),
+    ...(repo?.failures.slice(0, 2).map((f): TodoRow => ({
+      key: `gh:${f.url}`,
+      title: f.title,
+      dueOn: null,
+      dueTime: null,
+      source: `GitHub Actions · ${repo.repo}`,
+      sourceHref: f.url,
+      sourceExternal: true,
+      href: f.url,
+      external: true,
+      late: false,
+      state: { label: "Échec", tone: "late" },
+    })) ?? []),
   ]
     .sort(todoOrder)
     .slice(0, 12);
@@ -312,6 +366,20 @@ export async function loadProjectWindow(
   return {
     context: { id: context.id, label: context.label, color: context.color },
     settings,
+    activity:
+      features.activity && revenue
+        ? buildActivity({
+            today,
+            appUrl: myApps.find((a) => a.appUrl)?.appUrl ?? null,
+            apps: myApps,
+            kpis,
+            revenue,
+            requests,
+            repoName: settings.githubRepo,
+            repo,
+            now,
+          })
+        : null,
     today,
     range,
     focus,

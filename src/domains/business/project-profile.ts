@@ -23,9 +23,11 @@ export type TodoState = { label: string; tone: TodoTone };
  * tâche commencée « En cours », une demande pas encore lue « Nouvelle demande ».
  */
 export function todoState(
-  row: { status: string; dueOn: string | null; waitingFor?: string | null; kind?: "task" | "request" },
+  row: { status: string; dueOn: string | null; waitingFor?: string | null; kind?: "task" | "request"; priority?: string },
   today: string,
 ): TodoState {
+  // Plan unique 33 : une demande d'aide urgente le dit avant tout le reste (maquette M3).
+  if (row.kind === "request" && row.priority === "urgent" && row.status !== "closed") return { label: "Urgent", tone: "late" };
   if (row.status === "waiting") return { label: row.waitingFor ? `On attend ${row.waitingFor}` : "En attente", tone: "wait" };
   if (row.dueOn && row.dueOn < today) return { label: "En retard", tone: "late" };
   if (row.dueOn === today) return { label: "Aujourd'hui", tone: "soon" };
