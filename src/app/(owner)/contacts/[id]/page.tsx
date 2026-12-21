@@ -288,7 +288,7 @@ export default async function PersonPage({
             <ul className="conversation-band" aria-label={`Conversations avec ${person.displayName}`}>
               {threads.map((t) => (
                 <li key={t.id}>
-                  <Link href={"/messages?contact=" + person.id}>
+                  <Link href={`/messages?fil=${t.id}`}>
                     <span className="lbl tiny">{t.kind === "direct" ? "Direct" : "Groupe"}</span>
                     <strong className="truncate">{t.title || t.platform}</strong>
                     <span className="tiny muted">

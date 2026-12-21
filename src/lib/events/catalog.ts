@@ -179,7 +179,12 @@ export const EVENT_SCHEMAS = {
   "messages.relay_changed": z.object({ accounts: count, ok: count }),
   // Communication V7 (MSG2, MSG3) : un lot de conversations rangé ; réglage d'un fil. Des nombres, jamais un nom ni un texte.
   "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
-  "messages.thread_settings_changed": z.object({ setting: z.enum(["excluded", "private", "purged", "links"]), value: z.boolean() }),
+  "messages.thread_settings_changed": z.object({
+    setting: z.enum(["excluded", "private", "purged", "links", "favorite", "pinned", "categories"]),
+    value: z.boolean(),
+  }),
+  "messages.read_changed": z.object({ read: z.boolean(), origin: z.enum(["vue", "geste"]), toSource: z.boolean() }),
+  "messages.read_reported": z.object({ marks: count }),
   // Communication V7, étape 02 : identités et liens du carnet, participation, catégories. Jamais un nom ni une valeur.
   // Communication V7, étape 04 : favori, réglage de l'annuaire, liste de contacts ; export du carnet (nombre et format).
   "crm.directory_changed": z.object({ what: z.enum(["favorite", "settings", "list"]) }),
@@ -530,6 +535,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.relay_changed": "Messages : état de la relève du Mac",
   "messages.threads_ingested": "Messages : conversations relevées",
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
+  "messages.read_changed": "Messages : lu ou non lu",
+  "messages.read_reported": "Messages : lectures reportées par le Mac",
   "crm.directory_changed": "Contacts : annuaire, favori ou liste modifié",
   "crm.exported": "Contacts : carnet exporté",
   "crm.identity_changed": "Contacts : identité ou lien modifié",

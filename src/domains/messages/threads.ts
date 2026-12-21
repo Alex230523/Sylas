@@ -40,7 +40,13 @@ export type EntryMedia = z.infer<typeof mediaSchema>;
 
 const nativeId = z.string().min(1).max(500);
 
-export type IncomingThread = { id: string; kind: ThreadKind; title?: string };
+export type IncomingThread = {
+  id: string;
+  kind: ThreadKind;
+  title?: string;
+  /** Non-lus d'après la source (MSG8, facultatif) : un fil lu sur le téléphone l'est aussi dans SYLAS. */
+  unread?: number;
+};
 export type IncomingEntry = {
   chat: string;
   id: string;
@@ -81,7 +87,17 @@ export const relayBatchInput = z.strictObject({
   account: nativeId,
   backfill: z.boolean().default(false),
   archiveComplete: z.boolean().default(false),
-  chats: z.array(z.strictObject({ id: nativeId, type: z.enum(["single", "group"]), title: z.string().max(300).optional() })).max(60),
+  chats: z
+    .array(
+      z.strictObject({
+        id: nativeId,
+        type: z.enum(["single", "group"]),
+        title: z.string().max(300).optional(),
+        // MSG8 : facultatif ; un agent plus ancien ne l'envoie pas, et rien ne change pour lui.
+        unread: z.number().int().nonnegative().max(1_000_000).optional(),
+      }),
+    )
+    .max(60),
   items: z
     .array(
       z.strictObject({
@@ -117,7 +133,7 @@ export function relayBatch(input: z.infer<typeof relayBatchInput>): ThreadBatch 
     account: input.account,
     backfill: input.backfill,
     archiveComplete: input.archiveComplete,
-    chats: input.chats.map((c) => ({ id: c.id, kind: c.type === "group" ? "group" : "direct", title: c.title })),
+    chats: input.chats.map((c) => ({ id: c.id, kind: c.type === "group" ? "group" : "direct", title: c.title, unread: c.unread })),
     entries: input.items,
   };
 }
@@ -172,6 +188,25 @@ export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadB
       if (!oldest || entry.timestamp < oldest) oldest = entry.timestamp;
       if (entry.legacy && (await attachLegacy(client, thread.id, entry, keys))) result.attached++;
     }
+    // Un rattrapage d'archives est de l'histoire : il ne fait pas monter les non-lus (MSG6, MSG8). Le curseur avance
+    // jusqu'au plus récent message rattrapé, sans jamais reculer.
+    if (batch.backfill) {
+      const reached = new Map<string, string>();
+      for (const entry of batch.entries) {
+        const thread = threads.get(entry.chat)!;
+        const key = entrySortKey(entry);
+        if (!thread.excluded && key > (reached.get(thread.id) ?? "")) reached.set(thread.id, key);
+      }
+      for (const [threadId, key] of reached)
+        await client.query(
+          `UPDATE message_threads SET read_sort_key = $2, read_at = now() WHERE id = $1 AND (read_sort_key IS NULL OR read_sort_key < $2)`,
+          [threadId, key],
+        );
+    }
+    for (const chat of batch.chats) {
+      const thread = threads.get(chat.id);
+      if (thread && chat.unread !== undefined && !thread.excluded) await syncUnreadFromSource(client, thread.id, chat.unread);
+    }
     for (const chat of batch.completeChats ?? []) {
       const thread = threads.get(chat) ?? (await ensureThread(client, keys, accountId, declared.get(chat) ?? { id: chat }));
       await client.query("UPDATE message_threads SET history_complete_at = coalesce(history_complete_at, now()) WHERE id = $1", [
@@ -219,6 +254,40 @@ async function ensureAccount(db: Queryable, keys: Keyring, batch: ThreadBatch): 
     [batch.source, batch.platform, keyedDigest(keys, batch.account, context)],
   );
   return created.rows[0]!.id;
+}
+
+/**
+ * La source dit combien de messages restent non lus (MSG8). SYLAS place son curseur pour que les N derniers
+ * entrants le soient — sauf si une lecture faite dans SYLAS attend encore d'être reportée : un état ancien de
+ * la source ne la fait pas régresser.
+ */
+async function syncUnreadFromSource(db: Queryable, threadId: string, unread: number) {
+  const pending = await db.query("SELECT 1 FROM message_read_marks WHERE thread_id = $1 AND status = 'pending'", [threadId]);
+  if (pending.rowCount) return;
+  const keys = (
+    await db.query<{ sort_key: string }>(
+      `SELECT sort_key FROM message_entries WHERE thread_id = $1 AND deleted_at IS NULL ORDER BY sort_key DESC, id DESC`,
+      [threadId],
+    )
+  ).rows;
+  const incoming = (
+    await db.query<{ sort_key: string }>(
+      `SELECT sort_key FROM message_entries WHERE thread_id = $1 AND deleted_at IS NULL AND direction = 'in' ORDER BY sort_key DESC, id DESC`,
+      [threadId],
+    )
+  ).rows;
+  let cursor: string | null;
+  if (unread === 0) cursor = keys[0]?.sort_key ?? null;
+  else if (unread > incoming.length) cursor = null;
+  else {
+    // Juste avant le N-ième entrant en partant de la fin : le message le plus récent qui le précède.
+    const firstUnread = incoming[unread - 1]!.sort_key;
+    cursor = keys.find((k) => k.sort_key < firstUnread)?.sort_key ?? null;
+  }
+  await db.query(`UPDATE message_threads SET read_sort_key = $2, read_at = now() WHERE id = $1 AND read_sort_key IS DISTINCT FROM $2`, [
+    threadId,
+    cursor,
+  ]);
 }
 
 /**
@@ -402,6 +471,13 @@ export type ThreadSummary = {
   entries: number;
   historyComplete: boolean;
   oldestSeenAt: Date | null;
+  /** MSG8 : où en est la lecture (ordre natif), et combien d'entrants la suivent. */
+  readSortKey: string | null;
+  unread: number;
+  /** MSG5 : étoile « Favori » et épinglage, distincts ; catégories du fil entier. */
+  favorite: boolean;
+  pinned: boolean;
+  categories: string[];
 };
 
 type ThreadRow = {
@@ -423,6 +499,11 @@ type ThreadRow = {
   entries: number;
   history_complete: boolean;
   oldest_seen_at: Date | null;
+  read_sort_key: string | null;
+  favorite: boolean;
+  pinned: boolean;
+  unread: number;
+  categories: string[];
 };
 
 const THREAD_SELECT = `SELECT t.id, a.platform, a.source, t.kind, t.title_encrypted, t.excluded_at IS NOT NULL AS excluded, t.private_mode,
@@ -430,7 +511,11 @@ const THREAD_SELECT = `SELECT t.id, a.platform, a.source, t.kind, t.title_encryp
     l.id AS last_id, l.direction AS last_direction, l.content_encrypted AS last_content,
     (SELECT count(*)::int FROM message_entries c WHERE c.thread_id = t.id AND c.deleted_at IS NULL) AS entries,
     (a.history_complete_at IS NOT NULL OR t.history_complete_at IS NOT NULL) AS history_complete,
-    (SELECT min(sent_at) FROM message_entries o WHERE o.thread_id = t.id) AS oldest_seen_at
+    (SELECT min(sent_at) FROM message_entries o WHERE o.thread_id = t.id) AS oldest_seen_at,
+    t.read_sort_key, t.favorite_at IS NOT NULL AS favorite, t.pinned_at IS NOT NULL AS pinned,
+    (SELECT count(*)::int FROM message_entries u WHERE u.thread_id = t.id AND u.direction = 'in' AND u.deleted_at IS NULL
+        AND (t.read_sort_key IS NULL OR u.sort_key > t.read_sort_key)) AS unread,
+    coalesce((SELECT array_agg(c.category_id ORDER BY c.category_id) FROM message_thread_categories c WHERE c.thread_id = t.id), '{}') AS categories
   FROM message_threads t JOIN message_accounts a ON a.id = t.account_id
   LEFT JOIN LATERAL (SELECT e.id, e.direction, e.content_encrypted FROM message_entries e
     WHERE e.thread_id = t.id AND e.deleted_at IS NULL ORDER BY e.sort_key DESC, e.id DESC LIMIT 1) l ON true`;
@@ -458,6 +543,11 @@ function toSummary(keys: Keyring, row: ThreadRow): ThreadSummary {
     entries: row.entries,
     historyComplete: row.history_complete,
     oldestSeenAt: row.oldest_seen_at,
+    readSortKey: row.read_sort_key,
+    unread: row.unread,
+    favorite: row.favorite,
+    pinned: row.pinned,
+    categories: row.categories,
   };
 }
 
