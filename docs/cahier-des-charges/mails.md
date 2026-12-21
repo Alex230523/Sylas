@@ -20,6 +20,8 @@ Une boîte unifiée pour les trois adresses d'Alex, où chaque mail arrive déj�
 - Lot 20 : ce qui attend Alex dans Slack — messages privés sans réponse, mentions oubliées — rejoint « Qui attend quoi » dans Aujourd'hui, avec « + Tâche » et « Ignorer ». Lecture seule. — **Livré** ([runbook](../runbooks/brancher-slack.md)). Depuis le 19/12/2026, Slack appartient au module [Messages](messages.md).
 - 19/12/2026 : un branchement Gmail ou Outlook qui échoue dit à quelle étape (application, autorisation, profil, enregistrement) et quoi vérifier ; le 403 de débit de Gmail ne se confond plus avec un manque de permission. — **Livré**.
 
+- Communication V7, étape 02 (21/12/2026) : le référentiel des 22 catégories, commun à Mails et Messages (`communication_categories`), et les catégories d'un mail (`mail_categories`, plusieurs par mail, provenance et validation). Les quatre vues Factures, Billets, Commandes et Newsletters y sont reprises ; un choix d'Alex prime et une catégorie décochée ne revient pas. Ce sont des vues : rien ne bouge chez le fournisseur. — **Livré** (modèle, action `mail.categories.set`, tests ; menu à l'étape 04).
+
 ## Données et connecteurs
 
 API Gmail (Gmail du club, Workspace de Prêt) et Microsoft Graph (Outlook perso), autorisés par OAuth avec l'application d'Alex ([runbook Gmail](../runbooks/brancher-gmail.md), [runbook Outlook](../runbooks/brancher-outlook.md)) ; Claude ([ADR 0017](../decisions/0017-ia-claude.md)).

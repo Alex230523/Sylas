@@ -180,6 +180,16 @@ export const EVENT_SCHEMAS = {
   // Communication V7 (MSG2, MSG3) : un lot de conversations rangé ; réglage d'un fil. Des nombres, jamais un nom ni un texte.
   "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
   "messages.thread_settings_changed": z.object({ setting: z.enum(["excluded", "private", "purged", "links"]), value: z.boolean() }),
+  // Communication V7, étape 02 : identités et liens du carnet, participation, catégories. Jamais un nom ni une valeur.
+  "crm.identity_changed": z.object({
+    entity: z.enum(["relation_type", "mention", "role", "link", "identity", "affiliation", "organization_project", "organization_link"]),
+    action: z.enum(["created", "updated", "removed"]),
+  }),
+  "calendar.participation_changed": z.object({
+    presence: z.enum(["unknown", "suggested", "onsite", "remote", "absent"]),
+    met: z.enum(["unknown", "met", "not_met"]),
+  }),
+  "mail.categories_changed": z.object({ categories: count }),
   "slack.waiting_synced": z.object({ waiting: count, answered: count }),
   "slack.waiting_changed": z.object({ action: z.enum(["dismissed", "task", "links"]) }),
   "parcel.updated": z.object({ status: parcelStatus }),
@@ -506,6 +516,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.relay_changed": "Messages : état de la relève du Mac",
   "messages.threads_ingested": "Messages : conversations relevées",
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
+  "crm.identity_changed": "Contacts : identité ou lien modifié",
+  "calendar.participation_changed": "Agenda : participation consignée",
+  "mail.categories_changed": "Mails : catégories modifiées",
   "slack.waiting_synced": "Slack : messages qui t'attendent relevés",
   "slack.waiting_changed": "Slack : liens, suivi ou tâche modifiés",
   "mail.send_failed": "Envoi de mail en échec",

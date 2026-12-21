@@ -15,6 +15,7 @@ import * as journal from "./journal";
 import * as mail from "./mail";
 import * as members from "./members";
 import * as messages from "./messages";
+import * as identities from "./identities";
 import * as spaces from "./spaces";
 import * as notes from "./notes";
 import * as organization from "./organization";
@@ -182,6 +183,24 @@ const ACTIONS = {
   "crm.duplicate.decide": crm.decideDuplicateAction,
   "crm.person.merge": crm.mergePeopleAction,
   "crm.merge.undo": crm.undoMergeAction,
+  "crm.relation_type.create": identities.createRelationTypeAction,
+  "crm.relation_type.archive": identities.archiveRelationTypeAction,
+  "crm.role.add": identities.addPersonRoleAction,
+  "crm.role.end": identities.endPersonRoleAction,
+  "crm.mention.create": identities.createMentionAction,
+  "crm.mention.attach": identities.attachMentionAction,
+  "crm.link.add": identities.addLinkAction,
+  "crm.link.decide": identities.decideLinkAction,
+  "crm.link.remove": identities.removeLinkAction,
+  "crm.identity.add": identities.addIdentityAction,
+  "crm.identity.remove": identities.removeIdentityAction,
+  "crm.affiliation.add": identities.addAffiliationAction,
+  "crm.affiliation.end": identities.endAffiliationAction,
+  "crm.organization.project.link": identities.linkOrganizationProjectAction,
+  "crm.organization.project.end": identities.endOrganizationProjectAction,
+  "crm.organization.link": identities.linkOrganizationsAction,
+  "agenda.participation.set": identities.setParticipationAction,
+  "mail.categories.set": identities.setMailCategoriesAction,
   "home.favorite.set": home.setFavoriteAction,
   "home.settings.update": home.updateHomeSettingsAction,
   "home.plan.update": home.updateHomeTerrainAction,
