@@ -37,6 +37,15 @@ export type ApplyContext = {
 
 export type ApplyOutcome = "created" | "updated" | "unchanged";
 
+/**
+ * Une marque ou un dossier changés dans SYLAS et pas encore confirmés chez le fournisseur gardent leur valeur
+ * locale (archivage, corbeille et restauration compris, pendant les 20 secondes d'annulation) : une relève
+ * faite entre-temps, qui rapporte l'ancien état, ne la fait pas régresser (V7 M7). Fragment SQL constant.
+ */
+const KEEP_PENDING = (column: string, remote: string, operations: string) =>
+  `CASE WHEN EXISTS (SELECT 1 FROM mail_outbox o WHERE o.mail_item_id = mail_messages.item_id AND o.status = 'pending'
+                     AND o.operation IN (${operations})) THEN ${column} ELSE ${remote} END`;
+
 export async function applyRemoteMessage(client: PoolClient, ctx: ApplyContext, raw: NormalizedMessage): Promise<ApplyOutcome> {
   const message = clampBodies(raw);
   const existing = (
@@ -56,7 +65,9 @@ export async function applyRemoteMessage(client: PoolClient, ctx: ApplyContext, 
       JSON.stringify(existing.labels) === JSON.stringify(message.labels);
     if (same) return "unchanged";
     await client.query(
-      `UPDATE mail_messages SET folder = $2, labels = $3, is_read = $4, is_starred = $5, removed_remotely_at = NULL, synced_at = now()
+      `UPDATE mail_messages SET folder = ${KEEP_PENDING("folder", "$2", "'archive', 'trash', 'untrash'")}, labels = $3,
+              is_read = ${KEEP_PENDING("is_read", "$4", "'mark_read', 'mark_unread'")},
+              is_starred = ${KEEP_PENDING("is_starred", "$5", "'star', 'unstar'")}, removed_remotely_at = NULL, synced_at = now()
         WHERE item_id = $1`,
       [existing.item_id, message.folder, message.labels, message.isRead, message.isStarred],
     );
@@ -153,7 +164,9 @@ export async function updateRemoteFlags(
   flags: { folder: MailFolder; labels: string[]; isRead: boolean; isStarred: boolean },
 ): Promise<boolean> {
   const result = await client.query(
-    `UPDATE mail_messages SET folder = $3, labels = $4, is_read = $5, is_starred = $6, synced_at = now()
+    `UPDATE mail_messages SET folder = ${KEEP_PENDING("folder", "$3::text", "'archive', 'trash', 'untrash'")}, labels = $4,
+            is_read = ${KEEP_PENDING("is_read", "$5::boolean", "'mark_read', 'mark_unread'")},
+            is_starred = ${KEEP_PENDING("is_starred", "$6::boolean", "'star', 'unstar'")}, synced_at = now()
       WHERE connector_id = $1 AND provider_id = $2
         AND (folder, labels, is_read, is_starred) IS DISTINCT FROM ($3::text, $4::text[], $5::boolean, $6::boolean)`,
     [connectorId, providerId, flags.folder, flags.labels, flags.isRead, flags.isStarred],

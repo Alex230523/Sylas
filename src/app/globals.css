@@ -1350,6 +1350,11 @@ legend {
   height: 32px;
   font-size: 12px;
 }
+.avatar[data-size="36"] {
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+}
 .avatar[data-size="56"] {
   width: 56px;
   height: 56px;
@@ -2231,6 +2236,460 @@ a.chip[aria-current="true"] {
 }
 .conversation-band a:hover {
   background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+/* ── Mails en trois colonnes (V7 M5–M7) : menu des vues, liste par conversation, fil ouvert à droite. */
+.mail-workspace {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.mail-nav,
+.mail-list-col,
+.mail-reader {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.mail-nav {
+  position: sticky;
+  top: 12px;
+  display: grid;
+  gap: 10px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 14px 10px;
+}
+.mail-nav-head {
+  display: grid;
+  gap: 8px;
+  padding: 0 6px;
+}
+.mail-nav-head .page-title {
+  font-size: 22px;
+  margin: 0;
+}
+.mail-nav-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mail-nav-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.mail-nav-list a:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.mail-nav-list a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.mail-nav-group > summary,
+.mail-nav-subgroup > summary {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.mail-nav-subgroup > summary {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.mail-nav-subgroup .mail-nav-list {
+  padding-left: 10px;
+}
+.mail-nav-foot {
+  padding: 0 10px;
+}
+.mail-split {
+  min-height: calc(100dvh - 48px);
+}
+.mail-list-col,
+.mail-reader {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.mail-list-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.mail-list-head .lbl {
+  margin: 0;
+}
+.mail-search {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.mail-search .field {
+  flex: 1;
+  min-width: 0;
+}
+.mail-segments {
+  justify-content: space-between;
+}
+.conv-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.conv-row {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+/* La case de sélection, à gauche du portrait : une cible de 44 px qui ne fait pas partie du lien. */
+.conv-check {
+  position: absolute;
+  top: 10px;
+  left: 2px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.conv-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.conv-row[data-picked] {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.conv-error {
+  margin: 8px 14px;
+}
+.selection-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+}
+.selection-bar p {
+  margin: 0;
+}
+.context-menu-scope {
+  margin: 0;
+  padding: 6px 12px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-menu-sep {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.undo-bar {
+  position: fixed;
+  z-index: 65;
+  bottom: 20px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--panel);
+  box-shadow: 0 12px 30px rgba(16, 24, 40, 0.25);
+  transform: translateX(-50%);
+}
+.undo-bar .btn {
+  background: var(--panel);
+  color: var(--text);
+}
+.snooze-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.conv-row[aria-current="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.conv-link {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  min-height: 104px;
+  padding: 14px 14px 6px 48px;
+  color: inherit;
+  text-decoration: none;
+}
+.conv-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.conv-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.conv-from {
+  flex: 1;
+  font-weight: 500;
+}
+.conv-row[data-unread] .conv-from,
+.conv-row[data-unread] .conv-subject {
+  font-weight: 700;
+}
+.conv-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+.conv-subject {
+  flex: 1;
+}
+.conv-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 12px;
+  text-align: center;
+}
+.conv-star {
+  color: var(--accent);
+}
+.conv-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--muted);
+  font-size: 13px;
+}
+.conv-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 14px 10px 96px;
+}
+/* Les gestes rapides apparaissent au survol ou au focus, par-dessus la ligne sans la décaler. */
+/* En bas à droite de la ligne : le geste ne recouvre jamais le centre, que l'on vise pour ouvrir le fil. */
+.conv-hover {
+  position: absolute;
+  bottom: 4px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 6px 16px rgba(16, 24, 40, 0.12);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--t-hover) var(--ease),
+    visibility var(--t-hover) var(--ease);
+}
+.conv-row:hover .conv-hover,
+.conv-row:focus-within .conv-hover {
+  opacity: 1;
+  visibility: visible;
+}
+.conv-hover .icon-btn {
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 16px;
+}
+.conv-actions {
+  display: flex;
+  gap: 4px;
+}
+@media (hover: none) {
+  .conv-hover {
+    position: static;
+    opacity: 1;
+    visibility: visible;
+    margin: 0 14px 10px 96px;
+    box-shadow: none;
+    flex-wrap: wrap;
+  }
+}
+.mail-reader {
+  padding: 18px 20px;
+}
+/* Les colis suivis vivent dans la zone de lecture vide : leurs liens se distinguent du texte autrement que par la couleur. */
+.mail-reader .list a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mail-reader-empty {
+  margin: 40px 0;
+  text-align: center;
+  color: var(--muted);
+}
+.mail-thread-head {
+  display: grid;
+  gap: 8px;
+}
+.mail-thread-title {
+  margin: 0;
+  font-size: 20px;
+}
+.mail-back {
+  display: none;
+}
+.thread-messages {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thread-message {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  scroll-margin-top: 12px;
+}
+.thread-message[data-unread] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.thread-new {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.thread-head {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+.thread-from {
+  margin: 0;
+  font-weight: 600;
+}
+/* Seul sur sa ligne, le nom n'est pas « dans une phrase » : il lui faut une vraie cible (WCAG 2.5.8). */
+.thread-from .person-card-trigger {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+}
+.thread-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.thread-meta {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+.thread-body {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.thread-attachments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.category-picker > summary {
+  cursor: pointer;
+  min-height: 32px;
+}
+.category-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.category-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+@media (max-width: 1023px) {
+  .mail-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mail-nav,
+  .mail-list-col,
+  .mail-reader {
+    position: static;
+    max-height: none;
+  }
+  .mail-workspace[data-open="yes"] .mail-nav,
+  .mail-workspace[data-open="yes"] .mail-list-col {
+    display: none;
+  }
+  .mail-workspace[data-open="yes"] .mail-back {
+    display: inline-flex;
+  }
+  .mail-workspace[data-open="yes"] .mail-split {
+    display: block;
+  }
+  .mail-workspace[data-open="yes"] .split-handle {
+    display: none;
+  }
+  .mail-workspace[data-open="no"] .mail-reader {
+    margin-top: 16px;
+  }
 }
 
 /* ── Orbe SYLAS ─────────────────────────────────────────────────────────── */

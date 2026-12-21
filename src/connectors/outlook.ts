@@ -240,6 +240,19 @@ export function outlookRemote(graph: GraphApi): MailRemote {
     async markRead(providerId) {
       await graph.markRead(providerId);
     },
+    async markUnread(providerId) {
+      await graph.markRead(providerId, false);
+    },
+    async trash(providerId) {
+      await graph.move(providerId, "deleteditems");
+    },
+    // Outlook ne garde pas le dossier d'origine d'un élément supprimé : il revient dans la boîte de réception.
+    async untrash(providerId) {
+      await graph.move(providerId, "inbox");
+    },
+    async setStarred(providerId, starred) {
+      await graph.setFlag(providerId, starred);
+    },
   };
 }
 

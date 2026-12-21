@@ -63,6 +63,8 @@ export type MailListItem = {
   receivedAt: Date;
   folder: MailFolder;
   isRead: boolean;
+  /** L'étoile du fournisseur, qui fait entrer dans « Important » (V7 M5). */
+  isStarred: boolean;
   handled: boolean;
   hasAttachments: boolean;
   contextId: string | null;
@@ -91,6 +93,7 @@ type ListRow = {
   received_at: Date;
   folder: MailFolder;
   is_read: boolean;
+  is_starred: boolean;
   handled_at: Date | null;
   attachment_count: number;
   context_id: string | null;
@@ -107,7 +110,7 @@ type ListRow = {
 
 const LIST_SELECT = `
   SELECT m.item_id, m.connector_id, c.label AS account_label, m.from_address, m.from_name, m.subject, i.summary, m.received_at,
-         m.folder, m.is_read, m.handled_at, jsonb_array_length(m.attachments)::int AS attachment_count,
+         m.folder, m.is_read, m.is_starred, m.handled_at, jsonb_array_length(m.attachments)::int AS attachment_count,
          i.context_id, ctx.label AS context_label, ctx.color AS context_color,
          t.status AS triage_status, t.type, t.urgency, t.due_on, t.needs_reply, t.method,
          EXISTS (SELECT 1 FROM crm_emails ce WHERE ce.email = lower(m.from_address)) AS known_sender
@@ -128,6 +131,7 @@ function toListItem(r: ListRow): MailListItem {
     receivedAt: r.received_at,
     folder: r.folder,
     isRead: r.is_read,
+    isStarred: r.is_starred,
     handled: r.handled_at !== null,
     hasAttachments: r.attachment_count > 0,
     contextId: r.context_id,
@@ -228,7 +232,7 @@ export async function getMailDetail(db: Queryable, itemId: string): Promise<Mail
       }
     >(
       `SELECT m.item_id, m.connector_id, c.label AS account_label, m.from_address, m.from_name, m.subject, i.summary, m.received_at,
-              m.folder, m.is_read, m.handled_at, jsonb_array_length(m.attachments)::int AS attachment_count,
+              m.folder, m.is_read, m.is_starred, m.handled_at, jsonb_array_length(m.attachments)::int AS attachment_count,
               i.context_id, ctx.label AS context_label, ctx.color AS context_color,
               t.status AS triage_status, t.type, t.urgency, t.due_on, t.needs_reply, t.method,
               m.to_addresses, m.cc_addresses, m.reply_to, m.sent_at, m.body_text, m.body_html, m.attachments, m.list_unsubscribe,

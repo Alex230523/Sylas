@@ -20,6 +20,14 @@ export const CATEGORY_SECTIONS = {
 export type CategorySection = keyof typeof CATEGORY_SECTIONS;
 export type CommunicationCategory = { id: string; label: string; section: CategorySection };
 
+/** Le type du tri existant qui place d'office un mail dans une catégorie, tant qu'Alex ne l'en a pas retiré. */
+export const TRIAGE_CATEGORY: Record<string, "facture" | "billet" | "commande" | "newsletter"> = {
+  factures: "facture",
+  "billets-reservations": "billet",
+  "commandes-colis": "commande",
+  newsletters: "newsletter",
+};
+
 export async function listCategories(db: Queryable): Promise<CommunicationCategory[]> {
   return (await db.query<CommunicationCategory>("SELECT id, label, section FROM communication_categories ORDER BY position")).rows;
 }
@@ -65,6 +73,15 @@ export async function setMailCategories(db: Queryable, input: z.input<typeof mai
       `UPDATE mail_categories SET validation = 'rejected', source = 'manual' WHERE mail_item_id = $1 AND NOT (category_id = ANY($2))`,
       [data.mailId, data.categoryIds],
     );
+    // La catégorie que le tri donne d'office n'a pas forcément de ligne : la décocher doit l'écarter aussi.
+    const triage = (await client.query<{ type: string | null }>("SELECT type FROM mail_triage WHERE item_id = $1", [data.mailId])).rows[0];
+    const fromTriage = Object.entries(TRIAGE_CATEGORY).find(([, type]) => type === triage?.type)?.[0];
+    if (fromTriage && !data.categoryIds.includes(fromTriage))
+      await client.query(
+        `INSERT INTO mail_categories (mail_item_id, category_id, source, validation) VALUES ($1, $2, 'manual', 'rejected')
+         ON CONFLICT (mail_item_id, category_id) DO UPDATE SET source = 'manual', validation = 'rejected'`,
+        [data.mailId, fromTriage],
+      );
     for (const id of data.categoryIds)
       await client.query(
         `INSERT INTO mail_categories (mail_item_id, category_id, source, validation) VALUES ($1, $2, 'manual', 'validated')

@@ -1,26 +1,53 @@
 import Link from "next/link";
-import { Empty } from "@/components/hud";
-import { MailList } from "@/components/mail/mail-list";
+import { Empty, Tag } from "@/components/hud";
 import { ParcelStatus } from "@/components/mail/mail-detail";
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import { formatDay } from "@/components/format";
+import { SplitPane } from "@/components/split-pane";
+import { AccountSelect } from "@/components/mail/account-select";
+import { CategoryPicker } from "@/components/mail/category-picker";
+import { ConversationActions } from "@/components/mail/conversation-actions";
+import { ConversationList } from "@/components/mail/conversation-list";
+import { UndoBar } from "@/components/mail/undo-bar";
+import { pendingUndo, snoozeOf } from "@/domains/mail/manage";
+import { snoozeChoices, snoozeLabel } from "@/domains/mail/snooze";
+import { RememberedDetails } from "@/components/mail/remembered-details";
+import { ThreadView, type ThreadMessageView } from "@/components/mail/thread-view";
 import { localDate } from "@/lib/time";
-import { countMailViews, listMailAccounts, listMails, MAIL_VIEW_LABELS, MAIL_VIEWS, type MailView } from "@/domains/mail/inbox";
-import { listOpenParcels } from "@/domains/mail/parcels";
 import { listContexts } from "@/lib/contexts/contexts";
+import { isProjectContext } from "@/lib/contexts/projects";
+import { listMailAccounts } from "@/domains/mail/inbox";
+import { CATEGORY_SECTIONS, listCategories } from "@/domains/mail/categories";
+import {
+  CONVERSATION_VIEW_LABELS,
+  CONVERSATION_VIEWS,
+  conversationCounts,
+  effectiveCategories,
+  getConversation,
+  initiallyExpanded,
+  LEGACY_VIEW_CATEGORY,
+  listConversations,
+  type ConversationView,
+} from "@/domains/mail/conversations";
+import { flagSyncStates } from "@/domains/mail/reading";
+import { listOpenParcels } from "@/domains/mail/parcels";
+import { formatAddress } from "@/domains/mail/addresses";
+import { pageAppearance } from "@/server/appearance";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Mails" };
 
-const EMPTY: Record<MailView, string> = {
-  "a-traiter": "Rien n'attend : aucun mail ne demande d'action, de réponse ou n'a d'échéance.",
+const EMPTY: Record<ConversationView, string> = {
+  important: "Aucun fil important : seule une étoile posée à la main en fait entrer un.",
   boite: "Boîte de réception vide.",
-  newsletters: "Aucune newsletter ces 60 derniers jours.",
-  factures: "Aucune facture.",
-  billets: "Aucun billet ni réservation.",
-  commandes: "Aucune commande.",
+  "a-traiter": "Rien n'attend : aucun mail ne demande d'action, de réponse ou n'a d'échéance.",
   envoyes: "Aucun mail envoyé.",
+  brouillons: "Aucun brouillon de réponse en cours.",
+  "en-attente": "Aucune conversation en attente.",
+  archives: "Aucun mail archivé.",
+  indesirables: "Aucun indésirable.",
+  corbeille: "Corbeille vide.",
   tout: "Aucun mail.",
 };
 
@@ -32,158 +59,422 @@ const STATUS: Record<string, string> = {
   cancelled: "Annulé",
 };
 
+const PRIMARY: ConversationView[] = ["important", "boite", "a-traiter"];
+const SECONDARY: ConversationView[] = ["envoyes", "brouillons", "en-attente", "archives", "indesirables", "corbeille", "tout"];
+
+const sizeLabel = (bytes: number | null | undefined) =>
+  bytes == null
+    ? null
+    : bytes < 1024
+      ? `${bytes} o`
+      : bytes < 1048576
+        ? `${Math.round(bytes / 1024)} Ko`
+        : `${(bytes / 1048576).toFixed(1)} Mo`;
+const dateLabel = new Intl.DateTimeFormat("fr-BE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Brussels" });
+
+type Params = {
+  vue?: string;
+  compte?: string;
+  projet?: string;
+  casquette?: string;
+  categorie?: string;
+  q?: string;
+  segment?: string;
+  apercu?: string;
+  fil?: string;
+  message?: string;
+};
+
 /**
- * Boîte unifiée (Gmail du club, Workspace de Prêt, Outlook perso) : chaque
- * mail arrive classé, résumé et daté par le tri (ADR 0018). Vues du cahier
- * des charges ; recherche dans le texte des mails ; colis suivis.
+ * Les Mails en trois colonnes (Communication V7, M5 à M7) : le menu des vues (comptes, Important, Boîte de
+ * réception, À traiter, projets existants, 22 catégories, dossiers), la liste par conversation, et le fil
+ * ouvert à droite. Aucun fil n'est ouvert d'office ; l'adresse garde la vue, les filtres et le fil ouvert, et
+ * les anciennes adresses (?vue=factures, /mails/<id>) répondent toujours.
  */
-export default async function MailsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ vue?: string; compte?: string; q?: string; casquette?: string }>;
-}) {
+export default async function MailsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireOwnerPage();
   const params = await searchParams;
-  const view: MailView = (MAIL_VIEWS as readonly string[]).includes(params.vue ?? "") ? (params.vue as MailView) : "a-traiter";
-  const q = params.q?.trim() || undefined;
-  const casquette = params.casquette && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(params.casquette) ? params.casquette : undefined;
   const pool = getPool();
   const today = localDate();
-  const accounts = await listMailAccounts(pool);
-  const account = accounts.find((a) => a.id === params.compte);
-  const [mails, counts, parcels, contexts] = await Promise.all([
-    // « ?casquette=tigerstorm » : les mails d'un projet (lien de sa fenêtre).
-    listMails(pool, { view: q ? "tout" : view, connectorId: account?.id, contextId: casquette, q, limit: 100 }),
-    countMailViews(pool),
-    listOpenParcels(pool, today),
+  const slug = (value?: string) => (value && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) ? value : undefined);
+  const uuid = (value?: string) => (value && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
+
+  const [accounts, contexts, categories, appearance] = await Promise.all([
+    listMailAccounts(pool),
     listContexts(pool),
+    listCategories(pool),
+    pageAppearance(),
   ]);
-  const casquetteLabel = casquette ? (contexts.find((c) => c.id === casquette)?.label ?? casquette) : null;
+  const account = accounts.find((a) => a.id === params.compte);
+  const legacyCategory = params.vue ? LEGACY_VIEW_CATEGORY[params.vue] : undefined;
+  const categoryId = categories.find((c) => c.id === (slug(params.categorie) ?? legacyCategory))?.id;
+  const projects = contexts.filter(isProjectContext);
+  const projectId = projects.find((p) => p.id === slug(params.projet))?.id;
+  // « ?casquette= » : l'ancien lien d'une fenêtre de projet, qui filtrait sur n'importe quelle casquette.
+  const casquette = !projectId ? contexts.find((c) => c.id === slug(params.casquette))?.id : undefined;
+  const view: ConversationView = (CONVERSATION_VIEWS as readonly string[]).includes(params.vue ?? "")
+    ? (params.vue as ConversationView)
+    : "a-traiter";
+  const q = params.q?.trim().slice(0, 200) || undefined;
+  const segment = params.segment === "lus" || params.segment === "non-lus" ? params.segment : "tous";
+  const summaries = params.apercu === "resume";
+  const fil = uuid(params.fil);
+
+  // Une seule fonction pour toutes les adresses : changer de vue garde le compte ; changer de segment ou
+  // d'aperçu garde la vue, la recherche et le fil ouvert.
+  const current: Record<string, string | undefined> = {
+    vue: categoryId && legacyCategory ? params.vue : view === "a-traiter" || categoryId || projectId ? undefined : view,
+    compte: account?.id,
+    projet: projectId,
+    casquette,
+    categorie: legacyCategory ? undefined : categoryId,
+    q,
+    segment: segment === "tous" ? undefined : segment,
+    apercu: summaries ? "resume" : undefined,
+    fil,
+  };
   const href = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
-    const merged = { vue: view === "a-traiter" ? undefined : view, compte: account?.id, casquette, ...patch };
-    for (const [k, v] of Object.entries(merged)) if (v) next.set(k, v);
+    for (const [k, v] of Object.entries({ ...current, ...patch })) if (v) next.set(k, v);
     const qs = next.toString();
     return qs ? `/mails?${qs}` : "/mails";
   };
+  const viewHref = (patch: Record<string, string | undefined>) =>
+    href({ vue: undefined, projet: undefined, casquette: undefined, categorie: undefined, q: undefined, fil: undefined, ...patch });
+
+  const [list, counts, conversation, parcels, undo, snooze] = await Promise.all([
+    accounts.length
+      ? listConversations(pool, {
+          view: q ? "tout" : view,
+          connectorId: account?.id,
+          projectId: projectId ?? casquette,
+          categoryId,
+          q,
+          segment,
+          keepMailId: fil,
+          limit: 100,
+        })
+      : Promise.resolve({ rows: [], total: 0 }),
+    conversationCounts(pool, account?.id),
+    fil ? getConversation(pool, fil) : Promise.resolve(null),
+    listOpenParcels(pool, today),
+    pendingUndo(pool),
+    fil ? snoozeOf(pool, fil) : Promise.resolve(null),
+  ]);
+  const choices = snoozeChoices(new Date()).map((c) => ({ id: c.id, label: c.label, at: c.at.toISOString(), atLabel: snoozeLabel(c.at) }));
+
+  const title = q
+    ? `Recherche « ${q} »`
+    : categoryId
+      ? (categories.find((c) => c.id === categoryId)?.label ?? "Catégorie")
+      : projectId || casquette
+        ? (contexts.find((c) => c.id === (projectId ?? casquette))?.label ?? "Projet")
+        : CONVERSATION_VIEW_LABELS[view];
+  const active = (patch: { vue?: ConversationView; projet?: string; categorie?: string }) =>
+    !q &&
+    ((patch.vue !== undefined && !categoryId && !projectId && !casquette && patch.vue === view) ||
+      (patch.projet !== undefined && patch.projet === projectId) ||
+      (patch.categorie !== undefined && patch.categorie === categoryId));
+  const countOf: Partial<Record<ConversationView, number>> = {
+    important: counts.important,
+    boite: counts.boite,
+    "a-traiter": counts.aTraiter,
+  };
+
+  const messages = conversation?.messages ?? [];
+  const [syncStates, latestCategories] = await Promise.all([
+    flagSyncStates(
+      pool,
+      messages.map((m) => m.itemId),
+    ),
+    messages.length ? effectiveCategories(pool, messages.at(-1)!.itemId) : Promise.resolve([]),
+  ]);
+  const threadViews: ThreadMessageView[] = messages.map((m) => ({
+    id: m.itemId,
+    from: m.from,
+    to: m.to.map(formatAddress).join(", "),
+    cc: m.cc.map(formatAddress).join(", "),
+    date: (m.sentAt ?? m.receivedAt).toISOString(),
+    dateLabel: dateLabel.format(m.sentAt ?? m.receivedAt),
+    isRead: m.isRead,
+    hasHtml: Boolean(m.bodyHtml),
+    text: m.bodyHtml ? null : m.bodyText,
+    attachments: m.attachments.filter((a) => !a.inline).map((a) => ({ name: a.filename, type: a.mimeType, size: sizeLabel(a.size) })),
+    removedRemotely: m.removedRemotely,
+    sync: syncStates.get(m.itemId) ?? { state: "synced", error: null },
+    outgoing: m.folder === "sent",
+  }));
+  const latest = messages.at(-1);
+  const lastIncoming = [...messages].reverse().find((m) => m.folder !== "sent") ?? latest;
+  const project = latest?.contextId ? projects.find((p) => p.id === latest.contextId) : undefined;
+  const sections = (Object.keys(CATEGORY_SECTIONS) as (keyof typeof CATEGORY_SECTIONS)[]).map((id) => ({
+    id,
+    label: CATEGORY_SECTIONS[id],
+    categories: categories.filter((c) => c.section === id).map(({ id: cid, label }) => ({ id: cid, label })),
+  }));
+
+  const navLink = (patch: { vue?: ConversationView; projet?: string; categorie?: string }, label: string, count?: number) => (
+    <Link
+      href={viewHref({ vue: patch.vue === "a-traiter" ? undefined : patch.vue, projet: patch.projet, categorie: patch.categorie })}
+      aria-current={active(patch) ? "page" : undefined}
+    >
+      <span className="truncate">{label}</span>
+      {count ? <span className="count">{count}</span> : null}
+    </Link>
+  );
 
   return (
-    <div className="stack">
-      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
-        <div>
+    <div className="mail-workspace" data-open={conversation ? "yes" : "no"}>
+      <nav className="mail-nav" aria-label="Vues des mails">
+        <div className="mail-nav-head">
           <h1 className="page-title">Mails</h1>
-          <p className="page-intro">
-            Chaque mail arrive classé et résumé par l&apos;IA. Une réponse ne part qu&apos;après ton clic sur « Envoyer ».
-          </p>
-          {casquetteLabel && (
-            <p className="tiny">
-              Casquette : <strong>{casquetteLabel}</strong> · <Link href={href({ casquette: undefined })}>Toutes les casquettes</Link>
-            </p>
-          )}
-        </div>
-        <div className="cluster">
-          <Link className="lnk" href="/reglages/mails">
-            Boîtes branchées →
-          </Link>
-        </div>
-      </div>
-
-      {accounts.length === 0 ? (
-        <section className="panel">
-          <Empty>
-            Aucune boîte branchée. <Link href="/reglages/mails">Brancher Gmail, Google Workspace ou Outlook</Link>.
-          </Empty>
-        </section>
-      ) : (
-        <>
-          <form className="cluster" role="search" action="/mails" style={{ alignItems: "flex-end" }}>
-            <label className="field" style={{ flex: "1 1 280px" }}>
-              <span>Chercher dans les mails</span>
-              <input className="input" type="search" name="q" defaultValue={q ?? ""} placeholder="facture assurance, feuille de match…" />
-            </label>
-            {account && <input type="hidden" name="compte" value={account.id} />}
-            <button type="submit" className="btn">
-              Chercher
-            </button>
-          </form>
-          <nav className="tabs" aria-label="Vues des mails">
-            {MAIL_VIEWS.map((id) => (
-              <Link
-                key={id}
-                href={href({ vue: id === "a-traiter" ? undefined : id })}
-                aria-current={!q && id === view ? "page" : undefined}
-              >
-                {MAIL_VIEW_LABELS[id]}
-                {id === "a-traiter" && counts["a-traiter"] > 0 && <span className="count">{counts["a-traiter"]}</span>}
-                {id === "boite" && counts.boite > 0 && <span className="count">{counts.boite}</span>}
-              </Link>
-            ))}
-          </nav>
           {accounts.length > 1 && (
-            <nav className="tabs" aria-label="Comptes">
-              <Link href={href({ compte: undefined })} aria-current={!account ? "page" : undefined}>
-                Tous les comptes
-              </Link>
-              {accounts.map((a) => (
-                <Link key={a.id} href={href({ compte: a.id })} aria-current={account?.id === a.id ? "page" : undefined}>
-                  {a.label}
-                </Link>
-              ))}
-            </nav>
+            <AccountSelect
+              accounts={accounts.map(({ id, label }) => ({ id, label }))}
+              current={account?.id ?? null}
+              hrefs={Object.fromEntries([
+                ["", href({ compte: undefined, fil: undefined })],
+                ...accounts.map((a) => [a.id, href({ compte: a.id, fil: undefined })]),
+              ])}
+            />
           )}
-          <section className="panel" aria-labelledby="vue-mails">
-            <h2 id="vue-mails" className="lbl">
-              <span>{q ? `Recherche « ${q} »` : MAIL_VIEW_LABELS[view]}</span>
-              <span>{mails.length}</span>
-            </h2>
-            <MailList mails={mails} today={today} empty={q ? "Aucun mail ne contient ces mots." : EMPTY[view]} preview />
-          </section>
-        </>
-      )}
-
-      {(view === "commandes" || parcels.length > 0) && (
-        <section className="panel" aria-labelledby="colis-titre" id="colis">
-          <h2 id="colis-titre" className="lbl">
-            <span>Colis suivis</span>
-            <span>{parcels.length}</span>
-          </h2>
-          {parcels.length === 0 ? (
-            <Empty>Aucun colis en route ni retournable.</Empty>
+        </div>
+        <ul className="mail-nav-list">
+          {PRIMARY.map((id) => (
+            <li key={id}>{navLink({ vue: id }, CONVERSATION_VIEW_LABELS[id], countOf[id])}</li>
+          ))}
+        </ul>
+        <RememberedDetails id="projets" className="mail-nav-group" defaultOpen summary="Projets">
+          {projects.length === 0 ? (
+            <p className="tiny muted">Aucun projet.</p>
           ) : (
-            <ul className="list" style={{ gap: 10 }}>
-              {parcels.map((p) => (
-                <li key={p.itemId} className="row" style={{ alignItems: "center", flexWrap: "wrap" }}>
-                  <span>
-                    <Link href={`/elements/${p.itemId}`}>{p.title}</Link>
-                    <span className="mono tiny muted">
-                      {" "}
-                      · {STATUS[p.status]}
-                      {p.expectedOn && p.status !== "delivered" ? ` · attendu ${formatDay(p.expectedOn)}` : ""}
-                      {p.returnUntil && p.status === "delivered" ? ` · retour jusqu'au ${formatDay(p.returnUntil)}` : ""}
-                    </span>
-                    {p.trackingUrl && (
-                      <>
-                        {" "}
-                        <a className="tiny" href={p.trackingUrl} target="_blank" rel="noopener noreferrer">
-                          Suivi
-                        </a>
-                      </>
-                    )}
-                  </span>
-                  <span className="cluster">
-                    {/* La fenêtre du colis (plan unique 21) : contenu, suivi, retour, « Marquer reçu ». */}
-                    <FicheButton fiche={`colis:${p.itemId}`} className="btn small" label={`Fenêtre du colis : ${p.title}`}>
-                      Fenêtre
-                    </FicheButton>
-                    <ParcelStatus id={p.itemId} status={p.status} />
-                  </span>
-                </li>
+            <ul className="mail-nav-list">
+              {projects.map((p) => (
+                <li key={p.id}>{navLink({ projet: p.id }, p.label)}</li>
               ))}
             </ul>
           )}
+        </RememberedDetails>
+        <RememberedDetails id="categories" className="mail-nav-group" defaultOpen summary="Catégories">
+          {sections.map((section) => (
+            <RememberedDetails
+              key={section.id}
+              id={`categories-${section.id}`}
+              className="mail-nav-subgroup"
+              defaultOpen={section.categories.some((c) => c.id === categoryId)}
+              summary={section.label}
+            >
+              <ul className="mail-nav-list">
+                {section.categories.map((c) => (
+                  <li key={c.id}>{navLink({ categorie: c.id }, c.label)}</li>
+                ))}
+              </ul>
+            </RememberedDetails>
+          ))}
+        </RememberedDetails>
+        <ul className="mail-nav-list">
+          {SECONDARY.map((id) => (
+            <li key={id}>{navLink({ vue: id }, CONVERSATION_VIEW_LABELS[id])}</li>
+          ))}
+        </ul>
+        <p className="tiny mail-nav-foot">
+          <Link href="/mails/digest">Digest des newsletters</Link> · <Link href="/reglages/mails">Boîtes branchées</Link>
+        </p>
+      </nav>
+
+      <SplitPane
+        view="mails"
+        handle="liste"
+        label="Largeur de la liste des mails"
+        min={300}
+        max={560}
+        initial={380}
+        saved={{ large: appearance.paneSizes["mails@large"], bureau: appearance.paneSizes["mails@bureau"] }}
+        className="mail-split"
+      >
+        <section className="mail-list-col" aria-labelledby="vue-mails">
+          <header className="mail-list-head">
+            <h2 id="vue-mails" className="lbl">
+              <span>{title}</span>
+              <span>{list.total}</span>
+            </h2>
+            {/* Le nouveau mail arrive avec l'éditeur (étape 07) : le bouton n'est pas montré avant d'exister. */}
+            <form className="mail-search" role="search" action="/mails">
+              <label className="field">
+                <span>Chercher dans les mails</span>
+                <input className="input" type="search" name="q" defaultValue={q ?? ""} placeholder="Expéditeur, objet, contenu…" />
+              </label>
+              {account && <input type="hidden" name="compte" value={account.id} />}
+              <button type="submit" className="btn">
+                Chercher
+              </button>
+              {q && (
+                <Link className="btn" href={href({ q: undefined, fil: undefined })}>
+                  Effacer
+                </Link>
+              )}
+            </form>
+            <div className="cluster mail-segments">
+              <nav className="tabs" aria-label="Filtrer par lecture">
+                {(["tous", "lus", "non-lus"] as const).map((s) => (
+                  <Link key={s} href={href({ segment: s === "tous" ? undefined : s })} aria-current={segment === s ? "page" : undefined}>
+                    {s === "tous" ? "Tous" : s === "lus" ? "Lus" : "Non lus"}
+                  </Link>
+                ))}
+              </nav>
+              <Link className="btn small" href={href({ apercu: summaries ? undefined : "resume" })}>
+                {summaries ? "Résumé IA" : "Extrait"}
+                <span className="sr"> — passer {summaries ? "à l'extrait" : "au résumé IA"}</span>
+              </Link>
+            </div>
+            {(account || casquette || segment !== "tous") && (
+              <p className="tiny">
+                Filtres actifs :{" "}
+                {[
+                  account?.label,
+                  casquette && `casquette ${contexts.find((c) => c.id === casquette)?.label}`,
+                  segment !== "tous" && (segment === "lus" ? "lus" : "non lus"),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}{" "}
+                · <Link href={href({ compte: undefined, casquette: undefined, segment: undefined, fil: undefined })}>Réinitialiser</Link>
+              </p>
+            )}
+          </header>
+          {accounts.length === 0 ? (
+            <Empty>
+              Aucune boîte branchée. <Link href="/reglages/mails">Brancher Gmail, Google Workspace ou Outlook</Link>.
+            </Empty>
+          ) : (
+            <ConversationList
+              rows={list.rows.map((r) => ({
+                ...r,
+                receivedAt: r.receivedAt.toISOString(),
+                snooze: r.snooze ? { until: r.snooze.until.toISOString(), back: r.snooze.back } : null,
+              }))}
+              today={today}
+              selected={fil ?? null}
+              summaries={summaries}
+              base={href({ fil: undefined })}
+              trashView={view === "corbeille" && !categoryId && !projectId && !casquette}
+              snoozeChoices={choices}
+              empty={q ? "Aucun mail ne contient ces mots." : categoryId || projectId || casquette ? "Aucun mail ici." : EMPTY[view]}
+            />
+          )}
         </section>
-      )}
+
+        <section className="mail-reader" aria-label="Lecture">
+          {!conversation || !latest ? (
+            <div className="stack">
+              <p className="mail-reader-empty">{fil ? "Ce fil n'existe plus." : "Sélectionne une conversation."}</p>
+              {(categoryId === "commandes-colis" || parcels.length > 0) && (
+                <section className="panel" aria-labelledby="colis-titre" id="colis">
+                  <h2 id="colis-titre" className="lbl">
+                    <span>Colis suivis</span>
+                    <span>{parcels.length}</span>
+                  </h2>
+                  {parcels.length === 0 ? (
+                    <Empty>Aucun colis en route ni retournable.</Empty>
+                  ) : (
+                    <ul className="list" style={{ gap: 10 }}>
+                      {parcels.map((p) => (
+                        <li key={p.itemId} className="row" style={{ alignItems: "center", flexWrap: "wrap" }}>
+                          <span>
+                            <Link href={`/elements/${p.itemId}`}>{p.title}</Link>
+                            <span className="mono tiny muted">
+                              {" "}
+                              · {STATUS[p.status]}
+                              {p.expectedOn && p.status !== "delivered" ? ` · attendu ${formatDay(p.expectedOn)}` : ""}
+                              {p.returnUntil && p.status === "delivered" ? ` · retour jusqu'au ${formatDay(p.returnUntil)}` : ""}
+                            </span>
+                            {p.trackingUrl && (
+                              <>
+                                {" "}
+                                <a className="tiny" href={p.trackingUrl} target="_blank" rel="noopener noreferrer">
+                                  Suivi
+                                </a>
+                              </>
+                            )}
+                          </span>
+                          <span className="cluster">
+                            <FicheButton fiche={`colis:${p.itemId}`} className="btn small" label={`Fenêtre du colis : ${p.title}`}>
+                              Fenêtre
+                            </FicheButton>
+                            <ParcelStatus id={p.itemId} status={p.status} />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+            </div>
+          ) : (
+            <article className="stack mail-thread" aria-labelledby="fil-titre">
+              <header className="mail-thread-head">
+                <div className="cluster mail-thread-tools">
+                  <Link className="btn small mail-back" href={href({ fil: undefined })}>
+                    ← Liste
+                  </Link>
+                  {lastIncoming && (
+                    <Link className="btn small" href={`/mails/${lastIncoming.itemId}#reponse`}>
+                      Répondre
+                    </Link>
+                  )}
+                  <ConversationActions
+                    latestId={latest.itemId}
+                    mailIds={messages.map((m) => m.itemId)}
+                    starredIds={messages.filter((m) => m.isStarred).map((m) => m.itemId)}
+                    unreadIds={messages.filter((m) => !m.isRead && m.folder !== "sent").map((m) => m.itemId)}
+                    inboxIds={messages.filter((m) => m.folder === "inbox").map((m) => m.itemId)}
+                    inTrash={messages.every((m) => m.folder === "trash")}
+                    snooze={snooze ? snooze.toISOString() : null}
+                    snoozeChoices={choices}
+                  />
+                  <Link className="btn small" href={`/mails/${latest.itemId}`}>
+                    Plus
+                    <span className="sr"> — ouvrir la page complète du mail (tri, tâches, liens)</span>
+                  </Link>
+                </div>
+                <h2 id="fil-titre" className="mail-thread-title">
+                  {conversation.subject || "(sans objet)"}
+                </h2>
+                <p className="tiny muted cluster">
+                  <span>
+                    {latest.accountLabel} · {messages.length} message{messages.length > 1 ? "s" : ""}
+                  </span>
+                  {project && (
+                    <Tag kind="project" color={project.color}>
+                      {project.label}
+                    </Tag>
+                  )}
+                  {latestCategories.map((id) => (
+                    <Tag key={id}>{categories.find((c) => c.id === id)?.label ?? id}</Tag>
+                  ))}
+                </p>
+                <CategoryPicker key={latest.itemId} mailId={latest.itemId} sections={sections} current={latestCategories} />
+              </header>
+              {conversation.older > 0 && (
+                <p className="tiny muted" role="note">
+                  {conversation.older} message{conversation.older > 1 ? "s" : ""} plus ancien{conversation.older > 1 ? "s" : ""} de ce fil
+                  ne {conversation.older > 1 ? "sont" : "est"} pas affiché{conversation.older > 1 ? "s" : ""} ici : les 100 derniers
+                  seulement.
+                </p>
+              )}
+              <ThreadView
+                key={`${conversation.connectorId}/${latest.itemId}`}
+                messages={threadViews}
+                initiallyOpen={[...initiallyExpanded(messages, uuid(params.message))]}
+              />
+            </article>
+          )}
+        </section>
+      </SplitPane>
       <FicheHost kinds={["colis", "echeance", "mail", "tache", "projet"]} />
+      <UndoBar
+        key={undo?.group ?? "rien"}
+        pending={undo ? { group: undo.group, until: undo.until.toISOString(), label: undo.label } : null}
+      />
     </div>
   );
 }
