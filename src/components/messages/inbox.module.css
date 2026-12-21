@@ -173,3 +173,23 @@
     max-width: 75px;
   }
 }
+
+/* MSG5 : non-lus en gras avec leur nombre, favori et épinglage distincts. */
+.summary[data-unread] strong {
+  font-weight: 800;
+}
+.unread {
+  justify-self: end;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--panel) !important;
+  text-align: center;
+}
+.star {
+  color: var(--accent);
+}
+.pin {
+  font-size: 0.8em;
+}

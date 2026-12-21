@@ -1,0 +1,585 @@
+"use client";
+
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Dialog } from "../dialog";
+import { useAction, Feedback } from "../use-action";
+import { api } from "../use-api";
+
+/**
+ * Une conversation ouverte (Communication V7, MSG7 et MSG8) : les messages du plus ancien au plus récent, rangés
+ * par jour (heure de Bruxelles), « Nouveaux messages » avant le premier entrant non lu, bulles reçues à gauche et
+ * envoyées à droite. Si on est en bas, les nouveaux messages suivent ; sinon la position reste et un bouton dit
+ * combien sont arrivés. Les pages anciennes se chargent sans saut ; la recherche garde la position d'origine.
+ *
+ * Lecture : seulement quand la conversation a été ouverte volontairement, que l'onglet est visible et que le
+ * dernier message affiché l'est vraiment, un court instant ; le curseur ne recule jamais. Ni la relève, ni le
+ * survol, ni la liste ne marquent rien. Aucun accusé n'est envoyé à qui que ce soit.
+ */
+type Media = { type: string; name?: string; size?: number; mime?: string; duration?: number; voice?: boolean };
+type Entry = {
+  id: string;
+  direction: "in" | "out";
+  author: string | null;
+  text: string;
+  media: Media[];
+  kind: string;
+  sentAt: string;
+  editedAt: string | null;
+  deleted: boolean;
+  truncated: boolean;
+  textLength: number;
+  replyTo: string | null;
+  sortKey: string;
+};
+type Page = { entries: Entry[]; hasMore: boolean };
+
+const day = new Intl.DateTimeFormat("fr-BE", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Europe/Brussels",
+});
+const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" });
+const time = new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Brussels" });
+const SEEN_DELAY_MS = 700;
+
+/** Les liens d'un message deviennent cliquables (http et https seulement) ; le reste est du texte. */
+function withLinks(text: string): ReactNode[] {
+  return text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) =>
+    /^https?:\/\//.test(part) ? (
+      <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow">
+        {part}
+      </a>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  );
+}
+
+const sizeLabel = (bytes?: number) =>
+  bytes === undefined
+    ? null
+    : bytes < 1024
+      ? `${bytes} o`
+      : bytes < 1048576
+        ? `${Math.round(bytes / 1024)} Ko`
+        : `${(bytes / 1048576).toFixed(1)} Mo`;
+const MEDIA_LABELS: Record<string, string> = { image: "Image", video: "Vidéo", audio: "Audio", file: "Fichier", other: "Pièce jointe" };
+
+export function ThreadConversation({
+  threadId,
+  title,
+  group,
+  platform,
+  readSortKey,
+  lastMessageAt,
+  unread,
+  voluntary,
+  favorite,
+  pinned,
+  categories,
+  categoryOptions,
+}: {
+  threadId: string;
+  title: string;
+  group: boolean;
+  platform: string;
+  /** Le curseur de lecture à l'ouverture : « Nouveaux messages » se place juste après. */
+  readSortKey: string | null;
+  /** Change quand la relève apporte du nouveau : la conversation se recharge. */
+  lastMessageAt: number;
+  unread: number;
+  /** Ouverte par Alex (et non présélectionnée par la liste) : seule une ouverture volontaire marque lu. */
+  voluntary: boolean;
+  favorite: boolean;
+  pinned: boolean;
+  categories: string[];
+  categoryOptions: { section: string; categories: { id: string; label: string }[] }[];
+}) {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState("");
+  const [arrived, setArrived] = useState(0);
+  const [marker] = useState(readSortKey);
+  const [query, setQuery] = useState("");
+  const [hit, setHit] = useState(0);
+  const [infos, setInfos] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const origin = useRef<number | null>(null);
+  const keepFrom = useRef<number | null>(null);
+  const sentUpTo = useRef<string | null>(null);
+  const { busy, error, notice, run } = useAction();
+  const router = useRouter();
+
+  const fetchPage = useCallback(
+    (before?: Entry) =>
+      api<Page>(
+        `/api/messages/fils/${threadId}/messages${before ? `?avant=${encodeURIComponent(`${before.sortKey}:${before.id}`)}` : ""}`,
+        {
+          method: "GET",
+        },
+      ),
+    [threadId],
+  );
+  const failWith = (e: unknown) => {
+    setFailed((e as Error).message || "La conversation n'a pas pu être chargée.");
+    setLoading(false);
+  };
+
+  // La page la plus récente, à l'ouverture et à chaque relève : les nouveaux messages s'ajoutent, les anciens se
+  // mettent à jour (modification, suppression) ; si on n'était pas en bas, un bouton dit combien sont arrivés.
+  useEffect(() => {
+    let live = true;
+    fetchPage()
+      .then((page) => {
+        if (!live) return;
+        setFailed("");
+        setLoading(false);
+        setEntries((current) => {
+          const fresh = page.entries.filter((e) => !current.some((c) => c.id === e.id));
+          if (current.length && !atBottom.current) setArrived((n) => n + fresh.filter((e) => e.direction === "in").length);
+          if (!current.length) setHasMore(page.hasMore);
+          const updated = current.map((c) => page.entries.find((e) => e.id === c.id) ?? c);
+          return [...updated, ...fresh];
+        });
+      })
+      .catch((e) => live && failWith(e));
+    return () => {
+      live = false;
+    };
+  }, [fetchPage, lastMessageAt]);
+
+  const loadOlder = (first: Entry) =>
+    fetchPage(first)
+      .then((page) => {
+        keepFrom.current = scroller.current ? scroller.current.scrollHeight - scroller.current.scrollTop : null;
+        setEntries((current) => [...page.entries.filter((e) => !current.some((c) => c.id === e.id)), ...current]);
+        setHasMore(page.hasMore);
+      })
+      .catch(failWith);
+
+  // Placement : en bas à la première page et quand on suivait déjà ; à la même place après une page ancienne.
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    if (!node) return;
+    if (keepFrom.current !== null) {
+      node.scrollTop = node.scrollHeight - keepFrom.current;
+      keepFrom.current = null;
+    } else if (atBottom.current) node.scrollTop = node.scrollHeight;
+  }, [entries]);
+
+  const markRead = useCallback(
+    (upTo: string) => {
+      if (sentUpTo.current === upTo) return;
+      sentUpTo.current = upTo;
+      void api("/api/messages/fils/lecture", { body: { threadId, upToEntryId: upTo, read: true, origin: "vue" } })
+        // Les compteurs de la liste et du menu suivent ; la conversation ouverte ne bouge pas.
+        .then(() => router.refresh())
+        .catch(() => {
+          sentUpTo.current = null;
+        });
+    },
+    [threadId, router],
+  );
+
+  // Le dernier message affiché, visible au moins à moitié, onglet visible, un court instant : c'est une lecture.
+  const last = entries.at(-1);
+  useEffect(() => {
+    const node = last ? document.getElementById(`bulle-${last.id}`) : null;
+    if (!voluntary || !node || !last || typeof IntersectionObserver === "undefined") return;
+    let visible = false;
+    let timer: number | undefined;
+    const arm = () => {
+      window.clearTimeout(timer);
+      if (visible && document.visibilityState === "visible") timer = window.setTimeout(() => markRead(last.id), SEEN_DELAY_MS);
+    };
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        visible = Boolean(entry && entry.intersectionRatio >= 0.5);
+        arm();
+      },
+      { root: scroller.current, threshold: [0, 0.5, 1] },
+    );
+    observer.observe(node);
+    document.addEventListener("visibilitychange", arm);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", arm);
+    };
+  }, [voluntary, last, markRead]);
+
+  const matches = useMemo(() => {
+    const words = query.trim().toLocaleLowerCase("fr");
+    return words ? entries.filter((e) => !e.deleted && e.text.toLocaleLowerCase("fr").includes(words)).map((e) => e.id) : [];
+  }, [entries, query]);
+  const goTo = (index: number) => {
+    if (!matches.length) return;
+    if (origin.current === null) origin.current = scroller.current?.scrollTop ?? 0;
+    const next = (index + matches.length) % matches.length;
+    setHit(next);
+    document.getElementById(`bulle-${matches[next]}`)?.scrollIntoView({ block: "center" });
+  };
+  const clearSearch = () => {
+    setQuery("");
+    if (scroller.current && origin.current !== null) scroller.current.scrollTop = origin.current;
+    origin.current = null;
+  };
+
+  const firstNew =
+    marker === null ? entries.find((e) => e.direction === "in")?.id : entries.find((e) => e.direction === "in" && e.sortKey > marker)?.id;
+  const authors = [...new Set(entries.filter((e) => e.direction === "in" && e.author).map((e) => e.author!))];
+  const files = entries.flatMap((e) => e.media.map((m, i) => ({ key: `${e.id}-${i}`, entry: e, media: m })));
+  const links = entries.flatMap((e) =>
+    (e.text.match(/https?:\/\/[^\s<>"]+/g) ?? []).map((url, i) => ({ key: `${e.id}-${i}`, url, entry: e })),
+  );
+
+  return (
+    <div className="thread-conv">
+      <div className="thread-conv-tools">
+        <label className="field thread-conv-search">
+          <span className="sr">Chercher dans la conversation</span>
+          <input
+            className="input"
+            type="search"
+            placeholder="Chercher dans la conversation"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setHit(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") goTo(e.shiftKey ? hit - 1 : hit + 1);
+              if (e.key === "Escape") clearSearch();
+            }}
+          />
+        </label>
+        {query && (
+          <span className="cluster" role="status">
+            <span className="tiny">{matches.length ? `${hit + 1} sur ${matches.length}` : "Aucun résultat dans les messages chargés"}</span>
+            <button type="button" className="btn small" disabled={!matches.length} onClick={() => goTo(hit - 1)}>
+              Précédent
+            </button>
+            <button type="button" className="btn small" disabled={!matches.length} onClick={() => goTo(hit + 1)}>
+              Suivant
+            </button>
+            <button type="button" className="btn small" onClick={clearSearch}>
+              Fermer la recherche
+            </button>
+          </span>
+        )}
+        <span className="cluster">
+          <button
+            type="button"
+            className="btn small"
+            aria-pressed={favorite}
+            disabled={busy}
+            onClick={() => void run(() => api("/api/messages/fils/classement", { body: { threadId, flag: "favorite", value: !favorite } }))}
+          >
+            {favorite ? "★ Favori" : "☆ Favori"}
+          </button>
+          <button
+            type="button"
+            className="btn small"
+            aria-pressed={pinned}
+            disabled={busy}
+            onClick={() => void run(() => api("/api/messages/fils/classement", { body: { threadId, flag: "pinned", value: !pinned } }))}
+          >
+            {pinned ? "Désépingler" : "Épingler"}
+          </button>
+          <button
+            type="button"
+            className="btn small"
+            disabled={busy || unread === 0}
+            onClick={() => void run(() => api("/api/messages/fils/lecture", { body: { threadId, read: true, origin: "geste" } }))}
+          >
+            Marquer tout le fil lu
+          </button>
+          <button
+            type="button"
+            className="btn small"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () => api("/api/messages/fils/lecture", { body: { threadId, read: false, origin: "geste" } }),
+                "Non lu dans SYLAS seulement : la source ne sait pas le reproduire.",
+              )
+            }
+          >
+            Marquer non lu
+          </button>
+          <button type="button" className="btn small" onClick={() => setInfos(true)} aria-haspopup="dialog">
+            Infos
+          </button>
+        </span>
+      </div>
+      <Feedback error={error} notice={notice} />
+      <div
+        ref={scroller}
+        className="thread-conv-scroll"
+        tabIndex={0}
+        role="log"
+        aria-label={`Messages de ${title}`}
+        onScroll={(e) => {
+          const node = e.currentTarget;
+          atBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48;
+          if (atBottom.current && arrived) setArrived(0);
+        }}
+      >
+        {hasMore && (
+          <button type="button" className="btn small thread-conv-older" onClick={() => entries[0] && void loadOlder(entries[0])}>
+            Messages plus anciens
+          </button>
+        )}
+        {loading && <p className="tiny muted">Chargement…</p>}
+        {failed && <p role="alert">{failed}</p>}
+        {!loading && !failed && entries.length === 0 && <p className="tiny muted">Aucun message relevé dans cette conversation.</p>}
+        {entries.map((e, i) => {
+          const previous = entries[i - 1];
+          const next = entries[i + 1];
+          const newDay = !previous || dayKey.format(new Date(previous.sentAt)) !== dayKey.format(new Date(e.sentAt));
+          const sameAsPrevious = previous && !newDay && previous.direction === e.direction && previous.author === e.author;
+          const endsSequence =
+            !next ||
+            next.direction !== e.direction ||
+            next.author !== e.author ||
+            dayKey.format(new Date(next.sentAt)) !== dayKey.format(new Date(e.sentAt));
+          const matched = matches[hit] === e.id;
+          return (
+            <Fragment key={e.id}>
+              {newDay && (
+                <p className="thread-day" role="separator">
+                  {day.format(new Date(e.sentAt))}
+                </p>
+              )}
+              {e.id === firstNew && (
+                <p className="thread-new-marker" role="note">
+                  Nouveaux messages
+                </p>
+              )}
+              <div
+                id={`bulle-${e.id}`}
+                className="msg-row"
+                data-dir={e.direction}
+                data-follow={sameAsPrevious || undefined}
+                data-match={matched || undefined}
+              >
+                {group && e.direction === "in" && !sameAsPrevious && e.author && <p className="msg-author">{e.author}</p>}
+                <div className="msg-bubble" tabIndex={-1}>
+                  {e.deleted ? (
+                    <span className="muted">Message supprimé</span>
+                  ) : (
+                    <>
+                      {e.replyTo && <p className="msg-quote">En réponse à un message précédent</p>}
+                      {e.text && <span className="msg-text">{withLinks(e.text)}</span>}
+                      {e.media.map((m, j) => (
+                        <p key={j} className="msg-media">
+                          {m.voice ? "Vocal" : (MEDIA_LABELS[m.type] ?? "Pièce jointe")}
+                          {m.name ? ` · ${m.name}` : ""}
+                          {sizeLabel(m.size) ? ` · ${sizeLabel(m.size)}` : ""}
+                          {m.duration ? ` · ${Math.round(m.duration)} s` : ""}
+                          <span className="tiny"> — à ouvrir dans {platform}</span>
+                        </p>
+                      ))}
+                      {e.truncated && (
+                        <p className="tiny">Texte coupé par la relève : {e.textLength.toLocaleString("fr-BE")} caractères à la source.</p>
+                      )}
+                    </>
+                  )}
+                </div>
+                <time className={endsSequence ? "msg-time" : "msg-time sr"} dateTime={e.sentAt}>
+                  {e.direction === "out" ? "Vous · " : ""}
+                  {time.format(new Date(e.sentAt))}
+                  {e.editedAt ? " · modifié" : ""}
+                </time>
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+      {arrived > 0 && (
+        <button
+          type="button"
+          className="btn small thread-conv-arrived"
+          onClick={() => {
+            if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+            setArrived(0);
+          }}
+        >
+          ↓ {arrived} nouveau{arrived > 1 ? "x" : ""} message{arrived > 1 ? "s" : ""}
+        </button>
+      )}
+      {infos && (
+        <ThreadInfos
+          title={title}
+          platform={platform}
+          group={group}
+          authors={authors}
+          files={files.map((f) => ({
+            key: f.key,
+            label: `${MEDIA_LABELS[f.media.type] ?? "Pièce jointe"}${f.media.name ? ` · ${f.media.name}` : ""}`,
+            at: f.entry.sentAt,
+          }))}
+          links={links.map((l) => ({ key: l.key, url: l.url, at: l.entry.sentAt }))}
+          threadId={threadId}
+          categories={categories}
+          categoryOptions={categoryOptions}
+          onClose={() => setInfos(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+const TABS = ["participants", "classement", "fichiers", "liens"] as const;
+const TAB_LABELS: Record<(typeof TABS)[number], string> = {
+  participants: "Participants",
+  classement: "Catégories",
+  fichiers: "Fichiers",
+  liens: "Liens",
+};
+
+/**
+ * « Infos » (MSG7) : une fenêtre centrée de 560 px, seulement sur ce bouton ; onglets sans changer de fil. Échap, la
+ * croix ou un clic à côté la ferment et rendent le focus au bouton (élément <dialog> natif).
+ */
+function ThreadInfos({
+  title,
+  platform,
+  group,
+  authors,
+  files,
+  links,
+  threadId,
+  categories,
+  categoryOptions,
+  onClose,
+}: {
+  title: string;
+  platform: string;
+  group: boolean;
+  authors: string[];
+  files: { key: string; label: string; at: string }[];
+  links: { key: string; url: string; at: string }[];
+  threadId: string;
+  categories: string[];
+  categoryOptions: { section: string; categories: { id: string; label: string }[] }[];
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<(typeof TABS)[number]>("participants");
+  const [chosen, setChosen] = useState(() => new Set(categories));
+  const { busy, error, notice, run } = useAction();
+  const date = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "short", timeZone: "Europe/Brussels" });
+  return (
+    <Dialog open onClose={onClose} title={title} subtitle={`${platform}${group ? " · groupe" : ""}`}>
+      <div className="thread-infos">
+        <div role="tablist" aria-label="Infos de la conversation" className="tabs">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              id={`infos-${t}`}
+              aria-selected={tab === t}
+              aria-controls={`infos-panneau-${t}`}
+              onClick={() => setTab(t)}
+            >
+              {TAB_LABELS[t]}
+            </button>
+          ))}
+        </div>
+        <div role="tabpanel" id={`infos-panneau-${tab}`} aria-labelledby={`infos-${tab}`} className="thread-infos-panel">
+          {tab === "participants" &&
+            (authors.length ? (
+              <ul className="list">
+                {authors.map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
+                <li className="muted">Vous</li>
+              </ul>
+            ) : (
+              <p className="muted">
+                Seuls les auteurs des messages relevés sont connus ; la liste complète des membres n&apos;est pas transmise.
+              </p>
+            ))}
+          {tab === "classement" && (
+            <form
+              className="stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void run(
+                  () => api("/api/messages/fils/categories", { body: { threadId, categoryIds: [...chosen] } }),
+                  "Catégories enregistrées.",
+                );
+              }}
+            >
+              <p className="tiny muted">Pour toute la conversation, jamais pour un message seul. Les mêmes catégories que les Mails.</p>
+              {categoryOptions.map((section) => (
+                <fieldset key={section.section} className="category-section">
+                  <legend className="tiny">{section.section}</legend>
+                  <div className="cluster">
+                    {section.categories.map((c) => (
+                      <label key={c.id} className="category-choice">
+                        <input
+                          type="checkbox"
+                          checked={chosen.has(c.id)}
+                          onChange={(e) =>
+                            setChosen((prev) => {
+                              const next = new Set(prev);
+                              if (e.target.checked) next.add(c.id);
+                              else next.delete(c.id);
+                              return next;
+                            })
+                          }
+                        />
+                        {c.label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+              <div>
+                <button type="submit" className="btn small primary" disabled={busy}>
+                  Enregistrer les catégories
+                </button>
+              </div>
+              <Feedback error={error} notice={notice} />
+            </form>
+          )}
+          {tab === "fichiers" &&
+            (files.length ? (
+              <ul className="list">
+                {files.map((f) => (
+                  <li key={f.key} className="row">
+                    <span>{f.label}</span>
+                    <span className="tiny muted">{date.format(new Date(f.at))}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">Aucune pièce jointe dans les messages chargés.</p>
+            ))}
+          {tab === "liens" &&
+            (links.length ? (
+              <ul className="list">
+                {links.map((l) => (
+                  <li key={l.key} className="row">
+                    <a href={l.url} target="_blank" rel="noopener noreferrer nofollow" className="truncate">
+                      {l.url}
+                    </a>
+                    <span className="tiny muted">{date.format(new Date(l.at))}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">Aucun lien dans les messages chargés.</p>
+            ))}
+        </div>
+      </div>
+    </Dialog>
+  );
+}

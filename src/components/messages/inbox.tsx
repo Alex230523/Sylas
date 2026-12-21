@@ -10,6 +10,7 @@ import { Avatar } from "../hud";
 import { SplitPane, type PaneFormat } from "../split-pane";
 import styles from "./inbox.module.css";
 import { PersonCardButton } from "../crm/person-card";
+import { ThreadConversation } from "./thread-conversation";
 
 const stamp = new Intl.DateTimeFormat("fr-BE", {
   timeZone: "Europe/Brussels",
@@ -30,6 +31,8 @@ export function MessageInbox({
   today,
   contact,
   paneSizes,
+  categoryOptions = [],
+  initialSelected,
 }: {
   items: Conversation[];
   contacts: Option[];
@@ -38,10 +41,14 @@ export function MessageInbox({
   contact?: string;
   /** Les largeurs de colonne mémorisées pour cet écran (Réglages › Apparence, M4). */
   paneSizes?: Partial<Record<PaneFormat, Record<string, number>>>;
+  /** Les 22 catégories communes, par section, pour classer une conversation entière (MSG5). */
+  categoryOptions?: { section: string; categories: { id: string; label: string }[] }[];
+  /** La conversation ouverte par un lien direct (`?fil=`). */
+  initialSelected?: string;
 }) {
   const [filters, setFilters] = useState<Filter>({ ...initialFilter, personId: contact });
   const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialSelected ?? null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const router = useRouter();
   const rows = conversations(items, filters);
@@ -163,8 +170,21 @@ export function MessageInbox({
                 onClick={() => setSelected(row.key)}
               >
                 <RowAvatar row={row} />
-                <span className={styles.summary}>
-                  <strong>{row.person || row.sender}</strong>
+                <span className={styles.summary} data-unread={row.unread ? "" : undefined}>
+                  <strong>
+                    {row.pinned && (
+                      <span className={styles.pin} aria-label="Épinglée">
+                        📌{" "}
+                      </span>
+                    )}
+                    {row.person || row.sender}
+                    {row.favorite && (
+                      <span className={styles.star} aria-label="Favori">
+                        {" "}
+                        ★
+                      </span>
+                    )}
+                  </strong>
                   {row.context && <span>{row.context}</span>}
                   <span>
                     {row.channel} · {row.channel !== "Slack" ? row.place : row.kind === "dm" ? "Privé" : row.place}
@@ -180,7 +200,13 @@ export function MessageInbox({
                     </b>
                   )}
                   {row.taskId && <span>Tâche liée</span>}
-                  {row.messages > 1 && <b>{row.messages} messages</b>}
+                  {row.unread ? (
+                    <b className={styles.unread} aria-label={`${row.unread} non lu${row.unread > 1 ? "s" : ""}`}>
+                      {row.unread}
+                    </b>
+                  ) : (
+                    row.messages > 1 && <b>{row.messages} messages</b>
+                  )}
                 </span>
               </button>
             ))}
@@ -224,19 +250,38 @@ export function MessageInbox({
                   </span>
                 </div>
               </header>
-              <div className={styles.preview}>
-                <span className="tiny muted">
-                  {active.key.startsWith("thread/")
-                    ? `Dernier message · ${active.messages} dans la conversation`
-                    : active.channel === "Slack"
-                      ? "Dernier extrait"
-                      : active.place === "Beeper"
-                        ? "Reçu via Beeper"
-                        : "Extrait partagé"}{" "}
-                  · {stamp.format(active.received)}
-                </span>
-                <p>{active.excerpt || "Ouvre la conversation pour consulter ce contenu."}</p>
-              </div>
+              {active.threadId && <OtherThreads current={active} items={items} onSwitch={(key) => setSelected(key)} />}
+              {active.threadId ? (
+                <ThreadConversation
+                  key={active.threadId}
+                  threadId={active.threadId}
+                  title={active.person || active.sender}
+                  group={active.kind === "group"}
+                  platform={active.channel}
+                  readSortKey={active.readSortKey ?? null}
+                  lastMessageAt={active.received}
+                  unread={active.unread ?? 0}
+                  voluntary={Boolean(open)}
+                  favorite={Boolean(active.favorite)}
+                  pinned={Boolean(active.pinned)}
+                  categories={active.categories ?? []}
+                  categoryOptions={categoryOptions}
+                />
+              ) : (
+                <div className={styles.preview}>
+                  <span className="tiny muted">
+                    {active.key.startsWith("thread/")
+                      ? `Dernier message · ${active.messages} dans la conversation`
+                      : active.channel === "Slack"
+                        ? "Dernier extrait"
+                        : active.place === "Beeper"
+                          ? "Reçu via Beeper"
+                          : "Extrait partagé"}{" "}
+                    · {stamp.format(active.received)}
+                  </span>
+                  <p>{active.excerpt || "Ouvre la conversation pour consulter ce contenu."}</p>
+                </div>
+              )}
               <MessageLinks key={active.key + "/" + active.revision} item={active} contacts={contacts} contexts={contexts} />
               {active.channel !== "Slack" && (
                 <div className="cluster">
@@ -262,6 +307,27 @@ export function MessageInbox({
         </section>
       </SplitPane>
     </div>
+  );
+}
+
+/**
+ * Les autres conversations directes de la même personne (MSG7), une par application et par compte : on bascule
+ * en un clic, chacune garde sa position, ses non-lus et son brouillon. Seulement pour une personne reconnue.
+ */
+function OtherThreads({ current, items, onSwitch }: { current: Conversation; items: Conversation[]; onSwitch: (key: string) => void }) {
+  const others = current.personId
+    ? items.filter((i) => i.threadId && i.kind === "dm" && i.personId === current.personId && i.key !== current.key)
+    : [];
+  if (!others.length) return null;
+  return (
+    <nav className="cluster" aria-label="Autres conversations de cette personne">
+      {others.map((o) => (
+        <button key={o.key} type="button" className="btn small" onClick={() => onSwitch(o.key)}>
+          {o.channel}
+          {o.unread ? ` · ${o.unread} non lu${o.unread > 1 ? "s" : ""}` : ""}
+        </button>
+      ))}
+    </nav>
   );
 }
 

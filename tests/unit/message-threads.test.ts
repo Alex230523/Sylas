@@ -57,6 +57,11 @@ describe("Conversations durables : parties pures", () => {
       entries: 6,
       historyComplete: false,
       oldestSeenAt: null,
+      readSortKey: null,
+      unread: 2,
+      favorite: false,
+      pinned: false,
+      categories: [],
     };
     expect(fromThread(thread)).toMatchObject({
       kind: "group",
