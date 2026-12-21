@@ -33,7 +33,21 @@ export function ThreadInventory({ rows }: { rows: InventoryRow[] }) {
     const text = `${row.title ?? ""} ${row.platform}`.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
     return words.every((w) => text.includes(w));
   });
-  const set = (path: string, id: string, value: boolean, done: string) => void run(() => api(path, { body: { id, value } }), done);
+  // La case suit le clic tout de suite (le serveur confirme ensuite) ; un échec la remet comme avant.
+  const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
+  const set = (path: string, id: string, value: boolean, done: string) => {
+    const key = `${path}/${id}`;
+    const checked = path.endsWith("exclusion") ? !value : value;
+    setOptimistic((old) => ({ ...old, [key]: checked }));
+    void run(() => api(path, { body: { id, value } }), done).then((ok) => {
+      if (!ok)
+        setOptimistic((old) => {
+          const { [key]: _, ...rest } = old;
+          return rest;
+        });
+    });
+  };
+  const checkedOf = (path: string, id: string, fallback: boolean) => optimistic[`${path}/${id}`] ?? fallback;
   return (
     <div className="stack">
       <div className="cluster">
@@ -71,7 +85,7 @@ export function ThreadInventory({ rows }: { rows: InventoryRow[] }) {
                 <label className="toggle">
                   <input
                     type="checkbox"
-                    checked={!row.excluded}
+                    checked={checkedOf("/api/messages/fils/exclusion", row.id, !row.excluded)}
                     disabled={busy}
                     aria-label={`Relever ${name}`}
                     onChange={(e) =>
@@ -88,7 +102,7 @@ export function ThreadInventory({ rows }: { rows: InventoryRow[] }) {
                 <label className="toggle">
                   <input
                     type="checkbox"
-                    checked={row.privateMode}
+                    checked={checkedOf("/api/messages/fils/prive", row.id, row.privateMode)}
                     disabled={busy}
                     aria-label={`Mode privé pour ${name}`}
                     onChange={(e) =>

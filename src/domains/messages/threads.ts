@@ -153,7 +153,7 @@ export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadB
     const declared = new Map(batch.chats.map((c) => [c.id, c]));
     const threads = new Map<string, { id: string; excluded: boolean; private: boolean }>();
     for (const chat of new Set([...declared.keys(), ...batch.entries.map((e) => e.chat)])) {
-      threads.set(chat, await ensureThread(client, keys, accountId, declared.get(chat) ?? { id: chat, kind: "direct" }));
+      threads.set(chat, await ensureThread(client, keys, accountId, declared.get(chat) ?? { id: chat }));
     }
     const touched = new Set<string>();
     let oldest: string | null = null;
@@ -173,7 +173,7 @@ export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadB
       if (entry.legacy && (await attachLegacy(client, thread.id, entry, keys))) result.attached++;
     }
     for (const chat of batch.completeChats ?? []) {
-      const thread = threads.get(chat) ?? (await ensureThread(client, keys, accountId, declared.get(chat) ?? { id: chat, kind: "direct" }));
+      const thread = threads.get(chat) ?? (await ensureThread(client, keys, accountId, declared.get(chat) ?? { id: chat }));
       await client.query("UPDATE message_threads SET history_complete_at = coalesce(history_complete_at, now()) WHERE id = $1", [
         thread.id,
       ]);
@@ -221,7 +221,11 @@ async function ensureAccount(db: Queryable, keys: Keyring, batch: ThreadBatch): 
   return created.rows[0]!.id;
 }
 
-async function ensureThread(db: Queryable, keys: Keyring, accountId: string, chat: IncomingThread) {
+/**
+ * Un fil non décrit dans le lot (le relevé n'envoie la description que des conversations qu'il vient de lister)
+ * garde son type et son nom : seul un fil décrit peut les changer. Un fil inconnu et non décrit naît « conversation ».
+ */
+async function ensureThread(db: Queryable, keys: Keyring, accountId: string, chat: Omit<IncomingThread, "kind"> & { kind?: ThreadKind }) {
   const found = await db.query<{ id: string; kind: ThreadKind; title_encrypted: string | null; excluded: boolean; private_mode: boolean }>(
     `SELECT id, kind, title_encrypted, excluded_at IS NOT NULL AS excluded, private_mode FROM message_threads
      WHERE account_id = $1 AND native_key = ANY($2) FOR UPDATE`,
@@ -232,11 +236,11 @@ async function ensureThread(db: Queryable, keys: Keyring, accountId: string, cha
   if (row) {
     const current = row.title_encrypted ? decryptField(keys, row.title_encrypted, `message_threads/${row.id}`) : null;
     // Un renommage met le nom à jour, sans changer l'identité du fil ni son exclusion.
-    if ((title && title !== current) || row.kind !== chat.kind) {
+    if ((title && title !== current) || (chat.kind && row.kind !== chat.kind)) {
       await db.query("UPDATE message_threads SET title_encrypted = $2, kind = $3 WHERE id = $1", [
         row.id,
         title ? encryptField(keys, title, `message_threads/${row.id}`) : row.title_encrypted,
-        chat.kind,
+        chat.kind ?? row.kind,
       ]);
     }
     return { id: row.id, excluded: row.excluded, private: row.private_mode };
@@ -250,7 +254,7 @@ async function ensureThread(db: Queryable, keys: Keyring, accountId: string, cha
       accountId,
       keyedDigest(keys, chat.id, THREAD_CONTEXT),
       encryptField(keys, chat.id, `message_threads/${id}/native`),
-      chat.kind,
+      chat.kind ?? "direct",
       title ? encryptField(keys, title, `message_threads/${id}`) : null,
     ],
   );

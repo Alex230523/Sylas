@@ -156,6 +156,16 @@ describe("Conversations durables", () => {
     expect((await thread("Salle fictive (renommée)")).id).toBe(t.id);
   });
 
+  it("une relève qui ne décrit pas le fil garde son type et son nom", async () => {
+    const chats = [{ id: "groupe-2", type: "group" as const, title: "Atelier fictif" }];
+    await receiveThreads(db.pool, keyring, batch([{ chat: "groupe-2", id: "a1", minute: 40, sender: "Lou Fictif" }], { chats }), "owner");
+    // Le message suivant arrive seul, sans la description du groupe (le relevé ne la renvoie pas à chaque fois).
+    await receiveThreads(db.pool, keyring, batch([{ chat: "groupe-2", id: "a2", minute: 41, sender: "Sam Fictif" }]), "owner");
+    const t = await thread("Atelier fictif");
+    expect(t.kind).toBe("group");
+    expect(t.entries).toBe(2);
+  });
+
   it("une modification met à jour la bulle d'origine ; une suppression efface son contenu et garde sa place", async () => {
     const t = await thread("Salle fictive (renommée)");
     const edited = batch([{ chat: "groupe-1", id: "g2", minute: 11, sender: "Sam Fictif", text: "Plutôt 11 h 30." }]);

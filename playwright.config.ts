@@ -88,6 +88,8 @@ export default defineConfig({
     { name: "plan-07", testMatch: "plan-07.spec.ts", dependencies: ["boutons"], use: { ...devices["Desktop Chrome"] } },
     // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
     { name: "captures", testMatch: "captures.spec.ts", dependencies: ["boutons"], use: { ...devices["Desktop Chrome"] } },
+    // Messages (19/12, contrat 2 depuis la V7) : ce parcours n'était rattaché à aucun projet, donc jamais lancé.
+    { name: "messages", testMatch: "messages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },
   ],
