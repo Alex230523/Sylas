@@ -217,6 +217,7 @@ const ACTIONS = {
   "crm.list.members": directory.changeListMembersAction,
   "crm.list.delete": directory.deleteContactListAction,
   "agenda.participation.set": identities.setParticipationAction,
+  "agenda.participation.confirm": identities.confirmParticipantsAction,
   "mail.categories.set": identities.setMailCategoriesAction,
   "home.favorite.set": home.setFavoriteAction,
   "home.settings.update": home.updateHomeSettingsAction,

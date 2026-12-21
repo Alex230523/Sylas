@@ -22,6 +22,7 @@ Une extension d'Apple Calendar, synchronisée dans les deux sens : SYLAS ne remp
 - Calendrier de Parasport Manager (matchs, entraînements) intégré. — **Livré** (abonnement .ics en lecture seule).
 
 - Communication V7, étape 02 (21/12/2026) : participants d'un événement, occurrence par occurrence (`calendar_participants`, `src/domains/calendar/participants.ts`). Trois informations distinctes : réponse à l'invitation, présence effective (sur place, à distance, absent), rencontre. Une rencontre suppose une présence sur place confirmée par Alex ; une invitation acceptée n'en est jamais une ; une série récurrente n'est jamais marquée en entier ; rien n'est écrit chez le fournisseur du calendrier. — **Livré** (modèle, action `agenda.participation.set`, tests ; écran à l'étape 06).
+- Communication V7, étape 06A (21/12/2026) : section Participants de la fiche d'un événement, occurrence par occurrence. Invités du carnet (réponse PARTSTAT du calendrier) et personnes reliées proposés sans rien écrire ; « À confirmer » après l'événement, en lot avec exceptions ; pas de rencontre en lot pour un grand événement (plus de 12 personnes) ni un appel vidéo ; ajout sans invitation ; un événement annulé n'accepte qu'une absence ; rien n'est écrit chez le fournisseur ni montré au calendrier partagé. — **Livré**.
 
 ## Données et connecteurs
 

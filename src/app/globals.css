@@ -9516,3 +9516,36 @@ strong.pw-amount {
   text-decoration: line-through;
   color: var(--muted);
 }
+
+/* ── Participants d'une occurrence (Communication V7, C8) ─────────────────────────────── */
+.participants-table th[scope="row"] {
+  font-weight: 500;
+}
+.participant-origin {
+  display: block;
+}
+.participants-table .select {
+  min-height: 44px;
+  min-width: 150px;
+}
+.participants-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.participants-confirm .list {
+  gap: 0;
+}
+.participant-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.participant-check input {
+  width: 20px;
+  height: 20px;
+}

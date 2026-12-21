@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { participationInput, setParticipation } from "../domains/calendar/participants";
+import { confirmParticipants, confirmParticipantsInput, participationInput, setParticipation } from "../domains/calendar/participants";
 import {
   addAffiliation,
   addIdentity,
@@ -212,6 +212,17 @@ export const setParticipationAction = defineAction({
   agents: "forbidden",
   input: participationInput,
   run: ({ db, actor }, input) => setParticipation(db, input, actor),
+});
+
+export const confirmParticipantsAction = defineAction({
+  name: "agenda.participation.confirm",
+  module: "agenda",
+  summary: "Relever en lot la présence des personnes cochées à une occurrence passée (sans toucher aux invitations)",
+  effect: "update",
+  // Présence et rencontre sont des faits qu'Alex confirme : aucun agent ne les déduit.
+  agents: "forbidden",
+  input: confirmParticipantsInput,
+  run: ({ db, actor }, input) => confirmParticipants(db, input, actor),
 });
 
 export const setMailCategoriesAction = defineAction({

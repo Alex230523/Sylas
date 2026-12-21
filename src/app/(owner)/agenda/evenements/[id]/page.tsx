@@ -16,6 +16,8 @@ import { EventContextForm, EventHabitForm } from "@/components/calendar/event-li
 import { eventContextSuggestions, eventPeople, linkedHabits } from "@/domains/calendar/event-links";
 import { habitBoard } from "@/domains/journal/habits";
 import { tripsCovering } from "@/domains/travel/trips";
+import { occurrenceParticipants, participationOccurrence, startedOccurrences } from "@/domains/calendar/participants";
+import { EventParticipants } from "@/components/calendar/participants";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -57,6 +59,10 @@ export default async function EventPage({
     linkedHabits(pool, [id]),
     habitBoard(pool),
   ]);
+  // V7 C8 : les participants d'UNE occurrence ; une série n'est jamais marquée en entier.
+  const participation = await participationOccurrence(pool, id, askedValid ? asked : null);
+  const participants = participation ? await occurrenceParticipants(pool, id, participation) : null;
+  const pastOccurrences = event.recurring ? await startedOccurrences(pool, id, 6) : [];
   const when = (v: ConflictVersion) =>
     v.allDay
       ? formatDayLong(localDate(v.start))
@@ -192,6 +198,34 @@ export default async function EventPage({
             </div>
           </div>
         </Panel>
+        {participants && (
+          <Panel id="participants" title="Participants" span={12} aside={<b>{participants.rows.length}</b>}>
+            <EventParticipants
+              eventId={event.id}
+              occurrenceStart={participants.occurrenceStart.toISOString()}
+              occurrenceLabel={
+                (event.recurring ? "Occurrence du " : "Le ") +
+                (event.allDay ? formatDayLong(localDate(participants.occurrenceStart)) : formatDateTime(participants.occurrenceStart))
+              }
+              occurrences={[
+                ...new Map(
+                  [...pastOccurrences, ...occurrences.slice(0, 3).map((o) => o.start), participants.occurrenceStart]
+                    .sort((a, b) => a.getTime() - b.getTime())
+                    .map((d) => [
+                      d.toISOString(),
+                      { start: d.toISOString(), label: event.allDay ? formatDayLong(localDate(d)) : formatDateTime(d) },
+                    ]),
+                ).values(),
+              ]}
+              past={participants.past}
+              cancelled={participants.cancelled}
+              video={participants.video}
+              large={participants.large}
+              rows={participants.rows.map((r) => ({ ...r, key: r.personId ?? r.mentionId ?? r.label }))}
+              outside={participants.outside}
+            />
+          </Panel>
+        )}
         <Panel id="habitude" title="Habitude" span={5}>
           <EventHabitForm
             eventId={event.id}
