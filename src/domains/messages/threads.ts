@@ -483,6 +483,24 @@ export async function listThreads(
   return { threads: page, next: rows.length > limit && tail ? { at: tail.lastMessageAt, id: tail.id } : null };
 }
 
+/**
+ * Les conversations reliées à une personne (V7 C5, bande de la fiche) : d'abord les échanges directs, puis les
+ * groupes, chacun du plus récent au plus ancien. Un fil exclu n'y figure pas ; un fil privé garde son titre
+ * mais jamais son dernier message (comme ailleurs).
+ */
+export async function threadsForPerson(db: Queryable, keys: Keyring, personId: string, limit = 12): Promise<ThreadSummary[]> {
+  const rows = (
+    await db.query<ThreadRow>(
+      `${THREAD_SELECT}
+       WHERE t.person_id = $1 AND t.excluded_at IS NULL
+       ORDER BY (t.kind = 'direct') DESC, coalesce(t.last_message_at, '-infinity') DESC, t.id DESC
+       LIMIT $2`,
+      [personId, Math.min(Math.max(limit, 1), 50)],
+    )
+  ).rows;
+  return rows.map((row) => toSummary(keys, row));
+}
+
 export async function getThread(db: Queryable, keys: Keyring, id: string): Promise<ThreadSummary | null> {
   const row = (await db.query<ThreadRow>(`${THREAD_SELECT} WHERE t.id = $1`, [id])).rows[0];
   return row ? toSummary(keys, row) : null;

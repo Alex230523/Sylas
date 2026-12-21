@@ -94,6 +94,7 @@ export default defineConfig({
     { name: "v7-apparence", testMatch: "v7-apparence.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Communication V7, étape 04A : annuaire, fiche à trois vues, organisations suivies, exports.
     { name: "v7-annuaire", testMatch: "v7-annuaire.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    { name: "v7-fiche-flottante", testMatch: "v7-fiche-flottante.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },
   ],

@@ -5,6 +5,7 @@ import { formatDateTime } from "@/components/format";
 import { MailActions, MailBody, ReplyComposer, TriageEditor } from "@/components/mail/mail-detail";
 import { AttachmentImport } from "@/components/documents/attachment-import";
 import { AddSenderToContacts } from "@/components/crm/sender-contact";
+import { PersonCardButton } from "@/components/crm/person-card";
 import { SenderContextForm } from "@/components/mail/sender-context";
 import { listContexts } from "@/lib/contexts/contexts";
 import { isModuleEnabled } from "@/lib/modules/settings";
@@ -63,8 +64,19 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
         </Link>
         <h1 className="page-title">{mail.subject || "(sans objet)"}</h1>
         <p className="page-intro">
-          De <strong>{mail.from ? formatAddress(mail.from) : senderLabel(null)}</strong> · {formatDateTime(mail.receivedAt)} ·{" "}
-          {mail.accountLabel}
+          De{" "}
+          <strong>
+            {crmOn && mail.from ? (
+              <PersonCardButton who={{ email: mail.from.address.toLowerCase() }} name={mail.from.name || mail.from.address}>
+                {formatAddress(mail.from)}
+              </PersonCardButton>
+            ) : mail.from ? (
+              formatAddress(mail.from)
+            ) : (
+              senderLabel(null)
+            )}
+          </strong>{" "}
+          · {formatDateTime(mail.receivedAt)} · {mail.accountLabel}
           {mail.contextLabel && (
             <>
               {" "}
@@ -83,7 +95,17 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
         )}
         {(mail.to.length > 0 || mail.cc.length > 0) && (
           <p className="tiny muted">
-            À {mail.to.map(formatAddress).join(", ")}
+            À{" "}
+            {crmOn
+              ? mail.to.map((a, i) => (
+                  <span key={a.address + i}>
+                    {i > 0 && ", "}
+                    <PersonCardButton who={{ email: a.address.toLowerCase() }} name={a.name || a.address}>
+                      {formatAddress(a)}
+                    </PersonCardButton>
+                  </span>
+                ))
+              : mail.to.map(formatAddress).join(", ")}
             {mail.cc.length > 0 && ` · Copie ${mail.cc.map(formatAddress).join(", ")}`}
           </p>
         )}

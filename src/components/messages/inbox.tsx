@@ -9,6 +9,7 @@ import { SlackWaitingActions } from "../today/slack-waiting";
 import { Avatar } from "../hud";
 import { SplitPane, type PaneFormat } from "../split-pane";
 import styles from "./inbox.module.css";
+import { PersonCardButton } from "../crm/person-card";
 
 const stamp = new Intl.DateTimeFormat("fr-BE", {
   timeZone: "Europe/Brussels",
@@ -206,7 +207,18 @@ export function MessageInbox({
               <header className={styles.heading}>
                 <RowAvatar row={active} />
                 <div>
-                  <h2>{active.sender}</h2>
+                  <h2>
+                    {active.personId ? (
+                      // La clé change avec la conversation : une fiche ouverte se referme, jamais l'ancienne personne ici.
+                      <PersonCardButton
+                        key={active.key + "/" + active.personId}
+                        who={{ personId: active.personId }}
+                        name={active.person || active.sender}
+                      />
+                    ) : (
+                      active.sender
+                    )}
+                  </h2>
                   <span className="soft">
                     {active.channel} · {active.channel !== "Slack" ? active.place : active.kind === "dm" ? "Message privé" : active.place}
                   </span>

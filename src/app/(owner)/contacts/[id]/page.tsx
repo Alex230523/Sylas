@@ -34,7 +34,10 @@ import { EVENT_LABELS, type EventType } from "@/lib/events/catalog";
 import { isProjectContext } from "@/lib/contexts/projects";
 import { listRelationships } from "@/domains/crm/relationships";
 import { getTask, isClosed } from "@/domains/tasks/tasks";
-import { getPool } from "@/server/runtime";
+import { getKeyring, getPool } from "@/server/runtime";
+import { isModuleEnabled } from "@/lib/modules/settings";
+import { threadsForPerson } from "@/domains/messages/threads";
+import { PhoneButton } from "@/components/crm/phone-dialog";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Contact" };
@@ -116,6 +119,7 @@ export default async function PersonPage({
     affiliations,
     personLinks,
     roles,
+    threads,
   ] = await Promise.all([
     listInteractions(pool, id, 60),
     listRelationships(pool, id),
@@ -134,6 +138,8 @@ export default async function PersonPage({
     listAffiliations(pool, { personId: id }),
     listPersonLinks(pool, id),
     listPersonRoles(pool, id),
+    // V7 C5 : les conversations reliées à la fiche, si le module Messages est allumé.
+    isModuleEnabled(pool, "messages").then((on) => (on ? threadsForPerson(pool, getKeyring(), id, 12) : [])),
   ]);
   const projects = contexts.filter((c) => isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId));
   // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
@@ -253,26 +259,70 @@ export default async function PersonPage({
     </Panel>
   );
 
+  // Un même mail relevé deux fois (reçu, puis réponse liée) n'apparaît qu'une fois : on garde une ligne par source.
+  const seenMails = new Set<string>();
+  const recentMails = past.filter((x) => {
+    if (x.kind !== "mail_received" && x.kind !== "mail_sent") return false;
+    const key = x.source?.id ?? x.id;
+    if (seenMails.has(key)) return false;
+    seenMails.add(key);
+    return true;
+  });
+  const notedMessages = past.filter((x) => x.kind === "message");
   const exchangesPanel = (
     <Panel id="echanges" title="Échanges" aside={<b>{past.length}</b>}>
-      {upcoming.length > 0 && (
-        <>
-          <p className="lbl tiny">À venir</p>
-          {interactionList(upcoming)}
-        </>
-      )}
-      {past.filter((x) => x.kind === "mail_received" || x.kind === "mail_sent" || x.kind === "message").length === 0 ? (
-        <Empty>Aucun mail ni message relevé avec cette personne.</Empty>
-      ) : (
-        interactionList(
-          past
-            .filter((x) => x.kind === "mail_received" || x.kind === "mail_sent" || x.kind === "message")
-            .slice(0, tab === "echanges" ? 200 : 5),
-        )
-      )}
-      <p className="tiny muted" style={{ marginTop: 8 }}>
-        <Link href={"/messages?contact=" + person.id}>Messages de ce contact →</Link>
-      </p>
+      <div className="stack">
+        {upcoming.length > 0 && (
+          <>
+            <p className="lbl tiny">À venir</p>
+            {interactionList(upcoming)}
+          </>
+        )}
+        <section aria-labelledby="conversations-titre">
+          <h3 id="conversations-titre" className="lbl tiny">
+            Conversations
+          </h3>
+          {threads.length === 0 ? (
+            <Empty>Aucune conversation reliée à cette fiche.</Empty>
+          ) : (
+            <ul className="conversation-band" aria-label={`Conversations avec ${person.displayName}`}>
+              {threads.map((t) => (
+                <li key={t.id}>
+                  <Link href={"/messages?contact=" + person.id}>
+                    <span className="lbl tiny">{t.kind === "direct" ? "Direct" : "Groupe"}</span>
+                    <strong className="truncate">{t.title || t.platform}</strong>
+                    <span className="tiny muted">
+                      {t.platform}
+                      {t.lastMessageAt ? ` · ${formatAgo(t.lastMessageAt)}` : ""}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section aria-labelledby="derniers-mails-titre">
+          <h3 id="derniers-mails-titre" className="lbl tiny">
+            Derniers mails
+          </h3>
+          {recentMails.length === 0 ? (
+            <Empty>Aucun mail relevé avec cette personne.</Empty>
+          ) : (
+            interactionList(recentMails.slice(0, tab === "echanges" ? 200 : 5))
+          )}
+        </section>
+        {notedMessages.length > 0 && (
+          <section aria-labelledby="messages-notes-titre">
+            <h3 id="messages-notes-titre" className="lbl tiny">
+              Messages notés
+            </h3>
+            {interactionList(notedMessages.slice(0, tab === "echanges" ? 200 : 5))}
+          </section>
+        )}
+        <p className="tiny muted">
+          <Link href={"/messages?contact=" + person.id}>Messages de ce contact →</Link>
+        </p>
+      </div>
     </Panel>
   );
 
@@ -644,9 +694,15 @@ export default async function PersonPage({
           </div>
           <div className="cluster person-actions">
             {phone ? (
-              <a className="btn" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
-                Appeler
-              </a>
+              <PhoneButton
+                personId={person.id}
+                name={person.displayName}
+                phone={phone}
+                calls={past
+                  .filter((x) => x.kind === "call")
+                  .slice(0, 5)
+                  .map((x) => ({ id: x.id, at: x.occurredAt.toISOString(), note: x.note }))}
+              />
             ) : null}
             {email ? (
               <a className="btn" href={`mailto:${email}`}>

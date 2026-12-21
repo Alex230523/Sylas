@@ -2082,6 +2082,152 @@ a.chip[aria-current="true"] {
   }
 }
 
+/* ── Fiche flottante (V7 M8) : 336 px au bord droit, par-dessus la lecture sans la déplacer. */
+.person-card-trigger {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.person-card-trigger:hover {
+  text-decoration-color: currentColor;
+}
+.floating-card {
+  position: fixed;
+  z-index: 60;
+  top: 72px;
+  right: 12px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(336px, calc(100vw - 24px));
+  max-height: calc(100dvh - 96px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-float);
+  background: var(--panel);
+  box-shadow: 0 16px 40px rgba(16, 24, 40, 0.2);
+  color: var(--text);
+  font-weight: 400;
+}
+.floating-card-head {
+  position: relative;
+  padding: 16px 48px 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.floating-card-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+.floating-card-close:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.floating-card-identity {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.floating-card-name {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.floating-card-body {
+  overflow: auto;
+  padding: 12px 16px;
+}
+.floating-card-foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.floating-card-foot .btn {
+  width: 100%;
+  justify-content: center;
+}
+.round-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.round-actions > a {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.round-actions > a > span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: 16px;
+}
+.round-actions > a:hover > span {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.floating-card-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.floating-card-facts dt {
+  color: var(--muted);
+}
+.floating-card-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Bande des conversations (V7 C5) : des cases de 84 px qu'on fait défiler, directs puis groupes. */
+.conversation-band {
+  display: grid;
+  grid-auto-columns: minmax(140px, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 4px;
+  overflow-x: auto;
+  list-style: none;
+}
+.conversation-band a {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: 84px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-float);
+  color: inherit;
+  text-decoration: none;
+}
+.conversation-band a:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
 /* ── Orbe SYLAS ─────────────────────────────────────────────────────────── */
 .orb {
   width: 96px;
