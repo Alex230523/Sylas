@@ -79,7 +79,11 @@ test("contacts : une personne créée dans SYLAS, un échange noté, son anniver
 
   await page.goto("/contacts?vue=anniversaires");
   await expect(page.getByRole("link", { name: "Marie Exemple" })).toBeVisible();
+  // Communication V7 (C7) : l'annuaire des organisations montre d'abord celles qui sont reliées à un projet ;
+  // un employeur lu sur une fiche reste dans « Toutes ».
   await page.goto("/contacts/organisations");
+  await expect(page.getByRole("link", { name: "Club Exemple" })).toHaveCount(0);
+  await page.getByRole("link", { name: /^Toutes/ }).click();
   await expect(page.getByRole("link", { name: "Club Exemple" })).toBeVisible();
   await expectNoA11yViolations(page);
 });
@@ -419,6 +423,8 @@ test("plan 35 : doublons — indices, comparatif champ par champ, fusionner, ign
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Zoé Doublon-Essai");
   await expect(page.getByText("Club Essai").first()).toBeVisible();
   await expect(page.getByText("Rappeler Zoé (essai)").first()).toBeVisible();
+  // Communication V7 (C4) : historique et cercles vivent dans l'onglet Détails de la fiche.
+  await page.getByRole("navigation", { name: "Onglets de la fiche" }).getByRole("link", { name: "Détails" }).click();
   const history = page.getByRole("region", { name: /Historique de la fiche/ });
   await expect(history.getByRole("list", { name: "Fusions" })).toContainText("« Zoe Doublon-Essai » fusionnée ici");
   await expect(history).toContainText("Contacts : fiches fusionnées");
@@ -438,7 +444,7 @@ test("plan 35 : doublons — indices, comparatif champ par champ, fusionner, ign
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan35-fiche-1440.png`, fullPage: true });
 
   // Annuler : les deux fiches redeviennent distinctes, la tâche revient à la fiche d'origine.
-  await page.goto(`/contacts/${zoe.id}`);
+  await page.goto(`/contacts/${zoe.id}?onglet=details`);
   page.once("dialog", (dialog) => void dialog.accept());
   await history.getByRole("button", { name: /^Annuler la fusion/ }).click();
   await expect(history.getByText("annulée", { exact: true })).toBeVisible();

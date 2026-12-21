@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatAgo, formatDateTime, formatDay, formatDayLong } from "@/components/format";
-import { ContextChip, Empty, Panel } from "@/components/hud";
+import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/hud";
+import { FavoriteButton } from "@/components/crm/favorite-button";
 import { LinkManager } from "@/components/items/link-manager";
 import { PersonForm } from "@/components/crm/person-form";
 import { LinkedinField } from "@/components/crm/linkedin";
@@ -24,6 +25,9 @@ import { PersonEventForm } from "@/components/crm/person-events";
 import { contactDueOn, formatBirthday, INTERACTION_KINDS, nextBirthday, RELATIONSHIP_KINDS } from "@/domains/crm/format";
 import { listInteractions } from "@/domains/crm/interactions";
 import { getPerson } from "@/domains/crm/people";
+import { isFavorite, searchDirectory } from "@/domains/crm/directory";
+import { directoryFilter, directorySearch, type DirectoryParams } from "@/domains/crm/directory-query";
+import { listAffiliations, listPersonLinks, listPersonRoles } from "@/domains/crm/identities";
 import { listMerges, personHistory, personProjectContexts } from "@/domains/crm/merge";
 import { CircleToggles, UndoMergeButton } from "@/components/crm/duplicates";
 import { EVENT_LABELS, type EventType } from "@/lib/events/catalog";
@@ -42,6 +46,23 @@ const SYNC_LABEL: Record<string, string> = {
   pending_update: "Modification en cours d'envoi vers iCloud",
   pending_delete: "Suppression en cours d'envoi vers iCloud",
 };
+
+/** Les trois vues de la fiche (C4) ; seule la vue Basique a des onglets. */
+const VIEWS = { basique: "Basique", relationnelle: "Relationnelle", geographique: "Géographique" } as const;
+type View = keyof typeof VIEWS;
+const TABS = {
+  apercu: "Aperçu",
+  activite: "Activité",
+  echanges: "Échanges",
+  agenda: "Agenda",
+  organisations: "Organisations",
+  notes: "Notes",
+  taches: "Tâches",
+  fichiers: "Fichiers",
+  details: "Détails",
+} as const;
+type Tab = keyof typeof TABS;
+const VIEW_ICONS: Record<View, string> = { basique: "◧", relationnelle: "⋈", geographique: "◎" };
 
 function sourceHref(kind: string, id: string): string {
   if (kind === "mail") return `/mails/${id}`;
@@ -65,7 +86,7 @@ export default async function PersonPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ "rendez-vous"?: string }>;
+  searchParams: Promise<DirectoryParams & { "rendez-vous"?: string; fiche?: string; onglet?: string; depuis?: string }>;
 }) {
   await requireOwnerPage();
   const { id } = await params;
@@ -74,7 +95,28 @@ export default async function PersonPage({
   const person = await getPerson(pool, id);
   if (!person) notFound();
   const today = localDate();
-  const [interactions, relationships, links, contexts, meeting, events, merges, history, projectIds] = await Promise.all([
+  const back = directorySearch(query).toString();
+  // Venue de l'annuaire (même sans filtre) : la fiche montre ses voisins et sait y revenir.
+  const fromDirectory = back.length > 0 || query.depuis === "annuaire";
+  const carry = back || (fromDirectory ? "depuis=annuaire" : "");
+  const view: View = query.fiche && query.fiche in VIEWS ? (query.fiche as View) : "basique";
+  const tab: Tab = query.onglet && query.onglet in TABS ? (query.onglet as Tab) : "apercu";
+  const [
+    interactions,
+    relationships,
+    links,
+    contexts,
+    meeting,
+    events,
+    merges,
+    history,
+    projectIds,
+    favorite,
+    neighbours,
+    affiliations,
+    personLinks,
+    roles,
+  ] = await Promise.all([
     listInteractions(pool, id, 60),
     listRelationships(pool, id),
     listLinks(pool, id),
@@ -86,6 +128,12 @@ export default async function PersonPage({
     listMerges(pool, id),
     personHistory(pool, id, 20),
     personProjectContexts(pool, id),
+    isFavorite(pool, id),
+    // La liste des voisins (C4) : les mêmes critères que l'annuaire d'où l'on vient, jamais une autre recherche.
+    fromDirectory ? searchDirectory(pool, { ...directoryFilter(query), limit: 200 }) : Promise.resolve(null),
+    listAffiliations(pool, { personId: id }),
+    listPersonLinks(pool, id),
+    listPersonRoles(pool, id),
   ]);
   const projects = contexts.filter((c) => isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId));
   // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
@@ -103,349 +151,646 @@ export default async function PersonPage({
   );
   const { upcoming, past } = splitByNow(interactions);
 
-  return (
-    <div className="stack">
-      <div>
-        <p className="mono tiny muted">
-          <Link href="/contacts">Contacts</Link> / personne
-        </p>
-        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>
-          {person.displayName}
-          {person.important && (
-            <span className="acc">
-              {" "}
-              ★<span className="sr"> (importante)</span>
-            </span>
-          )}
-        </h1>
-        {(person.jobTitle || person.organization) && (
-          <p className="soft">
-            {person.jobTitle}
-            {person.jobTitle && person.organization && " · "}
-            {person.organization &&
-              (person.organizationId ? (
-                <Link href={`/contacts/organisations/${person.organizationId}`}>{person.organization}</Link>
-              ) : (
-                person.organization
-              ))}
-          </p>
+  // Les liens de la fiche gardent l'annuaire d'où l'on vient (retour, voisins) ; ils changent la vue ou l'onglet.
+  const here = (patch: { fiche?: string; onglet?: string }) => {
+    const next = new URLSearchParams(carry);
+    const fiche = "fiche" in patch ? patch.fiche : view === "basique" ? undefined : view;
+    const onglet = "onglet" in patch ? patch.onglet : tab === "apercu" ? undefined : tab;
+    if (fiche) next.set("fiche", fiche);
+    if (fiche === undefined && onglet) next.set("onglet", onglet);
+    const qs = next.toString();
+    return `/contacts/${person.id}${qs ? `?${qs}` : ""}`;
+  };
+  const backHref = `/contacts${back ? `?${back}` : ""}#carte-${person.id}`;
+  const phone = person.phones[0]?.value;
+  const email = person.emails[0]?.value;
+  const documents = links.filter((l) => l.item.kind === "document" && !l.item.archived);
+  const activity = [...past].slice(0, 10);
+  const contextLabel = (cid: string | null) => (cid ? (contexts.find((c) => c.id === cid)?.label ?? cid) : null);
+
+  const coordinates = (
+    <Panel id="coordonnees" title="Coordonnées">
+      <ul className="list" style={{ gap: 8 }}>
+        {person.emails.map((e) => (
+          <li key={`mail-${e.value}`} className="row">
+            <span className="muted">{e.label ?? "mail"}</span>
+            <a href={`mailto:${e.value}`}>{e.value}</a>
+          </li>
+        ))}
+        {person.phones.map((p) => (
+          <li key={`tel-${p.value}`} className="row">
+            <span className="muted">{p.label ?? "téléphone"}</span>
+            <a href={`tel:${p.value.replace(/[^\d+]/g, "")}`} className="mono">
+              {p.value}
+            </a>
+          </li>
+        ))}
+        {person.linkedinUrl && (
+          <li className="row">
+            <span className="muted">LinkedIn</span>
+            <a href={person.linkedinUrl} target="_blank" rel="noreferrer noopener">
+              Profil LinkedIn
+            </a>
+          </li>
         )}
-        <div className="cluster" style={{ marginTop: 8 }}>
-          <span className="chip">{SYNC_LABEL[person.syncState]}</span>
-          {person.addressBookName && <span className="chip">Carnet « {person.addressBookName} »</span>}
-          {person.contextLabel && <ContextChip label={person.contextLabel} color={person.contextColor} />}
-          {person.tags.map((t) => (
-            <Link key={t} className="chip" href={`/contacts?etiquette=${encodeURIComponent(t)}`}>
-              {t}
-            </Link>
-          ))}
-          {/* Dans la rangée des puces : collé sous le titre, le lien serrait celui de l'organisation sous 24 px (WCAG 2.5.8). */}
-          <Link className="chip" href={"/messages?contact=" + person.id}>
-            Messages en attente de ce contact →
-          </Link>
-        </div>
+        {person.birthday && birthday && (
+          <li className="row">
+            <span className="muted">Anniversaire</span>
+            <span>
+              {formatBirthday(person.birthday)}
+              <span className="mono tiny muted">
+                {" "}
+                · {birthday.inDays === 0 ? "aujourd'hui" : `dans ${birthday.inDays} j`}
+                {/* L'âge seulement si l'année est connue : jamais inventé. */}
+                {birthday.age ? ` (${birthday.age} ans)` : ""}
+              </span>
+            </span>
+          </li>
+        )}
+      </ul>
+      {person.emails.length + person.phones.length === 0 && !person.birthday && <Empty>Ni adresse, ni téléphone, ni anniversaire.</Empty>}
+      <div style={{ marginTop: 12 }}>
+        <LinkedinField personId={person.id} url={person.linkedinUrl} />
       </div>
+    </Panel>
+  );
 
-      {meeting && (
-        <section className="panel" aria-labelledby="preparation">
-          <h2 id="preparation" className="lbl">
-            <span>Préparation du rendez-vous</span>
-          </h2>
-          <p>
-            <Link href={`/agenda/evenements/${meeting.id}`}>{meeting.title}</Link> —{" "}
-            <span className="mono">{formatDateTime(meeting.start)}</span>
-            {meeting.location && <span className="soft"> · {meeting.location}</span>}
-          </p>
-          <p className="tiny muted">
-            Dernier échange {formatAgo(person.lastInteractionAt)} · {openTasks.length} tâche(s) ouverte(s) avec{" "}
-            {person.givenName ?? "cette personne"} ci-dessous.
-          </p>
-        </section>
-      )}
-
-      <div className="g">
-        <Panel id="coordonnees" title="Coordonnées" span={6}>
-          <ul className="list" style={{ gap: 8 }}>
-            {person.emails.map((e) => (
-              <li key={`mail-${e.value}`} className="row">
-                <span className="muted">{e.label ?? "mail"}</span>
-                <a href={`mailto:${e.value}`}>{e.value}</a>
-              </li>
-            ))}
-            {person.phones.map((p) => (
-              <li key={`tel-${p.value}`} className="row">
-                <span className="muted">{p.label ?? "téléphone"}</span>
-                <a href={`tel:${p.value.replace(/[^\d+]/g, "")}`} className="mono">
-                  {p.value}
-                </a>
-              </li>
-            ))}
-            {person.linkedinUrl && (
-              <li className="row">
-                <span className="muted">LinkedIn</span>
-                <a href={person.linkedinUrl} target="_blank" rel="noreferrer noopener">
-                  Profil LinkedIn
-                </a>
-              </li>
+  const interactionList = (list: typeof past) => (
+    <ul className="list" style={{ gap: 6 }}>
+      {list.map((x) => (
+        <li key={x.id} className="row">
+          <span style={{ minWidth: 0 }}>
+            <span className="chip">{INTERACTION_KINDS[x.kind]}</span>{" "}
+            {x.source ? (
+              <Link href={sourceHref(x.source.kind, x.source.id)}>{x.source.title}</Link>
+            ) : (
+              <span style={{ whiteSpace: "pre-wrap" }}>{x.note}</span>
             )}
-            {person.birthday && birthday && (
-              <li className="row">
-                <span className="muted">Anniversaire</span>
-                <span>
-                  {formatBirthday(person.birthday)}
-                  <span className="mono tiny muted">
-                    {" "}
-                    · {birthday.inDays === 0 ? "aujourd'hui" : `dans ${birthday.inDays} j`}
-                    {birthday.age ? ` (${birthday.age} ans)` : ""}
-                  </span>
+          </span>
+          <span className="cluster">
+            <span className="mono tiny muted">{formatDateTime(x.occurredAt)}</span>
+            {!x.source && <DeleteInteractionButton id={x.id} />}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  const activityPanel = (all: boolean) => (
+    <Panel id="activite" title="Activité" aside={<b>{past.length}</b>}>
+      {past.length === 0 ? (
+        <Empty>Aucun échange connu : les mails et rendez-vous avec ses adresses apparaissent ici d&apos;eux-mêmes.</Empty>
+      ) : (
+        interactionList(all ? past : activity)
+      )}
+      {!all && past.length > activity.length && (
+        <p className="tiny" style={{ marginTop: 8 }}>
+          <Link href={here({ onglet: "activite" })}>Voir toute l&apos;activité ({past.length}) →</Link>
+        </p>
+      )}
+      <hr className="divider" />
+      <InteractionForm personId={person.id} />
+    </Panel>
+  );
+
+  const exchangesPanel = (
+    <Panel id="echanges" title="Échanges" aside={<b>{past.length}</b>}>
+      {upcoming.length > 0 && (
+        <>
+          <p className="lbl tiny">À venir</p>
+          {interactionList(upcoming)}
+        </>
+      )}
+      {past.filter((x) => x.kind === "mail_received" || x.kind === "mail_sent" || x.kind === "message").length === 0 ? (
+        <Empty>Aucun mail ni message relevé avec cette personne.</Empty>
+      ) : (
+        interactionList(
+          past
+            .filter((x) => x.kind === "mail_received" || x.kind === "mail_sent" || x.kind === "message")
+            .slice(0, tab === "echanges" ? 200 : 5),
+        )
+      )}
+      <p className="tiny muted" style={{ marginTop: 8 }}>
+        <Link href={"/messages?contact=" + person.id}>Messages de ce contact →</Link>
+      </p>
+    </Panel>
+  );
+
+  const meetingsPanel = (
+    <Panel id="rendez-vous" title="Rendez-vous" aside={<b>{events.upcoming.length}</b>}>
+      <div className="stack">
+        {events.upcoming.length === 0 && events.past.length === 0 ? (
+          <Empty>Aucun rendez-vous où cette personne est invitée ou reliée.</Empty>
+        ) : (
+          <ul className="list" style={{ gap: 4 }}>
+            {[...events.upcoming, ...(tab === "agenda" ? events.past : [])].map((e) => (
+              <li key={`${e.id}-${e.start.toISOString()}`} className="row">
+                <Link href={`/agenda/evenements/${e.id}`}>{e.title}</Link>
+                <span className="mono tiny muted">
+                  {e.allDay ? formatDayLong(localDate(e.start)) : formatDateTime(e.start)} · {e.how}
                 </span>
               </li>
-            )}
+            ))}
           </ul>
-          {person.emails.length + person.phones.length === 0 && !person.birthday && (
-            <Empty>Ni adresse, ni téléphone, ni anniversaire.</Empty>
-          )}
-          {person.notes && <p style={{ whiteSpace: "pre-wrap", marginTop: 12 }}>{person.notes}</p>}
-          <div style={{ marginTop: 12 }}>
-            <LinkedinField personId={person.id} url={person.linkedinUrl} />
-          </div>
-        </Panel>
+        )}
+        <PersonEventForm
+          personId={person.id}
+          firstName={person.givenName ?? person.displayName}
+          defaultContext={circleContext}
+          contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))}
+          today={today}
+        />
+      </div>
+    </Panel>
+  );
 
-        <Panel id="suivi" title="Suivi" span={6}>
-          <ul className="list" style={{ gap: 8 }}>
-            <li className="row">
-              <span className="muted">Dernier échange</span>
-              <span>{formatAgo(person.lastInteractionAt)}</span>
+  const tasksPanel = (
+    <Panel id="taches" title="Tâches ouvertes" aside={<b>{openTasks.length}</b>}>
+      {openTasks.length === 0 ? (
+        <Empty>Aucune tâche ouverte reliée à cette personne.</Empty>
+      ) : (
+        <ul className="list" style={{ gap: 6 }}>
+          {openTasks.map((t) => (
+            <li key={t.id}>
+              <Link href={`/taches/${t.id}`}>{t.title}</Link>
+              {t.dueOn && <span className="mono tiny muted"> · {formatDay(t.dueOn)}</span>}
             </li>
-            <li className="row">
-              <span className="muted">Prendre des nouvelles</span>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+
+  const organisationsPanel = (
+    <Panel id="organisations" title="Organisations" aside={<b>{affiliations.length}</b>}>
+      {affiliations.length === 0 && !person.organization ? (
+        <Empty>Aucune organisation connue.</Empty>
+      ) : (
+        <ul className="list" style={{ gap: 6 }}>
+          {affiliations.map((a) => (
+            <li key={a.id} className="row">
               <span>
-                {person.keepInTouchDays ? `tous les ${person.keepInTouchDays} jours` : "pas de rappel"}
-                {dueOn && (
-                  <span className="mono tiny muted"> · {dueOn <= today ? "à relancer" : `prochain rappel ${formatDay(dueOn)}`}</span>
-                )}
+                <Link href={`/contacts/organisations/${a.organizationId}`}>{a.organization}</Link>
+                {a.role && <span className="soft"> · {a.role}</span>}
+              </span>
+              <span className="tiny muted">
+                {a.status === "current" ? "en cours" : a.status === "past" ? "ancienne" : "non confirmée"}
+                {a.startedOn ? ` · depuis ${a.startedOn}` : ""}
+                {a.endedOn ? ` · jusqu'au ${a.endedOn}` : ""}
               </span>
             </li>
-            {person.giftIdeas && (
-              <li className="row">
-                <span className="muted">Idées cadeaux</span>
-                <span style={{ whiteSpace: "pre-wrap" }}>{person.giftIdeas}</span>
-              </li>
-            )}
-            {person.customFields.map((f) => (
-              <li key={f.label} className="row">
-                <span className="muted">{f.label}</span>
-                <span style={{ whiteSpace: "pre-wrap" }}>{f.value}</span>
+          ))}
+          {affiliations.length === 0 && person.organization && (
+            <li className="row">
+              <span>
+                {person.organizationId ? (
+                  <Link href={`/contacts/organisations/${person.organizationId}`}>{person.organization}</Link>
+                ) : (
+                  person.organization
+                )}
+              </span>
+              <span className="tiny muted">d&apos;après la fiche</span>
+            </li>
+          )}
+        </ul>
+      )}
+      <p className="tiny muted" style={{ marginTop: 8 }}>
+        Une organisation entre dans l&apos;annuaire des organisations quand elle est reliée à un projet, depuis sa page.
+      </p>
+    </Panel>
+  );
+
+  const followPanel = (
+    <Panel id="suivi" title="Suivi">
+      <ul className="list" style={{ gap: 8 }}>
+        <li className="row">
+          <span className="muted">Dernier échange</span>
+          <span>{formatAgo(person.lastInteractionAt)}</span>
+        </li>
+        <li className="row">
+          <span className="muted">Prendre des nouvelles</span>
+          <span>
+            {person.keepInTouchDays ? `tous les ${person.keepInTouchDays} jours` : "pas de rappel"}
+            {dueOn && <span className="mono tiny muted"> · {dueOn <= today ? "à relancer" : `prochain rappel ${formatDay(dueOn)}`}</span>}
+          </span>
+        </li>
+        {person.giftIdeas && (
+          <li className="row">
+            <span className="muted">Idées cadeaux</span>
+            <span style={{ whiteSpace: "pre-wrap" }}>{person.giftIdeas}</span>
+          </li>
+        )}
+        {person.customFields.map((f) => (
+          <li key={f.label} className="row">
+            <span className="muted">{f.label}</span>
+            <span style={{ whiteSpace: "pre-wrap" }}>{f.value}</span>
+          </li>
+        ))}
+        <li className="row">
+          <span className="muted">Synchronisation</span>
+          <span>
+            {SYNC_LABEL[person.syncState]}
+            {person.addressBookName ? ` · carnet « ${person.addressBookName} »` : ""}
+          </span>
+        </li>
+      </ul>
+      <hr className="divider" />
+      <MessageSuggestion personId={person.id} defaultOccasion={birthday && birthday.inDays <= 1 ? "birthday" : "keep_in_touch"} />
+    </Panel>
+  );
+
+  const circlesPanel = (
+    <Panel id="cercles" title="Cercles et projets" aside={<b>{projects.length}</b>}>
+      <CircleToggles personId={person.id} tags={person.tags} />
+      <p className="lbl tiny" style={{ marginTop: 12 }}>
+        Projets
+      </p>
+      {projects.length === 0 ? (
+        <Empty>Reliée à aucun projet : une tâche, un rendez-vous ou un sponsor de projet relié à elle l&apos;y fait apparaître.</Empty>
+      ) : (
+        <ul className="cluster" aria-label="Projets de la personne" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+          {projects.map((c) => (
+            <li key={c.id}>
+              <Link className="chip" href={`/projets/${c.id}`}>
+                {c.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+
+  const historyPanel = (
+    <Panel id="historique" title="Historique de la fiche" aside={<b>{history.length}</b>}>
+      {merges.length > 0 && (
+        <ul className="list" style={{ gap: 6, marginBottom: 12 }} aria-label="Fusions">
+          {merges.map((m) => (
+            <li key={m.id} className="row" style={{ flexWrap: "wrap" }}>
+              <span>
+                « {m.mergedName} » fusionnée ici <span className="mono tiny muted">· {formatDateTime(m.createdAt)}</span>
+                {m.remoteDelete && <span className="tiny muted"> · supprimée d&apos;iCloud</span>}
+              </span>
+              {m.undoneAt ? <span className="tiny muted">annulée</span> : <UndoMergeButton id={m.id} label={m.mergedName} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      {history.length === 0 ? (
+        <Empty>Aucun événement enregistré pour cette fiche.</Empty>
+      ) : (
+        <ol className="list" style={{ gap: 6 }} aria-label="Événements de la fiche, du plus récent au plus ancien">
+          {history.map((h, i) => (
+            <li key={i} className="row">
+              <span>{EVENT_LABELS[h.type as EventType] ?? h.type}</span>
+              <time className="mono tiny muted" dateTime={h.at.toISOString()}>
+                {formatDateTime(h.at)}
+              </time>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="tiny muted" style={{ marginTop: 8 }}>
+        <Link href="/contacts/doublons">Chercher des doublons →</Link>
+      </p>
+    </Panel>
+  );
+
+  const linksPanel = (
+    <Panel id="liens" title="Liens" aside={<b>{links.length}</b>}>
+      <LinkManager
+        itemId={person.id}
+        links={links.map((l) => ({
+          linkId: l.linkId,
+          label: l.label,
+          item: { id: l.item.id, title: l.item.title, kind: l.item.kind, archived: l.item.archived },
+        }))}
+        relations={RELATION_IDS.filter((r) => r !== "member_of").map((r) => ({ id: r, label: RELATIONS[r].label }))}
+      />
+    </Panel>
+  );
+
+  const editPanel = (
+    <details className="panel" id="modifier">
+      <summary className="lbl" style={{ cursor: "pointer" }}>
+        <span>Modifier la fiche</span>
+      </summary>
+      <div style={{ marginTop: 12 }} className="stack">
+        <PersonForm
+          person={{
+            id: person.id,
+            givenName: person.givenName,
+            familyName: person.familyName,
+            organization: person.organization,
+            jobTitle: person.jobTitle,
+            emails: person.emails,
+            phones: person.phones,
+            birthday: person.birthday,
+            notes: person.notes,
+            contextId: person.contextId,
+            tags: person.tags,
+            important: person.important,
+            keepInTouchDays: person.keepInTouchDays,
+            giftIdeas: person.giftIdeas,
+            customFields: person.customFields,
+          }}
+          contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+          icloudAvailable={person.source === "icloud"}
+          syncedEditable={person.editable}
+        />
+        <hr className="divider" />
+        <DeletePersonButton id={person.id} name={person.displayName} icloud={person.source === "icloud"} />
+      </div>
+    </details>
+  );
+
+  const basic: Record<Tab, React.ReactNode> = {
+    apercu: (
+      <div className="person-overview">
+        <div className="stack">
+          {coordinates}
+          {activityPanel(false)}
+        </div>
+        <div className="stack">
+          {exchangesPanel}
+          {meetingsPanel}
+          {organisationsPanel}
+          {tasksPanel}
+        </div>
+      </div>
+    ),
+    activite: (
+      <div className="stack">
+        {activityPanel(true)}
+        {historyPanel}
+      </div>
+    ),
+    echanges: exchangesPanel,
+    agenda: meetingsPanel,
+    organisations: organisationsPanel,
+    notes: (
+      <Panel id="notes" title="Notes">
+        {person.notes ? <p style={{ whiteSpace: "pre-wrap" }}>{person.notes}</p> : <Empty>Aucune note sur la fiche.</Empty>}
+        <p className="tiny muted" style={{ marginTop: 8 }}>
+          La note de la fiche part vers iCloud avec elle ; les notes d&apos;échanges restent dans SYLAS (onglet Activité).
+        </p>
+      </Panel>
+    ),
+    taches: (
+      <div className="stack">
+        {tasksPanel}
+        {linksPanel}
+      </div>
+    ),
+    fichiers: (
+      <Panel id="fichiers" title="Fichiers" aside={<b>{documents.length}</b>}>
+        {documents.length === 0 ? (
+          <Empty>Aucun document relié à cette personne.</Empty>
+        ) : (
+          <ul className="list" style={{ gap: 6 }}>
+            {documents.map((d) => (
+              <li key={d.linkId}>
+                <Link href={`/elements/${d.item.id}`}>{d.item.title}</Link>
               </li>
             ))}
           </ul>
-          <hr className="divider" />
-          <MessageSuggestion personId={person.id} defaultOccasion={birthday && birthday.inDays <= 1 ? "birthday" : "keep_in_touch"} />
-        </Panel>
-
-        <Panel id="echanges" title="Échanges" aside={<b>{past.length}</b>} span={8}>
-          {upcoming.length > 0 && (
-            <>
-              <p className="lbl tiny">À venir</p>
-              <ul className="list" style={{ gap: 6, marginBottom: 12 }}>
-                {upcoming.map((x) => (
-                  <li key={x.id} className="row">
-                    <span>
-                      <span className="chip">{INTERACTION_KINDS[x.kind]}</span>{" "}
-                      {x.source ? <Link href={sourceHref(x.source.kind, x.source.id)}>{x.source.title}</Link> : x.note}
-                    </span>
-                    <span className="mono tiny muted">{formatDateTime(x.occurredAt)}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {past.length === 0 ? (
-            <Empty>Aucun échange connu : les mails et rendez-vous avec ses adresses apparaissent ici d&apos;eux-mêmes.</Empty>
-          ) : (
-            <ul className="list" style={{ gap: 6 }}>
-              {past.map((x) => (
-                <li key={x.id} className="row">
-                  <span style={{ minWidth: 0 }}>
-                    <span className="chip">{INTERACTION_KINDS[x.kind]}</span>{" "}
-                    {x.source ? (
-                      <Link href={sourceHref(x.source.kind, x.source.id)}>{x.source.title}</Link>
-                    ) : (
-                      <span style={{ whiteSpace: "pre-wrap" }}>{x.note}</span>
-                    )}
-                  </span>
-                  <span className="cluster">
-                    <span className="mono tiny muted">{formatDateTime(x.occurredAt)}</span>
-                    {!x.source && <DeleteInteractionButton id={x.id} />}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <hr className="divider" />
-          <InteractionForm personId={person.id} />
-        </Panel>
-
-        <Panel id="rendez-vous" title="Rendez-vous" aside={<b>{events.upcoming.length}</b>} span={6}>
-          <div className="stack">
-            {events.upcoming.length === 0 && events.past.length === 0 ? (
-              <Empty>Aucun rendez-vous où cette personne est invitée ou reliée.</Empty>
-            ) : (
-              <ul className="list" style={{ gap: 4 }}>
-                {[...events.upcoming, ...events.past].map((e) => (
-                  <li key={`${e.id}-${e.start.toISOString()}`} className="row">
-                    <Link href={`/agenda/evenements/${e.id}`}>{e.title}</Link>
-                    <span className="mono tiny muted">
-                      {e.allDay ? formatDayLong(localDate(e.start)) : formatDateTime(e.start)} · {e.how}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <PersonEventForm
-              personId={person.id}
-              firstName={person.givenName ?? person.displayName}
-              defaultContext={circleContext}
-              contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))}
-              today={today}
-            />
-          </div>
-        </Panel>
-
-        <Panel id="taches" title="Tâches ouvertes" aside={<b>{openTasks.length}</b>} span={4}>
-          {openTasks.length === 0 ? (
-            <Empty>Aucune tâche ouverte reliée à cette personne.</Empty>
-          ) : (
-            <ul className="list" style={{ gap: 6 }}>
-              {openTasks.map((t) => (
-                <li key={t.id}>
-                  <Link href={`/taches/${t.id}`}>{t.title}</Link>
-                  {t.dueOn && <span className="mono tiny muted"> · {formatDay(t.dueOn)}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        <Panel id="relations" title="Relations" aside={<b>{relationships.length}</b>} span={6}>
-          {relationships.length === 0 ? (
-            <Empty>Aucune relation enregistrée.</Empty>
-          ) : (
-            <ul className="list" style={{ gap: 6 }}>
-              {relationships.map((r) => (
-                <li key={r.id} className="row">
-                  <span>
-                    <span className="chip">{RELATIONSHIP_KINDS[r.kind]}</span> <Link href={`/contacts/${r.other.id}`}>{r.other.name}</Link>
-                    {r.label && <span className="soft"> · {r.label}</span>}
-                  </span>
-                  <RemoveRelationshipButton id={r.id} name={r.other.name} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <hr className="divider" />
-          <RelationshipForm personId={person.id} />
-        </Panel>
-
-        <Panel id="liens" title="Liens" aside={<b>{links.length}</b>} span={6}>
-          <LinkManager
-            itemId={person.id}
-            links={links.map((l) => ({
-              linkId: l.linkId,
-              label: l.label,
-              item: { id: l.item.id, title: l.item.title, kind: l.item.kind, archived: l.item.archived },
-            }))}
-            relations={RELATION_IDS.filter((r) => r !== "member_of").map((r) => ({ id: r, label: RELATIONS[r].label }))}
-          />
-        </Panel>
-
-        {/* Plan unique 35 : cercles (ils rangent ses rendez-vous) et projets où la fiche apparaît. */}
-        <Panel id="cercles" title="Cercles et projets" aside={<b>{projects.length}</b>} span={6}>
-          <CircleToggles personId={person.id} tags={person.tags} />
-          <p className="lbl tiny" style={{ marginTop: 12 }}>
-            Projets
-          </p>
-          {projects.length === 0 ? (
-            <Empty>Reliée à aucun projet : une tâche, un rendez-vous ou un sponsor de projet relié à elle l&apos;y fait apparaître.</Empty>
-          ) : (
-            <ul className="cluster" aria-label="Projets de la personne" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-              {projects.map((c) => (
-                <li key={c.id}>
-                  <Link className="chip" href={`/projets/${c.id}`}>
-                    {c.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        {/* Plan unique 35 : ce qui est arrivé à la fiche (création, modifications, envois, fusions), sans son contenu. */}
-        <Panel id="historique" title="Historique de la fiche" aside={<b>{history.length}</b>} span={6}>
-          {merges.length > 0 && (
-            <ul className="list" style={{ gap: 6, marginBottom: 12 }} aria-label="Fusions">
-              {merges.map((m) => (
-                <li key={m.id} className="row" style={{ flexWrap: "wrap" }}>
-                  <span>
-                    « {m.mergedName} » fusionnée ici <span className="mono tiny muted">· {formatDateTime(m.createdAt)}</span>
-                    {m.remoteDelete && <span className="tiny muted"> · supprimée d&apos;iCloud</span>}
-                  </span>
-                  {m.undoneAt ? <span className="tiny muted">annulée</span> : <UndoMergeButton id={m.id} label={m.mergedName} />}
-                </li>
-              ))}
-            </ul>
-          )}
-          {history.length === 0 ? (
-            <Empty>Aucun événement enregistré pour cette fiche.</Empty>
-          ) : (
-            <ol className="list" style={{ gap: 6 }} aria-label="Événements de la fiche, du plus récent au plus ancien">
-              {history.map((h, i) => (
-                <li key={i} className="row">
-                  <span>{EVENT_LABELS[h.type as EventType] ?? h.type}</span>
-                  <time className="mono tiny muted" dateTime={h.at.toISOString()}>
-                    {formatDateTime(h.at)}
-                  </time>
-                </li>
-              ))}
-            </ol>
-          )}
-          <p className="tiny muted" style={{ marginTop: 8 }}>
-            <Link href="/contacts/doublons">Chercher des doublons →</Link>
-          </p>
-        </Panel>
-      </div>
-
-      <details className="panel">
-        <summary className="lbl" style={{ cursor: "pointer" }}>
-          <span>Modifier la fiche</span>
-        </summary>
-        <div style={{ marginTop: 12 }} className="stack">
-          <PersonForm
-            person={{
-              id: person.id,
-              givenName: person.givenName,
-              familyName: person.familyName,
-              organization: person.organization,
-              jobTitle: person.jobTitle,
-              emails: person.emails,
-              phones: person.phones,
-              birthday: person.birthday,
-              notes: person.notes,
-              contextId: person.contextId,
-              tags: person.tags,
-              important: person.important,
-              keepInTouchDays: person.keepInTouchDays,
-              giftIdeas: person.giftIdeas,
-              customFields: person.customFields,
-            }}
-            contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
-            icloudAvailable={person.source === "icloud"}
-            syncedEditable={person.editable}
-          />
-          <hr className="divider" />
-          <DeletePersonButton id={person.id} name={person.displayName} icloud={person.source === "icloud"} />
+        )}
+      </Panel>
+    ),
+    details: (
+      <div className="stack">
+        <div className="g">
+          <div className="s6">{followPanel}</div>
+          <div className="s6">{circlesPanel}</div>
         </div>
-      </details>
+        {historyPanel}
+        {editPanel}
+      </div>
+    ),
+  };
+
+  return (
+    <div className={neighbours ? "person-page with-neighbours" : "person-page"}>
+      {neighbours && (
+        <nav className="person-neighbours" aria-label="Résultats de l'annuaire">
+          <p className="tiny muted">
+            {neighbours.total} personne{neighbours.total > 1 ? "s" : ""}
+          </p>
+          <ul>
+            {neighbours.people.map((n) => (
+              <li key={n.id}>
+                <Link href={`/contacts/${n.id}?${carry}`} aria-current={n.id === person.id ? "page" : undefined}>
+                  <Avatar name={n.displayName} size={32} />
+                  <span className="truncate">{n.displayName}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      <div className="stack person-main">
+        <div className="person-header">
+          <p className="mono tiny muted">
+            <Link href={backHref}>← Retour à l&apos;annuaire</Link>
+          </p>
+          <div className="person-identity">
+            <Avatar name={person.displayName} size={56} />
+            <div style={{ minWidth: 0 }}>
+              <h1 className="person-name">
+                {person.displayName}
+                {person.important && (
+                  <span className="acc">
+                    {" "}
+                    ★<span className="sr"> (importante)</span>
+                  </span>
+                )}
+              </h1>
+              {(person.jobTitle || person.organization) && (
+                <p className="soft">
+                  {person.jobTitle}
+                  {person.jobTitle && person.organization && " · "}
+                  {person.organization &&
+                    (person.organizationId ? (
+                      <Link href={`/contacts/organisations/${person.organizationId}`}>{person.organization}</Link>
+                    ) : (
+                      person.organization
+                    ))}
+                </p>
+              )}
+              <div className="cluster" style={{ marginTop: 8 }}>
+                {projects.map((c) => (
+                  <Tag key={c.id} kind="project" color={c.color}>
+                    {c.label}
+                  </Tag>
+                ))}
+                {roles
+                  .filter((r) => r.validation === "validated" && !r.endedOn)
+                  .map((r) => (
+                    <Tag key={r.id} kind="relation">
+                      {r.label}
+                      {r.contextId ? ` · ${contextLabel(r.contextId)}` : ""}
+                    </Tag>
+                  ))}
+                {person.contextLabel && !projects.some((c) => c.id === person.contextId) && (
+                  <ContextChip label={person.contextLabel} color={person.contextColor} />
+                )}
+                {person.tags.map((t) => (
+                  <Link key={t} className="chip" href={`/contacts?etiquette=${encodeURIComponent(t)}`}>
+                    {t}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="cluster person-actions">
+            {phone ? (
+              <a className="btn" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
+                Appeler
+              </a>
+            ) : null}
+            {email ? (
+              <a className="btn" href={`mailto:${email}`}>
+                Mail
+              </a>
+            ) : null}
+            <Link className="btn" href={"/messages?contact=" + person.id}>
+              Message
+            </Link>
+            <Link className="btn" href={`${here({ fiche: undefined, onglet: "agenda" })}#rendez-vous`}>
+              Rendez-vous
+            </Link>
+            <Link className="btn" href={`${here({ fiche: undefined, onglet: "details" })}#modifier`}>
+              Modifier
+            </Link>
+            <FavoriteButton id={person.id} favorite={favorite} />
+            <details className="more-menu">
+              <summary className="btn">Plus</summary>
+              <div className="more-panel">
+                <Link href={`/contacts/exporter?format=vcf&portee=selection&ids=${person.id}`}>Exporter la fiche</Link>
+                <Link href="/contacts/doublons">Chercher des doublons</Link>
+                <Link href={`${here({ fiche: undefined, onglet: "details" })}#historique`}>Historique de la fiche</Link>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        {meeting && (
+          <section className="panel" aria-labelledby="preparation">
+            <h2 id="preparation" className="lbl">
+              <span>Préparation du rendez-vous</span>
+            </h2>
+            <p>
+              <Link href={`/agenda/evenements/${meeting.id}`}>{meeting.title}</Link> —{" "}
+              <span className="mono">{formatDateTime(meeting.start)}</span>
+              {meeting.location && <span className="soft"> · {meeting.location}</span>}
+            </p>
+            <p className="tiny muted">
+              Dernier échange {formatAgo(person.lastInteractionAt)} · {openTasks.length} tâche(s) ouverte(s) avec{" "}
+              {person.givenName ?? "cette personne"}.
+            </p>
+          </section>
+        )}
+
+        <nav className="view-switch" aria-label="Vue de la fiche">
+          {(Object.keys(VIEWS) as View[]).map((v) => (
+            <Link
+              key={v}
+              href={here({ fiche: v === "basique" ? undefined : v, onglet: undefined })}
+              aria-current={v === view ? "page" : undefined}
+            >
+              <span aria-hidden="true">{VIEW_ICONS[v]}</span> {VIEWS[v]}
+            </Link>
+          ))}
+        </nav>
+
+        {view === "basique" && (
+          <>
+            <TabLinks
+              label="Onglets de la fiche"
+              tabs={(Object.keys(TABS) as Tab[]).map((t) => ({
+                href: here({ onglet: t === "apercu" ? undefined : t }),
+                label: TABS[t],
+                current: t === tab,
+              }))}
+            />
+            {basic[tab]}
+          </>
+        )}
+
+        {view === "relationnelle" && (
+          <div className="g">
+            <Panel id="relations" title="Relations" aside={<b>{relationships.length + personLinks.length}</b>} span={6}>
+              {relationships.length + personLinks.length === 0 ? (
+                <Empty>Aucune relation enregistrée.</Empty>
+              ) : (
+                <ul className="list" style={{ gap: 6 }}>
+                  {personLinks.map((l) => (
+                    <li key={l.id} className="row">
+                      <span>
+                        <Tag kind="relation">{l.role}</Tag>{" "}
+                        {l.other.kind === "person" ? (
+                          <Link href={`/contacts/${l.other.id}`}>{l.other.label}</Link>
+                        ) : (
+                          <span>{l.other.label}</span>
+                        )}
+                        {l.contextId && <span className="soft"> · {contextLabel(l.contextId)}</span>}
+                      </span>
+                      {l.validation === "suggested" && <span className="tiny muted">à valider</span>}
+                    </li>
+                  ))}
+                  {relationships.map((r) => (
+                    <li key={r.id} className="row">
+                      <span>
+                        <span className="chip">{RELATIONSHIP_KINDS[r.kind]}</span>{" "}
+                        <Link href={`/contacts/${r.other.id}`}>{r.other.name}</Link>
+                        {r.label && <span className="soft"> · {r.label}</span>}
+                      </span>
+                      <RemoveRelationshipButton id={r.id} name={r.other.name} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <hr className="divider" />
+              <RelationshipForm personId={person.id} />
+            </Panel>
+            <Panel id="roles" title="Rôles par projet" aside={<b>{roles.length}</b>} span={6}>
+              {roles.length === 0 ? (
+                <Empty>Aucun rôle dans un projet. Un lien familial ou amical existe sans projet.</Empty>
+              ) : (
+                <ul className="list" style={{ gap: 6 }}>
+                  {roles.map((r) => (
+                    <li key={r.id} className="row">
+                      <span>
+                        {r.label}{" "}
+                        {r.contextId ? (
+                          <span className="soft">· {contextLabel(r.contextId)}</span>
+                        ) : (
+                          <span className="soft">· hors projet</span>
+                        )}
+                      </span>
+                      <span className="tiny muted">
+                        {r.endedOn ? `terminé le ${r.endedOn}` : r.validation === "suggested" ? "à valider" : "en cours"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="tiny muted" style={{ marginTop: 8 }}>
+                La carte du réseau (couronnes, « Pourquoi ici ? ») arrive à l&apos;étape 09.
+              </p>
+            </Panel>
+          </div>
+        )}
+
+        {view === "geographique" && (
+          <Panel id="lieux" title="Lieux">
+            <Empty>
+              Aucune adresse dans la fiche pour l&apos;instant. Les adresses privée et professionnelle, leurs miniatures et la carte
+              arrivent à l&apos;étape 09 ; rien n&apos;est déduit d&apos;un mail ou d&apos;une photo.
+            </Empty>
+          </Panel>
+        )}
+      </div>
     </div>
   );
 }

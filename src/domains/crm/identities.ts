@@ -6,6 +6,9 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { normalizeEmail, normalizePhone } from "./dedupe";
+import { ORGANIZATION_PROJECT_RELATIONS, PLATFORMS, type IdentityPlatform } from "./catalog";
+
+export { ORGANIZATION_PROJECT_RELATIONS, PLATFORMS, type IdentityPlatform };
 
 /**
  * Identités et liens du carnet (Communication V7, étape 02 : C1, C7, C10, M8).
@@ -539,23 +542,6 @@ export async function listPersonLinks(db: Queryable, personId: string, options: 
 
 // ── Identités sur les plateformes, résolution d'un correspondant ────────────────────────────
 
-export const PLATFORMS = [
-  "linkedin",
-  "instagram",
-  "facebook",
-  "whatsapp",
-  "messenger",
-  "slack",
-  "teams",
-  "x",
-  "tiktok",
-  "snapchat",
-  "discord",
-  "telegram",
-  "strava",
-] as const;
-export type IdentityPlatform = (typeof PLATFORMS)[number];
-
 export const identityInput = z.strictObject({
   personId: z.uuid(),
   platform: z.enum(PLATFORMS),
@@ -787,23 +773,6 @@ export async function listAffiliations(db: Queryable, filter: { personId?: strin
     source: r.source,
   }));
 }
-
-export const ORGANIZATION_PROJECT_RELATIONS = [
-  "partenaire",
-  "fournisseur",
-  "sponsor",
-  "organisme-subsidiant",
-  "financeur",
-  "donateur",
-  "client",
-  "prospect",
-  "prestataire",
-  "membre",
-  "administrateur",
-  "employeur",
-  "candidature",
-  "autre",
-] as const;
 
 export const organizationProjectInput = z.strictObject({
   organizationId: z.uuid(),

@@ -123,6 +123,14 @@ La seule page sombre de SYLAS (`.focus-page`, maquette « Version 3 ») : fond `
 
 Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre, le badge casquette · projet et, si le projet est un dossier, sa date de dépôt (`.focus-badges`) ; en haut, l'heure de fin (« jusqu'à 15 h 05 ») et, **seulement** si un téléphone abonné peut sonner, « notifications de SYLAS retenues sur ton téléphone, sauf les urgentes » ; en bas à gauche, ce qui vient ensuite et le départ quand un train réel est connu ; en bas à droite, ce qui est arrivé pendant la séance, puis le total. À zéro, le minuteur s'arrête sur « 00:00 » sans rien cocher. Une autre séance ouverte se signale dans un cadre (`.focus-other`). Sur Aujourd'hui, le bouton devient « Mode concentration · en cours ».
 
+## Annuaire des contacts (Communication V7, étape 04)
+
+- **Carte personne** (`.person-card`, 190 à 220 px) : portrait de 44 px, nom (le lien couvre la carte), fonction et organisation, case de sélection et bouton « … » au-dessus du lien ; sous un filet, les champs choisis (deux étiquettes et +N, coordonnée principale, dernier échange…). Aucune ligne vide pour une donnée absente. Sélectionnée : bord bleu.
+- **Menu d'actions** (`.context-menu`, `role="menu"`) : clic droit, « … », Maj+F10, touche Menu ou appui long ; flèches, Début, Fin, Échap (le focus revient au bouton). Il cible sans ouvrir.
+- **Bande des favoris** (`.favorites-band`) : portraits de 48 px, défilement au doigt et par flèches, masquée si vide.
+- **Fiche personne** : `.view-switch` (Basique · Relationnelle · Géographique, trois pilules de même hauteur, l'active en anthracite), puis les onglets de la vue Basique ; Aperçu en deux colonnes (`.person-overview`, 32 % entre 300 et 380 px à gauche) ; liste des voisins de 248 px (`.person-neighbours`, à partir de 1 280 px), la personne courante en citron (`--lemon`, encre `--lemon-ink`).
+- **Panneaux déroulants** (`.filter-menu`, `.more-menu`) : un `<details>` qui se referme après un choix (clé par état de l'adresse).
+
 ## Apparence (Communication V7, étape 03)
 
 - **Réglages › Apparence** (`/reglages/apparence`) : thème Système (par défaut), Clair ou Sombre ; fond Aurore (par défaut), Brume, Uni ou une image importée (JPEG, PNG ou WebP, 4 Mo, recadrée au centre, privée, supprimable) ; transparence de 0 à 40 % (14 % par défaut). Chaque choix s'essaie sur la page même ; « Appliquer », « Annuler », « Réinitialiser ».

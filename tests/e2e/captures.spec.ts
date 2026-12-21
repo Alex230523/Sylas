@@ -79,7 +79,7 @@ test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({
     ["29-reglages-budget", "/reglages/budget"],
     ["40-contacts", "/contacts"],
     ["41-contacts-anniversaires", "/contacts?vue=anniversaires"],
-    ["42-organisations", "/contacts/organisations"],
+    ["42-organisations", "/contacts/organisations?vue=toutes"],
     ["43-sante", "/sante"],
     ["43b-dossier-medical", "/sante/dossier"],
     ["43c-genome", "/sante/genome"],

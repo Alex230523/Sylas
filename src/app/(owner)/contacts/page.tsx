@@ -1,69 +1,111 @@
 import Link from "next/link";
-import { formatAgo, formatDay } from "@/components/format";
-import { Avatar, ContextChip, TabLinks, Empty } from "@/components/hud";
+import { Empty, TabLinks } from "@/components/hud";
 import { PersonForm } from "@/components/crm/person-form";
+import { DirectoryResults } from "@/components/crm/directory-results";
+import { DirectoryControls, FavoritesBand, NewListButton } from "@/components/crm/directory-controls";
+import { formatDay } from "@/components/format";
 import { listContexts } from "@/lib/contexts/contexts";
+import { projectContexts } from "@/lib/contexts/projects";
 import { localDate } from "@/lib/time";
 import { writableAddressBookFor } from "@/domains/crm/address-books";
-import { listPeople, listTags, type PeopleFilter } from "@/domains/crm/people";
+import { listTags } from "@/domains/crm/people";
 import { countDuplicateCandidates } from "@/domains/crm/merge";
+import { listOrganizations } from "@/domains/crm/organizations";
+import {
+  CHANNELS,
+  getDirectorySettings,
+  listContactLists,
+  listFavorites,
+  MISSING_FIELDS,
+  MISSING_LABELS,
+  searchDirectory,
+  type CardField,
+  type DirectoryEntry,
+} from "@/domains/crm/directory";
+import {
+  directoryFilter,
+  directorySearch,
+  PRESET_VIEWS,
+  presetOf,
+  type DirectoryParams,
+  type PresetView,
+} from "@/domains/crm/directory-query";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Contacts" };
 
-const VIEWS = {
-  tous: { label: "Tous", filter: {} },
-  importants: { label: "Importants", filter: { important: true } },
-  "a-relancer": { label: "À relancer", filter: { dueForContact: true } },
-  anniversaires: { label: "Anniversaires (30 j)", filter: { birthdayWithinDays: 30, sort: "birthday" } },
-  "sans-nouvelles": { label: "Sans nouvelles (90 j)", filter: { noNewsSinceDays: 90, important: true } },
-  recents: { label: "Échanges récents", filter: { sort: "recent" } },
-} as const satisfies Record<string, { label: string; filter: PeopleFilter }>;
-type View = keyof typeof VIEWS;
-
-const SYNC_LABEL = { pending_create: "à créer dans iCloud", pending_update: "à envoyer", pending_delete: "suppression en cours" } as const;
+const PAGE = 60;
+const CHANNEL_LABELS: Record<string, string> = { mail: "Adresse mail", phone: "Téléphone" };
+const channelLabel = (c: string) => CHANNEL_LABELS[c] ?? c.charAt(0).toUpperCase() + c.slice(1);
 
 /**
- * CRM (lot 3) : les personnes d'Alex — contacts iCloud et fiches propres à
- * SYLAS —, avec leur dernier échange, leur prochain anniversaire et les vues
- * qui servent : importants, à relancer, anniversaires, sans nouvelles.
+ * Annuaire des contacts (lot 3 ; Communication V7, étape 04, C3) : toutes les personnes en grille, sans filtre,
+ * au premier accès ; liste compacte au choix. Recherche, filtres, tri, favoris, listes, sélection et export.
+ * L'état tient dans l'adresse : la fiche y revient au même endroit, sur la même carte.
  */
 export default async function ContactsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vue?: string; q?: string; etiquette?: string; contexte?: string; nouvelle?: string }>;
+  searchParams: Promise<DirectoryParams & { nouvelle?: string; plus?: string }>;
 }) {
   await requireOwnerPage();
   const params = await searchParams;
-  const view: View = params.vue && params.vue in VIEWS ? (params.vue as View) : "tous";
   const pool = getPool();
   const today = localDate();
-  const [people, tags, contexts, book, duplicates] = await Promise.all([
-    listPeople(pool, {
-      ...VIEWS[view].filter,
-      q: params.q || undefined,
-      tag: params.etiquette || undefined,
-      contextId: params.contexte || undefined,
-    }),
+  const settings = await getDirectorySettings(pool);
+  const layout = params.affichage === "liste" ? "list" : params.affichage === "grille" ? "grid" : settings.layout;
+  const filter = directoryFilter(params);
+  const limit = Math.min(5000, PAGE * Math.max(1, Number(params.plus) || 1));
+  const [result, tags, contexts, book, duplicates, favorites, lists, organizations] = await Promise.all([
+    searchDirectory(pool, { ...filter, limit }),
     listTags(pool),
     listContexts(pool),
     writableAddressBookFor(pool),
     countDuplicateCandidates(pool, today),
+    listFavorites(pool),
+    listContactLists(pool),
+    listOrganizations(pool),
   ]);
+  const preset = presetOf(params);
+  const projects = projectContexts(contexts.filter((c) => !c.archived_at));
+  const search = directorySearch(params);
+  const back = search.toString();
   const link = (patch: Record<string, string | undefined>) => {
-    const next = new URLSearchParams();
-    const merged = {
-      vue: view === "tous" ? undefined : view,
-      q: params.q,
-      etiquette: params.etiquette,
-      contexte: params.contexte,
-      ...patch,
-    };
-    for (const [k, v] of Object.entries(merged)) if (v) next.set(k, v);
-    const qs = next.toString();
+    const qs = directorySearch(params, patch).toString();
     return qs ? `/contacts?${qs}` : "/contacts";
   };
+  const toggleIn = (key: "projets" | "organisations" | "canaux" | "manquants", value: string) => {
+    const current = String(params[key] ?? "")
+      .split(",")
+      .filter(Boolean);
+    const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
+    return link({ [key]: next.join(",") || undefined });
+  };
+
+  // Les filtres actifs, chacun avec sa croix ; la remise à zéro garde la vue et l'affichage.
+  const active: { label: string; href: string }[] = [
+    ...(filter.q ? [{ label: `« ${filter.q} »`, href: link({ q: undefined }) }] : []),
+    ...(filter.tag ? [{ label: `Étiquette ${filter.tag}`, href: link({ etiquette: undefined }) }] : []),
+    ...(filter.projects ?? []).map((id) => ({
+      label: `Projet ${projects.find((p) => p.id === id)?.label ?? id}`,
+      href: toggleIn("projets", id),
+    })),
+    ...(filter.organizations ?? []).map((id) => ({
+      label: `Organisation ${organizations.find((o) => o.id === id)?.name ?? "inconnue"}`,
+      href: toggleIn("organisations", id),
+    })),
+    ...(filter.channels ?? []).map((c) => ({ label: channelLabel(c), href: toggleIn("canaux", c) })),
+    ...(filter.missing ?? []).map((m) => ({ label: MISSING_LABELS[m], href: toggleIn("manquants", m) })),
+    ...(filter.listId
+      ? [{ label: `Liste ${lists.find((l) => l.id === filter.listId)?.name ?? ""}`, href: link({ liste: undefined }) }]
+      : []),
+  ];
+  const resetHref = (() => {
+    const qs = directorySearch({ vue: params.vue, affichage: params.affichage }).toString();
+    return qs ? `/contacts?${qs}` : "/contacts";
+  })();
+  const first = result.people[0];
 
   return (
     <div className="stack">
@@ -86,109 +128,206 @@ export default async function ContactsPage({
         </div>
       </div>
 
-      <TabLinks
-        label="Vues des contacts"
-        tabs={(Object.keys(VIEWS) as View[]).map((id) => ({
-          href: link({ vue: id === "tous" ? undefined : id }),
-          label: VIEWS[id].label,
-          current: id === view,
-        }))}
-      />
-
-      <form className="cluster" style={{ alignItems: "flex-end" }} action="/contacts" method="get" role="search">
-        {view !== "tous" && <input type="hidden" name="vue" value={view} />}
-        <label className="field" style={{ flex: "1 1 260px" }}>
-          <span>Chercher (nom, organisation, adresse)</span>
-          <input className="input" name="q" defaultValue={params.q ?? ""} maxLength={100} />
+      <form className="cluster directory-search" action="/contacts" method="get" role="search">
+        {[...search.entries()]
+          .filter(([k]) => k !== "q")
+          .map(([k, v]) => (
+            <input key={k} type="hidden" name={k} value={v} />
+          ))}
+        <label className="field grow">
+          <span>Rechercher (nom, organisation, adresse, téléphone, identifiant)</span>
+          <input className="input" type="search" name="q" defaultValue={filter.q ?? ""} maxLength={100} />
         </label>
-        <label className="field">
-          <span>Contexte</span>
-          <select className="select" name="contexte" defaultValue={params.contexte ?? ""}>
-            <option value="">Tous</option>
-            {contexts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {params.etiquette && <input type="hidden" name="etiquette" value={params.etiquette} />}
         <button type="submit" className="btn">
-          Filtrer
+          Rechercher
         </button>
       </form>
 
-      {tags.length > 0 && (
-        <div className="cluster" aria-label="Étiquettes">
-          {tags.map((t) => (
-            <Link
-              key={t.tag}
-              className="chip"
-              href={link({ etiquette: params.etiquette === t.tag ? undefined : t.tag })}
-              aria-current={params.etiquette === t.tag ? "true" : undefined}
-            >
-              {t.tag} <span className="mono muted">{t.count}</span>
+      <TabLinks
+        label="Vues des contacts"
+        tabs={(Object.keys(PRESET_VIEWS) as PresetView[]).map((id) => ({
+          href: link({ vue: id === "tous" ? undefined : id, tri: undefined }),
+          label: PRESET_VIEWS[id].label,
+          current: id === preset,
+        }))}
+      />
+
+      <FavoritesBand favorites={favorites} back={back} />
+
+      <div className="row directory-head" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+        <h2 className="directory-title" id="liste-contacts">
+          {filter.listId ? (lists.find((l) => l.id === filter.listId)?.name ?? "Liste") : PRESET_VIEWS[preset].label}{" "}
+          <span className="muted">
+            · {result.total} personne{result.total > 1 ? "s" : ""}
+          </span>
+        </h2>
+        <div className="cluster directory-commands">
+          {/* Une clé par état de l'annuaire : après un choix, le panneau se referme au lieu de couvrir les résultats. */}
+          <details className="filter-menu" key={back}>
+            <summary className="btn">Filtrer{active.length ? ` · ${active.length}` : ""}</summary>
+            <div className="filter-panel">
+              {projects.length > 0 && (
+                <fieldset className="field-group">
+                  <legend className="lbl">Projets</legend>
+                  <div className="cluster">
+                    {projects.map((p) => (
+                      <Link
+                        key={p.id}
+                        className="chip"
+                        href={toggleIn("projets", p.id)}
+                        aria-current={filter.projects?.includes(p.id) ? "true" : undefined}
+                      >
+                        {p.label}
+                      </Link>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {organizations.length > 0 && (
+                <fieldset className="field-group">
+                  <legend className="lbl">Organisations</legend>
+                  <div className="cluster">
+                    {organizations.slice(0, 30).map((o) => (
+                      <Link
+                        key={o.id}
+                        className="chip"
+                        href={toggleIn("organisations", o.id)}
+                        aria-current={filter.organizations?.includes(o.id) ? "true" : undefined}
+                      >
+                        {o.name}
+                      </Link>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              <fieldset className="field-group">
+                <legend className="lbl">Canaux</legend>
+                <div className="cluster">
+                  {CHANNELS.map((c) => (
+                    <Link
+                      key={c}
+                      className="chip"
+                      href={toggleIn("canaux", c)}
+                      aria-current={filter.channels?.includes(c) ? "true" : undefined}
+                    >
+                      {channelLabel(c)}
+                    </Link>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className="field-group">
+                <legend className="lbl">Données manquantes</legend>
+                <div className="cluster">
+                  {MISSING_FIELDS.map((m) => (
+                    <Link
+                      key={m}
+                      className="chip"
+                      href={toggleIn("manquants", m)}
+                      aria-current={filter.missing?.includes(m) ? "true" : undefined}
+                    >
+                      {MISSING_LABELS[m]}
+                    </Link>
+                  ))}
+                </div>
+              </fieldset>
+              {tags.length > 0 && (
+                <fieldset className="field-group">
+                  <legend className="lbl">Étiquettes</legend>
+                  <div className="cluster">
+                    {tags.map((t) => (
+                      <Link
+                        key={t.tag}
+                        className="chip"
+                        href={link({ etiquette: filter.tag === t.tag ? undefined : t.tag })}
+                        aria-current={filter.tag === t.tag ? "true" : undefined}
+                      >
+                        {t.tag} <span className="mono muted">{t.count}</span>
+                      </Link>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </div>
+          </details>
+          <DirectoryControls
+            sort={result.sort}
+            layout={layout}
+            columns={settings.listColumns}
+            cardFields={settings.cardFields}
+            search={directorySearch(params, { tri: undefined, affichage: undefined }).toString()}
+            sample={first ? sampleOf(first) : null}
+          />
+          <Link className="btn" href={`/contacts/exporter?${back}`}>
+            Exporter
+          </Link>
+          <Link className="btn primary" href={`${link({})}${link({}).includes("?") ? "&" : "?"}nouvelle=1#nouvelle`}>
+            Ajouter
+          </Link>
+        </div>
+      </div>
+
+      {active.length > 0 && (
+        <div className="cluster active-filters" aria-label="Filtres actifs">
+          {active.map((a) => (
+            <Link key={a.label} className="chip" href={a.href} aria-label={`Retirer le filtre ${a.label}`}>
+              {a.label} ×
             </Link>
           ))}
+          <Link className="lnk" href={resetHref}>
+            Réinitialiser les filtres
+          </Link>
         </div>
       )}
 
-      <section className="panel" aria-labelledby="liste-contacts">
-        <h2 id="liste-contacts" className="lbl">
-          <span>{VIEWS[view].label}</span>
-          <span>{people.length}</span>
-        </h2>
-        {people.length === 0 ? (
+      <nav className="cluster contact-lists" aria-label="Listes de contacts">
+        <span className="tiny muted">Listes :</span>
+        {lists.map((l) => (
+          <Link
+            key={l.id}
+            className="chip"
+            href={link({ liste: filter.listId === l.id ? undefined : l.id })}
+            aria-current={filter.listId === l.id ? "true" : undefined}
+          >
+            {l.name} <span className="mono muted">{l.count}</span>
+            {l.kind === "dynamic" && <span className="sr"> (dynamique)</span>}
+          </Link>
+        ))}
+        <NewListButton projects={projects.map((p) => ({ id: p.id, label: p.label }))} tags={tags.map((t) => t.tag)} />
+      </nav>
+
+      <section aria-labelledby="liste-contacts">
+        {result.people.length === 0 ? (
           <Empty>
-            {view === "tous" && !params.q && !params.etiquette
+            {active.length === 0 && preset === "tous"
               ? "Aucune personne pour l'instant : branche les contacts iCloud (Réglages › Contacts) ou crée une fiche ci-dessous."
-              : "Personne ne correspond à cette vue."}
+              : "Personne ne correspond à ces critères. Une absence de résultat ne prouve pas qu'une donnée manque : elle n'est peut-être pas renseignée."}
           </Empty>
         ) : (
-          <ul className="list">
-            {people.map((p) => (
-              <li key={p.id} className="row person-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
-                <Avatar name={p.displayName} />
-                <div style={{ minWidth: 0, flex: "1 1 280px" }}>
-                  <Link href={`/contacts/${p.id}`}>{p.displayName}</Link>
-                  {p.important && (
-                    <span className="mono tiny acc">
-                      {" "}
-                      ★<span className="sr"> importante</span>
-                    </span>
-                  )}
-                  {(p.jobTitle || p.organization) && (
-                    <p className="tiny soft">{[p.jobTitle, p.organization].filter(Boolean).join(" · ")}</p>
-                  )}
-                  <p className="tiny muted">
-                    {p.source === "icloud" ? "iCloud" : "SYLAS"}
-                    {p.syncState in SYNC_LABEL && ` · ${SYNC_LABEL[p.syncState as keyof typeof SYNC_LABEL]}`}
-                    {" · dernier échange "}
-                    {formatAgo(p.lastInteractionAt)}
-                    {p.contactDueOn && p.contactDueOn <= today && " · à relancer"}
-                  </p>
-                </div>
-                <div className="cluster">
-                  {p.nextBirthday && p.nextBirthday.inDays <= 30 && (
-                    <span className="due mono tiny" data-tone={p.nextBirthday.inDays === 0 ? "today" : "soon"}>
-                      {p.nextBirthday.inDays === 0 ? "Anniversaire aujourd'hui" : `Anniversaire ${formatDay(p.nextBirthday.date)}`}
-                      {p.nextBirthday.age ? ` (${p.nextBirthday.age} ans)` : ""}
-                    </span>
-                  )}
-                  {p.tags.slice(0, 3).map((t) => (
-                    <span key={t} className="chip">
-                      {t}
-                    </span>
-                  ))}
-                  {p.contextLabel && <ContextChip label={p.contextLabel} color={p.contextColor} />}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <DirectoryResults
+            people={result.people}
+            total={result.total}
+            layout={layout}
+            cardFields={settings.cardFields}
+            columns={settings.listColumns}
+            lists={lists.filter((l) => l.kind === "manual").map((l) => ({ id: l.id, name: l.name }))}
+            back={back}
+            exportBase={`/contacts/exporter?${back}`}
+          />
+        )}
+        {result.total > result.people.length && (
+          <p className="directory-more">
+            <Link
+              className="btn"
+              href={`${link({})}${link({}).includes("?") ? "&" : "?"}plus=${Math.floor(limit / PAGE) + 1}`}
+              scroll={false}
+            >
+              Afficher {Math.min(PAGE, result.total - result.people.length)} de plus ({result.people.length} sur {result.total})
+            </Link>
+          </p>
         )}
       </section>
 
-      <details className="panel" open={params.nouvelle === "1"}>
+      <details className="panel" id="nouvelle" open={params.nouvelle === "1"}>
         <summary className="lbl" style={{ cursor: "pointer" }}>
           <span>Nouvelle personne</span>
         </summary>
@@ -198,4 +337,22 @@ export default async function ContactsPage({
       </details>
     </div>
   );
+}
+
+/** L'aperçu de « Personnaliser les cartes » : une vraie fiche, lue sur place (rien ne part ailleurs). */
+function sampleOf(p: DirectoryEntry): { name: string; job: string | null; values: Partial<Record<CardField, string>> } {
+  return {
+    name: p.displayName,
+    job: [p.jobTitle, p.organization].filter(Boolean).join(" · ") || null,
+    values: {
+      tags: p.tags.slice(0, 2).join(" · ") + (p.tags.length > 2 ? ` +${p.tags.length - 2}` : ""),
+      contact: p.primaryContact?.value,
+      last_exchange: p.lastExchangeAt
+        ? `Dernier échange ${p.lastExchangeAt.toLocaleDateString("fr-BE", { timeZone: "Europe/Brussels" })}`
+        : undefined,
+      city: p.city ?? undefined,
+      project: p.projects.map((x) => x.label).join(" · ") || undefined,
+      birthday: p.nextBirthday ? `Anniversaire ${formatDay(p.nextBirthday.date)}` : undefined,
+    },
+  };
 }

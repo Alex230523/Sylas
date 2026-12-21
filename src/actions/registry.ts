@@ -17,6 +17,7 @@ import * as members from "./members";
 import * as messages from "./messages";
 import * as identities from "./identities";
 import * as appearance from "./appearance";
+import * as directory from "./directory";
 import * as spaces from "./spaces";
 import * as notes from "./notes";
 import * as organization from "./organization";
@@ -204,6 +205,12 @@ const ACTIONS = {
   "crm.organization.project.link": identities.linkOrganizationProjectAction,
   "crm.organization.project.end": identities.endOrganizationProjectAction,
   "crm.organization.link": identities.linkOrganizationsAction,
+  "crm.favorite.set": directory.setFavoriteAction,
+  "crm.directory.settings": directory.updateDirectorySettingsAction,
+  "crm.list.create": directory.createContactListAction,
+  "crm.list.update": directory.updateContactListAction,
+  "crm.list.members": directory.changeListMembersAction,
+  "crm.list.delete": directory.deleteContactListAction,
   "agenda.participation.set": identities.setParticipationAction,
   "mail.categories.set": identities.setMailCategoriesAction,
   "home.favorite.set": home.setFavoriteAction,
