@@ -2487,6 +2487,11 @@ a.chip[aria-current="true"] {
 .mail-reader {
   padding: 18px 20px;
 }
+/* Les colis suivis vivent dans la zone de lecture vide : leurs liens se distinguent du texte autrement que par la couleur. */
+.mail-reader .list a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .mail-reader-empty {
   margin: 40px 0;
   text-align: center;
