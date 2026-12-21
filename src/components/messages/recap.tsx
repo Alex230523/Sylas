@@ -1,0 +1,303 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { Avatar, Tag } from "../hud";
+import { useAction, Feedback } from "../use-action";
+import { api } from "../use-api";
+
+/**
+ * « Derniers messages reçus » (Communication V7, MSG6), dans la grande surface de droite quand aucune conversation
+ * n'est ouverte. Le lot est figé au premier affichage : les allers-retours entre une conversation et le résumé le
+ * gardent tel quel, et un message arrivé entre-temps se signale sans déplacer les cartes. Le repère n'avance que
+ * pour « Depuis ma dernière consultation », une fois le résumé affiché et visible. Le résumé ne marque rien lu.
+ */
+export type RecapView = {
+  period: "depuis" | "24h" | "7j" | "precedent";
+  from: string;
+  until: string;
+  firstVisit: boolean;
+  hasPrevious: boolean;
+  conversations: number;
+  incoming: number;
+  awaitingReply: number;
+  cards: {
+    key: string;
+    kind: "thread" | "slack";
+    threadId: string | null;
+    title: string;
+    platform: string;
+    group: boolean;
+    lastAt: string;
+    incoming: number;
+    authors: string[];
+    context: string | null;
+    categories: string[];
+    excerpts: { entryId: string; author: string | null; at: string; text: string; media: number }[];
+    answered: boolean | null;
+    mention: boolean;
+    entryIds: string[];
+  }[];
+};
+
+const when = new Intl.DateTimeFormat("fr-BE", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Brussels",
+});
+const hour = new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Brussels" });
+const PERIODS = [
+  ["depuis", "Depuis ma dernière consultation"],
+  ["24h", "24 heures"],
+  ["7j", "7 jours"],
+] as const;
+const SEEN_DELAY_MS = 1000;
+
+export function MessageRecap({
+  recap,
+  latest,
+  relay,
+  onOpen,
+}: {
+  /** Le lot figé, affiché. */
+  recap: RecapView;
+  /** Le dernier calcul du serveur, pour signaler ce qui est arrivé depuis. */
+  latest: RecapView;
+  /** La dernière relève, et si elle est en retard : « rien de neuf » ne se confond pas avec « source hors ligne ». */
+  relay: { lastSeen: string | null; late: boolean };
+  onOpen: (key: string) => boolean;
+}) {
+  const lot = recap;
+  const [filter, setFilter] = useState<"toutes" | "a-repondre" | "mentions">("toutes");
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const { busy, error, notice, run } = useAction();
+  const sent = useRef(false);
+  const root = useRef<HTMLElement>(null);
+  // Arrivés depuis l'affichage du lot : un repère discret, jamais une carte qui bouge sous le pointeur.
+  const newer = latest.cards.filter((c) => new Date(c.lastAt) > new Date(lot.until)).length;
+
+  useEffect(() => {
+    // Le premier accès (24 h proposées) pose aussi le premier repère : sans lui, chaque ouverture resterait un « premier accès ».
+    if ((lot.period !== "depuis" && !lot.firstVisit) || sent.current) return;
+    const node = root.current;
+    if (!node) return;
+    let timer: number | undefined;
+    let inView = false;
+    // Vu = affiché, visible à l'écran et onglet au premier plan pendant une seconde ; masqué derrière une conversation, il attend.
+    const arm = () => {
+      window.clearTimeout(timer);
+      if (inView && document.visibilityState === "visible" && !sent.current)
+        timer = window.setTimeout(() => {
+          sent.current = true;
+          void api("/api/messages/resume/vu", { body: { until: lot.until } }).catch(() => {
+            sent.current = false;
+          });
+        }, SEEN_DELAY_MS);
+    };
+    const observer = new IntersectionObserver((entries) => {
+      inView = entries.some((e) => e.isIntersecting);
+      arm();
+    });
+    observer.observe(node);
+    document.addEventListener("visibilitychange", arm);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", arm);
+    };
+  }, [lot]);
+
+  const cards =
+    filter === "a-repondre"
+      ? lot.cards.filter((c) => c.answered === false)
+      : filter === "mentions"
+        ? lot.cards.filter((c) => c.mention)
+        : lot.cards;
+  const entryIds = lot.cards.flatMap((c) => c.entryIds);
+  const periodLabel = lot.firstVisit
+    ? "Dernières 24 heures"
+    : lot.period === "precedent"
+      ? "Résumé précédent"
+      : (PERIODS.find(([id]) => id === lot.period)?.[1] ?? "");
+
+  return (
+    <section ref={root} className="recap" aria-labelledby="recap-titre">
+      <header className="recap-head">
+        <div>
+          <h2 id="recap-titre">Derniers messages reçus</h2>
+          <p className="tiny muted">
+            {periodLabel} · depuis le {when.format(new Date(lot.from))}
+            {relay.lastSeen ? ` · dernière relève à ${hour.format(new Date(relay.lastSeen))}` : ""}
+          </p>
+          {lot.firstVisit && <p className="tiny">Premier résumé : il couvre les dernières 24 heures.</p>}
+        </div>
+        <div className="cluster">
+          <nav className="tabs" aria-label="Période du résumé">
+            {PERIODS.map(([id, label]) => (
+              <Link
+                key={id}
+                href={id === "depuis" ? "/messages" : `/messages?periode=${id}`}
+                aria-current={!lot.firstVisit && lot.period === id ? "page" : undefined}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+          {lot.hasPrevious && lot.period !== "precedent" && (
+            <Link className="btn small" href="/messages?periode=precedent">
+              Revoir le résumé précédent
+            </Link>
+          )}
+          {/* Un rechargement complet : c'est le seul geste qui remplace le lot figé. */}
+          <a className="btn small" href={lot.period === "depuis" ? "/messages" : `/messages?periode=${lot.period}`}>
+            Actualiser
+          </a>
+        </div>
+      </header>
+
+      {/* La synthèse générale : des faits comptés, chaque indicateur ouvre son sous-ensemble. */}
+      <p className="recap-overview">
+        <button type="button" className="link-button" onClick={() => setFilter("toutes")}>
+          {lot.conversations} conversation{lot.conversations > 1 ? "s" : ""}
+        </button>{" "}
+        · {lot.incoming} message{lot.incoming > 1 ? "s" : ""} reçu{lot.incoming > 1 ? "s" : ""} ·{" "}
+        <button type="button" className="link-button" onClick={() => setFilter("a-repondre")}>
+          {lot.awaitingReply} attend{lot.awaitingReply > 1 ? "ent" : ""} ta réponse
+        </button>
+      </p>
+      <p className="tiny muted">
+        Résumé fait d&apos;extraits : aucune IA n&apos;a lu ces messages. Les compteurs portent sur toute la période affichée.
+      </p>
+
+      <div className="cluster recap-filters">
+        <nav className="tabs" aria-label="Filtrer le résumé">
+          {(
+            [
+              ["toutes", "Toutes"],
+              ["a-repondre", "À répondre"],
+              ["mentions", "Mentions"],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+        {entryIds.length > 0 && (
+          <button
+            type="button"
+            className="btn small"
+            disabled={busy}
+            onClick={() => void run(() => api("/api/messages/resume/lu", { body: { entryIds } }), "Messages du résumé marqués lus.")}
+          >
+            Marquer les {entryIds.length} messages résumés comme lus
+            <span className="sr"> (seulement ceux de ce résumé, pas ceux arrivés depuis)</span>
+          </button>
+        )}
+      </div>
+      <Feedback error={error} notice={notice} />
+      {newer > 0 && (
+        <p className="recap-newer" role="status">
+          {newer} conversation{newer > 1 ? "s ont" : " a"} reçu du nouveau depuis l&apos;ouverture ·{" "}
+          <a href={lot.period === "depuis" ? "/messages" : `/messages?periode=${lot.period}`}>Actualiser</a>
+        </p>
+      )}
+
+      {cards.length === 0 ? (
+        <p className="recap-empty">
+          {lot.cards.length > 0
+            ? "Aucune conversation ne correspond à ce filtre."
+            : relay.late
+              ? "Rien de neuf, mais la relève du Mac est en retard : des messages peuvent attendre de l'autre côté."
+              : "Rien de neuf depuis ta dernière consultation."}
+        </p>
+      ) : (
+        <ol className="recap-cards">
+          {cards.map((c) => {
+            const expanded = open.has(c.key);
+            const shown = expanded ? c.excerpts : c.excerpts.slice(-2);
+            return (
+              <li key={c.key} className="recap-card">
+                <div className="recap-card-head">
+                  <Avatar name={c.title} channel={c.platform} />
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <h3 className="recap-card-title truncate">{c.title}</h3>
+                    <p className="tiny muted">
+                      {c.context ?? "Sans projet"}
+                      {c.categories.length ? ` · ${c.categories.join(", ")}` : ""} · {c.incoming} nouveau{c.incoming > 1 ? "x" : ""} message
+                      {c.incoming > 1 ? "s" : ""}
+                      {c.group && c.authors.length ? ` · de ${c.authors.join(", ")}` : ""}
+                    </p>
+                  </div>
+                  <time className="tiny muted" dateTime={c.lastAt}>
+                    {when.format(new Date(c.lastAt))}
+                  </time>
+                </div>
+                <p>
+                  {c.answered === false ? (
+                    <Tag kind="status" tone="warning">
+                      En attente de ta réponse
+                    </Tag>
+                  ) : c.answered ? (
+                    <Tag kind="status" tone="ok">
+                      Répondu ensuite
+                    </Tag>
+                  ) : (
+                    <Tag kind="status">Réponse à vérifier</Tag>
+                  )}
+                </p>
+                <ul className="recap-excerpts" aria-label={`Extraits de ${c.title}`}>
+                  {shown.map((x) => (
+                    <li key={x.entryId}>
+                      <span className="tiny muted">
+                        {x.author ?? c.title} · {hour.format(new Date(x.at))}
+                      </span>
+                      <span className="recap-excerpt-text">{x.text || (x.media ? "Pièce jointe" : "Message sans texte")}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="cluster">
+                  {c.excerpts.length > 2 && (
+                    <button
+                      type="button"
+                      className="btn small"
+                      aria-expanded={expanded}
+                      onClick={() =>
+                        setOpen((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(c.key)) next.delete(c.key);
+                          else next.add(c.key);
+                          return next;
+                        })
+                      }
+                    >
+                      {expanded ? "Replier l'extrait" : `Voir l'extrait (${c.excerpts.length} messages)`}
+                    </button>
+                  )}
+                  {c.threadId ? (
+                    <Link
+                      className="btn small primary"
+                      href={`/messages?fil=${c.threadId}`}
+                      onClick={(event) => {
+                        if (onOpen(c.key)) event.preventDefault();
+                      }}
+                    >
+                      Ouvrir le fil<span className="sr"> : {c.title}</span>
+                    </Link>
+                  ) : (
+                    <button type="button" className="btn small primary" onClick={() => onOpen(c.key)}>
+                      Ouvrir<span className="sr"> : {c.title}</span>
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}

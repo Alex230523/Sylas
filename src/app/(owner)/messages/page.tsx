@@ -23,9 +23,19 @@ import { CATEGORY_SECTIONS, listCategories } from "@/domains/mail/categories";
 import { isProjectContext } from "@/lib/contexts/projects";
 import { RememberedDetails } from "@/components/mail/remembered-details";
 import { MessagesLayout } from "@/components/messages/layout";
+import { buildRecap, RECAP_PERIODS, type RecapPeriod } from "@/domains/messages/recap";
 
 export const metadata = { title: "Messages" };
-type Params = { contact?: string; partage?: string; vue?: string; plateforme?: string; projet?: string; categorie?: string; fil?: string };
+type Params = {
+  contact?: string;
+  partage?: string;
+  vue?: string;
+  plateforme?: string;
+  projet?: string;
+  categorie?: string;
+  fil?: string;
+  periode?: string;
+};
 
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireOwnerPage();
@@ -100,6 +110,35 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     categories: categories.filter((c) => c.section === id).map(({ id: cid, label }) => ({ id: cid, label })),
   }));
   const platforms = CHANNELS.filter((c) => items.some((i) => i.channel === c));
+  const filtered = view !== "tous" || platform || projectId || categoryId;
+  // MSG6 : le résumé, calculé ici une fois ; l'écran le fige au premier affichage.
+  const period: RecapPeriod = (RECAP_PERIODS as readonly string[]).includes(params.periode ?? "")
+    ? (params.periode as RecapPeriod)
+    : "depuis";
+  const recap = await buildRecap(db, getKeyring(), { period, slack: rows });
+  const labelOf = (id: string | null) => (id ? (contexts.find((c) => c.id === id)?.label ?? null) : null);
+  const recapView = {
+    ...recap,
+    from: recap.from.toISOString(),
+    until: recap.until.toISOString(),
+    cards: recap.cards.map((c) => ({
+      key: c.key,
+      kind: c.kind,
+      threadId: c.threadId,
+      title: c.title,
+      platform: c.platform,
+      group: c.group,
+      lastAt: c.lastAt.toISOString(),
+      incoming: c.incoming,
+      authors: c.authors,
+      context: labelOf(c.contextId),
+      categories: c.categories.map((id) => categories.find((x) => x.id === id)?.label ?? id),
+      excerpts: c.excerpts.map((x) => ({ ...x, at: x.at.toISOString() })),
+      answered: c.answered,
+      mention: c.mention,
+      entryIds: c.entryIds,
+    })),
+  };
   const menu = (
     <nav className="mail-nav messages-nav" aria-label="Vues des messages">
       <ul className="mail-nav-list">
@@ -160,7 +199,6 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       </ul>
     </nav>
   );
-  const filtered = view !== "tous" || platform || projectId || categoryId;
 
   return (
     <div className="stack">
@@ -202,10 +240,15 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
           </p>
         )}
         <MessageInbox
-          key={(contact ?? "") + "/" + JSON.stringify(filter) + "/" + (params.fil ?? "")}
+          key={(contact ?? "") + "/" + JSON.stringify(filter) + "/" + (params.fil ?? "") + "/" + period}
           items={visible.slice(0, 200)}
           // Un lien direct (Contacts, épinglées) ouvre la conversation : c'est une ouverture volontaire.
           initialSelected={params.fil && /^[0-9a-f-]{36}$/i.test(params.fil) ? `thread/${params.fil}` : undefined}
+          recap={filtered ? undefined : recapView}
+          relay={{
+            lastSeen: relay.lastSeen ? relay.lastSeen.toISOString() : null,
+            late: relay.state === "late" || relay.state === "stopped",
+          }}
           categoryOptions={sections.map(({ section, categories: list }) => ({ section, categories: list }))}
           contacts={contacts}
           contexts={contexts}

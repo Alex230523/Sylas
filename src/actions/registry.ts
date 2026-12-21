@@ -176,6 +176,8 @@ const ACTIONS = {
   "messages.thread.categories": messages.threadCategoriesAction,
   "messages.read_marks.list": messages.readMarksListAction,
   "messages.read_marks.report": messages.readMarksReportAction,
+  "messages.recap.seen": messages.recapSeenAction,
+  "messages.recap.read": messages.recapReadAction,
   "appearance.update": appearance.updateAppearanceAction,
   "appearance.panes.save": appearance.savePaneSizeAction,
   "appearance.wallpaper.set": appearance.setWallpaperAction,

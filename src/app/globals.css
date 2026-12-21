@@ -2849,6 +2849,117 @@ a.chip[aria-current="true"] {
   }
 }
 
+/* ── Résumé des derniers messages (V7 MSG6) : une colonne de cartes, rien de permanent à côté. */
+.recap {
+  display: grid;
+  gap: 12px;
+  padding: 4px;
+}
+.recap-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.recap-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.recap-head p {
+  margin: 2px 0 0;
+}
+.recap-overview {
+  margin: 0;
+}
+.recap-filters {
+  justify-content: space-between;
+}
+.recap-filters .tabs button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.recap-filters [aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.recap-newer {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.recap-empty {
+  margin: 24px 0;
+  text-align: center;
+  color: var(--muted);
+}
+.recap-cards {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recap-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.recap-card > p {
+  margin: 0;
+}
+.recap-card-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+.recap-card-title {
+  margin: 0;
+  font-size: 15px;
+}
+.recap-card-head p {
+  margin: 2px 0 0;
+}
+.recap-excerpts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recap-excerpts li {
+  display: grid;
+  gap: 2px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+.recap-excerpt-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.link-button {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* ── Orbe SYLAS ─────────────────────────────────────────────────────────── */
 .orb {
   width: 96px;

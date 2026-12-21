@@ -16,6 +16,7 @@ import {
   threadFlagInput,
   threadReadInput,
 } from "../domains/messages/reading";
+import { markRecapRead, markRecapSeen, recapReadInput, recapSeenInput } from "../domains/messages/recap";
 import { AppError } from "../lib/errors";
 import { defineAction, keyringOf } from "./action";
 
@@ -197,4 +198,26 @@ export const readMarksReportAction = defineAction({
   tokenScopes: ["messages"],
   input: readMarkResultsInput,
   run: ({ db, actor }, input) => recordReadMarkResults(db, input, actor),
+});
+
+// MSG6 : le résumé consulté (le repère avance) et « Marquer les messages résumés comme lus ». La consultation et la
+// lecture sont celles d'Alex : aucune IA ne les fait à sa place.
+export const recapSeenAction = defineAction({
+  name: "messages.recap.seen",
+  module: "messages",
+  summary: "Noter que le résumé des derniers messages a été consulté (le repère avance)",
+  effect: "update",
+  agents: "forbidden",
+  input: recapSeenInput,
+  run: ({ db, actor }, input) => markRecapSeen(db, input, actor),
+});
+
+export const recapReadAction = defineAction({
+  name: "messages.recap.read",
+  module: "messages",
+  summary: "Marquer lus les messages du résumé affiché, et seulement eux",
+  effect: "update",
+  agents: "forbidden",
+  input: recapReadInput,
+  run: ({ db, actor }, input) => markRecapRead(db, input, actor),
 });

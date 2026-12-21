@@ -185,6 +185,7 @@ export const EVENT_SCHEMAS = {
   }),
   "messages.read_changed": z.object({ read: z.boolean(), origin: z.enum(["vue", "geste"]), toSource: z.boolean() }),
   "messages.read_reported": z.object({ marks: count }),
+  "messages.recap_seen": z.object({}),
   // Communication V7, étape 02 : identités et liens du carnet, participation, catégories. Jamais un nom ni une valeur.
   // Communication V7, étape 04 : favori, réglage de l'annuaire, liste de contacts ; export du carnet (nombre et format).
   "crm.directory_changed": z.object({ what: z.enum(["favorite", "settings", "list"]) }),
@@ -540,6 +541,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
   "messages.read_changed": "Messages : lu ou non lu",
   "messages.read_reported": "Messages : lectures reportées par le Mac",
+  "messages.recap_seen": "Messages : résumé consulté",
   "crm.directory_changed": "Contacts : annuaire, favori ou liste modifié",
   "crm.exported": "Contacts : carnet exporté",
   "crm.identity_changed": "Contacts : identité ou lien modifié",
