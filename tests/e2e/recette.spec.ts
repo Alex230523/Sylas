@@ -104,135 +104,143 @@ test("recette des 18 vues : six grandes vues et douze fenêtres, bureau et mobil
   const page = await context.newPage();
   const matrix: { views: Measure[]; windows: unknown[] } = { views: [], windows: [] };
 
-  // ── État vide : le budget de démonstration est coupé, la prévision le dit (écart corrigé au plan 45) ──
-  await page.goto("/finances");
-  await expect(page.getByText(/Prévision indisponible : aucun budget d'Actual en marche/)).toBeVisible();
-  await page.goto("/?moment=journee");
-  await expect(page.getByText(/Aucun budget d'Actual en marche/)).toBeVisible();
-  // Pour comparer à la maquette des Finances (M7) : le budget de démonstration en marche, sur la base de test seule.
-  await reset.query(`UPDATE connectors SET enabled = true WHERE id = 'actual-demo'`);
-
-  // ── Six grandes vues ────────────────────────────────────────────────
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    for (const v of VIEWS) {
-      const m = await measure(page, v.id, v.path, width);
-      matrix.views.push(m);
-      expect.soft(m.status, `${v.id} ${width}`).toBeLessThan(400);
-      expect.soft(m.errors, `${v.id} ${width}`).toEqual([]);
-      expect.soft(m.h1.length, `${v.id} ${width} : un seul h1`).toBe(1);
-      expect.soft(m.overflow, `${v.id} ${width} : débordement`).toBeLessThanOrEqual(0);
-      if (folder) await page.screenshot({ path: `${folder}/recette-${v.id}-${width}.png`, fullPage: true });
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await expectNoA11yViolations(page);
-    }
-  }
-
-  // ── M8 et règle prioritaire, sur téléphone (le bureau est vérifié par lot-14b « plan 01 » à « plan 03 ») ──
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?moment=journee");
-  await page.locator(".side-top").getByRole("button", { name: "Menu" }).click();
-  const menu = page.getByRole("navigation", { name: "Navigation principale" });
-  await expect(menu).toBeVisible();
-  await expect(menu.getByText(/^Domaines$/i)).toHaveCount(0);
-  for (const section of ["Santé et forme", "Argent et papiers", "Maison", "Souvenirs et loisirs", "SYLAS"]) {
-    const button = menu.getByRole("button", { name: new RegExp(`^${section}`) });
-    if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
-  }
-  await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveCount(1);
-  await expect(menu.getByRole("link", { name: "Contacts", exact: true })).toHaveAttribute("href", "/contacts");
-  await expect(menu.locator('a[href="/maison"]')).toHaveCount(1);
-  await page.locator(".side-top").getByRole("button", { name: "Menu" }).click();
-  // Couple, Famille, Amis, Foyer et Vacances : jamais une carte projet, ni sur Aujourd'hui ni sur la page Projets.
-  for (const path of ["/?moment=journee", "/hub"]) {
-    await page.goto(path);
-    const projects = page.getByRole("region", { name: /^Projets/ });
-    await expect(projects.getByRole("heading", { name: "Tigerstorm", exact: true })).toBeVisible();
-    for (const label of ["Couple", "Famille", "Amis", "Foyer", "Vacances"]) {
-      await expect(projects.getByRole("heading", { name: label, exact: true })).toHaveCount(0);
-    }
-  }
-
-  // ── Douze fenêtres : tout ce qui ouvre une fiche sur Aujourd'hui ─────
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  // Les budgets Actual sont relevés puis coupés : un budget laissé en marche par un test précédent
+  // (« Perso (e2e) ») rendrait l'état vide invisible selon l'ordre des tests. Remis tels quels à la fin.
+  const budgets = (await reset.query<{ id: string; enabled: boolean }>(`SELECT id, enabled FROM connectors WHERE kind = 'actual-budget'`))
+    .rows;
+  await reset.query(`UPDATE connectors SET enabled = false WHERE kind = 'actual-budget'`);
+  try {
+    // ── État vide : aucun budget en marche, la prévision le dit (écart corrigé au plan 45) ──
+    await page.goto("/finances");
+    await expect(page.getByText(/Prévision indisponible : aucun budget d'Actual en marche/)).toBeVisible();
     await page.goto("/?moment=journee");
-    const openers = page.locator("main [aria-haspopup=dialog]");
-    const count = await openers.count();
-    const seen = new Set<string>();
-    for (let i = 0; i < count; i++) {
-      const opener = openers.nth(i);
-      if (!(await opener.isVisible())) continue;
-      await opener.scrollIntoViewIfNeeded();
-      await opener.click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toBeVisible();
-      const ref = new URL(page.url()).searchParams.get("fiche") ?? "";
-      const kind = ref.split(":")[0] ?? "";
-      const facts = await dialog.evaluate((d) => {
-        const r = d.getBoundingClientRect();
-        return {
-          title: d.querySelector("h2")?.textContent?.trim() ?? "",
-          badge: d.querySelector(".fiche-tag")?.textContent?.trim() ?? "",
-          close: Boolean(d.querySelector("button[aria-label^=Fermer]")),
-          actions: d.querySelectorAll(".fiche-actions a, .fiche-actions button").length,
-          linked: d.querySelectorAll(".fiche-links li").length,
-          box: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) },
-          overflow: d.scrollWidth - d.clientWidth,
-        };
-      });
-      matrix.windows.push({ width, ref, kind, ...facts });
-      expect.soft(facts.close, `${ref} : croix`).toBe(true);
-      expect.soft(facts.actions, `${ref} : deux actions au plus`).toBeLessThanOrEqual(2);
-      if (!seen.has(kind)) {
-        seen.add(kind);
+    await expect(page.getByText(/Aucun budget d'Actual en marche/)).toBeVisible();
+    // Pour comparer à la maquette des Finances (M7) : le budget de démonstration en marche, sur la base de test seule.
+    await reset.query(`UPDATE connectors SET enabled = true WHERE id = 'actual-demo'`);
+
+    // ── Six grandes vues ────────────────────────────────────────────────
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      for (const v of VIEWS) {
+        const m = await measure(page, v.id, v.path, width);
+        matrix.views.push(m);
+        expect.soft(m.status, `${v.id} ${width}`).toBeLessThan(400);
+        expect.soft(m.errors, `${v.id} ${width}`).toEqual([]);
+        expect.soft(m.h1.length, `${v.id} ${width} : un seul h1`).toBe(1);
+        expect.soft(m.overflow, `${v.id} ${width} : débordement`).toBeLessThanOrEqual(0);
+        if (folder) await page.screenshot({ path: `${folder}/recette-${v.id}-${width}.png`, fullPage: true });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await expectNoA11yViolations(page);
+      }
+    }
+
+    // ── M8 et règle prioritaire, sur téléphone (le bureau est vérifié par lot-14b « plan 01 » à « plan 03 ») ──
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?moment=journee");
+    await page.locator(".side-top").getByRole("button", { name: "Menu" }).click();
+    const menu = page.getByRole("navigation", { name: "Navigation principale" });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByText(/^Domaines$/i)).toHaveCount(0);
+    for (const section of ["Santé et forme", "Argent et papiers", "Maison", "Souvenirs et loisirs", "SYLAS"]) {
+      const button = menu.getByRole("button", { name: new RegExp(`^${section}`) });
+      if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
+    }
+    await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveCount(1);
+    await expect(menu.getByRole("link", { name: "Contacts", exact: true })).toHaveAttribute("href", "/contacts");
+    await expect(menu.locator('a[href="/maison"]')).toHaveCount(1);
+    await page.locator(".side-top").getByRole("button", { name: "Menu" }).click();
+    // Couple, Famille, Amis, Foyer et Vacances : jamais une carte projet, ni sur Aujourd'hui ni sur la page Projets.
+    for (const path of ["/?moment=journee", "/hub"]) {
+      await page.goto(path);
+      const projects = page.getByRole("region", { name: /^Projets/ });
+      await expect(projects.getByRole("heading", { name: "Tigerstorm", exact: true })).toBeVisible();
+      for (const label of ["Couple", "Famille", "Amis", "Foyer", "Vacances"]) {
+        await expect(projects.getByRole("heading", { name: label, exact: true })).toHaveCount(0);
+      }
+    }
+
+    // ── Douze fenêtres : tout ce qui ouvre une fiche sur Aujourd'hui ─────
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.goto("/?moment=journee");
+      const openers = page.locator("main [aria-haspopup=dialog]");
+      const count = await openers.count();
+      const seen = new Set<string>();
+      for (let i = 0; i < count; i++) {
+        const opener = openers.nth(i);
+        if (!(await opener.isVisible())) continue;
+        await opener.scrollIntoViewIfNeeded();
+        await opener.click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toBeVisible();
+        const ref = new URL(page.url()).searchParams.get("fiche") ?? "";
+        const kind = ref.split(":")[0] ?? "";
+        const facts = await dialog.evaluate((d) => {
+          const r = d.getBoundingClientRect();
+          return {
+            title: d.querySelector("h2")?.textContent?.trim() ?? "",
+            badge: d.querySelector(".fiche-tag")?.textContent?.trim() ?? "",
+            close: Boolean(d.querySelector("button[aria-label^=Fermer]")),
+            actions: d.querySelectorAll(".fiche-actions a, .fiche-actions button").length,
+            linked: d.querySelectorAll(".fiche-links li").length,
+            box: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) },
+            overflow: d.scrollWidth - d.clientWidth,
+          };
+        });
+        matrix.windows.push({ width, ref, kind, ...facts });
+        expect.soft(facts.close, `${ref} : croix`).toBe(true);
+        expect.soft(facts.actions, `${ref} : deux actions au plus`).toBeLessThanOrEqual(2);
+        if (!seen.has(kind)) {
+          seen.add(kind);
+          if (folder) await page.screenshot({ path: `${folder}/recette-fenetre-${kind}-${width}.png` });
+          await expectNoA11yViolations(page);
+          // Lien direct, après actualisation : la même fiche se rouvre.
+          await page.reload();
+          await expect(page.getByRole("dialog")).toBeVisible();
+        }
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(page).not.toHaveURL(/fiche=/);
+      }
+    }
+    // ── Les fenêtres qu'Aujourd'hui n'ouvre pas d'elle-même ce jour-là : par lien direct ──
+    // Un voyage se gère dans Vacances seulement : sa fiche s'ouvre sur /voyages ; Aujourd'hui renvoie vers Vacances.
+    const direct = [
+      `/?fiche=seance:${today}`,
+      ...(trip ? [`/voyages?fiche=voyage:${trip}`] : []),
+      ...(project ? [`/?fiche=projet:${project}`] : []),
+    ];
+    if (trip) {
+      await page.goto(`/?fiche=voyage:${trip}`);
+      const elsewhere = page.getByRole("dialog");
+      await expect(elsewhere.getByRole("heading", { level: 2 })).toHaveText("Fiche gérée ailleurs");
+      await expect(elsewhere.getByRole("link", { name: "Ouvrir Vacances" })).toHaveAttribute("href", "/voyages");
+      await page.keyboard.press("Escape");
+    }
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      for (const ref of direct) {
+        await page.goto(ref);
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole("heading", { level: 2 })).not.toHaveText(/Fiche indisponible|Chargement/);
+        const kind = ref.split("fiche=")[1]!.split(":")[0]!;
+        matrix.windows.push({
+          width,
+          ref: kind,
+          kind,
+          actions: await dialog.locator(".fiche-actions a, .fiche-actions button").count(),
+          close: await dialog.getByRole("button", { name: "Fermer" }).count(),
+        });
         if (folder) await page.screenshot({ path: `${folder}/recette-fenetre-${kind}-${width}.png` });
         await expectNoA11yViolations(page);
-        // Lien direct, après actualisation : la même fiche se rouvre.
-        await page.reload();
-        await expect(page.getByRole("dialog")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page).not.toHaveURL(/fiche=/);
       }
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(page).not.toHaveURL(/fiche=/);
     }
+  } finally {
+    for (const b of budgets) await reset.query(`UPDATE connectors SET enabled = $2 WHERE id = $1`, [b.id, b.enabled]);
   }
-  // ── Les fenêtres qu'Aujourd'hui n'ouvre pas d'elle-même ce jour-là : par lien direct ──
-  // Un voyage se gère dans Vacances seulement : sa fiche s'ouvre sur /voyages ; Aujourd'hui renvoie vers Vacances.
-  const direct = [
-    `/?fiche=seance:${today}`,
-    ...(trip ? [`/voyages?fiche=voyage:${trip}`] : []),
-    ...(project ? [`/?fiche=projet:${project}`] : []),
-  ];
-  if (trip) {
-    await page.goto(`/?fiche=voyage:${trip}`);
-    const elsewhere = page.getByRole("dialog");
-    await expect(elsewhere.getByRole("heading", { level: 2 })).toHaveText("Fiche gérée ailleurs");
-    await expect(elsewhere.getByRole("link", { name: "Ouvrir Vacances" })).toHaveAttribute("href", "/voyages");
-    await page.keyboard.press("Escape");
-  }
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    for (const ref of direct) {
-      await page.goto(ref);
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toBeVisible();
-      await expect(dialog.getByRole("heading", { level: 2 })).not.toHaveText(/Fiche indisponible|Chargement/);
-      const kind = ref.split("fiche=")[1]!.split(":")[0]!;
-      matrix.windows.push({
-        width,
-        ref: kind,
-        kind,
-        actions: await dialog.locator(".fiche-actions a, .fiche-actions button").count(),
-        close: await dialog.getByRole("button", { name: "Fermer" }).count(),
-      });
-      if (folder) await page.screenshot({ path: `${folder}/recette-fenetre-${kind}-${width}.png` });
-      await expectNoA11yViolations(page);
-      await page.keyboard.press("Escape");
-      await expect(page).not.toHaveURL(/fiche=/);
-    }
-  }
-  await reset.query(`UPDATE connectors SET enabled = false WHERE id = 'actual-demo'`);
   await reset.end();
   if (folder) writeFileSync(`${folder}/recette.json`, JSON.stringify(matrix, null, 2));
   await context.close();
