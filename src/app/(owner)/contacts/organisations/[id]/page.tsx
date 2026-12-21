@@ -1,61 +1,281 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatAgo } from "@/components/format";
-import { ContextChip, Empty, Panel } from "@/components/hud";
+import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/hud";
 import { OrganizationForm } from "@/components/crm/person-actions";
+import { OrganizationProjectForm } from "@/components/crm/organization-project-form";
 import { listContexts } from "@/lib/contexts/contexts";
+import { projectContexts } from "@/lib/contexts/projects";
+import { listLinks } from "@/lib/items/links";
 import { getOrganization } from "@/domains/crm/organizations";
 import { listPeople } from "@/domains/crm/people";
+import { listAffiliations } from "@/domains/crm/identities";
+import { ORGANIZATION_RELATION_LABELS, organizationLinks, organizationProjects } from "@/domains/crm/organization-view";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Organisation" };
 
-/** Fiche d'une organisation : ses membres (d'après leurs fiches) et ses réglages. */
-export default async function OrganizationPage({ params }: { params: Promise<{ id: string }> }) {
+const TABS = {
+  apercu: "Aperçu",
+  personnes: "Personnes",
+  activite: "Activité",
+  sites: "Sites",
+  finances: "Finances publiques",
+  liens: "Liens",
+  documents: "Documents",
+} as const;
+type Tab = keyof typeof TABS;
+
+/**
+ * Fiche d'une organisation (lot 3 ; Communication V7, étape 04, C7) : bandeau, projets concernés, personnes,
+ * liens et documents. Les finances publiques ne s'affichent qu'une fois l'identité légale vérifiée : aucun
+ * chiffre n'est promis ni deviné.
+ */
+export default async function OrganizationPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ onglet?: string }>;
+}) {
   await requireOwnerPage();
   const { id } = await params;
+  const query = await searchParams;
+  const tab: Tab = query.onglet && query.onglet in TABS ? (query.onglet as Tab) : "apercu";
   const pool = getPool();
   const organization = await getOrganization(pool, id);
   if (!organization) notFound();
-  const [members, contexts] = await Promise.all([listPeople(pool, { organizationId: id }), listContexts(pool)]);
+  const [members, contexts, projects, links, affiliations, items] = await Promise.all([
+    listPeople(pool, { organizationId: id }),
+    listContexts(pool),
+    organizationProjects(pool, id),
+    organizationLinks(pool, id),
+    listAffiliations(pool, { organizationId: id }),
+    listLinks(pool, id),
+  ]);
+  const current = projects.filter((p) => !p.endedOn);
+  const documents = items.filter((l) => l.item.kind === "document" && !l.item.archived);
+  const recent = [...members]
+    .filter((m) => m.lastInteractionAt)
+    .sort((a, b) => b.lastInteractionAt!.getTime() - a.lastInteractionAt!.getTime());
+  const relation = (r: string) => ORGANIZATION_RELATION_LABELS[r as keyof typeof ORGANIZATION_RELATION_LABELS] ?? r;
+  const href = (t: Tab) => `/contacts/organisations/${id}${t === "apercu" ? "" : `?onglet=${t}`}`;
+
+  const people = (
+    <Panel id="membres" title="Personnes" aside={<b>{members.length}</b>}>
+      {members.length === 0 ? (
+        <Empty>Aucune fiche ne porte ce nom d&apos;organisation.</Empty>
+      ) : (
+        <ul className="list" style={{ gap: 6 }}>
+          {(tab === "personnes" ? members : members.slice(0, 6)).map((m) => (
+            <li key={m.id} className="row">
+              <span>
+                <Link href={`/contacts/${m.id}`}>{m.displayName}</Link>
+                {m.jobTitle && <span className="soft"> · {m.jobTitle}</span>}
+              </span>
+              <span className="mono tiny muted">dernier échange {formatAgo(m.lastInteractionAt)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {tab === "personnes" && affiliations.length > 0 && (
+        <>
+          <p className="lbl tiny" style={{ marginTop: 12 }}>
+            Affiliations datées
+          </p>
+          <ul className="list" style={{ gap: 6 }}>
+            {affiliations.map((a) => (
+              <li key={a.id} className="row">
+                <span>
+                  <Link href={`/contacts/${a.personId}`}>Fiche</Link>
+                  {a.role && <span className="soft"> · {a.role}</span>}
+                </span>
+                <span className="tiny muted">
+                  {a.status === "current" ? "en cours" : a.status === "past" ? "ancienne" : "non confirmée"}
+                  {a.startedOn ? ` · depuis ${a.startedOn}` : ""}
+                  {a.endedOn ? ` · jusqu'au ${a.endedOn}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Panel>
+  );
+
+  const projectsPanel = (
+    <Panel id="projets" title="Avec mes projets" aside={<b>{current.length}</b>}>
+      {projects.length === 0 ? (
+        <Empty>Reliée à aucun projet : elle n&apos;apparaît pas parmi les organisations suivies.</Empty>
+      ) : (
+        <ul className="list" style={{ gap: 6 }}>
+          {projects.map((p) => (
+            <li key={p.id} className="row">
+              <span>
+                <Tag kind="project" color={p.contextColor}>
+                  {p.contextLabel}
+                </Tag>{" "}
+                {relation(p.relation)}
+                {p.contact && (
+                  <span className="soft">
+                    {" "}
+                    · interlocuteur <Link href={`/contacts/${p.contact.id}`}>{p.contact.name}</Link>
+                  </span>
+                )}
+              </span>
+              <span className="tiny muted">
+                {p.endedOn ? `terminé le ${p.endedOn}` : p.startedOn ? `depuis ${p.startedOn}` : "en cours"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <hr className="divider" />
+      <OrganizationProjectForm
+        organizationId={id}
+        projects={projectContexts(contexts.filter((c) => !c.archived_at)).map((c) => ({ id: c.id, label: c.label }))}
+      />
+    </Panel>
+  );
+
+  const finances = (
+    <Panel id="finances" title="Finances publiques">
+      <Empty>
+        Identité légale non vérifiée : aucune donnée publique n&apos;est affichée. Les comptes publiés (chiffre d&apos;affaires, résultat,
+        total du bilan, effectif) ne viendront que d&apos;une source officielle vérifiée, avec exercice, date de dépôt et lien.
+      </Empty>
+    </Panel>
+  );
+
+  const content: Record<Tab, React.ReactNode> = {
+    apercu: (
+      <div className="org-overview">
+        <div className="stack">
+          <Panel id="resume" title="Résumé">
+            {organization.notes ? (
+              <p style={{ whiteSpace: "pre-wrap" }}>{organization.notes}</p>
+            ) : (
+              <Empty>Aucune note sur cette organisation.</Empty>
+            )}
+          </Panel>
+          {people}
+        </div>
+        <div className="stack">
+          {projectsPanel}
+          {finances}
+        </div>
+      </div>
+    ),
+    personnes: people,
+    activite: (
+      <Panel id="activite" title="Activité">
+        {recent.length === 0 ? (
+          <Empty>Aucun échange connu avec ses personnes.</Empty>
+        ) : (
+          <ul className="list" style={{ gap: 6 }}>
+            {recent.slice(0, 20).map((m) => (
+              <li key={m.id} className="row">
+                <Link href={`/contacts/${m.id}?onglet=activite`}>{m.displayName}</Link>
+                <span className="mono tiny muted">dernier échange {formatAgo(m.lastInteractionAt)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    ),
+    sites: (
+      <Panel id="sites" title="Sites">
+        {organization.website || organization.emailDomain ? (
+          <ul className="list" style={{ gap: 6 }}>
+            {organization.website && (
+              <li>
+                <a href={organization.website} target="_blank" rel="noopener noreferrer">
+                  {organization.website}
+                </a>
+              </li>
+            )}
+            {organization.emailDomain && <li className="mono">@{organization.emailDomain}</li>}
+          </ul>
+        ) : (
+          <Empty>Aucun site ni domaine renseigné.</Empty>
+        )}
+      </Panel>
+    ),
+    finances,
+    liens: (
+      <Panel id="liens" title="Liens avec d'autres organisations" aside={<b>{links.length}</b>}>
+        {links.length === 0 ? (
+          <Empty>Aucun lien enregistré. Un collaborateur commun n&apos;établit jamais un lien entre deux organisations.</Empty>
+        ) : (
+          <ul className="list" style={{ gap: 6 }}>
+            {links.map((l) => (
+              <li key={l.id} className="row">
+                <span>
+                  {l.role} <Link href={`/contacts/organisations/${l.other.id}`}>{l.other.name}</Link>
+                  {l.evidence && <span className="soft"> · {l.evidence}</span>}
+                </span>
+                <span className="tiny muted">{l.endedOn ? `jusqu'au ${l.endedOn}` : l.startedOn ? `depuis ${l.startedOn}` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    ),
+    documents: (
+      <Panel id="documents" title="Documents" aside={<b>{documents.length}</b>}>
+        {documents.length === 0 ? (
+          <Empty>Aucun document relié.</Empty>
+        ) : (
+          <ul className="list" style={{ gap: 6 }}>
+            {documents.map((d) => (
+              <li key={d.linkId}>
+                <Link href={`/elements/${d.item.id}`}>{d.item.title}</Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    ),
+  };
+
   return (
     <div className="stack">
-      <div>
+      <div className="person-header">
         <p className="mono tiny muted">
           <Link href="/contacts">Contacts</Link> / <Link href="/contacts/organisations">Organisations</Link>
         </p>
-        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{organization.name}</h1>
-        <div className="cluster">
-          {organization.contextLabel && <ContextChip label={organization.contextLabel} color={organization.contextColor} />}
-          {organization.website && (
-            <a href={organization.website} target="_blank" rel="noopener noreferrer">
-              Site
-            </a>
-          )}
-          {organization.emailDomain && <span className="chip mono">@{organization.emailDomain}</span>}
-        </div>
-        {organization.notes && <p style={{ whiteSpace: "pre-wrap", marginTop: 8 }}>{organization.notes}</p>}
-      </div>
-      <div className="g">
-        <Panel id="membres" title="Membres" aside={<b>{members.length}</b>} span={7}>
-          {members.length === 0 ? (
-            <Empty>Aucune fiche ne porte ce nom d&apos;organisation.</Empty>
-          ) : (
-            <ul className="list" style={{ gap: 6 }}>
-              {members.map((m) => (
-                <li key={m.id} className="row">
-                  <span>
-                    <Link href={`/contacts/${m.id}`}>{m.displayName}</Link>
-                    {m.jobTitle && <span className="soft"> · {m.jobTitle}</span>}
-                  </span>
-                  <span className="mono tiny muted">dernier échange {formatAgo(m.lastInteractionAt)}</span>
-                </li>
+        <div className="person-identity">
+          <Avatar name={organization.name} size={56} />
+          <div>
+            <h1 className="person-name">{organization.name}</h1>
+            <div className="cluster">
+              {current.map((p) => (
+                <Tag key={p.id} kind="project" color={p.contextColor}>
+                  {p.contextLabel} · {relation(p.relation)}
+                </Tag>
               ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel id="reglages" title="Réglages" span={5}>
+              {organization.contextLabel && <ContextChip label={organization.contextLabel} color={organization.contextColor} />}
+              {organization.website && (
+                <a href={organization.website} target="_blank" rel="noopener noreferrer">
+                  Site
+                </a>
+              )}
+              {organization.emailDomain && <span className="chip mono">@{organization.emailDomain}</span>}
+            </div>
+          </div>
+        </div>
+      </div>
+      <TabLinks
+        label="Onglets de l'organisation"
+        tabs={(Object.keys(TABS) as Tab[]).map((t) => ({ href: href(t), label: TABS[t], current: t === tab }))}
+      />
+      {content[tab]}
+      <details className="panel">
+        <summary className="lbl" style={{ cursor: "pointer" }}>
+          <span>Réglages</span>
+        </summary>
+        <div style={{ marginTop: 12 }}>
           <OrganizationForm
             organization={{
               id: organization.id,
@@ -66,8 +286,8 @@ export default async function OrganizationPage({ params }: { params: Promise<{ i
             }}
             contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
           />
-        </Panel>
-      </div>
+        </div>
+      </details>
     </div>
   );
 }

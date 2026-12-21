@@ -119,7 +119,7 @@ export function Avatar({
   channel?: string | null;
   /** Les noms des membres d'un groupe, pour la mosaïque. */
   members?: readonly string[];
-  size?: 24 | 32 | 40 | 56;
+  size?: 24 | 32 | 40 | 44 | 48 | 56 | 72;
 }) {
   const key = channel?.toLocaleLowerCase("fr").replace(/\s+/g, "") ?? null;
   const group = members && members.length > 1 ? members : null;

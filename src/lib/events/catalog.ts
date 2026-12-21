@@ -181,6 +181,9 @@ export const EVENT_SCHEMAS = {
   "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
   "messages.thread_settings_changed": z.object({ setting: z.enum(["excluded", "private", "purged", "links"]), value: z.boolean() }),
   // Communication V7, étape 02 : identités et liens du carnet, participation, catégories. Jamais un nom ni une valeur.
+  // Communication V7, étape 04 : favori, réglage de l'annuaire, liste de contacts ; export du carnet (nombre et format).
+  "crm.directory_changed": z.object({ what: z.enum(["favorite", "settings", "list"]) }),
+  "crm.exported": z.object({ format: z.enum(["csv", "xlsx", "vcf", "pdf"]), people: count }),
   "crm.identity_changed": z.object({
     entity: z.enum(["relation_type", "mention", "role", "link", "identity", "affiliation", "organization_project", "organization_link"]),
     action: z.enum(["created", "updated", "removed"]),
@@ -518,6 +521,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.relay_changed": "Messages : état de la relève du Mac",
   "messages.threads_ingested": "Messages : conversations relevées",
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
+  "crm.directory_changed": "Contacts : annuaire, favori ou liste modifié",
+  "crm.exported": "Contacts : carnet exporté",
   "crm.identity_changed": "Contacts : identité ou lien modifié",
   "calendar.participation_changed": "Agenda : participation consignée",
   "mail.categories_changed": "Mails : catégories modifiées",
