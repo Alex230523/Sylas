@@ -11,8 +11,11 @@ import {
   type WaitingFound,
 } from "../domains/mail/slack";
 import { mapLimit } from "./http-json";
-import { createSlackApi, SLACK_API, type SlackApi } from "./slack/api";
-import type { ConnectorDefinition } from "./types";
+import { createSlackApi, SLACK_API, type SlackApi, type SlackMessage } from "./slack/api";
+import type { ConnectorDefinition, SyncContext } from "./types";
+import { slackText } from "../domains/messages/slack";
+import { ingestThreads, threadHistory, type IncomingEntry, type IngestResult } from "../domains/messages/threads";
+import type { Keyring } from "../lib/crypto/field-encryption";
 
 /**
  * Connecteur « Slack » (lot 20), en lecture seule, toutes les 10 minutes :
@@ -41,15 +44,37 @@ const MENTIONS = 20;
 
 export type SlackDeps = { fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>; now?: () => Date };
 
-/** Ce qui attend Alex, relevé dans Slack (pur : l'API est passée en paramètre). */
-export async function collectSlackWaiting(api: SlackApi, config: Config, now: Date): Promise<WaitingFound[]> {
+export type SlackConversationRead = {
+  id: string;
+  kind: "direct" | "group";
+  title: string | null;
+  messages: SlackMessage[];
+};
+
+/**
+ * Ce qui attend Alex, relevé dans Slack (pur : l'API est passée en paramètre). `read` reçoit chaque
+ * conversation lue en passant, pour la garder durablement (V7, MSG2) sans requête de plus.
+ */
+export async function collectSlackWaiting(
+  api: SlackApi,
+  config: Config,
+  now: Date,
+  read?: (conversation: SlackConversationRead) => void,
+): Promise<WaitingFound[]> {
   const me = config.userId;
   const oldest = String(Math.floor(now.getTime() / 1000) - SLACK_WINDOW_DAYS * 86_400);
   const found: WaitingFound[] = [];
 
   const conversations = await api.directConversations(CONVERSATIONS);
   const dms = await mapLimit(conversations, 3, async (c) => {
-    const pending = pendingInConversation(await api.history(c.id, { oldest, limit: 20 }), me);
+    const history = await api.history(c.id, { oldest, limit: 20 });
+    read?.({
+      id: c.id,
+      kind: c.mpim ? "group" : "direct",
+      title: c.mpim ? mpimTitle(c.name) : c.user ? await api.userName(c.user) : null,
+      messages: history,
+    });
+    const pending = pendingInConversation(history, me);
     const latest = pending[0];
     if (!latest?.user) return null;
     const author = await api.userName(latest.user);
@@ -57,7 +82,7 @@ export async function collectSlackWaiting(api: SlackApi, config: Config, now: Da
       id: `dm:${c.id}`,
       kind: "dm" as const,
       channelId: c.id,
-      place: c.mpim ? `Groupe privé${c.name ? ` (${c.name.replace(/^mpdm-|--?\d+$/g, "").replace(/--/g, ", ")})` : ""}` : author,
+      place: c.mpim ? `Groupe privé${c.name ? ` (${mpimTitle(c.name)})` : ""}` : author,
       author,
       excerpt: slackExcerpt(latest.text),
       messages: pending.length,
@@ -92,6 +117,79 @@ export async function collectSlackWaiting(api: SlackApi, config: Config, now: Da
   return found;
 }
 
+function mpimTitle(name: string | null): string | null {
+  return name ? name.replace(/^mpdm-|--?\d+$/g, "").replace(/--/g, ", ") : null;
+}
+
+/** Au plus deux conversations rattrapées par passage, une page chacune : sous les limites de Slack. */
+const ARCHIVE_CONVERSATIONS = 2;
+const ARCHIVE_PAGE = 100;
+
+/** Un message Slack devenu message durable : sens d'après l'utilisateur, ordre d'après `ts`. */
+async function toEntry(api: SlackApi, me: string, chat: string, m: SlackMessage): Promise<IncomingEntry> {
+  return {
+    chat,
+    id: m.ts,
+    outgoing: m.user === me,
+    sender: m.user ? await api.userName(m.user) : m.bot ? "Robot" : undefined,
+    timestamp: new Date(Number(m.ts) * 1000).toISOString(),
+    sortKey: m.ts,
+    text: slackText(m.text),
+    kind: "text",
+    media: [],
+    replyTo: m.threadTs && m.threadTs !== m.ts ? m.threadTs : undefined,
+  };
+}
+
+/**
+ * Garde durablement les conversations privées lues pendant le passage (les deux sens), puis remonte
+ * l'historique de deux conversations d'une page. Rien n'est notifié : ce qui attend une réponse
+ * l'est déjà par `slack_waiting`.
+ */
+export async function keepSlackConversations(
+  ctx: { client: SyncContext<Config, Secrets>["client"]; keyring: Keyring; connectorId: string },
+  api: SlackApi,
+  config: Config,
+  read: readonly SlackConversationRead[],
+): Promise<IngestResult> {
+  const me = config.userId;
+  const account = `${config.teamUrl}|${me}`;
+  const base = { source: "slack" as const, platform: "Slack" as const, account, archiveComplete: false };
+  const actor = `connector:${ctx.connectorId}` as const;
+  const chats = read.map((c) => ({ id: c.id, kind: c.kind, title: c.title ?? undefined }));
+  const entries: IncomingEntry[] = [];
+  for (const c of read) for (const m of c.messages) entries.push(await toEntry(api, me, c.id, m));
+  const total = await ingestThreads(ctx.client, ctx.keyring, { ...base, backfill: false, chats, entries }, actor);
+
+  const history = await threadHistory(
+    ctx.client,
+    ctx.keyring,
+    "slack",
+    account,
+    read.map((c) => c.id),
+  );
+  const targets = read.filter((c) => {
+    const state = history.get(c.id);
+    return state && !state.complete && !state.excluded && state.oldest;
+  });
+  for (const c of targets.slice(0, ARCHIVE_CONVERSATIONS)) {
+    const oldest = history.get(c.id)!.oldest!;
+    const latest = (oldest.getTime() / 1000).toFixed(6);
+    const page = await api.historyBefore(c.id, { latest, limit: ARCHIVE_PAGE });
+    const older: IncomingEntry[] = [];
+    for (const m of page.messages) older.push(await toEntry(api, me, c.id, m));
+    const result = await ingestThreads(
+      ctx.client,
+      ctx.keyring,
+      { ...base, backfill: true, chats: [chats.find((x) => x.id === c.id)!], entries: older, completeChats: page.hasMore ? [] : [c.id] },
+      actor,
+    );
+    total.created += result.created;
+    total.updated += result.updated;
+  }
+  return total;
+}
+
 export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config, Secrets> {
   return {
     kind: "slack",
@@ -111,7 +209,9 @@ export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config
         signal: ctx.signal,
       });
       const now = deps.now?.() ?? new Date();
-      const found = await collectSlackWaiting(api, ctx.config, now);
+      const read: SlackConversationRead[] = [];
+      const found = await collectSlackWaiting(api, ctx.config, now, (c) => read.push(c));
+      await keepSlackConversations(ctx, api, ctx.config, read);
       const counts = await applySlackWaiting(ctx.client, ctx.connectorId, found, `connector:${ctx.connectorId}`);
       const digest = slackDigest(
         ctx.cursor,

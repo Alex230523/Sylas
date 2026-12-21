@@ -20,7 +20,9 @@ export async function POST(request: Request) {
       await runAction(getPool(), principal, "messages.relay.report", body, requestMeta(request));
       return json({ ok: true });
     }
-    const result = await runAction(getPool(), principal, "messages.receive", body, requestMeta(request), { keyring: getKeyring });
+    // Contrat 2 (agent mis à jour) : conversations durables ; sinon le contrat 1, messages isolés.
+    const name = body && typeof body === "object" && "version" in body ? "messages.receive_threads" : "messages.receive";
+    const result = await runAction(getPool(), principal, name, body, requestMeta(request), { keyring: getKeyring });
     return json({ ok: true, added: result.added });
   } catch (error) {
     return failure(error);

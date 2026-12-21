@@ -227,6 +227,8 @@ type Moved = {
   funding: string[];
   slack: string[];
   shared: string[];
+  /** Conversations durables (V7) ; absent des fusions enregistrées avant elles. */
+  threads?: string[];
   /** La fiche gardée telle que la fusion l'a laissée : l'annulation vérifie qu'Alex n'y a rien changé depuis. */
   after?: MergeableFields;
 };
@@ -245,6 +247,7 @@ export const MERGED_REFERENCES = [
   "project_funding.contact_item_id",
   "slack_waiting.person_id",
   "shared_messages.person_id",
+  "message_threads.person_id",
 ] as const;
 /** Références qui restent à la fiche fusionnée, exprès : elle-même, son index, son historique, ses envois. */
 export const KEPT_ON_MERGED = [
@@ -323,6 +326,7 @@ async function moveReferences(client: PoolClient, keep: string, drop: string): P
     funding: await ids(`UPDATE project_funding SET contact_item_id = $1 WHERE contact_item_id = $2 RETURNING id::text`, [keep, drop]),
     slack: await ids(`UPDATE slack_waiting SET person_id = $1 WHERE person_id = $2 RETURNING id::text`, [keep, drop]),
     shared: await ids(`UPDATE shared_messages SET person_id = $1 WHERE person_id = $2 RETURNING id::text`, [keep, drop]),
+    threads: await ids(`UPDATE message_threads SET person_id = $1 WHERE person_id = $2 RETURNING id::text`, [keep, drop]),
   };
 }
 
@@ -500,6 +504,8 @@ export async function undoMerge(db: Queryable, mergeId: string, actor: Actor, me
       await client.query(`UPDATE slack_waiting SET person_id = $1 WHERE id::text = ANY($2::text[])`, [drop.item_id, m.slack]);
     if (m.shared.length)
       await client.query(`UPDATE shared_messages SET person_id = $1 WHERE id::text = ANY($2::text[])`, [drop.item_id, m.shared]);
+    if (m.threads?.length)
+      await client.query(`UPDATE message_threads SET person_id = $1 WHERE id::text = ANY($2::text[])`, [drop.item_id, m.threads]);
 
     // 2. La fiche gardée retrouve ses champs d'avant (repart vers iCloud si c'en est une).
     await updatePerson(

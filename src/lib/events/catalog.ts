@@ -177,6 +177,9 @@ export const EVENT_SCHEMAS = {
   "messages.shared_changed": z.object({ action: z.enum(["created", "deleted", "links"]) }),
   // Intégration du 19/12/2026 : la relève du Mac a changé d'état (des comptes, jamais un réseau ni un nom).
   "messages.relay_changed": z.object({ accounts: count, ok: count }),
+  // Communication V7 (MSG2, MSG3) : un lot de conversations rangé ; réglage d'un fil. Des nombres, jamais un nom ni un texte.
+  "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
+  "messages.thread_settings_changed": z.object({ setting: z.enum(["excluded", "private", "purged", "links"]), value: z.boolean() }),
   "slack.waiting_synced": z.object({ waiting: count, answered: count }),
   "slack.waiting_changed": z.object({ action: z.enum(["dismissed", "task", "links"]) }),
   "parcel.updated": z.object({ status: parcelStatus }),
@@ -501,6 +504,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",
   "messages.relay_changed": "Messages : état de la relève du Mac",
+  "messages.threads_ingested": "Messages : conversations relevées",
+  "messages.thread_settings_changed": "Messages : réglage d'une conversation",
   "slack.waiting_synced": "Slack : messages qui t'attendent relevés",
   "slack.waiting_changed": "Slack : liens, suivi ou tâche modifiés",
   "mail.send_failed": "Envoi de mail en échec",

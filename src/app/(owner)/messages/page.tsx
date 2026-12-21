@@ -11,7 +11,8 @@ import { getPool, getKeyring } from "@/server/runtime";
 import { getConnector } from "@/connectors/store";
 import { SLACK_CONNECTOR_ID } from "@/connectors/slack-accounts";
 import { listSlackWaiting } from "@/domains/mail/slack";
-import { fromSlack } from "@/domains/messages/inbox";
+import { fromSlack, fromThread } from "@/domains/messages/inbox";
+import { listThreads } from "@/domains/messages/threads";
 import { MessageInbox } from "@/components/messages/inbox";
 import { formatAgo } from "@/components/format";
 import { RelayLine } from "@/components/messages/relay";
@@ -33,16 +34,19 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   }
   const slack = await getConnector(db, SLACK_CONNECTOR_ID);
   const { contact, partage } = await searchParams;
-  const [rows, shared, contacts, all, relay] = await Promise.all([
+  const [rows, shared, threads, contacts, all, relay] = await Promise.all([
     slack?.enabled ? listSlackWaiting(db, { limit: 201 }) : Promise.resolve([]),
     listShared(db, getKeyring()),
+    // Conversations durables relevées par le Mac (contrat 2). Celles de Slack attendent l'écran du fil (étape 05) :
+    // leurs messages en attente sont déjà ici par « slack_waiting », une seconde ligne ferait doublon.
+    listThreads(db, getKeyring(), { limit: 200, source: "beeper" }),
     contactOptions(db),
     listContexts(db),
     relayOverview(db),
   ]);
   const contexts = all.filter((c) => !c.archived_at).map(({ id, label }) => ({ id, label }));
   const names = new Map(contacts.map((c) => [c.id, c.label]));
-  const items = [...rows.map(fromSlack), ...shared]
+  const items = [...rows.map(fromSlack), ...threads.threads.map(fromThread), ...shared]
     .sort((a, b) => b.received - a.received)
     .map((row) => ({
       ...row,

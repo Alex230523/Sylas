@@ -25,6 +25,7 @@ class Test(unittest.TestCase):
         m.domain=lambda:self.cfg["host"]
         self.accounts=[dict(network="messenger",accountID="demo")]
         self.sent=[]
+        self.payloads=[]
         self.received=[]
         self.routes=[]
         self.reports=[]
@@ -35,6 +36,7 @@ class Test(unittest.TestCase):
                     self.reports.append(body["status"])
                     return {"ok":True}
                 self.sent.extend(body["items"])
+                self.payloads.append(body)
                 return {"ok":True,"added":len(body["items"])}
             if route=="/v1/accounts":return self.accounts
             self.routes.append(route)
@@ -54,9 +56,17 @@ class Test(unittest.TestCase):
         self.assertEqual(b.status(),"1/1 comptes à jour")
     def test_filters(self):
         item=dict(accountID="demo",id="1",chatID="one",timestamp=self.m.stamp(self.now-timedelta(seconds=30)),text="exemple")
-        self.received=[item,dict(item,chatID="group"),dict(item,isSender=True),dict(item,accountID="other"),dict(item,type="IMAGE")]
-        self.assertEqual(self.sync()["added"],1)
-        self.assertEqual(len(self.sent),1)
+        # Contrat 2 : les deux sens et les groupes sont relevés ; un autre compte, jamais.
+        self.received=[item,dict(item,chatID="group",id="2"),dict(item,isSender=True,id="3"),
+                       dict(item,accountID="other",id="4"),dict(item,type="IMAGE",id="5")]
+        self.sync()
+        recent=[p for p in self.payloads if not p["backfill"]]
+        self.assertEqual(sorted(i["id"] for p in recent for i in p["items"]),["1","2","3","5"])
+        self.assertEqual({p["version"] for p in self.payloads},{2})
+        self.assertIn(dict(id="group",type="group"),[c for p in recent for c in p["chats"]])
+        self.assertTrue(any(i["outgoing"] for p in recent for i in p["items"]))
+        # Les archives passent ensuite, sans notification, jusqu'au début de ce que Beeper restitue.
+        self.assertTrue(self.payloads[-1]["archiveComplete"])
         self.assertNotIn("exemple",self.path.read_text())
         self.assertNotIn("demo",self.path.read_text())
     def test_offline(self):

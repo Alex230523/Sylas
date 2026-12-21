@@ -32,6 +32,15 @@ l'application d'origine (le lien de chaque échange y mène).
   6 minutes), arrêtée (plus d'une heure) ; état par compte avec l'agent 2.0 ; alerte si plusieurs jetons Messages
   sont actifs. Remplace l'extension Chrome. — **Livré** (19/12), à vérifier sur le Mac après `agent.py update`.
 
+- **Conversations durables** (Communication V7, étape 02, 21/12/2026) : chaque conversation native d'un compte devient
+  un fil stable (une personne sur trois plateformes = trois fils ; un renommage ne crée pas de fil) avec ses messages
+  dans les deux sens, l'ordre de la source, les modifications et suppressions, les pièces jointes décrites ; une seule
+  ligne par conversation dans Messages. Relève du Mac 2.0 (deux sens, groupes, archives) et Slack (conversations
+  privées et groupes privés dans les deux sens, rattrapage page par page). Les anciens messages isolés sont rattachés à
+  leur conversation quand la relève les retrouve, avec leurs liens. — **Livré** (lecture du fil : étape 05).
+- **Conversations relevées** (Réglages › Messages) : groupes et conversations intégrés d'office, recherche, exclusion
+  qui tient au renommage, mode privé, « Effacer la copie locale » (rien n'est supprimé à la source). — **Livré**.
+
 ## Données et connecteurs
 
 | Table                   | Contenu                                                                                                                  |
@@ -40,6 +49,9 @@ l'application d'origine (le lien de chaque échange y mène).
 | `shared_messages`       | Messages du Mac ou partagés : expéditeur et texte **chiffrés** (`encryptField`, contexte par ligne), réseau, date (0060) |
 | `message_receipts`      | Empreintes opaques déjà reçues du Mac : un message n'entre qu'une fois, même supprimé depuis (0061)                      |
 | `message_relay_reports` | Dernier bilan de la relève par jeton : réseau, état dans une liste fermée, heure, ajouts (202612191544)                  |
+| `message_accounts`      | Compte d'une source (Beeper par réseau, espace Slack), par empreinte à clé ; couverture de l'historique (202612210744)   |
+| `message_threads`       | Conversation durable : empreinte à clé de l'identifiant natif, nom chiffré, genre, liens, exclusion, mode privé          |
+| `message_entries`       | Message d'une conversation : sens, auteur et texte chiffrés, ordre natif, modification, suppression, texte coupé signalé |
 
 Dépôt du Mac : `POST /api/capture/messages` avec un jeton de portée **Messages** (Réglages › Raccourcis iOS),
 qui ne permet que de déposer des messages et un bilan (`messages.receive`, `messages.relay.report`). 30 lots
@@ -47,7 +59,12 @@ par minute au plus, 512 Ko par lot, 20 messages par lot.
 
 ## Limites connues
 
-- Les lectures, suppressions et modifications faites dans les applications ne sont pas répercutées.
+- Slack : les canaux publics et privés ne sont pas encore relevés comme conversations (ils demandent les portées
+  `channels:read` et `groups:read`, à accorder par Alex) ; leurs mentions restent dans « ce qui attend ».
+- Les conversations Slack durables sont gardées mais pas encore listées dans Messages (leurs messages en attente le
+  sont déjà) : elles apparaîtront avec l'écran du fil (étape 05).
+
+- Les lectures faites dans les applications ne sont pas répercutées (étape 05) ; les modifications et suppressions le sont depuis la relève 2.0.
 - Seuls les textes encore présents dans Beeper au réveil du Mac sont rattrapés.
 - WhatsApp Business n'est pas distingué de WhatsApp personnel si Beeper leur donne le même réseau : on ne
   sélectionne que les comptes personnels à l'installation.

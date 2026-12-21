@@ -17,6 +17,31 @@ Le bilan est une liste fermée : réseau, état (`ok`, `catching_up`, `disconnec
 `sylas_error`, `error`), heure du passage, nombre d'ajouts. Ni texte, ni nom de contact, ni identifiant
 de compte, ni jeton. SYLAS refuse tout autre champ.
 
+## Relève 2.0 : conversations dans les deux sens (21/12/2026)
+
+`releve.py` 2.0 (Communication V7, MSG2 et MSG3) ne lit plus seulement les textes privés entrants :
+
+- **les deux sens** : tes réponses aussi, même écrites depuis le téléphone ;
+- **les groupes** de chaque compte choisi, y compris ceux qui apparaîtront plus tard (rien à ajouter un par un) ;
+- les **pièces jointes décrites** (type, nom, taille, durée d'un vocal), sans jamais télécharger le fichier ;
+- les textes longs jusqu'à 64 000 caractères ; au-delà, coupés **et signalés** ;
+- les **références stables** (compte, conversation, message) : SYLAS range de vraies conversations, et rattache les
+  messages déjà relevés par la version 1 ;
+- les **archives** : une fois les nouveautés à jour, quelques pages plus anciennes à chaque passage, jusqu'au début de ce
+  que Beeper restitue (sans notification).
+
+Elle ne marque toujours rien comme lu, n'envoie rien et n'écrit rien dans Beeper. L'exclusion d'une conversation et son
+mode privé se règlent dans **Réglages → Messages → Conversations relevées**.
+
+Mise à jour sur le Mac, une fois SYLAS déployé avec cette version :
+
+```bash
+/usr/bin/python3 -I ~/Sylas/app/mac/messages/automatique/agent.py update
+/usr/bin/python3 -I "$HOME/Library/Application Support/SYLAS-Relève/agent.py" version   # → releve.py 2.0
+```
+
+Le premier passage relit les dernières heures dans les deux sens, puis les archives remontent peu à peu.
+
 ## Passer de la version 1 à la version 2
 
 Après la mise à jour de SYLAS sur le Mac (le dépôt `~/Sylas/app` contient alors l'agent 2) :

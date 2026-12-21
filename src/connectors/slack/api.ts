@@ -29,6 +29,8 @@ export type SlackApi = {
   authTest(): Promise<{ userId: string; team: string; url: string }>;
   directConversations(limit: number): Promise<{ id: string; user: string | null; mpim: boolean; name: string | null }[]>;
   history(channel: string, options: { oldest?: string; limit: number }): Promise<SlackMessage[]>;
+  /** Une page d'historique plus ancienne que `latest` (rattrapage des archives). */
+  historyBefore(channel: string, options: { latest: string; limit: number }): Promise<{ messages: SlackMessage[]; hasMore: boolean }>;
   replies(channel: string, threadTs: string, limit: number): Promise<SlackMessage[]>;
   searchMentions(userId: string, count: number): Promise<(SlackMessage & { channel: string; channelName: string; permalink: string })[]>;
   userName(userId: string): Promise<string>;
@@ -137,6 +139,14 @@ export function createSlackApi(options: {
         z.object({ messages: z.array(messageSchema).default([]) }),
       );
       return data.messages.map(toMessage);
+    },
+    async historyBefore(channel, { latest, limit }) {
+      const data = await call(
+        "conversations.history",
+        { channel, limit: String(limit), latest, inclusive: "false" },
+        z.object({ messages: z.array(messageSchema).default([]), has_more: z.boolean().default(false) }),
+      );
+      return { messages: data.messages.map(toMessage), hasMore: data.has_more };
     },
     async replies(channel, threadTs, limit) {
       const data = await call(

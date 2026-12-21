@@ -59,10 +59,15 @@ describe("migrations Messages de la production", () => {
     expect(await migrate(client, MIGRATIONS_DIR)).toEqual([]);
   });
 
-  it("une installation issue de GitHub (sans Messages) reçoit seulement les trois migrations Messages", async () => {
-    const { client } = await database("github", await directoryWith((n) => !SHARED_LEGACY_NUMBERS.has(n)));
-    expect(await migrate(client, MIGRATIONS_DIR)).toEqual([...SHARED_LEGACY_NUMBERS]);
+  it("une installation issue de GitHub (sans Messages) reçoit les trois migrations Messages sous leur nom, avant la suite", async () => {
+    // Avant l'intégration du 19/12, GitHub avait les migrations numérotées sans celles de Messages, et aucune
+    // migration horodatée (toutes sont venues après ; certaines, comme `fils_messages`, s'appuient sur Messages).
+    const { client } = await database("github", await directoryWith((n) => /^\d{4}_/.test(n) && !SHARED_LEGACY_NUMBERS.has(n)));
+    const applied = await migrate(client, MIGRATIONS_DIR);
+    expect(applied.slice(0, 3)).toEqual([...SHARED_LEGACY_NUMBERS]);
+    expect(applied.slice(3).every((n) => /^\d{12}_/.test(n))).toBe(true);
     expect((await migrationStatus(client, MIGRATIONS_DIR)).every((s) => s.state === "applied")).toBe(true);
+    expect(await migrate(client, MIGRATIONS_DIR)).toEqual([]);
   });
 
   it("un historique incohérent (tables Messages présentes, migrations non notées) interrompt tout, sans rien changer", async () => {
