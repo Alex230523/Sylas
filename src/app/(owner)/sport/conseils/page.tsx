@@ -115,27 +115,25 @@ async function CoachContent({
               inscrire la semaine.
             </p>
           )}
-          {proposal.suggestions.length === 0 ? (
-            <Empty>Rien à proposer cette semaine. Les raisons sont à côté.</Empty>
-          ) : (
-            <CoachWeek
-              key={`${weekStart}-${allowed.salle}-${allowed.course}`}
-              weekStart={weekStart}
-              days={days}
-              canWrite={canWrite}
-              lines={proposal.suggestions.map((s) => ({
-                key: s.key,
-                date: s.date,
-                time: s.time,
-                minutes: s.minutes,
-                section: s.section,
-                sessionId: (s.routineId ?? s.runTemplateId)!,
-                reasons: s.reasons,
-              }))}
-              routines={routines.map((r) => ({ id: r.id, name: r.name }))}
-              templates={templates.map((t) => ({ id: t.id, name: t.name }))}
-            />
-          )}
+          {/* Toujours rendu, même vide : après « Inscrire », la page relue peut ne plus rien proposer, et
+              la confirmation « N séances inscrites » disparaissait avec le composant. Il dit lui-même le vide. */}
+          <CoachWeek
+            key={`${weekStart}-${allowed.salle}-${allowed.course}`}
+            weekStart={weekStart}
+            days={days}
+            canWrite={canWrite}
+            lines={proposal.suggestions.map((s) => ({
+              key: s.key,
+              date: s.date,
+              time: s.time,
+              minutes: s.minutes,
+              section: s.section,
+              sessionId: (s.routineId ?? s.runTemplateId)!,
+              reasons: s.reasons,
+            }))}
+            routines={routines.map((r) => ({ id: r.id, name: r.name }))}
+            templates={templates.map((t) => ({ id: t.id, name: t.name }))}
+          />
         </div>
       </Panel>
 

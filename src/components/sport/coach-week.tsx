@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Empty } from "../hud";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
@@ -54,7 +55,8 @@ export function CoachWeek({
 
   return (
     <div className="stack">
-      <ol className="list coach-week" style={{ gap: 14 }}>
+      {rows.length === 0 && <Empty>Rien à proposer cette semaine. Les raisons sont à côté.</Empty>}
+      <ol className="list coach-week" style={{ gap: 14 }} hidden={rows.length === 0}>
         {rows.map((r) => {
           const label = `${r.section === "salle" ? "Salle" : "Course"}, ${dayLabel(r.date)}`;
           return (
@@ -186,11 +188,13 @@ export function CoachWeek({
           </div>
         </section>
       ) : (
-        <div>
-          <button type="button" className="btn primary" disabled={kept.length === 0} onClick={() => setReview(true)}>
-            Vérifier avant d&apos;inscrire
-          </button>
-        </div>
+        rows.length > 0 && (
+          <div>
+            <button type="button" className="btn primary" disabled={kept.length === 0} onClick={() => setReview(true)}>
+              Vérifier avant d&apos;inscrire
+            </button>
+          </div>
+        )
       )}
       <Feedback error={error} notice={notice} />
     </div>
