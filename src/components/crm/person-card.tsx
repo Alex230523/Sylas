@@ -35,7 +35,7 @@ export function PersonCardButton({
   className = "person-card-trigger",
 }: {
   who: Who;
-  /** Le nom affiché (ou l'adresse), pour le nom accessible et pour créer une fiche s'il n'y en a pas. */
+  /** Le nom affiché (ou l'adresse) : contenu par défaut du bouton, titre d'attente, nom d'une fiche à créer. */
   name: string;
   children?: ReactNode;
   className?: string;
@@ -50,10 +50,11 @@ export function PersonCardButton({
         className={className}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Fiche de ${name}`}
         onClick={() => setOpen((v) => !v)}
       >
+        {/* Le nom accessible commence par le texte visible (WCAG 2.5.3) ; la fin dit ce que fait le bouton. */}
         {children ?? name}
+        <span className="sr"> — ouvrir la fiche</span>
       </button>
       {open && (
         <FloatingCard

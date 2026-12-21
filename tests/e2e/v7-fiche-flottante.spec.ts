@@ -58,6 +58,10 @@ test.beforeAll(async ({ browser }) => {
        VALUES ($1, 'e2e-04b', $2, $2, 'inbox', $3, $4, $5, 'Corps fictif.', '[]', now())`,
       [item.id, key, name, address, `Essai fiche flottante ${key}`],
     );
+    await pool.query(
+      `INSERT INTO mail_triage (item_id, status, type, urgency, method, needs_reply) VALUES ($1, 'done', 'info', 1, 'ai', false)`,
+      [item.id],
+    );
     return item.id;
   };
   mailId = await mail("e2e-04b-1", "Noé F.", "noe.flottant@example.test");
@@ -81,17 +85,23 @@ const card = () => page.getByRole("dialog", { name: /Noé Flottant-Essai/ });
 
 test("depuis un mail : la fiche s'ouvre à droite, sans quitter la lecture, et se referme par Échap", async () => {
   await page.goto(`/mails/${mailId}`);
-  const opener = page.getByRole("button", { name: "Fiche de Noé F." });
+  const opener = page.getByRole("button", { name: "Noé F. <noe.flottant@example.test> — ouvrir la fiche" });
   await opener.click();
   await expect(card()).toBeVisible();
   await expect(card()).toContainText("Régisseur · Atelier Essai (e2e)");
   await expect(card()).toContainText("noe.flottant@example.test");
   await expect(card().getByRole("link", { name: "Voir la fiche complète" })).toHaveAttribute("href", `/contacts/${personId}`);
-  const box = await card().boundingBox();
-  expect(Math.round(box!.width)).toBe(336);
-  expect(Math.round(1440 - box!.x - box!.width)).toBe(12);
+  // L'entrée de la fiche part d'une légère réduction : on mesure une fois le mouvement fini.
+  await expect
+    .poll(async () => {
+      const box = await card().boundingBox();
+      return box ? [Math.round(box.width), Math.round(1440 - box.x - box.width)] : null;
+    })
+    .toEqual([336, 12]);
   await expect(page).toHaveURL(new RegExp(`/mails/${mailId}$`));
   await expectNoA11yViolations(page);
+  // Capture de contrôle, seulement sur demande (même dossier que captures.spec.ts).
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-fiche-flottante-mail.png` });
   await page.keyboard.press("Escape");
   await expect(card()).toHaveCount(0);
   await expect(opener).toBeFocused();
@@ -99,7 +109,7 @@ test("depuis un mail : la fiche s'ouvre à droite, sans quitter la lecture, et s
 
 test("un clic à côté ferme la fiche et ne déclenche rien d'autre", async () => {
   await page.goto(`/mails/${mailId}`);
-  await page.getByRole("button", { name: "Fiche de Noé F." }).click();
+  await page.getByRole("button", { name: "Noé F. <noe.flottant@example.test> — ouvrir la fiche" }).click();
   await expect(card()).toBeVisible();
   await page.getByRole("link", { name: "← Mails" }).click();
   await expect(card()).toHaveCount(0);
@@ -108,7 +118,7 @@ test("un clic à côté ferme la fiche et ne déclenche rien d'autre", async () 
 
 test("un expéditeur inconnu n'est relié à personne : la fiche propose de le créer", async () => {
   await page.goto(`/mails/${unknownMailId}`);
-  await page.getByRole("button", { name: "Fiche de Personne Inconnue" }).click();
+  await page.getByRole("button", { name: /^Personne Inconnue .* — ouvrir la fiche$/ }).click();
   const unknown = page.getByRole("dialog", { name: "Personne Inconnue" });
   await expect(unknown).toContainText("Aucune fiche ne correspond");
   await expect(unknown.getByRole("link", { name: "Voir la fiche complète" })).toHaveCount(0);
@@ -144,13 +154,14 @@ test("depuis Messages, la même personne ; puis sa fiche montre la conversation 
   );
 
   await page.goto("/messages");
+  // Reliée à la fiche, la conversation porte le nom de la fiche, plus celui que donne la source.
   await page
-    .getByRole("button", { name: new RegExp(chat.replace(/[()]/g, "\\$&")) })
+    .getByRole("button", { name: /^Noé Flottant-Essai WhatsApp/ })
     .first()
     .click();
   await page
     .getByRole("region", { name: "Détail du message" })
-    .getByRole("button", { name: /^Fiche de / })
+    .getByRole("button", { name: / — ouvrir la fiche$/ })
     .click();
   await expect(card()).toBeVisible();
   await expect(card().getByRole("link", { name: "Voir la fiche complète" })).toHaveAttribute("href", `/contacts/${personId}`);
@@ -161,9 +172,11 @@ test("depuis Messages, la même personne ; puis sa fiche montre la conversation 
   await expect(band.getByRole("listitem")).toHaveCount(1);
   await expect(band).toContainText("Direct");
   await expect(band).toContainText("WhatsApp");
+  if (process.env.SYLAS_E2E_CAPTURES) await band.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-fiche-bande.png` });
   await page.getByRole("button", { name: "Appeler" }).click();
   const calls = page.getByRole("dialog", { name: "Appels avec Noé Flottant-Essai" });
   await expect(calls).toContainText("n'est pas relevé");
   await expect(calls.getByRole("link", { name: "Appeler le +32 470 11 22 33" })).toHaveAttribute("href", "tel:+32470112233");
+  if (process.env.SYLAS_E2E_CAPTURES) await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-fiche-appels.png` });
   await expectNoA11yViolations(page);
 });
