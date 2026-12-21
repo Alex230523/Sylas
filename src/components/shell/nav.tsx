@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { api } from "../use-api";
+import { RailIcon } from "./rail-icons";
 import { Clock } from "./clock";
 import { CommandPalette } from "./command-palette";
 import { currentPage, moduleOf, QUICK_LINKS, SITE } from "./sitemap";
@@ -22,6 +24,7 @@ export function SideNav({
   messages,
   privateAccess,
   now,
+  rail = "compact",
 }: {
   unread: number;
   /** Mails à traiter ; null quand le compte n'a pas pu se faire (la page reste utilisable). */
@@ -29,8 +32,65 @@ export function SideNav({
   messages: number | null;
   privateAccess: boolean;
   now: string;
+  /** Communication V7 (M4) : menu compact (rail de 72 px, pictogrammes) ou déplié (environ 216 px). */
+  rail?: "compact" | "expanded";
 }) {
   const pathname = usePathname();
+  const [mode, setMode] = useState(rail);
+  // Rail compact sur ordinateur : une section s'ouvre en volet à côté du rail, jamais au simple survol.
+  const [flyout, setFlyout] = useState<{ id: string; top: number; left: number } | null>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  // Au-delà de 1024 px, le menu est un rail ; en deçà, la barre du haut et son menu complet, quel que soit le mode.
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const update = () => setDesktop(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const railed = desktop && mode === "compact";
+  const compact = () => railed;
+  // Infobulle du rail compact : au survol après 400 ms (pas d'éclair en traversant le rail), tout de suite au clavier.
+  const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null);
+  const tipTimer = useRef<number | undefined>(undefined);
+  const showTip = (target: EventTarget | null, delay: number) => {
+    window.clearTimeout(tipTimer.current);
+    const element = target instanceof Element ? target.closest<HTMLElement>("[data-tip]") : null;
+    if (!railed || !element || flyout) return setTip(null);
+    const box = element.getBoundingClientRect();
+    const next = { text: element.dataset.tip ?? "", top: box.top + box.height / 2, left: box.right + 12 };
+    if (delay === 0) setTip(next);
+    else tipTimer.current = window.setTimeout(() => setTip(next), delay);
+  };
+  const hideTip = () => {
+    window.clearTimeout(tipTimer.current);
+    setTip(null);
+  };
+  // Le volet reste dans l'écran : ouvert près du bas, il remonte jusqu'à tenir (il défile au-delà).
+  const flyoutRef = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const element = flyoutRef.current;
+    if (!flyout || !element) return;
+    const fits = window.innerHeight - 12 - element.offsetHeight;
+    if (flyout.top > fits) element.style.top = `${Math.max(12, fits)}px`;
+  }, [flyout]);
+  useEffect(() => {
+    if (!flyout) return;
+    const close = (event: MouseEvent) => {
+      if (!asideRef.current?.contains(event.target as Node)) setFlyout(null);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [flyout]);
+  const switchMode = () => {
+    const next = mode === "compact" ? "expanded" : "compact";
+    setMode(next);
+    setFlyout(null);
+    // Le changement se voit tout de suite ; il est mémorisé ensuite (un échec ne défait pas l'écran).
+    document.documentElement.dataset.rail = next;
+    void api("/api/reglages/apparence", { body: { rail: next } }).catch(() => undefined);
+  };
   const here = moduleOf(pathname);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(here ? [here.section.id] : []));
   const [menuOpen, setMenuOpen] = useState(false);
@@ -40,6 +100,7 @@ export function SideNav({
   if (lastPath !== pathname) {
     setLastPath(pathname);
     setMenuOpen(false);
+    setFlyout(null);
     if (here && !open.has(here.section.id)) setOpen(new Set([...open, here.section.id]));
   }
 
@@ -52,6 +113,12 @@ export function SideNav({
 
   const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape") return;
+    if (flyout) {
+      event.preventDefault();
+      document.querySelector<HTMLButtonElement>(`li[data-section="${flyout.id}"] > button`)?.focus();
+      setFlyout(null);
+      return;
+    }
     const item = (event.target as HTMLElement).closest<HTMLElement>("li[data-section]");
     const id = item?.dataset.section;
     if (!item || !id || !open.has(id)) return;
@@ -65,12 +132,30 @@ export function SideNav({
 
   return (
     <>
-      <aside className="side">
+      <aside
+        className="side"
+        ref={asideRef}
+        onPointerOver={(event) => event.pointerType === "mouse" && showTip(event.target, 400)}
+        onPointerLeave={hideTip}
+        onFocus={(event) => (event.target as HTMLElement).matches(":focus-visible") && showTip(event.target, 0)}
+        onBlur={hideTip}
+        onClick={hideTip}
+      >
         <div className="side-top">
-          <Link href="/" className="side-brand">
+          <Link href="/" className="side-brand" aria-label="SYLAS, Aujourd'hui">
             <span className="side-orb" aria-hidden="true" />
-            SYLAS
+            <span className="side-label">SYLAS</span>
           </Link>
+          <button
+            type="button"
+            className="side-rail-toggle"
+            aria-pressed={mode === "expanded"}
+            aria-label={mode === "compact" ? "Déplier le menu" : "Replier le menu"}
+            data-tip={mode === "compact" ? "Déplier le menu" : "Replier le menu"}
+            onClick={switchMode}
+          >
+            <RailIcon name={mode === "compact" ? "expand" : "collapse"} />
+          </button>
           <button
             type="button"
             className="side-toggle btn small"
@@ -101,8 +186,9 @@ export function SideNav({
                     : pathname.startsWith(link.href) || (link.href === "/hub" && pathname.startsWith("/projets/"));
                 return (
                   <li key={link.href}>
-                    <Link href={link.href} className="side-link" aria-current={active ? "page" : undefined}>
-                      {link.label}
+                    <Link href={link.href} className="side-link" aria-current={active ? "page" : undefined} data-tip={link.label}>
+                      <RailIcon name={link.href} />
+                      <span className="side-label">{link.label}</span>
                       {count > 0 && (
                         <span className="count" aria-label={countLabel(link.count!, count)}>
                           {count}
@@ -117,7 +203,8 @@ export function SideNav({
             <hr className="side-sep" aria-hidden="true" />
             <ul className="side-list">
               {SITE.map((section) => {
-                const expanded = open.has(section.id);
+                const floating = flyout?.id === section.id;
+                const expanded = railed ? floating : open.has(section.id);
                 return (
                   <li key={section.id} data-section={section.id}>
                     <button
@@ -126,16 +213,32 @@ export function SideNav({
                       aria-expanded={expanded}
                       aria-controls={`side-${section.id}`}
                       data-active={here?.section.id === section.id || undefined}
-                      onClick={() => toggle(section.id)}
+                      data-tip={section.label}
+                      onClick={(event) => {
+                        if (compact()) {
+                          const box = event.currentTarget.getBoundingClientRect();
+                          setFlyout(floating ? null : { id: section.id, top: Math.max(8, box.top - 8), left: box.right + 10 });
+                          return;
+                        }
+                        toggle(section.id);
+                      }}
                     >
-                      {section.label}
+                      <RailIcon name={section.id} />
+                      <span className="side-label">{section.label}</span>
                       {here?.section.id === section.id && <span className="sr"> (section de la page)</span>}
                       <span className="side-caret" aria-hidden="true">
                         {expanded ? "▾" : "▸"}
                       </span>
                     </button>
                     {expanded && (
-                      <ul className="side-modules" id={`side-${section.id}`}>
+                      <ul
+                        className="side-modules"
+                        id={`side-${section.id}`}
+                        ref={floating ? flyoutRef : undefined}
+                        data-flyout={floating || undefined}
+                        aria-label={floating ? section.label : undefined}
+                        style={floating ? { top: flyout.top, left: flyout.left } : undefined}
+                      >
                         {section.modules.map((mod) => {
                           const current = here?.module.id === mod.id;
                           const page = current ? currentPage(mod, pathname) : null;
@@ -168,22 +271,27 @@ export function SideNav({
             </ul>
           </nav>
           <div className="side-foot">
-            <Link href="/reglages/systeme" className="side-status">
+            <Link href="/reglages/systeme" className="side-status" data-tip="Base en ligne">
               <span className="dot" aria-hidden="true" />
-              Base en ligne
+              <span className="side-label">Base en ligne</span>
             </Link>
-            <span className="side-status">
+            <span className="side-status" data-tip={privateAccess ? "Tailscale" : "Accès local"}>
               <span className="dot" data-status={privateAccess ? "ok" : "unknown"} aria-hidden="true" />
-              {privateAccess ? "Tailscale" : "Accès local"}
+              <span className="side-label">{privateAccess ? "Tailscale" : "Accès local"}</span>
             </span>
             {/* Lot 19 : la copie gardée sur l'appareil, lisible et modifiable sans réseau. */}
-            <Link href="/hors-ligne" className="side-status" prefetch={false}>
+            <Link href="/hors-ligne" className="side-status" prefetch={false} data-tip="Copie hors ligne">
               <span aria-hidden="true">⇣</span>
-              Copie hors ligne
+              <span className="side-label">Copie hors ligne</span>
             </Link>
             <Clock initial={now} />
           </div>
         </div>
+        {tip && (
+          <div className="rail-tip" aria-hidden="true" style={{ top: tip.top, left: tip.left }}>
+            {tip.text}
+          </div>
+        )}
       </aside>
       <TabBar
         pathname={pathname}

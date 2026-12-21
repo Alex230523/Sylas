@@ -349,6 +349,13 @@ test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en dou
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   const menu = page.getByRole("navigation", { name: "Navigation principale" });
+  // Le menu déplié (216 px) : plusieurs sections ouvertes à la fois, celle de la page ouverte d'office. Le menu
+  // compact, par défaut, est vérifié par v7-apparence.spec.ts ; on le rend à la fin.
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/reglages/apparence") && r.ok()),
+    page.getByRole("button", { name: "Déplier le menu" }).click(),
+  ]);
+  await expect(page.getByRole("button", { name: "Replier le menu" })).toBeVisible();
   await expect(menu.getByText("Domaines", { exact: true })).toHaveCount(0);
   await expect(menu.getByRole("button", { name: /^Organisation/ })).toHaveCount(0);
   await expect(menu.getByRole("link", { name: "Déposer", exact: true })).toHaveCount(0);
@@ -416,6 +423,11 @@ test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en dou
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/reglages/apparence") && r.ok()),
+    page.getByRole("button", { name: "Replier le menu" }).click(),
+  ]);
 });
 
 test("plan 03 : casquette et habitude depuis la fiche, rendez-vous depuis un contact, Vacances en lecture, le foyer dans Maison", async () => {
@@ -1061,9 +1073,14 @@ test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 e
   await block("Tard le dimanche (e2e-13)").click();
   const edge = page.getByRole("dialog", { name: "Tard le dimanche (e2e-13)" });
   await expect(edge).toHaveAttribute("data-side", "left");
-  const box = (await edge.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  // La fiche arrive après l'ouverture et la fenêtre grandit, puis se replace (ResizeObserver) : on attend sa place
+  // finale au lieu de la mesurer entre les deux (échec intermittent vu sur GitHub, « 1289 > 900 »).
+  await expect
+    .poll(async () => {
+      const box = (await edge.boundingBox())!;
+      return box.x >= 0 && box.y + box.height <= 900;
+    })
+    .toBe(true);
   await edge.getByRole("button", { name: "Fermer" }).click();
 
   // Lecture seule : les détails, pas de formulaire.

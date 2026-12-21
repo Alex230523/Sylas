@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { appearanceAttributes, pageAppearance } from "@/server/appearance";
 import { fontClass } from "./fonts";
 import "./globals.css";
 
@@ -23,15 +24,20 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6f7f9",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#121418" },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Thème, fond et verre posés dès le HTML (Communication V7, étape 03) : aucun éclair du mauvais thème.
+  const appearance = appearanceAttributes(await pageAppearance());
   return (
-    <html lang="fr" className={fontClass}>
+    <html lang="fr" className={fontClass} {...appearance}>
       <body>
         <a className="skip" href="#main">
           Aller au contenu

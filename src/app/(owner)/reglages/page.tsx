@@ -9,6 +9,11 @@ const SECTIONS = [
     title: "Système",
     text: "Santé des services, journal d'événements, contextes, feuille de route et connecteurs.",
   },
+  {
+    href: "/reglages/apparence",
+    title: "Apparence",
+    text: "Thème clair, sombre ou système, fond intégré ou image à toi, transparence des panneaux.",
+  },
   { href: "/reglages/securite", title: "Sécurité", text: "Passkeys, second facteur TOTP, codes de récupération, sessions, mot de passe." },
   { href: "/reglages/proches", title: "Proches", text: "Inviter cinq proches au plus, choisir les espaces partagés, retirer un accès." },
   {

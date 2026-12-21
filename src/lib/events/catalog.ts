@@ -190,6 +190,8 @@ export const EVENT_SCHEMAS = {
     met: z.enum(["unknown", "met", "not_met"]),
   }),
   "mail.categories_changed": z.object({ categories: count }),
+  // Communication V7, étape 03 : ce qui a changé dans l'apparence, jamais une image ni une valeur.
+  "appearance.changed": z.object({ what: z.enum(["settings", "reset", "panes", "wallpaper"]) }),
   "slack.waiting_synced": z.object({ waiting: count, answered: count }),
   "slack.waiting_changed": z.object({ action: z.enum(["dismissed", "task", "links"]) }),
   "parcel.updated": z.object({ status: parcelStatus }),
@@ -519,6 +521,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.identity_changed": "Contacts : identité ou lien modifié",
   "calendar.participation_changed": "Agenda : participation consignée",
   "mail.categories_changed": "Mails : catégories modifiées",
+  "appearance.changed": "Apparence modifiée",
   "slack.waiting_synced": "Slack : messages qui t'attendent relevés",
   "slack.waiting_changed": "Slack : liens, suivi ou tâche modifiés",
   "mail.send_failed": "Envoi de mail en échec",

@@ -17,11 +17,13 @@ import { MessageInbox } from "@/components/messages/inbox";
 import { formatAgo } from "@/components/format";
 import { RelayLine } from "@/components/messages/relay";
 import { relayOverview } from "@/domains/messages/relay";
+import { pageAppearance } from "@/server/appearance";
 
 export const metadata = { title: "Messages" };
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ contact?: string; partage?: string }> }) {
   await requireOwnerPage();
   const db = getPool();
+  const appearance = await pageAppearance();
   if (!(await isModuleEnabled(db, "messages"))) {
     return (
       <div className="stack">
@@ -86,6 +88,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
           contexts={contexts}
           today={localDate()}
           contact={contact}
+          paneSizes={{ large: appearance.paneSizes["messages@large"], bureau: appearance.paneSizes["messages@bureau"] }}
         />
       }
     </div>

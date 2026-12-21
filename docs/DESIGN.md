@@ -2,6 +2,8 @@
 
 Direction choisie le 3 décembre 2026 parmi quatre pistes (canvas « SYLAS — pistes de style », piste A) : fond gris très clair, cartes blanches arrondies, **un seul** accent bleu, une seule police en casse normale. Elle remplace le cockpit HUD sombre du 31 octobre 2026 ([ADR 0036](decisions/0036-theme-clair-et-calme.md), qui remplace en partie l'[ADR 0012](decisions/0012-interface-hud.md)).
 
+**Depuis le 21 décembre 2026 (Communication V7, étape 03, [ADR 0056](decisions/0056-theme-givre-et-rail.md))** : fond abstrait derrière un cadre givré, rail anthracite compact, thème sombre et réglage d'apparence (section « Apparence » plus bas).
+
 Tout est dans `src/app/globals.css` (jetons et classes) et `src/components/hud.tsx` (composants ; le fichier garde son nom d'origine pour ne pas changer les imports). Pas de bibliothèque d'interface : le CSS reste lisible, sans dépendance qui vieillit.
 
 ## Couleurs (`:root`)
@@ -23,6 +25,8 @@ Tout est dans `src/app/globals.css` (jetons et classes) et `src/components/hud.t
 | `--shadow`                       | ombre de 1 px        | Pose les cartes sur le fond, sans relief marqué              |
 | `--orb-light`, `--orb-mid`       | `#93C5FD`, `#3B82F6` | Dégradé de l'orbe, seulement là                              |
 
+Jetons sémantiques ajoutés à l'étape 03 (redéfinis en sombre) : `--ok-soft/-line/-strong/-ink`, `--amber-soft/-ink`, `--danger-ink`, `--violet-soft/-ink`, `--pink-soft/-ink`, `--sky-soft/-ink`, `--orange` ; douceurs de C2 `--lemon` (#EDFA83, toujours avec `--lemon-ink`), `--peach` (#FFF1E3), `--blush` (#FCE6EA) ; rail `--rail`, `--rail-ink`, `--rail-muted`. **Une règle n'écrit plus de couleur** : elle prend un jeton, sinon elle sera fausse en sombre (seules exceptions : les couleurs de marque des canaux sur les pastilles d'avatar, et les dégradés des fonds intégrés).
+
 Les couleurs des contextes (pastilles) viennent de la table `contexts` et ne servent qu'aux pastilles et aux bords d'agenda : jamais pour du texte courant.
 
 Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur blanc 6,0:1 et sur `--bg` 5,6:1 ; `--accent` sur blanc 6,7:1 et sur `--accent-soft` 6,0:1 ; `--warn` sur blanc 5,0:1 et sur `--warn-soft` 4,8:1 ; `--danger` 6,5:1 ; `--success` 5,5:1.
@@ -38,7 +42,7 @@ Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur blanc 6,0:1 et su
 
 - `.g` : grille de 12 colonnes, espacement de 20 px ; `.s2` à `.s12` : largeur d'une carte. Sur iPhone, une seule colonne, les plus urgentes en haut.
 - `.panel` : carte blanche, bord de 1 px, coins de 14 px (`--radius`), ombre légère, 20 px de marge intérieure. Composant `<Panel id title aside span>` : le titre est relié à la carte (`aria-labelledby`).
-- Menu latéral (`.side`, lot 14B) : fixe à gauche, il reste en place quand la page défile. En haut la recherche ⌘K et les entrées du quotidien (Aujourd'hui avec les notifications non lues, Agenda, Tâches, Mails avec les mails à traiter, Contacts, Notes, Projets — une seule entrée Projets) ; un fin trait (`.side-sep`), sans titre ; puis les cinq sections (Santé et forme, Argent et papiers, Maison, Souvenirs et loisirs, SYLAS), qui se déplient en place sur leurs modules (la section de la page est ouverte d'office, Échap la replie). Déposer est un onglet de Documents, Courses un module de la Maison, Vacances le premier onglet de Voyages (plan unique, étape 02) ; en bas l'état de SYLAS (vers Réglages › Système), l'accès et l'heure. Sous 1024 px, il devient une barre du haut avec un bouton « Menu ».
+- Menu latéral (`.side`, lot 14B ; rail depuis la V7, voir « Apparence ») : fixe à gauche, il reste en place quand la page défile. En haut la recherche ⌘K et les entrées du quotidien (Aujourd'hui avec les notifications non lues, Agenda, Tâches, Mails avec les mails à traiter, Contacts, Notes, Projets — une seule entrée Projets) ; un fin trait (`.side-sep`), sans titre ; puis les cinq sections (Santé et forme, Argent et papiers, Maison, Souvenirs et loisirs, SYLAS), qui se déplient en place sur leurs modules (la section de la page est ouverte d'office, Échap la replie). Déposer est un onglet de Documents, Courses un module de la Maison, Vacances le premier onglet de Voyages (plan unique, étape 02) ; en bas l'état de SYLAS (vers Réglages › Système), l'accès et l'heure. Sous 1024 px, il devient une barre du haut avec un bouton « Menu ».
 - Onglets d'un module (`.tabs.module-tabs`) : en haut du contenu, posés par la mise en page d'après le plan du site (`src/components/shell/sitemap.ts`) ; une page ne pose plus ses onglets elle-même.
 - Boutons (`.btn`) : fond blanc, bord gris, coins de 10 px ; `.primary` plein bleu, texte blanc ; `.danger` texte et bord rouges. Champs (`.input`, `.select`) : mêmes coins, anneau bleu pâle au focus.
 - Menus déroulants (`.select`, 17 décembre) : la flèche du système est retirée (`appearance: none`) et remplacée par un chevron dessiné, à 14 px du bord droit, pour que tous les menus aient la même tête sur Mac, iPhone et Windows. Tout `<select>` porte la classe `select` ; un menu posé à côté d'un bouton dans un `.cluster` s'aligne sur le bas du bouton (le libellé au-dessus ne le décale plus).
@@ -48,13 +52,19 @@ Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur blanc 6,0:1 et su
 
 ## Composants (`src/components/hud.tsx`)
 
-| Composant     | Rôle                                                                  |
-| ------------- | --------------------------------------------------------------------- |
-| `Panel`       | Carte titrée du cockpit et des pages                                  |
-| `StatusDot`   | Pastille d'état `ok` / `warning` / `critical` / `unknown`, avec texte |
-| `ContextChip` | Pastille d'un contexte (couleur + nom)                                |
-| `Orb`         | L'orbe SYLAS : respire au repos (`idle`), s'anime quand il réfléchit  |
-| `Empty`       | État vide honnête (« aucun connecteur branché pour l'instant… »)      |
+| Composant     | Rôle                                                                                                     |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `Panel`       | Carte titrée du cockpit et des pages                                                                     |
+| `StatusDot`   | Pastille d'état `ok` / `warning` / `critical` / `unknown`, avec texte                                    |
+| `ContextChip` | Pastille d'un contexte (couleur + nom)                                                                   |
+| `Orb`         | L'orbe SYLAS : respire au repos (`idle`), s'anime quand il réfléchit                                     |
+| `Empty`       | État vide honnête (« aucun connecteur branché pour l'instant… »)                                         |
+| `Avatar`      | Photo ou initiales, pastille du canal en bas à droite, mosaïque de groupe et « +N » (V7)                 |
+| `Tag`         | Étiquette : `project` teintée de la couleur du projet, `relation` en contour, `status` avec son ton (V7) |
+| `TabLinks`    | Onglets par adresse, l'onglet courant marqué (`aria-current`) (V7)                                       |
+| `Skeleton`    | Lignes de chargement, annoncées une fois aux lecteurs d'écran (V7)                                       |
+
+`SplitPane` (`src/components/split-pane.tsx`, client) : deux colonnes et leur poignée ; souris, doigt et clavier (flèches de 8 px, Début et Fin aux bornes), double-clic pour la largeur de départ, largeur mémorisée par écran et par format (`messages@large`, `messages@bureau`). Plages de départ : dossiers 176–320 px, liste 292–520 px. Branchée sur Messages ; Mails la reçoit à l'étape 05.
 
 Classes utilitaires : `.stack` (pile verticale), `.cluster` (ligne qui passe à la ligne), `.btn` (`.primary`, `.small`, `.danger`), `.input`, `.field`, `.chip`, `.alert[data-tone]`, `.table` (colonne secondaire masquée sur téléphone : `.wide-only` ; ce qui la remplace, visible seulement sur téléphone : `.narrow-only`), `.list`, `.row`, `.tiny`, `.muted`, `.soft`, `.sr` (lecteurs d'écran seulement).
 
@@ -113,7 +123,20 @@ La seule page sombre de SYLAS (`.focus-page`, maquette « Version 3 ») : fond `
 
 Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre, le badge casquette · projet et, si le projet est un dossier, sa date de dépôt (`.focus-badges`) ; en haut, l'heure de fin (« jusqu'à 15 h 05 ») et, **seulement** si un téléphone abonné peut sonner, « notifications de SYLAS retenues sur ton téléphone, sauf les urgentes » ; en bas à gauche, ce qui vient ensuite et le départ quand un train réel est connu ; en bas à droite, ce qui est arrivé pendant la séance, puis le total. À zéro, le minuteur s'arrête sur « 00:00 » sans rien cocher. Une autre séance ouverte se signale dans un cadre (`.focus-other`). Sur Aujourd'hui, le bouton devient « Mode concentration · en cours ».
 
+## Apparence (Communication V7, étape 03)
+
+- **Réglages › Apparence** (`/reglages/apparence`) : thème Système (par défaut), Clair ou Sombre ; fond Aurore (par défaut), Brume, Uni ou une image importée (JPEG, PNG ou WebP, 4 Mo, recadrée au centre, privée, supprimable) ; transparence de 0 à 40 % (14 % par défaut). Chaque choix s'essaie sur la page même ; « Appliquer », « Annuler », « Réinitialiser ».
+- **Sans éclair** : la mise en page racine pose thème, fond, verre et rail sur `<html>` ; « Système » suit l'appareil par la requête média, sans rechargement.
+- **Fonds intégrés** : dégradés CSS originaux, sans texte ni fichier (Aurore : courbes turquoise et bleu pétrole à gauche, menthe à droite, pêche, or et lilas en haut). Ils n'apparaissent que sur ordinateur ; sur téléphone, le contenu n'a pas de cadre.
+- **Cadre givré** (`.content` sur ordinateur) : coins de 24 px, liseré blanc translucide de 1 px, flou de 26 px, la moitié du taux de transparence (contraste du texte posé dessus).
+- **Le verre est une couche, jamais le parent** : le flou du cadre et des panneaux est porté par leur `::before`, derrière le contenu. Un `backdrop-filter` (comme un `filter` ou un `transform`) posé sur un parent devient le repère des éléments `position: fixed` qu'il contient : les fenêtres de l'agenda et les menus se décaleraient. `v7-apparence.spec.ts` vérifie que le cadre n'en porte pas.
+- **Verre des panneaux** (`.pane[data-surface]`) : `folders` au taux et 26 px de flou, `list` à 70 % du taux et 22 px, `reader` à 2 % au plus ; `.paper` (contenu d'un mail) toujours opaque. Opaque à 0 %, avec `prefers-reduced-transparency`, ou sans `backdrop-filter`.
+- **Rail** : anthracite, arrondi, icônes blanches, marqueur actif blanc. Compact 72 px par défaut, déplié 216 px par le bouton en haut du rail, choix mémorisé. En compact, une section s'ouvre en volet à côté du rail, au clic ou au clavier, jamais au survol (Échap le ferme et rend le focus) ; une infobulle donne le nom au survol (400 ms) ou tout de suite au clavier.
+- **Grille et type** : grille de 4 px ; titres 20/26, noms 14/20, métadonnées 12/16 (`--type-title`, `--type-name`, `--type-meta`) ; rayons 10 px (sélection) et 14 px (panneau flottant) ; cibles de 44 px.
+
 ## Mouvement
+
+Jetons de durée (V7, M9), une seule courbe `--ease: cubic-bezier(0.2, 0.8, 0.2, 1)` : survol `--t-hover` 120 ms, nouveau fil `--t-thread` 150 ms et 4 px (`.enter-thread`), menu `--t-menu` 130 ms (`.enter-menu`), fiche `--t-card` 230 ms (`.enter-card`), éditeur de sélection `--t-editor` 180 ms (`.enter-editor`), suggestion acceptée `--t-suggest` 160 ms (`.enter-suggest`). Pas de transition universelle : chaque règle nomme ce qu'elle anime. Avec `prefers-reduced-motion`, toutes ces durées tombent à 0.
 
 L'orbe respire doucement. `prefers-reduced-motion` coupe toutes les animations.
 
@@ -135,4 +158,4 @@ Ces effets vivent sur un calque décoratif (`aria-hidden`, sans clic) et ne dise
 
 ## À venir
 
-Version iPhone de la maquette dans ce style ; un thème sombre facultatif (jetons à redéfinir sous `[data-theme="dark"]`) ; orbe qui pulse au rythme de la voix.
+Version iPhone de la maquette dans ce style ; orbe qui pulse au rythme de la voix. Le thème sombre existe depuis la V7 (étape 03).

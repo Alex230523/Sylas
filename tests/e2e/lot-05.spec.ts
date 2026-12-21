@@ -817,6 +817,10 @@ test("plan 41 : séries réelles, dernière fois et records, correction, exercic
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // Le rechargement reprend la position de défilement de l'écran large : les onglets du module peuvent alors
+  // passer sous la barre du haut, collée en haut, et axe les compte « cachés ». On relit la page depuis son début,
+  // comme la recette (recette.spec.ts).
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
   if (process.env.SYLAS_E2E_CAPTURES)
     await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan41-seance-390.png`, fullPage: true });
