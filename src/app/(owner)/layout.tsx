@@ -9,6 +9,7 @@ import { countMessagesToHandle } from "@/domains/messages/counts";
 import { countMailViews } from "@/domains/mail/inbox";
 import { getPool } from "@/server/runtime";
 import { getOwnerSession } from "@/server/session";
+import { pageAppearance } from "@/server/appearance";
 
 /**
  * Coquille des pages privées : le menu latéral (recherche ⌘K, entrées du
@@ -38,11 +39,19 @@ export default async function OwnerLayout({ children, modal }: { children: React
   ]);
   // SYLAS n'est joignable que par Tailscale (adresse *.ts.net) : ailleurs, c'est un accès local.
   const host = (await headers()).get("host") ?? "";
+  const { rail } = await pageAppearance();
   const privateAccess = host.endsWith(".ts.net");
 
   return (
     <div className="shell">
-      <SideNav messages={messages} unread={unread} toProcess={toProcess} privateAccess={privateAccess} now={new Date().toISOString()} />
+      <SideNav
+        messages={messages}
+        unread={unread}
+        toProcess={toProcess}
+        privateAccess={privateAccess}
+        now={new Date().toISOString()}
+        rail={rail}
+      />
       {/* Une erreur qu'aucun écran n'a attrapée s'affiche au lieu d'un clic sans effet. */}
       <ErrorAlerts />
       <div className="content">

@@ -16,6 +16,7 @@ import * as mail from "./mail";
 import * as members from "./members";
 import * as messages from "./messages";
 import * as identities from "./identities";
+import * as appearance from "./appearance";
 import * as spaces from "./spaces";
 import * as notes from "./notes";
 import * as organization from "./organization";
@@ -164,6 +165,10 @@ const ACTIONS = {
   "messages.thread.exclude": messages.excludeThreadAction,
   "messages.thread.private": messages.privateThreadAction,
   "messages.thread.purge": messages.purgeThreadAction,
+  "appearance.update": appearance.updateAppearanceAction,
+  "appearance.panes.save": appearance.savePaneSizeAction,
+  "appearance.wallpaper.set": appearance.setWallpaperAction,
+  "appearance.wallpaper.remove": appearance.removeWallpaperAction,
   "slack.waiting.dismiss": messages.dismissSlackAction,
   "slack.waiting.links": messages.slackLinksAction,
   "slack.waiting.to_task": messages.slackToTaskAction,

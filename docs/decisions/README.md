@@ -39,7 +39,7 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0033 | [Homestead : des espaces croisés avec les systèmes vitaux, des annonces lues sans outil](0033-homestead.md)                                   | Acceptée                           |
 | 0034 | [Inventaire : l'ISBN chez Open Library, le scan dans le navigateur, la liste pour l'assurance imprimée](0034-inventaire.md)                   | Acceptée                           |
 | 0035 | [Maison et Streameo : Home Assistant sur le NAS, rien n'ouvre la maison, Streameo envoie ses lectures](0035-maison-et-streameo.md)            | Acceptée                           |
-| 0036 | [Thème « clair et calme » à la place du cockpit HUD sombre](0036-theme-clair-et-calme.md)                                                     | Acceptée                           |
+| 0036 | [Thème « clair et calme » à la place du cockpit HUD sombre](0036-theme-clair-et-calme.md)                                                     | Remplacée en partie par 0056       |
 | 0037 | [Plan 3D du Homestead : Three.js chargé à part, le plan relié aux espaces, des réseaux estimés puis mesurés](0037-plan-3d-du-homestead.md)    | Acceptée                           |
 | 0038 | [Trouvailles du Homestead : un seul endroit, trois façons d'ajouter, Claude propose et Alex range](0038-trouvailles-du-homestead.md)          | Acceptée                           |
 | 0039 | [Bibliothèque en 3D : deux maisons, des meubles à vraies mesures, une place par livre](0039-bibliotheque-3d.md)                               | Acceptée                           |
@@ -59,5 +59,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0053 | [Connexion récente : 30 minutes au lieu de 10](0053-connexion-recente-30-minutes.md)                                                          | Acceptée                           |
 | 0054 | [Noms de migrations horodatés ; les migrations Messages gardent leur nom](0054-noms-de-migrations-horodates.md)                               | Acceptée                           |
 | 0055 | [Contrats de couverture lus sur place, sans IA](0055-couvertures-lues-sur-place.md)                                                           | Acceptée                           |
+| 0056 | [Thème givré, mode sombre et rail compact](0056-theme-givre-et-rail.md)                                                                       | Acceptée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

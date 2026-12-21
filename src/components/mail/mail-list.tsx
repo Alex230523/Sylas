@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ContextChip, Empty } from "../hud";
+import { Avatar, ContextChip, Empty } from "../hud";
 import { formatAgo, formatDue } from "../format";
 import { FicheButton } from "../today/fiche-dialog";
 import type { MailListItem } from "@/domains/mail/inbox";
@@ -31,6 +31,7 @@ export function MailList({
         const due = m.triage.dueOn ? formatDue(m.triage.dueOn, null, today) : null;
         return (
           <li key={m.itemId} className="mail-row" data-unread={m.isRead ? undefined : ""} data-urgency={m.triage.urgency ?? undefined}>
+            <Avatar name={senderLabel(m.from)} size={32} />
             <div className="mail-main">
               <p className="mail-from">
                 {!m.isRead && <span className="sr">Non lu · </span>}

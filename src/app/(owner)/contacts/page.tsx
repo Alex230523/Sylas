@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatAgo, formatDay } from "@/components/format";
-import { ContextChip, Empty } from "@/components/hud";
+import { Avatar, ContextChip, TabLinks, Empty } from "@/components/hud";
 import { PersonForm } from "@/components/crm/person-form";
 import { listContexts } from "@/lib/contexts/contexts";
 import { localDate } from "@/lib/time";
@@ -86,13 +86,14 @@ export default async function ContactsPage({
         </div>
       </div>
 
-      <nav className="tabs" aria-label="Vues des contacts">
-        {(Object.keys(VIEWS) as View[]).map((id) => (
-          <Link key={id} href={link({ vue: id === "tous" ? undefined : id })} aria-current={id === view ? "page" : undefined}>
-            {VIEWS[id].label}
-          </Link>
-        ))}
-      </nav>
+      <TabLinks
+        label="Vues des contacts"
+        tabs={(Object.keys(VIEWS) as View[]).map((id) => ({
+          href: link({ vue: id === "tous" ? undefined : id }),
+          label: VIEWS[id].label,
+          current: id === view,
+        }))}
+      />
 
       <form className="cluster" style={{ alignItems: "flex-end" }} action="/contacts" method="get" role="search">
         {view !== "tous" && <input type="hidden" name="vue" value={view} />}
@@ -146,7 +147,8 @@ export default async function ContactsPage({
         ) : (
           <ul className="list">
             {people.map((p) => (
-              <li key={p.id} className="row" style={{ alignItems: "center", flexWrap: "wrap" }}>
+              <li key={p.id} className="row person-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
+                <Avatar name={p.displayName} />
                 <div style={{ minWidth: 0, flex: "1 1 280px" }}>
                   <Link href={`/contacts/${p.id}`}>{p.displayName}</Link>
                   {p.important && (

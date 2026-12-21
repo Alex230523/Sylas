@@ -1,6 +1,5 @@
 .layout {
-  display: grid;
-  grid-template-columns: minmax(320px, 38%) minmax(0, 1fr);
+  /* Les deux colonnes et leur poignée viennent de SplitPane (src/components/split-pane.tsx). */
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -13,6 +12,9 @@
 }
 .list {
   border-right: 1px solid var(--border);
+}
+.layout > :global(.split) {
+  min-height: inherit;
 }
 .toolbar,
 .meta,
@@ -73,26 +75,6 @@
 .row:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -3px;
-}
-.avatar {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: #dbeafe;
-  color: #1e40af;
-  font-weight: 700;
-}
-.avatar svg {
-  position: absolute;
-  bottom: -4px;
-  right: -5px;
-  padding: 2px;
-  background: white;
-  border-radius: 6px;
 }
 .summary,
 .time {

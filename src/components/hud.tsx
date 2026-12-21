@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import Link from "next/link";
 
 /**
  * Briques visuelles de SYLAS, thème « clair et calme » (classes de src/app/globals.css).
@@ -47,10 +48,15 @@ export function StatusDot({ status, label }: { status: Status; label?: string })
   );
 }
 
-/** Puce de contexte avec sa pastille de couleur (la couleur est une donnée du contexte). */
+/** Puce de contexte : pastille et fond légèrement teinté de la couleur du projet (M4 ; la couleur est une donnée). */
 export function ContextChip({ label, color }: { label: string; color?: string | null }) {
   return (
-    <span className="chip" data-color={color ? "" : undefined} style={color ? ({ "--chip": color } as CSSProperties) : undefined}>
+    <span
+      className="chip"
+      data-color={color ? "" : undefined}
+      data-tint={color ? "" : undefined}
+      style={color ? ({ "--chip": color } as CSSProperties) : undefined}
+    >
       {label}
     </span>
   );
@@ -66,4 +72,138 @@ export function Orb({ state = "idle", small = false }: { state?: OrbState; small
 /** Message d'état vide honnête (« pas de fausses données »). */
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
+}
+
+/**
+ * Composants partagés de Mails, Messages et Contacts (Communication V7, étape 03) : avatar, étiquettes, onglets,
+ * chargement. Ils suivent les jetons de globals.css et n'ont aucune couleur écrite en dur (la couleur d'un
+ * projet est une donnée, transmise par --chip). Voir docs/DESIGN.md, « Composants partagés ».
+ */
+
+/** Les canaux reconnus par leur pastille ; un canal inconnu garde ses deux premières lettres sur fond neutre. */
+const CHANNEL_MARK: Record<string, string> = {
+  whatsapp: "Wa",
+  linkedin: "in",
+  messenger: "Me",
+  instagram: "Ig",
+  slack: "Sl",
+  imessage: "iM",
+  telegram: "Tg",
+  signal: "Si",
+  mail: "@",
+};
+
+export function initials(name: string): string {
+  const words = name
+    .replace(/[^\p{L}\p{N}\s'-]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const first = words[0] ?? "";
+  const last = words.length > 1 ? (words.at(-1)?.[0] ?? "") : (first[1] ?? "");
+  return first ? (first[0] + last).toLocaleUpperCase("fr") : "?";
+}
+
+/**
+ * Avatar : photo si elle existe, sinon les initiales ; la pastille du canal en bas à droite ; pour un groupe,
+ * une mosaïque de trois membres au plus et « +N ». Décoratif : le nom est toujours écrit à côté.
+ */
+export function Avatar({
+  name,
+  photo,
+  channel,
+  members,
+  size = 40,
+}: {
+  name: string;
+  photo?: string | null;
+  channel?: string | null;
+  /** Les noms des membres d'un groupe, pour la mosaïque. */
+  members?: readonly string[];
+  size?: 24 | 32 | 40 | 56;
+}) {
+  const key = channel?.toLocaleLowerCase("fr").replace(/\s+/g, "") ?? null;
+  const group = members && members.length > 1 ? members : null;
+  return (
+    <span className="avatar" data-size={size} data-group={group ? "" : undefined} aria-hidden="true">
+      {group ? (
+        <>
+          {group.slice(0, group.length > 3 ? 2 : 3).map((member, i) => (
+            <span key={`${member}-${i}`} className="avatar-tile">
+              {initials(member).slice(0, 1)}
+            </span>
+          ))}
+          {group.length > 3 && <span className="avatar-tile avatar-more">+{group.length - 2}</span>}
+        </>
+      ) : photo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- une photo servie par SYLAS, déjà à la bonne taille
+        <img src={photo} alt="" width={size} height={size} />
+      ) : (
+        initials(name)
+      )}
+      {key && (
+        <span className="avatar-badge" data-channel={key in CHANNEL_MARK ? key : "other"}>
+          {CHANNEL_MARK[key] ?? channel!.slice(0, 2)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Étiquette. « project » : teintée légèrement de la couleur du projet (M4) ; « relation » : contour seul ;
+ * « status » : un ton d'état, jamais la couleur seule (le texte dit l'état).
+ */
+export function Tag({
+  kind = "plain",
+  color,
+  tone,
+  children,
+}: {
+  kind?: "plain" | "project" | "relation" | "status";
+  color?: string | null;
+  tone?: "ok" | "warning" | "critical" | "info";
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className="tag"
+      data-kind={kind}
+      data-tone={tone}
+      style={kind === "project" && color ? ({ "--chip": color } as CSSProperties) : undefined}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Onglets par adresse (les vues d'une page) : un lien par vue, l'onglet courant marqué pour les lecteurs d'écran. */
+export function TabLinks({
+  label,
+  tabs,
+}: {
+  label: string;
+  tabs: readonly { href: string; label: string; current?: boolean; count?: number | null }[];
+}) {
+  return (
+    <nav className="tabs" aria-label={label}>
+      {tabs.map((tab) => (
+        <Link key={tab.href} href={tab.href} aria-current={tab.current ? "page" : undefined}>
+          {tab.label}
+          {tab.count != null && tab.count > 0 && <span className="count">{tab.count}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Chargement : des lignes grises qui gardent la place, annoncées une fois aux lecteurs d'écran. */
+export function Skeleton({ lines = 3, label = "Chargement…" }: { lines?: number; label?: string }) {
+  return (
+    <div className="skeleton" role="status" aria-live="polite">
+      <span className="sr">{label}</span>
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} className="skeleton-line" aria-hidden="true" />
+      ))}
+    </div>
+  );
 }

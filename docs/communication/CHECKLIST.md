@@ -89,6 +89,29 @@ code existe.
 | M12  | En attente de réponse, réponse sur une autre plateforme, Transformer en…, recherche en langage naturel, Aujourd'hui | Partiel (suivi de réponse, tâche liée)             | 08 / 10 |
 | M13  | Livraison par lots et recette complète                                                                              | —                                                  | 10      |
 
+## Avancement
+
+L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape a livré, avec sa preuve.
+
+### Étape 02 — fusionnée (#172 fils de Messages, #173 identités et liens, #174 correctif)
+
+| Réf.        | Livré                                                                                                      | Preuve                                                   | Reste                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------ |
+| MSG2        | Comptes, fils et messages durables, contrat de relève v2, textes longs, ordre stable, ancien partage relié | `messages-threads.integration.ts` (14), `test_releve.py` | Mesure réelle sur le Mac après déploiement |
+| MSG3        | Groupes et canaux relevés, inventaire, exclusion, mode privé, effacement de la copie                       | `messages-threads.integration.ts`, `messages.spec.ts`    | —                                          |
+| C1, C7, C8  | Mentions, liens orientés, identités par plateforme, affiliations datées, organisations suivies             | `contacts-identites.integration.ts` (13)                 | Écrans : étape 04                          |
+| M5, M8      | 22 catégories partagées, 49 types de relation par famille                                                  | `contacts-identites.integration.ts`                      | Écrans : étapes 04 et 05                   |
+| C8 (agenda) | Participants : invitation, présence, rencontre distinctes                                                  | `contacts-identites.integration.ts`                      | Écrans : étape 06                          |
+
+### Étape 03 — en revue (thème et composants communs)
+
+| Réf. | Livré                                                                                                                                                                                                                 | Preuve                                                                                | Reste                                                                            |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| M4   | Fond Aurore / Brume / Uni / image privée, cadre givré 24 px, verre des surfaces (86 / 90 / 98 %), transparence 0–40 %, Système / Clair / Sombre sans éclair, rail 72 ↔ 216 px mémorisé, poignée, tag de projet teinté | `appearance.integration.ts` (8), `appearance.test.ts` (6), `v7-apparence.spec.ts` (9) | Trois colonnes des Mails (dossiers, liste, lecture) et leurs poignées : étape 05 |
+| M9   | Jetons de mouvement (120 / 150 / 130 / 230 / 180 / 160 ms, une courbe), réduction du mouvement, pas de transition universelle                                                                                         | `globals.css`, DESIGN.md                                                              | Gestes iPhone : étape 09 ; usage des entrées par écran : étapes 04–07            |
+| C2   | Citron #EDFA83 (encre anthracite), pêche #FFF1E3, rose #FCE6EA, mode sombre, avatar et étiquettes                                                                                                                     | axe en sombre sur Mails, Contacts, Messages                                           | Fiches CONTACT 1–7 : étape 04                                                    |
+| MSG4 | Rail 72 px, thème sombre, poignée de la liste des conversations (292–520 px, clavier, double-clic, par format), replis à 390 px                                                                                       | `v7-apparence.spec.ts`, captures à 1 440, 1 280, 1 024, 768, 390 px                   | Grille 224 / 352 / 792, bulles bleues et grises : étape 05 (MSG7)                |
+
 ## Cas de référence (fictifs) à rejouer
 
 Repris du cahier des charges, à construire avec l'étape qui en a besoin, sur des données fictives (`example.test`) :

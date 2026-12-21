@@ -1,7 +1,7 @@
 # 0036 — Thème « clair et calme » à la place du cockpit HUD sombre
 
 - **Date** : 2026-12-03
-- **Statut** : Acceptée
+- **Statut** : Acceptée ; fond, menu et thème sombre remplacés par l'[ADR 0056](0056-theme-givre-et-rail.md)
 - **Lot** : hors lot (évolution de l'interface, après le lot 09)
 - **Remplace en partie** : [0012](0012-interface-hud.md) (la direction visuelle ; le reste de 0012 tient toujours)
 
