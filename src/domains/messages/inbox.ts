@@ -1,4 +1,6 @@
 import type { SlackWaiting } from "../mail/slack";
+import { destination } from "./share-format";
+import type { ThreadSummary } from "./threads";
 
 export const CHANNELS = [
   "Slack",
@@ -17,7 +19,7 @@ export type Conversation = {
   key: string;
   sourceId: string;
   channel: Channel;
-  kind: "dm" | "mention";
+  kind: "dm" | "mention" | "group";
   sender: string;
   place: string;
   excerpt: string;
@@ -53,6 +55,39 @@ export function fromSlack(row: SlackWaiting): Conversation {
     due: row.due ?? null,
     showIdentity: row.showIdentity ?? false,
     revision: row.revision ?? 0,
+  };
+}
+
+/**
+ * Une conversation durable (Communication V7) : une seule ligne, quel que soit le nombre de messages.
+ * En mode privé, ni extrait ni auteur : seulement le fait qu'elle existe.
+ */
+export function fromThread(thread: ThreadSummary): Conversation {
+  const last = thread.last;
+  const excerpt = thread.privateMode
+    ? "Conversation privée"
+    : !last
+      ? ""
+      : `${last.direction === "out" ? "Vous : " : thread.kind !== "direct" && last.author ? `${last.author.split(" ")[0]} : ` : ""}${
+          last.text || (last.media ? "Pièce jointe" : "")
+        }`;
+  return {
+    key: "thread/" + thread.id,
+    sourceId: "thread:" + thread.id,
+    channel: thread.platform,
+    kind: thread.kind === "direct" ? "dm" : "group",
+    sender: thread.title ?? (thread.kind === "direct" ? "Conversation" : "Groupe"),
+    place: thread.kind === "direct" ? (thread.source === "beeper" ? "Beeper" : thread.platform) : "Groupe",
+    excerpt: excerpt.replace(/\s+/g, " ").slice(0, 280),
+    messages: thread.entries,
+    received: (thread.lastMessageAt ?? new Date(0)).getTime(),
+    link: thread.platform === "Slack" ? "https://slack.com/" : destination[thread.platform],
+    taskId: null,
+    personId: thread.personId,
+    contextId: thread.contextId,
+    due: thread.due,
+    showIdentity: false,
+    revision: thread.revision,
   };
 }
 

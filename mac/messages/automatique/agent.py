@@ -42,7 +42,9 @@ ACCOUNT = b"messages-v1"
 VERSION = "2.0"
 # Versions de releve.py relues et validées avec cet agent (empreinte → version). On n'en ajoute une
 # qu'après relecture, dans une pull request : test_agent.py échoue si la version du dépôt n'y est pas.
-TRUSTED = {"609c21f40c5243e689a1b5a38eab788c65e63335a4cb34658eb1bd4dc60a1793": "1.0"}
+TRUSTED = {"609c21f40c5243e689a1b5a38eab788c65e63335a4cb34658eb1bd4dc60a1793": "1.0",
+           # 2.0 (21/12/2026, Communication V7) : contrat 2, deux sens, groupes, pièces jointes décrites, archives.
+           "11e3fb55380853b4020c0d526d359aaf19a567b9671b3d4688d610ecbf658897": "2.0"}
 REQUIRED = ("Failure", "request", "domain", "configure", "load_state", "cycle", "summary", "stamp")
 FILES = ("agent.py", "badge.js", "bridge.py", "public.key", "background.js")
 

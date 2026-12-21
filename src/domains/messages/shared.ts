@@ -56,7 +56,7 @@ export async function listShared(db: Queryable, keys: Keyring): Promise<Conversa
     from_bridge: boolean;
     link_revision: number;
   }>(
-    "SELECT id,platform,from_bridge,content_encrypted,received_at,person_id,context_id,reply_due::text AS due,link_revision FROM shared_messages ORDER BY received_at DESC,id LIMIT 201",
+    "SELECT id,platform,from_bridge,content_encrypted,received_at,person_id,context_id,reply_due::text AS due,link_revision FROM shared_messages WHERE entry_id IS NULL ORDER BY received_at DESC,id LIMIT 201",
   );
   return result.rows.map((row) => {
     const { sender, text } = JSON.parse(decryptField(keys, row.content_encrypted, "shared_messages/" + row.id));

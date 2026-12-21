@@ -54,13 +54,43 @@ def clipped(text, size):
     return text.strip().encode("utf-16-le")[:size*2].decode("utf-16-le", errors="ignore")
 
 
+# Contrat 2 (Communication V7, MSG2) : les deux sens, les groupes, les pièces jointes décrites et des
+# références stables (compte, conversation, message) pour que SYLAS range de vraies conversations.
+MAX_TEXT = 64000
+BATCH_ITEMS = 20
+BATCH_BYTES = 380000
+ARCHIVE_PAGES = 5
+MEDIA = {"img": "image", "video": "video", "audio": "audio", "unknown": "file"}
+
+
+def legacy_digest(account, chat, message):
+    # L'empreinte du contrat 1 : SYLAS y retrouve un ancien message isolé et le rattache à sa conversation.
+    return hashlib.sha256(json.dumps([account, chat, message]).encode()).hexdigest()
+
+
+def attachment(raw):
+    if not isinstance(raw, dict):
+        return None
+    out = {"type": MEDIA.get(raw.get("type"), "other")}
+    if isinstance(raw.get("fileName"), str) and raw["fileName"].strip():
+        out["name"] = clipped(raw["fileName"], 300)
+    if isinstance(raw.get("fileSize"), (int, float)) and raw["fileSize"] >= 0:
+        out["size"] = int(raw["fileSize"])
+    if isinstance(raw.get("mimeType"), str) and raw["mimeType"]:
+        out["mime"] = raw["mimeType"][:120]
+    if isinstance(raw.get("duration"), (int, float)) and raw["duration"] >= 0:
+        out["duration"] = float(raw["duration"])
+    if raw.get("isVoiceNote") is True:
+        out["voice"] = True
+    # Jamais l'adresse du fichier : il se télécharge à la demande, depuis Beeper.
+    return out
+
+
 def extract(item, selected, start, end):
     account = item.get("accountID")
-    if account not in selected or item.get("isSender") is True:
+    if account not in selected or item.get("isHidden") is True:
         return None
-    if item.get("type") not in (None, "TEXT") or not isinstance(item.get("text"), str):
-        return None
-    if not item["text"].strip() or not item.get("chatID") or not item.get("id"):
+    if not item.get("chatID") or not item.get("id"):
         return None
     try:
         dt = datetime.fromisoformat(item["timestamp"].replace("Z", "+00:00"))
@@ -68,44 +98,127 @@ def extract(item, selected, start, end):
             return None
     except (KeyError, TypeError, ValueError, AttributeError):
         raise Failure("Date Beeper non reconnue.") from None
+    text = item.get("text") if isinstance(item.get("text"), str) else ""
+    media = [m for m in map(attachment, item.get("attachments") or [])][:20]
+    media = [m for m in media if m]
+    deleted = item.get("isDeleted") is True
+    if not text.strip() and not media and not deleted:
+        return None
+    full = text.strip()
+    kept = clipped(full, MAX_TEXT)
+    kind = "text" if item.get("type") in (None, "TEXT", "NOTICE") and not media else ("media" if media else "other")
+    row = dict(chat=item["chatID"], id=item["id"], outgoing=item.get("isSender") is True,
+               timestamp=stamp(dt), text=kept, length=len(full), truncated=len(kept) < len(full),
+               kind=kind, media=media, deleted=deleted,
+               legacy=legacy_digest(account, item["chatID"], item["id"]))
+    if isinstance(item.get("senderName"), str) and item["senderName"].strip():
+        row["sender"] = clipped(item["senderName"], 200)
+    if isinstance(item.get("sortKey"), (str, int)) and 0 < len(str(item["sortKey"])) <= 100:
+        row["sortKey"] = str(item["sortKey"])
+    if isinstance(item.get("editedTimestamp"), str):
+        try:
+            row["edited"] = stamp(datetime.fromisoformat(item["editedTimestamp"].replace("Z", "+00:00")))
+        except ValueError:
+            pass
+    if isinstance(item.get("linkedMessageID"), str) and item["linkedMessageID"]:
+        row["replyTo"] = item["linkedMessageID"][:500]
+    return row
+
+
+def chat_of(raw, chat_id):
+    raw = raw if isinstance(raw, dict) else {}
+    out = dict(id=chat_id, type="group" if raw.get("type") == "group" else "single")
+    if isinstance(raw.get("title"), str) and raw["title"].strip():
+        out["title"] = clipped(raw["title"], 300)
+    return out
+
+
+def batches(rows, chats):
+    # Lots bornés en nombre et en taille : un long message ne fait pas refuser tout le lot.
+    batch, size = [], 0
+    for row in rows:
+        # En octets : SYLAS refuse un lot de plus de 512 Ko, et un caractère peut en peser quatre.
+        weight = len(json.dumps(row, ensure_ascii=False).encode()) + 200
+        if batch and (len(batch) >= BATCH_ITEMS or size + weight > BATCH_BYTES):
+            yield batch, [chats[c] for c in sorted({r["chat"] for r in batch})]
+            batch, size = [], 0
+        batch.append(row)
+        size += weight
+    if batch:
+        yield batch, [chats[c] for c in sorted({r["chat"] for r in batch})]
+
+
+def search(account, params, get_page, pages=None):
+    """Pages de recherche Beeper d'un compte : (lignes, conversations, encore, dernier curseur)."""
+    visited = set()
+    count = 0
+    while True:
+        page = get_page("/v1/messages/search?" + urlencode(params))
+        if not isinstance(page, dict) or not isinstance(page.get("items"), list) or not isinstance(page.get("hasMore"), bool):
+            raise Failure("Vérifie la version de Beeper Desktop.")
+        yield page
+        count += 1
+        if not page["hasMore"] or (pages and count >= pages):
+            return
+        cursor = page.get("oldestCursor")
+        if not cursor or (account, cursor) in visited:
+            raise Failure("Pagination Beeper interrompue. Le lot sera repris.")
+        visited.add((account, cursor))
+        params = {**params, "cursor": cursor, "direction": "before"}
+
+
+def send_page(page, account, selected, start, end, send, backfill):
     platform = selected[account]
-    identifier = json.dumps([account, item["chatID"], item["id"]]).encode()
-    return dict(platform=platform, received=stamp(dt),
-                sender=clipped(item.get("senderName") or platform, 120) or platform,
-                text=clipped(item["text"], 4000),
-                digest=hashlib.sha256(identifier).hexdigest())
+    rows, chats = [], {}
+    for item in page["items"]:
+        if not isinstance(item, dict) or item.get("accountID") != account:
+            continue
+        row = extract(item, selected, start, end)
+        if row:
+            rows.append(row)
+            chats.setdefault(row["chat"], chat_of((page.get("chats") or {}).get(row["chat"]), row["chat"]))
+    added = 0
+    for items, listed in batches(rows, chats):
+        added += send(dict(version=2, platform=platform, account=account, backfill=backfill,
+                           chats=listed, items=items))
+    return added, rows
 
 
 def poll(selected, start, end, get_page, send):
+    """Nouveautés : tout ce qui est arrivé ou parti entre start et end, groupes compris."""
     added = 0
-    visited = set()
     for account in selected:
-        params = dict(accountIDs=account, dateAfter=stamp(start), dateBefore=stamp(end),
-                      sender="others", chatType="single", limit=20,
+        params = dict(accountIDs=account, dateAfter=stamp(start), dateBefore=stamp(end), limit=20,
                       excludeLowPriority="false", includeMuted="true")
-        while True:
-            page = get_page("/v1/messages/search?" + urlencode(params))
-            if not isinstance(page, dict) or not isinstance(page.get("items"), list) or not isinstance(page.get("hasMore"), bool):
-                raise Failure("Vérifie la version de Beeper Desktop.")
-            batch = []
-            for item in page["items"]:
-                if not isinstance(item, dict) or item.get("accountID") != account:
-                    continue
-                chat = (page.get("chats") or {}).get(item.get("chatID"), {})
-                if chat.get("type", "single") != "single":
-                    continue
-                row = extract(item, selected, start, end)
-                if row:
-                    batch.append(row)
-            if batch:
-                added += send(batch)
-            if not page["hasMore"]:
-                break
-            cursor = page.get("oldestCursor")
-            if not cursor or (account, cursor) in visited:
-                raise Failure("Pagination Beeper interrompue. Le lot sera repris.")
-            visited.add((account, cursor))
-            params.update(cursor=cursor, direction="before")
+        for page in search(account, params, get_page):
+            added += send_page(page, account, selected, start, end, send, False)[0]
+    return added
+
+
+def backfill(account, name, archive, get_page, send):
+    """Rattrapage des archives, en remontant depuis archive["before"], quelques pages par passage.
+
+    Sans notification côté SYLAS. Arrivé au début de ce que Beeper restitue, le dit une seule fois.
+    """
+    before = datetime.fromisoformat(archive["before"].replace("Z", "+00:00"))
+    floor = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    params = dict(accountIDs=account, dateBefore=stamp(before), limit=20,
+                  excludeLowPriority="false", includeMuted="true")
+    selected = {account: name}
+    added, oldest, more = 0, None, False
+    for page in search(account, params, get_page, ARCHIVE_PAGES):
+        count, rows = send_page(page, account, selected, floor, before + timedelta(seconds=1), send, True)
+        added += count
+        for row in rows:
+            moment = datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00"))
+            oldest = moment if oldest is None or moment < oldest else oldest
+        more = page["hasMore"]
+    if not more:
+        send(dict(version=2, platform=name, account=account, backfill=True, archiveComplete=True, chats=[], items=[]))
+        archive.update(done=True)
+    else:
+        # Une page entière à la même milliseconde ne doit pas faire tourner en rond.
+        archive.update(before=stamp(oldest if oldest and oldest < before else before - timedelta(milliseconds=1)))
     return added
 
 
@@ -120,7 +233,7 @@ def domain():
 def configure(host):
     if not sys.stdin.isatty():
         raise Failure("Utilise un terminal interactif sur ton Mac.")
-    print("Beeper → https://" + host + " · messages privés entrants uniquement.")
+    print("Beeper → https://" + host + " · conversations des comptes choisis, dans les deux sens, groupes compris.")
     beeper = getpass("Jeton local Beeper : ").strip()
     if not beeper or beeper.startswith("sylas_cap_"):
         raise Failure("Le premier jeton doit venir de Beeper.")
@@ -175,8 +288,8 @@ def cycle(config, state, path=None, now=None):
     end = now or datetime.now(timezone.utc)
     def get_page(route):
         return request(None, route, config["beeper"])
-    def send(items):
-        result = request(host, "/api/capture/messages", sylas, {"items": items})
+    def send(payload):
+        result = request(host, "/api/capture/messages", sylas, payload)
         if not isinstance(result, dict) or result.get("ok") is not True:
             raise Failure("Réponse SYLAS inattendue.")
         return result["added"]
@@ -200,6 +313,10 @@ def cycle(config, state, path=None, now=None):
             count = poll({account: name}, lower, upper, get_page, send)
             record.update(cursor=stamp(upper), added=count,
                           status="À jour" if upper == end else "Rattrapage en cours")
+            # Les archives passent après les nouveautés, et seulement une fois celles-ci à jour.
+            archive = record.setdefault("archive", {"before": stamp(end), "done": False})
+            if upper == end and not archive.get("done"):
+                record["added"] += backfill(account, name, archive, get_page, send)
         except Failure as err:
             record["status"] = str(err)
         except Exception:
@@ -212,7 +329,8 @@ def cycle(config, state, path=None, now=None):
 def summary(state):
     for key, row in state["accounts"].items():
         dt = datetime.fromisoformat(row["checked"].replace("Z", "+00:00")).astimezone()
-        print(f"{dt:%d/%m %H:%M} · {row['name']} {key[:6]} · {row['status']} · ajouts {row['added']}", flush=True)
+        history = "historique complet" if row.get("archive", {}).get("done") else "historique en cours"
+        print(f"{dt:%d/%m %H:%M} · {row['name']} {key[:6]} · {row['status']} · ajouts {row['added']} · {history}", flush=True)
 
 
 def background(path):

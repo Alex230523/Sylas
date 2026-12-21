@@ -6,6 +6,7 @@ import { AppError } from "../../lib/errors";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import { notify } from "../../lib/notifications/notifications";
 import { shareSchema, shareMessage } from "./shared";
+import { ingestThreads, relayBatch, type relayBatchInput } from "./threads";
 
 export const bridgeInput = z.strictObject({
   items: z
@@ -38,5 +39,29 @@ export async function receiveMessages(db: Queryable, keys: Keyring, input: z.inf
         push: true,
       });
     return { added };
+  });
+}
+
+/**
+ * Contrat 2 de la relève (Communication V7, MSG2) : un lot d'un compte, dans les deux sens, groupes
+ * compris, rangé en conversations durables. Le contrat 1 (`receiveMessages`) reste accepté tant que
+ * l'agent du Mac n'est pas mis à jour.
+ */
+export async function receiveThreads(db: Queryable, keys: Keyring, input: z.infer<typeof relayBatchInput>, actor: Actor) {
+  if (!(await isModuleEnabled(db, "messages"))) throw new AppError("CONFLICT", "Le module Messages est coupé dans SYLAS.");
+  return withTransaction(db, async (client) => {
+    const result = await ingestThreads(client, keys, relayBatch(input), actor);
+    // Le rattrapage des archives et les messages d'Alex ne sonnent pas ; un fil privé non plus.
+    if (result.freshIncoming)
+      await notify(client, {
+        level: "info",
+        title: "Messages",
+        body: "De nouveaux messages sont arrivés.",
+        source: "messages",
+        href: "/messages",
+        dedupeKey: "messages:nouveaux",
+        push: true,
+      });
+    return { added: result.created, updated: result.updated, attached: result.attached, skipped: result.skipped };
   });
 }

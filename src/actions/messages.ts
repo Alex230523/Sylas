@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { dismissSlackWaiting, slackWaitingToTask } from "../domains/mail/slack";
-import { bridgeInput, receiveMessages } from "../domains/messages/bridge";
+import { bridgeInput, receiveMessages, receiveThreads } from "../domains/messages/bridge";
+import { purgeThreadCopy, relayBatchInput, setThreadExcluded, setThreadPrivate, threadSettingInput } from "../domains/messages/threads";
 import { linkInput, saveLinks } from "../domains/messages/links";
 import { relayReportInput, reportRelay } from "../domains/messages/relay";
 import { deleteShared, shareMessage, shareSchema } from "../domains/messages/shared";
@@ -59,6 +60,44 @@ export const receiveAction = defineAction({
   tokenScopes: ["messages"],
   input: bridgeInput,
   run: (ctx, input) => receiveMessages(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+export const receiveThreadsAction = defineAction({
+  name: "messages.receive_threads",
+  module: "messages",
+  summary: "Déposer un lot de conversations du Mac (contrat 2 : deux sens, groupes)",
+  effect: "create",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: relayBatchInput,
+  run: (ctx, input) => receiveThreads(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+/** MSG3 : exclure un fil, le passer en mode privé, effacer sa copie locale. Des choix d'Alex, jamais d'un agent. */
+export const excludeThreadAction = defineAction({
+  name: "messages.thread.exclude",
+  module: "messages",
+  summary: "Exclure une conversation de la relève, ou la réintégrer",
+  effect: "update",
+  agents: "forbidden",
+  input: threadSettingInput,
+  run: ({ db, actor }, input) => setThreadExcluded(db, input, actor),
+});
+export const privateThreadAction = defineAction({
+  name: "messages.thread.private",
+  module: "messages",
+  summary: "Passer une conversation en mode privé, ou en sortir",
+  effect: "update",
+  agents: "forbidden",
+  input: threadSettingInput,
+  run: ({ db, actor }, input) => setThreadPrivate(db, input, actor),
+});
+export const purgeThreadAction = defineAction({
+  name: "messages.thread.purge",
+  module: "messages",
+  summary: "Effacer la copie locale d'une conversation exclue (rien n'est supprimé à la source)",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, { id }) => purgeThreadCopy(db, id, actor),
 });
 export const shareAction = defineAction({
   name: "messages.share",

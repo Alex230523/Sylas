@@ -43,6 +43,7 @@ test.afterAll(async () => {
   for (const id of tokens) await revokeCaptureToken(pool, id, "owner").catch(() => {});
   await pool?.query(`DELETE FROM message_relay_reports WHERE token_id = ANY($1::uuid[])`, [tokens]);
   await pool?.query(`DELETE FROM shared_messages WHERE from_bridge AND received_at > now() - interval '1 hour'`);
+  await pool?.query(`DELETE FROM message_accounts WHERE source = 'beeper' AND created_at > now() - interval '1 hour'`);
   await pool?.end();
   await page?.context().close();
 });
@@ -90,6 +91,83 @@ test("Messages et Réglages › Messages montrent l'état de la relève", async 
   expect(overflow).toBeLessThanOrEqual(0);
   await expectNoA11yViolations(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
+});
+
+test("contrat 2 : une conversation de groupe dans les deux sens, une ligne ; exclue et privée depuis les réglages", async () => {
+  const group = `Groupe fictif e2e ${randomBytes(3).toString("hex")}`;
+  const now = Date.now();
+  const items = [
+    {
+      chat: "e2e-groupe",
+      id: "e2e-1",
+      outgoing: false,
+      sender: "Lou Fictif",
+      timestamp: new Date(now - 120_000).toISOString(),
+      text: "On propose 10 h.",
+    },
+    {
+      chat: "e2e-groupe",
+      id: "e2e-2",
+      outgoing: false,
+      sender: "Sam Fictif",
+      timestamp: new Date(now - 60_000).toISOString(),
+      text: "Plutôt 11 h.",
+    },
+    {
+      chat: "e2e-groupe",
+      id: "e2e-3",
+      outgoing: true,
+      sender: "Alex",
+      timestamp: new Date(now - 30_000).toISOString(),
+      text: "11 h me va (e2e).",
+    },
+  ];
+  const response = await post({
+    version: 2,
+    platform: "WhatsApp",
+    account: "compte-e2e-fictif",
+    chats: [{ id: "e2e-groupe", type: "group", title: group }],
+    items,
+  });
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).added).toBe(3);
+  // Une seconde relève du même lot n'ajoute rien.
+  expect((await (await post({ version: 2, platform: "WhatsApp", account: "compte-e2e-fictif", chats: [], items })).json()).added).toBe(0);
+
+  await page.goto("/messages");
+  const rows = page.getByRole("button", { name: new RegExp(group) });
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Vous : 11 h me va (e2e).");
+
+  await page.goto("/reglages/messages");
+  const panel = page.getByRole("region", { name: "Conversations relevées" });
+  await panel.getByLabel("Chercher").fill(group);
+  await expect(panel.getByText(group, { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await panel.getByLabel(`Mode privé pour ${group}`).check();
+  await expect(panel.getByText("Mode privé activé.")).toBeVisible();
+  await page.goto("/messages");
+  await expect(page.getByRole("button", { name: new RegExp(group) }).first()).toContainText("Conversation privée");
+  await expect(page.getByText("11 h me va (e2e).")).toHaveCount(0);
+
+  await page.goto("/reglages/messages");
+  await panel.getByLabel("Chercher").fill(group);
+  await panel.getByLabel(`Relever ${group}`).uncheck();
+  await expect(panel.getByText("Conversation exclue : plus rien n'est relevé.")).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await panel.getByRole("button", { name: "Effacer la copie locale" }).click();
+  await expect(panel.getByText("Copie locale effacée.")).toBeVisible();
+  // Exclue, elle ne revient pas, même renommée.
+  const again = await post({
+    version: 2,
+    platform: "WhatsApp",
+    account: "compte-e2e-fictif",
+    chats: [{ id: "e2e-groupe", type: "group", title: `${group} renommé` }],
+    items: [{ ...items[0], id: "e2e-4" }],
+  });
+  expect((await again.json()).added).toBe(0);
+  await page.goto("/messages");
+  await expect(page.getByRole("button", { name: new RegExp(group) })).toHaveCount(0);
 });
 
 test("un second jeton Messages actif est signalé, sans montrer sa valeur", async () => {

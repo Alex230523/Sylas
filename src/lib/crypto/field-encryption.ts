@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 /**
  * Chiffrement des champs sensibles dans l'application (ADR 0007).
@@ -132,6 +132,24 @@ export function needsReencryption(keyring: Keyring, payload: string): boolean {
 /** Empreinte SHA-256 en hexadécimal (jetons stockés sous forme d'empreinte). */
 export function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+/**
+ * Empreinte à clé d'un identifiant (`<idClé>.<HMAC-SHA256 hex>`), pour retrouver une ligne sans garder
+ * l'identifiant en clair : sans la clé, impossible de vérifier qu'une valeur connue (un numéro dans un
+ * identifiant de conversation) est dans la base. Le contexte sépare les usages, comme pour le chiffrement.
+ */
+export function keyedDigest(keyring: Keyring, value: string, context: string): string {
+  return digestWith(keyring.activeId, keyring.keys.get(keyring.activeId)!, value, context);
+}
+
+/** Les empreintes de la valeur sous chaque clé du trousseau : une recherche trouve aussi ce qui précède une rotation. */
+export function keyedDigests(keyring: Keyring, value: string, context: string): string[] {
+  return [...keyring.keys].map(([id, key]) => digestWith(id, key, value, context));
+}
+
+function digestWith(id: string, key: Buffer, value: string, context: string): string {
+  return `${id}.${createHmac("sha256", key).update(context).update("\0").update(value, "utf8").digest("hex")}`;
 }
 
 /** Comparaison à temps constant de deux chaînes (jetons, codes). */

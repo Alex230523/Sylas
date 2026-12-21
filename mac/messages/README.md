@@ -4,11 +4,13 @@ Deux outils, indépendants l'un de l'autre :
 
 | Outil                   | Ce qu'il fait                                                                                                           | Fichiers                     |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| **Relève automatique**  | Toutes les deux minutes, lit dans Beeper Desktop les nouveaux textes privés **entrants** et les dépose dans SYLAS.      | `releve.py`, `automatique/`  |
+| **Relève automatique**  | Toutes les deux minutes, lit dans Beeper Desktop les conversations (deux sens, groupes) et les dépose dans SYLAS.       | `releve.py`, `automatique/`  |
 | **Partager avec SYLAS** | Menu Services de macOS : copie un texte sélectionné et ouvre « Ajouter un message » dans SYLAS. Rien n'est envoyé seul. | `main.swift`, `installer.sh` |
 
 La relève ne marque rien comme lu, n'envoie rien, ne supprime rien dans Beeper. Elle lit les comptes
-personnels choisis à l'installation (WhatsApp personnel, Messenger, Instagram, LinkedIn) et rien d'autre.
+personnels choisis à l'installation (WhatsApp personnel, Messenger, Instagram, LinkedIn) et rien d'autre ; depuis
+la version 2.0 (21/12/2026), leurs conversations dans les deux sens et leurs groupes, puis leurs archives
+([détails](automatique/README.md#relève-20--conversations-dans-les-deux-sens-21122026)).
 
 ## Une seule relève officielle : l'agent Python
 

@@ -1,0 +1,603 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { Actor } from "../../lib/audit/audit";
+import { decryptField, encryptField, keyedDigest, keyedDigests, type Keyring } from "../../lib/crypto/field-encryption";
+import { withTransaction, type Queryable } from "../../lib/db";
+import { AppError } from "../../lib/errors";
+import { emitEvent } from "../../lib/events/events";
+
+/**
+ * Conversations durables (Communication V7, MSG2 et MSG3).
+ *
+ * Un fil = une conversation native d'un compte d'une source (un groupe WhatsApp, une conversation
+ * privée Slack). Il garde ses messages dans les deux sens, dans l'ordre de la source, avec leurs
+ * modifications et suppressions. Trois personnes sur trois plateformes font trois fils ; un même nom
+ * ne fusionne jamais deux identités ; un renommage ne crée pas de fil.
+ *
+ * Les identifiants natifs ne sont jamais en clair dans une colonne indexée (empreinte à clé), et tout
+ * ce qui est lisible (noms, textes, pièces jointes décrites) est chiffré ligne par ligne.
+ */
+
+export const THREAD_SOURCES = ["beeper", "slack"] as const;
+export type ThreadSource = (typeof THREAD_SOURCES)[number];
+export const THREAD_PLATFORMS = ["WhatsApp", "Messenger", "Instagram", "LinkedIn", "Slack"] as const;
+export type ThreadPlatform = (typeof THREAD_PLATFORMS)[number];
+export type ThreadKind = "direct" | "group" | "channel";
+
+/** Au-delà, la relève coupe le texte et le dit (`truncated`) : rien n'est tronqué en silence. */
+export const MAX_ENTRY_TEXT = 64_000;
+
+const MEDIA_TYPES = ["image", "video", "audio", "file", "other"] as const;
+export const mediaSchema = z.strictObject({
+  type: z.enum(MEDIA_TYPES),
+  name: z.string().max(300).optional(),
+  size: z.number().int().nonnegative().optional(),
+  mime: z.string().max(120).optional(),
+  duration: z.number().nonnegative().optional(),
+  voice: z.boolean().optional(),
+});
+export type EntryMedia = z.infer<typeof mediaSchema>;
+
+const nativeId = z.string().min(1).max(500);
+
+export type IncomingThread = { id: string; kind: ThreadKind; title?: string };
+export type IncomingEntry = {
+  chat: string;
+  id: string;
+  outgoing: boolean;
+  sender?: string;
+  timestamp: string;
+  sortKey?: string;
+  text: string;
+  /** Longueur du texte à la source, quand la relève l'a coupé. */
+  length?: number;
+  truncated?: boolean;
+  kind: "text" | "media" | "other";
+  media: EntryMedia[];
+  edited?: string;
+  deleted?: boolean;
+  replyTo?: string;
+  /** Empreinte du contrat 1 (`sha256([compte, conversation, message])`) : rattache l'ancien message isolé. */
+  legacy?: string;
+};
+export type ThreadBatch = {
+  source: ThreadSource;
+  platform: ThreadPlatform;
+  account: string;
+  /** Rattrapage des archives : jamais de notification « nouveaux messages ». */
+  backfill: boolean;
+  /** Le rattrapage est arrivé au début de ce que la source restitue pour ce compte. */
+  archiveComplete: boolean;
+  chats: IncomingThread[];
+  entries: IncomingEntry[];
+  /** Fils dont le rattrapage est arrivé au premier message restitué (Slack, fil par fil). */
+  completeChats?: string[];
+};
+
+/** Contrat 2 de la relève du Mac (Beeper) : deux sens, groupes, pièces jointes décrites, références stables. */
+export const relayBatchInput = z.strictObject({
+  version: z.literal(2),
+  platform: z.enum(["WhatsApp", "Messenger", "Instagram", "LinkedIn"]),
+  account: nativeId,
+  backfill: z.boolean().default(false),
+  archiveComplete: z.boolean().default(false),
+  chats: z.array(z.strictObject({ id: nativeId, type: z.enum(["single", "group"]), title: z.string().max(300).optional() })).max(60),
+  items: z
+    .array(
+      z.strictObject({
+        chat: nativeId,
+        id: nativeId,
+        outgoing: z.boolean(),
+        sender: z.string().max(200).optional(),
+        timestamp: z.iso
+          .datetime({ offset: true })
+          .refine((v) => Date.parse(v) >= Date.UTC(2000, 0) && Date.parse(v) <= Date.now() + 60_000, "Vérifie la date du message."),
+        sortKey: z.string().max(100).optional(),
+        text: z.string().max(MAX_ENTRY_TEXT).default(""),
+        length: z.number().int().nonnegative().optional(),
+        truncated: z.boolean().default(false),
+        kind: z.enum(["text", "media", "other"]).default("text"),
+        media: z.array(mediaSchema).max(20).default([]),
+        edited: z.iso.datetime({ offset: true }).optional(),
+        deleted: z.boolean().default(false),
+        replyTo: nativeId.optional(),
+        legacy: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
+      }),
+    )
+    .max(60),
+});
+
+export function relayBatch(input: z.infer<typeof relayBatchInput>): ThreadBatch {
+  return {
+    source: "beeper",
+    platform: input.platform,
+    account: input.account,
+    backfill: input.backfill,
+    archiveComplete: input.archiveComplete,
+    chats: input.chats.map((c) => ({ id: c.id, kind: c.type === "group" ? "group" : "direct", title: c.title })),
+    entries: input.items,
+  };
+}
+
+/**
+ * Ordre stable : une clé numérique de la source est complétée à gauche (« 9 » passe avant « 10 ») ;
+ * sans clé, l'heure ISO puis l'identifiant départagent deux messages de la même seconde.
+ */
+export function entrySortKey(entry: Pick<IncomingEntry, "sortKey" | "timestamp" | "id">): string {
+  const key = entry.sortKey?.trim();
+  if (key && /^\d{1,40}$/.test(key)) return key.padStart(40, "0").slice(-40);
+  if (key && /^\d{1,20}\.\d{1,9}$/.test(key)) {
+    const [whole, fraction] = key.split(".");
+    return `${whole!.padStart(20, "0")}.${fraction!.padEnd(9, "0")}`;
+  }
+  if (key) return `k${key}`.slice(0, 120);
+  return `t${new Date(entry.timestamp).toISOString()}#${entry.id}`.slice(0, 120);
+}
+
+type StoredContent = { author: string | null; text: string; media: EntryMedia[]; replyTo: string | null };
+
+const ACCOUNT_CONTEXT = (source: ThreadSource) => `message_accounts/${source}`;
+const THREAD_CONTEXT = "message_threads/native";
+const ENTRY_CONTEXT = "message_entries/native";
+
+export type IngestResult = { created: number; updated: number; attached: number; skipped: number; freshIncoming: number };
+
+/** Range un lot de la relève : fils retrouvés ou créés, messages ajoutés, modifiés ou effacés, sans doublon. */
+export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadBatch, actor: Actor): Promise<IngestResult> {
+  return withTransaction(db, async (client) => {
+    const result: IngestResult = { created: 0, updated: 0, attached: 0, skipped: 0, freshIncoming: 0 };
+    const accountId = await ensureAccount(client, keys, batch);
+    const declared = new Map(batch.chats.map((c) => [c.id, c]));
+    const threads = new Map<string, { id: string; excluded: boolean; private: boolean }>();
+    for (const chat of new Set([...declared.keys(), ...batch.entries.map((e) => e.chat)])) {
+      threads.set(chat, await ensureThread(client, keys, accountId, declared.get(chat) ?? { id: chat, kind: "direct" }));
+    }
+    const touched = new Set<string>();
+    let oldest: string | null = null;
+    for (const entry of batch.entries) {
+      const thread = threads.get(entry.chat)!;
+      if (thread.excluded) {
+        result.skipped++;
+        continue;
+      }
+      const outcome = await applyEntry(client, keys, thread.id, entry);
+      if (outcome === "created") {
+        result.created++;
+        if (!entry.outgoing && !batch.backfill && !thread.private && !entry.deleted) result.freshIncoming++;
+      } else if (outcome === "updated") result.updated++;
+      if (outcome !== "ignored") touched.add(thread.id);
+      if (!oldest || entry.timestamp < oldest) oldest = entry.timestamp;
+      if (entry.legacy && (await attachLegacy(client, thread.id, entry, keys))) result.attached++;
+    }
+    for (const chat of batch.completeChats ?? []) {
+      const thread = threads.get(chat) ?? (await ensureThread(client, keys, accountId, declared.get(chat) ?? { id: chat, kind: "direct" }));
+      await client.query("UPDATE message_threads SET history_complete_at = coalesce(history_complete_at, now()) WHERE id = $1", [
+        thread.id,
+      ]);
+    }
+    if (touched.size) {
+      await client.query(
+        `UPDATE message_threads t SET
+           last_message_at = (SELECT max(sent_at) FROM message_entries e WHERE e.thread_id = t.id AND e.deleted_at IS NULL),
+           last_incoming_at = (SELECT max(sent_at) FROM message_entries e WHERE e.thread_id = t.id AND e.deleted_at IS NULL AND e.direction = 'in')
+         WHERE t.id = ANY($1::uuid[])`,
+        [[...touched]],
+      );
+    }
+    await client.query(
+      `UPDATE message_accounts SET
+         oldest_seen_at = CASE WHEN $2::timestamptz IS NULL THEN oldest_seen_at ELSE least(coalesce(oldest_seen_at, $2), $2) END,
+         last_received_at = CASE WHEN $3 THEN now() ELSE last_received_at END,
+         history_complete_at = CASE WHEN $4 THEN coalesce(history_complete_at, now()) ELSE history_complete_at END
+       WHERE id = $1`,
+      [accountId, oldest, batch.entries.length > 0, batch.archiveComplete],
+    );
+    if (result.created || result.updated || result.attached || batch.archiveComplete || batch.completeChats?.length) {
+      await emitEvent(client, {
+        type: "messages.threads_ingested",
+        actor,
+        payload: { source: batch.source, created: result.created, updated: result.updated, attached: result.attached },
+      });
+    }
+    return result;
+  });
+}
+
+async function ensureAccount(db: Queryable, keys: Keyring, batch: ThreadBatch): Promise<string> {
+  const context = ACCOUNT_CONTEXT(batch.source);
+  const found = await db.query<{ id: string }>("SELECT id FROM message_accounts WHERE source = $1 AND account_key = ANY($2)", [
+    batch.source,
+    keyedDigests(keys, batch.account, context),
+  ]);
+  if (found.rows[0]) return found.rows[0].id;
+  const created = await db.query<{ id: string }>(
+    `INSERT INTO message_accounts (source, platform, account_key) VALUES ($1, $2, $3)
+     ON CONFLICT (source, account_key) DO UPDATE SET platform = EXCLUDED.platform RETURNING id`,
+    [batch.source, batch.platform, keyedDigest(keys, batch.account, context)],
+  );
+  return created.rows[0]!.id;
+}
+
+async function ensureThread(db: Queryable, keys: Keyring, accountId: string, chat: IncomingThread) {
+  const found = await db.query<{ id: string; kind: ThreadKind; title_encrypted: string | null; excluded: boolean; private_mode: boolean }>(
+    `SELECT id, kind, title_encrypted, excluded_at IS NOT NULL AS excluded, private_mode FROM message_threads
+     WHERE account_id = $1 AND native_key = ANY($2) FOR UPDATE`,
+    [accountId, keyedDigests(keys, chat.id, THREAD_CONTEXT)],
+  );
+  const row = found.rows[0];
+  const title = chat.title?.trim() || null;
+  if (row) {
+    const current = row.title_encrypted ? decryptField(keys, row.title_encrypted, `message_threads/${row.id}`) : null;
+    // Un renommage met le nom à jour, sans changer l'identité du fil ni son exclusion.
+    if ((title && title !== current) || row.kind !== chat.kind) {
+      await db.query("UPDATE message_threads SET title_encrypted = $2, kind = $3 WHERE id = $1", [
+        row.id,
+        title ? encryptField(keys, title, `message_threads/${row.id}`) : row.title_encrypted,
+        chat.kind,
+      ]);
+    }
+    return { id: row.id, excluded: row.excluded, private: row.private_mode };
+  }
+  const id = randomUUID();
+  await db.query(
+    `INSERT INTO message_threads (id, account_id, native_key, native_ref_encrypted, kind, title_encrypted)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      id,
+      accountId,
+      keyedDigest(keys, chat.id, THREAD_CONTEXT),
+      encryptField(keys, chat.id, `message_threads/${id}/native`),
+      chat.kind,
+      title ? encryptField(keys, title, `message_threads/${id}`) : null,
+    ],
+  );
+  return { id, excluded: false, private: false };
+}
+
+async function applyEntry(
+  db: Queryable,
+  keys: Keyring,
+  threadId: string,
+  entry: IncomingEntry,
+): Promise<"created" | "updated" | "ignored"> {
+  const found = await db.query<{ id: string; content_encrypted: string; edited_at: Date | null; deleted_at: Date | null }>(
+    "SELECT id, content_encrypted, edited_at, deleted_at FROM message_entries WHERE thread_id = $1 AND native_key = ANY($2) FOR UPDATE",
+    [threadId, keyedDigests(keys, entry.id, ENTRY_CONTEXT)],
+  );
+  const content: StoredContent = {
+    author: entry.sender?.trim() || null,
+    text: entry.deleted ? "" : entry.text,
+    media: entry.deleted ? [] : entry.media,
+    replyTo: entry.replyTo ? keyedDigest(keys, entry.replyTo, ENTRY_CONTEXT) : null,
+  };
+  const row = found.rows[0];
+  if (!row) {
+    // Un message supprimé avant d'avoir été vu n'a rien à garder.
+    if (entry.deleted) return "ignored";
+    const id = randomUUID();
+    await db.query(
+      `INSERT INTO message_entries (id, thread_id, native_key, direction, content_encrypted, kind, sent_at, sort_key, text_length, truncated, edited_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [
+        id,
+        threadId,
+        keyedDigest(keys, entry.id, ENTRY_CONTEXT),
+        entry.outgoing ? "out" : "in",
+        encryptField(keys, JSON.stringify(content), `message_entries/${id}`),
+        entry.kind,
+        entry.timestamp,
+        entrySortKey(entry),
+        entry.length ?? [...entry.text].length,
+        entry.truncated ?? false,
+        entry.edited ?? null,
+      ],
+    );
+    return "created";
+  }
+  if (row.deleted_at) return "ignored";
+  if (entry.deleted) {
+    // Suppression confirmée : le texte part de la base, la place du message reste dans le fil.
+    await db.query(
+      `UPDATE message_entries SET content_encrypted = $2, deleted_at = now(), revision = revision + 1, text_length = 0 WHERE id = $1`,
+      [row.id, encryptField(keys, JSON.stringify(content), `message_entries/${row.id}`)],
+    );
+    return "updated";
+  }
+  const previous = JSON.parse(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as StoredContent;
+  const editedChanged = entry.edited !== undefined && new Date(entry.edited).toISOString() !== row.edited_at?.toISOString();
+  if (previous.text === content.text && JSON.stringify(previous.media) === JSON.stringify(content.media) && !editedChanged)
+    return "ignored";
+  await db.query(
+    `UPDATE message_entries SET content_encrypted = $2, edited_at = coalesce($3, edited_at), revision = revision + 1,
+       text_length = $4, truncated = $5 WHERE id = $1`,
+    [
+      row.id,
+      encryptField(keys, JSON.stringify(content), `message_entries/${row.id}`),
+      entry.edited ?? null,
+      entry.length ?? [...entry.text].length,
+      entry.truncated ?? false,
+    ],
+  );
+  return "updated";
+}
+
+/** Un ancien message isolé retrouvé par son empreinte d'origine : rattaché, et ses liens passent au fil. */
+async function attachLegacy(db: Queryable, threadId: string, entry: IncomingEntry, keys: Keyring): Promise<boolean> {
+  const attached = await db.query<{ person_id: string | null; context_id: string | null; reply_due: string | null }>(
+    `UPDATE shared_messages s SET entry_id = e.id
+       FROM message_entries e
+      WHERE s.fingerprint = $1 AND s.entry_id IS NULL AND s.from_bridge
+        AND e.thread_id = $2 AND e.native_key = ANY($3)
+      RETURNING s.person_id, s.context_id, s.reply_due::text`,
+    [entry.legacy, threadId, keyedDigests(keys, entry.id, ENTRY_CONTEXT)],
+  );
+  const links = attached.rows[0];
+  if (!links) return false;
+  // Les liens choisis par Alex sur l'ancien message ne se perdent pas ; ceux déjà posés sur le fil gagnent.
+  await db.query(
+    `UPDATE message_threads SET person_id = coalesce(person_id, $2), context_id = coalesce(context_id, $3),
+       reply_due = coalesce(reply_due, $4::date) WHERE id = $1`,
+    [threadId, links.person_id, links.context_id, links.reply_due],
+  );
+  return true;
+}
+
+/**
+ * Où en est l'historique de fils connus par leur identifiant natif : le plus ancien message gardé et si
+ * le début a été atteint. Sert au rattrapage des archives, fil par fil, sans relire ce qui est déjà là.
+ */
+export async function threadHistory(
+  db: Queryable,
+  keys: Keyring,
+  source: ThreadSource,
+  account: string,
+  chats: readonly string[],
+): Promise<Map<string, { oldest: Date | null; complete: boolean; excluded: boolean }>> {
+  const result = new Map<string, { oldest: Date | null; complete: boolean; excluded: boolean }>();
+  const accountRow = (
+    await db.query<{ id: string }>("SELECT id FROM message_accounts WHERE source = $1 AND account_key = ANY($2)", [
+      source,
+      keyedDigests(keys, account, ACCOUNT_CONTEXT(source)),
+    ])
+  ).rows[0];
+  if (!accountRow) return result;
+  for (const chat of chats) {
+    const row = (
+      await db.query<{ oldest: Date | null; complete: boolean; excluded: boolean }>(
+        `SELECT (SELECT min(sent_at) FROM message_entries e WHERE e.thread_id = t.id) AS oldest,
+                t.history_complete_at IS NOT NULL AS complete, t.excluded_at IS NOT NULL AS excluded
+           FROM message_threads t WHERE t.account_id = $1 AND t.native_key = ANY($2)`,
+        [accountRow.id, keyedDigests(keys, chat, THREAD_CONTEXT)],
+      )
+    ).rows[0];
+    if (row) result.set(chat, row);
+  }
+  return result;
+}
+
+// ── Lecture ─────────────────────────────────────────────────────────────
+
+export type ThreadSummary = {
+  id: string;
+  platform: ThreadPlatform;
+  source: ThreadSource;
+  kind: ThreadKind;
+  title: string | null;
+  excluded: boolean;
+  privateMode: boolean;
+  personId: string | null;
+  contextId: string | null;
+  due: string | null;
+  revision: number;
+  lastMessageAt: Date | null;
+  /** Dernier message lisible (masqué en mode privé), avec son auteur et son sens. */
+  last: { direction: "in" | "out"; author: string | null; text: string; media: number } | null;
+  entries: number;
+  historyComplete: boolean;
+  oldestSeenAt: Date | null;
+};
+
+type ThreadRow = {
+  id: string;
+  platform: ThreadPlatform;
+  source: ThreadSource;
+  kind: ThreadKind;
+  title_encrypted: string | null;
+  excluded: boolean;
+  private_mode: boolean;
+  person_id: string | null;
+  context_id: string | null;
+  due: string | null;
+  link_revision: number;
+  last_message_at: Date | null;
+  last_id: string | null;
+  last_direction: "in" | "out" | null;
+  last_content: string | null;
+  entries: number;
+  history_complete: boolean;
+  oldest_seen_at: Date | null;
+};
+
+const THREAD_SELECT = `SELECT t.id, a.platform, a.source, t.kind, t.title_encrypted, t.excluded_at IS NOT NULL AS excluded, t.private_mode,
+    t.person_id, t.context_id, t.reply_due::text AS due, t.link_revision, t.last_message_at,
+    l.id AS last_id, l.direction AS last_direction, l.content_encrypted AS last_content,
+    (SELECT count(*)::int FROM message_entries c WHERE c.thread_id = t.id AND c.deleted_at IS NULL) AS entries,
+    (a.history_complete_at IS NOT NULL OR t.history_complete_at IS NOT NULL) AS history_complete,
+    (SELECT min(sent_at) FROM message_entries o WHERE o.thread_id = t.id) AS oldest_seen_at
+  FROM message_threads t JOIN message_accounts a ON a.id = t.account_id
+  LEFT JOIN LATERAL (SELECT e.id, e.direction, e.content_encrypted FROM message_entries e
+    WHERE e.thread_id = t.id AND e.deleted_at IS NULL ORDER BY e.sort_key DESC, e.id DESC LIMIT 1) l ON true`;
+
+function toSummary(keys: Keyring, row: ThreadRow): ThreadSummary {
+  const last =
+    row.last_id && row.last_content && !row.private_mode
+      ? (JSON.parse(decryptField(keys, row.last_content, `message_entries/${row.last_id}`)) as StoredContent)
+      : null;
+  return {
+    id: row.id,
+    platform: row.platform,
+    source: row.source,
+    kind: row.kind,
+    title: row.title_encrypted ? decryptField(keys, row.title_encrypted, `message_threads/${row.id}`) : null,
+    excluded: row.excluded,
+    privateMode: row.private_mode,
+    personId: row.person_id,
+    contextId: row.context_id,
+    due: row.due,
+    revision: row.link_revision,
+    lastMessageAt: row.last_message_at,
+    last:
+      last && row.last_direction ? { direction: row.last_direction, author: last.author, text: last.text, media: last.media.length } : null,
+    entries: row.entries,
+    historyComplete: row.history_complete,
+    oldestSeenAt: row.oldest_seen_at,
+  };
+}
+
+/** Liste des fils, du plus récent au plus ancien, page par page (curseur = dernier fil de la page précédente). */
+export async function listThreads(
+  db: Queryable,
+  keys: Keyring,
+  options: { limit?: number; after?: { at: Date | null; id: string }; includeExcluded?: boolean; source?: ThreadSource } = {},
+): Promise<{ threads: ThreadSummary[]; next: { at: Date | null; id: string } | null }> {
+  const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
+  const rows = (
+    await db.query<ThreadRow>(
+      `${THREAD_SELECT}
+       WHERE ($1 OR t.excluded_at IS NULL) AND ($2::text IS NULL OR a.source = $2)
+         AND ($3::uuid IS NULL OR (coalesce(t.last_message_at, '-infinity'), t.id) < (coalesce($4::timestamptz, '-infinity'), $3::uuid))
+       ORDER BY coalesce(t.last_message_at, '-infinity') DESC, t.id DESC
+       LIMIT $5`,
+      [options.includeExcluded ?? false, options.source ?? null, options.after?.id ?? null, options.after?.at ?? null, limit + 1],
+    )
+  ).rows;
+  const page = rows.slice(0, limit).map((row) => toSummary(keys, row));
+  const tail = page.at(-1);
+  return { threads: page, next: rows.length > limit && tail ? { at: tail.lastMessageAt, id: tail.id } : null };
+}
+
+export async function getThread(db: Queryable, keys: Keyring, id: string): Promise<ThreadSummary | null> {
+  const row = (await db.query<ThreadRow>(`${THREAD_SELECT} WHERE t.id = $1`, [id])).rows[0];
+  return row ? toSummary(keys, row) : null;
+}
+
+export type ThreadEntry = {
+  id: string;
+  direction: "in" | "out";
+  author: string | null;
+  text: string;
+  media: EntryMedia[];
+  kind: "text" | "media" | "other";
+  sentAt: Date;
+  editedAt: Date | null;
+  deleted: boolean;
+  truncated: boolean;
+  textLength: number;
+  replyTo: string | null;
+  sortKey: string;
+};
+
+/**
+ * Une page de messages d'un fil, dans l'ordre chronologique. Sans curseur : les plus récents ;
+ * `before` = clé de tri du premier message affiché, pour remonter sans trou ni doublon.
+ */
+export async function threadEntries(
+  db: Queryable,
+  keys: Keyring,
+  threadId: string,
+  options: { limit?: number; before?: { sortKey: string; id: string } } = {},
+): Promise<{ entries: ThreadEntry[]; hasMore: boolean }> {
+  const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
+  const rows = (
+    await db.query<{
+      id: string;
+      direction: "in" | "out";
+      content_encrypted: string;
+      kind: "text" | "media" | "other";
+      sent_at: Date;
+      edited_at: Date | null;
+      deleted_at: Date | null;
+      truncated: boolean;
+      text_length: number;
+      sort_key: string;
+    }>(
+      `SELECT id, direction, content_encrypted, kind, sent_at, edited_at, deleted_at, truncated, text_length, sort_key
+         FROM message_entries
+        WHERE thread_id = $1 AND ($2::text IS NULL OR (sort_key, id) < ($2, $3::uuid))
+        ORDER BY sort_key DESC, id DESC LIMIT $4`,
+      [threadId, options.before?.sortKey ?? null, options.before?.id ?? null, limit + 1],
+    )
+  ).rows;
+  const entries = rows
+    .slice(0, limit)
+    .reverse()
+    .map((row) => {
+      const content = JSON.parse(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as StoredContent;
+      return {
+        id: row.id,
+        direction: row.direction,
+        author: content.author,
+        text: content.text,
+        media: content.media,
+        kind: row.kind,
+        sentAt: row.sent_at,
+        editedAt: row.edited_at,
+        deleted: row.deleted_at !== null,
+        truncated: row.truncated,
+        textLength: row.text_length,
+        replyTo: content.replyTo,
+        sortKey: row.sort_key,
+      };
+    });
+  return { entries, hasMore: rows.length > limit };
+}
+
+// ── Réglages : exclusion, mode privé, copie locale ──────────────────────
+
+export const threadSettingInput = z.strictObject({ id: z.uuid(), value: z.boolean() });
+
+/** Exclure un fil (MSG3) : plus rien n'est relevé ; ce qui est déjà là reste, jusqu'à « Effacer la copie locale ». */
+export async function setThreadExcluded(db: Queryable, input: z.infer<typeof threadSettingInput>, actor: Actor) {
+  return withTransaction(db, async (client) => {
+    const result = await client.query(
+      `UPDATE message_threads SET excluded_at = CASE WHEN $2 THEN coalesce(excluded_at, now()) ELSE NULL END WHERE id = $1 RETURNING id`,
+      [input.id, input.value],
+    );
+    if (!result.rows.length) throw new AppError("NOT_FOUND", "Conversation introuvable.");
+    await emitEvent(client, { type: "messages.thread_settings_changed", actor, payload: { setting: "excluded", value: input.value } });
+    return { saved: true };
+  });
+}
+
+/** Mode privé (MSG3) : le fil reste lisible par Alex, mais n'apparaît plus en aperçu, en recherche ni en synthèse. */
+export async function setThreadPrivate(db: Queryable, input: z.infer<typeof threadSettingInput>, actor: Actor) {
+  return withTransaction(db, async (client) => {
+    const result = await client.query("UPDATE message_threads SET private_mode = $2 WHERE id = $1 RETURNING id", [input.id, input.value]);
+    if (!result.rows.length) throw new AppError("NOT_FOUND", "Conversation introuvable.");
+    await emitEvent(client, { type: "messages.thread_settings_changed", actor, payload: { setting: "private", value: input.value } });
+    return { saved: true };
+  });
+}
+
+/**
+ * Effacer la copie locale d'un fil exclu : ses messages partent de SYLAS, jamais de l'application
+ * d'origine. Le fil exclu reste connu (sans contenu) pour que l'exclusion tienne à la prochaine relève.
+ */
+export async function purgeThreadCopy(db: Queryable, id: string, actor: Actor) {
+  return withTransaction(db, async (client) => {
+    const thread = await client.query<{ excluded: boolean }>(
+      "SELECT excluded_at IS NOT NULL AS excluded FROM message_threads WHERE id = $1 FOR UPDATE",
+      [id],
+    );
+    if (!thread.rows[0]) throw new AppError("NOT_FOUND", "Conversation introuvable.");
+    if (!thread.rows[0].excluded)
+      throw new AppError("CONFLICT", "Exclus d'abord cette conversation : sinon la prochaine relève la recopierait.");
+    const removed = await client.query("DELETE FROM message_entries WHERE thread_id = $1", [id]);
+    await client.query("UPDATE message_threads SET last_message_at = NULL, last_incoming_at = NULL WHERE id = $1", [id]);
+    await emitEvent(client, { type: "messages.thread_settings_changed", actor, payload: { setting: "purged", value: true } });
+    return { removed: removed.rowCount ?? 0 };
+  });
+}

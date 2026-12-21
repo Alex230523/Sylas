@@ -30,6 +30,20 @@ export function pendingInConversation(messages: readonly SlackMessageLite[], me:
   return pending;
 }
 
+/** Texte complet d'un message Slack, lisible : liens et mentions simplifiés, retours à la ligne gardés, rien de coupé. */
+export function slackText(text: string): string {
+  return text
+    .replace(/<@[A-Z0-9]+(?:\|([^>]+))?>/g, (_m, name: string | undefined) => `@${name ?? "quelqu'un"}`)
+    .replace(/<#[A-Z0-9]+\|([^>]*)>/g, "#$1")
+    .replace(/<(https?:[^|>]+)\|([^>]+)>/g, "$2 ($1)")
+    .replace(/<(https?:[^>]+)>/g, "$1")
+    .replace(/<!(here|channel|everyone)>/g, "@$1")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .trim();
+}
+
 /** Une mention est répondue si Alex a écrit après elle, dans son fil ou dans le canal. */
 export function mentionAnswered(mention: { ts: string }, later: readonly SlackMessageLite[], me: string): boolean {
   return later.some((m) => m.user === me && Number(m.ts) > Number(mention.ts));

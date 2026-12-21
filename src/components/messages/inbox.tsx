@@ -114,6 +114,7 @@ export function MessageInbox({
               <select className="select" value={filters.kind} onChange={(e) => update({ kind: e.target.value as Filter["kind"] })}>
                 <option value="all">Tous</option>
                 <option value="dm">Messages privés</option>
+                <option value="group">Groupes</option>
                 <option value="mention">Mentions</option>
               </select>
             </label>
@@ -228,8 +229,14 @@ export function MessageInbox({
             </header>
             <div className={styles.preview}>
               <span className="tiny muted">
-                {active.channel === "Slack" ? "Dernier extrait" : active.place === "Beeper" ? "Reçu via Beeper" : "Extrait partagé"} ·{" "}
-                {stamp.format(active.received)}
+                {active.key.startsWith("thread/")
+                  ? `Dernier message · ${active.messages} dans la conversation`
+                  : active.channel === "Slack"
+                    ? "Dernier extrait"
+                    : active.place === "Beeper"
+                      ? "Reçu via Beeper"
+                      : "Extrait partagé"}{" "}
+                · {stamp.format(active.received)}
               </span>
               <p>{active.excerpt || "Ouvre la conversation pour consulter ce contenu."}</p>
             </div>
@@ -239,7 +246,8 @@ export function MessageInbox({
                 <a className="btn" href={active.link} target="_blank" rel="noopener noreferrer">
                   Ouvrir {active.channel}
                 </a>
-                <RemoveShared key={active.key} id={active.sourceId} />
+                {/* Une conversation durable ne se supprime pas d'ici : Réglages › Messages l'exclut ou efface sa copie. */}
+                {!active.key.startsWith("thread/") && <RemoveShared key={active.key} id={active.sourceId} />}
               </div>
             )}
             {active.channel === "Slack" && (
