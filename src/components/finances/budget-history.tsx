@@ -24,8 +24,9 @@ function Cell({ cell }: { cell: BudgetHistoryCell }) {
  * plutôt qu'un graphique : on y cherche une catégorie et un mois précis.
  */
 export function BudgetHistoryTable({ history }: { history: BudgetHistory }) {
+  // Douze colonnes défilent sur téléphone : le cadre se prend au clavier (recette du plan unique 45, axe).
   return (
-    <div className="table-wrap budget-history">
+    <div className="table-wrap budget-history" tabIndex={0} role="region" aria-label="Budget des douze derniers mois">
       <table className="table">
         <caption className="sr">Dépensé et prévu par catégorie, des douze derniers mois</caption>
         <thead>

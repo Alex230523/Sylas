@@ -300,7 +300,17 @@ export function FicheHost({
           <header className="fiche-head">
             <div className="fiche-heading">
               {fiche && <span className="fiche-tag">{fiche.tag}</span>}
-              <h2 id="fiche-title">{fiche?.title ?? (status.state === "error" ? "Fiche indisponible" : "Chargement…")}</h2>
+              <h2 id="fiche-title">
+                {/* Recette du plan 45 : une fiche gérée ailleurs (un voyage, depuis Aujourd'hui) ou sortie du fil restait « Chargement… ». */}
+                {fiche?.title ??
+                  (elsewhere
+                    ? "Fiche gérée ailleurs"
+                    : !remote
+                      ? "Fiche introuvable"
+                      : status.state === "error"
+                        ? "Fiche indisponible"
+                        : "Chargement…")}
+              </h2>
               {fiche?.when && <p className="fiche-when">{fiche.when}</p>}
             </div>
             <button type="button" className="fiche-close" aria-label="Fermer" onClick={closeFiche}>

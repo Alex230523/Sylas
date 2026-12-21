@@ -112,7 +112,7 @@ export function FinancesPanel({
         <p className="soft">
           {data.reason === "no_budget" ? (
             <>
-              Aucun budget branché pour l&apos;instant. Branche Actual Budget dans{" "}
+              Aucun budget d&apos;Actual en marche (pas encore branché, ou coupé). Branche-le ou rallume-le dans{" "}
               <Link href="/reglages/finances">Réglages › Finances</Link> : le solde, les entrées, les sorties et les dépenses du mois
               s&apos;afficheront ici.
             </>

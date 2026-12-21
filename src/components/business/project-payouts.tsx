@@ -342,7 +342,7 @@ function Guidance({ y, label, view }: { y: PayoutYearView; label: string; view: 
           ))}
         </ul>
       )}
-      <ul className="pw-notes">
+      <ul className="pw-tax-notes">
         {view.notes.map((n) => (
           <li key={n.title}>
             <strong>{n.title}.</strong> {n.text}

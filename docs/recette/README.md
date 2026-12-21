@@ -23,3 +23,5 @@ Le lot suivant ne démarre que lorsque la partie 2 est entièrement cochée et l
 | 11  | [VERIFICATION-11.md](VERIFICATION-11.md)   | En recette |
 | 12  | [VERIFICATION-12.md](VERIFICATION-12.md)   | En recette |
 | 12B | [VERIFICATION-12B.md](VERIFICATION-12B.md) | En recette |
+
+Plan unique (étape 45, 20 décembre 2026) : [RECETTE-PLAN-UNIQUE.md](RECETTE-PLAN-UNIQUE.md) — les six grandes vues et les douze fenêtres face aux maquettes, matrice référence / résultat / écart / correctif / preuve.
