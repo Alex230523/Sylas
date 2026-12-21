@@ -1126,7 +1126,8 @@ legend {
   }
   :root[data-rail="compact"] .side-caret,
   :root[data-rail="compact"] .side .search-trigger .chip,
-  :root[data-rail="compact"] .side-foot .clock {
+  :root[data-rail="compact"] .side-foot .clock,
+  :root[data-rail="compact"] .side-foot > span:not(.side-status) {
     display: none;
   }
   :root[data-rail="compact"] .side .search-trigger {
