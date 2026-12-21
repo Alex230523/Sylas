@@ -19,6 +19,15 @@ import type { MailAddress } from "./message";
  * bouton « Réessayer ».
  */
 export const MAX_SEND_ATTEMPTS = 5;
+
+/** Les opérations de lecture et d'étoile (V7 M7) : chacune a son inverse, qui annule l'autre en attente. */
+export type MailFlagOperation = "mark_read" | "mark_unread" | "star" | "unstar";
+export const FLAG_EFFECT: Record<MailFlagOperation, ["is_read" | "is_starred", boolean]> = {
+  mark_read: ["is_read", true],
+  mark_unread: ["is_read", false],
+  star: ["is_starred", true],
+  unstar: ["is_starred", false],
+};
 const BACKOFF_MINUTES = [1, 5, 15, 60, 240];
 
 export type ReplyToSend = {
@@ -42,11 +51,14 @@ export type MailRemote = {
   send(reply: ReplyToSend, onDraftCreated: (draftId: string) => Promise<void>): Promise<{ providerMessageId: string | null }>;
   archive(providerId: string): Promise<void>;
   markRead(providerId: string): Promise<void>;
+  markUnread(providerId: string): Promise<void>;
+  /** Étoile Gmail ou drapeau Outlook : l'« Important » de SYLAS (V7 M5). */
+  setStarred(providerId: string, starred: boolean): Promise<void>;
 };
 
 type OutboxRow = {
   id: string;
-  operation: "send" | "archive" | "mark_read";
+  operation: "send" | "archive" | MailFlagOperation;
   attempts: number;
   draft_id: string | null;
   mail_item_id: string | null;
@@ -77,13 +89,17 @@ export async function pushMailOutbox(
       if (entry.operation === "send") await sendOne(pool, remote, connectorId, entry, options.actor);
       else if (entry.provider_id) {
         if (entry.operation === "archive") await remote.archive(entry.provider_id);
-        else await remote.markRead(entry.provider_id);
+        else if (entry.operation === "mark_read") await remote.markRead(entry.provider_id);
+        else if (entry.operation === "mark_unread") await remote.markUnread(entry.provider_id);
+        else await remote.setStarred(entry.provider_id, entry.operation === "star");
         await withTransaction(pool, async (client) => {
           await client.query(`UPDATE mail_outbox SET status = 'done', done_at = now(), last_error = NULL WHERE id = $1`, [entry.id]);
           if (entry.operation === "archive") {
             await client.query(`UPDATE mail_messages SET folder = 'archive' WHERE item_id = $1 AND folder = 'inbox'`, [entry.mail_item_id]);
           } else {
-            await client.query(`UPDATE mail_messages SET is_read = true WHERE item_id = $1`, [entry.mail_item_id]);
+            // Le fournisseur a confirmé : l'état local suit (une relève entre-temps ne l'a pas fait régresser).
+            const [column, value] = FLAG_EFFECT[entry.operation as MailFlagOperation];
+            await client.query(`UPDATE mail_messages SET ${column} = $2 WHERE item_id = $1`, [entry.mail_item_id, value]);
           }
         });
       } else {

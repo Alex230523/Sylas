@@ -116,10 +116,20 @@ export function createGraphApi(options: Omit<BearerFetchOptions, "baseUrl" | "se
       return status !== 404;
     },
 
-    async markRead(id: string): Promise<boolean> {
+    async markRead(id: string, read = true): Promise<boolean> {
       const { status } = await request(`/me/messages/${encode(id)}`, {
         method: "PATCH",
-        body: { isRead: true },
+        body: { isRead: read },
+        headers: prefer(PREFER_IMMUTABLE),
+      });
+      return status !== 404;
+    },
+
+    /** L'« Important » de SYLAS est le drapeau d'Outlook (V7 M5) : même portée, même retour dans la synchronisation. */
+    async setFlag(id: string, flagged: boolean): Promise<boolean> {
+      const { status } = await request(`/me/messages/${encode(id)}`, {
+        method: "PATCH",
+        body: { flag: { flagStatus: flagged ? "flagged" : "notFlagged" } },
         headers: prefer(PREFER_IMMUTABLE),
       });
       return status !== 404;

@@ -7,6 +7,7 @@ import { createTaskFromMail } from "../domains/mail/mail-tasks";
 import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
 import { removeSenderContext, senderContextSchema, senderSchema, setSenderContext } from "../domains/mail/senders";
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
+import { readInput, setMailRead, setMailStarred, starInput } from "../domains/mail/reading";
 import { defineAction } from "./action";
 
 /**
@@ -154,4 +155,26 @@ export const removeSenderContextAction = defineAction({
     await removeSenderContext(db, input.sender, actor);
     return { removed: true };
   },
+});
+
+// V7 M5 et M7 : lu, non lu et « Important » se répercutent chez le fournisseur. Ce sont les gestes et la
+// lecture d'Alex : une IA ne les pose jamais (un mail marqué lu par un agent serait un mail qu'Alex n'a pas vu).
+export const setReadAction = defineAction({
+  name: "mail.read.set",
+  module: "mails",
+  summary: "Marquer des mails lus ou non lus, dans SYLAS et chez le fournisseur",
+  effect: "update",
+  agents: "forbidden",
+  input: readInput,
+  run: ({ db, actor }, input) => setMailRead(db, input, actor),
+});
+
+export const setStarredAction = defineAction({
+  name: "mail.star.set",
+  module: "mails",
+  summary: "Mettre ou retirer l'étoile « Important » de mails, dans SYLAS et chez le fournisseur",
+  effect: "update",
+  agents: "forbidden",
+  input: starInput,
+  run: ({ db, actor }, input) => setMailStarred(db, input, actor),
 });
