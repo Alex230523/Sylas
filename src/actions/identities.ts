@@ -1,0 +1,225 @@
+import { z } from "zod";
+import { participationInput, setParticipation } from "../domains/calendar/participants";
+import {
+  addAffiliation,
+  addIdentity,
+  addLink,
+  addPersonRole,
+  affiliationInput,
+  archiveRelationType,
+  archiveRelationTypeInput,
+  attachMention,
+  attachMentionInput,
+  createMention,
+  createRelationType,
+  decideLink,
+  decideLinkInput,
+  endAffiliation,
+  endInput,
+  endOrganizationProject,
+  endPersonRole,
+  identityInput,
+  linkInput,
+  linkOrganizations,
+  linkOrganizationToProject,
+  mentionInput,
+  organizationLinkInput,
+  organizationProjectInput,
+  personRoleInput,
+  relationTypeInput,
+  removeIdentity,
+  removeLink,
+} from "../domains/crm/identities";
+import { mailCategoriesInput, setMailCategories } from "../domains/mail/categories";
+import { defineAction } from "./action";
+
+/**
+ * Communication V7, étape 02 : identités et liens du carnet, participation à un événement, catégories
+ * d'un mail. Rien ne part vers iCloud ni chez un fournisseur. Une IA peut proposer (validation d'Alex) ;
+ * valider une suggestion, retirer, confirmer une rencontre ou un rattachement reste à Alex seul.
+ */
+
+const id = z.uuid();
+
+export const createRelationTypeAction = defineAction({
+  name: "crm.relation_type.create",
+  module: "crm",
+  summary: "Ajouter un type de relation personnalisé (ou un couple de types orientés)",
+  effect: "create",
+  agents: "validation",
+  input: relationTypeInput,
+  run: ({ db, actor }, input) => createRelationType(db, input, actor),
+});
+
+export const archiveRelationTypeAction = defineAction({
+  name: "crm.relation_type.archive",
+  module: "crm",
+  summary: "Retirer un type personnalisé, après avoir choisi celui qui le remplace s'il sert encore",
+  effect: "delete",
+  agents: "forbidden",
+  input: archiveRelationTypeInput,
+  run: ({ db, actor }, input) => archiveRelationType(db, input, actor),
+});
+
+export const addPersonRoleAction = defineAction({
+  name: "crm.role.add",
+  module: "crm",
+  summary: "Donner un rôle à une personne, pour un projet existant ou hors projet",
+  effect: "create",
+  agents: "validation",
+  input: personRoleInput,
+  run: ({ db, actor }, input) => addPersonRole(db, input, actor),
+});
+
+export const endPersonRoleAction = defineAction({
+  name: "crm.role.end",
+  module: "crm",
+  summary: "Terminer un rôle (il reste dans l'historique)",
+  effect: "update",
+  agents: "validation",
+  input: endInput,
+  run: ({ db, actor }, input) => endPersonRole(db, input, actor),
+});
+
+export const createMentionAction = defineAction({
+  name: "crm.mention.create",
+  module: "crm",
+  summary: "Noter une personne sans fiche (« mère de Camille »), hors carnet iCloud",
+  effect: "create",
+  agents: "validation",
+  input: mentionInput,
+  run: ({ db, actor }, input) => createMention(db, input, actor),
+});
+
+export const attachMentionAction = defineAction({
+  name: "crm.mention.attach",
+  module: "crm",
+  summary: "Rattacher une mention à une fiche ; ses liens et présences la suivent",
+  effect: "update",
+  agents: "forbidden",
+  input: attachMentionInput,
+  run: ({ db, actor }, input) => attachMention(db, input, actor),
+});
+
+export const addLinkAction = defineAction({
+  name: "crm.link.add",
+  module: "crm",
+  summary: "Relier deux personnes (lien orienté, daté, par projet si besoin)",
+  effect: "create",
+  agents: "validation",
+  input: linkInput,
+  // Venu d'une IA, un lien n'est jamais qu'une suggestion : Alex le valide sur la fiche.
+  run: ({ db, actor }, input) =>
+    addLink(db, actor === "owner" ? input : { ...input, validation: "suggested", source: "suggestion" }, actor),
+});
+
+export const decideLinkAction = defineAction({
+  name: "crm.link.decide",
+  module: "crm",
+  summary: "Valider ou écarter un lien suggéré",
+  effect: "update",
+  agents: "forbidden",
+  input: decideLinkInput,
+  run: ({ db, actor }, input) => decideLink(db, input, actor),
+});
+
+export const removeLinkAction = defineAction({
+  name: "crm.link.remove",
+  module: "crm",
+  summary: "Retirer un lien entre deux personnes",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeLink(db, input.id, actor),
+});
+
+export const addIdentityAction = defineAction({
+  name: "crm.identity.add",
+  module: "crm",
+  summary: "Ajouter un profil ou un identifiant de messagerie à une personne",
+  effect: "create",
+  agents: "validation",
+  input: identityInput,
+  run: ({ db, actor }, input) => addIdentity(db, input, actor),
+});
+
+export const removeIdentityAction = defineAction({
+  name: "crm.identity.remove",
+  module: "crm",
+  summary: "Retirer un profil ou un identifiant d'une personne",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeIdentity(db, input.id, actor),
+});
+
+export const addAffiliationAction = defineAction({
+  name: "crm.affiliation.add",
+  module: "crm",
+  summary: "Ajouter une affiliation datée à une organisation",
+  effect: "create",
+  agents: "validation",
+  input: affiliationInput,
+  run: ({ db, actor }, input) => addAffiliation(db, input, actor),
+});
+
+export const endAffiliationAction = defineAction({
+  name: "crm.affiliation.end",
+  module: "crm",
+  summary: "Terminer une affiliation (l'ancien employeur reste)",
+  effect: "update",
+  agents: "validation",
+  input: endInput,
+  run: ({ db, actor }, input) => endAffiliation(db, input, actor),
+});
+
+export const linkOrganizationProjectAction = defineAction({
+  name: "crm.organization.project.link",
+  module: "crm",
+  summary: "Relier une organisation à un projet existant (elle devient suivie)",
+  effect: "create",
+  agents: "validation",
+  input: organizationProjectInput,
+  run: ({ db, actor }, input) => linkOrganizationToProject(db, input, actor),
+});
+
+export const endOrganizationProjectAction = defineAction({
+  name: "crm.organization.project.end",
+  module: "crm",
+  summary: "Terminer le lien d'une organisation avec un projet",
+  effect: "update",
+  agents: "validation",
+  input: endInput,
+  run: ({ db, actor }, input) => endOrganizationProject(db, input, actor),
+});
+
+export const linkOrganizationsAction = defineAction({
+  name: "crm.organization.link",
+  module: "crm",
+  summary: "Relier deux organisations (maison mère, partenariat), avec justificatif",
+  effect: "create",
+  agents: "validation",
+  input: organizationLinkInput,
+  run: ({ db, actor }, input) => linkOrganizations(db, input, actor),
+});
+
+export const setParticipationAction = defineAction({
+  name: "agenda.participation.set",
+  module: "agenda",
+  summary: "Consigner la réponse, la présence ou la rencontre d'une personne à une occurrence (sans invitation)",
+  effect: "update",
+  // Une rencontre n'existe que si Alex la confirme.
+  agents: "forbidden",
+  input: participationInput,
+  run: ({ db, actor }, input) => setParticipation(db, input, actor),
+});
+
+export const setMailCategoriesAction = defineAction({
+  name: "mail.categories.set",
+  module: "mails",
+  summary: "Choisir les catégories d'un mail (vue dans SYLAS ; rien ne bouge chez le fournisseur)",
+  effect: "update",
+  agents: "validation",
+  input: mailCategoriesInput,
+  run: ({ db, actor }, input) => setMailCategories(db, input, actor),
+});

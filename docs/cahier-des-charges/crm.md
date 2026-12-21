@@ -19,6 +19,8 @@ Les personnes et organisations de la vie d'Alex, avec l'historique automatique d
 
 - Plan unique 35 : doublons et fusion avec accord. Les doublons possibles se trouvent par adresse normalisée, numéro au format international et nom proche ; chacun se compare champ par champ, puis se fusionne, s'ignore ou se reporte de 30 jours. Rien n'est fusionné, ni supprimé d'iCloud, sans accord ; une fusion s'annule. La fiche montre ses cercles (Couple, Famille, Amis), ses projets et son historique. — **Livré**.
 
+- Communication V7, étape 02 (21/12/2026) : le modèle des identités et des liens. Rôle d'une personne pour Alex projet par projet (projets existants seulement) ; liens orientés et datés entre personnes, lus dans les deux sens à partir d'un seul enregistrement (« Camille est la mère de Lou »), filiation sans boucle, suggestions qui attendent Alex ; mentions sans fiche rattachables plus tard ; 49 types de relation en neuf familles, types personnalisés ; identités sur 13 plateformes et résolution d'un correspondant par adresse, numéro ou identité (jamais par le nom) ; affiliations datées, anciens employeurs gardés ; organisations « suivies » = reliées à un projet. Rien ne part vers iCloud. — **Livré** (modèle, actions et tests ; écrans à l'étape 04).
+
 ## Données et connecteurs
 
 Contacts iCloud (CardDAV, deux sens, [runbook](../runbooks/brancher-les-contacts-icloud.md)) ; mails et agenda, lus par leurs fonctions publiques.
@@ -50,8 +52,8 @@ Ce qui est propre au CRM (étiquettes, relances, idées cadeaux, relations, éch
 
 Détail technique : [src/domains/crm/README.md](../../src/domains/crm/README.md).
 
-- **Tables** (migration 0014) : `crm_address_books`, `crm_people`, `crm_emails`, `crm_organizations`, `crm_relationships`, `crm_interactions`, `crm_contact_outbox` ; `crm_duplicate_decisions`, `crm_merges` et la colonne `crm_people.merged_into` (migration `202612201029_contacts_fusion`).
-- **Événements émis** : `crm.contact_change_queued`, `crm.contact_change_pushed`, `crm.contact_change_conflicted`, `crm.contact_change_failed`, `crm.interaction_recorded`, `crm.duplicate_decided`, `crm.person_merged`, `crm.merge_undone`, plus `item.*`, `link.*` du socle et `connector.sync_*`.
+- **Tables** (migration 0014) : `crm_address_books`, `crm_people`, `crm_emails`, `crm_organizations`, `crm_relationships`, `crm_interactions`, `crm_contact_outbox` ; `crm_duplicate_decisions`, `crm_merges` et la colonne `crm_people.merged_into` (migration `202612201029_contacts_fusion`) ; `crm_relation_types`, `crm_person_roles`, `crm_links`, `crm_mentions`, `crm_identities`, `crm_affiliations`, `crm_organization_projects`, `crm_organization_links` (migration `202612210811_identites_contacts`).
+- **Événements émis** : `crm.contact_change_queued`, `crm.contact_change_pushed`, `crm.contact_change_conflicted`, `crm.contact_change_failed`, `crm.interaction_recorded`, `crm.duplicate_decided`, `crm.person_merged`, `crm.merge_undone`, `crm.identity_changed`, plus `item.*`, `link.*` du socle et `connector.sync_*`.
 - **Événements écoutés** : aucun ; les règles tournent à heure fixe ou à intervalle.
 - **Écrans** : `/contacts` (vues, recherche, nouvelle personne, lien vers les doublons), `/contacts/doublons` (à examiner, comparaison, fusions récentes), `/contacts/[id]` (préparation, coordonnées, suivi et message, échanges, tâches, relations, liens, cercles et projets, historique), `/contacts/organisations`, `/contacts/organisations/[id]`, Réglages › Contacts, widget « Anniversaires » du cockpit, « Fiche CRM » sur la fiche d'un mail.
 - **Routes** : `/api/people` et `/api/people/[id]` (+ `/interactions`, `/relationships`, `/message`), `/api/interactions/[id]`, `/api/relationships/[id]`, `/api/organizations` et `/[id]`, `/api/contacts/connect`, `/api/address-books/[id]`, `/api/contacts/outbox/[id]/retry`, `/api/contacts/doublons`, `/api/contacts/fusions` et `/api/contacts/fusions/[id]/annuler`.

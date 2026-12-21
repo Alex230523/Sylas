@@ -21,6 +21,8 @@ Une extension d'Apple Calendar, synchronisée dans les deux sens : SYLAS ne remp
 - Tâches liées à chaque événement (préparation, suivi). — **Livré** (modèles automatiques et ajout depuis la fiche de l'événement).
 - Calendrier de Parasport Manager (matchs, entraînements) intégré. — **Livré** (abonnement .ics en lecture seule).
 
+- Communication V7, étape 02 (21/12/2026) : participants d'un événement, occurrence par occurrence (`calendar_participants`, `src/domains/calendar/participants.ts`). Trois informations distinctes : réponse à l'invitation, présence effective (sur place, à distance, absent), rencontre. Une rencontre suppose une présence sur place confirmée par Alex ; une invitation acceptée n'en est jamais une ; une série récurrente n'est jamais marquée en entier ; rien n'est écrit chez le fournisseur du calendrier. — **Livré** (modèle, action `agenda.participation.set`, tests ; écran à l'étape 06).
+
 ## Données et connecteurs
 
 iCloud CalDAV (mot de passe d'application) — connecteur `icloud-caldav`, deux sens ; calendrier de Parasport Manager — connecteur `pcm-calendar`, lecture seule ([runbook](../runbooks/connecter-apple-calendar.md)).

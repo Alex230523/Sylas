@@ -229,6 +229,8 @@ type Moved = {
   shared: string[];
   /** Conversations durables (V7) ; absent des fusions enregistrées avant elles. */
   threads?: string[];
+  /** Communication V7 : colonnes « table.colonne » déplacées vers la fiche gardée ; absent des fusions d'avant. */
+  extra?: Record<string, string[]>;
   /** La fiche gardée telle que la fusion l'a laissée : l'annulation vérifie qu'Alex n'y a rien changé depuis. */
   after?: MergeableFields;
 };
@@ -237,6 +239,43 @@ type Moved = {
  * Les références à une personne qui suivent une fusion. Toute nouvelle colonne qui désigne une personne
  * s'ajoute ici : `tests/integration/contacts-merge.integration.ts` le vérifie dans le schéma.
  */
+/**
+ * Communication V7 : ce qui suit la fiche gardée. `guard` écarte une ligne que la fiche gardée a déjà
+ * (même identité, même rôle en cours, même occurrence) : elle reste à la fiche fusionnée, comme les liens.
+ */
+function extraMoves(): Record<string, { table: string; column: string; guard: string }> {
+  return {
+    "crm_person_roles.person_item_id": {
+      table: "crm_person_roles",
+      column: "person_item_id",
+      guard: `NOT EXISTS (SELECT 1 FROM crm_person_roles x WHERE x.person_item_id = $1 AND x.type_id = t.type_id
+                AND coalesce(x.context_id, '') = coalesce(t.context_id, '') AND x.ended_on IS NULL AND t.ended_on IS NULL)`,
+    },
+    "crm_links.from_person_id": { table: "crm_links", column: "from_person_id", guard: "t.to_person_id IS DISTINCT FROM $1" },
+    "crm_links.to_person_id": { table: "crm_links", column: "to_person_id", guard: "t.from_person_id IS DISTINCT FROM $1" },
+    "crm_mentions.person_item_id": { table: "crm_mentions", column: "person_item_id", guard: "true" },
+    "crm_identities.person_item_id": {
+      table: "crm_identities",
+      column: "person_item_id",
+      guard:
+        "NOT EXISTS (SELECT 1 FROM crm_identities x WHERE x.person_item_id = $1 AND x.platform = t.platform AND lower(x.value) = lower(t.value))",
+    },
+    "crm_affiliations.person_item_id": {
+      table: "crm_affiliations",
+      column: "person_item_id",
+      guard: `t.status = 'past' OR NOT EXISTS (SELECT 1 FROM crm_affiliations x WHERE x.person_item_id = $1
+                AND x.organization_item_id = t.organization_item_id AND x.status <> 'past')`,
+    },
+    "crm_organization_projects.contact_person_id": { table: "crm_organization_projects", column: "contact_person_id", guard: "true" },
+    "calendar_participants.person_item_id": {
+      table: "calendar_participants",
+      column: "person_item_id",
+      guard: `NOT EXISTS (SELECT 1 FROM calendar_participants x WHERE x.person_item_id = $1
+                AND x.event_item_id = t.event_item_id AND x.occurrence_start = t.occurrence_start)`,
+    },
+  };
+}
+
 export const MERGED_REFERENCES = [
   "crm_interactions.person_item_id",
   "crm_relationships.person_item_id",
@@ -248,6 +287,7 @@ export const MERGED_REFERENCES = [
   "slack_waiting.person_id",
   "shared_messages.person_id",
   "message_threads.person_id",
+  ...Object.keys(extraMoves()),
 ] as const;
 /** Références qui restent à la fiche fusionnée, exprès : elle-même, son index, son historique, ses envois. */
 export const KEPT_ON_MERGED = [
@@ -327,7 +367,17 @@ async function moveReferences(client: PoolClient, keep: string, drop: string): P
     slack: await ids(`UPDATE slack_waiting SET person_id = $1 WHERE person_id = $2 RETURNING id::text`, [keep, drop]),
     shared: await ids(`UPDATE shared_messages SET person_id = $1 WHERE person_id = $2 RETURNING id::text`, [keep, drop]),
     threads: await ids(`UPDATE message_threads SET person_id = $1 WHERE person_id = $2 RETURNING id::text`, [keep, drop]),
+    extra: await moveExtra(),
   };
+  async function moveExtra() {
+    const moved: Record<string, string[]> = {};
+    for (const [key, m] of Object.entries(extraMoves()))
+      moved[key] = await ids(`UPDATE ${m.table} t SET ${m.column} = $1 WHERE t.${m.column} = $2 AND (${m.guard}) RETURNING t.id::text`, [
+        keep,
+        drop,
+      ]);
+    return moved;
+  }
 }
 
 const snapshotOf = (r: Row) => {
@@ -506,6 +556,11 @@ export async function undoMerge(db: Queryable, mergeId: string, actor: Actor, me
       await client.query(`UPDATE shared_messages SET person_id = $1 WHERE id::text = ANY($2::text[])`, [drop.item_id, m.shared]);
     if (m.threads?.length)
       await client.query(`UPDATE message_threads SET person_id = $1 WHERE id::text = ANY($2::text[])`, [drop.item_id, m.threads]);
+    for (const [key, moved] of Object.entries(m.extra ?? {})) {
+      const target = extraMoves()[key];
+      if (target && moved.length)
+        await client.query(`UPDATE ${target.table} SET ${target.column} = $1 WHERE id::text = ANY($2::text[])`, [drop.item_id, moved]);
+    }
 
     // 2. La fiche gardée retrouve ses champs d'avant (repart vers iCloud si c'en est une).
     await updatePerson(
