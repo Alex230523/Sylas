@@ -8,6 +8,9 @@ import { AccountSelect } from "@/components/mail/account-select";
 import { CategoryPicker } from "@/components/mail/category-picker";
 import { ConversationActions } from "@/components/mail/conversation-actions";
 import { ConversationList } from "@/components/mail/conversation-list";
+import { UndoBar } from "@/components/mail/undo-bar";
+import { pendingUndo, snoozeOf } from "@/domains/mail/manage";
+import { snoozeChoices, snoozeLabel } from "@/domains/mail/snooze";
 import { RememberedDetails } from "@/components/mail/remembered-details";
 import { ThreadView, type ThreadMessageView } from "@/components/mail/thread-view";
 import { localDate } from "@/lib/time";
@@ -41,6 +44,7 @@ const EMPTY: Record<ConversationView, string> = {
   "a-traiter": "Rien n'attend : aucun mail ne demande d'action, de réponse ou n'a d'échéance.",
   envoyes: "Aucun mail envoyé.",
   brouillons: "Aucun brouillon de réponse en cours.",
+  "en-attente": "Aucune conversation en attente.",
   archives: "Aucun mail archivé.",
   indesirables: "Aucun indésirable.",
   corbeille: "Corbeille vide.",
@@ -56,7 +60,7 @@ const STATUS: Record<string, string> = {
 };
 
 const PRIMARY: ConversationView[] = ["important", "boite", "a-traiter"];
-const SECONDARY: ConversationView[] = ["envoyes", "brouillons", "archives", "indesirables", "corbeille", "tout"];
+const SECONDARY: ConversationView[] = ["envoyes", "brouillons", "en-attente", "archives", "indesirables", "corbeille", "tout"];
 
 const sizeLabel = (bytes: number | null | undefined) =>
   bytes == null
@@ -138,7 +142,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
   const viewHref = (patch: Record<string, string | undefined>) =>
     href({ vue: undefined, projet: undefined, casquette: undefined, categorie: undefined, q: undefined, fil: undefined, ...patch });
 
-  const [list, counts, conversation, parcels] = await Promise.all([
+  const [list, counts, conversation, parcels, undo, snooze] = await Promise.all([
     accounts.length
       ? listConversations(pool, {
           view: q ? "tout" : view,
@@ -154,7 +158,10 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
     conversationCounts(pool, account?.id),
     fil ? getConversation(pool, fil) : Promise.resolve(null),
     listOpenParcels(pool, today),
+    pendingUndo(pool),
+    fil ? snoozeOf(pool, fil) : Promise.resolve(null),
   ]);
+  const choices = snoozeChoices(new Date()).map((c) => ({ id: c.id, label: c.label, at: c.at.toISOString(), atLabel: snoozeLabel(c.at) }));
 
   const title = q
     ? `Recherche « ${q} »`
@@ -340,11 +347,17 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
             </Empty>
           ) : (
             <ConversationList
-              rows={list.rows}
+              rows={list.rows.map((r) => ({
+                ...r,
+                receivedAt: r.receivedAt.toISOString(),
+                snooze: r.snooze ? { until: r.snooze.until.toISOString(), back: r.snooze.back } : null,
+              }))}
               today={today}
               selected={fil ?? null}
               summaries={summaries}
-              hrefFor={(id) => href({ fil: id })}
+              base={href({ fil: undefined })}
+              trashView={view === "corbeille" && !categoryId && !projectId && !casquette}
+              snoozeChoices={choices}
               empty={q ? "Aucun mail ne contient ces mots." : categoryId || projectId || casquette ? "Aucun mail ici." : EMPTY[view]}
             />
           )}
@@ -409,12 +422,14 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                     </Link>
                   )}
                   <ConversationActions
-                    subject={conversation.subject || "(sans objet)"}
                     latestId={latest.itemId}
+                    mailIds={messages.map((m) => m.itemId)}
                     starredIds={messages.filter((m) => m.isStarred).map((m) => m.itemId)}
                     unreadIds={messages.filter((m) => !m.isRead && m.folder !== "sent").map((m) => m.itemId)}
                     inboxIds={messages.filter((m) => m.folder === "inbox").map((m) => m.itemId)}
-                    variant="reader"
+                    inTrash={messages.every((m) => m.folder === "trash")}
+                    snooze={snooze ? snooze.toISOString() : null}
+                    snoozeChoices={choices}
                   />
                   <Link className="btn small" href={`/mails/${latest.itemId}`}>
                     Plus
@@ -439,6 +454,13 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                 </p>
                 <CategoryPicker key={latest.itemId} mailId={latest.itemId} sections={sections} current={latestCategories} />
               </header>
+              {conversation.older > 0 && (
+                <p className="tiny muted" role="note">
+                  {conversation.older} message{conversation.older > 1 ? "s" : ""} plus ancien{conversation.older > 1 ? "s" : ""} de ce fil
+                  ne {conversation.older > 1 ? "sont" : "est"} pas affiché{conversation.older > 1 ? "s" : ""} ici : les 100 derniers
+                  seulement.
+                </p>
+              )}
               <ThreadView
                 key={`${conversation.connectorId}/${latest.itemId}`}
                 messages={threadViews}
@@ -449,6 +471,10 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
         </section>
       </SplitPane>
       <FicheHost kinds={["colis", "echeance", "mail", "tache", "projet"]} />
+      <UndoBar
+        key={undo?.group ?? "rien"}
+        pending={undo ? { group: undo.group, until: undo.until.toISOString(), label: undo.label } : null}
+      />
     </div>
   );
 }

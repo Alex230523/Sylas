@@ -16,6 +16,7 @@ export const CONVERSATION_VIEWS = [
   "a-traiter",
   "envoyes",
   "brouillons",
+  "en-attente",
   "archives",
   "indesirables",
   "corbeille",
@@ -29,6 +30,7 @@ export const CONVERSATION_VIEW_LABELS: Record<ConversationView, string> = {
   "a-traiter": "À traiter",
   envoyes: "Envoyés",
   brouillons: "Brouillons",
+  "en-attente": "En attente",
   archives: "Archives",
   indesirables: "Indésirables",
   corbeille: "Corbeille",
@@ -43,19 +45,30 @@ export const LEGACY_VIEW_CATEGORY: Record<string, string> = {
   newsletters: "newsletters",
 };
 
+/**
+ * Conversation en attente (V7 M6) : jusqu'à l'instant choisi, sauf si un nouveau mail est arrivé depuis la mise en
+ * attente — une réponse ne reste jamais cachée.
+ */
+const SNOOZED = `EXISTS (SELECT 1 FROM mail_snoozes sz WHERE sz.connector_id = m.connector_id AND sz.thread_key = coalesce(m.thread_id, m.provider_id)
+                   AND sz.until > now()
+                   AND NOT EXISTS (SELECT 1 FROM mail_messages nw WHERE nw.connector_id = sz.connector_id
+                                     AND coalesce(nw.thread_id, nw.provider_id) = sz.thread_key AND nw.folder <> 'sent'
+                                     AND nw.received_at > sz.created_at))`;
+
 const VIEW_FILTERS: Record<ConversationView, string> = {
   // Seule une étoile posée à la main (ou une proposition validée, qui la pose) fait entrer dans Important.
   important: `m.is_starred AND m.folder NOT IN ('spam', 'trash')`,
   // Newsletters et promotions écartées de la boîte, sauf d'un expéditeur favori ; elles restent dans leurs catégories.
-  boite: `m.folder = 'inbox' AND m.handled_at IS NULL
+  boite: `m.folder = 'inbox' AND m.handled_at IS NULL AND NOT ${SNOOZED}
           AND (coalesce(t.type, '') <> 'newsletter' OR EXISTS (SELECT 1 FROM crm_emails fe JOIN crm_people fp ON fp.item_id = fe.person_item_id
                                                                  WHERE fe.email = lower(m.from_address) AND fp.favorite_at IS NOT NULL))
           AND NOT EXISTS (SELECT 1 FROM mail_categories pc WHERE pc.mail_item_id = m.item_id AND pc.category_id = 'promotions'
                             AND pc.validation = 'validated')`,
-  "a-traiter": `m.folder = 'inbox' AND m.handled_at IS NULL AND coalesce(t.type, '') <> 'newsletter'
+  "a-traiter": `m.folder = 'inbox' AND m.handled_at IS NULL AND coalesce(t.type, '') <> 'newsletter' AND NOT ${SNOOZED}
                 AND (t.type = 'action' OR t.needs_reply OR t.due_on IS NOT NULL OR t.urgency >= 3 OR t.status IN ('pending', 'failed'))`,
   envoyes: `m.folder = 'sent'`,
   brouillons: `EXISTS (SELECT 1 FROM mail_drafts d WHERE d.mail_item_id = m.item_id AND d.status IN ('draft', 'failed'))`,
+  "en-attente": `m.folder NOT IN ('spam', 'trash') AND ${SNOOZED}`,
   archives: `m.folder = 'archive'`,
   indesirables: `m.folder = 'spam'`,
   corbeille: `m.folder = 'trash'`,
@@ -103,6 +116,10 @@ export type ConversationRow = {
   dueOn: string | null;
   /** L'expéditeur est dans le carnet (demande du 17/12). */
   knownSender: boolean;
+  /** Tous les mails du fil dans la vue : la corbeille, la restauration et la mise en attente portent sur eux. */
+  mailIds: string[];
+  /** En attente jusqu'à cet instant (à venir), ou revenue de l'attente (passé) et pas encore relue. */
+  snooze: { until: Date; back: boolean } | null;
 };
 
 type Row = {
@@ -130,6 +147,8 @@ type Row = {
   inbox_ids: string[];
   due_on: string | null;
   known_sender: boolean;
+  snoozed_until: Date | null;
+  mail_ids: string[];
 };
 
 /** Condition d'appartenance à une catégorie : classement validé, ou type du tri que personne n'a écarté. */
@@ -182,7 +201,8 @@ export async function listConversations(
                 bool_or(h.item_id = $5::uuid) OVER w AS keep,
                 coalesce(array_agg(h.item_id) FILTER (WHERE h.is_starred) OVER w, '{}') AS starred_ids,
                 coalesce(array_agg(h.item_id) FILTER (WHERE NOT h.is_read) OVER w, '{}') AS unread_ids,
-                coalesce(array_agg(h.item_id) FILTER (WHERE h.folder = 'inbox') OVER w, '{}') AS inbox_ids
+                coalesce(array_agg(h.item_id) FILTER (WHERE h.folder = 'inbox') OVER w, '{}') AS inbox_ids,
+                array_agg(h.item_id) OVER w AS mail_ids
            FROM hits h
          WINDOW w AS (PARTITION BY h.connector_id, h.conv)
           ORDER BY h.connector_id, h.conv, h.received_at DESC, h.item_id DESC
@@ -194,6 +214,8 @@ export async function listConversations(
                   AND coalesce(x.thread_id, x.provider_id) = p.conv AND x.folder NOT IN ('spam', 'trash')) AS messages,
               i.context_id, ctx.label AS context_label, ctx.color AS context_color, t.type, t.due_on::text AS due_on,
               EXISTS (SELECT 1 FROM crm_emails ce WHERE ce.email = lower(m.from_address)) AS known_sender,
+              (SELECT sz.until FROM mail_snoozes sz WHERE sz.connector_id = p.connector_id AND sz.thread_key = p.conv) AS snoozed_until,
+              p.mail_ids,
               count(*) OVER ()::int AS total
          FROM picked p
          JOIN mail_messages m ON m.item_id = p.item_id
@@ -230,6 +252,8 @@ export async function listConversations(
       inboxIds: r.inbox_ids,
       dueOn: r.due_on,
       knownSender: r.known_sender,
+      mailIds: r.mail_ids,
+      snooze: r.snoozed_until ? { until: r.snoozed_until, back: r.snoozed_until.getTime() <= Date.now() } : null,
     })),
   };
 }
@@ -253,7 +277,13 @@ export async function conversationCounts(
   return { important, boite, aTraiter };
 }
 
-export type Conversation = { connectorId: string; subject: string; messages: MailDetail[] };
+export type Conversation = {
+  connectorId: string;
+  subject: string;
+  messages: MailDetail[];
+  /** Messages plus anciens du fil qui ne sont pas chargés (au-delà des 100 derniers) : une lacune se signale. */
+  older: number;
+};
 
 /**
  * Le fil d'un mail, du plus ancien au plus récent, dans son compte. Les indésirables et la corbeille n'y
@@ -269,17 +299,22 @@ export async function getConversation(db: Queryable, mailId: string): Promise<Co
   ).rows[0];
   if (!anchor) return null;
   const hidden = anchor.folder === "spam" || anchor.folder === "trash" ? "" : `AND m.folder NOT IN ('spam', 'trash')`;
-  const ids = (
-    await db.query<{ item_id: string }>(
-      `SELECT m.item_id FROM mail_messages m JOIN items i ON i.id = m.item_id
-        WHERE m.connector_id = $1 AND coalesce(m.thread_id, m.provider_id) = $2 AND i.archived_at IS NULL ${hidden}
-        ORDER BY coalesce(m.sent_at, m.received_at), m.received_at, m.item_id
-        LIMIT 100`,
+  // Les 100 derniers, remis dans l'ordre chronologique.
+  const found = (
+    await db.query<{ item_id: string; total: number }>(
+      `SELECT * FROM (
+         SELECT m.item_id, count(*) OVER ()::int AS total, coalesce(m.sent_at, m.received_at) AS at, m.received_at AS r
+           FROM mail_messages m JOIN items i ON i.id = m.item_id
+          WHERE m.connector_id = $1 AND coalesce(m.thread_id, m.provider_id) = $2 AND i.archived_at IS NULL ${hidden}
+          ORDER BY at DESC, r DESC, m.item_id DESC
+          LIMIT 100) last
+        ORDER BY at, r, item_id`,
       [anchor.connector_id, anchor.conv],
     )
-  ).rows.map((r) => r.item_id);
+  ).rows;
+  const ids = found.map((r) => r.item_id);
   const messages = (await Promise.all(ids.map((id) => getMailDetail(db, id)))).filter((m): m is MailDetail => m !== null);
-  return { connectorId: anchor.connector_id, subject: anchor.subject, messages };
+  return { connectorId: anchor.connector_id, subject: anchor.subject, messages, older: Math.max((found[0]?.total ?? 0) - found.length, 0) };
 }
 
 /**

@@ -8,6 +8,7 @@ import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
 import { removeSenderContext, senderContextSchema, senderSchema, setSenderContext } from "../domains/mail/senders";
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
 import { readInput, setMailRead, setMailStarred, starInput } from "../domains/mail/reading";
+import { manageInput, manageMails, snoozeInput, snoozeMails, undoGroup } from "../domains/mail/manage";
 import { defineAction } from "./action";
 
 /**
@@ -177,4 +178,36 @@ export const setStarredAction = defineAction({
   agents: "forbidden",
   input: starInput,
   run: ({ db, actor }, input) => setMailStarred(db, input, actor),
+});
+
+// V7 M6 et M7 : les gestes sur une ou plusieurs conversations, annulables 20 secondes, et la mise en attente.
+// Ce sont des gestes d'Alex sur sa boîte : aucune IA ne les fait (ranger ou jeter à sa place lui cacherait un mail).
+export const manageMailsAction = defineAction({
+  name: "mail.manage",
+  module: "mails",
+  summary: "Archiver, mettre à la corbeille, restaurer, marquer lu, non lu ou important des mails (annulable 20 secondes)",
+  effect: "update",
+  agents: "forbidden",
+  input: manageInput,
+  run: ({ db, actor }, input) => manageMails(db, input, actor),
+});
+
+export const undoMailsAction = defineAction({
+  name: "mail.undo",
+  module: "mails",
+  summary: "Annuler le dernier geste sur des mails, avant son départ chez le fournisseur",
+  effect: "update",
+  agents: "forbidden",
+  input: z.strictObject({ group: z.uuid() }),
+  run: ({ db, actor }, input) => undoGroup(db, input.group, actor),
+});
+
+export const snoozeMailsAction = defineAction({
+  name: "mail.snooze",
+  module: "mails",
+  summary: "Mettre des conversations en attente jusqu'à un moment choisi, ou lever l'attente",
+  effect: "update",
+  agents: "forbidden",
+  input: snoozeInput,
+  run: ({ db, actor }, input) => snoozeMails(db, input, actor),
 });

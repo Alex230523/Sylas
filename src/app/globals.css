@@ -2367,6 +2367,81 @@ a.chip[aria-current="true"] {
   position: relative;
   border-bottom: 1px solid var(--border);
 }
+/* La case de sélection, à gauche du portrait : une cible de 44 px qui ne fait pas partie du lien. */
+.conv-check {
+  position: absolute;
+  top: 10px;
+  left: 2px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.conv-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.conv-row[data-picked] {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.conv-error {
+  margin: 8px 14px;
+}
+.selection-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+}
+.selection-bar p {
+  margin: 0;
+}
+.context-menu-scope {
+  margin: 0;
+  padding: 6px 12px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-menu-sep {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.undo-bar {
+  position: fixed;
+  z-index: 65;
+  bottom: 20px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--panel);
+  box-shadow: 0 12px 30px rgba(16, 24, 40, 0.25);
+  transform: translateX(-50%);
+}
+.undo-bar .btn {
+  background: var(--panel);
+  color: var(--text);
+}
+.snooze-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
 .conv-row[aria-current="true"] {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
@@ -2376,7 +2451,7 @@ a.chip[aria-current="true"] {
   grid-template-columns: 36px minmax(0, 1fr);
   gap: 12px;
   min-height: 104px;
-  padding: 14px 14px 6px;
+  padding: 14px 14px 6px 48px;
   color: inherit;
   text-decoration: none;
 }
@@ -2436,7 +2511,7 @@ a.chip[aria-current="true"] {
   align-items: center;
   gap: 6px;
   min-height: 24px;
-  padding: 0 14px 10px 62px;
+  padding: 0 14px 10px 96px;
 }
 /* Les gestes rapides apparaissent au survol ou au focus, par-dessus la ligne sans la décaler. */
 /* En bas à droite de la ligne : le geste ne recouvre jamais le centre, que l'on vise pour ouvrir le fil. */
@@ -2479,7 +2554,7 @@ a.chip[aria-current="true"] {
     position: static;
     opacity: 1;
     visibility: visible;
-    margin: 0 14px 10px 62px;
+    margin: 0 14px 10px 96px;
     box-shadow: none;
     flex-wrap: wrap;
   }

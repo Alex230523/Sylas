@@ -72,6 +72,12 @@ export function createGmailApi(options: Omit<BearerFetchOptions, "baseUrl" | "se
       return status !== 404;
     },
 
+    /** Corbeille Gmail (V7 M7) : réversible par `untrash` ; jamais de suppression définitive (`gmail.modify`). */
+    async trash(id: string, restore = false): Promise<boolean> {
+      const { status } = await request(`/messages/${encode(id)}/${restore ? "untrash" : "trash"}`, { method: "POST", idempotent: true });
+      return status !== 404;
+    },
+
     async send(raw: string, threadId: string | null): Promise<{ id: string }> {
       const { data } = await request<{ id: string }>("/messages/send", {
         method: "POST",

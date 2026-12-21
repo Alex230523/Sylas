@@ -195,6 +195,13 @@ export const EVENT_SCHEMAS = {
   "mail.categories_changed": z.object({ categories: count }),
   "mail.read_changed": z.object({ read: z.boolean(), origin: z.enum(["vue", "geste"]), mails: count, queued: count }),
   "mail.star_changed": z.object({ starred: z.boolean(), mails: count, queued: count }),
+  "mail.managed": z.object({
+    action: z.enum(["archive", "trash", "restore", "read", "unread", "star", "unstar"]),
+    mails: count,
+    queued: count,
+  }),
+  "mail.undone": z.object({ operations: count }),
+  "mail.snoozed": z.object({ conversations: count, set: z.boolean() }),
   // Communication V7, étape 03 : ce qui a changé dans l'apparence, jamais une image ni une valeur.
   "appearance.changed": z.object({ what: z.enum(["settings", "reset", "panes", "wallpaper"]) }),
   "slack.waiting_synced": z.object({ waiting: count, answered: count }),
@@ -530,6 +537,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.categories_changed": "Mails : catégories modifiées",
   "mail.read_changed": "Mails : lu ou non lu",
   "mail.star_changed": "Mails : importance modifiée",
+  "mail.managed": "Mails : conversations rangées ou marquées",
+  "mail.undone": "Mails : geste annulé",
+  "mail.snoozed": "Mails : mise en attente",
   "appearance.changed": "Apparence modifiée",
   "slack.waiting_synced": "Slack : messages qui t'attendent relevés",
   "slack.waiting_changed": "Slack : liens, suivi ou tâche modifiés",

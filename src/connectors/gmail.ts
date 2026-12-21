@@ -274,6 +274,12 @@ export function gmailRemote(gmail: GmailApi, now: () => Date = () => new Date())
     async markUnread(providerId) {
       await gmail.modify(providerId, { add: ["UNREAD"] });
     },
+    async trash(providerId) {
+      await gmail.trash(providerId);
+    },
+    async untrash(providerId) {
+      await gmail.trash(providerId, true);
+    },
     async setStarred(providerId, starred) {
       await gmail.modify(providerId, starred ? { add: ["STARRED"] } : { remove: ["STARRED"] });
     },

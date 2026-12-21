@@ -25,9 +25,9 @@ export const readInput = z.strictObject({
 
 export const starInput = z.strictObject({ mailIds, starred: z.boolean() });
 
-type Target = { item_id: string; connector_id: string; is_read: boolean; is_starred: boolean; folder: string; removed: boolean };
+export type Target = { item_id: string; connector_id: string; is_read: boolean; is_starred: boolean; folder: string; removed: boolean };
 
-async function targets(client: Queryable, ids: string[]): Promise<Target[]> {
+export async function targets(client: Queryable, ids: string[]): Promise<Target[]> {
   const rows = (
     await client.query<Target>(
       `SELECT item_id, connector_id, is_read, is_starred, folder, removed_remotely_at IS NOT NULL AS removed
@@ -43,13 +43,15 @@ async function targets(client: Queryable, ids: string[]): Promise<Target[]> {
  * Pose l'état local et met l'opération distante en file. Un message supprimé chez le fournisseur ou un
  * brouillon reste local : il n'y a plus rien à changer là-bas, et on ne prétend pas le contraire.
  */
-async function apply(
+export async function applyFlag(
   client: Queryable,
   rows: Target[],
   column: "is_read" | "is_starred",
   value: boolean,
   operation: MailFlagOperation,
   inverse: MailFlagOperation,
+  /** Un geste annulable (V7 M7) : l'opération attend l'échéance avant de partir, dans son groupe. */
+  deferred: { group: string; seconds: number } | null = null,
 ): Promise<{ changed: number; queued: number }> {
   const moving = rows.filter((r) => r[column] !== value);
   let queued = 0;
@@ -61,9 +63,10 @@ async function apply(
     );
     if (cancelled.rowCount || row.removed || row.folder === "drafts") continue;
     const inserted = await client.query(
-      `INSERT INTO mail_outbox (connector_id, operation, mail_item_id) VALUES ($1, $2, $3)
+      `INSERT INTO mail_outbox (connector_id, operation, mail_item_id, undo_group, next_attempt_at)
+       VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))
        ON CONFLICT (mail_item_id, operation) WHERE status = 'pending' AND operation <> 'send' DO NOTHING`,
-      [row.connector_id, operation, row.item_id],
+      [row.connector_id, operation, row.item_id, deferred?.group ?? null, deferred?.seconds ?? 0],
     );
     queued += inserted.rowCount ?? 0;
   }
@@ -76,7 +79,7 @@ export async function setMailRead(db: Queryable, input: z.input<typeof readInput
   const data = readInput.parse(input);
   return withTransaction(db, async (client) => {
     const rows = await targets(client, data.mailIds);
-    const result = await apply(
+    const result = await applyFlag(
       client,
       rows,
       "is_read",
@@ -84,6 +87,14 @@ export async function setMailRead(db: Queryable, input: z.input<typeof readInput
       data.read ? "mark_read" : "mark_unread",
       data.read ? "mark_unread" : "mark_read",
     );
+    // Une conversation revenue de l'attente quitte cet état une fois réellement lue : elle ne revient qu'une fois.
+    if (data.read && data.origin === "vue")
+      await client.query(
+        `DELETE FROM mail_snoozes s USING mail_messages m
+          WHERE m.item_id = ANY($1) AND s.connector_id = m.connector_id AND s.thread_key = coalesce(m.thread_id, m.provider_id)
+            AND s.until <= now()`,
+        [data.mailIds],
+      );
     if (result.changed || result.queued)
       await emitEvent(client, {
         type: "mail.read_changed",
@@ -98,7 +109,7 @@ export async function setMailStarred(db: Queryable, input: z.input<typeof starIn
   const data = starInput.parse(input);
   return withTransaction(db, async (client) => {
     const rows = await targets(client, data.mailIds);
-    const result = await apply(
+    const result = await applyFlag(
       client,
       rows,
       "is_starred",

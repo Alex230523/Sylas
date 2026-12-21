@@ -1,97 +1,78 @@
 "use client";
 
+import { useState } from "react";
 import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
+import { SnoozeDialog, type SnoozeChoiceView } from "./snooze-dialog";
 
 /**
- * Les gestes rapides d'une conversation (V7 M6) : Important, Lu / Non lu, Archiver. Sur une ligne de la liste,
- * ils n'ouvrent pas la conversation et ne la marquent pas lue ; dans le lecteur, ils portent sur le fil.
- * Chaque geste est fait dans SYLAS et mis en file pour le fournisseur : l'écran ne dit pas « synchronisé » tant
- * que le fournisseur n'a pas confirmé (le lecteur montre « Synchronisation en attente »).
+ * Les gestes du fil ouvert (V7 M6, M7) : Important, Lu / Non lu, Archiver, Corbeille ou Restaurer, Mettre en
+ * attente. Ils passent par la même porte que la liste : faits dans SYLAS tout de suite, partis chez le fournisseur
+ * après 20 secondes d'annulation possible. L'écran ne dit pas « synchronisé » tant que le fournisseur n'a pas
+ * confirmé (le fil montre « Synchronisation en attente »).
  */
 export function ConversationActions({
-  subject,
   latestId,
+  mailIds,
   starredIds,
   unreadIds,
   inboxIds,
-  variant,
+  inTrash,
+  snooze,
+  snoozeChoices,
 }: {
-  subject: string;
   latestId: string;
+  mailIds: string[];
   starredIds: string[];
   unreadIds: string[];
-  /** Les mails du fil encore dans la boîte de réception, qu'« Archiver » range chez le fournisseur. */
   inboxIds: string[];
-  variant: "row" | "reader";
+  inTrash: boolean;
+  snooze: string | null;
+  snoozeChoices: SnoozeChoiceView[];
 }) {
   const { busy, error, notice, run } = useAction();
+  const [snoozing, setSnoozing] = useState(false);
   const starred = starredIds.length > 0;
-  const row = variant === "row";
-  const label = (verb: string) => (row ? `${verb} : ${subject}` : undefined);
-  // Sur une ligne, des pictogrammes : la barre reste compacte et ne cache pas la ligne qu'on veut ouvrir.
-  const text = (icon: string, words: string) => (row ? <span aria-hidden="true">{icon}</span> : words);
-  const archive = () =>
-    run(async () => {
-      for (const id of inboxIds) await api(`/api/mails/${id}/archive`, { body: {} });
-    }, "Rangement demandé au fournisseur.");
+  const act = (action: string, ids: string[]) => void run(() => api("/api/mails/gerer", { body: { mailIds: ids, action } }));
   return (
-    <div
-      className={variant === "row" ? "conv-actions" : "cluster"}
-      role="group"
-      aria-label={variant === "row" ? `Actions : ${subject}` : "Actions du fil"}
-    >
+    <div className="cluster" role="group" aria-label="Actions du fil">
       <button
         type="button"
-        className={row ? "btn small icon-btn" : "btn small"}
+        className="btn small"
         aria-pressed={starred}
-        aria-label={label(starred ? "Retirer d'Important" : "Marquer important")}
-        title={row ? (starred ? "Retirer d'Important" : "Marquer important") : undefined}
         disabled={busy}
-        onClick={() =>
-          void run(
-            () => api("/api/mails/important", { body: { mailIds: starred ? starredIds : [latestId], starred: !starred } }),
-            starred ? "Retiré d'Important." : "Marqué important.",
-          )
-        }
+        onClick={() => act(starred ? "unstar" : "star", starred ? starredIds : [latestId])}
       >
-        {text(starred ? "★" : "☆", starred ? "★ Important" : "☆ Important")}
+        {starred ? "★ Important" : "☆ Important"}
       </button>
       <button
         type="button"
-        className={row ? "btn small icon-btn" : "btn small"}
-        aria-label={label(unreadIds.length ? "Marquer lu" : "Marquer non lu")}
-        title={row ? (unreadIds.length ? "Marquer lu" : "Marquer non lu") : undefined}
+        className="btn small"
         disabled={busy}
-        onClick={() =>
-          void run(() =>
-            api("/api/mails/lecture", {
-              body: unreadIds.length
-                ? { mailIds: unreadIds, read: true, origin: "geste" }
-                : { mailIds: [latestId], read: false, origin: "geste" },
-            }),
-          )
-        }
+        onClick={() => (unreadIds.length ? act("read", unreadIds) : act("unread", [latestId]))}
       >
-        {text(unreadIds.length ? "✓" : "●", unreadIds.length ? "Marquer lu" : "Marquer non lu")}
+        {unreadIds.length ? "Marquer lu" : "Marquer non lu"}
       </button>
       {inboxIds.length > 0 && (
-        <button
-          type="button"
-          className={row ? "btn small icon-btn" : "btn small"}
-          aria-label={label("Archiver")}
-          title={row ? "Archiver" : undefined}
-          disabled={busy}
-          onClick={() => void archive()}
-        >
-          {text("⤓", "Archiver")}
+        <button type="button" className="btn small" disabled={busy} onClick={() => act("archive", inboxIds)}>
+          Archiver
         </button>
       )}
-      {variant === "reader" && <Feedback error={error} notice={notice} />}
-      {variant === "row" && error && (
-        <span role="alert" className="tiny">
-          {error}
-        </span>
+      {inTrash ? (
+        <button type="button" className="btn small" disabled={busy} onClick={() => act("restore", mailIds)}>
+          Restaurer
+        </button>
+      ) : (
+        <button type="button" className="btn small" disabled={busy} onClick={() => act("trash", mailIds)}>
+          Corbeille
+        </button>
+      )}
+      <button type="button" className="btn small" onClick={() => setSnoozing(true)}>
+        {snooze ? "En attente…" : "Mettre en attente…"}
+      </button>
+      <Feedback error={error} notice={notice} />
+      {snoozing && (
+        <SnoozeDialog open onClose={() => setSnoozing(false)} mailIds={mailIds} count={1} choices={snoozeChoices} current={snooze} />
       )}
     </div>
   );
