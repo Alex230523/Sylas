@@ -103,7 +103,7 @@ L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape 
 | M5, M8      | 22 catégories partagées, 49 types de relation par famille                                                  | `contacts-identites.integration.ts`                      | Écrans : étapes 04 et 05                   |
 | C8 (agenda) | Participants : invitation, présence, rencontre distinctes                                                  | `contacts-identites.integration.ts`                      | Écrans : étape 06                          |
 
-### Étape 03 — en revue (thème et composants communs)
+### Étape 03 — fusionnée (#175) (thème et composants communs)
 
 | Réf. | Livré                                                                                                                                                                                                                 | Preuve                                                                                | Reste                                                                            |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
