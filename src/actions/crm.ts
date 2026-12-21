@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addressBookUpdateSchema, updateAddressBook } from "../domains/crm/address-books";
 import { addInteractionNote, deleteInteractionNote, interactionNoteSchema } from "../domains/crm/interactions";
+import { encounterInput, encounterPatchInput, recordEncounter, removeFromEncounter, updateEncounter } from "../domains/crm/encounters";
 import { createOrganization, organizationInputSchema, organizationPatchSchema, updateOrganization } from "../domains/crm/organizations";
 import { retryContactOutboxEntry } from "../domains/crm/outbox";
 import { createPerson, deletePerson, personInputSchema, personPatchSchema, updatePerson } from "../domains/crm/people";
@@ -87,6 +88,37 @@ export const deleteInteractionAction = defineAction({
   agents: "validation",
   input: z.object({ id: z.string().regex(/^\d{1,18}$/) }),
   run: ({ db, actor }, input) => deleteInteractionNote(db, input.id, actor),
+});
+
+// Communication V7, C6 : une rencontre est un fait qu'Alex confirme ; aucun agent ne la note ni ne la corrige.
+export const recordEncounterAction = defineAction({
+  name: "crm.encounter.record",
+  module: "crm",
+  summary: "Noter une rencontre (« Je l'ai croisé »), ou rejoindre une rencontre proche déjà notée",
+  effect: "create",
+  agents: "forbidden",
+  input: encounterInput,
+  run: ({ db, actor }, input) => recordEncounter(db, input, actor),
+});
+
+export const updateEncounterAction = defineAction({
+  name: "crm.encounter.update",
+  module: "crm",
+  summary: "Corriger une rencontre (le compte rendu commun à toutes ses personnes)",
+  effect: "update",
+  agents: "forbidden",
+  input: encounterPatchInput,
+  run: ({ db, actor }, input) => updateEncounter(db, input, actor),
+});
+
+export const removeFromEncounterAction = defineAction({
+  name: "crm.encounter.remove",
+  module: "crm",
+  summary: "Retirer une personne d'une rencontre (la rencontre disparaît avec sa dernière personne)",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ id, personId: id }),
+  run: ({ db, actor }, input) => removeFromEncounter(db, input, actor),
 });
 
 export const addRelationshipAction = defineAction({

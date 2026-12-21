@@ -37,6 +37,17 @@ import { getTask, isClosed } from "@/domains/tasks/tasks";
 import { getKeyring, getPool } from "@/server/runtime";
 import { isModuleEnabled } from "@/lib/modules/settings";
 import { threadsForPerson } from "@/domains/messages/threads";
+import {
+  ACTIVITY_PERIODS,
+  ACTIVITY_TYPES,
+  filterActivity,
+  personActivity,
+  type ActivityPeriod,
+  type ActivityType,
+} from "@/domains/crm/activity";
+import { encounterDraft, recentEncounters } from "@/domains/crm/encounters";
+import { ActivityList, EncounterHighlights } from "@/components/crm/person-activity";
+import { EncounterButton } from "@/components/crm/encounter-dialog";
 import { PhoneButton } from "@/components/crm/phone-dialog";
 import { requireOwnerPage } from "@/server/session";
 
@@ -89,7 +100,17 @@ export default async function PersonPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<DirectoryParams & { "rendez-vous"?: string; fiche?: string; onglet?: string; depuis?: string }>;
+  searchParams: Promise<
+    DirectoryParams & {
+      "rendez-vous"?: string;
+      fiche?: string;
+      onglet?: string;
+      depuis?: string;
+      "activite-type"?: string;
+      "activite-periode"?: string;
+      "activite-projet"?: string;
+    }
+  >;
 }) {
   await requireOwnerPage();
   const { id } = await params;
@@ -120,6 +141,9 @@ export default async function PersonPage({
     personLinks,
     roles,
     threads,
+    activityData,
+    draft,
+    recent,
   ] = await Promise.all([
     listInteractions(pool, id, 60),
     listRelationships(pool, id),
@@ -140,6 +164,10 @@ export default async function PersonPage({
     listPersonRoles(pool, id),
     // V7 C5 : les conversations reliées à la fiche, si le module Messages est allumé.
     isModuleEnabled(pool, "messages").then((on) => (on ? threadsForPerson(pool, getKeyring(), id, 12) : [])),
+    // V7 C6 : la chronologie, la lecture de la rencontre (agenda, messages comptés) et les rencontres proches à rejoindre.
+    personActivity(pool, id),
+    encounterDraft(pool, id),
+    recentEncounters(pool, startOfLocalDay(addDays(today, -14)), startOfLocalDay(addDays(today, 2))),
   ]);
   const projects = contexts.filter((c) => isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId));
   // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
@@ -171,7 +199,6 @@ export default async function PersonPage({
   const phone = person.phones[0]?.value;
   const email = person.emails[0]?.value;
   const documents = links.filter((l) => l.item.kind === "document" && !l.item.archived);
-  const activity = [...past].slice(0, 10);
   const contextLabel = (cid: string | null) => (cid ? (contexts.find((c) => c.id === cid)?.label ?? cid) : null);
 
   const coordinates = (
@@ -242,22 +269,112 @@ export default async function PersonPage({
     </ul>
   );
 
-  const activityPanel = (all: boolean) => (
-    <Panel id="activite" title="Activité" aside={<b>{past.length}</b>}>
-      {past.length === 0 ? (
-        <Empty>Aucun échange connu : les mails et rendez-vous avec ses adresses apparaissent ici d&apos;eux-mêmes.</Empty>
-      ) : (
-        interactionList(all ? past : activity)
-      )}
-      {!all && past.length > activity.length && (
-        <p className="tiny" style={{ marginTop: 8 }}>
-          <Link href={here({ onglet: "activite" })}>Voir toute l&apos;activité ({past.length}) →</Link>
-        </p>
-      )}
-      <hr className="divider" />
-      <InteractionForm personId={person.id} />
-    </Panel>
-  );
+  const activityType = (query["activite-type"] ?? "") in ACTIVITY_TYPES ? (query["activite-type"] as ActivityType) : null;
+  const activityPeriod = (query["activite-periode"] ?? "") in ACTIVITY_PERIODS ? (query["activite-periode"] as ActivityPeriod) : null;
+  const projectOptions = contexts.filter((c) => isProjectContext(c) && !c.archived_at).map((c) => ({ id: c.id, label: c.label }));
+  const activityProject = projectOptions.some((p) => p.id === query["activite-projet"]) ? query["activite-projet"]! : null;
+  const activityPanel = (all: boolean) => {
+    const filtered = all
+      ? filterActivity(activityData.facts, { type: activityType, period: activityPeriod, contextId: activityProject })
+      : activityData.facts;
+    // Dix faits au plus avant « Voir plus ».
+    const shown = all ? filtered : filtered.slice(0, 10);
+    return (
+      <Panel id="activite" title="Activité" aside={<b>{activityData.facts.length}</b>}>
+        <div className="stack">
+          <EncounterHighlights lastEncounter={activityData.lastEncounter} lastExchange={activityData.lastExchange} />
+          <div className="cluster">
+            <EncounterButton
+              personId={person.id}
+              personName={person.displayName}
+              candidates={draft.candidates.map((c) => ({
+                eventId: c.eventId,
+                occurrenceStart: c.start.toISOString(),
+                end: c.end.toISOString(),
+                title: c.title,
+                location: c.location,
+                contextId: c.contextId,
+                allDay: c.allDay,
+                others: c.others,
+              }))}
+              messages={draft.messages.map((m) => ({ ...m, lastAt: m.lastAt.toISOString() }))}
+              recent={recent.map((r) => ({
+                id: r.id,
+                occurredAt: r.occurredAt.toISOString(),
+                place: r.place,
+                reason: r.reason,
+                people: r.people.map((p) => p.name),
+              }))}
+              projects={projectOptions}
+            />
+          </div>
+          {activityData.upcoming.length > 0 && (
+            <section aria-labelledby="activite-a-venir">
+              <h3 id="activite-a-venir" className="lbl tiny">
+                À venir
+              </h3>
+              <ActivityList facts={activityData.upcoming} contextLabel={contextLabel} />
+            </section>
+          )}
+          {all && (
+            <form className="cluster activity-filters" method="get" aria-label="Filtrer l'activité">
+              <input type="hidden" name="onglet" value="activite" />
+              <label className="field">
+                <span>Type</span>
+                <select className="select" name="activite-type" defaultValue={activityType ?? ""}>
+                  <option value="">Tous</option>
+                  {Object.entries(ACTIVITY_TYPES).map(([value, t]) => (
+                    <option key={value} value={value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Période</span>
+                <select className="select" name="activite-periode" defaultValue={activityPeriod ?? ""}>
+                  <option value="">Tout</option>
+                  <option value="30j">30 jours</option>
+                  <option value="6m">6 mois</option>
+                  <option value="1a">1 an</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Projet</span>
+                <select className="select" name="activite-projet" defaultValue={activityProject ?? ""}>
+                  <option value="">Tous</option>
+                  {projectOptions.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className="btn small">
+                Filtrer
+              </button>
+            </form>
+          )}
+          {shown.length === 0 ? (
+            <Empty>
+              {activityData.facts.length === 0
+                ? "Aucune activité connue : mails, messages, rendez-vous et rencontres apparaissent ici d'eux-mêmes."
+                : "Rien pour ces filtres."}
+            </Empty>
+          ) : (
+            <ActivityList facts={shown} contextLabel={contextLabel} personId={person.id} />
+          )}
+          {!all && activityData.facts.length > shown.length && (
+            <p className="tiny">
+              <Link href={here({ onglet: "activite" })}>Voir plus ({activityData.facts.length}) →</Link>
+            </p>
+          )}
+          <hr className="divider" />
+          <InteractionForm personId={person.id} />
+        </div>
+      </Panel>
+    );
+  };
 
   // Un même mail relevé deux fois (reçu, puis réponse liée) n'apparaît qu'une fois : on garde une ligne par source.
   const seenMails = new Set<string>();

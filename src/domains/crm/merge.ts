@@ -273,6 +273,12 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
       column: "person_id",
       guard: "NOT EXISTS (SELECT 1 FROM crm_list_members x WHERE x.person_id = $1 AND x.list_id = t.list_id)",
     },
+    // Communication V7, étape 06B : la fiche gardée rejoint les rencontres de la fiche fondue (une fois chacune).
+    "crm_encounter_people.person_id": {
+      table: "crm_encounter_people",
+      column: "person_id",
+      guard: "NOT EXISTS (SELECT 1 FROM crm_encounter_people x WHERE x.person_id = $1 AND x.encounter_id = t.encounter_id)",
+    },
     "calendar_participants.person_item_id": {
       table: "calendar_participants",
       column: "person_item_id",

@@ -205,8 +205,11 @@ export async function searchDirectory(
               (SELECT t.label FROM crm_person_roles r JOIN crm_relation_types t ON t.id = r.type_id
                 WHERE r.person_item_id = b.id AND r.validation = 'validated' AND (r.ended_on IS NULL OR r.ended_on >= $1::timestamptz::date)
                 ORDER BY r.created_at LIMIT 1) AS relation,
-              (SELECT max(cp.occurrence_start) FROM calendar_participants cp
-                WHERE cp.person_item_id = b.id AND cp.met = 'met' AND cp.occurrence_start <= $1) AS last_met_at,
+              -- Dernière rencontre physique confirmée : présence « croisé » à un événement, ou « Je l'ai croisé » (C6).
+              greatest((SELECT max(cp.occurrence_start) FROM calendar_participants cp
+                         WHERE cp.person_item_id = b.id AND cp.met = 'met' AND cp.occurrence_start <= $1),
+                       (SELECT max(x.occurred_at) FROM crm_encounters x JOIN crm_encounter_people xp ON xp.encounter_id = x.id
+                         WHERE xp.person_id = b.id AND x.occurred_at <= $1)) AS last_met_at,
               (SELECT min(o.starts_at) FROM calendar_occurrences o JOIN calendar_events e ON e.item_id = o.event_item_id
                  JOIN items ei ON ei.id = e.item_id
                 WHERE o.starts_at >= $1 AND ei.archived_at IS NULL AND e.status <> 'cancelled'

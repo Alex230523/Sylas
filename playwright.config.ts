@@ -104,6 +104,13 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Communication V7, étape 06B : activité de la fiche contact et « Je l'ai croisé » (C6).
+    {
+      name: "v7-contacts-activite",
+      testMatch: "v7-contacts-activite.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },
   ],

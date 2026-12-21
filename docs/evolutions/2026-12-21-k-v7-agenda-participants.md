@@ -35,6 +35,6 @@ suit en 06B.
 
 ## Ce qui reste
 
-- 06B (C6) : chronologie de la fiche, dernière rencontre confirmée, « Je l'ai croisé », lecture de la rencontre.
+- 06B (C6) : voir la note [L](2026-12-21-l-v7-contacts-activite.md).
 - Relevé de participation par une source fiable (aucune n'est branchée) ; doublons d'événements importés.
 - La question « Tu avais invité cette personne. L'as-tu croisée sur place ? » de la file « À compléter » : étape 08.
