@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { sendOff } from "../effects";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
@@ -12,21 +12,50 @@ import { api } from "../use-api";
  * réponse (brouillon de l'IA ou d'Alex, envoi validé par Alex).
  */
 
+const noSubscription = () => () => undefined;
+
 /** Corps HTML dans une iframe sandbox (aucun script, aucune origine), images distantes à la demande. */
-export function MailBody({ id, hasHtml, text }: { id: string; hasHtml: boolean; text: string | null }) {
+export function MailBody({
+  id,
+  hasHtml,
+  text,
+  onLoaded,
+}: {
+  id: string;
+  hasHtml: boolean;
+  text: string | null;
+  /** Le contenu est affiché (texte rendu, ou cadre HTML chargé) : le lecteur peut alors le compter comme lu (V7 M7). */
+  onLoaded?: () => void;
+}) {
   const [images, setImages] = useState(false);
+  // Le cadre est créé après l'hydratation quand on attend son chargement : rendu par le serveur, il pourrait
+  // finir de charger avant que React n'écoute, et le mail ne serait jamais compté comme lu.
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+  const mounted = hydrated || !onLoaded;
+  useEffect(() => {
+    if (!hasHtml) onLoaded?.();
+  }, [hasHtml, onLoaded]);
   if (!hasHtml) {
     return <div className="mail-text">{text?.trim() || "(mail vide)"}</div>;
   }
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <iframe
-        className="mail-frame"
-        title="Contenu du mail"
-        sandbox=""
-        referrerPolicy="no-referrer"
-        src={`/api/mails/${id}/html${images ? "?images=1" : ""}`}
-      />
+      {mounted ? (
+        <iframe
+          className="mail-frame"
+          title="Contenu du mail"
+          sandbox=""
+          referrerPolicy="no-referrer"
+          src={`/api/mails/${id}/html${images ? "?images=1" : ""}`}
+          onLoad={() => onLoaded?.()}
+        />
+      ) : (
+        <div className="mail-frame" aria-hidden="true" />
+      )}
       {!images && (
         <p className="tiny muted">
           Images distantes bloquées (elles servent souvent à savoir que tu as ouvert le mail).{" "}

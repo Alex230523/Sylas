@@ -411,20 +411,25 @@ test("mails : boîte unifiée triée par l'IA, tâche et colis créés par les r
   await page.goto("/mails");
   await expect(page.getByRole("heading", { name: "Mails", level: 1 })).toBeVisible();
   const list = page.getByRole("region", { name: /À traiter/ });
-  await expect(list.getByRole("link", { name: "Feuille de match à renvoyer avant vendredi" })).toBeVisible();
+  await expect(list.getByRole("link", { name: /Feuille de match à renvoyer avant vendredi/ })).toBeVisible();
+  // V7 M6 : l'extrait du mail par défaut, le résumé de l'IA à la demande.
+  await page.getByRole("link", { name: "Extrait — passer au résumé IA" }).click();
   await expect(list.getByText("Camille attend la feuille de match signée avant vendredi.")).toBeVisible();
   await expect(
     page.getByRole("region", { name: /Colis suivis/ }).getByRole("link", { name: "Boutique Exemple · commande 4521" }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
-  await page.getByRole("navigation", { name: "Vues des mails" }).getByRole("link", { name: "Newsletters" }).click();
-  await expect(page.getByRole("link", { name: "Les nouvelles du mois" })).toBeVisible();
+  // V7 M5 : les newsletters sont l'une des 22 catégories, rangées sous « Publications et alertes ».
+  const views = page.getByRole("navigation", { name: "Vues des mails" });
+  await views.locator("summary").filter({ hasText: "Publications et alertes" }).click();
+  await views.getByRole("link", { name: "Newsletters", exact: true }).click();
+  await expect(page.getByRole("link", { name: /Les nouvelles du mois/ })).toBeVisible();
 
   await page.getByLabel("Chercher dans les mails").fill("feuille");
   await page.getByRole("button", { name: "Chercher" }).click();
   await expect(page.getByRole("heading", { name: /Recherche « feuille »/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Feuille de match à renvoyer avant vendredi" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Feuille de match à renvoyer avant vendredi/ })).toBeVisible();
 
   // Le colis arrive : Alex le marque livré, le délai de retour apparaît.
   await page.goto("/mails?vue=commandes");
@@ -508,9 +513,9 @@ test("mails du 17/12 : un expéditeur relié à une casquette, et les mails du c
     inICloud: false,
   });
   await page.goto("/mails?vue=tout");
-  const camille = page.locator(".mail-row").filter({ hasText: "Feuille de match" }).first();
+  const camille = page.locator(".conv-row").filter({ hasText: "Feuille de match" }).first();
   await expect(camille.getByText("Contact", { exact: true })).toBeVisible();
-  const shop = page.locator(".mail-row").filter({ hasText: "commande 4521" }).first();
+  const shop = page.locator(".conv-row").filter({ hasText: "commande 4521" }).first();
   await expect(shop.getByText("Contact", { exact: true })).toHaveCount(0);
 });
 

@@ -2539,6 +2539,8 @@ test("plan 22 : tâche, mail et lot à valider depuis leur source ; occurrence r
   });
   await pool.query(`UPDATE mail_messages SET removed_remotely_at = now() WHERE item_id = $1`, [info]);
   await page.goto("/mails");
+  // V7 M6 : les gestes rapides d'une ligne apparaissent au survol ou au focus.
+  await page.locator(".conv-row").filter({ hasText: "Info sans réponse (e2e-22)" }).hover();
   await page.getByRole("button", { name: "Aperçu : Info sans réponse (e2e-22)" }).click();
   await expect(facts).toContainText("Annexe.pdf · indisponible : supprimée chez le fournisseur");
   await expect(fiche.locator(".fiche-unavailable")).toContainText("« Relire la réponse » indisponible : ce mail n'attend pas de réponse");

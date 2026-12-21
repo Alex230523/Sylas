@@ -158,6 +158,8 @@ const ACTIONS = {
   "mail.task.create": mail.createMailTaskAction,
   "mail.sender_context.set": mail.setSenderContextAction,
   "mail.sender_context.remove": mail.removeSenderContextAction,
+  "mail.read.set": mail.setReadAction,
+  "mail.star.set": mail.setStarredAction,
   "messages.receive": messages.receiveAction,
   "messages.relay.report": messages.relayReportAction,
   "messages.share": messages.shareAction,

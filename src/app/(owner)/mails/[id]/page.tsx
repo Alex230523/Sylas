@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ContextChip, Panel } from "@/components/hud";
 import { formatDateTime } from "@/components/format";
-import { MailActions, MailBody, ReplyComposer, TriageEditor } from "@/components/mail/mail-detail";
+import { MailActions, ReplyComposer, TriageEditor } from "@/components/mail/mail-detail";
+import { MailBodyRead } from "@/components/mail/thread-view";
 import { AttachmentImport } from "@/components/documents/attachment-import";
 import { AddSenderToContacts } from "@/components/crm/sender-contact";
 import { PersonCardButton } from "@/components/crm/person-card";
@@ -184,7 +185,7 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
           <span>Contenu</span>
           <span>{mail.attachments.length ? `${mail.attachments.length} pièce(s) jointe(s)` : ""}</span>
         </h2>
-        <MailBody id={id} hasHtml={Boolean(mail.bodyHtml)} text={mail.bodyText} />
+        <MailBodyRead id={id} isRead={mail.isRead || mail.folder === "sent"} hasHtml={Boolean(mail.bodyHtml)} text={mail.bodyText} />
         {mail.attachments.length > 0 && (
           <ul className="list tiny" style={{ marginTop: 12 }}>
             {mail.attachments

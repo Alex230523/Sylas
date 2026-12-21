@@ -240,6 +240,12 @@ export function outlookRemote(graph: GraphApi): MailRemote {
     async markRead(providerId) {
       await graph.markRead(providerId);
     },
+    async markUnread(providerId) {
+      await graph.markRead(providerId, false);
+    },
+    async setStarred(providerId, starred) {
+      await graph.setFlag(providerId, starred);
+    },
   };
 }
 
