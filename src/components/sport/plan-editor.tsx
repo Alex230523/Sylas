@@ -160,7 +160,15 @@ export function RoutineEditor({ routines, library }: { routines: RoutineRow[]; l
 
 const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 
-export function TrainingSettings({ weekdays, readinessEnabled }: { weekdays: number[]; readinessEnabled: boolean }) {
+export function TrainingSettings({
+  weekdays,
+  readinessEnabled,
+  coachEnabled,
+}: {
+  weekdays: number[];
+  readinessEnabled: boolean;
+  coachEnabled: boolean;
+}) {
   const { busy, error, notice, run } = useAction();
   return (
     <form
@@ -173,6 +181,7 @@ export function TrainingSettings({ weekdays, readinessEnabled }: { weekdays: num
               body: {
                 trainingWeekdays: DAYS.map((_, i) => i + 1).filter((d) => data.get(`jour-${d}`) === "on"),
                 readinessEnabled: data.get("readiness") === "on",
+                coachEnabled: data.get("coach") === "on",
               },
             }),
           "Réglages enregistrés.",
@@ -191,6 +200,10 @@ export function TrainingSettings({ weekdays, readinessEnabled }: { weekdays: num
       </fieldset>
       <label className="toggle">
         <input type="checkbox" name="readiness" defaultChecked={readinessEnabled} /> Proposer une version allégée après une mauvaise nuit
+      </label>
+      <label className="toggle">
+        <input type="checkbox" name="coach" defaultChecked={coachEnabled} /> Proposer une semaine d&apos;entraînement (conseils calculés sur
+        place, sans IA)
       </label>
       <Feedback error={error} notice={notice} />
       <div>

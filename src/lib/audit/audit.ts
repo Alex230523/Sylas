@@ -134,6 +134,7 @@ export const AUDIT_ACTIONS = [
   "sport.run_template_updated",
   "sport.run_template_archived",
   "sport.session_planned",
+  "sport.week_planned",
   "sport.session_cancelled",
   "sport.skill_created",
   "sport.skill_updated",

@@ -11,8 +11,10 @@ import { createTestDatabase, type TestDatabase } from "../support/database";
  * et variante, corrections, muscles et séance suggérée. Données FICTIVES.
  */
 let db: TestDatabase;
-const today = localDate();
-const yesterday = addDays(today, -1);
+// Jour de référence : hier. Une séance « du jour à 6 h 30 » ne peut pas être dans le futur, et le
+// domaine la refuserait si le test tournait entre minuit et l'heure dite.
+const refDay = addDays(localDate(), -1);
+const yesterday = addDays(refDay, -1);
 const agent = { kind: "agent", agentId: "assistant" } as const;
 
 let bench: string;
@@ -115,7 +117,7 @@ describe("séries réelles", () => {
   it("la séance suivante voit la dernière fois et les records ; une variante a les siens", async () => {
     const second = await createManualWorkout(
       db.pool,
-      { sport: "strength", day: today, time: "07:30", durationMinutes: 55, routineId: routineA },
+      { sport: "strength", day: refDay, time: "07:30", durationMinutes: 55, routineId: routineA },
       "owner",
     );
     await addSet(db.pool, second, { exerciseId: bench, amount: 5, load: 65 }, "owner");
@@ -168,8 +170,8 @@ describe("séries réelles", () => {
 
 describe("séance suggérée", () => {
   it("la rotation l'explique, l'historique signale un groupe travaillé récemment", async () => {
-    // Dernière faite : A, aujourd'hui → demain, la rotation propose B (dos).
-    const tomorrow = addDays(today, 1);
+    // Dernière faite : A, le jour de référence → le lendemain, la rotation propose B (dos).
+    const tomorrow = addDays(refDay, 1);
     const b = (await todaySuggestion(db.pool, tomorrow))!;
     expect(b.routineName).toBe("B — Tirage (essai)");
     expect(b.why).toBe("Prochaine séance : B — Tirage (essai), la suivante après A — Poussée (essai) (faite hier).");
@@ -183,7 +185,7 @@ describe("séance suggérée", () => {
     await addSet(db.pool, second, { exerciseId: pullups, amount: 7 }, "owner");
     expect((await todaySuggestion(db.pool, tomorrow))!.overlap).toBe("Déjà travaillé récemment : Dos (hier, A — Poussée (essai)).");
     // Au-delà de deux jours, plus rien à signaler.
-    expect((await todaySuggestion(db.pool, addDays(today, 4)))!.overlap).toBeNull();
+    expect((await todaySuggestion(db.pool, addDays(refDay, 4)))!.overlap).toBeNull();
   });
 });
 

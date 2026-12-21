@@ -250,6 +250,7 @@ const ACTIONS = {
   "sport.run_template.update": sport.updateRunTemplateAction,
   "sport.run_template.archive": sport.archiveRunTemplateAction,
   "sport.session.plan": sport.planSessionAction,
+  "sport.coach.apply": sport.applyWeekAction,
   "sport.session.cancel": sport.cancelPlannedSessionAction,
   "sport.session.complete": sport.completePlannedSessionAction,
   "sport.skill.create": sport.createSkillAction,

@@ -65,7 +65,7 @@ Une catégorie organise des données ; elle ne devient pas un projet. Les maquet
 | 41  | Salle : performances et muscles                             | 40         | **fait**     | voir ci-dessous       |
 | 42  | Course et planification dans l'agenda                       | 13, 40     | **fait**     | voir ci-dessous       |
 | 43  | Objectifs et Hall of Fame                                   | 41, 42     | **fait**     | voir ci-dessous       |
-| 44  | Conseils facultatifs                                        | 41, 42, 43 | à faire      |                       |
+| 44  | Conseils facultatifs                                        | 41, 42, 43 | **fait**     | voir ci-dessous       |
 | 45  | Recette finale des 18 vues                                  | toutes     | à faire      |                       |
 
 Les dépendances sont celles que le plan écrit (« Après 13 », « Après 37 », « Consommer le calcul 25 »…) et celles du code : un composant partagé avant ses usages (la fenêtre du 18 avant les fiches 19 à 22), la règle des catégories (01) avant tout ce qui touche aux projets ou aux catégories.
@@ -1072,6 +1072,34 @@ Il manquait le compte du club, la saison, la ventilation par origine, la sépara
 - E2E `lot-05` « plan 43 » : création avec option décochée, lien direct et retour par Sport, étape, modification vers une date passée, abandon et reprise, temps officiel confirmé sans trophée, option cochée puis trophée, double envoi sans second trophée, retour du Hall of Fame vers la fiche, 1440 et 390 px, axe.
 
 **Non vérifié ici.** Les objectifs réels d'Alex (la migration n'a tourné que sur des bases d'essai) ; la notification « Nouveau trophée » n'est pas envoyée pour une inscription faite par Alex lui-même (la règle trouve le code déjà pris).
+
+## Étape 44 — Conseils facultatifs
+
+**Existant (vérifié sur les branches des étapes 42 et 43, sur `main` f53614c).** Aucune proposition de semaine. Les règles locales existantes étaient la rotation de la salle (la suivante après la dernière faite), les jours d'entraînement (Sport › Plan), la forme du jour (version allégée le matin même), les objectifs (étape 43), les modèles de sortie et les séances prévues reliées à l'agenda (étape 42), et les créneaux libres de l'agenda (`busyBetween`). Côté IA, la politique (ADR 0024, 0028, 0048) ne prévoit aucun usage pour le sport : **rien du sport ni de la santé ne part chez un fournisseur**, et l'accord de l'API Strava interdit d'en nourrir une IA (§ 5.3).
+
+**Ce qui change.**
+
+- **Option « Proposer une semaine d'entraînement », coupée par défaut** (Sport › Plan, « Jours et forme »), par l'action existante `sport.settings.update`. Coupée : la page le dit et l'inscription est refusée.
+- **`/sport/conseils`** (lien « Semaine proposée » sur Sport, palette ⌘K) : une semaine à la fois (`?semaine=`), séances autorisées cochables (salle, course), **calculée sur place par des règles écrites** (`coach.ts`, pur) :
+  - **base** : séances par semaine des quatre semaines d'avant, plus une au plus ; **historique vide** : deux séances courtes (45 min), dit dans « Données manquantes » ;
+  - ce qui est **déjà fait ou prévu** cette semaine compte, et son jour n'est jamais doublé ;
+  - **objectif proche** (course dans la semaine) : deux footings au plus, repos la veille, récupération ensuite, pas de salle ; course dans 8 à 13 jours : ni sortie longue ni fractionné ; plus loin : une sortie longue en fin de semaine et une séance de qualité si l'historique le permet ;
+  - objectif de course ou de course à pied : une séance sur deux en course ; sinon la part de course de l'historique ; objectif de volume en retard : une séance de plus ;
+  - la salle suit la rotation (en sautant les séances types déjà prévues) ; un modèle de sortie absent est remplacé par un footing, jamais par une séance dure, et les raisons suivent la sortie réellement proposée ;
+  - **heure** : l'habituelle de la section (médiane des débuts, au quart d'heure), sinon 18 h, dit ; **chevauchement** : 15 minutes de marge autour de chaque rendez-vous, décalée plus tard par demi-heure jusqu'à 21 h, puis plus tôt depuis 7 h, sinon déplacée à un autre jour d'entraînement libre, sinon pas proposée (dit).
+- **Chaque suggestion explique** son jour, sa séance et son heure ; « Pourquoi » donne la base, la course visée, les données manquantes et le mode de calcul.
+- **Mode local seul, et dit** : aucune voie IA conforme. Une IA réglée ailleurs dans SYLAS n'est pas utilisée ici, et un budget de l'IA épuisé est sans effet ; aucun appel, aucun coût. Le cache de Strava n'est jamais lu, ni aucune mesure de santé (la forme du jour reste celle du matin même). Aucune politique changée.
+- **Prévisualisation puis validation** : chaque ligne se garde ou non, change de jour, d'heure, de durée ou de séance ; « Vérifier avant d'inscrire » montre exactement ce qui sera écrit ; « Inscrire dans l'agenda » passe par `sport.coach.apply` (mêmes droits que `sport.session.plan` : validation pour les agents), **tout ou rien**, chaque séance par `planSession` (étape 42). Le serveur refuse une ligne qui chevauche un rendez-vous ou une autre ligne, sort de la semaine ou du futur. Audit `sport.week_planned` (un nombre).
+
+**Migration** `202612202103_conseils_entrainement` : `sport_settings.coach_enabled` (non par défaut). Part des étapes 42 et 43 : **à fusionner après #167 et #168**.
+
+**Tests.**
+
+- Unitaires (+11, `sport-conseils-44`) : heure habituelle, créneau autour d'un rendez-vous (plus tard, plus tôt, jamais passé) ; semaine depuis l'historique (rotation, sortie longue en dernier, heures) ; historique vide ; objectif proche ; course dans dix jours ; chevauchement (décalée, jour plein déplacé, deux suggestions jamais l'une sur l'autre) ; déjà fait ou prévu ; séances autorisées ; jours et modèles absents ; modèle manquant sans séance dure à la place.
+- Intégration (+5, `sport-conseils`) : option coupée (rien proposé, inscription refusée) ; historique vide, puis **budget de l'IA épuisé et une sortie de 30 km dans le cache de Strava** sans aucun effet, zéro appel d'IA ; objectif proche avec l'heure habituelle de l'historique ; chevauchement décalé, inscription refusée tout ou rien (rendez-vous, deux lignes l'une sur l'autre, hors semaine), puis inscrite et jamais reproposée ; salle seule suivant la rotation.
+- E2E `lot-05` « plan 44 » : page coupée par défaut, option activée dans Sport › Plan, semaine expliquée, une ligne déplacée sur un rendez-vous refusée sans rien écrire, corrigée, vérifiée puis inscrite, zéro appel d'IA, 1440 et 390 px, axe.
+
+**Non vérifié ici.** Les vraies semaines d'Alex (règles éprouvées sur des données fictives) ; la durée d'une séance type est fixée à 60 minutes (une séance type n'a pas de durée en base).
 
 ## Hors plan — intégration du module Messages (19/12/2026)
 

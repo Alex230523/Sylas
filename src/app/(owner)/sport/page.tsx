@@ -92,7 +92,17 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
           <OverviewPanel overview={summary} base="/sport" />
         </Panel>
 
-        <Panel id="prevues" title="Séances prévues" span={12} aside={<Link href="/sport/planifier">Planifier</Link>}>
+        <Panel
+          id="prevues"
+          title="Séances prévues"
+          span={12}
+          aside={
+            <span className="cluster">
+              <Link href="/sport/conseils">Semaine proposée</Link>
+              <Link href="/sport/planifier">Planifier</Link>
+            </span>
+          }
+        >
           {planned.length === 0 ? (
             <Empty>
               Rien de prévu ces deux semaines. <Link href="/sport/planifier">Planifier une séance</Link> la met dans l&apos;agenda.

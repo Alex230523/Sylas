@@ -45,7 +45,11 @@ export default async function PlanPage() {
           <RoutineEditor routines={routines} library={library} />
         </Panel>
         <Panel id="jours" title="Jours et forme" span={6}>
-          <TrainingSettings weekdays={settings.trainingWeekdays} readinessEnabled={settings.readinessEnabled} />
+          <TrainingSettings
+            weekdays={settings.trainingWeekdays}
+            readinessEnabled={settings.readinessEnabled}
+            coachEnabled={settings.coachEnabled}
+          />
           <p className="tiny soft" style={{ marginTop: 12 }}>
             Forme du jour : après une nuit courte, une variabilité cardiaque en baisse ou un pouls au repos plus haut que d&apos;habitude
             (mesures d&apos;Apple Santé), la version allégée de la séance prévue est proposée. Ce n&apos;est pas un avis médical.

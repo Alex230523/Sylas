@@ -60,7 +60,8 @@ export function SportSectionView({
             <ul className="list" aria-label={`Séances — ${title}`}>
               {workouts.map((w) => (
                 <li key={w.id} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-                  <span>
+                  {/* Le lien est suivi de texte dans la même ligne : souligné, comme dans une phrase (axe, link-in-text-block). */}
+                  <span className="inline-links">
                     <Link href={`/sport/seances/${w.id}`}>{w.title}</Link>{" "}
                     <span className="tiny muted">
                       {sportLabel(w.sport)} · {formatDayYear(w.day)}
