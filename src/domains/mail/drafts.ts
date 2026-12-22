@@ -156,7 +156,9 @@ export async function proposeReply(
     const row = open
       ? (
           await client.query<DraftRow>(
-            `UPDATE mail_drafts SET body = $2, ai_generated = true, status = 'draft', last_error = NULL WHERE id = $1 RETURNING ${COLUMNS}`,
+            // Le texte proposé remplace le document de la fenêtre de rédaction (révision suivante : une fenêtre ouverte le voit).
+            `UPDATE mail_drafts SET body = $2, document = NULL, revision = revision + 1, ai_generated = true, status = 'draft', last_error = NULL
+              WHERE id = $1 RETURNING ${COLUMNS}`,
             [open.id, body],
           )
         ).rows[0]!
@@ -207,7 +209,9 @@ export async function saveDraft(db: Queryable, mailItemId: string, input: z.inpu
             // « Modifié par Alex » seulement si le texte, l'objet ou les destinataires ont changé.
             `UPDATE mail_drafts SET
                edited_by_owner = edited_by_owner OR to_addresses <> $2::jsonb OR cc_addresses <> $3::jsonb OR subject <> $4 OR body <> $5,
-               to_addresses = $2, cc_addresses = $3, subject = $4, body = $5, follow_up = $6, status = 'draft', last_error = NULL
+               to_addresses = $2, cc_addresses = $3, subject = $4, body = $5, follow_up = $6, status = 'draft', last_error = NULL,
+               -- Écrit en texte : le document de la fenêtre de rédaction ne vaut plus (révision suivante).
+               document = NULL, revision = revision + 1
              WHERE id = $1 RETURNING ${COLUMNS}`,
             [open.id, ...values],
           )

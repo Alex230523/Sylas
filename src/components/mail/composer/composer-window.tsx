@@ -1,19 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { checkDoc, renderText, type ComposeDoc } from "@/domains/mail/compose-doc";
+import { sendChecks } from "@/domains/mail/compose-checks";
+import { textOnlyLosses, type SendFormat } from "@/domains/mail/send-format";
 import { api, ApiError } from "../../use-api";
 import { BlockEditor } from "./block-editor";
 import { ComposePreview } from "./compose-preview";
+import { AccountField, OriginalQuote, TextOnlyNotice, useAccountChoice } from "./composer-extras";
 
 /**
  * Une fenêtre de rédaction (Communication V7, M11) : De, À, Cc / Cci dépliables, Objet, éditeur ; barre du bas avec
  * Envoyer, Insérer un bouton, Aperçu. Chaque brouillon a son identifiant et s'enregistre de lui-même, avec la révision
  * qu'il modifie : une autre fenêtre qui a écrit entre-temps n'est jamais écrasée en silence. Fermer garde le
  * brouillon ; « Supprimer le brouillon » le supprime. Un clic sur Envoyer n'envoie qu'une fois.
+ *
+ * 07B : la même fenêtre écrit une réponse (compte figé, citation protégée, « Suivre la réponse ») ou un transfert ;
+ * le compte d'une nouvelle rédaction est proposé selon le projet et les destinataires ; les contrôles facultatifs
+ * (`sendChecks`) tournent en local avant l'envoi ; un compte texte seul demande un accord explicite.
  */
 export type ComposeContext = {
-  accounts: { id: string; label: string; address: string; contextId: string | null }[];
+  accounts: { id: string; label: string; address: string; contextId: string | null; sendFormat: SendFormat }[];
   projects: { id: string; label: string }[];
 };
 export type ComposeInitial = {
@@ -26,6 +33,10 @@ export type ComposeInitial = {
   subject: string;
   document: ComposeDoc;
   contextId: string | null;
+  kind: "new" | "reply" | "forward";
+  followUp: boolean;
+  /** La citation protégée d'une réponse ou d'un transfert, et de quoi faire les contrôles locaux. */
+  original: { quote: string; text: string; attachments: number } | null;
 };
 export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
@@ -47,6 +58,11 @@ export function parseRecipients(text: string): { valid: Address[]; invalid: stri
   return { valid, invalid };
 }
 export const formatRecipients = (list: Address[]) => list.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)).join(", ");
+
+/** Aujourd'hui à Bruxelles (AAAA-MM-JJ) : l'année d'une date écrite sans année dans le contrôle jour / date. */
+const brusselsToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
+
+type Problems = { errors: string[]; warnings: string[]; textOnly: string[] };
 
 const SAVE_LABELS: Record<SaveState, string> = {
   idle: "Pas encore enregistré",
@@ -82,13 +98,17 @@ export function ComposerWindow({
   const [saveState, setSaveState] = useState<SaveState>(initial.id ? "saved" : "idle");
   const [insertSignal, setInsertSignal] = useState(0);
   const [preview, setPreview] = useState(false);
-  const [problems, setProblems] = useState<{ errors: string[]; warnings: string[] } | null>(null);
+  const [problems, setProblems] = useState<Problems | null>(null);
+  // Une rédaction reprise, une réponse ou un transfert ont déjà leur compte : seul un nouveau mail vierge en reçoit un.
+  const [manualAccount, setManualAccount] = useState(Boolean(initial.id) || initial.kind !== "new");
+  const [previewText, setPreviewText] = useState(false);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
   const [draftId, setDraftId] = useState(initial.id);
   const state = useRef({ id: initial.id, revision: initial.revision, saving: false, pending: false, dirty: false });
   const formRef = useRef(form);
   const first = useRef(true);
+  const autosave = useRef<number | null>(null);
 
   const report = (next: SaveState) => {
     setSaveState(next);
@@ -117,6 +137,7 @@ export function ComposerWindow({
           subject: f.subject,
           document: f.document,
           contextId: f.contextId,
+          followUp: f.followUp,
         },
       });
       state.current.id = composition.id;
@@ -145,12 +166,21 @@ export function ComposerWindow({
     }
     state.current.dirty = true;
     const timer = window.setTimeout(() => void save(), 1000);
+    autosave.current = timer;
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- save lit l'état par référence
   }, [form]);
 
   const set = (patch: Partial<ComposeInitial>) => setForm((f) => ({ ...f, ...patch }));
   const account = ctx.accounts.find((a) => a.id === form.connectorId);
+  const addresses = [form.to, form.cc].flatMap((t) => parseRecipients(t).valid.map((a) => a.address));
+  const choice = useAccountChoice(form.kind === "new" ? form.contextId : null, form.kind === "new" ? addresses : []);
+  const textOnly = account?.sendFormat === "text";
+  const losses = textOnly ? textOnlyLosses(form.document) : [];
+  const pickAccount = useCallback((id: string, byHand: boolean) => {
+    if (byHand) setManualAccount(true);
+    setForm((f) => ({ ...f, connectorId: id }));
+  }, []);
 
   const keepMine = async () => {
     if (!state.current.id) return;
@@ -159,7 +189,7 @@ export function ComposerWindow({
     await save();
   };
 
-  const trySend = async (confirmed: boolean) => {
+  const trySend = async (confirmed: boolean, acceptTextOnly = false) => {
     setMessage("");
     const recipients = [form.to, form.cc, form.bcc].map(parseRecipients);
     const errors = [
@@ -170,24 +200,46 @@ export function ComposerWindow({
         .filter((i) => i.level === "error")
         .map((i) => i.message),
     ];
+    // Contrôles facultatifs, recalculés à chaque essai (donc après chaque correction), en local.
     const warnings = [
       ...(!form.subject.trim() ? ["Le mail n'a pas d'objet."] : []),
       ...checkDoc(form.document)
         .filter((i) => i.level === "warning")
         .map((i) => i.message),
+      ...sendChecks({
+        text: renderText(form.document),
+        kind: form.kind,
+        to: recipients[0]!.valid,
+        cc: recipients[1]!.valid,
+        bcc: recipients[2]!.valid,
+        originalText: form.original?.text ?? null,
+        attachments: 0,
+        originalAttachments: form.original?.attachments ?? 0,
+        today: brusselsToday(),
+        connectorId: form.connectorId,
+        contextId: form.contextId,
+        projectUsage: choice.projectUsage,
+        accountLabels: Object.fromEntries(ctx.accounts.map((a) => [a.id, a.label])),
+      }).map((c) => c.message),
     ];
-    if (errors.length || (warnings.length && !confirmed)) {
-      setProblems({ errors, warnings });
+    const needsTextOnly = losses.length > 0 && !acceptTextOnly;
+    if (errors.length || (warnings.length && !confirmed) || needsTextOnly) {
+      setProblems({ errors, warnings: confirmed ? [] : warnings, textOnly: needsTextOnly ? losses : [] });
       return;
     }
     setProblems(null);
     setSending(true);
     try {
+      // L'enregistrement automatique en attente partirait pendant l'envoi et changerait la révision envoyée.
+      if (autosave.current !== null) window.clearTimeout(autosave.current);
       if (state.current.dirty || !state.current.id || state.current.saving) {
         while (state.current.saving) await new Promise((r) => setTimeout(r, 50));
         if (!(await save())) throw new Error("Le brouillon n'a pas pu être enregistré : l'envoi attend.");
       }
-      await api(`/api/mails/redaction/${state.current.id}/envoyer`, { body: { revision: state.current.revision } });
+      while (state.current.saving) await new Promise((r) => setTimeout(r, 50));
+      await api(`/api/mails/redaction/${state.current.id}/envoyer`, {
+        body: { revision: state.current.revision, ...(acceptTextOnly ? { acceptTextOnly: true } : {}) },
+      });
       onSent();
     } catch (error) {
       setMessage((error as Error).message || "L'envoi n'a pas pu partir.");
@@ -195,7 +247,7 @@ export function ComposerWindow({
     }
   };
 
-  const title = form.subject.trim() || "Nouveau mail";
+  const title = form.subject.trim() || (form.kind === "reply" ? "Réponse" : form.kind === "forward" ? "Transfert" : "Nouveau mail");
   return (
     <section
       className="composer-window"
@@ -246,16 +298,14 @@ export function ComposerWindow({
       )}
       <div className="composer-body">
         <div className="composer-fields">
-          <label className="composer-field">
-            <span>De</span>
-            <select className="select" value={form.connectorId} onChange={(e) => set({ connectorId: e.target.value })}>
-              {ctx.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.label} — {a.address}
-                </option>
-              ))}
-            </select>
-          </label>
+          <AccountField
+            accounts={ctx.accounts}
+            value={form.connectorId}
+            locked={form.kind === "reply"}
+            choice={choice}
+            manual={manualAccount}
+            onPick={pickAccount}
+          />
           <label className="composer-field">
             <span>À</span>
             <input className="input" value={form.to} onChange={(e) => set({ to: e.target.value })} placeholder="nom@exemple.be, …" />
@@ -294,26 +344,78 @@ export function ComposerWindow({
             </label>
           )}
         </div>
+        {textOnly && (
+          <TextOnlyNotice
+            losses={losses}
+            onPreview={() => {
+              setPreviewText(true);
+              setPreview(true);
+            }}
+          />
+        )}
         <BlockEditor
           doc={form.document}
           onChange={(document) => set({ document })}
           insertSignal={insertSignal}
           label={`Message : ${title}`}
         />
+        {form.kind !== "new" && form.original && (
+          <OriginalQuote kind={form.kind} quote={form.original.quote} attachments={form.original.attachments} />
+        )}
+        {form.kind === "reply" && (
+          <label className="toggle composer-follow">
+            <input type="checkbox" checked={form.followUp} onChange={(e) => set({ followUp: e.target.checked })} />
+            <span>Suivre la réponse (tâche en attente, relance proposée après 5 jours)</span>
+          </label>
+        )}
       </div>
       {problems && (
         <div className="composer-problems" role="alert">
-          {problems.errors.length > 0 ? <p>Avant d&apos;envoyer :</p> : <p>À vérifier :</p>}
-          <ul>
-            {[...problems.errors, ...problems.warnings].map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
+          {problems.errors.length > 0 ? <p>Avant d&apos;envoyer :</p> : problems.warnings.length > 0 ? <p>À vérifier :</p> : null}
+          {problems.errors.length + problems.warnings.length > 0 && (
+            <ul>
+              {[...problems.errors, ...problems.warnings].map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+          {problems.errors.length === 0 && problems.textOnly.length > 0 && (
+            <>
+              <p>Ce compte n&apos;envoie que du texte :</p>
+              <ul>
+                {problems.textOnly.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </>
+          )}
           <div className="cluster">
             <button type="button" className="btn small" onClick={() => setProblems(null)}>
               Corriger
             </button>
-            {problems.errors.length === 0 && (
+            {problems.errors.length === 0 && problems.textOnly.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className="btn small"
+                  onClick={() => {
+                    setPreviewText(true);
+                    setPreview(true);
+                  }}
+                >
+                  Voir l&apos;aperçu en texte seul
+                </button>
+                {form.kind !== "reply" && ctx.accounts.length > 1 && (
+                  <button type="button" className="btn small" onClick={() => setProblems(null)}>
+                    Changer de compte
+                  </button>
+                )}
+                <button type="button" className="btn small primary" onClick={() => void trySend(true, true)}>
+                  Envoyer en texte seul
+                </button>
+              </>
+            )}
+            {problems.errors.length === 0 && problems.textOnly.length === 0 && (
               <button type="button" className="btn small primary" onClick={() => void trySend(true)}>
                 Poursuivre l&apos;envoi
               </button>
@@ -353,7 +455,13 @@ export function ComposerWindow({
       </footer>
       <ComposePreview
         open={preview}
-        onClose={() => setPreview(false)}
+        onClose={() => {
+          setPreview(false);
+          setPreviewText(false);
+        }}
+        textOnly={textOnly}
+        startOnText={previewText}
+        quote={form.original?.quote ?? null}
         doc={form.document}
         subject={form.subject}
         from={account ? `${account.label} <${account.address}>` : ""}

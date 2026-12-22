@@ -10403,6 +10403,63 @@ strong.pw-amount {
   overflow-wrap: anywhere;
   font-size: 13px;
 }
+/* Communication V7, 07B : réponse, transfert, compte proposé, texte seul. */
+.composer-from {
+  margin: 0;
+  min-height: 40px;
+}
+.composer-account-conflict,
+.composer-account-note {
+  margin: 0;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.composer-account-conflict .btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.composer-original {
+  margin: 8px 0 0 52px;
+  border-left: 2px solid var(--border);
+  padding-left: 12px;
+}
+.composer-original summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--muted);
+}
+.composer-original-text {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--muted);
+}
+.composer-original-note {
+  margin: 0 0 4px;
+  color: var(--amber-ink);
+}
+.composer-text-only ul,
+.composer-problems ul {
+  padding-left: 18px;
+}
+.composer-follow {
+  margin: 8px 0 0 52px;
+}
+/* Lien vers la fiche de l'expéditeur, en petit texte : sa cible garde 24 px de haut (WCAG 2.2, 2.5.8). */
+.mail-sender-card {
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
+}
+.thread-reply {
+  margin: 8px 0;
+  gap: 6px;
+}
 .mail-compositions {
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);

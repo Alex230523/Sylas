@@ -3,9 +3,11 @@ import { discardDraft, draftInputSchema, queueReply, saveDraft } from "../domain
 import {
   compositionSaveInput,
   compositionSendInput,
+  compositionStartInput,
   discardComposition,
   saveComposition,
   sendComposition,
+  startComposition,
 } from "../domains/mail/compositions";
 import { setMailHandled } from "../domains/mail/inbox";
 import { queueArchive, retryReply } from "../domains/mail/outbox";
@@ -98,10 +100,20 @@ export const saveCompositionAction = defineAction({
   run: ({ db, actor }, input) => saveComposition(db, input, actor),
 });
 
+export const startCompositionAction = defineAction({
+  name: "mail.compose.start",
+  module: "mails",
+  summary: "Ouvrir une réponse, une réponse à tous ou un transfert dans la fenêtre de rédaction (rien n'est envoyé)",
+  effect: "create",
+  agents: "autonomous",
+  input: compositionStartInput,
+  run: ({ db, actor }, input) => startComposition(db, input, actor),
+});
+
 export const sendCompositionAction = defineAction({
   name: "mail.compose.send",
   module: "mails",
-  summary: "Envoyer un nouveau mail rédigé dans SYLAS (une seule fois, même après un double clic)",
+  summary: "Envoyer un mail rédigé dans SYLAS — nouveau, réponse ou transfert (une seule fois, même après un double clic)",
   effect: "create",
   agents: "validation",
   input: compositionSendInput,
@@ -111,7 +123,7 @@ export const sendCompositionAction = defineAction({
 export const discardCompositionAction = defineAction({
   name: "mail.compose.discard",
   module: "mails",
-  summary: "Supprimer un nouveau mail en cours de rédaction",
+  summary: "Supprimer un mail en cours de rédaction",
   effect: "delete",
   agents: "validation",
   input: z.strictObject({ id: z.uuid() }),

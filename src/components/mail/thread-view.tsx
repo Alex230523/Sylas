@@ -7,6 +7,7 @@ import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
 import { PersonCardButton } from "../crm/person-card";
 import { MailBody } from "./mail-detail";
+import { openReply } from "./composer/composer-host";
 
 /**
  * Le fil ouvert à droite des Mails (Communication V7, M6 et M7). Les messages vont du plus ancien au plus récent ;
@@ -235,6 +236,20 @@ function ThreadMessage({
               ))}
             </ul>
           )}
+          <div className="cluster thread-reply" role="group" aria-label="Répondre à ce message">
+            <button type="button" className="btn small" onClick={() => openReply(m.id, "reply")}>
+              Répondre
+            </button>
+            {/* « À tous » n'a de sens que s'il y a d'autres destinataires que soi et l'expéditeur. */}
+            {(m.cc || m.to.includes(",")) && (
+              <button type="button" className="btn small" onClick={() => openReply(m.id, "reply_all")}>
+                Répondre à tous
+              </button>
+            )}
+            <button type="button" className="btn small" onClick={() => openReply(m.id, "forward")}>
+              Transférer
+            </button>
+          </div>
           <p className="tiny">
             <Link href={`/mails/${m.id}`}>Ouvrir ce mail seul</Link>
             {suspended && <span className="muted"> · laissé non lu jusqu&apos;à la prochaine ouverture</span>}

@@ -16,9 +16,47 @@ type Entry = { key: string; id: string | null; subject: string; state: SaveState
 const STORAGE = "sylas.redaction.ouvertes";
 const MAX_TABS = 3;
 
-export function openComposer(id?: string) {
-  window.dispatchEvent(new CustomEvent("sylas:compose", { detail: { id: id ?? null } }));
+type ComposeRequest = { id: string | null; reload?: boolean; from?: { mailItemId: string; mode: "reply" | "reply_all" | "forward" } };
+
+export function openComposer(id?: string, options: { reload?: boolean } = {}) {
+  window.dispatchEvent(new CustomEvent<ComposeRequest>("sylas:compose", { detail: { id: id ?? null, ...options } }));
 }
+
+/** Répondre, répondre à tous ou transférer un mail dans la fenêtre de rédaction (07B). */
+export function openReply(mailItemId: string, mode: "reply" | "reply_all" | "forward", options: { reload?: boolean } = {}) {
+  window.dispatchEvent(new CustomEvent<ComposeRequest>("sylas:compose", { detail: { id: null, from: { mailItemId, mode }, ...options } }));
+}
+
+type CompositionView = {
+  id: string;
+  kind: "new" | "reply" | "forward";
+  followUp: boolean;
+  original: { quote: string; text: string; attachments: number } | null;
+  revision: number;
+  connectorId: string;
+  to: { name: string | null; address: string }[];
+  cc: { name: string | null; address: string }[];
+  bcc: { name: string | null; address: string }[];
+  subject: string;
+  document: ComposeInitial["document"];
+  contextId: string | null;
+  status: string;
+};
+
+const initialOf = (c: CompositionView): ComposeInitial => ({
+  id: c.id,
+  revision: c.revision,
+  connectorId: c.connectorId,
+  to: formatRecipients(c.to),
+  cc: formatRecipients(c.cc),
+  bcc: formatRecipients(c.bcc),
+  subject: c.subject,
+  document: c.document,
+  contextId: c.contextId,
+  kind: c.kind,
+  followUp: c.followUp,
+  original: c.original ? { quote: c.original.quote, text: c.original.text, attachments: c.original.attachments } : null,
+});
 
 function readStored(): { key: string; id: string }[] {
   try {
@@ -46,34 +84,15 @@ export function ComposerHost() {
           return c;
         });
 
-  const load = async (key: string, id: string | null, c: ComposeContext) => {
+  const load = async (key: string, id: string | null, c: ComposeContext, from?: ComposeRequest["from"]) => {
     let initial: ComposeInitial;
-    if (id) {
-      const { composition } = await api<{
-        composition: {
-          revision: number;
-          connectorId: string;
-          to: { name: string | null; address: string }[];
-          cc: { name: string | null; address: string }[];
-          bcc: { name: string | null; address: string }[];
-          subject: string;
-          document: ComposeInitial["document"];
-          contextId: string | null;
-          status: string;
-        };
-      }>(`/api/mails/redaction/${id}`);
+    if (from) {
+      const { composition } = await api<{ composition: CompositionView }>("/api/mails/redaction/depuis", { body: from });
+      initial = initialOf(composition);
+    } else if (id) {
+      const { composition } = await api<{ composition: CompositionView }>(`/api/mails/redaction/${id}`);
       if (composition.status !== "draft" && composition.status !== "failed") throw new Error("déjà parti");
-      initial = {
-        id,
-        revision: composition.revision,
-        connectorId: composition.connectorId,
-        to: formatRecipients(composition.to),
-        cc: formatRecipients(composition.cc),
-        bcc: formatRecipients(composition.bcc),
-        subject: composition.subject,
-        document: composition.document,
-        contextId: composition.contextId,
-      };
+      initial = initialOf(composition);
     } else {
       const account = c.accounts[0];
       if (!account) throw new Error("aucun compte");
@@ -87,28 +106,49 @@ export function ComposerHost() {
         subject: "",
         document: { v: DOC_VERSION, blocks: [{ id: "p-1", type: "paragraph", runs: [] }] },
         contextId: account.contextId && c.projects.some((p) => p.id === account.contextId) ? account.contextId : null,
+        kind: "new",
+        followUp: false,
+        original: null,
       };
     }
-    setEntries((list) => list.map((e) => (e.key === key ? { ...e, initial, subject: initial.subject } : e)));
+    setEntries((list) => list.map((e) => (e.key === key ? { ...e, id: initial.id, initial, subject: initial.subject } : e)));
+    return initial.id;
   };
 
-  const open = async (id: string | null) => {
+  const open = async (request: ComposeRequest) => {
+    const { id, from, reload } = request;
     const existing = id ? entries.find((e) => e.id === id) : null;
-    if (existing) return setActive(existing.key);
+    // Une fenêtre déjà ouverte sur ce brouillon : la remettre au premier plan, ou la recharger (texte proposé par l'IA).
+    if (existing && !reload) return setActive(existing.key);
     const key = `w-${Math.random().toString(36).slice(2, 9)}`;
-    setEntries((list) => [...list, { key, id, subject: "", state: id ? "saved" : "idle", initial: null }]);
+    setEntries((list) => [
+      ...list.filter((e) => e.key !== existing?.key),
+      { key, id, subject: "", state: id ? "saved" : "idle", initial: null },
+    ]);
     setActive(key);
     try {
       const c = await loadCtx();
-      if (!c.accounts.length) {
-        setNotice("Branche d'abord un compte de mail pour écrire un nouveau mail.");
+      // Une réponse ou un transfert partent du compte qui a reçu le mail, même s'il n'est plus relevé.
+      if (!c.accounts.length && !from && !id) {
+        setNotice("Branche d'abord un compte de mail pour écrire un mail.");
         setEntries((list) => list.filter((e) => e.key !== key));
         return;
       }
-      await load(key, id, c);
-    } catch {
+      const loaded = await load(key, id, c, from);
+      // Une réponse déjà ouverte dans une autre fenêtre : une seule fenêtre par brouillon.
+      setEntries((list) => {
+        const twin = list.find((e) => e.key !== key && e.id && e.id === loaded);
+        return twin ? list.filter((e) => e.key !== twin.key) : list;
+      });
+    } catch (error) {
       setEntries((list) => list.filter((e) => e.key !== key));
-      setNotice(id ? "Ce brouillon n'est plus disponible." : "La fenêtre de rédaction n'a pas pu s'ouvrir.");
+      setNotice(
+        error instanceof Error && from && error.message
+          ? error.message
+          : id
+            ? "Ce brouillon n'est plus disponible."
+            : "La fenêtre de rédaction n'a pas pu s'ouvrir.",
+      );
     }
   };
 
@@ -126,7 +166,7 @@ export function ComposerHost() {
   }, []);
 
   useEffect(() => {
-    const handler = (e: Event) => void open((e as CustomEvent<{ id: string | null }>).detail?.id ?? null);
+    const handler = (e: Event) => void open((e as CustomEvent<ComposeRequest>).detail ?? { id: null });
     window.addEventListener("sylas:compose", handler);
     return () => window.removeEventListener("sylas:compose", handler);
   });
@@ -151,7 +191,7 @@ export function ComposerHost() {
   const shown = tabs.slice(-MAX_TABS);
   const grouped = tabs.slice(0, Math.max(0, tabs.length - MAX_TABS));
   const tabLabel = (e: Entry) =>
-    `${e.subject.trim() || "Nouveau mail"}${e.state === "error" || e.state === "conflict" ? " (à vérifier)" : ""}`;
+    `${e.subject.trim() || (e.initial?.kind === "reply" ? "Réponse" : e.initial?.kind === "forward" ? "Transfert" : "Nouveau mail")}${e.state === "error" || e.state === "conflict" ? " (à vérifier)" : ""}`;
 
   return (
     <>
@@ -185,7 +225,11 @@ export function ComposerHost() {
                 onSaved={(id, subject, state) =>
                   setEntries((list) => list.map((x) => (x.key === e.key ? { ...x, id, subject, state } : x)))
                 }
-                onSent={() => remove(e.key, "Mail placé dans la boîte d'envoi : il part au prochain passage du compte.")}
+                onSent={() => {
+                  remove(e.key, "Mail placé dans la boîte d'envoi : il part au prochain passage du compte.");
+                  // Les écrans qui montrent l'état d'une réponse (page du mail) se mettent à jour.
+                  window.dispatchEvent(new CustomEvent("sylas:compose-sent"));
+                }}
                 onDiscarded={() => remove(e.key, "Brouillon supprimé.")}
               />
             </div>

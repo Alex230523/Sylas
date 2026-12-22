@@ -9,7 +9,13 @@ import { gmailConnector } from "@/connectors/gmail";
 import { outlookConnector } from "@/connectors/outlook";
 import { runConnectorPush } from "@/connectors/runner";
 import { getConnector } from "@/connectors/store";
-import { getComposition, saveComposition, sendComposition } from "@/domains/mail/compositions";
+import { getComposition, saveComposition, sendComposition, startComposition } from "@/domains/mail/compositions";
+import { suggestAccount } from "@/domains/mail/account-choice";
+import { saveDraft } from "@/domains/mail/drafts";
+import { applyRemoteMessage } from "@/domains/mail/mailbox";
+import type { NormalizedMessage } from "@/domains/mail/message";
+import { withTransaction } from "@/lib/db";
+import { listEvents } from "@/lib/events/events";
 import type { ComposeDoc } from "@/domains/mail/compose-doc";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 import { FakeMailProviders } from "../support/fake-mail";
@@ -189,7 +195,7 @@ describe("Rédaction d'un nouveau mail et bouton cliquable (07A)", () => {
     expect(html).not.toMatch(/b-1|p-1|data-|<script|<form|<input|onclick/i);
     expect((await getComposition(db.pool, id))!.status).toBe("sent");
     const entry = (await listAudit(db.pool, { limit: 20 })).find((a) => a.action === "mail.composition_queued")!;
-    expect(entry.details).toEqual({ connectorId: gmailId, recipients: 2, buttons: 1 });
+    expect(entry.details).toEqual({ connectorId: gmailId, kind: "new", recipients: 2, buttons: 1 });
     expect(JSON.stringify(entry)).not.toContain("example.test/inscription");
   });
 
@@ -290,5 +296,198 @@ describe("Rédaction d'un nouveau mail et bouton cliquable (07A)", () => {
     await expect(
       saveComposition(db.pool, { connectorId: gmailId, document: invitation(), contextId: "famille" }, "owner"),
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  });
+});
+
+/** Un mail reçu sur un compte (relève simulée), rangé ou non dans un projet. */
+async function receive(connectorId: string, providerId: string, patch: Partial<NormalizedMessage> = {}, contextId: string | null = null) {
+  const at = new Date("2026-12-20T09:00:00Z");
+  const message: NormalizedMessage = {
+    providerId,
+    threadId: `t-${providerId}`,
+    messageIdHeader: `<${providerId}@mail.example.test>`,
+    inReplyTo: null,
+    references: null,
+    folder: "inbox",
+    labels: ["INBOX"],
+    from: { name: "Camille Exemple", address: "camille@example.test" },
+    to: [{ name: "Alex", address: "alex.gmail@example.test" }],
+    cc: [],
+    replyTo: [],
+    subject: "Tournoi du samedi",
+    snippet: "",
+    bodyText: "Bonjour Alex,\nLa location coûte 125,50 €.\nCamille",
+    bodyHtml: null,
+    receivedAt: at,
+    sentAt: at,
+    isRead: true,
+    isStarred: false,
+    attachments: [],
+    listUnsubscribe: null,
+    listId: null,
+    isBulk: false,
+    sizeBytes: 1024,
+    ...patch,
+  };
+  await withTransaction(db.pool, (client) =>
+    applyRemoteMessage(client, { connectorId, contextId, actor: "owner", triageEnabled: false, triageFrom: at }, message),
+  );
+  return (await db.pool.query<{ item_id: string }>(`SELECT item_id FROM mail_messages WHERE provider_id = $1`, [providerId])).rows[0]!
+    .item_id;
+}
+
+const text = (t: string, extra: Partial<{ b: true }> = {}): ComposeDoc => ({
+  v: 2,
+  blocks: [{ id: "p-1", type: "paragraph", runs: [{ text: t, ...extra }] }],
+});
+
+describe("Réponses et transferts dans la fenêtre de rédaction (07B, seconde partie)", () => {
+  it("répondre à tous : bon compte, destinataires sans soi ; dans le fil chez Gmail, citation protégée, suivi", async () => {
+    const own = (await getComposition(
+      db.pool,
+      (await saveComposition(db.pool, { connectorId: gmailId, document: text("x") }, "owner")).id,
+    ))!.accountAddress;
+    const mail = await receive(gmailId, "g-r1", {
+      to: [
+        { name: "Alex", address: own.toUpperCase() },
+        { name: "Bo", address: "bo@example.test" },
+      ],
+      cc: [{ name: null, address: "lea@example.test" }],
+    });
+    const reply = await startComposition(db.pool, { mailItemId: mail, mode: "reply_all" }, "owner");
+    expect(reply).toMatchObject({ kind: "reply", replyAll: true, connectorId: gmailId, subject: "Re: Tournoi du samedi" });
+    expect(reply.to.map((a) => a.address)).toEqual(["camille@example.test"]);
+    expect(reply.cc.map((a) => a.address)).toEqual(["bo@example.test", "lea@example.test"]);
+    expect(reply.original!.quote).toMatch(/Camille Exemple <camille@example\.test> a écrit :\n> Bonjour Alex,/);
+    // Le brouillon ouvert du mail est repris, pas doublé.
+    expect((await startComposition(db.pool, { mailItemId: mail, mode: "reply" }, "owner")).id).toBe(reply.id);
+    await expect(
+      saveComposition(db.pool, { id: reply.id, revision: reply.revision, connectorId: outlookId, document: text("x") }, "owner"),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const saved = await saveComposition(
+      db.pool,
+      {
+        id: reply.id,
+        revision: reply.revision,
+        connectorId: gmailId,
+        to: reply.to,
+        cc: reply.cc,
+        subject: reply.subject,
+        document: text("D'accord pour samedi.", { b: true }),
+        followUp: true,
+      },
+      "owner",
+    );
+    expect(saved.followUp).toBe(true);
+    await sendComposition(db.pool, { id: saved.id, revision: saved.revision }, "owner");
+    const before = fake.gmailSent.length;
+    await push(gmailId, gmailDef());
+    const sent = fake.gmailSent[before]!;
+    expect(sent.threadId).toBe("t-g-r1");
+    expect(sent.raw).toMatch(/^In-Reply-To: <g-r1@mail\.example\.test>$/m);
+    const { text: plain, html } = parts(sent.raw);
+    expect(plain).toMatch(/D'accord pour samedi\.\r?\n\r?\nLe .* Camille Exemple <camille@example\.test> a écrit :/);
+    expect(html).toContain("<strong>D'accord pour samedi.</strong>");
+    expect(html).toContain("<blockquote");
+    const events = await listEvents(db.pool, { type: "mail.sent", itemId: mail });
+    expect(events[0]!.payload).toMatchObject({ followUp: true });
+    expect((await db.pool.query(`SELECT handled_at FROM mail_messages WHERE item_id = $1`, [mail])).rows[0].handled_at).not.toBeNull();
+  });
+
+  it("transférer : nouveau mail hors du fil, objet « Fwd: », en-tête du message transféré, pièces non reprises dites", async () => {
+    const mail = await receive(gmailId, "g-f1", {
+      attachments: [{ id: "a1", filename: "plan.pdf", mimeType: "application/pdf", size: 1200, inline: false }],
+    });
+    const forward = await startComposition(db.pool, { mailItemId: mail, mode: "forward" }, "owner");
+    expect(forward).toMatchObject({ kind: "forward", subject: "Fwd: Tournoi du samedi", to: [], connectorId: gmailId });
+    expect(forward.original!.attachments).toBe(1);
+    expect(forward.original!.quote.split("\n")[0]).toBe("---------- Message transféré ----------");
+    await expect(sendComposition(db.pool, { id: forward.id, revision: forward.revision }, "owner")).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    const saved = await saveComposition(
+      db.pool,
+      {
+        id: forward.id,
+        revision: forward.revision,
+        connectorId: gmailId,
+        to: [{ name: null, address: "staff@example.test" }],
+        subject: forward.subject,
+        document: text("Pour info."),
+      },
+      "owner",
+    );
+    await sendComposition(db.pool, { id: saved.id, revision: saved.revision }, "owner");
+    const before = fake.gmailSent.length;
+    await push(gmailId, gmailDef());
+    const sent = fake.gmailSent[before]!;
+    expect(sent.threadId).toBeNull();
+    expect(sent.raw).not.toMatch(/^In-Reply-To:/m);
+    const { text: plain, html } = parts(sent.raw);
+    expect(plain).toContain("Pour info.");
+    expect(plain).toContain("---------- Message transféré ----------\r\nDe : Camille Exemple <camille@example.test>");
+    expect(html).toContain("Message transféré");
+  });
+
+  it("une réponse écrite par l'ancienne zone de texte (ou l'IA) remplace le document : la fenêtre ouverte le voit", async () => {
+    const mail = await receive(gmailId, "g-t1");
+    const reply = await startComposition(db.pool, { mailItemId: mail, mode: "reply" }, "owner");
+    const saved = await saveComposition(
+      db.pool,
+      {
+        id: reply.id,
+        revision: reply.revision,
+        connectorId: gmailId,
+        to: reply.to,
+        subject: reply.subject,
+        document: text("Mis en forme", { b: true }),
+      },
+      "owner",
+    );
+    await saveDraft(db.pool, mail, { to: reply.to, subject: reply.subject, body: "Écrit en texte.\n\nAlex" }, "owner");
+    const now = (await getComposition(db.pool, reply.id))!;
+    expect(now.revision).toBe(saved.revision + 1);
+    expect(now.document.blocks.map((b) => (b.type === "paragraph" ? b.runs[0]?.text : b.type))).toEqual(["Écrit en texte.", "Alex"]);
+    await expect(
+      saveComposition(db.pool, { id: reply.id, revision: saved.revision, connectorId: gmailId, document: text("vieux") }, "owner"),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("compte texte seul : refus sans accord, puis seule la version texte part (bouton « Libellé — adresse »)", async () => {
+    await db.pool.query(`UPDATE connectors SET config = config || '{"sendFormat":"text"}' WHERE id = $1`, [gmailId]);
+    try {
+      const draft = await saveComposition(
+        db.pool,
+        { connectorId: gmailId, to: [{ name: null, address: "a@example.test" }], subject: "Texte seul", document: invitation() },
+        "owner",
+      );
+      expect(draft.sendFormat).toBe("text");
+      await expect(sendComposition(db.pool, { id: draft.id, revision: draft.revision }, "owner")).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      await sendComposition(db.pool, { id: draft.id, revision: draft.revision, acceptTextOnly: true }, "owner");
+      const before = fake.gmailSent.length;
+      await push(gmailId, gmailDef());
+      const raw = fake.gmailSent[before]!.raw;
+      expect(raw).toMatch(/^Content-Type: text\/plain; charset=UTF-8$/m);
+      expect(raw).not.toContain("text/html");
+      const entry = (await listAudit(db.pool, { limit: 50 })).find((a) => a.action === "mail.composition_queued" && a.target === draft.id)!;
+      expect(entry.details).toMatchObject({ kind: "new", textOnly: true });
+    } finally {
+      await db.pool.query(`UPDATE connectors SET config = config - 'sendFormat' WHERE id = $1`, [gmailId]);
+    }
+  });
+
+  it("compte proposé : selon le projet et les destinataires, conflit quand ils divergent", async () => {
+    await receive(outlookId, "o-p1", { from: { name: null, address: "club@example.test" } }, "tigerstorm");
+    await receive(outlookId, "o-p2", { from: { name: null, address: "club@example.test" } }, "tigerstorm");
+    const byProject = await suggestAccount(db.pool, { contextId: "tigerstorm" });
+    expect(byProject).toMatchObject({ suggested: outlookId, conflict: [] });
+    expect(byProject.projectUsage).toEqual([{ connectorId: outlookId, count: 2 }]);
+    // Camille écrit au compte Gmail (mails reçus plus haut) : projet et destinataires divergent.
+    const both = await suggestAccount(db.pool, { contextId: "tigerstorm", addresses: ["Camille@example.test"] });
+    expect(both.suggested).toBeNull();
+    expect(both.conflict.map((c) => c.connectorId)).toEqual([outlookId, gmailId]);
+    expect((await suggestAccount(db.pool, { addresses: ["camille@example.test"] })).suggested).toBe(gmailId);
   });
 });

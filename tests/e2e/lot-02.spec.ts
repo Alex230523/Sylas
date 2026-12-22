@@ -477,13 +477,14 @@ test("fiche d'un mail : HTML sans risque, tri corrigé, réponse proposée puis 
   await page.getByLabel("Consigne pour l'IA (facultatif)").fill("Confirme pour jeudi");
   await page.getByRole("button", { name: "Proposer une réponse" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Brouillon proposé : relis-le avant d'envoyer." })).toBeVisible();
-  const body = page.getByLabel("Message (proposé par l'IA, à relire)");
-  await expect(body).toHaveValue(/Je te renvoie la feuille signée jeudi\./);
-  await expect(page.getByLabel("À", { exact: true })).toHaveValue("Camille Exemple <camille@example.test>");
+  // Communication V7 (07B) : le brouillon proposé s'ouvre dans la fenêtre de rédaction, à relire avant d'envoyer.
+  const composer = page.locator(".composer-window").filter({ visible: true });
+  await expect(composer.getByRole("textbox", { name: "Paragraphe 2", exact: true })).toHaveText("Je te renvoie la feuille signée jeudi.");
+  await expect(composer.getByLabel("À", { exact: true })).toHaveValue("Camille Exemple <camille@example.test>");
   expect((await ai.state()).lastUserText).toContain("Confirme pour jeudi");
 
-  await page.getByLabel("Suivre la réponse (tâche en attente, relance proposée après 5 jours)").check();
-  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await composer.getByLabel("Suivre la réponse (tâche en attente, relance proposée après 5 jours)").check();
+  await composer.getByRole("button", { name: "Envoyer", exact: true }).click();
   await expect(page.getByText("Réponse en cours d'envoi : le worker l'envoie dans les secondes qui viennent.")).toBeVisible();
   await expectNoA11yViolations(page);
 });

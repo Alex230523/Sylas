@@ -19,35 +19,54 @@ export function ComposePreview({
   subject,
   from,
   to,
+  quote = null,
+  textOnly = false,
+  startOnText = false,
 }: {
   open: boolean;
   onClose: () => void;
   doc: ComposeDoc;
+  /** La citation protégée d'une réponse ou d'un transfert : elle part sous le texte, l'aperçu la montre. */
+  quote?: string | null;
+  /** Le compte n'envoie que du texte : l'aperçu montre ce qui partira vraiment (aperçu dégradé). */
+  textOnly?: boolean;
+  startOnText?: boolean;
   subject: string;
   from: string;
   to: string;
 }) {
   const [width, setWidth] = useState<keyof typeof WIDTHS>("ordinateur");
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:16px">${renderHtml(doc)}</body></html>`;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:16px">${renderHtml(doc, { quote })}</body></html>`;
   return (
     <Dialog open={open} onClose={onClose} title="Aperçu du mail" subtitle={subject || "(sans objet)"}>
       <p className="tiny muted">
         De {from} · À {to || "(personne)"}. Un aperçu dans SYLAS ne prouve pas le rendu exact chez le destinataire.
       </p>
-      <div className="tabs" role="tablist" aria-label="Largeur de l'aperçu">
-        {(Object.keys(WIDTHS) as (keyof typeof WIDTHS)[]).map((w) => (
-          <button key={w} type="button" role="tab" aria-selected={width === w} onClick={() => setWidth(w)}>
-            {LABELS[w]}
-          </button>
-        ))}
-      </div>
-      <div className="compose-preview-frame" style={{ width: WIDTHS[width] }}>
-        <iframe title={`Aperçu HTML — ${LABELS[width]}`} sandbox="" srcDoc={html} />
-      </div>
-      <details>
-        <summary>Version texte (clients sans HTML)</summary>
-        <pre className="compose-preview-text">{renderText(doc)}</pre>
-      </details>
+      {textOnly ? (
+        <>
+          <p className="composer-alert" role="note">
+            Aperçu dégradé : ce compte n&apos;envoie que du texte. Voici exactement ce qui partira.
+          </p>
+          <pre className="compose-preview-text">{renderText(doc, { quote })}</pre>
+        </>
+      ) : (
+        <>
+          <div className="tabs" role="tablist" aria-label="Largeur de l'aperçu">
+            {(Object.keys(WIDTHS) as (keyof typeof WIDTHS)[]).map((w) => (
+              <button key={w} type="button" role="tab" aria-selected={width === w} onClick={() => setWidth(w)}>
+                {LABELS[w]}
+              </button>
+            ))}
+          </div>
+          <div className="compose-preview-frame" style={{ width: WIDTHS[width] }}>
+            <iframe title={`Aperçu HTML — ${LABELS[width]}`} sandbox="" srcDoc={html} />
+          </div>
+          <details open={startOnText || undefined}>
+            <summary>Version texte (clients sans HTML)</summary>
+            <pre className="compose-preview-text">{renderText(doc, { quote })}</pre>
+          </details>
+        </>
+      )}
     </Dialog>
   );
 }

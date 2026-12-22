@@ -1,15 +1,16 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { sendOff } from "../effects";
 import { submitHandler } from "../forms";
+import { openReply } from "./composer/composer-host";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
 /**
  * Pièces interactives de la fiche d'un mail (/mails/[id]) : corps affiché
  * sans risque, actions (traité, ranger, trier à nouveau), correction du tri,
- * réponse (brouillon de l'IA ou d'Alex, envoi validé par Alex).
+ * réponse (dans la fenêtre de rédaction ; brouillon proposé par l'IA à la demande, envoi validé par Alex).
  */
 
 const noSubscription = () => () => undefined;
@@ -214,43 +215,28 @@ export function TriageEditor({
   );
 }
 
-type Address = { name: string | null; address: string };
 export type DraftView = {
   status: "draft" | "queued" | "sent" | "failed" | "discarded";
-  to: Address[];
-  cc: Address[];
-  subject: string;
-  body: string;
   aiGenerated: boolean;
-  followUp: boolean;
   lastError: string | null;
 } | null;
 
-function formatList(list: Address[]): string {
-  return list.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)).join(", ");
-}
-
-/** « Nom <adresse>, adresse » → adresses ; une adresse invalide est refusée par le serveur. */
-function parseList(text: string): Address[] {
-  return text
-    .split(/[,;\n]/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const m = /^(.*)<([^>]+)>$/.exec(part);
-      return m ? { name: m[1]!.trim().replace(/^"|"$/g, "") || null, address: m[2]!.trim() } : { name: null, address: part };
-    });
-}
-
 /**
- * Réponse à un mail : Claude peut proposer un brouillon (avec une consigne),
- * Alex le relit, le corrige et clique « Envoyer ». « Suivre la réponse » crée
- * une tâche en attente et prépare une relance après 5 jours sans réponse.
+ * Répondre à un mail (Communication V7, 07B) : Répondre, Répondre à tous et Transférer ouvrent la fenêtre de
+ * rédaction (mise en forme, citation protégée, contrôles avant envoi, « Suivre la réponse »). Claude peut proposer
+ * un brouillon (avec une consigne) : il s'ouvre dans la même fenêtre, à relire avant d'envoyer.
  */
-export function ReplyComposer({ id, draft, defaults }: { id: string; draft: DraftView; defaults: { to: Address[]; subject: string } }) {
+export function ReplyPanel({ id, draft, replyAll }: { id: string; draft: DraftView; replyAll: boolean }) {
+  const router = useRouter();
   const { busy, error, notice, run } = useAction();
   const [instruction, setInstruction] = useState("");
   const current = draft && draft.status !== "discarded" && draft.status !== "sent" ? draft : null;
+  // Une réponse envoyée depuis la fenêtre : la page montre aussitôt « en cours d'envoi ».
+  useEffect(() => {
+    const refresh = () => router.refresh();
+    window.addEventListener("sylas:compose-sent", refresh);
+    return () => window.removeEventListener("sylas:compose-sent", refresh);
+  }, [router]);
 
   if (draft?.status === "queued") {
     return <p className="alert">Réponse en cours d&apos;envoi : le worker l&apos;envoie dans les secondes qui viennent.</p>;
@@ -270,14 +256,32 @@ export function ReplyComposer({ id, draft, defaults }: { id: string; draft: Draf
           </button>
         </div>
       )}
+      <div className="cluster">
+        <button type="button" className="btn primary" onClick={() => openReply(id, "reply")}>
+          {current ? "Reprendre la réponse" : "Répondre"}
+        </button>
+        {replyAll && !current && (
+          <button type="button" className="btn" onClick={() => openReply(id, "reply_all")}>
+            Répondre à tous
+          </button>
+        )}
+        <button type="button" className="btn" onClick={() => openReply(id, "forward")}>
+          Transférer
+        </button>
+      </div>
+      {current && (
+        <p className="tiny muted">Un brouillon de réponse est enregistré{current.aiGenerated ? " (proposé par l'IA, à relire)" : ""}.</p>
+      )}
       <form
         className="cluster"
         style={{ alignItems: "flex-end" }}
         onSubmit={submitHandler(async () => {
-          await run(
+          const ok = await run(
             () => api(`/api/mails/${id}/draft`, { body: { instruction: instruction || null } }),
             "Brouillon proposé : relis-le avant d'envoyer.",
           );
+          // Le texte proposé s'ouvre dans la fenêtre de rédaction (rechargée si elle était ouverte).
+          if (ok) openReply(id, "reply", { reload: true });
         })}
       >
         <label className="field" style={{ flex: "1 1 260px" }}>
@@ -293,63 +297,6 @@ export function ReplyComposer({ id, draft, defaults }: { id: string; draft: Draf
         <button type="submit" className="btn" disabled={busy}>
           {current?.aiGenerated ? "Proposer un autre brouillon" : "Proposer une réponse"}
         </button>
-      </form>
-      <form
-        key={`${current?.subject ?? ""}|${current?.body ?? ""}`}
-        className="stack"
-        onSubmit={submitHandler(async (data, form) => {
-          // Relevée avant l'envoi : le formulaire laisse place à « Réponse en cours d'envoi ».
-          const place = form.querySelector('button[value="send"]')?.getBoundingClientRect() ?? null;
-          const body = {
-            to: parseList(String(data.get("to") ?? "")),
-            cc: parseList(String(data.get("cc") ?? "")),
-            subject: String(data.get("subject") ?? ""),
-            body: String(data.get("body") ?? ""),
-            followUp: data.get("followUp") === "on",
-          };
-          if (data.get("intent") === "save")
-            await run(() => api(`/api/mails/${id}/draft`, { method: "PUT", body }), "Brouillon enregistré.");
-          else if (await run(() => api(`/api/mails/${id}/send`, { body }), "Réponse envoyée à la boîte d'envoi.")) sendOff(place);
-        })}
-      >
-        <label className="field">
-          <span>À</span>
-          <input className="input" name="to" required defaultValue={formatList(current?.to ?? defaults.to)} />
-        </label>
-        <label className="field">
-          <span>Copie</span>
-          <input className="input" name="cc" defaultValue={formatList(current?.cc ?? [])} />
-        </label>
-        <label className="field">
-          <span>Objet</span>
-          <input className="input" name="subject" required maxLength={500} defaultValue={current?.subject ?? defaults.subject} />
-        </label>
-        <label className="field">
-          <span>Message{current?.aiGenerated ? " (proposé par l'IA, à relire)" : ""}</span>
-          <textarea className="input textarea" name="body" required rows={10} defaultValue={current?.body ?? ""} />
-        </label>
-        <label className="toggle">
-          <input type="checkbox" name="followUp" defaultChecked={current?.followUp ?? false} />
-          <span>Suivre la réponse (tâche en attente, relance proposée après 5 jours)</span>
-        </label>
-        <div className="cluster">
-          <button type="submit" className="btn primary" name="intent" value="send" disabled={busy}>
-            Envoyer
-          </button>
-          <button type="submit" className="btn" name="intent" value="save" disabled={busy}>
-            Enregistrer le brouillon
-          </button>
-          {current && (
-            <button
-              type="button"
-              className="btn danger"
-              disabled={busy}
-              onClick={() => void run(() => api(`/api/mails/${id}/draft`, { method: "DELETE" }), "Brouillon supprimé.")}
-            >
-              Supprimer le brouillon
-            </button>
-          )}
-        </div>
       </form>
       <Feedback error={error} notice={notice} />
     </div>

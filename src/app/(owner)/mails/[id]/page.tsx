@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ContextChip, Panel } from "@/components/hud";
 import { formatDateTime } from "@/components/format";
-import { MailActions, ReplyComposer, TriageEditor } from "@/components/mail/mail-detail";
+import { MailActions, ReplyPanel, TriageEditor } from "@/components/mail/mail-detail";
 import { MailBodyRead } from "@/components/mail/thread-view";
 import { AttachmentImport } from "@/components/documents/attachment-import";
 import { AddSenderToContacts } from "@/components/crm/sender-contact";
@@ -16,7 +16,6 @@ import { getOpenDraft } from "@/domains/mail/drafts";
 import { getMailDetail } from "@/domains/mail/inbox";
 import { MAIL_TYPE_LABELS, senderLabel, URGENCY_LABELS } from "@/domains/mail/message";
 import { formatAddress } from "@/domains/mail/addresses";
-import { replySubject } from "@/domains/mail/mime";
 import { getPerson, peopleByEmails } from "@/domains/crm/people";
 import { isImportableAttachment } from "@/domains/documents/format";
 import { importsForMail } from "@/domains/documents/imports";
@@ -54,7 +53,6 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
   const [attachmentStates, paperlessId] = documentsOn
     ? await Promise.all([importsForMail(pool, id), activePaperlessConnector(pool)])
     : [new Map<string, never>(), null];
-  const replyTo = mail.replyTo.length ? mail.replyTo : mail.from ? [mail.from] : [];
   const t = mail.triage;
 
   return (
@@ -88,7 +86,9 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
         {crmOn && senderAddress && (
           <p className="tiny" style={{ marginTop: 4 }}>
             {sender ? (
-              <Link href={`/contacts/${sender.id}`}>Fiche CRM : {sender.displayName}</Link>
+              <Link className="mail-sender-card" href={`/contacts/${sender.id}`}>
+                Fiche CRM : {sender.displayName}
+              </Link>
             ) : (
               <AddSenderToContacts name={mail.from?.name ?? null} address={senderAddress} />
             )}
@@ -216,23 +216,10 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
             <span>Répondre</span>
             <span>depuis {mail.accountAddress}</span>
           </h2>
-          <ReplyComposer
+          <ReplyPanel
             id={id}
-            draft={
-              draft
-                ? {
-                    status: draft.status,
-                    to: draft.to,
-                    cc: draft.cc,
-                    subject: draft.subject,
-                    body: draft.body,
-                    aiGenerated: draft.aiGenerated,
-                    followUp: draft.followUp,
-                    lastError: draft.lastError,
-                  }
-                : null
-            }
-            defaults={{ to: replyTo, subject: replySubject(mail.subject) }}
+            draft={draft ? { status: draft.status, aiGenerated: draft.aiGenerated, lastError: draft.lastError } : null}
+            replyAll={mail.to.length + mail.cc.length > 1}
           />
         </section>
       )}

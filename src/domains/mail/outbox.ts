@@ -4,7 +4,8 @@ import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import type { Logger } from "../../lib/logger";
 import { notify } from "../../lib/notifications/notifications";
-import { quoteOriginal } from "./mime";
+import { forwardQuote, quoteOriginal } from "./mime";
+import { sendFormatOf } from "./send-format";
 import { composeDocSchema, renderHtml, renderText } from "./compose-doc";
 import type { MailAddress } from "./message";
 
@@ -187,26 +188,50 @@ async function loadReply(db: Queryable, draftId: string): Promise<ReplyToSend> {
       sent_at: Date | null;
       received_at: Date | null;
       body_text: string | null;
+      connector_kind: string;
+      connector_config: { sendFormat?: unknown } | null;
+      f_from_address: string | null;
+      f_from_name: string | null;
+      f_to: MailAddress[] | null;
+      f_cc: MailAddress[] | null;
+      f_subject: string | null;
+      f_sent_at: Date | null;
+      f_body_text: string | null;
     }>(
       `SELECT d.to_addresses, d.cc_addresses, d.bcc_addresses, d.subject, d.body, d.document, d.message_id_header, d.provider_draft_id,
               c.config->>'address' AS account_address,
               m.provider_id, m.thread_id, m.message_id_header AS original_message_id, m.references_header,
-              m.from_address, m.from_name, m.sent_at, m.received_at, m.body_text
+              m.from_address, m.from_name, m.sent_at, m.received_at, m.body_text, c.kind AS connector_kind, c.config AS connector_config,
+              f.from_address AS f_from_address, f.from_name AS f_from_name, f.to_addresses AS f_to, f.cc_addresses AS f_cc,
+              f.subject AS f_subject, coalesce(f.sent_at, f.received_at) AS f_sent_at, coalesce(f.body_text, f.snippet) AS f_body_text
          FROM mail_drafts d
          LEFT JOIN mail_messages m ON m.item_id = d.mail_item_id
+         LEFT JOIN mail_messages f ON f.item_id = d.forward_of
          JOIN connectors c ON c.id = coalesce(m.connector_id, d.connector_id)
         WHERE d.id = $1`,
       [draftId],
     )
   ).rows[0];
   if (!row) throw new AppError("NOT_FOUND", "brouillon introuvable");
+  // La citation protégée, écrite au même endroit que l'aperçu : la réponse cite son mail, le transfert le reprend.
   const quote = row.provider_id
     ? quoteOriginal({
         from: row.from_address ? { name: row.from_name, address: row.from_address } : null,
         sentAt: row.sent_at ?? row.received_at,
         bodyText: row.body_text,
       })
-    : null;
+    : row.f_subject !== null
+      ? forwardQuote({
+          from: row.f_from_address ? { name: row.f_from_name, address: row.f_from_address } : null,
+          to: row.f_to ?? [],
+          cc: row.f_cc ?? [],
+          sentAt: row.f_sent_at,
+          subject: row.f_subject,
+          bodyText: row.f_body_text,
+        })
+      : null;
+  // Un compte « texte seul » ne reçoit que la version texte (Alex l'a accepté avant l'envoi).
+  const textOnly = sendFormatOf(row.connector_kind, row.connector_config) === "text";
   // Un document structuré donne les deux rendus de la même révision ; un texte d'avant reste un texte.
   const document = row.document ? composeDocSchema.parse(row.document) : null;
   return {
@@ -217,7 +242,7 @@ async function loadReply(db: Queryable, draftId: string): Promise<ReplyToSend> {
     bcc: row.bcc_addresses,
     subject: row.subject,
     body: document ? renderText(document, { quote }) : quote ? `${row.body}\n\n${quote}` : row.body,
-    html: document ? renderHtml(document, { quote }) : null,
+    html: document && !textOnly ? renderHtml(document, { quote }) : null,
     messageIdHeader: row.message_id_header,
     original: row.provider_id
       ? {

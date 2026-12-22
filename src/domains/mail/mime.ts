@@ -65,6 +65,39 @@ export function quoteOriginal(original: { from: MailAddress | null; sentAt: Date
   return `${when}${who} a écrit :\n${lines.map((l) => (l ? `> ${l}` : ">")).join("\n")}`;
 }
 
+/** « Fwd: » une seule fois, même si l'objet est déjà un transfert (Fwd, TR, WG). */
+export function forwardSubject(subject: string): string {
+  const clean = subject.trim();
+  return /^(fwd?|tr|wg)\s*:/i.test(clean) ? clean : `Fwd: ${clean || "(sans objet)"}`;
+}
+
+const who = (a: MailAddress) => (a.name ? `${a.name} <${a.address}>` : a.address);
+
+/**
+ * Le message transféré, sous le texte d'Alex (V7 M11) : son en-tête (De, Date, Objet, À, Cc) puis son texte, tel
+ * quel. Protégé : il ne passe pas par l'éditeur et ne s'écrit qu'ici, pour l'aperçu comme pour l'envoi.
+ */
+export function forwardQuote(original: {
+  from: MailAddress | null;
+  to: MailAddress[];
+  cc: MailAddress[];
+  sentAt: Date | null;
+  subject: string;
+  bodyText: string | null;
+}): string {
+  const lines = [
+    "---------- Message transféré ----------",
+    `De : ${original.from ? who(original.from) : "(inconnu)"}`,
+    ...(original.sentAt ? [`Date : ${DATE_FR.format(original.sentAt)}`] : []),
+    `Objet : ${original.subject || "(sans objet)"}`,
+    ...(original.to.length ? [`À : ${original.to.map(who).join(", ")}`] : []),
+    ...(original.cc.length ? [`Cc : ${original.cc.map(who).join(", ")}`] : []),
+    "",
+    ...(original.bodyText ?? "").split("\n").slice(0, 400),
+  ];
+  return lines.join("\n");
+}
+
 const base64Lines = (text: string) =>
   Buffer.from(text.replace(/\r?\n/g, "\r\n"), "utf8")
     .toString("base64")

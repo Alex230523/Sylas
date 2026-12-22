@@ -1,0 +1,156 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createPool, type Pool } from "../../src/lib/db";
+import { createItem } from "../../src/lib/items/items";
+import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { expectNoA11yViolations } from "./a11y";
+
+/**
+ * Communication V7, étape 07B (seconde partie) : répondre à tous et transférer dans la fenêtre de rédaction, les
+ * contrôles avant envoi (pièce promise, prénom, jour / date, montant), et un compte « texte seul » qui montre
+ * l'aperçu dégradé et demande l'accord. Un faux compte : rien ne part chez un fournisseur, on lit la boîte d'envoi.
+ */
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+let pool: Pool;
+let mailId = "";
+const SUBJECT = "Location de la salle (e2e-07c)";
+const capture = (name: string) =>
+  process.env.SYLAS_E2E_CAPTURES
+    ? page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/v7-mails-reponses-${name}.png` })
+    : Promise.resolve();
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+    viewport: { width: 1440, height: 1000 },
+  });
+  page = await context.newPage();
+  pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+  await pool.query(
+    `INSERT INTO connectors (id, kind, label, enabled, config) VALUES ('e2e-07c', 'gmail', 'Gmail e2e-07c', true, '{"address":"alex.e2e07c@example.test","provider":"google"}')
+     ON CONFLICT (id) DO UPDATE SET enabled = true, config = EXCLUDED.config`,
+  );
+  const item = await createItem(
+    pool,
+    { kind: "mail", title: SUBJECT, summary: "Résumé fictif", source: "e2e-07c", externalId: "e2e-07c-1" },
+    "connector:e2e-07c",
+  );
+  mailId = item.id;
+  await pool.query(
+    `INSERT INTO mail_messages (item_id, connector_id, provider_id, thread_id, message_id_header, folder, from_name, from_address,
+                                to_addresses, cc_addresses, subject, snippet, body_text, attachments, received_at, is_read)
+     VALUES ($1, 'e2e-07c', 'e2e-07c-1', 'fil-07c', '<e2e-07c-1@example.test>', 'inbox', 'Camille Exemple', 'camille@example.test',
+             '[{"name":"Alex","address":"alex.e2e07c@example.test"},{"name":"Bo Essai","address":"bo@example.test"}]',
+             '[{"name":null,"address":"lea@example.test"}]', $2, 'Extrait fictif',
+             'Bonjour à tous,\nLa location coûte 125,50 €.\nCamille', '[{"id":"a1","filename":"plan.pdf","mimeType":"application/pdf","size":2048,"inline":false}]',
+             now() - interval '1 hour', true)`,
+    [item.id, SUBJECT],
+  );
+  await pool.query(
+    `INSERT INTO mail_triage (item_id, status, type, urgency, method, summary, needs_reply) VALUES ($1, 'done', 'action', 2, 'rules', 'Résumé fictif', true)`,
+    [item.id],
+  );
+});
+
+test.afterAll(async () => {
+  await pool?.query(`DELETE FROM mail_outbox WHERE connector_id = 'e2e-07c'`).catch(() => {});
+  await pool
+    ?.query(`DELETE FROM mail_drafts WHERE connector_id = 'e2e-07c' OR mail_item_id = $1 OR forward_of = $1`, [mailId])
+    .catch(() => {});
+  await pool?.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [mailId]).catch(() => {});
+  await pool?.query(`DELETE FROM connectors WHERE id = 'e2e-07c'`).catch(() => {});
+  await pool?.end();
+  await page?.context().close();
+});
+
+const composer = () => page.locator(".composer-window").filter({ visible: true });
+const drafts = async () =>
+  (
+    await pool.query<{ kind: string; status: string; forward_of: string | null; reply_all: boolean }>(
+      `SELECT kind, status, forward_of, reply_all FROM mail_drafts WHERE mail_item_id = $1 OR forward_of = $1 ORDER BY created_at`,
+      [mailId],
+    )
+  ).rows;
+
+test("répondre à tous : compte figé, copie sans soi, citation protégée ; les contrôles disent leur cause", async () => {
+  await page.goto(`/mails/${mailId}`);
+  await page.getByRole("button", { name: "Répondre à tous" }).click();
+  await expect(composer().getByRole("heading", { name: `Re: ${SUBJECT}` })).toBeVisible();
+  await expect(composer().getByText("compte qui a reçu le mail")).toBeVisible();
+  await expect(composer().getByLabel("À", { exact: true })).toHaveValue("Camille Exemple <camille@example.test>");
+  await expect(composer().getByLabel("Cc", { exact: true })).toHaveValue("Bo Essai <bo@example.test>, lea@example.test");
+  await composer().getByText("Message d'origine, cité sous ta réponse (non modifiable)").click();
+  await expect(composer().locator(".composer-original-text")).toContainText("Camille Exemple <camille@example.test> a écrit :");
+  await expect(composer().locator(".composer-original-text")).toContainText("> La location coûte 125,50 €.");
+
+  const text = composer().getByRole("textbox", { name: "Paragraphe 1", exact: true });
+  await text.fill("Bonjour Sophie, je paie les 120 € lundi 23/12/2026. Voir le reçu ci-joint.");
+  await composer().getByRole("button", { name: "Envoyer", exact: true }).click();
+  const problems = composer().locator(".composer-problems");
+  await expect(problems).toContainText("Le texte annonce une pièce jointe, mais aucune n'est jointe.");
+  await expect(problems).toContainText("Tu salues « Sophie », mais le destinataire s'appelle Camille Exemple.");
+  await expect(problems).toContainText("« lundi 23/12/2026 » : le 23 décembre 2026 est un mercredi.");
+  await expect(problems).toContainText("Le montant 120 € n'apparaît pas dans le mail d'origine (125,50 €).");
+  await expectNoA11yViolations(page);
+  await capture("controles");
+  await problems.getByRole("button", { name: "Corriger" }).click();
+
+  await text.fill("Bonjour Camille, je paie les 125,50 € mercredi 23/12/2026.");
+  await composer().getByLabel("Suivre la réponse (tâche en attente, relance proposée après 5 jours)").check();
+  await composer().getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(page.getByText("Réponse en cours d'envoi : le worker l'envoie dans les secondes qui viennent.")).toBeVisible();
+  await expect.poll(async () => (await drafts())[0]).toMatchObject({ kind: "reply", status: "queued", reply_all: true });
+  const outbox = await pool.query(`SELECT count(*)::int AS n FROM mail_outbox WHERE mail_item_id = $1 AND operation = 'send'`, [mailId]);
+  expect(outbox.rows[0].n).toBe(1);
+});
+
+test("transférer depuis le fil : objet « Fwd: », pièces jointes non reprises dites, puis envoi", async () => {
+  await page.goto(`/mails?compte=e2e-07c&fil=${mailId}`);
+  const reader = page.getByRole("region", { name: "Lecture" });
+  // Un fil d'un seul message s'ouvre déplié : les gestes de réponse sont sous le corps.
+  await expect(reader.getByRole("button", { name: /replier ce message/ })).toBeVisible();
+  await reader.getByRole("group", { name: "Répondre à ce message" }).getByRole("button", { name: "Transférer" }).click();
+  await expect(composer().getByRole("heading", { name: `Fwd: ${SUBJECT}` })).toBeVisible();
+  await expect(composer().getByRole("note").filter({ hasText: "La pièce jointe du mail d'origine ne sera pas reprise" })).toBeVisible();
+  await composer().getByLabel("À", { exact: true }).fill("staff@example.test");
+  await composer().getByRole("textbox", { name: "Paragraphe 1", exact: true }).fill("Pour info.");
+  await composer().getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(composer().locator(".composer-problems")).toContainText("La pièce jointe du mail transféré ne sera pas reprise.");
+  await composer().getByRole("button", { name: "Poursuivre l'envoi" }).click();
+  await expect(page.getByText("Mail placé dans la boîte d'envoi").first()).toBeVisible();
+  await expect.poll(async () => (await drafts()).find((d) => d.forward_of)).toMatchObject({ kind: "new", status: "queued" });
+});
+
+test("compte texte seul : aperçu dégradé, accord explicite, rien de perdu en silence", async () => {
+  await pool.query(`UPDATE connectors SET config = config || '{"sendFormat":"text"}' WHERE id = 'e2e-07c'`);
+  await page.goto("/mails");
+  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await composer().getByLabel("De").selectOption("e2e-07c");
+  await composer().getByLabel("À", { exact: true }).fill("bo@example.test");
+  await composer().getByLabel("Objet").fill("Texte seul (e2e-07c)");
+  const text = composer().getByRole("textbox", { name: "Paragraphe 1", exact: true });
+  await text.fill("Rendez-vous samedi.");
+  await text.press("Shift+Home");
+  await text.press("ControlOrMeta+b");
+  const notice = composer().getByRole("note").filter({ hasText: "Ce compte n'envoie que du texte." });
+  await expect(notice).toContainText("Gras, italique, souligné, barré, tailles et couleurs disparaissent.");
+  await composer().getByRole("button", { name: "Envoyer", exact: true }).click();
+  const problems = composer().locator(".composer-problems");
+  await expect(problems).toContainText("Ce compte n'envoie que du texte");
+  await problems.getByRole("button", { name: "Voir l'aperçu en texte seul" }).click();
+  const preview = page.getByRole("dialog", { name: "Aperçu du mail" });
+  await expect(preview.getByText("Aperçu dégradé : ce compte n'envoie que du texte.")).toBeVisible();
+  await expect(preview.locator("pre")).toHaveText("Rendez-vous samedi.");
+  await expect(preview.locator("iframe")).toHaveCount(0);
+  await capture("texte-seul");
+  await preview.getByRole("button", { name: "Fermer" }).click();
+  await composer().getByRole("button", { name: "Envoyer", exact: true }).click();
+  await problems.getByRole("button", { name: "Envoyer en texte seul" }).click();
+  await expect(page.getByText("Mail placé dans la boîte d'envoi").first()).toBeVisible();
+  const sent = await pool.query(`SELECT status FROM mail_drafts WHERE subject = 'Texte seul (e2e-07c)'`);
+  expect(sent.rows[0].status).toBe("queued");
+});

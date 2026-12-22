@@ -171,6 +171,8 @@ export const EVENT_SCHEMAS = {
   "mail.composition_saved": z.object({ blocks: count, buttons: count }),
   "mail.composition_queued": z.object({ connectorId: id }),
   "mail.composition_discarded": z.object({}),
+  // 07B : réponse, réponse à tous ou transfert ouvert dans la fenêtre de rédaction.
+  "mail.composition_started": z.object({ mode: z.enum(["reply", "reply_all", "forward"]) }),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
   // 17/12/2026 : un expéditeur relié à une casquette (jamais l'adresse elle-même).
@@ -540,6 +542,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.composition_saved": "Mails : brouillon enregistré",
   "mail.composition_queued": "Mails : nouveau mail à envoyer",
   "mail.composition_discarded": "Mails : brouillon supprimé",
+  "mail.composition_started": "Mails : réponse ou transfert commencé",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",
