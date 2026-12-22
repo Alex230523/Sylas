@@ -92,3 +92,19 @@ export function protectedChanges(before: string, after: string): string[] {
     out.push(was === "tu" ? "le tutoiement est devenu un vouvoiement" : "le vouvoiement est devenu un tutoiement");
   return out;
 }
+
+// ── Une proposition de l'IA, en texte simple ────────────────────────────────────────────────────
+
+/**
+ * Un modèle qui glisse du HTML ou du Markdown dans un champ texte : on retire les balises jusqu'à ce qu'il n'en
+ * reste plus (« <scr<b>ipt> » ne se recompose pas), plutôt que de les insérer telles quelles. Le texte reste de
+ * toute façon du texte : l'éditeur et les rendus l'échappent.
+ */
+export function plainProposal(raw: string): string {
+  let text = raw.replace(/\r\n/g, "\n");
+  for (let previous = ""; previous !== text;) {
+    previous = text;
+    text = text.replace(/<\/?[a-z][^<>]*>/gi, "");
+  }
+  return text.replace(/\*\*(.+?)\*\*/g, "$1").trimEnd();
+}

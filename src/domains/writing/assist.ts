@@ -26,7 +26,7 @@ import {
 } from "../../ai/prompts/writing";
 import { wordDiff, type DiffPart } from "./diff";
 import { LANGUAGES } from "./language";
-import { protectedChanges, sensitiveReason } from "./protect";
+import { plainProposal, protectedChanges, sensitiveReason } from "./protect";
 
 /**
  * Ce que l'assistant de rédaction demande à une IA (Communication V7, M10) : des synonymes pour un mot, ou la
@@ -78,7 +78,8 @@ export async function assistStatus(pool: Pool, deps: AiDeps, input: z.input<type
   const settings = await readBudgetSettings(pool);
   const worst = worstCaseCostUsd(
     target.model,
-    estimateTokens(WRITING_SYSTEM) + estimateTokens(" ".repeat(chars)),
+    // Même estimation que `estimateTokens` (environ 3 caractères par jeton), sans fabriquer de texte de cette longueur.
+    estimateTokens(WRITING_SYSTEM) + Math.ceil(chars / 3),
     maxTokensFor(chars),
     await loadPriceGrid(pool),
   );
@@ -182,12 +183,7 @@ export async function rewritePassage(
     },
     (raw) => rewriteResultSchema.parse(raw),
   ).catch(readable);
-  // Un modèle qui glisse du HTML ou du Markdown dans un champ texte : on le retire plutôt que de l'insérer tel quel.
-  const text = value.text
-    .replace(/<\/?[a-z][^>]*>/gi, "")
-    .replace(/\*\*(.+?)\*\*/g, "$1")
-    .replace(/\r\n/g, "\n")
-    .trimEnd();
+  const text = plainProposal(value.text);
   if (!text.trim()) throw new AppError("UNAVAILABLE", "L'IA n'a rien proposé : réessaie.");
   const warnings = protectedChanges(data.text, text).filter((w) => data.op !== "translate" || !/tutoiement|vouvoiement|^nom /.test(w));
   return { text, note: value.note.trim(), warnings, diff: wordDiff(data.text, text), model: response.model ?? PURPOSES.redaction.model };

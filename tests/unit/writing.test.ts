@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyAll, applySuggestion, ignoreKey, localSuggestions } from "@/domains/writing/checks";
 import { wordDiff } from "@/domains/writing/diff";
 import { detectLanguage, resolveLanguage } from "@/domains/writing/language";
-import { address, protectedChanges, protectedSpans, sensitiveReason } from "@/domains/writing/protect";
+import { address, plainProposal, protectedChanges, protectedSpans, sensitiveReason } from "@/domains/writing/protect";
 import { plainText, rewriteRange, type Run } from "@/domains/mail/compose-doc";
 
 const TODAY = "2026-12-22";
@@ -91,6 +91,14 @@ describe("éléments protégés et données sensibles", () => {
     expect(sensitiveReason("mot de passe : hunter2")).toMatch(/mot de passe/);
     expect(sensitiveReason("Mon médecin m'a prescrit du repos")).toMatch(/santé/);
     expect(sensitiveReason("Rendez-vous samedi au club")).toBeNull();
+  });
+});
+
+describe("proposition de l'IA en texte simple", () => {
+  it("balises retirées jusqu'à la dernière, gras Markdown retiré, texte ordinaire gardé", () => {
+    expect(plainProposal("<p>Merci **beaucoup** !</p>\r\n")).toBe("Merci beaucoup !");
+    expect(plainProposal("<scr<b>ipt>alert(1)</scr</b>ipt>")).toBe("alert(1)");
+    expect(plainProposal("Prix < 30 € et 3 > 2")).toBe("Prix < 30 € et 3 > 2");
   });
 });
 
