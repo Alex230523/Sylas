@@ -9883,6 +9883,8 @@ strong.pw-amount {
 }
 .encounter-nearby {
   border-color: var(--accent);
+}
+
 /* ── Fenêtre de rédaction et bouton cliquable (Communication V7, M11) ──────────────────── */
 .composer-window {
   position: fixed;
