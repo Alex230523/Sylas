@@ -20,6 +20,21 @@ export type LabeledValue = { label: string | null; value: string };
 
 export type Birthday = { month: number; day: number; year: number | null };
 
+/**
+ * Adresse postale (ADR, V7 C9). Le libellé suit ceux des mails : « perso » (domicile), « travail », « autre » ou
+ * un libellé libre. Le pays reste tel qu'écrit dans la fiche ; son code (ISO) vient d'Apple (X-ABADR) quand il
+ * est là. Aucune coordonnée : SYLAS ne géocode pas le carnet.
+ */
+export type PostalAddress = {
+  label: string | null;
+  street: string | null;
+  postalCode: string | null;
+  city: string | null;
+  region: string | null;
+  country: string | null;
+  countryCode: string | null;
+};
+
 /** Ce que SYLAS lit d'une fiche. */
 export type ContactFields = {
   uid: string | null;
@@ -33,13 +48,14 @@ export type ContactFields = {
   phones: LabeledValue[];
   birthday: Birthday | null;
   notes: string | null;
+  addresses: PostalAddress[];
   /** Fiche « groupe » d'iCloud (X-ADDRESSBOOKSERVER-KIND:group) : ignorée par le CRM. */
   isGroup: boolean;
 };
 
 /** Ce que SYLAS peut changer. Un champ absent reste tel quel. */
 export type ContactPatch = Partial<
-  Pick<ContactFields, "givenName" | "familyName" | "organization" | "jobTitle" | "emails" | "phones" | "birthday" | "notes">
+  Pick<ContactFields, "givenName" | "familyName" | "organization" | "jobTitle" | "emails" | "phones" | "birthday" | "notes" | "addresses">
 >;
 
 type Line = {
@@ -176,13 +192,13 @@ function appleLabel(value: string): string | null {
   return { HOME: "perso", WORK: "travail", OTHER: "autre", MOBILE: "mobile", MAIN: "principal", HOMEPAGE: "site" }[key] ?? standard[1]!;
 }
 
-function lineLabel(line: Line, lines: Line[], kind: "email" | "phone"): string | null {
+function lineLabel(line: Line, lines: Line[], kind: "email" | "phone" | "address"): string | null {
   if (line.group) {
     const custom = lines.find((l) => l.group === line.group && l.name === "X-ABLABEL");
     if (custom) return appleLabel(custom.value);
   }
-  const types = (paramValues(line.params).get("TYPE") ?? []).map((t) => t.toUpperCase());
-  if (kind === "email") {
+  const types = (paramValues(line.params).get("TYPE") ?? []).flatMap((t) => t.toUpperCase().split(","));
+  if (kind === "email" || kind === "address") {
     for (const t of types) if (EMAIL_LABELS[t]) return EMAIL_LABELS[t]!;
     return null;
   }
@@ -218,6 +234,37 @@ export function parseBirthday(value: string, params = ""): Birthday | null {
   return { month, day, year };
 }
 
+/** Une ligne ADR (boîte postale ; complément ; rue ; ville ; région ; code postal ; pays) et son libellé. */
+function addressOf(line: Line, lines: Line[]): PostalAddress | null {
+  const [box, extended, street, city, region, postalCode, country] = splitStructured(line.value).map((v) => v.replace(/\r?\n/g, ", "));
+  const streetLine = [clean(box), clean(extended), clean(street)].filter(Boolean).join(", ") || null;
+  const code = line.group
+    ? lines
+        .find((l) => l.group === line.group && l.name === "X-ABADR")
+        ?.value.trim()
+        .toUpperCase()
+    : undefined;
+  const address: PostalAddress = {
+    label: lineLabel(line, lines, "address"),
+    street: streetLine,
+    postalCode: clean(postalCode),
+    city: clean(city),
+    region: clean(region),
+    country: clean(country),
+    countryCode: code && /^[A-Z]{2}$/.test(code) ? code : null,
+  };
+  return address.street || address.city || address.postalCode || address.country ? address : null;
+}
+
+/** Deux adresses identiques (casse et espaces mis à part), libellé compris. */
+export function sameAddress(a: PostalAddress, b: PostalAddress): boolean {
+  const key = (x: PostalAddress) =>
+    [x.label, x.street, x.postalCode, x.city, x.region, x.country]
+      .map((v) => (v ?? "").trim().replace(/\s+/g, " ").toLowerCase())
+      .join("|");
+  return key(a) === key(b);
+}
+
 export function parseVCard(text: string): ContactFields {
   const lines = unfold(text)
     .map(parseLine)
@@ -238,6 +285,10 @@ export function parseVCard(text: string): ContactFields {
     .filter((l) => l.name === "TEL")
     .map((l) => ({ label: lineLabel(l, lines, "phone"), value: unescapeText(l.value).replace(/^tel:/i, "").trim() }))
     .filter((p) => p.value.length > 0);
+  const addresses = lines
+    .filter((l) => l.name === "ADR")
+    .map((l) => addressOf(l, lines))
+    .filter((a): a is PostalAddress => a !== null);
   const bday = first("BDAY");
   const kind = (first("X-ADDRESSBOOKSERVER-KIND") ?? first("KIND"))?.value.trim().toLowerCase();
   const displayName =
@@ -253,6 +304,7 @@ export function parseVCard(text: string): ContactFields {
     phones,
     birthday: bday ? parseBirthday(bday.value, bday.params) : null,
     notes: first("NOTE") ? clean(unescapeText(first("NOTE")!.value)) : null,
+    addresses,
     isGroup: kind === "group",
   };
 }
@@ -327,6 +379,48 @@ function valueLines(kind: "email" | "phone", entry: LabeledValue, nextGroup: () 
     { group, name, params: base.map((t) => `;TYPE=${t}`).join(""), value },
     { group, name: "X-ABLABEL", params: "", value: escapeText(label!) },
   ];
+}
+
+/**
+ * Lignes d'une adresse : TYPE=HOME ou WORK pour « perso » et « travail », sinon le groupe Apple et son libellé.
+ * Le code pays d'Apple (X-ABADR) suit l'adresse quand il est connu.
+ */
+function addressLines(entry: PostalAddress, nextGroup: () => string): Line[] {
+  const value = ["", "", entry.street ?? "", entry.city ?? "", entry.region ?? "", entry.postalCode ?? "", entry.country ?? ""]
+    .map(escapeText)
+    .join(";");
+  const key = entry.label?.trim().toLowerCase() ?? null;
+  const standard = key === null ? [] : EMAIL_TYPES[key] ? [EMAIL_TYPES[key]] : null;
+  if (standard !== null && !entry.countryCode)
+    return [{ group: null, name: "ADR", params: standard.map((t) => `;TYPE=${t}`).join(""), value }];
+  const group = nextGroup();
+  const out: Line[] = [{ group, name: "ADR", params: (standard ?? []).map((t) => `;TYPE=${t}`).join(""), value }];
+  if (standard === null) out.push({ group, name: "X-ABLABEL", params: "", value: escapeText(entry.label!.trim()) });
+  if (entry.countryCode) out.push({ group, name: "X-ABADR", params: "", value: entry.countryCode.toLowerCase() });
+  return out;
+}
+
+/** Comme `applyList` : les adresses inchangées gardent leurs lignes d'origine, les autres sont réécrites. */
+function applyAddresses(lines: Line[], wanted: PostalAddress[], nextGroup: () => string): Line[] {
+  const current = lines.filter((l) => l.name === "ADR");
+  const kept = new Set<Line>();
+  const toWrite: PostalAddress[] = [];
+  for (const entry of wanted) {
+    const match = current.find((l) => {
+      if (kept.has(l)) return false;
+      const parsed = addressOf(l, lines);
+      return parsed !== null && sameAddress(parsed, entry);
+    });
+    if (match) kept.add(match);
+    else toWrite.push(entry);
+  }
+  const removedGroups = new Set(current.filter((l) => !kept.has(l) && l.group).map((l) => l.group!));
+  const out = lines.filter((l) => (l.name !== "ADR" || kept.has(l)) && !(l.group && removedGroups.has(l.group) && l.name !== "ADR"));
+  return insertBeforeEnd(
+    out,
+    toWrite.flatMap((entry) => addressLines(entry, nextGroup)),
+    "ADR",
+  );
 }
 
 const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -452,6 +546,7 @@ export function patchVCard(original: string, patch: ContactPatch, now = new Date
   }
   if (patch.emails !== undefined) lines = applyList(lines, "email", patch.emails, nextGroup);
   if (patch.phones !== undefined) lines = applyList(lines, "phone", patch.phones, nextGroup);
+  if (patch.addresses !== undefined) lines = applyAddresses(lines, patch.addresses, nextGroup);
   if (patch.birthday !== undefined) lines = replaceSingle(lines, "BDAY", patch.birthday ? birthdayLine(patch.birthday) : null);
   if (patch.notes !== undefined) {
     const value = clean(patch.notes);
@@ -479,6 +574,7 @@ export function buildVCard(uid: string, fields: ContactPatch, now = new Date()):
   const nextGroup = () => `item${++group}`;
   for (const email of fields.emails ?? []) lines.push(...valueLines("email", email, nextGroup));
   for (const phone of fields.phones ?? []) lines.push(...valueLines("phone", phone, nextGroup));
+  for (const address of fields.addresses ?? []) lines.push(...addressLines(address, nextGroup));
   if (fields.birthday) lines.push(birthdayLine(fields.birthday));
   if (clean(fields.notes)) lines.push({ group: null, name: "NOTE", params: "", value: escapeText(clean(fields.notes)!) });
   lines.push({ group: null, name: "UID", params: "", value: escapeText(uid) });
@@ -508,6 +604,8 @@ export function contactFingerprint(vcard: string): string {
         sorted(f.phones, phoneKey),
         f.birthday,
         f.notes,
+        // Ajoutées en V7 C9 : rien n'est stocké de cette empreinte, elle se recalcule des deux côtés.
+        f.addresses.map((a) => [a.label, a.street, a.postalCode, a.city, a.region, a.country].join("|").toLowerCase()).sort(),
       ]),
     )
     .digest("hex");

@@ -63,7 +63,7 @@ test("contacts : une personne créée dans SYLAS, un échange noté, son anniver
   await form.getByLabel("Prénom").fill("Marie");
   await form.getByLabel("Nom", { exact: true }).fill("Exemple");
   await form.getByLabel("Organisation", { exact: true }).fill("Club Exemple");
-  await form.getByRole("button", { name: "Ajouter une adresse" }).click();
+  await form.getByRole("button", { name: "Ajouter une adresse", exact: true }).click();
   await form.getByLabel("Adresses mail 1").fill("marie@example.test");
   // Anniversaire aujourd'hui (jour et mois) ; un <select> porte ses options dans son nom : viser par le champ.
   const [, month, day] = today.split("-");

@@ -129,6 +129,7 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    { name: "v7-carte", testMatch: "v7-carte.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },
   ],

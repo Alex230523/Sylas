@@ -1668,7 +1668,8 @@ legend {
 .truncate:focus-within {
   white-space: normal;
 }
-a.chip[aria-current="true"] {
+a.chip[aria-current="true"],
+a.chip[aria-current="page"] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
@@ -4690,6 +4691,12 @@ details > summary.lnk {
 }
 .map-pin[data-planned]::after {
   background: var(--bg);
+}
+/* V7 C9 : le pin de la ligne choisie dans la liste synchronisée. */
+.map-pin[data-selected]::after {
+  width: 16px;
+  height: 16px;
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .map-pin:focus-visible {
   outline: 2px solid var(--text);

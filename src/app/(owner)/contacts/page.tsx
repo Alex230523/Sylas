@@ -122,6 +122,10 @@ export default async function ContactsPage({
           <Link className="lnk" href="/contacts/doublons">
             {duplicates ? `Doublons possibles (${duplicates}) →` : "Doublons →"}
           </Link>
+          {/* V7 C9 : la carte générale, à partir des adresses actuelles. */}
+          <Link className="lnk" href="/contacts/carte">
+            Carte →
+          </Link>
           <Link className="lnk" href="/reglages/contacts">
             Réglages des contacts →
           </Link>

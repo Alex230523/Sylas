@@ -24,7 +24,7 @@ import type { Birthday, LabeledValue } from "./vcard";
  * stables avec les valeurs inconnues en fin de liste, favoris, réglages d'affichage et listes de contacts.
  *
  * Ce que l'annuaire ne montre jamais : notes privées, idées de cadeaux, coordonnées bancaires, adresse exacte
- * et statistiques de proximité (C3). La ville n'existe pas encore dans la fiche : la colonne reste vide, sans
+ * et statistiques de proximité (C3). La ville vient des adresses de la fiche (V7 C9) ; sans adresse, la colonne reste vide, sans
  * ligne vide sur la carte.
  */
 
@@ -98,6 +98,7 @@ export type DirectoryEntry = {
 
 type Row = {
   id: string;
+  addresses: PostalAddress[];
   title: string;
   given_name: string | null;
   family_name: string | null;
@@ -188,7 +189,7 @@ export async function searchDirectory(
     await db.query<Row>(
       `WITH base AS (
          SELECT p.item_id AS id, i.title, p.given_name, p.family_name, p.job_title, p.organization, p.tags, p.emails, p.phones,
-                p.favorite_at, p.important, p.keep_in_touch_days, p.last_interaction_at, i.created_at,
+                p.addresses, p.favorite_at, p.important, p.keep_in_touch_days, p.last_interaction_at, i.created_at,
                 p.birthday_month, p.birthday_day, p.birth_year, i.context_id
            FROM crm_people p JOIN items i ON i.id = p.item_id
           WHERE ${where.join(" AND ")}
@@ -256,6 +257,11 @@ function isMissing(p: DirectoryEntry, field: MissingField): boolean {
   return p.projects.length === 0;
 }
 
+function cityOf(addresses: readonly PostalAddress[]): string | null {
+  const rank = (a: PostalAddress) => ({ perso: 0, travail: 1, autre: 2 })[addressKind(a.label)];
+  return [...addresses].filter((a) => a.city).sort((a, b) => rank(a) - rank(b))[0]?.city ?? null;
+}
+
 function toEntry(r: Row, today: string): DirectoryEntry {
   const birthday = r.birthday_month && r.birthday_day ? { month: r.birthday_month, day: r.birthday_day, year: r.birth_year } : null;
   const email = r.emails[0]?.value;
@@ -277,7 +283,8 @@ function toEntry(r: Row, today: string): DirectoryEntry {
     // Seuls les projets réels comptent : Couple, Famille, Amis, Foyer et Vacances sont des catégories (règle V7).
     projects: r.projects.filter(isProjectContext).map(({ id, label, color }) => ({ id, label, color })),
     relation: r.relation,
-    city: null,
+    // V7 C9 : la ville du domicile, sinon celle du travail, sinon la première adresse qui en dit une.
+    city: cityOf(r.addresses ?? []),
     lastExchangeAt: r.last_interaction_at,
     lastMetAt: r.last_met_at,
     nextMeetingAt: r.next_meeting_at,
@@ -361,6 +368,8 @@ export async function listFavorites(db: Queryable): Promise<{ id: string; displa
 
 export { DEFAULT_DIRECTORY_SETTINGS, type DirectorySettings } from "./catalog";
 import { DEFAULT_DIRECTORY_SETTINGS, type DirectorySettings } from "./catalog";
+import { addressKind } from "./geography";
+import type { PostalAddress } from "./vcard";
 
 export async function getDirectorySettings(db: Queryable): Promise<DirectorySettings> {
   const row = (

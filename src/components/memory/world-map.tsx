@@ -39,9 +39,39 @@ function popupContent(pin: MapPinView): HTMLElement {
   return box;
 }
 
-export function WorldMap({ pins }: { pins: MapPinView[] }) {
+/**
+ * V7 C9 : la même carte pour les adresses du carnet. `label` nomme la région ; `onSelect` relie un pin à sa ligne
+ * dans la liste (et `selected` met en évidence le pin de la ligne choisie). `plannedLabel` dit ce que veut dire un
+ * pin creux.
+ */
+export function WorldMap({
+  pins,
+  label = "Carte des lieux visités et prévus",
+  plannedLabel = "prévu",
+  selected = null,
+  onSelect,
+}: {
+  pins: MapPinView[];
+  label?: string;
+  plannedLabel?: string;
+  selected?: string | null;
+  onSelect?: (id: string) => void;
+}) {
   const container = useRef<HTMLDivElement>(null);
+  const markers = useRef(new Map<string, HTMLButtonElement>());
+  const select = useRef(onSelect);
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    select.current = onSelect;
+  }, [onSelect]);
+
+  useEffect(() => {
+    for (const [id, element] of markers.current) {
+      if (id === selected) element.dataset.selected = "";
+      else delete element.dataset.selected;
+    }
+  }, [selected]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +108,9 @@ export function WorldMap({ pins }: { pins: MapPinView[] }) {
         element.type = "button";
         element.className = "map-pin";
         if (!pin.visited) element.dataset.planned = "";
-        element.setAttribute("aria-label", `${pin.name}${pin.visited ? "" : " (prévu)"}`);
+        element.setAttribute("aria-label", `${pin.name}${pin.visited ? "" : ` (${plannedLabel})`}`);
+        element.addEventListener("click", () => select.current?.(pin.id));
+        markers.current.set(pin.id, element);
         new maplibre.Marker({ element })
           .setLngLat([pin.longitude, pin.latitude])
           .setPopup(new maplibre.Popup({ offset: 14, closeButton: true }).setDOMContent(popupContent(pin)))
@@ -92,6 +124,7 @@ export function WorldMap({ pins }: { pins: MapPinView[] }) {
         map.jumpTo({ center: [pins[0]!.longitude, pins[0]!.latitude], zoom: 5 });
       }
       cleanup = () => {
+        markers.current.clear();
         map.remove();
         maplibre.removeProtocol("pmtiles");
       };
@@ -102,7 +135,7 @@ export function WorldMap({ pins }: { pins: MapPinView[] }) {
       cancelled = true;
       cleanup();
     };
-  }, [pins]);
+  }, [pins, plannedLabel]);
 
   if (failed) {
     return (
@@ -111,5 +144,5 @@ export function WorldMap({ pins }: { pins: MapPinView[] }) {
       </p>
     );
   }
-  return <div ref={container} className="map-frame" role="region" aria-label="Carte des lieux visités et prévus" />;
+  return <div ref={container} className="map-frame" role="region" aria-label={label} />;
 }

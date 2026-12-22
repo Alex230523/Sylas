@@ -5,6 +5,10 @@ import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/h
 import { FavoriteButton } from "@/components/crm/favorite-button";
 import { LinkManager } from "@/components/items/link-manager";
 import { PersonForm } from "@/components/crm/person-form";
+import { PersonGeography } from "@/components/crm/person-geography";
+import { ADDRESS_KIND_LABEL, addressKind, addressRows, formatAddress, knownCities, mapsUrl } from "@/domains/crm/geography";
+import { baseMapStatus } from "@/domains/travel/map-files";
+import { mapDirectory } from "@/lib/env";
 import { LinkedinField } from "@/components/crm/linkedin";
 import {
   DeleteInteractionButton,
@@ -59,6 +63,12 @@ const SYNC_LABEL: Record<string, string> = {
   pending_create: "Création en cours d'envoi vers iCloud",
   pending_update: "Modification en cours d'envoi vers iCloud",
   pending_delete: "Suppression en cours d'envoi vers iCloud",
+};
+
+/** « Adresse personnelle », « Adresse professionnelle », ou le libellé libre de la fiche. */
+const addressLabel = (label: string | null) => {
+  const kind = addressKind(label);
+  return kind === "autre" && label ? `Adresse (${label})` : `Adresse ${ADDRESS_KIND_LABEL[kind].toLowerCase()}`;
 };
 
 /** Les trois vues de la fiche (C4) ; seule la vue Basique a des onglets. */
@@ -169,6 +179,14 @@ export default async function PersonPage({
     encounterDraft(pool, id),
     recentEncounters(pool, startOfLocalDay(addDays(today, -14)), startOfLocalDay(addDays(today, 2))),
   ]);
+  // V7 C9 : la vue Géographique lit les adresses actuelles et les villes déjà connues de SYLAS (aucun géocodage).
+  const geography =
+    view === "geographique"
+      ? await Promise.all([knownCities(pool), baseMapStatus(mapDirectory())]).then(([cities, base]) => ({
+          rows: addressRows(person.addresses, cities),
+          mapReady: base.installed,
+        }))
+      : null;
   const projects = contexts.filter((c) => isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId));
   // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
   const circles = (Object.keys(CIRCLE_CONTEXTS) as (keyof typeof CIRCLE_CONTEXTS)[]).filter((c) => person.tags.includes(c));
@@ -218,6 +236,18 @@ export default async function PersonPage({
             </a>
           </li>
         ))}
+        {person.addresses.map((a, i) => (
+          <li key={`adr-${i}`} className="row" style={{ alignItems: "flex-start" }}>
+            <span className="muted">{addressLabel(a.label)}</span>
+            <span style={{ textAlign: "right" }}>
+              {formatAddress(a)}
+              <br />
+              <a className="tiny" href={mapsUrl(a)} target="_blank" rel="noopener noreferrer">
+                Ouvrir dans Google Maps<span className="sr"> : {addressLabel(a.label)}</span>
+              </a>
+            </span>
+          </li>
+        ))}
         {person.linkedinUrl && (
           <li className="row">
             <span className="muted">LinkedIn</span>
@@ -241,7 +271,9 @@ export default async function PersonPage({
           </li>
         )}
       </ul>
-      {person.emails.length + person.phones.length === 0 && !person.birthday && <Empty>Ni adresse, ni téléphone, ni anniversaire.</Empty>}
+      {person.emails.length + person.phones.length + person.addresses.length === 0 && !person.birthday && (
+        <Empty>Ni adresse, ni téléphone, ni anniversaire.</Empty>
+      )}
       <div style={{ marginTop: 12 }}>
         <LinkedinField personId={person.id} url={person.linkedinUrl} />
       </div>
@@ -652,6 +684,7 @@ export default async function PersonPage({
             jobTitle: person.jobTitle,
             emails: person.emails,
             phones: person.phones,
+            addresses: person.addresses,
             birthday: person.birthday,
             notes: person.notes,
             contextId: person.contextId,
@@ -955,12 +988,13 @@ export default async function PersonPage({
           </div>
         )}
 
-        {view === "geographique" && (
+        {view === "geographique" && geography && (
           <Panel id="lieux" title="Lieux">
-            <Empty>
-              Aucune adresse dans la fiche pour l&apos;instant. Les adresses privée et professionnelle, leurs miniatures et la carte
-              arrivent à l&apos;étape 09 ; rien n&apos;est déduit d&apos;un mail ou d&apos;une photo.
-            </Empty>
+            <PersonGeography
+              rows={geography.rows}
+              mapReady={geography.mapReady}
+              others={geography.rows.filter((r) => r.kind === "autre").length}
+            />
           </Panel>
         )}
       </div>
