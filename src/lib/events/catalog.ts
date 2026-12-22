@@ -167,6 +167,19 @@ export const EVENT_SCHEMAS = {
   "mail.reply_queued": z.object({ connectorId: id, aiGenerated: z.boolean() }),
   // followUp : « Suivre la réponse » était coché (règle « En attente de réponse »).
   "mail.sent": z.object({ connectorId: id, followUp: z.boolean() }),
+  // Communication V7, étape 07 : rédaction d'un nouveau mail (des nombres, jamais un destinataire ni un texte).
+  "mail.composition_saved": z.object({ blocks: count, buttons: count }),
+  "mail.composition_queued": z.object({ connectorId: id }),
+  "mail.composition_discarded": z.object({}),
+  // 07B : réponse, réponse à tous ou transfert ouvert dans la fenêtre de rédaction.
+  "mail.composition_started": z.object({ mode: z.enum(["reply", "reply_all", "forward"]) }),
+  // 07B : une pièce jointe ou une image ajoutée, une pièce retirée (jamais un nom de fichier).
+  "mail.composition_attached": z.object({ inline: z.boolean() }),
+  "mail.composition_detached": z.object({}),
+  // 07C : signatures (genre et portée, jamais le texte) ; restauration d'une version d'un brouillon.
+  "mail.signature_saved": z.object({ kind: z.enum(["full", "short"]), project: z.boolean() }),
+  "mail.signature_deleted": z.object({}),
+  "mail.composition_restored": z.object({}),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
   // 17/12/2026 : un expéditeur relié à une casquette (jamais l'adresse elle-même).
@@ -186,6 +199,9 @@ export const EVENT_SCHEMAS = {
   "messages.read_changed": z.object({ read: z.boolean(), origin: z.enum(["vue", "geste"]), toSource: z.boolean() }),
   "messages.read_reported": z.object({ marks: count }),
   "messages.recap_seen": z.object({}),
+  // Communication V7, MSG9 : brouillon d'une réponse, état d'un envoi. Jamais un texte, un nom ni une conversation.
+  "messages.draft_changed": z.object({ action: z.enum(["created", "deleted"]) }),
+  "messages.send_changed": z.object({ status: z.enum(["pending", "sent", "failed", "cancelled", "reported"]) }),
   // Communication V7, étape 02 : identités et liens du carnet, participation, catégories. Jamais un nom ni une valeur.
   // Communication V7, étape 04 : favori, réglage de l'annuaire, liste de contacts ; export du carnet (nombre et format).
   "crm.directory_changed": z.object({ what: z.enum(["favorite", "settings", "list"]) }),
@@ -533,6 +549,15 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.triaged": "Mail trié",
   "mail.reply_queued": "Réponse à envoyer",
   "mail.sent": "Mail envoyé",
+  "mail.composition_saved": "Mails : brouillon enregistré",
+  "mail.composition_queued": "Mails : nouveau mail à envoyer",
+  "mail.composition_discarded": "Mails : brouillon supprimé",
+  "mail.composition_started": "Mails : réponse ou transfert commencé",
+  "mail.composition_attached": "Mails : pièce jointe ajoutée",
+  "mail.composition_detached": "Mails : pièce jointe retirée",
+  "mail.signature_saved": "Mails : signature enregistrée",
+  "mail.signature_deleted": "Mails : signature supprimée",
+  "mail.composition_restored": "Mails : version d'un brouillon restaurée",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",
@@ -542,6 +567,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.read_changed": "Messages : lu ou non lu",
   "messages.read_reported": "Messages : lectures reportées par le Mac",
   "messages.recap_seen": "Messages : résumé consulté",
+  "messages.draft_changed": "Messages : brouillon de réponse",
+  "messages.send_changed": "Messages : envoi d'une réponse",
   "crm.directory_changed": "Contacts : annuaire, favori ou liste modifié",
   "crm.exported": "Contacts : carnet exporté",
   "crm.identity_changed": "Contacts : identité ou lien modifié",

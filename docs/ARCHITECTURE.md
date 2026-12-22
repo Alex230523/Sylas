@@ -163,7 +163,7 @@ En cas de conflit (412), la version d'Apple Calendar gagne et Alex reçoit une n
    moteur d'automatisations : Mail → tâche · Colis et retours · Demandes → tickets · Ranger les newsletters
         │
         ▼
-   Alex : /mails/[id] → « Proposer une réponse » (Sonnet) → « Envoyer » → mail_outbox → push du connecteur
+   Alex : /mails/[id] → « Proposer une réponse » (Sonnet) → fenêtre de rédaction → « Envoyer » → mail_outbox → push du connecteur
 ```
 
 ### Claude ([ADR 0017](decisions/0017-ia-claude.md), [ADR 0019](decisions/0019-assistant.md))

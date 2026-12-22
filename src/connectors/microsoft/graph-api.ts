@@ -89,8 +89,41 @@ export function createGraphApi(options: Omit<BearerFetchOptions, "baseUrl" | "se
       return data.id;
     },
 
+    /** Un brouillon neuf (nouveau mail), rempli ensuite par `updateDraft`. */
+    async createDraft(): Promise<string> {
+      const { data } = await request<{ id: string }>(`/me/messages`, { method: "POST", body: {}, headers: prefer(PREFER_IMMUTABLE) });
+      if (!data?.id) throw new Error("Outlook : brouillon non créé");
+      return data.id;
+    },
+
     async updateDraft(id: string, patch: Record<string, unknown>): Promise<void> {
       await request(`/me/messages/${encode(id)}`, { method: "PATCH", body: patch, headers: prefer(PREFER_IMMUTABLE) });
+    },
+
+    /** Les pièces déjà posées sur un brouillon (un envoi repris ne les pose pas deux fois). */
+    async draftAttachmentNames(id: string): Promise<string[]> {
+      const { data } = await request<{ value?: { name?: string }[] }>(`/me/messages/${encode(id)}/attachments?$select=name`, {
+        headers: prefer(PREFER_IMMUTABLE),
+      });
+      return (data?.value ?? []).map((a) => a.name ?? "");
+    },
+
+    /** Une pièce (3 Mo au plus) sur un brouillon ; une image du texte porte son Content-ID. */
+    async addDraftAttachment(
+      id: string,
+      attachment: { name: string; contentType: string; contentBytes: string; contentId?: string | null },
+    ): Promise<void> {
+      await request(`/me/messages/${encode(id)}/attachments`, {
+        method: "POST",
+        body: {
+          "@odata.type": "#microsoft.graph.fileAttachment",
+          name: attachment.name,
+          contentType: attachment.contentType,
+          contentBytes: attachment.contentBytes,
+          ...(attachment.contentId ? { isInline: true, contentId: attachment.contentId } : {}),
+        },
+        headers: prefer(PREFER_IMMUTABLE),
+      });
     },
 
     async sendDraft(id: string): Promise<void> {

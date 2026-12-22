@@ -477,13 +477,14 @@ test("fiche d'un mail : HTML sans risque, tri corrigé, réponse proposée puis 
   await page.getByLabel("Consigne pour l'IA (facultatif)").fill("Confirme pour jeudi");
   await page.getByRole("button", { name: "Proposer une réponse" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Brouillon proposé : relis-le avant d'envoyer." })).toBeVisible();
-  const body = page.getByLabel("Message (proposé par l'IA, à relire)");
-  await expect(body).toHaveValue(/Je te renvoie la feuille signée jeudi\./);
-  await expect(page.getByLabel("À", { exact: true })).toHaveValue("Camille Exemple <camille@example.test>");
+  // Communication V7 (07B) : le brouillon proposé s'ouvre dans la fenêtre de rédaction, à relire avant d'envoyer.
+  const composer = page.locator(".composer-window").filter({ visible: true });
+  await expect(composer.getByRole("textbox", { name: "Paragraphe 2", exact: true })).toHaveText("Je te renvoie la feuille signée jeudi.");
+  await expect(composer.getByLabel("À", { exact: true })).toHaveValue("Camille Exemple <camille@example.test>");
   expect((await ai.state()).lastUserText).toContain("Confirme pour jeudi");
 
-  await page.getByLabel("Suivre la réponse (tâche en attente, relance proposée après 5 jours)").check();
-  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await composer.getByLabel("Suivre la réponse (tâche en attente, relance proposée après 5 jours)").check();
+  await composer.getByRole("button", { name: "Envoyer", exact: true }).click();
   await expect(page.getByText("Réponse en cours d'envoi : le worker l'envoie dans les secondes qui viennent.")).toBeVisible();
   await expectNoA11yViolations(page);
 });
@@ -708,12 +709,15 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « Qui attend quoi »
   await inbox.getByRole("button", { name: "Filtres" }).click();
   await inbox.getByLabel("Type").selectOption("dm");
   await inbox.getByRole("button", { name: /Léa Témoin/ }).click();
-  await page.getByLabel("Brouillon personnel").fill("Réponse privée");
+  // MSG9 : le brouillon de réponse est propre à chaque conversation (il ne passe jamais à la suivante).
+  const reply = page.getByRole("textbox", { name: /^Message à Léa Témoin · Slack/ });
+  await reply.fill("Réponse privée");
+  await expect(page.getByRole("status").filter({ hasText: "Brouillon enregistré." })).toBeVisible();
   const back = page.getByRole("button", { name: "← Conversations" });
   if (await back.isVisible()) await back.click();
   await inbox.getByLabel("Type").selectOption("mention");
   await inbox.getByRole("button", { name: /Léa Témoin/ }).click();
-  await expect(page.getByLabel("Brouillon personnel")).toHaveValue("");
+  await expect(reply).toHaveValue("");
   await page.goto("/");
   const waiting = page.getByRole("region", { name: "Qui attend quoi" }).getByRole("list", { name: "Slack" });
   await expect(waiting.getByRole("listitem")).toHaveCount(2);

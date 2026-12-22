@@ -11,6 +11,21 @@ import { formatAddress } from "./addresses";
 import { stripQuotedReply } from "./html";
 import { replySubject, newMessageId } from "./mime";
 import type { MailAddress } from "./message";
+import { composeDocSchema, docFromText, type ComposeDoc } from "./compose-doc";
+import { recordVersion } from "./draft-versions";
+
+/** Le texte d'un brouillon de réponse tel qu'une version le garde (document, sinon texte en paragraphes). */
+async function draftContent(db: Queryable, draftId: string) {
+  const row = (
+    await db.query<{ subject: string; body: string; document: unknown; signature_body: string | null }>(
+      `SELECT subject, body, document, signature_body FROM mail_drafts WHERE id = $1`,
+      [draftId],
+    )
+  ).rows[0]!;
+  let n = 0;
+  const document: ComposeDoc = row.document ? composeDocSchema.parse(row.document) : docFromText(row.body, () => `p-${++n}`);
+  return { subject: row.subject, document, signatureBody: row.signature_body, empty: !row.body.trim() };
+}
 
 /**
  * Réponses aux mails : brouillon proposé par Claude (à la demande d'Alex) ou
@@ -153,10 +168,19 @@ export async function proposeReply(
   const body = responseText(result.response).slice(0, 50_000);
   if (!body) throw new AppError("UNAVAILABLE", "Claude n'a pas proposé de texte");
   return withTransaction(pool, async (client) => {
+    // Le texte d'origine est gardé avant la première opération de l'IA (V7 11.4).
+    if (open) {
+      const before = await draftContent(client, open.id);
+      const hasOriginal = (await client.query(`SELECT 1 FROM mail_draft_versions WHERE draft_id = $1 AND origin = 'original'`, [open.id]))
+        .rowCount;
+      if (!before.empty && !hasOriginal) await recordVersion(client, open.id, "original", before, "Texte d'origine, avant l'IA");
+    }
     const row = open
       ? (
           await client.query<DraftRow>(
-            `UPDATE mail_drafts SET body = $2, ai_generated = true, status = 'draft', last_error = NULL WHERE id = $1 RETURNING ${COLUMNS}`,
+            // Le texte proposé remplace le document de la fenêtre de rédaction (révision suivante : une fenêtre ouverte le voit).
+            `UPDATE mail_drafts SET body = $2, document = NULL, revision = revision + 1, ai_generated = true, status = 'draft', last_error = NULL
+              WHERE id = $1 RETURNING ${COLUMNS}`,
             [open.id, body],
           )
         ).rows[0]!
@@ -173,6 +197,7 @@ export async function proposeReply(
             ],
           )
         ).rows[0]!;
+    await recordVersion(client, row.id, "ai", await draftContent(client, row.id), "Brouillon proposé par l'IA");
     await emitEvent(client, { type: "item.updated", actor: options.actor, itemId: mailItemId, payload: { fields: ["draft"] } });
     return toDraft(row);
   });
@@ -207,7 +232,9 @@ export async function saveDraft(db: Queryable, mailItemId: string, input: z.inpu
             // « Modifié par Alex » seulement si le texte, l'objet ou les destinataires ont changé.
             `UPDATE mail_drafts SET
                edited_by_owner = edited_by_owner OR to_addresses <> $2::jsonb OR cc_addresses <> $3::jsonb OR subject <> $4 OR body <> $5,
-               to_addresses = $2, cc_addresses = $3, subject = $4, body = $5, follow_up = $6, status = 'draft', last_error = NULL
+               to_addresses = $2, cc_addresses = $3, subject = $4, body = $5, follow_up = $6, status = 'draft', last_error = NULL,
+               -- Écrit en texte : le document de la fenêtre de rédaction ne vaut plus (révision suivante).
+               document = NULL, revision = revision + 1
              WHERE id = $1 RETURNING ${COLUMNS}`,
             [open.id, ...values],
           )
@@ -219,6 +246,7 @@ export async function saveDraft(db: Queryable, mailItemId: string, input: z.inpu
             [mailItemId, ...values, newMessageId(original.account_address)],
           )
         ).rows[0]!;
+    await recordVersion(client, row.id, "manual", await draftContent(client, row.id));
     await emitEvent(client, { type: "item.updated", actor, itemId: mailItemId, payload: { fields: ["draft"] } });
     return toDraft(row);
   });
@@ -264,11 +292,15 @@ export async function queueReply(
 
 export async function discardDraft(db: Queryable, mailItemId: string, actor: Actor): Promise<void> {
   await withTransaction(db, async (client) => {
-    const result = await client.query(
-      `UPDATE mail_drafts SET status = 'discarded' WHERE mail_item_id = $1 AND status IN ('draft', 'failed')`,
+    const result = await client.query<{ id: string }>(
+      `UPDATE mail_drafts SET status = 'discarded' WHERE mail_item_id = $1 AND status IN ('draft', 'failed') RETURNING id`,
       [mailItemId],
     );
     if (!result.rowCount) throw new AppError("NOT_FOUND", "aucun brouillon à supprimer");
+    // Un brouillon supprimé n'emporte ni versions ni pièces : elles partent avec lui.
+    const ids = result.rows.map((r) => r.id);
+    await client.query(`DELETE FROM mail_draft_versions WHERE draft_id = ANY($1)`, [ids]);
+    await client.query(`DELETE FROM mail_draft_attachments WHERE draft_id = ANY($1)`, [ids]);
     await emitEvent(client, { type: "item.updated", actor, itemId: mailItemId, payload: { fields: ["draft"] } });
   });
 }

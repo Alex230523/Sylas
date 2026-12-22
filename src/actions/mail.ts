@@ -1,6 +1,18 @@
 import { z } from "zod";
 import { discardDraft, draftInputSchema, queueReply, saveDraft } from "../domains/mail/drafts";
+import {
+  compositionSaveInput,
+  compositionSendInput,
+  compositionStartInput,
+  discardComposition,
+  saveComposition,
+  sendComposition,
+  startComposition,
+} from "../domains/mail/compositions";
 import { setMailHandled } from "../domains/mail/inbox";
+import { addDraftAttachment, attachInput, detachInput, removeDraftAttachment } from "../domains/mail/draft-attachments";
+import { deleteSignature, saveSignature, signatureSaveInput } from "../domains/mail/signatures";
+import { restoreInput, restoreVersion } from "../domains/mail/draft-versions";
 import { queueArchive, retryReply } from "../domains/mail/outbox";
 import { markBillPaid } from "../domains/mail/bills";
 import { createTaskFromMail } from "../domains/mail/mail-tasks";
@@ -9,7 +21,7 @@ import { removeSenderContext, senderContextSchema, senderSchema, setSenderContex
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
 import { readInput, setMailRead, setMailStarred, starInput } from "../domains/mail/reading";
 import { manageInput, manageMails, snoozeInput, snoozeMails, undoGroup } from "../domains/mail/manage";
-import { defineAction } from "./action";
+import { defineAction, keyringOf } from "./action";
 
 /**
  * Actions des mails (lot 15). ADR 0050 :
@@ -78,6 +90,98 @@ export const sendReplyAction = defineAction({
     }
     return { draft: await queueReply(db, id, reply, actor, meta) };
   },
+});
+
+// Communication V7, étape 07 : les nouveaux mails rédigés dans SYLAS (fenêtre de rédaction, boutons).
+export const saveCompositionAction = defineAction({
+  name: "mail.compose.save",
+  module: "mails",
+  summary: "Enregistrer un nouveau mail en cours de rédaction (rien n'est envoyé)",
+  effect: "update",
+  agents: "autonomous",
+  input: compositionSaveInput,
+  run: ({ db, actor }, input) => saveComposition(db, input, actor),
+});
+
+export const startCompositionAction = defineAction({
+  name: "mail.compose.start",
+  module: "mails",
+  summary: "Ouvrir une réponse, une réponse à tous ou un transfert dans la fenêtre de rédaction (rien n'est envoyé)",
+  effect: "create",
+  agents: "autonomous",
+  input: compositionStartInput,
+  run: ({ db, actor }, input) => startComposition(db, input, actor),
+});
+
+export const attachCompositionAction = defineAction({
+  name: "mail.compose.attach",
+  module: "mails",
+  summary: "Joindre un fichier ou une image du texte à un mail en cours de rédaction (gardé chiffré jusqu'à l'envoi)",
+  effect: "create",
+  agents: "validation",
+  input: attachInput,
+  run: (ctx, input) => addDraftAttachment(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const detachCompositionAction = defineAction({
+  name: "mail.compose.detach",
+  module: "mails",
+  summary: "Retirer une pièce jointe ou une image d'un mail en cours de rédaction",
+  effect: "delete",
+  agents: "validation",
+  input: detachInput,
+  run: ({ db, actor }, input) => removeDraftAttachment(db, input, actor),
+});
+
+export const restoreCompositionAction = defineAction({
+  name: "mail.compose.restore",
+  module: "mails",
+  summary: "Restaurer une version d'un brouillon (le texte seulement : ni destinataires, ni pièces, ni compte ; rien n'est envoyé)",
+  effect: "update",
+  agents: "autonomous",
+  input: restoreInput,
+  run: ({ db, actor }, input) => restoreVersion(db, input, actor),
+});
+
+// Communication V7, 07C : les signatures d'Alex — son texte, qu'un agent n'écrit pas à sa place.
+export const saveSignatureAction = defineAction({
+  name: "mail.signature.save",
+  module: "mails",
+  summary: "Enregistrer une signature (complète ou courte, du compte ou d'un projet)",
+  effect: "update",
+  agents: "validation",
+  input: signatureSaveInput,
+  run: ({ db, actor }, input) => saveSignature(db, input, actor),
+});
+
+export const deleteSignatureAction = defineAction({
+  name: "mail.signature.delete",
+  module: "mails",
+  summary: "Supprimer une signature",
+  effect: "delete",
+  agents: "validation",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => deleteSignature(db, input, actor),
+});
+
+export const sendCompositionAction = defineAction({
+  name: "mail.compose.send",
+  module: "mails",
+  summary: "Envoyer un mail rédigé dans SYLAS — nouveau, réponse ou transfert (une seule fois, même après un double clic)",
+  effect: "create",
+  agents: "validation",
+  input: compositionSendInput,
+  run: ({ db, actor, meta }, input) => sendComposition(db, input, actor, meta),
+});
+
+export const discardCompositionAction = defineAction({
+  name: "mail.compose.discard",
+  module: "mails",
+  summary: "Supprimer un mail en cours de rédaction",
+  effect: "delete",
+  agents: "validation",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => discardComposition(db, input, actor),
 });
 
 export const correctTriageAction = defineAction({

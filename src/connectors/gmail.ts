@@ -224,7 +224,11 @@ export function gmailConnector(deps: GmailDeps = {}): ConnectorDefinition<MailAc
           signal: ctx.signal,
         }));
       const actor = `connector:${ctx.connectorId}` as const;
-      const result = await pushMailOutbox(ctx.pool, ctx.connectorId, async () => gmailRemote(await open()), { actor, logger: ctx.logger });
+      const result = await pushMailOutbox(ctx.pool, ctx.connectorId, async () => gmailRemote(await open()), {
+        actor,
+        logger: ctx.logger,
+        keyring: ctx.keyring,
+      });
       // Pièces jointes à ranger dans Documents (lot 3) : téléchargées par ce compte, à la demande d'Alex.
       const downloaded = await downloadMailAttachments(
         ctx.pool,
@@ -255,18 +259,25 @@ export function gmailRemote(gmail: GmailApi, now: () => Date = () => new Date())
         from: reply.from,
         to: reply.to,
         cc: reply.cc,
+        bcc: reply.bcc,
         subject: reply.subject,
-        inReplyTo: reply.original.messageIdHeader,
-        references: replyReferences(reply.original.references, reply.original.messageIdHeader),
+        inReplyTo: reply.original?.messageIdHeader ?? null,
+        references: reply.original ? replyReferences(reply.original.references, reply.original.messageIdHeader) : null,
         messageId: reply.messageIdHeader,
         date: now(),
         body: reply.body,
+        html: reply.html,
+        attachments: reply.attachments,
       });
-      const sent = await gmail.send(toBase64Url(raw), reply.original.threadId);
+      const sent = await gmail.send(toBase64Url(raw), reply.original?.threadId ?? null);
       return { providerMessageId: sent.id };
     },
     async archive(providerId) {
       await gmail.modify(providerId, { remove: ["INBOX"] });
+    },
+    async originalAttachment(providerId, attachmentId) {
+      const attachment = await gmail.attachment(providerId, attachmentId);
+      return attachment ? Buffer.from(attachment.data, "base64url") : null;
     },
     async markRead(providerId) {
       await gmail.modify(providerId, { remove: ["UNREAD"] });

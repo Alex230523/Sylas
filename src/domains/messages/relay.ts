@@ -28,6 +28,8 @@ export const relayReportInput = z.strictObject({
           state: z.enum(RELAY_STATES),
           checked: z.iso.datetime(),
           added: z.number().int().min(0).max(10000),
+          // MSG9 : l'agent ne le déclare que pour un compte où il a lui-même testé l'envoi. Absent : pas d'envoi.
+          send: z.boolean().optional(),
         }),
       )
       .max(10),
@@ -86,20 +88,19 @@ export function relayState(lastSeen: Date | null, now: Date): RelayOverview["sta
 }
 
 export async function relayOverview(db: Queryable, now = new Date()): Promise<RelayOverview> {
-  const [tokens, report, received] = await Promise.all([
-    db.query<{ label: string; hint: string; created_at: Date; last_used_at: Date | null }>(
-      `SELECT label, token_hint AS hint, created_at, last_used_at FROM capture_tokens
+  // L'une après l'autre : appelée aussi dans une transaction (envoi d'une réponse), qui n'a qu'une connexion.
+  const tokens = await db.query<{ label: string; hint: string; created_at: Date; last_used_at: Date | null }>(
+    `SELECT label, token_hint AS hint, created_at, last_used_at FROM capture_tokens
        WHERE scope='messages' AND revoked_at IS NULL ORDER BY created_at`,
-    ),
-    db.query<{ reported_at: Date; version: string; accounts: RelayReport["accounts"] }>(
-      `SELECT r.reported_at, r.agent_version AS version, r.accounts FROM message_relay_reports r
+  );
+  const report = await db.query<{ reported_at: Date; version: string; accounts: RelayReport["accounts"] }>(
+    `SELECT r.reported_at, r.agent_version AS version, r.accounts FROM message_relay_reports r
        JOIN capture_tokens t ON t.id=r.token_id AND t.revoked_at IS NULL
        ORDER BY r.reported_at DESC LIMIT 1`,
-    ),
-    db.query<{ platform: Platform; at: Date }>(
-      `SELECT platform, max(received_at) AS at FROM shared_messages WHERE from_bridge GROUP BY platform`,
-    ),
-  ]);
+  );
+  const received = await db.query<{ platform: Platform; at: Date }>(
+    `SELECT platform, max(received_at) AS at FROM shared_messages WHERE from_bridge GROUP BY platform`,
+  );
   const seen = tokens.rows.map((t) => t.last_used_at).filter((d): d is Date => d !== null);
   const lastSeen = seen.length ? new Date(Math.max(...seen.map((d) => d.getTime()))) : null;
   return {

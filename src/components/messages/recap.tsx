@@ -61,6 +61,7 @@ export function MessageRecap({
   latest,
   relay,
   onOpen,
+  onReply,
 }: {
   /** Le lot figé, affiché. */
   recap: RecapView;
@@ -69,6 +70,8 @@ export function MessageRecap({
   /** La dernière relève, et si elle est en retard : « rien de neuf » ne se confond pas avec « source hors ligne ». */
   relay: { lastSeen: string | null; late: boolean };
   onOpen: (key: string) => boolean;
+  /** MSG9 : ouvre l'éditeur de réponse de cette conversation, sans rien transmettre. */
+  onReply?: (key: string) => boolean;
 }) {
   const lot = recap;
   const [filter, setFilter] = useState<"toutes" | "a-repondre" | "mentions">("toutes");
@@ -290,6 +293,11 @@ export function MessageRecap({
                   ) : (
                     <button type="button" className="btn small primary" onClick={() => onOpen(c.key)}>
                       Ouvrir<span className="sr"> : {c.title}</span>
+                    </button>
+                  )}
+                  {onReply && (
+                    <button type="button" className="btn small" onClick={() => onReply(c.key)}>
+                      Répondre<span className="sr"> : {c.title}</span>
                     </button>
                   )}
                 </div>

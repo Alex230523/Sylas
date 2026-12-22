@@ -62,6 +62,8 @@ export const PURPOSE_DATA: Record<Purpose, readonly DataCategory[]> = {
   genres: ["publique"],
   depot: ["personnelle"],
   documents: ["personnelle", "tiers"],
+  synonymes: ["personnelle", "tiers"],
+  redaction: ["personnelle", "tiers"],
 };
 
 export type ProviderSettings = { id: ProviderId; enabled: boolean; categories: DataCategory[]; baseUrl: string | null };

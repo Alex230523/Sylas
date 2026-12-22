@@ -400,6 +400,12 @@ export class FakeMailProviders {
           : { "@odata.deltaLink": `${base}?$deltatoken=${this.graphVersion}` }),
       });
     }
+    // Nouveau mail (V7 M11) : un brouillon neuf, sans fil d'origine.
+    if (path === "/me/messages" && method === "POST") {
+      const id = `draft-${++this.graphCounter}`;
+      this.graphDrafts.set(id, { id, isDraft: true, ...(JSON.parse(body || "{}") as Json) });
+      return send(res, 201, this.graphDrafts.get(id)!);
+    }
     const createReply = /^\/me\/messages\/([^/]+)\/createReply$/.exec(path);
     if (createReply && method === "POST") {
       const original = this.graphFind(createReply[1]!);
@@ -429,6 +435,17 @@ export class FakeMailProviders {
       if (!from) return send(res, 404, {});
       this.graphMove(id, from, destinationId);
       return send(res, 201, { id });
+    }
+    // Pièces d'un brouillon (V7 07B) : posées une à une, listées pour ne pas les poser deux fois.
+    const draftAttachments = /^\/me\/messages\/([^/]+)\/attachments$/.exec(path);
+    if (draftAttachments && this.graphDrafts.has(draftAttachments[1]!)) {
+      const draft = this.graphDrafts.get(draftAttachments[1]!)!;
+      const list = ((draft.attachments as Json[] | undefined) ??= []);
+      if (method === "POST") {
+        list.push(JSON.parse(body) as Json);
+        return send(res, 201, list.at(-1)!);
+      }
+      return send(res, 200, { value: list.map((a) => ({ name: a.name })) });
     }
     const graphAttachment = /^\/me\/messages\/([^/]+)\/attachments\/([^/]+)$/.exec(path);
     if (graphAttachment && method === "GET") {

@@ -2,12 +2,14 @@ import Link from "next/link";
 import { Empty, Tag } from "@/components/hud";
 import { ParcelStatus } from "@/components/mail/mail-detail";
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
-import { formatDay } from "@/components/format";
+import { formatDateTime, formatDay } from "@/components/format";
 import { SplitPane } from "@/components/split-pane";
 import { AccountSelect } from "@/components/mail/account-select";
 import { CategoryPicker } from "@/components/mail/category-picker";
 import { ConversationActions } from "@/components/mail/conversation-actions";
 import { ConversationList } from "@/components/mail/conversation-list";
+import { NewMailButton, ResumeDraftButton } from "@/components/mail/composer/composer-host";
+import { listCompositions } from "@/domains/mail/compositions";
 import { UndoBar } from "@/components/mail/undo-bar";
 import { pendingUndo, snoozeOf } from "@/domains/mail/manage";
 import { snoozeChoices, snoozeLabel } from "@/domains/mail/snooze";
@@ -99,11 +101,13 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
   const slug = (value?: string) => (value && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) ? value : undefined);
   const uuid = (value?: string) => (value && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
 
-  const [accounts, contexts, categories, appearance] = await Promise.all([
+  const [accounts, contexts, categories, appearance, compositions] = await Promise.all([
     listMailAccounts(pool),
     listContexts(pool),
     listCategories(pool),
     pageAppearance(),
+    // V7 M11 : les nouveaux mails en cours, repris depuis la vue Brouillons.
+    params.vue === "brouillons" ? listCompositions(pool) : Promise.resolve([]),
   ]);
   const account = accounts.find((a) => a.id === params.compte);
   const legacyCategory = params.vue ? LEGACY_VIEW_CATEGORY[params.vue] : undefined;
@@ -298,7 +302,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
               <span>{title}</span>
               <span>{list.total}</span>
             </h2>
-            {/* Le nouveau mail arrive avec l'éditeur (étape 07) : le bouton n'est pas montré avant d'exister. */}
+            {accounts.length > 0 && <NewMailButton />}
             <form className="mail-search" role="search" action="/mails">
               <label className="field">
                 <span>Chercher dans les mails</span>
@@ -341,6 +345,32 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
               </p>
             )}
           </header>
+          {view === "brouillons" && compositions.length > 0 && (
+            <section className="mail-compositions" aria-labelledby="nouveaux-mails-titre">
+              <h3 id="nouveaux-mails-titre" className="lbl tiny">
+                Nouveaux mails en cours
+              </h3>
+              <ul className="list">
+                {compositions.map((c) => (
+                  <li key={c.id} className="row">
+                    <span className="truncate">
+                      {c.subject.trim() || "Nouveau mail"}
+                      <span className="tiny muted">
+                        {" "}
+                        ·{" "}
+                        {c.status === "queued"
+                          ? "en cours d'envoi"
+                          : c.status === "failed"
+                            ? "envoi en échec"
+                            : `modifié ${formatDateTime(c.updatedAt)}`}
+                      </span>
+                    </span>
+                    {c.status !== "queued" && <ResumeDraftButton id={c.id} label={c.subject.trim() || "Nouveau mail"} />}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {accounts.length === 0 ? (
             <Empty>
               Aucune boîte branchée. <Link href="/reglages/mails">Brancher Gmail, Google Workspace ou Outlook</Link>.

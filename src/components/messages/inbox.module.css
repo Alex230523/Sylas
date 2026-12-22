@@ -137,14 +137,88 @@
   margin: 8px 0 0;
   line-height: 1.55;
 }
-.compose {
+/* MSG9 : l'éditeur de réponse, ancré au bas de la conversation (et au-dessus du clavier sur iPhone). */
+.composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   margin-top: auto;
-  border-top: 1px solid var(--border);
-  padding-top: 16px;
+  padding: 12px 0 calc(8px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--panel) 16px);
 }
-.compose textarea {
+.composerBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.composerBox:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.composerField {
   width: 100%;
-  resize: vertical;
+  min-height: 24px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+  overflow-y: auto;
+}
+.composerField:focus {
+  outline: none;
+}
+.composerBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+.emojis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sends {
+  display: grid;
+  gap: 6px;
+  margin: 0 4px 8px;
+  padding: 0;
+  list-style: none;
+}
+.sends li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.sends li[data-status="failed"],
+.sends li[data-status="uncertain"] {
+  background: var(--warn-soft);
+}
+.sendText {
+  white-space: pre-wrap;
 }
 @media (max-width: 800px) {
   .layout {

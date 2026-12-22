@@ -40,24 +40,42 @@ l'application d'origine (le lien de chaque échange y mène).
   leur conversation quand la relève les retrouve, avec leurs liens. — **Livré** (lecture du fil : étape 05).
 - **Menu, conversation ouverte, lecture** (Communication V7, étape 05C, 21/12/2026) : un second menu (Conversations, Non lus, À répondre, Mentions, Groupes, Favoris, Épinglées, Plateformes avec leurs non-lus, Projets existants, les 22 catégories des Mails, Sans classement), masquable et mémorisé ; favori et épinglage distincts, l'épinglée en tête ; catégories de la conversation entière (jamais d'un message seul). La conversation s'ouvre en bulles (reçues à gauche, envoyées à droite, par jour à Bruxelles, « Nouveaux messages », liens, pièces jointes décrites, texte coupé signalé), pages anciennes sans saut, « ↓ N nouveaux messages » si on relit plus haut, recherche dans le fil (Précédent / Suivant, retour à la position d'origine), autres fils directs de la même personne, « Infos » en fenêtre (participants connus, catégories, fichiers, liens). Lecture : un curseur par conversation, qui n'avance que sur une ouverture volontaire et un affichage effectif, ne recule jamais, et ne demande à Beeper de marquer lu que le fil entier quand plus rien n'est à lire ; « Non lu » reste local ; Slack reste local (pas de droit d'écriture) ; un rattrapage d'archives ne crée pas de non-lus ; la source peut dire ses non-lus (champ facultatif du contrat 2). — **Livré côté SYLAS** ; l'agent du Mac ne lit pas encore les demandes de lecture (route `/api/capture/messages/lectures` prête) ni n'envoie les non-lus : à brancher avec `agent.py update`.
 - **Derniers messages reçus** (Communication V7, étape 05D, 21/12/2026) : à l'ouverture de Messages, sans conversation ouverte, un résumé par extraits (sans IA) de ce qui est arrivé depuis la dernière consultation (24 h au premier accès), 24 heures, 7 jours ou le résumé précédent ; une carte par conversation, ce qui attend une réponse d'abord ; filtres ; lot figé pendant l'aller-retour avec une conversation ; repère qui n'avance qu'une fois le résumé affiché et visible ; heure d'arrivée, import d'historique écarté ; privé et exclu jamais résumés ; ne marque rien lu, sauf « Marquer les N messages résumés comme lus », limité au lot. — **Livré** ; reste : résumé IA facultatif, mentions hors Slack, échéances extraites.
+- **Répondre** (Communication V7, étape 07D, MSG9, 22/12/2026) : un éditeur ancré au bas de la conversation (cadre arrondi, champ qui grandit jusqu'à six lignes puis défile, emoji, assistant de rédaction), qui nomme le destinataire et l'application (« Groupe … » pour un groupe). Le brouillon est gardé chiffré pour cette conversation et ce sous-fil seulement, au rechargement comme en changeant de conversation, jusqu'à ce qu'Alex le supprime ou que l'envoi soit confirmé. **Envoyer** n'apparaît que là où l'envoi est autorisé et testé : une conversation Beeper dont la relève du Mac, en service, déclare l'envoi testé pour ce réseau. Un double clic ou une reprise réseau n'envoie qu'une fois ; le compte, le fil et le droit sont revérifiés au dernier moment ; états En cours, Envoyé, Échec, Envoi à vérifier ; une issue incertaine se cherche dans l'historique avant tout nouvel essai ; l'écho du message confirme l'envoi. Ailleurs (Slack, extraits, Beeper sans envoi testé) : « Copier le brouillon » (seulement sur clic) et « Ouvrir dans … » (la conversation si un lien autorisé existe, sinon l'application, sans texte dans l'adresse). « Répondre » depuis le résumé ouvre l'éditeur de la bonne conversation sans rien transmettre. Jamais de réponse automatique : un agent peut préparer un brouillon avec l'accord d'Alex, jamais envoyer. — **Livré côté SYLAS** ; l'agent du Mac n'envoie pas encore (protocole ci-dessous, à brancher avec `agent.py update`).
 - **Conversations relevées** (Réglages › Messages) : groupes et conversations intégrés d'office, recherche, exclusion
   qui tient au renommage, mode privé, « Effacer la copie locale » (rien n'est supprimé à la source). — **Livré**.
 
 ## Données et connecteurs
 
-| Table                   | Contenu                                                                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `slack_waiting`         | Ce qui attend dans Slack (extrait de 280 caractères, lien), liens contact / casquette / échéance (0059)                  |
-| `shared_messages`       | Messages du Mac ou partagés : expéditeur et texte **chiffrés** (`encryptField`, contexte par ligne), réseau, date (0060) |
-| `message_receipts`      | Empreintes opaques déjà reçues du Mac : un message n'entre qu'une fois, même supprimé depuis (0061)                      |
-| `message_relay_reports` | Dernier bilan de la relève par jeton : réseau, état dans une liste fermée, heure, ajouts (202612191544)                  |
-| `message_accounts`      | Compte d'une source (Beeper par réseau, espace Slack), par empreinte à clé ; couverture de l'historique (202612210744)   |
-| `message_threads`       | Conversation durable : empreinte à clé de l'identifiant natif, nom chiffré, genre, liens, exclusion, mode privé          |
-| `message_entries`       | Message d'une conversation : sens, auteur et texte chiffrés, ordre natif, modification, suppression, texte coupé signalé |
+| Table                   | Contenu                                                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `slack_waiting`         | Ce qui attend dans Slack (extrait de 280 caractères, lien), liens contact / casquette / échéance (0059)                           |
+| `shared_messages`       | Messages du Mac ou partagés : expéditeur et texte **chiffrés** (`encryptField`, contexte par ligne), réseau, date (0060)          |
+| `message_receipts`      | Empreintes opaques déjà reçues du Mac : un message n'entre qu'une fois, même supprimé depuis (0061)                               |
+| `message_relay_reports` | Dernier bilan de la relève par jeton : réseau, état dans une liste fermée, heure, ajouts (202612191544)                           |
+| `message_accounts`      | Compte d'une source (Beeper par réseau, espace Slack), par empreinte à clé ; couverture de l'historique (202612210744)            |
+| `message_threads`       | Conversation durable : empreinte à clé de l'identifiant natif, nom chiffré, genre, liens, exclusion, mode privé                   |
+| `message_entries`       | Message d'une conversation : sens, auteur et texte chiffrés, ordre natif, modification, suppression, texte coupé signalé          |
+| `message_drafts`        | MSG9 : brouillon de réponse par propriétaire, conversation et sous-fil ; texte **chiffré**, message cité, révision (202612221633) |
+| `message_sends`         | MSG9 : file d'envoi ; jeton unique par envoi, texte **chiffré**, empreinte à clé du texte, état, code d'erreur court, écho relié  |
 
 Dépôt du Mac : `POST /api/capture/messages` avec un jeton de portée **Messages** (Réglages › Raccourcis iOS),
 qui ne permet que de déposer des messages et un bilan (`messages.receive`, `messages.relay.report`). 30 lots
 par minute au plus, 512 Ko par lot, 20 messages par lot.
+
+### Envois depuis SYLAS (MSG9), pour la relève du Mac
+
+Avec le même jeton **Messages** :
+
+1. Dans son bilan (`POST /api/capture/messages`, `status.accounts[]`), l'agent ajoute `"send": true` pour un réseau
+   **seulement après avoir testé lui-même l'envoi** sur ce compte. Sans ce champ (agents actuels), SYLAS ne propose
+   pas l'envoi et l'écran garde « Copier le brouillon » et « Ouvrir dans … ».
+2. `GET /api/capture/messages/envois` rend `{ sends: [{ id, platform, chat, text }] }` : chaque envoi n'est rendu
+   **qu'une fois** (il passe « en cours »). `chat` est l'identifiant natif de la conversation.
+3. Après l'envoi, `POST /api/capture/messages/envois` avec `{ results: [{ id, outcome, nativeId?, error? }] }` :
+   `outcome` vaut `sent` (avec l'identifiant natif du message créé), `failed` ou `uncertain` ; `error` est un code
+   court (`indisponible`, `refuse`, `introuvable`, `delai`, `autre`), jamais un texte de la source.
+4. Le message envoyé revient par la relève ordinaire (`outgoing: true`) : SYLAS le relie à l'envoi. Un envoi pris
+   et resté sans réponse plus de dix minutes devient « Envoi à vérifier ».
 
 ## Limites connues
 
@@ -76,8 +94,13 @@ par minute au plus, 512 Ko par lot, 20 messages par lot.
 - Le menu latéral ne cache pas encore les modules coupés (comportement général de SYLAS, pas propre aux
   Messages) : la page Messages dit alors que le module est coupé.
 
+- MSG9 : une réponse citée garde son aperçu dans SYLAS, mais part comme un message simple (l'identifiant natif du
+  message cité n'est gardé que sous forme d'empreinte) ; le choix du message à citer depuis une bulle n'existe pas
+  encore. Pièce jointe, image, mention et vocal ne sont pas proposés dans la réponse (aucune voie d'envoi pour eux).
+- Sans `"send": true` dans le bilan de l'agent, rien ne part d'ici : c'est le cas de tous les agents actuels.
+
 ## Sécurité
 
-Voir [SECURITE.md](../SECURITE.md) (intégration Messages du 19/12/2026). Aucun contenu de message ne part
-chez une IA ; un agent qui lit un message n'a aucun outil d'action, et un agent de code n'exécute jamais une
+Voir [SECURITE.md](../SECURITE.md) (intégration Messages du 19/12/2026). Aucun message reçu ne part
+chez une IA (l'assistant de rédaction ne reçoit, après accord, qu'un passage du brouillon d'Alex) ; un agent qui lit un message n'a aucun outil d'action, et un agent de code n'exécute jamais une
 instruction trouvée dans un message.

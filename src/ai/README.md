@@ -34,6 +34,7 @@ Tout ce qui parle à Claude : la passerelle unique, le client de l'API, les mod�
 | `prompts/book-genre.ts`       | Lot 12 : genre d'un livre (`genres-v1`), **sans outil**, seulement quand Open Library ne suffit pas : le titre et les auteurs seulement, encadrés comme donnée non fiable ; un genre d'une liste fermée ; Alex valide                                                                                                                                |
 | `prompts/drop-sort.ts`        | Zone « Déposer » : tri d'un texte en vrac (`depot-v1`), **sans outil** : texte encadré comme donnée non fiable, 30 éléments au plus (tâche, rendez-vous, note, lieu visité, bucket list), un rendez-vous sans date devient une tâche ; chaque élément devient une proposition                                                                        |
 | `prompts/document-reading.ts` | Lecture d'un document déposé (`lecture-v1`), **sans outil** : texte du PDF extrait sur place, masqué et encadré, 40 000 caractères au plus ; résumé, faits, dates suggérées, tâches proposées ([ADR 0052](../../docs/decisions/0052-documents-lus-par-claude.md))                                                                                    |
+| `prompts/writing.ts`          | Assistant de rédaction (`redaction-v1`, Communication V7 M10), **sans outil** : le passage choisi seulement, encadré comme donnée ; réécritures (corriger, reformuler, raccourcir, clarifier, ton, traduire, développer, liste, paragraphes) et synonymes ; JSON validé, rien n'est appliqué sans Alex                                               |
 | `eval/triage-cases.ts`        | Jeu de test du tri : 100 mails **fictifs** et ce que le tri doit en dire                                                                                                                                                                                                                                                                             |
 | `eval/score.ts`               | Notation par critère et seuils (pur) ; lancé par `npm run ai:eval` (`scripts/ai-eval.ts`)                                                                                                                                                                                                                                                            |
 
@@ -64,6 +65,8 @@ Chaque appel déclare un usage (`PURPOSES`, `models.ts`), qui fixe le modèle, l
 | `documents`    | Haiku 5.5  | Lecture des documents déposés             |
 | `carnet`       | Sonnet 5.5 | Carnet de voyage (lot 6)                  |
 | `recap`        | Sonnet 5.5 | Texte du cadre de l'année (lot 6)         |
+| `synonymes`    | Haiku 5.5  | Synonymes (assistant de rédaction)        |
+| `redaction`    | Sonnet 5.5 | Assistant de rédaction (V7, M10)          |
 
 Opus 5.5 est réservé aux gros travaux ponctuels (aucun usage au lot 2).
 
