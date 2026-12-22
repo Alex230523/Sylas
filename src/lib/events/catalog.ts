@@ -259,6 +259,15 @@ export const EVENT_SCHEMAS = {
   "crm.encounter_changed": z.object({ what: z.enum(["updated", "person_removed", "deleted"]) }),
   // Plan unique 35 : doublons et fusion avec accord (des nombres, jamais un nom ni une adresse).
   "crm.duplicate_decided": z.object({ decision: z.enum(["ignored", "postponed", "reset"]) }),
+  // Communication V7, étape 08B : la file « À compléter » (le genre de question et la réponse, jamais la valeur).
+  "crm.queue_decided": z.object({
+    kind: z.enum(["met", "signature", "duplicate", "phone", "email", "name", "employer", "stale", "identity", "no_interaction", "mention"]),
+    decision: z.enum(["confirmed", "corrected", "unknown", "later", "never", "auto"]),
+    changes: count,
+  }),
+  "crm.field_change_undone": z.object({
+    field: z.enum(["given_name", "family_name", "organization", "job_title", "emails", "phones"]),
+  }),
   "crm.person_merged": z.object({ remoteDelete: z.boolean(), interactions: count, relationships: count, links: count }),
   "crm.merge_undone": z.object({}),
   // Lot 3 · Santé (ADR 0024) : jamais un nom, une dose ni une heure de prise.
@@ -604,6 +613,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.encounter_recorded": "Contacts : rencontre notée",
   "crm.encounter_changed": "Contacts : rencontre corrigée",
   "crm.duplicate_decided": "Contacts : doublon examiné",
+  "crm.queue_decided": "Contacts : question « À compléter » traitée",
+  "crm.field_change_undone": "Contacts : complément de fiche annulé",
   "crm.person_merged": "Contacts : fiches fusionnées",
   "crm.merge_undone": "Contacts : fusion annulée",
   "health.intake_recorded": "Santé : prise notée",

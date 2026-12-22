@@ -30,6 +30,7 @@ import { listTemplates } from "../domains/tasks/templates";
 import { createTask, getTask, listSchedulableTasks, setTaskStatus, updateTask } from "../domains/tasks/tasks";
 import { prepareUpcomingEvents, PREPARATION_HORIZON_DAYS } from "./event-preparation";
 import { updateExchangeHistory } from "./crm-history";
+import { autofillFromSignatures } from "../domains/crm/completion";
 import { createGiftTasks, notifyBirthdays, notifyDueContacts, prepareMeetings } from "./crm-reminders";
 import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-reminders";
 import { createRenewalTasks, tidyDocumentImports } from "./document-reminders";
@@ -738,6 +739,16 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
             summary: `${plural(result.recorded, "échange rangé", "échanges rangés")}, ${plural(result.rebuilt, "fiche reconstruite", "fiches reconstruites")}`,
           }
         : { status: "skipped", summary: "aucun nouvel échange" };
+    },
+  },
+
+  "complement-des-fiches": {
+    async onSchedule(ctx) {
+      const { filled } = await autofillFromSignatures(ctx.pool, ctx.actor, ctx.now, { dryRun: ctx.dryRun });
+      if (ctx.dryRun) return { summary: `compléterait ${plural(filled, "champ", "champs")}` };
+      return filled
+        ? { summary: `${plural(filled, "champ complété", "champs complétés")} depuis une signature` }
+        : { status: "skipped", summary: "aucune fiche à compléter" };
     },
   },
 

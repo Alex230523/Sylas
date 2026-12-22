@@ -123,6 +123,10 @@ export default async function ContactsPage({
           <Link className="lnk" href="/contacts/doublons">
             {duplicates ? `Doublons possibles (${duplicates}) →` : "Doublons →"}
           </Link>
+          {/* V7 08B : la file commune des questions et de la qualité du carnet. */}
+          <Link className="lnk" href="/contacts/a-completer">
+            À compléter →
+          </Link>
           <Link className="lnk" href="/reglages/contacts">
             Réglages des contacts →
           </Link>

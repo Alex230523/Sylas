@@ -5,7 +5,8 @@ import { createItem } from "@/lib/items/items";
 import { setModuleEnabled } from "@/lib/modules/settings";
 import { receiveThreads } from "@/domains/messages/bridge";
 import { relayBatchInput } from "@/domains/messages/threads";
-import { createPerson } from "@/domains/crm/people";
+import { createPerson, updatePerson } from "@/domains/crm/people";
+import { searchDirectory } from "@/domains/crm/directory";
 import { recordEncounter } from "@/domains/crm/encounters";
 import { createOrganization } from "@/domains/crm/organizations";
 import { linkOrganizationToProject } from "@/domains/crm/identities";
@@ -256,6 +257,22 @@ describe("questions du carnet (C3)", () => {
     const answer = await ask("Qui parle néerlandais parmi les contacts de Tigerstorm ?");
     expect(answer.sources[0]).toMatchObject({ status: "unavailable", hits: [] });
     expect(answer.answer).toMatch(/impossible de tout vérifier/);
+  });
+
+  it("langue (08B) : les fiches renseignées répondent, dans le périmètre du projet", async () => {
+    const camille = (await searchDirectory(db.pool, { q: "Camille Exemple", limit: 1 })).people[0]!;
+    const sam = (await searchDirectory(db.pool, { q: "Sam Fictif", limit: 1 })).people[0]!;
+    await updatePerson(db.pool, camille.id, { languages: ["Néerlandais", "Français"], contextId: "tigerstorm" }, owner);
+    await updatePerson(db.pool, sam.id, { languages: ["néerlandais"] }, owner);
+    const answer = await ask("Qui parle néerlandais parmi les contacts de Tigerstorm ?");
+    expect(answer.sources[0]).toMatchObject({ status: "ok" });
+    expect(answer.sources[0]!.note).toMatch(/2 fiches/);
+    // Sam parle néerlandais mais n'est pas dans Tigerstorm : il n'est pas compté.
+    expect(answer.sources[0]!.hits.map((h) => [h.title, h.detail])).toEqual([["Camille Exemple", "Parle Néerlandais, Français"]]);
+    const everyone = await runSearch(db.pool, keyring, interpret("Qui parle neerlandais ?", TODAY, CONTEXTS), CONTEXTS);
+    expect(everyone.sources[0]!.hits.map((h) => h.title).sort()).toEqual(["Camille Exemple", "Sam Fictif"]);
+    await updatePerson(db.pool, camille.id, { languages: [], contextId: null }, owner);
+    await updatePerson(db.pool, sam.id, { languages: [] }, owner);
   });
 
   it("organismes liés à deux projets : liens vérifiés comptés", async () => {

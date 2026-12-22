@@ -255,13 +255,47 @@ async function searchMessages(db: Queryable, keys: Keyring, plan: Plan): Promise
 async function searchContacts(db: Queryable, plan: Plan, contexts: readonly ContextOption[]): Promise<SourceResult> {
   const base = { source: "contacts" as const, unsure: [] as Hit[] };
   const intent = plan.intent;
-  if (intent?.kind === "language")
+  if (intent?.kind === "language") {
+    // Étape 08B : les langues parlées sont un champ de la fiche. Une fiche où le champ est vide ne dit rien : elle
+    // n'est ni comptée ni écartée, et la note donne le nombre de fiches renseignées.
+    const rows = (
+      await db.query<{ id: string; title: string; languages: string[] }>(
+        `SELECT i.id, i.title, p.languages FROM crm_people p JOIN items i ON i.id = p.item_id
+          WHERE i.archived_at IS NULL AND p.merged_into IS NULL
+            AND EXISTS (SELECT 1 FROM unnest(p.languages) l WHERE f_unaccent(lower(l)) LIKE '%' || f_unaccent(lower($1)) || '%')
+          ORDER BY i.title LIMIT 200`,
+        [intent.language],
+      )
+    ).rows;
+    // « Parmi les contacts de Tigerstorm » : le même périmètre de projet que l'annuaire.
+    const project = plan.contextId ? (contexts.find((c) => c.id === plan.contextId)?.id ?? null) : null;
+    const inProject = project ? new Set((await searchDirectory(db, { projects: [project], limit: 5000 })).people.map((p) => p.id)) : null;
+    const kept = inProject ? rows.filter((r) => inProject.has(r.id)) : rows;
+    const filled = Number(
+      (
+        await db.query<{ n: string }>(
+          `SELECT count(*) AS n FROM crm_people p JOIN items i ON i.id = p.item_id
+            WHERE i.archived_at IS NULL AND p.merged_into IS NULL AND cardinality(p.languages) > 0`,
+        )
+      ).rows[0]!.n,
+    );
     return {
       ...base,
-      status: "unavailable",
-      note: "Les langues parlées ne sont pas renseignées dans le carnet : SYLAS ne peut pas répondre. Ce n'est pas une absence.",
-      hits: [],
+      status: filled ? "ok" : "unavailable",
+      note: filled
+        ? `D'après les langues renseignées sur ${filled} ${filled > 1 ? "fiches" : "fiche"} : une fiche sans langue indiquée n'y est pas.`
+        : "Aucune fiche n'indique encore ses langues parlées : SYLAS ne peut pas répondre. Ce n'est pas une absence.",
+      hits: kept.slice(0, MAX_HITS).map((r) => ({
+        source: "contacts",
+        id: r.id,
+        title: r.title,
+        excerpt: null,
+        date: null,
+        href: `/contacts/${r.id}`,
+        detail: `Parle ${r.languages.join(", ")}`,
+      })),
     };
+  }
   if (intent?.kind === "met") {
     const rows = (
       await db.query<{ id: string; title: string; occurred_at: Date; place: string | null; approximate: boolean }>(

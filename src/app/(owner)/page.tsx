@@ -63,6 +63,8 @@ import { mailsDueOn, countMailViews, topMails } from "@/domains/mail/inbox";
 import { listOpenParcels } from "@/domains/mail/parcels";
 import { hubCounts, listHubApps } from "@/domains/hub/hub";
 import { listPeople } from "@/domains/crm/people";
+import { listQueue } from "@/domains/crm/completion";
+import { CompletionQueue } from "@/components/crm/completion-queue";
 import { countExpiringDocuments, documentsToRenew } from "@/domains/documents/documents";
 import { daySchedule } from "@/domains/health/intakes";
 import { formatSlot } from "@/domains/health/format";
@@ -208,6 +210,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       return { state: "error" };
     }),
   ]);
+  // V7 08B : quelques questions du jour sur les contacts (la même file que sur les fiches : une réponse vaut partout).
+  const contactQuestions = crmOn
+    ? await listQueue(pool, { filter: "questions", questionsOnly: true, limit: 3 }, now).catch((error: unknown) => {
+        getLogger().warn("questions « À compléter » illisibles", { error: error instanceof Error ? error.name : "inconnue" });
+        return null;
+      })
+    : null;
   // Mails à échéance aujourd'hui pour le fil (plan unique 10).
   const dueMails = mailsOn ? await mailsDueOn(pool, today) : [];
   const [rotation, readiness, workoutDays, habits, written] = await Promise.all([
@@ -1158,6 +1167,21 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               </ul>
             )}
           </Panel>
+
+          {contactQuestions && contactQuestions.items.length > 0 && (
+            <Panel
+              id="contacts-a-completer"
+              title="Questions sur tes contacts"
+              span={12}
+              aside={<Link href="/contacts/a-completer">Toute la file</Link>}
+            >
+              <CompletionQueue
+                items={contactQuestions.items}
+                label="Questions du jour sur tes contacts"
+                empty="Rien à demander aujourd'hui."
+              />
+            </Panel>
+          )}
 
           {remarks && (
             <section className="panel s12 remark" aria-labelledby="t-remarque" id="remarque">

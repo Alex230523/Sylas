@@ -31,6 +31,8 @@ export type PersonFormData = {
   keepInTouchDays: number | null;
   giftIdeas: string | null;
   customFields: { label: string; value: string }[];
+  /** Propres à SYLAS : jamais envoyées vers iCloud. */
+  languages: string[];
 };
 
 export const EMPTY_PERSON: PersonFormData = {
@@ -48,6 +50,7 @@ export const EMPTY_PERSON: PersonFormData = {
   keepInTouchDays: null,
   giftIdeas: null,
   customFields: [],
+  languages: [],
 };
 
 const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -187,6 +190,14 @@ export function PersonForm({
           important: data.get("important") === "on",
           keepInTouchDays: rhythm || null,
           giftIdeas: text("giftIdeas"),
+          languages: [
+            ...new Set(
+              String(data.get("languages") ?? "")
+                .split(",")
+                .map((t) => t.trim())
+                .filter((t) => t.length >= 2),
+            ),
+          ].slice(0, 10),
           customFields: fields
             .filter((f) => f.label.trim() && f.value.trim())
             .map((f) => ({ label: f.label.trim(), value: f.value.trim() })),
@@ -301,6 +312,16 @@ export function PersonForm({
               </option>
             ))}
           </select>
+        </label>
+        <label className="field">
+          <span>Langues parlées (séparées par des virgules, gardées dans SYLAS)</span>
+          <input
+            className="input"
+            name="languages"
+            defaultValue={person.languages.join(", ")}
+            maxLength={400}
+            placeholder="français, néerlandais"
+          />
         </label>
         <label className="toggle" style={{ alignSelf: "end" }}>
           <input type="checkbox" name="important" defaultChecked={person.important} /> Personne importante
