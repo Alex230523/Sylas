@@ -232,6 +232,9 @@ export const EVENT_SCHEMAS = {
   }),
   "crm.contact_change_failed": z.object({ operation: calendarOperation, attempts: count }),
   "crm.interaction_recorded": z.object({ kind: z.enum(["meeting", "call", "message", "note"]) }),
+  // Communication V7, étape 06B : rencontres notées (jamais de nom, de lieu ni de note).
+  "crm.encounter_recorded": z.object({ people: count, joined: z.boolean(), event: z.boolean() }),
+  "crm.encounter_changed": z.object({ what: z.enum(["updated", "person_removed", "deleted"]) }),
   // Plan unique 35 : doublons et fusion avec accord (des nombres, jamais un nom ni une adresse).
   "crm.duplicate_decided": z.object({ decision: z.enum(["ignored", "postponed", "reset"]) }),
   "crm.person_merged": z.object({ remoteDelete: z.boolean(), interactions: count, relationships: count, links: count }),
@@ -562,6 +565,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.contact_change_conflicted": "Contacts : conflit",
   "crm.contact_change_failed": "Contacts : envoi en échec",
   "crm.interaction_recorded": "CRM : échange noté",
+  "crm.encounter_recorded": "Contacts : rencontre notée",
+  "crm.encounter_changed": "Contacts : rencontre corrigée",
   "crm.duplicate_decided": "Contacts : doublon examiné",
   "crm.person_merged": "Contacts : fiches fusionnées",
   "crm.merge_undone": "Contacts : fusion annulée",

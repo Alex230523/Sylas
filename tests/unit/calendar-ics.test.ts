@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildEventObject,
+  eventAttendees,
   eventFingerprint,
   expandOccurrences,
   isValidEventObject,
@@ -168,5 +169,36 @@ describe("flux Powerchair Manager", () => {
     expect(first.map((o) => o.uid)).toEqual(["m1@pfm", "d1-2026-11-20@pfm"]);
     expect(first.map((o) => o.etag)).toEqual(second.map((o) => o.etag));
     expect(parseEventObject(first[0]!.ics).summary).toBe("Match vs Équipe B");
+  });
+});
+
+describe("Invités d'un événement (Communication V7, C8)", () => {
+  it("lit la réponse de chaque invité sans rien en déduire ; l'organisateur seul reste un simple invité", () => {
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:invites@example.test",
+      "DTSTAMP:20260101T000000Z",
+      "DTSTART:20260110T090000Z",
+      "DTEND:20260110T100000Z",
+      "ORGANIZER;CN=Orga:mailto:Orga@Example.test",
+      "ATTENDEE;PARTSTAT=ACCEPTED:mailto:a@example.test",
+      "ATTENDEE;PARTSTAT=DECLINED:mailto:b@example.test",
+      "ATTENDEE;PARTSTAT=TENTATIVE:mailto:c@example.test",
+      "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:d@example.test",
+      "ATTENDEE:mailto:e@example.test",
+      "ATTENDEE;CUTYPE=ROOM:urn:salle-fictive",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    expect(eventAttendees(ics)).toEqual([
+      { email: "a@example.test", reply: "accepted" },
+      { email: "b@example.test", reply: "declined" },
+      { email: "c@example.test", reply: "tentative" },
+      { email: "d@example.test", reply: "no_reply" },
+      { email: "e@example.test", reply: "invited" },
+      { email: "orga@example.test", reply: "invited" },
+    ]);
   });
 });

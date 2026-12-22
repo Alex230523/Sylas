@@ -3,6 +3,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
+import { eventAttendees, type AttendeeReply } from "./ics";
 
 /**
  * Participants d'un événement, occurrence par occurrence (Communication V7, C8).
@@ -48,12 +49,18 @@ export async function setParticipation(db: Queryable, input: z.input<typeof part
   const data = participationInput.parse(input);
   return withTransaction(db, async (client) => {
     const start = new Date(data.occurrenceStart);
-    const occurrence = await client.query(
-      `SELECT 1 FROM calendar_events e WHERE e.item_id = $1 AND (e.starts_at = $2
+    const occurrence = await client.query<{ status: string }>(
+      `SELECT e.status FROM calendar_events e WHERE e.item_id = $1 AND (e.starts_at = $2
           OR EXISTS (SELECT 1 FROM calendar_occurrences o WHERE o.event_item_id = e.item_id AND o.starts_at = $2))`,
       [data.eventId, start],
     );
     if (!occurrence.rowCount) throw new AppError("NOT_FOUND", "Cette occurrence de l'événement est introuvable.");
+    // Un événement annulé n'a eu lieu pour personne : on peut y noter une absence, jamais une présence.
+    if (
+      occurrence.rows[0]!.status === "cancelled" &&
+      (data.presence === "onsite" || data.presence === "remote" || data.presence === "suggested" || data.met === "met")
+    )
+      throw new AppError("INVALID_INPUT", "Cet événement est annulé : on n'y consigne pas de présence.");
     const key = data.personId ? "person_item_id" : "mention_id";
     const current = (
       await client.query<Participation & { id: string }>(
@@ -130,4 +137,209 @@ export async function lastConfirmedEncounter(
     )
   ).rows[0];
   return row ? { eventId: row.event_item_id, at: row.occurrence_start, location: row.location } : null;
+}
+
+// ── La section Participants d'une occurrence (Communication V7, étape 06) ─────────────────────────
+
+/** Au-delà, la coprésence ne vaut jamais rencontre : « croisé » se confirme personne par personne. */
+export const LARGE_EVENT = 12;
+const VIDEO_CALL = /(meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|whereby\.com|webex\.com|facetime\.apple\.com)/i;
+
+/** Un lien de visioconférence dans le lieu ou les notes : la présence y est « à distance » par défaut. */
+export function isVideoCall(location: string | null, notes: string | null): boolean {
+  return VIDEO_CALL.test(`${location ?? ""} ${notes ?? ""}`);
+}
+
+export type ParticipantRow = Participation & {
+  /** Consignée dans SYLAS ; sinon proposée par le calendrier (invitée) ou par un lien de l'élément. */
+  stored: boolean;
+  origin: "stored" | "calendar" | "linked";
+  /** À confirmer après l'événement : un indice, jamais une preuve. */
+  probable: boolean;
+};
+
+export type OccurrenceParticipants = {
+  eventId: string;
+  occurrenceStart: Date;
+  occurrenceEnd: Date;
+  /** L'occurrence est terminée : le relevé de présence a un sens. */
+  past: boolean;
+  cancelled: boolean;
+  video: boolean;
+  large: boolean;
+  rows: ParticipantRow[];
+  /** Adresses invitées qui ne sont dans aucune fiche du carnet (rien n'est créé pour elles). */
+  outside: string[];
+};
+
+/**
+ * L'occurrence à montrer : celle demandée si elle existe ; sinon, pour une série, la dernière commencée (c'est
+ * celle dont on relève la présence), à défaut la prochaine.
+ */
+export async function participationOccurrence(
+  db: Queryable,
+  eventId: string,
+  asked: Date | null,
+  now = new Date(),
+): Promise<{ start: Date; end: Date } | null> {
+  const rows = (
+    await db.query<{ start: Date; end: Date }>(
+      `SELECT starts_at AS start, ends_at AS "end" FROM calendar_events WHERE item_id = $1
+        UNION SELECT starts_at, ends_at FROM calendar_occurrences WHERE event_item_id = $1`,
+      [eventId],
+    )
+  ).rows.sort((a, b) => a.start.getTime() - b.start.getTime());
+  if (!rows.length) return null;
+  if (asked) {
+    const match = rows.find((r) => r.start.getTime() === asked.getTime());
+    if (match) return match;
+  }
+  const started = rows.filter((r) => r.start.getTime() <= now.getTime());
+  return started.at(-1) ?? rows[0]!;
+}
+
+/** Les dernières occurrences commencées d'une série : celles dont on relève la présence. */
+export async function startedOccurrences(db: Queryable, eventId: string, limit = 6, now = new Date()): Promise<Date[]> {
+  return (
+    await db.query<{ start: Date }>(
+      `SELECT starts_at AS start FROM calendar_occurrences WHERE event_item_id = $1 AND starts_at <= $2 ORDER BY starts_at DESC LIMIT $3`,
+      [eventId, now, limit],
+    )
+  ).rows.map((r) => r.start);
+}
+
+const REPLY_RANK: Record<AttendeeReply, number> = { accepted: 0, tentative: 1, invited: 2, no_reply: 3, declined: 4 };
+
+/**
+ * Les participants d'une occurrence : ceux consignés, puis les invités du calendrier et les personnes reliées,
+ * proposés sans rien écrire. Une invitation acceptée ne fait qu'un indice « à confirmer », jamais une présence.
+ */
+export async function occurrenceParticipants(
+  db: Queryable,
+  eventId: string,
+  occurrence: { start: Date; end: Date },
+  now = new Date(),
+): Promise<OccurrenceParticipants | null> {
+  const event = (
+    await db.query<{ ics: string; status: string; location: string | null; notes: string | null }>(
+      `SELECT e.ics, e.status, e.location, i.summary AS notes FROM calendar_events e JOIN items i ON i.id = e.item_id WHERE e.item_id = $1`,
+      [eventId],
+    )
+  ).rows[0];
+  if (!event) return null;
+  let attendees: { email: string; reply: AttendeeReply }[] = [];
+  try {
+    attendees = eventAttendees(event.ics);
+  } catch {
+    attendees = [];
+  }
+  const stored = await listParticipants(db, eventId, occurrence.start);
+  const emails = attendees.map((a) => a.email);
+  const people = (
+    await db.query<{ id: string; title: string; email: string | null; linked: boolean }>(
+      `SELECT i.id, i.title, lower(e.email) AS email, false AS linked
+         FROM crm_emails e JOIN items i ON i.id = e.person_item_id
+        WHERE lower(e.email) = ANY($2::text[]) AND i.archived_at IS NULL
+       UNION ALL
+       SELECT i.id, i.title, NULL, true FROM items i
+        WHERE i.kind = 'person' AND i.archived_at IS NULL
+          AND EXISTS (SELECT 1 FROM item_links l WHERE (l.from_item_id = $1 AND l.to_item_id = i.id) OR (l.to_item_id = $1 AND l.from_item_id = i.id))`,
+      [eventId, emails],
+    )
+  ).rows;
+  const past = occurrence.end.getTime() <= now.getTime();
+  const cancelled = event.status === "cancelled";
+  const rows: ParticipantRow[] = stored.map((p) => ({ ...p, stored: true, origin: "stored" as const, probable: false }));
+  const matched = new Set<string>();
+  for (const person of people) {
+    if (person.email) matched.add(person.email);
+    const reply = person.email ? attendees.find((a) => a.email === person.email)!.reply : null;
+    const existing = rows.find((r) => r.personId === person.id);
+    if (existing) {
+      // Consignée à la main sans réponse : on montre celle du calendrier, sans l'écrire.
+      if (existing.stored && existing.invitation === "none" && reply) existing.invitation = reply;
+      continue;
+    }
+    rows.push({
+      personId: person.id,
+      mentionId: null,
+      label: person.title,
+      invitation: reply ?? "none",
+      presence: "unknown",
+      met: "unknown",
+      source: person.email ? "calendar" : "manual",
+      stored: false,
+      origin: person.email ? "calendar" : "linked",
+      probable: false,
+    });
+  }
+  for (const row of rows)
+    row.probable = past && !cancelled && row.invitation !== "declined" && (row.presence === "unknown" || row.presence === "suggested");
+  rows.sort(
+    (a, b) =>
+      Number(b.stored) - Number(a.stored) ||
+      REPLY_RANK[(a.invitation === "none" ? "invited" : a.invitation) as AttendeeReply] -
+        REPLY_RANK[(b.invitation === "none" ? "invited" : b.invitation) as AttendeeReply] ||
+      a.label.localeCompare(b.label, "fr"),
+  );
+  return {
+    eventId,
+    occurrenceStart: occurrence.start,
+    occurrenceEnd: occurrence.end,
+    past,
+    cancelled,
+    video: isVideoCall(event.location, event.notes),
+    large: rows.length + emails.filter((e) => !matched.has(e)).length > LARGE_EVENT,
+    rows,
+    outside: emails.filter((e) => !matched.has(e)),
+  };
+}
+
+export const confirmParticipantsInput = z.strictObject({
+  eventId: z.uuid(),
+  occurrenceStart: z.iso.datetime({ offset: true }),
+  personIds: z.array(z.uuid()).min(1).max(200),
+  presence: z.enum(["onsite", "remote", "absent"]),
+  /** « Je les ai croisés » : seulement pour une présence sur place, et jamais pour un grand événement. */
+  met: z.boolean().default(false),
+});
+
+/**
+ * Le relevé en lot après l'événement : la même présence pour les personnes cochées (les exceptions restent
+ * décochées). Une invitation n'est jamais touchée ; rien ne part chez le fournisseur du calendrier.
+ */
+export async function confirmParticipants(db: Queryable, input: z.input<typeof confirmParticipantsInput>, actor: Actor) {
+  const data = confirmParticipantsInput.parse(input);
+  return withTransaction(db, async (client) => {
+    if (data.met) {
+      if (data.presence !== "onsite")
+        throw new AppError("INVALID_INPUT", "Une rencontre suppose une présence sur place : confirme d'abord la présence.");
+      const view = await occurrenceParticipants(client, data.eventId, await occurrenceOf(client, data.eventId, data.occurrenceStart));
+      if (view?.large)
+        throw new AppError(
+          "INVALID_INPUT",
+          "Grand événement : être présents au même endroit ne veut pas dire s'être croisés. Confirme les rencontres une par une.",
+        );
+    }
+    for (const personId of new Set(data.personIds))
+      await setParticipation(
+        client,
+        {
+          eventId: data.eventId,
+          occurrenceStart: data.occurrenceStart,
+          personId,
+          presence: data.presence,
+          ...(data.met ? { met: "met" as const } : {}),
+        },
+        actor,
+      );
+    return { confirmed: new Set(data.personIds).size };
+  });
+}
+
+async function occurrenceOf(db: Queryable, eventId: string, startIso: string) {
+  const found = await participationOccurrence(db, eventId, new Date(startIso));
+  if (!found || found.start.getTime() !== new Date(startIso).getTime())
+    throw new AppError("NOT_FOUND", "Cette occurrence de l'événement est introuvable.");
+  return found;
 }

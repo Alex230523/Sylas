@@ -165,6 +165,36 @@ export function eventParticipantEmails(ics: string): string[] {
   return [...emails];
 }
 
+/** Réponse d'un invité telle que le fournisseur l'a écrite (PARTSTAT), sans rien en déduire d'autre. */
+export type AttendeeReply = "invited" | "accepted" | "declined" | "tentative" | "no_reply";
+const PARTSTAT: Record<string, AttendeeReply> = {
+  ACCEPTED: "accepted",
+  DECLINED: "declined",
+  TENTATIVE: "tentative",
+  "NEEDS-ACTION": "no_reply",
+};
+
+/**
+ * Les invités d'un événement avec leur réponse (Communication V7, C8). L'organisateur qui n'est pas aussi un
+ * ATTENDEE compte comme simple invité : on ne lui invente pas d'acceptation.
+ */
+export function eventAttendees(ics: string): { email: string; reply: AttendeeReply }[] {
+  const { master } = masterOf(parseCalendar(ics));
+  const byEmail = new Map<string, AttendeeReply>();
+  for (const property of master.getAllProperties("attendee")) {
+    const match = /^mailto:(.+)$/i.exec(String(property.getFirstValue() ?? "").trim());
+    if (!match || !match[1]!.includes("@")) continue;
+    const partstat = String(property.getParameter("partstat") ?? "").toUpperCase();
+    byEmail.set(match[1]!.trim().toLowerCase(), PARTSTAT[partstat] ?? "invited");
+  }
+  for (const property of master.getAllProperties("organizer")) {
+    const match = /^mailto:(.+)$/i.exec(String(property.getFirstValue() ?? "").trim());
+    if (match && match[1]!.includes("@") && !byEmail.has(match[1]!.trim().toLowerCase()))
+      byEmail.set(match[1]!.trim().toLowerCase(), "invited");
+  }
+  return [...byEmail].map(([email, reply]) => ({ email, reply }));
+}
+
 /**
  * Les rappels d'un événement (VALARM à déclenchement relatif au début), en minutes avant, du plus
  * tôt au plus tard (plan unique 19). Un rappel à une date fixe ou après le début est ignoré.
