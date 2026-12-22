@@ -1,20 +1,20 @@
 # Zones de rédaction de SYLAS et assistant (Communication V7, M10)
 
 Le cahier demande de déployer l'assistant de rédaction dans toutes les zones de rédaction, **hors données
-sensibles**, et d'inventorier ce qui en est exclu. État au 22/12/2026 (étape 07D, première partie).
+sensibles**, et d'inventorier ce qui en est exclu. État au 22/12/2026 (étape 07D).
 
 ## Branché
 
-| Zone                                   | Fichier                                     | Ce qui passe par l'assistant                                                            |
-| -------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Fenêtre de rédaction des mails (corps) | `components/mail/composer/block-editor.tsx` | Paragraphes, titres, listes, encadrés. Corrections pendant la frappe, sélection, barre. |
+| Zone                                   | Fichier                                     | Ce qui passe par l'assistant                                                                                                |
+| -------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Fenêtre de rédaction des mails (corps) | `components/mail/composer/block-editor.tsx` | Paragraphes, titres, listes, encadrés. Corrections pendant la frappe, sélection, barre.                                     |
+| Réponse dans Messages (MSG9)           | `components/messages/message-composer.tsx`  | Le brouillon entier ou la sélection (`components/writing/text-assistant.tsx`) ; pas de soulignement dans un champ de texte. |
 
 ## À brancher (même composant, `components/writing/`)
 
 | Zone                                                                                               | Fichier                                                          | Quand                           |
 | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------- |
-| Réponse dans Messages                                                                              | `components/messages/inbox.tsx`                                  | 07D, seconde partie (MSG9)      |
-| Message proposé (CRM, Aujourd'hui)                                                                 | `components/crm/person-actions.tsx`, `today/prepare-message.tsx` | après MSG9                      |
+| Message proposé (CRM, Aujourd'hui)                                                                 | `components/crm/person-actions.tsx`, `today/prepare-message.tsx` | sur demande                     |
 | Tâches, projets, notes, journal, voyages, Hall of Fame, inventaire, homestead, événements d'agenda | les formulaires de ces modules                                   | une zone à la fois, sur demande |
 
 ## Exclu, et pourquoi

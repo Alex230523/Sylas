@@ -135,7 +135,8 @@ test("contrat 2 : une conversation de groupe dans les deux sens, une ligne ; exc
   expect((await (await post({ version: 2, platform: "WhatsApp", account: "compte-e2e-fictif", chats: [], items })).json()).added).toBe(0);
 
   await page.goto("/messages");
-  const rows = page.getByRole("button", { name: new RegExp(group) });
+  // Dans la liste des conversations : le résumé a aussi « Répondre : <groupe> » (MSG9).
+  const rows = page.getByRole("region", { name: "Conversations" }).getByRole("button", { name: new RegExp(group) });
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Vous : 11 h me va (e2e).");
 

@@ -17,6 +17,21 @@ import {
   threadReadInput,
 } from "../domains/messages/reading";
 import { markRecapRead, markRecapSeen, recapReadInput, recapSeenInput } from "../domains/messages/recap";
+import {
+  claimPendingSends,
+  deleteMessageDraft,
+  draftKeyInput,
+  draftSaveInput,
+  queueMessageSend,
+  recordSendResults,
+  retryMessageSend,
+  saveMessageDraft,
+  sendIdInput,
+  sendInput,
+  sendResultsInput,
+  verifyMessageSend,
+  withdrawMessageSend,
+} from "../domains/messages/compose";
 import { AppError } from "../lib/errors";
 import { defineAction, keyringOf } from "./action";
 
@@ -220,4 +235,88 @@ export const recapReadAction = defineAction({
   agents: "forbidden",
   input: recapReadInput,
   run: ({ db, actor }, input) => markRecapRead(db, input, actor),
+});
+
+// MSG9 : brouillon et réponse. Un agent peut préparer un brouillon avec l'accord d'Alex, jamais envoyer : SYLAS ne
+// répond jamais automatiquement. La relève du Mac prend les envois et dit ce qui est parti (jeton « Messages »).
+export const draftSaveAction = defineAction({
+  name: "messages.draft.save",
+  module: "messages",
+  summary: "Enregistrer le brouillon d'une réponse dans une conversation",
+  effect: "update",
+  agents: "validation",
+  input: draftSaveInput,
+  run: (ctx, input) => saveMessageDraft(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const draftDeleteAction = defineAction({
+  name: "messages.draft.delete",
+  module: "messages",
+  summary: "Supprimer le brouillon d'une réponse",
+  effect: "delete",
+  agents: "validation",
+  input: draftKeyInput,
+  run: ({ db, actor }, input) => deleteMessageDraft(db, input, actor),
+});
+
+export const sendAction = defineAction({
+  name: "messages.send",
+  module: "messages",
+  summary: "Envoyer une réponse depuis SYLAS (comptes où l'envoi est testé)",
+  effect: "create",
+  agents: "forbidden",
+  input: sendInput,
+  run: (ctx, input) => queueMessageSend(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const sendVerifyAction = defineAction({
+  name: "messages.send.verify",
+  module: "messages",
+  summary: "Chercher dans l'historique un envoi à l'issue incertaine",
+  effect: "update",
+  agents: "autonomous",
+  input: sendIdInput,
+  run: (ctx, input) => verifyMessageSend(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const sendRetryAction = defineAction({
+  name: "messages.send.retry",
+  module: "messages",
+  summary: "Réessayer un envoi qui a échoué",
+  effect: "update",
+  agents: "forbidden",
+  input: sendIdInput,
+  run: (ctx, input) => retryMessageSend(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const sendWithdrawAction = defineAction({
+  name: "messages.send.withdraw",
+  module: "messages",
+  summary: "Annuler un envoi pas encore parti et remettre le texte dans le brouillon",
+  effect: "update",
+  agents: "validation",
+  input: sendIdInput,
+  run: (ctx, input) => withdrawMessageSend(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const sendsClaimAction = defineAction({
+  name: "messages.sends.claim",
+  module: "messages",
+  summary: "Prendre les réponses à envoyer (relève du Mac)",
+  effect: "update",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: z.strictObject({ limit: z.number().int().min(1).max(100).default(20) }),
+  run: async (ctx, input) => ({ sends: await claimPendingSends(ctx.db, keyringOf(ctx), input.limit) }),
+});
+
+export const sendsReportAction = defineAction({
+  name: "messages.sends.report",
+  module: "messages",
+  summary: "Enregistrer ce que la relève du Mac a envoyé",
+  effect: "update",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: sendResultsInput,
+  run: (ctx, input) => recordSendResults(ctx.db, keyringOf(ctx), input, ctx.actor),
 });

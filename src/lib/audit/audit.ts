@@ -74,6 +74,7 @@ export const AUDIT_ACTIONS = [
   "mail.account_disconnected",
   "mail.reply_queued",
   "mail.composition_queued",
+  "messages.send_queued",
   "mail.archive_requested",
   "mail.trash_requested",
   "mail.sender_context_linked",

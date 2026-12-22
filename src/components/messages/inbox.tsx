@@ -1,6 +1,7 @@
 "use client";
 
 import { RemoveShared } from "./share";
+import { MessageComposer } from "./message-composer";
 import { MessageLinks, type Option } from "./links";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -55,12 +56,11 @@ export function MessageInbox({
   const [filters, setFilters] = useState<Filter>({ ...initialFilter, personId: contact });
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<string | null>(initialSelected ?? null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [replyFocus, setReplyFocus] = useState<string | null>(null);
   const router = useRouter();
   const rows = conversations(items, filters);
   // Aucune conversation présélectionnée (MSG6) : sans choix d'Alex, la surface de droite montre le résumé.
   const active = rows.find((row) => row.key === selected) ?? (recap ? undefined : rows[0]);
-  const draft = active ? (drafts[active.key] ?? "") : "";
   const open = active && active.key === selected;
   // Sur téléphone, une entrée ordinaire montre le résumé, avec un accès explicite aux conversations.
   const [listOnPhone, setListOnPhone] = useState(false);
@@ -263,6 +263,13 @@ export function MessageInbox({
                   setSelected(key);
                   return true;
                 }}
+                onReply={(key) => {
+                  if (!items.some((i) => i.key === key)) return false;
+                  recapScroll.current = window.scrollY;
+                  setSelected(key);
+                  setReplyFocus(key);
+                  return true;
+                }}
               />
             </div>
           )}
@@ -327,6 +334,16 @@ export function MessageInbox({
                   <p>{active.excerpt || "Ouvre la conversation pour consulter ce contenu."}</p>
                 </div>
               )}
+              {/* MSG9 : la réponse se rédige juste sous le fil, avant les liens et les actions de la conversation. */}
+              <MessageComposer
+                key={active.key}
+                conversationKey={active.key}
+                title={active.person || active.sender}
+                app={active.channel}
+                link={active.link}
+                precise={active.channel === "Slack"}
+                autoFocus={replyFocus === active.key}
+              />
               <MessageLinks key={active.key + "/" + active.revision} item={active} contacts={contacts} contexts={contexts} />
               {active.channel !== "Slack" && (
                 <div className="cluster">
@@ -346,7 +363,6 @@ export function MessageInbox({
                   taskId={active.taskId}
                 />
               )}
-              <ReplyDraft key={active.key} draft={draft} setDraft={(value) => setDrafts((old) => ({ ...old, [active.key]: value }))} />
             </>
           )}
         </section>
@@ -373,47 +389,5 @@ function OtherThreads({ current, items, onSwitch }: { current: Conversation; ite
         </button>
       ))}
     </nav>
-  );
-}
-
-function ReplyDraft({ draft, setDraft }: { draft: string; setDraft: (value: string) => void }) {
-  const [copy, setCopy] = useState("");
-  return (
-    <div className={styles.compose}>
-      <label className="field">
-        <span>Brouillon personnel</span>
-        <textarea
-          className="textarea"
-          rows={3}
-          value={draft}
-          placeholder="Préparer ma réponse…"
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setCopy("");
-          }}
-        />
-      </label>
-      <p className="tiny soft">
-        Le brouillon reste en mémoire sur cet écran. Copie-le puis ouvre la messagerie d’origine pour répondre. Aucune analyse IA.
-      </p>
-      <div className="cluster">
-        <button
-          type="button"
-          disabled={!draft.trim()}
-          className="btn primary"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(draft);
-              setCopy("Brouillon copié.");
-            } catch {
-              setCopy("Sélectionne le texte pour le copier manuellement.");
-            }
-          }}
-        >
-          Copier la réponse
-        </button>
-        <span role="status">{copy}</span>
-      </div>
-    </div>
   );
 }

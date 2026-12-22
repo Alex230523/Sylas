@@ -118,6 +118,12 @@ export default defineConfig({
     { name: "v7-mails-enrichi", testMatch: "v7-mails-enrichi.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-mails-reponses", testMatch: "v7-mails-reponses.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     {
+      name: "v7-messages-reponse",
+      testMatch: "v7-messages-reponse.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       name: "v7-redaction-assistant",
       testMatch: "v7-redaction-assistant.spec.ts",
       dependencies: ["socle"],

@@ -202,6 +202,7 @@ export function DocumentPanel({
   onLanguage,
   live,
   onLive,
+  hideLive = false,
   onAccept,
   onIgnore,
   onAcceptAll,
@@ -215,6 +216,8 @@ export function DocumentPanel({
   onLanguage: (l: Language | null) => void;
   live: boolean;
   onLive: (on: boolean) => void;
+  /** Un champ de texte simple ne souligne rien : pas de réglage « pendant la frappe ». */
+  hideLive?: boolean;
   onAccept: (item: DocItem) => void;
   onIgnore: (item: DocItem) => void;
   onAcceptAll: (items: DocItem[]) => void;
@@ -226,9 +229,11 @@ export function DocumentPanel({
     <Floating anchor={anchor} label="Suggestions de l'assistant" onClose={onClose}>
       {header("Suggestions", <LanguagePicker value={language} detected={detected} onChange={onLanguage} />, onClose)}
       <div className={`writing-body${items.length === 0 ? " is-empty" : ""}`}>
-        <label className="cluster tiny">
-          <input type="checkbox" checked={live} onChange={(e) => onLive(e.target.checked)} /> Corriger pendant la frappe
-        </label>
+        {!hideLive && (
+          <label className="cluster tiny">
+            <input type="checkbox" checked={live} onChange={(e) => onLive(e.target.checked)} /> Corriger pendant la frappe
+          </label>
+        )}
         <SuggestionList
           items={items.map((i) => i.suggestion)}
           where={(s) => keyOf(s).where}

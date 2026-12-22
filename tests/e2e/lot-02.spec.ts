@@ -709,12 +709,15 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « Qui attend quoi »
   await inbox.getByRole("button", { name: "Filtres" }).click();
   await inbox.getByLabel("Type").selectOption("dm");
   await inbox.getByRole("button", { name: /Léa Témoin/ }).click();
-  await page.getByLabel("Brouillon personnel").fill("Réponse privée");
+  // MSG9 : le brouillon de réponse est propre à chaque conversation (il ne passe jamais à la suivante).
+  const reply = page.getByRole("textbox", { name: /^Message à Léa Témoin · Slack/ });
+  await reply.fill("Réponse privée");
+  await expect(page.getByRole("status").filter({ hasText: "Brouillon enregistré." })).toBeVisible();
   const back = page.getByRole("button", { name: "← Conversations" });
   if (await back.isVisible()) await back.click();
   await inbox.getByLabel("Type").selectOption("mention");
   await inbox.getByRole("button", { name: /Léa Témoin/ }).click();
-  await expect(page.getByLabel("Brouillon personnel")).toHaveValue("");
+  await expect(reply).toHaveValue("");
   await page.goto("/");
   const waiting = page.getByRole("region", { name: "Qui attend quoi" }).getByRole("list", { name: "Slack" });
   await expect(waiting.getByRole("listitem")).toHaveCount(2);

@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Actor } from "../../lib/audit/audit";
 import { decryptField, encryptField, keyedDigest, keyedDigests, type Keyring } from "../../lib/crypto/field-encryption";
+import { reconcileOutgoingEntry } from "./compose";
+import { ENTRY_CONTEXT } from "./contexts";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
@@ -157,7 +159,6 @@ type StoredContent = { author: string | null; text: string; media: EntryMedia[];
 
 const ACCOUNT_CONTEXT = (source: ThreadSource) => `message_accounts/${source}`;
 const THREAD_CONTEXT = "message_threads/native";
-const ENTRY_CONTEXT = "message_entries/native";
 
 export type IngestResult = { created: number; updated: number; attached: number; skipped: number; freshIncoming: number };
 
@@ -368,6 +369,8 @@ async function applyEntry(
         entry.edited ?? null,
       ],
     );
+    // MSG9 : l'écho d'un message envoyé depuis SYLAS confirme l'envoi et rejoint sa bulle locale.
+    if (entry.outgoing) await reconcileOutgoingEntry(db, keys, threadId, id, keyedDigest(keys, entry.id, ENTRY_CONTEXT), content.text);
     return "created";
   }
   if (row.deleted_at) return "ignored";
