@@ -176,6 +176,10 @@ export const EVENT_SCHEMAS = {
   // 07B : une pièce jointe ou une image ajoutée, une pièce retirée (jamais un nom de fichier).
   "mail.composition_attached": z.object({ inline: z.boolean() }),
   "mail.composition_detached": z.object({}),
+  // 07C : signatures (genre et portée, jamais le texte) ; restauration d'une version d'un brouillon.
+  "mail.signature_saved": z.object({ kind: z.enum(["full", "short"]), project: z.boolean() }),
+  "mail.signature_deleted": z.object({}),
+  "mail.composition_restored": z.object({}),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
   // 17/12/2026 : un expéditeur relié à une casquette (jamais l'adresse elle-même).
@@ -548,6 +552,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.composition_started": "Mails : réponse ou transfert commencé",
   "mail.composition_attached": "Mails : pièce jointe ajoutée",
   "mail.composition_detached": "Mails : pièce jointe retirée",
+  "mail.signature_saved": "Mails : signature enregistrée",
+  "mail.signature_deleted": "Mails : signature supprimée",
+  "mail.composition_restored": "Mails : version d'un brouillon restaurée",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",

@@ -8,6 +8,8 @@ import { api, ApiError, upload } from "../../use-api";
 import { BlockEditor } from "./block-editor";
 import { ComposePreview } from "./compose-preview";
 import { AccountField, AttachmentList, OriginalQuote, TextOnlyNotice, useAccountChoice, useImageSources } from "./composer-extras";
+import { applySuggestion, SignatureBlock, SignatureSelect, useSignatureSuggestion, type SignatureState } from "./composer-signature";
+import { VersionsPanel } from "./versions-panel";
 
 /**
  * Une fenêtre de rédaction (Communication V7, M11) : De, À, Cc / Cci dépliables, Objet, éditeur ; barre du bas avec
@@ -40,6 +42,8 @@ export type ComposeInitial = {
   /** Pièces jointes et images du brouillon (07B) ; ce que le compte accepte, en clair. */
   attachments: AttachmentView[];
   attachmentLimit: string;
+  /** La signature de ce mail (07C). */
+  signature: SignatureState;
 };
 export type AttachmentView = { id: string; filename: string; mimeType: string; size: number; inline: boolean; fromOriginal: boolean };
 export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
@@ -111,6 +115,7 @@ export function ComposerWindow({
   const fileInput = useRef<HTMLInputElement>(null);
   // La barre de mise en forme vit dans la barre du bas (cahier : « Envoyer, joindre, mise en forme… »), hors du défilement.
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
   const [draftId, setDraftId] = useState(initial.id);
@@ -135,7 +140,7 @@ export function ComposerWindow({
     report("saving");
     const f = formRef.current;
     try {
-      const { composition } = await api<{ composition: { id: string; revision: number } }>("/api/mails/redaction", {
+      const { composition } = await api<{ composition: { id: string; revision: number; conflict?: boolean } }>("/api/mails/redaction", {
         body: {
           ...(state.current.id ? { id: state.current.id } : {}),
           revision: state.current.revision,
@@ -147,8 +152,14 @@ export function ComposerWindow({
           document: f.document,
           contextId: f.contextId,
           followUp: f.followUp,
+          signature: f.signature,
         },
       });
+      // Une autre fenêtre a écrit entre-temps : rien n'est écrasé, cette variante est gardée dans les versions.
+      if (composition.conflict) {
+        report("conflict");
+        return false;
+      }
       state.current.id = composition.id;
       state.current.revision = composition.revision;
       setDraftId(composition.id);
@@ -183,6 +194,14 @@ export function ComposerWindow({
   const set = (patch: Partial<ComposeInitial>) => setForm((f) => ({ ...f, ...patch }));
   const account = ctx.accounts.find((a) => a.id === form.connectorId);
   const addresses = [form.to, form.cc].flatMap((t) => parseRecipients(t).valid.map((a) => a.address));
+  const signatureSuggestion = useSignatureSuggestion(
+    { connectorId: form.connectorId, contextId: form.contextId, addresses, draftId },
+    (sug) =>
+      setForm((f) => {
+        const signature = applySuggestion(f.signature, sug);
+        return signature === f.signature ? f : { ...f, signature };
+      }),
+  );
   const choice = useAccountChoice(form.kind === "new" ? form.contextId : null, form.kind === "new" ? addresses : []);
   const textOnly = account?.sendFormat === "text";
   const losses = textOnly ? textOnlyLosses(form.document) : [];
@@ -412,6 +431,11 @@ export function ComposerWindow({
           images={{ upload: async (file) => (await attach(file, true)).id, src: pieceSrc }}
           toolbarHost={toolbarHost}
         />
+        <SignatureBlock
+          state={form.signature}
+          ambiguous={Boolean(signatureSuggestion?.choice.ambiguous) && form.signature.choice === "auto"}
+          onChange={(signature) => set({ signature })}
+        />
         <AttachmentList
           attachments={files}
           limit={initial.attachmentLimit}
@@ -510,6 +534,16 @@ export function ComposerWindow({
         <button type="button" className="btn small" onClick={() => setPreview(true)}>
           Aperçu
         </button>
+        <button type="button" className="btn small" disabled={!draftId} onClick={() => setVersionsOpen(true)}>
+          Versions
+        </button>
+        <SignatureSelect
+          accountLabel={account?.label ?? "compte"}
+          state={form.signature}
+          suggestion={signatureSuggestion}
+          projects={ctx.projects}
+          onChange={(signature) => set({ signature })}
+        />
         <span className="grow" />
         {draftId && (
           <button
@@ -534,12 +568,24 @@ export function ComposerWindow({
         textOnly={textOnly}
         startOnText={previewText}
         quote={form.original?.quote ?? null}
+        signature={form.signature.choice === "none" ? null : form.signature.body}
         images={imageSources}
         attachments={files}
         doc={form.document}
         subject={form.subject}
         from={account ? `${account.label} <${account.address}>` : ""}
         to={formatRecipients(parseRecipients(form.to).valid)}
+      />
+      <VersionsPanel
+        open={versionsOpen}
+        onClose={() => setVersionsOpen(false)}
+        draftId={draftId}
+        revision={() => state.current.revision}
+        onRestored={(result) => {
+          state.current.revision = result.revision;
+          setForm((f) => ({ ...f, subject: result.subject, document: result.document }));
+          setMessage(result.warnings.length ? `Version restaurée. À vérifier : ${result.warnings.join(" ")}` : "Version restaurée.");
+        }}
       />
     </section>
   );

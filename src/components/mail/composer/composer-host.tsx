@@ -34,6 +34,7 @@ type CompositionView = {
   original: { quote: string; text: string; attachments: number } | null;
   attachments: ComposeInitial["attachments"];
   attachmentLimit: string;
+  signature: ComposeInitial["signature"];
   revision: number;
   connectorId: string;
   to: { name: string | null; address: string }[];
@@ -60,6 +61,7 @@ const initialOf = (c: CompositionView): ComposeInitial => ({
   original: c.original ? { quote: c.original.quote, text: c.original.text, attachments: c.original.attachments } : null,
   attachments: c.attachments,
   attachmentLimit: c.attachmentLimit,
+  signature: c.signature,
 });
 
 function readStored(): { key: string; id: string }[] {
@@ -115,6 +117,7 @@ export function ComposerHost() {
         original: null,
         attachments: [],
         attachmentLimit: "",
+        signature: { choice: "auto", signatureId: null, body: null, edited: false, reason: null },
       };
     }
     setEntries((list) => list.map((e) => (e.key === key ? { ...e, id: initial.id, initial, subject: initial.subject } : e)));

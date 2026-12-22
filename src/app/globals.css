@@ -10525,6 +10525,54 @@ strong.pw-amount {
   margin: 4px 0 0;
   padding-left: 18px;
 }
+/* Communication V7, 07C : signature d'un mail et versions d'un brouillon. */
+.composer-signature .select {
+  min-height: 40px;
+  width: auto;
+  max-width: 220px;
+}
+.composer-signature-block {
+  margin: 8px 0 0 52px;
+  display: grid;
+  gap: 4px;
+}
+.composer-signature-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 14px;
+  color: var(--muted);
+}
+.composer-signature-block summary {
+  min-height: 32px;
+  cursor: pointer;
+}
+.versions-list,
+.versions-diff {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.versions-list label {
+  min-height: 44px;
+  align-items: center;
+}
+.versions-diff li {
+  padding: 6px 8px;
+  border-left: 3px solid var(--border);
+}
+.versions-diff li[data-kind="added"] {
+  border-left-color: var(--ok-ink, #065f46);
+}
+.versions-diff li[data-kind="removed"] {
+  border-left-color: var(--danger-ink);
+}
+.versions-diff li[data-kind="destination"] {
+  border-left-color: var(--amber-ink);
+}
 .thread-reply {
   margin: 8px 0;
   gap: 6px;

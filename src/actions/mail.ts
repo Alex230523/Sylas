@@ -11,6 +11,8 @@ import {
 } from "../domains/mail/compositions";
 import { setMailHandled } from "../domains/mail/inbox";
 import { addDraftAttachment, attachInput, detachInput, removeDraftAttachment } from "../domains/mail/draft-attachments";
+import { deleteSignature, saveSignature, signatureSaveInput } from "../domains/mail/signatures";
+import { restoreInput, restoreVersion } from "../domains/mail/draft-versions";
 import { queueArchive, retryReply } from "../domains/mail/outbox";
 import { markBillPaid } from "../domains/mail/bills";
 import { createTaskFromMail } from "../domains/mail/mail-tasks";
@@ -129,6 +131,37 @@ export const detachCompositionAction = defineAction({
   agents: "validation",
   input: detachInput,
   run: ({ db, actor }, input) => removeDraftAttachment(db, input, actor),
+});
+
+export const restoreCompositionAction = defineAction({
+  name: "mail.compose.restore",
+  module: "mails",
+  summary: "Restaurer une version d'un brouillon (le texte seulement : ni destinataires, ni pièces, ni compte ; rien n'est envoyé)",
+  effect: "update",
+  agents: "autonomous",
+  input: restoreInput,
+  run: ({ db, actor }, input) => restoreVersion(db, input, actor),
+});
+
+// Communication V7, 07C : les signatures d'Alex — son texte, qu'un agent n'écrit pas à sa place.
+export const saveSignatureAction = defineAction({
+  name: "mail.signature.save",
+  module: "mails",
+  summary: "Enregistrer une signature (complète ou courte, du compte ou d'un projet)",
+  effect: "update",
+  agents: "validation",
+  input: signatureSaveInput,
+  run: ({ db, actor }, input) => saveSignature(db, input, actor),
+});
+
+export const deleteSignatureAction = defineAction({
+  name: "mail.signature.delete",
+  module: "mails",
+  summary: "Supprimer une signature",
+  effect: "delete",
+  agents: "validation",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => deleteSignature(db, input, actor),
 });
 
 export const sendCompositionAction = defineAction({

@@ -62,6 +62,7 @@ test.afterAll(async () => {
     ?.query(`DELETE FROM mail_drafts WHERE connector_id = 'e2e-07c' OR mail_item_id = $1 OR forward_of = $1`, [mailId])
     .catch(() => {});
   await pool?.query(`UPDATE items SET archived_at = now() WHERE id = $1`, [mailId]).catch(() => {});
+  await pool?.query(`DELETE FROM mail_signatures WHERE connector_id = 'e2e-07c'`).catch(() => {});
   await pool?.query(`DELETE FROM connectors WHERE id = 'e2e-07c'`).catch(() => {});
   await pool?.end();
   await page?.context().close();
@@ -200,6 +201,81 @@ test("joindre un fichier et insérer une image : texte alternatif, largeur, aper
   await expect(page.getByText("Mail placé dans la boîte d'envoi").first()).toBeVisible();
 });
 
+test("signatures : réglées par compte, proposées selon les destinataires, retouchées pour un mail sans être écrasées", async () => {
+  await page.goto("/reglages/mails");
+  const panel = page.getByRole("region", { name: "Gmail e2e-07c — alex.e2e07c@example.test" });
+  await panel.getByLabel("Complète (Gmail e2e-07c)").fill("Alex Essai\nClub fictif");
+  await panel.getByRole("button", { name: "Enregistrer : Complète (Gmail e2e-07c)" }).click();
+  await expect(panel.getByText("Signature enregistrée.").first()).toBeVisible();
+  await panel.getByLabel("Courte (Gmail e2e-07c)").fill("Alex");
+  await panel.getByRole("button", { name: "Enregistrer : Courte (Gmail e2e-07c)" }).click();
+  await expect
+    .poll(async () => (await pool.query(`SELECT count(*)::int AS n FROM mail_signatures WHERE connector_id = 'e2e-07c'`)).rows[0].n)
+    .toBe(2);
+  await expectNoA11yViolations(page);
+
+  await page.goto("/mails");
+  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await composer().getByLabel("De").selectOption("e2e-07c");
+  await composer().getByLabel("Objet").fill("Signatures (e2e-07c)");
+  const signature = composer().locator(".composer-signature-text");
+  // Bo a déjà échangé avec ce compte : la courte ; un nouveau venu en plus : la complète, à vérifier.
+  await composer().getByLabel("À", { exact: true }).fill("bo@example.test");
+  await expect(signature).toHaveText("-- \nAlex");
+  await composer().getByLabel("À", { exact: true }).fill("bo@example.test, nouveau@example.test");
+  await expect(signature).toHaveText("-- \nAlex Essai\nClub fictif");
+  await expect(composer().getByRole("note").filter({ hasText: "Destinataires mêlés" })).toBeVisible();
+
+  await composer().getByRole("button", { name: "Modifier pour ce mail" }).click();
+  await composer().getByLabel("Signature de ce mail (ta signature enregistrée ne change pas)").fill("Alex, pour ce mail");
+  await composer().getByRole("button", { name: "Terminer" }).click();
+  await composer().getByLabel("À", { exact: true }).fill("bo@example.test");
+  await expect(signature).toHaveText("-- \nAlex, pour ce mail");
+  await composer().getByLabel("Signature (Gmail e2e-07c)").selectOption({ label: "Courte — compte" });
+  const replace = composer().getByRole("alert").filter({ hasText: "Ta signature retouchée pour ce mail sera remplacée." });
+  await replace.getByRole("button", { name: "Garder ma retouche" }).click();
+  await expect(signature).toHaveText("-- \nAlex, pour ce mail");
+  await composer().getByRole("textbox", { name: "Paragraphe 1", exact: true }).fill("Premier jet.");
+  await expect
+    .poll(
+      async () =>
+        (await pool.query(`SELECT signature_body FROM mail_drafts WHERE subject = 'Signatures (e2e-07c)'`)).rows[0]?.signature_body,
+    )
+    .toBe("Alex, pour ce mail");
+});
+
+test("versions : comparer deux états, restaurer le premier sans toucher aux destinataires", async () => {
+  const id = (await pool.query<{ id: string }>(`SELECT id FROM mail_drafts WHERE subject = 'Signatures (e2e-07c)'`)).rows[0]!.id;
+  // Le premier jet a plus de 5 minutes : la suite est une nouvelle version.
+  await pool.query(`UPDATE mail_draft_versions SET created_at = now() - interval '10 minutes' WHERE draft_id = $1`, [id]);
+  await composer().getByRole("textbox", { name: "Paragraphe 1", exact: true }).fill("Second jet.");
+  await expect
+    .poll(async () => (await pool.query(`SELECT count(*)::int AS n FROM mail_draft_versions WHERE draft_id = $1`, [id])).rows[0].n)
+    .toBe(2);
+
+  await composer().getByRole("button", { name: "Versions" }).click();
+  const panel = page.getByRole("dialog", { name: "Versions du brouillon" });
+  const list = panel.getByRole("list", { name: "Versions" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await list.getByRole("checkbox").nth(0).check();
+  await list.getByRole("checkbox").nth(1).check();
+  await panel.getByRole("button", { name: "Comparer les deux" }).click();
+  await expect(panel.getByRole("list", { name: /^Différences du / })).toContainText("Texte modifié : « Premier jet. » → « Second jet. »");
+  await expectNoA11yViolations(page);
+  await capture("versions");
+  await list.getByRole("checkbox").nth(0).uncheck();
+  await panel.getByRole("button", { name: "Restaurer cette version" }).click();
+  await expect(composer().getByRole("textbox", { name: "Paragraphe 1", exact: true })).toHaveText("Premier jet.");
+  await expect(composer().getByText("Version restaurée.")).toBeVisible();
+  await expect(composer().getByLabel("À", { exact: true })).toHaveValue("bo@example.test");
+  const origins = await pool.query<{ origin: string }>(
+    `SELECT origin FROM mail_draft_versions WHERE draft_id = $1 ORDER BY created_at DESC`,
+    [id],
+  );
+  expect(origins.rows[0]!.origin).toBe("restore");
+  await composer().getByRole("button", { name: "Fermer en gardant le brouillon" }).click();
+});
+
 test("compte texte seul : aperçu dégradé, accord explicite, rien de perdu en silence", async () => {
   await pool.query(`UPDATE connectors SET config = config || '{"sendFormat":"text"}' WHERE id = 'e2e-07c'`);
   await page.goto("/mails");
@@ -207,6 +283,8 @@ test("compte texte seul : aperçu dégradé, accord explicite, rien de perdu en 
   await composer().getByLabel("De").selectOption("e2e-07c");
   await composer().getByLabel("À", { exact: true }).fill("bo@example.test");
   await composer().getByLabel("Objet").fill("Texte seul (e2e-07c)");
+  // Le choix manuel prime : sans signature, l'aperçu ne montre que le texte.
+  await composer().getByLabel("Signature (Gmail e2e-07c)").selectOption("none");
   const text = composer().getByRole("textbox", { name: "Paragraphe 1", exact: true });
   await text.fill("Rendez-vous samedi.");
   await text.press("Shift+Home");

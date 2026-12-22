@@ -426,7 +426,10 @@ function groupBlocks(blocks: ComposeBlock[]): (ComposeBlock | ListItemBlock[])[]
 }
 
 /** Le corps HTML (fragment), sans aucun contrôle d'édition ni identifiant de bloc ni métadonnée interne. */
-export function renderHtml(doc: ComposeDoc, extra: { quote?: string | null; images?: Record<string, string> } = {}): string {
+/** Ce qui s'ajoute au document : la signature (avant la citation, une seule) et la citation protégée. */
+export type RenderExtra = { quote?: string | null; images?: Record<string, string>; signature?: string | null };
+
+export function renderHtml(doc: ComposeDoc, extra: RenderExtra = {}): string {
   const body = groupBlocks(doc.blocks)
     .map((g) => {
       if (!Array.isArray(g)) return blockHtml(g as Exclude<ComposeBlock, ListItemBlock>, extra.images ?? {});
@@ -441,7 +444,11 @@ export function renderHtml(doc: ComposeDoc, extra: { quote?: string | null; imag
   const quote = extra.quote
     ? `\n<blockquote style="margin:16px 0 0;padding-left:12px;border-left:2px solid #cccccc;color:#555555">${escapeLines(extra.quote)}</blockquote>`
     : "";
-  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111111">\n${body}${quote}\n</div>`;
+  // La signature suit le texte, avant la citation : le séparateur « -- » la fait reconnaître des logiciels de mail.
+  const signature = extra.signature?.trim()
+    ? `\n<div style="margin:16px 0 0;color:#374151">-- <br>${escapeLines(extra.signature.trim())}</div>`
+    : "";
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111111">\n${body}${signature}${quote}\n</div>`;
 }
 
 /** Le texte d'un passage : un lien garde son libellé et montre sa destination, une seule fois. */
@@ -449,7 +456,7 @@ const runText = (r: Run) => (r.href !== undefined && r.href.trim() !== r.text.tr
 const runsText = (list: Run[]) => list.map(runText).join("");
 
 /** Le rendu texte de la même révision : un bouton devient « Libellé — https://… », jamais une adresse inventée. */
-export function renderText(doc: ComposeDoc, extra: { quote?: string | null } = {}): string {
+export function renderText(doc: ComposeDoc, extra: RenderExtra = {}): string {
   const parts: string[] = [];
   for (const g of groupBlocks(doc.blocks)) {
     if (Array.isArray(g)) {
@@ -499,7 +506,11 @@ export function renderText(doc: ComposeDoc, extra: { quote?: string | null } = {
         parts.push(runsText((b as TextBlock).runs).replace(/\s+$/, ""));
     }
   }
-  return [...parts.filter((p) => p.trim().length > 0), ...(extra.quote ? [extra.quote] : [])].join("\n\n");
+  return [
+    ...parts.filter((p) => p.trim().length > 0),
+    ...(extra.signature?.trim() ? [`-- \n${extra.signature.trim()}`] : []),
+    ...(extra.quote ? [extra.quote] : []),
+  ].join("\n\n");
 }
 
 export function hasButtons(doc: ComposeDoc | null): boolean {

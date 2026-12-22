@@ -26,6 +26,7 @@ export function ComposePreview({
   startOnText = false,
   images = {},
   attachments = [],
+  signature = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -37,6 +38,8 @@ export function ComposePreview({
   startOnText?: boolean;
   /** Les images du texte, en adresses `data:` (le cadre isolé ne lit rien d'autre). */
   images?: Record<string, string>;
+  /** La signature de ce mail, avant la citation. */
+  signature?: string | null;
   /** Les pièces jointes qui partiront avec le mail. */
   attachments?: { id: string; filename: string; size: number }[];
   subject: string;
@@ -44,7 +47,7 @@ export function ComposePreview({
   to: string;
 }) {
   const [width, setWidth] = useState<keyof typeof WIDTHS>("ordinateur");
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:16px">${renderHtml(doc, { quote, images })}</body></html>`;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:16px">${renderHtml(doc, { quote, images, signature })}</body></html>`;
   return (
     <Dialog open={open} onClose={onClose} title="Aperçu du mail" subtitle={subject || "(sans objet)"}>
       <p className="tiny muted">
@@ -55,7 +58,7 @@ export function ComposePreview({
           <p className="composer-alert" role="note">
             Aperçu dégradé : ce compte n&apos;envoie que du texte. Voici exactement ce qui partira.
           </p>
-          <pre className="compose-preview-text">{renderText(doc, { quote })}</pre>
+          <pre className="compose-preview-text">{renderText(doc, { quote, signature })}</pre>
         </>
       ) : (
         <>
@@ -71,7 +74,7 @@ export function ComposePreview({
           </div>
           <details open={startOnText || undefined}>
             <summary>Version texte (clients sans HTML)</summary>
-            <pre className="compose-preview-text">{renderText(doc, { quote })}</pre>
+            <pre className="compose-preview-text">{renderText(doc, { quote, signature })}</pre>
           </details>
         </>
       )}

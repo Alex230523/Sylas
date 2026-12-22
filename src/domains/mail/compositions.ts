@@ -8,6 +8,7 @@ import { isProjectContext } from "../../lib/contexts/projects";
 import { checkDoc, composeDocSchema, DOC_VERSION, renderText, type ComposeDoc } from "./compose-doc";
 import { forwardQuote, forwardSubject, newMessageId, quoteOriginal, replySubject } from "./mime";
 import { sendFormatOf, textOnlyLosses, type SendFormat } from "./send-format";
+import { deleteVersions, recordVersion } from "./draft-versions";
 import {
   attachmentLimits,
   checkLimits,
@@ -43,7 +44,19 @@ export const compositionSaveInput = z.strictObject({
   contextId: z.string().max(64).nullish(),
   /** « Suivre la réponse » : seulement pour une réponse (tâche en attente, relance proposée après 5 jours). */
   followUp: z.boolean().default(false),
+  /** La signature de ce mail (07C) ; absente : celle déjà enregistrée reste. */
+  signature: z
+    .strictObject({
+      choice: z.enum(["auto", "full", "short", "none"]),
+      signatureId: z.uuid().nullable(),
+      body: z.string().max(2000).nullable(),
+      edited: z.boolean(),
+      reason: z.string().max(300).nullable(),
+    })
+    .optional(),
 });
+
+export type CompositionSignature = NonNullable<z.infer<typeof compositionSaveInput>["signature"]>;
 
 export type CompositionKind = "new" | "reply" | "forward";
 
@@ -72,6 +85,10 @@ export type Composition = {
   /** Pièces jointes et images du texte (07B), et ce que le compte accepte. */
   attachments: DraftAttachment[];
   attachmentLimit: string;
+  /** La signature de ce mail : choisie par SYLAS (« auto ») ou par Alex, retouchée ou non (07C). */
+  signature: CompositionSignature;
+  /** L'enregistrement venait d'une révision dépassée : rien n'a été écrasé, la variante est dans les versions. */
+  conflict?: boolean;
   status: "draft" | "queued" | "sent" | "failed" | "discarded";
   revision: number;
   connectorId: string;
@@ -111,6 +128,11 @@ type Row = {
   updated_at: Date;
   sent_at: Date | null;
   last_error: string | null;
+  signature_choice: CompositionSignature["choice"];
+  signature_id: string | null;
+  signature_body: string | null;
+  signature_edited: boolean;
+  signature_reason: string | null;
   o_item_id: string | null;
   o_from_address: string | null;
   o_from_name: string | null;
@@ -128,7 +150,7 @@ type Row = {
 const SELECT = `SELECT d.id, d.kind, d.mail_item_id, d.forward_of, d.reply_all, d.follow_up, d.ai_generated, d.status, d.revision,
        c.id AS connector_id, c.kind AS connector_kind, c.config AS connector_config, c.config->>'address' AS account_address,
        d.to_addresses, d.cc_addresses, d.bcc_addresses, d.subject, d.document, d.body, d.context_id, d.updated_at, d.sent_at,
-       d.last_error, o.item_id AS o_item_id, o.from_address AS o_from_address, o.from_name AS o_from_name, o.to_addresses AS o_to,
+       d.last_error, d.signature_choice, d.signature_id, d.signature_body, d.signature_edited, d.signature_reason, o.item_id AS o_item_id, o.from_address AS o_from_address, o.from_name AS o_from_name, o.to_addresses AS o_to,
        o.cc_addresses AS o_cc, o.subject AS o_subject, coalesce(o.sent_at, o.received_at) AS o_sent_at, o.body_text AS o_body_text,
        o.snippet AS o_snippet, o.attachments AS o_attachments
   FROM mail_drafts d
@@ -164,6 +186,13 @@ const toComposition = (r: Row, attachments: DraftAttachment[] = []): Composition
   sendFormat: sendFormatOf(r.connector_kind, r.connector_config),
   attachments,
   attachmentLimit: attachmentLimits(r.connector_kind).label,
+  signature: {
+    choice: r.signature_choice,
+    signatureId: r.signature_id,
+    body: r.signature_body,
+    edited: r.signature_edited,
+    reason: r.signature_reason,
+  },
   status: r.status,
   revision: r.revision,
   connectorId: r.connector_id,
@@ -240,20 +269,35 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
       renderText(data.document),
       contextId,
     ];
+    const sig = data.signature;
+    const content = {
+      subject: data.subject,
+      document: data.document,
+      signatureBody: sig ? (sig.choice === "none" ? null : sig.body) : null,
+    };
     let id: string;
     if (!data.id) {
       id = (
         await client.query<{ id: string }>(
           `INSERT INTO mail_drafts (kind, connector_id, to_addresses, cc_addresses, bcc_addresses, subject, document, body, context_id,
-                                    edited_by_owner, message_id_header, revision)
-           VALUES ('new', $1, $2, $3, $4, $5, $6, $7, $8, true, $9, 1) RETURNING id`,
-          [...values, newMessageId(from)],
+                                    edited_by_owner, message_id_header, revision, signature_choice, signature_id, signature_body,
+                                    signature_edited, signature_reason)
+           VALUES ('new', $1, $2, $3, $4, $5, $6, $7, $8, true, $9, 1, $10, $11, $12, $13, $14) RETURNING id`,
+          [
+            ...values,
+            newMessageId(from),
+            sig?.choice ?? "auto",
+            sig?.signatureId ?? null,
+            sig?.body ?? null,
+            sig?.edited ?? false,
+            sig?.reason ?? null,
+          ],
         )
       ).rows[0]!.id;
     } else {
       const current = (
-        await client.query<{ status: string; revision: number; kind: string; account: string }>(
-          `SELECT d.status, d.revision, d.kind, coalesce(d.connector_id, m.connector_id) AS account
+        await client.query<{ status: string; revision: number; kind: string; account: string; signature_body: string | null }>(
+          `SELECT d.status, d.revision, d.kind, coalesce(d.connector_id, m.connector_id) AS account, d.signature_body
              FROM mail_drafts d LEFT JOIN mail_messages m ON m.item_id = d.mail_item_id WHERE d.id = $1 FOR UPDATE OF d`,
           [data.id],
         )
@@ -261,8 +305,17 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
       if (!current || current.status === "discarded" || current.status === "sent")
         throw new AppError("NOT_FOUND", "Ce brouillon n'existe plus.");
       if (current.status === "queued") throw new AppError("CONFLICT", "Ce mail est déjà en cours d'envoi.");
-      if (current.revision !== data.revision)
-        throw new AppError("CONFLICT", "Ce brouillon a été modifié dans une autre fenêtre : recharge-le avant de continuer.");
+      if (current.revision !== data.revision) {
+        // Deux fenêtres : rien n'est écrasé, mais la variante de celle-ci est gardée dans les versions, pour comparer.
+        await recordVersion(
+          client,
+          data.id,
+          "conflict",
+          { ...content, signatureBody: sig ? content.signatureBody : current.signature_body },
+          "Variante d'une autre fenêtre (non enregistrée)",
+        );
+        return { ...(await getComposition(client, data.id))!, conflict: true };
+      }
       // Une réponse reste dans le fil du compte qui a reçu le mail : changer de compte en ferait un autre mail.
       if (current.kind === "reply" && current.account !== data.connectorId)
         throw new AppError("INVALID_INPUT", "Une réponse part du compte qui a reçu le mail.");
@@ -273,8 +326,16 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
           WHERE id = $1`,
         [data.id, ...values, data.followUp],
       );
+      if (sig)
+        await client.query(
+          `UPDATE mail_drafts SET signature_choice = $2, signature_id = $3, signature_body = $4, signature_edited = $5, signature_reason = $6
+            WHERE id = $1`,
+          [data.id, sig.choice, sig.signatureId, sig.body, sig.edited, sig.reason],
+        );
+      else content.signatureBody = current.signature_body;
       id = data.id;
     }
+    await recordVersion(client, id, "manual", content);
     await emitEvent(client, {
       type: "mail.composition_saved",
       actor,
@@ -342,8 +403,9 @@ export async function startComposition(db: Queryable, input: z.input<typeof comp
     if (data.mode === "forward") {
       id = (
         await client.query<{ id: string }>(
-          `INSERT INTO mail_drafts (kind, connector_id, forward_of, to_addresses, subject, document, body, context_id, message_id_header, revision)
-           VALUES ('new', $1, $2, '[]', $3, $4, '', $5, $6, 1) RETURNING id`,
+          `INSERT INTO mail_drafts (kind, connector_id, forward_of, to_addresses, subject, document, body, context_id, message_id_header, revision,
+                                    signature_choice)
+           VALUES ('new', $1, $2, '[]', $3, $4, '', $5, $6, 1, 'auto') RETURNING id`,
           [
             original.connector_id,
             data.mailItemId,
@@ -377,8 +439,8 @@ export async function startComposition(db: Queryable, input: z.input<typeof comp
         id = (
           await client.query<{ id: string }>(
             `INSERT INTO mail_drafts (kind, mail_item_id, connector_id, reply_all, to_addresses, cc_addresses, subject, document, body,
-                                      context_id, message_id_header, revision)
-             VALUES ('reply', $1, $2, $3, $4, $5, $6, $7, '', $8, $9, 1) RETURNING id`,
+                                      context_id, message_id_header, revision, signature_choice)
+             VALUES ('reply', $1, $2, $3, $4, $5, $6, $7, '', $8, $9, 1, 'auto') RETURNING id`,
             [
               data.mailItemId,
               original.connector_id,
@@ -483,6 +545,7 @@ export async function discardComposition(db: Queryable, input: { id: string }, a
     if (!result.rowCount) throw new AppError("NOT_FOUND", "Ce brouillon ne peut plus être supprimé.");
     // Un brouillon supprimé n'a plus besoin de ses fichiers.
     await client.query(`DELETE FROM mail_draft_attachments WHERE draft_id = $1`, [id]);
+    await deleteVersions(client, id);
     await emitEvent(client, { type: "mail.composition_discarded", actor, payload: {} });
   });
 }

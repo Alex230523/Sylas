@@ -173,6 +173,7 @@ async function sendOne(
     ).rows[0];
     // Le mail est chez le fournisseur : SYLAS n'en garde pas une seconde copie des fichiers.
     await client.query(`DELETE FROM mail_draft_attachments WHERE draft_id = $1`, [reply.draftId]);
+    await client.query(`DELETE FROM mail_draft_versions WHERE draft_id = $1`, [reply.draftId]);
     // Répondu = traité dans SYLAS.
     await client.query(`UPDATE mail_messages SET handled_at = coalesce(handled_at, now()) WHERE item_id = $1`, [entry.mail_item_id]);
     await emitEvent(client, {
@@ -210,6 +211,8 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
       body_text: string | null;
       connector_kind: string;
       connector_config: { sendFormat?: unknown } | null;
+      signature_choice: string;
+      signature_body: string | null;
       f_from_address: string | null;
       f_from_name: string | null;
       f_to: MailAddress[] | null;
@@ -222,6 +225,7 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
               c.config->>'address' AS account_address,
               m.provider_id, m.thread_id, m.message_id_header AS original_message_id, m.references_header,
               m.from_address, m.from_name, m.sent_at, m.received_at, m.body_text, c.kind AS connector_kind, c.config AS connector_config,
+              d.signature_choice, d.signature_body,
               f.from_address AS f_from_address, f.from_name AS f_from_name, f.to_addresses AS f_to, f.cc_addresses AS f_cc,
               f.subject AS f_subject, coalesce(f.sent_at, f.received_at) AS f_sent_at, coalesce(f.body_text, f.snippet) AS f_body_text
          FROM mail_drafts d
@@ -252,6 +256,8 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
       : null;
   // Un compte « texte seul » ne reçoit que la version texte (Alex l'a accepté avant l'envoi).
   const textOnly = sendFormatOf(row.connector_kind, row.connector_config) === "text";
+  // Une seule signature, avant la citation ; « Aucune » n'en met pas.
+  const signature = row.signature_choice !== "none" ? row.signature_body : null;
   // Un document structuré donne les deux rendus de la même révision ; un texte d'avant reste un texte.
   const document = row.document ? composeDocSchema.parse(row.document) : null;
   return {
@@ -261,8 +267,8 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
     cc: row.cc_addresses,
     bcc: row.bcc_addresses,
     subject: row.subject,
-    body: document ? renderText(document, { quote }) : quote ? `${row.body}\n\n${quote}` : row.body,
-    html: document && !textOnly ? renderHtml(document, { quote }) : null,
+    body: document ? renderText(document, { quote, signature }) : quote ? `${row.body}\n\n${quote}` : row.body,
+    html: document && !textOnly ? renderHtml(document, { quote, signature }) : null,
     messageIdHeader: row.message_id_header,
     original: row.provider_id
       ? {

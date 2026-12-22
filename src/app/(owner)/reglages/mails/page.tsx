@@ -8,6 +8,9 @@ import { listOAuthApps } from "@/connectors/oauth";
 import { listMailAccounts } from "@/domains/mail/inbox";
 import { listSenderContexts } from "@/domains/mail/senders";
 import { SenderContextList } from "@/components/mail/sender-context";
+import { MailSignatures } from "@/components/settings/mail-signatures";
+import { listSignatures } from "@/domains/mail/signatures";
+import { isProjectContext } from "@/lib/contexts/projects";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -26,12 +29,14 @@ export default async function MailSettingsPage({
   await requireOwnerPage();
   const { branche, erreur, reconfirmer } = await searchParams;
   const pool = getPool();
-  const [apps, accounts, contexts, senders] = await Promise.all([
+  const [apps, accounts, contexts, senders, signatures] = await Promise.all([
     listOAuthApps(pool),
     listMailAccounts(pool),
     listContexts(pool),
     listSenderContexts(pool),
+    listSignatures(pool),
   ]);
+  const projects = contexts.filter((c) => !c.archived_at && isProjectContext(c)).map((c) => ({ id: c.id, label: c.label }));
   const activeContexts = contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }));
   const redirectUri = new URL("/api/mail/oauth/retour", publicUrl()).href;
   const ready = {
@@ -120,6 +125,13 @@ export default async function MailSettingsPage({
           </div>
         )}
       </section>
+      <Panel id="signatures" title="Signatures" span={12}>
+        <MailSignatures
+          accounts={accounts.map((a) => ({ id: a.id, label: a.label, address: a.address }))}
+          projects={projects}
+          signatures={signatures}
+        />
+      </Panel>
       <Panel id="expediteurs" title="Expéditeurs reliés à une casquette" span={12} aside={<b>{senders.length}</b>}>
         <SenderContextList
           contexts={activeContexts}

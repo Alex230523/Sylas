@@ -12,6 +12,8 @@ import { getConnector } from "@/connectors/store";
 import { getComposition, saveComposition, sendComposition, startComposition } from "@/domains/mail/compositions";
 import { suggestAccount } from "@/domains/mail/account-choice";
 import { addDraftAttachment, removeDraftAttachment } from "@/domains/mail/draft-attachments";
+import { saveSignature, suggestSignature } from "@/domains/mail/signatures";
+import { getVersion, listVersions, restoreVersion } from "@/domains/mail/draft-versions";
 import { saveDraft } from "@/domains/mail/drafts";
 import { applyRemoteMessage } from "@/domains/mail/mailbox";
 import type { NormalizedMessage } from "@/domains/mail/message";
@@ -154,9 +156,9 @@ describe("Rédaction d'un nouveau mail et bouton cliquable (07A)", () => {
       "owner",
     );
     expect(second.revision).toBe(2);
-    await expect(
-      saveComposition(db.pool, { id, revision: 1, connectorId: gmailId, document: invitation() }, "owner"),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
+    // Une révision dépassée n'écrase rien (07C : la variante est gardée dans les versions, pour comparer).
+    const stale = await saveComposition(db.pool, { id, revision: 1, connectorId: gmailId, document: invitation() }, "owner");
+    expect(stale).toMatchObject({ conflict: true, revision: 2 });
   });
 
   it("une destination invalide s'enregistre mais ne part pas ; elle est revérifiée à l'envoi", async () => {
@@ -452,9 +454,13 @@ describe("Réponses et transferts dans la fenêtre de rédaction (07B, seconde p
     const now = (await getComposition(db.pool, reply.id))!;
     expect(now.revision).toBe(saved.revision + 1);
     expect(now.document.blocks.map((b) => (b.type === "paragraph" ? b.runs[0]?.text : b.type))).toEqual(["Écrit en texte.", "Alex"]);
-    await expect(
-      saveComposition(db.pool, { id: reply.id, revision: saved.revision, connectorId: gmailId, document: text("vieux") }, "owner"),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
+    const stale = await saveComposition(
+      db.pool,
+      { id: reply.id, revision: saved.revision, connectorId: gmailId, document: text("vieux") },
+      "owner",
+    );
+    expect(stale.conflict).toBe(true);
+    expect((await getComposition(db.pool, reply.id))!.document.blocks).toHaveLength(2);
   });
 
   it("compte texte seul : refus sans accord, puis seule la version texte part (bouton « Libellé — adresse »)", async () => {
@@ -701,5 +707,152 @@ describe("Pièces jointes et images du texte (07B, dernière partie)", () => {
     expect(fake.gmailSent.length).toBe(count);
     const outbox = await db.pool.query<{ last_error: string }>(`SELECT last_error FROM mail_outbox WHERE draft_id = $1`, [lost.id]);
     expect(outbox.rows[0]!.last_error).toContain("« disparue.pdf » du mail transféré n'est plus disponible");
+  });
+});
+
+describe("Signatures et versions (07C)", () => {
+  it("la signature suit le projet, la relation et le fil ; une seule, avant la citation, telle qu'enregistrée", async () => {
+    await saveSignature(db.pool, { connectorId: gmailId, kind: "full", body: "Alex Exemple\nClub fictif" }, "owner");
+    await saveSignature(db.pool, { connectorId: gmailId, kind: "short", body: "Alex" }, "owner");
+    await saveSignature(
+      db.pool,
+      { connectorId: gmailId, contextId: "tigerstorm", kind: "full", body: "Alex — Tigerstorm (fictif)" },
+      "owner",
+    );
+    await expect(
+      saveSignature(db.pool, { connectorId: gmailId, contextId: "famille", kind: "full", body: "x" }, "owner"),
+    ).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    // Camille est connue de ce compte hors projet : sur Tigerstorm, c'est un premier contact.
+    const first = await suggestSignature(db.pool, { connectorId: gmailId, contextId: "tigerstorm", addresses: ["camille@example.test"] });
+    expect(first.choice).toMatchObject({ kind: "full", body: "Alex — Tigerstorm (fictif)" });
+    const known = await suggestSignature(db.pool, { connectorId: gmailId, addresses: ["camille@example.test"] });
+    expect(known.choice).toMatchObject({ kind: "short", body: "Alex" });
+    const mixed = await suggestSignature(db.pool, { connectorId: gmailId, addresses: ["camille@example.test", "inconnu@example.test"] });
+    expect(mixed.choice).toMatchObject({ kind: "full", body: "Alex Exemple\nClub fictif", ambiguous: true });
+
+    const mail = await receive(gmailId, "g-sig1");
+    const reply = await startComposition(db.pool, { mailItemId: mail, mode: "reply" }, "owner");
+    expect(reply.signature.choice).toBe("auto");
+    const suggestion = await suggestSignature(db.pool, {
+      connectorId: gmailId,
+      addresses: reply.to.map((a) => a.address),
+      draftId: reply.id,
+    });
+    const saved = await saveComposition(
+      db.pool,
+      {
+        id: reply.id,
+        revision: reply.revision,
+        connectorId: gmailId,
+        to: reply.to,
+        subject: reply.subject,
+        document: text("Merci, c'est noté."),
+        signature: {
+          choice: "auto",
+          signatureId: suggestion.choice.signatureId,
+          body: "Alex (retouchée)",
+          edited: true,
+          reason: suggestion.choice.reason,
+        },
+      },
+      "owner",
+    );
+    expect(saved.signature).toMatchObject({ body: "Alex (retouchée)", edited: true });
+    await sendComposition(db.pool, { id: saved.id, revision: saved.revision }, "owner");
+    const before = fake.gmailSent.length;
+    await push(gmailId, gmailDef());
+    const { text: plain } = parts(fake.gmailSent[before]!.raw);
+    expect(plain).toMatch(/Merci, c'est noté\.\r?\n\r?\n-- \r?\nAlex \(retouchée\)\r?\n\r?\nLe .* a écrit :/);
+    expect(plain.match(/^-- $/gm)).toHaveLength(1);
+  });
+
+  it("versions : étapes manuelles regroupées, variante d'une autre fenêtre gardée, restauration sans destinataires ni pièces", async () => {
+    const draft = await saveComposition(
+      db.pool,
+      { connectorId: gmailId, to: [{ name: null, address: "a@example.test" }], subject: "Premier jet", document: text("Version une.") },
+      "owner",
+    );
+    const second = await saveComposition(
+      db.pool,
+      {
+        id: draft.id,
+        revision: draft.revision,
+        connectorId: gmailId,
+        to: draft.to,
+        subject: "Premier jet",
+        document: text("Version deux."),
+      },
+      "owner",
+    );
+    // Deux enregistrements rapprochés : une seule version manuelle, à jour.
+    let versions = await listVersions(db.pool, draft.id);
+    expect(versions.map((v) => v.origin)).toEqual(["manual"]);
+    // Vieillir cette version : la suivante en ouvre une nouvelle.
+    await db.pool.query(`UPDATE mail_draft_versions SET created_at = now() - interval '10 minutes' WHERE draft_id = $1`, [draft.id]);
+    const third = await saveComposition(
+      db.pool,
+      {
+        id: draft.id,
+        revision: second.revision,
+        connectorId: gmailId,
+        to: draft.to,
+        subject: "Second jet",
+        document: text("Version trois."),
+      },
+      "owner",
+    );
+    // Une autre fenêtre restée sur l'ancienne révision : rien n'est écrasé, sa variante est gardée.
+    const other = await saveComposition(
+      db.pool,
+      {
+        id: draft.id,
+        revision: second.revision,
+        connectorId: gmailId,
+        to: draft.to,
+        subject: "Autre fenêtre",
+        document: text("Variante."),
+      },
+      "owner",
+    );
+    expect(other.conflict).toBe(true);
+    versions = await listVersions(db.pool, draft.id);
+    expect(versions.map((v) => v.origin)).toEqual(["conflict", "manual", "manual"]);
+    expect(versions[1]!.nature).toBe("Texte modifié, objet");
+    expect((await getVersion(db.pool, draft.id, versions[0]!.id))!.subject).toBe("Autre fenêtre");
+
+    // Entre-temps : un autre destinataire et une pièce jointe ; la restauration n'y touche pas.
+    const withMore = await saveComposition(
+      db.pool,
+      {
+        id: draft.id,
+        revision: third.revision,
+        connectorId: gmailId,
+        to: [{ name: null, address: "b@example.test" }],
+        subject: "Second jet",
+        document: text("Version trois."),
+      },
+      "owner",
+    );
+    await addDraftAttachment(db.pool, keyring, { draftId: draft.id, file: { name: "a.txt", bytes: Buffer.from("x") } }, "owner");
+    await expect(restoreVersion(db.pool, { draftId: draft.id, versionId: versions[2]!.id, revision: 1 }, "owner")).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    const restored = await restoreVersion(db.pool, { draftId: draft.id, versionId: versions[2]!.id, revision: withMore.revision }, "owner");
+    expect(restored).toMatchObject({ subject: "Premier jet", revision: withMore.revision + 1, warnings: [] });
+    const now = (await getComposition(db.pool, draft.id))!;
+    expect(now.to.map((a) => a.address)).toEqual(["b@example.test"]);
+    expect(now.attachments).toHaveLength(1);
+    expect(now.document).toEqual(text("Version deux."));
+    const after = await listVersions(db.pool, draft.id);
+    expect(after[0]).toMatchObject({ origin: "restore", nature: expect.stringMatching(/^Restauration de la version du /) });
+    expect(after.length).toBe(versions.length + 2);
+
+    // Rien n'est envoyé par une restauration ; à l'envoi, l'historique s'efface avec les pièces.
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM mail_outbox WHERE draft_id = $1`, [draft.id])).rows[0].n).toBe(0);
+    await sendComposition(db.pool, { id: draft.id, revision: restored.revision }, "owner");
+    await push(gmailId, gmailDef());
+    expect(await listVersions(db.pool, draft.id)).toEqual([]);
   });
 });
