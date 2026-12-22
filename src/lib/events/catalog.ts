@@ -167,6 +167,10 @@ export const EVENT_SCHEMAS = {
   "mail.reply_queued": z.object({ connectorId: id, aiGenerated: z.boolean() }),
   // followUp : « Suivre la réponse » était coché (règle « En attente de réponse »).
   "mail.sent": z.object({ connectorId: id, followUp: z.boolean() }),
+  // Communication V7, étape 07 : rédaction d'un nouveau mail (des nombres, jamais un destinataire ni un texte).
+  "mail.composition_saved": z.object({ blocks: count, buttons: count }),
+  "mail.composition_queued": z.object({ connectorId: id }),
+  "mail.composition_discarded": z.object({}),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
   // 17/12/2026 : un expéditeur relié à une casquette (jamais l'adresse elle-même).
@@ -533,6 +537,9 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.triaged": "Mail trié",
   "mail.reply_queued": "Réponse à envoyer",
   "mail.sent": "Mail envoyé",
+  "mail.composition_saved": "Mails : brouillon enregistré",
+  "mail.composition_queued": "Mails : nouveau mail à envoyer",
+  "mail.composition_discarded": "Mails : brouillon supprimé",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",

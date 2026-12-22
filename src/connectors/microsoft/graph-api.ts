@@ -89,6 +89,13 @@ export function createGraphApi(options: Omit<BearerFetchOptions, "baseUrl" | "se
       return data.id;
     },
 
+    /** Un brouillon neuf (nouveau mail), rempli ensuite par `updateDraft`. */
+    async createDraft(): Promise<string> {
+      const { data } = await request<{ id: string }>(`/me/messages`, { method: "POST", body: {}, headers: prefer(PREFER_IMMUTABLE) });
+      if (!data?.id) throw new Error("Outlook : brouillon non créé");
+      return data.id;
+    },
+
     async updateDraft(id: string, patch: Record<string, unknown>): Promise<void> {
       await request(`/me/messages/${encode(id)}`, { method: "PATCH", body: patch, headers: prefer(PREFER_IMMUTABLE) });
     },

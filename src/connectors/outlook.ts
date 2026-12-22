@@ -222,14 +222,17 @@ export function outlookRemote(graph: GraphApi): MailRemote {
     async send(reply, onDraftCreated) {
       let draftId = reply.providerDraftId;
       if (!draftId) {
-        draftId = await graph.createReplyDraft(reply.original.providerId);
+        // Une réponse garde le fil chez Microsoft ; un nouveau mail est un brouillon neuf.
+        draftId = reply.original ? await graph.createReplyDraft(reply.original.providerId) : await graph.createDraft();
         await onDraftCreated(draftId);
       }
+      // Graph n'envoie qu'un corps : le HTML quand il y en a un (Outlook en tire lui-même la version texte).
       await graph.updateDraft(draftId, {
         subject: reply.subject,
-        body: { contentType: "Text", content: reply.body },
+        body: reply.html ? { contentType: "HTML", content: reply.html } : { contentType: "Text", content: reply.body },
         toRecipients: toRecipients(reply.to),
         ccRecipients: toRecipients(reply.cc),
+        bccRecipients: toRecipients(reply.bcc),
       });
       await graph.sendDraft(draftId);
       return { providerMessageId: null };

@@ -255,14 +255,16 @@ export function gmailRemote(gmail: GmailApi, now: () => Date = () => new Date())
         from: reply.from,
         to: reply.to,
         cc: reply.cc,
+        bcc: reply.bcc,
         subject: reply.subject,
-        inReplyTo: reply.original.messageIdHeader,
-        references: replyReferences(reply.original.references, reply.original.messageIdHeader),
+        inReplyTo: reply.original?.messageIdHeader ?? null,
+        references: reply.original ? replyReferences(reply.original.references, reply.original.messageIdHeader) : null,
         messageId: reply.messageIdHeader,
         date: now(),
         body: reply.body,
+        html: reply.html,
       });
-      const sent = await gmail.send(toBase64Url(raw), reply.original.threadId);
+      const sent = await gmail.send(toBase64Url(raw), reply.original?.threadId ?? null);
       return { providerMessageId: sent.id };
     },
     async archive(providerId) {

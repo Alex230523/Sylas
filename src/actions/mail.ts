@@ -1,5 +1,12 @@
 import { z } from "zod";
 import { discardDraft, draftInputSchema, queueReply, saveDraft } from "../domains/mail/drafts";
+import {
+  compositionSaveInput,
+  compositionSendInput,
+  discardComposition,
+  saveComposition,
+  sendComposition,
+} from "../domains/mail/compositions";
 import { setMailHandled } from "../domains/mail/inbox";
 import { queueArchive, retryReply } from "../domains/mail/outbox";
 import { markBillPaid } from "../domains/mail/bills";
@@ -78,6 +85,37 @@ export const sendReplyAction = defineAction({
     }
     return { draft: await queueReply(db, id, reply, actor, meta) };
   },
+});
+
+// Communication V7, étape 07 : les nouveaux mails rédigés dans SYLAS (fenêtre de rédaction, boutons).
+export const saveCompositionAction = defineAction({
+  name: "mail.compose.save",
+  module: "mails",
+  summary: "Enregistrer un nouveau mail en cours de rédaction (rien n'est envoyé)",
+  effect: "update",
+  agents: "autonomous",
+  input: compositionSaveInput,
+  run: ({ db, actor }, input) => saveComposition(db, input, actor),
+});
+
+export const sendCompositionAction = defineAction({
+  name: "mail.compose.send",
+  module: "mails",
+  summary: "Envoyer un nouveau mail rédigé dans SYLAS (une seule fois, même après un double clic)",
+  effect: "create",
+  agents: "validation",
+  input: compositionSendInput,
+  run: ({ db, actor, meta }, input) => sendComposition(db, input, actor, meta),
+});
+
+export const discardCompositionAction = defineAction({
+  name: "mail.compose.discard",
+  module: "mails",
+  summary: "Supprimer un nouveau mail en cours de rédaction",
+  effect: "delete",
+  agents: "validation",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => discardComposition(db, input, actor),
 });
 
 export const correctTriageAction = defineAction({

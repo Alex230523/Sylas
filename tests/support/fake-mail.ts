@@ -400,6 +400,12 @@ export class FakeMailProviders {
           : { "@odata.deltaLink": `${base}?$deltatoken=${this.graphVersion}` }),
       });
     }
+    // Nouveau mail (V7 M11) : un brouillon neuf, sans fil d'origine.
+    if (path === "/me/messages" && method === "POST") {
+      const id = `draft-${++this.graphCounter}`;
+      this.graphDrafts.set(id, { id, isDraft: true, ...(JSON.parse(body || "{}") as Json) });
+      return send(res, 201, this.graphDrafts.get(id)!);
+    }
     const createReply = /^\/me\/messages\/([^/]+)\/createReply$/.exec(path);
     if (createReply && method === "POST") {
       const original = this.graphFind(createReply[1]!);

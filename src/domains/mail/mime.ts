@@ -12,12 +12,16 @@ export type ReplyMime = {
   from: MailAddress;
   to: MailAddress[];
   cc: MailAddress[];
+  /** Copie cachée : l'en-tête Bcc est lu par Gmail pour l'envoi, puis retiré du message remis. */
+  bcc?: MailAddress[];
   subject: string;
   inReplyTo: string | null;
   references: string | null;
   messageId: string;
   date: Date;
   body: string;
+  /** Rendu HTML de la même révision (V7 M11) : le message part alors en multipart/alternative, texte puis HTML. */
+  html?: string | null;
 };
 
 /** « Re: » une seule fois, même si l'objet commence déjà par Re, RE, Réf, AW ou Antw. */
@@ -61,24 +65,38 @@ export function quoteOriginal(original: { from: MailAddress | null; sentAt: Date
   return `${when}${who} a écrit :\n${lines.map((l) => (l ? `> ${l}` : ">")).join("\n")}`;
 }
 
-/** Message complet (CRLF), corps en texte UTF-8 encodé en base64 (lignes de 76 caractères). */
-export function buildReplyMime(mail: ReplyMime): string {
+const base64Lines = (text: string) =>
+  Buffer.from(text.replace(/\r?\n/g, "\r\n"), "utf8")
+    .toString("base64")
+    .match(/.{1,76}/g)
+    ?.join("\r\n") ?? "";
+
+/**
+ * Message complet (CRLF). Sans HTML : un corps texte UTF-8 en base64 (comme avant). Avec HTML : multipart/alternative,
+ * la partie texte d'abord (le client qui ne lit pas le HTML la montre), puis la partie HTML, de la même révision.
+ */
+export function buildReplyMime(mail: ReplyMime, boundary: string = `sylas-${randomUUID()}`): string {
   const headers = [
     `From: ${formatAddressHeader(mail.from)}`,
-    `To: ${mail.to.map(formatAddressHeader).join(", ")}`,
+    ...(mail.to.length ? [`To: ${mail.to.map(formatAddressHeader).join(", ")}`] : []),
     ...(mail.cc.length ? [`Cc: ${mail.cc.map(formatAddressHeader).join(", ")}`] : []),
+    ...(mail.bcc?.length ? [`Bcc: ${mail.bcc.map(formatAddressHeader).join(", ")}`] : []),
     `Subject: ${encodeHeaderValue(mail.subject)}`,
     `Date: ${mail.date.toUTCString().replace("GMT", "+0000")}`,
     `Message-ID: ${mail.messageId}`,
     ...(mail.inReplyTo ? [`In-Reply-To: ${mail.inReplyTo}`] : []),
     ...(mail.references ? [`References: ${mail.references}`] : []),
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
   ];
-  const body = Buffer.from(mail.body.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64");
-  const wrapped = body.match(/.{1,76}/g)?.join("\r\n") ?? "";
-  return `${headers.join("\r\n")}\r\n\r\n${wrapped}\r\n`;
+  if (!mail.html) {
+    headers.push("Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64");
+    return `${headers.join("\r\n")}\r\n\r\n${base64Lines(mail.body)}\r\n`;
+  }
+  headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
+  const part = (type: string, content: string) =>
+    [`--${boundary}`, `Content-Type: ${type}; charset=UTF-8`, "Content-Transfer-Encoding: base64", "", base64Lines(content)].join("\r\n");
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${mail.html}</body></html>`;
+  return `${headers.join("\r\n")}\r\n\r\n${part("text/plain", mail.body)}\r\n${part("text/html", html)}\r\n--${boundary}--\r\n`;
 }
 
 /** Encodage base64url demandé par l'API Gmail pour un message brut. */

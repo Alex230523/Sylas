@@ -5,6 +5,7 @@ import { emitEvent } from "../../lib/events/events";
 import type { Logger } from "../../lib/logger";
 import { notify } from "../../lib/notifications/notifications";
 import { quoteOriginal } from "./mime";
+import { composeDocSchema, renderHtml, renderText } from "./compose-doc";
 import type { MailAddress } from "./message";
 
 /**
@@ -42,11 +43,15 @@ export type ReplyToSend = {
   from: MailAddress;
   to: MailAddress[];
   cc: MailAddress[];
+  bcc: MailAddress[];
   subject: string;
   /** Texte d'Alex suivi de la citation du message d'origine. */
   body: string;
+  /** Rendu HTML de la même révision (V7 M11 : document structuré, boutons) ; null pour un texte simple. */
+  html: string | null;
   messageIdHeader: string;
-  original: { providerId: string; threadId: string | null; messageIdHeader: string | null; references: string | null };
+  /** Le mail d'origine d'une réponse ; null pour un nouveau mail (V7 M11). */
+  original: { providerId: string; threadId: string | null; messageIdHeader: string | null; references: string | null } | null;
   providerDraftId: string | null;
 };
 
@@ -166,53 +171,62 @@ async function loadReply(db: Queryable, draftId: string): Promise<ReplyToSend> {
     await db.query<{
       to_addresses: MailAddress[];
       cc_addresses: MailAddress[];
+      bcc_addresses: MailAddress[];
       subject: string;
       body: string;
+      document: unknown;
       message_id_header: string;
       provider_draft_id: string | null;
       account_address: string;
-      account_label: string;
-      provider_id: string;
+      provider_id: string | null;
       thread_id: string | null;
       original_message_id: string | null;
       references_header: string | null;
       from_address: string | null;
       from_name: string | null;
       sent_at: Date | null;
-      received_at: Date;
+      received_at: Date | null;
       body_text: string | null;
     }>(
-      `SELECT d.to_addresses, d.cc_addresses, d.subject, d.body, d.message_id_header, d.provider_draft_id,
-              c.config->>'address' AS account_address, c.label AS account_label,
+      `SELECT d.to_addresses, d.cc_addresses, d.bcc_addresses, d.subject, d.body, d.document, d.message_id_header, d.provider_draft_id,
+              c.config->>'address' AS account_address,
               m.provider_id, m.thread_id, m.message_id_header AS original_message_id, m.references_header,
               m.from_address, m.from_name, m.sent_at, m.received_at, m.body_text
          FROM mail_drafts d
-         JOIN mail_messages m ON m.item_id = d.mail_item_id
-         JOIN connectors c ON c.id = m.connector_id
+         LEFT JOIN mail_messages m ON m.item_id = d.mail_item_id
+         JOIN connectors c ON c.id = coalesce(m.connector_id, d.connector_id)
         WHERE d.id = $1`,
       [draftId],
     )
   ).rows[0];
   if (!row) throw new AppError("NOT_FOUND", "brouillon introuvable");
-  const quote = quoteOriginal({
-    from: row.from_address ? { name: row.from_name, address: row.from_address } : null,
-    sentAt: row.sent_at ?? row.received_at,
-    bodyText: row.body_text,
-  });
+  const quote = row.provider_id
+    ? quoteOriginal({
+        from: row.from_address ? { name: row.from_name, address: row.from_address } : null,
+        sentAt: row.sent_at ?? row.received_at,
+        bodyText: row.body_text,
+      })
+    : null;
+  // Un document structuré donne les deux rendus de la même révision ; un texte d'avant reste un texte.
+  const document = row.document ? composeDocSchema.parse(row.document) : null;
   return {
     draftId,
     from: { name: null, address: row.account_address },
     to: row.to_addresses,
     cc: row.cc_addresses,
+    bcc: row.bcc_addresses,
     subject: row.subject,
-    body: `${row.body}\n\n${quote}`,
+    body: document ? renderText(document, { quote }) : quote ? `${row.body}\n\n${quote}` : row.body,
+    html: document ? renderHtml(document, { quote }) : null,
     messageIdHeader: row.message_id_header,
-    original: {
-      providerId: row.provider_id,
-      threadId: row.thread_id,
-      messageIdHeader: row.original_message_id,
-      references: row.references_header,
-    },
+    original: row.provider_id
+      ? {
+          providerId: row.provider_id,
+          threadId: row.thread_id,
+          messageIdHeader: row.original_message_id,
+          references: row.references_header,
+        }
+      : null,
     providerDraftId: row.provider_draft_id,
   };
 }
@@ -250,9 +264,11 @@ async function recordFailure(
       });
       await notify(client, {
         level: "warning",
-        title: "Réponse non envoyée",
-        body: "Après plusieurs essais, la réponse n'est pas partie. Ouvre le mail pour réessayer.",
-        href: `/mails/${entry.mail_item_id}`,
+        title: entry.mail_item_id ? "Réponse non envoyée" : "Mail non envoyé",
+        body: entry.mail_item_id
+          ? "Après plusieurs essais, la réponse n'est pas partie. Ouvre le mail pour réessayer."
+          : "Après plusieurs essais, le mail n'est pas parti. Rouvre le brouillon pour réessayer.",
+        href: entry.mail_item_id ? `/mails/${entry.mail_item_id}` : `/mails?vue=brouillons&redaction=${entry.draft_id}`,
         itemId: entry.mail_item_id,
         source: options.actor,
         dedupeKey: `mail-send-failed-${entry.draft_id}`,

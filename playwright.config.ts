@@ -113,6 +113,8 @@ export default defineConfig({
     },
     { name: "v7-messages", testMatch: "v7-messages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-messages-resume", testMatch: "v7-messages-resume.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Communication V7, étape 07A : fenêtre de rédaction et bouton cliquable (M11).
+    { name: "v7-mails-redaction", testMatch: "v7-mails-redaction.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },
   ],
