@@ -116,10 +116,7 @@ test("après rechargement, le brouillon revient à l'identique ; il part une seu
   expect(saved.document.blocks[1]).toMatchObject({ label: "Confirmer ma présence", href: HREF, align: "center" });
 
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Brouillons ouverts" })
-    .getByRole("button", { name: new RegExp(SUBJECT.replace(/[()]/g, "\\$&")) })
-    .click();
+  await page.getByRole("navigation", { name: "Brouillons ouverts" }).getByRole("button", { name: SUBJECT }).click();
   await expect(composer().getByRole("button", { name: `Bouton « Confirmer ma présence » vers ${HREF}` })).toBeVisible();
   await expect(composer().getByRole("textbox", { name: "Paragraphe 3", exact: true })).toHaveValue("Alex");
 
