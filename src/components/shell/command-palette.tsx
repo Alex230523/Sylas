@@ -88,6 +88,7 @@ const COMMANDS: readonly Command[] = [
   { id: "streameo", label: "Streameo : reprendre, historique", hint: "Page", href: "/streameo" },
   { id: "reglages-maison", label: "Réglages de la maison (Home Assistant)", hint: "Réglages", href: "/reglages/maison" },
   { id: "reglages-streameo", label: "Réglages de Streameo", hint: "Réglages", href: "/reglages/streameo" },
+  { id: "recherche", label: "Rechercher partout : mails, messages, contacts, documents", hint: "Page", href: "/recherche" },
   { id: "assistant", label: "Parler à SYLAS (assistant)", hint: "Page", href: "/assistant" },
   { id: "propositions", label: "Propositions à valider", hint: "Page", href: "/assistant#propositions" },
   { id: "textes", label: "Briefings et revues", hint: "Page", href: "/assistant/textes" },
@@ -134,9 +135,22 @@ export function CommandPalette() {
   const searching = open && query.trim().length >= 2;
   const shownResults = searching ? results : [];
   const visibleCommands = COMMANDS.filter((c) => !fold(query) || fold(c.label).includes(fold(query)));
+  // Recherche universelle (12.3) : la saisie peut toujours devenir une question, après les commandes qui y répondent.
+  const ask: Command[] = searching
+    ? [
+        {
+          id: "question",
+          label: `Poser la question : « ${query.trim().slice(0, 80)} »`,
+          hint: "Recherche",
+          href: `/recherche?q=${encodeURIComponent(query.trim())}`,
+        },
+      ]
+    : [];
+  // Entrée ouvre toujours d'abord une commande ou un élément trouvés : la question vient en dernier.
   const options: Option[] = [
     ...visibleCommands.map((command) => ({ type: "command" as const, command })),
     ...shownResults.map((result) => ({ type: "result" as const, result })),
+    ...ask.map((command) => ({ type: "command" as const, command })),
   ];
 
   const close = () => {
@@ -250,10 +264,11 @@ export function CommandPalette() {
             />
             <ul id={listId} role="listbox" aria-label="Résultats">
               {options.map((option, index) => {
-                const firstOfGroup = index === 0 || options[index - 1]!.type !== option.type;
+                const group = (o: Option) => (o.type === "result" ? "Éléments" : o.command.id === "question" ? "Recherche" : "Commandes");
+                const firstOfGroup = index === 0 || group(options[index - 1]!) !== group(option);
                 const header = firstOfGroup ? (
-                  <li key={`g-${option.type}`} className="group" role="presentation">
-                    {option.type === "command" ? "Commandes" : "Éléments"}
+                  <li key={`g-${group(option)}`} className="group" role="presentation">
+                    {group(option)}
                   </li>
                 ) : null;
                 const item =

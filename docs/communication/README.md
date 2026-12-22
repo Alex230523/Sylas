@@ -32,7 +32,7 @@ Une étape à la fois, sur le numéro donné par Alex, une branche et une pull r
 | 05    | Mails et Messages : M5–M8, C5 ; MSG7, MSG8 puis MSG6 (résumé)                                                        | Aller-retour sans perte ; aucun accusé de lecture depuis un aperçu             | Fait (#177, #179)           |
 | 06    | Calendrier et activité : C6, C8                                                                                      | Une invitation seule ne devient jamais une rencontre                           | Fait (#178)                 |
 | 07    | Rédaction : M10–M11, bouton de bout en bout puis les 17 capacités ; MSG9 (réponses, vocaux, pièces jointes)          | Rendus HTML et texte vérifiés sur les deux connecteurs simulés                 | 07A–07D en revue (#180)     |
-| 08    | Recherche commune et complétion des fiches : M12, C3, C8, C11, C12                                                   | Réponses vérifiables, corrections réversibles                                  | À faire                     |
+| 08    | Recherche commune et complétion des fiches : M12, C3, C8, C11, C12                                                   | Réponses vérifiables, corrections réversibles                                  | 08A en revue                |
 | 09    | Carte et réseau : C9–C11 (voyages, arbre, évolution) ; notifications, gestes, diagnostic MSG                         | Homonymes, incertitudes, groupes superposés, absence de localisation           | À faire                     |
 | 10    | Suivis, transformations, cadeaux, rappels, Aujourd'hui, C12, recette M12–M13 et MSG10                                | Matrice des résultats, captures comparées aux douze références                 | À faire                     |
 

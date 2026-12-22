@@ -195,3 +195,5 @@ Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie 
 ## Signaler un problème
 
 Le dépôt est public ([ADR 0051](decisions/0051-depot-public.md)) : un problème de sécurité se signale en privé, par « Report a vulnerability » dans l'onglet Security du dépôt (ou directement à Alex), jamais dans une issue ni un fichier public.
+
+**Recherche universelle (Communication V7, étape 08A)** : une question n'exécute que la recherche structurée affichée (le plan modifié à l'écran est relu comme une donnée, champ par champ) ; lecture seule, aucun appel à une IA, aucune écriture ni événement ; un module coupé n'est pas cherché ; les conversations exclues ou privées et les documents d'identité ou de santé n'entrent ni dans les résultats ni dans les compteurs ; les messages chiffrés sont lus en mémoire, sans copie.
