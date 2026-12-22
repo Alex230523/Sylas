@@ -22,7 +22,11 @@ export type ReplyMime = {
   body: string;
   /** Rendu HTML de la même révision (V7 M11) : le message part alors en multipart/alternative, texte puis HTML. */
   html?: string | null;
+  /** Pièces jointes et images du texte (V7 07B) : multipart/mixed autour, multipart/related pour les images. */
+  attachments?: MimeAttachment[];
 };
+
+export type MimeAttachment = { filename: string; mimeType: string; content: Buffer; contentId?: string | null };
 
 /** « Re: » une seule fois, même si l'objet commence déjà par Re, RE, Réf, AW ou Antw. */
 export function replySubject(subject: string): string {
@@ -121,15 +125,64 @@ export function buildReplyMime(mail: ReplyMime, boundary: string = `sylas-${rand
     ...(mail.references ? [`References: ${mail.references}`] : []),
     "MIME-Version: 1.0",
   ];
-  if (!mail.html) {
-    headers.push("Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64");
-    return `${headers.join("\r\n")}\r\n\r\n${base64Lines(mail.body)}\r\n`;
+  const text: Entity = {
+    headers: ["Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64"],
+    body: base64Lines(mail.body),
+  };
+  let body = text;
+  if (mail.html) {
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${mail.html}</body></html>`;
+    body = multipart("alternative", boundary, [
+      text,
+      { headers: ["Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64"], body: base64Lines(html) },
+    ]);
   }
-  headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
-  const part = (type: string, content: string) =>
-    [`--${boundary}`, `Content-Type: ${type}; charset=UTF-8`, "Content-Transfer-Encoding: base64", "", base64Lines(content)].join("\r\n");
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${mail.html}</body></html>`;
-  return `${headers.join("\r\n")}\r\n\r\n${part("text/plain", mail.body)}\r\n${part("text/html", html)}\r\n--${boundary}--\r\n`;
+  const all = mail.attachments ?? [];
+  // Les images citées par le HTML (cid:) vont avec lui ; sans HTML, elles deviennent des pièces jointes ordinaires.
+  const inline = mail.html ? all.filter((a) => a.contentId) : [];
+  const files = all.filter((a) => !inline.includes(a));
+  if (inline.length) body = multipart("related", `${boundary}-rel`, [body, ...inline.map((a) => attachmentEntity(a, true))]);
+  if (files.length) body = multipart("mixed", `${boundary}-mix`, [body, ...files.map((a) => attachmentEntity(a, false))]);
+  return `${[...headers, ...body.headers].join("\r\n")}\r\n\r\n${body.body}\r\n`;
+}
+
+type Entity = { headers: string[]; body: string };
+
+function multipart(kind: "alternative" | "related" | "mixed", boundary: string, parts: Entity[]): Entity {
+  const inner = parts.map((p) => `--${boundary}\r\n${p.headers.join("\r\n")}\r\n\r\n${p.body}`).join("\r\n");
+  const type =
+    kind === "related"
+      ? `multipart/related; type="multipart/alternative"; boundary="${boundary}"`
+      : `multipart/${kind}; boundary="${boundary}"`;
+  return { headers: [`Content-Type: ${type}`], body: `${inner}\r\n--${boundary}--` };
+}
+
+/** Nom de fichier en en-tête : forme ASCII de secours, puis la forme exacte (RFC 2231) pour les accents. */
+function filenameParams(name: string): string {
+  const ascii =
+    name
+      .normalize("NFD")
+      .replace(/[^\x20-\x7e]/g, "")
+      .replace(/["\\]/g, "") || "piece-jointe";
+  const exact = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return ascii === name ? `filename="${ascii}"` : `filename="${ascii}"; filename*=UTF-8''${exact}`;
+}
+
+function attachmentEntity(a: MimeAttachment, inline: boolean): Entity {
+  const params = filenameParams(a.filename);
+  return {
+    headers: [
+      `Content-Type: ${a.mimeType}; name="${params.split('"')[1]}"`,
+      `Content-Disposition: ${inline ? "inline" : "attachment"}; ${params}`,
+      "Content-Transfer-Encoding: base64",
+      ...(inline && a.contentId ? [`Content-ID: <${a.contentId}>`] : []),
+    ],
+    body:
+      a.content
+        .toString("base64")
+        .match(/.{1,76}/g)
+        ?.join("\r\n") ?? "",
+  };
 }
 
 /** Encodage base64url demandé par l'API Gmail pour un message brut. */

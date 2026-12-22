@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   hasMark,
   isTextBlock,
@@ -10,8 +11,10 @@ import {
   replaceRange,
   sliceRuns,
   toggleMark,
+  IMAGE_WIDTH,
   type ComposeBlock,
   type ComposeDoc,
+  type ImageBlock,
   type Mark,
   type Run,
   type TextBlock,
@@ -32,6 +35,7 @@ import {
 } from "@/domains/mail/compose-ops";
 import { ButtonPanel, ButtonPreview, emptyButton, type ButtonDraft } from "./button-panel";
 import { FormatBar, LinkPanel, type FormatActions, type FormatState } from "./format-bar";
+import { ImageBlockView } from "./image-block";
 import { RichBlock } from "./rich-block";
 import { TableEditor } from "./table-editor";
 
@@ -57,6 +61,7 @@ const TYPE_LABELS: Record<ComposeBlock["type"], string> = {
   divider: "Séparateur",
   table: "Tableau",
   button: "Bouton",
+  image: "Image",
 };
 const blockLabel = (b: ComposeBlock, index: number) =>
   `${b.type === "heading" && b.level === 2 ? "Sous-titre" : TYPE_LABELS[b.type]} ${index + 1}`;
@@ -77,17 +82,40 @@ function listNumbers(blocks: ComposeBlock[]): Map<string, number> {
   return out;
 }
 
+/** La largeur d'affichage d'une image : sa largeur réelle, bornée à 600 px (un mail se lit sur 600 px au plus). */
+async function naturalWidth(file: File): Promise<number> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const width = bitmap.width;
+    bitmap.close();
+    return Math.min(IMAGE_WIDTH.max, Math.max(IMAGE_WIDTH.min, width));
+  } catch {
+    return IMAGE_WIDTH.max;
+  }
+}
+
+export type EditorImages = {
+  /** Dépose l'image dans le brouillon (pièce « inline ») et rend son identifiant. */
+  upload: (file: File) => Promise<string>;
+  src: (attachmentId: string) => string;
+};
+
 export function BlockEditor({
   doc,
   onChange,
   insertSignal,
   label,
+  images,
+  toolbarHost,
 }: {
   doc: ComposeDoc;
   onChange: (doc: ComposeDoc) => void;
   /** Change à chaque clic sur « Insérer un bouton » dans la barre de rédaction. */
   insertSignal: number;
   label: string;
+  images?: EditorImages;
+  /** Où poser la barre de mise en forme : la barre du bas de la fenêtre, hors de la zone qui défile. */
+  toolbarHost?: HTMLElement | null;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -104,6 +132,15 @@ export function BlockEditor({
   const lastSignal = useRef(insertSignal);
   const lastWasManipulation = useRef(false);
   const refs = useRef(new Map<string, HTMLElement>());
+  const imageInput = useRef<HTMLInputElement>(null);
+  const imageTarget = useRef<{ at: number; replace: boolean } | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState("");
+  // Le document peut changer pendant l'envoi d'une image (on continue d'écrire) : l'insertion part du plus récent.
+  const latest = useRef(doc);
+  useEffect(() => {
+    latest.current = doc;
+  }, [doc]);
 
   const focusedIndex = focus ? doc.blocks.findIndex((b) => b.id === focus.id) : -1;
   const focused = focusedIndex >= 0 ? doc.blocks[focusedIndex]! : null;
@@ -165,6 +202,43 @@ export function BlockEditor({
     setMenuFor(null);
   };
 
+  // ── Images du texte ──────────────────────────────────────────────────────────────────────
+  const pickImage = (at: number, replace: boolean) => {
+    if (!images) return;
+    imageTarget.current = { at, replace };
+    setImageError("");
+    imageInput.current?.click();
+  };
+  const insertImage = async (file: File) => {
+    const target = imageTarget.current;
+    if (!images || !target) return;
+    setImageBusy(true);
+    setAnnounce("Image en cours d'ajout…");
+    try {
+      const [attachmentId, width] = await Promise.all([images.upload(file), naturalWidth(file)]);
+      const base = latest.current;
+      const block: ImageBlock = { id: newId(), type: "image", attachmentId, alt: "", width, align: "left" };
+      const blocks = [...base.blocks];
+      const at = Math.min(target.at, blocks.length);
+      if (target.replace) blocks.splice(at, 1, block);
+      else blocks.splice(at, 0, block);
+      // Une image en fin de message laisse une ligne où continuer d'écrire.
+      if (at >= blocks.length - 1) blocks.push({ id: newId(), type: "paragraph", runs: [] });
+      setHistory((h) => [...h.slice(-29), base]);
+      lastWasManipulation.current = true;
+      onChange({ ...base, blocks });
+      setAnnounce("Image insérée : ajoute son texte alternatif.");
+      setFocus(null);
+      setSelected(block.id);
+      requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`#bloc-${block.id} .image-tools input`)?.focus());
+    } catch (error) {
+      setImageError((error as Error).message || "L'image n'a pas pu être ajoutée.");
+    } finally {
+      setImageBusy(false);
+      imageTarget.current = null;
+    }
+  };
+
   // ── Mise en forme du bloc qui a le curseur ──────────────────────────────────────────────────
   const withRuns = (fn: (runs: Run[], sel: Sel) => Run[], message: string, whole = false) => {
     if (!focusedText || !focus) return;
@@ -220,6 +294,7 @@ export function BlockEditor({
     },
     insert: (kind) => {
       const at = focusedIndex >= 0 ? focusedIndex + 1 : doc.blocks.length;
+      if (kind === "image") return pickImage(at, false);
       if (kind === "callout" || kind === "quote") {
         // Sur une ligne vide, le bloc change de style ; sinon un nouveau bloc vient après.
         if (focusedText && focusedText.type === "paragraph" && !plainText(focusedText.runs)) {
@@ -267,6 +342,7 @@ export function BlockEditor({
     const block = doc.blocks[index]!;
     const empty: TextBlock = { id: block.id, type: "paragraph", runs: [] };
     if (cmd.key === "bouton") return setPanel({ mode: "insert", at: index, replace: true });
+    if (cmd.key === "image") return pickImage(index, true);
     if (cmd.key === "table" || cmd.key === "divider") {
       const inserted: ComposeBlock = cmd.key === "table" ? newTable(newId()) : { id: newId(), type: "divider" };
       const blocks = [...doc.blocks];
@@ -406,6 +482,27 @@ export function BlockEditor({
           />
         </div>
       );
+    if (block.type === "image")
+      return (
+        <div id={`bloc-${block.id}`} className="block-image-wrap" onFocus={() => setFocus(null)}>
+          <ImageBlockView
+            block={block}
+            index={index}
+            src={images?.src(block.attachmentId) ?? ""}
+            selected={selected === block.id}
+            registerRef={(el) => {
+              if (el) refs.current.set(block.id, el);
+            }}
+            onSelect={() => {
+              setFocus(null);
+              setSelected((s) => (s === block.id ? null : block.id));
+            }}
+            onType={(next) => onChange(replaceBlock(block.id, next))}
+            onCommit={(next, message) => manipulate(replaceBlock(block.id, next), message)}
+            onRemove={() => remove(block.id)}
+          />
+        </div>
+      );
     if (block.type === "divider")
       return (
         <div className="block-body">
@@ -497,7 +594,34 @@ export function BlockEditor({
 
   return (
     <div className="block-editor" role="group" aria-label={label}>
-      <FormatBar state={formatState} act={act} />
+      {toolbarHost ? (
+        createPortal(<FormatBar state={formatState} act={act} onUndo={history.length > 0 ? undo : undefined} />, toolbarHost)
+      ) : (
+        <FormatBar state={formatState} act={act} onUndo={history.length > 0 ? undo : undefined} />
+      )}
+      {images && (
+        <input
+          ref={imageInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void insertImage(file);
+          }}
+        />
+      )}
+      {imageBusy && (
+        <p className="tiny muted" role="status">
+          Ajout de l&apos;image…
+        </p>
+      )}
+      {imageError && (
+        <p className="tiny link-error" role="alert">
+          {imageError}
+        </p>
+      )}
       {link && (
         <LinkPanel
           initial={link}
@@ -533,11 +657,6 @@ export function BlockEditor({
       <p className="sr" aria-live="polite">
         {announce}
       </p>
-      {history.length > 0 && (
-        <button type="button" className="btn small block-undo" onClick={undo}>
-          Annuler la dernière action
-        </button>
-      )}
       {doc.blocks.map((block, index) => (
         <div key={block.id}>
           {insertion(index)}

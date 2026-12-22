@@ -32,6 +32,8 @@ type CompositionView = {
   kind: "new" | "reply" | "forward";
   followUp: boolean;
   original: { quote: string; text: string; attachments: number } | null;
+  attachments: ComposeInitial["attachments"];
+  attachmentLimit: string;
   revision: number;
   connectorId: string;
   to: { name: string | null; address: string }[];
@@ -56,6 +58,8 @@ const initialOf = (c: CompositionView): ComposeInitial => ({
   kind: c.kind,
   followUp: c.followUp,
   original: c.original ? { quote: c.original.quote, text: c.original.text, attachments: c.original.attachments } : null,
+  attachments: c.attachments,
+  attachmentLimit: c.attachmentLimit,
 });
 
 function readStored(): { key: string; id: string }[] {
@@ -109,6 +113,8 @@ export function ComposerHost() {
         kind: "new",
         followUp: false,
         original: null,
+        attachments: [],
+        attachmentLimit: "",
       };
     }
     setEntries((list) => list.map((e) => (e.key === key ? { ...e, id: initial.id, initial, subject: initial.subject } : e)));

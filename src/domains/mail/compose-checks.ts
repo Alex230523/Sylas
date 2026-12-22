@@ -20,7 +20,7 @@ export type SendCheckInput = {
   bcc: MailAddress[];
   /** Le texte du mail d'origine (réponse, transfert). */
   originalText: string | null;
-  /** Pièces jointes du mail (07B : aucune encore) et du mail transféré (non reprises). */
+  /** Pièces jointes du mail (hors images du texte), et pièces du mail transféré qu'Alex a retirées. */
   attachments: number;
   originalAttachments: number;
   /** Aujourd'hui à Bruxelles, AAAA-MM-JJ : l'année d'une date écrite sans année. */
@@ -145,7 +145,10 @@ export function sendChecks(input: SendCheckInput): SendCheck[] {
   if (input.kind === "forward" && input.originalAttachments > 0)
     out.push({
       code: "forward_attachments",
-      message: `${input.originalAttachments === 1 ? "La pièce jointe" : `Les ${input.originalAttachments} pièces jointes`} du mail transféré ne ${input.originalAttachments === 1 ? "sera pas reprise" : "seront pas reprises"}.`,
+      message:
+        input.originalAttachments === 1
+          ? "Une pièce jointe du mail transféré a été retirée : elle ne partira pas."
+          : `${input.originalAttachments} pièces jointes du mail transféré ont été retirées : elles ne partiront pas.`,
     });
 
   if (input.contextId) {

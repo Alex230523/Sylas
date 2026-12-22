@@ -35,7 +35,7 @@ describe("contrôles avant envoi", () => {
     expect(codes({ text: "Voir PJ" })).toEqual(["attachment_promised"]);
     expect(codes({ text: "Voici la feuille ci-jointe.", attachments: 1 })).toEqual([]);
     expect(sendChecks({ ...base, kind: "forward", originalAttachments: 2 })[0]!.message).toBe(
-      "Les 2 pièces jointes du mail transféré ne seront pas reprises.",
+      "2 pièces jointes du mail transféré ont été retirées : elles ne partiront pas.",
     );
   });
 

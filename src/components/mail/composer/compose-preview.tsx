@@ -9,6 +9,8 @@ import { renderHtml, renderText, type ComposeDoc } from "@/domains/mail/compose-
  * (sans script ni origine), à la largeur d'un ordinateur, d'un téléphone (390 px) ou d'un petit écran (320 px), et la
  * version texte de la même révision. Un aperçu ne prouve pas le rendu exact chez le destinataire : l'écran le dit.
  */
+const imageCount = (doc: ComposeDoc) => doc.blocks.filter((b) => b.type === "image").length;
+
 const WIDTHS = { ordinateur: 680, telephone: 390, etroit: 320 } as const;
 const LABELS = { ordinateur: "Ordinateur", telephone: "Téléphone (390 px)", etroit: "Petit écran (320 px)" } as const;
 
@@ -22,6 +24,8 @@ export function ComposePreview({
   quote = null,
   textOnly = false,
   startOnText = false,
+  images = {},
+  attachments = [],
 }: {
   open: boolean;
   onClose: () => void;
@@ -31,12 +35,16 @@ export function ComposePreview({
   /** Le compte n'envoie que du texte : l'aperçu montre ce qui partira vraiment (aperçu dégradé). */
   textOnly?: boolean;
   startOnText?: boolean;
+  /** Les images du texte, en adresses `data:` (le cadre isolé ne lit rien d'autre). */
+  images?: Record<string, string>;
+  /** Les pièces jointes qui partiront avec le mail. */
+  attachments?: { id: string; filename: string; size: number }[];
   subject: string;
   from: string;
   to: string;
 }) {
   const [width, setWidth] = useState<keyof typeof WIDTHS>("ordinateur");
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:16px">${renderHtml(doc, { quote })}</body></html>`;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:16px">${renderHtml(doc, { quote, images })}</body></html>`;
   return (
     <Dialog open={open} onClose={onClose} title="Aperçu du mail" subtitle={subject || "(sans objet)"}>
       <p className="tiny muted">
@@ -66,6 +74,24 @@ export function ComposePreview({
             <pre className="compose-preview-text">{renderText(doc, { quote })}</pre>
           </details>
         </>
+      )}
+      {attachments.length > 0 && (
+        <div className="compose-preview-attachments">
+          <p className="tiny">
+            {attachments.length === 1 ? "Pièce jointe" : `${attachments.length} pièces jointes`}
+            {textOnly && imageCount(doc) > 0 ? " (et les images du texte)" : ""} :
+          </p>
+          <ul>
+            {attachments.map((a) => (
+              <li key={a.id} className="tiny">
+                {a.filename} ·{" "}
+                {a.size >= 1048576
+                  ? `${(a.size / 1048576).toFixed(1).replace(".", ",")} Mo`
+                  : `${Math.max(1, Math.round(a.size / 1024))} Ko`}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </Dialog>
   );

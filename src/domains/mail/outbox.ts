@@ -4,8 +4,11 @@ import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import type { Logger } from "../../lib/logger";
 import { notify } from "../../lib/notifications/notifications";
-import { forwardQuote, quoteOriginal } from "./mime";
+import { forwardQuote, quoteOriginal, type MimeAttachment } from "./mime";
 import { sendFormatOf } from "./send-format";
+import { outgoingAttachments, type OutgoingAttachment } from "./draft-attachments";
+import { inlineCid } from "./compose-doc";
+import type { Keyring } from "../../lib/crypto/field-encryption";
 import { composeDocSchema, renderHtml, renderText } from "./compose-doc";
 import type { MailAddress } from "./message";
 
@@ -54,6 +57,8 @@ export type ReplyToSend = {
   /** Le mail d'origine d'une réponse ; null pour un nouveau mail (V7 M11). */
   original: { providerId: string; threadId: string | null; messageIdHeader: string | null; references: string | null } | null;
   providerDraftId: string | null;
+  /** Pièces jointes et images du texte, contenu prêt (V7 07B). Une image a son Content-ID quand le HTML la cite. */
+  attachments: MimeAttachment[];
 };
 
 /** Ce qu'un compte de mail sait faire vers son fournisseur (Gmail, Outlook). */
@@ -70,6 +75,8 @@ export type MailRemote = {
   untrash(providerId: string): Promise<void>;
   /** Étoile Gmail ou drapeau Outlook : l'« Important » de SYLAS (V7 M5). */
   setStarred(providerId: string, starred: boolean): Promise<void>;
+  /** Le contenu d'une pièce d'un mail reçu, pour un transfert (V7 07B) ; null si le fournisseur ne l'a plus. */
+  originalAttachment?(providerId: string, attachmentId: string): Promise<Buffer | null>;
 };
 
 type OutboxRow = {
@@ -85,7 +92,7 @@ export async function pushMailOutbox(
   pool: Pool,
   connectorId: string,
   getRemote: () => Promise<MailRemote>,
-  options: { actor: Actor; logger?: Logger; now?: Date },
+  options: { actor: Actor; logger?: Logger; now?: Date; keyring?: Keyring },
 ): Promise<{ pushed: number; failed: number }> {
   const due = (
     await pool.query<OutboxRow>(
@@ -102,7 +109,7 @@ export async function pushMailOutbox(
   const remote = await getRemote();
   for (const entry of due) {
     try {
-      if (entry.operation === "send") await sendOne(pool, remote, connectorId, entry, options.actor);
+      if (entry.operation === "send") await sendOne(pool, remote, connectorId, entry, options.actor, options.keyring);
       else if (entry.provider_id) {
         if (entry.operation === "archive") await remote.archive(entry.provider_id);
         else if (entry.operation === "trash") await remote.trash(entry.provider_id);
@@ -139,8 +146,16 @@ export async function pushMailOutbox(
   return { pushed, failed };
 }
 
-async function sendOne(pool: Pool, remote: MailRemote, connectorId: string, entry: OutboxRow, actor: Actor): Promise<void> {
+async function sendOne(
+  pool: Pool,
+  remote: MailRemote,
+  connectorId: string,
+  entry: OutboxRow,
+  actor: Actor,
+  keyring?: Keyring,
+): Promise<void> {
   const reply = await loadReply(pool, entry.draft_id!);
+  reply.attachments = await resolveAttachments(pool, remote, reply, keyring);
   const sent =
     entry.attempts > 0 && (await remote.alreadySent(reply))
       ? { providerMessageId: null }
@@ -156,6 +171,8 @@ async function sendOne(pool: Pool, remote: MailRemote, connectorId: string, entr
         [reply.draftId, sent.providerMessageId],
       )
     ).rows[0];
+    // Le mail est chez le fournisseur : SYLAS n'en garde pas une seconde copie des fichiers.
+    await client.query(`DELETE FROM mail_draft_attachments WHERE draft_id = $1`, [reply.draftId]);
     // Répondu = traité dans SYLAS.
     await client.query(`UPDATE mail_messages SET handled_at = coalesce(handled_at, now()) WHERE item_id = $1`, [entry.mail_item_id]);
     await emitEvent(client, {
@@ -167,7 +184,10 @@ async function sendOne(pool: Pool, remote: MailRemote, connectorId: string, entr
   });
 }
 
-async function loadReply(db: Queryable, draftId: string): Promise<ReplyToSend> {
+/** La réponse telle que la base la décrit, avec les images que son document cite. */
+type LoadedReply = ReplyToSend & { imageIds: string[] };
+
+async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
   const row = (
     await db.query<{
       to_addresses: MailAddress[];
@@ -253,7 +273,36 @@ async function loadReply(db: Queryable, draftId: string): Promise<ReplyToSend> {
         }
       : null,
     providerDraftId: row.provider_draft_id,
+    attachments: [],
+    imageIds: document ? document.blocks.flatMap((b) => (b.type === "image" ? [b.attachmentId] : [])) : [],
   };
+}
+
+/**
+ * Le contenu de chaque pièce, au moment d'envoyer : déchiffré pour un fichier déposé, relu chez le fournisseur pour
+ * une pièce du mail transféré. Une image du texte qui n'est plus citée ne part pas ; une pièce introuvable arrête
+ * l'envoi (avec sa raison) au lieu de partir sans elle.
+ */
+async function resolveAttachments(pool: Pool, remote: MailRemote, reply: LoadedReply, keyring?: Keyring): Promise<MimeAttachment[]> {
+  const { imageIds } = reply;
+  const hasHtml = reply.html !== null;
+  const count = (
+    await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM mail_draft_attachments WHERE draft_id = $1`, [reply.draftId])
+  ).rows[0]!.n;
+  if (!count) return [];
+  if (!keyring) throw new Error("trousseau absent : les pièces jointes ne peuvent pas être lues");
+  const list: OutgoingAttachment[] = await outgoingAttachments(pool, keyring, reply.draftId);
+  const out: MimeAttachment[] = [];
+  for (const a of list) {
+    if (a.inline && !imageIds.includes(a.id)) continue;
+    let content = a.content;
+    if (!content && a.source) {
+      content = remote.originalAttachment ? await remote.originalAttachment(a.source.providerId, a.source.attachmentId) : null;
+      if (!content) throw new Error(`La pièce « ${a.filename} » du mail transféré n'est plus disponible chez le fournisseur.`);
+    }
+    out.push({ filename: a.filename, mimeType: a.mimeType, content: content!, contentId: a.inline && hasHtml ? inlineCid(a.id) : null });
+  }
+  return out;
 }
 
 async function recordFailure(

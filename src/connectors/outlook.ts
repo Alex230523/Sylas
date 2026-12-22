@@ -187,6 +187,7 @@ export function outlookConnector(deps: OutlookDeps = {}): ConnectorDefinition<Ma
         }));
       const actor = `connector:${ctx.connectorId}` as const;
       const result = await pushMailOutbox(ctx.pool, ctx.connectorId, async () => outlookRemote(await open()), {
+        keyring: ctx.keyring,
         actor,
         logger: ctx.logger,
       });
@@ -234,11 +235,32 @@ export function outlookRemote(graph: GraphApi): MailRemote {
         ccRecipients: toRecipients(reply.cc),
         bccRecipients: toRecipients(reply.bcc),
       });
+      // Les pièces : un envoi repris après une réponse perdue ne repose pas celles déjà sur le brouillon.
+      if (reply.attachments.length) {
+        const already = await graph.draftAttachmentNames(draftId);
+        for (const a of reply.attachments) {
+          const index = already.indexOf(a.filename);
+          if (index >= 0) {
+            already.splice(index, 1);
+            continue;
+          }
+          await graph.addDraftAttachment(draftId, {
+            name: a.filename,
+            contentType: a.mimeType,
+            contentBytes: a.content.toString("base64"),
+            contentId: a.contentId ?? null,
+          });
+        }
+      }
       await graph.sendDraft(draftId);
       return { providerMessageId: null };
     },
     async archive(providerId) {
       await graph.move(providerId, "archive");
+    },
+    async originalAttachment(providerId, attachmentId) {
+      const attachment = await graph.attachment(providerId, attachmentId);
+      return attachment ? Buffer.from(attachment.contentBytes, "base64") : null;
     },
     async markRead(providerId) {
       await graph.markRead(providerId);

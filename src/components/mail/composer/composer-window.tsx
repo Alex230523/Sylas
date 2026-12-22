@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { checkDoc, renderText, type ComposeDoc } from "@/domains/mail/compose-doc";
 import { sendChecks } from "@/domains/mail/compose-checks";
 import { textOnlyLosses, type SendFormat } from "@/domains/mail/send-format";
-import { api, ApiError } from "../../use-api";
+import { api, ApiError, upload } from "../../use-api";
 import { BlockEditor } from "./block-editor";
 import { ComposePreview } from "./compose-preview";
-import { AccountField, OriginalQuote, TextOnlyNotice, useAccountChoice } from "./composer-extras";
+import { AccountField, AttachmentList, OriginalQuote, TextOnlyNotice, useAccountChoice, useImageSources } from "./composer-extras";
 
 /**
  * Une fenêtre de rédaction (Communication V7, M11) : De, À, Cc / Cci dépliables, Objet, éditeur ; barre du bas avec
@@ -37,7 +37,11 @@ export type ComposeInitial = {
   followUp: boolean;
   /** La citation protégée d'une réponse ou d'un transfert, et de quoi faire les contrôles locaux. */
   original: { quote: string; text: string; attachments: number } | null;
+  /** Pièces jointes et images du brouillon (07B) ; ce que le compte accepte, en clair. */
+  attachments: AttachmentView[];
+  attachmentLimit: string;
 };
+export type AttachmentView = { id: string; filename: string; mimeType: string; size: number; inline: boolean; fromOriginal: boolean };
 export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
 type Address = { name: string | null; address: string };
@@ -102,6 +106,11 @@ export function ComposerWindow({
   // Une rédaction reprise, une réponse ou un transfert ont déjà leur compte : seul un nouveau mail vierge en reçoit un.
   const [manualAccount, setManualAccount] = useState(Boolean(initial.id) || initial.kind !== "new");
   const [previewText, setPreviewText] = useState(false);
+  const [attachments, setAttachments] = useState<AttachmentView[]>(initial.attachments);
+  const [attachMessage, setAttachMessage] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  // La barre de mise en forme vit dans la barre du bas (cahier : « Envoyer, joindre, mise en forme… »), hors du défilement.
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
   const [draftId, setDraftId] = useState(initial.id);
@@ -182,6 +191,48 @@ export function ComposerWindow({
     setForm((f) => ({ ...f, connectorId: id }));
   }, []);
 
+  /** Un fichier se joint à un brouillon qui existe : un nouveau mail s'enregistre d'abord. */
+  const ensureSaved = async (): Promise<string> => {
+    while (state.current.saving) await new Promise((r) => setTimeout(r, 50));
+    if (!state.current.id && !(await save())) throw new Error("Le brouillon n'a pas pu être enregistré : réessaie.");
+    return state.current.id!;
+  };
+  const attach = async (file: File, inline: boolean): Promise<AttachmentView> => {
+    const id = await ensureSaved();
+    const form = new FormData();
+    form.append("file", file);
+    if (inline) form.append("inline", "1");
+    const { attachment } = await upload<{ attachment: AttachmentView }>(`/api/mails/redaction/${id}/pieces`, form);
+    setAttachments((list) => [...list, attachment]);
+    return attachment;
+  };
+  const attachFiles = async (files: File[]) => {
+    setAttachMessage("");
+    for (const file of files) {
+      try {
+        await attach(file, false);
+      } catch (error) {
+        setAttachMessage(`« ${file.name} » : ${(error as Error).message}`);
+        return;
+      }
+    }
+    setAttachMessage(files.length === 1 ? "Fichier joint." : `${files.length} fichiers joints.`);
+  };
+  const detach = async (a: AttachmentView) => {
+    setAttachMessage("");
+    try {
+      await api(`/api/mails/redaction/${state.current.id}/pieces/${a.id}/supprimer`, { body: {} });
+      setAttachments((list) => list.filter((x) => x.id !== a.id));
+      setAttachMessage(`« ${a.filename} » retiré.`);
+    } catch (error) {
+      setAttachMessage((error as Error).message);
+    }
+  };
+  const pieceSrc = (attachmentId: string) => (draftId ? `/api/mails/redaction/${draftId}/pieces/${attachmentId}` : "");
+  const imageIds = form.document.blocks.flatMap((b) => (b.type === "image" ? [b.attachmentId] : []));
+  const imageSources = useImageSources(preview ? imageIds : [], pieceSrc);
+  const files = attachments.filter((a) => !a.inline);
+
   const keepMine = async () => {
     if (!state.current.id) return;
     const { composition } = await api<{ composition: { revision: number } }>(`/api/mails/redaction/${state.current.id}`);
@@ -213,8 +264,8 @@ export function ComposerWindow({
         cc: recipients[1]!.valid,
         bcc: recipients[2]!.valid,
         originalText: form.original?.text ?? null,
-        attachments: 0,
-        originalAttachments: form.original?.attachments ?? 0,
+        attachments: files.length,
+        originalAttachments: Math.max(0, (form.original?.attachments ?? 0) - files.filter((a) => a.fromOriginal).length),
         today: brusselsToday(),
         connectorId: form.connectorId,
         contextId: form.contextId,
@@ -358,10 +409,16 @@ export function ComposerWindow({
           onChange={(document) => set({ document })}
           insertSignal={insertSignal}
           label={`Message : ${title}`}
+          images={{ upload: async (file) => (await attach(file, true)).id, src: pieceSrc }}
+          toolbarHost={toolbarHost}
         />
-        {form.kind !== "new" && form.original && (
-          <OriginalQuote kind={form.kind} quote={form.original.quote} attachments={form.original.attachments} />
-        )}
+        <AttachmentList
+          attachments={files}
+          limit={initial.attachmentLimit}
+          message={attachMessage}
+          onRemove={(a) => void detach(attachments.find((x) => x.id === a.id)!)}
+        />
+        {form.kind !== "new" && form.original && <OriginalQuote kind={form.kind} quote={form.original.quote} />}
         {form.kind === "reply" && (
           <label className="toggle composer-follow">
             <input type="checkbox" checked={form.followUp} onChange={(e) => set({ followUp: e.target.checked })} />
@@ -428,10 +485,25 @@ export function ComposerWindow({
           {message}
         </p>
       )}
+      <div ref={setToolbarHost} className="composer-format-slot" />
       <footer className="composer-footer cluster">
         <button type="button" className="btn primary" disabled={sending} onClick={() => void trySend(false)}>
           {sending ? "Envoi…" : "Envoyer"}
         </button>
+        <button type="button" className="btn small" onClick={() => fileInput.current?.click()}>
+          Joindre un fichier
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            const chosen = [...(e.target.files ?? [])];
+            e.target.value = "";
+            if (chosen.length) void attachFiles(chosen);
+          }}
+        />
         <button type="button" className="btn small" onClick={() => setInsertSignal((n) => n + 1)}>
           Insérer un bouton
         </button>
@@ -462,6 +534,8 @@ export function ComposerWindow({
         textOnly={textOnly}
         startOnText={previewText}
         quote={form.original?.quote ?? null}
+        images={imageSources}
+        attachments={files}
         doc={form.document}
         subject={form.subject}
         from={account ? `${account.label} <${account.address}>` : ""}

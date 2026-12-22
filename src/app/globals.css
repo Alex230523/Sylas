@@ -9891,8 +9891,9 @@ strong.pw-amount {
   right: 20px;
   bottom: 20px;
   z-index: 60;
-  display: grid;
-  grid-template-rows: auto auto 1fr auto auto auto;
+  /* En colonne : les alertes vont et viennent, la zone du message prend toujours la place qui reste. */
+  display: flex;
+  flex-direction: column;
   width: min(600px, calc(100vw - 40px));
   height: min(560px, calc(100vh - 40px));
   min-width: 360px;
@@ -9905,6 +9906,9 @@ strong.pw-amount {
   border: 1px solid var(--border);
   border-radius: 16px;
   box-shadow: 0 18px 48px rgb(0 0 0 / 22%);
+}
+.composer-window > :not(.composer-body) {
+  flex: none;
 }
 .composer-window[data-maximized="yes"] {
   inset: 32px;
@@ -9942,6 +9946,8 @@ strong.pw-amount {
   padding-left: 18px;
 }
 .composer-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   padding: 8px 12px 12px;
 }
@@ -10187,6 +10193,16 @@ strong.pw-amount {
   padding: 4px 0 6px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
+}
+/* Dans la barre du bas de la fenêtre : rien ne défile dessous, rien n'est caché par elle. */
+.composer-format-slot .format-bar {
+  position: static;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+.composer-format-slot:empty {
+  display: none;
 }
 .format-row {
   gap: 4px;
@@ -10455,6 +10471,59 @@ strong.pw-amount {
   display: inline-block;
   min-height: 24px;
   line-height: 24px;
+}
+/* Communication V7, 07B : images du texte et pièces jointes de la fenêtre de rédaction. */
+.block-image {
+  display: block;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+.block-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.block-image[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+}
+.block-body[data-align="center"] > .block-image {
+  margin: 0 auto;
+}
+.block-body[data-align="right"] > .block-image {
+  margin-left: auto;
+}
+.image-tools {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+}
+.image-width input {
+  width: 100%;
+  min-height: 44px;
+}
+.composer-attachments {
+  margin: 8px 0 0 52px;
+}
+.composer-attachments ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: 6px;
+}
+.composer-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.compose-preview-attachments ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
 }
 .thread-reply {
   margin: 8px 0;

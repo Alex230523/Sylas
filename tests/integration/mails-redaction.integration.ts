@@ -11,6 +11,7 @@ import { runConnectorPush } from "@/connectors/runner";
 import { getConnector } from "@/connectors/store";
 import { getComposition, saveComposition, sendComposition, startComposition } from "@/domains/mail/compositions";
 import { suggestAccount } from "@/domains/mail/account-choice";
+import { addDraftAttachment, removeDraftAttachment } from "@/domains/mail/draft-attachments";
 import { saveDraft } from "@/domains/mail/drafts";
 import { applyRemoteMessage } from "@/domains/mail/mailbox";
 import type { NormalizedMessage } from "@/domains/mail/message";
@@ -195,7 +196,7 @@ describe("Rédaction d'un nouveau mail et bouton cliquable (07A)", () => {
     expect(html).not.toMatch(/b-1|p-1|data-|<script|<form|<input|onclick/i);
     expect((await getComposition(db.pool, id))!.status).toBe("sent");
     const entry = (await listAudit(db.pool, { limit: 20 })).find((a) => a.action === "mail.composition_queued")!;
-    expect(entry.details).toEqual({ connectorId: gmailId, kind: "new", recipients: 2, buttons: 1 });
+    expect(entry.details).toEqual({ connectorId: gmailId, kind: "new", recipients: 2, buttons: 1, attachments: 0, images: 0 });
     expect(JSON.stringify(entry)).not.toContain("example.test/inscription");
   });
 
@@ -394,14 +395,17 @@ describe("Réponses et transferts dans la fenêtre de rédaction (07B, seconde p
     expect((await db.pool.query(`SELECT handled_at FROM mail_messages WHERE item_id = $1`, [mail])).rows[0].handled_at).not.toBeNull();
   });
 
-  it("transférer : nouveau mail hors du fil, objet « Fwd: », en-tête du message transféré, pièces non reprises dites", async () => {
+  it("transférer : nouveau mail hors du fil, objet « Fwd: », en-tête du message transféré, pièce reprise puis retirée", async () => {
     const mail = await receive(gmailId, "g-f1", {
       attachments: [{ id: "a1", filename: "plan.pdf", mimeType: "application/pdf", size: 1200, inline: false }],
     });
     const forward = await startComposition(db.pool, { mailItemId: mail, mode: "forward" }, "owner");
     expect(forward).toMatchObject({ kind: "forward", subject: "Fwd: Tournoi du samedi", to: [], connectorId: gmailId });
     expect(forward.original!.attachments).toBe(1);
+    expect(forward.attachments).toEqual([expect.objectContaining({ filename: "plan.pdf", fromOriginal: true })]);
     expect(forward.original!.quote.split("\n")[0]).toBe("---------- Message transféré ----------");
+    // Alex la retire : elle ne part pas (le contrôle avant envoi le rappelle à l'écran).
+    await removeDraftAttachment(db.pool, { draftId: forward.id, attachmentId: forward.attachments[0]!.id }, "owner");
     await expect(sendComposition(db.pool, { id: forward.id, revision: forward.revision }, "owner")).rejects.toMatchObject({
       code: "INVALID_INPUT",
     });
@@ -489,5 +493,213 @@ describe("Réponses et transferts dans la fenêtre de rédaction (07B, seconde p
     expect(both.suggested).toBeNull();
     expect(both.conflict.map((c) => c.connectorId)).toEqual([outlookId, gmailId]);
     expect((await suggestAccount(db.pool, { addresses: ["camille@example.test"] })).suggested).toBe(gmailId);
+  });
+});
+
+/** La partie HTML d'un message, où qu'elle soit dans l'arbre MIME. */
+function htmlPart(raw: string): string {
+  const head = "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n";
+  const start = raw.indexOf(head) + head.length;
+  return Buffer.from(raw.slice(start, raw.indexOf("\r\n--", start)).replace(/\r\n/g, ""), "base64").toString("utf8");
+}
+
+/** Le contenu d'une partie MIME désignée par son nom de fichier, décodé. */
+function partContent(raw: string, filename: string): Buffer {
+  const at = raw.indexOf(`filename="${filename}"`);
+  const start = raw.indexOf("\r\n\r\n", at) + 4;
+  const end = raw.indexOf("\r\n--", start);
+  return Buffer.from(raw.slice(start, end).replace(/\r\n/g, ""), "base64");
+}
+
+const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from("image fictive")]);
+
+describe("Pièces jointes et images du texte (07B, dernière partie)", () => {
+  it("Gmail : fichier chiffré en base, image citée par cid:, tout part une fois puis s'efface de SYLAS", async () => {
+    const draft = await saveComposition(
+      db.pool,
+      {
+        connectorId: gmailId,
+        to: [{ name: null, address: "equipe@example.test" }],
+        subject: "Plan et devis",
+        document: text("Voir ci-joint."),
+      },
+      "owner",
+    );
+    const pdf = await addDraftAttachment(
+      db.pool,
+      keyring,
+      { draftId: draft.id, file: { name: "Devis été.pdf", bytes: Buffer.from("%PDF-1.7 devis fictif") } },
+      "owner",
+    );
+    const image = await addDraftAttachment(
+      db.pool,
+      keyring,
+      { draftId: draft.id, inline: true, file: { name: "plan.png", bytes: PNG } },
+      "owner",
+    );
+    expect(pdf).toMatchObject({ filename: "Devis été.pdf", mimeType: "application/pdf", inline: false });
+    // Le contenu est chiffré dans la base.
+    const stored = (await db.pool.query<{ content: Buffer }>(`SELECT content FROM mail_draft_attachments WHERE id = $1`, [pdf.id]))
+      .rows[0]!;
+    expect(stored.content.includes(Buffer.from("devis fictif"))).toBe(false);
+    await expect(
+      addDraftAttachment(
+        db.pool,
+        keyring,
+        { draftId: draft.id, inline: true, file: { name: "x.png", bytes: Buffer.from("<svg/>") } },
+        "owner",
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+
+    const withImage: ComposeDoc = {
+      v: 2,
+      blocks: [
+        { id: "p-1", type: "paragraph", runs: [{ text: "Voir ci-joint." }] },
+        { id: "i-1", type: "image", attachmentId: image.id, alt: "Plan d'accès", width: 300, align: "left" },
+      ],
+    };
+    const saved = await saveComposition(
+      db.pool,
+      { id: draft.id, revision: draft.revision, connectorId: gmailId, to: draft.to, subject: draft.subject, document: withImage },
+      "owner",
+    );
+    expect(saved.attachments.map((a) => a.filename)).toEqual(["Devis été.pdf", "plan.png"]);
+    await sendComposition(db.pool, { id: saved.id, revision: saved.revision }, "owner");
+    const before = fake.gmailSent.length;
+    await push(gmailId, gmailDef());
+    const raw = fake.gmailSent[before]!.raw;
+    expect(raw).toMatch(/^Content-Type: multipart\/mixed; boundary=/m);
+    expect(raw).toContain(`Content-ID: <${image.id}@sylas>`);
+    expect(htmlPart(raw)).toContain(`src="cid:${image.id}@sylas"`);
+    expect(partContent(raw, "Devis ete.pdf").toString()).toBe("%PDF-1.7 devis fictif");
+    expect(partContent(raw, "plan.png").equals(PNG)).toBe(true);
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM mail_draft_attachments WHERE draft_id = $1`, [draft.id])).rows[0].n).toBe(
+      0,
+    );
+    const entry = (await listAudit(db.pool, { limit: 50 })).find((a) => a.action === "mail.composition_queued" && a.target === draft.id)!;
+    expect(entry.details).toMatchObject({ attachments: 1, images: 1 });
+    expect(JSON.stringify(entry)).not.toContain("Devis");
+  });
+
+  it("une image citée mais retirée bloque l'envoi ; Outlook refuse un fichier de plus de 3 Mo", async () => {
+    const draft = await saveComposition(
+      db.pool,
+      { connectorId: gmailId, to: [{ name: null, address: "a@example.test" }], document: text("x") },
+      "owner",
+    );
+    const image = await addDraftAttachment(
+      db.pool,
+      keyring,
+      { draftId: draft.id, inline: true, file: { name: "plan.png", bytes: PNG } },
+      "owner",
+    );
+    const saved = await saveComposition(
+      db.pool,
+      {
+        id: draft.id,
+        revision: draft.revision,
+        connectorId: gmailId,
+        to: draft.to,
+        document: { v: 2, blocks: [{ id: "i-1", type: "image", attachmentId: image.id, alt: "Plan", width: 300, align: "left" }] },
+      },
+      "owner",
+    );
+    await removeDraftAttachment(db.pool, { draftId: draft.id, attachmentId: image.id }, "owner");
+    await expect(sendComposition(db.pool, { id: saved.id, revision: saved.revision }, "owner")).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+
+    const outlook = await saveComposition(db.pool, { connectorId: outlookId, document: text("x") }, "owner");
+    await expect(
+      addDraftAttachment(
+        db.pool,
+        keyring,
+        { draftId: outlook.id, file: { name: "scan.pdf", bytes: Buffer.alloc(4 * 1024 * 1024, 1) } },
+        "owner",
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT", message: expect.stringContaining("3 Mo par fichier") });
+  });
+
+  it("Outlook : les pièces sont posées sur le brouillon (image avec son Content-ID), une seule fois", async () => {
+    const draft = await saveComposition(
+      db.pool,
+      {
+        connectorId: outlookId,
+        to: [{ name: null, address: "club@example.test" }],
+        subject: "Avec pièce",
+        document: text("Voir ci-joint."),
+      },
+      "owner",
+    );
+    await addDraftAttachment(
+      db.pool,
+      keyring,
+      { draftId: draft.id, file: { name: "liste.csv", bytes: Buffer.from("nom;role\nA;B") } },
+      "owner",
+    );
+    await sendComposition(db.pool, { id: draft.id, revision: draft.revision }, "owner");
+    const before = fake.graphSent.length;
+    await push(outlookId, outlookDef());
+    const sent = fake.graphSent[before] as { attachments: { name: string; contentType: string; contentBytes: string }[] };
+    expect(sent.attachments).toHaveLength(1);
+    expect(sent.attachments[0]).toMatchObject({ name: "liste.csv", contentType: "text/csv" });
+    expect(Buffer.from(sent.attachments[0]!.contentBytes, "base64").toString()).toBe("nom;role\nA;B");
+  });
+
+  it("transfert : la pièce du mail d'origine part, relue chez le fournisseur ; introuvable, l'envoi s'arrête en le disant", async () => {
+    const providerId = fake.gmailReceive({
+      from: "Camille <camille@example.test>",
+      subject: "Plan du site",
+      text: "Voici le plan.",
+      attachment: { filename: "plan.pdf", mimeType: "application/pdf", size: 20, content: Buffer.from("%PDF-1.7 plan fictif") },
+    });
+    const mail = await receive(gmailId, providerId, {
+      attachments: [{ id: `att-${providerId}`, filename: "plan.pdf", mimeType: "application/pdf", size: 20, inline: false }],
+    });
+    const forward = await startComposition(db.pool, { mailItemId: mail, mode: "forward" }, "owner");
+    expect(forward.attachments).toEqual([expect.objectContaining({ filename: "plan.pdf", fromOriginal: true })]);
+    const saved = await saveComposition(
+      db.pool,
+      {
+        id: forward.id,
+        revision: forward.revision,
+        connectorId: gmailId,
+        to: [{ name: null, address: "staff@example.test" }],
+        subject: forward.subject,
+        document: text("Pour info."),
+      },
+      "owner",
+    );
+    await sendComposition(db.pool, { id: saved.id, revision: saved.revision }, "owner");
+    const before = fake.gmailSent.length;
+    await push(gmailId, gmailDef());
+    expect(partContent(fake.gmailSent[before]!.raw, "plan.pdf").toString()).toBe("%PDF-1.7 plan fictif");
+    // Aucune copie du fichier d'origine dans SYLAS, ni avant ni après.
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM mail_draft_attachments WHERE draft_id = $1`, [forward.id])).rows[0].n).toBe(
+      0,
+    );
+
+    const ghost = await receive(gmailId, "g-ghost", {
+      attachments: [{ id: "att-disparue", filename: "disparue.pdf", mimeType: "application/pdf", size: 10, inline: false }],
+    });
+    const lost = await startComposition(db.pool, { mailItemId: ghost, mode: "forward" }, "owner");
+    const lostSaved = await saveComposition(
+      db.pool,
+      {
+        id: lost.id,
+        revision: lost.revision,
+        connectorId: gmailId,
+        to: [{ name: null, address: "staff@example.test" }],
+        subject: lost.subject,
+        document: text("Pour info."),
+      },
+      "owner",
+    );
+    await sendComposition(db.pool, { id: lostSaved.id, revision: lostSaved.revision }, "owner");
+    const count = fake.gmailSent.length;
+    await push(gmailId, gmailDef());
+    expect(fake.gmailSent.length).toBe(count);
+    const outbox = await db.pool.query<{ last_error: string }>(`SELECT last_error FROM mail_outbox WHERE draft_id = $1`, [lost.id]);
+    expect(outbox.rows[0]!.last_error).toContain("« disparue.pdf » du mail transféré n'est plus disponible");
   });
 });

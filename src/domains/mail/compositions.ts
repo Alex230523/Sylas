@@ -8,7 +8,14 @@ import { isProjectContext } from "../../lib/contexts/projects";
 import { checkDoc, composeDocSchema, DOC_VERSION, renderText, type ComposeDoc } from "./compose-doc";
 import { forwardQuote, forwardSubject, newMessageId, quoteOriginal, replySubject } from "./mime";
 import { sendFormatOf, textOnlyLosses, type SendFormat } from "./send-format";
-import type { MailAddress } from "./message";
+import {
+  attachmentLimits,
+  checkLimits,
+  listDraftAttachments,
+  referenceOriginalAttachments,
+  type DraftAttachment,
+} from "./draft-attachments";
+import type { MailAddress, MailAttachment } from "./message";
 
 /**
  * Les mails rédigés dans SYLAS (Communication V7, M11) : un brouillon par fenêtre de rédaction, avec son
@@ -62,6 +69,9 @@ export type Composition = {
   original: CompositionOriginal | null;
   /** La voie d'envoi du compte : « text » = la version texte seule part (aperçu dégradé, accord explicite). */
   sendFormat: SendFormat;
+  /** Pièces jointes et images du texte (07B), et ce que le compte accepte. */
+  attachments: DraftAttachment[];
+  attachmentLimit: string;
   status: "draft" | "queued" | "sent" | "failed" | "discarded";
   revision: number;
   connectorId: string;
@@ -144,7 +154,7 @@ function originalOf(r: Row): CompositionOriginal | null {
   };
 }
 
-const toComposition = (r: Row): Composition => ({
+const toComposition = (r: Row, attachments: DraftAttachment[] = []): Composition => ({
   id: r.id,
   kind: r.kind === "reply" ? "reply" : r.forward_of ? "forward" : "new",
   replyAll: r.reply_all,
@@ -152,6 +162,8 @@ const toComposition = (r: Row): Composition => ({
   aiGenerated: r.ai_generated,
   original: originalOf(r),
   sendFormat: sendFormatOf(r.connector_kind, r.connector_config),
+  attachments,
+  attachmentLimit: attachmentLimits(r.connector_kind).label,
   status: r.status,
   revision: r.revision,
   connectorId: r.connector_id,
@@ -177,7 +189,7 @@ function docFromBody(body: string): ComposeDoc {
 export async function getComposition(db: Queryable, id: string): Promise<Composition | null> {
   if (!z.uuid().safeParse(id).success) return null;
   const row = (await db.query<Row>(`${SELECT} WHERE d.id = $1`, [id])).rows[0];
-  return row ? toComposition(row) : null;
+  return row ? toComposition(row, await listDraftAttachments(db, id)) : null;
 }
 
 /** Les nouveaux mails et transferts ouverts (à reprendre), les plus récents d'abord. Les réponses vivent avec leur mail. */
@@ -187,7 +199,7 @@ export async function listCompositions(db: Queryable, limit = 50): Promise<Compo
       `${SELECT} WHERE d.kind = 'new' AND d.status IN ('draft', 'queued', 'failed') ORDER BY d.updated_at DESC LIMIT $1`,
       [limit],
     )
-  ).rows.map(toComposition);
+  ).rows.map((r) => toComposition(r));
 }
 
 async function accountAddress(db: Queryable, connectorId: string): Promise<string> {
@@ -315,9 +327,10 @@ export async function startComposition(db: Queryable, input: z.input<typeof comp
         cc_addresses: MailAddress[];
         subject: string;
         context_id: string | null;
+        attachments: MailAttachment[];
       }>(
         `SELECT m.connector_id, c.config->>'address' AS address, m.from_address, m.from_name, m.reply_to, m.to_addresses, m.cc_addresses,
-                m.subject, i.context_id
+                m.subject, i.context_id, m.attachments
            FROM mail_messages m JOIN items i ON i.id = m.item_id JOIN connectors c ON c.id = m.connector_id
           WHERE m.item_id = $1 AND i.archived_at IS NULL`,
         [data.mailItemId],
@@ -341,6 +354,8 @@ export async function startComposition(db: Queryable, input: z.input<typeof comp
           ],
         )
       ).rows[0]!.id;
+      // Les pièces du mail transféré suivent, par référence (relues chez le fournisseur à l'envoi, retirables).
+      await referenceOriginalAttachments(client, id, data.mailItemId, original.attachments);
     } else {
       const open = (
         await client.query<{ id: string; status: string; connector_id: string | null }>(
@@ -415,6 +430,13 @@ export async function sendComposition(
     // Les destinations des boutons sont revérifiées à l'envoi, pas seulement à l'insertion.
     const errors = checkDoc(composition.document).filter((i) => i.level === "error");
     if (errors.length) throw new AppError("INVALID_INPUT", errors.map((e) => e.message).join(" "));
+    // Les pièces tiennent dans la voie de ce compte (il a pu changer depuis le dépôt), et chaque image citée existe.
+    const attachments = await listDraftAttachments(client, data.id);
+    const tooBig = checkLimits(row.connector_kind, attachments);
+    if (tooBig) throw new AppError("INVALID_INPUT", tooBig);
+    const inline = new Set(attachments.filter((a) => a.inline).map((a) => a.id));
+    if (composition.document.blocks.some((b) => b.type === "image" && !inline.has(b.attachmentId)))
+      throw new AppError("INVALID_INPUT", "Une image du texte n'est plus disponible : retire-la ou insère-la à nouveau.");
     // Jamais de mise en forme perdue en silence : un compte texte seul demande l'accord d'Alex.
     if (composition.sendFormat === "text" && textOnlyLosses(composition.document).length && !data.acceptTextOnly)
       throw new AppError(
@@ -443,6 +465,8 @@ export async function sendComposition(
         kind: composition.kind,
         recipients: composition.to.length + composition.cc.length + composition.bcc.length,
         buttons: composition.document.blocks.filter((b) => b.type === "button").length,
+        attachments: attachments.filter((a) => !a.inline).length,
+        images: composition.document.blocks.filter((b) => b.type === "image").length,
         ...(composition.sendFormat === "text" ? { textOnly: true } : {}),
       },
       ...meta,
@@ -457,6 +481,8 @@ export async function discardComposition(db: Queryable, input: { id: string }, a
   await withTransaction(db, async (client) => {
     const result = await client.query(`UPDATE mail_drafts SET status = 'discarded' WHERE id = $1 AND status IN ('draft', 'failed')`, [id]);
     if (!result.rowCount) throw new AppError("NOT_FOUND", "Ce brouillon ne peut plus être supprimé.");
+    // Un brouillon supprimé n'a plus besoin de ses fichiers.
+    await client.query(`DELETE FROM mail_draft_attachments WHERE draft_id = $1`, [id]);
     await emitEvent(client, { type: "mail.composition_discarded", actor, payload: {} });
   });
 }

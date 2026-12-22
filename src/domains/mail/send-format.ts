@@ -22,9 +22,14 @@ export function textOnlyLosses(doc: ComposeDoc): string[] {
   if (runs.some((r) => r.href !== undefined)) out.push("Les liens deviennent « texte (adresse) ».");
   if (runs.some((r) => r.b || r.i || r.u || r.s || r.color || r.size))
     out.push("Gras, italique, souligné, barré, tailles et couleurs disparaissent.");
-  if (doc.blocks.some((b) => b.type === "heading" || ("align" in b && b.align && b.align !== "left" && b.type !== "button")))
+  if (
+    doc.blocks.some(
+      (b) => b.type === "heading" || ("align" in b && b.align && b.align !== "left" && b.type !== "button" && b.type !== "image"),
+    )
+  )
     out.push("Titres et alignements deviennent du texte simple.");
   if (doc.blocks.some((b) => b.type === "table")) out.push("Les tableaux deviennent des lignes « a | b ».");
+  if (doc.blocks.some((b) => b.type === "image")) out.push("Les images partent en pièces jointes, signalées dans le texte.");
   if (doc.blocks.some((b) => b.type === "callout" || b.type === "quote" || b.type === "divider"))
     out.push("Encadrés, citations et séparateurs deviennent du texte.");
   return out;

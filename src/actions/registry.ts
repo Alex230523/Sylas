@@ -153,6 +153,8 @@ const ACTIONS = {
   "mail.reply.send": mail.sendReplyAction,
   "mail.compose.save": mail.saveCompositionAction,
   "mail.compose.start": mail.startCompositionAction,
+  "mail.compose.attach": mail.attachCompositionAction,
+  "mail.compose.detach": mail.detachCompositionAction,
   "mail.compose.send": mail.sendCompositionAction,
   "mail.compose.discard": mail.discardCompositionAction,
   "mail.triage.correct": mail.correctTriageAction,

@@ -436,6 +436,17 @@ export class FakeMailProviders {
       this.graphMove(id, from, destinationId);
       return send(res, 201, { id });
     }
+    // Pièces d'un brouillon (V7 07B) : posées une à une, listées pour ne pas les poser deux fois.
+    const draftAttachments = /^\/me\/messages\/([^/]+)\/attachments$/.exec(path);
+    if (draftAttachments && this.graphDrafts.has(draftAttachments[1]!)) {
+      const draft = this.graphDrafts.get(draftAttachments[1]!)!;
+      const list = ((draft.attachments as Json[] | undefined) ??= []);
+      if (method === "POST") {
+        list.push(JSON.parse(body) as Json);
+        return send(res, 201, list.at(-1)!);
+      }
+      return send(res, 200, { value: list.map((a) => ({ name: a.name })) });
+    }
     const graphAttachment = /^\/me\/messages\/([^/]+)\/attachments\/([^/]+)$/.exec(path);
     if (graphAttachment && method === "GET") {
       const found = this.graphFind(graphAttachment[1]!);

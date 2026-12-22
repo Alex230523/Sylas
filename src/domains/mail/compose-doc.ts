@@ -82,6 +82,20 @@ export const buttonBlock = z.strictObject({
   width: z.enum(["auto", "full"]).default(BUTTON_DEFAULTS.width),
 });
 
+/**
+ * Une image dans le texte (11.2, capacité 8) : elle désigne une pièce « inline » du brouillon, jamais une adresse
+ * extérieure — rien n'est publié. Largeur seule, la hauteur suit (redimensionnement proportionnel).
+ */
+export const IMAGE_WIDTH = { min: 40, max: 600 } as const;
+export const imageBlock = z.strictObject({
+  id: blockId,
+  type: z.literal("image"),
+  attachmentId: z.uuid(),
+  alt: z.string().max(300),
+  width: z.number().int().min(IMAGE_WIDTH.min).max(IMAGE_WIDTH.max),
+  align: align.default("left"),
+});
+
 const blockSchema = z.discriminatedUnion("type", [
   paragraphBlock,
   headingBlock,
@@ -91,6 +105,7 @@ const blockSchema = z.discriminatedUnion("type", [
   dividerBlock,
   tableBlock,
   buttonBlock,
+  imageBlock,
 ]);
 const v2Schema = z.strictObject({ v: z.literal(2), blocks: z.array(blockSchema).max(400) });
 
@@ -126,6 +141,9 @@ export type CalloutBlock = z.infer<typeof calloutBlock>;
 export type DividerBlock = z.infer<typeof dividerBlock>;
 export type TableBlock = z.infer<typeof tableBlock>;
 export type ButtonBlock = z.infer<typeof buttonBlock>;
+export type ImageBlock = z.infer<typeof imageBlock>;
+/** Le Content-ID d'une image du mail : le HTML la cite par `cid:`, la pièce inline la porte. */
+export const inlineCid = (attachmentId: string) => `${attachmentId}@sylas`;
 export type ComposeBlock = z.infer<typeof blockSchema>;
 export type TextBlock = ParagraphBlock | HeadingBlock | ListItemBlock | QuoteBlock | CalloutBlock;
 export type ComposeDoc = z.infer<typeof v2Schema>;
@@ -269,6 +287,15 @@ export function checkDoc(doc: ComposeDoc): DocIssue[] {
         });
       continue;
     }
+    if (b.type === "image") {
+      if (!b.alt.trim())
+        issues.push({
+          blockId: b.id,
+          level: "warning",
+          message: "Une image n'a pas de texte alternatif : une messagerie qui bloque les images ou un lecteur d'écran n'en dira rien.",
+        });
+      continue;
+    }
     if (b.type === "table") {
       const columns = b.rows[0]!.length;
       if (columns > TABLE_PHONE_COLUMNS)
@@ -351,8 +378,12 @@ function buttonHtml(b: ButtonBlock): string {
 
 const alignStyle = (a: "left" | "center" | "right" | undefined) => (a && a !== "left" ? `;text-align:${a}` : "");
 
-function blockHtml(b: Exclude<ComposeBlock, ListItemBlock>): string {
+function blockHtml(b: Exclude<ComposeBlock, ListItemBlock>, images: Record<string, string>): string {
   switch (b.type) {
+    case "image": {
+      const src = images[b.attachmentId] ?? `cid:${inlineCid(b.attachmentId)}`;
+      return `<p style="margin:12px 0;text-align:${b.align}"><img src="${escapeHtml(src)}" alt="${escapeHtml(b.alt.trim())}" width="${b.width}" style="max-width:100%;height:auto;border:0"></p>`;
+    }
     case "paragraph":
       return b.runs.length ? `<p style="margin:0 0 12px${alignStyle(b.align)}">${runsHtml(b.runs)}</p>` : "";
     case "heading": {
@@ -395,10 +426,10 @@ function groupBlocks(blocks: ComposeBlock[]): (ComposeBlock | ListItemBlock[])[]
 }
 
 /** Le corps HTML (fragment), sans aucun contrôle d'édition ni identifiant de bloc ni métadonnée interne. */
-export function renderHtml(doc: ComposeDoc, extra: { quote?: string | null } = {}): string {
+export function renderHtml(doc: ComposeDoc, extra: { quote?: string | null; images?: Record<string, string> } = {}): string {
   const body = groupBlocks(doc.blocks)
     .map((g) => {
-      if (!Array.isArray(g)) return blockHtml(g as Exclude<ComposeBlock, ListItemBlock>);
+      if (!Array.isArray(g)) return blockHtml(g as Exclude<ComposeBlock, ListItemBlock>, extra.images ?? {});
       const tag = g[0]!.ordered ? "ol" : "ul";
       const items = g.map(
         (li) => `<li style="margin:0 0 4px${li.indent ? `;margin-left:${li.indent * 24}px` : ""}">${runsHtml(li.runs)}</li>`,
@@ -436,6 +467,9 @@ export function renderText(doc: ComposeDoc, extra: { quote?: string | null } = {
     switch (b.type) {
       case "button":
         parts.push(`${b.label.trim().replace(/\s*\n\s*/g, " ")} — ${b.href.trim()}`);
+        break;
+      case "image":
+        parts.push(`[Image : ${b.alt.trim() || "sans description"}]`);
         break;
       case "divider":
         parts.push("————————");

@@ -178,6 +178,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { key: "quote", label: "Citation", hint: "Un passage cité", words: ["citation", "citer"] },
   { key: "callout", label: "Encadré", hint: "Une information à ne pas manquer", words: ["encadré", "encadre", "note", "info"] },
   { key: "table", label: "Tableau", hint: "Lignes et colonnes simples", words: ["tableau", "table"] },
+  { key: "image", label: "Image", hint: "Une image dans le texte, jointe au mail", words: ["image", "photo"] },
   { key: "divider", label: "Séparateur", hint: "Un trait entre deux parties", words: ["séparateur", "separateur", "trait", "ligne"] },
   { key: "paragraph", label: "Texte courant", hint: "Retour au texte normal", words: ["texte", "paragraphe"] },
 ];

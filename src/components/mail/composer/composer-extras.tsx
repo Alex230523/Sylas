@@ -118,16 +118,9 @@ export function AccountField({
 }
 
 /** La citation protégée : elle part telle quelle sous le texte, et ne se modifie pas ici. */
-export function OriginalQuote({ kind, quote, attachments }: { kind: "reply" | "forward"; quote: string; attachments: number }) {
+export function OriginalQuote({ kind, quote }: { kind: "reply" | "forward"; quote: string }) {
   return (
     <div className="composer-original">
-      {kind === "forward" && attachments > 0 && (
-        <p className="tiny composer-original-note" role="note">
-          {attachments === 1
-            ? "La pièce jointe du mail d'origine ne sera pas reprise : SYLAS ne sait pas encore la joindre."
-            : `Les ${attachments} pièces jointes du mail d'origine ne seront pas reprises : SYLAS ne sait pas encore les joindre.`}
-        </p>
-      )}
       <details>
         <summary className="tiny">
           {kind === "reply" ? "Message d'origine, cité sous ta réponse" : "Message transféré, sous ton texte"} (non modifiable)
@@ -136,6 +129,87 @@ export function OriginalQuote({ kind, quote, attachments }: { kind: "reply" | "f
       </details>
     </div>
   );
+}
+
+const sizeLabel = (bytes: number) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toLocaleString("fr-BE", { maximumFractionDigits: 1 })} Mo`
+    : `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+
+/** Les pièces jointes du mail (hors images du texte) : nom, taille, origine, « Retirer ». */
+export function AttachmentList({
+  attachments,
+  limit,
+  message,
+  onRemove,
+}: {
+  attachments: { id: string; filename: string; size: number; fromOriginal: boolean }[];
+  limit: string;
+  message: string;
+  onRemove: (a: { id: string; filename: string; size: number; fromOriginal: boolean }) => void;
+}) {
+  return (
+    <div className="composer-attachments">
+      {attachments.length > 0 && (
+        <ul className="cluster" aria-label="Pièces jointes">
+          {attachments.map((a) => (
+            <li key={a.id} className="chip composer-attachment">
+              <span className="truncate">{a.filename}</span>
+              <span className="tiny muted">
+                {" "}
+                · {sizeLabel(a.size)}
+                {a.fromOriginal ? " · du mail transféré" : ""}
+              </span>
+              <button type="button" className="btn small" onClick={() => onRemove(a)}>
+                Retirer<span className="sr"> « {a.filename} »</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {limit && attachments.length > 0 && <p className="tiny muted">Ce compte accepte {limit}.</p>}
+      {message && (
+        <p className="tiny" role="status">
+          {message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Les images du texte en adresses `data:` pour l'aperçu : son cadre isolé (sans origine) ne peut pas lire les fichiers
+ * de SYLAS, et rien ne doit passer par une adresse publique. Chargées à l'ouverture de l'aperçu seulement.
+ */
+export function useImageSources(ids: string[], src: (id: string) => string): Record<string, string> {
+  const [sources, setSources] = useState<Record<string, string>>({});
+  const key = ids.join(",");
+  useEffect(() => {
+    let alive = true;
+    for (const id of ids) {
+      if (sources[id] || !src(id)) continue;
+      void fetch(src(id), { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.blob() : null))
+        .then(
+          (blob) =>
+            blob &&
+            new Promise<string>((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.readAsDataURL(blob);
+            }),
+        )
+        .then((url) => {
+          if (alive && url) setSources((s) => ({ ...s, [id]: url }));
+        })
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- la clé résume les images à charger
+  }, [key]);
+  return sources;
 }
 
 /** Un compte qui n'envoie que du texte : ce qui changerait est dit avant l'envoi, jamais après. */

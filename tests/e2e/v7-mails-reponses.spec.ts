@@ -108,21 +108,96 @@ test("répondre à tous : compte figé, copie sans soi, citation protégée ; le
   expect(outbox.rows[0].n).toBe(1);
 });
 
-test("transférer depuis le fil : objet « Fwd: », pièces jointes non reprises dites, puis envoi", async () => {
+test("transférer depuis le fil : objet « Fwd: », pièce du mail d'origine reprise, retirée, rappelée avant l'envoi", async () => {
   await page.goto(`/mails?compte=e2e-07c&fil=${mailId}`);
   const reader = page.getByRole("region", { name: "Lecture" });
   // Un fil d'un seul message s'ouvre déplié : les gestes de réponse sont sous le corps.
   await expect(reader.getByRole("button", { name: /replier ce message/ })).toBeVisible();
   await reader.getByRole("group", { name: "Répondre à ce message" }).getByRole("button", { name: "Transférer" }).click();
   await expect(composer().getByRole("heading", { name: `Fwd: ${SUBJECT}` })).toBeVisible();
-  await expect(composer().getByRole("note").filter({ hasText: "La pièce jointe du mail d'origine ne sera pas reprise" })).toBeVisible();
+  // La pièce du mail transféré suit (relue chez le fournisseur à l'envoi) ; Alex la retire, l'écran le rappelle.
+  const pieces = composer().getByRole("list", { name: "Pièces jointes" });
+  await expect(pieces.getByRole("listitem")).toContainText(["plan.pdf · 2 Ko · du mail transféré"]);
+  await pieces.getByRole("button", { name: "Retirer « plan.pdf »" }).click();
+  await expect(composer().getByText("« plan.pdf » retiré.")).toBeVisible();
   await composer().getByLabel("À", { exact: true }).fill("staff@example.test");
   await composer().getByRole("textbox", { name: "Paragraphe 1", exact: true }).fill("Pour info.");
   await composer().getByRole("button", { name: "Envoyer", exact: true }).click();
-  await expect(composer().locator(".composer-problems")).toContainText("La pièce jointe du mail transféré ne sera pas reprise.");
+  await expect(composer().locator(".composer-problems")).toContainText(
+    "Une pièce jointe du mail transféré a été retirée : elle ne partira pas.",
+  );
   await composer().getByRole("button", { name: "Poursuivre l'envoi" }).click();
   await expect(page.getByText("Mail placé dans la boîte d'envoi").first()).toBeVisible();
   await expect.poll(async () => (await drafts()).find((d) => d.forward_of)).toMatchObject({ kind: "new", status: "queued" });
+});
+
+// Une image de 1 × 1 pixel, fictive.
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+test("joindre un fichier et insérer une image : texte alternatif, largeur, aperçu avec les pièces identifiées", async () => {
+  await page.goto("/mails");
+  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await composer().getByLabel("De").selectOption("e2e-07c");
+  await composer().getByLabel("À", { exact: true }).fill("bo@example.test");
+  await composer().getByLabel("Objet").fill("Plan et inscription (e2e-07c)");
+  await composer().getByRole("textbox", { name: "Paragraphe 1", exact: true }).fill("Voici le plan, et le formulaire ci-joint.");
+
+  const files = page.waitForEvent("filechooser");
+  await composer().getByRole("button", { name: "Joindre un fichier" }).click();
+  await (
+    await files
+  ).setFiles({ name: "Inscription été.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 formulaire fictif") });
+  await expect(composer().getByRole("list", { name: "Pièces jointes" }).getByRole("listitem")).toContainText([
+    "Inscription été.pdf · 1 Ko",
+  ]);
+
+  await composer().getByRole("textbox", { name: "Paragraphe 1", exact: true }).click();
+  await composer().getByRole("button", { name: "Plus d'outils" }).click();
+  const image = page.waitForEvent("filechooser");
+  await composer().getByRole("toolbar", { name: "Mise en forme" }).getByRole("button", { name: "Image", exact: true }).click();
+  await (await image).setFiles({ name: "plan.png", mimeType: "image/png", buffer: PIXEL });
+  const tools = composer().getByRole("group", { name: "Réglages de l'image 2" });
+  await expect(tools.getByLabel("Texte alternatif")).toBeFocused();
+  await tools.getByLabel("Texte alternatif").fill("Plan d'accès à la salle");
+  const width = tools.getByRole("slider");
+  await width.focus();
+  await width.press("ArrowRight");
+  await width.press("ArrowRight");
+  await tools.getByRole("button", { name: "Centrée" }).click();
+  await expect(composer().getByRole("button", { name: "Image 2 : Plan d'accès à la salle" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await capture("pieces");
+
+  const draft = async () =>
+    (
+      await pool.query<{ id: string; document: { blocks: { type: string; alt?: string; width?: number; align?: string }[] } }>(
+        `SELECT id, document FROM mail_drafts WHERE subject = 'Plan et inscription (e2e-07c)'`,
+      )
+    ).rows[0];
+  await expect
+    .poll(async () => (await draft())?.document.blocks.find((b) => b.type === "image"))
+    .toMatchObject({
+      alt: "Plan d'accès à la salle",
+      width: 60,
+      align: "center",
+    });
+  const stored = await pool.query(`SELECT inline FROM mail_draft_attachments WHERE draft_id = $1 ORDER BY position`, [(await draft())!.id]);
+  expect(stored.rows.map((r) => r.inline)).toEqual([false, true]);
+
+  await composer().getByRole("button", { name: "Aperçu" }).click();
+  const preview = page.getByRole("dialog", { name: "Aperçu du mail" });
+  await expect(preview.frameLocator("iframe").getByRole("img", { name: "Plan d'accès à la salle" })).toHaveAttribute(
+    "src",
+    /^data:image\/png;base64,/,
+  );
+  await expect(preview.locator(".compose-preview-attachments")).toContainText("Inscription été.pdf · 1 Ko");
+  await preview.getByText("Version texte (clients sans HTML)").click();
+  await expect(preview.locator("pre")).toContainText("[Image : Plan d'accès à la salle]");
+  await preview.getByRole("button", { name: "Fermer" }).click();
+
+  // « ci-joint » avec une pièce jointe : rien à signaler, le mail part.
+  await composer().getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(page.getByText("Mail placé dans la boîte d'envoi").first()).toBeVisible();
 });
 
 test("compte texte seul : aperçu dégradé, accord explicite, rien de perdu en silence", async () => {

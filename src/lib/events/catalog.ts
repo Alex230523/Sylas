@@ -173,6 +173,9 @@ export const EVENT_SCHEMAS = {
   "mail.composition_discarded": z.object({}),
   // 07B : réponse, réponse à tous ou transfert ouvert dans la fenêtre de rédaction.
   "mail.composition_started": z.object({ mode: z.enum(["reply", "reply_all", "forward"]) }),
+  // 07B : une pièce jointe ou une image ajoutée, une pièce retirée (jamais un nom de fichier).
+  "mail.composition_attached": z.object({ inline: z.boolean() }),
+  "mail.composition_detached": z.object({}),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
   // 17/12/2026 : un expéditeur relié à une casquette (jamais l'adresse elle-même).
@@ -543,6 +546,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.composition_queued": "Mails : nouveau mail à envoyer",
   "mail.composition_discarded": "Mails : brouillon supprimé",
   "mail.composition_started": "Mails : réponse ou transfert commencé",
+  "mail.composition_attached": "Mails : pièce jointe ajoutée",
+  "mail.composition_detached": "Mails : pièce jointe retirée",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",

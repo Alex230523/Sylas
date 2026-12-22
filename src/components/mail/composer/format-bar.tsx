@@ -27,7 +27,7 @@ export type FormatActions = {
   link: () => void;
   style: (s: BlockStyle) => void;
   align: (a: "left" | "center" | "right") => void;
-  insert: (kind: "table" | "divider" | "callout" | "quote") => void;
+  insert: (kind: "table" | "divider" | "callout" | "quote" | "image") => void;
 };
 
 const MARKS: { mark: Mark; label: string; short: string; keys?: string }[] = [
@@ -38,7 +38,7 @@ const MARKS: { mark: Mark; label: string; short: string; keys?: string }[] = [
 ];
 const keepSelection = (e: MouseEvent) => e.preventDefault();
 
-export function FormatBar({ state, act }: { state: FormatState; act: FormatActions }) {
+export function FormatBar({ state, act, onUndo }: { state: FormatState; act: FormatActions; onUndo?: () => void }) {
   const [more, setMore] = useState(false);
   const off = !state.enabled;
   return (
@@ -86,6 +86,12 @@ export function FormatBar({ state, act }: { state: FormatState; act: FormatActio
         <button type="button" className="btn small" aria-expanded={more} onMouseDown={keepSelection} onClick={() => setMore((v) => !v)}>
           Plus d&apos;outils
         </button>
+        {/* Dans la barre (qui reste en haut en défilant) : jamais caché sous elle. */}
+        {onUndo && (
+          <button type="button" className="btn small" onMouseDown={keepSelection} onClick={onUndo}>
+            Annuler la dernière action
+          </button>
+        )}
       </div>
       {more && (
         <div className="cluster format-row format-more">
@@ -155,6 +161,7 @@ export function FormatBar({ state, act }: { state: FormatState; act: FormatActio
               ["divider", "Séparateur"],
               ["callout", "Encadré"],
               ["quote", "Citation"],
+              ["image", "Image"],
             ] as const
           ).map(([kind, label]) => (
             <button key={kind} type="button" className="btn small" onMouseDown={keepSelection} onClick={() => act.insert(kind)}>
