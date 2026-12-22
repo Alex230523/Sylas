@@ -538,6 +538,49 @@ export function replaceRange(list: Run[], start: number, end: number, insert: Ru
   return normalizeRuns([...sliceRuns(list, 0, start), ...insert, ...sliceRuns(list, end, total)]);
 }
 
+/**
+ * Remplace le texte du segment [start, end[ en gardant les styles et les liens (assistant de rédaction, M10 n° 17) :
+ * chaque caractère conservé garde le style qu'il avait, un caractère ajouté prend celui du caractère qui le
+ * précède. Corriger « acceuil » en gras laisse « accueil » en gras, et un lien dont on corrige le libellé reste un
+ * lien vers la même adresse.
+ */
+export function rewriteRange(list: Run[], start: number, end: number, text: string): Run[] {
+  const old = sliceRuns(list, start, end);
+  const styles: Omit<Run, "text">[] = [];
+  for (const r of old) {
+    const { text: t, ...style } = r;
+    for (let k = 0; k < t.length; k++) styles.push(style);
+  }
+  const before = old.map((r) => r.text).join("");
+  const fallback = styles[0] ?? (start > 0 ? (({ text: _t, ...st }) => st)(sliceRuns(list, start - 1, start)[0] ?? { text: "" }) : {});
+  const chosen: Omit<Run, "text">[] = new Array(text.length);
+  const n = before.length;
+  const m = text.length;
+  if (n * m <= 4_000_000 && n > 0) {
+    const table: Uint16Array[] = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--)
+      for (let j = m - 1; j >= 0; j--)
+        table[i]![j] = before[i] === text[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+    let i = 0;
+    let j = 0;
+    while (j < m) {
+      if (i < n && before[i] === text[j]) chosen[j++] = styles[i++]!;
+      else if (i < n && table[i + 1]![j]! >= table[i]![j + 1]!) i++;
+      else {
+        chosen[j] = j > 0 ? chosen[j - 1]! : (styles[i] ?? fallback);
+        j++;
+      }
+    }
+  } else for (let j = 0; j < m; j++) chosen[j] = fallback;
+  const insert: Run[] = [];
+  for (let j = 0; j < m; j++) {
+    const last = insert.at(-1);
+    if (last && JSON.stringify({ ...last, text: "" }) === JSON.stringify({ ...chosen[j], text: "" })) last.text += text[j];
+    else insert.push({ ...chosen[j], text: text[j]! });
+  }
+  return replaceRange(list, start, end, insert);
+}
+
 type RunPatch = Partial<Omit<Run, "text">>;
 
 /** Applique (ou retire, valeur `undefined`) des styles au segment, sans toucher au texte ni aux autres styles. */

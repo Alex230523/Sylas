@@ -38,7 +38,20 @@ const MARKS: { mark: Mark; label: string; short: string; keys?: string }[] = [
 ];
 const keepSelection = (e: MouseEvent) => e.preventDefault();
 
-export function FormatBar({ state, act, onUndo }: { state: FormatState; act: FormatActions; onUndo?: () => void }) {
+export type AssistantButton = { count: number | null; onOpen: (anchor: DOMRect | null) => void };
+
+export function FormatBar({
+  state,
+  act,
+  onUndo,
+  assistant,
+}: {
+  state: FormatState;
+  act: FormatActions;
+  onUndo?: () => void;
+  /** L'assistant de rédaction (M10) : la sélection s'il y en a une, sinon la liste des suggestions. */
+  assistant?: AssistantButton;
+}) {
   const [more, setMore] = useState(false);
   const off = !state.enabled;
   return (
@@ -86,6 +99,23 @@ export function FormatBar({ state, act, onUndo }: { state: FormatState; act: For
         <button type="button" className="btn small" aria-expanded={more} onMouseDown={keepSelection} onClick={() => setMore((v) => !v)}>
           Plus d&apos;outils
         </button>
+        {assistant && (
+          <button
+            type="button"
+            className="btn small writing-open"
+            onMouseDown={keepSelection}
+            onClick={(e) => assistant.onOpen(e.currentTarget.getBoundingClientRect())}
+          >
+            Assistant
+            {assistant.count ? " " : null}
+            {assistant.count ? (
+              <span className="writing-count">
+                {assistant.count}
+                <span className="sr"> suggestion{assistant.count > 1 ? "s" : ""}</span>
+              </span>
+            ) : null}
+          </button>
+        )}
         {/* Dans la barre (qui reste en haut en défilant) : jamais caché sous elle. */}
         {onUndo && (
           <button type="button" className="btn small" onMouseDown={keepSelection} onClick={onUndo}>

@@ -128,8 +128,8 @@ export function getSelectionOffsets(el: HTMLElement): { start: number; end: numb
   return { start: offsetOf(range.startContainer, range.startOffset), end: offsetOf(range.endContainer, range.endOffset) };
 }
 
-/** Place la sélection aux positions de texte données (après un nouveau rendu du bloc). */
-export function setSelectionOffsets(el: HTMLElement, start: number, end = start) {
+/** La plage DOM qui couvre les positions de texte [start, end[ d'un bloc (sélection, soulignements). */
+export function rangeAtOffsets(el: HTMLElement, start: number, end = start): Range {
   const locate = (target: number): [Node, number] => {
     let remaining = target;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
@@ -146,13 +146,18 @@ export function setSelectionOffsets(el: HTMLElement, start: number, end = start)
     }
     return [el, el.childNodes.length];
   };
-  const sel = window.getSelection();
-  if (!sel) return;
   const range = document.createRange();
   const [a, ao] = locate(start);
   const [b, bo] = locate(end);
   range.setStart(a, ao);
   range.setEnd(b, bo);
+  return range;
+}
+
+/** Place la sélection aux positions de texte données (après un nouveau rendu du bloc). */
+export function setSelectionOffsets(el: HTMLElement, start: number, end = start) {
+  const sel = window.getSelection();
+  if (!sel) return;
   sel.removeAllRanges();
-  sel.addRange(range);
+  sel.addRange(rangeAtOffsets(el, start, end));
 }

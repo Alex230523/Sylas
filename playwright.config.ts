@@ -117,6 +117,12 @@ export default defineConfig({
     { name: "v7-mails-redaction", testMatch: "v7-mails-redaction.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-mails-enrichi", testMatch: "v7-mails-enrichi.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-mails-reponses", testMatch: "v7-mails-reponses.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "v7-redaction-assistant",
+      testMatch: "v7-redaction-assistant.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },
   ],

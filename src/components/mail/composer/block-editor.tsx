@@ -34,6 +34,7 @@ import {
   type Step,
 } from "@/domains/mail/compose-ops";
 import { ButtonPanel, ButtonPreview, emptyButton, type ButtonDraft } from "./button-panel";
+import { useEditorAssistant } from "./editor-assistant";
 import { FormatBar, LinkPanel, type FormatActions, type FormatState } from "./format-bar";
 import { ImageBlockView } from "./image-block";
 import { RichBlock } from "./rich-block";
@@ -168,6 +169,17 @@ export function BlockEditor({
     setAnnounce("Dernière action annulée.");
     return true;
   };
+  const assistant = useEditorAssistant({
+    doc,
+    focus,
+    refs,
+    manipulate,
+    onChange: (next) => {
+      lastWasManipulation.current = false;
+      onChange(next);
+    },
+    restore: (id, sel) => setPending({ id, sel }),
+  });
   const applyStep = (step: Step, fallback: string) => {
     if (step.doc !== doc) manipulate(step.doc, step.message ?? fallback);
     if (step.caret) setPending({ id: step.caret.id, sel: { start: step.caret.offset, end: step.caret.offset } });
@@ -575,6 +587,15 @@ export function BlockEditor({
     );
   };
 
+  const bar = (
+    <FormatBar
+      state={formatState}
+      act={act}
+      onUndo={history.length > 0 ? undo : undefined}
+      assistant={{ count: assistant.count, onOpen: assistant.openFromBar }}
+    />
+  );
+
   const submitButton = (button: ButtonDraft) => {
     if (!panel) return;
     if (panel.mode === "edit") {
@@ -593,12 +614,9 @@ export function BlockEditor({
   };
 
   return (
-    <div className="block-editor" role="group" aria-label={label}>
-      {toolbarHost ? (
-        createPortal(<FormatBar state={formatState} act={act} onUndo={history.length > 0 ? undo : undefined} />, toolbarHost)
-      ) : (
-        <FormatBar state={formatState} act={act} onUndo={history.length > 0 ? undo : undefined} />
-      )}
+    <div className="block-editor" role="group" aria-label={label} {...assistant.composition}>
+      {toolbarHost ? createPortal(bar, toolbarHost) : bar}
+      {assistant.layer}
       {images && (
         <input
           ref={imageInput}

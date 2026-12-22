@@ -133,6 +133,9 @@ const PRIVATE: { label: string; pattern: RegExp }[] = [
   { label: "un code de vérification", pattern: /\bcode(?: de (?:v[ée]rification|confirmation|s[ée]curit[ée]))?\s*[:=]?\s*\d{6}\b/i },
 ];
 
+/** Ce que le texte semble contenir de privé (IBAN, carte, registre national, mot de passe, code), sans le recopier. */
+export const privateContentLabels = (text: string) => PRIVATE.filter((p) => p.pattern.test(text)).map((p) => p.label);
+
 export const WIDE_REPLY = 6;
 
 export function sendChecks(input: SendCheckInput): SendCheck[] {
@@ -203,7 +206,7 @@ export function sendChecks(input: SendCheckInput): SendCheck[] {
       message: `Réponse à ${recipients.length} personnes : vérifie que toutes doivent la recevoir (la copie cachée est possible).`,
     });
 
-  const found = PRIVATE.filter((p) => p.pattern.test(text)).map((p) => p.label);
+  const found = privateContentLabels(text);
   if (found.length)
     out.push({
       code: "private",
