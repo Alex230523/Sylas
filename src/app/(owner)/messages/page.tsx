@@ -18,9 +18,26 @@ import { formatAgo } from "@/components/format";
 import { RelayLine } from "@/components/messages/relay";
 import { relayOverview } from "@/domains/messages/relay";
 import { pageAppearance } from "@/server/appearance";
+import { CHANNELS, inView, MESSAGE_VIEW_LABELS, MESSAGE_VIEWS, navCounts, type MessageView } from "@/domains/messages/inbox";
+import { CATEGORY_SECTIONS, listCategories } from "@/domains/mail/categories";
+import { isProjectContext } from "@/lib/contexts/projects";
+import { RememberedDetails } from "@/components/mail/remembered-details";
+import { MessagesLayout } from "@/components/messages/layout";
+import { buildRecap, RECAP_PERIODS, type RecapPeriod } from "@/domains/messages/recap";
 
 export const metadata = { title: "Messages" };
-export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ contact?: string; partage?: string }> }) {
+type Params = {
+  contact?: string;
+  partage?: string;
+  vue?: string;
+  plateforme?: string;
+  projet?: string;
+  categorie?: string;
+  fil?: string;
+  periode?: string;
+};
+
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireOwnerPage();
   const db = getPool();
   const appearance = await pageAppearance();
@@ -35,8 +52,9 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     );
   }
   const slack = await getConnector(db, SLACK_CONNECTOR_ID);
-  const { contact, partage } = await searchParams;
-  const [rows, shared, threads, contacts, all, relay] = await Promise.all([
+  const params = await searchParams;
+  const { contact, partage } = params;
+  const [rows, shared, threads, contacts, all, relay, categories] = await Promise.all([
     slack?.enabled ? listSlackWaiting(db, { limit: 201 }) : Promise.resolve([]),
     listShared(db, getKeyring()),
     // Conversations durables relevées par le Mac (contrat 2). Celles de Slack attendent l'écran du fil (étape 05) :
@@ -45,6 +63,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     contactOptions(db),
     listContexts(db),
     relayOverview(db),
+    listCategories(db),
   ]);
   const contexts = all.filter((c) => !c.archived_at).map(({ id, label }) => ({ id, label }));
   const names = new Map(contacts.map((c) => [c.id, c.label]));
@@ -56,6 +75,131 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       context: contexts.find((c) => c.id === row.contextId)?.label,
       age: formatAgo(new Date(row.received)),
     }));
+  // Le menu (MSG5) : une vue, puis une plateforme, un projet existant ou une catégorie ; les compteurs comptent
+  // chaque conversation une fois, sur tout ce qui est relevé (pas seulement la vue affichée).
+  const projects = all.filter((c) => !c.archived_at && isProjectContext(c));
+  const view: MessageView = (MESSAGE_VIEWS as readonly string[]).includes(params.vue ?? "") ? (params.vue as MessageView) : "tous";
+  const platform = (CHANNELS as readonly string[]).includes(params.plateforme ?? "") ? params.plateforme : undefined;
+  const projectId = projects.find((p) => p.id === params.projet)?.id;
+  const categoryId = categories.find((c) => c.id === params.categorie)?.id;
+  const filter = { view, platform, projectId, categoryId };
+  const visible = items.filter((row) => inView(row, filter));
+  const counts = navCounts(items);
+  const pinned = items.filter((r) => r.pinned);
+  const href = (patch: Record<string, string | undefined>) => {
+    const next = new URLSearchParams();
+    for (const [k, v] of Object.entries(patch)) if (v) next.set(k, v);
+    const qs = next.toString();
+    return qs ? `/messages?${qs}` : "/messages";
+  };
+  const isActive = (patch: { vue?: string; plateforme?: string; projet?: string; categorie?: string }) =>
+    (patch.vue ?? "tous") === view && patch.plateforme === platform && patch.projet === projectId && patch.categorie === categoryId;
+  const navLink = (patch: { vue?: string; plateforme?: string; projet?: string; categorie?: string }, label: string, count?: number) => (
+    <Link href={href(patch)} aria-current={isActive(patch) ? "page" : undefined}>
+      <span className="truncate">{label}</span>
+      {count ? (
+        <span className="count" aria-label={`${count} non lu${count > 1 ? "s" : ""}`}>
+          {count}
+        </span>
+      ) : null}
+    </Link>
+  );
+  const sections = (Object.keys(CATEGORY_SECTIONS) as (keyof typeof CATEGORY_SECTIONS)[]).map((id) => ({
+    id,
+    section: CATEGORY_SECTIONS[id],
+    categories: categories.filter((c) => c.section === id).map(({ id: cid, label }) => ({ id: cid, label })),
+  }));
+  const platforms = CHANNELS.filter((c) => items.some((i) => i.channel === c));
+  const filtered = view !== "tous" || platform || projectId || categoryId;
+  // MSG6 : le résumé, calculé ici une fois ; l'écran le fige au premier affichage.
+  const period: RecapPeriod = (RECAP_PERIODS as readonly string[]).includes(params.periode ?? "")
+    ? (params.periode as RecapPeriod)
+    : "depuis";
+  const recap = await buildRecap(db, getKeyring(), { period, slack: rows });
+  const labelOf = (id: string | null) => (id ? (contexts.find((c) => c.id === id)?.label ?? null) : null);
+  const recapView = {
+    ...recap,
+    from: recap.from.toISOString(),
+    until: recap.until.toISOString(),
+    cards: recap.cards.map((c) => ({
+      key: c.key,
+      kind: c.kind,
+      threadId: c.threadId,
+      title: c.title,
+      platform: c.platform,
+      group: c.group,
+      lastAt: c.lastAt.toISOString(),
+      incoming: c.incoming,
+      authors: c.authors,
+      context: labelOf(c.contextId),
+      categories: c.categories.map((id) => categories.find((x) => x.id === id)?.label ?? id),
+      excerpts: c.excerpts.map((x) => ({ ...x, at: x.at.toISOString() })),
+      answered: c.answered,
+      mention: c.mention,
+      entryIds: c.entryIds,
+    })),
+  };
+  const menu = (
+    <nav className="mail-nav messages-nav" aria-label="Vues des messages">
+      <ul className="mail-nav-list">
+        {MESSAGE_VIEWS.filter((v) => v !== "sans-classement").map((v) => (
+          <li key={v}>{navLink({ vue: v === "tous" ? undefined : v }, MESSAGE_VIEW_LABELS[v], counts.views[v])}</li>
+        ))}
+      </ul>
+      {pinned.length > 0 && (
+        <RememberedDetails id="messages-epinglees" className="mail-nav-group" defaultOpen summary="Épinglées">
+          <ul className="mail-nav-list">
+            {pinned.map((p) => (
+              <li key={p.key}>
+                <Link href={`/messages?fil=${p.threadId}`}>
+                  <span className="truncate">📌 {p.person || p.sender}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </RememberedDetails>
+      )}
+      <RememberedDetails id="messages-plateformes" className="mail-nav-group" defaultOpen summary="Plateformes">
+        <ul className="mail-nav-list">
+          {platforms.map((c) => (
+            <li key={c}>{navLink({ plateforme: c }, c, counts.platforms[c])}</li>
+          ))}
+        </ul>
+      </RememberedDetails>
+      <RememberedDetails id="messages-projets" className="mail-nav-group" defaultOpen summary="Projets">
+        {projects.length === 0 ? (
+          <p className="tiny muted">Aucun projet.</p>
+        ) : (
+          <ul className="mail-nav-list">
+            {projects.map((p) => (
+              <li key={p.id}>{navLink({ projet: p.id }, p.label)}</li>
+            ))}
+          </ul>
+        )}
+      </RememberedDetails>
+      <RememberedDetails id="messages-categories" className="mail-nav-group" summary="Catégories">
+        {sections.map((section) => (
+          <RememberedDetails
+            key={section.id}
+            id={`messages-categories-${section.id}`}
+            className="mail-nav-subgroup"
+            defaultOpen={section.categories.some((c) => c.id === categoryId)}
+            summary={section.section}
+          >
+            <ul className="mail-nav-list">
+              {section.categories.map((c) => (
+                <li key={c.id}>{navLink({ categorie: c.id }, c.label)}</li>
+              ))}
+            </ul>
+          </RememberedDetails>
+        ))}
+      </RememberedDetails>
+      <ul className="mail-nav-list">
+        <li>{navLink({ vue: "sans-classement" }, MESSAGE_VIEW_LABELS["sans-classement"])}</li>
+      </ul>
+    </nav>
+  );
+
   return (
     <div className="stack">
       <div className="cluster">
@@ -80,17 +224,39 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       {relay.state !== "never" && <RelayLine relay={relay} />}
       <ShareMessage source={partage} />
       {items.length > 200 && <p>Recherche limitée aux 200 éléments les plus récents.</p>}
-      {
+      <MessagesLayout menu={menu}>
+        {filtered && (
+          <p className="tiny">
+            Vue :{" "}
+            <strong>
+              {platform ??
+                (projectId
+                  ? projects.find((p) => p.id === projectId)?.label
+                  : categoryId
+                    ? categories.find((c) => c.id === categoryId)?.label
+                    : MESSAGE_VIEW_LABELS[view])}
+            </strong>{" "}
+            · {visible.length} conversation{visible.length > 1 ? "s" : ""} · <Link href="/messages">Tout afficher</Link>
+          </p>
+        )}
         <MessageInbox
-          key={contact ?? ""}
-          items={items.slice(0, 200)}
+          key={(contact ?? "") + "/" + JSON.stringify(filter) + "/" + (params.fil ?? "") + "/" + period}
+          items={visible.slice(0, 200)}
+          // Un lien direct (Contacts, épinglées) ouvre la conversation : c'est une ouverture volontaire.
+          initialSelected={params.fil && /^[0-9a-f-]{36}$/i.test(params.fil) ? `thread/${params.fil}` : undefined}
+          recap={filtered ? undefined : recapView}
+          relay={{
+            lastSeen: relay.lastSeen ? relay.lastSeen.toISOString() : null,
+            late: relay.state === "late" || relay.state === "stopped",
+          }}
+          categoryOptions={sections.map(({ section, categories: list }) => ({ section, categories: list }))}
           contacts={contacts}
           contexts={contexts}
           today={localDate()}
           contact={contact}
           paneSizes={{ large: appearance.paneSizes["messages@large"], bureau: appearance.paneSizes["messages@bureau"] }}
         />
-      }
+      </MessagesLayout>
     </div>
   );
 }

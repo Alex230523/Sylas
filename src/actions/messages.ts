@@ -5,6 +5,18 @@ import { purgeThreadCopy, relayBatchInput, setThreadExcluded, setThreadPrivate, 
 import { linkInput, saveLinks } from "../domains/messages/links";
 import { relayReportInput, reportRelay } from "../domains/messages/relay";
 import { deleteShared, shareMessage, shareSchema } from "../domains/messages/shared";
+import {
+  pendingReadMarks,
+  readMarkResultsInput,
+  recordReadMarkResults,
+  setThreadCategories,
+  setThreadFlag,
+  setThreadRead,
+  threadCategoriesInput,
+  threadFlagInput,
+  threadReadInput,
+} from "../domains/messages/reading";
+import { markRecapRead, markRecapSeen, recapReadInput, recapSeenInput } from "../domains/messages/recap";
 import { AppError } from "../lib/errors";
 import { defineAction, keyringOf } from "./action";
 
@@ -131,4 +143,81 @@ export const relayReportAction = defineAction({
     if (principal.kind !== "token") throw new AppError("FORBIDDEN", "Bilan réservé à la relève du Mac.");
     return reportRelay(db, principal.tokenId, input, actor);
   },
+});
+
+// MSG5 et MSG8 : lecture, favori, épinglage et catégories d'une conversation. Des gestes et une lecture d'Alex :
+// aucune IA ne les fait (un fil marqué lu par un agent serait un fil qu'Alex n'a pas vu).
+export const threadReadAction = defineAction({
+  name: "messages.thread.read",
+  module: "messages",
+  summary: "Marquer une conversation lue (jusqu'à un message) ou non lue",
+  effect: "update",
+  agents: "forbidden",
+  input: threadReadInput,
+  run: ({ db, actor }, input) => setThreadRead(db, input, actor),
+});
+
+export const threadFlagAction = defineAction({
+  name: "messages.thread.flag",
+  module: "messages",
+  summary: "Mettre ou retirer une conversation des favoris ou des épinglées",
+  effect: "update",
+  agents: "forbidden",
+  input: threadFlagInput,
+  run: ({ db, actor }, input) => setThreadFlag(db, input, actor),
+});
+
+export const threadCategoriesAction = defineAction({
+  name: "messages.thread.categories",
+  module: "messages",
+  summary: "Classer une conversation entière dans les catégories communes aux Mails",
+  effect: "update",
+  agents: "forbidden",
+  input: threadCategoriesInput,
+  run: ({ db, actor }, input) => setThreadCategories(db, input, actor),
+});
+
+/** La relève du Mac lit les lectures à reporter dans Beeper, puis dit ce qu'elle a fait (jeton « Messages »). */
+export const readMarksListAction = defineAction({
+  name: "messages.read_marks.list",
+  module: "messages",
+  summary: "Lister les conversations à marquer lues dans Beeper (relève du Mac)",
+  effect: "update",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: z.strictObject({ limit: z.number().int().min(1).max(200).default(50) }),
+  run: async (ctx, input) => ({ marks: await pendingReadMarks(ctx.db, keyringOf(ctx), input.limit) }),
+});
+
+export const readMarksReportAction = defineAction({
+  name: "messages.read_marks.report",
+  module: "messages",
+  summary: "Enregistrer ce que la relève du Mac a marqué lu dans Beeper",
+  effect: "update",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: readMarkResultsInput,
+  run: ({ db, actor }, input) => recordReadMarkResults(db, input, actor),
+});
+
+// MSG6 : le résumé consulté (le repère avance) et « Marquer les messages résumés comme lus ». La consultation et la
+// lecture sont celles d'Alex : aucune IA ne les fait à sa place.
+export const recapSeenAction = defineAction({
+  name: "messages.recap.seen",
+  module: "messages",
+  summary: "Noter que le résumé des derniers messages a été consulté (le repère avance)",
+  effect: "update",
+  agents: "forbidden",
+  input: recapSeenInput,
+  run: ({ db, actor }, input) => markRecapSeen(db, input, actor),
+});
+
+export const recapReadAction = defineAction({
+  name: "messages.recap.read",
+  module: "messages",
+  summary: "Marquer lus les messages du résumé affiché, et seulement eux",
+  effect: "update",
+  agents: "forbidden",
+  input: recapReadInput,
+  run: ({ db, actor }, input) => markRecapRead(db, input, actor),
 });

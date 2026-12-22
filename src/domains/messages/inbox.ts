@@ -35,6 +35,16 @@ export type Conversation = {
   person?: string;
   context?: string;
   age?: string;
+  /** Conversation durable (MSG2) : son identifiant, ses non-lus, son étoile, son épinglage, ses catégories. */
+  threadId?: string;
+  unread?: number;
+  favorite?: boolean;
+  pinned?: boolean;
+  categories?: string[];
+  /** Le dernier message vient d'Alex : rien n'attend sa réponse. */
+  lastFromMe?: boolean;
+  privateMode?: boolean;
+  readSortKey?: string | null;
 };
 
 export function fromSlack(row: SlackWaiting): Conversation {
@@ -88,6 +98,65 @@ export function fromThread(thread: ThreadSummary): Conversation {
     due: thread.due,
     showIdentity: false,
     revision: thread.revision,
+    threadId: thread.id,
+    unread: thread.unread,
+    favorite: thread.favorite,
+    pinned: thread.pinned,
+    categories: thread.categories,
+    lastFromMe: thread.last?.direction === "out",
+    privateMode: thread.privateMode,
+    readSortKey: thread.readSortKey,
+  };
+}
+
+/** Les vues du menu de Messages (MSG5). « Conversations » montre tout ; les autres restreignent. */
+export const MESSAGE_VIEWS = ["tous", "non-lus", "a-repondre", "mentions", "groupes", "favoris", "sans-classement"] as const;
+export type MessageView = (typeof MESSAGE_VIEWS)[number];
+export const MESSAGE_VIEW_LABELS: Record<MessageView, string> = {
+  tous: "Conversations",
+  "non-lus": "Non lus",
+  "a-repondre": "À répondre",
+  mentions: "Mentions",
+  groupes: "Groupes",
+  favoris: "Favoris",
+  "sans-classement": "Sans classement",
+};
+
+export type NavFilter = { view: MessageView; platform?: string; projectId?: string; categoryId?: string };
+
+/**
+ * Ce que le menu retient (MSG5) : une vue, puis une plateforme, un projet ou une catégorie. Une conversation
+ * classée dans plusieurs catégories n'est comptée qu'une fois. Pur : la page et les tests l'appellent.
+ */
+export function inView(row: Conversation, filter: NavFilter): boolean {
+  if (filter.platform && row.channel !== filter.platform) return false;
+  if (filter.projectId && row.contextId !== filter.projectId) return false;
+  if (filter.categoryId && !(row.categories ?? []).includes(filter.categoryId)) return false;
+  switch (filter.view) {
+    case "non-lus":
+      return (row.unread ?? 0) > 0;
+    case "a-repondre":
+      // Slack ne garde que ce qui attend une réponse ; un fil attend quand le dernier message n'est pas d'Alex.
+      return row.channel === "Slack" ? true : row.threadId ? !row.lastFromMe : Boolean(row.due);
+    case "mentions":
+      return row.kind === "mention";
+    case "groupes":
+      return row.kind === "group";
+    case "favoris":
+      return Boolean(row.favorite);
+    case "sans-classement":
+      return !row.contextId && !(row.categories ?? []).length;
+    default:
+      return true;
+  }
+}
+
+/** Compteurs du menu : non-lus par plateforme et par vue, chaque conversation comptée une fois. */
+export function navCounts(rows: readonly Conversation[]) {
+  const unreadBy = (pick: (r: Conversation) => boolean) => rows.filter((r) => pick(r) && (r.unread ?? 0) > 0).length;
+  return {
+    views: Object.fromEntries(MESSAGE_VIEWS.map((v) => [v, unreadBy((r) => inView(r, { view: v }))])) as Record<MessageView, number>,
+    platforms: Object.fromEntries(CHANNELS.map((c) => [c, unreadBy((r) => r.channel === c)])) as Record<Channel, number>,
   };
 }
 
@@ -113,11 +182,16 @@ export function conversations(rows: readonly Conversation[], filter: Filter) {
       if (filter.kind !== "all" && row.kind !== filter.kind) return false;
       if (filter.personId && row.personId !== filter.personId) return false;
       if (filter.contextId && row.contextId !== filter.contextId) return false;
-      const search = normalize([row.person, row.context, row.sender, row.channel, row.place, row.excerpt].join(" "));
+      // Personnes, groupes, plateformes, projets, catégories et texte autorisé (jamais celui d'un fil privé).
+      const search = normalize(
+        [row.person, row.context, row.sender, row.channel, row.place, row.excerpt, ...(row.categories ?? [])].join(" "),
+      );
       return words.every((word) => search.includes(word));
     })
     .sort(
       (a, b) =>
+        // Les épinglées en tête de liste (MSG5), puis l'ordre choisi.
+        Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
         (filter.deadline ? (a.due ?? "9999-12-32").localeCompare(b.due ?? "9999-12-32") : 0) ||
         b.received - a.received ||
         a.key.localeCompare(b.key, "fr"),

@@ -1,0 +1,256 @@
+import { z } from "zod";
+import type { Actor } from "../../lib/audit/audit";
+import { decryptField, type Keyring } from "../../lib/crypto/field-encryption";
+import { withTransaction, type Queryable } from "../../lib/db";
+import { emitEvent } from "../../lib/events/events";
+import type { SlackWaiting } from "../mail/slack";
+import { setThreadRead } from "./reading";
+
+/**
+ * Le résumé « Derniers messages reçus » (Communication V7, MSG6). Ce qui est arrivé dans SYLAS depuis la dernière
+ * consultation effective du résumé — l'heure d'arrivée, pas l'heure d'envoi : un message livré tard après une panne
+ * reste une nouveauté —, regroupé par conversation, une carte par fil.
+ *
+ * Sans service d'IA autorisé pour ce module, le résumé est fait d'extraits chronologiques regroupés et de compteurs
+ * — jamais d'une synthèse inventée. Un fil en mode privé, exclu ou effacé n'y entre pas. Le résumé ne marque rien
+ * lu ; seule la commande explicite « Marquer les messages résumés comme lus » le fait, pour ce lot-là seulement.
+ */
+export const RECAP_PERIODS = ["depuis", "24h", "7j", "precedent"] as const;
+export type RecapPeriod = (typeof RECAP_PERIODS)[number];
+export const RECAP_PERIOD_LABELS: Record<RecapPeriod, string> = {
+  depuis: "Depuis ma dernière consultation",
+  "24h": "Dernières 24 heures",
+  "7j": "7 derniers jours",
+  precedent: "Résumé précédent",
+};
+export const RECAP_FILTERS = ["toutes", "a-repondre", "mentions"] as const;
+export type RecapFilter = (typeof RECAP_FILTERS)[number];
+
+/** Au-delà de cet écart entre l'envoi et l'arrivée, c'est un import d'historique, pas une nouveauté. */
+const HISTORY_GAP_DAYS = 30;
+
+export type RecapExcerpt = { entryId: string; author: string | null; at: Date; text: string; media: number };
+export type RecapCard = {
+  key: string;
+  /** Une conversation durable (s'ouvre par `?fil=`) ou un message Slack en attente (s'ouvre dans la liste). */
+  kind: "thread" | "slack";
+  threadId: string | null;
+  slackKey: string | null;
+  title: string;
+  platform: string;
+  group: boolean;
+  /** Dernier entrant du lot. */
+  lastAt: Date;
+  incoming: number;
+  authors: string[];
+  contextId: string | null;
+  categories: string[];
+  excerpts: RecapExcerpt[];
+  /** Alex a écrit après le dernier entrant : ce n'est plus « en attente » ; null si l'historique sortant manque. */
+  answered: boolean | null;
+  mention: boolean;
+  /** Les messages de ce lot, pour « Marquer les messages résumés comme lus » (jamais un message arrivé depuis). */
+  entryIds: string[];
+};
+
+export type Recap = {
+  period: RecapPeriod;
+  from: Date;
+  until: Date;
+  /** Premier accès sans repère : on propose les dernières 24 heures, et l'écran le dit. */
+  firstVisit: boolean;
+  /** Il y a un résumé précédent à revoir. */
+  hasPrevious: boolean;
+  cards: RecapCard[];
+  conversations: number;
+  incoming: number;
+  awaitingReply: number;
+};
+
+async function anchor(db: Queryable): Promise<{ seenUntil: Date; previous: Date | null } | null> {
+  const row = (
+    await db.query<{ seen_until: Date; previous_until: Date | null }>(`SELECT seen_until, previous_until FROM message_recap_views`)
+  ).rows[0];
+  return row ? { seenUntil: row.seen_until, previous: row.previous_until } : null;
+}
+
+export async function buildRecap(
+  db: Queryable,
+  keys: Keyring,
+  options: { period: RecapPeriod; slack?: SlackWaiting[]; now?: Date },
+): Promise<Recap> {
+  const now = options.now ?? new Date();
+  const seen = await anchor(db);
+  const day = 86_400_000;
+  let from: Date;
+  let until = now;
+  let firstVisit = false;
+  if (options.period === "24h") from = new Date(now.getTime() - day);
+  else if (options.period === "7j") from = new Date(now.getTime() - 7 * day);
+  else if (options.period === "precedent" && seen?.previous) {
+    from = seen.previous;
+    until = seen.seenUntil;
+  } else if (seen) from = seen.seenUntil;
+  else {
+    firstVisit = true;
+    from = new Date(now.getTime() - day);
+  }
+
+  const rows = (
+    await db.query<{
+      id: string;
+      thread_id: string;
+      content_encrypted: string;
+      sent_at: Date;
+      received_at: Date;
+      kind: string;
+      title_encrypted: string | null;
+      thread_kind: string;
+      platform: string;
+      context_id: string | null;
+      categories: string[];
+      answered: boolean;
+    }>(
+      `SELECT e.id, e.thread_id, e.content_encrypted, e.sent_at, e.received_at, e.kind, t.title_encrypted, t.kind AS thread_kind,
+              a.platform, t.context_id,
+              coalesce((SELECT array_agg(c.category_id ORDER BY c.category_id) FROM message_thread_categories c WHERE c.thread_id = t.id), '{}') AS categories,
+              EXISTS (SELECT 1 FROM message_entries o WHERE o.thread_id = t.id AND o.direction = 'out' AND o.deleted_at IS NULL
+                        AND o.sort_key > (SELECT max(i.sort_key) FROM message_entries i WHERE i.thread_id = t.id AND i.direction = 'in'
+                                            AND i.deleted_at IS NULL AND i.received_at > $1 AND i.received_at <= $2)) AS answered
+         FROM message_entries e
+         JOIN message_threads t ON t.id = e.thread_id
+         JOIN message_accounts a ON a.id = t.account_id
+        WHERE e.direction = 'in' AND e.deleted_at IS NULL AND e.received_at > $1 AND e.received_at <= $2
+          AND t.excluded_at IS NULL AND NOT t.private_mode
+          AND e.sent_at > e.received_at - make_interval(days => $3)
+        ORDER BY e.sort_key, e.id`,
+      [from, until, HISTORY_GAP_DAYS],
+    )
+  ).rows;
+
+  const byThread = new Map<string, RecapCard>();
+  for (const r of rows) {
+    const content = JSON.parse(decryptField(keys, r.content_encrypted, `message_entries/${r.id}`)) as {
+      author: string | null;
+      text: string;
+      media: unknown[];
+    };
+    const card =
+      byThread.get(r.thread_id) ??
+      ({
+        key: `thread/${r.thread_id}`,
+        kind: "thread",
+        threadId: r.thread_id,
+        slackKey: null,
+        title: r.title_encrypted
+          ? decryptField(keys, r.title_encrypted, `message_threads/${r.thread_id}`)
+          : r.thread_kind === "direct"
+            ? "Conversation"
+            : "Groupe",
+        platform: r.platform,
+        group: r.thread_kind !== "direct",
+        lastAt: r.received_at,
+        incoming: 0,
+        authors: [],
+        contextId: r.context_id,
+        categories: r.categories,
+        excerpts: [],
+        answered: r.answered,
+        mention: false,
+        entryIds: [],
+      } satisfies RecapCard);
+    card.incoming++;
+    card.entryIds.push(r.id);
+    if (r.received_at > card.lastAt) card.lastAt = r.received_at;
+    if (content.author && !card.authors.includes(content.author)) card.authors.push(content.author);
+    card.excerpts.push({ entryId: r.id, author: content.author, at: r.sent_at, text: content.text, media: content.media?.length ?? 0 });
+    byThread.set(r.thread_id, card);
+  }
+  const cards = [...byThread.values()];
+  for (const s of options.slack ?? []) {
+    if (s.receivedAt <= from || s.receivedAt > until) continue;
+    cards.push({
+      key: `slack/${s.id}`,
+      kind: "slack",
+      threadId: null,
+      slackKey: `slack/${s.id}`,
+      title: s.author,
+      platform: "Slack",
+      group: s.kind === "mention",
+      lastAt: s.receivedAt,
+      incoming: s.messages,
+      authors: [s.author],
+      contextId: s.contextId ?? null,
+      categories: [],
+      excerpts: [{ entryId: s.id, author: s.author, at: s.receivedAt, text: s.excerpt, media: 0 }],
+      answered: false,
+      mention: s.kind === "mention",
+      entryIds: [],
+    });
+  }
+  // Ce qui attend Alex d'abord, puis le plus récent ; une seule carte par fil, déjà dédoublonnée.
+  cards.sort((a, b) => Number(a.answered !== false) - Number(b.answered !== false) || b.lastAt.getTime() - a.lastAt.getTime());
+  return {
+    period: firstVisit ? "24h" : options.period,
+    from,
+    until,
+    firstVisit,
+    hasPrevious: Boolean(seen?.previous),
+    cards,
+    conversations: cards.length,
+    incoming: cards.reduce((n, c) => n + c.incoming, 0),
+    awaitingReply: cards.filter((c) => c.answered === false).length,
+  };
+}
+
+/** Le filtre rapide du résumé : Toutes, À répondre, Mentions. Les compteurs disent le périmètre affiché. */
+export function filterRecap(cards: RecapCard[], filter: RecapFilter): RecapCard[] {
+  if (filter === "a-repondre") return cards.filter((c) => c.answered === false);
+  if (filter === "mentions") return cards.filter((c) => c.mention);
+  return cards;
+}
+
+export const recapSeenInput = z.strictObject({
+  /** La fin du lot affiché : le repère n'avance jamais au-delà de ce qu'Alex a vu. */
+  until: z.coerce.date(),
+});
+
+/**
+ * Le résumé a été affiché, réussi et visible : le repère avance jusqu'à la fin de ce lot. Il ne recule jamais, et
+ * deux consultations simultanées (Mac, iPhone) n'en font qu'une : la plus avancée l'emporte.
+ */
+export async function markRecapSeen(db: Queryable, input: z.input<typeof recapSeenInput>, actor: Actor, now = new Date()) {
+  const data = recapSeenInput.parse(input);
+  const until = data.until.getTime() > now.getTime() ? now : data.until;
+  return withTransaction(db, async (client) => {
+    const moved = await client.query(
+      `INSERT INTO message_recap_views (id, seen_until) VALUES (true, $1)
+       ON CONFLICT (id) DO UPDATE SET previous_until = message_recap_views.seen_until, seen_until = $1, updated_at = now()
+         WHERE message_recap_views.seen_until < $1`,
+      [until],
+    );
+    if (moved.rowCount) await emitEvent(client, { type: "messages.recap_seen", actor, payload: {} });
+    return { moved: (moved.rowCount ?? 0) > 0 };
+  });
+}
+
+export const recapReadInput = z.strictObject({ entryIds: z.array(z.uuid()).min(1).max(2000) });
+
+/**
+ * « Marquer les messages résumés comme lus » : pour chaque conversation, jusqu'au dernier message du lot présenté —
+ * jamais un message arrivé depuis. La lecture suit ensuite la règle de chaque fil (vers la source seulement si le
+ * fil entier est lu).
+ */
+export async function markRecapRead(db: Queryable, input: z.input<typeof recapReadInput>, actor: Actor) {
+  const data = recapReadInput.parse(input);
+  const latest = (
+    await db.query<{ thread_id: string; id: string }>(
+      `SELECT DISTINCT ON (thread_id) thread_id, id FROM message_entries WHERE id = ANY($1) ORDER BY thread_id, sort_key DESC, id DESC`,
+      [data.entryIds],
+    )
+  ).rows;
+  let unread = 0;
+  for (const row of latest)
+    unread += (await setThreadRead(db, { threadId: row.thread_id, upToEntryId: row.id, origin: "geste" }, actor)).unread;
+  return { conversations: latest.length, unreadLeft: unread };
+}
