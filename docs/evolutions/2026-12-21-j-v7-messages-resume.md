@@ -26,7 +26,7 @@ l'ouverture de Messages, dans la grande surface de droite, tant qu'aucune conver
 
 ## Technique
 
-- Migration `202612211950_messages_resume.sql` (additive) : `message_recap_views`, une ligne (repère, précédent).
+- Migration `202612220107_messages_resume.sql` (additive) : `message_recap_views`, une ligne (repère, précédent).
 - `src/domains/messages/recap.ts` : `buildRecap`, `filterRecap`, `markRecapSeen` (n'avance que), `markRecapRead`
   (jusqu'au dernier message du lot, fil par fil, par `setThreadRead`).
 - Actions `messages.recap.seen` et `messages.recap.read` (interdites aux agents), événement `messages.recap_seen`

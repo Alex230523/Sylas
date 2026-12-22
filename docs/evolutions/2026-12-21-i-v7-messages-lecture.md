@@ -23,7 +23,7 @@ classement), MSG7 (conversation ouverte), MSG8 (lecture synchronisée). Le résu
 
 ## Technique
 
-- Migration `202612211845_messages_lecture_classement.sql` (additive) : curseur de lecture, favori, épinglage sur
+- Migration `202612220106_messages_lecture_classement.sql` (additive) : curseur de lecture, favori, épinglage sur
   `message_threads` (tout l'existant compte comme lu) ; `message_thread_categories` ; `message_read_marks`.
 - `src/domains/messages/reading.ts` (lecture, demandes vers Beeper, favori, épinglage, catégories), `threads.ts`
   (non-lus, rattrapage sans non-lus, `chats[].unread` facultatif dans le contrat 2), `inbox.ts` (vues du menu).
