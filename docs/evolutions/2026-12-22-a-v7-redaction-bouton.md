@@ -33,7 +33,7 @@ l'assistant suivent (07B à 07D).
 
 ## Technique
 
-- Migration additive `202612212330_mails_redaction.sql` : `mail_drafts` accepte les nouveaux mails (`kind`,
+- Migration additive `202612220116_mails_redaction.sql` : `mail_drafts` accepte les nouveaux mails (`kind`,
   `connector_id`, `bcc_addresses`, `document` versionné, `revision`, `context_id`) ; les réponses d'avant restent en
   texte.
 - `src/domains/mail/compose-doc.ts` (pur) : document, contrôles, rendus HTML et texte de la même révision.
