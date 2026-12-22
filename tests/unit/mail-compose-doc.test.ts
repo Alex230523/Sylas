@@ -29,7 +29,7 @@ const button = (patch: Partial<ButtonBlock> = {}): ButtonBlock => ({
   width: "auto",
   ...patch,
 });
-const doc = (...blocks: ComposeDoc["blocks"]): ComposeDoc => ({ v: 1, blocks });
+const doc = (...blocks: ComposeDoc["blocks"]): ComposeDoc => ({ v: 2, blocks });
 
 describe("destination d'un bouton", () => {
   it("n'accepte qu'une adresse HTTPS absolue, gardée telle quelle", () => {
@@ -69,14 +69,14 @@ describe("couleurs", () => {
 
 describe("rendus de la même révision", () => {
   it("texte : « Libellé — adresse », jamais une adresse inventée ; aucun balisage", () => {
-    const d = doc({ id: "p-1", type: "paragraph", text: "Bonjour,\nà samedi." }, button({ label: "Confirmer\nma présence" }));
+    const d = doc({ id: "p-1", type: "paragraph", runs: [{ text: "Bonjour,\nà samedi." }] }, button({ label: "Confirmer\nma présence" }));
     expect(renderText(d)).toBe("Bonjour,\nà samedi.\n\nConfirmer ma présence — https://forms.example.test/inscription?evt=1#ici");
   });
 
   it("HTML : un vrai lien échappé, lisible sans styles, sans contrôle d'édition ni identifiant de bloc", () => {
     const html = renderHtml(
       doc(
-        { id: "p-1", type: "paragraph", text: "<b>pas du HTML</b> & co" },
+        { id: "p-1", type: "paragraph", runs: [{ text: "<b>pas du HTML</b> & co" }] },
         button({ href: 'https://x.example.test/?a=1&b="2"', align: "center", width: "full" }),
       ),
     );
@@ -91,6 +91,20 @@ describe("rendus de la même révision", () => {
     );
   });
 
+  it("un document de la version 1 (07A) se lit sans perte en version 2", () => {
+    const v1 = {
+      v: 1,
+      blocks: [
+        { id: "p-1", type: "paragraph", text: "Bonjour,\nà samedi." },
+        { ...button(), id: "b-1" },
+      ],
+    };
+    const read = composeDocSchema.parse(v1);
+    expect(read.v).toBe(2);
+    expect(read.blocks[0]).toEqual({ id: "p-1", type: "paragraph", runs: [{ text: "Bonjour,\nà samedi." }] });
+    expect(renderText(read)).toBe("Bonjour,\nà samedi.\n\nConfirmer ma présence — https://forms.example.test/inscription?evt=1#ici");
+  });
+
   it("un brouillon texte d'avant devient un document sans perte", () => {
     let n = 0;
     const d = docFromText("Un.\nDeux.\n\nTrois.", () => `p-${++n}`);
@@ -100,6 +114,9 @@ describe("rendus de la même révision", () => {
 
   it("un document mal formé (bloc inconnu, couleur invalide) est refusé", () => {
     expect(composeDocSchema.safeParse({ v: 1, blocks: [{ id: "x-1", type: "script", text: "x" }] }).success).toBe(false);
+    expect(
+      composeDocSchema.safeParse({ v: 2, blocks: [{ id: "x-1", type: "paragraph", runs: [{ text: "x", onclick: "y" }] }] }).success,
+    ).toBe(false);
     expect(composeDocSchema.safeParse(doc(button({ bg: "red" }))).success).toBe(false);
   });
 });

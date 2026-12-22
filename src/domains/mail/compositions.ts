@@ -80,7 +80,10 @@ const toComposition = (r: Row): Composition => ({
   cc: r.cc_addresses,
   bcc: r.bcc_addresses,
   subject: r.subject,
-  document: r.document ?? { v: DOC_VERSION, blocks: [{ id: "p-1", type: "paragraph", text: r.body }] },
+  // Un document d'une version précédente se lit sans perte (montée de version à la lecture).
+  document: r.document
+    ? composeDocSchema.parse(r.document)
+    : { v: DOC_VERSION, blocks: [{ id: "p-1", type: "paragraph", runs: [{ text: r.body }] }] },
   contextId: r.context_id,
   updatedAt: r.updated_at,
   sentAt: r.sent_at,

@@ -57,9 +57,9 @@ async function connect(provider: "google" | "microsoft", label: string) {
 
 const HREF = "https://forms.example.test/inscription?evt=42&lang=fr#confirmer";
 const invitation = (href = HREF): ComposeDoc => ({
-  v: 1,
+  v: 2,
   blocks: [
-    { id: "p-1", type: "paragraph", text: "Bonjour à toutes et à tous,\nVoici l'invitation au tournoi fictif." },
+    { id: "p-1", type: "paragraph", runs: [{ text: "Bonjour à toutes et à tous,\nVoici l'invitation au tournoi fictif." }] },
     {
       id: "b-1",
       type: "button",
@@ -72,7 +72,7 @@ const invitation = (href = HREF): ComposeDoc => ({
       size: "normal",
       width: "auto",
     },
-    { id: "p-2", type: "paragraph", text: "Alex" },
+    { id: "p-2", type: "paragraph", runs: [{ text: "Alex" }] },
   ],
 });
 /** Les parties d'un message multipart/alternative, décodées. */
@@ -223,6 +223,67 @@ describe("Rédaction d'un nouveau mail et bouton cliquable (07A)", () => {
     expect(sent.toRecipients).toEqual([{ emailAddress: { address: "club@example.test" } }]);
     expect(sent.ccRecipients).toEqual([{ emailAddress: { address: "staff@example.test" } }]);
     expect((await getComposition(db.pool, draft.id))!.status).toBe("sent");
+  });
+
+  it("07B : un document enrichi part en HTML et en texte de la même révision ; un brouillon 07A se relit en version 2", async () => {
+    const rich: ComposeDoc = {
+      v: 2,
+      blocks: [
+        { id: "h-1", type: "heading", level: 1, runs: [{ text: "Programme" }] },
+        {
+          id: "p-1",
+          type: "paragraph",
+          runs: [
+            { text: "Rendez-vous " },
+            { text: "samedi", b: true },
+            { text: " : " },
+            { text: "le plan", href: "https://club.example.test/plan" },
+          ],
+        },
+        { id: "l-1", type: "list-item", ordered: true, indent: 0, runs: [{ text: "Arriver" }] },
+        { id: "l-2", type: "list-item", ordered: true, indent: 0, runs: [{ text: "Jouer" }] },
+        { id: "d-1", type: "divider" },
+        {
+          id: "t-1",
+          type: "table",
+          header: true,
+          rows: [
+            ["Heure", "Lieu"],
+            ["10 h", "Salle fictive"],
+          ],
+        },
+      ],
+    };
+    const draft = await saveComposition(
+      db.pool,
+      { connectorId: gmailId, to: [{ name: null, address: "equipe@example.test" }], subject: "Programme", document: rich },
+      "owner",
+    );
+    expect((await getComposition(db.pool, draft.id))!.document).toEqual(rich);
+    await sendComposition(db.pool, { id: draft.id, revision: draft.revision }, "owner");
+    const before = fake.gmailSent.length;
+    await push(gmailId, gmailDef());
+    const { text, html } = parts(fake.gmailSent[before]!.raw);
+    expect(html).toContain("<strong>samedi</strong>");
+    expect(html).toContain('<a href="https://club.example.test/plan"');
+    expect(html).toMatch(/<ol[^>]*><li[^>]*>Arriver<\/li><li[^>]*>Jouer<\/li><\/ol>/);
+    expect(html).toContain("<hr");
+    expect(html).toContain("<th");
+    expect(html).not.toMatch(/h-1|p-1|data-|<script|onclick/i);
+    expect(text).toContain("Rendez-vous samedi : le plan (https://club.example.test/plan)");
+    expect(text).toMatch(/1\. Arriver\r?\n2\. Jouer/);
+    expect(text).toContain("Heure | Lieu");
+
+    // Un brouillon écrit par 07A (version 1) est relu sans perte.
+    const old = await saveComposition(db.pool, { connectorId: gmailId, document: invitation() }, "owner");
+    await db.pool.query(
+      `UPDATE mail_drafts SET document = '{"v":1,"blocks":[{"id":"p-1","type":"paragraph","text":"Ancien texte"}]}'::jsonb WHERE id = $1`,
+      [old.id],
+    );
+    expect((await getComposition(db.pool, old.id))!.document).toEqual({
+      v: 2,
+      blocks: [{ id: "p-1", type: "paragraph", runs: [{ text: "Ancien texte" }] }],
+    });
   });
 
   it("un projet est un projet existant : une catégorie (Famille) est refusée", async () => {

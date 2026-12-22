@@ -118,7 +118,7 @@ test("après rechargement, le brouillon revient à l'identique ; il part une seu
   await page.reload();
   await page.getByRole("navigation", { name: "Brouillons ouverts" }).getByRole("button", { name: SUBJECT }).click();
   await expect(composer().getByRole("button", { name: `Bouton « Confirmer ma présence » vers ${HREF}` })).toBeVisible();
-  await expect(composer().getByRole("textbox", { name: "Paragraphe 3", exact: true })).toHaveValue("Alex");
+  await expect(composer().getByRole("textbox", { name: "Paragraphe 3", exact: true })).toHaveText("Alex");
 
   await composer().getByRole("button", { name: "Envoyer" }).click();
   await expect(page.getByText("Mail placé dans la boîte d'envoi").first()).toBeVisible();

@@ -85,7 +85,7 @@ export function ComposerHost() {
         cc: "",
         bcc: "",
         subject: "",
-        document: { v: DOC_VERSION, blocks: [{ id: "p-1", type: "paragraph", text: "" }] },
+        document: { v: DOC_VERSION, blocks: [{ id: "p-1", type: "paragraph", runs: [] }] },
         contextId: account.contextId && c.projects.some((p) => p.id === account.contextId) ? account.contextId : null,
       };
     }
