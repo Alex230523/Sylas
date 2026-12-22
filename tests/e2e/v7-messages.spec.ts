@@ -14,6 +14,7 @@ test.describe.configure({ mode: "serial" });
 let page: Page;
 let pool: Pool;
 let tokenId = "";
+let louDays = 0;
 let token = "";
 const lou = "Lou Bulle (e2e-05c)";
 const sam = "Sam Bulle (e2e-05c)";
@@ -48,6 +49,10 @@ test.beforeAll(async ({ browser }) => {
   tokenId = created.record.id;
   token = created.token;
   const now = Date.now();
+  // Les jours se lisent à Bruxelles : autour de minuit, les messages de Lou tombent sur deux ou trois jours.
+  const brusselsDay = (minutesAgo: number) =>
+    new Intl.DateTimeFormat("fr-BE", { timeZone: "Europe/Brussels", dateStyle: "short" }).format(new Date(now - minutesAgo * 60_000));
+  louDays = new Set([60 * 26, 60 * 25, 30, 20].map(brusselsDay)).size;
   const item = (chat: string, id: string, minutesAgo: number, text: string, outgoing = false) => ({
     chat,
     id,
@@ -88,9 +93,11 @@ test.afterAll(async () => {
 });
 
 const inbox = () => page.getByRole("region", { name: "Conversations" });
+/** Un nom fictif dans une expression régulière, tous caractères spéciaux échappés. */
+const literally = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 const rowOf = (name: string) =>
   inbox()
-    .getByRole("button", { name: new RegExp(name.replace(/[()]/g, "\\$&")) })
+    .getByRole("button", { name: literally(name) })
     .first();
 
 test("le menu de Messages : vues, plateformes avec non-lus, masqué et rouvert, mémorisé", async () => {
@@ -122,7 +129,7 @@ test("ouvrir une conversation : bulles par jour, « Nouveaux messages », liens 
   await rowOf(lou).click();
   const log = page.getByRole("log", { name: `Messages de ${lou}` });
   await expect(log.locator(".msg-row")).toHaveCount(4);
-  await expect(log.locator(".thread-day")).toHaveCount(2);
+  await expect(log.locator(".thread-day")).toHaveCount(louDays);
   await expect(log.locator('.msg-row[data-dir="out"]')).toHaveCount(1);
   await expect(log.getByRole("note")).toHaveText("Nouveaux messages");
   await expect(log.getByRole("link", { name: "https://example.test/salle" })).toHaveAttribute("rel", /noopener/);
@@ -182,12 +189,12 @@ test("favori et épinglage : distincts, dans le menu, l'épinglée en tête ; un
   const nav = page.getByRole("navigation", { name: "Vues des messages" });
   await nav.getByRole("link", { name: /^Favoris/ }).click();
   await expect(rowOf(lou)).toBeVisible();
-  await expect(inbox().getByRole("button", { name: new RegExp(sam.replace(/[()]/g, "\\$&")) })).toHaveCount(0);
+  await expect(inbox().getByRole("button", { name: literally(sam) })).toHaveCount(0);
   await page.goto("/messages?plateforme=WhatsApp");
   await expect(inbox().locator("button").filter({ hasText: "Bulle (e2e-05c)" }).first()).toContainText(lou);
   await page
     .getByRole("navigation", { name: "Vues des messages" })
-    .getByRole("link", { name: new RegExp(lou.replace(/[()]/g, "\\$&")) })
+    .getByRole("link", { name: literally(lou) })
     .click();
   await expect(page).toHaveURL(/fil=/);
   await expect(page.getByRole("log", { name: `Messages de ${lou}` })).toBeVisible();
