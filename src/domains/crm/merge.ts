@@ -273,6 +273,8 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
       column: "person_item_id",
       guard: "NOT EXISTS (SELECT 1 FROM crm_skills x WHERE x.person_item_id = $1 AND lower(btrim(x.label)) = lower(btrim(t.label)))",
     },
+    // Communication V7, étape 10C : les cadeaux suivent la fiche gardée, avec leurs contributions et leur dépense.
+    "crm_gifts.person_id": { table: "crm_gifts", column: "person_id", guard: "true" },
     // Communication V7, étape 09E : la règle d'alerte suit, sauf si la fiche gardée a déjà la sienne.
     "message_alert_rules.person_id": {
       table: "message_alert_rules",
@@ -329,6 +331,8 @@ export const KEPT_ON_MERGED = [
   "crm_field_changes.person_id",
   // V7 09B : la couronne choisie pour la fiche fusionnée reste avec elle ; une fusion annulée la retrouve.
   "crm_network_people.person_id",
+  // V7 10C : le rythme passe par la fiche (le plus court des deux) ; report et motif restent à la fiche fusionnée.
+  "crm_person_reminders.person_id",
   // Santé : une fiche suivie par le dossier Santé ne se fusionne pas dans une autre (refusé plus haut).
   "health_practitioners.person_item_id",
   "health_appointments.practitioner_item_id",
@@ -482,6 +486,9 @@ export async function mergePeople(
         contextId: merged.contextId,
       },
       actor,
+      new Date(),
+      // Une fusion n'est pas un changement d'emploi ni de numéro : elle a son propre historique.
+      { history: false },
     );
     if (merged.linkedinUrl !== keep.linkedin_url)
       await client.query(`UPDATE crm_people SET linkedin_url = $2 WHERE item_id = $1`, [keep.item_id, merged.linkedinUrl]);
@@ -616,6 +623,8 @@ export async function undoMerge(db: Queryable, mergeId: string, actor: Actor, me
         contextId: before.context_id,
       },
       actor,
+      new Date(),
+      { history: false },
     );
     await client.query(`UPDATE crm_people SET linkedin_url = $2 WHERE item_id = $1`, [keep.item_id, before.linkedin_url]);
 

@@ -112,6 +112,12 @@ export default async function EventPage({
           {event.status === "cancelled" && <span className="chip">Annulé</span>}
           {event.recurring && <span className="chip">Répété</span>}
           <span className="mono tiny muted">{SYNC_LABELS[event.syncState]}</span>
+          <Link
+            className="btn small"
+            href={`/agenda/evenements/${event.id}/preparer${selected ? `?occurrence=${encodeURIComponent(selected)}` : ""}`}
+          >
+            Préparer
+          </Link>
           {notesOn && <MeetingNoteButton eventId={event.id} existing={meetingNoteId} />}
         </div>
         <p style={{ marginTop: 10 }}>

@@ -5,7 +5,8 @@ import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { isProjectContext } from "../../lib/contexts/projects";
 import { localDate } from "../../lib/time";
-import { contactDueOn, matchName, nextBirthday } from "./format";
+import { matchName, nextBirthday } from "./format";
+import { touchDueDates } from "./touch";
 import {
   CARD_FIELDS,
   CHANNELS,
@@ -231,7 +232,8 @@ export async function searchDirectory(
   ).rows;
 
   const today = localDate(now);
-  let people = rows.map((r) => toEntry(r, today));
+  const due = await touchDueDates(db, now);
+  let people = rows.map((r) => toEntry(r, today, due.get(r.id) ?? null));
   const byId = new Map(rows.map((r) => [r.id, r]));
   const has = (id: string) => byId.get(id)!;
   if (f.projects.length) people = people.filter((p) => p.projects.some((x) => f.projects.includes(x.id)));
@@ -262,7 +264,7 @@ function cityOf(addresses: readonly PostalAddress[]): string | null {
   return [...addresses].filter((a) => a.city).sort((a, b) => rank(a) - rank(b))[0]?.city ?? null;
 }
 
-function toEntry(r: Row, today: string): DirectoryEntry {
+function toEntry(r: Row, today: string, dueOn: string | null): DirectoryEntry {
   const birthday = r.birthday_month && r.birthday_day ? { month: r.birthday_month, day: r.birthday_day, year: r.birth_year } : null;
   const email = r.emails[0]?.value;
   const phone = r.phones[0]?.value;
@@ -291,11 +293,7 @@ function toEntry(r: Row, today: string): DirectoryEntry {
     createdAt: r.created_at,
     birthday,
     nextBirthday: birthday ? nextBirthday(birthday, today) : null,
-    contactDueOn: contactDueOn(
-      r.last_interaction_at ? localDate(r.last_interaction_at) : null,
-      r.keep_in_touch_days,
-      localDate(r.created_at),
-    ),
+    contactDueOn: dueOn,
   };
 }
 

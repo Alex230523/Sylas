@@ -31,6 +31,7 @@ Un dossier par module, à partir du lot 1 (noms en anglais ; l'identifiant du mo
 | `writing/`    | Assistant de rédaction commun (Mails, puis Messages)                                  | V7 07D | [README](writing/README.md)                                  |
 | `search/`     | Recherche universelle et « Poser la question » (Mails, Messages, Contacts, Documents) | V7 08A | [README](search/README.md)                                   |
 | `transform/`  | « Transformer en… » : un élément depuis un mail ou un message                         | V7 10B | [README](transform/README.md)                                |
+| `meetings/`   | Préparer un rendez-vous : personnes, échanges, engagements, documents d'une date      | V7 10C | [README](meetings/README.md)                                 |
 
 Le centre d'automatisations (`automatisations`, lot 2) n'a pas de dossier ici : il relie les modules, il vit dans [`src/automations`](../automations/README.md). L'IA (passerelle, prompts, jeu de test) est dans [`src/ai`](../ai/README.md).
 

@@ -1,0 +1,112 @@
+/* Relations à entretenir, cadeaux, changements et préparation (V7, étape 10C) : tuiles et jetons du style Givre. */
+.list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 6px 16px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.facts dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.why {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.form {
+  display: grid;
+  gap: 12px;
+  padding-top: 4px;
+}
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--accent);
+  cursor: pointer;
+}
+/* Le triangle natif disparaît avec `display: flex` : un repli doit se reconnaître. */
+.summary::after {
+  content: "▾";
+}
+details[open] > .summary::after {
+  content: "▴";
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.sub {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sub li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-tile);
+  background: var(--panel);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

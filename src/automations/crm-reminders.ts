@@ -2,9 +2,11 @@ import type { Queryable } from "../lib/db";
 import type { Actor } from "../lib/audit/audit";
 import { linkItems } from "../lib/items/links";
 import { notificationExists, notify } from "../lib/notifications/notifications";
-import { addDays, localTime, zonedTimeToInstant } from "../lib/time";
+import { addDays, daysBetween, localTime, zonedTimeToInstant } from "../lib/time";
 import { listEventParticipants, listStartingOccurrences } from "../domains/calendar/events";
 import { formatBirthday } from "../domains/crm/format";
+import { birthdayTaskKey, GIFT_LEAD_DAYS, giftLeadDays, giftTaskKey, listGifts, OCCASIONS } from "../domains/crm/gifts";
+import { listTouches } from "../domains/crm/touch";
 import { listPeople, peopleByEmails, peopleLinkedTo, type PersonListEntry } from "../domains/crm/people";
 import { createTask } from "../domains/tasks/tasks";
 import { ownMailAddresses } from "../domains/mail/participants";
@@ -21,7 +23,6 @@ import { ownMailAddresses } from "../domains/mail/participants";
  * qu'une fois (clé de notification, ou identifiant de tâche déterministe).
  * Rien ne part hors de SYLAS.
  */
-export const GIFT_DAYS_BEFORE = 21;
 const MEETING_LEAD_MINUTES = { from: 45, to: 75 };
 
 /** Midi à Bruxelles ce jour-là : les listes calculent les anniversaires par rapport à ce jour (rejouable dans les tests). */
@@ -54,23 +55,27 @@ export async function notifyBirthdays(db: Queryable, today: string, actor: Actor
   return done;
 }
 
-/** Personnes « à suivre » dont le délai sans nouvelles est dépassé : une notification par échéance. */
+/**
+ * Relations à entretenir (V7, 10C) dont l'échéance est passée : une notification par échéance. Une personne dont on
+ * attend déjà une réponse par mail a sa relance : pas de second rappel.
+ */
 export async function notifyDueContacts(db: Queryable, actor: Actor, dryRun: boolean): Promise<string[]> {
-  const people = await listPeople(db, { dueForContact: true, limit: 1000 });
+  const due = (await listTouches(db)).filter((t) => t.state === "due" && !t.awaitingReply);
   const done: string[] = [];
-  for (const person of people) {
-    const key = `relance:${person.id}:${person.contactDueOn}`;
+  for (const touch of due) {
+    const key = `relance:${touch.personId}:${touch.dueOn}`;
     if (await notificationExists(db, key)) continue;
-    done.push(person.id);
+    done.push(touch.personId);
     if (dryRun) continue;
     await notify(db, {
       level: "info",
-      title: `Prendre des nouvelles de ${person.displayName.slice(0, 120)}`,
-      body: person.lastInteractionAt
-        ? `Dernier échange il y a plus de ${person.keepInTouchDays} jours.`
-        : `Aucun échange connu ; tu voulais en avoir tous les ${person.keepInTouchDays} jours.`,
-      href: `/contacts/${person.id}`,
-      itemId: person.id,
+      title: `Prendre des nouvelles de ${touch.name.slice(0, 120)}`,
+      body:
+        touch.lastExchange || touch.lastEncounter
+          ? `Pas de nouvelles depuis plus de ${touch.days} jours.`
+          : `Aucun échange connu ; tu voulais en avoir tous les ${touch.days} jours.`,
+      href: `/contacts/${touch.personId}?onglet=relation`,
+      itemId: touch.personId,
       source: actor,
       dedupeKey: key,
       push: true,
@@ -80,44 +85,81 @@ export async function notifyDueContacts(db: Queryable, actor: Actor, dryRun: boo
 }
 
 /**
- * Trois semaines avant l'anniversaire d'une personne importante ou qui a des
- * idées cadeaux : une tâche « Cadeau pour… », reliée à elle, avec ses idées.
+ * Avant l'anniversaire d'une personne importante ou qui a des idées cadeaux (trois semaines, ou son propre délai), et
+ * avant la date d'un autre cadeau prévu : une tâche « Cadeau pour… », reliée à elle, avec ses idées. Rien si le cadeau
+ * de cette occasion est déjà acheté ou offert.
  */
 export async function createGiftTasks(db: Queryable, today: string, actor: Actor, dryRun: boolean): Promise<string[]> {
-  const people = (await listPeople(db, { birthdayWithinDays: GIFT_DAYS_BEFORE, limit: 1000 }, noonOf(today))).filter(
-    (p) => (p.important || Boolean(p.giftIdeas)) && p.nextBirthday && p.nextBirthday.inDays >= 1,
-  );
+  const gifts = await listGifts(db, { limit: 1000 });
+  const ofPerson = (id: string) => gifts.filter((g) => g.personId === id);
+  const people = await listPeople(db, { birthdayWithinDays: 120, limit: 1000 }, noonOf(today));
+  const leads = await giftLeadDays(db, [...people.map((p) => p.id), ...gifts.map((g) => g.personId)]);
+  const leadOf = (id: string) => leads.get(id) ?? GIFT_LEAD_DAYS;
   const created: string[] = [];
-  for (const person of people) {
-    const birthday = person.nextBirthday!;
-    const externalId = `cadeau:${person.id}:${birthday.date}`;
-    const exists = await db.query(`SELECT 1 FROM items WHERE source = 'automation' AND external_id = $1`, [externalId]);
-    if (exists.rowCount) continue;
-    created.push(person.id);
-    if (dryRun) continue;
-    const due = addDays(birthday.date, -3) >= today ? addDays(birthday.date, -3) : today;
+  const create = async (input: {
+    personId: string;
+    externalId: string;
+    title: string;
+    notes: string;
+    contextId: string | null;
+    date: string;
+  }) => {
+    const exists = await db.query(`SELECT 1 FROM items WHERE source = 'automation' AND external_id = $1`, [input.externalId]);
+    if (exists.rowCount) return;
+    created.push(input.personId);
+    if (dryRun) return;
     const task = await createTask(
       db,
       {
-        title: `Cadeau pour ${person.displayName.slice(0, 120)} (anniversaire le ${formatBirthday({ ...person.birthday!, year: null })})`,
-        notes: person.giftIdeas ? `Idées : ${person.giftIdeas}` : "Pas encore d'idée : sa fiche a un champ « Idées cadeaux ».",
-        contextId: person.contextId,
-        dueOn: due,
+        title: input.title,
+        notes: input.notes,
+        contextId: input.contextId,
+        dueOn: addDays(input.date, -3) >= today ? addDays(input.date, -3) : today,
         importance: 3,
         source: "automation",
-        externalId,
+        externalId: input.externalId,
       },
       actor,
     );
-    await linkItems(db, { fromItemId: task.id, toItemId: person.id, relation: "involves" }, actor);
+    await linkItems(db, { fromItemId: task.id, toItemId: input.personId, relation: "involves" }, actor);
+  };
+
+  for (const person of people) {
+    const birthday = person.nextBirthday!;
+    const planned = ofPerson(person.id).filter((g) => g.occasion === "birthday");
+    if (birthday.inDays < 1 || birthday.inDays > leadOf(person.id)) continue;
+    if (planned.some((g) => g.status !== "idea" && g.targetDate === birthday.date)) continue;
+    const ideas = [person.giftIdeas, ...planned.filter((g) => g.status === "idea").map((g) => g.title)].filter(Boolean);
+    if (!person.important && !ideas.length) continue;
+    await create({
+      personId: person.id,
+      externalId: birthdayTaskKey(person.id, birthday.date),
+      title: `Cadeau pour ${person.displayName.slice(0, 120)} (anniversaire le ${formatBirthday({ ...person.birthday!, year: null })})`,
+      notes: ideas.length ? `Idées : ${ideas.join("\n")}` : "Pas encore d'idée : sa fiche a un onglet « Relation » pour les noter.",
+      contextId: person.contextId,
+      date: birthday.date,
+    });
+  }
+  for (const gift of gifts) {
+    if (gift.occasion === "birthday" || gift.status !== "idea" || !gift.targetDate) continue;
+    const inDays = daysBetween(today, gift.targetDate);
+    if (inDays < 1 || inDays > leadOf(gift.personId)) continue;
+    await create({
+      personId: gift.personId,
+      externalId: giftTaskKey(gift.id),
+      title: `Cadeau pour ${gift.personName.slice(0, 120)} (${gift.occasion === "christmas" ? OCCASIONS.christmas : "occasion à venir"})`,
+      notes: `Idée : ${gift.title}`,
+      contextId: null,
+      date: gift.targetDate,
+    });
   }
   return created;
 }
 
 /**
  * Une heure avant un rendez-vous avec une personne connue (invitée, ou
- * reliée à l'événement) : notification qui mène à sa fiche — derniers
- * échanges, tâches ouvertes avec elle.
+ * reliée à l'événement) : notification qui mène à la préparation du
+ * rendez-vous (V7, 10C) — échanges, engagements, tâches, documents.
  */
 export async function prepareMeetings(db: Queryable, now: Date, actor: Actor, dryRun: boolean): Promise<string[]> {
   const from = new Date(now.getTime() + MEETING_LEAD_MINUTES.from * 60_000);
@@ -160,8 +202,8 @@ export async function prepareMeetings(db: Queryable, now: Date, actor: Actor, dr
     await notify(db, {
       level: "info",
       title: `À ${localTime(meeting.start).replace(":", " h ")} : rendez-vous avec ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}`,
-      body: `Derniers échanges et tâches ouvertes sur ${people.length > 1 ? `les fiches (${plural(people.length, "personne", "personnes")})` : "sa fiche"}.`,
-      href: `/contacts/${people[0]!.id}?rendez-vous=${meeting.eventId}`,
+      body: `Échanges, tâches et engagements réunis (${plural(people.length, "personne", "personnes")}).`,
+      href: `/agenda/evenements/${meeting.eventId}/preparer?occurrence=${meeting.start.toISOString()}`,
       itemId: meeting.eventId,
       source: actor,
       dedupeKey: key,

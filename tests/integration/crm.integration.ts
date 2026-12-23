@@ -475,6 +475,11 @@ describe("relations, filtres et relances", () => {
     const now = new Date("2026-12-01T09:00:00Z");
     expect((await listPeople(db.pool, { birthdayWithinDays: 7 }, now)).map((p) => p.displayName)).toEqual(["Marie Dupont"]);
     await updatePerson(db.pool, marie.id, { keepInTouchDays: 7 }, "owner");
+    // L'échéance se lit dans les échanges eux-mêmes (V7, 10C) : on les vieillit, avec leur date retenue.
+    await db.pool.query(
+      `UPDATE crm_interactions SET occurred_at = now() - interval '30 days' WHERE person_item_id = $1 AND occurred_at > now() - interval '30 days'`,
+      [marie.id],
+    );
     await db.pool.query(`UPDATE crm_people SET last_interaction_at = now() - interval '30 days' WHERE item_id = $1`, [marie.id]);
     expect((await listPeople(db.pool, { dueForContact: true })).map((p) => p.displayName)).toEqual(["Marie Dupont"]);
   });
@@ -525,7 +530,7 @@ describe("relations, filtres et relances", () => {
     const prepared = await prepareMeetings(db.pool, new Date(), "automation:preparation-rendez-vous", false);
     expect(prepared).toContain(event.id);
     const note = (await listNotifications(db.pool)).find((n) => n.title.includes("Jean Photo"))!;
-    expect(note.href).toBe(`/contacts/${jean.id}?rendez-vous=${event.id}`);
+    expect(note.href).toMatch(new RegExp(`^/agenda/evenements/${event.id}/preparer\\?occurrence=\\d{4}-`));
     expect(await prepareMeetings(db.pool, new Date(), "automation:preparation-rendez-vous", false)).toEqual([]);
     expect(marie).toBeDefined();
   });

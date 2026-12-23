@@ -79,7 +79,7 @@ describe("fenêtres d'Aujourd'hui", () => {
     expect(dated).toMatchObject({
       tag: "Rendez-vous",
       primary: { label: "Ouvrir le rendez-vous", href: `/agenda/evenements/${plain.id}?occurrence=${plain.start.toISOString()}` },
-      secondary: null,
+      secondary: { kind: "link", label: "Préparer" },
     });
     await expect(readFiche(db.pool, ref(`evenement:${event.id}@2001-01-01T00:00:00.000Z`), today)).rejects.toMatchObject({
       code: "NOT_FOUND",

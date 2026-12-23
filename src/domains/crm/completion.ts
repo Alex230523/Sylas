@@ -859,7 +859,7 @@ async function writeFields(
     recorded.push({ field, old, new: now });
   }
   if (!recorded.length) return 0;
-  await updatePerson(client, personId, patch, actor);
+  await updatePerson(client, personId, patch, actor, new Date(), { history: false });
   for (const r of recorded)
     await client.query(
       `INSERT INTO crm_field_changes (person_id, field, old_value, new_value, source, source_item_id, source_date, origin)
@@ -885,16 +885,28 @@ async function replaceEntry(
   return writeFields(client, personId, { [t.field]: list }, { source: "queue", sourceItemId: null, sourceDate: null, origin }, actor);
 }
 
+/** Les champs que l'historique connaît : ceux de la fiche, et les faits notés à la main (étape 10C). */
+export const HISTORY_LABEL = {
+  ...FIELD_LABEL,
+  addresses: "Adresse postale",
+  association: "Fonction associative",
+  diploma: "Diplôme",
+  move: "Déménagement",
+} as const;
+export type HistoryField = keyof typeof HISTORY_LABEL;
+
 export type FieldChange = {
   id: string;
-  field: PersonField;
+  field: HistoryField;
   label: string;
   oldValue: string | null;
   newValue: string | null;
-  source: "mail" | "affiliation" | "queue";
+  source: "mail" | "affiliation" | "queue" | "manual" | "icloud";
   sourceItemId: string | null;
   sourceDate: string | null;
-  origin: "auto" | "confirmed" | "corrected";
+  origin: "auto" | "confirmed" | "corrected" | "noted";
+  /** La date du fait, quand elle est connue ; `at` est celle où SYLAS l'a appris. */
+  factOn: string | null;
   at: string;
   undoneAt: string | null;
 };
@@ -912,9 +924,10 @@ export function displayValue(value: string | null): string | null {
 export async function listFieldChanges(db: Queryable, personId: string, limit = 30): Promise<FieldChange[]> {
   const rows = await db.query<{
     id: string;
-    field: PersonField;
+    field: HistoryField;
     old_value: string | null;
     new_value: string | null;
+    fact_on: string | null;
     source: FieldChange["source"];
     source_item_id: string | null;
     source_date: string | null;
@@ -922,20 +935,21 @@ export async function listFieldChanges(db: Queryable, personId: string, limit = 
     created_at: Date;
     undone_at: Date | null;
   }>(
-    `SELECT id, field, old_value, new_value, source, source_item_id, source_date::text AS source_date, origin, created_at, undone_at
-       FROM crm_field_changes WHERE person_id = $1 ORDER BY created_at DESC LIMIT $2`,
+    `SELECT id, field, old_value, new_value, source, source_item_id, source_date::text AS source_date, fact_on::text AS fact_on, origin,
+            created_at, undone_at FROM crm_field_changes WHERE person_id = $1 ORDER BY created_at DESC LIMIT $2`,
     [personId, limit],
   );
   return rows.rows.map((r) => ({
     id: r.id,
     field: r.field,
-    label: FIELD_LABEL[r.field],
+    label: HISTORY_LABEL[r.field],
     oldValue: displayValue(r.old_value),
     newValue: displayValue(r.new_value),
     source: r.source,
     sourceItemId: r.source_item_id,
     sourceDate: r.source_date,
     origin: r.origin,
+    factOn: r.fact_on,
     at: iso(r.created_at),
     undoneAt: r.undone_at ? iso(r.undone_at) : null,
   }));
@@ -957,13 +971,21 @@ export async function undoFieldChange(db: Queryable, input: z.input<typeof undoC
       )
     ).rows[0];
     if (!change) throw new AppError("NOT_FOUND", "Cette modification est introuvable ou déjà annulée.");
+    if (!(PERSON_FIELDS as readonly string[]).includes(change.field)) {
+      // Un fait noté se retire simplement ; une adresse ne se remet pas : l'ancienne n'est jamais gardée.
+      if (change.field === ("addresses" as string))
+        throw new AppError("INVALID_INPUT", "L'ancienne adresse n'est pas gardée : corrige-la dans la fiche.");
+      await client.query(`UPDATE crm_field_changes SET undone_at = now() WHERE id = $1`, [id]);
+      await emitEvent(client, { type: "crm.field_change_undone", actor, payload: { field: change.field } });
+      return { personId: change.person_id };
+    }
     const before = await currentValues(client, change.person_id);
     if (serialize(before[change.field]) !== change.new_value)
       throw new AppError("CONFLICT", "La fiche a changé depuis cette modification : corrige-la directement.");
     const list = change.field === "emails" || change.field === "phones";
     const restored =
       change.old_value === null ? (list ? [] : null) : list ? (JSON.parse(change.old_value) as LabeledValue[]) : change.old_value;
-    await updatePerson(client, change.person_id, { [PATCH_KEY[change.field]]: restored }, actor);
+    await updatePerson(client, change.person_id, { [PATCH_KEY[change.field]]: restored }, actor, new Date(), { history: false });
     await client.query(`UPDATE crm_field_changes SET undone_at = now() WHERE id = $1`, [id]);
     await emitEvent(client, { type: "crm.field_change_undone", actor, payload: { field: change.field } });
     return { personId: change.person_id };
@@ -985,9 +1007,11 @@ export async function autofillFromSignatures(db: Queryable, actor: Actor, now = 
   const decisions = await loadDecisions(db);
   const candidates = visible(await signatureCandidates(db, people, now), decisions, localDate(now));
   const touched = new Set(
-    (await db.query<{ person_id: string; field: string }>(`SELECT DISTINCT person_id, field FROM crm_field_changes`)).rows.map(
-      (r) => `${r.person_id}|${r.field}`,
-    ),
+    (
+      await db.query<{ person_id: string; field: string }>(
+        `SELECT DISTINCT person_id, field FROM crm_field_changes WHERE origin <> 'noted'`,
+      )
+    ).rows.map((r) => `${r.person_id}|${r.field}`),
   );
   let filled = 0;
   for (const item of candidates) {

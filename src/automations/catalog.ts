@@ -241,7 +241,7 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     id: "preparation-rendez-vous",
     name: "Préparation de rendez-vous",
     description:
-      "Une heure avant un rendez-vous avec une personne connue : une notification qui mène à sa fiche (derniers échanges, tâches ouvertes).",
+      "Une heure avant un rendez-vous avec une personne connue : une notification qui mène à sa préparation (échanges, engagements, tâches, documents).",
     lot: 3,
     modules: ["crm", "agenda"],
     schedule: { kind: "interval", minutes: 10 },
@@ -261,7 +261,7 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     id: "anniversaire-cadeau",
     name: "Anniversaire → cadeau",
     description:
-      "Trois semaines avant l'anniversaire d'une personne importante ou qui a des idées cadeaux : une tâche d'achat avec ses idées.",
+      "Trois semaines avant l'anniversaire d'une personne importante ou qui a des idées cadeaux (ou selon le délai choisi sur sa fiche) : une tâche d'achat avec ses idées, sauf si le cadeau est déjà acheté.",
     lot: 3,
     modules: ["crm", "taches"],
     schedule: { kind: "daily", at: "08:30" },

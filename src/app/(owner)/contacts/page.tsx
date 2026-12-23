@@ -127,6 +127,10 @@ export default async function ContactsPage({
           <Link className="lnk" href="/contacts/a-completer">
             À compléter →
           </Link>
+          {/* V7 C12 : les rappels choisis, les rythmes proposés, les cadeaux à venir. */}
+          <Link className="lnk" href="/contacts/relations">
+            Relations à entretenir →
+          </Link>
           {/* V7 C10 : toi au centre, tes cercles et cinq couronnes de proximité. */}
           <Link className="lnk" href="/contacts/reseau">
             Mon réseau →

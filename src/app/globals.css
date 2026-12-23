@@ -731,7 +731,9 @@ code.mono {
   font-weight: 500;
   color: var(--text-soft);
 }
-.input {
+/* `.textarea` partage le champ : 22 zones de texte gardaient le style brut du navigateur, jusque dans le thème sombre. */
+.input,
+.textarea {
   min-width: 0;
   width: 100%;
   min-height: 44px;
@@ -777,6 +779,7 @@ code.mono {
   cursor: not-allowed;
 }
 .input:focus,
+.textarea:focus,
 .select:focus {
   border-color: var(--accent);
   outline: none;

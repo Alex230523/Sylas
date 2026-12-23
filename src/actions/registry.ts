@@ -18,6 +18,7 @@ import * as messages from "./messages";
 import * as identities from "./identities";
 import * as appearance from "./appearance";
 import * as directory from "./directory";
+import * as relations from "./relations";
 import * as spaces from "./spaces";
 import * as notes from "./notes";
 import * as organization from "./organization";
@@ -252,6 +253,17 @@ const ACTIONS = {
   "crm.skill.add": identities.addSkillAction,
   "crm.skill.decide": identities.decideSkillAction,
   "crm.skill.remove": identities.removeSkillAction,
+  "crm.touch.change": relations.changeTouchAction,
+  "crm.gift.save": relations.saveGiftAction,
+  "crm.gift.status": relations.setGiftStatusAction,
+  "crm.gift.remove": relations.removeGiftAction,
+  "crm.gift.contribution.save": relations.saveContributionAction,
+  "crm.gift.contribution.remove": relations.removeContributionAction,
+  "crm.gift.expense": relations.linkGiftExpenseAction,
+  "crm.gift.lead": relations.setGiftLeadAction,
+  "crm.change.note": relations.noteChangeAction,
+  "crm.change.date": relations.dateChangeAction,
+  "calendar.meeting.objective": relations.setObjectiveAction,
   "crm.relation.declare": identities.declareRelationAction,
   "crm.identity.add": identities.addIdentityAction,
   "crm.identity.remove": identities.removeIdentityAction,

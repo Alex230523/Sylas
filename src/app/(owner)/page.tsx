@@ -100,6 +100,8 @@ import { weatherBaseUrl } from "@/lib/env";
 import { listConnectors } from "@/connectors/store";
 import { TodoCard } from "@/components/today/todo-card";
 import { mailsNeedingAttention } from "@/domains/mail/attention";
+import { withoutDuplicateDays } from "@/lib/special-days";
+import { listTouches } from "@/domains/crm/touch";
 import { threadsNeedingReply } from "@/domains/messages/attention";
 import { listFollowups } from "@/domains/mail/followups";
 import { possibleReplies } from "@/domains/mail/followup-elsewhere";
@@ -573,6 +575,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const facts: Fact[] = [];
   for (const p of birthdays.slice(0, 3)) {
     const b = p.nextBirthday!;
+    // Le calendrier « Anniversaires » d'Apple le montre déjà dans le fil du jour : pas une seconde fois ici.
+    const inCalendar = todayEvents.filter((o) => o.allDay).map((o) => ({ date: today, title: o.title }));
+    if (
+      b.inDays === 0 &&
+      agendaOn &&
+      !withoutDuplicateDays([{ date: today, label: p.displayName, kind: "anniversaire" }], inCalendar).length
+    )
+      continue;
     facts.push({
       kind: "Anniversaire",
       text: `${p.displayName}${b.age ? `, ${b.age} ans` : ""} · ${b.inDays === 0 ? "aujourd'hui" : formatDay(b.date)}`,
@@ -724,10 +734,17 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     ? await Promise.all([listFollowups(pool, { today }), messagesOn ? possibleReplies(pool, getKeyring()) : Promise.resolve([])])
     : [[], []];
   // Étape 10B : ce qui demande quelque chose, chaque échange une seule fois avec tous ses motifs. Lecture seule.
-  const [attention, threadsWaiting] = await Promise.all([
+  const [attention, threadsWaiting, touches] = await Promise.all([
     mailsOn ? mailsNeedingAttention(pool, today) : Promise.resolve([]),
     messagesOn ? threadsNeedingReply(pool, getKeyring(), now) : Promise.resolve([]),
+    // V7 10C : les relations dont l'échéance est passée ; une réponse déjà attendue par mail a sa propre relance.
+    crmOn ? listTouches(pool, { today, now }).then((all) => all.filter((t) => t.state === "due" && !t.awaitingReply)) : Promise.resolve([]),
   ]);
+  // Une relation déjà dans « À traiter » n'est pas redite par sa notification.
+  const touched = new Set(touches.map((t) => t.personId));
+  const shownNotifications = notifications.filter(
+    (n) => !(n.source === "automation:relances-crm" && n.href?.endsWith("?onglet=relation") && touched.has(n.item_id ?? "")),
+  );
   const pendingVisit = rotation?.pending[0] ?? null;
   // Une remarque écartée ne revient pas de la journée (plan unique 11).
   const showLight = lightSession && plan?.kind === "planned" && !dismissed.has("seance-allegee");
@@ -1118,7 +1135,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             )}
           </div>
 
-          {(tasksOn || mailsOn || messagesOn) && (
+          {(tasksOn || mailsOn || messagesOn || crmOn) && (
             <TodoCard
               today={today}
               mails={attention}
@@ -1127,6 +1144,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               followups={followups}
               possible={elsewhere}
               waiting={waitingTasks}
+              touches={touches}
             />
           )}
 
@@ -1134,14 +1152,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             id="notifications"
             title="Notifications"
             span={12}
-            aside={notifications.length ? <b>{plural(notifications.length, "non lue")}</b> : "À jour"}
+            aside={shownNotifications.length ? <b>{plural(shownNotifications.length, "non lue")}</b> : "À jour"}
           >
-            {notifications.length === 0 ? (
+            {shownNotifications.length === 0 ? (
               <Empty>Rien de nouveau. Les alertes importantes arrivent aussi sur ton iPhone.</Empty>
             ) : (
               <div className="stack">
                 <ul className="list" style={{ gap: 8 }}>
-                  {notifications.map((n) => (
+                  {shownNotifications.map((n) => (
                     <li key={n.id} className="row">
                       <span>
                         <span

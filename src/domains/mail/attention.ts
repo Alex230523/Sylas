@@ -14,6 +14,7 @@ export type MailAttention = {
   threadKey: string;
   title: string;
   from: string;
+  fromAddress: string | null;
   contextId: string | null;
   receivedAt: Date;
   dueOn: string | null;
@@ -82,6 +83,7 @@ export async function mailsNeedingAttention(db: Queryable, today: string, limit 
       threadKey: r.thread_key,
       title: r.subject.trim() || "(sans objet)",
       from: senderLabel(r.from_address ? { name: r.from_name, address: r.from_address } : null),
+      fromAddress: r.from_address,
       contextId: r.context_id,
       receivedAt: r.received_at,
       dueOn: r.due_on,
