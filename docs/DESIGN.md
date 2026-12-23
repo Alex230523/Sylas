@@ -4,16 +4,18 @@ Direction choisie le 3 décembre 2026 parmi quatre pistes (canvas « SYLAS — p
 
 **Depuis le 21 décembre 2026 (Communication V7, étape 03, [ADR 0056](decisions/0056-theme-givre-et-rail.md))** : fond abstrait derrière un cadre givré, rail anthracite compact, thème sombre et réglage d'apparence (section « Apparence » plus bas).
 
+**Depuis le 23 décembre 2026 (style Givre, [ADR 0057](decisions/0057-style-givre.md))** : plus de grand cadre ; chaque carte est un panneau de verre posé sur le fond, le menu est en verre clair le jour et anthracite la nuit, la police est Plus Jakarta Sans. Maquettes validées par Alex : canevas « SYLAS — Aujourd'hui, avant et après » (toutes les pages, mode nuit, iPhone). Section « Style Givre » plus bas ; là où elle contredit une section plus ancienne, c'est elle qui dit vrai.
+
 Tout est dans `src/app/globals.css` (jetons et classes) et `src/components/hud.tsx` (composants ; le fichier garde son nom d'origine pour ne pas changer les imports). Pas de bibliothèque d'interface : le CSS reste lisible, sans dépendance qui vieillit.
 
 ## Couleurs (`:root`)
 
 | Jeton                            | Valeur               | Usage                                                        |
 | -------------------------------- | -------------------- | ------------------------------------------------------------ |
-| `--bg`                           | `#F6F7F9`            | Fond de l'application                                        |
+| `--bg`                           | `#EEF2F7`            | Fond de l'application                                        |
 | `--panel`                        | `#FFFFFF`            | Fond des cartes, des champs, de la barre de navigation       |
 | `--panel-raised`                 | `#F3F4F6`            | Survol, jauges vides                                         |
-| `--text`                         | `#111827`            | Texte principal, titres des cartes                           |
+| `--text`                         | `#0F172A`            | Texte principal, titres des cartes                           |
 | `--text-soft`                    | `#374151`            | Texte secondaire, liens de navigation                        |
 | `--muted`                        | `#5B6472`            | Étiquettes, métadonnées, heures                              |
 | `--accent`                       | `#1D4ED8`            | **Le seul accent** : ce qui est actif, sélectionné ou urgent |
@@ -131,9 +133,29 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Fiche personne** : `.view-switch` (Basique · Relationnelle · Géographique, trois pilules de même hauteur, l'active en anthracite), puis les onglets de la vue Basique ; Aperçu en deux colonnes (`.person-overview`, 32 % entre 300 et 380 px à gauche) ; liste des voisins de 248 px (`.person-neighbours`, à partir de 1 280 px), la personne courante en citron (`--lemon`, encre `--lemon-ink`).
 - **Panneaux déroulants** (`.filter-menu`, `.more-menu`) : un `<details>` qui se referme après un choix (clé par état de l'adresse).
 
+## Style Givre (ADR 0057)
+
+| Jeton                                         | Jour                                        | Nuit                       | Usage                                                                     |
+| --------------------------------------------- | ------------------------------------------- | -------------------------- | ------------------------------------------------------------------------- |
+| `--card`                                      | blanc à 64 %                                | `#161C30` à 64 %           | Fond d'une carte (`.panel`) ; l'opacité vient du réglage « Transparence » |
+| `--card-edge`, `--card-shadow`, `--card-blur` | liseré blanc, ombre de 50 px, flou de 28 px | liseré à 10 %, ombre noire | Le verre d'une carte                                                      |
+| `--tile`, `--tile-edge`, `--tile-shadow`      | blanc à 60 %                                | blanc à 6 %                | Tuile posée dans une carte (chiffre, bandeau)                             |
+| `--pill`, `--pill-ink`, `--pill-shadow`       | `#0F172A`, blanc                            | blanc à 14 %, blanc        | Ce qui est actif dans un menu (page courante, onglet du bas)              |
+| `--accent-solid` (+ `-strong`, `-ink`)        | `#1D4ED8`                                   | `#2F5BEA`                  | Le bleu plein des boutons d'action, le même jour et nuit                  |
+| `--hero`, `--hero-shadow`                     | dégradé bleu → violet                       | le même                    | « Prochaine chose », le seul bloc plein                                   |
+| `--rail*`                                     | verre clair, encre sombre                   | anthracite, encre claire   | Le menu                                                                   |
+
+- **Texte** : six tailles, `--fs-meta` 12, `--fs-small` 13, `--fs-body` 15 (texte courant), `--fs-title` 17 (titre de carte), `--fs-lead` 22, `--fs-page` 40 (titre de page, 30 sur téléphone, graisse 700, interlettrage serré).
+- **Rayons** : `--radius-small` 12, `--radius` 16, `--radius-tile` 22, `--radius-card` 28, `--radius-pill` (boutons, pastilles). **Espacement** : `--gap` 24 px entre les cartes, 24 px dans une carte.
+- **Carte** (`.panel`) : le verre est sa couche `::before` (jamais la carte elle-même, voir l'ADR). Une carte n'a donc ni fond ni bord propres : ne pas lui en redonner dans une règle de page.
+- **Boutons** : pastilles ; `.primary` en `--accent-solid` avec une ombre bleue légère. **Onglets d'un module** : soulignés, l'actif en bleu avec un trait de 2 px.
+- **Menu** : panneau flottant de 232 px (72 px replié), page courante en pastille pleine. **Téléphone** : barre du haut en verre, barre du bas flottante et arrondie, onglet courant en pastille.
+- **Couleur** : discrète. Elle vit dans les points, les pastilles et les étiquettes ; « fait » est un V blanc sur vert ; un objectif atteint prend un contour vert et un halo, pas un fond plein.
+- **Garde-fou** : `tests/unit/design-jetons.test.ts` plafonne les couleurs en dur, les tailles de texte et les rayons de la feuille.
+
 ## Apparence (Communication V7, étape 03)
 
-- **Réglages › Apparence** (`/reglages/apparence`) : thème Système (par défaut), Clair ou Sombre ; fond Aurore (par défaut), Brume, Uni ou une image importée (JPEG, PNG ou WebP, 4 Mo, recadrée au centre, privée, supprimable) ; transparence de 0 à 40 % (14 % par défaut). Chaque choix s'essaie sur la page même ; « Appliquer », « Annuler », « Réinitialiser ».
+- **Réglages › Apparence** (`/reglages/apparence`) : thème Système (par défaut), Clair ou Sombre ; fond Aurore (par défaut), Brume, Uni ou une image importée (JPEG, PNG ou WebP, 4 Mo, recadrée au centre, privée, supprimable) ; transparence de 0 à 60 % (36 % par défaut depuis le style Givre). Chaque choix s'essaie sur la page même ; « Appliquer », « Annuler », « Réinitialiser ».
 - **Sans éclair** : la mise en page racine pose thème, fond, verre et rail sur `<html>` ; « Système » suit l'appareil par la requête média, sans rechargement.
 - **Fonds intégrés** : dégradés CSS originaux, sans texte ni fichier (Aurore : courbes turquoise et bleu pétrole à gauche, menthe à droite, pêche, or et lilas en haut). Ils n'apparaissent que sur ordinateur ; sur téléphone, le contenu n'a pas de cadre.
 - **Cadre givré** (`.content` sur ordinateur) : coins de 24 px, liseré blanc translucide de 1 px, flou de 26 px, la moitié du taux de transparence (contraste du texte posé dessus).

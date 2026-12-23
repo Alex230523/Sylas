@@ -54,9 +54,9 @@ test("le thème Système suit l'appareil sans recharger, et la première image e
   expect(await response.text()).toMatch(/<html[^>]*data-theme="system"/);
   await page.goto("/reglages/apparence");
   await expect(page.getByRole("heading", { name: "Apparence", level: 1 })).toBeVisible();
-  expect(await bg()).toBe("#121418");
+  expect(await bg()).toBe("#080b16");
   await page.emulateMedia({ colorScheme: "light" });
-  expect(await bg()).toBe("#f6f7f9");
+  expect(await bg()).toBe("#eef2f7");
   await expectNoA11yViolations(page);
 });
 
@@ -72,7 +72,7 @@ test("un thème s'essaie, s'annule, puis s'applique et reste après rechargement
   await expect(page.getByText("Apparence enregistrée.")).toBeVisible();
   await page.reload();
   expect(await root("data-theme")).toBe("dark");
-  expect(await bg()).toBe("#121418");
+  expect(await bg()).toBe("#080b16");
   // Le sombre passe l'analyse WCAG sur les trois écrans de la communication.
   await expectNoA11yViolations(page);
   for (const path of ["/mails", "/contacts", "/messages"]) {
@@ -137,21 +137,27 @@ test("une image de fond privée s'importe, s'applique, puis se supprime", async 
   expect(await root("data-wallpaper")).toBe("aurore");
 });
 
-test("« Réinitialiser » rend Système, Aurore et 14 %", async () => {
+test("« Réinitialiser » rend Système, Aurore et 36 %", async () => {
   await page.goto("/reglages/apparence");
   await page.getByRole("button", { name: "Réinitialiser" }).click();
   await expect(page.getByText("Apparence d'origine rétablie.")).toBeVisible();
   await page.reload();
   expect(await root("data-theme")).toBe("system");
   expect(await root("data-wallpaper")).toBe("aurore");
-  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--glass-panel"))).toBe("86%");
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--glass-panel"))).toBe("64%");
 });
 
-test("le rail compact : 72 px, un volet par section au clic seulement, des infobulles, et le choix mémorisé", async () => {
+test("le menu : déplié au départ (232 px) ; replié, 72 px, un volet par section au clic seulement, des infobulles ; le choix mémorisé", async () => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   const rail = page.locator(".side");
-  expect(Math.round((await rail.boundingBox())!.width)).toBe(72);
+  // Déplié par défaut depuis le style Givre (ADR 0057) ; on le replie pour vérifier le menu compact.
+  expect(Math.round((await rail.boundingBox())!.width)).toBe(232);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/reglages/apparence") && r.ok()),
+    page.getByRole("button", { name: "Replier le menu" }).click(),
+  ]);
+  await expect.poll(async () => Math.round((await rail.boundingBox())!.width)).toBe(72);
   const menu = page.getByRole("navigation", { name: "Navigation principale" });
   // Les pictogrammes gardent leur nom pour les lecteurs d'écran.
   await expect(menu.getByRole("link", { name: "Contacts", exact: true })).toBeVisible();
@@ -179,16 +185,11 @@ test("le rail compact : 72 px, un volet par section au clic seulement, des infob
     page.waitForResponse((r) => r.url().endsWith("/api/reglages/apparence") && r.ok()),
     page.getByRole("button", { name: "Déplier le menu" }).click(),
   ]);
-  await expect.poll(async () => Math.round((await rail.boundingBox())!.width)).toBe(216);
+  await expect.poll(async () => Math.round((await rail.boundingBox())!.width)).toBe(232);
   await page.reload();
   expect(await root("data-rail")).toBe("expanded");
-  expect(Math.round((await rail.boundingBox())!.width)).toBe(216);
+  expect(Math.round((await rail.boundingBox())!.width)).toBe(232);
   await expectNoA11yViolations(page);
-  await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/api/reglages/apparence") && r.ok()),
-    page.getByRole("button", { name: "Replier le menu" }).click(),
-  ]);
-  await expect.poll(async () => Math.round((await rail.boundingBox())!.width)).toBe(72);
 });
 
 test("la poignée des colonnes : flèches de 8 px, bornes, double-clic, mémorisée par format", async () => {
@@ -225,8 +226,9 @@ test("Mails, Contacts et Messages parlent le même langage visuel aux largeurs c
         const style = getComputedStyle(el);
         return { radius: style.borderTopLeftRadius, filter: style.backdropFilter, transform: style.transform };
       });
-      expect(frame.radius).toBe(width >= 1024 ? "24px" : "0px");
-      // Ni flou ni transformation sur le cadre : les fenêtres et menus « fixes » du contenu restent placés sur l'écran.
+      // Plus de grand cadre depuis le style Givre (ADR 0057) : le contenu est posé sur le fond, à toutes les largeurs.
+      expect(frame.radius).toBe("0px");
+      // Ni flou ni transformation sur le contenu : les fenêtres et menus « fixes » restent placés sur l'écran.
       expect([frame.filter, frame.transform]).toEqual(["none", "none"]);
       if (folder) await page.screenshot({ path: `${folder}/v7-03-${path.slice(1)}-${width}.png`, fullPage: false });
     }

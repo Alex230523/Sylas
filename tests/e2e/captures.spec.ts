@@ -251,5 +251,21 @@ test("captures d'écran des lots 1 à 12 (données de démonstration)", async ({
   await page.getByRole("link", { name: "Potager en buttes (démo)" }).first().click();
   await page.waitForTimeout(3000);
   await page.getByRole("region", { name: "Graphe local" }).screenshot({ path: `${folder}/Q1-graphe-local.png` });
+  // Style Givre de nuit (ADR 0057) : le thème « Système » suit l'appareil, ici réglé sur sombre.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const [name, path] of [
+    ["R0-nuit-aujourdhui", "/"],
+    ["R1-nuit-sport", "/sport"],
+    ["R2-nuit-mails", "/mails"],
+    ["R3-nuit-finances", "/finances"],
+  ] as const) {
+    await page.goto(path);
+    await page.screenshot({ path: `${folder}/${name}.png` });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.screenshot({ path: `${folder}/R4-nuit-iphone-aujourdhui.png` });
+  await page.emulateMedia({ colorScheme: "light" });
   await context.close();
 });
