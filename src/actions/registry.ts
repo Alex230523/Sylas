@@ -219,6 +219,8 @@ const ACTIONS = {
   "crm.person.set_linkedin": crm.setLinkedinAction,
   "crm.linkedin.import": crm.importLinkedinAction,
   "crm.duplicate.decide": crm.decideDuplicateAction,
+  "crm.network.proximity": crm.setProximityAction,
+  "crm.network.importance": crm.setGroupImportanceAction,
   "crm.person.merge": crm.mergePeopleAction,
   "crm.merge.undo": crm.undoMergeAction,
   "crm.relation_type.create": identities.createRelationTypeAction,

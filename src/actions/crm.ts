@@ -8,6 +8,7 @@ import { createPerson, deletePerson, personInputSchema, personPatchSchema, updat
 import { addRelationship, relationshipInputSchema, removeRelationship } from "../domains/crm/relationships";
 import { importLinkedinConnections, setPersonLinkedin } from "../domains/crm/linkedin";
 import { decideDuplicate, duplicateDecisionSchema, mergeInputSchema, mergePeople, undoMerge } from "../domains/crm/merge";
+import { groupImportanceInput, proximityInput, setGroupImportance, setProximity } from "../domains/crm/network";
 import { defineAction } from "./action";
 
 /**
@@ -216,4 +217,26 @@ export const undoMergeAction = defineAction({
   agents: "forbidden",
   input: z.object({ id }),
   run: ({ db, actor, meta }, input) => undoMerge(db, input.id, actor, meta),
+});
+
+/** Communication V7, étape 09B : placer une personne sur une couronne de « Mon réseau » (placement privé). */
+export const setProximityAction = defineAction({
+  name: "crm.network.proximity",
+  module: "crm",
+  summary: "Placer une personne sur une couronne de « Mon réseau » (ou la rendre à la suggestion)",
+  effect: "update",
+  agents: "validation",
+  input: proximityInput,
+  run: ({ db, actor }, input) => setProximity(db, input, actor),
+});
+
+/** L'importance d'un groupe pour Alex, par dimension (personnelle, professionnelle, vie actuelle). */
+export const setGroupImportanceAction = defineAction({
+  name: "crm.network.importance",
+  module: "crm",
+  summary: "Régler l'importance d'un groupe de « Mon réseau »",
+  effect: "update",
+  agents: "validation",
+  input: groupImportanceInput,
+  run: ({ db, actor }, input) => setGroupImportance(db, input, actor),
 });

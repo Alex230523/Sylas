@@ -195,4 +195,6 @@ Règle 3-2-1 : la base sur le NAS (RAID 1), un dump local de 7 jours, une copie 
 ## Signaler un problème
 
 Le dépôt est public ([ADR 0051](decisions/0051-depot-public.md)) : un problème de sécurité se signale en privé, par « Report a vulnerability » dans l'onglet Security du dépôt (ou directement à Alex), jamais dans une issue ni un fichier public.
+**Mon réseau (Communication V7, étape 09B)** : la proximité est un placement privé, calculé sans IA à partir des faits déjà dans SYLAS ; elle ne modifie aucun lien, étiquette ou autorisation ; seuls les liens validés sont montrés ; l'événement `crm.network_changed` dit le geste, jamais qui ni quelle couronne ; aucun classement ni score n'est publié.
+
 **Géographie du carnet (Communication V7, étape 09A)** : aucune adresse n'est envoyée à un service de cartes ou de géocodage ; une ville n'est placée que si SYLAS la connaît déjà (lieu de Voyages), à la précision de la ville ; le lien « Ouvrir dans Google Maps » ne contient que le texte de l'adresse (jamais le nom, les étiquettes ou les notes) et n'est suivi que sur clic ; aucune localisation en direct, aucun historique des domiciles ; le fond de carte reste celui du NAS ; les contacts d'une destination de voyage ne sont montrés qu'à Alex.

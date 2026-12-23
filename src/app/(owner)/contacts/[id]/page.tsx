@@ -6,6 +6,9 @@ import { FavoriteButton } from "@/components/crm/favorite-button";
 import { LinkManager } from "@/components/items/link-manager";
 import { PersonForm } from "@/components/crm/person-form";
 import { PersonGeography } from "@/components/crm/person-geography";
+import { NetworkGraph } from "@/components/crm/network-graph";
+import { personNetwork } from "@/domains/crm/network";
+import { LEVEL_LABEL, UNKNOWN_LABEL } from "@/domains/crm/network-proximity";
 import { ADDRESS_KIND_LABEL, addressKind, addressRows, formatAddress, knownCities, mapsUrl } from "@/domains/crm/geography";
 import { baseMapStatus } from "@/domains/travel/map-files";
 import { mapDirectory } from "@/lib/env";
@@ -186,6 +189,16 @@ export default async function PersonPage({
           rows: addressRows(person.addresses, cities),
           mapReady: base.installed,
         }))
+      : null;
+  // V7 C10 : la vue Relationnelle centrée sur la personne, toi identifiable, premier degré d'abord.
+  const network =
+    view === "relationnelle"
+      ? await Promise.all([personNetwork(pool, person.id), searchDirectory(pool, { limit: 500, sort: "name" })]).then(
+          ([graph, everyone]) =>
+            graph
+              ? { graph, people: everyone.people.filter((p) => p.id !== person.id).map((p) => ({ id: p.id, label: p.displayName })) }
+              : null,
+        )
       : null;
   const projects = contexts.filter((c) => isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId));
   // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
@@ -923,6 +936,55 @@ export default async function PersonPage({
           </>
         )}
 
+        {view === "relationnelle" && network && (
+          <Panel id="carte-relations" title="Carte des relations" aside={<Link href="/contacts/reseau">Revenir à moi</Link>} span={12}>
+            <p className="tiny muted" style={{ marginBottom: 8 }}>
+              Pour toi : {network.graph.forMe.roles.length ? network.graph.forMe.roles.join(", ") : "aucun rôle déclaré"} · dans « Mon
+              réseau » : {network.graph.forMe.level ? LEVEL_LABEL[network.graph.forMe.level] : UNKNOWN_LABEL}
+              {network.graph.forMe.manual ? " (choisi à la main)" : ""}. Autour : ses liens connus et validés ; « Montrer ses relations »
+              développe le degré suivant.
+            </p>
+            <NetworkGraph
+              mode="person"
+              centerId={person.id}
+              nodes={[
+                { ...network.graph.center, x: 0, y: 0 },
+                {
+                  ...network.graph.center,
+                  id: "moi",
+                  kind: "me",
+                  label: "Toi",
+                  initials: "A",
+                  x: 0,
+                  y: -400,
+                  groups: [],
+                  families: [],
+                  projects: [],
+                  detail: null,
+                  reasons: [],
+                },
+                ...network.graph.neighbours,
+              ]}
+              edges={[
+                {
+                  id: "moi-centre",
+                  a: "moi",
+                  b: person.id,
+                  text: `Pour toi : ${network.graph.forMe.roles.join(", ") || "aucun rôle déclaré"}`,
+                  detail: `Couronne dans « Mon réseau » : ${network.graph.forMe.level ? LEVEL_LABEL[network.graph.forMe.level] : UNKNOWN_LABEL}`,
+                  ended: false,
+                },
+                ...network.graph.edges,
+              ]}
+              zones={[]}
+              rings={[]}
+              groups={[]}
+              projects={contexts.filter(isProjectContext).map((c) => ({ id: c.id, label: c.label, color: c.color }))}
+              people={network.people}
+            />
+          </Panel>
+        )}
+
         {view === "relationnelle" && (
           <div className="g">
             <Panel id="relations" title="Relations" aside={<b>{relationships.length + personLinks.length}</b>} span={6}>
@@ -982,7 +1044,7 @@ export default async function PersonPage({
                 </ul>
               )}
               <p className="tiny muted" style={{ marginTop: 8 }}>
-                La carte du réseau (couronnes, « Pourquoi ici ? ») arrive à l&apos;étape 09.
+                Sa place dans tes cercles et « Pourquoi ici ? » : <Link href="/contacts/reseau">Mon réseau</Link>.
               </p>
             </Panel>
           </div>

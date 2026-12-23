@@ -311,6 +311,8 @@ export const KEPT_ON_MERGED = [
   "crm_duplicate_decisions.person_b",
   "crm_merges.kept_item_id",
   "crm_merges.merged_item_id",
+  // V7 09B : la couronne choisie pour la fiche fusionnée reste avec elle ; une fusion annulée la retrouve.
+  "crm_network_people.person_id",
   // Santé : une fiche suivie par le dossier Santé ne se fusionne pas dans une autre (refusé plus haut).
   "health_practitioners.person_item_id",
   "health_appointments.practitioner_item_id",
