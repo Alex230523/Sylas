@@ -167,6 +167,11 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Tuiles** de Finances, de Projets et de sport : `--tile`, `--tile-edge`, `--radius-tile`. La couleur vit dans le chiffre ou dans un liseré de 3 px.
 - **« Les 7 prochains jours »** commence aujourd'hui ; la colonne du jour est cernée de bleu et porte l'étiquette « Aujourd'hui ».
 
+### Agenda et Tâches (lot 3A)
+
+- **Agenda** : la grille `.week` est une carte en verre arrondie ; un rendez-vous est une petite carte claire dont la couleur vit dans le liseré de gauche ; la colonne du jour porte l'étiquette « Aujourd'hui ». Les dimensions de la grille ne changent pas (le glisser-déposer en dépend).
+- **Tâches** : `.tasks-layout`, la liste à gauche (deux tiers) et `.tasks-side` à droite à partir de 1 100 px : « Par casquette » (`.context-bars`), « En attente de » et « Revient dans les 7 jours » (`.side-rows`). Dessous sur un écran étroit.
+
 ## Apparence (Communication V7, étape 03)
 
 - **Réglages › Apparence** (`/reglages/apparence`) : thème Système (par défaut), Clair ou Sombre ; fond Aurore (par défaut), Brume, Uni ou une image importée (JPEG, PNG ou WebP, 4 Mo, recadrée au centre, privée, supprimable) ; transparence de 0 à 60 % (36 % par défaut depuis le style Givre). Chaque choix s'essaie sur la page même ; « Appliquer », « Annuler », « Réinitialiser ».
