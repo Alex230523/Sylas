@@ -20,6 +20,7 @@ import { addDays, localDate, localTime, startOfWeek } from "../../src/lib/time";
 import { createHabit, setHabitMeasure } from "../../src/domains/journal/habits";
 import { notify } from "../../src/lib/notifications/notifications";
 import { saveDailyMetrics } from "../../src/domains/health/metrics";
+import { getHealthProfile, saveHealthProfile } from "../../src/domains/health/dossier";
 import { addMonths } from "../../src/domains/finances/format";
 import { seasonOf } from "../../src/domains/business/club";
 import { paramsOf } from "../../src/domains/business/tax-notes";
@@ -637,8 +638,14 @@ test("plan 09 : capture pleine largeur (tâche, note, rendez-vous), deux colonne
   expect(todo.y).toBeGreaterThan(propositions.y);
   expect(Math.abs(notifications.x - fil.x)).toBeLessThan(2);
   expect(notifications.y).toBeGreaterThan(todo.y);
-  // À droite : À savoir, habitudes, puis tâches, dans cet ordre.
-  const right = ["a-savoir", "habitudes", "taches"];
+  // Style Givre : les tâches sont à gauche aussi, en pleine largeur de la colonne, entre À traiter et Notifications.
+  const tasksBox = await box("taches");
+  expect(Math.abs(tasksBox.x - fil.x)).toBeLessThan(2);
+  expect(Math.abs(tasksBox.width - fil.width)).toBeLessThan(2);
+  expect(tasksBox.y).toBeGreaterThan(todo.y);
+  expect(notifications.y).toBeGreaterThan(tasksBox.y);
+  // À droite : À savoir, puis habitudes, dans cet ordre.
+  const right = ["a-savoir", "habitudes"];
   const boxes = await Promise.all(right.map(box));
   for (const b of boxes) expect(b.x).toBeGreaterThan(fil.x + fil.width);
   for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
@@ -846,6 +853,22 @@ test("plan 11 : Tâches, À traiter et À savoir en rangées compactes ; relance
   const panel = (await page.locator("#taches").boundingBox())!;
   const longBox = (await tasks.getByRole("listitem").filter({ hasText: "(e2e-11) et du devis" }).boundingBox())!;
   expect(longBox.x + longBox.width).toBeLessThanOrEqual(panel.x + panel.width + 1);
+  // Style Givre : le bloc est en pleine largeur dans la colonne principale, ses groupes côte à côte.
+  expect(panel.width).toBeGreaterThan(600);
+  const columns = await page.locator("#taches .task-groups").evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  expect(columns).toBeGreaterThanOrEqual(2);
+  // Le « + » discret : la saisie ne s'ouvre qu'à la demande et range la tâche dans « À faire », pas dans « À trier ».
+  await expect(tasks.getByLabel("Nouvelle tâche")).toBeHidden();
+  const add = tasks.locator(".task-add > summary");
+  await expect(add).toHaveText("+Ajouter une tâche");
+  await add.click();
+  await tasks.getByLabel("Nouvelle tâche").fill("Tâche du plus (e2e-11)");
+  await tasks.getByRole("button", { name: "Ajouter" }).click();
+  await expect(tasks.getByText("Tâche ajoutée.")).toBeVisible();
+  const added = await pool.query<{ status: string }>(
+    `SELECT t.status FROM tasks t JOIN items i ON i.id = t.item_id WHERE i.title = 'Tâche du plus (e2e-11)'`,
+  );
+  expect(added.rows.map((r) => r.status)).toEqual(["todo"]);
 
   // À traiter : sorte dite, source, source, âge et action alignée ; la relance est préparée, jamais envoyée.
   const waiting = page.getByRole("region", { name: /^À traiter/ });
@@ -945,6 +968,9 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
   const secret = ["43,7", "43.7"];
   const sport = page.getByRole("region", { name: /^Santé et sport/ });
   const tiles = sport.getByRole("list", { name: "Santé générale" });
+  // Style Givre : le poids idéal (fiche santé, chiffré) se lit à côté du poids, dans « Sport, cette semaine », zone ouverte seulement.
+  await saveHealthProfile(pool, keyring, { ...(await getHealthProfile(pool, keyring)), idealWeightKg: 76.5 }, "owner");
+  const weekStats = sport.getByRole("region", { name: "Sport, cette semaine" }).locator("dl");
 
   // Verrouillé (connexion de plus de 30 minutes) : un résumé, « Déverrouiller », et aucune valeur envoyée.
   await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '40 minutes'`);
@@ -956,12 +982,14 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
   await expect(sport.getByText("Mesures protégées.")).toBeVisible();
   await expect(sport.getByRole("button", { name: "Déverrouiller" })).toBeVisible();
   await expect(tiles).toHaveCount(0);
+  await expect(weekStats.locator("dt")).toHaveText(["Salle", "Course"]);
   const locked = await page.request.get("/?moment=journee");
   expect(locked.headers()["cache-control"]).toMatch(/no-store/);
   // Les horodatages ISO de la page (« 16:42:43.722Z ») contiennent parfois « 43.7 » : on les retire avant de chercher
   // la valeur, sinon le test échoue une seconde sur six cents (vu en CI le 19/12/2026) sans qu'aucune mesure ait fui.
   const lockedHtml = (await locked.text()).replace(/\d{2}:\d{2}:\d{2}\.\d{3}Z/g, "");
   for (const value of secret) expect(lockedHtml).not.toContain(value);
+  expect(lockedHtml).not.toMatch(/idéal|76[,.]5/);
   await expectNoA11yViolations(page);
 
   // Ouvert (reconfirmation de moins de 30 minutes, contrôlée par le serveur) : six tuiles.
@@ -973,6 +1001,7 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
   await expect(vo2.getByText(/^Dernière mesure : /)).toBeVisible();
   const weight = tiles.getByRole("listitem").filter({ hasText: "Poids" });
   await expect(weight.locator(".health-value")).toHaveText(/^\d+(,\d)? kg$|^—$/);
+  await expect(weekStats.getByText(/^idéal 76,5 kg · [+−] \d+(,\d)? kg$|^poids idéal atteint/)).toBeVisible();
   await sport.getByRole("group", { name: "Période" }).getByRole("button", { name: "Année" }).click();
   await expect(vo2.locator(".health-value")).toHaveText("43,7 ml/kg/min");
   await expect(vo2.getByText(/par rapport à l'année d'avant|Rien à comparer/)).toBeVisible();
@@ -998,6 +1027,7 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
   await expect(tiles).toHaveCount(0, { timeout: 15_000 });
   await expect(sport.getByRole("button", { name: "Déverrouiller" })).toBeVisible();
   await expect(sport.locator(".health-value")).toHaveCount(0);
+  await expect(weekStats.locator("dt")).toHaveText(["Salle", "Course"]);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
 

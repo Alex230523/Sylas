@@ -21,12 +21,15 @@ import { ProjectsPanel } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
 import { FinancesPanel } from "@/components/today/finances";
 import { SportViews } from "@/components/today/sport-views";
+import { QuickAdd } from "@/components/tasks/quick-add";
 import { SportWeekSummary } from "@/components/today/sport-week";
 import { acceptedOverlaps, dismissedOverlapSuggestions, flexibleEvents } from "@/domains/calendar/overlaps";
 import { eventsWithSyncTrouble } from "@/domains/calendar/outbox";
 import { slotKey } from "@/lib/overlaps";
 import type { HealthView } from "@/components/today/health-grid";
-import { HEALTH_TILES, healthFrom, healthTiles } from "@/lib/health-tiles";
+import { HEALTH_TILES, healthFrom, healthTiles, sportWeekHealth, type SportWeekHealth } from "@/lib/health-tiles";
+import { getHealthProfile } from "@/domains/health/dossier";
+import { SportWeekHealthStats } from "@/components/today/sport-week-health";
 import { metricCoverage, readMetric, readSleepHours } from "@/domains/health/metrics";
 import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
@@ -738,6 +741,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // Les mesures chiffrées ne sont lues, déchiffrées et envoyées qu'après le contrôle SERVEUR de la
   // reconfirmation (moins de 30 minutes) ; sinon seul le nombre de mesures suivies part au navigateur.
   let health: HealthView | null = null;
+  let weekHealth: SportWeekHealth | null = null;
   if (healthOn) {
     if (isRecentAuth(session.sessionCreatedAt)) {
       try {
@@ -751,6 +755,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           readMetric(pool, keyring, "steps", from, today),
           readMetric(pool, keyring, "weight", from, today),
         ]);
+        weekHealth = sportWeekHealth(steps, weight, today, (await getHealthProfile(pool, keyring)).idealWeightKg);
         await audit(pool, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "aujourdhui" } });
         const series = { vo2max, sleep, resting_hr: restingHr, hrv, steps, weight };
         health = {
@@ -1054,7 +1059,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   </p>
                 )}
                 {plan?.kind === "done" && <p>Séance du jour faite{plan.routine ? ` : ${plan.routine.name}` : ""}. ✓</p>}
-                {sportOn && rotation && <SportWeekSummary week={sportWeek(workoutDays, today, rotation.trainingWeekdays)} />}
+                {sportOn && rotation && (
+                  <SportWeekSummary
+                    week={sportWeek(workoutDays, today, rotation.trainingWeekdays)}
+                    health={
+                      health?.state === "open" && weekHealth ? (
+                        <SportWeekHealthStats health={weekHealth} closesAt={health.closesAt} />
+                      ) : undefined
+                    }
+                  />
+                )}
                 <SportViews
                   series={
                     sportOn && rotation
@@ -1128,6 +1142,76 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               possible={elsewhere}
               waiting={waitingTasks}
             />
+          )}
+
+          {/* Style Givre : les tâches en pleine largeur, sous « À traiter » (plus dans la colonne de droite). */}
+          {tasksOn && (
+            <Panel
+              id="taches"
+              title="Tâches"
+              span={12}
+              aside={
+                <span className="cluster" style={{ gap: 8 }}>
+                  <b>{panelLate.length + panelToday.length}</b>
+                  <Link href="/taches">Toutes</Link>
+                </span>
+              }
+            >
+              {/* Style Givre : un « + » discret, la saisie ne s'ouvre qu'à la demande et range directement dans « À faire ». */}
+              <details className="task-add">
+                <summary>
+                  <span aria-hidden="true">+</span>
+                  <span className="sr">Ajouter une tâche</span>
+                </summary>
+                <QuickAdd today={today} contexts={contexts} categories={categories} destination="todo" />
+              </details>
+              {panelLate.length + panelToday.length + waitingTasks.length + panelSoon.length === 0 ? (
+                <Empty>
+                  Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui, en attente ou dans les trois jours qui viennent.
+                </Empty>
+              ) : (
+                // Plan unique 11 : en retard, aujourd'hui, en attente d'une réponse ; « À venir » replié, à un clic.
+                <div className="task-groups" data-wide="">
+                  {panelLate.length > 0 && (
+                    <section aria-labelledby="t-taches-retard">
+                      <h3 id="t-taches-retard" className="group-label" data-tone="critical">
+                        En retard · {panelLate.length}
+                      </h3>
+                      <TaskList tasks={panelLate.slice(0, 5).map(toTaskItem)} today={today} empty="" />
+                      <MoreLink shown={5} total={panelLate.length} href="/taches?vue=aujourdhui" />
+                    </section>
+                  )}
+                  {panelToday.length > 0 && (
+                    <section aria-labelledby="t-taches-jour">
+                      <h3 id="t-taches-jour" className="group-label" data-tone="today">
+                        Aujourd&apos;hui · {panelToday.length}
+                      </h3>
+                      <TaskList tasks={panelToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                      <MoreLink shown={6} total={panelToday.length} href="/taches?vue=aujourdhui" />
+                    </section>
+                  )}
+                  {waitingTasks.length > 0 && (
+                    <section aria-labelledby="t-taches-attente">
+                      <h3 id="t-taches-attente" className="group-label">
+                        En attente d&apos;une réponse · {taskCounts["en-attente"]}
+                      </h3>
+                      <TaskList tasks={waitingTasks.slice(0, 4).map(toTaskItem)} today={today} empty="" />
+                      <MoreLink shown={4} total={taskCounts["en-attente"]} href="/taches?vue=en-attente" />
+                    </section>
+                  )}
+                  {panelSoon.length > 0 && (
+                    <details className="task-later">
+                      <summary>
+                        À venir · {panelSoon.length}
+                        <span className="tiny soft"> (trois prochains jours)</span>
+                      </summary>
+                      <TaskList tasks={panelSoon.slice(0, 6).map(toTaskItem)} today={today} empty="" />
+                      <MoreLink shown={6} total={panelSoon.length} href="/taches?vue=a-venir" />
+                    </details>
+                  )}
+                </div>
+              )}
+            </Panel>
           )}
 
           <Panel
@@ -1305,66 +1389,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </Panel>
           )}
 
-          {tasksOn && (
-            <Panel
-              id="taches"
-              title="Tâches"
-              span={12}
-              aside={
-                <span className="cluster" style={{ gap: 8 }}>
-                  <b>{panelLate.length + panelToday.length}</b>
-                  <Link href="/taches">Toutes</Link>
-                </span>
-              }
-            >
-              {panelLate.length + panelToday.length + waitingTasks.length + panelSoon.length === 0 ? (
-                <Empty>
-                  Rien d&apos;urgent : aucune tâche en retard, pour aujourd&apos;hui, en attente ou dans les trois jours qui viennent.
-                </Empty>
-              ) : (
-                // Plan unique 11 : en retard, aujourd'hui, en attente d'une réponse ; « À venir » replié, à un clic.
-                <div className="task-groups">
-                  {panelLate.length > 0 && (
-                    <section aria-labelledby="t-taches-retard">
-                      <h3 id="t-taches-retard" className="group-label" data-tone="critical">
-                        En retard · {panelLate.length}
-                      </h3>
-                      <TaskList tasks={panelLate.slice(0, 5).map(toTaskItem)} today={today} empty="" />
-                      <MoreLink shown={5} total={panelLate.length} href="/taches?vue=aujourdhui" />
-                    </section>
-                  )}
-                  {panelToday.length > 0 && (
-                    <section aria-labelledby="t-taches-jour">
-                      <h3 id="t-taches-jour" className="group-label" data-tone="today">
-                        Aujourd&apos;hui · {panelToday.length}
-                      </h3>
-                      <TaskList tasks={panelToday.slice(0, 6).map(toTaskItem)} today={today} empty="" />
-                      <MoreLink shown={6} total={panelToday.length} href="/taches?vue=aujourdhui" />
-                    </section>
-                  )}
-                  {waitingTasks.length > 0 && (
-                    <section aria-labelledby="t-taches-attente">
-                      <h3 id="t-taches-attente" className="group-label">
-                        En attente d&apos;une réponse · {taskCounts["en-attente"]}
-                      </h3>
-                      <TaskList tasks={waitingTasks.slice(0, 4).map(toTaskItem)} today={today} empty="" />
-                      <MoreLink shown={4} total={taskCounts["en-attente"]} href="/taches?vue=en-attente" />
-                    </section>
-                  )}
-                  {panelSoon.length > 0 && (
-                    <details className="task-later">
-                      <summary>
-                        À venir · {panelSoon.length}
-                        <span className="tiny soft"> (trois prochains jours)</span>
-                      </summary>
-                      <TaskList tasks={panelSoon.slice(0, 6).map(toTaskItem)} today={today} empty="" />
-                      <MoreLink shown={6} total={panelSoon.length} href="/taches?vue=a-venir" />
-                    </details>
-                  )}
-                </div>
-              )}
-            </Panel>
-          )}
           {healthOn && slots.length > 0 && (
             // Repliable (plan unique 09) ; ouvert tant qu'une prise attend.
             <FoldPanel

@@ -79,6 +79,16 @@ describe("fiche de base", () => {
     });
     await expect(saveHealthProfile(db.pool, keyring, { bloodType: "Z" as never }, "owner")).rejects.toThrow();
   });
+
+  it("garde le poids idéal chiffré avec la fiche, et refuse une valeur absurde", async () => {
+    await saveHealthProfile(db.pool, keyring, { idealWeightKg: 76.5 }, "owner");
+    expect((await getHealthProfile(db.pool, keyring)).idealWeightKg).toBe(76.5);
+    const stored = (await db.pool.query<{ data_enc: string }>(`SELECT data_enc FROM health_profile`)).rows[0]!.data_enc;
+    expect(stored).not.toContain("76.5");
+    await expect(saveHealthProfile(db.pool, keyring, { idealWeightKg: 5 }, "owner")).rejects.toThrow();
+    await saveHealthProfile(db.pool, keyring, {}, "owner");
+    expect((await getHealthProfile(db.pool, keyring)).idealWeightKg).toBeNull();
+  });
 });
 
 describe("prises de sang", () => {

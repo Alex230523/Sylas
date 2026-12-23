@@ -20,6 +20,7 @@ export type ProfileView = {
   insurer: string | null;
   organDonor: "yes" | "no" | "unknown";
   heightCm: number | null;
+  idealWeightKg: number | null;
   notes: string | null;
 };
 
@@ -39,6 +40,7 @@ export function ProfileForm({
       className="stack"
       onSubmit={submitHandler(async (data) => {
         const height = value(data, "heightCm");
+        const idealWeight = value(data, "idealWeightKg");
         await run(
           () =>
             api("/api/medical/profile", {
@@ -51,6 +53,7 @@ export function ProfileForm({
                 insurer: value(data, "insurer"),
                 organDonor: value(data, "organDonor") ?? "unknown",
                 heightCm: height ? Number(height) : null,
+                idealWeightKg: idealWeight ? number(idealWeight) : null,
                 notes: value(data, "notes"),
               },
             }),
@@ -73,6 +76,20 @@ export function ProfileForm({
         <label className="field">
           <span>Taille (cm)</span>
           <input className="input" name="heightCm" inputMode="numeric" pattern="[0-9]{2,3}" defaultValue={profile.heightCm ?? ""} />
+        </label>
+        <label className="field">
+          <span>Poids idéal (kg)</span>
+          <input
+            className="input"
+            name="idealWeightKg"
+            inputMode="decimal"
+            pattern="[0-9]{2,3}([.,][0-9])?"
+            defaultValue={profile.idealWeightKg === null ? "" : String(profile.idealWeightKg).replace(".", ",")}
+            aria-describedby="ideal-weight-help"
+          />
+          <span id="ideal-weight-help" className="tiny soft">
+            Affiché à côté de ton poids sur Aujourd&apos;hui, quand la zone santé est ouverte.
+          </span>
         </label>
         <label className="field">
           <span>Médecin traitant</span>
