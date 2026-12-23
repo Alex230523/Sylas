@@ -48,6 +48,7 @@ import { createScheduler, type Job } from "../src/lib/jobs/scheduler";
 import { drainEvents } from "../src/lib/events/consume";
 import { listenForEvents } from "../src/lib/events/listen";
 import { pushNotificationIfNeeded, releaseHeldPushes, webPushSender } from "../src/lib/notifications/push";
+import { threadPushPayload } from "../src/domains/messages/alerts";
 import { checkBackup, checkConnectors, checkDatabase, checkDisk, checkRestoreTest, recordChecks } from "../src/lib/system/health";
 import { dueConnectors, listConnectors } from "../src/connectors/store";
 import { findDefinition } from "../src/connectors/registry";
@@ -211,7 +212,7 @@ const jobs: Job[] = [
       await drainEvents(pool, "notifications.push", async (event, client) => {
         if (event.type !== "notification.created") return;
         const id = String(event.payload.notificationId);
-        await pushNotificationIfNeeded(client, id, sendPush);
+        await pushNotificationIfNeeded(client, id, sendPush, (db, n) => threadPushPayload(db, keyring, n));
       });
       // Plan unique 24 : la séance de concentration finie, ce qu'elle a retenu part en un message.
       const released = await releaseHeldPushes(pool, sendPush);

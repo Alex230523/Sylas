@@ -160,12 +160,20 @@ type StoredContent = { author: string | null; text: string; media: EntryMedia[];
 const ACCOUNT_CONTEXT = (source: ThreadSource) => `message_accounts/${source}`;
 const THREAD_CONTEXT = "message_threads/native";
 
-export type IngestResult = { created: number; updated: number; attached: number; skipped: number; freshIncoming: number };
+export type IngestResult = {
+  created: number;
+  updated: number;
+  attached: number;
+  skipped: number;
+  freshIncoming: number;
+  /** Conversation → heure du dernier message reçu qui peut alerter. */ freshThreads: Map<string, string>;
+};
 
 /** Range un lot de la relève : fils retrouvés ou créés, messages ajoutés, modifiés ou effacés, sans doublon. */
 export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadBatch, actor: Actor): Promise<IngestResult> {
   return withTransaction(db, async (client) => {
-    const result: IngestResult = { created: 0, updated: 0, attached: 0, skipped: 0, freshIncoming: 0 };
+    const result: IngestResult = { created: 0, updated: 0, attached: 0, skipped: 0, freshIncoming: 0, freshThreads: new Map() };
+    const revived = new Set<string>();
     const accountId = await ensureAccount(client, keys, batch);
     const declared = new Map(batch.chats.map((c) => [c.id, c]));
     const threads = new Map<string, { id: string; excluded: boolean; private: boolean }>();
@@ -183,7 +191,13 @@ export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadB
       const outcome = await applyEntry(client, keys, thread.id, entry);
       if (outcome === "created") {
         result.created++;
-        if (!entry.outgoing && !batch.backfill && !thread.private && !entry.deleted) result.freshIncoming++;
+        if (!entry.outgoing && !batch.backfill && !entry.deleted) {
+          revived.add(thread.id);
+          if (!thread.private) {
+            result.freshIncoming++;
+            if (entry.timestamp > (result.freshThreads.get(thread.id) ?? "")) result.freshThreads.set(thread.id, entry.timestamp);
+          }
+        }
       } else if (outcome === "updated") result.updated++;
       if (outcome !== "ignored") touched.add(thread.id);
       if (!oldest || entry.timestamp < oldest) oldest = entry.timestamp;
@@ -214,6 +228,11 @@ export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadB
         thread.id,
       ]);
     }
+    // Un nouveau message reçu fait revenir une conversation archivée ; un rattrapage ou une réponse d'Alex, non.
+    if (revived.size)
+      await client.query("UPDATE message_threads SET archived_at = NULL WHERE id = ANY($1::uuid[]) AND archived_at IS NOT NULL", [
+        [...revived],
+      ]);
     if (touched.size) {
       await client.query(
         `UPDATE message_threads t SET
@@ -480,6 +499,8 @@ export type ThreadSummary = {
   /** MSG5 : étoile « Favori » et épinglage, distincts ; catégories du fil entier. */
   favorite: boolean;
   pinned: boolean;
+  /** Rangée dans SYLAS (09E) ; revient au prochain message reçu. */
+  archived: boolean;
   categories: string[];
 };
 
@@ -505,6 +526,7 @@ type ThreadRow = {
   read_sort_key: string | null;
   favorite: boolean;
   pinned: boolean;
+  archived: boolean;
   unread: number;
   categories: string[];
 };
@@ -515,7 +537,7 @@ const THREAD_SELECT = `SELECT t.id, a.platform, a.source, t.kind, t.title_encryp
     (SELECT count(*)::int FROM message_entries c WHERE c.thread_id = t.id AND c.deleted_at IS NULL) AS entries,
     (a.history_complete_at IS NOT NULL OR t.history_complete_at IS NOT NULL) AS history_complete,
     (SELECT min(sent_at) FROM message_entries o WHERE o.thread_id = t.id) AS oldest_seen_at,
-    t.read_sort_key, t.favorite_at IS NOT NULL AS favorite, t.pinned_at IS NOT NULL AS pinned,
+    t.read_sort_key, t.favorite_at IS NOT NULL AS favorite, t.pinned_at IS NOT NULL AS pinned, t.archived_at IS NOT NULL AS archived,
     (SELECT count(*)::int FROM message_entries u WHERE u.thread_id = t.id AND u.direction = 'in' AND u.deleted_at IS NULL
         AND (t.read_sort_key IS NULL OR u.sort_key > t.read_sort_key)) AS unread,
     coalesce((SELECT array_agg(c.category_id ORDER BY c.category_id) FROM message_thread_categories c WHERE c.thread_id = t.id), '{}') AS categories
@@ -550,6 +572,7 @@ function toSummary(keys: Keyring, row: ThreadRow): ThreadSummary {
     unread: row.unread,
     favorite: row.favorite,
     pinned: row.pinned,
+    archived: row.archived,
     categories: row.categories,
   };
 }

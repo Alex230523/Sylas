@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { Dialog } from "../dialog";
 import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
+import type { Gestures } from "@/domains/messages/alert-rules";
+import { ThreadAlertChoice, type AlertChoice } from "./alert-mode";
+import { SWIPE_DISTANCE, useGestures } from "./gestures";
 
 /**
  * Une conversation ouverte (Communication V7, MSG7 et MSG8) : les messages du plus ancien au plus récent, rangés
@@ -81,6 +84,13 @@ export function ThreadConversation({
   pinned,
   categories,
   categoryOptions,
+  archived,
+  privateMode,
+  alert,
+  gestures,
+  appLink,
+  onQuote,
+  onArchived,
 }: {
   threadId: string;
   title: string;
@@ -97,7 +107,15 @@ export function ThreadConversation({
   pinned: boolean;
   categories: string[];
   categoryOptions: { section: string; categories: { id: string; label: string }[] }[];
+  archived: boolean;
+  privateMode: boolean;
+  alert: AlertChoice;
+  gestures: Gestures;
+  appLink: string;
+  onQuote: (message: { entryId: string; author: string | null; excerpt: string }) => void;
+  onArchived: () => void;
 }) {
+  const [menu, setMenu] = useState<Entry | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -230,6 +248,12 @@ export function ThreadConversation({
     origin.current = null;
   };
 
+  const quote = (e: Entry) =>
+    onQuote({
+      entryId: e.id,
+      author: e.direction === "out" ? "Vous" : e.author,
+      excerpt: e.text.replace(/\s+/g, " ").slice(0, 140) || "Pièce jointe",
+    });
   const firstNew =
     marker === null ? entries.find((e) => e.direction === "in")?.id : entries.find((e) => e.direction === "in" && e.sortKey > marker)?.id;
   const authors = [...new Set(entries.filter((e) => e.direction === "in" && e.author).map((e) => e.author!))];
@@ -312,6 +336,18 @@ export function ThreadConversation({
           >
             Marquer non lu
           </button>
+          <button
+            type="button"
+            className="btn small"
+            disabled={busy}
+            onClick={() =>
+              void run(() => api("/api/messages/fils/classement", { body: { threadId, flag: "archived", value: !archived } })).then(
+                (ok) => ok && onArchived(),
+              )
+            }
+          >
+            {archived ? "Sortir des archives" : "Archiver"}
+          </button>
           <button type="button" className="btn small" onClick={() => setInfos(true)} aria-haspopup="dialog">
             Infos
           </button>
@@ -369,7 +405,13 @@ export function ThreadConversation({
                 data-match={matched || undefined}
               >
                 {group && e.direction === "in" && !sameAsPrevious && e.author && <p className="msg-author">{e.author}</p>}
-                <div className="msg-bubble" tabIndex={-1}>
+                <Bubble
+                  gestures={gestures}
+                  disabled={e.deleted}
+                  onReply={() => quote(e)}
+                  onActions={() => setMenu(e)}
+                  label={`Actions du message de ${e.direction === "out" ? "vous" : (e.author ?? title)}, ${time.format(new Date(e.sentAt))}`}
+                >
                   {e.deleted ? (
                     <span className="muted">Message supprimé</span>
                   ) : (
@@ -390,7 +432,7 @@ export function ThreadConversation({
                       )}
                     </>
                   )}
-                </div>
+                </Bubble>
                 <time className={endsSequence ? "msg-time" : "msg-time sr"} dateTime={e.sentAt}>
                   {e.direction === "out" ? "Vous · " : ""}
                   {time.format(new Date(e.sentAt))}
@@ -413,6 +455,20 @@ export function ThreadConversation({
           ↓ {arrived} nouveau{arrived > 1 ? "x" : ""} message{arrived > 1 ? "s" : ""}
         </button>
       )}
+      {menu && (
+        <BubbleMenu
+          entry={menu}
+          platform={platform}
+          appLink={appLink}
+          onReply={() => {
+            const chosen = menu;
+            setMenu(null);
+            // La fenêtre se ferme d'abord : sinon elle reprendrait le focus au champ de réponse.
+            window.setTimeout(() => quote(chosen), 0);
+          }}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {infos && (
         <ThreadInfos
           title={title}
@@ -428,6 +484,8 @@ export function ThreadConversation({
           threadId={threadId}
           categories={categories}
           categoryOptions={categoryOptions}
+          alert={alert}
+          privateMode={privateMode}
           onClose={() => setInfos(false)}
         />
       )}
@@ -435,10 +493,105 @@ export function ThreadConversation({
   );
 }
 
-const TABS = ["participants", "classement", "fichiers", "liens"] as const;
+/** Une bulle : glisser pour répondre, appui long ou double appui pour les actions, et toujours un bouton. */
+function Bubble({
+  gestures,
+  disabled,
+  onReply,
+  onActions,
+  label,
+  children,
+}: {
+  gestures: Gestures;
+  disabled: boolean;
+  onReply: () => void;
+  onActions: () => void;
+  label: string;
+  children: ReactNode;
+}) {
+  const { offset, handlers } = useGestures(
+    disabled
+      ? {}
+      : {
+          onSwipeRight: gestures.bubbleSwipe ? onReply : undefined,
+          onLongPress: gestures.longPress ? onActions : undefined,
+          onDoubleTap: gestures.doubleTap === "actions" ? onActions : gestures.doubleTap === "repondre" ? onReply : undefined,
+        },
+  );
+  return (
+    <div className="msg-line">
+      <div
+        className="msg-bubble"
+        tabIndex={-1}
+        data-armed={offset >= SWIPE_DISTANCE || undefined}
+        style={offset ? { transform: `translateX(${offset}px)` } : undefined}
+        {...handlers}
+      >
+        {children}
+      </div>
+      {!disabled && (
+        <button type="button" className="msg-actions" aria-label={label} aria-haspopup="dialog" onClick={onActions}>
+          ⋯
+        </button>
+      )}
+    </div>
+  );
+}
+
+function BubbleMenu({
+  entry,
+  platform,
+  appLink,
+  onReply,
+  onClose,
+}: {
+  entry: Entry;
+  platform: string;
+  appLink: string;
+  onReply: () => void;
+  onClose: () => void;
+}) {
+  const [status, setStatus] = useState("");
+  return (
+    <Dialog open onClose={onClose} title="Actions du message" subtitle={entry.author ?? undefined}>
+      <div className="stack">
+        {entry.text && <p className="msg-selectable">{entry.text}</p>}
+        <div className="cluster">
+          <button type="button" className="btn" onClick={onReply}>
+            Répondre
+          </button>
+          {entry.text && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                navigator.clipboard.writeText(entry.text).then(
+                  () => setStatus("Texte copié."),
+                  () => setStatus("Copie refusée : sélectionne le texte ci-dessus."),
+                )
+              }
+            >
+              Copier le texte
+            </button>
+          )}
+          <a className="btn" href={appLink} target="_blank" rel="noopener noreferrer">
+            Réagir dans {platform}
+          </a>
+        </div>
+        <p className="tiny muted">La relève ne sait pas envoyer de réaction : {platform} s&apos;ouvre pour le faire.</p>
+        <p className="tiny" role="status">
+          {status}
+        </p>
+      </div>
+    </Dialog>
+  );
+}
+
+const TABS = ["participants", "classement", "alertes", "fichiers", "liens"] as const;
 const TAB_LABELS: Record<(typeof TABS)[number], string> = {
   participants: "Participants",
   classement: "Catégories",
+  alertes: "Alertes",
   fichiers: "Fichiers",
   liens: "Liens",
 };
@@ -457,6 +610,8 @@ function ThreadInfos({
   threadId,
   categories,
   categoryOptions,
+  alert,
+  privateMode,
   onClose,
 }: {
   title: string;
@@ -468,6 +623,8 @@ function ThreadInfos({
   threadId: string;
   categories: string[];
   categoryOptions: { section: string; categories: { id: string; label: string }[] }[];
+  alert: AlertChoice;
+  privateMode: boolean;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("participants");
@@ -550,6 +707,7 @@ function ThreadInfos({
               <Feedback error={error} notice={notice} />
             </form>
           )}
+          {tab === "alertes" && <ThreadAlertChoice threadId={threadId} value={alert} privateMode={privateMode} />}
           {tab === "fichiers" &&
             (files.length ? (
               <ul className="list">

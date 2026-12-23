@@ -22,7 +22,13 @@ export const pushSubscriptionSchema = z.object({
 
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 
-export type PushPayload = { title: string; body?: string; href?: string; tag?: string };
+export type PushPayload = {
+  title: string;
+  body?: string;
+  href?: string;
+  tag?: string;
+  /** Proposer « Répondre » (là où le système montre des boutons ; pas sur l'iPhone). */ reply?: boolean;
+};
 
 /** Envoi d'un message à un abonnement ; remplaçable dans les tests. */
 export type PushSender = (subscription: { endpoint: string; p256dh: string; auth: string }, payload: string) => Promise<void>;
@@ -158,7 +164,13 @@ export function pushPayloadFor(notification: Notification): PushPayload {
  * Pousse une notification si son niveau le justifie et si elle ne l'a pas
  * déjà été (idempotent : le journal peut être relu après une panne).
  */
-export async function pushNotificationIfNeeded(db: Queryable, notificationId: string, send: PushSender | null): Promise<boolean> {
+export async function pushNotificationIfNeeded(
+  db: Queryable,
+  notificationId: string,
+  send: PushSender | null,
+  /** Contenu propre à un module, calculé à l'envoi et jamais enregistré (alertes de Messages) ; null : le contenu ordinaire. */
+  contentFor?: (db: Queryable, notification: Notification) => Promise<PushPayload | null>,
+): Promise<boolean> {
   const notification = await getNotification(db, notificationId);
   if (!notification || notification.pushed_at || !send) return false;
   // warning et critical partent toujours ; une notification « info » seulement si elle le demande (briefing…).
@@ -169,7 +181,8 @@ export async function pushNotificationIfNeeded(db: Queryable, notificationId: st
     await db.query(`UPDATE notifications SET push_held_at = now() WHERE id = $1 AND push_held_at IS NULL`, [notificationId]);
     return false;
   }
-  await sendPushToAll(db, pushPayloadFor(notification), send);
+  const payload = (await contentFor?.(db, notification)) ?? pushPayloadFor(notification);
+  await sendPushToAll(db, payload, send);
   await db.query(`UPDATE notifications SET pushed_at = now() WHERE id = $1`, [notificationId]);
   return true;
 }

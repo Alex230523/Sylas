@@ -32,6 +32,9 @@ self.addEventListener("push", (event) => {
       tag: data.tag,
       icon: "/icon-192.png",
       badge: "/icon-192.png",
+      // « Répondre » ouvre l'éditeur de la conversation : rien ne s'envoie depuis la notification.
+      actions: data.reply ? [{ action: "repondre", title: "Répondre" }] : [],
+      renotify: Boolean(data.tag),
       data: { href: typeof data.href === "string" ? data.href : "/" },
     }),
   );
@@ -42,6 +45,7 @@ self.addEventListener("notificationclick", (event) => {
   const target = new URL((event.notification.data && event.notification.data.href) || "/", self.location.origin);
   // Une notification n'ouvre jamais un autre site.
   if (target.origin !== self.location.origin) return;
+  if (event.action === "repondre") target.searchParams.set("repondre", "1");
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       for (const client of windows) {

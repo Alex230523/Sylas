@@ -32,6 +32,17 @@ import {
   verifyMessageSend,
   withdrawMessageSend,
 } from "../domains/messages/compose";
+import {
+  addQuietPeriod,
+  alertRuleInput,
+  alertSettingsInput,
+  gesturesInput,
+  quietPeriodInput,
+  removeQuietPeriod,
+  saveAlertSettings,
+  saveGestures,
+  setAlertRule,
+} from "../domains/messages/alerts";
 import { AppError } from "../lib/errors";
 import { defineAction, keyringOf } from "./action";
 
@@ -175,7 +186,7 @@ export const threadReadAction = defineAction({
 export const threadFlagAction = defineAction({
   name: "messages.thread.flag",
   module: "messages",
-  summary: "Mettre ou retirer une conversation des favoris ou des épinglées",
+  summary: "Mettre ou retirer une conversation des favoris, des épinglées ou des archives (dans SYLAS seulement)",
   effect: "update",
   agents: "forbidden",
   input: threadFlagInput,
@@ -319,4 +330,56 @@ export const sendsReportAction = defineAction({
   tokenScopes: ["messages"],
   input: sendResultsInput,
   run: (ctx, input) => recordSendResults(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+// ── Alertes et gestes (Communication V7, étape 09E) : à Alex seul, une IA ne se rend pas bruyante ni muette. ──
+
+export const alertSettingsAction = defineAction({
+  name: "messages.alerts.settings",
+  module: "messages",
+  summary: "Régler les alertes de messages et ce qu'elles montrent",
+  effect: "update",
+  agents: "forbidden",
+  input: alertSettingsInput,
+  run: ({ db, actor }, input) => saveAlertSettings(db, input, actor),
+});
+
+export const alertRuleAction = defineAction({
+  name: "messages.alerts.rule",
+  module: "messages",
+  summary: "Régler l'alerte d'une conversation, d'un contact, d'un projet ou d'une plateforme",
+  effect: "update",
+  agents: "forbidden",
+  input: alertRuleInput,
+  run: ({ db, actor }, input) => setAlertRule(db, input, actor),
+});
+
+export const quietAddAction = defineAction({
+  name: "messages.quiet.add",
+  module: "messages",
+  summary: "Ajouter une période de tranquillité",
+  effect: "create",
+  agents: "forbidden",
+  input: quietPeriodInput,
+  run: ({ db, actor }, input) => addQuietPeriod(db, input, actor),
+});
+
+export const quietRemoveAction = defineAction({
+  name: "messages.quiet.remove",
+  module: "messages",
+  summary: "Retirer une période de tranquillité",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removeQuietPeriod(db, input.id, actor),
+});
+
+export const gesturesAction = defineAction({
+  name: "messages.gestures",
+  module: "messages",
+  summary: "Régler les gestes de Messages",
+  effect: "update",
+  agents: "forbidden",
+  input: gesturesInput,
+  run: ({ db, actor }, input) => saveGestures(db, input, actor),
 });

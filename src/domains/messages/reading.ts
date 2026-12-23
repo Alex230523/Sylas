@@ -4,6 +4,7 @@ import { decryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
+import { closeThreadAlert } from "./alerts";
 
 /**
  * Lecture et classement des conversations (Communication V7, MSG5 et MSG8).
@@ -95,6 +96,8 @@ export async function setThreadRead(db: Queryable, input: z.input<typeof threadR
       );
       await client.query(`INSERT INTO message_read_marks (thread_id, up_to_sort_key) VALUES ($1, $2)`, [data.threadId, target]);
     }
+    // Lue : son alerte n'attend plus. Une lecture partielle la laisse.
+    if (wholeThread) await closeThreadAlert(client, data.threadId);
     if (moved) await emitEvent(client, { type: "messages.read_changed", actor, payload: { read: true, origin: data.origin, toSource } });
     return { unread: await unreadOf(client, data.threadId), scope: thread.source === "beeper" && wholeThread ? "source" : "local" };
   });
@@ -167,11 +170,11 @@ export async function recordReadMarkResults(db: Queryable, input: z.input<typeof
 
 // ── Classement (MSG5) : favori, épinglage, catégories du fil entier ────────────────────────────────
 
-export const threadFlagInput = z.strictObject({ threadId: z.uuid(), flag: z.enum(["favorite", "pinned"]), value: z.boolean() });
+export const threadFlagInput = z.strictObject({ threadId: z.uuid(), flag: z.enum(["favorite", "pinned", "archived"]), value: z.boolean() });
 
 export async function setThreadFlag(db: Queryable, input: z.input<typeof threadFlagInput>, actor: Actor) {
   const data = threadFlagInput.parse(input);
-  const column = data.flag === "favorite" ? "favorite_at" : "pinned_at";
+  const column = { favorite: "favorite_at", pinned: "pinned_at", archived: "archived_at" }[data.flag];
   return withTransaction(db, async (client) => {
     const updated = await client.query(
       `UPDATE message_threads SET ${column} = CASE WHEN $2 THEN coalesce(${column}, now()) END WHERE id = $1`,

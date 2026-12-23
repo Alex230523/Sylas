@@ -43,4 +43,4 @@ Fin de C11 du chantier [Communication V7](../communication/README.md), à la sui
 
 ## Ce qui reste (étape 09)
 
-- 09E : notifications, gestes et diagnostic de Messages.
+- 09E : alertes, gestes et état des plateformes ([note D](2026-12-23-d-v7-messages-alertes-gestes.md)).

@@ -9,39 +9,39 @@ code existe.
 
 ## Messagerie (MSG)
 
-| Réf.  | Exigence                                                                                                                    | État de départ                                   | Étape |
-| ----- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ----- |
-| MSG1  | Matrice des capacités par source et compte (lecture, envoi, groupes, historique, lecture, médias…)                          | Fait (code) ; mesures réelles à faire sur le Mac | 01    |
-| MSG2  | Fil durable : identité stable par propriétaire, connecteur, compte, conversation native                                     | Absent                                           | 02    |
-| MSG2  | Messages : référence distante, auteur, sens entrant / sortant, révisions, réponse citée, ordre stable                       | Absent                                           | 02    |
-| MSG2  | Contrat de relève versionné, compatible avec l'agent 2.0, références stables transmises                                     | Absent (empreinte opaque seule)                  | 02    |
-| MSG2  | Textes longs non tronqués en silence (aujourd'hui 4 000 caractères des deux côtés)                                          | Absent                                           | 02    |
-| MSG2  | Migration réversible, « À rattacher » pour l'ambigu, partage manuel préservé                                                | Absent                                           | 02    |
-| MSG2  | Curseurs durables nouveautés / archives, déduplication, modifications et suppressions répercutées                           | Partiel (curseur par compte, empreintes)         | 02    |
-| MSG2  | Portée réelle affichée (historique partiel, relais hors ligne, dernière synchronisation)                                    | Partiel (état du relais)                         | 02    |
-| MSG3  | Groupes et canaux intégrés automatiquement sur les comptes activés, sans adhésion forcée                                    | Absent (`chatType=single`)                       | 02    |
-| MSG3  | Réglages › Messages › Groupes et canaux : inventaire, exclusions persistantes, couverture                                   | Absent                                           | 02    |
-| MSG3  | Mode privé par conversation (exclu des synthèses, recherche, aperçus, notifications)                                        | Absent                                           | 02    |
-| MSG3  | Aucun contenu ni jeton dans les journaux ; notifications discrètes ; arrêt du module partout                                | Existe (à préserver)                             | —     |
-| MSG4  | Grille MESSAGERIE 1 (72 / 224 / 352 / 792 à 1 440 px), poignées, replis, 390 px                                             | Absent                                           | 03    |
-| MSG4  | Bulles bleues sortantes, grises entrantes, typographie et mouvements de la V7, thème sombre                                 | Absent                                           | 03    |
-| MSG5  | Menu : Résumé, Conversations, Non lus, À répondre, Mentions, Groupes, Favoris ; plateformes, projets, catégories, épinglées | Partiel (filtres réseau, contact, à répondre)    | 04    |
-| MSG5  | Projets réels seulement, projet principal et secondaires par fil, suggestion à valider                                      | Partiel (casquette par échange)                  | 04    |
-| MSG5  | Les 22 catégories partagées avec Mails, mêmes identifiants                                                                  | Absent                                           | 04    |
-| MSG5  | Liste : une ligne par fil, recherche, tri, regroupement, filtres combinés, clic droit sans ouvrir                           | Partiel (regroupement par conversation)          | 04    |
-| MSG5  | Archivage, suppression « pour moi / pour tous » avec portée, annulation 20 s, Messages enregistrés, En attente de réponse   | Absent                                           | 04    |
-| MSG5  | « Communication » dans la fiche projet (Mails, Discussions, Groupes)                                                        | Absent                                           | 04    |
-| MSG6  | Résumé « Derniers messages reçus » depuis la dernière consultation, lot figé, cartes par fil                                | Absent                                           | 05    |
-| MSG6  | Vingt éléments repérés, extraits liés, « Résumer les non-lus », « Rattraper », marquage lu limité au lot                    | Absent                                           | 05    |
-| MSG7  | Fil ouvert : en-tête, bulles, jours, « Nouveaux messages », médias, réactions, citations, défilement                        | Absent                                           | 05    |
-| MSG7  | Infos du groupe en fenêtre modale (seulement sur le bouton), filtres du groupe, menu des bulles                             | Absent                                           | 05    |
-| MSG8  | Lecture synchronisée dans les deux sens ; rien depuis un aperçu, un résumé ou un clic droit                                 | Absent (aucune écriture de lecture)              | 05    |
-| MSG9  | Éditeur au bas du fil, brouillon par fil, envoi vérifié ou « Copier » / « Ouvrir dans… »                                    | Absent (SYLAS n'envoie rien)                     | 07    |
-| MSG9  | Vocaux (vitesses ≤ 2×, transcription locale), galerie, recherche de fichiers, traduction                                    | Absent                                           | 07    |
-| MSG9  | Changements de programme, « Ce que j'ai promis », Décisions du groupe                                                       | Absent                                           | 07–10 |
-| MSG9  | Notifications par règles, périodes de tranquillité, réponse iPhone, gestes                                                  | Partiel (une alerte groupée sans extrait)        | 09    |
-| MSG9  | Réglages › Messages : tableau par plateforme et compte, Actualiser, Réessayer, Vérifier                                     | Partiel (état de la relève par compte)           | 09    |
-| MSG10 | Tests de réception (30 messages, 500 messages, Slack, six messages 10 h → 11 h, captures à 5 largeurs)                      | Absent                                           | 10    |
+| Réf.  | Exigence                                                                                                                    | État de départ                                                            | Étape |
+| ----- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----- |
+| MSG1  | Matrice des capacités par source et compte (lecture, envoi, groupes, historique, lecture, médias…)                          | Fait (code) ; mesures réelles à faire sur le Mac                          | 01    |
+| MSG2  | Fil durable : identité stable par propriétaire, connecteur, compte, conversation native                                     | Absent                                                                    | 02    |
+| MSG2  | Messages : référence distante, auteur, sens entrant / sortant, révisions, réponse citée, ordre stable                       | Absent                                                                    | 02    |
+| MSG2  | Contrat de relève versionné, compatible avec l'agent 2.0, références stables transmises                                     | Absent (empreinte opaque seule)                                           | 02    |
+| MSG2  | Textes longs non tronqués en silence (aujourd'hui 4 000 caractères des deux côtés)                                          | Absent                                                                    | 02    |
+| MSG2  | Migration réversible, « À rattacher » pour l'ambigu, partage manuel préservé                                                | Absent                                                                    | 02    |
+| MSG2  | Curseurs durables nouveautés / archives, déduplication, modifications et suppressions répercutées                           | Partiel (curseur par compte, empreintes)                                  | 02    |
+| MSG2  | Portée réelle affichée (historique partiel, relais hors ligne, dernière synchronisation)                                    | Partiel (état du relais)                                                  | 02    |
+| MSG3  | Groupes et canaux intégrés automatiquement sur les comptes activés, sans adhésion forcée                                    | Absent (`chatType=single`)                                                | 02    |
+| MSG3  | Réglages › Messages › Groupes et canaux : inventaire, exclusions persistantes, couverture                                   | Absent                                                                    | 02    |
+| MSG3  | Mode privé par conversation (exclu des synthèses, recherche, aperçus, notifications)                                        | Absent                                                                    | 02    |
+| MSG3  | Aucun contenu ni jeton dans les journaux ; notifications discrètes ; arrêt du module partout                                | Existe (à préserver)                                                      | —     |
+| MSG4  | Grille MESSAGERIE 1 (72 / 224 / 352 / 792 à 1 440 px), poignées, replis, 390 px                                             | Absent                                                                    | 03    |
+| MSG4  | Bulles bleues sortantes, grises entrantes, typographie et mouvements de la V7, thème sombre                                 | Absent                                                                    | 03    |
+| MSG5  | Menu : Résumé, Conversations, Non lus, À répondre, Mentions, Groupes, Favoris ; plateformes, projets, catégories, épinglées | Partiel (filtres réseau, contact, à répondre)                             | 04    |
+| MSG5  | Projets réels seulement, projet principal et secondaires par fil, suggestion à valider                                      | Partiel (casquette par échange)                                           | 04    |
+| MSG5  | Les 22 catégories partagées avec Mails, mêmes identifiants                                                                  | Absent                                                                    | 04    |
+| MSG5  | Liste : une ligne par fil, recherche, tri, regroupement, filtres combinés, clic droit sans ouvrir                           | Partiel (regroupement par conversation)                                   | 04    |
+| MSG5  | Archivage, suppression « pour moi / pour tous » avec portée, annulation 20 s, Messages enregistrés, En attente de réponse   | Absent                                                                    | 04    |
+| MSG5  | « Communication » dans la fiche projet (Mails, Discussions, Groupes)                                                        | Absent                                                                    | 04    |
+| MSG6  | Résumé « Derniers messages reçus » depuis la dernière consultation, lot figé, cartes par fil                                | Absent                                                                    | 05    |
+| MSG6  | Vingt éléments repérés, extraits liés, « Résumer les non-lus », « Rattraper », marquage lu limité au lot                    | Absent                                                                    | 05    |
+| MSG7  | Fil ouvert : en-tête, bulles, jours, « Nouveaux messages », médias, réactions, citations, défilement                        | Absent                                                                    | 05    |
+| MSG7  | Infos du groupe en fenêtre modale (seulement sur le bouton), filtres du groupe, menu des bulles                             | Absent                                                                    | 05    |
+| MSG8  | Lecture synchronisée dans les deux sens ; rien depuis un aperçu, un résumé ou un clic droit                                 | Absent (aucune écriture de lecture)                                       | 05    |
+| MSG9  | Éditeur au bas du fil, brouillon par fil, envoi vérifié ou « Copier » / « Ouvrir dans… »                                    | Absent (SYLAS n'envoie rien)                                              | 07    |
+| MSG9  | Vocaux (vitesses ≤ 2×, transcription locale), galerie, recherche de fichiers, traduction                                    | Absent                                                                    | 07    |
+| MSG9  | Changements de programme, « Ce que j'ai promis », Décisions du groupe                                                       | Absent                                                                    | 07–10 |
+| MSG9  | Notifications par règles, périodes de tranquillité, réponse iPhone, gestes                                                  | Livré (09E) ; photo et réaction impossibles, réponse iPhone par l'éditeur | 09    |
+| MSG9  | Réglages › Messages : tableau par plateforme et compte, Actualiser, Réessayer, Vérifier                                     | Livré (09E)                                                               | 09    |
+| MSG10 | Tests de réception (30 messages, 500 messages, Slack, six messages 10 h → 11 h, captures à 5 largeurs)                      | Absent                                                                    | 10    |
 
 ## Contacts (C)
 
@@ -92,6 +92,17 @@ code existe.
 ## Avancement
 
 L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape a livré, avec sa preuve.
+
+### Étape 09E — en revue (alertes, gestes, état des plateformes de Messages)
+
+| Réf. | Livré                                                                                                                                                                                                                                                                           | Preuve                                                                                                     | Reste                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| MSG9 | Alertes par conversation, contact, projet, plateforme ; confidentialité, puis tranquillité et exceptions, puis la règle la plus précise ; aperçu de la règle gagnante ; détail masqué par défaut, champs au choix, lu à l'envoi et jamais enregistré ; ni rattrapage, ni rafale | `messages-alertes.test.ts` (11), `messages-alertes.integration.ts` (10), `v7-messages-alertes.spec.ts` (5) | Photo (portraits non relevés) ; essai réel sur l'iPhone                    |
+| MSG9 | Tranquillité par horaire (après minuit compris) et pendant un événement de l'agenda, annulé ou non                                                                                                                                                                              | idem                                                                                                       | —                                                                          |
+| MSG9 | « Répondre » d'une notification ouvre l'éditeur du bon fil ; rien n'est envoyé                                                                                                                                                                                                  | idem                                                                                                       | L'iPhone n'affiche pas de bouton sur une notification web                  |
+| MSG9 | Gestes réglables, chacun doublé d'un bouton : glisser une ligne (archiver, lu), glisser une bulle, appui long, double appui, tirer                                                                                                                                              | idem                                                                                                       | Réagir ouvre l'application d'origine                                       |
+| MSG5 | Archivage d'une conversation dans SYLAS, vue Archivées, retour au prochain message reçu, annulation                                                                                                                                                                             | idem                                                                                                       | Suppression « pour moi / pour tous »                                       |
+| MSG9 | État des plateformes par compte : état, dernière réussite, retard, historique, lecture, envoi, raison, action                                                                                                                                                                   | idem                                                                                                       | Le Mac ne nomme pas le compte en panne quand une plateforme en a plusieurs |
 
 ### Étape 09D — en revue (Compétences, Évolution)
 

@@ -10,14 +10,31 @@ import { getKeyring, getPool } from "@/server/runtime";
 import { listThreads } from "@/domains/messages/threads";
 import { ThreadInventory } from "@/components/messages/thread-inventory";
 import { requireOwnerPage } from "@/server/session";
+import { AlertPreview, AlertRules, AlertSettingsForm, GestureSettings, QuietPeriods } from "@/components/settings/message-alerts";
+import { MessageDiagnostic } from "@/components/settings/message-diagnostic";
+import type { RuleScope } from "@/domains/messages/alert-rules";
+import { alertSettings, listAlertRules, listQuietPeriods, quietNow } from "@/domains/messages/alerts";
+import { messagesDiagnostic } from "@/domains/messages/diagnostic";
+import { contactOptions } from "@/domains/messages/links";
+import { THREAD_PLATFORMS } from "@/domains/messages/threads";
+import { listContexts } from "@/lib/contexts/contexts";
+import { isProjectContext } from "@/lib/contexts/projects";
+
 export const metadata = { title: "Réglages des messages" };
 export default async function MessageSettings() {
   await requireOwnerPage();
   const db = getPool();
-  const [slack, relay, threads] = await Promise.all([
+  const [slack, relay, threads, alerts, rules, periods, quiet, diagnostic, contacts, contexts] = await Promise.all([
     getConnector(db, SLACK_CONNECTOR_ID),
     relayOverview(db),
     listThreads(db, getKeyring(), { includeExcluded: true, limit: 200 }),
+    alertSettings(db),
+    listAlertRules(db),
+    listQuietPeriods(db),
+    quietNow(db),
+    messagesDiagnostic(db),
+    contactOptions(db),
+    listContexts(db),
   ]);
   const inventory = threads.threads.map((t) => ({
     id: t.id,
@@ -34,6 +51,39 @@ export default async function MessageSettings() {
         ? `historique depuis le ${t.oldestSeenAt.toLocaleDateString("fr-BE", { timeZone: "Europe/Brussels" })}, rattrapage en cours`
         : "historique partiel",
   }));
+  const threadOptions = threads.threads
+    .filter((t) => !t.excluded)
+    .map((t) => ({ id: t.id, label: `${t.title ?? "Conversation"} (${t.platform}${t.privateMode ? ", privée" : ""})` }));
+  const targets: Record<RuleScope, { id: string; label: string }[]> = {
+    conversation: threadOptions,
+    contact: contacts,
+    projet: contexts.filter((c) => !c.archived_at && isProjectContext(c)).map((c) => ({ id: c.id, label: c.label })),
+    plateforme: THREAD_PLATFORMS.map((id) => ({ id, label: id })),
+  };
+  const ruleRows = rules.map((r) => ({
+    id: r.id,
+    scope: r.scope,
+    target: r.target,
+    label: targets[r.scope].find((t) => t.id === r.target)?.label ?? "Cible archivée ou plus ancienne",
+    choice: r.throughQuiet ? ("always" as const) : r.mode,
+  }));
+  const diagnosticRows = diagnostic.map(({ lastSuccess, history, ...r }) => ({
+    ...r,
+    lastSuccess: lastSuccess ? formatAgo(lastSuccess) : "inconnue",
+    delay:
+      r.lateMinutes === null
+        ? "inconnu"
+        : r.lateMinutes === 0
+          ? "aucun"
+          : r.lateMinutes < 120
+            ? `${r.lateMinutes} min`
+            : `${Math.round(r.lateMinutes / 60)} h`,
+    history: history.complete
+      ? "complet"
+      : history.since
+        ? `depuis le ${history.since.toLocaleDateString("fr-BE", { timeZone: "Europe/Brussels" })}, encore partiel`
+        : "inconnu",
+  }));
   return (
     <div className="stack">
       <Link className="lnk" href="/messages">
@@ -42,12 +92,38 @@ export default async function MessageSettings() {
       <h1 className="page-title">Réglages des messages</h1>
       <p className="page-intro">
         Slack relève les messages privés et mentions sans réponse toutes les dix minutes. Après le premier relevé, SYLAS regroupe les
-        nouveautés en une alerte par relevé, sans extrait de message. Tu peux autoriser le nom du contact et le contexte pour chaque
+        nouveautés de Slack en une alerte, sans extrait de message. Tu peux autoriser le nom du contact et le contexte pour chaque
         conversation privée.
         <Link href="/reglages/notifications" className="lnk">
           Configurer les notifications iPhone
         </Link>
       </p>
+      <Panel id="etat" title="État des plateformes" span={12}>
+        <MessageDiagnostic rows={diagnosticRows} slackId={slack?.enabled ? slack.id : null} />
+      </Panel>
+      <Panel id="alertes" title="Alertes" span={12}>
+        <AlertSettingsForm
+          defaultMode={alerts.defaultMode}
+          detailed={alerts.detailed}
+          fields={alerts.fields}
+          quietInEvents={alerts.quietInEvents}
+        />
+      </Panel>
+      <Panel id="regles" title="Règles d'alerte" aside={<b>{ruleRows.length}</b>} span={12}>
+        <AlertRules rules={ruleRows} targets={targets} />
+        {threadOptions.length > 0 && (
+          <>
+            <hr className="divider" />
+            <AlertPreview threads={threadOptions} />
+          </>
+        )}
+      </Panel>
+      <Panel id="tranquillite" title="Périodes de tranquillité" aside={<b>{periods.length}</b>} span={12}>
+        <QuietPeriods periods={periods} now={quiet} />
+      </Panel>
+      <Panel id="gestes" title="Gestes" span={12}>
+        <GestureSettings gestures={alerts.gestures} />
+      </Panel>
       <Panel id="slack" title="Slack" span={12}>
         {slack && (
           <p className="tiny mono muted" style={{ marginBottom: 12 }}>

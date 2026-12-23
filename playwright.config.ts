@@ -135,6 +135,12 @@ export default defineConfig({
     { name: "v7-reseau", testMatch: "v7-reseau.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-chemins", testMatch: "v7-chemins.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-evolution", testMatch: "v7-evolution.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "v7-messages-alertes",
+      testMatch: "v7-messages-alertes.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },
   ],

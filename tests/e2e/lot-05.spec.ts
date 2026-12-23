@@ -1144,7 +1144,8 @@ test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, m
   await first.getByLabel(/^Heure — /).fill("12:00");
   await proposal.getByRole("button", { name: "Vérifier avant d'inscrire" }).click();
   const review = proposal.getByRole("region", { name: "À inscrire dans l'agenda" });
-  await expect(review.getByText(/à 12:00 — /)).toBeVisible();
+  // Le lundi précisément : selon l'agenda du moment, une autre séance de la semaine peut aussi tomber à midi.
+  await expect(review.getByText(/^lundi .* à 12:00 — /)).toBeVisible();
   await review.getByRole("button", { name: "Inscrire dans l'agenda" }).click();
   await expect(proposal.getByText(/chevauche un rendez-vous de l'agenda/)).toBeVisible();
   expect((await pool.query(`SELECT count(*)::int AS n FROM workouts WHERE status = 'planned'`)).rows[0].n).toBe(before);

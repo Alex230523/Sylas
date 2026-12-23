@@ -1,4 +1,5 @@
 import { notificationIdentity } from "../domains/messages/links";
+import { slackAlertAllowed } from "../domains/messages/alerts";
 import { slackDigest } from "../domains/messages/digest";
 import { notify } from "../lib/notifications/notifications";
 import { z } from "zod";
@@ -221,7 +222,15 @@ export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config
       if (digest.notification) {
         const fresh = found.filter((f) => Number(f.messageTs) > Number(ctx.cursor));
         const identity = fresh.length === 1 && fresh[0]?.kind === "dm" ? await notificationIdentity(ctx.client, fresh[0].id) : null;
-        await notify(ctx.client, { ...digest.notification, body: identity || digest.notification.body });
+        // 09E : au moins un échange nouveau doit être autorisé à alerter ; les autres restent dans Messages.
+        if (
+          await slackAlertAllowed(
+            ctx.client,
+            fresh.map((f) => f.id),
+            now,
+          )
+        )
+          await notify(ctx.client, { ...digest.notification, body: identity || digest.notification.body });
       }
       return { cursor: digest.cursor, counts: { created: counts.waiting, updated: counts.answered } };
     },

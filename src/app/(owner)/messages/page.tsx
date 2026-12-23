@@ -16,6 +16,7 @@ import { listThreads } from "@/domains/messages/threads";
 import { MessageInbox } from "@/components/messages/inbox";
 import { formatAgo } from "@/components/format";
 import { RelayLine } from "@/components/messages/relay";
+import { alertSettings, listAlertRules } from "@/domains/messages/alerts";
 import { relayOverview } from "@/domains/messages/relay";
 import { pageAppearance } from "@/server/appearance";
 import { CHANNELS, inView, MESSAGE_VIEW_LABELS, MESSAGE_VIEWS, navCounts, type MessageView } from "@/domains/messages/inbox";
@@ -35,6 +36,7 @@ type Params = {
   categorie?: string;
   fil?: string;
   periode?: string;
+  repondre?: string;
 };
 
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<Params> }) {
@@ -54,7 +56,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const slack = await getConnector(db, SLACK_CONNECTOR_ID);
   const params = await searchParams;
   const { contact, partage } = params;
-  const [rows, shared, threads, contacts, all, relay, categories] = await Promise.all([
+  const [rows, shared, threads, contacts, all, relay, categories, alerts, rules] = await Promise.all([
     slack?.enabled ? listSlackWaiting(db, { limit: 201 }) : Promise.resolve([]),
     listShared(db, getKeyring()),
     // Conversations durables relevées par le Mac (contrat 2). Celles de Slack attendent l'écran du fil (étape 05) :
@@ -64,6 +66,8 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     listContexts(db),
     relayOverview(db),
     listCategories(db),
+    alertSettings(db),
+    listAlertRules(db),
   ]);
   const contexts = all.filter((c) => !c.archived_at).map(({ id, label }) => ({ id, label }));
   const names = new Map(contacts.map((c) => [c.id, c.label]));
@@ -83,9 +87,13 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const projectId = projects.find((p) => p.id === params.projet)?.id;
   const categoryId = categories.find((c) => c.id === params.categorie)?.id;
   const filter = { view, platform, projectId, categoryId };
-  const visible = items.filter((row) => inView(row, filter));
+  const visible = items.filter(
+    // Un lien direct ouvre aussi une conversation archivée.
+    (row) => inView(row, filter) || (params.fil !== undefined && row.threadId === params.fil),
+  );
   const counts = navCounts(items);
-  const pinned = items.filter((r) => r.pinned);
+  const pinned = items.filter((r) => r.pinned && !r.archived);
+  const archived = items.filter((r) => r.archived).length;
   const href = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
     for (const [k, v] of Object.entries(patch)) if (v) next.set(k, v);
@@ -142,7 +150,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const menu = (
     <nav className="mail-nav messages-nav" aria-label="Vues des messages">
       <ul className="mail-nav-list">
-        {MESSAGE_VIEWS.filter((v) => v !== "sans-classement").map((v) => (
+        {MESSAGE_VIEWS.filter((v) => v !== "sans-classement" && v !== "archivees").map((v) => (
           <li key={v}>{navLink({ vue: v === "tous" ? undefined : v }, MESSAGE_VIEW_LABELS[v], counts.views[v])}</li>
         ))}
       </ul>
@@ -196,6 +204,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       </RememberedDetails>
       <ul className="mail-nav-list">
         <li>{navLink({ vue: "sans-classement" }, MESSAGE_VIEW_LABELS["sans-classement"])}</li>
+        {(archived > 0 || view === "archivees") && <li>{navLink({ vue: "archivees" }, MESSAGE_VIEW_LABELS.archivees)}</li>}
       </ul>
     </nav>
   );
@@ -254,6 +263,11 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
           contexts={contexts}
           today={localDate()}
           contact={contact}
+          gestures={alerts.gestures}
+          alerts={Object.fromEntries(
+            rules.filter((r) => r.scope === "conversation").map((r) => [r.target, r.throughQuiet ? "always" : r.mode]),
+          )}
+          replyFirst={params.repondre === "1"}
           paneSizes={{ large: appearance.paneSizes["messages@large"], bureau: appearance.paneSizes["messages@bureau"] }}
         />
       </MessagesLayout>
