@@ -195,7 +195,7 @@ test("la relance est un brouillon pour ceux qui manquent ; clore et rouvrir", as
 
 test("un nouveau mail qui pose une question propose le suivi, sans le cocher", async () => {
   await page.goto("/mails");
-  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await page.getByRole("button", { name: "Nouveau mail", exact: true }).click();
   const composer = page.locator(".composer-window").filter({ visible: true }).last();
   const text = composer.getByRole("textbox", { name: "Paragraphe 1", exact: true });
   await text.fill("Voici le document.");

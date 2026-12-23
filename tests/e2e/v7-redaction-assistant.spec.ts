@@ -56,7 +56,7 @@ const paragraph = (n: number) => composer().getByRole("textbox", { name: `Paragr
 
 test("corrections locales pendant la frappe : compteur, liste, « Tout corriger » avec aperçu, une seule annulation", async () => {
   await page.goto("/mails");
-  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await page.getByRole("button", { name: "Nouveau mail", exact: true }).click();
   await composer().getByLabel("De").selectOption("e2e-07d");
   await composer().getByLabel("Objet").fill(SUBJECT);
   await paragraph(1).fill("Bonjour  Camille ,merci pour pour l'acceuil.");
