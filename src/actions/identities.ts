@@ -14,6 +14,9 @@ import {
   createRelationType,
   decideLink,
   decideLinkInput,
+  declareRelation,
+  declareRelationInput,
+  endLink,
   endAffiliation,
   endInput,
   endOrganizationProject,
@@ -233,4 +236,26 @@ export const setMailCategoriesAction = defineAction({
   agents: "validation",
   input: mailCategoriesInput,
   run: ({ db, actor }, input) => setMailCategories(db, input, actor),
+});
+
+/** Déclarer un lien depuis une fiche (l'autre peut n'être qu'un libellé). Réservé à Alex : une IA suggère par `crm.link.add`. */
+export const declareRelationAction = defineAction({
+  name: "crm.relation.declare",
+  module: "crm",
+  summary: "Déclarer un lien entre une personne et une autre (fiche, mention ou libellé)",
+  effect: "create",
+  agents: "forbidden",
+  input: declareRelationInput,
+  run: ({ db, actor }, input) => declareRelation(db, input, actor),
+});
+
+/** Terminer un lien (il reste dans l'historique). */
+export const endLinkAction = defineAction({
+  name: "crm.link.end",
+  module: "crm",
+  summary: "Terminer un lien entre deux personnes (il reste dans l'historique)",
+  effect: "update",
+  agents: "validation",
+  input: endInput,
+  run: ({ db, actor }, input) => endLink(db, input, actor),
 });

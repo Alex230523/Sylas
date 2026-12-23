@@ -234,6 +234,8 @@ const ACTIONS = {
   "crm.link.add": identities.addLinkAction,
   "crm.link.decide": identities.decideLinkAction,
   "crm.link.remove": identities.removeLinkAction,
+  "crm.link.end": identities.endLinkAction,
+  "crm.relation.declare": identities.declareRelationAction,
   "crm.identity.add": identities.addIdentityAction,
   "crm.identity.remove": identities.removeIdentityAction,
   "crm.affiliation.add": identities.addAffiliationAction,

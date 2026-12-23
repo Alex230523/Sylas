@@ -6,6 +6,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { localDate } from "../../lib/time";
+import { knownLinks } from "./known-links";
 import { layoutNetwork, RING_RADIUS, sectorPath, type Sector } from "./network-layout";
 import {
   circleLabel,
@@ -228,56 +229,15 @@ async function collectSignals(db: Queryable, now: Date) {
   };
 }
 
-/** Les liens validés entre personnes (et mentions), lus dans les deux sens à partir d'un seul enregistrement. */
-async function validatedEdges(db: Queryable, among: ReadonlySet<string> | null, projects: ReadonlyMap<string, { label: string }>) {
-  const rows = await db.query<{
-    id: string;
-    a: string;
-    b: string;
-    a_label: string;
-    b_label: string;
-    label: string;
-    reverse_label: string | null;
-    symmetric: boolean;
-    context_id: string | null;
-    started_on: string | null;
-    ended_on: string | null;
-    source: string;
-  }>(
-    `SELECT l.id, coalesce(l.from_person_id, l.from_mention_id) AS a, coalesce(l.to_person_id, l.to_mention_id) AS b,
-            coalesce(fi.title, fm.label) AS a_label, coalesce(ti.title, tm.label) AS b_label,
-            t.label, r.label AS reverse_label, t.is_symmetric AS symmetric, l.context_id, l.started_on::text, l.ended_on::text, l.source
-       FROM crm_links l
-       JOIN crm_relation_types t ON t.id = l.type_id
-       LEFT JOIN crm_relation_types r ON r.id = t.reverse_id
-       LEFT JOIN items fi ON fi.id = l.from_person_id LEFT JOIN crm_mentions fm ON fm.id = l.from_mention_id
-       LEFT JOIN items ti ON ti.id = l.to_person_id LEFT JOIN crm_mentions tm ON tm.id = l.to_mention_id
-      WHERE l.validation = 'validated'
-        AND (fi.id IS NULL OR fi.archived_at IS NULL) AND (ti.id IS NULL OR ti.archived_at IS NULL)
-     UNION ALL
-     SELECT r.id, r.person_item_id, r.other_item_id, pi.title, oi.title, coalesce(r.label, r.kind), NULL, true, NULL, NULL, NULL, 'legacy'
-       FROM crm_relationships r JOIN items pi ON pi.id = r.person_item_id JOIN items oi ON oi.id = r.other_item_id
-      WHERE pi.archived_at IS NULL AND oi.archived_at IS NULL`,
-  );
-  return rows.rows
-    .filter((r) => !among || (among.has(r.a) && among.has(r.b)))
-    .map((r): NetworkEdge => {
-      const text = r.symmetric
-        ? `${r.a_label} et ${r.b_label} : ${r.label.toLowerCase()}`
-        : `${r.a_label} est ${r.label.toLowerCase()} de ${r.b_label} · ${r.b_label} est ${(r.reverse_label ?? r.label).toLowerCase()} de ${r.a_label}`;
-      const period =
-        r.started_on || r.ended_on
-          ? `${r.started_on ? `depuis ${r.started_on}` : ""}${r.ended_on ? ` jusqu'au ${r.ended_on}` : ""}`.trim()
-          : null;
-      const detail = [
-        r.context_id ? `Projet : ${projects.get(r.context_id)?.label ?? r.context_id}` : null,
-        period,
-        `Source : ${r.source === "legacy" ? "relation notée" : r.source === "manual" ? "saisie par toi" : r.source}`,
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      return { id: r.id, a: r.a, b: r.b, text, detail, ended: Boolean(r.ended_on) };
-    });
+/** Les liens validés, limités à certaines personnes (ou tous). */
+async function validatedEdges(
+  db: Queryable,
+  among: ReadonlySet<string> | null,
+  projects: ReadonlyMap<string, { label: string }>,
+): Promise<NetworkEdge[]> {
+  return (await knownLinks(db, projects))
+    .filter((l) => !among || (among.has(l.a) && among.has(l.b)))
+    .map((l) => ({ id: l.id, a: l.a, b: l.b, text: l.text, detail: l.detail, ended: Boolean(l.endedOn) }));
 }
 
 async function groupImportance(db: Queryable) {

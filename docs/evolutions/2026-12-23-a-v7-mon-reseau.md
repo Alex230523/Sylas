@@ -65,5 +65,6 @@ compétences et l'Évolution (C11).
 
 ## Ce qui reste (étape 09)
 
-- 09C : Qui connaît qui, arbre généalogique, compétences, Évolution (C11).
+- 09C : Qui connaît qui et arbre généalogique ([note B](2026-12-23-b-v7-qui-connait-qui-arbre.md)) ; 09D : compétences et
+  Évolution (C11).
 - Notifications, gestes et diagnostic de Messages (MSG, étapes 09–10).

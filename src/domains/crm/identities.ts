@@ -337,6 +337,8 @@ export async function attachMention(db: Queryable, input: z.input<typeof attachM
                           AND x.occurrence_start = c.occurrence_start AND x.person_item_id = $2)`,
       [data.mentionId, data.personId],
     );
+    // Rattacher réunit deux branches : si la personne devenait son propre ancêtre, rien n'est rattaché.
+    await assertNotOwnAncestor(client, data.personId);
     await changed(client, actor, "mention", "updated");
     return { links: (from.rowCount ?? 0) + (to.rowCount ?? 0) };
   });
@@ -362,20 +364,37 @@ export const linkInput = z.strictObject({
 
 const ANCESTRY: Record<string, "up" | "down"> = { parent: "down", "grand-parent": "down", enfant: "up", "petit-enfant": "up" };
 
-/** Ancêtres connus d'une personne par les liens de filiation validés (parent ou grand-parent). */
-async function ancestors(db: Queryable, personId: string): Promise<Set<string>> {
-  const rows = await db.query<{ id: string }>(
-    `WITH RECURSIVE up(id) AS (
-       SELECT $1::uuid
-       UNION
-       SELECT CASE WHEN l.type_id IN ('parent', 'grand-parent') THEN l.from_person_id ELSE l.to_person_id END
-         FROM crm_links l JOIN up ON (l.type_id IN ('parent', 'grand-parent') AND l.to_person_id = up.id)
-                                  OR (l.type_id IN ('enfant', 'petit-enfant') AND l.from_person_id = up.id)
-        WHERE l.validation = 'validated' AND l.from_person_id IS NOT NULL AND l.to_person_id IS NOT NULL)
-     SELECT id FROM up WHERE id <> $1::uuid`,
-    [personId],
+/** Les filiations validées, dans un seul sens (aîné → cadet), fiches et mentions confondues. */
+const ANCESTRY_EDGES = `SELECT CASE WHEN type_id IN ('parent', 'grand-parent') THEN coalesce(from_person_id, from_mention_id) ELSE coalesce(to_person_id, to_mention_id) END AS elder,
+              CASE WHEN type_id IN ('parent', 'grand-parent') THEN coalesce(to_person_id, to_mention_id) ELSE coalesce(from_person_id, from_mention_id) END AS younger
+         FROM crm_links WHERE validation = 'validated' AND type_id IN ('parent', 'grand-parent', 'enfant', 'petit-enfant')`;
+
+/**
+ * Une filiation impossible (être son propre ancêtre) est refusée, sans rien inventer à la place. Les mentions
+ * comptent comme les fiches : un proche sans coordonnées fait partie de l'arbre.
+ */
+async function assertNoAncestryLoop(db: Queryable, typeId: string, from: string, to: string) {
+  const direction = ANCESTRY[typeId];
+  if (!direction) return;
+  const [elder, younger] = direction === "down" ? [from, to] : [to, from];
+  const loop = await db.query(
+    `WITH RECURSIVE edges AS (${ANCESTRY_EDGES}),
+     up(id) AS (SELECT $1::uuid UNION SELECT e.elder FROM edges e JOIN up ON e.younger = up.id)
+     SELECT 1 FROM up WHERE id = $2::uuid`,
+    [elder, younger],
   );
-  return new Set(rows.rows.map((r) => r.id));
+  if (loop.rowCount) throw new AppError("CONFLICT", "Cette filiation formerait une boucle avec des liens déjà validés.");
+}
+
+async function assertNotOwnAncestor(db: Queryable, id: string) {
+  const loop = await db.query(
+    `WITH RECURSIVE edges AS (${ANCESTRY_EDGES}),
+     up(id) AS (SELECT elder FROM edges WHERE younger = $1::uuid UNION SELECT e.elder FROM edges e JOIN up ON e.younger = up.id)
+     SELECT 1 FROM up WHERE id = $1::uuid`,
+    [id],
+  );
+  if (loop.rowCount)
+    throw new AppError("CONFLICT", "Ce rattachement formerait une boucle de filiation : vérifie qu'il s'agit de la même personne.");
 }
 
 export async function addLink(db: Queryable, input: z.input<typeof linkInput>, actor: Actor) {
@@ -390,13 +409,7 @@ export async function addLink(db: Queryable, input: z.input<typeof linkInput>, a
   return withTransaction(db, async (client) => {
     await assertActiveType(client, data.typeId);
     if (data.contextId) await assertProject(client, data.contextId);
-    // Une filiation impossible (être son propre ancêtre) est refusée, sans rien inventer à la place.
-    const direction = ANCESTRY[data.typeId];
-    if (direction && fromPerson && toPerson) {
-      const [elder, younger] = direction === "down" ? [fromPerson, toPerson] : [toPerson, fromPerson];
-      if ((await ancestors(client, elder)).has(younger))
-        throw new AppError("CONFLICT", "Cette filiation formerait une boucle avec des liens déjà validés.");
-    }
+    await assertNoAncestryLoop(client, data.typeId, (fromPerson ?? fromMention)!, (toPerson ?? toMention)!);
     const row = await client.query<{ id: string }>(
       `INSERT INTO crm_links (from_person_id, from_mention_id, to_person_id, to_mention_id, type_id, context_id, started_on, ended_on, note, source, validation)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
@@ -425,6 +438,15 @@ export const decideLinkInput = z.strictObject({ id: z.uuid(), decision: z.enum([
 export async function decideLink(db: Queryable, input: z.input<typeof decideLinkInput>, actor: Actor) {
   const data = decideLinkInput.parse(input);
   return withTransaction(db, async (client) => {
+    if (data.decision === "validated") {
+      const link = (
+        await client.query<{ type_id: string; a: string; b: string }>(
+          `SELECT type_id, coalesce(from_person_id, from_mention_id) AS a, coalesce(to_person_id, to_mention_id) AS b FROM crm_links WHERE id = $1`,
+          [data.id],
+        )
+      ).rows[0];
+      if (link) await assertNoAncestryLoop(client, link.type_id, link.a, link.b);
+    }
     const row = await client.query("UPDATE crm_links SET validation = $2 WHERE id = $1 AND validation = 'suggested' RETURNING id", [
       data.id,
       data.decision,
@@ -432,6 +454,40 @@ export async function decideLink(db: Queryable, input: z.input<typeof decideLink
     if (!row.rowCount) throw new AppError("CONFLICT", "Suggestion introuvable ou déjà traitée.");
     await changed(client, actor, "link", "updated");
     return { decided: true };
+  });
+}
+
+/** Terminer un lien : il reste dans l'historique, avec sa date de fin. */
+export async function endLink(db: Queryable, input: z.input<typeof endInput>, actor: Actor) {
+  const data = endInput.parse(input);
+  return withTransaction(db, async (client) => {
+    const row = await client.query(
+      `UPDATE crm_links SET ended_on = $2 WHERE id = $1 AND ended_on IS NULL AND (started_on IS NULL OR started_on <= $2::date) RETURNING id`,
+      [data.id, data.endedOn],
+    );
+    if (!row.rowCount) throw new AppError("CONFLICT", "Lien introuvable, déjà terminé, ou commencé après cette date.");
+    await changed(client, actor, "link", "updated");
+    return { ended: true };
+  });
+}
+
+export const declareRelationInput = z.strictObject({
+  /** La fiche ou la mention d'où Alex déclare le lien. */
+  of: endpoint,
+  /** Une fiche, une mention déjà connue, ou un libellé : la mention est alors créée, hors du carnet iCloud. */
+  other: z.union([endpoint, z.strictObject({ label: z.string().trim().min(1).max(120) })]),
+  /** Ce que l'autre est pour elle (« parent » : l'autre est son parent). */
+  typeId: z.string().min(1).max(60),
+  contextId: linkInput.shape.contextId,
+  ...period,
+});
+
+/** Déclarer un lien depuis une fiche, dans le sens où Alex le lit : « [autre] est [type] de [cette personne] ». */
+export async function declareRelation(db: Queryable, input: z.input<typeof declareRelationInput>, actor: Actor) {
+  const { of, other, ...rest } = declareRelationInput.parse(input);
+  return withTransaction(db, async (client) => {
+    const from = "label" in other ? { mentionId: (await createMention(client, { label: other.label }, actor)).id } : other;
+    return addLink(client, { from, to: of, ...rest }, actor);
   });
 }
 

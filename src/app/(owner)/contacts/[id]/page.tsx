@@ -23,6 +23,9 @@ import {
   RelationshipForm,
   RemoveRelationshipButton,
 } from "@/components/crm/person-actions";
+import { LinkActions, LinkForm } from "@/components/crm/link-editor";
+import { isBloodLink } from "@/domains/crm/family";
+import { periodText } from "@/domains/crm/known-links";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
@@ -36,7 +39,7 @@ import { listInteractions } from "@/domains/crm/interactions";
 import { getPerson } from "@/domains/crm/people";
 import { isFavorite, searchDirectory } from "@/domains/crm/directory";
 import { directoryFilter, directorySearch, type DirectoryParams } from "@/domains/crm/directory-query";
-import { listAffiliations, listPersonLinks, listPersonRoles } from "@/domains/crm/identities";
+import { listAffiliations, listPersonLinks, listPersonRoles, listRelationTypes } from "@/domains/crm/identities";
 import { listMerges, personHistory, personProjectContexts } from "@/domains/crm/merge";
 import { CircleToggles, UndoMergeButton } from "@/components/crm/duplicates";
 import { EVENT_LABELS, type EventType } from "@/lib/events/catalog";
@@ -154,7 +157,9 @@ export default async function PersonPage({
     favorite,
     neighbours,
     affiliations,
-    personLinks,
+    declaredLinks,
+    suggestedLinks,
+    relationTypes,
     roles,
     threads,
     activityData,
@@ -179,6 +184,8 @@ export default async function PersonPage({
     fromDirectory ? searchDirectory(pool, { ...directoryFilter(query), limit: 200 }) : Promise.resolve(null),
     listAffiliations(pool, { personId: id }),
     listPersonLinks(pool, id),
+    listPersonLinks(pool, id, { suggestions: true }),
+    listRelationTypes(pool),
     listPersonRoles(pool, id),
     // V7 C5 : les conversations reliées à la fiche, si le module Messages est allumé.
     isModuleEnabled(pool, "messages").then((on) => (on ? threadsForPerson(pool, getKeyring(), id, 12) : [])),
@@ -190,6 +197,9 @@ export default async function PersonPage({
     listQueue(pool, { personId: id, limit: 3 }),
     listFieldChanges(pool, id),
   ]);
+  // Les anciennes relations (sans sens) sont déjà dans `relationships` : ici, les liens déclarés, puis ceux à valider.
+  const validatedLinks = declaredLinks.filter((l) => l.origin === "link");
+  const personLinks = [...validatedLinks, ...suggestedLinks];
   // V7 C9 : la vue Géographique lit les adresses actuelles et les villes déjà connues de SYLAS (aucun géocodage).
   const geography =
     view === "geographique"
@@ -1039,7 +1049,7 @@ export default async function PersonPage({
 
         {view === "relationnelle" && (
           <div className="g">
-            <Panel id="relations" title="Relations" aside={<b>{relationships.length + personLinks.length}</b>} span={6}>
+            <Panel id="relations" title="Relations" aside={<b>{relationships.length + validatedLinks.length}</b>} span={6}>
               {relationships.length + personLinks.length === 0 ? (
                 <Empty>Aucune relation enregistrée.</Empty>
               ) : (
@@ -1048,14 +1058,21 @@ export default async function PersonPage({
                     <li key={l.id} className="row">
                       <span>
                         <Tag kind="relation">{l.role}</Tag>{" "}
-                        {l.other.kind === "person" ? (
-                          <Link href={`/contacts/${l.other.id}`}>{l.other.label}</Link>
-                        ) : (
-                          <span>{l.other.label}</span>
-                        )}
+                        <Link href={l.other.kind === "person" ? `/contacts/${l.other.id}` : `/contacts/arbre/${l.other.id}`}>
+                          {l.other.label}
+                        </Link>
+                        {l.other.kind === "mention" && <span className="tiny muted"> (sans fiche)</span>}
                         {l.contextId && <span className="soft"> · {contextLabel(l.contextId)}</span>}
+                        {(l.startedOn || l.endedOn) && <span className="tiny muted"> · {periodText(l.startedOn, l.endedOn)}</span>}
+                        {l.validation === "suggested" && <span className="tiny muted"> · à valider</span>}
                       </span>
-                      {l.validation === "suggested" && <span className="tiny muted">à valider</span>}
+                      <LinkActions
+                        endable={!isBloodLink(l.typeId)}
+                        id={l.id}
+                        other={l.other.label}
+                        suggested={l.validation === "suggested"}
+                        ended={Boolean(l.endedOn)}
+                      />
                     </li>
                   ))}
                   {relationships.map((r) => (
@@ -1070,8 +1087,22 @@ export default async function PersonPage({
                   ))}
                 </ul>
               )}
+              <p className="cluster" style={{ marginTop: 8 }}>
+                <Link href={`/contacts/arbre/${person.id}`}>Arbre généalogique</Link>
+                <Link href={`/contacts/reseau/chemins?de=moi&vers=${person.id}`}>Qui peut me présenter ?</Link>
+              </p>
               <hr className="divider" />
-              <RelationshipForm personId={person.id} />
+              <LinkForm
+                of={{ personId: person.id }}
+                name={person.displayName}
+                types={relationTypes.map((t) => ({ id: t.id, label: t.label }))}
+              />
+              <details>
+                <summary className="tiny" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
+                  Noter une relation simple, sans sens ni dates
+                </summary>
+                <RelationshipForm personId={person.id} />
+              </details>
             </Panel>
             <Panel id="roles" title="Rôles par projet" aside={<b>{roles.length}</b>} span={6}>
               {roles.length === 0 ? (
