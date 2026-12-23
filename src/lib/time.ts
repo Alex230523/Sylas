@@ -147,6 +147,13 @@ export function startOfWeek(date: string): string {
   return addDays(date, -weekdayOf(date));
 }
 
+/** Numéro de semaine ISO 8601 d'une date locale (la semaine 1 est celle du premier jeudi de l'année). */
+export function isoWeek(date: string): number {
+  const thursday = addDays(startOfWeek(date), 3);
+  const firstThursday = addDays(startOfWeek(`${thursday.slice(0, 4)}-01-04`), 3);
+  return Math.round(daysBetween(firstThursday, thursday) / 7) + 1;
+}
+
 /** Début (00:00 à Bruxelles) d'une date locale, en instant. */
 export function startOfLocalDay(date: string, timeZone = TIME_ZONE): Date {
   return zonedTimeToInstant(date, "00:00", timeZone);
