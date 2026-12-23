@@ -159,10 +159,7 @@ test("mettre en attente : l'instant exact avant de valider, hors de la boîte, d
   await dialog.getByRole("button", { name: "Mettre en attente" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(row("Quatrième fictif (e2e-05b)")).toHaveCount(0);
-  await page
-    .getByRole("navigation", { name: "Vues des mails" })
-    .getByRole("link", { name: /^En attente/ })
-    .click();
+  await page.getByRole("navigation", { name: "Vues des mails" }).getByRole("link", { name: "En attente", exact: true }).click();
   await expect(row("Quatrième fictif (e2e-05b)")).toContainText("En attente jusqu'à lun.");
   await expectNoA11yViolations(page);
 });

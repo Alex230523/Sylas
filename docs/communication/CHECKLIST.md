@@ -69,31 +69,38 @@ code existe.
 
 ## Mails (M)
 
-| Réf. | Exigence                                                                                                            | État de départ                                     | Étape   |
-| ---- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------- |
-| M2   | Matrice des capacités par connecteur et compte                                                                      | Fait (code) ; comptes réels à vérifier             | 01      |
-| M3   | Références visuelles traduites                                                                                      | Fait ([audit](AUDIT-01.md#7-références-visuelles)) | 01      |
-| M4   | Géométrie, thème verre, fond, transparence, thèmes, rail 72 px, poignées, tag projet                                | Absent                                             | 03      |
-| M5   | Second menu : Important, Boîte de réception, Projets, Catégories, dossiers ; étoile manuelle                        | Partiel (8 vues)                                   | 04 / 05 |
-| M5   | 22 catégories (dont Factures, Billets, Commandes, Newsletters déjà là), règles fil / adresse / domaine              | Partiel                                            | 02 / 05 |
-| M5   | Propositions Tâche, Événement, Finances, Voyage depuis un mail, après validation                                    | Partiel (tâche liée, facture payée, colis)         | 10      |
-| M6   | Liste à droite, ligne par conversation, Extrait / Résumé IA, actions au survol, sélection multiple, clic droit      | Partiel (liste simple)                             | 05      |
-| M6   | Mise en attente personnelle des mails (pas des messages)                                                            | Absent                                             | 05      |
-| M7   | Lecture synchronisée Gmail / Outlook à l'ouverture visible ; annulation 20 s ; file durable                         | Absent (`mark_read` jamais mis en file)            | 05      |
-| M8   | Fiche flottante 336 px, résolution d'identité sans le nom seul, fiche complète, liens vers le fil exact             | Partiel (contact de l'expéditeur)                  | 04 / 05 |
-| M8   | Types de relation par famille, statistiques de relation fermées par défaut                                          | Absent                                             | 02 / 04 |
-| M9   | Mouvements communs, réduction de mouvement, gestes iPhone                                                           | Absent                                             | 03      |
-| M10  | Assistant de rédaction commun (FR, EN, NL), soulignements, reformulations, style personnel                          | Absent                                             | 07      |
-| M11  | Fenêtres de composition flottantes, nouveau mail, contrôle avant envoi                                              | Livré pour le nouveau mail (07A)                   | 07      |
-| M11  | Bouton cliquable de bout en bout, 17 capacités, signatures contextuelles, versions                                  | Absent                                             | 07      |
-| M12  | En attente de réponse, réponse sur une autre plateforme, Transformer en…, recherche en langage naturel, Aujourd'hui | Partiel (suivi de réponse, tâche liée)             | 08 / 10 |
-| M13  | Livraison par lots et recette complète                                                                              | —                                                  | 10      |
+| Réf. | Exigence                                                                                                            | État de départ                                                | Étape   |
+| ---- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------- |
+| M2   | Matrice des capacités par connecteur et compte                                                                      | Fait (code) ; comptes réels à vérifier                        | 01      |
+| M3   | Références visuelles traduites                                                                                      | Fait ([audit](AUDIT-01.md#7-références-visuelles))            | 01      |
+| M4   | Géométrie, thème verre, fond, transparence, thèmes, rail 72 px, poignées, tag projet                                | Absent                                                        | 03      |
+| M5   | Second menu : Important, Boîte de réception, Projets, Catégories, dossiers ; étoile manuelle                        | Partiel (8 vues)                                              | 04 / 05 |
+| M5   | 22 catégories (dont Factures, Billets, Commandes, Newsletters déjà là), règles fil / adresse / domaine              | Partiel                                                       | 02 / 05 |
+| M5   | Propositions Tâche, Événement, Finances, Voyage depuis un mail, après validation                                    | Partiel (tâche liée, facture payée, colis)                    | 10      |
+| M6   | Liste à droite, ligne par conversation, Extrait / Résumé IA, actions au survol, sélection multiple, clic droit      | Partiel (liste simple)                                        | 05      |
+| M6   | Mise en attente personnelle des mails (pas des messages)                                                            | Absent                                                        | 05      |
+| M7   | Lecture synchronisée Gmail / Outlook à l'ouverture visible ; annulation 20 s ; file durable                         | Absent (`mark_read` jamais mis en file)                       | 05      |
+| M8   | Fiche flottante 336 px, résolution d'identité sans le nom seul, fiche complète, liens vers le fil exact             | Partiel (contact de l'expéditeur)                             | 04 / 05 |
+| M8   | Types de relation par famille, statistiques de relation fermées par défaut                                          | Absent                                                        | 02 / 04 |
+| M9   | Mouvements communs, réduction de mouvement, gestes iPhone                                                           | Absent                                                        | 03      |
+| M10  | Assistant de rédaction commun (FR, EN, NL), soulignements, reformulations, style personnel                          | Absent                                                        | 07      |
+| M11  | Fenêtres de composition flottantes, nouveau mail, contrôle avant envoi                                              | Livré pour le nouveau mail (07A)                              | 07      |
+| M11  | Bouton cliquable de bout en bout, 17 capacités, signatures contextuelles, versions                                  | Absent                                                        | 07      |
+| M12  | En attente de réponse, réponse sur une autre plateforme, Transformer en…, recherche en langage naturel, Aujourd'hui | Partiel (recherche : 08A ; 12.1 : 10A ; restent 12.2 et 12.4) | 08 / 10 |
+| M13  | Livraison par lots et recette complète                                                                              | —                                                             | 10      |
 
 ## Avancement
 
 L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape a livré, avec sa preuve.
 
-### Étape 09E — en revue (alertes, gestes, état des plateformes de Messages)
+### Étape 10A — en revue (en attente de réponse)
+
+| Réf. | Livré                                                                                                                                                                                                                                                                                                                           |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M12  | 12.1 En attente de réponse : vue à part, destinataire, projet, envoi, temps écoulé, prochaine relance, état ; suivi à l'envoi (réponse ou nouveau mail) ou après coup ; délai par projet puis par fil ; une seule tâche ; relance en brouillon ; absence, échec de livraison et réponse partielle distingués ; clore et rouvrir |
+| M12  | 12.1 Réponse reçue ailleurs (choix 50) : proposition unique dans le suivi et Aujourd'hui, motif et extrait, quatre décisions, état relu avant écriture, fils privés et exclus jamais lus                                                                                                                                        |
+
+### Étape 09E — livrée, #184 (alertes, gestes, état des plateformes de Messages)
 
 | Réf. | Livré                                                                                                                                                                                                                                                                           | Preuve                                                                                                     | Reste                                                                      |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -104,14 +111,14 @@ L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape 
 | MSG5 | Archivage d'une conversation dans SYLAS, vue Archivées, retour au prochain message reçu, annulation                                                                                                                                                                             | idem                                                                                                       | Suppression « pour moi / pour tous »                                       |
 | MSG9 | État des plateformes par compte : état, dernière réussite, retard, historique, lecture, envoi, raison, action                                                                                                                                                                   | idem                                                                                                       | Le Mac ne nomme pas le compte en panne quand une plateforme en a plusieurs |
 
-### Étape 09D — en revue (Compétences, Évolution)
+### Étape 09D — livrée, #184 (Compétences, Évolution)
 
 | Réf. | Livré                                                                                                                                                                                                                                                                                                                                                                                                             | Preuve                                                                                                                                       | Reste                                                                                           |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | C11  | Compétences : notées sur la fiche (terme d'origine, domaine, contexte), renseignées ou confirmées ; exploration par compétence, domaine, langue, ville, projet et organisation ; variantes regroupées à l'écran seulement ; motif, dernier échange et « disponibilité inconnue » ; une fonction n'est qu'un indice ; ordre alphabétique ; « Qui peut m'aider en … ? » dans la recherche                           | `crm-competences-evolution.test.ts` (9), `contacts-competences.integration.ts` (6), `recherche-universelle` (+1), `v7-evolution.spec.ts` (3) | Liste de variantes fixe, non réglable à l'écran                                                 |
 | C11  | Évolution : page à part, date active, Lecture / Pause, période précédente et suivante, curseur, mois ou année, Retour à aujourd'hui ; angle fixe et distance selon les faits datés ; liens terminés estompés ; première rencontre attestée distincte de la première trace ; couche « sans date » facultative ; chronologie en liste ; mode réduit instantané ; la carte actuelle retrouve son zoom et ses filtres | idem                                                                                                                                         | Ouvrir une fiche depuis le dessin (la chronologie et la carte actuelle le permettent autrement) |
 
-### Étape 09C — en revue (Qui connaît qui, arbre généalogique, liens)
+### Étape 09C — livrée, #184 (Qui connaît qui, arbre généalogique, liens)
 
 | Réf. | Livré                                                                                                                                                                                                                                                                                                                                                                 | Preuve                                                                                            | Reste                                            |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------ |

@@ -19,6 +19,8 @@ import { listOccurrences, listStartingOccurrences } from "../domains/calendar/ev
 import { freeSlots, placeTasks } from "../domains/calendar/free-slots";
 import { createNewsletterDigest, newsletterCount } from "../domains/mail/digest";
 import { proposeReply } from "../domains/mail/drafts";
+import { classifyIncoming } from "../domains/mail/followup-rules";
+import { followSentCopy, followSentReply, followupOfMail, listFollowups, prepareNudge, recordIncoming } from "../domains/mail/followups";
 import { senderLabel } from "../domains/mail/message";
 import { queueArchive } from "../domains/mail/outbox";
 import { sendReturnReminders, upsertParcelFromMail, type ParcelExtract } from "../domains/mail/parcels";
@@ -118,6 +120,7 @@ type MailFacts = {
   due_on: string | null;
   urgency: number | null;
   folder: string;
+  is_bulk: boolean;
   handled_at: Date | null;
   connector_id: string;
   thread_id: string | null;
@@ -131,7 +134,7 @@ async function mailFacts(db: Queryable, itemId: string): Promise<MailFacts | nul
   return (
     (
       await db.query<MailFacts>(
-        `SELECT m.subject, t.summary, i.context_id, t.due_on, t.urgency, m.folder, m.handled_at, m.connector_id, m.thread_id,
+        `SELECT m.subject, t.summary, i.context_id, t.due_on, t.urgency, m.folder, m.is_bulk, m.handled_at, m.connector_id, m.thread_id,
                 m.from_name, m.from_address, m.received_at, coalesce(t.extracted, '{}'::jsonb) AS extracted
            FROM mail_messages m JOIN items i ON i.id = m.item_id LEFT JOIN mail_triage t ON t.item_id = m.item_id
           WHERE m.item_id = $1 AND i.archived_at IS NULL`,
@@ -173,8 +176,6 @@ const appRequestSchema = z.object({
 
 const isTriaged = (event: ConsumedEvent, check: (payload: Record<string, unknown>) => boolean) =>
   event.type === "mail.triaged" && Boolean(event.itemId) && check(event.payload);
-
-const FOLLOW_UP_DAYS = 5;
 
 export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
   "briefing-du-matin": {
@@ -340,99 +341,103 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
   "en-attente-de-reponse": {
     async onEvent(ctx) {
       const { event, client } = ctx;
-      if (event.type === "mail.sent" && event.payload.followUp === true && event.itemId) {
-        const mail = await mailFacts(client, event.itemId);
-        if (!mail) return null;
-        const waiting = (await tasksCreatedFrom(client, event.itemId)).filter((t) => t.status === "waiting");
-        if (waiting.length) return { status: "skipped", summary: "réponse déjà suivie", itemIds: [event.itemId] };
-        const who = senderLabel(mail.from_address ? { name: mail.from_name, address: mail.from_address } : null);
-        const title = `Réponse attendue : ${mail.subject.trim() || "(sans objet)"}`.slice(0, 300);
-        if (ctx.dryRun)
-          return {
-            summary: "suivrait la réponse",
-            itemIds: [event.itemId],
-            details: [`« ${title} », relance le ${addDays(ctx.today, FOLLOW_UP_DAYS)}`],
-          };
-        const task = await createTask(
-          client,
-          {
-            title,
-            status: "waiting",
-            waitingFor: who.slice(0, 200),
-            dueOn: addDays(ctx.today, FOLLOW_UP_DAYS),
-            contextId: mail.context_id,
-            importance: 2,
-          },
-          ctx.actor,
-        );
-        await linkItems(client, { fromItemId: task.id, toItemId: event.itemId, relation: "created_from" }, ctx.actor);
-        return { summary: "réponse suivie (tâche en attente)", itemIds: [task.id, event.itemId] };
-      }
-      if (event.type === "mail.received" && event.payload.folder === "inbox" && event.itemId) {
-        const mail = await mailFacts(client, event.itemId);
-        if (!mail?.thread_id) return null;
-        // Tâches « réponse attendue » liées à un mail du même fil, plus ancien que celui qui arrive.
-        const waiting = (
-          await client.query<{ id: string }>(
-            `SELECT DISTINCT t.item_id AS id
-               FROM tasks t
-               JOIN item_links l ON l.from_item_id = t.item_id AND l.relation = 'created_from'
-               JOIN mail_messages m ON m.item_id = l.to_item_id
-              WHERE t.status = 'waiting' AND m.connector_id = $1 AND m.thread_id = $2 AND m.received_at < $3`,
-            [mail.connector_id, mail.thread_id, mail.received_at],
-          )
-        ).rows;
-        if (!waiting.length) return null;
-        if (ctx.dryRun)
-          return { summary: `fermerait ${plural(waiting.length, "suivi", "suivis")} : la réponse est arrivée`, itemIds: [event.itemId] };
-        for (const task of waiting) await setTaskStatus(client, task.id, "done", ctx.actor, ctx.today);
+      if (!event.itemId) return null;
+      if (event.type === "mail.sent") {
+        const followUp = event.payload.followUp === true;
+        if (ctx.dryRun) return followUp ? { summary: "suivrait la réponse", itemIds: [event.itemId] } : null;
+        const opened = await followSentReply(client, event.itemId, followUp, ctx.actor, ctx.today);
+        if (!opened) return null;
         return {
-          summary: `réponse arrivée : ${plural(waiting.length, "suivi fermé", "suivis fermés")}`,
-          itemIds: [...waiting.map((t) => t.id), event.itemId],
+          summary: opened.created ? "réponse suivie (tâche en attente)" : "fil déjà suivi : le délai repart de cet envoi",
+          itemIds: [opened.taskId, event.itemId],
         };
       }
-      return null;
+      if (event.type !== "mail.received") return null;
+      if (event.payload.folder === "sent") {
+        // Un nouveau mail suivi n'a de fil qu'une fois sa copie revenue du fournisseur.
+        if (ctx.dryRun) return null;
+        const opened = await followSentCopy(client, event.itemId, ctx.actor, ctx.today);
+        return opened ? { summary: "nouveau mail suivi (tâche en attente)", itemIds: [opened.taskId, event.itemId] } : null;
+      }
+      if (event.payload.folder !== "inbox") return null;
+      const mail = await mailFacts(client, event.itemId);
+      if (!mail) return null;
+      // Une tâche mise « en attente » à la main sur un mail du fil, sans suivi : elle se ferme aussi à la vraie réponse.
+      const kind = classifyIncoming({ from: mail.from_address, subject: mail.subject, isBulk: mail.is_bulk });
+      const byHand =
+        kind === "reply" && mail.thread_id
+          ? (
+              await client.query<{ id: string }>(
+                `SELECT DISTINCT t.item_id AS id
+                   FROM tasks t
+                   JOIN item_links l ON l.from_item_id = t.item_id AND l.relation = 'created_from'
+                   JOIN mail_messages m ON m.item_id = l.to_item_id
+                  WHERE t.status = 'waiting' AND m.connector_id = $1 AND m.thread_id = $2 AND m.received_at < $3
+                    AND NOT EXISTS (SELECT 1 FROM mail_followups f WHERE f.task_item_id = t.item_id)`,
+                [mail.connector_id, mail.thread_id, mail.received_at],
+              )
+            ).rows
+          : [];
+      if (ctx.dryRun) {
+        const followed = await followupOfMail(client, event.itemId, ctx.today);
+        const n = byHand.length + (followed && kind === "reply" ? 1 : 0);
+        return n ? { summary: `mettrait à jour ${plural(n, "suivi", "suivis")} : une réponse est arrivée`, itemIds: [event.itemId] } : null;
+      }
+      for (const task of byHand) await setTaskStatus(client, task.id, "done", ctx.actor, ctx.today);
+      const outcome = await recordIncoming(client, event.itemId, ctx.actor, ctx.today);
+      if (outcome?.kind === "failed")
+        await notify(client, {
+          level: "warning",
+          title: "Un mail suivi n'est pas arrivé",
+          body: "Le serveur du destinataire l'a refusé : vérifie l'adresse.",
+          href: `/mails?vue=suivis&fil=${outcome.mailId}`,
+          itemId: outcome.mailId,
+          source: ctx.actor,
+          dedupeKey: `suivi-echec-${outcome.followupId}-${ctx.today}`,
+        });
+      const itemIds = [...byHand.map((t) => t.id), ...(outcome ? [outcome.taskId] : []), event.itemId];
+      const closed = byHand.length + (outcome?.closed ? 1 : 0);
+      if (closed) return { summary: `réponse arrivée : ${plural(closed, "suivi fermé", "suivis fermés")}`, itemIds };
+      if (!outcome) return null;
+      if (outcome.kind === "failed") return { summary: "échec de livraison noté sur le suivi", itemIds };
+      if (outcome.kind === "auto") return { summary: "réponse automatique : le suivi reste ouvert", itemIds };
+      return { summary: `réponse partielle : ${plural(outcome.remaining, "personne", "personnes")} encore attendue(s)`, itemIds };
     },
     async onSchedule(ctx) {
       // Suivis arrivés à échéance : une relance est préparée (brouillon), jamais envoyée seule.
-      const due = (
-        await ctx.pool.query<{ task_id: string; mail_id: string }>(
-          `SELECT DISTINCT ON (t.item_id) t.item_id AS task_id, l.to_item_id AS mail_id
-             FROM tasks t
-             JOIN items i ON i.id = t.item_id
-             JOIN item_links l ON l.from_item_id = t.item_id AND l.relation = 'created_from'
-             JOIN mail_messages m ON m.item_id = l.to_item_id
-            WHERE t.status = 'waiting' AND t.due_on <= $1::date AND i.archived_at IS NULL
-            ORDER BY t.item_id`,
-          [ctx.today],
-        )
-      ).rows;
+      const due = (await listFollowups(ctx.pool, { today: ctx.today, limit: 500 })).filter((f) => f.dueOn && f.dueOn <= ctx.today);
       if (ctx.dryRun) return { summary: `préparerait ${plural(due.length, "relance", "relances")} (sans les envoyer)` };
       let prepared = 0;
       const itemIds: string[] = [];
-      for (const entry of due) {
+      for (const f of due) {
+        // Le mail d'Alex n'est pas arrivé : relancer la même adresse n'avancerait à rien, l'écran demande de la corriger.
+        if (f.state === "failed") continue;
         try {
-          await proposeReply(ctx.pool, ctx.deps.ai, entry.mail_id, {
-            instruction: `Relance courte et polie : Alex n'a pas reçu de réponse depuis ${FOLLOW_UP_DAYS} jours à son dernier message dans cet échange.`,
-            actor: ctx.actor,
-            signal: ctx.signal,
-          });
+          const own = (await mailFacts(ctx.pool, f.mailId))?.folder === "sent";
+          // Un fil commencé par Alex n'a pas de mail reçu à donner à l'IA : le texte type suffit.
+          if (own) await prepareNudge(ctx.pool, { id: f.id }, ctx.actor, ctx.today);
+          else
+            await proposeReply(ctx.pool, ctx.deps.ai, f.mailId, {
+              instruction: `Relance courte et polie : Alex n'a pas reçu de réponse depuis ${f.delayDays} jours à son dernier message dans cet échange.`,
+              actor: ctx.actor,
+              signal: ctx.signal,
+            });
         } catch (error) {
           // Brouillon d'Alex déjà ouvert, ou réponse en cours d'envoi : on ne l'écrase pas.
           if (!(error instanceof AppError)) throw error;
         }
-        await updateTask(ctx.pool, entry.task_id, { dueOn: addDays(ctx.today, FOLLOW_UP_DAYS) }, ctx.actor, ctx.today);
+        await updateTask(ctx.pool, f.taskId, { dueOn: addDays(ctx.today, f.delayDays) }, ctx.actor, ctx.today);
         await notify(ctx.pool, {
           level: "info",
           title: "Pas de réponse : une relance est prête",
           body: "Relis-la avant de l'envoyer.",
-          href: `/mails/${entry.mail_id}`,
-          itemId: entry.mail_id,
+          href: `/mails?vue=suivis&fil=${f.mailId}`,
+          itemId: f.mailId,
           source: ctx.actor,
-          dedupeKey: `relance-${entry.task_id}-${ctx.today}`,
+          dedupeKey: `relance-${f.taskId}-${ctx.today}`,
         });
         prepared++;
-        itemIds.push(entry.task_id, entry.mail_id);
+        itemIds.push(f.taskId, f.mailId);
       }
       return prepared
         ? { summary: `${plural(prepared, "relance préparée", "relances préparées")}`, itemIds }

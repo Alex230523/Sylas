@@ -1,0 +1,174 @@
+/* Suivis « en attente de réponse » (V7, étape 10A), en style Givre : tuiles de verre, couleur dans les étiquettes. */
+.list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 14px;
+  list-style: none;
+}
+.item {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  /* Le trait gris porte la tuile tant que la colonne des mails est opaque (lot 4 de Givre). */
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+}
+.item[data-open="yes"] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.title {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--text-soft);
+  font-size: var(--fs-meta);
+}
+/* « Fait » = un V blanc sur vert (décision du 23 décembre) ; les autres états gardent un point discret. */
+.mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid transparent;
+  color: white;
+}
+.person[data-state="waiting"] .mark {
+  border-color: var(--border-strong);
+}
+.person[data-state="replied"] .mark {
+  background: var(--ok-strong);
+}
+.person[data-state="auto"] .mark {
+  background: var(--warn-line);
+}
+.person[data-state="failed"] .mark {
+  background: var(--danger);
+}
+.missing {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.settings summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.settings form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.settings input[type="number"] {
+  width: 84px;
+}
+.possible {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+.possible h3,
+.possible h4 {
+  margin: 0;
+  color: var(--accent);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+.possible blockquote {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.possible form {
+  display: grid;
+  gap: 8px;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: var(--fs-small);
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+.foot {
+  display: grid;
+  gap: 4px;
+  padding: 0 14px 14px;
+}
+.delays {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 700px) {
+  .actions :global(.btn),
+  .possible :global(.btn) {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}

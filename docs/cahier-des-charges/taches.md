@@ -31,7 +31,7 @@ SYLAS, mails, agenda, Raccourcis iOS ; import Notion (Task Manager, Projects & T
 | Capture rapide            | « Dis Siri, note dans SYLAS… », partage iOS, photo d'un ticket → l'IA range en tâche, note ou document                                                                  | 1   | Texte et lien livrés, rangés par l'IA (lot 2) ; photo : lot 3 |
 | Échéances récurrentes     | Obligations datées (AG et comptes annuels des ASBL, registre UBO, assurances, licences Sportéa et BPCF, impôts, carte d'identité) → tâche créée quelques semaines avant | 1   | Livré (dates saisies par Alex, aucune date inventée)          |
 | Mail → tâche              | Mail « action requise » → tâche avec échéance extraite, liée au mail, au contact et au business                                                                         | 2   | Livré (lien au contact : CRM, lot 3)                          |
-| En attente de réponse     | Demande envoyée → suivi « en attente » ; relance proposée après 5 jours sans réponse ; fermé seul quand la réponse arrive                                               | 2   | Livré (« Suivre la réponse » à l'envoi)                       |
+| En attente de réponse     | Demande envoyée → suivi « en attente » ; relance proposée après le délai du projet (5 jours sinon) ; fermé seul quand tous ont répondu                                  | 2   | Livré (« Suivre la réponse » à l'envoi)                       |
 | Tâche fermée par l'action | Réponse au mail ou rendez-vous passé → la tâche liée passe à « fait », ou SYLAS demande                                                                                 | 2   | Livré                                                         |
 
 ## Urgence

@@ -8,6 +8,8 @@ import { AccountSelect } from "@/components/mail/account-select";
 import { CategoryPicker } from "@/components/mail/category-picker";
 import { ConversationActions } from "@/components/mail/conversation-actions";
 import { ConversationList } from "@/components/mail/conversation-list";
+import { FollowButton, FollowupList } from "@/components/mail/followups";
+import { toFollowupView } from "@/components/mail/followup-view";
 import { NewMailButton, ResumeDraftButton } from "@/components/mail/composer/composer-host";
 import { listCompositions } from "@/domains/mail/compositions";
 import { UndoBar } from "@/components/mail/undo-bar";
@@ -32,10 +34,13 @@ import {
   type ConversationView,
 } from "@/domains/mail/conversations";
 import { flagSyncStates } from "@/domains/mail/reading";
+import { countFollowups, followupDelays, followupOfMail, listFollowups } from "@/domains/mail/followups";
+import { possibleReplies } from "@/domains/mail/followup-elsewhere";
+import { DEFAULT_FOLLOWUP_DAYS } from "@/domains/mail/followup-rules";
 import { listOpenParcels } from "@/domains/mail/parcels";
 import { formatAddress } from "@/domains/mail/addresses";
 import { pageAppearance } from "@/server/appearance";
-import { getPool } from "@/server/runtime";
+import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Mails" };
@@ -46,6 +51,7 @@ const EMPTY: Record<ConversationView, string> = {
   "a-traiter": "Rien n'attend : aucun mail ne demande d'action, de réponse ou n'a d'échéance.",
   envoyes: "Aucun mail envoyé.",
   brouillons: "Aucun brouillon de réponse en cours.",
+  suivis: "Aucune réponse attendue.",
   "en-attente": "Aucune conversation en attente.",
   archives: "Aucun mail archivé.",
   indesirables: "Aucun indésirable.",
@@ -61,7 +67,7 @@ const STATUS: Record<string, string> = {
   cancelled: "Annulé",
 };
 
-const PRIMARY: ConversationView[] = ["important", "boite", "a-traiter"];
+const PRIMARY: ConversationView[] = ["important", "boite", "a-traiter", "suivis"];
 const SECONDARY: ConversationView[] = ["envoyes", "brouillons", "en-attente", "archives", "indesirables", "corbeille", "tout"];
 
 const sizeLabel = (bytes: number | null | undefined) =>
@@ -146,8 +152,11 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
   const viewHref = (patch: Record<string, string | undefined>) =>
     href({ vue: undefined, projet: undefined, casquette: undefined, categorie: undefined, q: undefined, fil: undefined, ...patch });
 
-  const [list, counts, conversation, parcels, undo, snooze] = await Promise.all([
-    accounts.length
+  // Étape 10A : la vue « En attente de réponse » montre des suivis (personne, délai, état), pas des lignes de mails.
+  const followView = view === "suivis" && !q && !categoryId;
+  const followFilter = { connectorId: account?.id, projectId: projectId ?? casquette, today };
+  const [list, counts, conversation, parcels, undo, snooze, followCount, followed, follow] = await Promise.all([
+    accounts.length && !followView
       ? listConversations(pool, {
           view: q ? "tout" : view,
           connectorId: account?.id,
@@ -164,7 +173,29 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
     listOpenParcels(pool, today),
     pendingUndo(pool),
     fil ? snoozeOf(pool, fil) : Promise.resolve(null),
+    countFollowups(pool, account?.id),
+    fil ? followupOfMail(pool, fil, today) : Promise.resolve(null),
+    followView
+      ? Promise.all([
+          listFollowups(pool, followFilter),
+          listFollowups(pool, { ...followFilter, closedWithinDays: 30, limit: 30 }),
+          possibleReplies(pool, getKeyring()),
+          followupDelays(pool),
+        ])
+      : Promise.resolve(null),
   ]);
+  const followViews = follow
+    ? [follow[0], follow[1]].map((group) =>
+        group.map((f) =>
+          toFollowupView(f, {
+            today,
+            href: href({ fil: f.mailId }),
+            openMailId: fil,
+            possible: follow[2].find((p) => p.followupId === f.id),
+          }),
+        ),
+      )
+    : null;
   const choices = snoozeChoices(new Date()).map((c) => ({ id: c.id, label: c.label, at: c.at.toISOString(), atLabel: snoozeLabel(c.at) }));
 
   const title = q
@@ -183,6 +214,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
     important: counts.important,
     boite: counts.boite,
     "a-traiter": counts.aTraiter,
+    suivis: followCount,
   };
 
   const messages = conversation?.messages ?? [];
@@ -300,7 +332,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
           <header className="mail-list-head">
             <h2 id="vue-mails" className="lbl">
               <span>{title}</span>
-              <span>{list.total}</span>
+              <span>{followViews ? followViews[0]!.length : list.total}</span>
             </h2>
             {accounts.length > 0 && <NewMailButton />}
             <form className="mail-search" role="search" action="/mails">
@@ -318,19 +350,21 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                 </Link>
               )}
             </form>
-            <div className="cluster mail-segments">
-              <nav className="tabs" aria-label="Filtrer par lecture">
-                {(["tous", "lus", "non-lus"] as const).map((s) => (
-                  <Link key={s} href={href({ segment: s === "tous" ? undefined : s })} aria-current={segment === s ? "page" : undefined}>
-                    {s === "tous" ? "Tous" : s === "lus" ? "Lus" : "Non lus"}
-                  </Link>
-                ))}
-              </nav>
-              <Link className="btn small" href={href({ apercu: summaries ? undefined : "resume" })}>
-                {summaries ? "Résumé IA" : "Extrait"}
-                <span className="sr"> — passer {summaries ? "à l'extrait" : "au résumé IA"}</span>
-              </Link>
-            </div>
+            {!followViews && (
+              <div className="cluster mail-segments">
+                <nav className="tabs" aria-label="Filtrer par lecture">
+                  {(["tous", "lus", "non-lus"] as const).map((s) => (
+                    <Link key={s} href={href({ segment: s === "tous" ? undefined : s })} aria-current={segment === s ? "page" : undefined}>
+                      {s === "tous" ? "Tous" : s === "lus" ? "Lus" : "Non lus"}
+                    </Link>
+                  ))}
+                </nav>
+                <Link className="btn small" href={href({ apercu: summaries ? undefined : "resume" })}>
+                  {summaries ? "Résumé IA" : "Extrait"}
+                  <span className="sr"> — passer {summaries ? "à l'extrait" : "au résumé IA"}</span>
+                </Link>
+              </div>
+            )}
             {(account || casquette || segment !== "tous") && (
               <p className="tiny">
                 Filtres actifs :{" "}
@@ -375,6 +409,14 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
             <Empty>
               Aucune boîte branchée. <Link href="/reglages/mails">Brancher Gmail, Google Workspace ou Outlook</Link>.
             </Empty>
+          ) : followViews ? (
+            <FollowupList
+              open={followViews[0]!}
+              closed={followViews[1]!}
+              projects={projects.filter((p) => !p.archived_at).map((p) => ({ id: p.id, label: p.label }))}
+              delays={follow![3]}
+              fallback={DEFAULT_FOLLOWUP_DAYS}
+            />
           ) : (
             <ConversationList
               rows={list.rows.map((r) => ({
@@ -461,6 +503,8 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                     snooze={snooze ? snooze.toISOString() : null}
                     snoozeChoices={choices}
                   />
+                  {/* Le dernier message est d'Alex : il peut demander à suivre la réponse après coup. */}
+                  {latest.folder === "sent" && !followed && <FollowButton mailId={latest.itemId} />}
                   <Link className="btn small" href={`/mails/${latest.itemId}`}>
                     Plus
                     <span className="sr"> — ouvrir la page complète du mail (tri, tâches, liens)</span>
@@ -477,6 +521,11 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                     <Tag kind="project" color={project.color}>
                       {project.label}
                     </Tag>
+                  )}
+                  {followed && !followView && (
+                    <Link href={`/mails?vue=suivis&fil=${followed.mailId}`}>
+                      Réponse attendue{followed.dueOn ? `, relance le ${formatDay(followed.dueOn)}` : ""}
+                    </Link>
                   )}
                   {latestCategories.map((id) => (
                     <Tag key={id}>{categories.find((c) => c.id === id)?.label ?? id}</Tag>

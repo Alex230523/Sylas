@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { checkDoc, renderText, type ComposeDoc } from "@/domains/mail/compose-doc";
+import { asksForReply } from "@/domains/mail/followup-rules";
 import { sendChecks } from "@/domains/mail/compose-checks";
 import { textOnlyLosses, type SendFormat } from "@/domains/mail/send-format";
 import { api, ApiError, upload } from "../../use-api";
@@ -24,6 +25,8 @@ import { VersionsPanel } from "./versions-panel";
 export type ComposeContext = {
   accounts: { id: string; label: string; address: string; contextId: string | null; sendFormat: SendFormat }[];
   projects: { id: string; label: string }[];
+  /** Délai de relance d'une réponse suivie, par projet (étape 10A). */
+  followUpDays: { default: number; projects: Record<string, number> };
 };
 export type ComposeInitial = {
   id: string | null;
@@ -191,6 +194,7 @@ export function ComposerWindow({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- save lit l'état par référence
   }, [form]);
 
+  const followDays = (form.contextId && ctx.followUpDays.projects[form.contextId]) || ctx.followUpDays.default;
   const set = (patch: Partial<ComposeInitial>) => setForm((f) => ({ ...f, ...patch }));
   const account = ctx.accounts.find((a) => a.id === form.connectorId);
   const addresses = [form.to, form.cc].flatMap((t) => parseRecipients(t).valid.map((a) => a.address));
@@ -443,11 +447,21 @@ export function ComposerWindow({
           onRemove={(a) => void detach(attachments.find((x) => x.id === a.id)!)}
         />
         {form.kind !== "new" && form.original && <OriginalQuote kind={form.kind} quote={form.original.quote} />}
-        {form.kind === "reply" && (
-          <label className="toggle composer-follow">
-            <input type="checkbox" checked={form.followUp} onChange={(e) => set({ followUp: e.target.checked })} />
-            <span>Suivre la réponse (tâche en attente, relance proposée après 5 jours)</span>
-          </label>
+        {form.kind !== "forward" && (
+          <>
+            <label className="toggle composer-follow">
+              <input type="checkbox" checked={form.followUp} onChange={(e) => set({ followUp: e.target.checked })} />
+              <span>
+                Suivre la réponse (tâche en attente, relance proposée après {followDays} jour{followDays > 1 ? "s" : ""})
+              </span>
+            </label>
+            {/* Proposé quand le texte pose une question ; jamais coché à sa place. */}
+            {!form.followUp && asksForReply(renderText(form.document)) && (
+              <p className="tiny muted" role="status">
+                Ton mail attend une réponse : tu peux la suivre.
+              </p>
+            )}
+          </>
         )}
       </div>
       {problems && (

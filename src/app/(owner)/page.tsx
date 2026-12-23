@@ -97,6 +97,10 @@ import { listLoans } from "@/domains/inventory/loans";
 import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
 import { listConnectors } from "@/connectors/store";
+import { NudgeButton, PossibleReplyCard } from "@/components/mail/followups";
+import { toPossibleView } from "@/components/mail/followup-view";
+import { listFollowups } from "@/domains/mail/followups";
+import { possibleReplies } from "@/domains/mail/followup-elsewhere";
 import { getKeyring, getLogger, getPool, getTrainSource } from "@/server/runtime";
 import { listSlackWaiting } from "@/domains/mail/slack";
 import { SlackWaitingActions } from "@/components/today/slack-waiting";
@@ -717,6 +721,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // Lot 20 : ce qui attend une réponse dans Slack (messages privés, mentions), relevé par le connecteur.
   // Slack appartient au module Messages depuis l'intégration du 19/12/2026 : coupé, il ne s'affiche plus ici.
   const slackWaiting = messagesOn ? await listSlackWaiting(pool, { limit: 4 }) : [];
+  // Étape 10A : les suivis de mails (la relance est un vrai brouillon) et les réponses vues sur une messagerie.
+  const [followups, elsewhere] = mailsOn
+    ? await Promise.all([listFollowups(pool, { today }), messagesOn ? possibleReplies(pool, getKeyring()) : Promise.resolve([])])
+    : [[], []];
+  const followupOfTask = new Map(followups.map((f) => [f.taskId, f]));
   const pendingVisit = rotation?.pending[0] ?? null;
   // Une remarque écartée ne revient pas de la journée (plan unique 11).
   const showLight = lightSession && plan?.kind === "planned" && !dismissed.has("seance-allegee");
@@ -1341,7 +1350,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 ) : undefined
               }
             >
-              {waitingTasks.length === 0 && replyMails.length === 0 && slackWaiting.length === 0 ? (
+              {waitingTasks.length + elsewhere.length + replyMails.length + slackWaiting.length === 0 ? (
                 <Empty>
                   Personne n&apos;attend rien de toi, et tu n&apos;attends personne. Une tâche mise « en attente de … » se suit ici.
                 </Empty>
@@ -1419,37 +1428,53 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       )}
                     </section>
                   )}
-                  {waitingTasks.length > 0 && (
+                  {waitingTasks.length + elsewhere.length > 0 && (
                     <section aria-labelledby="t-tu-attends">
                       <h3 id="t-tu-attends" className="group-label">
                         Tu attends
                       </h3>
+                      {elsewhere.slice(0, 2).map((p) => (
+                        <PossibleReplyCard key={p.followupId} reply={toPossibleView(p)} />
+                      ))}
+                      {(followups.length > 0 || elsewhere.length > 2) && (
+                        <Link className="lnk" href="/mails?vue=suivis">
+                          Réponses attendues par mail · Tout voir →
+                        </Link>
+                      )}
                       <ul className="facts-list waiting-list">
                         {waitingTasks.map((t) => {
-                          const age = daysBetween(localDate(t.updatedAt), today);
+                          const followup = followupOfTask.get(t.id);
+                          // Un suivi de mail compte depuis l'envoi, pas depuis la dernière retouche de sa tâche.
+                          const age = daysBetween(localDate(followup?.sentAt ?? t.updatedAt), today);
                           return (
                             <li key={t.id} data-hat={t.contextId ?? ""}>
-                              <span className="fact-kind" data-kind="Tâche">
-                                Tâche
+                              <span className="fact-kind" data-kind={followup ? "Mail" : "Tâche"}>
+                                {followup ? "Mail" : "Tâche"}
                               </span>
                               <span className="fact-text">
                                 {/* Plan unique 22 : la ligne ouvre la fenêtre de la tâche. */}
                                 <FicheButton fiche={`tache:${t.id}`} className="fact-title-open">
-                                  {t.title}
+                                  {followup?.subject || t.title}
                                 </FicheButton>
                                 <span className="fact-source">{t.waitingFor ?? "une réponse"}</span>
                               </span>
                               <span className="fact-age" data-tone={ageTone(age, 7, 14)}>
                                 {ageLabel(age)}
                               </span>
-                              <PrepareMessage
-                                action="Relancer"
-                                label={t.title}
-                                title={`Relancer${t.waitingFor ? ` ${t.waitingFor}` : ""}`}
-                                text={followUpText({ what: t.title, days: age })}
-                                sourceHref={`/taches/${t.id}`}
-                                sourceLabel="Ouvrir la tâche"
-                              />
+                              {followup ? (
+                                <NudgeButton id={followup.id} subject={followup.subject || t.title} ready={followup.state === "ready"}>
+                                  {followup.state === "ready" ? "Relire" : "Relancer"}
+                                </NudgeButton>
+                              ) : (
+                                <PrepareMessage
+                                  action="Relancer"
+                                  label={t.title}
+                                  title={`Relancer${t.waitingFor ? ` ${t.waitingFor}` : ""}`}
+                                  text={followUpText({ what: t.title, days: age })}
+                                  sourceHref={`/taches/${t.id}`}
+                                  sourceLabel="Ouvrir la tâche"
+                                />
+                              )}
                             </li>
                           );
                         })}

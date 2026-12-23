@@ -21,6 +21,18 @@ import { removeSenderContext, senderContextSchema, senderSchema, setSenderContex
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
 import { readInput, setMailRead, setMailStarred, starInput } from "../domains/mail/reading";
 import { manageInput, manageMails, snoozeInput, snoozeMails, undoGroup } from "../domains/mail/manage";
+import {
+  closeFollowup,
+  followupDelayInput,
+  followupStartInput,
+  followupUpdateInput,
+  prepareNudge,
+  reopenFollowup,
+  setFollowupDelay,
+  startFollowup,
+  updateFollowup,
+} from "../domains/mail/followups";
+import { decidePossibleReply, followupDecisionInput } from "../domains/mail/followup-elsewhere";
 import { defineAction, keyringOf } from "./action";
 
 /**
@@ -314,4 +326,78 @@ export const snoozeMailsAction = defineAction({
   agents: "forbidden",
   input: snoozeInput,
   run: ({ db, actor }, input) => snoozeMails(db, input, actor),
+});
+
+/**
+ * Suivis « en attente de réponse » (Communication V7, étape 10A). Aucune de ces actions n'envoie : une relance est un
+ * brouillon. Clore, rouvrir ou trancher une « réponse possible » sont des jugements d'Alex : une IA les propose.
+ */
+export const startFollowupAction = defineAction({
+  name: "mail.followup.start",
+  module: "mails",
+  summary: "Suivre la réponse au dernier mail envoyé dans un fil (tâche en attente)",
+  effect: "create",
+  agents: "autonomous",
+  input: followupStartInput,
+  run: ({ db, actor }, input) => startFollowup(db, input, actor),
+});
+
+export const updateFollowupAction = defineAction({
+  name: "mail.followup.update",
+  module: "mails",
+  summary: "Régler le délai de relance d'un fil, ou noter ce qui manque encore",
+  effect: "update",
+  agents: "validation",
+  input: followupUpdateInput,
+  run: ({ db, actor }, input) => updateFollowup(db, input, actor),
+});
+
+export const closeFollowupAction = defineAction({
+  name: "mail.followup.close",
+  module: "mails",
+  summary: "Clore un suivi : plus de réponse attendue",
+  effect: "update",
+  agents: "validation",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => closeFollowup(db, input, actor),
+});
+
+export const reopenFollowupAction = defineAction({
+  name: "mail.followup.reopen",
+  module: "mails",
+  summary: "Rouvrir un suivi clos",
+  effect: "update",
+  agents: "validation",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => reopenFollowup(db, input, actor),
+});
+
+export const nudgeFollowupAction = defineAction({
+  name: "mail.followup.nudge",
+  module: "mails",
+  summary: "Préparer un brouillon de relance (rien n'est envoyé)",
+  effect: "create",
+  agents: "autonomous",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => prepareNudge(db, input, actor),
+});
+
+export const decideFollowupAction = defineAction({
+  name: "mail.followup.decide",
+  module: "mails",
+  summary: "Trancher une réponse possible reçue sur une messagerie",
+  effect: "update",
+  agents: "validation",
+  input: followupDecisionInput,
+  run: ({ db, actor }, input) => decidePossibleReply(db, input, actor),
+});
+
+export const setFollowupDelayAction = defineAction({
+  name: "mail.followup.delay.set",
+  module: "mails",
+  summary: "Régler le délai de relance des mails d'un projet",
+  effect: "update",
+  agents: "validation",
+  input: followupDelayInput,
+  run: ({ db, actor }, input) => setFollowupDelay(db, input, actor),
 });

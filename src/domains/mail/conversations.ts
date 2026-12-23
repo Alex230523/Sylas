@@ -16,6 +16,7 @@ export const CONVERSATION_VIEWS = [
   "a-traiter",
   "envoyes",
   "brouillons",
+  "suivis",
   "en-attente",
   "archives",
   "indesirables",
@@ -30,6 +31,7 @@ export const CONVERSATION_VIEW_LABELS: Record<ConversationView, string> = {
   "a-traiter": "À traiter",
   envoyes: "Envoyés",
   brouillons: "Brouillons",
+  suivis: "En attente de réponse",
   "en-attente": "En attente",
   archives: "Archives",
   indesirables: "Indésirables",
@@ -68,6 +70,9 @@ const VIEW_FILTERS: Record<ConversationView, string> = {
                 AND (t.type = 'action' OR t.needs_reply OR t.due_on IS NOT NULL OR t.urgency >= 3 OR t.status IN ('pending', 'failed'))`,
   envoyes: `m.folder = 'sent'`,
   brouillons: `EXISTS (SELECT 1 FROM mail_drafts d WHERE d.mail_item_id = m.item_id AND d.status IN ('draft', 'failed'))`,
+  // Les fils dont Alex attend une réponse (étape 10A) ; l'écran montre leurs suivis, pas des lignes de mails.
+  suivis: `EXISTS (SELECT 1 FROM mail_followups fu JOIN tasks ft ON ft.item_id = fu.task_item_id AND ft.status NOT IN ('done', 'cancelled')
+                    WHERE fu.status <> 'closed' AND fu.connector_id = m.connector_id AND fu.thread_key = coalesce(m.thread_id, m.provider_id))`,
   "en-attente": `m.folder NOT IN ('spam', 'trash') AND ${SNOOZED}`,
   archives: `m.folder = 'archive'`,
   indesirables: `m.folder = 'spam'`,
