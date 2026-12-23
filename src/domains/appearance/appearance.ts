@@ -17,8 +17,9 @@ export type Theme = (typeof THEMES)[number];
 export type Wallpaper = (typeof WALLPAPERS)[number];
 export type Rail = (typeof RAILS)[number];
 
-export const MAX_TRANSPARENCY = 40;
-export const DEFAULT_TRANSPARENCY = 14;
+/** Style Givre (ADR 0057) : 36 % donne le verre de la maquette (cartes à 64 %). */
+export const MAX_TRANSPARENCY = 60;
+export const DEFAULT_TRANSPARENCY = 36;
 
 export type Appearance = {
   theme: Theme;
@@ -34,15 +35,15 @@ export const DEFAULT_APPEARANCE: Appearance = {
   theme: "system",
   wallpaper: "aurore",
   transparency: DEFAULT_TRANSPARENCY,
-  rail: "compact",
+  rail: "expanded",
   paneSizes: {},
   wallpaperDigest: null,
 };
 
 /**
- * Opacité de chaque surface, en pourcentage, pour une transparence donnée (0 à 40) : le taux complet aux
+ * Opacité de chaque surface, en pourcentage, pour une transparence donnée (0 à 60) : le taux complet aux
  * dossiers, environ 70 % à la liste, au plus 2 % au lecteur. Le papier d'un mail reste toujours opaque.
- * Le cadre qui porte les titres et les textes posés à même le fond ne prend que la moitié du taux : à 40 %,
+ * Le cadre qui porte les titres et les textes posés à même le fond ne prend que la moitié du taux : à 60 %,
  * le texte secondaire y garde un contraste AA (4,5:1) même sur la partie la plus sombre du fond « Aurore ».
  */
 export function surfaceOpacity(transparency: number): { frame: number; panel: number; list: number; reader: number } {

@@ -18,10 +18,10 @@
 
 /* ── Jetons ─────────────────────────────────────────────────────────────── */
 :root {
-  --bg: #f6f7f9;
+  --bg: #eef2f7;
   --panel: #ffffff;
   --panel-raised: #f3f4f6;
-  --text: #111827;
+  --text: #0f172a;
   --text-soft: #374151;
   --muted: #5b6472;
   --accent: #1d4ed8;
@@ -29,6 +29,10 @@
   --accent-ink: #ffffff;
   --accent-soft: #eef2ff;
   --accent-line: #c7d2fe;
+  /* Le bleu plein des boutons d'action : le même le jour et la nuit (l'accent, lui, s'éclaircit en sombre). */
+  --accent-solid: #1d4ed8;
+  --accent-solid-strong: #1e40af;
+  --accent-solid-ink: #ffffff;
   --warn: #b45309;
   --danger: #b91c1c;
   --success: #047857;
@@ -36,21 +40,48 @@
   --warn-line: #fcd34d;
   --danger-soft: #fef2f2;
   --danger-line: #fca5a5;
-  --border: #e4e7ec;
-  --border-strong: #d0d5dd;
+  --border: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
   /* Fond blanc du contenu d'un mail : les mails sont écrits pour un fond clair. */
   --paper: #ffffff;
   --orb-light: #93c5fd;
   --orb-mid: #3b82f6;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
-  --font-ui: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  /* Carte en verre (style Givre, ADR 0057) : un blanc translucide, un liseré clair, une ombre profonde et douce. */
+  --card-base: #ffffff;
+  --card: color-mix(in srgb, var(--card-base) var(--glass-panel), transparent);
+  --card-edge: rgba(255, 255, 255, 0.8);
+  --card-shadow: 0 20px 50px -22px rgba(30, 41, 90, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --card-blur: blur(28px) saturate(1.5);
+  /* Tuile posée dans une carte (chiffre, bandeau) : un verre plus léger, sans flou propre. */
+  --tile: rgba(255, 255, 255, 0.6);
+  --tile-edge: rgba(255, 255, 255, 0.85);
+  --tile-shadow: 0 12px 30px -20px rgba(30, 41, 90, 0.35);
+  /* Ce qui est actif dans un menu : une pastille sombre, texte blanc. */
+  --pill: #0f172a;
+  --pill-ink: #ffffff;
+  --pill-shadow: 0 8px 18px rgba(15, 23, 42, 0.28);
+  /* Le seul bloc plein de l'application : « Prochaine chose ». */
+  --hero: linear-gradient(135deg, #2563eb 0%, #4f46e5 60%, #7c3aed 100%);
+  --hero-shadow: 0 24px 50px -18px rgba(79, 70, 229, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  --font-ui: var(--font-jakarta), var(--font-inter), "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
   /* Chiffres : la même police que le texte, en chiffres de largeur égale (.mono). */
   --font-mono: var(--font-ui);
   /* Code, jetons, codes à usage unique : la seule chasse fixe. */
   --font-code: var(--font-jetbrains), "JetBrains Mono", ui-monospace, monospace;
-  --radius: 14px;
-  --radius-small: 10px;
-  --gap: 20px;
+  --radius: 16px;
+  --radius-small: 12px;
+  --radius-card: 28px;
+  --radius-tile: 22px;
+  --radius-pill: 999px;
+  --gap: 24px;
+  /* Échelle de texte : six tailles, pas une de plus. */
+  --fs-meta: 12px;
+  --fs-small: 13px;
+  --fs-body: 15px;
+  --fs-title: 17px;
+  --fs-lead: 22px;
+  --fs-page: 40px;
   /* Couleurs d'état sémantiques (Communication V7, étape 03) : le thème sombre les redéfinit. */
   --ok-soft: #ecfdf3;
   --ok-line: #86efac;
@@ -72,18 +103,26 @@
   --peach: #fff1e3;
   --blush: #fce6ea;
   /* Rail (M4) : anthracite, icônes blanches, marqueur actif blanc. */
-  --rail: #1f2126;
-  --rail-ink: #f5f6f8;
-  --rail-muted: #a7acb6;
-  --rail-hover: rgba(255, 255, 255, 0.08);
+  /* Menu (ADR 0057) : en verre clair le jour, anthracite la nuit (redéfini en sombre). */
+  --rail: rgba(255, 255, 255, 0.64);
+  --rail-ink: #0f172a;
+  --rail-muted: #374151;
+  --rail-hover: rgba(15, 23, 42, 0.06);
+  --rail-active: var(--pill);
+  --rail-active-ink: var(--pill-ink);
+  --rail-active-shadow: var(--pill-shadow);
+  --rail-line: rgba(15, 23, 42, 0.09);
+  --rail-count: rgba(15, 23, 42, 0.07);
+  --rail-edge: rgba(255, 255, 255, 0.8);
+  --rail-shadow: 0 20px 50px -22px rgba(30, 41, 90, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --rail-compact: 72px;
-  --rail-expanded: 216px;
+  --rail-expanded: 232px;
   /* Verre (M4) : les opacités viennent du réglage « Transparence », posées sur <html> par le serveur. */
-  --glass-frame: 93%;
-  --glass-panel: 86%;
-  --glass-list: 90%;
+  --glass-frame: 82%;
+  --glass-panel: 64%;
+  --glass-list: 75%;
   --glass-reader: 98%;
-  --glass-frame-radius: 24px;
+  --glass-frame-radius: 28px;
   --glass-edge: rgba(255, 255, 255, 0.7);
   --wallpaper-veil: rgba(255, 255, 255, 0);
   /* Mouvement (M9) : une durée par geste, une seule courbe. */
@@ -95,8 +134,8 @@
   --t-editor: 180ms;
   --t-suggest: 160ms;
   /* Typographie (M9) : grille de 4 px. */
-  --type-title: 20px/26px var(--font-ui);
-  --type-name: 14px/20px var(--font-ui);
+  --type-title: 22px/28px var(--font-ui);
+  --type-name: 15px/22px var(--font-ui);
   --type-meta: 12px/16px var(--font-ui);
   --radius-select: 10px;
   --radius-float: 14px;
@@ -109,10 +148,10 @@
  * reste blanc (--paper) : les mails sont écrits pour un fond clair.
  */
 :root[data-theme="dark"] {
-  --bg: #121418;
-  --panel: #1b1e24;
-  --panel-raised: #23272f;
-  --text: #eef0f3;
+  --bg: #080b16;
+  --panel: #151a2b;
+  --panel-raised: #1e2438;
+  --text: #eef0f5;
   --text-soft: #d1d5db;
   --muted: #a3aab5;
   --accent: #8fb0ff;
@@ -120,6 +159,8 @@
   --accent-ink: #0f1420;
   --accent-soft: #1d2740;
   --accent-line: #3b4f80;
+  --accent-solid: #2f5bea;
+  --accent-solid-strong: #4a72f5;
   --warn: #f5b454;
   --danger: #f58c8c;
   --success: #5fd3a2;
@@ -127,8 +168,8 @@
   --warn-line: #7a5b1f;
   --danger-soft: #331b1d;
   --danger-line: #7d3a3e;
-  --border: #2d323b;
-  --border-strong: #3c424d;
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
   --orb-light: #8fb0ff;
   --orb-mid: #4f7cf0;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -148,18 +189,34 @@
   --orange: #f0a04b;
   --peach: #33271c;
   --blush: #331e23;
-  --rail: #0b0c0f;
+  --card-base: #161c30;
+  --card-edge: rgba(255, 255, 255, 0.1);
+  --card-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --card-blur: blur(28px) saturate(1.4);
+  --tile: rgba(255, 255, 255, 0.06);
+  --tile-edge: rgba(255, 255, 255, 0.1);
+  --tile-shadow: none;
+  --pill: rgba(255, 255, 255, 0.14);
+  --pill-ink: #ffffff;
+  --pill-shadow: none;
+  --rail: rgba(17, 19, 26, 0.86);
+  --rail-ink: #f5f6f8;
+  --rail-muted: #a7acb6;
   --rail-hover: rgba(255, 255, 255, 0.06);
+  --rail-line: rgba(255, 255, 255, 0.1);
+  --rail-count: rgba(255, 255, 255, 0.14);
+  --rail-edge: rgba(255, 255, 255, 0.08);
+  --rail-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --glass-edge: rgba(255, 255, 255, 0.12);
   --wallpaper-veil: rgba(11, 13, 17, 0.72);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
-    --bg: #121418;
-    --panel: #1b1e24;
-    --panel-raised: #23272f;
-    --text: #eef0f3;
+    --bg: #080b16;
+    --panel: #151a2b;
+    --panel-raised: #1e2438;
+    --text: #eef0f5;
     --text-soft: #d1d5db;
     --muted: #a3aab5;
     --accent: #8fb0ff;
@@ -167,6 +224,8 @@
     --accent-ink: #0f1420;
     --accent-soft: #1d2740;
     --accent-line: #3b4f80;
+    --accent-solid: #2f5bea;
+    --accent-solid-strong: #4a72f5;
     --warn: #f5b454;
     --danger: #f58c8c;
     --success: #5fd3a2;
@@ -174,8 +233,8 @@
     --warn-line: #7a5b1f;
     --danger-soft: #331b1d;
     --danger-line: #7d3a3e;
-    --border: #2d323b;
-    --border-strong: #3c424d;
+    --border: rgba(255, 255, 255, 0.12);
+    --border-strong: rgba(255, 255, 255, 0.22);
     --orb-light: #8fb0ff;
     --orb-mid: #4f7cf0;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -195,8 +254,24 @@
     --orange: #f0a04b;
     --peach: #33271c;
     --blush: #331e23;
-    --rail: #0b0c0f;
+    --card-base: #161c30;
+    --card-edge: rgba(255, 255, 255, 0.1);
+    --card-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --card-blur: blur(28px) saturate(1.4);
+    --tile: rgba(255, 255, 255, 0.06);
+    --tile-edge: rgba(255, 255, 255, 0.1);
+    --tile-shadow: none;
+    --pill: rgba(255, 255, 255, 0.14);
+    --pill-ink: #ffffff;
+    --pill-shadow: none;
+    --rail: rgba(17, 19, 26, 0.86);
+    --rail-ink: #f5f6f8;
+    --rail-muted: #a7acb6;
     --rail-hover: rgba(255, 255, 255, 0.06);
+    --rail-line: rgba(255, 255, 255, 0.1);
+    --rail-count: rgba(255, 255, 255, 0.14);
+    --rail-edge: rgba(255, 255, 255, 0.08);
+    --rail-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     --glass-edge: rgba(255, 255, 255, 0.12);
     --wallpaper-veil: rgba(11, 13, 17, 0.72);
     color-scheme: dark;
@@ -224,7 +299,7 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.07 0 0 0 0 0.09 0 0 0 0 0.15 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: var(--fs-body);
   line-height: 1.5;
 }
 a {
@@ -282,6 +357,10 @@ p {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+/* Une adresse ou un jeton écrit dans une phrase se coupe plutôt que de dépasser de l'écran d'un téléphone. */
+code.mono {
+  overflow-wrap: anywhere;
+}
 .muted {
   color: var(--muted);
 }
@@ -318,10 +397,19 @@ p {
 }
 .page-title {
   font-family: var(--font-ui);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-page);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
   color: var(--text);
   margin: 0 0 4px;
+}
+@media (max-width: 700px) {
+  .page-title {
+    font-size: 30px;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
 }
 .page-intro {
   color: var(--text-soft);
@@ -337,6 +425,9 @@ p {
   align-items: start;
 }
 .content {
+  position: relative;
+  /* Le verre des cartes est une couche derrière leur contenu (z-index: -1) : le contenu est le repère d'empilement. */
+  isolation: isolate;
   min-width: 0;
   max-width: 1280px;
   padding: 20px 28px 48px;
@@ -443,12 +534,26 @@ p {
 /* ── Panneaux (widgets) ─────────────────────────────────────────────────── */
 .panel {
   position: relative;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 20px;
+  border-radius: var(--radius-card);
+  padding: 24px;
   min-width: 0;
+}
+/*
+ * Le verre de la carte (ADR 0057) est une couche derrière son contenu, jamais la carte elle-même : un flou posé sur
+ * la carte deviendrait le repère des éléments « fixes » qu'elle contient (menus, fenêtres), qui se décaleraient.
+ */
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--card-edge);
+  border-radius: inherit;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  -webkit-backdrop-filter: var(--card-blur);
+  backdrop-filter: var(--card-blur);
+  pointer-events: none;
 }
 /*
  * Ce qui suit le titre d'une carte respire : un texte vide puis ses boutons,
@@ -461,7 +566,7 @@ p {
 .lbl {
   margin: 0 0 14px;
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: var(--fs-title);
   font-weight: 600;
   color: var(--text);
   display: flex;
@@ -543,7 +648,7 @@ p {
 .btn {
   background: var(--panel);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-pill);
   color: var(--text);
   font-weight: 500;
   padding: 8px 16px;
@@ -581,16 +686,18 @@ p {
   cursor: not-allowed;
 }
 .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--accent-solid-ink);
   font-weight: 600;
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--accent-solid) 32%, transparent);
 }
 .btn.primary:hover {
-  background: var(--accent-strong);
+  background: var(--accent-solid-strong);
+  color: var(--accent-solid-ink);
 }
 .btn.primary:hover:not([disabled]) {
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--accent-solid) 36%, transparent);
 }
 .btn.danger {
   border-color: color-mix(in srgb, var(--danger) 45%, transparent);
@@ -902,6 +1009,10 @@ legend {
     padding: 8px 16px;
     border-right: 0;
     border-bottom: 1px solid var(--border);
+    /* Barre du haut en verre (ADR 0057) : ici le menu se déplie en place, aucun volet « fixe » à décaler. */
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+    -webkit-backdrop-filter: var(--card-blur);
+    backdrop-filter: var(--card-blur);
   }
   .side-toggle {
     display: inline-flex;
@@ -916,14 +1027,65 @@ legend {
 }
 
 /* ── Apparence V7 (Communication V7, étape 03 · ADR 0056) ──────────────────
- * Fonds intégrés, cadre givré, rail anthracite, verre des panneaux, mouvement.
- * Le fond n'apparaît que sur ordinateur : sur téléphone, le contenu n'a pas de
- * cadre et le texte se poserait directement sur les couleurs. */
+ * Fonds intégrés, menu flottant, verre des panneaux, mouvement. Depuis le style
+ * Givre (ADR 0057), il n'y a plus de grand cadre : chaque carte porte son verre. */
 .rail-icon {
   flex: none;
 }
 .side-rail-toggle {
   display: none;
+}
+/* Les fonds s'affichent à toutes les largeurs (ADR 0057) : sur téléphone aussi, les cartes en verre se posent dessus. */
+/* « Aurore » (ADR 0057) : quatre lueurs douces, cyan et indigo en haut, rose et or en bas. */
+:root[data-wallpaper="aurore"] body {
+  background-color: #eef2f7;
+  background-image:
+    linear-gradient(var(--wallpaper-veil), var(--wallpaper-veil)),
+    radial-gradient(60% 50% at 12% 8%, #a5f3fc 0%, rgba(165, 243, 252, 0) 70%),
+    radial-gradient(50% 45% at 85% 5%, #c7d2fe 0%, rgba(199, 210, 254, 0) 70%),
+    radial-gradient(55% 50% at 80% 90%, #fbcfe8 0%, rgba(251, 207, 232, 0) 70%),
+    radial-gradient(50% 50% at 15% 95%, #fde68a 0%, rgba(253, 230, 138, 0) 70%);
+  background-attachment: fixed;
+}
+/* « Brume » : gris bleuté très doux, sans couleur franche. */
+:root[data-wallpaper="brume"] body {
+  background-color: #e9edf2;
+  background-image:
+    linear-gradient(var(--wallpaper-veil), var(--wallpaper-veil)),
+    radial-gradient(60% 60% at 10% 20%, rgba(205, 215, 230, 0.9), transparent 70%),
+    radial-gradient(55% 55% at 90% 80%, rgba(220, 226, 236, 0.9), transparent 70%),
+    radial-gradient(40% 40% at 60% 30%, rgba(236, 240, 246, 0.9), transparent 70%);
+  background-attachment: fixed;
+}
+/* « Uni » garde le fond et le grain d'origine. L'image importée remplit l'écran, centrée. */
+:root[data-wallpaper="custom"] body {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--wallpaper-veil), var(--wallpaper-veil)), var(--wallpaper-image, none);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+/* La nuit, les mêmes lueurs en sourdine (sarcelle, indigo, prune) : le voile devient inutile. */
+:root[data-theme="dark"][data-wallpaper="aurore"] body {
+  background-color: #080b16;
+  background-image:
+    radial-gradient(60% 50% at 12% 8%, rgba(14, 116, 144, 0.55) 0%, rgba(14, 116, 144, 0) 70%),
+    radial-gradient(50% 45% at 85% 5%, rgba(67, 56, 202, 0.55) 0%, rgba(67, 56, 202, 0) 70%),
+    radial-gradient(55% 50% at 80% 90%, rgba(157, 23, 77, 0.32) 0%, rgba(157, 23, 77, 0) 70%),
+    radial-gradient(50% 50% at 15% 95%, rgba(30, 64, 175, 0.32) 0%, rgba(30, 64, 175, 0) 70%);
+}
+:root[data-theme="dark"][data-wallpaper="brume"] body {
+  background-color: #0c0f18;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"][data-wallpaper="aurore"] body {
+    background-color: #080b16;
+    background-image:
+      radial-gradient(60% 50% at 12% 8%, rgba(14, 116, 144, 0.55) 0%, rgba(14, 116, 144, 0) 70%),
+      radial-gradient(50% 45% at 85% 5%, rgba(67, 56, 202, 0.55) 0%, rgba(67, 56, 202, 0) 70%),
+      radial-gradient(55% 50% at 80% 90%, rgba(157, 23, 77, 0.32) 0%, rgba(157, 23, 77, 0) 70%),
+      radial-gradient(50% 50% at 15% 95%, rgba(30, 64, 175, 0.32) 0%, rgba(30, 64, 175, 0) 70%);
+  }
 }
 @media (min-width: 1024px) {
   :root {
@@ -932,71 +1094,16 @@ legend {
   :root[data-rail="expanded"] {
     --rail-w: var(--rail-expanded);
   }
-  /* « Aurore » : courbes turquoise et bleu pétrole à gauche, menthe à droite, pêche, or et lilas en diagonale en haut. */
-  :root[data-wallpaper="aurore"] body {
-    background-color: #eaf2f1;
-    background-image:
-      linear-gradient(var(--wallpaper-veil), var(--wallpaper-veil)),
-      radial-gradient(120% 95% at -18% 58%, transparent 47%, rgba(18, 148, 158, 0.22) 49.5%, transparent 53%),
-      radial-gradient(110% 85% at -24% 72%, transparent 50%, rgba(22, 78, 110, 0.2) 52%, transparent 55.5%),
-      radial-gradient(55% 55% at 0% 62%, rgba(18, 148, 158, 0.5), transparent 72%),
-      radial-gradient(42% 52% at 6% 100%, rgba(22, 78, 110, 0.5), transparent 72%),
-      radial-gradient(52% 62% at 100% 58%, rgba(150, 224, 196, 0.62), transparent 72%),
-      radial-gradient(30% 28% at 34% 0%, rgba(255, 196, 160, 0.6), transparent 72%),
-      radial-gradient(26% 26% at 58% 6%, rgba(240, 200, 110, 0.5), transparent 72%),
-      radial-gradient(30% 30% at 82% 12%, rgba(196, 170, 235, 0.55), transparent 72%);
-    background-attachment: fixed;
-  }
-  /* « Brume » : gris bleuté très doux, sans couleur franche. */
-  :root[data-wallpaper="brume"] body {
-    background-color: #e9edf2;
-    background-image:
-      linear-gradient(var(--wallpaper-veil), var(--wallpaper-veil)),
-      radial-gradient(60% 60% at 10% 20%, rgba(205, 215, 230, 0.9), transparent 70%),
-      radial-gradient(55% 55% at 90% 80%, rgba(220, 226, 236, 0.9), transparent 70%),
-      radial-gradient(40% 40% at 60% 30%, rgba(236, 240, 246, 0.9), transparent 70%);
-    background-attachment: fixed;
-  }
-  /* « Uni » garde le fond et le grain d'origine. L'image importée remplit l'écran, centrée. */
-  :root[data-wallpaper="custom"] body {
-    background-color: var(--bg);
-    background-image: linear-gradient(var(--wallpaper-veil), var(--wallpaper-veil)), var(--wallpaper-image, none);
-    background-size: cover;
-    background-position: center;
-    background-attachment: fixed;
-  }
-  :root[data-theme="dark"][data-wallpaper="aurore"] body,
-  :root[data-theme="dark"][data-wallpaper="brume"] body {
-    background-color: #101317;
-  }
-
   .shell {
     grid-template-columns: var(--rail-w) minmax(0, 1fr);
     gap: 12px;
     padding: 12px;
   }
-  /* Le cadre givré qui porte le contenu : 24 px d'arrondi, liseré blanc translucide de 1 px. */
-  /* Le cadre remplit la largeur, comme dans la maquette ; le contenu garde sa largeur de lecture d'avant. */
+  /* Plus de grand cadre givré (ADR 0057) : le contenu est posé sur le fond, chaque carte porte son propre verre. */
   .content {
-    position: relative;
-    isolation: isolate;
     max-width: none;
     min-height: calc(100vh - 24px);
-    border: 1px solid var(--glass-edge);
-    border-radius: var(--glass-frame-radius);
-  }
-  /* Le verre est une couche derrière le contenu, jamais le cadre lui-même : un flou posé sur un parent devient le
-     repère des éléments « fixes » qu'il contient (fenêtres de l'agenda, menus), qui se décaleraient alors. */
-  .content::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: color-mix(in srgb, var(--bg) var(--glass-frame), transparent);
-    -webkit-backdrop-filter: blur(26px) saturate(1.15);
-    backdrop-filter: blur(26px) saturate(1.15);
-    pointer-events: none;
+    padding: 8px 28px 48px 16px;
   }
 
   .content > main,
@@ -1010,11 +1117,26 @@ legend {
     top: 12px;
     height: calc(100vh - 24px);
     padding: 14px 10px;
-    border: 0;
+    border: 1px solid var(--rail-edge);
     border-radius: var(--glass-frame-radius);
     background: var(--rail);
+    box-shadow: var(--rail-shadow);
     color: var(--rail-ink);
     scrollbar-width: none;
+  }
+  /* Le flou du menu est une couche fixe derrière lui : posé sur le menu, il décalerait ses volets « fixes ». */
+  .side::before {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    top: 12px;
+    left: 12px;
+    width: var(--rail-w);
+    height: calc(100vh - 24px);
+    border-radius: var(--glass-frame-radius);
+    -webkit-backdrop-filter: var(--card-blur);
+    backdrop-filter: var(--card-blur);
+    pointer-events: none;
   }
   .side-top {
     padding: 0 2px;
@@ -1040,7 +1162,7 @@ legend {
     color: var(--rail-muted);
   }
   .side .search-trigger .chip {
-    border-color: rgba(255, 255, 255, 0.2);
+    border-color: var(--rail-line);
     color: var(--rail-muted);
   }
   .side-link {
@@ -1054,20 +1176,12 @@ legend {
     background: var(--rail-hover);
     color: var(--rail-ink);
   }
+  /* La page courante : une pastille pleine (sombre le jour, claire la nuit), sans marqueur au bord. */
   .side-link[aria-current="page"] {
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
-  }
-  .side-link[aria-current="page"]::before {
-    content: "";
-    position: absolute;
-    left: -10px;
-    top: 50%;
-    width: 3px;
-    height: 20px;
-    margin-top: -10px;
-    border-radius: 0 3px 3px 0;
-    background: #fff;
+    border-radius: 14px;
+    background: var(--rail-active);
+    box-shadow: var(--rail-active-shadow);
+    color: var(--rail-active-ink);
   }
   .side-section[data-active] {
     color: var(--rail-ink);
@@ -1075,18 +1189,22 @@ legend {
   .side-link .count {
     padding: 0 6px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.14);
+    background: var(--rail-count);
     color: var(--rail-ink);
+  }
+  .side-link[aria-current="page"] .count {
+    background: transparent;
+    color: inherit;
   }
   .side-caret {
     color: var(--rail-muted);
   }
   .side-sep,
   .side-foot {
-    border-color: rgba(255, 255, 255, 0.1);
+    border-color: var(--rail-line);
   }
   .side-modules:not([data-flyout]) {
-    border-left-color: rgba(255, 255, 255, 0.14);
+    border-left-color: var(--rail-line);
   }
   .side-modules:not([data-flyout]) .side-module,
   .side-modules:not([data-flyout]) .side-parts a {
@@ -1235,33 +1353,41 @@ legend {
   background: var(--paper);
 }
 /* Mode opaque : transparence à zéro, transparence réduite demandée par le système, ou flou indisponible. */
-:root[data-glass="opaque"] .content::before,
+:root[data-glass="opaque"] .panel::before,
 :root[data-glass="opaque"] .pane::before {
   background: var(--panel);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root[data-glass="opaque"] .content::before {
-  background: var(--bg);
+:root[data-glass="opaque"] .side::before {
+  display: none;
+}
+:root[data-glass="opaque"] {
+  --rail: var(--panel);
+  --tile: var(--panel-raised);
 }
 @media (prefers-reduced-transparency: reduce) {
-  .content::before,
+  .panel::before,
   .pane::before {
     background: var(--panel) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  .content::before {
-    background: var(--bg) !important;
+  .side::before {
+    display: none;
+  }
+  :root {
+    --rail: var(--panel);
+    --tile: var(--panel-raised);
   }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .content::before,
+  .panel::before,
   .pane::before {
     background: var(--panel);
   }
-  .content::before {
-    background: var(--bg);
+  :root {
+    --rail: var(--panel);
   }
 }
 
@@ -3316,15 +3442,13 @@ a.chip[aria-current="page"] {
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 0 24px;
+  border-bottom: 1px solid var(--border);
 }
 .tabs a {
   font-family: var(--font-ui);
   font-size: 14px;
-  color: var(--text-soft);
-  border: 1px solid transparent;
-  border-radius: var(--radius-small);
-  padding: 8px 14px;
+  color: var(--muted);
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -3332,12 +3456,13 @@ a.chip[aria-current="page"] {
 }
 .tabs a:hover {
   color: var(--text);
-  background: var(--panel-raised);
 }
+/* L'onglet actif : un trait de 2 px sous le libellé, qui recouvre le filet de la barre. */
 .tabs a[aria-current="page"] {
   color: var(--accent);
-  background: var(--accent-soft);
   font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
+  margin-bottom: -1px;
 }
 .tabs .count {
   color: var(--accent);
@@ -8862,10 +8987,16 @@ strong.pw-amount {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: center;
-    background: var(--panel);
-    border-top: 1px solid var(--border);
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    box-shadow: 0 -4px 16px rgba(16, 24, 40, 0.06);
+    /* Flottante (ADR 0057) : détachée des bords, arrondie, en verre comme les cartes. */
+    inset: auto 12px calc(12px + env(safe-area-inset-bottom)) 12px;
+    border: 1px solid var(--card-edge);
+    border-radius: 24px;
+    /* Plus opaque qu'une carte : le contenu défile dessous, les libellés de 11 px doivent rester lisibles. */
+    background: color-mix(in srgb, var(--card-base) 90%, transparent);
+    padding: 6px;
+    box-shadow: var(--card-shadow);
+    -webkit-backdrop-filter: var(--card-blur);
+    backdrop-filter: var(--card-blur);
   }
   .tabbar-item {
     min-height: 48px;
@@ -8876,7 +9007,7 @@ strong.pw-amount {
     gap: 3px;
     font: inherit;
     font-size: 11px;
-    color: var(--muted);
+    color: var(--text-soft);
     background: transparent;
     border: 0;
     text-decoration: none;
@@ -8884,7 +9015,10 @@ strong.pw-amount {
   }
   .tabbar-item[aria-current="page"],
   .tabbar-item[aria-expanded="true"] {
-    color: var(--accent);
+    border-radius: 18px;
+    background: var(--pill);
+    box-shadow: var(--pill-shadow);
+    color: var(--pill-ink);
     font-weight: 600;
   }
   .tabbar-add {
@@ -8892,8 +9026,8 @@ strong.pw-amount {
     width: 52px;
     height: 52px;
     border-radius: 50%;
-    background: var(--accent);
-    color: var(--accent-ink);
+    background: var(--accent-solid);
+    color: var(--accent-solid-ink);
     display: flex;
     align-items: center;
     justify-content: center;

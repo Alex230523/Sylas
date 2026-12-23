@@ -23,7 +23,7 @@ afterAll(async () => {
 });
 
 describe("apparence", () => {
-  it("part des valeurs par défaut : Système, Aurore, 14 %, menu compact", async () => {
+  it("part des valeurs par défaut : Système, Aurore, 36 %, menu déplié", async () => {
     expect(await getAppearance(db.pool)).toEqual(DEFAULT_APPEARANCE);
   });
 
@@ -36,9 +36,9 @@ describe("apparence", () => {
     expect(events.map((e) => e.payload)).toContainEqual({ what: "settings" });
   });
 
-  it("refuse une transparence hors de 0 à 40 et un thème inconnu", async () => {
+  it("refuse une transparence hors de 0 à 60 et un thème inconnu", async () => {
     // Le schéma refuse avant toute écriture (la route le traduit en INVALID_INPUT).
-    await expect(runAction(db.pool, owner, "appearance.update", { transparency: 41 })).rejects.toThrow(/40/);
+    await expect(runAction(db.pool, owner, "appearance.update", { transparency: 61 })).rejects.toThrow(/60/);
     await expect(runAction(db.pool, owner, "appearance.update", { theme: "neon" })).rejects.toThrow();
   });
 
@@ -75,7 +75,7 @@ describe("apparence", () => {
   it("« Réinitialiser » rend les valeurs d'origine sans toucher aux largeurs", async () => {
     await runAction(db.pool, owner, "appearance.update", { reset: true });
     const now = await getAppearance(db.pool);
-    expect(now).toMatchObject({ theme: "system", wallpaper: "aurore", transparency: 14, rail: "compact" });
+    expect(now).toMatchObject({ theme: "system", wallpaper: "aurore", transparency: 36, rail: "expanded" });
     expect(now.paneSizes).toEqual({ "messages@bureau": { liste: 320 } });
   });
 

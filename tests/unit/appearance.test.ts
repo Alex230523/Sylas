@@ -4,17 +4,17 @@ import { initials } from "@/components/hud";
 import { clampWidth, formatOf } from "@/components/split-pane";
 
 describe("surfaceOpacity", () => {
-  it("donne les taux de la maquette à 14 % : dossiers 86, liste 90, lecture 98", () => {
-    expect(surfaceOpacity(14)).toEqual({ frame: 93, panel: 86, list: 90, reader: 98 });
+  it("donne le verre de la maquette Givre à 36 % : cartes 64, liste 75, lecture 98", () => {
+    expect(surfaceOpacity(36)).toEqual({ frame: 82, panel: 64, list: 75, reader: 98 });
   });
-  it("reste opaque à 0 %, borne à 40 %, et ne rend jamais le lecteur plus de 2 % transparent", () => {
+  it("reste opaque à 0 %, borne à 60 %, et ne rend jamais le lecteur plus de 2 % transparent", () => {
     expect(surfaceOpacity(0)).toEqual({ frame: 100, panel: 100, list: 100, reader: 100 });
-    expect(surfaceOpacity(99)).toEqual(surfaceOpacity(40));
-    expect(surfaceOpacity(40).reader).toBe(98);
+    expect(surfaceOpacity(99)).toEqual(surfaceOpacity(60));
+    expect(surfaceOpacity(60).reader).toBe(98);
     expect(surfaceOpacity(-5)).toEqual(surfaceOpacity(0));
   });
   it("le cadre ne prend que la moitié du taux (contraste du texte posé dessus)", () => {
-    expect(surfaceOpacity(40).frame).toBe(80);
+    expect(surfaceOpacity(60).frame).toBe(70);
   });
 });
 

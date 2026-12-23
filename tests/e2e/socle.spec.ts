@@ -185,14 +185,12 @@ test("le menu latéral : sections dépliables, puis les onglets du module", asyn
   await health.click();
   await menu.getByRole("link", { name: "Sport", exact: true }).click();
   await expect(page).toHaveURL(/\/sport$/);
-  // Menu compact (par défaut depuis la Communication V7, étape 03) : le volet se ferme en changeant de page, la
-  // section de la page reste marquée ; rouvert, il désigne le module. Puis les pages du module sont en onglets.
+  // Menu déplié (par défaut depuis le style Givre, ADR 0057) : la section de la page est ouverte d'office et
+  // désigne le module ; elle se replie et se rouvre au clic. Puis les pages du module sont en onglets.
   const current = menu.getByRole("button", { name: /Santé et forme \(section de la page\)/ });
-  await expect(current).toHaveAttribute("aria-expanded", "false");
-  await current.click();
   await expect(current).toHaveAttribute("aria-expanded", "true");
   await expect(menu.getByRole("link", { name: "Sport", exact: true })).toHaveAttribute("aria-current", "true");
-  await page.keyboard.press("Escape");
+  await current.click();
   await expect(current).toHaveAttribute("aria-expanded", "false");
   const tabs = page.getByRole("navigation", { name: "Sport" });
   await tabs.getByRole("link", { name: "Salle", exact: true }).click();

@@ -25,7 +25,8 @@ const WALLPAPERS: { id: Wallpaper; label: string }[] = [
   { id: "custom", label: "Mon image" },
 ];
 
-/** Les mêmes taux que le serveur (src/domains/appearance) : la prévisualisation dit vrai. */
+/** La même borne et les mêmes taux que le serveur (src/domains/appearance) : la prévisualisation dit vrai. */
+const MAX_TRANSPARENCY = 60;
 function opacities(t: number) {
   return { frame: 100 - Math.round(t / 2), panel: 100 - t, list: Math.round(100 - t * 0.7), reader: 100 - Math.min(t, 2) };
 }
@@ -177,7 +178,7 @@ export function AppearanceSettings({ saved, digest: savedDigest, maxBytes }: { s
           <input
             type="range"
             min={0}
-            max={40}
+            max={MAX_TRANSPARENCY}
             step={1}
             value={draft.transparency}
             onChange={(event) => set({ transparency: Number(event.target.value) })}

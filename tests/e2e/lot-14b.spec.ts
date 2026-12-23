@@ -349,12 +349,8 @@ test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en dou
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   const menu = page.getByRole("navigation", { name: "Navigation principale" });
-  // Le menu déplié (216 px) : plusieurs sections ouvertes à la fois, celle de la page ouverte d'office. Le menu
-  // compact, par défaut, est vérifié par v7-apparence.spec.ts ; on le rend à la fin.
-  await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/api/reglages/apparence") && r.ok()),
-    page.getByRole("button", { name: "Déplier le menu" }).click(),
-  ]);
+  // Le menu déplié (232 px), par défaut depuis le style Givre (ADR 0057) : plusieurs sections ouvertes à la fois,
+  // celle de la page ouverte d'office. Le menu compact est vérifié par v7-apparence.spec.ts.
   await expect(page.getByRole("button", { name: "Replier le menu" })).toBeVisible();
   await expect(menu.getByText("Domaines", { exact: true })).toHaveCount(0);
   await expect(menu.getByRole("button", { name: /^Organisation/ })).toHaveCount(0);
@@ -407,8 +403,14 @@ test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en dou
   await expect(menu.getByRole("link", { name: "Projets", exact: true })).toHaveAttribute("aria-current", "page");
   // La recherche garde l'accès au dépôt. La page projet porte aussi le menu
   // « Statut du projet » (plan 28) : la recherche se vise par son nom.
-  await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", { name: /Rechercher dans SYLAS/ }).fill("Déposer");
+  // Le raccourci n'existe qu'une fois la page hydratée : on le retente jusqu'à voir la recherche (avant le style
+  // Givre, le clic sur « Déplier le menu » en tête de ce parcours faisait attendre l'hydratation).
+  const search = page.getByRole("combobox", { name: /Rechercher dans SYLAS/ });
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(search).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await search.fill("Déposer");
   await expect(page.getByRole("option", { name: /Déposer un texte ou un document/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -424,6 +426,7 @@ test("plan 02 : le menu sans « Domaines », sans Organisation ni Projets en dou
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
+  // La suite de ce fichier a été écrite avec le menu compact : on le replie ici, et il le reste.
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/reglages/apparence") && r.ok()),
     page.getByRole("button", { name: "Replier le menu" }).click(),
