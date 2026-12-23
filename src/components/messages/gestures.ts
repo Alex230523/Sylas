@@ -69,7 +69,11 @@ export function useGestures({ onSwipeLeft, onSwipeRight, onLongPress, onDoubleTa
         window.clearTimeout(timer.current);
         start.current = null;
         setOffset(0);
-        if (!s) return;
+        if (!s) {
+          // Le doigt se lève après un appui long : sans cela, le clic qui suit presserait le bouton apparu dessous.
+          if (consumed.current && e.cancelable) e.preventDefault();
+          return;
+        }
         const dx = e.changedTouches[0]!.clientX - s.x;
         if (s.axis === "x") {
           consumed.current = true;

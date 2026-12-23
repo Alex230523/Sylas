@@ -26,6 +26,8 @@ Suite de 10A ([note E](2026-12-23-e-v7-reponses-attendues.md)). Écrans aux jeto
 - `/messages?fil=…#bulle-…` ouvre un message précis (dix pages remontées au plus).
 - Tests : `transformations.integration.ts` (12), `a-traiter.integration.ts` (3), `v7-transformer.spec.ts` (3). Tests
   d'Aujourd'hui adaptés au nouveau nom de la carte ; `MailList`, sans emploi, est retiré.
+- Corrigé en chemin : lever le doigt après un appui long pressait le bouton apparu dessous (Messages) ; après l'insertion
+  d'une image, le curseur n'allait pas toujours dans « Texte alternatif » (Mails).
 
 ## Limites
 

@@ -135,6 +135,15 @@ export function BlockEditor({
   const refs = useRef(new Map<string, HTMLElement>());
   const imageInput = useRef<HTMLInputElement>(null);
   const imageTarget = useRef<{ at: number; replace: boolean } | null>(null);
+  // Le champ n'existe qu'une fois l'image affichée : on attend ce rendu-là, quel que soit le temps qu'il prend.
+  const altToFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!altToFocus.current) return;
+    const input = document.querySelector<HTMLInputElement>(`#bloc-${altToFocus.current} .image-tools input`);
+    if (!input) return;
+    altToFocus.current = null;
+    input.focus();
+  });
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState("");
   // Le document peut changer pendant l'envoi d'une image (on continue d'écrire) : l'insertion part du plus récent.
@@ -242,7 +251,7 @@ export function BlockEditor({
       setAnnounce("Image insérée : ajoute son texte alternatif.");
       setFocus(null);
       setSelected(block.id);
-      requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`#bloc-${block.id} .image-tools input`)?.focus());
+      altToFocus.current = block.id;
     } catch (error) {
       setImageError((error as Error).message || "L'image n'a pas pu être ajoutée.");
     } finally {

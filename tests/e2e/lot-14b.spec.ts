@@ -628,17 +628,17 @@ test("plan 09 : capture pleine largeur (tâche, note, rendez-vous), deux colonne
   const box = async (id: string) => (await page.locator(`#${id}`).boundingBox())!;
   const capture = page.getByRole("region", { name: "Capture rapide" });
   const c = (await capture.boundingBox())!;
-  // À gauche : fil, sport, puis À valider et Mails côte à côte, Notifications dessous.
+  // À gauche : fil, sport, puis À valider, À traiter (étape 10B : mails, messages, relances) et Notifications.
   const fil = await box("fil");
   const propositions = await box("propositions");
-  const mails = await box("mails");
+  const todo = await box("attente");
   const notifications = await box("notifications");
-  expect(Math.abs(propositions.y - mails.y)).toBeLessThan(2);
-  expect(propositions.x).toBeLessThan(mails.x);
+  expect(Math.abs(propositions.x - todo.x)).toBeLessThan(2);
+  expect(todo.y).toBeGreaterThan(propositions.y);
   expect(Math.abs(notifications.x - fil.x)).toBeLessThan(2);
-  expect(notifications.y).toBeGreaterThan(mails.y);
-  // À droite : À savoir, habitudes, tâches, puis qui attend quoi, dans cet ordre.
-  const right = ["a-savoir", "habitudes", "taches", "attente"];
+  expect(notifications.y).toBeGreaterThan(todo.y);
+  // À droite : À savoir, habitudes, puis tâches, dans cet ordre.
+  const right = ["a-savoir", "habitudes", "taches"];
   const boxes = await Promise.all(right.map(box));
   for (const b of boxes) expect(b.x).toBeGreaterThan(fil.x + fil.width);
   for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
