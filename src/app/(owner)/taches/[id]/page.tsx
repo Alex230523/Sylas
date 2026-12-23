@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SourceLinks } from "@/components/transform/source-links";
 import { notFound } from "next/navigation";
 import { formatDateTime } from "@/components/format";
 import { ContextChip, Panel } from "@/components/hud";
@@ -111,6 +112,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             />
           </Panel>
           <Panel id="liens" title="Liens" span={12}>
+            <SourceLinks itemId={task.id} only="messages" />
             <LinkManager
               itemId={task.id}
               links={links.map((l) => ({ linkId: l.linkId, label: l.label, item: l.item }))}

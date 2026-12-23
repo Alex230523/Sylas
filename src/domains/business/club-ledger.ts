@@ -10,7 +10,9 @@
  * La saison sportive (septembre à août, `seasonOf`) borne ce qui est compté pour la saison.
  */
 
-export type FundingStage = "promised" | "granted";
+/** Une opportunité (étape 10B) n'est ni promise ni accordée : elle ne compte dans aucun total. */
+export const FUNDING_STAGES = ["opportunity", "promised", "granted"] as const;
+export type FundingStage = (typeof FUNDING_STAGES)[number];
 
 export type FundingLine = {
   id: string;
@@ -110,7 +112,7 @@ export function seasonFunding(
     promisedEur: round2(mine.reduce((n, l) => n + (l.figures.promisedEur ?? 0), 0)),
     promisedWithoutAmount: mine.filter((l) => l.line.stage === "promised" && l.line.amountEur === null).length,
     receivedEur: round2(mine.reduce((n, l) => n + l.figures.receivedInSeasonEur, 0)),
-    count: mine.length,
+    count: mine.filter((l) => l.line.stage !== "opportunity").length,
   };
 }
 

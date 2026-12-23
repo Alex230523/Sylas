@@ -196,7 +196,7 @@ export function FundingForm({
                 name: value(data, "name"),
                 // Plan unique 32 : une promesse peut ne pas avoir de montant.
                 amountEur: value(data, "amountEur") ? Number(value(data, "amountEur")) : null,
-                stage: value(data, "stage") === "promised" ? "promised" : "granted",
+                stage: value(data, "stage"),
                 reportOn: optional(data, "reportOn"),
                 renewalOn: optional(data, "renewalOn"),
                 perYear: sponsor && data.get("perYear") === "on",
@@ -227,6 +227,7 @@ export function FundingForm({
         <select className="input select" name="stage" defaultValue="granted">
           <option value="granted">Accordé</option>
           <option value="promised">Promis, pas encore confirmé</option>
+          <option value="opportunity">Opportunité, rien de promis</option>
         </select>
       </label>
       {sponsor ? (

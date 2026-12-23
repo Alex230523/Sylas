@@ -3,6 +3,7 @@ import { Empty, Tag } from "@/components/hud";
 import { ParcelStatus } from "@/components/mail/mail-detail";
 import { FicheButton, FicheHost } from "@/components/today/fiche-dialog";
 import { formatDateTime, formatDay } from "@/components/format";
+import { TransformButton } from "@/components/transform/transform-dialog";
 import { SplitPane } from "@/components/split-pane";
 import { AccountSelect } from "@/components/mail/account-select";
 import { CategoryPicker } from "@/components/mail/category-picker";
@@ -503,6 +504,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                     snooze={snooze ? snooze.toISOString() : null}
                     snoozeChoices={choices}
                   />
+                  <TransformButton key={(lastIncoming ?? latest).itemId} source={{ type: "mail", id: (lastIncoming ?? latest).itemId }} />
                   {/* Le dernier message est d'Alex : il peut demander à suivre la réponse après coup. */}
                   {latest.folder === "sent" && !followed && <FollowButton mailId={latest.itemId} />}
                   <Link className="btn small" href={`/mails/${latest.itemId}`}>

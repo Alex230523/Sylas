@@ -235,6 +235,11 @@ export const EVENT_SCHEMAS = {
     queued: count,
   }),
   "mail.undone": z.object({ operations: count }),
+  // Étape 10B : d'où et vers quoi, jamais le contenu ni le titre.
+  "communication.transformed": z.object({
+    from: z.enum(["mail", "message"]),
+    to: z.enum(["task", "event", "note", "expense", "application", "contact", "document", "booking", "sponsor"]),
+  }),
   // Étape 10A : ce qui change dans un suivi « en attente de réponse », jamais qui ni quoi.
   "mail.followup_changed": z.object({
     change: z.enum([
@@ -591,6 +596,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.triaged": "Mail trié",
   "mail.reply_queued": "Réponse à envoyer",
   "mail.sent": "Mail envoyé",
+  "communication.transformed": "Mail ou message transformé en élément",
   "mail.followup_changed": "Mails : suivi d'une réponse attendue",
   "mail.composition_saved": "Mails : brouillon enregistré",
   "mail.composition_queued": "Mails : nouveau mail à envoyer",

@@ -128,7 +128,7 @@ test("ajoute une passkey, ce qui ouvre la page Aujourd'hui", async () => {
   }
   // Plan unique 11 : zéro donnée, chaque panneau le dit au lieu de rester vide.
   await expect(page.getByRole("region", { name: /^Tâches/ }).getByText(/^Rien d'urgent/)).toBeVisible();
-  await expect(page.getByRole("region", { name: /^Qui attend quoi/ }).getByText(/^Personne n'attend rien de toi/)).toBeVisible();
+  await expect(page.getByRole("region", { name: /^À traiter/ }).getByText(/^Personne n'attend rien de toi/)).toBeVisible();
   // Le bloc du haut suit le moment choisi : briefing le matin, bilan le soir.
   const moments = page.getByRole("group", { name: "Moment de la journée" });
   await moments.getByRole("button", { name: "Matin" }).click();

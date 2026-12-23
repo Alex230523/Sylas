@@ -5,6 +5,7 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { notificationExists, notify } from "../../lib/notifications/notifications";
 import { isLocalDate } from "../../lib/time";
+import { FUNDING_STAGES, type FundingStage } from "./club-ledger";
 import {
   ALLOWANCE_KINDS,
   ALLOWANCE_LABELS,
@@ -240,7 +241,7 @@ export type Funding = {
   kind: FundingKind;
   name: string;
   /** Plan unique 32 : promis ou accordé ; le montant peut manquer pour une promesse. */
-  stage: "promised" | "granted";
+  stage: FundingStage;
   amountEur: number | null;
   perYear: boolean;
   payment: string | null;
@@ -263,7 +264,7 @@ export async function listFunding(db: Queryable, contextId: string): Promise<Fun
     context_id: string;
     kind: FundingKind;
     name: string;
-    stage: "promised" | "granted";
+    stage: FundingStage;
     amount_eur: string | null;
     per_year: boolean;
     payment: string | null;
@@ -312,7 +313,7 @@ const fundingFields = {
   name: text(120),
   // Plan unique 32 : une promesse peut ne pas avoir de montant encore.
   amountEur: z.coerce.number().min(0).max(10_000_000).multipleOf(0.01).nullable(),
-  stage: z.enum(["promised", "granted"]),
+  stage: z.enum(FUNDING_STAGES),
   reportOn: localDateSchema.nullish(),
   renewalOn: localDateSchema.nullish(),
   perYear: z.boolean(),
@@ -331,7 +332,7 @@ export const fundingSchema = z.object({
   kind: z.enum(FUNDING_KINDS),
   ...fundingFields,
   perYear: z.boolean().default(false),
-  stage: z.enum(["promised", "granted"]).default("granted"),
+  stage: z.enum(FUNDING_STAGES).default("granted"),
 });
 // Sans valeur par défaut : une modification partielle ne doit pas remettre « par an » à faux.
 export const fundingPatchSchema = z

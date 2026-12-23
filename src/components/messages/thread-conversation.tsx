@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "../dialog";
+import { TransformDialog } from "../transform/transform-dialog";
 import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
 import type { Gestures } from "@/domains/messages/alert-rules";
@@ -116,6 +117,7 @@ export function ThreadConversation({
   onArchived: () => void;
 }) {
   const [menu, setMenu] = useState<Entry | null>(null);
+  const [transforming, setTransforming] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -189,6 +191,25 @@ export function ThreadConversation({
       keepFrom.current = null;
     } else if (atBottom.current) node.scrollTop = node.scrollHeight;
   }, [entries]);
+
+  // Un lien vers un message précis (`#bulle-…`, étape 10B) : on remonte jusqu'à lui, dix pages au plus, puis on le montre.
+  const wanted = useRef(typeof window === "undefined" ? "" : (/^#bulle-([0-9a-f-]{36})$/.exec(window.location.hash)?.[1] ?? ""));
+  const pagesUp = useRef(0);
+  useEffect(() => {
+    if (!wanted.current || !entries.length) return;
+    const node = document.getElementById(`bulle-${wanted.current}`);
+    if (node) {
+      wanted.current = "";
+      atBottom.current = false;
+      node.dataset.target = "true";
+      node.scrollIntoView({ block: "center" });
+    } else if (hasMore && pagesUp.current < 10) {
+      pagesUp.current += 1;
+      void loadOlder(entries[0]!);
+    } else wanted.current = "";
+    // `loadOlder` change à chaque rendu ; seule l'arrivée de messages relance la recherche.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, hasMore]);
 
   const markRead = useCallback(
     (upTo: string) => {
@@ -466,9 +487,14 @@ export function ThreadConversation({
             // La fenêtre se ferme d'abord : sinon elle reprendrait le focus au champ de réponse.
             window.setTimeout(() => quote(chosen), 0);
           }}
+          onTransform={() => {
+            setTransforming(menu.id);
+            setMenu(null);
+          }}
           onClose={() => setMenu(null)}
         />
       )}
+      {transforming && <TransformDialog source={{ type: "message", id: transforming }} onClose={() => setTransforming(null)} />}
       {infos && (
         <ThreadInfos
           title={title}
@@ -543,12 +569,14 @@ function BubbleMenu({
   platform,
   appLink,
   onReply,
+  onTransform,
   onClose,
 }: {
   entry: Entry;
   platform: string;
   appLink: string;
   onReply: () => void;
+  onTransform: () => void;
   onClose: () => void;
 }) {
   const [status, setStatus] = useState("");
@@ -559,6 +587,9 @@ function BubbleMenu({
         <div className="cluster">
           <button type="button" className="btn" onClick={onReply}>
             Répondre
+          </button>
+          <button type="button" className="btn" onClick={onTransform}>
+            Transformer en…
           </button>
           {entry.text && (
             <button

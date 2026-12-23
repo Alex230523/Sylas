@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SourceLinks } from "@/components/transform/source-links";
 import { notFound } from "next/navigation";
 import { formatAgo, formatDateTime, formatDay, formatDayLong } from "@/components/format";
 import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/hud";
@@ -725,6 +726,7 @@ export default async function PersonPage({
 
   const linksPanel = (
     <Panel id="liens" title="Liens" aside={<b>{links.length}</b>}>
+      <SourceLinks itemId={person.id} only="messages" />
       <LinkManager
         itemId={person.id}
         links={links.map((l) => ({

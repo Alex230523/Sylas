@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SourceLinks } from "@/components/transform/source-links";
 import { notFound } from "next/navigation";
 import { formatDateTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
@@ -62,6 +63,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
         )}
       </p>
       <h1 className="sr">{note.title}</h1>
+      <SourceLinks itemId={note.id} />
       {note.memoStatus && (
         <p className="alert" data-tone={note.memoStatus === "failed" ? "warning" : undefined} role="status">
           Mémo vocal : {MEMO_STATUS[note.memoStatus]}

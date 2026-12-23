@@ -51,7 +51,7 @@ export const LEGACY_VIEW_CATEGORY: Record<string, string> = {
  * Conversation en attente (V7 M6) : jusqu'à l'instant choisi, sauf si un nouveau mail est arrivé depuis la mise en
  * attente — une réponse ne reste jamais cachée.
  */
-const SNOOZED = `EXISTS (SELECT 1 FROM mail_snoozes sz WHERE sz.connector_id = m.connector_id AND sz.thread_key = coalesce(m.thread_id, m.provider_id)
+export const SNOOZED = `EXISTS (SELECT 1 FROM mail_snoozes sz WHERE sz.connector_id = m.connector_id AND sz.thread_key = coalesce(m.thread_id, m.provider_id)
                    AND sz.until > now()
                    AND NOT EXISTS (SELECT 1 FROM mail_messages nw WHERE nw.connector_id = sz.connector_id
                                      AND coalesce(nw.thread_id, nw.provider_id) = sz.thread_key AND nw.folder <> 'sent'

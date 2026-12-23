@@ -23,6 +23,7 @@ import * as notes from "./notes";
 import * as organization from "./organization";
 import * as sport from "./sport";
 import * as tasks from "./tasks";
+import * as transform from "./transform";
 import * as travel from "./travel";
 
 /**
@@ -172,6 +173,7 @@ const ACTIONS = {
   "mail.manage": mail.manageMailsAction,
   "mail.undo": mail.undoMailsAction,
   "mail.snooze": mail.snoozeMailsAction,
+  "communication.transform": transform.transformAction,
   "mail.followup.start": mail.startFollowupAction,
   "mail.followup.update": mail.updateFollowupAction,
   "mail.followup.close": mail.closeFollowupAction,

@@ -154,7 +154,7 @@ test("réponse possible sur WhatsApp : proposée avec son motif, tranchée depui
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   await page.goto("/");
-  const today = page.getByRole("region", { name: "Qui attend quoi" });
+  const today = page.getByRole("region", { name: /^À traiter/ });
   const proposal = today.getByRole("region", { name: /Réponse possible sur WhatsApp : Commande des maillots/ });
   await expect(proposal).toBeVisible();
   await proposal.scrollIntoViewIfNeeded();

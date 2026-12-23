@@ -69,29 +69,36 @@ code existe.
 
 ## Mails (M)
 
-| Réf. | Exigence                                                                                                            | État de départ                                                | Étape   |
-| ---- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------- |
-| M2   | Matrice des capacités par connecteur et compte                                                                      | Fait (code) ; comptes réels à vérifier                        | 01      |
-| M3   | Références visuelles traduites                                                                                      | Fait ([audit](AUDIT-01.md#7-références-visuelles))            | 01      |
-| M4   | Géométrie, thème verre, fond, transparence, thèmes, rail 72 px, poignées, tag projet                                | Absent                                                        | 03      |
-| M5   | Second menu : Important, Boîte de réception, Projets, Catégories, dossiers ; étoile manuelle                        | Partiel (8 vues)                                              | 04 / 05 |
-| M5   | 22 catégories (dont Factures, Billets, Commandes, Newsletters déjà là), règles fil / adresse / domaine              | Partiel                                                       | 02 / 05 |
-| M5   | Propositions Tâche, Événement, Finances, Voyage depuis un mail, après validation                                    | Partiel (tâche liée, facture payée, colis)                    | 10      |
-| M6   | Liste à droite, ligne par conversation, Extrait / Résumé IA, actions au survol, sélection multiple, clic droit      | Partiel (liste simple)                                        | 05      |
-| M6   | Mise en attente personnelle des mails (pas des messages)                                                            | Absent                                                        | 05      |
-| M7   | Lecture synchronisée Gmail / Outlook à l'ouverture visible ; annulation 20 s ; file durable                         | Absent (`mark_read` jamais mis en file)                       | 05      |
-| M8   | Fiche flottante 336 px, résolution d'identité sans le nom seul, fiche complète, liens vers le fil exact             | Partiel (contact de l'expéditeur)                             | 04 / 05 |
-| M8   | Types de relation par famille, statistiques de relation fermées par défaut                                          | Absent                                                        | 02 / 04 |
-| M9   | Mouvements communs, réduction de mouvement, gestes iPhone                                                           | Absent                                                        | 03      |
-| M10  | Assistant de rédaction commun (FR, EN, NL), soulignements, reformulations, style personnel                          | Absent                                                        | 07      |
-| M11  | Fenêtres de composition flottantes, nouveau mail, contrôle avant envoi                                              | Livré pour le nouveau mail (07A)                              | 07      |
-| M11  | Bouton cliquable de bout en bout, 17 capacités, signatures contextuelles, versions                                  | Absent                                                        | 07      |
-| M12  | En attente de réponse, réponse sur une autre plateforme, Transformer en…, recherche en langage naturel, Aujourd'hui | Partiel (recherche : 08A ; 12.1 : 10A ; restent 12.2 et 12.4) | 08 / 10 |
-| M13  | Livraison par lots et recette complète                                                                              | —                                                             | 10      |
+| Réf. | Exigence                                                                                                            | État de départ                                              | Étape   |
+| ---- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------- |
+| M2   | Matrice des capacités par connecteur et compte                                                                      | Fait (code) ; comptes réels à vérifier                      | 01      |
+| M3   | Références visuelles traduites                                                                                      | Fait ([audit](AUDIT-01.md#7-références-visuelles))          | 01      |
+| M4   | Géométrie, thème verre, fond, transparence, thèmes, rail 72 px, poignées, tag projet                                | Absent                                                      | 03      |
+| M5   | Second menu : Important, Boîte de réception, Projets, Catégories, dossiers ; étoile manuelle                        | Partiel (8 vues)                                            | 04 / 05 |
+| M5   | 22 catégories (dont Factures, Billets, Commandes, Newsletters déjà là), règles fil / adresse / domaine              | Partiel                                                     | 02 / 05 |
+| M5   | Propositions Tâche, Événement, Finances, Voyage depuis un mail, après validation                                    | Livré (10B)                                                 | 10      |
+| M6   | Liste à droite, ligne par conversation, Extrait / Résumé IA, actions au survol, sélection multiple, clic droit      | Partiel (liste simple)                                      | 05      |
+| M6   | Mise en attente personnelle des mails (pas des messages)                                                            | Absent                                                      | 05      |
+| M7   | Lecture synchronisée Gmail / Outlook à l'ouverture visible ; annulation 20 s ; file durable                         | Absent (`mark_read` jamais mis en file)                     | 05      |
+| M8   | Fiche flottante 336 px, résolution d'identité sans le nom seul, fiche complète, liens vers le fil exact             | Partiel (contact de l'expéditeur)                           | 04 / 05 |
+| M8   | Types de relation par famille, statistiques de relation fermées par défaut                                          | Absent                                                      | 02 / 04 |
+| M9   | Mouvements communs, réduction de mouvement, gestes iPhone                                                           | Absent                                                      | 03      |
+| M10  | Assistant de rédaction commun (FR, EN, NL), soulignements, reformulations, style personnel                          | Absent                                                      | 07      |
+| M11  | Fenêtres de composition flottantes, nouveau mail, contrôle avant envoi                                              | Livré pour le nouveau mail (07A)                            | 07      |
+| M11  | Bouton cliquable de bout en bout, 17 capacités, signatures contextuelles, versions                                  | Absent                                                      | 07      |
+| M12  | En attente de réponse, réponse sur une autre plateforme, Transformer en…, recherche en langage naturel, Aujourd'hui | Partiel (recherche : 08A ; 12.1 : 10A ; 12.2 et 12.4 : 10B) | 08 / 10 |
+| M13  | Livraison par lots et recette complète                                                                              | —                                                           | 10      |
 
 ## Avancement
 
 L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape a livré, avec sa preuve.
+
+### Étape 10B — en revue (Transformer en…, À traiter)
+
+| Réf.    | Livré                                                                                                                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M12, M5 | 12.2 Transformer en… : neuf destinations depuis un mail ou un message, préremplissage, manques nommés, confirmation unique, lien retour exact, doublons évités ; dépense reliée et non créée ; candidature = dossier de Tâches |
+| M12     | 12.4 Aujourd'hui › À traiter : mails, messages, relances ; une ligne par échange avec ses motifs, compteurs vérifiables, ordre expliqué, « Traité » ; rien marqué lu                                                           |
 
 ### Étape 10A — en revue (en attente de réponse)
 

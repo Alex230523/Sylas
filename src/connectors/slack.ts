@@ -22,7 +22,7 @@ import type { Keyring } from "../lib/crypto/field-encryption";
  * Connecteur « Slack » (lot 20), en lecture seule, toutes les 10 minutes :
  * relève les messages privés restés sans réponse (les 30 conversations les
  * plus actives) et les mentions des 14 derniers jours auxquelles Alex n'a pas
- * répondu, pour « Qui attend quoi ». Rien n'est envoyé à une IA.
+ * répondu, pour « À traiter ». Rien n'est envoyé à une IA.
  *
  * Coût en requêtes par passage : une liste, une lecture par conversation,
  * une recherche, une lecture par mention — sous les limites d'une application

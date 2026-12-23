@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SourceLinks } from "@/components/transform/source-links";
 import { notFound, redirect } from "next/navigation";
 import { formatDateTime } from "@/components/format";
 import { ContextChip, Empty, Panel } from "@/components/hud";
@@ -128,6 +129,7 @@ export default async function ItemPage({
           </ul>
         </Panel>
         <Panel id="liens" title="Liens" aside={<b>{links.length}</b>} span={6}>
+          <SourceLinks itemId={item.id} only="messages" />
           <LinkManager
             itemId={item.id}
             links={links.map((l) => ({

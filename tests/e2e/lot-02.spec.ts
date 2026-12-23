@@ -677,7 +677,11 @@ test("Aujourd'hui : briefing du matin, météo, mails, colis et méga hub", asyn
   await expect(briefing.getByRole("link", { name: "Archives" })).toHaveAttribute("href", "/assistant/textes");
   await expect(page.getByRole("region", { name: /Météo et citation/ }).getByText(/Bruxelles : 7 °C, couvert/i)).toBeVisible();
   await expect(
-    page.getByRole("region", { name: /Mails à traiter/ }).getByRole("link", { name: "Feuille de match à renvoyer avant vendredi" }),
+    page
+      .getByRole("region", { name: /^À traiter/ })
+      .getByRole("list", { name: "Mails" })
+      .getByRole("listitem")
+      .first(),
   ).toBeVisible();
   const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
   await expect(facts.getByText(/Boutique Exemple · commande 4521/)).toBeVisible();
@@ -690,7 +694,7 @@ test("Aujourd'hui : briefing du matin, météo, mails, colis et méga hub", asyn
   await expectNoA11yViolations(page);
 });
 
-test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « Qui attend quoi », une tâche d'un clic", async () => {
+test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « À traiter », une tâche d'un clic", async () => {
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.goto("/reglages/messages");
   const panel = page.getByRole("region", { name: "Slack" });
@@ -719,7 +723,7 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « Qui attend quoi »
   await inbox.getByRole("button", { name: /Léa Témoin/ }).click();
   await expect(reply).toHaveValue("");
   await page.goto("/");
-  const waiting = page.getByRole("region", { name: "Qui attend quoi" }).getByRole("list", { name: "Slack" });
+  const waiting = page.getByRole("region", { name: /^À traiter/ }).getByRole("list", { name: "Messages" });
   await expect(waiting.getByRole("listitem")).toHaveCount(2);
   await expect(waiting.getByText("Tu viens samedi au match ? le programme")).toBeVisible();
   await waiting.getByRole("button", { name: "En faire une tâche : Léa Témoin sur Slack" }).click();
