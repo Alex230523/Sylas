@@ -22,6 +22,7 @@ import { ProjectsPanel } from "@/components/today/projects";
 import { WeekPanel } from "@/components/today/week";
 import { FinancesPanel } from "@/components/today/finances";
 import { SportViews } from "@/components/today/sport-views";
+import { SportWeekSummary } from "@/components/today/sport-week";
 import { acceptedOverlaps, dismissedOverlapSuggestions, flexibleEvents } from "@/domains/calendar/overlaps";
 import { eventsWithSyncTrouble } from "@/domains/calendar/outbox";
 import { slotKey } from "@/lib/overlaps";
@@ -31,7 +32,7 @@ import { metricCoverage, readMetric, readSleepHours } from "@/domains/health/met
 import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
-import { addDays, daysBetween, isoWeek, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "@/lib/time";
+import { addDays, daysBetween, isoWeek, localDate, localTime, startOfLocalDay, zonedTimeToInstant } from "@/lib/time";
 import {
   briefingHighlights,
   conflictSuggestion,
@@ -45,6 +46,7 @@ import {
   weekOverview,
   type MoveLock,
   sportSeries,
+  sportWeek,
   type Moment,
   type UpcomingItem,
 } from "@/lib/today";
@@ -149,8 +151,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const now = new Date();
   const today = localDate(now);
   const tomorrow = addDays(today, 1);
-  const monday = startOfWeek(today);
-  const sunday = addDays(monday, 6);
+  // Style Givre : la semaine d'Aujourd'hui commence aujourd'hui (« Les 7 prochains jours »), plus le lundi.
+  const weekEnd = addDays(today, 6);
   const [notifications, contexts, modules, connectors, categories, todayEvents, weekEvents, tomorrowEvents, taskCounts, aiSettings] =
     await Promise.all([
       listNotifications(pool, { unreadOnly: true, limit: 5 }),
@@ -159,7 +161,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       listConnectors(pool),
       listCategories(pool),
       listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(tomorrow)),
-      listOccurrences(pool, startOfLocalDay(monday), startOfLocalDay(addDays(monday, 7))),
+      listOccurrences(pool, startOfLocalDay(today), startOfLocalDay(addDays(today, 7))),
       listOccurrences(pool, startOfLocalDay(tomorrow), startOfLocalDay(addDays(tomorrow, 1))),
       countTaskViews(pool, today),
       getAiSettings(pool),
@@ -526,7 +528,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             ? "task"
             : null;
   const week = weekOverview(
-    monday,
+    today,
     (agendaOn ? weekEvents : []).map((o) => ({
       slotKey: weekSlotKey(o),
       eventId: o.eventId,
@@ -543,7 +545,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       vacationHref: vacationHref(o.contextId, localDate(o.start)),
     })),
     openTasks
-      .filter((t) => t.dueOn && t.dueOn >= monday && t.dueOn <= sunday)
+      .filter((t) => t.dueOn && t.dueOn >= today && t.dueOn <= weekEnd)
       .map((t) => ({ id: t.id, title: t.title, dueOn: t.dueOn!, contextId: t.contextId, contextColor: t.contextColor })),
     acceptedPairs,
   );
@@ -1043,6 +1045,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   </p>
                 )}
                 {plan?.kind === "done" && <p>Séance du jour faite{plan.routine ? ` : ${plan.routine.name}` : ""}. ✓</p>}
+                {sportOn && rotation && <SportWeekSummary week={sportWeek(workoutDays, today, rotation.trainingWeekdays)} />}
                 <SportViews
                   series={
                     sportOn && rotation
@@ -1262,6 +1265,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 </Empty>
               ) : (
                 <HabitChecklist
+                  compact
                   day={today}
                   habits={todayHabits.map((h) => ({
                     id: h.habit.id,

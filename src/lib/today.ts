@@ -178,14 +178,14 @@ export function findConflicts(events: WeekEvent[], accepted: ReadonlySet<string>
   return pairs;
 }
 
-/** Les sept jours à partir de `monday`, avec leurs rendez-vous, échéances, conflits et charge. */
+/** Les sept jours à partir de `from` (aujourd'hui sur la page Aujourd'hui), avec leurs rendez-vous, échéances, conflits et charge. */
 export function weekOverview(
-  monday: string,
+  from: string,
   events: WeekEvent[],
   deadlines: WeekDeadline[],
   accepted: ReadonlySet<string> = new Set(),
 ): WeekDay[] {
-  return Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => {
+  return Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((day) => {
     const dayEvents = events
       .filter((e) => (e.allDay ? localDate(e.start) <= day && day < localDate(e.end) : localDate(e.start) === day))
       .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime());
@@ -437,6 +437,48 @@ export function sportSeries(
       label: s.label,
       value: Math.round(within(s).reduce((n, w) => n + (w.sport === "running" ? (w.distanceM ?? 0) : 0), 0) / 100) / 10,
     })),
+  };
+}
+
+export type SportWeekMark = "done" | "planned" | "missed" | "rest";
+export type SportWeekDay = { day: string; today: boolean; gym: SportWeekMark; run: SportWeekMark };
+export type SportWeek = {
+  days: SportWeekDay[];
+  gymDone: number;
+  /** Nombre de jours d'entraînement par semaine ; null sans jour fixe. */
+  gymTarget: number | null;
+  runKm: number;
+  runs: number;
+};
+
+/**
+ * La semaine de sport en cours, du lundi au dimanche (bloc « Santé et sport », style Givre) :
+ * pour la salle et pour la course, ce qui est fait, prévu, manqué ou au repos chaque jour.
+ * « Prévu » et « manqué » n'existent que pour la salle, qui a ses jours fixes
+ * (`trainingWeekdays`, 1 = lundi) ; une course n'a pas de jour prévu.
+ */
+export function sportWeek(
+  workouts: readonly { day: string; sport: string; distanceM: number | null; gym: boolean }[],
+  today: string,
+  trainingWeekdays: readonly number[],
+): SportWeek {
+  const monday = startOfWeek(today);
+  const inWeek = workouts.filter((w) => w.day >= monday && w.day <= today);
+  const gymDays = new Set(inWeek.filter((w) => w.gym).map((w) => w.day));
+  const runs = inWeek.filter((w) => w.sport === "running");
+  const runDays = new Set(runs.map((w) => w.day));
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(monday, i);
+    const training = trainingWeekdays.includes(i + 1);
+    const gym: SportWeekMark = gymDays.has(day) ? "done" : !training ? "rest" : day < today ? "missed" : "planned";
+    return { day, today: day === today, gym, run: runDays.has(day) ? ("done" as const) : ("rest" as const) };
+  });
+  return {
+    days,
+    gymDone: gymDays.size,
+    gymTarget: trainingWeekdays.length || null,
+    runKm: Math.round(runs.reduce((n, w) => n + (w.distanceM ?? 0), 0) / 100) / 10,
+    runs: runs.length,
   };
 }
 

@@ -29,15 +29,19 @@ export type HabitCheck = {
   measure?: { kind: HabitMeasure; day: string; value: number | null } | null;
 };
 
-export function HabitChecklist({ day, habits }: { day: string; habits: HabitCheck[] }) {
+/**
+ * `compact` (Aujourd'hui, style Givre) : les habitudes simples deviennent une grille de pastilles, le nom dessous ;
+ * une habitude mesurée garde sa ligne entière, avec sa jauge et sa saisie.
+ */
+export function HabitChecklist({ day, habits, compact = false }: { day: string; habits: HabitCheck[]; compact?: boolean }) {
   const { busy, error, run } = useAction();
   return (
     <div className="stack" style={{ gap: 4 }}>
-      <ul className="list" style={{ gap: 0 }}>
+      <ul className={compact ? "list habit-circles" : "list"} style={{ gap: compact ? undefined : 0 }}>
         {habits.map((h) => {
           const done = h.state === "done";
           return (
-            <li key={h.id} className="task">
+            <li key={h.id} className="task" data-measured={h.measure ? "" : undefined}>
               <button
                 type="button"
                 className="check"
