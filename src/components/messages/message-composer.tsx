@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { api, ApiError } from "@/components/use-api";
 import { useTextAssistant } from "@/components/writing/text-assistant";
 import styles from "./inbox.module.css";
@@ -23,6 +23,8 @@ type Send = {
 };
 type Draft = { text: string; revision: number; replyTo: { entryId: string; author: string | null; excerpt: string } | null };
 
+export type ComposerHandle = { quote: (message: NonNullable<Draft["replyTo"]>) => void };
+
 const STATUS: Record<Send["status"], string> = {
   pending: "En cours",
   claimed: "En cours",
@@ -41,6 +43,7 @@ export function MessageComposer({
   link,
   precise,
   autoFocus = false,
+  handle,
 }: {
   conversationKey: string;
   /** Le nom de la personne ou du groupe, tel que l'écran le montre. */
@@ -51,6 +54,8 @@ export function MessageComposer({
   precise: boolean;
   /** Ouvert depuis « Répondre » du résumé : le curseur va dans le champ, rien n'est transmis. */
   autoFocus?: boolean;
+  /** « Répondre » sur un message (geste ou menu) : le cite dans le brouillon et place le curseur. */
+  handle?: Ref<ComposerHandle>;
 }) {
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<Draft["replyTo"]>(null);
@@ -146,6 +151,18 @@ export function MessageComposer({
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void save(value, replyTo), 700);
   }
+
+  useImperativeHandle(handle, () => ({
+    quote: (message) => {
+      if (!loaded) return;
+      if (timer.current) clearTimeout(timer.current);
+      latest.current = { text, replyTo: message };
+      setReplyTo(message);
+      void save(text, message);
+      field.current?.focus();
+      field.current?.scrollIntoView({ block: "nearest" });
+    },
+  }));
 
   // En quittant la conversation, un brouillon pas encore enregistré l'est tout de suite (dans SA conversation).
   const saveRef = useRef(save);

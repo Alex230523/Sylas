@@ -267,6 +267,18 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
       guard: `t.status = 'past' OR NOT EXISTS (SELECT 1 FROM crm_affiliations x WHERE x.person_item_id = $1
                 AND x.organization_item_id = t.organization_item_id AND x.status <> 'past')`,
     },
+    // Communication V7, étape 09D : les compétences suivent la fiche gardée (une fois par terme).
+    "crm_skills.person_item_id": {
+      table: "crm_skills",
+      column: "person_item_id",
+      guard: "NOT EXISTS (SELECT 1 FROM crm_skills x WHERE x.person_item_id = $1 AND lower(btrim(x.label)) = lower(btrim(t.label)))",
+    },
+    // Communication V7, étape 09E : la règle d'alerte suit, sauf si la fiche gardée a déjà la sienne.
+    "message_alert_rules.person_id": {
+      table: "message_alert_rules",
+      column: "person_id",
+      guard: "NOT EXISTS (SELECT 1 FROM message_alert_rules x WHERE x.person_id = $1)",
+    },
     "crm_organization_projects.contact_person_id": { table: "crm_organization_projects", column: "contact_person_id", guard: "true" },
     // Communication V7, étape 04 : la fiche gardée rejoint les listes de la fiche fondue (une fois par liste).
     "crm_list_members.person_id": {

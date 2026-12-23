@@ -35,6 +35,9 @@ export default async function NetworkPage() {
           Toi au centre, tes cercles autour. La distance est une suggestion tirée des faits (échanges, rencontres, cercle déclaré) ; «
           Pourquoi ici ? » l&apos;explique, et ton choix l&apos;emporte toujours.
         </p>
+        <p>
+          <Link href="/contacts/reseau/chemins">Qui connaît qui →</Link> <Link href="/contacts/competences">Compétences →</Link>
+        </p>
       </div>
 
       <NetworkGraph

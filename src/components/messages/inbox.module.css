@@ -267,3 +267,30 @@
 .pin {
   font-size: 0.8em;
 }
+
+/* 09E : une ligne glissée découvre le nom de son geste ; le défilement vertical reste au navigateur. */
+.swipe {
+  position: relative;
+  overflow: hidden;
+}
+.swipe .row {
+  touch-action: pan-y;
+}
+.swipeHint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  background: var(--bg);
+}
+.swipeHint[data-side="right"] {
+  justify-content: flex-end;
+}
+.swipe[data-armed] .swipeHint {
+  color: var(--accent);
+  background: var(--accent-soft);
+}

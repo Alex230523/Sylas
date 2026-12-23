@@ -1,0 +1,108 @@
+/* V7 C11 : « Qui connaît qui ». Un trajet par bloc ; le trajet visé reste net, les autres s'estompent. */
+.paths,
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.steps {
+  gap: 0;
+}
+.path {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.path[data-active] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.path[data-dim] {
+  border-style: dashed;
+  background: transparent;
+}
+.path[data-dim] .edge {
+  border-left-color: var(--border);
+}
+.path[data-active] .edge > span:first-child {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+.title {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.edge {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 4px 6px;
+  padding: 4px 0 4px 12px;
+  border-left: 2px solid var(--accent);
+  overflow-wrap: anywhere;
+}
+.edge[data-ended],
+.edge[data-via="organisation"] {
+  border-left-style: dashed;
+}
+
+/* Arbre généalogique : cartes en HTML sur des traits SVG, dans un cadre qui défile. */
+.tree {
+  position: relative;
+  overflow: auto;
+  max-height: 78vh;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.canvas {
+  position: relative;
+  margin: 0 auto;
+}
+.lines {
+  position: absolute;
+  inset: 0;
+}
+.line {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2;
+}
+.line[data-kind="union"] {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.line[data-kind="fratrie"],
+.line[data-kind="autre"] {
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+.line[data-ended] {
+  stroke-dasharray: 8 6;
+}
+.node {
+  position: absolute;
+  width: 150px;
+  min-height: 48px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--panel-raised);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.node[data-kind="mention"] {
+  border-style: dashed;
+}
+.node[data-root] {
+  border: 2px solid var(--accent);
+}

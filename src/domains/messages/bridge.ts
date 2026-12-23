@@ -5,6 +5,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import { notify } from "../../lib/notifications/notifications";
+import { alertThreads } from "./alerts";
 import { shareSchema, shareMessage } from "./shared";
 import { ingestThreads, relayBatch, type relayBatchInput } from "./threads";
 
@@ -51,17 +52,8 @@ export async function receiveThreads(db: Queryable, keys: Keyring, input: z.infe
   if (!(await isModuleEnabled(db, "messages"))) throw new AppError("CONFLICT", "Le module Messages est coupé dans SYLAS.");
   return withTransaction(db, async (client) => {
     const result = await ingestThreads(client, keys, relayBatch(input), actor);
-    // Le rattrapage des archives et les messages d'Alex ne sonnent pas ; un fil privé non plus.
-    if (result.freshIncoming)
-      await notify(client, {
-        level: "info",
-        title: "Messages",
-        body: "De nouveaux messages sont arrivés.",
-        source: "messages",
-        href: "/messages",
-        dedupeKey: "messages:nouveaux",
-        push: true,
-      });
+    // Le rattrapage des archives, les messages d'Alex et un fil privé ne sonnent pas ; pour le reste, les règles (09E).
+    await alertThreads(client, keys, result.freshThreads);
     return { added: result.created, updated: result.updated, attached: result.attached, skipped: result.skipped };
   });
 }

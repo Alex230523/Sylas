@@ -1,0 +1,175 @@
+/* V7 C11 : « Évolution ». Le déplacement est une transition vers la prochaine position connue ; mode réduit : instantané. */
+.date {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.date::first-letter {
+  text-transform: uppercase;
+}
+.frame {
+  position: relative;
+  height: min(70vh, 700px);
+  min-height: 340px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+}
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.zoom {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 1;
+}
+.node {
+  transition:
+    transform 700ms ease,
+    opacity 700ms ease;
+  animation: appear 700ms ease;
+}
+.node circle {
+  fill: var(--panel-raised);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.node[data-faded] {
+  opacity: 0.45;
+}
+.node[data-faded] circle {
+  stroke: var(--border-strong);
+}
+.line {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  transition:
+    d 700ms ease,
+    opacity 700ms ease;
+  animation: appear 700ms ease;
+}
+.line[data-strong] {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.line[data-ended] {
+  opacity: 0.35;
+  stroke-dasharray: 8 6;
+}
+.line[data-undated] {
+  stroke-dasharray: 1.5 5;
+  stroke-linecap: round;
+}
+.sector {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text-soft);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+  transition: opacity 700ms ease;
+}
+.sector[data-off] {
+  opacity: 0;
+}
+.me {
+  font-size: 14px;
+  font-weight: 700;
+  fill: var(--panel);
+}
+.initials {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--text);
+}
+.name {
+  font-size: 11px;
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+}
+.bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.narrow {
+  display: none;
+}
+.range {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--accent);
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 900px) {
+  /* Au-dessus de la barre d'onglets du téléphone. */
+  .bar {
+    bottom: 84px;
+  }
+}
+@media (max-width: 640px) {
+  .bar {
+    gap: 0;
+    padding: 8px 10px 0;
+  }
+  .buttons {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .buttons :global(.select) {
+    max-width: 92px;
+    padding-inline: 8px 22px;
+    background-position: right 6px center;
+  }
+  .buttons :global(.btn) {
+    min-width: 36px;
+    padding-inline: 8px;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  /* Masqué à l'œil, pas au lecteur d'écran. */
+  .wide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .narrow {
+    display: inline;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node,
+  .line,
+  .sector {
+    transition: none;
+    animation: none;
+  }
+}

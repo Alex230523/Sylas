@@ -14,6 +14,9 @@ import {
   createRelationType,
   decideLink,
   decideLinkInput,
+  declareRelation,
+  declareRelationInput,
+  endLink,
   endAffiliation,
   endInput,
   endOrganizationProject,
@@ -30,6 +33,7 @@ import {
   removeIdentity,
   removeLink,
 } from "../domains/crm/identities";
+import { addSkill, decideSkill, removeSkill, skillDecisionInput, skillInput } from "../domains/crm/skills";
 import { mailCategoriesInput, setMailCategories } from "../domains/mail/categories";
 import { defineAction } from "./action";
 
@@ -233,4 +237,56 @@ export const setMailCategoriesAction = defineAction({
   agents: "validation",
   input: mailCategoriesInput,
   run: ({ db, actor }, input) => setMailCategories(db, input, actor),
+});
+
+/** Déclarer un lien depuis une fiche (l'autre peut n'être qu'un libellé). Réservé à Alex : une IA suggère par `crm.link.add`. */
+export const declareRelationAction = defineAction({
+  name: "crm.relation.declare",
+  module: "crm",
+  summary: "Déclarer un lien entre une personne et une autre (fiche, mention ou libellé)",
+  effect: "create",
+  agents: "forbidden",
+  input: declareRelationInput,
+  run: ({ db, actor }, input) => declareRelation(db, input, actor),
+});
+
+/** Terminer un lien (il reste dans l'historique). */
+export const endLinkAction = defineAction({
+  name: "crm.link.end",
+  module: "crm",
+  summary: "Terminer un lien entre deux personnes (il reste dans l'historique)",
+  effect: "update",
+  agents: "validation",
+  input: endInput,
+  run: ({ db, actor }, input) => endLink(db, input, actor),
+});
+
+export const addSkillAction = defineAction({
+  name: "crm.skill.add",
+  module: "crm",
+  summary: "Noter une compétence sur une fiche (renseignée ; seul Alex la confirme)",
+  effect: "create",
+  agents: "validation",
+  input: skillInput,
+  run: ({ db, actor }, input) => addSkill(db, input, actor),
+});
+
+export const decideSkillAction = defineAction({
+  name: "crm.skill.decide",
+  module: "crm",
+  summary: "Confirmer une compétence, ou trancher une suggestion",
+  effect: "update",
+  agents: "forbidden",
+  input: skillDecisionInput,
+  run: ({ db, actor }, input) => decideSkill(db, input, actor),
+});
+
+export const removeSkillAction = defineAction({
+  name: "crm.skill.remove",
+  module: "crm",
+  summary: "Retirer une compétence d'une fiche",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ id }),
+  run: ({ db, actor }, input) => removeSkill(db, input.id, actor),
 });

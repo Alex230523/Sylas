@@ -18,6 +18,7 @@ export type ReplyState = "awaiting-me" | "awaiting-them";
 export type Intent =
   | { kind: "met"; place: string | null }
   | { kind: "language"; language: string }
+  | { kind: "skill"; skill: string }
   | { kind: "organizations"; projects: number }
   | { kind: "introduce"; person: string };
 
@@ -36,7 +37,8 @@ export type Plan = {
 
 export type Chip = { key: keyof Plan | "source"; label: string; value?: string };
 
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** L’apostrophe du clavier de l’iPhone (’) se lit comme l’apostrophe droite. */
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/[’ʼ]/g, "'").toLowerCase();
 
 const MONTHS = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
 const NUMBERS: Record<string, number> = { deux: 2, trois: 3, quatre: 4, cinq: 5, plusieurs: 2 };
@@ -176,6 +178,14 @@ export function interpret(question: string, today: string, contexts: readonly Co
     plan.intent = { kind: "language", language: language[1]! };
     take(language[0]);
   }
+  // « Qui peut m'aider en fundraising ? », « Qui s'y connaît en comptabilité parmi les contacts de… ? »
+  const skill = rest.match(
+    /\bqui (?:(?:peut|pourrait|saurait) m'aider (?:en|avec|pour|sur|dans)|s'y connait en) (?:les |le |la |l'|une |un |du |des )?(.+?)(?=\s+(?:parmi|chez|dans)\b|\s*\?|\s*$)/,
+  );
+  if (!plan.intent && skill) {
+    plan.intent = { kind: "skill", skill: restoreCase(question, skill[1]!.trim()) };
+    take(skill[0]);
+  }
   const organizations = rest.match(
     /\b(?:organismes?|organisations?|entreprises?|associations?)\b.*?\b(?:lie|lies|liee|liees|relie|relies)\b.*?\b(\d+|deux|trois|quatre|cinq|plusieurs)\b.*?\bprojets?\b/,
   );
@@ -285,9 +295,11 @@ export function chips(plan: Plan, contexts: readonly ContextOption[] = []): Chip
           ? `Rencontres confirmées${i.place ? ` à ${i.place}` : ""}`
           : i.kind === "language"
             ? `Langue parlée : ${i.language}`
-            : i.kind === "organizations"
-              ? `Organismes liés à ${i.projects} projets ou plus`
-              : `Qui connaît ${i.person}`,
+            : i.kind === "skill"
+              ? `Compétence : ${i.skill}`
+              : i.kind === "organizations"
+                ? `Organismes liés à ${i.projects} projets ou plus`
+                : `Qui connaît ${i.person}`,
     });
   }
   if (plan.sources.length < SOURCES.length)
@@ -333,6 +345,7 @@ export function parsePlan(value: unknown): Plan | null {
     intent = { kind: "met", place: i.place as string | null };
   else if (i && i.kind === "language" && typeof i.language === "string" && i.language.length <= 40)
     intent = { kind: "language", language: i.language };
+  else if (i && i.kind === "skill" && typeof i.skill === "string" && i.skill.length <= 100) intent = { kind: "skill", skill: i.skill };
   else if (i && i.kind === "organizations" && typeof i.projects === "number" && i.projects >= 2 && i.projects <= 20)
     intent = { kind: "organizations", projects: i.projects };
   else if (i && i.kind === "introduce" && typeof i.person === "string" && i.person.length <= 100)

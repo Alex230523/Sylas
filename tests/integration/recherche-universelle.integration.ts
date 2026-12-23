@@ -6,6 +6,7 @@ import { setModuleEnabled } from "@/lib/modules/settings";
 import { receiveThreads } from "@/domains/messages/bridge";
 import { relayBatchInput } from "@/domains/messages/threads";
 import { createPerson, updatePerson } from "@/domains/crm/people";
+import { addSkill, removeSkill } from "@/domains/crm/skills";
 import { searchDirectory } from "@/domains/crm/directory";
 import { recordEncounter } from "@/domains/crm/encounters";
 import { createOrganization } from "@/domains/crm/organizations";
@@ -273,6 +274,17 @@ describe("questions du carnet (C3)", () => {
     expect(everyone.sources[0]!.hits.map((h) => h.title).sort()).toEqual(["Camille Exemple", "Sam Fictif"]);
     await updatePerson(db.pool, camille.id, { languages: [], contextId: null }, owner);
     await updatePerson(db.pool, sam.id, { languages: [] }, owner);
+  });
+
+  it("compétence (09D) : le motif est dit, la disponibilité reste inconnue", async () => {
+    expect((await ask("Qui peut m'aider en fundraising ?")).sources[0]).toMatchObject({ status: "unavailable", hits: [] });
+    const camille = (await searchDirectory(db.pool, { q: "Camille Exemple", limit: 1 })).people[0]!;
+    const { id } = await addSkill(db.pool, { personId: camille.id, label: "Levée de fonds", context: "gala fictif" }, owner);
+    const [contacts] = (await ask("Qui peut m’aider en fundraising ?")).sources;
+    expect(contacts!.hits.map((h) => [h.title, h.detail])).toEqual([
+      ["Camille Exemple", "Levée de fonds : renseignée (gala fictif) · disponibilité inconnue"],
+    ]);
+    await removeSkill(db.pool, id, owner);
   });
 
   it("organismes liés à deux projets : liens vérifiés comptés", async () => {

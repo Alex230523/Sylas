@@ -3,7 +3,7 @@
 import { RemoveShared } from "./share";
 import { MessageComposer } from "./message-composer";
 import { MessageLinks, type Option } from "./links";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CHANNELS, conversations, initialFilter, type Conversation, type Filter } from "@/domains/messages/inbox";
 import { SlackWaitingActions } from "../today/slack-waiting";
@@ -13,6 +13,12 @@ import styles from "./inbox.module.css";
 import { PersonCardButton } from "../crm/person-card";
 import { ThreadConversation } from "./thread-conversation";
 import { MessageRecap, type RecapView } from "./recap";
+import type { Gestures, RowGesture } from "@/domains/messages/alert-rules";
+import type { AlertChoice } from "./alert-mode";
+import type { ComposerHandle } from "./message-composer";
+import { PullToRefresh } from "./pull-refresh";
+import { SWIPE_DISTANCE, useGestures } from "./gestures";
+import { api } from "../use-api";
 
 const stamp = new Intl.DateTimeFormat("fr-BE", {
   timeZone: "Europe/Brussels",
@@ -37,6 +43,9 @@ export function MessageInbox({
   initialSelected,
   recap,
   relay,
+  gestures,
+  alerts,
+  replyFirst = false,
 }: {
   items: Conversation[];
   contacts: Option[];
@@ -52,15 +61,26 @@ export function MessageInbox({
   /** MSG6 : le résumé, montré quand aucune conversation n'est ouverte. */
   recap?: RecapView;
   relay?: { lastSeen: string | null; late: boolean };
+  gestures: Gestures;
+  /** La règle d'alerte de chaque conversation qui en a une. */
+  alerts: Record<string, AlertChoice>;
+  /** Ouvert par « Répondre » d'une notification : le curseur va dans l'éditeur, rien n'est transmis. */
+  replyFirst?: boolean;
 }) {
   const [filters, setFilters] = useState<Filter>({ ...initialFilter, personId: contact });
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<string | null>(initialSelected ?? null);
-  const [replyFocus, setReplyFocus] = useState<string | null>(null);
+  const [replyFocus, setReplyFocus] = useState<string | null>(replyFirst ? (initialSelected ?? null) : null);
+  const composer = useRef<ComposerHandle>(null);
+  const [done, setDone] = useState<{ text: string; undo: () => Promise<unknown> } | null>(null);
+  const [failure, setFailure] = useState("");
   const router = useRouter();
   const rows = conversations(items, filters);
   // Aucune conversation présélectionnée (MSG6) : sans choix d'Alex, la surface de droite montre le résumé.
-  const active = rows.find((row) => row.key === selected) ?? (recap ? undefined : rows[0]);
+  // Lue, une conversation quitte la vue « Non lus » : elle reste ouverte sous les yeux d'Alex jusqu'à ce qu'il en change.
+  const [opened, setOpened] = useState<Conversation | null>(null);
+  const kept = selected && opened?.key === selected ? { ...opened, unread: 0 } : undefined;
+  const active = rows.find((row) => row.key === selected) ?? kept ?? (recap ? undefined : rows[0]);
   const open = active && active.key === selected;
   // Sur téléphone, une entrée ordinaire montre le résumé, avec un accès explicite aux conversations.
   const [listOnPhone, setListOnPhone] = useState(false);
@@ -72,6 +92,34 @@ export function MessageInbox({
     setSelected(null);
     const y = recapScroll.current;
     if (y !== null) requestAnimationFrame(() => window.scrollTo({ top: y }));
+  };
+  const refresh = useCallback(() => router.refresh(), [router]);
+  const flag = (threadId: string, value: boolean) => api("/api/messages/fils/classement", { body: { threadId, flag: "archived", value } });
+  const mark = (threadId: string, read: boolean) => api("/api/messages/fils/lecture", { body: { threadId, read, origin: "geste" } });
+  /** Un geste sur une ligne, avec son annulation tant qu'Alex n'en fait pas un autre. */
+  const gesture = async (row: Conversation, what: RowGesture) => {
+    const id = row.threadId;
+    if (!id || what === "aucun") return;
+    const name = row.person || row.sender;
+    const unread = Boolean(row.unread);
+    setFailure("");
+    try {
+      if (what === "archiver") {
+        await flag(id, !row.archived);
+        if (selected === row.key) setSelected(null);
+        setDone({
+          text: row.archived ? `${name} : sortie des archives.` : `${name} : archivée.`,
+          undo: () => flag(id, Boolean(row.archived)),
+        });
+      } else {
+        await mark(id, unread);
+        // « Lu » a pu partir vers la source : l'annuler ne le reprend que dans SYLAS.
+        setDone({ text: unread ? `${name} : lue.` : `${name} : non lue dans SYLAS.`, undo: () => mark(id, !unread) });
+      }
+      router.refresh();
+    } catch (e) {
+      setFailure((e as Error).message);
+    }
   };
   const badges = [filters.kind, filters.task, filters.channel, filters.personId, filters.contextId, filters.deadline].filter(
     (v) => v && v !== "all",
@@ -178,14 +226,46 @@ export function MessageInbox({
               Actualiser
             </button>
           </div>
+          <PullToRefresh enabled={gestures.pullRefresh} onRefresh={refresh} />
+          <div role="status">
+            {done && (
+              <p className="cluster tiny">
+                {done.text}
+                <button
+                  type="button"
+                  className="btn small"
+                  onClick={() => {
+                    void done
+                      .undo()
+                      .then(() => {
+                        setDone(null);
+                        router.refresh();
+                      })
+                      .catch((e: Error) => setFailure(e.message));
+                  }}
+                >
+                  Annuler
+                </button>
+              </p>
+            )}
+          </div>
+          {failure && (
+            <p role="alert" className="tiny">
+              {failure}
+            </p>
+          )}
           <div className={styles.rows}>
             {rows.map((row) => (
-              <button
-                type="button"
-                className={styles.row}
+              <SwipeRow
                 key={row.key}
-                aria-current={row.key === active?.key ? "true" : undefined}
-                onClick={() => setSelected(row.key)}
+                row={row}
+                gestures={gestures}
+                current={row.key === active?.key}
+                onOpen={() => {
+                  setSelected(row.key);
+                  setOpened(row);
+                }}
+                onGesture={(what) => void gesture(row, what)}
               >
                 <RowAvatar row={row} />
                 <span className={styles.summary} data-unread={row.unread ? "" : undefined}>
@@ -226,7 +306,7 @@ export function MessageInbox({
                     row.messages > 1 && <b>{row.messages} messages</b>
                   )}
                 </span>
-              </button>
+              </SwipeRow>
             ))}
           </div>
           {rows.length === 0 && (
@@ -318,6 +398,13 @@ export function MessageInbox({
                   pinned={Boolean(active.pinned)}
                   categories={active.categories ?? []}
                   categoryOptions={categoryOptions}
+                  archived={Boolean(active.archived)}
+                  privateMode={Boolean(active.privateMode)}
+                  alert={alerts[active.threadId] ?? "default"}
+                  gestures={gestures}
+                  appLink={active.link}
+                  onQuote={(message) => composer.current?.quote(message)}
+                  onArchived={() => setSelected(null)}
                 />
               ) : (
                 <div className={styles.preview}>
@@ -343,6 +430,7 @@ export function MessageInbox({
                 link={active.link}
                 precise={active.channel === "Slack"}
                 autoFocus={replyFocus === active.key}
+                handle={composer}
               />
               <MessageLinks key={active.key + "/" + active.revision} item={active} contacts={contacts} contexts={contexts} />
               {active.channel !== "Slack" && (
@@ -367,6 +455,50 @@ export function MessageInbox({
           )}
         </section>
       </SplitPane>
+    </div>
+  );
+}
+
+const GESTURE_LABEL = (what: RowGesture, row: Conversation) =>
+  what === "archiver" ? (row.archived ? "Sortir des archives" : "Archiver") : what === "lu" ? (row.unread ? "Lu" : "Non lu") : "";
+
+/** Une ligne de la liste. Glisser fait le geste choisi dans les réglages ; Archiver et Lu ont leur bouton dans la conversation. */
+function SwipeRow({
+  row,
+  gestures,
+  current,
+  onOpen,
+  onGesture,
+  children,
+}: {
+  row: Conversation;
+  gestures: Gestures;
+  current: boolean;
+  onOpen: () => void;
+  onGesture: (what: RowGesture) => void;
+  children: ReactNode;
+}) {
+  const on = (what: RowGesture) => (row.threadId && what !== "aucun" ? () => onGesture(what) : undefined);
+  const { offset, handlers, swallowClick } = useGestures({ onSwipeLeft: on(gestures.swipeLeft), onSwipeRight: on(gestures.swipeRight) });
+  return (
+    <div className={styles.swipe} data-armed={Math.abs(offset) >= SWIPE_DISTANCE || undefined}>
+      {offset !== 0 && (
+        <span className={styles.swipeHint} data-side={offset > 0 ? "left" : "right"} aria-hidden="true">
+          {GESTURE_LABEL(offset > 0 ? gestures.swipeRight : gestures.swipeLeft, row)}
+        </span>
+      )}
+      <button
+        type="button"
+        className={styles.row}
+        aria-current={current ? "true" : undefined}
+        style={offset ? { transform: `translateX(${offset}px)`, background: "var(--panel)" } : undefined}
+        onClick={() => {
+          if (!swallowClick()) onOpen();
+        }}
+        {...handlers}
+      >
+        {children}
+      </button>
     </div>
   );
 }

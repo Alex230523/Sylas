@@ -42,6 +42,30 @@ const DIMENSION_LABEL: Record<Dimension, string> = {
 };
 type ColorBy = "cercle" | "projet" | "relation";
 
+type SavedView = {
+  scale: number;
+  focus: { x: number; y: number };
+  filters: { q: string; project: string; group: string; family: string };
+  colorBy: ColorBy;
+  dimension: Dimension;
+};
+const VIEW_KEY = "sylas:reseau:vue";
+/** Gardée dans l'onglet, le temps d'un aller-retour ; sans stockage (navigation privée), la carte repart à zéro. */
+function keepView(view: SavedView) {
+  try {
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+  } catch {}
+}
+function takeView(): SavedView | null {
+  try {
+    const raw = sessionStorage.getItem(VIEW_KEY);
+    sessionStorage.removeItem(VIEW_KEY);
+    return raw ? (JSON.parse(raw) as SavedView) : null;
+  } catch {
+    return null;
+  }
+}
+
 export type GraphGroup = { key: string; label: string; importance: Partial<Record<Dimension, Importance>> };
 
 export function NetworkGraph({
@@ -80,6 +104,21 @@ export function NetworkGraph({
   const [dimension, setDimension] = useState<Dimension>("personnelle");
   const [filters, setFilters] = useState({ q: "", project: "", group: "", family: "" });
   const [notice, setNotice] = useState<{ text: string; undo?: () => Promise<void> } | null>(null);
+
+  // V7 C11 : au retour d'« Évolution », la carte actuelle retrouve son zoom, ses filtres et ses couleurs.
+  useEffect(() => {
+    if (mode !== "me") return;
+    const frameId = requestAnimationFrame(() => {
+      const saved = takeView();
+      if (!saved) return;
+      setScale(saved.scale);
+      setFocus(saved.focus);
+      setFilters(saved.filters);
+      setColorBy(saved.colorBy);
+      setDimension(saved.dimension);
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [mode]);
 
   const nodes = useMemo(() => {
     const known = new Set(initialNodes.map((n) => n.id));
@@ -277,6 +316,15 @@ export function NetworkGraph({
           >
             Ajuster
           </button>
+          {mode === "me" && (
+            <Link
+              className="btn small"
+              href="/contacts/reseau/evolution"
+              onClick={() => keepView({ scale, focus, filters, colorBy, dimension })}
+            >
+              Évolution
+            </Link>
+          )}
         </div>
 
         <svg

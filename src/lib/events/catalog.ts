@@ -193,12 +193,14 @@ export const EVENT_SCHEMAS = {
   // Communication V7 (MSG2, MSG3) : un lot de conversations rangé ; réglage d'un fil. Des nombres, jamais un nom ni un texte.
   "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
   "messages.thread_settings_changed": z.object({
-    setting: z.enum(["excluded", "private", "purged", "links", "favorite", "pinned", "categories"]),
+    setting: z.enum(["excluded", "private", "purged", "links", "favorite", "pinned", "archived", "categories"]),
     value: z.boolean(),
   }),
   "messages.read_changed": z.object({ read: z.boolean(), origin: z.enum(["vue", "geste"]), toSource: z.boolean() }),
   "messages.read_reported": z.object({ marks: count }),
   "messages.recap_seen": z.object({}),
+  // Communication V7, étape 09E : ce qui a été réglé, jamais la cible ni l'heure.
+  "messages.alerts_changed": z.object({ part: z.enum(["content", "rule", "quiet", "gestures"]) }),
   // Communication V7, MSG9 : brouillon d'une réponse, état d'un envoi. Jamais un texte, un nom ni une conversation.
   "messages.draft_changed": z.object({ action: z.enum(["created", "deleted"]) }),
   "messages.send_changed": z.object({ status: z.enum(["pending", "sent", "failed", "cancelled", "reported"]) }),
@@ -207,7 +209,17 @@ export const EVENT_SCHEMAS = {
   "crm.directory_changed": z.object({ what: z.enum(["favorite", "settings", "list"]) }),
   "crm.exported": z.object({ format: z.enum(["csv", "xlsx", "vcf", "pdf"]), people: count }),
   "crm.identity_changed": z.object({
-    entity: z.enum(["relation_type", "mention", "role", "link", "identity", "affiliation", "organization_project", "organization_link"]),
+    entity: z.enum([
+      "relation_type",
+      "mention",
+      "role",
+      "link",
+      "identity",
+      "affiliation",
+      "organization_project",
+      "organization_link",
+      "skill",
+    ]),
     action: z.enum(["created", "updated", "removed"]),
   }),
   "calendar.participation_changed": z.object({
@@ -578,6 +590,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.read_changed": "Messages : lu ou non lu",
   "messages.read_reported": "Messages : lectures reportées par le Mac",
   "messages.recap_seen": "Messages : résumé consulté",
+  "messages.alerts_changed": "Messages : alertes ou gestes réglés",
   "messages.draft_changed": "Messages : brouillon de réponse",
   "messages.send_changed": "Messages : envoi d'une réponse",
   "crm.directory_changed": "Contacts : annuaire, favori ou liste modifié",

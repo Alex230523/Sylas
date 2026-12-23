@@ -40,6 +40,7 @@ export type Conversation = {
   unread?: number;
   favorite?: boolean;
   pinned?: boolean;
+  archived?: boolean;
   categories?: string[];
   /** Le dernier message vient d'Alex : rien n'attend sa réponse. */
   lastFromMe?: boolean;
@@ -102,6 +103,7 @@ export function fromThread(thread: ThreadSummary): Conversation {
     unread: thread.unread,
     favorite: thread.favorite,
     pinned: thread.pinned,
+    archived: thread.archived,
     categories: thread.categories,
     lastFromMe: thread.last?.direction === "out",
     privateMode: thread.privateMode,
@@ -110,7 +112,7 @@ export function fromThread(thread: ThreadSummary): Conversation {
 }
 
 /** Les vues du menu de Messages (MSG5). « Conversations » montre tout ; les autres restreignent. */
-export const MESSAGE_VIEWS = ["tous", "non-lus", "a-repondre", "mentions", "groupes", "favoris", "sans-classement"] as const;
+export const MESSAGE_VIEWS = ["tous", "non-lus", "a-repondre", "mentions", "groupes", "favoris", "sans-classement", "archivees"] as const;
 export type MessageView = (typeof MESSAGE_VIEWS)[number];
 export const MESSAGE_VIEW_LABELS: Record<MessageView, string> = {
   tous: "Conversations",
@@ -120,6 +122,7 @@ export const MESSAGE_VIEW_LABELS: Record<MessageView, string> = {
   groupes: "Groupes",
   favoris: "Favoris",
   "sans-classement": "Sans classement",
+  archivees: "Archivées",
 };
 
 export type NavFilter = { view: MessageView; platform?: string; projectId?: string; categoryId?: string };
@@ -129,6 +132,8 @@ export type NavFilter = { view: MessageView; platform?: string; projectId?: stri
  * classée dans plusieurs catégories n'est comptée qu'une fois. Pur : la page et les tests l'appellent.
  */
 export function inView(row: Conversation, filter: NavFilter): boolean {
+  // Une conversation archivée n'est que dans sa vue, et ne compte dans aucune autre.
+  if (Boolean(row.archived) !== (filter.view === "archivees")) return false;
   if (filter.platform && row.channel !== filter.platform) return false;
   if (filter.projectId && row.contextId !== filter.projectId) return false;
   if (filter.categoryId && !(row.categories ?? []).includes(filter.categoryId)) return false;
@@ -156,7 +161,7 @@ export function navCounts(rows: readonly Conversation[]) {
   const unreadBy = (pick: (r: Conversation) => boolean) => rows.filter((r) => pick(r) && (r.unread ?? 0) > 0).length;
   return {
     views: Object.fromEntries(MESSAGE_VIEWS.map((v) => [v, unreadBy((r) => inView(r, { view: v }))])) as Record<MessageView, number>,
-    platforms: Object.fromEntries(CHANNELS.map((c) => [c, unreadBy((r) => r.channel === c)])) as Record<Channel, number>,
+    platforms: Object.fromEntries(CHANNELS.map((c) => [c, unreadBy((r) => !r.archived && r.channel === c)])) as Record<Channel, number>,
   };
 }
 
