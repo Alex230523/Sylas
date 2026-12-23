@@ -160,6 +160,13 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **« Maintenant »** dans Ma journée : un bandeau entouré (`.feed-now`) avec sa pastille à droite, pas un simple filet.
 - Sous 900 px, une seule colonne : titre, mode concentration, saisie, résumé, prochaine chose.
 
+### Aujourd'hui (lot 2B)
+
+- **Pastilles** : « fait » est un V blanc sur vert (`--success`) ; « prévu » un anneau en pointillé bleu ; « manqué » un anneau en pointillé gris ; « repos » un point. Mêmes signes pour les habitudes (`.habit-circles`) et la semaine de sport (`.sport-mark`). L'état s'écrit toujours aussi en toutes lettres pour un lecteur d'écran.
+- **Objectif atteint** : un contour vert (`--ok-line`) et un halo, jamais une tuile coloriée.
+- **Tuiles** de Finances, de Projets et de sport : `--tile`, `--tile-edge`, `--radius-tile`. La couleur vit dans le chiffre ou dans un liseré de 3 px.
+- **« Les 7 prochains jours »** commence aujourd'hui ; la colonne du jour est cernée de bleu et porte l'étiquette « Aujourd'hui ».
+
 ## Apparence (Communication V7, étape 03)
 
 - **Réglages › Apparence** (`/reglages/apparence`) : thème Système (par défaut), Clair ou Sombre ; fond Aurore (par défaut), Brume, Uni ou une image importée (JPEG, PNG ou WebP, 4 Mo, recadrée au centre, privée, supprimable) ; transparence de 0 à 60 % (36 % par défaut depuis le style Givre). Chaque choix s'essaie sur la page même ; « Appliquer », « Annuler », « Réinitialiser ».

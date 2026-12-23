@@ -7487,9 +7487,11 @@ tr[aria-current="true"] td {
 /* Aujourd'hui : un bleu très pâle et le jour écrit en bleu, comme la maquette.
    Une journée chargée ne change plus de fond : son étiquette suffit. */
 .week-grid > li[data-today] {
-  background: var(--panel-raised);
-  border-color: var(--accent-line);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  background: var(--tile);
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    var(--tile-shadow);
 }
 .week-grid > li[data-today] .week-day {
   color: var(--accent);
@@ -9171,6 +9173,237 @@ strong.pw-amount {
 .habit-measure meter {
   width: 96px;
   height: 8px;
+}
+
+/* ── Aujourd'hui, style Givre (lot 2B) ───────────────────────────────────── */
+/* Habitudes en pastilles : « fait » est un V blanc sur vert ; le nom se lit dessous. */
+.habit-circles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 12px 6px;
+}
+.habit-circles > .task {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border-bottom: 0;
+  text-align: center;
+}
+.habit-circles > .task .check > span {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border-width: 1.5px;
+  font-size: var(--fs-title);
+}
+.habit-circles > .task .check[aria-pressed="true"] > span {
+  background: var(--success);
+  border-color: var(--success);
+  color: var(--accent-solid-ink);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 14%, transparent);
+}
+.habit-circles > .task .task-title {
+  font-size: var(--fs-meta);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+/* Le détail (fréquence, série) reste lu par un lecteur d'écran ; il se lit en entier dans l'historique. */
+.habit-circles > .task:not([data-measured]) .task-meta {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.habit-circles > .task[data-measured] {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+.habit-circles > .task[data-measured] .task-title {
+  font-size: var(--fs-small);
+}
+
+/* La semaine de sport : deux lignes de sept pastilles, deux chiffres à droite. */
+.sport-week {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  align-items: center;
+  padding: 16px 18px;
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+}
+.sport-week-track {
+  flex: 3 1 320px;
+  min-width: 0;
+}
+.sport-week table {
+  border-collapse: separate;
+  border-spacing: 6px 6px;
+  margin: -6px;
+}
+.sport-week thead th {
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
+.sport-week thead th[data-today] {
+  color: var(--accent);
+}
+.sport-week tbody th {
+  padding-right: 8px;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+/* Largeur fixe : une colonne « repos » (un simple point) reste aussi large qu'une colonne cochée. */
+.sport-week td,
+.sport-week thead th {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  text-align: center;
+}
+.sport-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  font-size: var(--fs-small);
+  font-weight: 700;
+  line-height: 1;
+}
+.sport-mark[data-state="done"] {
+  background: var(--success);
+  border-color: var(--success);
+  color: var(--accent-solid-ink);
+}
+.sport-mark[data-state="planned"] {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+.sport-mark[data-state="missed"] {
+  border-style: dashed;
+}
+.sport-mark[data-state="rest"] {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  background: var(--border-strong);
+}
+/* Aujourd'hui : un anneau autour de la pastille, en plus du jour écrit en bleu au-dessus. */
+.sport-week td[data-today] .sport-mark {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+.sport-week-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  font-size: var(--fs-meta);
+  color: var(--text-soft);
+}
+.sport-week-legend .sport-mark {
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
+}
+.sport-week-legend .sport-mark:not(:first-child) {
+  margin-left: 8px;
+}
+.sport-week-legend .sport-mark[data-state="rest"] {
+  width: 8px;
+  height: 8px;
+}
+.sport-week-stats {
+  flex: 2 1 240px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.sport-week-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius);
+  background: var(--tile);
+}
+/* Objectif atteint : un contour vert et un halo, pas une tuile coloriée. */
+.sport-week-stats > div[data-reached] {
+  border-color: var(--ok-line);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 12%, transparent);
+}
+.sport-week-stats dt {
+  font-size: var(--fs-meta);
+  color: var(--text-soft);
+}
+.sport-week-stats dd {
+  margin: 0;
+  font-size: var(--fs-lead);
+  font-weight: 700;
+}
+.sport-week-of {
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--text-soft);
+}
+.sport-week-stats dd.sport-week-note {
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  color: var(--text-soft);
+}
+
+/* Finances et Projets d'Aujourd'hui : des tuiles en verre ; la couleur reste dans le chiffre et le liseré. */
+.money-kpis.today-fin-cards > div,
+.money-kpis.today-fin-cards > div[data-key] {
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+  padding: 14px 16px;
+}
+#projets .projects > li {
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow:
+    inset 0 3px 0 var(--chip, var(--accent)),
+    var(--tile-shadow);
+}
+
+/* Hall of Fame : le premier souvenir est mis en avant, plus large, cerné d'or. */
+.hall-band {
+  border-radius: var(--radius-card);
+}
+.hall-cards > li:first-child {
+  width: min(380px, 84%);
+}
+/* Le souvenir d'il y a un an garde son or plein : ce liseré plus doux ne le remplace pas. */
+.hall-cards > li:first-child:not([data-anniversary]) .hall-card {
+  border-color: color-mix(in srgb, var(--hall-gold) 55%, transparent);
+}
+.hall-cards > li:first-child .hall-title {
+  font-size: var(--fs-title);
 }
 
 /* Barre d'onglets du téléphone (maquette « Sur iPhone ») : seulement sous 700 px. */

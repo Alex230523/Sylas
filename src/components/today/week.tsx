@@ -54,7 +54,7 @@ export function WeekPanel({
   return (
     <Panel
       id="semaine"
-      title="La semaine"
+      title="Les 7 prochains jours"
       span={12}
       aside={
         // Un lien au milieu d'un texte se distingue autrement que par sa couleur (axe, téléphone : plan unique 08).
