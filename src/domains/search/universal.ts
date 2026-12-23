@@ -2,6 +2,7 @@ import { decryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import type { Queryable } from "../../lib/db";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import { searchDirectory } from "../crm/directory";
+import { exploreSkills, type SkillHit } from "../crm/skills";
 import { INSIGHT_CONTEXT } from "../documents/reading";
 import { DOCUMENT_CONTEXT, openText } from "../documents/secure";
 import { findAmountDue } from "../mail/bill-details";
@@ -296,6 +297,34 @@ async function searchContacts(db: Queryable, plan: Plan, contexts: readonly Cont
       })),
     };
   }
+  if (intent?.kind === "skill") {
+    // V7 C11 : le motif est toujours dit ; pouvoir aider n'est pas être disponible, et SYLAS ne connaît pas ce dernier point.
+    const view = await exploreSkills(db, { q: intent.skill, project: plan.contextId ?? "" });
+    const hit = (h: SkillHit): Hit => ({
+      source: "contacts",
+      id: h.id,
+      title: h.name,
+      excerpt: null,
+      date: h.lastExchange,
+      href: `/contacts/${h.id}`,
+      detail: `${h.skills.length ? h.skills.map((s) => `${s.label} : ${s.confirmedOn ? `confirmée le ${s.confirmedOn}` : "renseignée"}${s.context ? ` (${s.context})` : ""}`).join(" · ") : `Indice seulement, sa fonction : ${h.jobHint}`} · disponibilité inconnue`,
+    });
+    return {
+      ...base,
+      status: view.filled || view.hits.length ? "ok" : "unavailable",
+      note: view.filled
+        ? `D'après les compétences notées sur ${view.filled} ${view.filled > 1 ? "fiches" : "fiche"} : une fiche sans compétence n'y est pas. La disponibilité n'est jamais connue.`
+        : "Aucune fiche n'a encore de compétence notée : ce n'est pas une absence de compétence.",
+      hits: view.hits
+        .filter((h) => h.skills.length)
+        .slice(0, MAX_HITS)
+        .map(hit),
+      unsure: view.hits
+        .filter((h) => !h.skills.length)
+        .slice(0, MAX_HITS)
+        .map(hit),
+    };
+  }
   if (intent?.kind === "met") {
     const rows = (
       await db.query<{ id: string; title: string; occurred_at: Date; place: string | null; approximate: boolean }>(
@@ -360,6 +389,11 @@ async function searchContacts(db: Queryable, plan: Plan, contexts: readonly Cont
         `SELECT i.id, i.title, 'lien connu : ' || r.kind || coalesce(' (' || r.label || ')', '') AS why
            FROM crm_relationships r JOIN items i ON i.id = CASE WHEN r.person_item_id = $1 THEN r.other_item_id ELSE r.person_item_id END
           WHERE (r.person_item_id = $1 OR r.other_item_id = $1) AND i.archived_at IS NULL
+         UNION
+         SELECT i.id, i.title, 'lien déclaré : ' || lower(t.label) || CASE WHEN l.ended_on IS NULL THEN '' ELSE ' (terminé)' END
+           FROM crm_links l JOIN crm_relation_types t ON t.id = l.type_id
+           JOIN items i ON i.id = CASE WHEN l.from_person_id = $1 THEN l.to_person_id ELSE l.from_person_id END
+          WHERE (l.from_person_id = $1 OR l.to_person_id = $1) AND l.validation = 'validated' AND i.archived_at IS NULL
          UNION
          SELECT i.id, i.title, 'même organisation (employeur commun, pas forcément une connaissance)'
            FROM item_links a JOIN item_links b ON b.to_item_id = a.to_item_id AND b.relation = 'member_of' AND b.from_item_id <> a.from_item_id

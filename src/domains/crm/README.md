@@ -39,6 +39,10 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module parle à iCloud à trav
 | `paths.ts`             | Qui connaît qui (C11) : chemins simples et bornés, connaissances avant organisation commune ; recherche d'une fiche, d'une mention ou d'une organisation                                                                                                                                                                                                                                        |
 | `introduction.ts`      | Texte d'une demande de présentation (pur, jamais envoyé)                                                                                                                                                                                                                                                                                                                                        |
 | `family.ts`            | Arbre généalogique (C11) : générations, unions, branches partagées une seule fois, placement                                                                                                                                                                                                                                                                                                    |
+| `skills.ts`            | Compétences (V7, étape 09D, C11) : noter, confirmer, trancher une suggestion, explorer avec le motif de chaque résultat                                                                                                                                                                                                                                                                         |
+| `skill-terms.ts`       | Variantes d'une compétence regroupées sans réécrire le terme (pur)                                                                                                                                                                                                                                                                                                                              |
+| `evolution.ts`         | Évolution (C11) : le réseau mois par mois à partir des seuls faits datés, chronologie, couche sans date                                                                                                                                                                                                                                                                                         |
+| `evolution-time.ts`    | Mois et périodes d'Évolution (pur, partagé avec l'écran)                                                                                                                                                                                                                                                                                                                                        |
 
 ## Tables (migration 0014)
 
@@ -65,6 +69,8 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module parle à iCloud à trav
 **Communication V7, étape 09A** (migration `202612222135_contacts_adresses`) : `crm_people.addresses` (ADR de la vCard : libellé, rue, code postal, ville, région, pays, code pays d'Apple ; 20 au plus) et `addresses_read` (la vCard gardée a été relue pour ses adresses ; rattrapage au relevé suivant, sans écriture iCloud).
 
 **Communication V7, étape 09B** (migration `202612222259_reseau_proximite`) : `crm_network_people` (couronne choisie par Alex, dernière suggestion retenue et son score) et `crm_network_groups` (importance d'un groupe par dimension : personnelle, professionnelle, actuelle).
+
+**Communication V7, étape 09D** (migration `202612230901_contacts_competences`) : `crm_skills` (terme d'origine, domaine, contexte, provenance, validation, date de confirmation ; un terme une fois par fiche ; suit une fusion).
 
 ## Événements
 

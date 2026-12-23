@@ -40,5 +40,5 @@ l'Évolution forment 09D.
 
 ## Ce qui reste (étape 09)
 
-- 09D : compétences et Évolution (C11).
+- 09D : compétences et Évolution ([note C](2026-12-23-c-v7-competences-evolution.md)).
 - Notifications, gestes et diagnostic de Messages.

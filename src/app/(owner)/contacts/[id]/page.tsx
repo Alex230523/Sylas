@@ -24,6 +24,8 @@ import {
   RemoveRelationshipButton,
 } from "@/components/crm/person-actions";
 import { LinkActions, LinkForm } from "@/components/crm/link-editor";
+import { SkillEditor } from "@/components/crm/skill-editor";
+import { listSkills } from "@/domains/crm/skills";
 import { isBloodLink } from "@/domains/crm/family";
 import { periodText } from "@/domains/crm/known-links";
 import { listContexts } from "@/lib/contexts/contexts";
@@ -160,6 +162,7 @@ export default async function PersonPage({
     declaredLinks,
     suggestedLinks,
     relationTypes,
+    skills,
     roles,
     threads,
     activityData,
@@ -186,6 +189,7 @@ export default async function PersonPage({
     listPersonLinks(pool, id),
     listPersonLinks(pool, id, { suggestions: true }),
     listRelationTypes(pool),
+    listSkills(pool, id),
     listPersonRoles(pool, id),
     // V7 C5 : les conversations reliées à la fiche, si le module Messages est allumé.
     isModuleEnabled(pool, "messages").then((on) => (on ? threadsForPerson(pool, getKeyring(), id, 12) : [])),
@@ -802,7 +806,14 @@ export default async function PersonPage({
     ),
     echanges: exchangesPanel,
     agenda: meetingsPanel,
-    organisations: organisationsPanel,
+    organisations: (
+      <div className="stack">
+        {organisationsPanel}
+        <Panel id="competences" title="Compétences" aside={<b>{skills.filter((s) => !s.suggested).length}</b>}>
+          <SkillEditor personId={person.id} skills={skills} />
+        </Panel>
+      </div>
+    ),
     notes: (
       <Panel id="notes" title="Notes">
         {person.notes ? <p style={{ whiteSpace: "pre-wrap" }}>{person.notes}</p> : <Empty>Aucune note sur la fiche.</Empty>}

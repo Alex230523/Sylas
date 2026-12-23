@@ -36,7 +36,7 @@ export default async function NetworkPage() {
           Pourquoi ici ? » l&apos;explique, et ton choix l&apos;emporte toujours.
         </p>
         <p>
-          <Link href="/contacts/reseau/chemins">Qui connaît qui →</Link>
+          <Link href="/contacts/reseau/chemins">Qui connaît qui →</Link> <Link href="/contacts/competences">Compétences →</Link>
         </p>
       </div>
 

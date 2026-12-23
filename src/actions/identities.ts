@@ -33,6 +33,7 @@ import {
   removeIdentity,
   removeLink,
 } from "../domains/crm/identities";
+import { addSkill, decideSkill, removeSkill, skillDecisionInput, skillInput } from "../domains/crm/skills";
 import { mailCategoriesInput, setMailCategories } from "../domains/mail/categories";
 import { defineAction } from "./action";
 
@@ -258,4 +259,34 @@ export const endLinkAction = defineAction({
   agents: "validation",
   input: endInput,
   run: ({ db, actor }, input) => endLink(db, input, actor),
+});
+
+export const addSkillAction = defineAction({
+  name: "crm.skill.add",
+  module: "crm",
+  summary: "Noter une compétence sur une fiche (renseignée ; seul Alex la confirme)",
+  effect: "create",
+  agents: "validation",
+  input: skillInput,
+  run: ({ db, actor }, input) => addSkill(db, input, actor),
+});
+
+export const decideSkillAction = defineAction({
+  name: "crm.skill.decide",
+  module: "crm",
+  summary: "Confirmer une compétence, ou trancher une suggestion",
+  effect: "update",
+  agents: "forbidden",
+  input: skillDecisionInput,
+  run: ({ db, actor }, input) => decideSkill(db, input, actor),
+});
+
+export const removeSkillAction = defineAction({
+  name: "crm.skill.remove",
+  module: "crm",
+  summary: "Retirer une compétence d'une fiche",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ id }),
+  run: ({ db, actor }, input) => removeSkill(db, input.id, actor),
 });

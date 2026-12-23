@@ -207,7 +207,17 @@ export const EVENT_SCHEMAS = {
   "crm.directory_changed": z.object({ what: z.enum(["favorite", "settings", "list"]) }),
   "crm.exported": z.object({ format: z.enum(["csv", "xlsx", "vcf", "pdf"]), people: count }),
   "crm.identity_changed": z.object({
-    entity: z.enum(["relation_type", "mention", "role", "link", "identity", "affiliation", "organization_project", "organization_link"]),
+    entity: z.enum([
+      "relation_type",
+      "mention",
+      "role",
+      "link",
+      "identity",
+      "affiliation",
+      "organization_project",
+      "organization_link",
+      "skill",
+    ]),
     action: z.enum(["created", "updated", "removed"]),
   }),
   "calendar.participation_changed": z.object({
