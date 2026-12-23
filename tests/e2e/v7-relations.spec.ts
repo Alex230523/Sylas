@@ -159,7 +159,7 @@ test("cadeau : l'idée notée est suivie, collective, reliée à une dépense d�
   const before = await rows();
   await gift.getByRole("button", { name: "Relier une dépense à Un plaid" }).click();
   await gift.getByRole("button", { name: "Relier Boutique du plaid" }).click();
-  await expect(gift.getByText(/Dépense reliée/)).toBeVisible();
+  await expect(gift.getByRole("link", { name: "Boutique du plaid" })).toBeVisible();
   await expect(gift.getByText(/47,50/)).toBeVisible();
   expect(await rows()).toBe(before);
   await expectNoA11yViolations(page);
