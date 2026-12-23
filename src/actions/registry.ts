@@ -221,6 +221,8 @@ const ACTIONS = {
   "crm.duplicate.decide": crm.decideDuplicateAction,
   "crm.queue.decide": crm.decideQueueAction,
   "crm.change.undo": crm.undoFieldChangeAction,
+  "crm.network.proximity": crm.setProximityAction,
+  "crm.network.importance": crm.setGroupImportanceAction,
   "crm.person.merge": crm.mergePeopleAction,
   "crm.merge.undo": crm.undoMergeAction,
   "crm.relation_type.create": identities.createRelationTypeAction,

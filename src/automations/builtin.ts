@@ -31,6 +31,7 @@ import { createTask, getTask, listSchedulableTasks, setTaskStatus, updateTask } 
 import { prepareUpcomingEvents, PREPARATION_HORIZON_DAYS } from "./event-preparation";
 import { updateExchangeHistory } from "./crm-history";
 import { autofillFromSignatures } from "../domains/crm/completion";
+import { refreshSuggestions } from "../domains/crm/network";
 import { createGiftTasks, notifyBirthdays, notifyDueContacts, prepareMeetings } from "./crm-reminders";
 import { createVaccineTasks, handleLowStock, notifyDueSlots } from "./health-reminders";
 import { createRenewalTasks, tidyDocumentImports } from "./document-reminders";
@@ -749,6 +750,16 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       return filled
         ? { summary: `${plural(filled, "champ complété", "champs complétés")} depuis une signature` }
         : { status: "skipped", summary: "aucune fiche à compléter" };
+    },
+  },
+
+  "proximite-du-reseau": {
+    async onSchedule(ctx) {
+      const { changed } = await refreshSuggestions(ctx.pool, ctx.actor, ctx.now, { dryRun: ctx.dryRun });
+      if (ctx.dryRun) return { summary: `retiendrait ${plural(changed, "nouvelle suggestion", "nouvelles suggestions")}` };
+      return changed
+        ? { summary: `${plural(changed, "suggestion retenue", "suggestions retenues")}` }
+        : { status: "skipped", summary: "aucune couronne suggérée ne change" };
     },
   },
 

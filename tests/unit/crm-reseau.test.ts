@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import { fanOut, layoutNetwork, RING_RADIUS, sectorPath } from "@/domains/crm/network-layout";
+import { circleOfTag, circleOfType, groupRank, placedLevel, suggestProximity, type Signals } from "@/domains/crm/network-proximity";
+
+/** Communication V7, étape 09B (C10) : cercles, suggestion de proximité explicable et géométrie, sans base. */
+const none: Signals = {
+  groups: [],
+  declared: [],
+  important: false,
+  exchangeDays90: 0,
+  activeMonths12: 0,
+  mailsSent: false,
+  mailsReceived: false,
+  messageDays90: 0,
+  mailDays90: 0,
+  callDays90: 0,
+  metDays12: 0,
+  projects: 0,
+  firstTrace: null,
+  lastExchange: null,
+};
+const busy = { exchangeDays90: 15, activeMonths12: 12, mailDays90: 15, mailsSent: true, mailsReceived: true };
+
+describe("cercles", () => {
+  it("un type de relation ou une étiquette donne un cercle ; un projet n'est jamais tiré d'un cercle", () => {
+    expect(circleOfType("partenaire-vie", "personnelle")).toBe("couple");
+    expect(circleOfType("cousin", "famille")).toBe("famille-elargie");
+    expect(circleOfType("coach", "sportive")).toBe("sport");
+    expect(circleOfType("collegue", "professionnelle")).toBe("pro");
+    expect(circleOfTag("Scouts")).toBe("scouts");
+    expect(circleOfTag("École")).toBe("ecole");
+    expect(circleOfTag("tigerstorm")).toBeNull();
+    expect(groupRank("couple")).toBeLessThan(groupRank("pro"));
+    expect(groupRank("pro")).toBeLessThan(groupRank("projet:tigerstorm"));
+  });
+});
+
+describe("suggestion de proximité", () => {
+  it("sans cercle ni échange : à préciser, avec les sources manquantes", () => {
+    const s = suggestProximity(none);
+    expect(s.level).toBeNull();
+    expect(s.missing[0]).toBe("aucun échange ni cercle connu");
+  });
+
+  it("famille proche et couple ne sont jamais éloignés pour une période sans échanges", () => {
+    expect(suggestProximity({ ...none, groups: ["couple"], declared: ["Partenaire"] }).level).toBe(1);
+    const family = suggestProximity({ ...none, groups: ["famille-proche"], declared: ["Parent"] });
+    expect(family.level).toBe(2);
+    expect(family.reasons).toContain("Cercle proche : jamais éloigné pour une période sans échanges");
+  });
+
+  it("beaucoup d'échanges sans cercle personnel : jamais plus proche que « Relation régulière »", () => {
+    const pro = suggestProximity({ ...none, ...busy, groups: ["pro"], declared: ["Collègue"] });
+    expect(pro.level).toBe(3);
+    expect(pro.reasons.join(" ")).toMatch(/seulement professionnelle/);
+    expect(suggestProximity({ ...none, ...busy }).level).toBe(3);
+    // Un ami avec qui l'on échange beaucoup et que l'on croise : très proche.
+    expect(suggestProximity({ ...none, ...busy, metDays12: 6, groups: ["amis"], declared: ["Ami"] }).level).toBe(2);
+  });
+
+  it("explique ses signaux ; « importante » rapproche ; un ami silencieux reste un ami", () => {
+    const s = suggestProximity({
+      ...none,
+      groups: ["amis"],
+      declared: ["Ami"],
+      exchangeDays90: 3,
+      activeMonths12: 4,
+      mailDays90: 3,
+      mailsReceived: true,
+      firstTrace: "2021-03-02",
+      lastExchange: "2026-12-01",
+    });
+    expect(s.level).toBe(3);
+    expect(s.reasons).toEqual(
+      expect.arrayContaining([
+        "Type déclaré : Ami",
+        "Échanges sur 90 jours : 3 jours distincts (mails)",
+        "Continuité : 4 mois sur 12 avec un échange",
+        "Mails reçus seulement, sans réponse envoyée",
+        "Première trace dans SYLAS : 2021 (pas forcément la première rencontre)",
+      ]),
+    );
+    expect(suggestProximity({ ...none, groups: ["amis"], declared: ["Ami"], important: true }).level).toBe(2);
+    expect(suggestProximity({ ...none, groups: ["connaissances"] }).level).toBe(4);
+  });
+
+  it("zone de stabilité : près d'une limite, la couronne précédente est gardée", () => {
+    const signals = { ...none, groups: ["amis"], exchangeDays90: 15, activeMonths12: 11, metDays12: 0 };
+    const fresh = suggestProximity(signals);
+    expect(fresh.score).toBe(2.5);
+    expect(fresh.level).toBe(3);
+    expect(suggestProximity(signals, 2).level).toBe(2);
+    expect(suggestProximity(signals, 2).reasons.at(-1)).toMatch(/place précédente est gardée/);
+    expect(suggestProximity(signals, 5).level).toBe(3);
+  });
+
+  it("le choix d'Alex l'emporte sur la suggestion", () => {
+    expect(placedLevel(4, 1)).toBe(4);
+    expect(placedLevel(null, 2)).toBe(2);
+    expect(placedLevel(null, null)).toBeNull();
+  });
+});
+
+describe("géométrie", () => {
+  const nodes = [
+    { id: "a", level: 1 as const, group: "couple", name: "Alix" },
+    { id: "b", level: 2 as const, group: "amis", name: "Bea" },
+    { id: "c", level: 3 as const, group: "amis", name: "Cal" },
+    { id: "d", level: 4 as const, group: "pro", name: "Dan" },
+  ];
+
+  it("chaque personne sur sa couronne, dans le secteur de son groupe ; placement déterministe", () => {
+    const { placed, sectors } = layoutNetwork(nodes, ["couple", "amis", "pro"]);
+    for (const n of nodes) {
+      const p = placed.find((x) => x.id === n.id)!;
+      expect(Math.round(Math.hypot(p.x, p.y))).toBe(RING_RADIUS[n.level]);
+      const sector = sectors.find((s) => s.group === n.group)!;
+      expect(p.angle).toBeGreaterThanOrEqual(sector.start);
+      expect(p.angle).toBeLessThanOrEqual(sector.end);
+    }
+    expect(sectors.map((s) => s.group)).toEqual(["couple", "amis", "pro"]);
+    for (let i = 1; i < sectors.length; i++) expect(sectors[i]!.start).toBeGreaterThan(sectors[i - 1]!.end);
+    const sorted = (l: ReturnType<typeof layoutNetwork>) => [...l.placed].sort((x, y) => x.id.localeCompare(y.id));
+    expect(sorted(layoutNetwork([...nodes].reverse(), ["couple", "amis", "pro"]))).toEqual(
+      sorted(layoutNetwork(nodes, ["couple", "amis", "pro"])),
+    );
+    expect(sectorPath(sectors[0]!)).toMatch(/^M [-\d.]+ [-\d.]+ L .* A .* Z$/);
+  });
+
+  it("beaucoup de personnes sur une même couronne : en rangées, sans se superposer", () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({
+      id: `p${i}`,
+      level: 2 as const,
+      group: "amis",
+      name: `P${String(i).padStart(2, "0")}`,
+    }));
+    const { placed } = layoutNetwork(many, ["amis"]);
+    for (let i = 0; i < placed.length; i++)
+      for (let j = i + 1; j < placed.length; j++)
+        expect(Math.hypot(placed[i]!.x - placed[j]!.x, placed[i]!.y - placed[j]!.y)).toBeGreaterThan(20);
+  });
+
+  it("développer une relation pose ses voisins en éventail, sans bouger le reste", () => {
+    const spots = fanOut({ x: 200, y: 0 }, 3);
+    expect(spots).toHaveLength(3);
+    for (const s of spots) expect(Math.round(Math.hypot(s.x - 200, s.y))).toBe(150);
+  });
+});

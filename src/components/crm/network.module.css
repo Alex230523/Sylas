@@ -1,0 +1,170 @@
+/* V7 C10 : la carte du réseau. Fond calme, liens fins, commandes en haut à droite, légende en bas à gauche. */
+.filters {
+  align-items: flex-end;
+}
+.filters :global(.field) {
+  flex: 1 1 160px;
+}
+.frame {
+  position: relative;
+  height: min(78vh, 760px);
+  min-height: 420px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+}
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  z-index: 2;
+}
+.legend {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: min(320px, 80%);
+  max-height: 60%;
+  overflow: auto;
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 6px 10px;
+  z-index: 2;
+}
+.legend summary {
+  cursor: pointer;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.legendSet {
+  border: 0;
+  margin: 6px 0;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.legendList {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.legendList li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: none;
+}
+.node {
+  cursor: pointer;
+  outline: none;
+}
+.node:focus-visible circle:last-of-type,
+.node[aria-pressed="true"] circle:last-of-type {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+.hit {
+  cursor: pointer;
+  outline: none;
+}
+.hit:focus-visible {
+  stroke: var(--accent);
+  stroke-opacity: 0.35;
+}
+.initials {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--text);
+  pointer-events: none;
+}
+.meInitials {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--panel);
+  pointer-events: none;
+}
+.name {
+  font-size: 11px;
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+.zoneLabel {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--text-soft);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+}
+.ringLabel {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.tip {
+  position: absolute;
+  transform: translate(-50%, -120%);
+  max-width: 320px;
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  background: var(--panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  padding: 6px 10px;
+  pointer-events: none;
+  z-index: 3;
+}
+.card {
+  position: absolute;
+  transform: translate(16px, -20%);
+  width: min(300px, 90%);
+  display: grid;
+  gap: 6px;
+  background: var(--panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  padding: 10px 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  z-index: 4;
+}
+@media (max-width: 640px) {
+  /* Sur téléphone, une feuille en bas plutôt qu'une fenêtre ancrée. */
+  .card {
+    position: fixed;
+    left: 0 !important;
+    right: 0;
+    top: auto !important;
+    bottom: 0;
+    width: 100%;
+    transform: none;
+    border-radius: var(--radius) var(--radius) 0 0;
+    max-height: 70vh;
+    overflow: auto;
+  }
+}
+.labels {
+  pointer-events: none;
+}

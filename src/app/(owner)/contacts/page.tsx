@@ -127,6 +127,14 @@ export default async function ContactsPage({
           <Link className="lnk" href="/contacts/a-completer">
             À compléter →
           </Link>
+          {/* V7 C10 : toi au centre, tes cercles et cinq couronnes de proximité. */}
+          <Link className="lnk" href="/contacts/reseau">
+            Mon réseau →
+          </Link>
+          {/* V7 C9 : la carte générale, à partir des adresses actuelles. */}
+          <Link className="lnk" href="/contacts/carte">
+            Carte →
+          </Link>
           <Link className="lnk" href="/reglages/contacts">
             Réglages des contacts →
           </Link>

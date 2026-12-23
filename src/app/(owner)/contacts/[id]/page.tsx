@@ -7,6 +7,13 @@ import { LinkManager } from "@/components/items/link-manager";
 import { PersonForm } from "@/components/crm/person-form";
 import { CompletionQueue, UndoFieldChange } from "@/components/crm/completion-queue";
 import { listFieldChanges, listQueue } from "@/domains/crm/completion";
+import { PersonGeography } from "@/components/crm/person-geography";
+import { NetworkGraph } from "@/components/crm/network-graph";
+import { personNetwork } from "@/domains/crm/network";
+import { LEVEL_LABEL, UNKNOWN_LABEL } from "@/domains/crm/network-proximity";
+import { ADDRESS_KIND_LABEL, addressKind, addressRows, formatAddress, knownCities, mapsUrl } from "@/domains/crm/geography";
+import { baseMapStatus } from "@/domains/travel/map-files";
+import { mapDirectory } from "@/lib/env";
 import { LinkedinField } from "@/components/crm/linkedin";
 import {
   DeleteInteractionButton,
@@ -64,6 +71,11 @@ const SYNC_LABEL: Record<string, string> = {
 };
 
 const CHANGE_ORIGIN = { auto: "complété seul", confirmed: "confirmé", corrected: "corrigé" } as const;
+/** « Adresse personnelle », « Adresse professionnelle », ou le libellé libre de la fiche. */
+const addressLabel = (label: string | null) => {
+  const kind = addressKind(label);
+  return kind === "autre" && label ? `Adresse (${label})` : `Adresse ${ADDRESS_KIND_LABEL[kind].toLowerCase()}`;
+};
 
 /** Les trois vues de la fiche (C4) ; seule la vue Basique a des onglets. */
 const VIEWS = { basique: "Basique", relationnelle: "Relationnelle", geographique: "Géographique" } as const;
@@ -178,6 +190,24 @@ export default async function PersonPage({
     listQueue(pool, { personId: id, limit: 3 }),
     listFieldChanges(pool, id),
   ]);
+  // V7 C9 : la vue Géographique lit les adresses actuelles et les villes déjà connues de SYLAS (aucun géocodage).
+  const geography =
+    view === "geographique"
+      ? await Promise.all([knownCities(pool), baseMapStatus(mapDirectory())]).then(([cities, base]) => ({
+          rows: addressRows(person.addresses, cities),
+          mapReady: base.installed,
+        }))
+      : null;
+  // V7 C10 : la vue Relationnelle centrée sur la personne, toi identifiable, premier degré d'abord.
+  const network =
+    view === "relationnelle"
+      ? await Promise.all([personNetwork(pool, person.id), searchDirectory(pool, { limit: 500, sort: "name" })]).then(
+          ([graph, everyone]) =>
+            graph
+              ? { graph, people: everyone.people.filter((p) => p.id !== person.id).map((p) => ({ id: p.id, label: p.displayName })) }
+              : null,
+        )
+      : null;
   const projects = contexts.filter((c) => isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId));
   // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
   const circles = (Object.keys(CIRCLE_CONTEXTS) as (keyof typeof CIRCLE_CONTEXTS)[]).filter((c) => person.tags.includes(c));
@@ -227,6 +257,18 @@ export default async function PersonPage({
             </a>
           </li>
         ))}
+        {person.addresses.map((a, i) => (
+          <li key={`adr-${i}`} className="row" style={{ alignItems: "flex-start" }}>
+            <span className="muted">{addressLabel(a.label)}</span>
+            <span style={{ textAlign: "right" }}>
+              {formatAddress(a)}
+              <br />
+              <a className="tiny" href={mapsUrl(a)} target="_blank" rel="noopener noreferrer">
+                Ouvrir dans Google Maps<span className="sr"> : {addressLabel(a.label)}</span>
+              </a>
+            </span>
+          </li>
+        ))}
         {person.linkedinUrl && (
           <li className="row">
             <span className="muted">LinkedIn</span>
@@ -256,7 +298,9 @@ export default async function PersonPage({
           </li>
         )}
       </ul>
-      {person.emails.length + person.phones.length === 0 && !person.birthday && <Empty>Ni adresse, ni téléphone, ni anniversaire.</Empty>}
+      {person.emails.length + person.phones.length + person.addresses.length === 0 && !person.birthday && (
+        <Empty>Ni adresse, ni téléphone, ni anniversaire.</Empty>
+      )}
       <div style={{ marginTop: 12 }}>
         <LinkedinField personId={person.id} url={person.linkedinUrl} />
       </div>
@@ -694,6 +738,7 @@ export default async function PersonPage({
             jobTitle: person.jobTitle,
             emails: person.emails,
             phones: person.phones,
+            addresses: person.addresses,
             birthday: person.birthday,
             notes: person.notes,
             contextId: person.contextId,
@@ -943,6 +988,55 @@ export default async function PersonPage({
           </>
         )}
 
+        {view === "relationnelle" && network && (
+          <Panel id="carte-relations" title="Carte des relations" aside={<Link href="/contacts/reseau">Revenir à moi</Link>} span={12}>
+            <p className="tiny muted" style={{ marginBottom: 8 }}>
+              Pour toi : {network.graph.forMe.roles.length ? network.graph.forMe.roles.join(", ") : "aucun rôle déclaré"} · dans « Mon
+              réseau » : {network.graph.forMe.level ? LEVEL_LABEL[network.graph.forMe.level] : UNKNOWN_LABEL}
+              {network.graph.forMe.manual ? " (choisi à la main)" : ""}. Autour : ses liens connus et validés ; « Montrer ses relations »
+              développe le degré suivant.
+            </p>
+            <NetworkGraph
+              mode="person"
+              centerId={person.id}
+              nodes={[
+                { ...network.graph.center, x: 0, y: 0 },
+                {
+                  ...network.graph.center,
+                  id: "moi",
+                  kind: "me",
+                  label: "Toi",
+                  initials: "A",
+                  x: 0,
+                  y: -400,
+                  groups: [],
+                  families: [],
+                  projects: [],
+                  detail: null,
+                  reasons: [],
+                },
+                ...network.graph.neighbours,
+              ]}
+              edges={[
+                {
+                  id: "moi-centre",
+                  a: "moi",
+                  b: person.id,
+                  text: `Pour toi : ${network.graph.forMe.roles.join(", ") || "aucun rôle déclaré"}`,
+                  detail: `Couronne dans « Mon réseau » : ${network.graph.forMe.level ? LEVEL_LABEL[network.graph.forMe.level] : UNKNOWN_LABEL}`,
+                  ended: false,
+                },
+                ...network.graph.edges,
+              ]}
+              zones={[]}
+              rings={[]}
+              groups={[]}
+              projects={contexts.filter(isProjectContext).map((c) => ({ id: c.id, label: c.label, color: c.color }))}
+              people={network.people}
+            />
+          </Panel>
+        )}
+
         {view === "relationnelle" && (
           <div className="g">
             <Panel id="relations" title="Relations" aside={<b>{relationships.length + personLinks.length}</b>} span={6}>
@@ -1002,18 +1096,19 @@ export default async function PersonPage({
                 </ul>
               )}
               <p className="tiny muted" style={{ marginTop: 8 }}>
-                La carte du réseau (couronnes, « Pourquoi ici ? ») arrive à l&apos;étape 09.
+                Sa place dans tes cercles et « Pourquoi ici ? » : <Link href="/contacts/reseau">Mon réseau</Link>.
               </p>
             </Panel>
           </div>
         )}
 
-        {view === "geographique" && (
+        {view === "geographique" && geography && (
           <Panel id="lieux" title="Lieux">
-            <Empty>
-              Aucune adresse dans la fiche pour l&apos;instant. Les adresses privée et professionnelle, leurs miniatures et la carte
-              arrivent à l&apos;étape 09 ; rien n&apos;est déduit d&apos;un mail ou d&apos;une photo.
-            </Empty>
+            <PersonGeography
+              rows={geography.rows}
+              mapReady={geography.mapReady}
+              others={geography.rows.filter((r) => r.kind === "autre").length}
+            />
           </Panel>
         )}
       </div>

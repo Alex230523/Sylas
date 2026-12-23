@@ -228,6 +228,16 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
   },
   {
+    id: "proximite-du-reseau",
+    name: "Proximité du réseau",
+    description:
+      "Chaque nuit, la couronne suggérée de chaque personne de « Mon réseau » est retenue (zone de stabilité : une personne n'oscille pas entre deux couronnes). Une couronne choisie par Alex n'est jamais touchée, et aucun lien ni étiquette ne change.",
+    lot: 3,
+    modules: ["crm"],
+    schedule: { kind: "daily", at: "03:40" },
+    defaultEnabled: true,
+  },
+  {
     id: "preparation-rendez-vous",
     name: "Préparation de rendez-vous",
     description:

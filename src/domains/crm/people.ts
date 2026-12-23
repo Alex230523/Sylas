@@ -10,7 +10,16 @@ import { writableAddressBookFor } from "./address-books";
 import { contactDueOn, matchName, nextBirthday, personDisplayName, personSummary } from "./format";
 import { syncMembership } from "./organizations";
 import type { RemoteCard } from "./remote";
-import { buildVCard, parseVCard, patchVCard, vcardFileName, type Birthday, type ContactPatch, type LabeledValue } from "./vcard";
+import {
+  buildVCard,
+  parseVCard,
+  patchVCard,
+  vcardFileName,
+  type Birthday,
+  type ContactPatch,
+  type LabeledValue,
+  type PostalAddress,
+} from "./vcard";
 
 /**
  * Personnes du CRM : copie locale des contacts iCloud et personnes propres à
@@ -38,6 +47,8 @@ export type Person = {
   jobTitle: string | null;
   emails: LabeledValue[];
   phones: LabeledValue[];
+  /** V7 C9 : adresses postales actuelles (ADR de la vCard), jamais d'historique ni de coordonnées. */
+  addresses: PostalAddress[];
   birthday: Birthday | null;
   notes: string | null;
   tags: string[];
@@ -72,6 +83,7 @@ type PersonRecord = {
   job_title: string | null;
   emails: LabeledValue[];
   phones: LabeledValue[];
+  addresses: PostalAddress[];
   birthday_month: number | null;
   birthday_day: number | null;
   birth_year: number | null;
@@ -97,7 +109,7 @@ type PersonRecord = {
 // La vCard (souvent 100 Ko avec la photo) n'est jamais lue par une liste.
 const SELECT_PERSON = `
   SELECT p.item_id, i.title, p.given_name, p.family_name, p.organization, org.to_item_id AS organization_id, p.job_title,
-         p.emails, p.phones, p.birthday_month, p.birthday_day, p.birth_year, p.notes, p.tags, p.important,
+         p.emails, p.phones, p.addresses, p.birthday_month, p.birthday_day, p.birth_year, p.notes, p.tags, p.important,
          p.keep_in_touch_days, p.gift_ideas, p.custom_fields, p.linkedin_url, p.languages, p.last_interaction_at,
          i.context_id, ctx.label AS context_label, ctx.color AS context_color,
          p.address_book_id, p.sync_state, ab.display_name AS address_book_name,
@@ -122,6 +134,7 @@ function toPerson(r: PersonRecord): Person {
     jobTitle: r.job_title,
     emails: r.emails,
     phones: r.phones,
+    addresses: r.addresses ?? [],
     birthday: r.birthday_month && r.birthday_day ? { month: r.birthday_month, day: r.birthday_day, year: r.birth_year } : null,
     notes: r.notes,
     tags: r.tags,
@@ -263,11 +276,42 @@ export async function applyRemoteCard(
       values,
     );
   }
+  await client.query(`UPDATE crm_people SET addresses = $2, addresses_read = true WHERE item_id = $1`, [
+    item.id,
+    JSON.stringify(fields.addresses.slice(0, 20)),
+  ]);
   if (!existing || !sameEmails(existing.emails, fields.emails)) await setPersonEmails(client, item.id, fields.emails);
   if (!existing || (existing.organization ?? null) !== (fields.organization ?? null)) {
     await syncMembership(client, item.id, fields.organization, actor);
   }
   return outcome === "unchanged" ? "updated" : outcome;
+}
+
+/**
+ * V7 C9 : les fiches relevées avant l'arrivée des adresses gardent leur vCard ; on y relit les adresses une fois,
+ * sans rien envoyer à iCloud. Une fiche où Alex a déjà saisi des adresses n'est pas touchée.
+ */
+export async function readStoredAddresses(client: Queryable, limit = 500): Promise<number> {
+  const rows = await client.query<{ item_id: string; vcard: string }>(
+    `SELECT item_id, vcard FROM crm_people WHERE NOT addresses_read AND vcard IS NOT NULL LIMIT $1`,
+    [limit],
+  );
+  let read = 0;
+  for (const row of rows.rows) {
+    let addresses: PostalAddress[] = [];
+    try {
+      addresses = parseVCard(row.vcard).addresses.slice(0, 20);
+    } catch {
+      addresses = [];
+    }
+    const done = await client.query(
+      `UPDATE crm_people SET addresses = CASE WHEN addresses = '[]'::jsonb THEN $2::jsonb ELSE addresses END, addresses_read = true
+        WHERE item_id = $1`,
+      [row.item_id, JSON.stringify(addresses)],
+    );
+    if (addresses.length && done.rowCount) read += 1;
+  }
+  return read;
 }
 
 /**
@@ -302,6 +346,23 @@ const labelSchema = z
   .transform((v) => v || null);
 
 const emailEntrySchema = z.object({ label: labelSchema, value: z.email().max(320) });
+
+/** Une adresse doit dire au moins une ville, un code postal ou une rue : un pays seul ne sert à rien. */
+const addressEntrySchema = z
+  .object({
+    label: labelSchema,
+    street: optionalText(300),
+    postalCode: optionalText(20),
+    city: optionalText(160),
+    region: optionalText(160),
+    country: optionalText(160),
+    countryCode: z
+      .string()
+      .regex(/^[A-Z]{2}$/)
+      .nullish()
+      .transform((v) => v ?? null),
+  })
+  .refine((a) => a.street || a.city || a.postalCode, "une adresse indique au moins une rue, une ville ou un code postal");
 const phoneEntrySchema = z.object({
   label: labelSchema,
   value: z
@@ -342,6 +403,7 @@ const personFieldsSchema = z.object({
   jobTitle: optionalText(200),
   emails: z.array(emailEntrySchema).max(20),
   phones: z.array(phoneEntrySchema).max(20),
+  addresses: z.array(addressEntrySchema).max(20),
   birthday: birthdaySchema.nullish(),
   notes: optionalText(5000),
   tags: z.array(tagSchema).max(30),
@@ -411,6 +473,7 @@ type LockedPerson = {
   job_title: string | null;
   emails: LabeledValue[];
   phones: LabeledValue[];
+  addresses: PostalAddress[];
   birthday_month: number | null;
   birthday_day: number | null;
   birth_year: number | null;
@@ -435,7 +498,7 @@ async function lockPerson(client: PoolClient, id: string): Promise<LockedPerson>
   if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND");
   const row = (
     await client.query<LockedPerson>(
-      `SELECT p.item_id, p.given_name, p.family_name, p.organization, p.job_title, p.emails, p.phones, p.birthday_month, p.birthday_day,
+      `SELECT p.item_id, p.given_name, p.family_name, p.organization, p.job_title, p.emails, p.phones, p.addresses, p.birthday_month, p.birthday_day,
               p.birth_year, p.notes, p.tags, p.important, p.keep_in_touch_days, p.gift_ideas, p.custom_fields, p.languages, i.context_id,
               p.sync_state, p.href, p.etag, p.vcard, ab.connector_id, ab.remote_url,
               (ab.writable AND ab.sync_enabled AND ab.removed_at IS NULL) AS book_usable
@@ -493,7 +556,7 @@ export async function createPerson(
       if (book) {
         const uid = randomUUID().toUpperCase();
         const href = new URL(vcardFileName(uid), book.remoteUrl).href;
-        const vcard = buildVCard(uid, { ...data, emails, phones: data.phones ?? [] }, now);
+        const vcard = buildVCard(uid, { ...data, emails, phones: data.phones ?? [], addresses: data.addresses ?? [] }, now);
         itemId = (await createItem(client, { ...common, source: book.connectorId, externalId: href }, actor)).id;
         await client.query(
           `INSERT INTO crm_people (item_id, given_name, family_name, organization, job_title, emails, phones, birthday_month, birthday_day,
@@ -519,6 +582,8 @@ export async function createPerson(
         );
       }
       await setPersonEmails(client, itemId, emails);
+      if (data.addresses?.length)
+        await client.query(`UPDATE crm_people SET addresses = $2 WHERE item_id = $1`, [itemId, JSON.stringify(data.addresses)]);
       if (data.organization) await syncMembership(client, itemId, data.organization, actor);
       if (data.languages?.length)
         await client.query(`UPDATE crm_people SET languages = $2 WHERE item_id = $1`, [itemId, [...new Set(data.languages)]]);
@@ -530,7 +595,17 @@ export async function createPerson(
   }
 }
 
-const SYNCED_FIELDS = ["givenName", "familyName", "organization", "jobTitle", "emails", "phones", "birthday", "notes"] as const;
+const SYNCED_FIELDS = [
+  "givenName",
+  "familyName",
+  "organization",
+  "jobTitle",
+  "emails",
+  "phones",
+  "addresses",
+  "birthday",
+  "notes",
+] as const;
 
 export async function updatePerson(
   db: Queryable,
@@ -554,6 +629,7 @@ export async function updatePerson(
         jobTitle: current.job_title,
         emails: current.emails,
         phones: current.phones,
+        addresses: current.addresses ?? [],
         birthday: currentBirthday,
         notes: current.notes,
       };
@@ -639,6 +715,8 @@ export async function updatePerson(
         { emit: false },
       );
       if (changed.includes("emails")) await setPersonEmails(client, id, after.emails);
+      if (changed.includes("addresses"))
+        await client.query(`UPDATE crm_people SET addresses = $2 WHERE item_id = $1`, [id, JSON.stringify(after.addresses)]);
       if (changed.includes("organization")) await syncMembership(client, id, after.organization, actor);
       const fields = [...new Set([...itemFields, ...changed])];
       if (fields.length) {

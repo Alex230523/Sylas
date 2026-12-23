@@ -68,7 +68,8 @@ async function visibleUnnamedButtons(page: Page): Promise<string[]> {
             .map((id) => document.getElementById(id)?.textContent ?? "")
             .join("") ??
           "";
-        return !(el.innerText.trim() || label.trim() || el.getAttribute("title")?.trim());
+        // Un bouton dessiné en SVG (<g role="button">) n'a pas d'innerText : on lit alors son texte.
+        return !((el.innerText ?? el.textContent ?? "").trim() || label.trim() || el.getAttribute("title")?.trim());
       })
       .map((n) => n.outerHTML.slice(0, 120)),
   );

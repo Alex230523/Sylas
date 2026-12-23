@@ -315,6 +315,8 @@ export const KEPT_ON_MERGED = [
   // V7 08B : réponses de la file et compléments décrivent la fiche telle qu'elle était ; une fusion annulée les retrouve.
   "crm_queue_decisions.person_id",
   "crm_field_changes.person_id",
+  // V7 09B : la couronne choisie pour la fiche fusionnée reste avec elle ; une fusion annulée la retrouve.
+  "crm_network_people.person_id",
   // Santé : une fiche suivie par le dossier Santé ne se fusionne pas dans une autre (refusé plus haut).
   "health_practitioners.person_item_id",
   "health_appointments.practitioner_item_id",

@@ -6,6 +6,7 @@ import { EMAIL_LABEL_SUGGESTIONS, PHONE_LABEL_SUGGESTIONS } from "@/domains/crm/
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { AddressList, addressesOf, toEntry, type AddressEntry, type AddressValue } from "./address-list";
 
 /**
  * Formulaire d'une personne (création et modification), fiche et CRM
@@ -23,6 +24,7 @@ export type PersonFormData = {
   jobTitle: string | null;
   emails: { label: string | null; value: string }[];
   phones: { label: string | null; value: string }[];
+  addresses: AddressValue[];
   birthday: { month: number; day: number; year: number | null } | null;
   notes: string | null;
   contextId: string | null;
@@ -42,6 +44,7 @@ export const EMPTY_PERSON: PersonFormData = {
   jobTitle: null,
   emails: [],
   phones: [],
+  addresses: [],
   birthday: null,
   notes: null,
   contextId: null,
@@ -157,6 +160,7 @@ export function PersonForm({
   const [emails, setEmails] = useState<Entry[]>(person.emails.map((e) => ({ label: e.label ?? "", value: e.value })));
   const [phones, setPhones] = useState<Entry[]>(person.phones.map((e) => ({ label: e.label ?? "", value: e.value })));
   const [fields, setFields] = useState<Entry[]>(person.customFields);
+  const [addresses, setAddresses] = useState<AddressEntry[]>(person.addresses.map(toEntry));
   const disabledSynced = editing && !syncedEditable;
 
   return (
@@ -176,6 +180,7 @@ export function PersonForm({
               organization: text("organization"),
               jobTitle: text("jobTitle"),
               emails: emails.filter((e) => e.value.trim()).map((e) => ({ label: e.label.trim() || null, value: e.value.trim() })),
+              addresses: addressesOf(addresses),
               phones: phones.filter((e) => e.value.trim()).map((e) => ({ label: e.label.trim() || null, value: e.value.trim() })),
               birthday: day && month ? { day, month, year: year || null } : null,
               notes: text("notes"),
@@ -255,6 +260,7 @@ export function PersonForm({
         suggestions={PHONE_LABEL_SUGGESTIONS}
         disabled={disabledSynced}
       />
+      <AddressList entries={addresses} setEntries={setAddresses} disabled={disabledSynced} />
       <fieldset className="cluster" style={{ border: 0, padding: 0, margin: 0, alignItems: "flex-end" }} disabled={disabledSynced}>
         <legend className="lbl" style={{ marginBottom: 6 }}>
           Anniversaire

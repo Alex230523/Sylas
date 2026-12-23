@@ -19,7 +19,9 @@ import { formatCents, formatSignedCents } from "@/domains/finances/format";
 import { ticketLabel } from "@/domains/halloffame/format";
 import { listTickets } from "@/domains/halloffame/tickets";
 import { isClosed } from "@/domains/tasks/tasks";
-import { countriesByName, countryName } from "@/domains/travel/countries";
+import { countriesByName, countryCodeFromName, countryName } from "@/domains/travel/countries";
+import { contactsForDestinations } from "@/domains/crm/geography";
+import { isModuleEnabled } from "@/lib/modules/settings";
 import { countdown, formatDateRange, nightsBetween, PLACE_KIND_LABELS, TRIP_STATUS_LABELS } from "@/domains/travel/format";
 import { listTripPhotos } from "@/domains/travel/photos";
 import { listPlaces } from "@/domains/travel/places";
@@ -37,6 +39,18 @@ const PHOTOS_SHOWN = 60;
  * Fiche d'un voyage (lot 6) : itinéraire, billets, budget et dépenses
  * reliées, checklist, photos d'Immich et carnet.
  */
+/** « Lisbonne, Portugal » → ville et pays ; « Portugal » seul → le pays. */
+function destinationOf(text: string): { city: string | null; countryCode: string | null } {
+  const parts = text
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const whole = countryCodeFromName(text);
+  if (whole) return { city: null, countryCode: whole };
+  const country = parts.length > 1 ? countryCodeFromName(parts[parts.length - 1]) : null;
+  return { city: parts[0] ?? null, countryCode: country };
+}
+
 export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
   await requireOwnerPage();
   const { id } = await params;
@@ -52,6 +66,13 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
     listPlaces(pool),
     immichStatus(pool),
   ]);
+  // V7 C9 : les contacts dont une adresse actuelle correspond à une étape ou à la destination (module Contacts allumé).
+  const nearby = (await isModuleEnabled(pool, "crm"))
+    ? await contactsForDestinations(pool, [
+        ...trip.itinerary.map((stop) => ({ city: stop.city ?? (stop.kind === "city" ? stop.name : null), countryCode: stop.countryCode })),
+        ...(trip.destination ? [destinationOf(trip.destination)] : []),
+      ])
+    : null;
   const countries = countriesByName();
   const dated = Boolean(trip.startsOn && trip.endsOn);
   const nights = dated ? nightsBetween(trip.startsOn!, trip.endsOn!) : 0;
@@ -162,6 +183,35 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             </ul>
           )}
         </Panel>
+
+        {nearby && (
+          <Panel id="contacts-sur-place" title="Contacts sur place" aside={<b>{nearby.length}</b>} span={5}>
+            {nearby.length === 0 ? (
+              <Empty>Aucun contact n&apos;a d&apos;adresse dans les villes ou les pays de ce voyage.</Empty>
+            ) : (
+              <ul className="list" style={{ gap: 8 }}>
+                {nearby.map((c) => (
+                  <li key={c.id} className="stack" style={{ gap: 2 }}>
+                    <Link href={`/contacts/${c.id}?fiche=geographique`}>{c.name}</Link>
+                    <span className="tiny muted">{c.reason}</span>
+                    <span className="cluster">
+                      <Link className="btn small" href={`/messages?contact=${c.id}`}>
+                        Préparer un message<span className="sr"> : {c.name}</span>
+                      </Link>
+                      <Link className="btn small" href={`/contacts/${c.id}?onglet=agenda#rendez-vous`}>
+                        Proposer un rendez-vous<span className="sr"> : {c.name}</span>
+                      </Link>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              D&apos;après leurs adresses actuelles : rien ne dit qu&apos;ils seront là à ces dates, et rien n&apos;est partagé avec les
+              autres voyageurs.
+            </p>
+          </Panel>
+        )}
 
         <Panel id="budget" title="Budget" aside={<b>{formatCents(spending.spentCents)}</b>} span={5}>
           <div className="stack" style={{ gap: 8 }}>

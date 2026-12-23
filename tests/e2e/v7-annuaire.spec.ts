@@ -160,7 +160,7 @@ test("la carte ouvre la fiche, avec ses voisins ; trois vues, onglets, et retour
   await expect(page.getByRole("region", { name: /^Relations/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Onglets de la fiche" })).toHaveCount(0);
   await views.getByRole("link", { name: /Géographique/ }).click();
-  await expect(page.getByRole("region", { name: "Lieux" })).toContainText("étape 09");
+  await expect(page.getByRole("region", { name: "Lieux" })).toContainText("Aucune adresse dans la fiche");
   await expectNoA11yViolations(page);
 
   // Le voisin s'ouvre sans repasser par la grille ; le retour revient à l'annuaire filtré, sur la carte.
