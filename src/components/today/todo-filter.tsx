@@ -5,7 +5,7 @@ import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import styles from "./todo.module.css";
 
-export type TodoGroup = "mails" | "messages" | "relances";
+export type TodoGroup = "mails" | "messages" | "relances" | "relations";
 
 /** Les filtres de « À traiter » : masquer un groupe déjà affiché, sans rien relire ni marquer lu. */
 export function TodoFilter({ groups }: { groups: { id: TodoGroup; label: string; count: number; content: ReactNode }[] }) {

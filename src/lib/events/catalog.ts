@@ -302,8 +302,14 @@ export const EVENT_SCHEMAS = {
     changes: count,
   }),
   "crm.field_change_undone": z.object({
-    field: z.enum(["given_name", "family_name", "organization", "job_title", "emails", "phones"]),
+    field: z.enum(["given_name", "family_name", "organization", "job_title", "emails", "phones", "association", "diploma", "move"]),
   }),
+  // Communication V7, étape 10C : relations à entretenir, cadeaux, faits notés, rendez-vous préparés. Le geste seulement :
+  // jamais qui, ni un montant, ni une valeur, ni un objectif.
+  "crm.touch_changed": z.object({ action: z.enum(["activate", "snooze", "pause", "resume", "disable", "dismiss"]) }),
+  "crm.gift_changed": z.object({ action: z.enum(["created", "updated", "removed", "status", "contribution", "expense", "lead"]) }),
+  "crm.change_noted": z.object({ action: z.enum(["added", "dated"]) }),
+  "calendar.meeting_prepared": z.object({ objective: z.enum(["set", "cleared"]) }),
   // Communication V7, étape 09B : la place d'une personne dans « Mon réseau » (jamais qui, ni où).
   "crm.network_changed": z.object({ what: z.enum(["proximity_set", "proximity_reset", "group_importance", "suggestions"]) }),
   "crm.person_merged": z.object({ remoteDelete: z.boolean(), interactions: count, relationships: count, links: count }),
@@ -656,6 +662,10 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.duplicate_decided": "Contacts : doublon examiné",
   "crm.queue_decided": "Contacts : question « À compléter » traitée",
   "crm.field_change_undone": "Contacts : complément de fiche annulé",
+  "crm.touch_changed": "Contacts : relation à entretenir réglée",
+  "crm.gift_changed": "Contacts : cadeau modifié",
+  "crm.change_noted": "Contacts : changement noté",
+  "calendar.meeting_prepared": "Agenda : rendez-vous préparé",
   "crm.network_changed": "Contacts : place dans « Mon réseau » modifiée",
   "crm.person_merged": "Contacts : fiches fusionnées",
   "crm.merge_undone": "Contacts : fusion annulée",

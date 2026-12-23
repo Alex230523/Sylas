@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SourceLinks } from "@/components/transform/source-links";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { z } from "zod";
 import { formatAgo, formatDateTime, formatDay, formatDayLong } from "@/components/format";
 import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/hud";
 import { FavoriteButton } from "@/components/crm/favorite-button";
@@ -27,17 +28,23 @@ import {
 import { LinkActions, LinkForm } from "@/components/crm/link-editor";
 import { SkillEditor } from "@/components/crm/skill-editor";
 import { listSkills } from "@/domains/crm/skills";
+import { Changes } from "@/components/crm/changes";
+import { Gifts } from "@/components/crm/gifts";
+import { SuggestionCard, TouchCard, cadenceLabel } from "@/components/crm/touch-card";
+import { suggestionView, touchView } from "@/components/crm/touch-view";
+import { CHANGE_KINDS, personChanges, type ChangeKind } from "@/domains/crm/changes";
+import { GIFT_LEAD_DAYS, giftIdeaLines, giftLeadDays, listGifts, ownShare, shareableSummary } from "@/domains/crm/gifts";
+import { listTouches, suggestTouches } from "@/domains/crm/touch";
 import { isBloodLink } from "@/domains/crm/family";
 import { periodText } from "@/domains/crm/known-links";
 import { listContexts } from "@/lib/contexts/contexts";
 import { listLinks } from "@/lib/items/links";
 import { RELATIONS, RELATION_IDS } from "@/lib/items/relations";
 import { addDays, localDate, startOfLocalDay } from "@/lib/time";
-import { getCalendarEvent } from "@/domains/calendar/events";
 import { CIRCLE_CONTEXTS } from "@/domains/calendar/circles";
 import { personEvents } from "@/domains/calendar/event-links";
 import { PersonEventForm } from "@/components/crm/person-events";
-import { contactDueOn, formatBirthday, INTERACTION_KINDS, nextBirthday, RELATIONSHIP_KINDS } from "@/domains/crm/format";
+import { formatBirthday, INTERACTION_KINDS, nextBirthday, RELATIONSHIP_KINDS } from "@/domains/crm/format";
 import { listInteractions } from "@/domains/crm/interactions";
 import { getPerson } from "@/domains/crm/people";
 import { isFavorite, searchDirectory } from "@/domains/crm/directory";
@@ -76,7 +83,7 @@ const SYNC_LABEL: Record<string, string> = {
   pending_delete: "Suppression en cours d'envoi vers iCloud",
 };
 
-const CHANGE_ORIGIN = { auto: "complété seul", confirmed: "confirmé", corrected: "corrigé" } as const;
+const CHANGE_ORIGIN = { auto: "complété seul", confirmed: "confirmé", corrected: "corrigé", noted: "noté" } as const;
 /** « Adresse personnelle », « Adresse professionnelle », ou le libellé libre de la fiche. */
 const addressLabel = (label: string | null) => {
   const kind = addressKind(label);
@@ -89,6 +96,7 @@ type View = keyof typeof VIEWS;
 const TABS = {
   apercu: "Aperçu",
   activite: "Activité",
+  relation: "Relation",
   echanges: "Échanges",
   agenda: "Agenda",
   organisations: "Organisations",
@@ -114,8 +122,8 @@ function splitByNow<T extends { occurredAt: Date }>(list: T[]): { upcoming: T[];
 
 /**
  * Fiche d'une personne : coordonnées (celles d'iCloud), suivi propre au CRM,
- * historique des échanges, relations, tâches ouvertes, et la préparation d'un
- * rendez-vous quand on vient de sa notification (?rendez-vous=…).
+ * historique des échanges et des changements, relation à entretenir et cadeaux,
+ * relations, tâches ouvertes.
  */
 export default async function PersonPage({
   params,
@@ -131,6 +139,7 @@ export default async function PersonPage({
       "activite-type"?: string;
       "activite-periode"?: string;
       "activite-projet"?: string;
+      changements?: string;
     }
   >;
 }) {
@@ -140,6 +149,9 @@ export default async function PersonPage({
   const pool = getPool();
   const person = await getPerson(pool, id);
   if (!person) notFound();
+  // Une ancienne notification de rendez-vous mène à la préparation, qui a sa page (V7, étape 10C).
+  if (query["rendez-vous"] && z.uuid().safeParse(query["rendez-vous"]).success)
+    redirect(`/agenda/evenements/${query["rendez-vous"]}/preparer`);
   const today = localDate();
   const back = directorySearch(query).toString();
   // Venue de l'annuaire (même sans filtre) : la fiche montre ses voisins et sait y revenir.
@@ -152,7 +164,6 @@ export default async function PersonPage({
     relationships,
     links,
     contexts,
-    meeting,
     events,
     merges,
     history,
@@ -171,12 +182,12 @@ export default async function PersonPage({
     recent,
     questions,
     fieldChanges,
+    [touch = null],
   ] = await Promise.all([
     listInteractions(pool, id, 60),
     listRelationships(pool, id),
     listLinks(pool, id),
     listContexts(pool),
-    query["rendez-vous"] ? getCalendarEvent(pool, query["rendez-vous"]) : Promise.resolve(undefined),
     // Plan unique 03 : ses rendez-vous (invitée, ou reliée dans SYLAS), sur un an de part et d'autre.
     personEvents(pool, id, startOfLocalDay(addDays(today, -365)), startOfLocalDay(addDays(today, 366)), 8),
     // Plan unique 35 : fusions, historique de la fiche (sans contenu) et projets où elle apparaît.
@@ -201,6 +212,8 @@ export default async function PersonPage({
     // V7 08B : les questions de la file commune qui concernent cette fiche (trois au plus), et ses compléments.
     listQueue(pool, { personId: id, limit: 3 }),
     listFieldChanges(pool, id),
+    // V7 10C : le rappel de cette relation, s'il est actif.
+    listTouches(pool, { personId: id, today }),
   ]);
   // Les anciennes relations (sans sens) sont déjà dans `relationships` : ici, les liens déclarés, puis ceux à valider.
   const validatedLinks = declaredLinks.filter((l) => l.origin === "link");
@@ -232,11 +245,18 @@ export default async function PersonPage({
     (t): t is NonNullable<typeof t> => Boolean(t) && !isClosed(t!.status),
   );
   const birthday = person.birthday ? nextBirthday(person.birthday, today) : null;
-  const dueOn = contactDueOn(
-    person.lastInteractionAt ? localDate(person.lastInteractionAt) : null,
-    person.keepInTouchDays,
-    localDate(person.createdAt),
-  );
+  // V7 10C : l'onglet Relation (rythme, cadeaux) et l'historique des changements, lus seulement quand on les ouvre.
+  const changeKind = (query.changements ?? "") in CHANGE_KINDS ? (query.changements as ChangeKind) : null;
+  const relation =
+    view === "basique" && tab === "relation"
+      ? await Promise.all([
+          touch ? null : suggestTouches(pool, { personId: id }),
+          listGifts(pool, { personId: id }),
+          giftLeadDays(pool, [id]),
+          isModuleEnabled(pool, "finances"),
+        ])
+      : null;
+  const changes = view === "basique" && tab === "activite" ? await personChanges(pool, id, changeKind) : null;
   const { upcoming, past } = splitByNow(interactions);
 
   // Les liens de la fiche gardent l'annuaire d'où l'on vient (retour, voisins) ; ils changent la vue ou l'onglet.
@@ -611,8 +631,19 @@ export default async function PersonPage({
         <li className="row">
           <span className="muted">Prendre des nouvelles</span>
           <span>
-            {person.keepInTouchDays ? `tous les ${person.keepInTouchDays} jours` : "pas de rappel"}
-            {dueOn && <span className="mono tiny muted"> · {dueOn <= today ? "à relancer" : `prochain rappel ${formatDay(dueOn)}`}</span>}
+            {touch ? cadenceLabel(touch.days) : "pas de rappel"}
+            {touch && (
+              <span className="mono tiny muted">
+                {" "}
+                ·{" "}
+                {touch.state === "paused"
+                  ? "suspendu"
+                  : touch.state === "due"
+                    ? "à reprendre"
+                    : `prochain rappel ${formatDay(touch.dueOn!)}`}
+              </span>
+            )}{" "}
+            · <Link href={here({ onglet: "relation" })}>régler</Link>
           </span>
         </li>
         {person.giftIdeas && (
@@ -635,8 +666,51 @@ export default async function PersonPage({
           </span>
         </li>
       </ul>
-      <hr className="divider" />
-      <MessageSuggestion personId={person.id} defaultOccasion={birthday && birthday.inDays <= 1 ? "birthday" : "keep_in_touch"} />
+    </Panel>
+  );
+
+  const relationTab = relation && (
+    <div className="stack">
+      <Panel id="entretenir" title="Garder le contact">
+        {touch ? (
+          <TouchCard touch={touchView(touch)} showName={false} />
+        ) : (
+          relation[0]?.map((s) => <SuggestionCard key={s.personId} suggestion={suggestionView(s)} showName={false} />)
+        )}
+      </Panel>
+      <Panel id="message" title="Préparer un message">
+        <MessageSuggestion personId={person.id} defaultOccasion={birthday && birthday.inDays <= 1 ? "birthday" : "keep_in_touch"} />
+      </Panel>
+      <Panel id="cadeaux" title="Cadeaux" aside={<b>{relation[1].length}</b>}>
+        {birthday && (
+          <p className="tiny muted" style={{ marginBottom: 12 }}>
+            Anniversaire {birthday.inDays === 0 ? "aujourd'hui" : `dans ${birthday.inDays} jour${birthday.inDays > 1 ? "s" : ""}`}
+            {birthday.age ? ` (${birthday.age} ans)` : ", année de naissance inconnue"}.
+          </p>
+        )}
+        <Gifts
+          personId={person.id}
+          gifts={relation[1].map((g) => ({ ...g, ownShare: ownShare(g), summary: shareableSummary(g) }))}
+          ideas={giftIdeaLines(person.giftIdeas)}
+          lead={relation[2].get(person.id) ?? null}
+          defaultLead={GIFT_LEAD_DAYS}
+          financesOn={relation[3]}
+        />
+      </Panel>
+    </div>
+  );
+
+  const changesPanel = changes && (
+    <Panel id="changements" title="Changements" aside={<b>{changes.length}</b>}>
+      <TabLinks
+        label="Genre de changement"
+        tabs={[null, ...(Object.keys(CHANGE_KINDS) as ChangeKind[])].map((k) => ({
+          href: `${here({ onglet: "activite" })}${k ? `&changements=${k}` : ""}#changements`,
+          label: k ? CHANGE_KINDS[k].label : "Tous",
+          current: k === changeKind,
+        }))}
+      />
+      <Changes personId={person.id} changes={changes.map((c) => ({ ...c, learnedOn: localDate(new Date(c.learnedAt)) }))} today={today} />
     </Panel>
   );
 
@@ -682,7 +756,9 @@ export default async function PersonPage({
           {fieldChanges.map((c) => (
             <li key={c.id} className="row" style={{ flexWrap: "wrap" }}>
               <span>
-                {c.label} : {c.oldValue ? `« ${c.oldValue} »` : "vide"} → {c.newValue ? `« ${c.newValue} »` : "vide"}{" "}
+                {c.label}
+                {(c.oldValue || c.newValue) &&
+                  ` : ${c.oldValue ? `« ${c.oldValue} »` : "vide"} → ${c.newValue ? `« ${c.newValue} »` : "vide"}`}{" "}
                 <span className="mono tiny muted">
                   · {CHANGE_ORIGIN[c.origin]}
                   {c.source === "mail" && c.sourceItemId ? (
@@ -697,7 +773,7 @@ export default async function PersonPage({
               </span>
               {c.undoneAt ? (
                 <span className="tiny muted">annulé</span>
-              ) : (
+              ) : c.field === "addresses" ? null : (
                 <UndoFieldChange id={c.id} label={`${c.label} « ${c.newValue ?? ""} »`} />
               )}
             </li>
@@ -803,9 +879,11 @@ export default async function PersonPage({
     activite: (
       <div className="stack">
         {activityPanel(true)}
+        {changesPanel}
         {historyPanel}
       </div>
     ),
+    relation: relationTab,
     echanges: exchangesPanel,
     agenda: meetingsPanel,
     organisations: (
@@ -967,23 +1045,6 @@ export default async function PersonPage({
             </details>
           </div>
         </div>
-
-        {meeting && (
-          <section className="panel" aria-labelledby="preparation">
-            <h2 id="preparation" className="lbl">
-              <span>Préparation du rendez-vous</span>
-            </h2>
-            <p>
-              <Link href={`/agenda/evenements/${meeting.id}`}>{meeting.title}</Link> —{" "}
-              <span className="mono">{formatDateTime(meeting.start)}</span>
-              {meeting.location && <span className="soft"> · {meeting.location}</span>}
-            </p>
-            <p className="tiny muted">
-              Dernier échange {formatAgo(person.lastInteractionAt)} · {openTasks.length} tâche(s) ouverte(s) avec{" "}
-              {person.givenName ?? "cette personne"}.
-            </p>
-          </section>
-        )}
 
         <nav className="view-switch" aria-label="Vue de la fiche">
           {(Object.keys(VIEWS) as View[]).map((v) => (

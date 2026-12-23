@@ -23,6 +23,7 @@ import { meetingUrl } from "../../lib/today-feed";
 import { eventPeople, personEvents } from "../calendar/event-links";
 import { eventInvitation, getCalendarEvent } from "../calendar/events";
 import { INTERACTION_KINDS, nextBirthday } from "../crm/format";
+import { listGifts } from "../crm/gifts";
 import { listInteractions } from "../crm/interactions";
 import { getPerson } from "../crm/people";
 import { listTickets } from "../halloffame/tickets";
@@ -286,7 +287,12 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
       ],
       links: [week],
       primary: { kind: "link", label: "Ouvrir le rendez-vous", href },
-      secondary: null,
+      // V7, étape 10C : personnes, échanges, engagements et documents réunis pour cette date.
+      secondary: {
+        kind: "link",
+        label: "Préparer",
+        href: `/agenda/evenements/${event.id}/preparer${ref.occurrence ? `?occurrence=${ref.occurrence}` : ""}`,
+      },
     };
     if (!visio) return base;
 
@@ -332,6 +338,11 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
           .map((l) => linkedRow(l.item.kind, l.item.id, l.item.title))
           .filter((l): l is FicheLink => l !== null),
         ...people.map((p): FicheLink => ({ kind: "Contact", label: p.name, href: `/contacts/${p.id}` })),
+        {
+          kind: "Agenda",
+          label: "Préparer ce rendez-vous",
+          href: `/agenda/evenements/${event.id}/preparer${ref.occurrence ? `?occurrence=${ref.occurrence}` : ""}`,
+        },
         week,
       ],
       primary: { kind: "link", label: "Rejoindre la visio", href: visio, external: true },
@@ -943,13 +954,17 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
     if (!person?.birthday) return null;
     const next = nextBirthday(person.birthday, today);
     const first = person.givenName ?? person.displayName;
-    const [interactions, events] = await Promise.all([
+    const [interactions, gifts, events] = await Promise.all([
       listInteractions(db, person.id, 10),
+      listGifts(db, { personId: person.id }),
       personEvents(db, person.id, new Date(), new Date(Date.now() + 60 * 86_400_000), 5),
     ]);
     const last = interactions.find((i) => i.occurredAt.getTime() <= Date.now());
     const field = (pattern: RegExp) => person.customFields.find((f) => pattern.test(f.label))?.value ?? null;
-    const gift = field(/cadeau/i);
+    const given = gifts.find((g) => g.status === "given");
+    const gift = given ? `${given.title} (${given.givenOn!.slice(0, 4)})` : field(/cadeau/i);
+    const planned = gifts.find((g) => g.status === "bought");
+    const ideas = [person.giftIdeas, ...gifts.filter((g) => g.status === "idea").map((g) => g.title)].filter(Boolean).join("\n");
     const address = field(/adresse|ville/i);
     const meeting = events.upcoming[0];
     // L'âge seulement quand l'année est connue : elle est facultative sur une fiche.
@@ -964,7 +979,8 @@ const READERS: Record<FicheRef["kind"], (db: Queryable, ref: FicheRef, today: st
       when: next.inDays === 0 ? "Aujourd'hui" : `${dayLabel(next.date, today)}${next.inDays > 1 ? `, dans ${next.inDays} jours` : ""}`,
       facts: [
         ...(last ? [{ label: "Dernier échange", value: `${INTERACTION_KINDS[last.kind]} ${ago(localDate(last.occurredAt), today)}` }] : []),
-        ...(person.giftIdeas ? [{ label: "Idées notées", value: person.giftIdeas }] : []),
+        ...(planned ? [{ label: "Cadeau acheté", value: planned.title }] : []),
+        ...(ideas ? [{ label: "Idées notées", value: ideas }] : []),
         ...(gift ? [{ label: "Précédent cadeau", value: gift }] : []),
         ...(address ? [{ label: "Adresse", value: address }] : []),
       ],

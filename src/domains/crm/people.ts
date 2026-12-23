@@ -7,9 +7,11 @@ import { emitEvent } from "../../lib/events/events";
 import { archiveExternalItem, archiveItem, createItem, updateItem, upsertExternalItem } from "../../lib/items/items";
 import { localDate } from "../../lib/time";
 import { writableAddressBookFor } from "./address-books";
-import { contactDueOn, matchName, nextBirthday, personDisplayName, personSummary } from "./format";
+import { matchName, nextBirthday, personDisplayName, personSummary } from "./format";
+import { recordFieldHistory } from "./field-history";
 import { syncMembership } from "./organizations";
 import type { RemoteCard } from "./remote";
+import { touchDueDates } from "./touch";
 import {
   buildVCard,
   parseVCard,
@@ -203,11 +205,17 @@ export async function applyRemoteCard(
       vcard: string | null;
       etag: string | null;
       emails: LabeledValue[];
+      phones: LabeledValue[];
+      addresses: PostalAddress[];
+      addresses_read: boolean;
       organization: string | null;
+      job_title: string | null;
+      archived: boolean;
       context_id: string | null;
       merged_into: string | null;
     }>(
-      `SELECT p.item_id, p.vcard, p.etag, p.emails, p.organization, i.context_id, p.merged_into
+      `SELECT p.item_id, p.vcard, p.etag, p.emails, p.phones, p.addresses, p.addresses_read, p.organization, p.job_title,
+              i.archived_at IS NOT NULL AS archived, i.context_id, p.merged_into
          FROM crm_people p JOIN items i ON i.id = p.item_id
         WHERE p.address_book_id = $1 AND p.href = $2 FOR UPDATE OF p`,
       [book.id, card.href],
@@ -280,6 +288,20 @@ export async function applyRemoteCard(
     item.id,
     JSON.stringify(fields.addresses.slice(0, 20)),
   ]);
+  if (existing && !existing.archived)
+    await recordFieldHistory(
+      client,
+      item.id,
+      { ...existing, jobTitle: existing.job_title, addresses: existing.addresses_read ? existing.addresses : [] },
+      {
+        organization: fields.organization?.slice(0, 200) ?? null,
+        jobTitle: fields.jobTitle?.slice(0, 200) ?? null,
+        emails: fields.emails.slice(0, 50),
+        phones: fields.phones.slice(0, 50),
+        addresses: fields.addresses.slice(0, 20),
+      },
+      "icloud",
+    );
   if (!existing || !sameEmails(existing.emails, fields.emails)) await setPersonEmails(client, item.id, fields.emails);
   if (!existing || (existing.organization ?? null) !== (fields.organization ?? null)) {
     await syncMembership(client, item.id, fields.organization, actor);
@@ -613,6 +635,8 @@ export async function updatePerson(
   patch: z.input<typeof personPatchSchema>,
   actor: Actor,
   now = new Date(),
+  /** `history: false` : l'appelant tient lui-même l'historique (file « À compléter », fusion, annulation). */
+  options: { history?: boolean } = {},
 ): Promise<Person> {
   const data = personPatchSchema.parse(patch);
   try {
@@ -714,6 +738,7 @@ export async function updatePerson(
         actor,
         { emit: false },
       );
+      if (options.history !== false) await recordFieldHistory(client, id, before, after, "manual");
       if (changed.includes("emails")) await setPersonEmails(client, id, after.emails);
       if (changed.includes("addresses"))
         await client.query(`UPDATE crm_people SET addresses = $2 WHERE item_id = $1`, [id, JSON.stringify(after.addresses)]);
@@ -820,13 +845,13 @@ export async function listPeople(db: Queryable, filter: PeopleFilter = {}, now =
       f.noNewsSinceDays ?? null,
     ],
   );
+  const due = await touchDueDates(db, now);
   let people: PersonListEntry[] = rows.rows.map((r) => {
     const person = toPerson(r);
-    const lastDay = person.lastInteractionAt ? localDate(person.lastInteractionAt) : null;
     return {
       ...person,
       nextBirthday: person.birthday ? nextBirthday(person.birthday, today) : null,
-      contactDueOn: contactDueOn(lastDay, person.keepInTouchDays, localDate(person.createdAt)),
+      contactDueOn: due.get(person.id) ?? null,
     };
   });
   if (f.birthdayWithinDays !== undefined) people = people.filter((p) => p.nextBirthday && p.nextBirthday.inDays <= f.birthdayWithinDays!);

@@ -65,6 +65,11 @@ const FIELD_LABELS: Record<string, string> = {
   linkedin: "LinkedIn",
   relationships: "relations",
   context: "projet",
+  keepInTouchDays: "rythme de contact",
+  giftIdeas: "idées cadeaux",
+  important: "importance",
+  languages: "langues",
+  addresses: "adresse postale",
 };
 const sourceHref = (kind: string, id: string) =>
   kind === "mail" ? `/mails/${id}` : kind === "event" ? `/agenda/evenements/${id}` : kind === "task" ? `/taches/${id}` : `/elements/${id}`;

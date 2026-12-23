@@ -5,6 +5,7 @@ import type { Followup } from "@/domains/mail/followups";
 import type { PossibleReply } from "@/domains/mail/followup-elsewhere";
 import type { SlackWaiting } from "@/domains/mail/slack";
 import type { ThreadAttention } from "@/domains/messages/attention";
+import type { Touch } from "@/domains/crm/touch-rules";
 import type { Task } from "@/domains/tasks/tasks";
 import { daysBetween, localDate } from "@/lib/time";
 import { ageLabel, ageTone, followUpText } from "@/lib/today-panels";
@@ -28,8 +29,9 @@ const ICON: Record<TodoGroup, string> = {
   mails: "M3 6h18v12H3zM3 7l9 6 9-6",
   messages: "M4 5h16v11H9l-5 4z",
   relances: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+  relations: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
 };
-const KIND: Record<TodoGroup, string> = { mails: "Mail", messages: "Message", relances: "Relance" };
+const KIND: Record<TodoGroup, string> = { mails: "Mail", messages: "Message", relances: "Relance", relations: "Relation" };
 
 function reasonLabel(m: MailAttention, today: string): string[] {
   return m.reasons.map((r) => {
@@ -133,6 +135,7 @@ export function TodoCard({
   followups,
   possible,
   waiting,
+  touches,
 }: {
   today: string;
   mails: MailAttention[];
@@ -141,6 +144,8 @@ export function TodoCard({
   followups: Followup[];
   possible: PossibleReply[];
   waiting: Task[];
+  /** Relations à entretenir échues (V7, 10C), sans celles dont un mail suivi attend déjà la réponse. */
+  touches: Touch[];
 }) {
   const days = (at: Date) => daysBetween(localDate(at), today);
   const byTask = new Map(followups.map((f) => [f.taskId, f]));
@@ -296,7 +301,33 @@ export function TodoCard({
     }),
   ];
 
-  const total = mailRows.length + messageRows.length + waitingRows.length;
+  const touchRows = touches.map((t) => {
+    const last = [t.lastExchange, t.lastEncounter].filter((d): d is Date => d !== null).sort((a, b) => b.getTime() - a.getTime())[0];
+    return (
+      <Row
+        key={t.personId}
+        group="relations"
+        hat={t.contextId}
+        title={
+          <Link href={`/contacts/${t.personId}?onglet=relation`} className="fact-title-open">
+            {t.name}
+          </Link>
+        }
+        meta={`prendre des nouvelles · tu voulais tous les ${t.days} jours`}
+        age={last ? days(last) : null}
+      >
+        <Link
+          className="btn small"
+          href={`/contacts/${t.personId}?onglet=relation#message`}
+          aria-label={`Préparer un message pour ${t.name}`}
+        >
+          Préparer
+        </Link>
+      </Row>
+    );
+  });
+
+  const total = mailRows.length + messageRows.length + waitingRows.length + touchRows.length;
   return (
     <Panel id="attente" title="À traiter" span={12} aside={total ? <b>{total}</b> : undefined}>
       {total === 0 ? (
@@ -332,6 +363,14 @@ export function TodoCard({
                   </div>
                 ),
               },
+              {
+                id: "relations" as const,
+                label: "Relations",
+                count: touchRows.length,
+                content: (
+                  <Rows label="Relations" rows={touchRows} more={(n) => `${n} autre${n > 1 ? "s" : ""} relation${n > 1 ? "s" : ""}`} />
+                ),
+              },
             ].filter((g) => g.count > 0)}
           />
           {mailRows.length > 1 && (
@@ -344,6 +383,7 @@ export function TodoCard({
           <p className={styles.foot}>
             <Link href="/mails">Mails →</Link>
             {messageRows.length > 0 && <Link href="/messages">Messages →</Link>}
+            {touchRows.length > 0 && <Link href="/contacts/relations">Relations →</Link>}
             {followups.length > 0 && <Link href="/mails?vue=suivis">Réponses attendues →</Link>}
           </p>
         </div>
