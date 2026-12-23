@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TransformButton } from "@/components/transform/transform-dialog";
 import { notFound } from "next/navigation";
 import { ContextChip, Panel } from "@/components/hud";
 import { formatDateTime } from "@/components/format";
@@ -152,6 +153,7 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
             inInbox={mail.folder === "inbox" && !mail.removedRemotely}
             canRetriage={(t.status === "failed" || t.status === "skipped") && !mail.triageDetail.correctedAt}
           />
+          <TransformButton source={{ type: "mail", id }} />
           {mail.removedRemotely && <p className="tiny muted">Ce mail a été supprimé chez le fournisseur ; SYLAS en garde la copie.</p>}
           {senderAddress && (
             <SenderContextForm

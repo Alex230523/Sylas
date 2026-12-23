@@ -2893,6 +2893,11 @@ a.chip[aria-current="page"] {
   font-weight: 600;
   color: var(--accent);
 }
+/* Étape 10B : le message ouvert par un lien exact. */
+.msg-row[data-target] .msg-bubble {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
 .msg-row {
   display: grid;
   justify-items: start;
@@ -3617,7 +3622,7 @@ a.chip[aria-current="page"] {
 .due[data-tone="today"] {
   color: var(--warn);
 }
-/* Plan unique 22 : le titre d'une ligne de « Qui attend quoi » ouvre sa fenêtre ; il se lit comme le texte qu'il était. */
+/* Plan unique 22 : le titre d'une ligne de « À traiter » ouvre sa fenêtre ; il se lit comme le texte qu'il était. */
 .fact-title-open {
   border: 0;
   padding: 0;
@@ -6843,17 +6848,13 @@ tr[aria-current="true"] td {
   gap: var(--gap);
   align-items: start;
 }
-/* « À valider » et « Mails à traiter » côte à côte, sous le fil et le sport (plan unique 09). */
+/* « À valider », sous le fil et le sport (plan unique 09). */
 .today-boxes > .panel {
   /* « s12 » (Panel) étendrait chaque carte sur toute la grille : ici, une colonne chacune. */
   grid-column: auto;
-  border-top: 4px solid var(--accent);
 }
 .today-boxes > .panel:only-child {
   grid-column: 1 / -1;
-}
-.today-boxes > #propositions {
-  border-top-color: var(--success);
 }
 @media (max-width: 1100px) {
   .today-grid {
@@ -7050,6 +7051,10 @@ tr[aria-current="true"] td {
   flex-direction: column;
   gap: 16px;
   padding: 20px;
+}
+.sheet-head > .btn {
+  flex: none;
+  white-space: nowrap;
 }
 .sheet-head {
   display: flex;
@@ -7275,7 +7280,7 @@ tr[aria-current="true"] td {
   font-variant-numeric: tabular-nums;
 }
 
-/* « À savoir », « Qui attend quoi » : une ligne par chose, l'action au bout. */
+/* « À savoir », « À traiter » : une ligne par chose, l'action au bout. */
 .facts-list {
   list-style: none;
   margin: 0;

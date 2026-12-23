@@ -126,13 +126,13 @@ test("le bandeau, les finances du mois et le sport suivent la maquette", async (
   await expect(page.getByRole("region", { name: "Prochaine chose" }).getByRole("link", { name: "Mode concentration" })).toHaveCount(0);
   const finances = page.getByRole("region", { name: /^Finances ·/ });
   await expect(finances.getByText("Sorties du mois")).toBeVisible();
-  // Qui attend quoi, comme la maquette : ce qu'on attend de toi (mails), puis ce que tu attends (tâches), avec leur geste.
+  // À traiter (maquette Givre) : ce qu'on attend de toi (mails), puis ce que tu attends (relances), avec leur geste.
   await createTask(pool, { title: "Recevoir le devis (e2e-14b)", status: "waiting", waitingFor: "le menuisier" }, "owner");
   await page.reload();
-  const waiting = page.getByRole("region", { name: "Qui attend quoi" });
-  await expect(waiting.getByText("On t'attend")).toBeVisible();
+  const waiting = page.getByRole("region", { name: /^À traiter/ });
+  await expect(waiting.getByRole("list", { name: "Mails" })).toBeVisible();
   await expect(waiting.getByRole("link", { name: /^Répondre :/ }).first()).toBeVisible();
-  await expect(waiting.getByText("Tu attends")).toBeVisible();
+  await expect(waiting.getByRole("list", { name: "Relances", exact: true })).toBeVisible();
   await expect(waiting.getByRole("button", { name: /^Relancer :/ }).first()).toBeVisible();
   await expect(finances.getByRole("heading", { name: "Dépenses par catégorie" })).toBeVisible();
   const sport = page.getByRole("region", { name: /^Santé et sport/ });
@@ -628,17 +628,17 @@ test("plan 09 : capture pleine largeur (tâche, note, rendez-vous), deux colonne
   const box = async (id: string) => (await page.locator(`#${id}`).boundingBox())!;
   const capture = page.getByRole("region", { name: "Capture rapide" });
   const c = (await capture.boundingBox())!;
-  // À gauche : fil, sport, puis À valider et Mails côte à côte, Notifications dessous.
+  // À gauche : fil, sport, puis À valider, À traiter (étape 10B : mails, messages, relances) et Notifications.
   const fil = await box("fil");
   const propositions = await box("propositions");
-  const mails = await box("mails");
+  const todo = await box("attente");
   const notifications = await box("notifications");
-  expect(Math.abs(propositions.y - mails.y)).toBeLessThan(2);
-  expect(propositions.x).toBeLessThan(mails.x);
+  expect(Math.abs(propositions.x - todo.x)).toBeLessThan(2);
+  expect(todo.y).toBeGreaterThan(propositions.y);
   expect(Math.abs(notifications.x - fil.x)).toBeLessThan(2);
-  expect(notifications.y).toBeGreaterThan(mails.y);
-  // À droite : À savoir, habitudes, tâches, puis qui attend quoi, dans cet ordre.
-  const right = ["a-savoir", "habitudes", "taches", "attente"];
+  expect(notifications.y).toBeGreaterThan(todo.y);
+  // À droite : À savoir, habitudes, puis tâches, dans cet ordre.
+  const right = ["a-savoir", "habitudes", "taches"];
   const boxes = await Promise.all(right.map(box));
   for (const b of boxes) expect(b.x).toBeGreaterThan(fil.x + fil.width);
   for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
@@ -812,7 +812,7 @@ test("plan 10 : le fil aligne heure, point, badge et action ; Fait n'ouvre pas l
   void visio;
 });
 
-test("plan 11 : Tâches, Qui attend quoi et À savoir en rangées compactes ; relance préparée sans envoi ; remarque écartée", async () => {
+test("plan 11 : Tâches, À traiter et À savoir en rangées compactes ; relance préparée sans envoi ; remarque écartée", async () => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const long =
     `Rappeler le fournisseur des fauteuils au sujet de la commande groupée (e2e-11) ${"et du devis complémentaire ".repeat(5)}`.trim();
@@ -847,8 +847,8 @@ test("plan 11 : Tâches, Qui attend quoi et À savoir en rangées compactes ; re
   const longBox = (await tasks.getByRole("listitem").filter({ hasText: "(e2e-11) et du devis" }).boundingBox())!;
   expect(longBox.x + longBox.width).toBeLessThanOrEqual(panel.x + panel.width + 1);
 
-  // Qui attend quoi : puce typée, source, âge et action alignée ; la relance est préparée, jamais envoyée.
-  const waiting = page.getByRole("region", { name: /^Qui attend quoi/ });
+  // À traiter : sorte dite, source, source, âge et action alignée ; la relance est préparée, jamais envoyée.
+  const waiting = page.getByRole("region", { name: /^À traiter/ });
   const mailRow = waiting.getByRole("list", { name: "Mails" }).getByRole("listitem").first();
   await expect(mailRow.getByText("Mail", { exact: true })).toBeVisible();
   await expect(mailRow.getByRole("link", { name: /^Répondre :/ })).toHaveAttribute("href", /^\/mails\/[0-9a-f-]{36}#reponse$/);
@@ -874,7 +874,7 @@ test("plan 11 : Tâches, Qui attend quoi et À savoir en rangées compactes ; re
   // Les compteurs d'À valider et des mails disent ce qu'il y a vraiment.
   const pending = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ai_proposals WHERE status = 'proposed'`)).rows[0]!.n;
   await expect(page.getByRole("heading", { name: new RegExp(`^À valider ${pending}`), level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /^Mails à traiter \d+/, level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^À traiter \d+/, level: 2 })).toBeVisible();
 
   // À savoir : chaque ligne mène à SA source.
   const facts = page.getByRole("region", { name: "Aujourd'hui, à savoir" });
@@ -2487,10 +2487,10 @@ test("plan 22 : tâche, mail et lot à valider depuis leur source ; occurrence r
     .toEqual({ d: addDays(today, 1), s: today });
   await expect(feed.locator(".feed-row", { hasText: "Payer l'électricité (e2e-22)" })).toHaveCount(0);
 
-  // Tâche partielle, depuis « Qui attend quoi » (hors du fil) : sans date, sans montant ni répétition.
+  // Tâche partielle, depuis « À traiter » (hors du fil) : sans date, sans montant ni répétition.
   await createTask(pool, { title: "Attendre le devis (e2e-22)", status: "waiting", waitingFor: "le plombier" }, "owner");
   await page.goto("/");
-  const waiting = page.getByRole("region", { name: /^Qui attend quoi/ });
+  const waiting = page.getByRole("region", { name: /^À traiter/ });
   await waiting.getByRole("button", { name: "Attendre le devis (e2e-22)", exact: true }).click();
   await expect(fiche.locator(".fiche-when")).toHaveText("Sans date");
   await expect(facts).not.toContainText("Répétition");
@@ -2498,7 +2498,7 @@ test("plan 22 : tâche, mail et lot à valider depuis leur source ; occurrence r
   await page.keyboard.press("Escape");
   await expect(open).toHaveCount(0);
 
-  // ── Mail complet, depuis « On t'attend » : priorité, pièce jointe, réponse prête, projet ; la tâche liée d'un double clic = une.
+  // ── Mail complet, depuis « À traiter » : priorité, pièce jointe, réponse prête, projet ; la tâche liée d'un double clic = une.
   const reply = await mail("e2e-22-m", "Feuille de match à renvoyer (e2e-22)", "Bonjour, la feuille en pièce jointe.", {
     urgency: 4,
     needsReply: true,

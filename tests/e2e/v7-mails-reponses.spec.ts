@@ -137,7 +137,7 @@ const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 
 test("joindre un fichier et insérer une image : texte alternatif, largeur, aperçu avec les pièces identifiées", async () => {
   await page.goto("/mails");
-  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await page.getByRole("button", { name: "Nouveau mail", exact: true }).click();
   await composer().getByLabel("De").selectOption("e2e-07c");
   await composer().getByLabel("À", { exact: true }).fill("bo@example.test");
   await composer().getByLabel("Objet").fill("Plan et inscription (e2e-07c)");
@@ -215,7 +215,7 @@ test("signatures : réglées par compte, proposées selon les destinataires, ret
   await expectNoA11yViolations(page);
 
   await page.goto("/mails");
-  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await page.getByRole("button", { name: "Nouveau mail", exact: true }).click();
   await composer().getByLabel("De").selectOption("e2e-07c");
   await composer().getByLabel("Objet").fill("Signatures (e2e-07c)");
   const signature = composer().locator(".composer-signature-text");
@@ -279,7 +279,7 @@ test("versions : comparer deux états, restaurer le premier sans toucher aux des
 test("compte texte seul : aperçu dégradé, accord explicite, rien de perdu en silence", async () => {
   await pool.query(`UPDATE connectors SET config = config || '{"sendFormat":"text"}' WHERE id = 'e2e-07c'`);
   await page.goto("/mails");
-  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await page.getByRole("button", { name: "Nouveau mail", exact: true }).click();
   await composer().getByLabel("De").selectOption("e2e-07c");
   await composer().getByLabel("À", { exact: true }).fill("bo@example.test");
   await composer().getByLabel("Objet").fill("Texte seul (e2e-07c)");

@@ -8,7 +8,7 @@ import { createTask } from "../tasks/tasks";
  * Ce qui attend Alex dans Slack (lot 20) : un message privé resté sans
  * réponse, une mention à laquelle il n'a pas répondu. Le connecteur
  * (src/connectors/slack.ts) relève la liste à chaque passage ; ici on la
- * range, on la montre dans « Qui attend quoi », et Alex en fait une tâche ou
+ * range, on la montre dans « À traiter », et Alex en fait une tâche ou
  * l'ignore. Rien n'est jamais écrit dans Slack.
  *
  * Un message privé compte une ligne par conversation (« Léa t'a écrit, 3
@@ -137,7 +137,7 @@ async function waitingRow(db: Queryable, id: string) {
   return row;
 }
 
-/** « Ignorer » : la ligne quitte « Qui attend quoi » jusqu'au prochain message de la conversation. */
+/** « Ignorer » : la ligne quitte « À traiter » jusqu'au prochain message de la conversation. */
 export async function dismissSlackWaiting(db: Queryable, id: string, actor: Actor): Promise<void> {
   await withTransaction(db, async (client) => {
     await waitingRow(client, id);

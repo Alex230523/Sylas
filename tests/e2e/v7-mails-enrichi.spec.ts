@@ -57,7 +57,7 @@ const bar = () => composer().getByRole("toolbar", { name: "Mise en forme" });
 
 test("titre, gras au clavier, liste et séparateur par « / » ; une adresse n'ouvre pas le menu", async () => {
   await page.goto("/mails");
-  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await page.getByRole("button", { name: "Nouveau mail", exact: true }).click();
   await composer().getByLabel("De").selectOption("e2e-07b");
   await composer().getByLabel("À").fill("equipe@example.test");
   await composer().getByLabel("Objet").fill(SUBJECT);

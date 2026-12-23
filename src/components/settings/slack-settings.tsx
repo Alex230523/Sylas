@@ -18,7 +18,7 @@ export function SlackConnectForm({ connected }: { connected: boolean }) {
       onSubmit={submitHandler(async (data, form) => {
         const ok = await run(
           () => api<{ team: string }>("/api/slack", { body: { token: String(data.get("token") ?? "") } }),
-          "Slack est branché : ce qui t'attend arrive dans « Qui attend quoi » dans les minutes qui viennent.",
+          "Slack est branché : ce qui t'attend arrive dans « À traiter » dans les minutes qui viennent.",
         );
         if (ok) form.reset();
       })}

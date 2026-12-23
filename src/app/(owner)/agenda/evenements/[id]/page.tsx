@@ -1,4 +1,5 @@
 import { plannedSessionOfEvent } from "@/domains/sport/planning";
+import { SourceLinks } from "@/components/transform/source-links";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatDateTime, formatDayLong } from "@/components/format";
@@ -105,6 +106,7 @@ export default async function EventPage({
           <Link href={`/agenda?semaine=${startDate}`}>Agenda</Link> / {event.calendarName}
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{event.title}</h1>
+        <SourceLinks itemId={event.id} />
         <div className="cluster">
           {event.contextLabel && <ContextChip label={event.contextLabel} color={event.contextColor} />}
           {event.status === "cancelled" && <span className="chip">Annulé</span>}

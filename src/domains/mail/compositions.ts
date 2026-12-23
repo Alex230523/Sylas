@@ -42,7 +42,7 @@ export const compositionSaveInput = z.strictObject({
   subject: z.string().max(500).default(""),
   document: composeDocSchema,
   contextId: z.string().max(64).nullish(),
-  /** « Suivre la réponse » : seulement pour une réponse (tâche en attente, relance proposée après 5 jours). */
+  /** « Suivre la réponse » : une réponse ou un nouveau mail, jamais un transfert (étape 10A). */
   followUp: z.boolean().default(false),
   /** La signature de ce mail (07C) ; absente : celle déjà enregistrée reste. */
   signature: z
@@ -281,8 +281,8 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
         await client.query<{ id: string }>(
           `INSERT INTO mail_drafts (kind, connector_id, to_addresses, cc_addresses, bcc_addresses, subject, document, body, context_id,
                                     edited_by_owner, message_id_header, revision, signature_choice, signature_id, signature_body,
-                                    signature_edited, signature_reason)
-           VALUES ('new', $1, $2, $3, $4, $5, $6, $7, $8, true, $9, 1, $10, $11, $12, $13, $14) RETURNING id`,
+                                    signature_edited, signature_reason, follow_up)
+           VALUES ('new', $1, $2, $3, $4, $5, $6, $7, $8, true, $9, 1, $10, $11, $12, $13, $14, $15) RETURNING id`,
           [
             ...values,
             newMessageId(from),
@@ -291,6 +291,7 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
             sig?.body ?? null,
             sig?.edited ?? false,
             sig?.reason ?? null,
+            data.followUp,
           ],
         )
       ).rows[0]!.id;
@@ -321,7 +322,7 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
         throw new AppError("INVALID_INPUT", "Une réponse part du compte qui a reçu le mail.");
       await client.query(
         `UPDATE mail_drafts SET connector_id = $2, to_addresses = $3, cc_addresses = $4, bcc_addresses = $5, subject = $6, document = $7,
-                body = $8, context_id = $9, follow_up = (kind = 'reply' AND $10), edited_by_owner = true, revision = revision + 1,
+                body = $8, context_id = $9, follow_up = (forward_of IS NULL AND $10), edited_by_owner = true, revision = revision + 1,
                 status = 'draft', last_error = NULL
           WHERE id = $1`,
         [data.id, ...values, data.followUp],
@@ -431,11 +432,15 @@ export async function startComposition(db: Queryable, input: z.input<typeof comp
         if (!open.connector_id) await client.query(`UPDATE mail_drafts SET connector_id = $2 WHERE id = $1`, [id, original.connector_id]);
       } else {
         const from = original.from_address ? { name: original.from_name, address: original.from_address } : null;
-        const recipients = replyRecipients(
-          { from, replyTo: original.reply_to, to: original.to_addresses, cc: original.cc_addresses },
-          original.address,
-          data.mode === "reply_all",
-        );
+        // Répondre à son propre envoi (une relance) écrit à ses destinataires, pas à soi-même.
+        const mine = from && sameAddress(from.address, original.address);
+        const recipients = mine
+          ? { to: original.to_addresses, cc: data.mode === "reply_all" ? original.cc_addresses : [] }
+          : replyRecipients(
+              { from, replyTo: original.reply_to, to: original.to_addresses, cc: original.cc_addresses },
+              original.address,
+              data.mode === "reply_all",
+            );
         id = (
           await client.query<{ id: string }>(
             `INSERT INTO mail_drafts (kind, mail_item_id, connector_id, reply_all, to_addresses, cc_addresses, subject, document, body,

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SourceLinks } from "@/components/transform/source-links";
 import { notFound } from "next/navigation";
 import { formatDay } from "@/components/format";
 import { ContextChip, Panel } from "@/components/hud";
@@ -45,6 +46,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           )}
         </p>
         <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{project.title}</h1>
+        <SourceLinks itemId={project.id} />
         <div className="cluster">
           <span className="chip">{PROJECT_STATUS_LABELS[project.status]}</span>
           {project.contextLabel && <ContextChip label={project.contextLabel} color={project.contextColor} />}

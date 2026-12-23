@@ -1,0 +1,114 @@
+/* « À traiter » (V7, étape 10B), d'après la maquette Givre d'Aujourd'hui : filtres en pastilles, rangées à filet. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.filter b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.filter[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+.dot[data-group="messages"] {
+  background: var(--success);
+}
+.dot[data-group="relances"] {
+  background: var(--warn);
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.rows > li[hidden] {
+  display: none;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.icon[data-group="messages"] {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+.icon[data-group="relances"] {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+}
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.more summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  color: var(--accent);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: var(--fs-small);
+}
+@media (max-width: 700px) {
+  .rows > li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .actions {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
+}

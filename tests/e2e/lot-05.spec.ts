@@ -959,8 +959,9 @@ test("plan 42 : modèles de sortie, planifier dans l'agenda, lien séance ⇄ re
   await page.getByRole("button", { name: "Annuler celle-ci et la suite" }).click();
   await expect(page.getByText("Séance annulée.")).toBeVisible();
 
-  // Sport : ce qui reste prévu (le vélo de demain), à 390 px.
-  await page.goto("/sport");
+  // Sport, par le lien de la confirmation : ce qui reste prévu (le vélo de demain), à 390 px.
+  await page.getByRole("link", { name: "Revenir à Sport" }).click();
+  await expect(page).toHaveURL(/\/sport$/);
   const prevues = page.getByRole("region", { name: /^Séances prévues/ });
   await expect(prevues.getByRole("link", { name: /Vélo/ })).toBeVisible();
   await expect(prevues.getByRole("link", { name: /Fractionné/ })).toHaveCount(0);

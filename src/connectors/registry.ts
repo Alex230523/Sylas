@@ -174,7 +174,7 @@ export const CONNECTOR_CATALOG: readonly PlannedConnector[] = [
     kind: "slack",
     label: "Slack",
     lot: 20,
-    purpose: "Messages privés et mentions qui t'attendent, dans « Qui attend quoi » ; une tâche d'un clic",
+    purpose: "Messages privés et mentions qui t'attendent, dans « À traiter » ; une tâche d'un clic",
     caveat: "Application interne à ton espace, jeton utilisateur (xoxp-) en lecture seule ; rien n'est écrit dans Slack.",
   },
 ];

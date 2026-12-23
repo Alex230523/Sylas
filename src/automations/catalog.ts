@@ -107,7 +107,7 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     id: "en-attente-de-reponse",
     name: "En attente de réponse",
     description:
-      "Une réponse envoyée avec « Suivre la réponse » devient une tâche en attente ; sans réponse après 5 jours, une relance est préparée (jamais envoyée seule) ; la tâche se ferme quand la réponse arrive.",
+      "Un mail envoyé avec « Suivre la réponse » devient un suivi (une tâche en attente) ; sans réponse après le délai du projet (5 jours sinon), une relance est préparée, jamais envoyée seule ; le suivi se ferme quand tous ont répondu dans le fil, pas sur une réponse automatique.",
     lot: 2,
     modules: ["mails", "taches"],
     events: ["mail.sent", "mail.received"],

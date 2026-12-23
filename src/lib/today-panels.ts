@@ -1,5 +1,5 @@
 /**
- * Les panneaux « Tâches », « Qui attend quoi » et « Aujourd'hui, à savoir »
+ * Les panneaux « Tâches », « À traiter » et « Aujourd'hui, à savoir »
  * d'Aujourd'hui (plan unique 11) : l'âge d'une attente, sa couleur, et les
  * messages de relance préparés. Pur : rien n'est envoyé, le texte est
  * seulement proposé à Alex, qui le copie là où il écrit.

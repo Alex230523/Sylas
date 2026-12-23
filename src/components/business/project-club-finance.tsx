@@ -157,10 +157,10 @@ function FundingRow({ f, data }: { f: ClubFundingLine; data: ProjectWindowData }
         <summary>
           <span className="pw-funding-name">
             {f.name}
-            {f.stage === "promised" && (
+            {f.stage !== "granted" && (
               <span className="pw-state" data-tone="wait">
                 {" "}
-                promis
+                {f.stage === "promised" ? "promis" : "opportunité"}
               </span>
             )}
           </span>
@@ -173,7 +173,9 @@ function FundingRow({ f, data }: { f: ClubFundingLine; data: ProjectWindowData }
             <dd>
               {f.stage === "promised"
                 ? `Promis${f.amountEur === null ? ", montant à venir" : ` : ${eur(f.amountEur)}`}`
-                : `Accordé : ${amountLabel(f)}`}
+                : f.stage === "opportunity"
+                  ? `Opportunité, rien de promis${f.amountEur === null ? "" : ` (espéré : ${eur(f.amountEur)})`}`
+                  : `Accordé : ${amountLabel(f)}`}
               {" · "}encaissé {eur(fig.receivedEur)}
               {fig.leftEur !== null && fig.leftEur > 0 && ` · reste ${eur(fig.leftEur)}`}
             </dd>

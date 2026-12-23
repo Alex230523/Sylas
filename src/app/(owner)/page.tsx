@@ -4,7 +4,6 @@ import { MarkAllRead } from "@/components/notifications/mark-all-read";
 import { formatAgo, formatDay, formatDayLong, formatTime } from "@/components/format";
 import { ListenButton } from "@/components/assistant/chat";
 import { ProposalCard } from "@/components/assistant/proposal-card";
-import { MailList } from "@/components/mail/mail-list";
 import { CaptureBar } from "@/components/today/capture-bar";
 import { FoldPanel } from "@/components/fold-panel";
 import { TaskList } from "@/components/tasks/task-list";
@@ -61,7 +60,7 @@ import { getBriefing } from "@/domains/assistant/briefings";
 import { listProposals, pendingProposalCount } from "@/domains/assistant/proposals";
 import { dismissedRemarks } from "@/domains/assistant/remarks";
 import { fetchWeather, weatherSentence } from "@/domains/assistant/weather";
-import { mailsDueOn, countMailViews, topMails } from "@/domains/mail/inbox";
+import { mailsDueOn, countMailViews } from "@/domains/mail/inbox";
 import { listOpenParcels } from "@/domains/mail/parcels";
 import { hubCounts, listHubApps } from "@/domains/hub/hub";
 import { listPeople } from "@/domains/crm/people";
@@ -99,12 +98,16 @@ import { listLoans } from "@/domains/inventory/loans";
 import { listObjects } from "@/domains/inventory/objects";
 import { weatherBaseUrl } from "@/lib/env";
 import { listConnectors } from "@/connectors/store";
+import { TodoCard } from "@/components/today/todo-card";
+import { mailsNeedingAttention } from "@/domains/mail/attention";
+import { threadsNeedingReply } from "@/domains/messages/attention";
+import { listFollowups } from "@/domains/mail/followups";
+import { possibleReplies } from "@/domains/mail/followup-elsewhere";
 import { getKeyring, getLogger, getPool, getTrainSource } from "@/server/runtime";
 import { listSlackWaiting } from "@/domains/mail/slack";
-import { SlackWaitingActions } from "@/components/today/slack-waiting";
 import { PrepareMessage } from "@/components/today/prepare-message";
 import { RemarkActions } from "@/components/today/remark-actions";
-import { ageLabel, ageTone, followUpText, loanReminderText } from "@/lib/today-panels";
+import { ageLabel, loanReminderText } from "@/lib/today-panels";
 import { Suspense } from "react";
 import { getHomeStation, listTrainRoutes, trainBoards, trainsToAppointments } from "@/domains/travel/trains";
 import { AwaitAppointmentTrains, AwaitTrainBoards } from "@/components/travel/train-board";
@@ -186,14 +189,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const inventoryOn = on("inventaire");
 
   // Chaque bloc ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
-  const [openTasks, waitingTasks, doneTasks, briefing, weather, proposals, mails, mailCounts, parcels, hub, hubApps] = await Promise.all([
+  const [openTasks, waitingTasks, doneTasks, briefing, weather, proposals, mailCounts, parcels, hub, hubApps] = await Promise.all([
     tasksOn ? listTasks(pool, { view: "contextes", today, limit: 500 }) : [],
-    tasksOn ? listTasks(pool, { view: "en-attente", today, limit: 8 }) : [],
+    tasksOn ? listTasks(pool, { view: "en-attente", today, limit: 50 }) : [],
     tasksOn ? listTasks(pool, { view: "faites", today, limit: 200 }) : [],
     assistantOn ? getBriefing(pool, "morning", today) : null,
     assistantOn ? fetchWeather(aiSettings.weather, { baseUrl: weatherBaseUrl() }) : null,
     assistantOn ? listProposals(pool, { status: "proposed", limit: 3 }) : [],
-    mailsOn ? topMails(pool, 3) : [],
     mailsOn ? countMailViews(pool) : null,
     mailsOn ? listOpenParcels(pool, today) : [],
     hubOn ? hubCounts(pool, today) : null,
@@ -714,11 +716,18 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // Plan unique 22 : le lot de catégories proposées par Claude, et les écritures vers Actual en échec, se valident dans une fenêtre.
   const classProposals = budgets.reduce((n, b) => n + b.proposals, 0);
   const failedWrites = budgets.reduce((n, b) => n + b.failedWrites, 0);
-  // « On t'attend » : les mails à traiter qui demandent une réponse (le tri l'a dit), les plus urgents d'abord.
-  const replyMails = mails.filter((m) => m.triage.needsReply !== false).slice(0, 3);
   // Lot 20 : ce qui attend une réponse dans Slack (messages privés, mentions), relevé par le connecteur.
   // Slack appartient au module Messages depuis l'intégration du 19/12/2026 : coupé, il ne s'affiche plus ici.
-  const slackWaiting = messagesOn ? await listSlackWaiting(pool, { limit: 4 }) : [];
+  const slackWaiting = messagesOn ? await listSlackWaiting(pool, { limit: 20 }) : [];
+  // Étape 10A : les suivis de mails (la relance est un vrai brouillon) et les réponses vues sur une messagerie.
+  const [followups, elsewhere] = mailsOn
+    ? await Promise.all([listFollowups(pool, { today }), messagesOn ? possibleReplies(pool, getKeyring()) : Promise.resolve([])])
+    : [[], []];
+  // Étape 10B : ce qui demande quelque chose, chaque échange une seule fois avec tous ses motifs. Lecture seule.
+  const [attention, threadsWaiting] = await Promise.all([
+    mailsOn ? mailsNeedingAttention(pool, today) : Promise.resolve([]),
+    messagesOn ? threadsNeedingReply(pool, getKeyring(), now) : Promise.resolve([]),
+  ]);
   const pendingVisit = rotation?.pending[0] ?? null;
   // Une remarque écartée ne revient pas de la journée (plan unique 11).
   const showLight = lightSession && plan?.kind === "planned" && !dismissed.has("seance-allegee");
@@ -1107,15 +1116,19 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 )}
               </Panel>
             )}
-            {mailsOn && (
-              <Panel id="mails" title="Mails à traiter" span={12} aside={mailCounts ? <b>{mailCounts["a-traiter"]}</b> : undefined}>
-                <MailList mails={mails} today={today} empty="Aucun mail n'attend ta réponse ni une action." compact preview />
-                <Link className="lnk" href="/mails">
-                  Boîte unifiée →
-                </Link>
-              </Panel>
-            )}
           </div>
+
+          {(tasksOn || mailsOn || messagesOn) && (
+            <TodoCard
+              today={today}
+              mails={attention}
+              threads={threadsWaiting}
+              slack={slackWaiting}
+              followups={followups}
+              possible={elsewhere}
+              waiting={waitingTasks}
+            />
+          )}
 
           <Panel
             id="notifications"
@@ -1347,136 +1360,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       <TaskList tasks={panelSoon.slice(0, 6).map(toTaskItem)} today={today} empty="" />
                       <MoreLink shown={6} total={panelSoon.length} href="/taches?vue=a-venir" />
                     </details>
-                  )}
-                </div>
-              )}
-            </Panel>
-          )}
-          {(tasksOn || mailsOn || slackWaiting.length > 0) && (
-            <Panel
-              id="attente"
-              title="Qui attend quoi"
-              span={12}
-              aside={
-                replyMails.length + slackWaiting.length + waitingTasks.length > 0 ? (
-                  <b>{replyMails.length + slackWaiting.length + waitingTasks.length}</b>
-                ) : undefined
-              }
-            >
-              {waitingTasks.length === 0 && replyMails.length === 0 && slackWaiting.length === 0 ? (
-                <Empty>
-                  Personne n&apos;attend rien de toi, et tu n&apos;attends personne. Une tâche mise « en attente de … » se suit ici.
-                </Empty>
-              ) : (
-                <div className="stack" style={{ gap: 6 }}>
-                  {(replyMails.length > 0 || slackWaiting.length > 0) && (
-                    <section aria-labelledby="t-on-attend">
-                      <h3 id="t-on-attend" className="group-label" data-tone="critical">
-                        On t&apos;attend
-                      </h3>
-                      {replyMails.length > 0 && (
-                        <ul className="facts-list waiting-list" aria-label="Mails">
-                          {replyMails.map((m) => {
-                            const age = daysBetween(localDate(m.receivedAt), today);
-                            const subject = m.subject || "(sans objet)";
-                            return (
-                              <li key={m.itemId}>
-                                <span className="fact-kind" data-kind="Mail">
-                                  Mail
-                                </span>
-                                <span className="fact-text">
-                                  {/* Plan unique 22 : la ligne ouvre la fenêtre du mail (résumé, pièce jointe, réponse prête, tâche liée). */}
-                                  <FicheButton fiche={`mail:${m.itemId}`} className="fact-title-open">
-                                    {subject}
-                                  </FicheButton>
-                                  <span className="fact-source">{m.from?.name || m.from?.address || "expéditeur inconnu"}</span>
-                                </span>
-                                <span className="fact-age" data-tone={ageTone(age, 2, 3)}>
-                                  {ageLabel(age)}
-                                </span>
-                                {/* La réponse se prépare dans le mail (brouillon), elle ne part jamais d'ici. */}
-                                <Link className="btn small" href={`/mails/${m.itemId}#reponse`} aria-label={`Répondre : ${subject}`}>
-                                  Répondre
-                                </Link>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                      {slackWaiting.length > 0 && (
-                        <Link className="lnk" href="/messages">
-                          Messages · Tout voir →
-                        </Link>
-                      )}
-                      {slackWaiting.length > 0 && (
-                        <ul className="facts-list waiting-list" aria-label="Slack">
-                          {slackWaiting.map((w) => {
-                            const age = daysBetween(localDate(w.receivedAt), today);
-                            const label = w.kind === "dm" ? `${w.author} sur Slack` : `${w.author} dans ${w.place}`;
-                            return (
-                              <li key={w.id}>
-                                <span className="fact-kind" data-kind="Slack">
-                                  Slack
-                                </span>
-                                <span className="fact-text">
-                                  {w.excerpt || "(message sans texte)"}
-                                  <span className="fact-source">
-                                    {label}
-                                    {w.messages > 1 ? ` · ${w.messages} messages` : ""}
-                                  </span>
-                                </span>
-                                <span className="fact-age" data-tone={ageTone(age, 2, 3)}>
-                                  {ageLabel(age)}
-                                </span>
-                                <SlackWaitingActions id={w.id} label={label} permalink={w.permalink} taskId={w.taskId} />
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                      {(mailCounts?.["a-traiter"] ?? 0) > replyMails.length && (
-                        <p className="tiny">
-                          <Link href="/mails">{plural(mailCounts!["a-traiter"] - replyMails.length, "autre mail")} à traiter</Link>
-                        </p>
-                      )}
-                    </section>
-                  )}
-                  {waitingTasks.length > 0 && (
-                    <section aria-labelledby="t-tu-attends">
-                      <h3 id="t-tu-attends" className="group-label">
-                        Tu attends
-                      </h3>
-                      <ul className="facts-list waiting-list">
-                        {waitingTasks.map((t) => {
-                          const age = daysBetween(localDate(t.updatedAt), today);
-                          return (
-                            <li key={t.id} data-hat={t.contextId ?? ""}>
-                              <span className="fact-kind" data-kind="Tâche">
-                                Tâche
-                              </span>
-                              <span className="fact-text">
-                                {/* Plan unique 22 : la ligne ouvre la fenêtre de la tâche. */}
-                                <FicheButton fiche={`tache:${t.id}`} className="fact-title-open">
-                                  {t.title}
-                                </FicheButton>
-                                <span className="fact-source">{t.waitingFor ?? "une réponse"}</span>
-                              </span>
-                              <span className="fact-age" data-tone={ageTone(age, 7, 14)}>
-                                {ageLabel(age)}
-                              </span>
-                              <PrepareMessage
-                                action="Relancer"
-                                label={t.title}
-                                title={`Relancer${t.waitingFor ? ` ${t.waitingFor}` : ""}`}
-                                text={followUpText({ what: t.title, days: age })}
-                                sourceHref={`/taches/${t.id}`}
-                                sourceLabel="Ouvrir la tâche"
-                              />
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
                   )}
                 </div>
               )}

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useState } from "react";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
@@ -20,14 +22,22 @@ export function PlannedSessionActions({
   inSeries: boolean;
 }) {
   const { busy, error, notice, run } = useAction();
-  const cancel = (scope: "one" | "following") => {
+  const [cancelled, setCancelled] = useState(false);
+  const cancel = async (scope: "one" | "following") => {
     const question =
       scope === "one"
         ? `Annuler « ${label} » et son rendez-vous ?`
         : `Annuler « ${label} » et les suivantes de la série, avec leurs rendez-vous ?`;
     if (!window.confirm(question)) return;
-    void run(() => api(`/api/sport/prevues/${id}/annuler`, { body: { scope } }), "Séance annulée.");
+    // Pas de relecture : la fiche d'une séance annulée n'existe plus, la page deviendrait « introuvable » sans confirmation.
+    if (await run(() => api(`/api/sport/prevues/${id}/annuler`, { body: { scope } }), "", { refresh: false })) setCancelled(true);
   };
+  if (cancelled)
+    return (
+      <p role="status">
+        Séance annulée. <Link href="/sport">Revenir à Sport</Link>
+      </p>
+    );
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="cluster">
@@ -41,11 +51,11 @@ export function PlannedSessionActions({
             C&apos;est fait
           </button>
         )}
-        <button type="button" className="btn small" disabled={busy} onClick={() => cancel("one")}>
+        <button type="button" className="btn small" disabled={busy} onClick={() => void cancel("one")}>
           Annuler cette séance
         </button>
         {inSeries && (
-          <button type="button" className="btn small danger" disabled={busy} onClick={() => cancel("following")}>
+          <button type="button" className="btn small danger" disabled={busy} onClick={() => void cancel("following")}>
             Annuler celle-ci et la suite
           </button>
         )}

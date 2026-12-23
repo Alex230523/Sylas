@@ -57,7 +57,7 @@ const composer = () => page.locator(".composer-window").filter({ visible: true }
 
 test("« /bouton » ouvre le panneau, le focus va au libellé ; une destination non sécurisée est refusée", async () => {
   await page.goto("/mails");
-  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await page.getByRole("button", { name: "Nouveau mail", exact: true }).click();
   await expect(composer().getByRole("heading", { name: "Nouveau mail" })).toBeVisible();
   await composer().getByLabel("De").selectOption("e2e-07");
   await composer().getByLabel("À").fill("Équipe <equipe@example.test>");
@@ -130,7 +130,7 @@ test("après rechargement, le brouillon revient à l'identique ; il part une seu
 test("sur téléphone, la rédaction prend tout l'écran", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/mails?vue=brouillons");
-  await page.getByRole("button", { name: "Nouveau mail" }).click();
+  await page.getByRole("button", { name: "Nouveau mail", exact: true }).click();
   const box = await composer().boundingBox();
   expect(Math.round(box!.width)).toBe(390);
   await expectNoA11yViolations(page);

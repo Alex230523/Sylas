@@ -49,6 +49,8 @@ export type Calendar = {
   syncEnabled: boolean;
   writable: boolean;
   isDefault: boolean;
+  /** Visible par les proches (espace « Calendrier »). */
+  sharedWithMembers: boolean;
   ctag: string | null;
   lastSyncedAt: Date | null;
   removedAt: Date | null;
@@ -68,6 +70,7 @@ type CalendarRecord = {
   sync_enabled: boolean;
   writable: boolean;
   is_default: boolean;
+  shared_with_members: boolean;
   ctag: string | null;
   last_synced_at: Date | null;
   removed_at: Date | null;
@@ -77,7 +80,7 @@ type CalendarRecord = {
 const SELECT_CALENDAR = `
   SELECT cal.id, cal.connector_id, con.label AS connector_label, cal.remote_url, cal.display_name, cal.remote_color,
          cal.context_id, ctx.label AS context_label, ctx.color AS context_color, cal.sync_enabled, cal.writable,
-         cal.is_default, cal.ctag, cal.last_synced_at, cal.removed_at,
+         cal.is_default, cal.shared_with_members, cal.ctag, cal.last_synced_at, cal.removed_at,
          (SELECT count(*) FROM calendar_events e JOIN items i ON i.id = e.item_id
            WHERE e.calendar_id = cal.id AND i.archived_at IS NULL)::int AS event_count
     FROM calendars cal
@@ -98,6 +101,7 @@ function toCalendar(r: CalendarRecord): Calendar {
     syncEnabled: r.sync_enabled,
     writable: r.writable,
     isDefault: r.is_default,
+    sharedWithMembers: r.shared_with_members,
     ctag: r.ctag,
     lastSyncedAt: r.last_synced_at,
     removedAt: r.removed_at,
