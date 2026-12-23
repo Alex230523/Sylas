@@ -1,0 +1,130 @@
+# Recette de la Communication V7 (étape 10D)
+
+Faite le 23/12/2026 sur `main` (`4f13b2f`) et la branche `claude/v7-10d-recette`, avec des données fictives, une vraie base
+PostgreSQL et de faux fournisseurs. **Aucun mail ni message réel n'est parti, aucun vrai compte n'a été lu.**
+
+Lecture : **Testé** = implémenté, avec au moins un test automatique ; **À vérifier** = implémenté et testé sur un faux
+service, jamais vu sur le vrai ; **Partiel** = une partie manque, nommée ; **Bloqué** = dépend d'un droit ou d'un geste
+d'Alex ; **Non fait** = demandé par la V7, absent du code ; **Hors périmètre** = exclu par la V7 elle-même.
+
+## Ce que la recette a trouvé et corrigé
+
+| Défaut                                                                                                               | Correction                                                                                      | Garde-fou                                                |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| La fiche d'une personne plantait dès qu'un rappel « Relations à entretenir » était actif (10C, déjà dans `main`)     | `cadenceLabel` déplacée de la carte (navigateur) vers `crm/touch-rules.ts`                      | `server-boundaries.test.ts`, `v7-recette`                |
+| Ouvrir un mail faisait défiler toute la page : titre, objet et boutons passaient hors de l'écran                     | Aucun défilement vers le premier message ; pour un fil long, seule la colonne de lecture défile | `v7-recette`                                             |
+| Sous 1 024 px, la lecture d'un mail n'avait plus de titre de premier niveau pour un lecteur d'écran                  | Le titre « Mails » reste lu, sans être affiché                                                  | `v7-recette` (cinq largeurs)                             |
+| Sur téléphone, « Relationnelle » et « Géographique » se chevauchaient dans la fiche                                  | Texte plus petit, sans pictogramme, sous 520 px                                                 | `v7-recette`                                             |
+| À 1 024 px, menu principal déplié, il restait 80 à 100 px pour lire un mail ou une conversation, coupés par le cadre | De 1 024 à 1 279 px, une colonne à la fois : liste, puis lecture en pleine largeur avec retour  | `v7-recette` mesure les colonnes, plus seulement la page |
+| Rien ne vérifiait que chaque page et chaque route privées portent leur contrôle d'accès (elles le portaient toutes)  | —                                                                                               | `server-boundaries.test.ts`                              |
+
+## Matrice par fonctionnalité
+
+### Messages
+
+| Réf. | Fonction                                                                                                                                  | Résultat   | Preuve, ou ce qui manque                                                                                                                                                                    |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MSG2 | Fil durable, deux sens, aucun doublon, 500 messages, texte long, homonymes, deux comptes                                                  | À vérifier | `messages-threads.integration` ; relève réelle limitée à l'agent installé sur le Mac                                                                                                        |
+| MSG3 | Groupes automatiques, quatrième groupe, exclusion qui tient au renommage, mode privé                                                      | À vérifier | `v7-recette.integration`, `messages-threads.integration`                                                                                                                                    |
+| MSG3 | Canaux Slack                                                                                                                              | Bloqué     | Droits `channels:read` et `groups:read` à accorder par Alex                                                                                                                                 |
+| MSG4 | Colonnes, poignées, thèmes, cinq largeurs                                                                                                 | Testé      | `v7-apparence`, `v7-recette`                                                                                                                                                                |
+| MSG5 | Menu, projets réels, 22 catégories, favoris, épinglage, archivage                                                                         | Testé      | `v7-messages`, `messages-lecture.integration`, `v7-messages-alertes`                                                                                                                        |
+| MSG5 | Reste du classement                                                                                                                       | Non fait   | Choix du compte, projets secondaires, « Associer cette conversation à… », tri et regroupement, suppression « pour moi / pour tous », Messages enregistrés, « Communication » dans un projet |
+| MSG6 | Résumé par fil, lot figé, repère, filtres, marquage limité au lot, message supprimé retiré                                                | Testé      | `messages-resume.integration`, `v7-messages-resume`, `v7-recette.integration`                                                                                                               |
+| MSG6 | Synthèse rédigée, questions, décisions et échéances, « Rattraper » à partir de dix non-lus                                                | Non fait   | Le résumé cite des extraits : il montre « 10 h » puis « 11 h », il n'en conclut rien                                                                                                        |
+| MSG7 | Conversation en bulles, jours, nouveaux messages, recherche, Infos                                                                        | Testé      | `v7-messages`                                                                                                                                                                               |
+| MSG7 | Portraits, filtres d'un groupe, citations liées, sous-fils Slack                                                                          | Non fait   | —                                                                                                                                                                                           |
+| MSG8 | Lecture synchronisée ; rien depuis un résumé ou un aperçu                                                                                 | Bloqué     | Côté SYLAS testé (`messages-lecture.integration`) ; l'agent du Mac doit être mis à jour (`agent.py update`)                                                                                 |
+| MSG9 | Réponse : brouillon par fil, un seul envoi, vérification, réessai                                                                         | Bloqué     | Côté SYLAS testé (`messages-reponse.integration`) ; même mise à jour de l'agent, et droit d'envoi du jeton Beeper                                                                           |
+| MSG9 | Alertes par règle, tranquillité, gestes, état des plateformes                                                                             | À vérifier | `messages-alertes.integration`, `v7-messages-alertes` ; jamais essayé sur l'iPhone d'Alex                                                                                                   |
+| MSG9 | Vocaux, galerie, recherche de fichiers, traduction, changements de programme, promesses, décisions du groupe, envoi de pièces et mentions | Non fait   | Les critères de recette « vocal à 2× », « promesse répétée » et « changement de salle » n'ont donc pas pu être joués                                                                        |
+
+### Contacts
+
+| Réf. | Fonction                                                                      | Résultat       | Preuve, ou ce qui manque                                                                                      |
+| ---- | ----------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------- |
+| C1   | Identités, mentions, relations datées, vCard gardée intacte                   | À vérifier     | `crm`, `contacts-*` (intégration) ; écriture iCloud réelle non essayée                                        |
+| C3   | Annuaire, recherche tolérante, listes, sélection, quatre formats d'export     | Testé          | `v7-annuaire`, `contacts-annuaire` ; vide et 5 000 fiches : `v7-recette.integration`, chaque lecture sous 3 s |
+| C4   | Fiche à trois vues, onglets, voisins                                          | Partiel        | `v7-annuaire`, `v7-recette` ; manquent les 29 champs complémentaires, les 13 profils et l'IBAN protégé        |
+| C5   | Conversations et derniers mails de la fiche, appels                           | Testé          | `v7-fiche-flottante` ; l'historique d'appels n'est relevé par aucune source                                   |
+| C6   | Activité, dernière rencontre, « Je l'ai croisé »                              | Testé          | `v7-contacts-activite`, `v7-agenda-participants`                                                              |
+| C7   | Organisations suivies, affiliations datées                                    | Partiel        | `v7-annuaire` ; manquent les finances publiques (contrôle mensuel) et les actualités                          |
+| C8   | File « À compléter », sourcée et annulable ; rien vers iCloud sans validation | À vérifier     | `contacts-a-completer.integration`, `v7-a-completer` ; jamais passée sur le vrai carnet                       |
+| C9   | Adresses, carte par pays puis ville, contacts d'un voyage                     | Partiel        | `v7-carte` ; manquent quartier, regroupement par zoom et géocodage (décision d'Alex : coût)                   |
+| C10  | Mon réseau, « Pourquoi ici ? », proximité choisie                             | Partiel        | `v7-reseau` ; manquent le mode Organiser et les questions concrètes                                           |
+| C11  | Qui connaît qui, arbre, compétences, Évolution                                | Testé          | `v7-chemins`, `v7-evolution`, parcours de référence ; pas de contrôle des boucles lors d'une fusion de fiches |
+| C12  | Relations à entretenir, cadeaux, changements, préparer un rendez-vous         | Testé          | `v7-relations`, `contacts-relations.integration`, parcours de référence                                       |
+| —    | Import Excel, CSV ou vCard                                                    | Hors périmètre | Absent de la V7 ; question posée à Alex le 22/12                                                              |
+
+### Mails
+
+| Réf. | Fonction                                                                                  | Résultat   | Preuve, ou ce qui manque                                                                                                                                |
+| ---- | ----------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M4   | Thèmes, fond, transparence, menu, colonnes                                                | Testé      | `v7-apparence`, `v7-recette`                                                                                                                            |
+| M5   | Vues, projets réels, 22 catégories ; projet renommé, homonyme, archivé, aucun projet      | Testé      | `v7-mails`, `v7-recette.integration` ; manquent les suggestions « Important » avec motif et les règles par fil, adresse ou domaine                      |
+| M6   | Liste par conversation, sélection, clic droit sans ouvrir, mise en attente                | Testé      | `v7-mails-gestion`, `v7-recette` ; manquent « tous les résultats », se désabonner, spam, bloquer                                                        |
+| M7   | Lecture synchronisée, annulation 20 s, file durable                                       | À vérifier | `mails-lecture.integration`, `mails-gestion.integration` ; faux Gmail et faux Graph seulement                                                           |
+| M8   | Fiche flottante ; la lecture ne bouge pas ; homonymes jamais choisis                      | Testé      | `v7-fiche-flottante`, `v7-recette` ; manquent les statistiques de relation                                                                              |
+| M10  | Assistant de rédaction, FR, EN et NL, texte sensible jamais envoyé                        | Partiel    | `v7-redaction-assistant` ; « Mon style personnel » n'est pas fait ; autres zones de texte : [EDITEURS.md](EDITEURS.md)                                  |
+| M11  | Rédaction, bouton de bout en bout, capacités, signatures, versions, contrôles avant envoi | À vérifier | `v7-mails-redaction`, `-enrichi`, `-reponses`, `mails-redaction.integration` ; Outlook refuse une pièce de plus de 3 Mo ; signatures sans mise en forme |
+| M12  | En attente de réponse, réponse vue ailleurs, une seule clôture depuis deux fenêtres       | À vérifier | `mails-suivis.integration`, `v7-suivis`, `v7-recette.integration`                                                                                       |
+| M12  | Transformer en…, recherche, Aujourd'hui › À traiter                                       | Testé      | `v7-transformer`, `v7-recherche`                                                                                                                        |
+
+## Contrôles croisés
+
+| Critère                                                                                                                                    | Résultat                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Parcours de référence : annuaire filtré → fiche → rencontre → groupe → mail → même contact → connaissance commune → deux périodes → rappel | Réussi (`v7-recette`)                                       |
+| 16 écrans à 1 440, 1 280, 1 024, 768 et 390 px : rien ne déborde, aucune colonne coupée                                                    | Réussi                                                      |
+| Les mêmes à 640 px CSS (zoom de 200 % sur 1 280 px)                                                                                        | Réussi ; zoom du navigateur lui-même non essayé             |
+| WCAG 2.2 AA (axe) à 1 440 et 390 px, puis en thème sombre avec mouvement réduit                                                            | Réussi ; axe ne voit pas tout, aucun lecteur d'écran essayé |
+| Nom très long, objet absent, lien sans espace, mail HTML large                                                                             | Réussi                                                      |
+| Sans session, adresse directe : aucun nom, aucun contenu                                                                                   | Réussi                                                      |
+| Un proche : aucun droit de lecture en base sur mails, messages, contacts, agenda privé, dépenses                                           | Réussi (`v7-recette.integration`)                           |
+
+## Limites par source
+
+Rien de ce qui suit n'a été vérifié sur un vrai compte pendant la V7.
+
+| Source                                            | Ce que le code fait (faux service)                                         | Ce qui reste à vérifier ou à accorder                                                                |
+| ------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Gmail                                             | Lire, classer, archiver, corbeille, étoile, envoyer en HTML et avec pièces | Un premier envoi à soi-même ; secret OAuth à renouveler par Alex dans les réglages sécurisés         |
+| Outlook                                           | Idem                                                                       | Idem ; pièces limitées à 3 Mo                                                                        |
+| WhatsApp, Messenger, Instagram, LinkedIn (Beeper) | Lire dans les deux sens, groupes, marquer lu, envoyer                      | Seule l'ancienne relève (18/12) a été vue sur le Mac ; mettre à jour l'agent, puis autoriser l'envoi |
+| Slack                                             | Messages privés et mentions, en lecture seule                              | Canaux : `channels:read`, `groups:read` ; envoi : `chat:write`                                       |
+| iCloud Contacts                                   | Lire et écrire en gardant les champs inconnus                              | Une première modification validée, puis sa relecture sur l'iPhone                                    |
+| Agenda (iCloud, Google)                           | Invités lus, présence notée dans SYLAS seulement                           | De vraies invitations                                                                                |
+| Actual                                            | Relier une dépense déjà relevée                                            | Une vraie dépense                                                                                    |
+| iPhone                                            | Notifications discrètes, gestes, écrans à 390 px                           | L'appareil lui-même ; clavier ouvert dans une conversation                                           |
+
+## Écarts visuels encore visibles
+
+- Le style Givre ([ADR 0057](../decisions/0057-style-givre.md)) a remplacé le rail anthracite et le grand cadre de MAIL 1 et
+  CONTACT 7 : c'est un choix d'Alex, pas un oubli.
+- Aucun portrait : initiales partout (CONTACT 1, 2 et 5, MESSAGERIE 1 montrent des photos).
+- Mon réseau : au zoom de départ, les noms des couronnes sont très petits, illisibles sur téléphone. Le zoom et la liste
+  équivalente sous la carte les donnent.
+- Messages sur téléphone : le menu complet précède les conversations ; « Masquer le menu » le replie et s'en souvient.
+- À 1 280 px avec le menu principal déplié, la lecture reste étroite (environ 320 px) ; replier ce menu lui rend 160 px.
+- MAIL 4 : le glisser depuis la palette n'existe pas ; les mouvements n'ont pas été comparés à la vidéo.
+
+## Commandes
+
+```bash
+npm run check
+npm run test:integration
+npm run test:e2e
+SYLAS_E2E_CAPTURES=/tmp/captures npm run test:e2e -- --project v7-recette
+```
+
+Résultats du 23/12/2026 : `check` 1 099 tests unitaires sur 1 099, plus lint, mise en forme et types ; intégration 991 sur 991 ;
+parcours navigateur 289 sur 289.
+
+Les captures (fictives) ne sont pas dans le dépôt : la dernière commande les refait. Les images de référence non plus.
+
+## Pour finir la V7
+
+1. **Alex** : mettre à jour l'agent du Mac, accorder les droits Slack, renouveler le secret Google, puis décider du déploiement
+   (la production est à l'étape 07).
+2. **Ensuite, un essai réel par source**, un message ou un mail à soi-même à la fois.
+3. **À choisir** : les lignes « Non fait » et « Partiel » ci-dessus. Aucune n'est commencée.

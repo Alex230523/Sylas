@@ -2186,6 +2186,16 @@ a.chip[aria-current="page"] {
   background: var(--rail);
   color: var(--rail-ink);
 }
+/* Sur téléphone, « Géographique » et son pictogramme ne tiennent pas dans un tiers de la largeur : le nom suffit. */
+@media (max-width: 520px) {
+  .view-switch a {
+    padding: 0 4px;
+    font-size: 0.875rem;
+  }
+  .view-switch a > span[aria-hidden="true"] {
+    display: none;
+  }
+}
 .person-header + .view-switch,
 .view-switch + .tabs {
   margin-top: 4px;
@@ -2795,6 +2805,9 @@ a.chip[aria-current="page"] {
   gap: 6px;
   min-height: 32px;
 }
+.mail-reading-title {
+  display: none;
+}
 @media (max-width: 1023px) {
   .mail-workspace {
     grid-template-columns: minmax(0, 1fr);
@@ -2809,6 +2822,10 @@ a.chip[aria-current="page"] {
   .mail-workspace[data-open="yes"] .mail-list-col {
     display: none;
   }
+  /* Le titre de la page est dans le menu, masqué pendant la lecture : celui-ci le remplace pour un lecteur d'écran. */
+  .mail-workspace[data-open="yes"] > .mail-reading-title {
+    display: block;
+  }
   .mail-workspace[data-open="yes"] .mail-back {
     display: inline-flex;
   }
@@ -2817,6 +2834,36 @@ a.chip[aria-current="page"] {
   }
   .mail-workspace[data-open="yes"] .split-handle {
     display: none;
+  }
+  .mail-workspace[data-open="no"] .mail-reader {
+    margin-top: 16px;
+  }
+}
+
+/* De 1 024 à 1 279 px, menu principal, vues, liste et lecture ne tiennent pas côte à côte (il restait 80 px pour lire) :
+   vues et liste, puis le mail en pleine largeur avec « ← Liste », comme sur téléphone. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .mail-workspace[data-open="yes"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mail-workspace[data-open="yes"] .mail-nav,
+  .mail-workspace[data-open="yes"] .mail-list-col,
+  .mail-workspace .split-handle {
+    display: none;
+  }
+  .mail-workspace[data-open="yes"] > .mail-reading-title {
+    display: block;
+  }
+  .mail-workspace[data-open="yes"] .mail-back {
+    display: inline-flex;
+  }
+  .mail-workspace .mail-split {
+    display: block;
+  }
+  .mail-workspace .mail-list-col,
+  .mail-workspace .mail-reader {
+    position: static;
+    max-height: none;
   }
   .mail-workspace[data-open="no"] .mail-reader {
     margin-top: 16px;
@@ -3035,6 +3082,18 @@ a.chip[aria-current="page"] {
   }
   .msg-bubble {
     max-width: 86%;
+  }
+}
+/* Même contrainte pour Messages : menu ouvert, une colonne à la fois (inbox.module.css) ; menu masqué, liste et conversation. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .messages-workspace[data-menu="masque"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .messages-workspace[data-menu="ouvert"] .split {
+    display: block;
+  }
+  .messages-workspace[data-menu="ouvert"] .split-handle {
+    display: none;
   }
 }
 

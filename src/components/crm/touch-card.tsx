@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CADENCES, RESET_ON, type Touch, type TouchSuggestion } from "@/domains/crm/touch-rules";
+import { CADENCES, RESET_ON, cadenceLabel, type Touch, type TouchSuggestion } from "@/domains/crm/touch-rules";
 import { formatDay, formatDayYear } from "../format";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
@@ -24,8 +24,6 @@ const inDays = (n: number) => {
   const d = new Date(Date.now() + n * 86_400_000);
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(d);
 };
-export const cadenceLabel = (days: number) =>
-  days % 365 === 0 ? (days === 365 ? "une fois par an" : `tous les ${days / 365} ans`) : `tous les ${days} jours`;
 
 const STATE: Record<Touch["state"], string> = { due: "À reprendre", waiting: "À jour", snoozed: "Reporté", paused: "Suspendu" };
 
