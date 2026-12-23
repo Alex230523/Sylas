@@ -106,8 +106,8 @@ test("le fil ouvre une fenêtre de détail, rendue au clavier", async () => {
   await expect(match).toBeFocused();
 });
 
-test("la semaine écrit le conflit en toutes lettres", async () => {
-  const week = page.getByRole("region", { name: /^La semaine/ });
+test("les 7 prochains jours écrivent le conflit en toutes lettres", async () => {
+  const week = page.getByRole("region", { name: /^Les 7 prochains jours/ });
   // Encadrés, et « · conflit » écrit à côté de l'heure (plan unique 16) : l'étiquette du jour peut se replier en « + N ».
   for (const title of ["Match amical (e2e-14b)", "Appel sponsor (e2e-14b)"])
     await expect(week.locator("li[data-conflict]").filter({ hasText: title })).toContainText("· conflit");
@@ -148,7 +148,7 @@ test("le bandeau, les finances du mois et le sport suivent la maquette", async (
   await expect(sport.getByText(/sans aucun chiffre ici/)).toBeVisible();
   await expect(sport.getByRole("group", { name: "Période" })).toBeHidden();
   // Aujourd'hui se repère à son étiquette dans la semaine, pas à une couleur seule.
-  await expect(page.getByRole("region", { name: /^La semaine/ }).getByText("Aujourd'hui", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Les 7 prochains jours/ }).getByText("Aujourd'hui", { exact: true })).toBeVisible();
   // Le bloc du matin dit bonjour, même affiché le soir.
   await page.goto("/?moment=matin");
   await expect(page.locator("#briefing .hero-line")).toContainText("Bonjour");
@@ -487,7 +487,7 @@ test("plan 03 : casquette et habitude depuis la fiche, rendez-vous depuis un con
   await expect(dialog.getByRole("link", { name: "Ouvrir dans Vacances" })).toHaveAttribute("href", /^\/voyages/);
   await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("region", { name: /La semaine/ }).getByRole("link", { name: /Ouvrir dans Vacances : Départ en congé/ }),
+    page.getByRole("region", { name: /Les 7 prochains jours/ }).getByRole("link", { name: /Ouvrir dans Vacances : Départ en congé/ }),
   ).toBeVisible();
 
   // Le foyer se lit dans Maison, et ses jours prévus s'écrivent sur une habitude sans changer sa fréquence.
@@ -1437,11 +1437,8 @@ test("plan 15 : chevauchement gardé pour une seule paire, réactivé, réévalu
 
 test("plan 16 : la proposition donne un créneau précis avec aperçu ; Déplacer revérifie au clic ; Laisser ignore ou accepte ; lecture seule, série, échec distant", async () => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const monday = startOfWeek(today);
-  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-  // Un jour à venir de cette semaine : la proposition ne règle jamais un conflit passé.
-  const day = days.find((d) => d > today);
-  test.skip(!day, "dimanche : la semaine affichée n'a plus de jour à venir");
+  // Demain : la proposition ne règle jamais un conflit passé, et le bloc montre les sept jours à partir d'aujourd'hui.
+  const day: string | undefined = addDays(today, 1);
   const event = (title: string, start: string, end: string, calendarId?: string) =>
     createLocalEvent(pool, { title, startDate: day!, startTime: start, endTime: end, ...(calendarId ? { calendarId } : {}) }, "owner");
   const startOf = async (id: string) =>
@@ -1453,7 +1450,7 @@ test("plan 16 : la proposition donne un créneau précis avec aperçu ; Déplace
       )
     ).rows[0]!;
   const count = async (table: string) => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM ${table}`)).rows[0]!.n);
-  const week = page.getByRole("region", { name: /^La semaine/ });
+  const week = page.getByRole("region", { name: /^Les 7 prochains jours/ });
   const proposal = week.getByRole("group", { name: "Proposition de SYLAS" });
   // Le message reste sous la proposition, même quand elle disparaît au rafraîchissement.
   const feedback = week.locator(".week-suggestion-zone > p[role]");
