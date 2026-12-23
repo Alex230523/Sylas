@@ -5,6 +5,8 @@ import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/h
 import { FavoriteButton } from "@/components/crm/favorite-button";
 import { LinkManager } from "@/components/items/link-manager";
 import { PersonForm } from "@/components/crm/person-form";
+import { CompletionQueue, UndoFieldChange } from "@/components/crm/completion-queue";
+import { listFieldChanges, listQueue } from "@/domains/crm/completion";
 import { LinkedinField } from "@/components/crm/linkedin";
 import {
   DeleteInteractionButton,
@@ -60,6 +62,8 @@ const SYNC_LABEL: Record<string, string> = {
   pending_update: "Modification en cours d'envoi vers iCloud",
   pending_delete: "Suppression en cours d'envoi vers iCloud",
 };
+
+const CHANGE_ORIGIN = { auto: "complété seul", confirmed: "confirmé", corrected: "corrigé" } as const;
 
 /** Les trois vues de la fiche (C4) ; seule la vue Basique a des onglets. */
 const VIEWS = { basique: "Basique", relationnelle: "Relationnelle", geographique: "Géographique" } as const;
@@ -144,6 +148,8 @@ export default async function PersonPage({
     activityData,
     draft,
     recent,
+    questions,
+    fieldChanges,
   ] = await Promise.all([
     listInteractions(pool, id, 60),
     listRelationships(pool, id),
@@ -168,6 +174,9 @@ export default async function PersonPage({
     personActivity(pool, id),
     encounterDraft(pool, id),
     recentEncounters(pool, startOfLocalDay(addDays(today, -14)), startOfLocalDay(addDays(today, 2))),
+    // V7 08B : les questions de la file commune qui concernent cette fiche (trois au plus), et ses compléments.
+    listQueue(pool, { personId: id, limit: 3 }),
+    listFieldChanges(pool, id),
   ]);
   const projects = contexts.filter((c) => isProjectContext(c) && (projectIds.includes(c.id) || c.id === person.contextId));
   // Le cercle de la personne préremplit la casquette d'un nouveau rendez-vous ; dans deux cercles, Alex choisit.
@@ -224,6 +233,12 @@ export default async function PersonPage({
             <a href={person.linkedinUrl} target="_blank" rel="noreferrer noopener">
               Profil LinkedIn
             </a>
+          </li>
+        )}
+        {person.languages.length > 0 && (
+          <li className="row">
+            <span className="muted">Langues</span>
+            <span>{person.languages.join(", ")}</span>
           </li>
         )}
         {person.birthday && birthday && (
@@ -603,6 +618,33 @@ export default async function PersonPage({
           ))}
         </ul>
       )}
+      {fieldChanges.length > 0 && (
+        <ul className="list" style={{ gap: 6, marginBottom: 12 }} aria-label="Compléments et corrections de la fiche">
+          {fieldChanges.map((c) => (
+            <li key={c.id} className="row" style={{ flexWrap: "wrap" }}>
+              <span>
+                {c.label} : {c.oldValue ? `« ${c.oldValue} »` : "vide"} → {c.newValue ? `« ${c.newValue} »` : "vide"}{" "}
+                <span className="mono tiny muted">
+                  · {CHANGE_ORIGIN[c.origin]}
+                  {c.source === "mail" && c.sourceItemId ? (
+                    <>
+                      {" "}
+                      d&apos;après{" "}
+                      <Link href={`/mails/${c.sourceItemId}`}>un mail{c.sourceDate ? ` du ${formatDay(c.sourceDate)}` : ""}</Link>
+                    </>
+                  ) : null}{" "}
+                  · {formatDateTime(new Date(c.at))}
+                </span>
+              </span>
+              {c.undoneAt ? (
+                <span className="tiny muted">annulé</span>
+              ) : (
+                <UndoFieldChange id={c.id} label={`${c.label} « ${c.newValue ?? ""} »`} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {history.length === 0 ? (
         <Empty>Aucun événement enregistré pour cette fiche.</Empty>
       ) : (
@@ -660,6 +702,7 @@ export default async function PersonPage({
             keepInTouchDays: person.keepInTouchDays,
             giftIdeas: person.giftIdeas,
             customFields: person.customFields,
+            languages: person.languages,
           }}
           contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
           icloudAvailable={person.source === "icloud"}
@@ -679,6 +722,16 @@ export default async function PersonPage({
           {activityPanel(false)}
         </div>
         <div className="stack">
+          {questions.items.length > 0 && (
+            <Panel id="a-completer" title="À compléter" aside={<b>{questions.total}</b>}>
+              <CompletionQueue items={questions.items} showPerson={false} label="Questions sur cette fiche" empty="Rien à compléter." />
+              {questions.total > questions.items.length && (
+                <p className="tiny muted">
+                  <Link href="/contacts/a-completer">Toute la file →</Link>
+                </p>
+              )}
+            </Panel>
+          )}
           {exchangesPanel}
           {meetingsPanel}
           {organisationsPanel}

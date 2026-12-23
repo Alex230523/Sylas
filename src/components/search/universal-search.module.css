@@ -1,0 +1,41 @@
+/* Recherche universelle (Communication V7, 12.3 et C3). */
+.ask {
+  align-items: flex-end;
+}
+.field {
+  flex: 1 1 320px;
+}
+.chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chips :global(.chip) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sources {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.answer {
+  margin: 0;
+  font-weight: 600;
+}
+.hits {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hit {
+  display: grid;
+  gap: 2px;
+}
+.hit p {
+  margin: 0;
+  color: var(--text-soft);
+}

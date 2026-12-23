@@ -1,0 +1,19 @@
+/* Une question de la file « À compléter » : une carte calme, l'avant et l'après côte à côte. */
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 12px 14px;
+  display: grid;
+  gap: 4px;
+}
+
+.diff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 4px 0;
+}
+
+.diff dd {
+  margin: 0;
+}
