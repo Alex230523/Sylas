@@ -8,6 +8,7 @@ import { createPerson, deletePerson, personInputSchema, personPatchSchema, updat
 import { addRelationship, relationshipInputSchema, removeRelationship } from "../domains/crm/relationships";
 import { importLinkedinConnections, setPersonLinkedin } from "../domains/crm/linkedin";
 import { decideDuplicate, duplicateDecisionSchema, mergeInputSchema, mergePeople, undoMerge } from "../domains/crm/merge";
+import { decideQueueItem, queueDecisionSchema, undoChangeSchema, undoFieldChange } from "../domains/crm/completion";
 import { groupImportanceInput, proximityInput, setGroupImportance, setProximity } from "../domains/crm/network";
 import { defineAction } from "./action";
 
@@ -217,6 +218,31 @@ export const undoMergeAction = defineAction({
   agents: "forbidden",
   input: z.object({ id }),
   run: ({ db, actor, meta }, input) => undoMerge(db, input.id, actor, meta),
+});
+
+/**
+ * Communication V7, étape 08B : répondre à une question de la file « À compléter ». Confirmer ou corriger peut
+ * écrire dans une fiche iCloud : une IA ne le fait jamais seule, c'est la réponse d'Alex.
+ */
+export const decideQueueAction = defineAction({
+  name: "crm.queue.decide",
+  module: "crm",
+  summary: "Répondre à une question « À compléter » (confirmer, corriger, je ne sais pas, plus tard, ne plus demander)",
+  effect: "update",
+  agents: "validation",
+  input: queueDecisionSchema,
+  run: ({ db, actor }, input) => decideQueueItem(db, input, actor),
+});
+
+/** Remettre l'ancienne valeur d'un champ complété ou corrigé depuis la file. */
+export const undoFieldChangeAction = defineAction({
+  name: "crm.change.undo",
+  module: "crm",
+  summary: "Annuler un complément de fiche (remettre l'ancienne valeur)",
+  effect: "update",
+  agents: "validation",
+  input: undoChangeSchema,
+  run: ({ db, actor }, input) => undoFieldChange(db, input, actor),
 });
 
 /** Communication V7, étape 09B : placer une personne sur une couronne de « Mon réseau » (placement privé). */

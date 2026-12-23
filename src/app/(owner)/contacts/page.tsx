@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DirectorySearch } from "@/components/crm/directory-search";
 import { Empty, TabLinks } from "@/components/hud";
 import { PersonForm } from "@/components/crm/person-form";
 import { DirectoryResults } from "@/components/crm/directory-results";
@@ -122,6 +123,10 @@ export default async function ContactsPage({
           <Link className="lnk" href="/contacts/doublons">
             {duplicates ? `Doublons possibles (${duplicates}) →` : "Doublons →"}
           </Link>
+          {/* V7 08B : la file commune des questions et de la qualité du carnet. */}
+          <Link className="lnk" href="/contacts/a-completer">
+            À compléter →
+          </Link>
           {/* V7 C10 : toi au centre, tes cercles et cinq couronnes de proximité. */}
           <Link className="lnk" href="/contacts/reseau">
             Mon réseau →
@@ -136,20 +141,7 @@ export default async function ContactsPage({
         </div>
       </div>
 
-      <form className="cluster directory-search" action="/contacts" method="get" role="search">
-        {[...search.entries()]
-          .filter(([k]) => k !== "q")
-          .map(([k, v]) => (
-            <input key={k} type="hidden" name={k} value={v} />
-          ))}
-        <label className="field grow">
-          <span>Rechercher (nom, organisation, adresse, téléphone, identifiant)</span>
-          <input className="input" type="search" name="q" defaultValue={filter.q ?? ""} maxLength={100} />
-        </label>
-        <button type="submit" className="btn">
-          Rechercher
-        </button>
-      </form>
+      <DirectorySearch initial={filter.q ?? ""} keep={[...search.entries()].filter(([k]) => k !== "q")} />
 
       <TabLinks
         label="Vues des contacts"

@@ -14,6 +14,7 @@ Le socle sur lequel tous les modules s'appuient : identité, liens universels, j
 - Liens universels : n'importe quel élément relié à n'importe quel autre, avec la nature du lien lisible dans les deux sens.
 - Journal d'événements (alimente notifications et automatisations) et journal d'audit en ajout seul.
 - Recherche globale ⌘K : pages, commandes et éléments, sans accents, tolérante aux fautes de frappe.
+- Recherche universelle (Communication V7, 12.3, 22/12/2026) : page « Rechercher » et « Poser la question » dans la palette et l'annuaire ; une question devient des filtres visibles et modifiables (sources, période, montant, factures ou réunions, état de réponse, projet existant, mots), puis seule cette recherche structurée s'exécute dans les Mails, les Messages, les Contacts et les Documents ; chaque source dit si elle a tout vérifié ; sans IA, en lecture seule.
 - Notifications dans le cockpit et notifications push sur l'iPhone (PWA).
 - Centre des connecteurs : état, dernière synchronisation, erreurs, « Synchroniser maintenant », catalogue des connecteurs prévus.
 - Interrupteur par module ; feuille de route des 20 modules.

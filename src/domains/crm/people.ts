@@ -58,6 +58,8 @@ export type Person = {
   customFields: CustomField[];
   /** Lot 20 : lien du profil LinkedIn (propre au CRM). */
   linkedinUrl: string | null;
+  /** V7 08B : langues parlées, propres à SYLAS (jamais dans la vCard). */
+  languages: string[];
   lastInteractionAt: Date | null;
   contextId: string | null;
   contextLabel: string | null;
@@ -92,6 +94,7 @@ type PersonRecord = {
   gift_ideas: string | null;
   custom_fields: CustomField[];
   linkedin_url: string | null;
+  languages: string[];
   last_interaction_at: Date | null;
   context_id: string | null;
   context_label: string | null;
@@ -107,7 +110,7 @@ type PersonRecord = {
 const SELECT_PERSON = `
   SELECT p.item_id, i.title, p.given_name, p.family_name, p.organization, org.to_item_id AS organization_id, p.job_title,
          p.emails, p.phones, p.addresses, p.birthday_month, p.birthday_day, p.birth_year, p.notes, p.tags, p.important,
-         p.keep_in_touch_days, p.gift_ideas, p.custom_fields, p.linkedin_url, p.last_interaction_at,
+         p.keep_in_touch_days, p.gift_ideas, p.custom_fields, p.linkedin_url, p.languages, p.last_interaction_at,
          i.context_id, ctx.label AS context_label, ctx.color AS context_color,
          p.address_book_id, p.sync_state, ab.display_name AS address_book_name,
          (ab.writable AND ab.sync_enabled AND ab.removed_at IS NULL) AS book_usable, i.created_at
@@ -140,6 +143,7 @@ function toPerson(r: PersonRecord): Person {
     giftIdeas: r.gift_ideas,
     customFields: r.custom_fields,
     linkedinUrl: r.linkedin_url,
+    languages: r.languages ?? [],
     lastInteractionAt: r.last_interaction_at,
     contextId: r.context_id,
     contextLabel: r.context_label,
@@ -407,6 +411,8 @@ const personFieldsSchema = z.object({
   keepInTouchDays: z.number().int().min(7).max(730).nullish(),
   giftIdeas: optionalText(2000),
   customFields: z.array(customFieldSchema).max(30),
+  /** Propres à SYLAS : jamais écrites dans la vCard ni envoyées vers iCloud. */
+  languages: z.array(z.string().trim().min(2).max(40)).max(10),
   contextId: contextIdSchema,
 });
 
@@ -477,6 +483,7 @@ type LockedPerson = {
   keep_in_touch_days: number | null;
   gift_ideas: string | null;
   custom_fields: CustomField[];
+  languages: string[];
   context_id: string | null;
   sync_state: SyncState;
   href: string | null;
@@ -492,7 +499,7 @@ async function lockPerson(client: PoolClient, id: string): Promise<LockedPerson>
   const row = (
     await client.query<LockedPerson>(
       `SELECT p.item_id, p.given_name, p.family_name, p.organization, p.job_title, p.emails, p.phones, p.addresses, p.birthday_month, p.birthday_day,
-              p.birth_year, p.notes, p.tags, p.important, p.keep_in_touch_days, p.gift_ideas, p.custom_fields, i.context_id,
+              p.birth_year, p.notes, p.tags, p.important, p.keep_in_touch_days, p.gift_ideas, p.custom_fields, p.languages, i.context_id,
               p.sync_state, p.href, p.etag, p.vcard, ab.connector_id, ab.remote_url,
               (ab.writable AND ab.sync_enabled AND ab.removed_at IS NULL) AS book_usable
          FROM crm_people p
@@ -578,6 +585,8 @@ export async function createPerson(
       if (data.addresses?.length)
         await client.query(`UPDATE crm_people SET addresses = $2 WHERE item_id = $1`, [itemId, JSON.stringify(data.addresses)]);
       if (data.organization) await syncMembership(client, itemId, data.organization, actor);
+      if (data.languages?.length)
+        await client.query(`UPDATE crm_people SET languages = $2 WHERE item_id = $1`, [itemId, [...new Set(data.languages)]]);
       return (await getPerson(client, itemId))!;
     });
   } catch (error) {
@@ -656,12 +665,17 @@ export async function updatePerson(
         keepInTouchDays: data.keepInTouchDays === undefined ? current.keep_in_touch_days : (data.keepInTouchDays ?? null),
         giftIdeas: data.giftIdeas === undefined ? current.gift_ideas : data.giftIdeas,
         customFields: data.customFields ?? current.custom_fields,
+        languages: data.languages === undefined ? current.languages : [...new Set(data.languages)],
       };
       if (JSON.stringify(crm.tags) !== JSON.stringify(current.tags)) changed.push("tags");
       if (crm.important !== current.important) changed.push("important");
       if (crm.keepInTouchDays !== current.keep_in_touch_days) changed.push("keepInTouchDays");
       if (crm.giftIdeas !== current.gift_ideas) changed.push("giftIdeas");
       if (JSON.stringify(crm.customFields) !== JSON.stringify(current.custom_fields)) changed.push("customFields");
+      if (JSON.stringify(crm.languages) !== JSON.stringify(current.languages)) {
+        changed.push("languages");
+        await client.query(`UPDATE crm_people SET languages = $2 WHERE item_id = $1`, [id, crm.languages]);
+      }
 
       await client.query(
         `UPDATE crm_people SET given_name = $2, family_name = $3, organization = $4, job_title = $5, emails = $6, phones = $7,

@@ -37,7 +37,8 @@ type Meta = { ipAddress?: string | null; userAgent?: string | null };
 export type DuplicateCandidate = DuplicatePair & { people: [Person, Person] };
 
 /** Les paires encore à examiner (sans celles qu'Alex a ignorées ou reportées). */
-async function candidatePairs(db: Queryable, today: string): Promise<DuplicatePair[]> {
+/** Les paires encore à examiner, sans ouvrir les fiches (la file « À compléter » les reprend telles quelles). */
+export async function duplicatePairsToReview(db: Queryable, today: string): Promise<DuplicatePair[]> {
   const rows = await db.query<{
     item_id: string;
     title: string;
@@ -74,12 +75,12 @@ async function candidatePairs(db: Queryable, today: string): Promise<DuplicatePa
 }
 
 export async function countDuplicateCandidates(db: Queryable, today = localDate()): Promise<number> {
-  return (await candidatePairs(db, today)).length;
+  return (await duplicatePairsToReview(db, today)).length;
 }
 
 export async function listDuplicateCandidates(db: Queryable, today = localDate(), limit = 100): Promise<DuplicateCandidate[]> {
   const out: DuplicateCandidate[] = [];
-  for (const pair of (await candidatePairs(db, today)).slice(0, limit)) {
+  for (const pair of (await duplicatePairsToReview(db, today)).slice(0, limit)) {
     const [a, b] = await Promise.all([getPerson(db, pair.a), getPerson(db, pair.b)]);
     if (a && b) out.push({ ...pair, people: [a, b] });
   }
@@ -311,6 +312,9 @@ export const KEPT_ON_MERGED = [
   "crm_duplicate_decisions.person_b",
   "crm_merges.kept_item_id",
   "crm_merges.merged_item_id",
+  // V7 08B : réponses de la file et compléments décrivent la fiche telle qu'elle était ; une fusion annulée les retrouve.
+  "crm_queue_decisions.person_id",
+  "crm_field_changes.person_id",
   // V7 09B : la couronne choisie pour la fiche fusionnée reste avec elle ; une fusion annulée la retrouve.
   "crm_network_people.person_id",
   // Santé : une fiche suivie par le dossier Santé ne se fusionne pas dans une autre (refusé plus haut).

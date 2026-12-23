@@ -218,6 +218,16 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
   },
   {
+    id: "complement-des-fiches",
+    name: "Complément des fiches",
+    description:
+      "Une fiche SYLAS sans fonction ou sans organisation se complète depuis la signature d'un mail que la personne a écrit ; tout est annulable sur la fiche. Une fiche iCloud n'est jamais modifiée seule : la proposition attend dans « À compléter ».",
+    lot: 3,
+    modules: ["crm", "mails"],
+    schedule: { kind: "interval", minutes: 60 },
+    defaultEnabled: true,
+  },
+  {
     id: "proximite-du-reseau",
     name: "Proximité du réseau",
     description:
