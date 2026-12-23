@@ -30,7 +30,7 @@ import { metricCoverage, readMetric, readSleepHours } from "@/domains/health/met
 import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
-import { addDays, daysBetween, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "@/lib/time";
+import { addDays, daysBetween, isoWeek, localDate, localTime, startOfLocalDay, startOfWeek, zonedTimeToInstant } from "@/lib/time";
 import {
   briefingHighlights,
   conflictSuggestion,
@@ -807,8 +807,35 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     <TodayFrame
       initialMoment={moment}
       banner={<NextUp items={upcoming} renderedAt={now.toISOString()} travel={travel} focusOngoing={focusOngoing} />}
-      // Le titre visible a cédé sa place (plan unique 08) : la date est dans le briefing, le titre reste pour les lecteurs d'écran.
-      heading={<h1 className="sr">Aujourd&apos;hui, {formatDayLong(today)}</h1>}
+      // Style Givre (ADR 0057) : la date est le titre visible de la page ; « Aujourd'hui » reste dit aux lecteurs d'écran.
+      heading={
+        <header className="today-head">
+          <div>
+            <h1 className="page-title">
+              <span className="sr">Aujourd&apos;hui, </span>
+              {capitalized(formatDayLong(today))}
+            </h1>
+            <p className="today-sub">Semaine {isoWeek(today)}</p>
+          </div>
+          {weather && (
+            <section className="today-weather" aria-label="Météo">
+              <span className="today-weather-now mono" aria-hidden="true">
+                {Math.round(weather.current.temperature)}°
+              </span>
+              <span className="today-weather-text" aria-hidden="true">
+                <b>
+                  {weather.today.description}
+                  {weather.today.precipitationChance != null ? ` · ${weather.today.precipitationChance} %` : ""}
+                </b>
+                <span>
+                  {aiSettings.weather.label} · {Math.round(weather.today.min)}° / {Math.round(weather.today.max)}°
+                </span>
+              </span>
+              <span className="sr">{weatherSentence(weather)}</span>
+            </section>
+          )}
+        </header>
+      }
       initialHat={hat}
       // Le Homestead n'est pas une casquette du quotidien : pas de filtre pour lui ici.
       hats={contexts.filter((c) => c.id !== "homestead" && !c.parent_id).map((c) => ({ id: c.id, label: c.label, color: c.color }))}
@@ -821,7 +848,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           title={
             assistantOn ? `Briefing du ${formatDayLong(today)}${briefing ? ` · écrit à ${spokenTime(briefing.createdAt)}` : ""}` : "Bonjour"
           }
-          span={8}
+          span={12}
           aside={
             assistantOn ? (
               // Les briefings et revues des jours passés restent à un clic.
@@ -869,31 +896,22 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   )}
                 </p>
               )}
+              {/* La citation du jour (Notes) : une ligne discrète sous le briefing, depuis le style Givre. */}
+              {quote ? (
+                <figure className="briefing-quote">
+                  <blockquote>« {quote.text} »</blockquote>
+                  <figcaption>{quote.author ? `${quote.author} · ` : ""}citation du jour</figcaption>
+                </figure>
+              ) : (
+                notesOn && (
+                  <p className="tiny soft">
+                    Pas encore de citation. <Link href="/notes/citations">En ajouter</Link>.
+                  </p>
+                )
+              )}
             </div>
           </div>
         </Panel>
-        {(weather || notesOn) && (
-          <Panel id="meteo" title="Météo et citation" span={4}>
-            {weather && (
-              <p className="weather">
-                <span className="tiny soft">{aiSettings.weather.label}</span>
-                {weatherSentence(weather)}
-              </p>
-            )}
-            {quote ? (
-              <figure className="quote">
-                <blockquote>{quote.text}</blockquote>
-                <figcaption className="tiny soft">{quote.author ? `— ${quote.author} · ` : ""}citation du jour</figcaption>
-              </figure>
-            ) : (
-              notesOn && (
-                <Empty>
-                  Pas encore de citation. <Link href="/notes/citations">En ajouter</Link>.
-                </Empty>
-              )
-            )}
-          </Panel>
-        )}
       </div>
 
       <div className="today-hero" data-for="journee">
@@ -1411,6 +1429,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 }
 
 /** « N autres » sous un groupe tronqué (plan unique 11) : rien ne disparaît sans le dire. */
+/** « mercredi 23 décembre » → « Mercredi 23 décembre » : le titre de la page commence par une majuscule. */
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function MoreLink({ shown, total, href }: { shown: number; total: number; href: string }) {
   if (total <= shown) return null;
   const more = total - shown;

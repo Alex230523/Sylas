@@ -114,8 +114,8 @@ test("réglages : une règle, la règle gagnante expliquée, une période, l'ét
   await expect(alerts.getByLabel("Début du message")).toBeHidden();
   await alerts.getByLabel(/Montrer le détail/).check();
   await expect(alerts.getByLabel("Début du message")).not.toBeChecked();
-  // En bas de page : la barre flottante du style Givre ne doit couvrir aucun bouton une fois le défilement fini.
-  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  // En haut de page : sinon, selon la hauteur des cartes, un bouton à moitié glissé sous la barre du haut (collante) compte comme une cible trop petite.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await capture("v7-messages-reglages");

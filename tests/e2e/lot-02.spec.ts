@@ -675,7 +675,8 @@ test("Aujourd'hui : briefing du matin, météo, mails, colis et méga hub", asyn
   await expect(briefing.getByText("Bonjour Alex. Une feuille de match à renvoyer avant vendredi, et un colis en route.")).toBeVisible();
   await expect(briefing.getByRole("button", { name: /^Écouter · \d+ min$/ })).toBeVisible();
   await expect(briefing.getByRole("link", { name: "Archives" })).toHaveAttribute("href", "/assistant/textes");
-  await expect(page.getByRole("region", { name: /Météo et citation/ }).getByText(/Bruxelles : 7 °C, couvert/i)).toBeVisible();
+  // Style Givre (ADR 0057) : la météo est une pastille de l'en-tête ; sa phrase entière reste lue par les lecteurs d'écran.
+  await expect(page.getByRole("region", { name: "Météo" })).toContainText(/Bruxelles : 7 °C, couvert/i);
   await expect(
     page
       .getByRole("region", { name: /^À traiter/ })

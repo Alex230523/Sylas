@@ -68,7 +68,6 @@ export async function mailsNeedingAttention(db: Queryable, today: string, limit 
                     SELECT 1 FROM jsonb_array_elements(m.attachments) a
                      WHERE NOT coalesce((a->>'inline')::boolean, false) AND (a->>'mimeType' = 'application/pdf' OR a->>'filename' ~* '\\.(pdf|docx?)$'))) AS document
            FROM mail_messages m JOIN items i ON i.id = m.item_id AND i.archived_at IS NULL
-           JOIN connectors c ON c.id = m.connector_id AND c.enabled
            LEFT JOIN mail_triage t ON t.item_id = m.item_id
           WHERE m.folder = 'inbox' AND m.handled_at IS NULL AND m.removed_remotely_at IS NULL AND NOT ${SNOOZED}
           ORDER BY m.connector_id, coalesce(m.thread_id, m.provider_id), m.received_at DESC

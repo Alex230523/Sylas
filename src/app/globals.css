@@ -64,6 +64,7 @@
   /* Le seul bloc plein de l'application : « Prochaine chose ». */
   --hero: linear-gradient(135deg, #2563eb 0%, #4f46e5 60%, #7c3aed 100%);
   --hero-shadow: 0 24px 50px -18px rgba(79, 70, 229, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  --hero-ink: #ffffff;
   --font-ui: var(--font-jakarta), var(--font-inter), "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
   /* Chiffres : la même police que le texte, en chiffres de largeur égale (.mono). */
   --font-mono: var(--font-ui);
@@ -6453,10 +6454,90 @@ tr[aria-current="true"] td {
 /* ── Lot 14B : page Aujourd'hui ─────────────────────────────────────────────
  * Le cadre pose data-moment ; seul le bloc du moment (data-for) est montré.
  * Les données sont toutes là : changer de moment ne recharge rien. */
+/*
+ * Style Givre (ADR 0057) : une grille de deux colonnes (2/3, 1/3). L'en-tête et les commandes prennent toute la
+ * largeur ; le bloc du moment est à gauche et la carte « Prochaine chose » à droite, sur la même rangée ; tout le
+ * reste reprend toute la largeur. Sous 900 px, une seule colonne, dans l'ordre de lecture.
+ */
 .today {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--gap);
+}
+.today > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.today-head {
+  grid-row: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  /* La place du bouton « Mode concentration », posé sur la même rangée par la grille. */
+  padding-right: 204px;
+}
+.today-head > div {
+  flex: 1 1 320px;
+}
+.today-sub {
+  margin-top: 4px;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.today-weather {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  -webkit-backdrop-filter: var(--card-blur);
+  backdrop-filter: var(--card-blur);
+}
+.today-weather-now {
+  font-size: var(--fs-lead);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.today-weather-text {
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+  color: var(--muted);
+}
+.today-weather-text b {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text);
+}
+.today-weather-text b::first-letter {
+  text-transform: uppercase;
+}
+.today > .today-controls {
+  grid-row: 2;
+}
+.today > .today-hero {
+  grid-row: 3;
+  grid-column: 1;
+}
+@media (max-width: 900px) {
+  .today {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .today-head {
+    padding-right: 0;
+  }
+  .today-head,
+  .today > .today-controls,
+  .today > .today-hero {
+    grid-row: auto;
+    grid-column: 1;
+  }
 }
 /* Le filtre par casquette pose `hidden` ; une règle `display` (cartes de projet en flex) l'emporterait sinon. */
 .today [hidden] {
@@ -6533,66 +6614,96 @@ tr[aria-current="true"] td {
 
 /* En haut d'Aujourd'hui (plan unique 08) : le ruban bleu « Prochaine chose » et, à côté, le mode
    concentration en bouton blanc. Les deux restent en haut quand on fait défiler. */
+/* « Prochaine chose » et « Mode concentration » sont rendus ensemble (même horloge) ; la grille les place à part. */
 .today-top {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
+  display: contents;
 }
 .next-up {
-  flex: 1;
+  grid-row: 3;
+  grid-column: 2;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-radius: var(--radius-small);
-  padding: 8px 10px 8px 16px;
-  min-height: 52px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  background: var(--hero);
+  box-shadow: var(--hero-shadow);
+  color: var(--hero-ink);
+  border-radius: var(--radius-card);
+  padding: 24px;
+}
+.next-up-count {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.next-up strong {
+  font-size: var(--fs-title);
+  font-weight: 600;
 }
 .focus-out {
-  flex: none;
-  align-self: stretch;
-  display: inline-flex;
-  align-items: center;
+  grid-row: 1;
+  grid-column: 1 / -1;
+  justify-self: end;
+  align-self: center;
+  white-space: nowrap;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
 }
-@media (max-width: 700px) {
+@media (max-width: 900px) {
+  .next-up,
   .focus-out {
-    max-width: 120px;
-    white-space: normal;
-    text-align: center;
-    line-height: 1.2;
+    grid-row: auto;
+    grid-column: 1;
+  }
+  /* Sur téléphone, dans l'ordre : la date et la météo, le bouton, les commandes, le bloc du moment, la carte. */
+  .today-head {
+    order: 1;
+  }
+  .focus-out {
+    order: 2;
+    justify-self: start;
+  }
+  .today > .today-controls {
+    order: 3;
+  }
+  .today > .today-hero {
+    order: 4;
+  }
+  .next-up {
+    order: 5;
+  }
+  .today > :not(.today-head, .today-controls, .today-hero, .today-top) {
+    order: 6;
   }
 }
 .next-up a {
   color: inherit;
 }
 .next-up .btn {
-  color: var(--accent);
+  background: var(--hero-ink);
+  color: var(--accent-solid);
   border-color: transparent;
+  font-weight: 600;
 }
-/* Itinéraire et mode concentration, poussés à droite du bandeau. */
+/* L'itinéraire, en bas de la carte. */
 .next-up-actions {
-  margin-left: auto;
+  margin-top: auto;
+  padding-top: 12px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 .next-up-label {
-  font-size: 12px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   opacity: 0.85;
 }
 .next-up-meta {
-  font-size: 13px;
+  font-size: var(--fs-small);
+  opacity: 0.9;
 }
 .next-up-trip {
   opacity: 0.95;
@@ -6601,6 +6712,20 @@ tr[aria-current="true"] td {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--gap);
+}
+.briefing-quote {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.briefing-quote blockquote {
+  display: inline;
+  margin: 0;
+  font-style: italic;
+}
+.briefing-quote figcaption {
+  display: inline;
+  margin-left: 6px;
 }
 .briefing {
   display: flex;
@@ -6633,11 +6758,6 @@ tr[aria-current="true"] td {
   font-size: 13px;
   color: var(--accent);
   padding: 12px 0;
-}
-/* La météo, teintée de bleu, sur le tiers droit à côté du briefing. */
-.today-hero > #meteo {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 18%, var(--border));
 }
 .weather {
   display: flex;
@@ -6866,18 +6986,38 @@ tr[aria-current="true"] td {
   color: #fff;
 }
 /* Imminent : commence dans l'heure. */
+/* Teinte plus légère que le bandeau « Maintenant », qui la précède souvent : deux blocs du même bleu se confondaient. */
 .feed > li[data-imminent] {
-  background: var(--accent-soft);
+  margin: 0 -8px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
 }
-/* Le filet « Maintenant » : bleu, entre le passé et la suite. */
+/* « Maintenant » (style Givre) : un bandeau entre deux lignes, l'heure à gauche, l'étiquette à droite. */
 .feed > li.feed-now {
-  border-top: 2px solid var(--accent);
-  min-height: 0;
-  padding: 2px 4px;
+  border-top: 0;
+  min-height: 44px;
+  margin: 4px -8px;
+  padding: 0 12px;
   gap: 12px;
-  font-size: 12px;
-  font-weight: 600;
+  align-items: center;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  font-size: var(--fs-small);
+  font-weight: 700;
   color: var(--accent);
+}
+.feed-now-label {
+  margin-left: auto;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-solid);
+  color: var(--accent-solid-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 22px;
 }
 .feed > li.feed-now + li {
   border-top: 0;
@@ -9464,9 +9604,11 @@ strong.pw-amount {
   gap: 10px;
 }
 .health-tile {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 12px 14px;
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;

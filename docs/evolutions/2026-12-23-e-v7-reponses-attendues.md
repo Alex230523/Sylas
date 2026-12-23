@@ -33,9 +33,7 @@ jetons du [style Givre](../decisions/0057-style-givre.md), dans sa propre feuill
   exclus ne sont pas lus. Elle est calculée à l'affichage, jamais enregistrée ; seul l'identifiant d'un message tranché l'est.
 - Actions `mail.followup.*`. Le journal ne contient que la sorte de changement.
 - Tests : `mail-followup-rules.test.ts` (8), `mails-suivis.integration.ts` (16), `mails-suivis-reprise.integration.ts` (1), `v7-suivis.spec.ts` (4).
-- Tests adaptés : `v7-mails-gestion` vise « En attente » exactement (le menu a deux entrées voisines) ; `v7-messages-alertes`
-  analyse les réglages en bas de page. La barre flottante de Givre passait devant un bouton au milieu du défilement, ce
-  qui faisait échouer le bout en bout de `main` depuis les fusions de #184 et #185.
+- Test adapté : `v7-mails-gestion` vise « En attente » exactement (le menu a deux entrées voisines).
 
 ## Limites
 

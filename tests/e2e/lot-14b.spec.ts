@@ -524,7 +524,7 @@ test("plan 05 : Réglages › Système compare la version servie et ce navigateu
   }
 });
 
-test("plan 08 : ruban, concentration à côté, moments et filtres, briefing aux deux tiers, minuit", async () => {
+test("plan 08 : date en titre, concentration dans l'en-tête, moments et filtres, briefing aux deux tiers et « Prochaine chose » à côté, minuit", async () => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/?moment=matin");
@@ -532,28 +532,33 @@ test("plan 08 : ruban, concentration à côté, moments et filtres, briefing aux
     const focus = page.getByRole("link", { name: "Mode concentration" }).first();
     await expect(ribbon).toBeVisible();
     await expect(ribbon.getByText("Prochaine chose")).toBeVisible();
-    // Le titre « Aujourd'hui » ne prend plus de place à l'écran, mais reste le titre de la page.
-    await expect(page.getByRole("heading", { level: 1, name: /^Aujourd'hui, / })).toHaveCSS("position", "absolute");
+    // Style Givre (ADR 0057) : la date est le titre visible ; « Aujourd'hui » reste dit aux lecteurs d'écran.
+    const title = page.getByRole("heading", { level: 1, name: /^Aujourd'hui, / });
+    await expect(title).toBeVisible();
+    const t = (await title.boundingBox())!;
     const r = (await ribbon.boundingBox())!;
     const f = (await focus.boundingBox())!;
-    // Concentration à droite du ruban, sur la même ligne, en blanc.
-    expect(f.x).toBeGreaterThanOrEqual(r.x + r.width - 1);
-    expect(Math.abs(f.y - r.y)).toBeLessThan(4);
+    // Concentration en blanc, sur une seule ligne, au-dessus de la carte « Prochaine chose ».
+    expect(f.height).toBeLessThan(60);
+    expect(f.y).toBeLessThan(r.y);
     expect(await focus.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
     if (width === 1440) {
+      // Dans l'en-tête, à droite du titre.
+      expect(f.x).toBeGreaterThan(t.x + t.width);
+      expect(Math.abs(f.y + f.height / 2 - (t.y + t.height / 2))).toBeLessThan(40);
       // Les trois moments à gauche, les filtres à droite, sur une ligne.
       const moments = (await page.getByRole("group", { name: "Moment de la journée" }).boundingBox())!;
       const hats = (await page.getByRole("group", { name: "Casquette" }).boundingBox())!;
       expect(moments.x).toBeLessThan(hats.x);
       expect(Math.abs(moments.y + moments.height / 2 - (hats.y + hats.height / 2))).toBeLessThan(8);
-      // Briefing sur deux tiers, météo bleutée sur un tiers.
+      // Briefing sur deux tiers, la carte « Prochaine chose » (le seul bloc plein) sur un tiers, même rangée.
       const brief = page.getByRole("region", { name: /^Briefing du / });
-      const meteo = page.getByRole("region", { name: /Météo et citation/ });
       const b = (await brief.boundingBox())!;
-      const m = (await meteo.boundingBox())!;
-      expect(b.width / m.width).toBeGreaterThan(1.8);
-      expect(b.width / m.width).toBeLessThan(2.3);
-      expect(await meteo.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgb(255, 255, 255)");
+      expect(b.width / r.width).toBeGreaterThan(1.8);
+      expect(b.width / r.width).toBeLessThan(2.3);
+      expect(r.x).toBeGreaterThan(b.x + b.width);
+      expect(Math.abs(r.y - b.y)).toBeLessThan(4);
+      expect(await ribbon.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("linear-gradient");
       await expect(brief.getByRole("link", { name: "Parler à SYLAS" })).toBeVisible();
     } else {
       // Le défilement horizontal de la page elle-même : nul. Les coupables sont nommés pour le diagnostic.

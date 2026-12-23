@@ -7,9 +7,10 @@ import { dayChanged, describeCountdown, directionsUrl, nextUp, type UpcomingItem
 import { formatTime } from "../format";
 
 /**
- * En haut de la page : le ruban bleu « Prochaine chose » et, à côté, le mode
- * concentration en bouton blanc (plan unique 08, d'après la maquette du
- * 15 décembre). Le ruban montre le rendez-vous ou la tâche à heure fixe en
+ * En haut de la page : la carte « Prochaine chose », le seul bloc plein de
+ * SYLAS (style Givre, ADR 0057 : à droite du bloc du moment), et le bouton du
+ * mode concentration, que la feuille de style pose dans l'en-tête. La carte
+ * montre le rendez-vous ou la tâche à heure fixe en
  * cours, sinon la suivante, avec un compte à rebours qui se recalcule chaque
  * demi-minute dans le navigateur (aucune requête) ; quand le serveur les
  * connaît, l'heure de départ, le moyen, la durée et la météo du trajet
@@ -58,35 +59,37 @@ export function NextUp({
       : "/concentration";
   return (
     <div className="today-top">
+      <Link className="btn focus-out" href={focusHref}>
+        Mode concentration
+        {focusOngoing && <span className="focus-out-ongoing"> · en cours</span>}
+      </Link>
       <section className="next-up" aria-label="Prochaine chose">
         <span className="next-up-label">Prochaine chose</span>
         {found ? (
           <>
+            <span className="next-up-count">
+              {describeCountdown(new Date(found.ongoing ? found.item.end : found.item.start), now, found.ongoing)}
+            </span>
             <strong>
               <Link href={found.item.href}>{found.item.title}</Link>
             </strong>
-            <span className="next-up-meta">
-              {describeCountdown(new Date(found.ongoing ? found.item.end : found.item.start), now, found.ongoing)}
-              {" · "}
-              {formatTime(new Date(found.item.start))}
-            </span>
+            <span className="next-up-meta">{formatTime(new Date(found.item.start))}</span>
             {!found.ongoing && travel[found.item.id] && <span className="next-up-meta next-up-trip">{travel[found.item.id]}</span>}
-            {found.item.location && (
-              <span className="next-up-actions">
+            <span className="next-up-actions">
+              <Link className="btn small" href={found.item.href}>
+                Ouvrir la fiche<span className="sr"> de {found.item.title}</span>
+              </Link>
+              {found.item.location && (
                 <a className="btn small" href={directionsUrl(found.item.location)} target="_blank" rel="noreferrer noopener">
                   Itinéraire<span className="sr"> vers {found.item.location}</span>
                 </a>
-              </span>
-            )}
+              )}
+            </span>
           </>
         ) : (
           <span className="next-up-meta">Plus rien d&apos;agendé aujourd&apos;hui.</span>
         )}
       </section>
-      <Link className="btn focus-out" href={focusHref}>
-        Mode concentration
-        {focusOngoing && <span className="focus-out-ongoing"> · en cours</span>}
-      </Link>
     </div>
   );
 }

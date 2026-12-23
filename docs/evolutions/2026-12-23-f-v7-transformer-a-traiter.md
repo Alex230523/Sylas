@@ -35,7 +35,8 @@ Suite de 10A ([note E](2026-12-23-e-v7-reponses-attendues.md)). Écrans aux jeto
 - **Slack** garde son bouton « + Tâche » : ses messages ne sont pas encore lus dans un fil.
 - Dates et montants lus par des règles, sans IA : le premier jour cité est proposé, à vérifier.
 - « Rendez-vous à confirmer » se reconnaît à une invitation jointe ou à l'objet du mail.
-- « À valider » reste une carte à part ; la fusion prévue par la maquette viendra avec le lot 2 de Givre.
+- Le lot 2B de Givre trouvera « À traiter » déjà faite, avec ses filtres : il lui reste à y joindre « À valider », « À
+  classer » et les nouveautés, comme sur la maquette.
 
 ## Ce qui reste (étape 10)
 
