@@ -34,6 +34,6 @@ Une étape à la fois, sur le numéro donné par Alex, une branche et une pull r
 | 07    | Rédaction : M10–M11, bouton de bout en bout puis les 17 capacités ; MSG9 (réponses, vocaux, pièces jointes)          | Rendus HTML et texte vérifiés sur les deux connecteurs simulés                 | Livrée (#180)                              |
 | 08    | Recherche commune et complétion des fiches : M12, C3, C8, C11, C12                                                   | Réponses vérifiables, corrections réversibles                                  | Livrée (#181)                              |
 | 09    | Carte et réseau : C9–C11 (voyages, arbre, évolution) ; notifications, gestes, diagnostic MSG                         | Homonymes, incertitudes, groupes superposés, absence de localisation           | Livrée (#182, #184)                        |
-| 10    | Suivis, transformations, cadeaux, rappels, Aujourd'hui, C12, recette M12–M13 et MSG10                                | Matrice des résultats, captures comparées aux douze références                 | 10A, 10B, 10C livrées (#186) ; 10D à faire |
+| 10    | Suivis, transformations, cadeaux, rappels, Aujourd'hui, C12, recette M12–M13 et MSG10                                | Matrice des résultats, captures comparées aux douze références                 | 10A, 10B livrées (#186) ; 10C en revue ; 10D à faire |
 
 Suivi détaillé par exigence : [CHECKLIST.md](CHECKLIST.md). Capacités par connecteur : [AUDIT-01.md](AUDIT-01.md#capacités). Zones de rédaction et assistant : [EDITEURS.md](EDITEURS.md).
