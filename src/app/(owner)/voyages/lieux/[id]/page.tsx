@@ -1,0 +1,270 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { formatDayYear } from "@/components/format";
+import { Empty, Panel } from "@/components/hud";
+import { PlaceActions, PlacePresenceActions } from "@/components/memory/place-forms";
+import { localDate } from "@/lib/time";
+import { countriesByName, countryName } from "@/domains/travel/countries";
+import { PLACE_KIND_LABELS } from "@/domains/travel/format";
+import { LINK_KIND_LABELS, travelNetwork } from "@/domains/travel/network";
+import { normName } from "@/domains/travel/pin-traveler";
+import { placeCard } from "@/domains/travel/place-card";
+import { getPool } from "@/server/runtime";
+import { requireOwnerPage } from "@/server/session";
+
+export const metadata = { title: "Lieu" };
+
+const SOURCE_LABELS = {
+  manual: "saisi à la main",
+  immich: "photos d'Immich",
+  booking: "réservation",
+  rides: "trajets Uber et Bolt",
+  pin_traveler: "Pin Traveler",
+} as const;
+
+/**
+ * Fiche d'une destination (atlas) : statut, visites, voyages qui la nomment,
+ * personnes associées, provenance et lieux proches. Elle se lit avec les seuls
+ * exports CSV ; le carnet n'y apparaît que si le module Contacts est allumé.
+ */
+export default async function PlacePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireOwnerPage();
+  const pool = getPool();
+  const today = localDate();
+  const card = await placeCard(pool, (await params).id, today);
+  if (!card) notFound();
+  const { place } = card;
+  const network = await travelNetwork(pool, today);
+  // Les personnes de cette ville ; pour une épingle posée sur un pays, celles du pays.
+  const names = new Set([normName(place.name), ...(place.city ? [normName(place.city)] : [])]);
+  const people = network.links.filter(
+    (l) => l.countryCode === place.countryCode && (place.kind === "country" || (l.city !== null && names.has(normName(l.city)))),
+  );
+  const byPerson = new Map<string, typeof people>();
+  for (const link of people) byPerson.set(link.personId, [...(byPerson.get(link.personId) ?? []), link]);
+  const dated = Boolean(place.firstVisitedOn && place.firstVisitedOn <= today);
+  const status = dated
+    ? "Visité"
+    : place.presence === "confirmed"
+      ? "Visité, sans date"
+      : card.visits.length
+        ? "Prévu"
+        : place.presence === "wishlist"
+          ? "Souhait"
+          : place.presence === "to_confirm"
+            ? "À confirmer"
+            : "Sans visite";
+  const located = place.latitude !== null && place.longitude !== null;
+  const query = located ? `${place.latitude},${place.longitude}` : "";
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="tiny" style={{ margin: 0 }}>
+          <Link href="/voyages/carte">Carte</Link> · <Link href={`/voyages/lieux#lieu-${place.id}`}>Lieux</Link>
+        </p>
+        <h1 className="page-title">{place.name}</h1>
+        <p className="page-intro">
+          {PLACE_KIND_LABELS[place.kind]}
+          {place.countryCode ? ` · ${countryName(place.countryCode)}` : ""}
+          {place.region ? ` · ${place.region}` : ""} · <b>{status}</b>
+        </p>
+      </div>
+      <div className="g">
+        <Panel id="resume" title="En bref" span={5}>
+          <dl className="list" style={{ gap: 6, margin: 0 }}>
+            <div className="row">
+              <dt>Première visite</dt>
+              <dd className="mono tiny">{dated ? formatDayYear(place.firstVisitedOn!) : "pas de date"}</dd>
+            </div>
+            <div className="row">
+              <dt>Dernière visite</dt>
+              <dd className="mono tiny">{dated && place.lastVisitedOn ? formatDayYear(place.lastVisitedOn) : "pas de date"}</dd>
+            </div>
+            <div className="row">
+              <dt>Séjours datés</dt>
+              <dd className="mono tiny">{card.visits.filter((v) => v.nights !== null).length}</dd>
+            </div>
+            <div className="row">
+              <dt>Nuits cumulées</dt>
+              <dd className="mono tiny">{card.nights}</dd>
+            </div>
+            <div className="row">
+              <dt>Position</dt>
+              <dd className="mono tiny">
+                {located ? `${place.latitude!.toFixed(4)}, ${place.longitude!.toFixed(4)}` : "sans coordonnées"}
+              </dd>
+            </div>
+          </dl>
+          <p className="tiny soft">
+            Les nuits sont la somme des étapes datées, jamais l&apos;intervalle entre la première et la dernière visite.
+          </p>
+          {place.presence && !dated && <PlacePresenceActions id={place.id} name={place.name} presence={place.presence} />}
+          {located && (
+            <details style={{ marginTop: 8 }}>
+              <summary className="lnk">Ouvrir ailleurs</summary>
+              <p className="tiny soft" style={{ margin: "4px 0" }}>
+                Ces liens envoient la position de ce lieu au service choisi, seulement si tu cliques.
+              </p>
+              <ul className="list" style={{ gap: 4 }}>
+                <li>
+                  <a
+                    href={`https://maps.apple.com/?ll=${query}&q=${encodeURIComponent(place.name)}`}
+                    rel="noreferrer noopener"
+                    target="_blank"
+                  >
+                    Apple Plans
+                  </a>
+                </li>
+                <li>
+                  <a href={`https://www.google.com/maps/search/?api=1&query=${query}`} rel="noreferrer noopener" target="_blank">
+                    Google Maps
+                  </a>
+                </li>
+              </ul>
+            </details>
+          )}
+        </Panel>
+
+        <Panel id="visites" title="Voyages et visites" aside={<b>{card.visits.length}</b>} span={7}>
+          {card.visits.length === 0 ? (
+            <Empty>
+              {place.presence === "confirmed"
+                ? "Tu y es allé, sans date connue : aucun séjour n'est inventé."
+                : "Aucune étape de voyage ne passe par ce lieu."}
+            </Empty>
+          ) : (
+            <ul className="list" style={{ gap: 6 }}>
+              {card.visits.map((v, index) => (
+                <li key={`${v.tripId}-${index}`} className="row" style={{ flexWrap: "wrap" }}>
+                  <Link href={`/voyages/${v.tripId}`}>{v.tripTitle}</Link>
+                  <span className="mono tiny">
+                    {v.arriveOn ? formatDayYear(v.arriveOn) : "sans date"}
+                    {v.leaveOn && v.leaveOn !== v.arriveOn ? ` → ${formatDayYear(v.leaveOn)}` : ""}
+                    {v.nights !== null ? ` · ${v.nights} nuit${v.nights > 1 ? "s" : ""}` : " · à venir"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {card.mentionedIn.length > 0 && (
+            <p className="tiny soft" style={{ margin: "8px 0 0" }}>
+              Nommé dans les notes de :{" "}
+              {card.mentionedIn.map((t, index) => (
+                <span key={t.id}>
+                  {index > 0 && ", "}
+                  <Link href={`/voyages/${t.id}`}>{t.title}</Link>
+                </span>
+              ))}{" "}
+              (un lien, pas une visite).
+            </p>
+          )}
+        </Panel>
+
+        {network.enabled && (
+          <Panel id="personnes" title="Personnes" aside={<b>{byPerson.size}</b>} span={6}>
+            {byPerson.size === 0 ? (
+              <Empty>Personne du carnet n&apos;est associé à ce lieu.</Empty>
+            ) : (
+              <ul className="list" style={{ gap: 6 }}>
+                {[...byPerson.entries()].map(([id, links]) => (
+                  <li key={id}>
+                    <Link href={`/contacts/${id}`}>{links[0]!.name}</Link>
+                    <span className="tiny soft"> · {[...new Set(links.map((l) => LINK_KIND_LABELS[l.kind]))].join(", ")}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="tiny soft" style={{ margin: "8px 0 0" }}>
+              <Link href={`/voyages/reseau${place.countryCode ? `?pays=${place.countryCode}` : ""}`}>Tout le réseau de ce pays</Link>
+            </p>
+          </Panel>
+        )}
+
+        <Panel
+          id="proches"
+          title="Lieux proches"
+          aside={<b>{card.nearby.length + card.superposed.length}</b>}
+          span={network.enabled ? 6 : 12}
+        >
+          {card.superposed.length > 0 && (
+            <p style={{ margin: "0 0 6px" }}>
+              Au même endroit :{" "}
+              {card.superposed.map((p, index) => (
+                <span key={p.id}>
+                  {index > 0 && ", "}
+                  <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
+                </span>
+              ))}
+            </p>
+          )}
+          {card.nearby.length === 0 ? (
+            <Empty>Aucun autre lieu à moins de 25 km.</Empty>
+          ) : (
+            <ul className="list" style={{ gap: 4 }}>
+              {card.nearby.map((p) => (
+                <li key={p.id} className="row">
+                  <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
+                  <span className="mono tiny">{String(p.km).replace(".", ",")} km</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel id="provenance" title="Provenance" span={6}>
+          <p style={{ margin: 0 }}>
+            Source : <b>{SOURCE_LABELS[place.source]}</b>
+            {card.provenance && ` · importé le ${formatDayYear(card.provenance.importedOn)}`}
+          </p>
+          {card.provenance ? (
+            <dl className="list" style={{ gap: 4, margin: "8px 0 0" }}>
+              {(
+                [
+                  ["Nom d'origine", card.provenance.name],
+                  ["Alias", card.provenance.alias],
+                  ["Rattaché à", card.provenance.parent],
+                  ["Pays (libellé d'origine)", card.provenance.localCountry],
+                  ["Région (libellé d'origine)", card.provenance.stateLong],
+                  ["Description", card.provenance.description],
+                  ["Visites comptées par la source", card.provenance.visits === null ? null : String(card.provenance.visits)],
+                  [
+                    "Distance au domicile indiquée par la source",
+                    card.provenance.distanceFromHomeM === null
+                      ? null
+                      : `${Math.round(card.provenance.distanceFromHomeM / 1000)} km, à vol d'oiseau`,
+                  ],
+                ] as const
+              )
+                .filter(([, value]) => value !== null)
+                .map(([label, value]) => (
+                  <div key={label} className="row" style={{ flexWrap: "wrap" }}>
+                    <dt className="tiny soft">{label}</dt>
+                    <dd style={{ margin: 0 }}>{value}</dd>
+                  </div>
+                ))}
+            </dl>
+          ) : (
+            <p className="tiny soft">Aucun libellé d&apos;origine gardé pour ce lieu.</p>
+          )}
+          <p className="tiny soft">Tes corrections gagnent sur la source : un réimport ne les écrase pas.</p>
+        </Panel>
+
+        <Panel id="modifier" title="Modifier" span={6}>
+          <PlaceActions
+            place={{
+              id: place.id,
+              name: place.name,
+              kind: place.kind,
+              city: place.city,
+              countryCode: place.countryCode,
+              latitude: place.latitude,
+              longitude: place.longitude,
+            }}
+            countries={countriesByName()}
+          />
+        </Panel>
+      </div>
+    </div>
+  );
+}

@@ -20,7 +20,11 @@ import {
   updateTrip,
 } from "../domains/travel/trips";
 import { localDate } from "../lib/time";
+import { addCompanion, companionInputSchema, removeCompanion } from "../domains/travel/companions";
+import { applyPinTravelerImport, importInputSchema, importOptionsSchema, undoImportBatch } from "../domains/travel/pin-traveler-import";
+import { applyDeposit, depositExport, depositInputSchema, dismissDeposit, setWatchPaused } from "../domains/travel/pin-traveler-deposits";
 import { importRides } from "../domains/travel/rides";
+import { reviewCustomizationSchema, saveReviewCustomization, yearSchema } from "../domains/travel/year-review-store";
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
 import { addTrainRoute, homeStationSchema, removeTrainRoute, setHomeStation, trainRouteInputSchema } from "../domains/travel/trains";
 import { defineAction } from "./action";
@@ -239,4 +243,108 @@ export const importRidesAction = defineAction({
   agents: "validation",
   input: z.object({ text: z.string().min(1).max(30_000_000) }),
   run: ({ db, actor }, input) => importRides(db, input.text, actor),
+});
+
+/**
+ * Atlas (24/12/2026) : un export Pin Traveler devient un lot de lieux et de voyages. L'aperçu se lit sans action
+ * (rien n'est écrit) ; l'import et son annulation demandent Alex — une IA ne décide pas de ce qu'il a visité.
+ */
+export const applyImportAction = defineAction({
+  name: "travel.import.apply",
+  module: "voyages",
+  summary: "Importer un export Pin Traveler (épingles, lieux, voyages) sur la carte",
+  effect: "create",
+  agents: "validation",
+  input: importInputSchema,
+  run: ({ db, actor }, input) => applyPinTravelerImport(db, input, actor, localDate()),
+});
+
+export const undoImportAction = defineAction({
+  name: "travel.import.undo",
+  module: "voyages",
+  summary: "Annuler un lot d'import des voyages (seuls ses apports non modifiés partent)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => undoImportBatch(db, input.id, actor),
+});
+
+/**
+ * Atlas, fonction D : un accompagnant est une confirmation d'Alex (jamais déduite d'un mail ou d'une photo).
+ * Une IA peut le proposer, pas le décider.
+ */
+export const addCompanionAction = defineAction({
+  name: "travel.companion.add",
+  module: "voyages",
+  summary: "Noter une personne du carnet comme accompagnante d'un voyage ou d'une étape",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ tripId: id, companion: companionInputSchema }),
+  run: async ({ db, actor }, input) => ({ id: await addCompanion(db, input.tripId, input.companion, actor) }),
+});
+
+export const removeCompanionAction = defineAction({
+  name: "travel.companion.remove",
+  module: "voyages",
+  summary: "Retirer un accompagnant d'un voyage",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ tripId: id, companionId: id }),
+  run: ({ db, actor }, input) => removeCompanion(db, input.tripId, input.companionId, actor),
+});
+
+/** Atlas, fonction E : les choix d'Alex pour le bilan d'une année (ordre, séquences masquées, titre, conclusion). */
+export const saveYearReviewAction = defineAction({
+  name: "travel.year_review.save",
+  module: "voyages",
+  summary: "Régler le bilan d'une année de voyages (ordre des séquences, titre, conclusion)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ year: yearSchema, review: reviewCustomizationSchema }),
+  run: ({ db, actor }, input) => saveReviewCustomization(db, input.year, input.review, actor),
+});
+
+/**
+ * Atlas, dossier surveillé : l'agent du Mac dépose, avec un jeton qui ne permet que cela. Un dépôt n'écrit aucun
+ * lieu ; c'est Alex qui le valide ou l'écarte. Une IA ne dépose rien et ne valide rien seule.
+ */
+export const depositImportAction = defineAction({
+  name: "travel.import.deposit",
+  module: "voyages",
+  summary: "Déposer un export Pin Traveler à valider (dossier surveillé du Mac)",
+  effect: "create",
+  agents: "forbidden",
+  tokenScopes: ["voyages"],
+  input: depositInputSchema,
+  run: ({ db, actor }, input) => depositExport(db, input, actor),
+});
+
+export const applyDepositAction = defineAction({
+  name: "travel.deposit.apply",
+  module: "voyages",
+  summary: "Valider un export déposé par le Mac : il devient un lot d'import",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ id, options: importOptionsSchema.prefault({}) }),
+  run: ({ db, actor }, input) => applyDeposit(db, input.id, input.options, actor, localDate()),
+});
+
+export const dismissDepositAction = defineAction({
+  name: "travel.deposit.dismiss",
+  module: "voyages",
+  summary: "Écarter un export déposé par le Mac sans rien importer",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => dismissDeposit(db, input.id, actor),
+});
+
+export const pauseWatchAction = defineAction({
+  name: "travel.watch.pause",
+  module: "voyages",
+  summary: "Suspendre ou reprendre le dossier surveillé des voyages",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ paused: z.boolean() }),
+  run: ({ db, actor }, input) => setWatchPaused(db, input.paused, actor),
 });
