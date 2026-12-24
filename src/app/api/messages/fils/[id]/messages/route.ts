@@ -1,3 +1,4 @@
+import { mediaFiles } from "@/domains/messages/medias";
 import { threadEntries } from "@/domains/messages/threads";
 import { isModuleEnabled } from "@/lib/modules/settings";
 import { AppError } from "@/lib/errors";
@@ -26,7 +27,14 @@ export async function GET(request: Request, { params }: Context) {
       limit: 40,
       before: match ? { sortKey: match[1]!, id: match[2]! } : undefined,
     });
-    return json(page, { headers: { "cache-control": "no-store" } });
+    const files = await mediaFiles(
+      pool,
+      page.entries.filter((e) => e.media.length).map((e) => e.id),
+    );
+    return json(
+      { ...page, entries: page.entries.map((e) => ({ ...e, files: files.get(e.id) ?? [] })) },
+      { headers: { "cache-control": "no-store" } },
+    );
   } catch (error) {
     return failure(error);
   }

@@ -1,5 +1,6 @@
 """Relève locale facultative. Lecture seule, sauf si Alex a activé l'écriture (agent.py ecriture) :
-marquer lu ce qu'il a lu dans SYLAS, envoyer ce qu'il y a envoyé. Jamais rien d'autre dans Beeper."""
+marquer lu ce qu'il a lu dans SYLAS, envoyer ce qu'il y a envoyé. Jamais rien d'autre dans Beeper.
+Un fichier ne quitte le Mac que si Alex l'a demandé dans SYLAS, un à la fois."""
 from datetime import datetime, timezone, timedelta
 from getpass import getpass
 import hashlib
@@ -390,6 +391,116 @@ def push_sends(config, sleep=time.sleep):
             except Failure:
                 sleep(2)
     return len(sends)
+
+
+# Relève 2.2 : une photo, un vocal ou un fichier, seulement quand Alex le demande dans SYLAS. Lecture seule dans Beeper.
+MEDIA_MAX = 20 * 1024 * 1024
+
+
+def asset_url(raw):
+    """L'adresse interne de Beeper pour cette pièce ; jamais un fichier du Mac ni une adresse du Web."""
+    for value in (raw.get("id"), raw.get("srcURL")):
+        if isinstance(value, str) and re.match(r"(local)?mxc://", value):
+            return value
+    return None
+
+
+def read_asset(token, url):
+    """Le contenu d'une pièce, lu dans le Beeper de ce Mac et borné pendant la lecture."""
+    conn = http.client.HTTPConnection("127.0.0.1", 23373, timeout=60)
+    try:
+        conn.request("GET", "/v1/assets/serve?" + urlencode(dict(url=url)), None, {"Authorization": "Bearer " + token})
+        res = conn.getresponse()
+        if res.status != 200:
+            raise failure(f"Beeper · HTTP {res.status}.", res.status, True)
+        return res.read(MEDIA_MAX + 1)
+    except (OSError, http.client.HTTPException):
+        raise failure("Beeper inaccessible ou réponse non reconnue.") from None
+    finally:
+        conn.close()
+
+
+def upload(host, path, token, data):
+    # Comme request() : HTTPS vérifié, aucun proxy, aucune redirection.
+    conn = http.client.HTTPSConnection(host, timeout=60)
+    try:
+        conn.request("POST", path, data, {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream",
+                                          "Accept": "application/json"})
+        res = conn.getresponse()
+        res.read(65536)
+        if not 200 <= res.status < 300:
+            raise failure(f"SYLAS · HTTP {res.status}.", res.status, True)
+    except (OSError, http.client.HTTPException):
+        raise failure("SYLAS inaccessible ou réponse non reconnue.") from None
+    finally:
+        conn.close()
+
+
+def find_message(beeper, account, item):
+    """Le message demandé, reconnu à sa clé d'ordre dans SA conversation."""
+    when = moment(item["sentAt"])
+    if when is None:
+        return None
+    params = dict(accountIDs=account, chatIDs=item["chat"], dateAfter=stamp(when - timedelta(seconds=2)),
+                  dateBefore=stamp(when + timedelta(seconds=2)), limit=20, excludeLowPriority="false", includeMuted="true")
+    page = request(None, "/v1/messages/search?" + urlencode(params), beeper)
+    for message in page.get("items") or []:
+        if (isinstance(message, dict) and message.get("accountID") == account and message.get("chatID") == item["chat"]
+                and sort_key(message) == item["sortKey"]):
+            return message
+    return None
+
+
+def fetch_media(config, item):
+    """Une pièce demandée : ses octets, ou le code court qui dit pourquoi elle ne vient pas."""
+    beeper = config["beeper"]
+    chat = request(None, chat_path(item["chat"]), beeper)
+    account = chat.get("accountID")
+    if account not in config["selected"] or config["selected"][account] != item["platform"]:
+        return None, "refuse"
+    message = find_message(beeper, account, item)
+    if message is None or message.get("isDeleted") is True:
+        return None, "introuvable"
+    # Le même compte de pièces que extract() : la place demandée désigne la même.
+    pieces = [raw for raw in (message.get("attachments") or [])[:20] if isinstance(raw, dict)]
+    url = asset_url(pieces[item["index"]]) if 0 <= item["index"] < len(pieces) else None
+    if url is None:
+        return None, "introuvable"
+    try:
+        data = read_asset(beeper, url)
+    except Failure as err:
+        # Le message est là, mais la messagerie n'a plus le fichier.
+        if err.status in (404, 410):
+            return None, "expire"
+        raise
+    if not data:
+        return None, "expire"
+    return (None, "trop_lourd") if len(data) > MEDIA_MAX else (data, None)
+
+
+def push_media(config):
+    """Dépose dans SYLAS les pièces qu'Alex y a demandées. Beeper fermé : la demande reste, le passage suivant reprend."""
+    host, sylas = config["host"], config["sylas"]
+    files = request(host, "/api/capture/messages/medias", sylas).get("files") or []
+    done = 0
+    for item in files:
+        try:
+            data, error = fetch_media(config, item)
+        except Failure as err:
+            if not err.reached or err.status in (401, 403) or (err.status or 500) >= 500:
+                break
+            data, error = None, "introuvable" if err.status == 404 else "autre"
+        if data is not None:
+            try:
+                upload(host, "/api/capture/messages/medias/" + item["id"], sylas, data)
+                done += 1
+                continue
+            except Failure as err:
+                if err.status != 413:
+                    raise
+                error = "trop_lourd"
+        request(host, "/api/capture/messages/medias", sylas, {"results": [dict(id=item["id"], error=error)]})
+    return done
 
 
 def domain():

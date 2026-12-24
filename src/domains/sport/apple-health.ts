@@ -3,6 +3,7 @@ import type { Actor } from "../../lib/audit/audit";
 import type { Keyring } from "../../lib/crypto/field-encryption";
 import { emitEvent } from "../../lib/events/events";
 import { saveDailyMetrics } from "../health/metrics";
+import { saveObservations } from "../health/observations";
 import { parseHealthExport } from "./health-export";
 import { saveTrack } from "./treks";
 import { upsertHealthWorkouts } from "./workouts";
@@ -16,6 +17,8 @@ import { upsertHealthWorkouts } from "./workouts";
 export type HealthReceipt = {
   workouts: { created: number; updated: number; merged: number; duplicates: number };
   metrics: number;
+  /** Observations horodatées nouvelles ou corrigées (ADR 0058) ; un renvoi identique compte zéro. */
+  observations: number;
   ignored: number;
   /** Phrase courte pour la réponse HTTP (l'app ne l'affiche pas, mais elle aide au réglage). */
   message: string;
@@ -48,9 +51,18 @@ export async function ingestHealthExport(
       if (w.route && !hasTrack) await saveTrack(client, keyring, id, w.route, "apple_health");
     }
     const metrics = await saveDailyMetrics(client, keyring, parsed.metrics);
+    // Après les mesures du jour : le poids du jour suit alors les pesées gardées (une pesée retirée ne revient pas).
+    const observed = await saveObservations(client, keyring, parsed.observations, "apple_health");
+    const observations = observed.created + observed.updated;
     await client.query(
       `INSERT INTO apple_health_receipts (automation, workouts_created, workouts_updated, metrics_saved, ignored) VALUES ($1, $2, $3, $4, $5)`,
-      [options.automation?.slice(0, 120) || null, workouts.created + workouts.merged, workouts.updated, metrics, parsed.ignored],
+      [
+        options.automation?.slice(0, 120) || null,
+        workouts.created + workouts.merged,
+        workouts.updated,
+        metrics + observations,
+        parsed.ignored + observed.refused,
+      ],
     );
     await client.query(`DELETE FROM apple_health_receipts WHERE received_at < now() - make_interval(days => $1)`, [RECEIPT_RETENTION_DAYS]);
     await emitEvent(client, {
@@ -62,16 +74,21 @@ export async function ingestHealthExport(
       const kinds = [...new Set(parsed.metrics.map((m) => m.kind))].sort();
       await emitEvent(client, { type: "health.metrics_received", actor, payload: { count: metrics, kinds } });
     }
+    if (observations) {
+      await emitEvent(client, { type: "health.observations_received", actor, payload: { count: observations, kinds: observed.kinds } });
+    }
     const parts = [
       workouts.created + workouts.merged ? `${workouts.created + workouts.merged} séance(s) nouvelle(s)` : "",
       workouts.updated ? `${workouts.updated} mise(s) à jour` : "",
       workouts.duplicates ? `${workouts.duplicates} en double (comptée(s) une fois)` : "",
       metrics ? `${metrics} mesure(s)` : "",
+      observations ? `${observations} observation(s) horodatée(s)` : "",
     ].filter(Boolean);
     return {
       workouts: { created: workouts.created, updated: workouts.updated, merged: workouts.merged, duplicates: workouts.duplicates },
       metrics,
-      ignored: parsed.ignored,
+      observations,
+      ignored: parsed.ignored + observed.refused,
       message: parts.length ? `Reçu : ${parts.join(", ")}.` : "Reçu : rien de nouveau.",
     };
   });
