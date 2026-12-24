@@ -13,6 +13,14 @@ export async function expectNoA11yViolations(target: Page) {
   for (let attempt = 0; attempt < 3; attempt++) {
     await target.waitForLoadState("networkidle");
     await expect(target).toHaveTitle(/\S/);
+    // Un texte qui apparaît en fondu n'a pas encore sa couleur : on mesure l'écran posé. Une animation sans fin ne bloque
+    // pas, et deux secondes suffisent à toutes les autres.
+    await target.evaluate(async () => {
+      const finite = document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.playState === "running");
+      await Promise.race([Promise.allSettled(finite.map((a) => a.finished)), new Promise((done) => setTimeout(done, 2_000))]);
+    });
     ({ violations } = await new AxeBuilder({ page: target }).withTags(WCAG).analyze());
     if (!(violations.length === 1 && violations[0]!.id === "document-title")) break;
     await target.waitForTimeout(500);
