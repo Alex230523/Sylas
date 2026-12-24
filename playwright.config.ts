@@ -84,6 +84,8 @@ export default defineConfig({
     { name: "lot-17", testMatch: "lot-17.spec.ts", dependencies: ["lot-16"], use: { ...devices["Desktop Chrome"] } },
     { name: "lot-18", testMatch: "lot-18.spec.ts", dependencies: ["lot-17"], use: { ...devices["Desktop Chrome"] } },
     { name: "boutons", testMatch: "boutons.spec.ts", dependencies: ["lot-18"], use: { ...devices["Desktop Chrome"] } },
+    // Page Sport : volume des douze semaines (chiffres dans les barres) et records récents.
+    { name: "sport-volume", testMatch: "sport-volume.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 4 : Mails, Messages et Contacts en cartes de verre.
     {
       name: "givre-communication",

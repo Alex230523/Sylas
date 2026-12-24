@@ -1,3 +1,5 @@
+import { RunGymChart } from "@/components/sport/run-gym-chart";
+import { recentRecords, weeklyRunGym } from "@/domains/sport/progress";
 import { SportWeekSummary } from "@/components/today/sport-week";
 import { sportWeek } from "@/lib/today";
 import type { CSSProperties } from "react";
@@ -50,6 +52,9 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
   ]);
   // Plan unique 39 : deux périodes de suite (la choisie et celle d'avant), pour la progression.
   const facts = await workoutFacts(pool, { from: addDays(today, -(2 * period - 1)), to: today });
+  // Toutes les séances faites : douze semaines de volume, et les records, qui se calculent sur tout l'historique.
+  const allFacts = await workoutFacts(pool);
+  const records = recentRecords(allFacts);
   const summary = overview(
     facts,
     period,
@@ -95,6 +100,27 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
       <div className="g">
         <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{period} derniers jours</span>}>
           <OverviewPanel overview={summary} base="/sport" />
+        </Panel>
+
+        {/* Maquette validée le 24/12 : le volume des douze dernières semaines et les derniers records, sur la page d'accueil du sport. */}
+        <Panel id="volume" title="Volume des 12 dernières semaines" span={8} aside={<Link href="/sport/progres">Progrès</Link>}>
+          <RunGymChart weeks={weeklyRunGym(allFacts, today, 12)} />
+        </Panel>
+        <Panel id="records" title="Records récents" span={4} aside={<Link href="/sport/progres#records">Tous</Link>}>
+          {records.length === 0 ? (
+            <Empty>Les records arrivent avec les séances.</Empty>
+          ) : (
+            <ul className="list record-list">
+              {records.map((r) => (
+                <li key={`${r.kind}-${r.sport ?? "tous"}`}>
+                  <Link href={`/sport/seances/${r.itemId}`}>{r.label}</Link>
+                  <span className="mono tiny">
+                    {r.value} · {formatDay(r.day)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
 
         <Panel
