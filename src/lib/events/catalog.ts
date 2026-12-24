@@ -516,6 +516,8 @@ export const EVENT_SCHEMAS = {
     source: z.enum(["alex", "automation", "member"]),
   }),
   "home.favorite_changed": z.object({ favorite: z.boolean() }),
+  // ADR 0059 · Historique des capteurs choisis : ce qui a changé, jamais un nom de capteur, une pièce ni une valeur.
+  "home.sensor_history_changed": z.object({ action: z.enum(["tracked", "stopped", "erased", "retention"]) }),
   "home.away_planned": z.object({ mailboxes: count, scenes: count }),
   "home.away_reply_set": z.object({}),
   "home.away_scene_applied": z.object({ step: z.enum(["away", "back"]) }),
@@ -787,6 +789,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "home.synced": "Maison : appareils relus",
   "home.action": "Maison : action",
   "home.favorite_changed": "Maison : appareil épinglé",
+  "home.sensor_history_changed": "Maison : historique des capteurs modifié",
   "home.away_planned": "Maison : mode absence prévu",
   "home.away_reply_set": "Maison : réponse automatique posée",
   "home.away_scene_applied": "Maison : scène d'absence ou de retour",

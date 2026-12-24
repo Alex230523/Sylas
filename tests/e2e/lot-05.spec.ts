@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { saveObservations } from "../../src/domains/health/observations";
+import { ingestHealthExport } from "../../src/domains/sport/apple-health";
 import { listAudit } from "../../src/lib/audit/audit";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { addDays, localDate, startOfWeek } from "../../src/lib/time";
@@ -413,8 +414,21 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await entry.getByLabel("Valeur (cm)").fill("8250");
   await entry.getByRole("button", { name: "Enregistrer la mesure" }).click();
   await expect(entry.getByRole("alert")).toContainText("vérifie l'unité");
+  // Un envoi avec une mesure inconnue : son nom et la raison, dans la zone santé seulement.
+  await ingestHealthExport(pool, keyring, {
+    data: { metrics: [{ name: "mesure_fictive", units: "count", data: [{ date: hae(new Date()), qty: 3 }] }] },
+  });
   await curves.getByRole("link", { name: "1 an" }).click();
   await page.waitForURL(/periode=365/);
+  await expect(page.getByRole("region", { name: "Non gardé au dernier envoi" })).toContainText(
+    "« mesure fictive » : mesure que SYLAS ne suit pas (1)",
+  );
+  await page.goto("/reglages/sport");
+  await expect(page.getByText(/Le dernier envoi n'a pas tout gardé \(1\)/)).toBeVisible();
+  await expect(page.getByText("mesure fictive")).toHaveCount(0);
+  // L'envoi fictif de ce test est retiré : les tests suivants comptent les envois.
+  await pool.query(`DELETE FROM apple_health_receipts WHERE id = (SELECT max(id) FROM apple_health_receipts)`);
+  await page.goto("/sante/mesures?periode=365");
   await expectNoA11yViolations(page);
 
   // En base, rien de lisible ; à l'audit, l'ouverture sans aucune valeur.

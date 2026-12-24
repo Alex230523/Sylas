@@ -97,6 +97,34 @@ test("Home Assistant : branché depuis les réglages, la maison par pièce, gest
   await expect.poll(() => ha.calls.at(-1)?.body).toEqual({ entity_id: "scene.absence" });
   await panel("Cuisine").getByRole("button", { name: "Épingler : Cafetière" }).click();
   await expect(panel("Épinglés").getByText("Cafetière").first()).toBeVisible();
+
+  // ADR 0059 : l'historique d'un capteur d'ambiance choisi, sa courbe, puis arrêt et effacement.
+  const ambiance = panel("Qualité de l'air et environnement");
+  await expect(ambiance.getByText(/Aucun capteur suivi/)).toBeVisible();
+  await ambiance.getByText(/Choisir un capteur à suivre/).click();
+  // Un compteur d'électricité ou une fenêtre ne se proposent pas : seulement l'ambiance d'une pièce.
+  await expect(ambiance.getByRole("button", { name: /Garder l'historique/ })).toHaveCount(1);
+  await ambiance.getByRole("button", { name: "Garder l'historique : Température bureau" }).click();
+  await expect(ambiance.getByText("pas encore de relevé")).toBeVisible();
+  // Deux relevés fictifs (hier et aujourd'hui), comme le ferait le relevé de 5 minutes.
+  await pool.query(
+    `INSERT INTO home_sensor_readings (entity_id, measured_at, value)
+     VALUES ('sensor.temperature_bureau', date_trunc('hour', now()) - interval '1 day', 18.6), ('sensor.temperature_bureau', date_trunc('hour', now()), 19.4)`,
+  );
+  await page.reload();
+  await expect(ambiance.getByText(/19,4 °C · /)).toBeVisible();
+  await expect(ambiance.getByRole("img", { name: /^Température bureau \(moyenne du jour\).*2 jours mesurés/ })).toBeVisible();
+  await expect(ambiance.getByText(/2 relevés gardés/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await ambiance.getByLabel("Garder l'historique (jours)").fill("30");
+  await ambiance.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(ambiance.getByText("Durée de garde enregistrée.")).toBeVisible();
+  await ambiance.getByRole("button", { name: "Arrêter le relevé : Température bureau" }).click();
+  await expect(ambiance.getByText(/relevé arrêté/)).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await ambiance.getByRole("button", { name: "Effacer l'historique : Température bureau" }).click();
+  await expect(ambiance.getByText(/Aucun capteur suivi/)).toBeVisible();
+  expect((await pool.query(`SELECT 1 FROM home_sensor_readings`)).rowCount).toBe(0);
 });
 
 test("réglages des règles : scènes de la soirée et du mode absence", async () => {
