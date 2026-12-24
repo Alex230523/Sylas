@@ -38,7 +38,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
         <p className="mono tiny muted">
           <Link href="/inventaire/livres">Livres</Link> / {BOOK_STATUSES[book.status]}
         </p>
-        <h1 style={{ fontSize: 24, margin: "6px 0 4px" }}>{book.title}</h1>
+        <h1 className="page-title detail-title">{book.title}</h1>
         <p className="soft">
           {book.authors.join(", ") || "Auteur inconnu"}
           {book.publisher ? ` · ${book.publisher}` : ""}

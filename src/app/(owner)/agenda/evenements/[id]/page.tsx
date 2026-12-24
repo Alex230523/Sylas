@@ -105,7 +105,7 @@ export default async function EventPage({
         <p className="mono tiny muted">
           <Link href={`/agenda?semaine=${startDate}`}>Agenda</Link> / {event.calendarName}
         </p>
-        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{event.title}</h1>
+        <h1 className="page-title detail-title">{event.title}</h1>
         <SourceLinks itemId={event.id} />
         <div className="cluster">
           {event.contextLabel && <ContextChip label={event.contextLabel} color={event.contextColor} />}

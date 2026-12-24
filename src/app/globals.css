@@ -11735,6 +11735,25 @@ strong.pw-amount {
   margin-left: 3px;
 }
 
+/* ── Dernières pages, style Givre (lot 6) ────────────────────────────────── */
+/* Le titre d'une fiche (tâche, rendez-vous, voyage, livre, objet…) : la même écriture que le titre d'une
+   page, un cran plus petit, parce qu'un titre de fiche peut être long. */
+.detail-title {
+  margin: 6px 0 8px;
+  font-size: calc(var(--fs-lead) + 8px);
+  overflow-wrap: anywhere;
+}
+/* Hall of Fame : un trophée est une tuile en verre arrondie, avec un liseré ambre ; plus de cadre carré. */
+.trophies li {
+  padding: 14px 16px;
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow:
+    inset 0 3px 0 color-mix(in srgb, var(--warn) 70%, transparent),
+    var(--tile-shadow);
+}
+
 /* ── Projet ouvert en page entière, style Givre (lot 3B) ─────────────────── */
 /* L'en-tête est une carte à la couleur du projet ; chaque partie est une carte en verre. La fenêtre
    ouverte depuis Aujourd'hui (`.sheet.project`) garde sa mise en page d'avant. */
