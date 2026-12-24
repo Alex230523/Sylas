@@ -51,6 +51,7 @@ import {
 import { gardenCalendar, queueLandFromEvent, readLandAlerts, summarizeMemos } from "./knowledge-reminders";
 import { GARDEN_ACTIONS } from "../domains/homestead/format";
 import { overdueLoanReminders, warrantyReminders } from "./inventory-reminders";
+import { backlogReminder, departureReminders, depositReceived, returnReminders } from "./travel-reminders";
 import { awayMode, movieEvening, type HomeDeps } from "./home-reminders";
 import { homesteadMaintenance } from "./homestead-maintenance";
 import { processFinds } from "./homestead-finds";
@@ -1164,6 +1165,54 @@ export const BUILTIN_HANDLERS: Record<string, BuiltinHandler> = {
       ].filter(Boolean);
       if (!parts.length) return { status: "skipped", summary: "aucun voyage en vue" };
       return { summary: parts.join(", "), details: ctx.dryRun ? run.proposed : run.failures };
+    },
+  },
+
+  "atlas-depot-recu": {
+    async onEvent(ctx) {
+      if (ctx.event.type !== "travel.import_deposited" || !(ctx.event.payload as { pending?: boolean }).pending) return null;
+      await depositReceived(ctx.client, ctx.actor, ctx.dryRun);
+      return { summary: "export en attente signalé" };
+    },
+  },
+
+  "atlas-avant-depart": {
+    async onSchedule(ctx) {
+      const run = await departureReminders(ctx.pool, ctx.actor, ctx.today, ctx.dryRun);
+      if (ctx.dryRun) {
+        return {
+          summary: run.details.length ? plural(run.details.length, "départ à signaler", "départs à signaler") : "aucun départ à signaler",
+          details: run.details,
+        };
+      }
+      return run.notified.length
+        ? { summary: plural(run.notified.length, "départ signalé", "départs signalés"), itemIds: run.notified }
+        : { status: "skipped", summary: "aucun départ dans la semaine avec une personne du carnet sur place" };
+    },
+  },
+
+  "atlas-apres-retour": {
+    async onSchedule(ctx) {
+      const run = await returnReminders(ctx.pool, ctx.actor, ctx.today, ctx.dryRun);
+      if (run.unused) return { status: "skipped", summary: "aucun import Pin Traveler : rien à rappeler" };
+      if (ctx.dryRun) {
+        return {
+          summary: run.details.length ? plural(run.details.length, "retour à signaler", "retours à signaler") : "aucun retour récent",
+          details: run.details,
+        };
+      }
+      return run.notified.length
+        ? { summary: plural(run.notified.length, "retour signalé", "retours signalés"), itemIds: run.notified }
+        : { status: "skipped", summary: "aucun nouveau retour dans la semaine" };
+    },
+  },
+
+  "atlas-a-relire": {
+    async onSchedule(ctx) {
+      const run = await backlogReminder(ctx.pool, ctx.actor, ctx.today, ctx.dryRun);
+      if (!run.parts.length) return { status: "skipped", summary: "rien en attente dans l'atlas" };
+      if (ctx.dryRun) return { summary: run.parts.join(", ") };
+      return run.notified ? { summary: run.parts.join(", ") } : { status: "skipped", summary: "déjà rappelé ce mois-ci" };
     },
   },
 

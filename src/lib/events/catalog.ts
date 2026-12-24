@@ -421,6 +421,17 @@ export const EVENT_SCHEMAS = {
   "travel.home_station_changed": z.object({}),
   // Lot 20 · trajets Uber et Bolt : des comptes, jamais une ville ni une adresse.
   "travel.rides_imported": z.object({ rides: count, cities: count, newPlaces: count }),
+  // Atlas · import Pin Traveler : des comptes, jamais un lieu, un pays ni une position.
+  "travel.import_applied": z.object({ places: count, matched: count, updated: count, trips: count }),
+  "travel.import_undone": z.object({ places: count, trips: count, restored: count, kept: count }),
+  // Atlas · accompagnants et bilan annuel : jamais un nom ni un lieu (le voyage ou l'année suffit).
+  "travel.companion_changed": z.object({ action: z.enum(["added", "removed"]) }),
+  "travel.year_review_saved": z.object({ year: z.number().int() }),
+  // Atlas · dossier surveillé : un nombre de fichiers et l'état, jamais un nom de fichier ni un lieu.
+  "travel.import_deposited": z.object({ files: count, pending: z.boolean() }),
+  "travel.watch_changed": z.object({ paused: z.boolean() }),
+  // Atlas · rappels : la sorte de rappel, jamais un titre ni un nom.
+  "travel.reminder_sent": z.object({ kind: z.enum(["before_departure", "after_return", "to_confirm"]) }),
   // Lot 6 · Hall of Fame (ADR 0031) : jamais un titre, un lieu ni un prix.
   "hof.ticket_filed": z.object({ category: ticketCategory, source: z.enum(["manual", "mail"]) }),
   "hof.booking_read": z.object({ outcome: z.enum(["proposed", "not_booking", "failed"]) }),
@@ -747,6 +758,13 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.train_route_changed": "Voyages : trajet en train",
   "travel.home_station_changed": "Voyages : gare de départ",
   "travel.rides_imported": "Voyages : trajets Uber et Bolt importés",
+  "travel.import_applied": "Voyages : export Pin Traveler importé",
+  "travel.import_undone": "Voyages : import annulé",
+  "travel.companion_changed": "Voyages : accompagnant d'un voyage",
+  "travel.year_review_saved": "Voyages : bilan de l'année réglé",
+  "travel.import_deposited": "Voyages : export déposé par le Mac",
+  "travel.watch_changed": "Voyages : dossier surveillé suspendu ou repris",
+  "travel.reminder_sent": "Voyages : rappel de l'atlas",
   "hof.ticket_filed": "Hall of Fame : billet rangé",
   "hof.booking_read": "Hall of Fame : réservation lue",
   "hof.trophy_earned": "Hall of Fame : trophée gagné",
