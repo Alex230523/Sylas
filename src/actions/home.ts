@@ -13,6 +13,7 @@ import { homeTerrainSchema, updateHomeTerrain } from "../domains/homestead/plan"
 import { assignProfile, profileAssignSchema } from "../domains/streameo/shared-streameo";
 import { forgetWatch, mediaSettingsSchema, updateMediaSettings } from "../domains/streameo/watch";
 import { importNetflixHistory } from "../domains/streameo/netflix";
+import { addToWatchlist, removeFromWatchlist, setWatchlistSeen, watchlistInputSchema } from "../domains/streameo/watchlist";
 import { defineAction } from "./action";
 
 /**
@@ -74,6 +75,37 @@ export const forgetWatchAction = defineAction({
   agents: "validation",
   input: z.object({ id: z.uuid() }),
   run: ({ db, actor }, input) => forgetWatch(db, input.id, actor),
+});
+
+// « À voir » : une liste d'envies sans conséquence hors de SYLAS. Une IA peut y ajouter ; retirer passe par Alex.
+export const addWatchlistAction = defineAction({
+  name: "streameo.watchlist.add",
+  module: "maison-streameo",
+  summary: "Ajouter un film, une série ou une vidéo à la liste « À voir »",
+  effect: "create",
+  agents: "autonomous",
+  input: watchlistInputSchema,
+  run: async ({ db, actor }, input) => ({ item: await addToWatchlist(db, input, actor) }),
+});
+
+export const setWatchlistSeenAction = defineAction({
+  name: "streameo.watchlist.seen",
+  module: "maison-streameo",
+  summary: "Cocher « vu » (ou décocher) une ligne de la liste « À voir »",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id: z.uuid(), seen: z.boolean() }),
+  run: ({ db, actor }, input) => setWatchlistSeen(db, input.id, input.seen, actor),
+});
+
+export const removeWatchlistAction = defineAction({
+  name: "streameo.watchlist.remove",
+  module: "maison-streameo",
+  summary: "Retirer une ligne de la liste « À voir »",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removeFromWatchlist(db, input.id, actor),
 });
 
 export const updateMediaSettingsAction = defineAction({
