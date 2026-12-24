@@ -9,7 +9,9 @@ import { getConnector } from "@/connectors/store";
 import { publicUrl } from "@/lib/env";
 import { stravaStatus } from "@/connectors/sport-accounts";
 import { METRIC_LABELS } from "@/domains/health/measures";
+import { isObservationKind, MEASURES } from "@/domains/health/catalog";
 import { metricCoverage } from "@/domains/health/metrics";
+import { observationCoverage } from "@/domains/health/observations";
 import { listReceipts } from "@/domains/sport/apple-health";
 import { listCaptureTokens } from "@/domains/tasks/capture";
 import { getPool } from "@/server/runtime";
@@ -31,10 +33,11 @@ export default async function SportSettingsPage({
   await requireOwnerPage();
   const pool = getPool();
   const { strava: stravaResult, erreur, reconfirmer } = await searchParams;
-  const [strava, receipts, coverage, tokens] = await Promise.all([
+  const [strava, receipts, coverage, observed, tokens] = await Promise.all([
     stravaStatus(pool),
     listReceipts(pool, 8),
     metricCoverage(pool),
+    observationCoverage(pool),
     listCaptureTokens(pool),
   ]);
   const base = publicUrl();
@@ -144,6 +147,21 @@ export default async function SportSettingsPage({
                   )
                   .join(" · ")}
                 .
+              </p>
+            )}
+            {observed.length > 0 && (
+              <p className="tiny soft">
+                Observations à leur heure (sans leur valeur) :{" "}
+                {observed
+                  .filter((o) => isObservationKind(o.kind))
+                  .map(
+                    (o) =>
+                      `${MEASURES[o.kind as keyof typeof MEASURES].label.toLowerCase()} (${o.count}, ${
+                        o.source === "manual" ? "saisie" : o.source === "apple_health" ? "Apple Santé" : o.source
+                      }, dernière le ${formatDay(o.lastDay)})`,
+                  )
+                  .join(" · ")}
+                . Le détail est dans <Link href="/sante/mesures">Santé › Mesures</Link>.
               </p>
             )}
           </div>
