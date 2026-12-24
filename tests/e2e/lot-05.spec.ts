@@ -381,6 +381,15 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   const curves = page.getByRole("region", { name: "Évolution" });
   await expect(curves.getByRole("img", { name: /^Sommeil, du .* : \d+ jours? mesurés?, de .* moyenne/ })).toBeVisible();
   await expect(curves.getByRole("img", { name: /^Poids, sur un an.*dernière valeur 78,4 kg/ })).toBeVisible();
+  // Les pas reçus d'Apple Santé ont leur courbe ; sans assez de jours de chaque côté, aucune comparaison n'est affichée.
+  await expect(curves.getByRole("img", { name: /^Pas, du .* : 1 jour mesuré/ })).toBeVisible();
+  await expect(curves.getByText(/Pas \(jours complets\)/)).toHaveCount(0);
+  // Le sommaire mène à chaque section de la page.
+  const sections = page.getByRole("navigation", { name: "Sections de la page" });
+  await expect(sections.getByRole("link")).toHaveCount(7);
+  await sections.getByRole("link", { name: "Saisir une mesure" }).click();
+  await expect(page).toHaveURL(/#t-saisie$/);
+  await expect(page.getByRole("heading", { name: "Saisir une mesure" })).toBeInViewport();
   await curves.getByText("Voir les valeurs").first().click();
   await expect(curves.getByRole("table", { name: "Sommeil" }).getByRole("cell", { name: /^5 h 12/ })).toBeVisible();
   await curves.getByRole("link", { name: "90 jours" }).click();

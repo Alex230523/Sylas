@@ -415,3 +415,21 @@ export function comparePeriods(
   if (current.length < MIN_DAYS_TO_COMPARE || previous.length < MIN_DAYS_TO_COMPARE) return null;
   return { current: { mean: mean(current), days: current.length }, previous: { mean: mean(previous), days: previous.length } };
 }
+
+/**
+ * Comme `comparePeriods`, pour une mesure qui s'additionne au fil de la journée
+ * (pas, énergie active) : le total d'aujourd'hui, encore partiel, ne compte pas.
+ */
+export function compareFullDays(
+  points: readonly { day: string; value: number }[],
+  previousFrom: string,
+  from: string,
+  today: string,
+): PeriodComparison | null {
+  return comparePeriods(
+    points.filter((p) => p.day < today),
+    previousFrom,
+    from,
+    today,
+  );
+}

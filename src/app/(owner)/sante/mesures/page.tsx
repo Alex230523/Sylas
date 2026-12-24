@@ -11,6 +11,7 @@ import { DeleteRecordButton } from "@/components/health/forms";
 import { ObservationForm } from "@/components/health/observation-form";
 import { SleepEnvironmentForm } from "@/components/health/sleep-environment-form";
 import {
+  compareFullDays,
   comparePeriods,
   dailyValues,
   formatDelta,
@@ -151,11 +152,15 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
     ...SCALARS.map((s) => readMetric(pool, keyring, s.kind, from, today)),
   ]);
   // Sommeil, VFC et pouls : la période affichée face à celle d'avant (moyenne des jours mesurés).
-  const [sleepWide, hrvWide, rhrWide] = await Promise.all([
+  const [sleepWide, hrvWide, rhrWide, stepsWide, energyWide] = await Promise.all([
     readMetric(pool, keyring, "sleep", previousFrom, today),
     readMetric(pool, keyring, "hrv", previousFrom, today),
     readMetric(pool, keyring, "resting_hr", previousFrom, today),
+    readMetric(pool, keyring, "steps", previousFrom, today),
+    readMetric(pool, keyring, "active_energy", previousFrom, today),
   ]);
+  const stepsChart = stepsWide.filter((p) => p.day >= chartFrom);
+  const energyChart = energyWide.filter((p) => p.day >= chartFrom);
   const periodLabel = PERIOD_LABELS[String(span) as keyof typeof PERIODS];
   const versus = [
     {
@@ -180,6 +185,19 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
       compared: comparePeriods(rhrWide, previousFrom, chartFrom, today),
       format: (v: number) => formatMetric("resting_hr", v),
       delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} bpm`,
+    },
+    // Les pas et l'énergie s'additionnent au fil de la journée : aujourd'hui, encore partiel, ne compte pas.
+    {
+      label: "Pas (jours complets)",
+      compared: compareFullDays(stepsWide, previousFrom, chartFrom, today),
+      format: (v: number) => formatMetric("steps", v),
+      delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${formatMetric("steps", Math.abs(to - from))}`,
+    },
+    {
+      label: "Énergie active (jours complets)",
+      compared: compareFullDays(energyWide, previousFrom, chartFrom, today),
+      format: (v: number) => formatMetric("active_energy", v),
+      delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${formatMetric("active_energy", Math.abs(to - from))}`,
     },
   ].filter((v) => v.compared !== null);
   // ADR 0060 : nuits et air de la chambre, seulement si Alex l'a activé ; rien n'est lu des capteurs sinon.
@@ -235,6 +253,22 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
+      <nav className="cluster" aria-label="Sections de la page">
+        {[
+          ["t-courbes", "Évolution"],
+          ["t-composition", "Composition corporelle"],
+          ["t-cardio", "Tension, oxygène et respiration"],
+          ["t-nuits", "Nuits et air de la chambre"],
+          ["t-observations", "Observations"],
+          ["t-saisie", "Saisir une mesure"],
+          ["t-jours", "30 derniers jours"],
+        ].map(([id, label]) => (
+          <a key={id} className="lnk" href={`#${id}`}>
+            {label}
+          </a>
+        ))}
+      </nav>
+
       <section className="panel stack" aria-labelledby="t-courbes">
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           <h2 id="t-courbes" className="lbl">
@@ -260,6 +294,10 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           <TrendChart title="Pouls au repos" kind="resting_hr" points={rhrChart} from={chartFrom} to={today} />
           {batteryChart.length > 0 && (
             <TrendChart title="Body Battery (Garmin)" kind="body_battery" points={batteryChart} from={chartFrom} to={today} />
+          )}
+          {stepsChart.length > 0 && <TrendChart title="Pas" kind="steps" points={stepsChart} from={chartFrom} to={today} />}
+          {energyChart.length > 0 && (
+            <TrendChart title="Énergie active" kind="active_energy" points={energyChart} from={chartFrom} to={today} />
           )}
           <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
         </div>
