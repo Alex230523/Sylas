@@ -221,6 +221,13 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Rail** : anthracite, arrondi, icônes blanches, marqueur actif blanc. Compact 72 px par défaut, déplié 216 px par le bouton en haut du rail, choix mémorisé. En compact, une section s'ouvre en volet à côté du rail, au clic ou au clavier, jamais au survol (Échap le ferme et rend le focus) ; une infobulle donne le nom au survol (400 ms) ou tout de suite au clavier.
 - **Grille et type** : grille de 4 px ; titres 20/26, noms 14/20, métadonnées 12/16 (`--type-title`, `--type-name`, `--type-meta`) ; rayons 10 px (sélection) et 14 px (panneau flottant) ; cibles de 44 px.
 
+## Projet ouvert : onglets et blocs (24 décembre)
+
+- **Onglets** (`.tab-buttons` dans `.tabbed`) : des boutons à l'allure des `.tabs`, l'onglet en cours en gras et souligné. Un bloc dit où il se montre avec `data-tabs="ensemble finances"` sur un `.pw-tab` ; rien n'est rechargé.
+- **Depuis ta dernière visite** (`.pw-since-list`) : une pastille par changement.
+- **Santé technique** (`.pw-tech`) : une tuile par mesure, l'état en mots, un liseré à gauche (vert, orange, rouge, gris quand on ne sait pas).
+- **Feuille de route** (`.pw-roadmap`) : une ligne par élément, l'état en mots dans une pastille `.pw-state`.
+
 ## Mouvement
 
 Jetons de durée (V7, M9), une seule courbe `--ease: cubic-bezier(0.2, 0.8, 0.2, 1)` : survol `--t-hover` 120 ms, nouveau fil `--t-thread` 150 ms et 4 px (`.enter-thread`), menu `--t-menu` 130 ms (`.enter-menu`), fiche `--t-card` 230 ms (`.enter-card`), éditeur de sélection `--t-editor` 180 ms (`.enter-editor`), suggestion acceptée `--t-suggest` 160 ms (`.enter-suggest`). Pas de transition universelle : chaque règle nomme ce qu'elle anime. Avec `prefers-reduced-motion`, toutes ces durées tombent à 0.
