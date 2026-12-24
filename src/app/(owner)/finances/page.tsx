@@ -185,6 +185,10 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
                   <UpcomingList movements={perimeter.projection.next30.movements} />
                 </Panel>
               </div>
+              {/* Maquette validée le 24/12 : les dépenses du mois se lisent dès la vue rapide, sans changer d'onglet. */}
+              <Panel id="depenses" title={`Dépenses de ${monthLabel(month)}`} span={12}>
+                <CategoryBreakdown categories={forecastView.categories} plannedCents={perimeter.projection.rest.spentCents} limit={5} />
+              </Panel>
             </div>
             <div data-when="solde">
               <Panel id="solde-prevu" title={`Solde, de ${monthLabel(month)} à fin ${monthLabel(addMonthsLabel(month))}`} span={12}>

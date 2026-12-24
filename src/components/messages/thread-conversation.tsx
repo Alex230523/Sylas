@@ -1,5 +1,6 @@
 "use client";
 
+import { ThreadDecisions } from "../engagements/decisions";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "../dialog";
@@ -548,6 +549,10 @@ export function ThreadConversation({
           categoryOptions={categoryOptions}
           alert={alert}
           privateMode={privateMode}
+          onReveal={(id) => {
+            setInfos(false);
+            reveal(id);
+          }}
           onClose={() => setInfos(false)}
         />
       )}
@@ -654,9 +659,10 @@ function BubbleMenu({
   );
 }
 
-const TABS = ["participants", "classement", "alertes", "fichiers", "liens"] as const;
+const TABS = ["participants", "decisions", "classement", "alertes", "fichiers", "liens"] as const;
 const TAB_LABELS: Record<(typeof TABS)[number], string> = {
   participants: "Participants",
+  decisions: "Décisions",
   classement: "Catégories",
   alertes: "Alertes",
   fichiers: "Fichiers",
@@ -679,6 +685,7 @@ function ThreadInfos({
   categoryOptions,
   alert,
   privateMode,
+  onReveal,
   onClose,
 }: {
   title: string;
@@ -692,6 +699,7 @@ function ThreadInfos({
   categoryOptions: { section: string; categories: { id: string; label: string }[] }[];
   alert: AlertChoice;
   privateMode: boolean;
+  onReveal: (entryId: string) => void;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("participants");
@@ -730,6 +738,7 @@ function ThreadInfos({
                 Seuls les auteurs des messages relevés sont connus ; la liste complète des membres n&apos;est pas transmise.
               </p>
             ))}
+          {tab === "decisions" && <ThreadDecisions threadId={threadId} onShow={onReveal} />}
           {tab === "classement" && (
             <form
               className="stack"

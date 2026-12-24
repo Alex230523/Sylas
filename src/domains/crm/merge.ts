@@ -275,6 +275,8 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
     },
     // Communication V7, étape 10C : les cadeaux suivent la fiche gardée, avec leurs contributions et leur dépense.
     "crm_gifts.person_id": { table: "crm_gifts", column: "person_id", guard: "true" },
+    // Communication V7, étape 12C : une promesse reste due à la même personne.
+    "commitments.person_id": { table: "commitments", column: "person_id", guard: "true" },
     // Communication V7, étape 09E : la règle d'alerte suit, sauf si la fiche gardée a déjà la sienne.
     "message_alert_rules.person_id": {
       table: "message_alert_rules",

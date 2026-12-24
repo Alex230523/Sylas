@@ -3,6 +3,8 @@ import type { Actor } from "../../lib/audit/audit";
 import { decryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { emitEvent } from "../../lib/events/events";
+import { decisionMarks } from "../engagements/decisions";
+import { decisionsOf } from "../engagements/detect";
 import type { SlackWaiting } from "../mail/slack";
 import { setThreadRead } from "./reading";
 
@@ -49,6 +51,8 @@ export type RecapCard = {
   /** Alex a écrit après le dernier entrant : ce n'est plus « en attente » ; null si l'historique sortant manque. */
   answered: boolean | null;
   mention: boolean;
+  /** La dernière décision encore confirmée de ce lot (étape 12C) ; son historique est dans Infos → Décisions. */
+  decision: { entryId: string; text: string } | null;
   /** Les messages de ce lot, pour « Marquer les messages résumés comme lus » (jamais un message arrivé depuis). */
   entryIds: string[];
 };
@@ -157,6 +161,7 @@ export async function buildRecap(
         excerpts: [],
         answered: r.answered,
         mention: false,
+        decision: null,
         entryIds: [],
       } satisfies RecapCard);
     card.incoming++;
@@ -167,6 +172,17 @@ export async function buildRecap(
     byThread.set(r.thread_id, card);
   }
   const cards = [...byThread.values()];
+  const marks = await decisionMarks(
+    db,
+    rows.map((r) => r.id),
+  );
+  for (const card of cards.filter((c) => c.group)) {
+    const said = decisionsOf(
+      card.excerpts.map((x) => ({ id: x.entryId, author: x.author, at: x.at, text: x.text })),
+      marks,
+    ).findLast((d) => d.state === "confirmee");
+    if (said) card.decision = { entryId: said.entryId, text: said.text };
+  }
   for (const s of options.slack ?? []) {
     if (s.receivedAt <= from || s.receivedAt > until) continue;
     cards.push({
@@ -185,6 +201,7 @@ export async function buildRecap(
       excerpts: [{ entryId: s.id, author: s.author, at: s.receivedAt, text: s.excerpt, media: 0 }],
       answered: false,
       mention: s.kind === "mention",
+      decision: null,
       entryIds: [],
     });
   }
