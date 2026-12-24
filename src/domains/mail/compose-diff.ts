@@ -1,4 +1,4 @@
-import { isTextBlock, plainText, type ComposeBlock, type ComposeDoc } from "./compose-doc";
+import { isTextBlock, normalizeRuns, plainText, signatureRuns, type ComposeBlock, type ComposeDoc, type Run } from "./compose-doc";
 
 /**
  * Comparer deux versions d'un brouillon (Communication V7, 11.4) : ajouts, suppressions, déplacements, texte modifié,
@@ -7,7 +7,11 @@ import { isTextBlock, plainText, type ComposeBlock, type ComposeDoc } from "./co
  */
 export type DiffKind = "added" | "removed" | "moved" | "text" | "format" | "destination" | "subject" | "signature";
 export type DiffItem = { kind: DiffKind; label: string };
-export type VersionContent = { subject: string; document: ComposeDoc; signatureBody: string | null };
+export type VersionContent = { subject: string; document: ComposeDoc; signatureBody: string | null; signatureRuns: Run[] | null };
+
+/** Une signature compte avec ses styles et ses liens : `null` et un simple texte sont pareils. */
+export const signatureKey = (v: Pick<VersionContent, "signatureBody" | "signatureRuns">) =>
+  JSON.stringify(normalizeRuns(signatureRuns(v.signatureBody === null ? null : { body: v.signatureBody, runs: v.signatureRuns })));
 
 const TYPE_NAMES: Record<ComposeBlock["type"], string> = {
   paragraph: "paragraphe",
@@ -109,7 +113,7 @@ export function compareVersions(before: VersionContent, after: VersionContent): 
     }
     if (JSON.stringify(old) !== JSON.stringify(x)) out.push({ kind: "format", label: `Modifié : ${describeBlock(x)}` });
   }
-  if ((before.signatureBody ?? "").trim() !== (after.signatureBody ?? "").trim())
+  if (signatureKey(before) !== signatureKey(after))
     out.push({
       kind: "signature",
       label: after.signatureBody?.trim()

@@ -13,6 +13,8 @@ import { formatDateTime } from "@/components/format";
 import { listBlockedSenders } from "@/domains/mail/blocked";
 import { listRules } from "@/domains/mail/rules";
 import { MailSignatures } from "@/components/settings/mail-signatures";
+import { WritingStyles } from "@/components/settings/writing-styles";
+import { listStyles, styleScopes } from "@/domains/writing/style";
 import { listSignatures } from "@/domains/mail/signatures";
 import { isProjectContext } from "@/lib/contexts/projects";
 import { getPool } from "@/server/runtime";
@@ -33,7 +35,7 @@ export default async function MailSettingsPage({
   await requireOwnerPage();
   const { branche, erreur, reconfirmer } = await searchParams;
   const pool = getPool();
-  const [apps, accounts, contexts, senders, signatures, rules, blocked] = await Promise.all([
+  const [apps, accounts, contexts, senders, signatures, rules, blocked, styles, scopes] = await Promise.all([
     listOAuthApps(pool),
     listMailAccounts(pool),
     listContexts(pool),
@@ -41,6 +43,8 @@ export default async function MailSettingsPage({
     listSignatures(pool),
     listRules(pool),
     listBlockedSenders(pool),
+    listStyles(pool),
+    styleScopes(pool),
   ]);
   const projects = contexts.filter((c) => !c.archived_at && isProjectContext(c)).map((c) => ({ id: c.id, label: c.label }));
   const activeContexts = contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }));
@@ -137,6 +141,9 @@ export default async function MailSettingsPage({
           projects={projects}
           signatures={signatures}
         />
+      </Panel>
+      <Panel id="style" title="Mon style personnel" span={12}>
+        <WritingStyles styles={styles.map((s) => ({ ...s, learnedAt: s.learnedAt.toISOString() }))} scopes={scopes} projects={projects} />
       </Panel>
       <Panel id="expediteurs" title="Expéditeurs reliés à une casquette" span={12} aside={<b>{senders.length}</b>}>
         <SenderContextList

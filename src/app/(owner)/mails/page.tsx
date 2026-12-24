@@ -350,6 +350,11 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
           {SECONDARY.map((id) => (
             <li key={id}>{navLink({ vue: id }, CONVERSATION_VIEW_LABELS[id])}</li>
           ))}
+          <li>
+            <Link href="/engagements">
+              <span className="truncate">Promesses et changements</span>
+            </Link>
+          </li>
         </ul>
         <p className="tiny mail-nav-foot">
           <Link href="/mails/digest">Digest des newsletters</Link> · <Link href="/reglages/mails">Boîtes branchées</Link>

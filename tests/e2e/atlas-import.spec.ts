@@ -1,0 +1,381 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createPool, type Pool } from "../../src/lib/db";
+import { createPerson } from "../../src/domains/crm/people";
+import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { expectNoA11yViolations } from "./a11y";
+
+/**
+ * Atlas (24/12/2026), parcours « Importer » : de la carte au bouton Importer,
+ * trois exports Pin Traveler choisis ensemble, l'aperçu lu avant d'écrire, la
+ * confirmation des lieux sans date, l'import, la carte et la liste, un
+ * réimport sans effet, puis l'annulation du lot précédée de son essai.
+ * Lieux fictifs.
+ */
+const PINS = [
+  "Name,ISO Code,Local Country,Alias,State Short Name,State Long Name,Parent,Latitude,Longitude,Is Wishlisted,Distance From Home (in meters),# of Visits,# of Saved Places,# of Wishlisted Places,Description",
+  "",
+  '"Tanja Fictive","MA","Morocco","","","","","35.7594651","-5.8339543","false","1000.5","1","0","0",""',
+  '"Titwan Fictive","MA","Morocco","","","","","35.5888995","-5.3625516","false","1000.5","1","0","0",""',
+  '"Cabo Azul","MA","Morocco","","","","","35.66","-5.29","false","1000.5","0","0","0",""',
+  '"Valdor","BE","Belgium","","","","","50.0884","4.297","false","1000.5","0","0","0",""',
+  '"Valdor","BE","Belgium","","","","","50.047","4.3221","false","1000.5","0","0","0",""',
+  '"Port-Azur","BE","Belgium","","","","","51.0962794","2.5905629","false","1000.5","0","0","0",""',
+  '"Port-Azur","BE","Belgium","","","","","51.096303","2.5905441","false","1000.5","0","0","0",""',
+  "",
+].join("\n");
+const PLACES = `${PINS.split("\n")[0]}\n\n`;
+const TRIPS = [
+  "Name,Trip Name,Start Date,End Date,Nights,ISO Code,Local Country,State Short Name,State Long Name,Latitude,Longitude,Distance From Home (in meters),Description",
+  "",
+  '"Tanja → Titwan","","2025-09-15 00:00:00 +0000","26 Sep 2025","","","","","","","","",""',
+  '"Tanja Fictive","","15 Sep 2025","18 Sep 2025","3","MA","Morocco","","","35.7594651","-5.8339543","1000.5",""',
+  '"Titwan Fictive","","18 Sep 2025","26 Sep 2025","8","MA","Morocco","","","35.5888995","-5.3625516","1000.5","On réside à Cabo Azúl"',
+  "",
+].join("\n");
+const file = (name: string, text: string) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text, "utf8") });
+const FILES = [file("userPins.csv", PINS), file("userPlaces.csv", PLACES), file("userTrips 2.csv", TRIPS)];
+
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+let pool: Pool;
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: E2E_BASE_URL,
+    locale: "fr-BE",
+    timezoneId: "Europe/Brussels",
+    storageState: E2E_OWNER_STATE,
+  });
+  page = await context.newPage();
+  pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
+});
+
+test.afterAll(async () => {
+  await pool?.end();
+  await page?.context().close();
+});
+
+test("importer : de la carte à l'aperçu, rien n'est écrit avant la confirmation", async () => {
+  await page.goto("/voyages/carte");
+  await page.getByRole("link", { name: "Importer", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sources et imports", level: 1 })).toBeVisible();
+  await expect(page.getByText("Aucun import pour l'instant.")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.getByLabel(/Fichiers exportés de Pin Traveler/).setInputFiles(FILES);
+  const preview = page.getByRole("region", { name: "Aperçu avant import" });
+  await expect(preview.getByText("userPlaces.csv").first()).toBeVisible();
+  await expect(preview.getByRole("status")).toContainText("6 lieux à créer");
+  await expect(preview.getByRole("status")).toContainText("1 en attente");
+  await expect(preview.getByRole("status")).toContainText("1 voyage (2 étapes)");
+  await expect(preview.getByText(/Tanja → Titwan.*11 nuits/)).toBeVisible();
+  await expect(preview.getByLabel(/Relier « Cabo Azul » à ce voyage/)).not.toBeChecked();
+  await expect(preview.getByText("aucune ligne de données")).toBeVisible();
+  await expect(preview.getByRole("group", { name: "Lieux sans visite datée (4)" })).toBeVisible();
+  await expect(preview.getByRole("group", { name: "Doublons probables (1)" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Toujours rien en base : la carte n'a pas changé.
+  await page.goto("/voyages/carte");
+  await expect(page.getByText("Aucun lieu avec des coordonnées pour l'instant.")).toBeVisible();
+});
+
+test("importer : confirmation des lieux sans date avec une exception, import, carte et liste", async () => {
+  await page.goto("/voyages/imports");
+  await page.getByLabel(/Fichiers exportés de Pin Traveler/).setInputFiles(FILES);
+  const preview = page.getByRole("region", { name: "Aperçu avant import" });
+  await preview.getByLabel("Confirmer comme visités les lieux hors liste de souhaits sans visite datée").check();
+  await preview.getByText(/^Exceptions/).click();
+  await preview.getByLabel(/^Cabo Azul/).check();
+  await preview.getByLabel(/Relier « Cabo Azul » à ce voyage/).check();
+  await expect(preview.getByText(/^Exceptions \(1\)/)).toBeVisible();
+  await preview.getByRole("button", { name: "Confirmer l'import" }).click();
+  await expect(
+    page.getByText(
+      /6 lieux créés.*1 voyage \(2 étapes\).*1 lien confirmé.*1 à confirmer.*1 en attente de ta décision.*Aucune suppression\./,
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(/userPins\.csv \(7\)/)).toBeVisible();
+
+  await page.goto("/voyages/carte");
+  await expect(page.locator("#pays")).toContainText("Maroc");
+  await expect(page.locator("#pays")).toContainText("Belgique");
+  await expect(page.locator("#pays")).toContainText("sans date");
+  await expect(page.locator("#lieux-visites")).toContainText("Tanja Fictive");
+  await expect(page.locator("#lieux-a-confirmer")).toContainText("Cabo Azul");
+  // Deux homonymes gardés, le doublon probable en attente : trois lieux belges.
+  await expect(page.locator("#lieux-visites").getByRole("cell", { name: "Valdor" })).toHaveCount(2);
+  await expect(page.locator("#lieux-visites").getByRole("cell", { name: "Port-Azur" })).toHaveCount(1);
+  await expectNoA11yViolations(page);
+
+  await page.goto("/voyages");
+  await expect(page.getByRole("link", { name: /Tanja → Titwan/ })).toBeVisible();
+
+  await page.goto("/voyages/lieux");
+  const cabo = page.locator("li", { hasText: "Cabo Azul" }).first();
+  await expect(cabo).toContainText("À confirmer");
+  await cabo.getByRole("button", { name: /J'y suis allé/ }).click();
+  await expect(cabo).toContainText("Visité, sans date");
+});
+
+test("carte : filtres par pays, année et statut, gardés dans l'adresse, sans fond de carte", async () => {
+  await page.goto("/voyages/carte");
+  const form = page.getByRole("form", { name: "Filtrer la carte" });
+  const status = page.locator("#carte-compte");
+  await expect(status).toHaveText("6 lieux sur la carte.");
+
+  await form.getByLabel("Pays").selectOption({ label: "Belgique" });
+  await form.getByRole("button", { name: "Afficher" }).click();
+  await expect(page).toHaveURL(/pays=BE/);
+  await expect(status).toContainText("3 lieux sur 6 avec ce filtre.");
+  await expect(page.locator("#pays")).toContainText("Belgique");
+  await expect(page.locator("#pays")).not.toContainText("Maroc");
+  await expect(page.locator("#lieux-visites")).not.toContainText("Tanja Fictive");
+  await expectNoA11yViolations(page);
+  // Le filtre est dans l'adresse : un rechargement le garde.
+  await page.reload();
+  await expect(form.getByLabel("Pays")).toHaveValue("BE");
+  await expect(status).toContainText("3 lieux sur 6");
+
+  await form.getByLabel("Pays").selectOption("");
+  await form.getByLabel("Année").selectOption("2025");
+  await form.getByRole("button", { name: "Afficher" }).click();
+  await expect(status).toContainText("2 lieux sur 6 avec ce filtre. Année : lieux dont la première ou la dernière visite datée y tombe.");
+  await expect(page.locator("#lieux-visites")).toContainText("Tanja Fictive");
+  await expect(page.locator("#lieux-visites")).not.toContainText("Valdor");
+
+  await form.getByLabel("Année").selectOption("");
+  await form.getByLabel("visité, sans date").check();
+  await form.getByRole("button", { name: "Afficher" }).click();
+  await expect(page).toHaveURL(/statut=confirmed/);
+  await expect(status).toContainText("4 lieux sur 6");
+  await expect(page.locator("#lieux-visites")).toContainText("Cabo Azul");
+  await expect(page.locator("#lieux-visites")).not.toContainText("Tanja Fictive");
+
+  await page.getByRole("link", { name: "Tout afficher" }).click();
+  await expect(status).toHaveText("6 lieux sur la carte.");
+  // Une valeur inconnue dans l'adresse est ignorée.
+  await page.goto("/voyages/carte?pays=ZZ&annee=abc&statut=inconnu");
+  await expect(status).toHaveText("6 lieux sur la carte.");
+});
+
+test("statistiques et chronologie : chaque chiffre s'ouvre, les lieux sans date restent hors des années", async () => {
+  await page.goto("/voyages/statistiques");
+  await expect(page.getByRole("heading", { name: "Statistiques", level: 1 })).toBeVisible();
+  await expect(page.locator("#periode")).toContainText("Depuis toujours");
+  await expect(page.locator("#periode")).toContainText("1 voyage daté, 2 lieux avec une date");
+  await expect(page.locator("#chiffre-countries summary")).toContainText("2 / 250");
+  await expect(page.locator("#chiffre-nights summary")).toContainText("11 nuits");
+  await expect(page.locator("#chiffre-capitals summary")).toContainText("indisponible");
+  await page.locator("#chiffre-km summary").click();
+  await expect(page.locator("#chiffre-km")).toContainText("à vol d'oiseau");
+  await expect(page.locator("#chiffre-km").getByRole("link", { name: "Tanja → Titwan" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.locator("#annees").getByRole("link", { name: "2025" }).click();
+  await expect(page.locator("#periode")).toContainText("Année 2025");
+  // Dans une année : les visites datées seulement (le Maroc), pas les lieux confirmés sans date (la Belgique).
+  await expect(page.locator("#chiffre-countries summary")).toContainText("1 / 250");
+
+  await page.goto("/voyages/chronologie");
+  await expect(page.getByRole("heading", { name: "Chronologie", level: 1 })).toBeVisible();
+  const replay = page.getByRole("group", { name: "Relecture des voyages" });
+  await expect(replay.getByRole("link", { name: "Tanja → Titwan" })).toBeVisible();
+  await expect(replay).toContainText("Tanja Fictive ⇢ Titwan Fictive");
+  await expect(replay).toContainText("liaisons estimées");
+  await replay.getByRole("button", { name: "Lire" }).click();
+  await expect(replay.getByRole("button", { name: "Lire" })).toBeVisible();
+  await expect(page.locator("#annee-2025")).toContainText("première visite documentée : Maroc");
+  await expect(page.locator("#sans-date")).toContainText("Valdor");
+  await expect(page.locator("#sans-date")).not.toContainText("Tanja Fictive");
+  await expectNoA11yViolations(page);
+});
+
+test("fiche d'une destination et exports : visites, provenance, formats ouverts, version expurgée", async () => {
+  await page.goto("/voyages/carte");
+  await page.locator("#lieux-visites").getByRole("link", { name: "Titwan Fictive" }).click();
+  await expect(page.getByRole("heading", { name: "Titwan Fictive", level: 1 })).toBeVisible();
+  await expect(page.locator("#resume")).toContainText("Nuits cumulées");
+  await expect(page.locator("#visites").getByRole("link", { name: "Tanja → Titwan" })).toBeVisible();
+  await expect(page.locator("#visites")).toContainText("8 nuits");
+  await expect(page.locator("#provenance")).toContainText("Pin Traveler");
+  await expect(page.locator("#provenance")).toContainText("Visites comptées par la source");
+  await expect(page.locator("#proches").getByRole("link", { name: "Cabo Azul" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.locator("#proches").getByRole("link", { name: "Cabo Azul" }).click();
+  await expect(page.locator("#visites")).toContainText("Nommé dans les notes de : Tanja → Titwan");
+
+  await page.goto("/voyages/imports");
+  await expect(page.locator("#exporter").getByRole("link", { name: "Télécharger GeoJSON, expurgé" })).toBeVisible();
+  const csv = await page.request.get("/api/voyages/export?format=csv");
+  expect(csv.headers()["content-disposition"]).toMatch(/attachment; filename="sylas-voyages-\d{4}-\d{2}-\d{2}-lieux\.csv"/);
+  expect(await csv.text()).toContain("Tanja Fictive,Ville");
+  const shared = (await (await page.request.get("/api/voyages/export?format=geojson&partage=1")).json()) as {
+    features: { geometry: { type: string }; properties: { estimated?: boolean } }[];
+  };
+  expect(shared.features.some((f) => f.geometry.type === "LineString" && f.properties.estimated === true)).toBe(true);
+  expect(JSON.stringify(shared)).not.toContain("35.7594651");
+  expect((await page.request.get("/api/voyages/export?format=gpx")).status()).toBe(400);
+  await expectNoA11yViolations(page);
+});
+
+test("réseau et bilan : un accompagnant noté, la personne placée une fois, le partage sans son nom", async () => {
+  await createPerson(
+    pool,
+    {
+      givenName: "Ada",
+      familyName: "Fictive",
+      addresses: [
+        { label: "perso", street: "Rue Fictive 1", postalCode: null, city: "Valdor", region: null, country: "Belgique", countryCode: null },
+      ],
+      inICloud: false,
+    },
+    "owner",
+  );
+  await page.goto("/voyages");
+  await page
+    .getByRole("link", { name: /Tanja → Titwan/ })
+    .first()
+    .click();
+  const companions = page.locator("#accompagnants");
+  await expect(companions).toContainText("Personne de noté");
+  await companions.getByText("Noter un accompagnant").click();
+  await companions.getByLabel("Personne du carnet").selectOption({ label: "Ada Fictive" });
+  await companions.getByRole("button", { name: "Noter l'accompagnant" }).click();
+  await expect(companions.getByRole("link", { name: "Ada Fictive" })).toBeVisible();
+  await expect(companions).toContainText("tout le voyage");
+  await expectNoA11yViolations(page);
+  const tripUrl = page.url();
+
+  await page.goto("/voyages/reseau");
+  await expect(page.getByRole("heading", { name: "Réseau", level: 1 })).toBeVisible();
+  await expect(page.locator("#filtres").getByRole("status")).toContainText("1 personne distincte dans 2 pays");
+  await expect(page.locator("#pays-MA")).toContainText("voyage commun");
+  await expect(page.locator("#pays-BE")).toContainText("y habite");
+  await expect(page.locator("#chiffres")).toContainText("Voyages avec un accompagnant noté : 1");
+  await page.locator("#filtres").getByLabel("Y habite").check();
+  await page.locator("#filtres").getByRole("button", { name: "Filtrer" }).click();
+  await expect(page.locator("#filtres").getByRole("status")).toContainText("1 personne distincte dans 1 pays");
+  await expectNoA11yViolations(page);
+
+  await page.goto("/voyages/bilan?annee=2025");
+  await expect(page.getByRole("heading", { name: "Mon année 2025 en voyages", level: 1 })).toBeVisible();
+  const show = page.getByRole("group", { name: "Mon année 2025 en voyages" });
+  await expect(show).toContainText("Ouverture");
+  await show.getByRole("button", { name: "Suivant" }).click();
+  await expect(show).toContainText("Découvertes");
+  await show.press("ArrowLeft");
+  await expect(show).toContainText("Historique partiel");
+  await expect(page.locator("#sequence-rencontres")).toContainText("Ada Fictive");
+  await expect(page.locator("#sequence-parcours")).toContainText("11 nuits");
+  await expect(page.locator("#chiffres")).toContainText("Budget (sur demande seulement");
+  await expectNoA11yViolations(page);
+
+  const settings = page.locator("#reglages");
+  await settings.getByLabel("Titre du bilan").fill("Le nord du Maroc");
+  await settings.getByRole("button", { name: "Descendre Ouverture" }).click();
+  await settings.getByRole("button", { name: "Enregistrer mes choix" }).click();
+  await expect(page.getByRole("heading", { name: "Le nord du Maroc", level: 1 })).toBeVisible();
+  await expect(page.locator("#chiffres section h3").first()).toContainText("Découvertes");
+
+  await page.getByRole("link", { name: "Aperçu de partage" }).click();
+  await expect(page.getByText(/^Aperçu de partage : sans budget/)).toBeVisible();
+  await expect(page.locator("#sequence-rencontres")).toContainText("Les noms ne figurent pas");
+  await expect(page.locator("#chiffres")).not.toContainText("Ada Fictive");
+  await expect(page.locator("#reglages")).toHaveCount(0);
+
+  // On retire l'accompagnant : le voyage redevient tel que l'import l'a laissé.
+  await page.goto(tripUrl);
+  await page.locator("#accompagnants").getByRole("button", { name: "Retirer Ada Fictive" }).click();
+  await expect(page.locator("#accompagnants")).toContainText("Personne de noté");
+});
+
+test("importer : un réimport ne refait rien, l'annulation dit d'abord ce qu'elle ferait", async () => {
+  await page.goto("/voyages/imports");
+  await page.getByLabel(/Fichiers exportés de Pin Traveler/).setInputFiles(FILES);
+  const preview = page.getByRole("region", { name: "Aperçu avant import" });
+  await expect(preview.getByText(/userPins\.csv.*déjà importé/)).toBeVisible();
+  await expect(preview.getByRole("status")).toContainText("0 lieu à créer");
+  await expect(preview.getByRole("status")).toContainText("0 voyage");
+
+  await page.getByRole("button", { name: "Annuler ce lot…" }).click();
+  // « Cabo Azul » a été confirmé à la main depuis : il est gardé.
+  const undo = page.getByRole("group", { name: "Annulation du lot" });
+  await expect(undo).toContainText("5 lieux retirés ; 1 voyage retiré ; 1 lien retiré ; 1 gardé (modifié ou relié depuis).");
+  await undo.getByRole("button", { name: "Confirmer l'annulation" }).click();
+  await expect(page.getByText(/^Lot annulé/)).toBeVisible();
+  await expect(page.getByText(/annulé le/)).toBeVisible();
+
+  await page.goto("/voyages/carte");
+  await expect(page.locator("#lieux-visites")).toContainText("Cabo Azul");
+  await expect(page.locator("#lieux-visites")).not.toContainText("Tanja Fictive");
+});
+
+test("dossier surveillé : le Mac dépose avec son jeton, rien n'est importé avant la validation, suspension", async () => {
+  await page.goto("/reglages/raccourcis");
+  await page.getByLabel("Nom de l'appareil").fill("Mac e2e · Pin Traveler");
+  await page.getByLabel("Portée").selectOption("voyages");
+  await page.getByRole("button", { name: "Créer un jeton" }).click();
+  const token = (await page.locator("code.token").textContent())!.trim();
+  const send = (text: string, bearer = token) =>
+    page.request.post("/api/capture/voyages", {
+      headers: { authorization: `Bearer ${bearer}` },
+      data: { files: [{ name: "userPins.csv", text }] },
+    });
+  const pins = (rows: string[]) => [PINS.split("\n")[0], "", ...rows, ""].join("\n");
+  const FIRST = pins(['"Baie Imaginaire","GR","Greece","","","","","37.9","23.7","false","1000.5","1","0","0",""']);
+  const places = async () => (await pool.query(`SELECT count(*)::int AS n FROM places`)).rows[0].n as number;
+  const before = await places();
+
+  expect((await send(FIRST, "sylas_cap_inconnu")).status()).toBe(401);
+  // Ce jeton ne sait que déposer : il n'ouvre pas la capture de tâches.
+  expect(
+    (await page.request.post("/api/capture", { headers: { authorization: `Bearer ${token}` }, data: { text: "Intrus" } })).status(),
+  ).toBe(401);
+  const received = await send(FIRST);
+  expect(received.status()).toBe(201);
+  expect(await received.json()).toMatchObject({ ok: true, status: "pending", duplicate: false });
+  expect((await send(FIRST)).status()).toBe(200);
+  expect((await send("pain,lait\n1,2\n")).status()).toBe(400);
+  expect(await places()).toBe(before);
+
+  await page.goto("/voyages/imports");
+  const panel = page.locator("#dossier-surveille");
+  await expect(panel).toContainText("1 à valider");
+  await expect(panel).toContainText("Dernier dépôt refusé");
+  await expectNoA11yViolations(page);
+  await panel.getByRole("button", { name: /Relire et importer/ }).click();
+  await panel.getByRole("button", { name: "Voir l'aperçu" }).click();
+  const preview = panel.getByRole("region", { name: "Aperçu avant import" });
+  await expect(preview.getByRole("status")).toContainText("1 lieu à créer");
+  expect(await places()).toBe(before);
+  await expectNoA11yViolations(page);
+  await panel.getByRole("button", { name: "Confirmer l'import" }).click();
+  await expect.poll(places).toBe(before + 1);
+  await expect(panel).toContainText("userPins.csv · importé");
+  await expect(page.locator("#historique")).toContainText("dossier surveillé");
+
+  // Un second dépôt, écarté : rien n'est écrit.
+  expect((await send(pins(['"Île Rêvée","IT","Italy","","","","","40.5","14.2","false","1000.5","1","0","0",""']))).status()).toBe(201);
+  await page.reload();
+  await panel.getByRole("button", { name: /^Écarter/ }).click();
+  await expect(panel.getByText("Dépôt écarté : rien n'a été importé.")).toBeVisible();
+  expect(await places()).toBe(before + 1);
+
+  await panel.getByRole("button", { name: "Suspendre le dossier surveillé" }).click();
+  await expect(panel.getByText("Suspendu.")).toBeVisible();
+  expect((await send(pins(['"Cap Inventé","PT","Portugal","","","","","37.1","-8.6","false","1000.5","1","0","0",""']))).status()).toBe(
+    409,
+  );
+  await panel.getByRole("button", { name: "Reprendre le dossier surveillé" }).click();
+  await expect(panel.getByRole("button", { name: "Suspendre le dossier surveillé" })).toBeVisible();
+});
+
+test("importer : sur un écran de téléphone, sans débordement", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/voyages/imports");
+  await page.getByLabel(/Fichiers exportés de Pin Traveler/).setInputFiles(FILES);
+  await expect(page.getByRole("region", { name: "Aperçu avant import" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

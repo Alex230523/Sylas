@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Dialog } from "../../dialog";
-import { renderHtml, renderText, type ComposeDoc } from "@/domains/mail/compose-doc";
+import { renderHtml, renderText, type ComposeDoc, type SignatureText } from "@/domains/mail/compose-doc";
 
 /**
  * Aperçu du mail tel qu'il sera sérialisé (Communication V7, 11.2 n° 15 et 16) : la version HTML dans un cadre isolé
@@ -39,7 +39,7 @@ export function ComposePreview({
   /** Les images du texte, en adresses `data:` (le cadre isolé ne lit rien d'autre). */
   images?: Record<string, string>;
   /** La signature de ce mail, avant la citation. */
-  signature?: string | null;
+  signature?: SignatureText | null;
   /** Les pièces jointes qui partiront avec le mail. */
   attachments?: { id: string; filename: string; size: number }[];
   subject: string;

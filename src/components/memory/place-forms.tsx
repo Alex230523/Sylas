@@ -28,6 +28,8 @@ const KINDS = [
   ["transport", "Gare, aéroport"],
   ["nature", "Nature"],
   ["other", "Autre"],
+  ["country", "Pays"],
+  ["region", "Région"],
 ] as const;
 
 export type PlaceEdit = {
@@ -174,5 +176,44 @@ export function PlaceActions({ place, countries }: { place: PlaceEdit; countries
         </div>
       </form>
     </details>
+  );
+}
+
+/** Atlas : une épingle importée sans visite datée — « j'y suis allé » (sans date inventée) ou « pas encore ». */
+export function PlacePresenceActions({
+  id,
+  name,
+  presence,
+}: {
+  id: string;
+  name: string;
+  presence: "to_confirm" | "confirmed" | "wishlist";
+}) {
+  const { busy, error, run } = useAction();
+  const set = (next: "to_confirm" | "confirmed" | "wishlist") =>
+    void run(() => api(`/api/voyages/lieux/${id}`, { method: "PATCH", body: { presence: next } }));
+  return (
+    <span className="cluster">
+      {presence !== "confirmed" && (
+        <button type="button" className="btn small" disabled={busy} onClick={() => set("confirmed")}>
+          J&apos;y suis allé<span className="sr"> : {name}</span>
+        </button>
+      )}
+      {presence === "to_confirm" && (
+        <button type="button" className="btn small" disabled={busy} onClick={() => set("wishlist")}>
+          Souhait<span className="sr"> : {name}</span>
+        </button>
+      )}
+      {presence !== "to_confirm" && (
+        <button type="button" className="btn small" disabled={busy} onClick={() => set("to_confirm")}>
+          Remettre à confirmer<span className="sr"> : {name}</span>
+        </button>
+      )}
+      {error && (
+        <span role="alert" className="tiny">
+          {error}
+        </span>
+      )}
+    </span>
   );
 }

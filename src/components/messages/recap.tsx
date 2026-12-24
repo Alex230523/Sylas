@@ -36,6 +36,7 @@ export type RecapView = {
     excerpts: { entryId: string; author: string | null; at: string; text: string; media: number }[];
     answered: boolean | null;
     mention: boolean;
+    decision: { entryId: string; text: string } | null;
     entryIds: string[];
   }[];
 };
@@ -252,6 +253,11 @@ export function MessageRecap({
                     <Tag kind="status">Réponse à vérifier</Tag>
                   )}
                 </p>
+                {c.decision && (
+                  <p>
+                    <strong>Décidé :</strong> {c.decision.text}
+                  </p>
+                )}
                 <ul className="recap-excerpts" aria-label={`Extraits de ${c.title}`}>
                   {shown.map((x) => (
                     <li key={x.entryId}>

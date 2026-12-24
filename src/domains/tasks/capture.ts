@@ -33,9 +33,21 @@ export const TOKEN_PREFIX = "sylas_cap_";
  * ne fait que recevoir les envois de Health Auto Export (séances et
  * mesures), « sport » ne fait que noter une arrivée à la salle (ADR 0028).
  * Lot 7 : « notes » ne fait que déposer un mémo. Lot 9 : « streameo » ne fait
- * que recevoir les événements de lecture de Streameo (ADR 0035).
+ * que recevoir les événements de lecture de Streameo (ADR 0035). Atlas : « voyages » ne fait que déposer les exports
+ * Pin Traveler du dossier surveillé du Mac ; un dépôt n'écrit aucun lieu, il attend Alex.
  */
-export const TOKEN_SCOPES = ["capture", "assistant", "documents", "sante", "sport", "notes", "streameo", "homestead", "messages"] as const;
+export const TOKEN_SCOPES = [
+  "capture",
+  "assistant",
+  "documents",
+  "sante",
+  "sport",
+  "notes",
+  "streameo",
+  "homestead",
+  "messages",
+  "voyages",
+] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 export type CaptureToken = {

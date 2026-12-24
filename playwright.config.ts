@@ -161,6 +161,10 @@ export default defineConfig({
     { name: "v7-recherche", testMatch: "v7-recherche.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-a-completer", testMatch: "v7-a-completer.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-carte", testMatch: "v7-carte.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Atlas (24/12/2026) : import Pin Traveler, de l'aperçu à la carte, réimport et annulation.
+    { name: "atlas-import", testMatch: "atlas-import.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Carte à grande échelle : seulement avec un fond posé (SYLAS_E2E_MAP_DIR), sinon le fichier se saute lui-même.
+    { name: "atlas-carte", testMatch: "atlas-carte.spec.ts", dependencies: ["atlas-import"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-reseau", testMatch: "v7-reseau.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-chemins", testMatch: "v7-chemins.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-evolution", testMatch: "v7-evolution.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
@@ -176,12 +180,21 @@ export default defineConfig({
     { name: "v7-recette", testMatch: "v7-recette.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11A : spam, blocage, désabonnement, règles de classement, tous les résultats.
     { name: "v7-mails-regles", testMatch: "v7-mails-regles.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 13A : signature mise en forme, « Mon style personnel ».
+    { name: "v7-mails-style", testMatch: "v7-mails-style.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11B : suggestions « Important ».
     { name: "v7-mails-important", testMatch: "v7-mails-important.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12A : pièces à la demande et galerie (faux Beeper, même port que v7-releve).
     { name: "v7-messages-medias", testMatch: "v7-messages-medias.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12B : recherche de fichiers et rangement d'une pièce.
     { name: "v7-fichiers", testMatch: "v7-fichiers.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 12C : promesses, changements de programme, décisions.
+    {
+      name: "v7-engagements",
+      testMatch: "v7-engagements.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     { name: "v7-suivis", testMatch: "v7-suivis.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },

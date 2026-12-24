@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
-import { PlaceActions, PlaceForm } from "@/components/memory/place-forms";
+import { PlaceActions, PlaceForm, PlacePresenceActions } from "@/components/memory/place-forms";
 import { localDate } from "@/lib/time";
 import { countriesByName, countryName } from "@/domains/travel/countries";
 import { PLACE_KIND_LABELS } from "@/domains/travel/format";
@@ -10,7 +11,15 @@ import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Lieux" };
 
-const SOURCE_LABELS = { manual: "saisi", immich: "photos", booking: "réservation", rides: "trajets" } as const;
+const SOURCE_LABELS = {
+  manual: "saisi",
+  immich: "photos",
+  booking: "réservation",
+  rides: "trajets",
+  pin_traveler: "Pin Traveler",
+} as const;
+
+const PRESENCE_LABELS = { to_confirm: "À confirmer", confirmed: "Visité, sans date", wishlist: "Souhait" } as const;
 
 /**
  * Lieux (lot 6) : ceux tirés des photos d'Immich, des étapes et des
@@ -60,14 +69,17 @@ export default async function PlacesPage() {
                 <li key={p.id} id={`lieu-${p.id}`} className="stack" style={{ gap: 2 }}>
                   <div className="row" style={{ flexWrap: "wrap" }}>
                     <span>
-                      {p.name}
+                      <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
                       <span className="tiny soft">
                         {" "}
                         · {PLACE_KIND_LABELS[p.kind]} · {SOURCE_LABELS[p.source]}
                       </span>
                     </span>
-                    <span className="mono tiny">{p.firstVisitedOn ? formatDay(p.firstVisitedOn) : "Prévu"}</span>
+                    <span className="mono tiny">
+                      {p.firstVisitedOn ? formatDay(p.firstVisitedOn) : p.presence ? PRESENCE_LABELS[p.presence] : "Prévu"}
+                    </span>
                   </div>
+                  {p.presence && !p.firstVisitedOn && <PlacePresenceActions id={p.id} name={p.name} presence={p.presence} />}
                   {p.latitude === null && (
                     <p className="tiny soft" style={{ margin: 0 }}>
                       Sans coordonnées : pas de pin sur la carte.

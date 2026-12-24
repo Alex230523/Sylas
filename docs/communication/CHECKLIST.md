@@ -38,7 +38,7 @@ code existe.
 | MSG8  | Lecture synchronisée dans les deux sens ; rien depuis un aperçu, un résumé ou un clic droit                                 | Absent (aucune écriture de lecture)                                       | 05    |
 | MSG9  | Éditeur au bas du fil, brouillon par fil, envoi vérifié ou « Copier » / « Ouvrir dans… »                                    | Absent (SYLAS n'envoie rien)                                              | 07    |
 | MSG9  | Vocaux (vitesses ≤ 2×, transcription locale), galerie, recherche de fichiers, traduction                                    | Partiel (12A : vocaux, galerie ; 12B : recherche de fichiers)             | 07    |
-| MSG9  | Changements de programme, « Ce que j'ai promis », Décisions du groupe                                                       | Absent                                                                    | 07–10 |
+| MSG9  | Changements de programme, « Ce que j'ai promis », Décisions du groupe                                                       | Livré (12C, par règles)                                                   | 07–10 |
 | MSG9  | Notifications par règles, périodes de tranquillité, réponse iPhone, gestes                                                  | Livré (09E) ; photo et réaction impossibles, réponse iPhone par l'éditeur | 09    |
 | MSG9  | Réglages › Messages : tableau par plateforme et compte, Actualiser, Réessayer, Vérifier                                     | Livré (09E)                                                               | 09    |
 | MSG10 | Tests de réception (30 messages, 500 messages, Slack, six messages 10 h → 11 h, captures à 5 largeurs)                      | Absent                                                                    | 10    |
@@ -83,7 +83,7 @@ code existe.
 | M8   | Fiche flottante 336 px, résolution d'identité sans le nom seul, fiche complète, liens vers le fil exact             | Partiel (contact de l'expéditeur)                           | 04 / 05 |
 | M8   | Types de relation par famille, statistiques de relation fermées par défaut                                          | Absent                                                      | 02 / 04 |
 | M9   | Mouvements communs, réduction de mouvement, gestes iPhone                                                           | Absent                                                      | 03      |
-| M10  | Assistant de rédaction commun (FR, EN, NL), soulignements, reformulations, style personnel                          | Absent                                                      | 07      |
+| M10  | Assistant de rédaction commun (FR, EN, NL), soulignements, reformulations, style personnel                          | Livré (07D ; style : 13A)                                   | 07      |
 | M11  | Fenêtres de composition flottantes, nouveau mail, contrôle avant envoi                                              | Livré pour le nouveau mail (07A)                            | 07      |
 | M11  | Bouton cliquable de bout en bout, 17 capacités, signatures contextuelles, versions                                  | Absent                                                      | 07      |
 | M12  | En attente de réponse, réponse sur une autre plateforme, Transformer en…, recherche en langage naturel, Aujourd'hui | Partiel (recherche : 08A ; 12.1 : 10A ; 12.2 et 12.4 : 10B) | 08 / 10 |
@@ -306,3 +306,11 @@ Repris du cahier des charges, à construire avec l'étape qui en a besoin, sur d
 7. Bouton « Confirmer ma présence » inséré par /bouton, déplacé, dupliqué, rouvert ; deux connecteurs simulés (étape 07).
 8. Contacts : deux directs anciens, huit groupes récents, sept fils mail ; événement accepté puis manqué ; deux
    mentions de même prénom ; parenté orientée (étapes 05, 06, 09).
+
+### Étape 13A — style personnel, grosses pièces Outlook, signatures mises en forme
+
+| Réf.       | Livré                                                                                                                                                                                                                                                                                | Preuve                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| M10        | « Mon style personnel » : un profil par projet existant (ou hors projet) et type de relation, relevé sur place après accord dans les mails envoyés ; corriger, suspendre, réinitialiser, effacer ; proposé dans l'assistant selon le projet et les destinataires, sinon Alex choisit | `writing-style.test.ts`, `writing-style.integration.ts`, `v7-mails-style.spec.ts`   |
+| M11 (11.3) | Signature en gras, italique, souligné, petit, couleur, lien ; mêmes styles dans le brouillon, les versions, l'aperçu et l'envoi (HTML et texte)                                                                                                                                      | `writing-style.test.ts`, `mails-redaction.integration.ts`, `v7-mails-style.spec.ts` |
+| M11        | Outlook : au-delà de 3 Mo, la pièce part par morceaux (18 Mo en tout) ; panne au milieu, rien en double, le jeton du compte n'est pas envoyé à l'adresse des morceaux                                                                                                                | `mail-attachments.test.ts`, `mails-redaction.integration.ts`                        |
