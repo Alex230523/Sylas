@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { UniversalSearch } from "@/components/search/universal-search";
 import { listContexts } from "@/lib/contexts/contexts";
 import { isProjectContext } from "@/lib/contexts/projects";
@@ -29,6 +30,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         <p className="page-intro">
           Pose une question (« factures de ce trimestre au-dessus de 500 € ») ou tape des mots. Chaque filtre compris se retire ou se
           change.
+        </p>
+        <p className="tiny">
+          <Link href="/recherche/fichiers">Chercher un fichier dans les mails, les messages et les documents</Link>
         </p>
       </div>
       <UniversalSearch initialQuery={question} initial={initial} />

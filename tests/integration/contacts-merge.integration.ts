@@ -42,6 +42,7 @@ async function byName(name: string): Promise<Person> {
 }
 const hrefOf = async (id: string) =>
   (await db.pool.query<{ href: string | null }>(`SELECT href FROM crm_people WHERE item_id = $1`, [id])).rows[0]!.href;
+const promisedTo = async () => (await db.pool.query<{ id: string }>("SELECT person_id AS id FROM commitments")).rows[0]!.id;
 
 beforeAll(async () => {
   db = await createTestDatabase("contacts_merge");
@@ -166,6 +167,9 @@ describe("fusion avec accord", () => {
     const task = await createTask(db.pool, { title: "Rappeler Léa (exemple)" }, "owner");
     await linkItems(db.pool, { fromItemId: task.id, toItemId: drop.id, relation: "involves" }, "owner");
 
+    // Une promesse faite à cette personne (V7 12C) ; son texte est chiffré, il ne compte pas ici.
+    await db.pool.query(`INSERT INTO commitments (owner, status, content_encrypted, person_id) VALUES ('moi', 'open', 'x', $1)`, [drop.id]);
+
     const result = await mergePeople(db.pool, { keepId, dropId, choices: { givenName: "keep" } }, "owner");
     mergeId = result.mergeId;
     expect(result.already).toBe(false);
@@ -180,6 +184,7 @@ describe("fusion avec accord", () => {
     expect((await listInteractions(db.pool, keepId)).some((i) => i.note === "Appel (exemple)")).toBe(true);
     expect((await listRelationships(db.pool, keepId)).map((r) => r.other.name)).toContain("Tom Voisin");
     expect((await listLinks(db.pool, keepId)).some((l) => l.item.id === task.id)).toBe(true);
+    expect(await promisedTo()).toBe(keepId);
     expect(await getPerson(db.pool, dropId)).toBeUndefined();
     // Rien n'est supprimé chez iCloud ; la fiche gardée y part fusionnée.
     expect(await push()).toMatchObject({ pushed: 1 });
@@ -203,6 +208,7 @@ describe("fusion avec accord", () => {
 
   it("annuler : la fiche revient avec ses liens, la fiche gardée retrouve ses champs (et iCloud aussi)", async () => {
     await undoMerge(db.pool, mergeId, "owner");
+    expect(await promisedTo()).toBe(dropId);
     const drop = (await getPerson(db.pool, dropId))!;
     expect(drop.displayName).toBe("Lea Exemple");
     expect((await listInteractions(db.pool, dropId)).some((i) => i.note === "Appel (exemple)")).toBe(true);

@@ -144,6 +144,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       excerpts: c.excerpts.map((x) => ({ ...x, at: x.at.toISOString() })),
       answered: c.answered,
       mention: c.mention,
+      decision: c.decision,
       entryIds: c.entryIds,
     })),
   };
@@ -204,6 +205,11 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       </RememberedDetails>
       <ul className="mail-nav-list">
         <li>{navLink({ vue: "sans-classement" }, MESSAGE_VIEW_LABELS["sans-classement"])}</li>
+        <li>
+          <Link href="/engagements">
+            <span className="truncate">Promesses et changements</span>
+          </Link>
+        </li>
         {(archived > 0 || view === "archivees") && <li>{navLink({ vue: "archivees" }, MESSAGE_VIEW_LABELS.archivees)}</li>}
       </ul>
     </nav>

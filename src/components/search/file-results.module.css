@@ -1,0 +1,58 @@
+/* Recherche de fichiers (V7 12B), en jetons du socle (ADR 0057). */
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  align-items: end;
+  gap: 10px 12px;
+}
+.wide {
+  grid-column: 1 / -1;
+}
+.files,
+.refs {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.file {
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.file:first-child {
+  border-top: 0;
+}
+.file > p,
+.line {
+  margin: 0;
+}
+.name {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.refs {
+  gap: 8px;
+  margin-top: 6px;
+}
+.ref {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.place {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+}

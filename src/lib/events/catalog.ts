@@ -201,6 +201,11 @@ export const EVENT_SCHEMAS = {
   // Étape 12A : une pièce demandée, reçue ou manquée ; jamais son nom ni sa conversation.
   "messages.media_changed": z.object({ status: z.enum(["pending", "ready", "failed"]), files: count }),
   "messages.recap_seen": z.object({}),
+  // Étape 12C : la réponse d'Alex à une promesse, un changement ou une décision ; jamais le texte, la personne ni la date.
+  "engagements.changed": z.object({
+    what: z.enum(["promesse", "changement", "decision"]),
+    state: z.enum(["open", "done", "ignored", "tache", "applied", "proposition", "confirmee", "remplacee", "annulee", "aucune", "relue"]),
+  }),
   // Communication V7, étape 09E : ce qui a été réglé, jamais la cible ni l'heure.
   "messages.alerts_changed": z.object({ part: z.enum(["content", "rule", "quiet", "gestures"]) }),
   // Communication V7, MSG9 : brouillon d'une réponse, état d'un envoi. Jamais un texte, un nom ni une conversation.
@@ -330,7 +335,7 @@ export const EVENT_SCHEMAS = {
   "health.intake_recorded": z.object({ status: z.enum(["taken", "skipped"]), count: count }),
   // Fiche, génome et marqueurs suivis (décembre 2026) : la partie et le geste, jamais le contenu.
   "health.record_changed": z.object({
-    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation"]),
+    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation", "sleep_environment"]),
     action: z.enum(["created", "updated", "deleted"]),
   }),
   "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),
@@ -639,6 +644,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.read_reported": "Messages : lectures reportées par le Mac",
   "messages.media_changed": "Messages : pièce demandée ou reçue",
   "messages.recap_seen": "Messages : résumé consulté",
+  "engagements.changed": "Engagements : promesse, changement ou décision traité",
   "messages.alerts_changed": "Messages : alertes ou gestes réglés",
   "messages.draft_changed": "Messages : brouillon de réponse",
   "messages.send_changed": "Messages : envoi d'une réponse",
