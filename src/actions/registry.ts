@@ -173,6 +173,7 @@ const ACTIONS = {
   "mail.star.set": mail.setStarredAction,
   "mail.manage": mail.manageMailsAction,
   "mail.manage_results": mail.manageResultsAction,
+  "mail.important.ignore": mail.ignoreImportantAction,
   "mail.sender.block": mail.blockSenderAction,
   "mail.sender.unblock": mail.unblockSenderAction,
   "mail.unsubscribe.start": mail.unsubscribeAction,

@@ -21,6 +21,7 @@ import { removeSenderContext, senderContextSchema, senderSchema, setSenderContex
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
 import { readInput, setMailRead, setMailStarred, starInput } from "../domains/mail/reading";
 import { blockInput, blockSender, unblockSender } from "../domains/mail/blocked";
+import { ignoreImportant, importantIgnoreInput } from "../domains/mail/important";
 import { applyRule, removeRule, ruleApplyInput, ruleUndoInput, undoRule } from "../domains/mail/rules";
 import { startUnsubscribe, unsubscribeInput } from "../domains/mail/unsubscribe-start";
 import { manageResults, manageResultsInput } from "../domains/mail/manage-results";
@@ -321,6 +322,16 @@ export const manageResultsAction = defineAction({
   agents: "forbidden",
   input: manageResultsInput,
   run: ({ db, actor }, input) => manageResults(db, input, actor),
+});
+
+export const ignoreImportantAction = defineAction({
+  name: "mail.important.ignore",
+  module: "mails",
+  summary: "Ignorer une suggestion « Important », ou revenir sur ce refus",
+  effect: "update",
+  agents: "forbidden",
+  input: importantIgnoreInput,
+  run: ({ db, actor }, input) => ignoreImportant(db, input, actor),
 });
 
 export const blockSenderAction = defineAction({

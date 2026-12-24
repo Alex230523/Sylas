@@ -30,5 +30,5 @@ Première partie du reste à faire de la [recette V7](../communication/RECETTE.m
 ## Ce qui reste
 
 - Le blocage vit dans SYLAS : si SYLAS est arrêté, le mail reste dans la boîte du fournisseur jusqu'à la relève suivante.
-- Suggestions « Important » avec motif, Valider ou Ignorer.
+- Suggestions « Important » : livrées ensuite, [étape 11B](2026-12-24-c-v7-mails-important.md).
 - Non vérifié : un vrai compte Gmail ou Outlook ; une vraie page de désabonnement.

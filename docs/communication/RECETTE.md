@@ -59,17 +59,17 @@ d'Alex ; **Non fait** = demandé par la V7, absent du code ; **Hors périmètre*
 
 ### Mails
 
-| Réf. | Fonction                                                                                  | Résultat   | Preuve, ou ce qui manque                                                                                                                                |
-| ---- | ----------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M4   | Thèmes, fond, transparence, menu, colonnes                                                | Testé      | `v7-apparence`, `v7-recette`                                                                                                                            |
-| M5   | Vues, projets réels, 22 catégories ; projet renommé, homonyme, archivé, aucun projet      | Testé      | `v7-mails`, `v7-recette.integration`, `v7-mails-regles` (règles par fil, adresse, domaine) ; manquent les suggestions « Important » avec motif          |
-| M6   | Liste par conversation, sélection, clic droit sans ouvrir, mise en attente                | Testé      | `v7-mails-gestion`, `v7-recette`, `v7-mails-regles` (tous les résultats, se désabonner, spam, bloquer) ; jamais sur un vrai compte                      |
-| M7   | Lecture synchronisée, annulation 20 s, file durable                                       | À vérifier | `mails-lecture.integration`, `mails-gestion.integration` ; faux Gmail et faux Graph seulement                                                           |
-| M8   | Fiche flottante ; la lecture ne bouge pas ; homonymes jamais choisis                      | Testé      | `v7-fiche-flottante`, `v7-recette` ; manquent les statistiques de relation                                                                              |
-| M10  | Assistant de rédaction, FR, EN et NL, texte sensible jamais envoyé                        | Partiel    | `v7-redaction-assistant` ; « Mon style personnel » n'est pas fait ; autres zones de texte : [EDITEURS.md](EDITEURS.md)                                  |
-| M11  | Rédaction, bouton de bout en bout, capacités, signatures, versions, contrôles avant envoi | À vérifier | `v7-mails-redaction`, `-enrichi`, `-reponses`, `mails-redaction.integration` ; Outlook refuse une pièce de plus de 3 Mo ; signatures sans mise en forme |
-| M12  | En attente de réponse, réponse vue ailleurs, une seule clôture depuis deux fenêtres       | À vérifier | `mails-suivis.integration`, `v7-suivis`, `v7-recette.integration`                                                                                       |
-| M12  | Transformer en…, recherche, Aujourd'hui › À traiter                                       | Testé      | `v7-transformer`, `v7-recherche`                                                                                                                        |
+| Réf. | Fonction                                                                                  | Résultat   | Preuve, ou ce qui manque                                                                                                                                       |
+| ---- | ----------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M4   | Thèmes, fond, transparence, menu, colonnes                                                | Testé      | `v7-apparence`, `v7-recette`                                                                                                                                   |
+| M5   | Vues, projets réels, 22 catégories ; projet renommé, homonyme, archivé, aucun projet      | Testé      | `v7-mails`, `v7-recette.integration`, `v7-mails-regles` (règles par fil, adresse, domaine) ; `v7-mails-important` (suggestions avec motif, Valider ou Ignorer) |
+| M6   | Liste par conversation, sélection, clic droit sans ouvrir, mise en attente                | Testé      | `v7-mails-gestion`, `v7-recette`, `v7-mails-regles` (tous les résultats, se désabonner, spam, bloquer) ; jamais sur un vrai compte                             |
+| M7   | Lecture synchronisée, annulation 20 s, file durable                                       | À vérifier | `mails-lecture.integration`, `mails-gestion.integration` ; faux Gmail et faux Graph seulement                                                                  |
+| M8   | Fiche flottante ; la lecture ne bouge pas ; homonymes jamais choisis                      | Testé      | `v7-fiche-flottante`, `v7-recette` ; manquent les statistiques de relation                                                                                     |
+| M10  | Assistant de rédaction, FR, EN et NL, texte sensible jamais envoyé                        | Partiel    | `v7-redaction-assistant` ; « Mon style personnel » n'est pas fait ; autres zones de texte : [EDITEURS.md](EDITEURS.md)                                         |
+| M11  | Rédaction, bouton de bout en bout, capacités, signatures, versions, contrôles avant envoi | À vérifier | `v7-mails-redaction`, `-enrichi`, `-reponses`, `mails-redaction.integration` ; Outlook refuse une pièce de plus de 3 Mo ; signatures sans mise en forme        |
+| M12  | En attente de réponse, réponse vue ailleurs, une seule clôture depuis deux fenêtres       | À vérifier | `mails-suivis.integration`, `v7-suivis`, `v7-recette.integration`                                                                                              |
+| M12  | Transformer en…, recherche, Aujourd'hui › À traiter                                       | Testé      | `v7-transformer`, `v7-recherche`                                                                                                                               |
 
 ## Contrôles croisés
 
@@ -128,4 +128,4 @@ Les captures (fictives) ne sont pas dans le dépôt : la dernière commande les 
 1. **Alex** : déployer, lancer `agent.py update` puis `agent.py ecriture` sur le Mac (relève 2.1, prête depuis le 24/12), accorder les droits Slack, renouveler le secret Google
    (la production est à l'étape 07).
 2. **Ensuite, un essai réel par source**, un message ou un mail à soi-même à la fois.
-3. **À choisir** : les lignes « Non fait » et « Partiel » ci-dessus. Mails M5 et M6 complétés le 24/12 (étape 11A).
+3. **À choisir** : les lignes « Non fait » et « Partiel » ci-dessus. Mails M5 et M6 complétés le 24/12 (étapes 11A et 11B).

@@ -237,6 +237,7 @@ export const EVENT_SCHEMAS = {
   "mail.undone": z.object({ operations: count }),
   // Étape 11A : la portée et des nombres, jamais l'adresse, le projet ni la catégorie.
   "mail.sender_block_changed": z.object({ blocked: z.boolean(), scope: z.enum(["address", "domain"]), mails: count }),
+  "mail.important_suggestion_decided": z.object({ ignored: z.boolean() }),
   "mail.unsubscribe_started": z.object({ method: z.enum(["link", "mail"]) }),
   "mail.rule_changed": z.object({
     change: z.enum(["applied", "removed", "undone"]),
@@ -643,6 +644,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.star_changed": "Mails : importance modifiée",
   "mail.managed": "Mails : conversations rangées ou marquées",
   "mail.sender_block_changed": "Mails : expéditeur bloqué ou débloqué",
+  "mail.important_suggestion_decided": "Mails : suggestion « Important » ignorée ou rétablie",
   "mail.unsubscribe_started": "Mails : désabonnement demandé par Alex",
   "mail.rule_changed": "Mails : règle de classement appliquée, retirée ou annulée",
   "mail.undone": "Mails : geste annulé",

@@ -7,6 +7,8 @@ import { TransformButton } from "@/components/transform/transform-dialog";
 import { SplitPane } from "@/components/split-pane";
 import { AccountSelect } from "@/components/mail/account-select";
 import { classifyTargets } from "@/components/mail/classify-targets";
+import { ImportantSuggestions } from "@/components/mail/important-suggestions";
+import { importantSuggestions, type ImportantSuggestion } from "@/domains/mail/important";
 import { SenderTools } from "@/components/mail/sender-tools";
 import { RESULTS_MAX } from "@/domains/mail/manage-results";
 import { CategoryPicker } from "@/components/mail/category-picker";
@@ -50,7 +52,7 @@ import { requireOwnerPage } from "@/server/session";
 export const metadata = { title: "Mails" };
 
 const EMPTY: Record<ConversationView, string> = {
-  important: "Aucun fil important : seule une étoile posée à la main en fait entrer un.",
+  important: "Aucun fil important : seuls ceux que tu étoiles ou valides y entrent.",
   boite: "Boîte de réception vide.",
   "a-traiter": "Rien n'attend : aucun mail ne demande d'action, de réponse ou n'a d'échéance.",
   envoyes: "Aucun mail envoyé.",
@@ -70,6 +72,27 @@ const STATUS: Record<string, string> = {
   returned: "Retourné",
   cancelled: "Annulé",
 };
+
+/** Le motif d'une suggestion « Important », en toutes lettres. */
+function importantWhy(s: ImportantSuggestion, today: string): string {
+  const parts = s.reasons.map((r) =>
+    r === "urgent"
+      ? "jugé critique par le tri"
+      : r === "due"
+        ? s.dueOn! < today
+          ? `échéance dépassée (${formatDay(s.dueOn!)})`
+          : s.dueOn === today
+            ? "échéance aujourd'hui"
+            : `échéance ${formatDay(s.dueOn!)}`
+        : r === "reply"
+          ? "attend ta réponse"
+          : r === "action"
+            ? "demande une action"
+            : s.relation!,
+  );
+  const text = parts.join(" · ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 const PRIMARY: ConversationView[] = ["important", "boite", "a-traiter", "suivis"];
 const SECONDARY: ConversationView[] = ["envoyes", "brouillons", "en-attente", "archives", "indesirables", "corbeille", "tout"];
@@ -220,12 +243,15 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
   };
 
   const messages = conversation?.messages ?? [];
-  const [syncStates, latestCategories] = await Promise.all([
+  const importantView = view === "important" && !q && !categoryId && !projectId && !casquette;
+  const [syncStates, latestCategories, suggested, threadSuggested] = await Promise.all([
     flagSyncStates(
       pool,
       messages.map((m) => m.itemId),
     ),
     messages.length ? effectiveCategories(pool, messages.at(-1)!.itemId) : Promise.resolve([]),
+    importantView ? importantSuggestions(pool, today, { connectorId: account?.id }) : Promise.resolve([]),
+    messages.length ? importantSuggestions(pool, today, { mailId: messages.at(-1)!.itemId }) : Promise.resolve([]),
   ]);
   const threadViews: ThreadMessageView[] = messages.map((m) => ({
     id: m.itemId,
@@ -252,6 +278,13 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
   }));
 
   const targets = classifyTargets(projects, sections);
+  const suggestionView = (s: ImportantSuggestion) => ({
+    mailId: s.mailId,
+    subject: s.subject,
+    from: s.from,
+    why: importantWhy(s, today),
+    href: href({ fil: s.mailId }),
+  });
 
   const navLink = (patch: { vue?: ConversationView; projet?: string; categorie?: string }, label: string, count?: number) => (
     <Link
@@ -423,23 +456,26 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
               fallback={DEFAULT_FOLLOWUP_DAYS}
             />
           ) : (
-            <ConversationList
-              rows={list.rows.map((r) => ({
-                ...r,
-                receivedAt: r.receivedAt.toISOString(),
-                snooze: r.snooze ? { until: r.snooze.until.toISOString(), back: r.snooze.back } : null,
-              }))}
-              today={today}
-              selected={fil ?? null}
-              summaries={summaries}
-              base={href({ fil: undefined })}
-              trashView={view === "corbeille" && !categoryId && !projectId && !casquette}
-              spamView={view === "indesirables" && !q && !categoryId && !projectId && !casquette}
-              snoozeChoices={choices}
-              targets={targets}
-              results={{ total: list.total, max: RESULTS_MAX, query: listQuery }}
-              empty={q ? "Aucun mail ne contient ces mots." : categoryId || projectId || casquette ? "Aucun mail ici." : EMPTY[view]}
-            />
+            <>
+              {importantView && <ImportantSuggestions items={suggested.map(suggestionView)} />}
+              <ConversationList
+                rows={list.rows.map((r) => ({
+                  ...r,
+                  receivedAt: r.receivedAt.toISOString(),
+                  snooze: r.snooze ? { until: r.snooze.until.toISOString(), back: r.snooze.back } : null,
+                }))}
+                today={today}
+                selected={fil ?? null}
+                summaries={summaries}
+                base={href({ fil: undefined })}
+                trashView={view === "corbeille" && !categoryId && !projectId && !casquette}
+                spamView={view === "indesirables" && !q && !categoryId && !projectId && !casquette}
+                snoozeChoices={choices}
+                targets={targets}
+                results={{ total: list.total, max: RESULTS_MAX, query: listQuery }}
+                empty={q ? "Aucun mail ne contient ces mots." : categoryId || projectId || casquette ? "Aucun mail ici." : EMPTY[view]}
+              />
+            </>
           )}
         </section>
 
@@ -550,6 +586,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                 />
                 <CategoryPicker key={latest.itemId} mailId={latest.itemId} sections={sections} current={latestCategories} />
               </header>
+              <ImportantSuggestions key={`important/${latest.itemId}`} items={threadSuggested.map(suggestionView)} single />
               {conversation.older > 0 && (
                 <p className="tiny muted" role="note">
                   {conversation.older} message{conversation.older > 1 ? "s" : ""} plus ancien{conversation.older > 1 ? "s" : ""} de ce fil

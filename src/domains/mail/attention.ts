@@ -1,6 +1,7 @@
 import type { Queryable } from "../../lib/db";
 import { SNOOZED } from "./conversations";
 import { senderLabel } from "./message";
+import { senderWeights } from "./sender-weight";
 
 /**
  * Les mails qui demandent quelque chose à Alex (Communication V7, étape 10B, 12.4), chacun UNE fois avec tous ses
@@ -20,15 +21,17 @@ export type MailAttention = {
   dueOn: string | null;
   urgency: number;
   reasons: AttentionReason[];
+  /** Contact favori, très proche, ou rôle dans le projet du mail (étape 11B) : pèse dans l'ordre, jamais un motif seul. */
+  relation?: string | null;
 };
 
 /** Le poids de chaque motif, écrit une fois : l'écran explique l'ordre avec les mêmes règles. */
 const WEIGHT: Record<AttentionReason, number> = { reply: 30, due: 25, bill: 20, meeting: 20, action: 15, important: 15, document: 5 };
 
 /** L'ordre : échéance dépassée ou d'aujourd'hui d'abord, puis urgence du tri et motifs, puis le plus ancien. */
-export function attentionScore(m: Pick<MailAttention, "reasons" | "dueOn" | "urgency">, today: string): number {
+export function attentionScore(m: Pick<MailAttention, "reasons" | "dueOn" | "urgency" | "relation">, today: string): number {
   const late = m.dueOn && m.dueOn <= today ? 100 : 0;
-  return late + m.urgency * 10 + m.reasons.reduce((n, r) => n + WEIGHT[r], 0);
+  return late + m.urgency * 10 + m.reasons.reduce((n, r) => n + WEIGHT[r], 0) + (m.relation ? 12 : 0);
 }
 
 export async function mailsNeedingAttention(db: Queryable, today: string, limit = 40): Promise<MailAttention[]> {
@@ -77,6 +80,10 @@ export async function mailsNeedingAttention(db: Queryable, today: string, limit 
       [today],
     )
   ).rows;
+  const weights = await senderWeights(
+    db,
+    rows.map((r) => ({ id: r.item_id, address: r.from_address, contextId: r.context_id })),
+  );
   return rows
     .map((r): MailAttention => ({
       id: r.item_id,
@@ -89,6 +96,7 @@ export async function mailsNeedingAttention(db: Queryable, today: string, limit 
       dueOn: r.due_on,
       urgency: r.urgency ?? 1,
       reasons: ATTENTION_REASONS.filter((k) => r[k]),
+      relation: weights.get(r.item_id)?.label ?? null,
     }))
     .sort((a, b) => attentionScore(b, today) - attentionScore(a, today) || a.receivedAt.getTime() - b.receivedAt.getTime())
     .slice(0, limit);

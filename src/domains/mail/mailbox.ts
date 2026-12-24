@@ -4,6 +4,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { createItem } from "../../lib/items/items";
 import { isBlockedSender } from "./blocked";
+import { dismissImportant } from "./important";
 import { applyIncomingRules, ruledContext } from "./rules";
 import { clampBodies, mailTitle, type MailFolder, type NormalizedMessage } from "./message";
 
@@ -72,6 +73,7 @@ export async function applyRemoteMessage(client: PoolClient, ctx: ApplyContext, 
         WHERE item_id = $1`,
       [existing.item_id, message.folder, message.labels, message.isRead, message.isStarred],
     );
+    if (existing.is_starred && !message.isStarred) await starRemoved(client, existing.item_id);
     return "updated";
   }
 
@@ -169,6 +171,12 @@ export async function markRemovedRemotely(client: Queryable, connectorId: string
   return (result.rowCount ?? 0) > 0;
 }
 
+/** Une étoile retirée sur le téléphone ou dans Gmail vaut un refus, sauf si une étoile posée ici attend encore de partir. */
+async function starRemoved(client: Queryable, itemId: string): Promise<void> {
+  const still = await client.query(`SELECT 1 FROM mail_messages WHERE item_id = $1 AND is_starred`, [itemId]);
+  if (!still.rowCount) await dismissImportant(client, [itemId]);
+}
+
 /** Libellés ou dossier changés chez le fournisseur (lu, archivé, étoilé…). */
 export async function updateRemoteFlags(
   client: Queryable,
@@ -176,6 +184,12 @@ export async function updateRemoteFlags(
   providerId: string,
   flags: { folder: MailFolder; labels: string[]; isRead: boolean; isStarred: boolean },
 ): Promise<boolean> {
+  const before = (
+    await client.query<{ item_id: string }>(
+      `SELECT item_id FROM mail_messages WHERE connector_id = $1 AND provider_id = $2 AND is_starred`,
+      [connectorId, providerId],
+    )
+  ).rows[0];
   const result = await client.query(
     `UPDATE mail_messages SET folder = ${KEEP_PENDING("folder", "$3::text", "'archive', 'trash', 'untrash', 'spam', 'unspam'")}, labels = $4,
             is_read = ${KEEP_PENDING("is_read", "$5::boolean", "'mark_read', 'mark_unread'")},
@@ -184,6 +198,7 @@ export async function updateRemoteFlags(
         AND (folder, labels, is_read, is_starred) IS DISTINCT FROM ($3::text, $4::text[], $5::boolean, $6::boolean)`,
     [connectorId, providerId, flags.folder, flags.labels, flags.isRead, flags.isStarred],
   );
+  if (before && !flags.isStarred) await starRemoved(client, before.item_id);
   return (result.rowCount ?? 0) > 0;
 }
 
