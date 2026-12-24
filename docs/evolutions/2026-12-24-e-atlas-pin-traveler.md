@@ -83,7 +83,7 @@ Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se pr�
 
 ## Migration
 
-`202612241421_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`, `trip_companions`, `travel_year_reviews`, `travel_import_deposits`, `travel_import_watch` ; portée de jeton `voyages`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
+`202612241717_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`, `trip_companions`, `travel_year_reviews`, `travel_import_deposits`, `travel_import_watch` ; portée de jeton `voyages`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
 
 ## Tests
 

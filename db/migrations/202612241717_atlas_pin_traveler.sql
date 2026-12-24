@@ -1,4 +1,4 @@
--- 202612241421_atlas_pin_traveler.sql
+-- 202612241717_atlas_pin_traveler.sql
 -- Pourquoi cette migration : atlas personnel (24/12/2026). Alex importe ses exports Pin Traveler (épingles,
 -- lieux, voyages) pour que sa carte existe sans Immich ni NAS. Trois besoins :
 --   1. un lieu peut venir de Pin Traveler (`source = 'pin_traveler'`) et être un pays ou une région, pas
