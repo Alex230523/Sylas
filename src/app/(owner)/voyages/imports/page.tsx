@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
 import { ImportHistory, PinTravelerImport } from "@/components/travel/pin-traveler-import";
+import { WatchedFolder } from "@/components/travel/watched-folder";
+import { listDeposits, watchStatus } from "@/domains/travel/pin-traveler-deposits";
 import { listImportBatches } from "@/domains/travel/pin-traveler-import";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -9,13 +11,15 @@ export const metadata = { title: "Sources et imports" };
 
 /**
  * Sources et imports des Voyages (atlas, 24/12/2026) : Pin Traveler d'abord —
- * importer un export, relire l'aperçu, confirmer, annuler un lot. Les autres
+ * importer un export, relire l'aperçu, confirmer, annuler un lot ; valider ou
+ * écarter ce que le dossier surveillé du Mac a déposé. Les autres
  * sources (photos d'Immich, trajets Uber et Bolt) gardent leurs réglages ;
  * cette page dit seulement où elles sont.
  */
 export default async function TravelImportsPage() {
   await requireOwnerPage();
-  const batches = await listImportBatches(getPool());
+  const db = getPool();
+  const [batches, deposits, watch] = await Promise.all([listImportBatches(db), listDeposits(db), watchStatus(db)]);
 
   return (
     <div className="stack">
@@ -30,6 +34,14 @@ export default async function TravelImportsPage() {
         <Panel id="pin-traveler" title="Importer depuis Pin Traveler" span={12}>
           <PinTravelerImport />
         </Panel>
+        <Panel
+          id="dossier-surveille"
+          title="Dossier surveillé du Mac"
+          aside={watch.pending > 0 ? <b>{watch.pending} à valider</b> : undefined}
+          span={12}
+        >
+          <WatchedFolder status={watch} deposits={deposits} />
+        </Panel>
         <Panel id="modes" title="Modes de Pin Traveler" span={6}>
           <ul className="list" style={{ gap: 8 }}>
             <li>
@@ -40,10 +52,13 @@ export default async function TravelImportsPage() {
               </p>
             </li>
             <li>
-              <b>Dossier surveillé</b> <span className="tiny soft">· pas encore branché</span>
+              <b>Dossier surveillé</b>{" "}
+              <span className="tiny soft">
+                · {watch.paused ? "suspendu" : watch.lastSuccessAt ? "actif" : "prêt, à installer sur le Mac"}
+              </span>
               <p className="tiny soft" style={{ margin: 0 }}>
-                L&apos;agent du Mac surveillera iCloud Drive/SYLAS/Imports/PinTraveler/. L&apos;export depuis Pin Traveler restera un geste
-                manuel.
+                L&apos;agent du Mac surveille iCloud Drive/SYLAS/Imports/PinTraveler/ et dépose ici ce que tu y mets ; tu valides dans le
+                panneau ci-dessus. L&apos;export depuis Pin Traveler reste un geste manuel.
               </p>
             </li>
             <li>

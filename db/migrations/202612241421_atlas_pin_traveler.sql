@@ -14,7 +14,8 @@
 -- Les exports n'ont aucun identifiant stable : l'empreinte d'une ligne (pays, nom, position) en tient lieu.
 -- Le numéro de ligne ne sert qu'au diagnostic.
 -- Retour arrière (à la main, si la migration doit être défaite avant d'être partie sur main) :
---   DROP TABLE travel_year_reviews, trip_companions, travel_import_refs, travel_import_files, travel_import_batches;
+--   DROP TABLE travel_import_watch, travel_import_deposits, travel_year_reviews, trip_companions, travel_import_refs,
+--     travel_import_files, travel_import_batches;  puis remettre la contrainte de portée des jetons sans 'voyages'.
 --   ALTER TABLE places DROP COLUMN presence;  puis remettre les deux contraintes de 0020 et 0057.
 -- Rappel : ne plus jamais modifier ce fichier une fois appliqué (ni le renommer une fois sur main).
 
@@ -104,3 +105,38 @@ CREATE TABLE travel_year_reviews (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TRIGGER travel_year_reviews_updated_at BEFORE UPDATE ON travel_year_reviews FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Dossier surveillé (lot 6) : l'agent du Mac dépose les exports qu'Alex a mis dans son dossier iCloud, avec un
+-- jeton qui ne permet QUE ce dépôt. Un dépôt n'écrit aucun lieu : il attend la validation d'Alex. Le texte des
+-- fichiers n'est gardé que jusqu'à sa décision (appliqué ou écarté : seuls les noms restent).
+ALTER TABLE capture_tokens DROP CONSTRAINT capture_tokens_scope_check;
+ALTER TABLE capture_tokens ADD CONSTRAINT capture_tokens_scope_check
+  CHECK (scope IN ('capture','assistant','documents','sante','sport','notes','streameo','homestead','messages','voyages'));
+
+CREATE TABLE travel_import_deposits (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  source text NOT NULL DEFAULT 'pin_traveler' CHECK (source IN ('pin_traveler')),
+  received_at timestamptz NOT NULL DEFAULT now(),
+  -- Empreinte de l'ensemble des fichiers : le même dépôt envoyé deux fois ne fait qu'une ligne.
+  digest text NOT NULL UNIQUE CHECK (digest ~ '^[0-9a-f]{64}$'),
+  -- [{ "name": …, "text": … }] tant que le dépôt attend ; [{ "name": … }] ensuite.
+  files jsonb NOT NULL CHECK (jsonb_typeof(files) = 'array' AND jsonb_array_length(files) BETWEEN 1 AND 6),
+  -- `empty` : rien de nouveau dans ces fichiers, rien à décider.
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'applied', 'dismissed', 'empty')),
+  decided_at timestamptz,
+  batch_id uuid REFERENCES travel_import_batches (id) ON DELETE SET NULL,
+  -- Des comptes seulement (ce que l'aperçu annonçait à la réception).
+  summary jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX travel_import_deposits_recent ON travel_import_deposits (received_at DESC);
+
+-- L'état du dossier surveillé : une seule ligne. Aucun contenu, aucun nom de fichier.
+CREATE TABLE travel_import_watch (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  paused boolean NOT NULL DEFAULT false,
+  last_attempt_at timestamptz,
+  last_attempt_ok boolean,
+  last_success_at timestamptz,
+  last_error text CHECK (last_error IS NULL OR length(last_error) <= 200)
+);
+INSERT INTO travel_import_watch DEFAULT VALUES;

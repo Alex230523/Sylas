@@ -33,6 +33,32 @@ L'export. Dans l'application : « Export Your Pins & Trips as CSV Files » (tuto
 - **Fiche d'un lieu** : clique sur un lieu (carte, Lieux, un chiffre) pour voir ses visites, ses personnes, sa provenance d'origine et ses voisins.
 - **Exporter** : Voyages › Sources et imports › Exporter mes voyages. CSV, JSON, GeoJSON ou KML ; la colonne « Expurgé » donne une version à montrer (lieux visités, positions arrondies, sans note).
 
+## Dossier surveillé du Mac (dépôt automatique)
+
+Pour ne plus choisir les fichiers à la main : tu les poses dans un dossier iCloud, le Mac les dépose dans SYLAS, tu valides.
+
+1. **Jeton** : Réglages › Raccourcis › Créer un jeton, portée « Voyages (dossier Pin Traveler du Mac, dépôt uniquement) ». Copie-le.
+2. **Service**, dans le Terminal du Mac (le jeton est demandé sans s'afficher, et rangé dans le Trousseau) :
+
+   ```bash
+   /usr/bin/python3 -I ~/Sylas/app/mac/voyages/agent.py install
+   ```
+
+   macOS peut demander d'autoriser Python à lire iCloud Drive : accepte. Le service crée `iCloud Drive/SYLAS/Imports/PinTraveler/` avec « Traités » et « Erreurs ».
+
+3. **Usage** : exporte depuis Pin Traveler, enregistre les CSV dans ce dossier (depuis l'iPhone : Fichiers › iCloud Drive › SYLAS › Imports › PinTraveler). En une à deux minutes, Voyages › Sources et imports affiche « à valider » : « Relire et importer… », l'aperçu, puis « Confirmer l'import ». Ou « Écarter ».
+4. **État** : dans SYLAS, le panneau « Dossier surveillé du Mac » ; sur le Mac, `/usr/bin/python3 -I "$HOME/Library/Application Support/SYLAS-Voyages/agent.py" status`.
+
+| Ce que tu vois                                 | Cause                                                      | Quoi faire                                                             |
+| ---------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Le fichier reste dans le dossier               | Pas fini d'arriver, ou SYLAS injoignable                   | Attendre : nouvel essai à chaque changement et tous les quarts d'heure |
+| `jeton refusé` dans `status`                   | Jeton révoqué ou d'une autre portée                        | Nouveau jeton « Voyages », puis `agent.py token`                       |
+| `dossier surveillé suspendu`                   | Tu l'as suspendu dans SYLAS                                | « Reprendre le dossier surveillé »                                     |
+| Le fichier est dans « Erreurs »                | Pas un export Pin Traveler, trop gros (8 Mo), ou illisible | Le rouvrir ; l'importer à la main pour lire le détail                  |
+| Rien n'apparaît alors que le fichier est parti | Rien de nouveau dedans, ou déjà déposé                     | Normal ; l'historique des dépôts le dit                                |
+
+Arrêter : « Suspendre » dans SYLAS, ou `agent.py uninstall` sur le Mac (efface le jeton du Trousseau, garde le dossier et ses fichiers). Le service ne supprime jamais un fichier et ne lit rien d'autre dans iCloud. **Jamais essayé sur un Mac à ce jour** : les tests jouent le tri du dossier avec des réponses simulées.
+
 ## Sans fond de carte
 
 La liste, les pays, les imports, l'historique, les statistiques, le réseau et le bilan marchent sans fond de carte. Avec un fond posé, la carte regroupe les lieux qui se touchent sous leur nombre (clique un groupe pour l'ouvrir), et la relecture comme le réseau s'y dessinent. Pour afficher la carte elle-même : [Carte sur le NAS](carte-sur-le-nas.md) (le dossier peut être sur le Mac).
@@ -43,13 +69,13 @@ Les lieux, les lots et leur provenance sont dans la base : la sauvegarde habitue
 
 ## État des fonctions
 
-| Fonction                                                                                           | État                                        |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| Import manuel, aperçu, réimport, annulation                                                        | testé (unitaire, intégration, bout en bout) |
-| Statuts « à confirmer », « visité sans date », « souhait » sur la carte                            | testé                                       |
-| Liens « note → lieu », statistiques, chronologie et relecture                                      | testé                                       |
-| Accompagnants, réseau international, bilan annuel (diaporama, partage expurgé, PDF par impression) | testé                                       |
-| Cartes PNG et vidéo du bilan                                                                       | pas encore développé                        |
-| Fiche d'une destination, exports CSV, JSON, GeoJSON, KML (complets ou expurgés)                    | testé                                       |
-| Dossier iCloud surveillé                                                                           | pas encore développé                        |
-| Connexion directe à Pin Traveler                                                                   | bloquée : aucune interface officielle       |
+| Fonction                                                                                           | État                                                                         |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Import manuel, aperçu, réimport, annulation                                                        | testé (unitaire, intégration, bout en bout)                                  |
+| Statuts « à confirmer », « visité sans date », « souhait » sur la carte                            | testé                                                                        |
+| Liens « note → lieu », statistiques, chronologie et relecture                                      | testé                                                                        |
+| Accompagnants, réseau international, bilan annuel (diaporama, partage expurgé, PDF par impression) | testé                                                                        |
+| Cartes PNG et vidéo du bilan                                                                       | pas encore développé                                                         |
+| Fiche d'une destination, exports CSV, JSON, GeoJSON, KML (complets ou expurgés)                    | testé                                                                        |
+| Dossier iCloud surveillé (dépôt par le Mac, validation dans SYLAS)                                 | testé côté SYLAS ; agent du Mac testé en simulation, jamais lancé sur un Mac |
+| Connexion directe à Pin Traveler                                                                   | bloquée : aucune interface officielle                                        |

@@ -89,6 +89,7 @@ jobs:
         run: |
           (cd mac/messages && python3 -m unittest -v test_releve)
           (cd mac/messages/automatique && python3 -m unittest -v test_agent)
+          (cd mac/voyages && python3 -m unittest -v test_agent)
       - name: "Migrations (deux fois : la seconde ne doit rien appliquer)"
         run: npm run db:migrate && npm run db:migrate && npm run db:status
       - name: Schéma d'authentification conforme à Better Auth

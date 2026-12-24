@@ -49,7 +49,8 @@ const SHOWN = 200;
 
 const toggle = (list: string[], value: string, on: boolean) => (on ? [...new Set([...list, value])] : list.filter((v) => v !== value));
 
-export function PinTravelerImport() {
+/** `depositId` : l'aperçu porte sur un dépôt du dossier surveillé, déjà dans SYLAS ; il n'y a alors pas de fichier à choisir. */
+export function PinTravelerImport({ depositId }: { depositId?: string } = {}) {
   const action = useAction();
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<ExportFile[]>([]);
@@ -60,7 +61,11 @@ export function PinTravelerImport() {
   const look = (nextFiles: ExportFile[], nextOptions: Options) =>
     action.run(
       async () => {
-        setPreview(await api<ImportPreview>("/api/voyages/imports/apercu", { body: { files: nextFiles, options: nextOptions } }));
+        setPreview(
+          depositId
+            ? await api<ImportPreview>(`/api/voyages/imports/depots/${depositId}/apercu`, { body: { options: nextOptions } })
+            : await api<ImportPreview>("/api/voyages/imports/apercu", { body: { files: nextFiles, options: nextOptions } }),
+        );
       },
       "",
       { refresh: false },
@@ -83,7 +88,11 @@ export function PinTravelerImport() {
   const confirm = async () => {
     let message = "";
     const done = await action.run(async () => {
-      message = (await api<{ message: string }>("/api/voyages/imports", { body: { files, options } })).message;
+      message = (
+        depositId
+          ? await api<{ message: string }>(`/api/voyages/imports/depots/${depositId}`, { body: { options } })
+          : await api<{ message: string }>("/api/voyages/imports", { body: { files, options } })
+      ).message;
     });
     if (!done) return;
     setFiles([]);
@@ -113,21 +122,33 @@ export function PinTravelerImport() {
 
   return (
     <div className="stack">
-      <label className="field">
-        <span>Fichiers exportés de Pin Traveler (userPins, userPlaces, userTrips)</span>
-        <input
-          ref={input}
-          className="input"
-          type="file"
-          multiple
-          accept=".csv,text/csv,text/plain"
-          disabled={action.busy}
-          onChange={(event) => void choose(event.currentTarget.files)}
-        />
-      </label>
-      <p className="tiny soft" style={{ margin: 0 }}>
-        Choisis les trois fichiers ensemble. Rien n&apos;est écrit avant ta confirmation, rien n&apos;est jamais supprimé par un import.
-      </p>
+      {depositId ? (
+        !preview && (
+          <div>
+            <button type="button" className="btn small" disabled={action.busy} onClick={() => void look([], options)}>
+              Voir l&apos;aperçu
+            </button>
+          </div>
+        )
+      ) : (
+        <>
+          <label className="field">
+            <span>Fichiers exportés de Pin Traveler (userPins, userPlaces, userTrips)</span>
+            <input
+              ref={input}
+              className="input"
+              type="file"
+              multiple
+              accept=".csv,text/csv,text/plain"
+              disabled={action.busy}
+              onChange={(event) => void choose(event.currentTarget.files)}
+            />
+          </label>
+          <p className="tiny soft" style={{ margin: 0 }}>
+            Choisis les trois fichiers ensemble. Rien n&apos;est écrit avant ta confirmation, rien n&apos;est jamais supprimé par un import.
+          </p>
+        </>
+      )}
       <Feedback error={action.error} notice={action.notice} code={action.errorCode} />
       {action.busy && !preview && (
         <p role="status" className="tiny soft">

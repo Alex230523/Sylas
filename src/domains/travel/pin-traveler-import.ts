@@ -533,6 +533,8 @@ export async function applyPinTravelerImport(
   input: z.input<typeof importInputSchema>,
   actor: Actor,
   today = localDate(),
+  /** D'où vient le lot : un import d'Alex, ou un dépôt du dossier surveillé qu'il a validé. */
+  mode: "manual" | "watched_folder" = "manual",
 ): Promise<ImportReport> {
   const data = importInputSchema.parse(input);
   const parsed = parsePinTravelerExport(data.files);
@@ -546,8 +548,8 @@ export async function applyPinTravelerImport(
 
     const batchId = (
       await client.query<{ id: string }>(
-        `INSERT INTO travel_import_batches (source, options, summary) VALUES ('pin_traveler', $1, $2) RETURNING id`,
-        [JSON.stringify(data.options), JSON.stringify(c)],
+        `INSERT INTO travel_import_batches (source, mode, options, summary) VALUES ('pin_traveler', $3, $1, $2) RETURNING id`,
+        [JSON.stringify(data.options), JSON.stringify(c), mode],
       )
     ).rows[0]!.id;
     for (const f of preview.files) {

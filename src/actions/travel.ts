@@ -21,7 +21,8 @@ import {
 } from "../domains/travel/trips";
 import { localDate } from "../lib/time";
 import { addCompanion, companionInputSchema, removeCompanion } from "../domains/travel/companions";
-import { applyPinTravelerImport, importInputSchema, undoImportBatch } from "../domains/travel/pin-traveler-import";
+import { applyPinTravelerImport, importInputSchema, importOptionsSchema, undoImportBatch } from "../domains/travel/pin-traveler-import";
+import { applyDeposit, depositExport, depositInputSchema, dismissDeposit, setWatchPaused } from "../domains/travel/pin-traveler-deposits";
 import { importRides } from "../domains/travel/rides";
 import { reviewCustomizationSchema, saveReviewCustomization, yearSchema } from "../domains/travel/year-review-store";
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
@@ -301,4 +302,49 @@ export const saveYearReviewAction = defineAction({
   agents: "validation",
   input: z.object({ year: yearSchema, review: reviewCustomizationSchema }),
   run: ({ db, actor }, input) => saveReviewCustomization(db, input.year, input.review, actor),
+});
+
+/**
+ * Atlas, dossier surveillé : l'agent du Mac dépose, avec un jeton qui ne permet que cela. Un dépôt n'écrit aucun
+ * lieu ; c'est Alex qui le valide ou l'écarte. Une IA ne dépose rien et ne valide rien seule.
+ */
+export const depositImportAction = defineAction({
+  name: "travel.import.deposit",
+  module: "voyages",
+  summary: "Déposer un export Pin Traveler à valider (dossier surveillé du Mac)",
+  effect: "create",
+  agents: "forbidden",
+  tokenScopes: ["voyages"],
+  input: depositInputSchema,
+  run: ({ db, actor }, input) => depositExport(db, input, actor),
+});
+
+export const applyDepositAction = defineAction({
+  name: "travel.deposit.apply",
+  module: "voyages",
+  summary: "Valider un export déposé par le Mac : il devient un lot d'import",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ id, options: importOptionsSchema.prefault({}) }),
+  run: ({ db, actor }, input) => applyDeposit(db, input.id, input.options, actor, localDate()),
+});
+
+export const dismissDepositAction = defineAction({
+  name: "travel.deposit.dismiss",
+  module: "voyages",
+  summary: "Écarter un export déposé par le Mac sans rien importer",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => dismissDeposit(db, input.id, actor),
+});
+
+export const pauseWatchAction = defineAction({
+  name: "travel.watch.pause",
+  module: "voyages",
+  summary: "Suspendre ou reprendre le dossier surveillé des voyages",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ paused: z.boolean() }),
+  run: ({ db, actor }, input) => setWatchPaused(db, input.paused, actor),
 });

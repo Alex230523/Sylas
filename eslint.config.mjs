@@ -576,6 +576,11 @@ const writesGoThroughActions = {
             message: "Bilan de l'année : action « travel.year_review.save ».",
           },
           {
+            name: "@/domains/travel/pin-traveler-deposits",
+            importNames: ["depositExport", "applyDeposit", "dismissDeposit", "setWatchPaused"],
+            message: "Dossier surveillé des voyages : actions « travel.import.deposit », « travel.deposit.* » et « travel.watch.pause ».",
+          },
+          {
             name: "@/domains/hub/requests",
             importNames: ["setRequestStatus"],
             message: "État d'une demande : action « hub.request.status ».",

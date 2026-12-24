@@ -72,9 +72,18 @@ Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se pr�
 - **Réseau sur la carte** : dans Réseau, une pastille par ville et par lien (y habite, rencontré là, voyage commun), placée seulement si Voyages connaît la ville avec une position. Les autres restent dans la liste, et la page les compte.
 - **Fond de test** : `tests/e2e/atlas-carte.spec.ts` ne tourne qu'avec `SYLAS_E2E_MAP_DIR`. Ici, le fond a été assemblé à partir d'échantillons publics : les polices et icônes de `protomaps/basemaps-assets` et l'extrait d'exemple de la spécification PMTiles (`protomaps/PMTiles`, `spec/v3`), renommé `monde.pmtiles`. Il ne couvre qu'une petite zone : la couche, les groupes, les clics et les liaisons sont vérifiés ; l'allure du fond mondial complet ne l'est pas.
 
+## Lot 6 — dossier surveillé du Mac
+
+- **Le chemin** : Alex exporte depuis Pin Traveler (geste manuel) et pose les CSV dans `iCloud Drive/SYLAS/Imports/PinTraveler/`. Le service du Mac (`mac/voyages/agent.py`) attend que chaque fichier soit entièrement arrivé, l'envoie à SYLAS en HTTPS, puis le range dans « Traités » ou « Erreurs ». Dans SYLAS, le dépôt **attend** : Voyages › Sources et imports › Dossier surveillé du Mac montre le même aperçu qu'un import manuel, et seul « Confirmer l'import » écrit. « Écarter » n'écrit rien.
+- **Ce que le jeton permet** : une nouvelle portée « Voyages » (Réglages › Raccourcis). Elle n'ouvre que `POST /api/capture/voyages`, donc l'action `travel.import.deposit`. Elle ne lit rien, ne valide rien, n'importe rien ; les tests le vérifient action par action.
+- **Ce qui est gardé** : le texte des fichiers d'un dépôt reste en base tant qu'il attend, pas après (validé ou écarté : seuls les noms de fichiers restent). Des fichiers sans rien de nouveau sont notés « rien de nouveau » et leur texte n'est pas gardé. Le même envoi répété ne fait qu'une ligne.
+- **État et suspension** : dernière tentative, dernier dépôt accepté, raison du dernier refus (une phrase, jamais un contenu). « Suspendre » fait refuser les dépôts (409) : l'agent laisse alors les fichiers en place et réessaiera.
+- **Docker et iCloud** : le conteneur n'a aucun accès à iCloud. C'est le service du Mac qui pousse, et il ne lit que ce dossier, sans suivre les liens ni descendre dans les sous-dossiers. Il ne supprime jamais un fichier.
+- **Cœur** : `src/domains/travel/pin-traveler-deposits.ts` ; actions `travel.import.deposit`, `travel.deposit.apply`, `travel.deposit.dismiss`, `travel.watch.pause` ; événements `travel.import_deposited` et `travel.watch_changed` (des comptes) ; audit `travel.deposit_dismissed`. Un lot né d'un dépôt porte le mode « dossier surveillé » et s'annule comme un autre.
+
 ## Migration
 
-`202612241421_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
+`202612241421_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`, `trip_companions`, `travel_year_reviews`, `travel_import_deposits`, `travel_import_watch` ; portée de jeton `voyages`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
 
 ## Tests
 
@@ -91,24 +100,28 @@ Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se pr�
 
 - Lot 5 — unitaire : deux pins qui se toucheraient ou non (`pinsWouldOverlap`). Bout en bout `tests/e2e/atlas-carte.spec.ts` (3, avec un fond posé) : 274 lieux en couche groupée, aucun bouton par lieu, groupes et liaisons dessinés, clic sur le plus gros groupe qui zoome, relecture (2 puis 5 lieux), réseau sur la carte, aucune erreur de page, axe.
 
+- Lot 6 — Python `mac/voyages/test_agent.py` (13, dossiers temporaires et réponses simulées, joué par la CI) : fichier stable avant envoi, fichier encore en écriture ou pas descendu d'iCloud, liens et sous-dossiers ignorés, refus rangé dans « Erreurs », SYLAS injoignable ou suspendu → fichiers laissés en place puis réessai, fichier trop gros ou illisible, plus de six fichiers, BOM, deux rangements la même seconde, état sans jeton ni contenu. Intégration `tests/integration/atlas-depots.integration.ts` (11) : dépôt sans écriture, doublon, aperçu, jeton limité au dépôt, validation (lot « dossier surveillé », texte effacé), annulation du lot, rien de nouveau, écarté, fichier étranger, suspension, jeton de portée. Bout en bout : jeton créé dans Réglages, dépôt par l'API, aperçu, validation, dépôt écarté, suspension, axe.
+
 Résultats : `npm run check`, `npm run test:integration`, `npm run db:check -- origin/main`, et `npm run test:e2e -- --project=atlas-import` (26 tests avec `socle`) passent. **La chaîne de bout en bout complète n'a pas été lancée ici** (seulement `socle` et `atlas-import`) : la CI de la pull request la joue.
 
 ## Ce qui reste, dans l'ordre du prompt
 
-| Lot                                        | État    | Ce qui manque                                                                                                                                                                  |
-| ------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Dossier iCloud surveillé                   | à faire | Agent du Mac (`mac/`), transfert authentifié, dossiers en attente/traités/erreurs ; le cœur accepte déjà `mode = watched_folder`                                               |
-| Réglages › Connecteurs › Voyages           | à faire | Carte « Pin Traveler » avec mode réel, dernière tentative, dernier succès                                                                                                      |
-| Statistiques manquantes                    | à faire | Capitales et Méditerranée (référentiels), budget (Finances), souvenirs (Immich), frontières, âge à la découverte                                                               |
-| Carte : globe, filtres, couleurs réglables | à faire | Vue globe, filtres par année, pays, type et statut sur la carte, couleurs modifiables, sélection gardée d'une vue à l'autre ; fluidité à 10 000 points à mesurer sur le M1 Pro |
-| Fond de carte guidé, sans NAS              | à faire | Le chemin du fond est déjà réglable ; manque l'installation guidée (poids, licence, zoom)                                                                                      |
-| Fiche : souvenirs et souhaits détaillés    | à faire | Photos, dépenses, météo, évaluation, favori ; priorité, saison, budget et tâches d'un souhait                                                                                  |
-| Réseau : rappels                           | à faire | Pas de date de confirmation pour une adresse (le carnet n'en garde pas) ; pas de « relations masquées » dans le carnet ; rappel avant un départ non automatisé                 |
-| Bilan : images et vidéo                    | à faire | Cartes PNG, vidéo silencieuse, photo de couverture au choix ; activités sportives dans « Moments »                                                                             |
-| Automatisations, outils de l'assistant     | à faire |                                                                                                                                                                                |
-| Exports en image                           | à faire | PDF, PNG haute résolution et SVG d'une carte mondiale, annuelle, régionale ou par voyage                                                                                       |
+| Lot                                        | État                                             | Ce qui manque                                                                                                                                                                        |
+| ------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dossier iCloud surveillé                   | livré (lot 6), **agent jamais lancé sur un Mac** | À essayer sur le Mac : droits d'accès à iCloud Drive pour le service, réveil par `WatchPaths`. Pas de page « Réglages › Connecteurs » : l'état est dans Voyages › Sources et imports |
+| Statistiques manquantes                    | à faire                                          | Capitales et Méditerranée (référentiels), budget (Finances), souvenirs (Immich), frontières, âge à la découverte                                                                     |
+| Carte : globe, filtres, couleurs réglables | à faire                                          | Vue globe, filtres par année, pays, type et statut sur la carte, couleurs modifiables, sélection gardée d'une vue à l'autre ; fluidité à 10 000 points à mesurer sur le M1 Pro       |
+| Fond de carte guidé, sans NAS              | à faire                                          | Le chemin du fond est déjà réglable ; manque l'installation guidée (poids, licence, zoom)                                                                                            |
+| Fiche : souvenirs et souhaits détaillés    | à faire                                          | Photos, dépenses, météo, évaluation, favori ; priorité, saison, budget et tâches d'un souhait                                                                                        |
+| Réseau : rappels                           | à faire                                          | Pas de date de confirmation pour une adresse (le carnet n'en garde pas) ; pas de « relations masquées » dans le carnet ; rappel avant un départ non automatisé                       |
+| Bilan : images et vidéo                    | à faire                                          | Cartes PNG, vidéo silencieuse, photo de couverture au choix ; activités sportives dans « Moments »                                                                                   |
+| Automatisations, outils de l'assistant     | à faire                                          |                                                                                                                                                                                      |
+| Exports en image                           | à faire                                          | PDF, PNG haute résolution et SVG d'une carte mondiale, annuelle, régionale ou par voyage                                                                                             |
 
 ## Limites connues de ce lot
+
+- Dossier surveillé : l'agent du Mac n'a été joué qu'avec des dossiers temporaires et des réponses simulées, sous Linux. Le Trousseau, `launchctl`, le réveil par `WatchPaths` et l'autorisation d'accès à iCloud Drive pour `/usr/bin/python3` n'ont pas été essayés sur un Mac.
+- Un fichier déjà déposé puis validé n'est pas représenté s'il est redéposé à l'identique, même après l'annulation de son lot : il faut alors l'importer à la main.
 
 - La sorte est déduite de la ligne : une ville-État sort en « Région », une île ou un massif en « Ville ». Se corrige dans Lieux ; un réimport ne l'écrase pas.
 - Annuler un lot retire les lieux en les archivant (comme « Retirer »), pas en les effaçant de la base.

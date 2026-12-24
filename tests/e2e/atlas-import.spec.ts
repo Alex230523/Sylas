@@ -271,6 +271,66 @@ test("importer : un réimport ne refait rien, l'annulation dit d'abord ce qu'ell
   await expect(page.locator("#lieux-visites")).not.toContainText("Tanja Fictive");
 });
 
+test("dossier surveillé : le Mac dépose avec son jeton, rien n'est importé avant la validation, suspension", async () => {
+  await page.goto("/reglages/raccourcis");
+  await page.getByLabel("Nom de l'appareil").fill("Mac e2e · Pin Traveler");
+  await page.getByLabel("Portée").selectOption("voyages");
+  await page.getByRole("button", { name: "Créer un jeton" }).click();
+  const token = (await page.locator("code.token").textContent())!.trim();
+  const send = (text: string, bearer = token) =>
+    page.request.post("/api/capture/voyages", {
+      headers: { authorization: `Bearer ${bearer}` },
+      data: { files: [{ name: "userPins.csv", text }] },
+    });
+  const pins = (rows: string[]) => [PINS.split("\n")[0], "", ...rows, ""].join("\n");
+  const FIRST = pins(['"Baie Imaginaire","GR","Greece","","","","","37.9","23.7","false","1000.5","1","0","0",""']);
+  const places = async () => (await pool.query(`SELECT count(*)::int AS n FROM places`)).rows[0].n as number;
+  const before = await places();
+
+  expect((await send(FIRST, "sylas_cap_inconnu")).status()).toBe(401);
+  // Ce jeton ne sait que déposer : il n'ouvre pas la capture de tâches.
+  expect(
+    (await page.request.post("/api/capture", { headers: { authorization: `Bearer ${token}` }, data: { text: "Intrus" } })).status(),
+  ).toBe(401);
+  const received = await send(FIRST);
+  expect(received.status()).toBe(201);
+  expect(await received.json()).toMatchObject({ ok: true, status: "pending", duplicate: false });
+  expect((await send(FIRST)).status()).toBe(200);
+  expect((await send("pain,lait\n1,2\n")).status()).toBe(400);
+  expect(await places()).toBe(before);
+
+  await page.goto("/voyages/imports");
+  const panel = page.locator("#dossier-surveille");
+  await expect(panel).toContainText("1 à valider");
+  await expect(panel).toContainText("Dernier dépôt refusé");
+  await expectNoA11yViolations(page);
+  await panel.getByRole("button", { name: /Relire et importer/ }).click();
+  await panel.getByRole("button", { name: "Voir l'aperçu" }).click();
+  const preview = panel.getByRole("region", { name: "Aperçu avant import" });
+  await expect(preview.getByRole("status")).toContainText("1 lieu à créer");
+  expect(await places()).toBe(before);
+  await expectNoA11yViolations(page);
+  await panel.getByRole("button", { name: "Confirmer l'import" }).click();
+  await expect.poll(places).toBe(before + 1);
+  await expect(panel).toContainText("userPins.csv · importé");
+  await expect(page.locator("#historique")).toContainText("dossier surveillé");
+
+  // Un second dépôt, écarté : rien n'est écrit.
+  expect((await send(pins(['"Île Rêvée","IT","Italy","","","","","40.5","14.2","false","1000.5","1","0","0",""']))).status()).toBe(201);
+  await page.reload();
+  await panel.getByRole("button", { name: /^Écarter/ }).click();
+  await expect(panel.getByText("Dépôt écarté : rien n'a été importé.")).toBeVisible();
+  expect(await places()).toBe(before + 1);
+
+  await panel.getByRole("button", { name: "Suspendre le dossier surveillé" }).click();
+  await expect(panel.getByText("Suspendu.")).toBeVisible();
+  expect((await send(pins(['"Cap Inventé","PT","Portugal","","","","","37.1","-8.6","false","1000.5","1","0","0",""']))).status()).toBe(
+    409,
+  );
+  await panel.getByRole("button", { name: "Reprendre le dossier surveillé" }).click();
+  await expect(panel.getByRole("button", { name: "Suspendre le dossier surveillé" })).toBeVisible();
+});
+
 test("importer : sur un écran de téléphone, sans débordement", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/voyages/imports");
