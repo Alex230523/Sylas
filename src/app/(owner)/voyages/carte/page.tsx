@@ -197,8 +197,9 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
         )
       ) : (
         <p className="alert" data-tone="warning">
-          La carte hors ligne n&apos;est pas encore posée sur le NAS (fond de carte, polices et icônes dans le dossier de la carte) : suis
-          le runbook « Carte sur le NAS ». En attendant, voici la liste des lieux.
+          Le fond de carte n&apos;est pas encore posé sur ta machine (un fichier, des polices et des icônes).{" "}
+          <Link href="/reglages/carte">Installation guidée</Link> : la page te dit ce qui manque et quoi faire. En attendant, voici la liste
+          des lieux ; les filtres marchent déjà.
         </p>
       )}
       <div className="g">

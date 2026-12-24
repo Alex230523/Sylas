@@ -251,7 +251,7 @@ test("Immich : branché, photos d'un voyage passé et leurs vignettes ; la carte
     expect(errors).toEqual([]);
   } else {
     await page.goto("/voyages/carte");
-    await expect(page.getByText(/La carte hors ligne n'est pas encore posée/)).toBeVisible();
+    await expect(page.getByText(/Le fond de carte n'est pas encore posé/)).toBeVisible();
   }
   const visited = page.getByRole("region", { name: /Lieux visités/ });
   await expect(visited.getByRole("cell", { name: "Lisbon", exact: true })).toBeVisible();

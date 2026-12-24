@@ -372,6 +372,20 @@ test("dossier surveillé : le Mac dépose avec son jeton, rien n'est importé av
   await expect(panel.getByRole("button", { name: "Suspendre le dossier surveillé" })).toBeVisible();
 });
 
+test("fond de carte : sans dossier, la page guidée dit quoi faire et la carte y mène", async () => {
+  test.skip(Boolean(process.env.SYLAS_E2E_MAP_DIR), "un fond de carte est posé pour cette exécution");
+  await page.goto("/voyages/carte");
+  await page.getByRole("link", { name: "Installation guidée" }).click();
+  await expect(page.getByRole("heading", { name: "Fond de carte", level: 1 })).toBeVisible();
+  await expect(page.locator("#etat")).toContainText("À installer");
+  await expect(page.locator('[data-check="folder"]')).toHaveAttribute("data-state", "missing");
+  await expect(page.locator("#fond")).toContainText("--maxzoom=8");
+  await expect(page.getByRole("link", { name: "Ouvrir la carte" })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await page.goto("/reglages");
+  await expect(page.getByRole("link", { name: /Fond de carte/ })).toBeVisible();
+});
+
 test("importer : sur un écran de téléphone, sans débordement", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/voyages/imports");
