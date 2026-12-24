@@ -9,7 +9,7 @@ import { sendFormatOf } from "./send-format";
 import { outgoingAttachments, type OutgoingAttachment } from "./draft-attachments";
 import { inlineCid } from "./compose-doc";
 import type { Keyring } from "../../lib/crypto/field-encryption";
-import { composeDocSchema, renderHtml, renderText } from "./compose-doc";
+import { composeDocSchema, renderHtml, renderText, type Run } from "./compose-doc";
 import type { MailAddress } from "./message";
 
 /**
@@ -219,6 +219,7 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
       connector_config: { sendFormat?: unknown } | null;
       signature_choice: string;
       signature_body: string | null;
+      signature_runs: Run[] | null;
       f_from_address: string | null;
       f_from_name: string | null;
       f_to: MailAddress[] | null;
@@ -231,7 +232,7 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
               c.config->>'address' AS account_address,
               m.provider_id, m.thread_id, m.message_id_header AS original_message_id, m.references_header,
               m.from_address, m.from_name, m.sent_at, m.received_at, m.body_text, c.kind AS connector_kind, c.config AS connector_config,
-              d.signature_choice, d.signature_body,
+              d.signature_choice, d.signature_body, d.signature_runs,
               f.from_address AS f_from_address, f.from_name AS f_from_name, f.to_addresses AS f_to, f.cc_addresses AS f_cc,
               f.subject AS f_subject, coalesce(f.sent_at, f.received_at) AS f_sent_at, coalesce(f.body_text, f.snippet) AS f_body_text
          FROM mail_drafts d
@@ -263,7 +264,7 @@ async function loadReply(db: Queryable, draftId: string): Promise<LoadedReply> {
   // Un compte « texte seul » ne reçoit que la version texte (Alex l'a accepté avant l'envoi).
   const textOnly = sendFormatOf(row.connector_kind, row.connector_config) === "text";
   // Une seule signature, avant la citation ; « Aucune » n'en met pas.
-  const signature = row.signature_choice !== "none" ? row.signature_body : null;
+  const signature = row.signature_choice !== "none" && row.signature_body ? { body: row.signature_body, runs: row.signature_runs } : null;
   // Un document structuré donne les deux rendus de la même révision ; un texte d'avant reste un texte.
   const document = row.document ? composeDocSchema.parse(row.document) : null;
   return {

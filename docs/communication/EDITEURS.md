@@ -23,7 +23,7 @@ sensibles**, et d'inventorier ce qui en est exclu. État au 22/12/2026 (étape 0
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Santé (`components/health/*`), sport (`components/sport/*`)                   | Données de santé et de sport : jamais chez une IA, même pour corriger.        |
 | Citation du mail d'origine, blocs « citation », mail transféré                | Contenu reçu ou cité : on ne le modifie pas.                                  |
-| Signature (`composer-signature.tsx`, `settings/mail-signatures.tsx`)          | Texte enregistré par Alex, gardé tel quel (11.3).                             |
+| Signature (`composer-signature.tsx`, `settings/mail-signatures.tsx`)          | Texte et mise en forme enregistrés par Alex, gardés tels quels (11.3).        |
 | Boutons (libellé, adresse), tableaux, objet, destinataires                    | Champs structurés ou techniques ; adresses jamais réécrites.                  |
 | Mots de passe, codes, jetons, clés, montants structurés (finances, documents) | Champs techniques ou sensibles.                                               |
 | Chat avec SYLAS (`assistant/chat.tsx`), zone « Déposer », barre de capture    | Ce sont déjà des demandes adressées à SYLAS, pas des textes envoyés à autrui. |

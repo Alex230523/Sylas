@@ -9,6 +9,7 @@ const sig = (id: string, kind: "full" | "short", contextId: string | null = null
   connectorId: "gmail-a",
   contextId,
   kind,
+  runs: null,
   body: `${kind === "full" ? "Alex Exemple\nPrésident — Club fictif" : "Alex"}${contextId ? ` (${contextId})` : ""}`,
 });
 const all = [sig("c-full", "full"), sig("c-short", "short"), sig("t-full", "full", "tigerstorm"), sig("t-short", "short", "tigerstorm")];
@@ -94,6 +95,7 @@ describe("comparer deux versions", () => {
     subject,
     document: { v: 2, blocks },
     signatureBody,
+    signatureRuns: null,
   });
 
   it("ajouts, suppressions, déplacements, texte, mise en forme, destinations, objet et signature", () => {

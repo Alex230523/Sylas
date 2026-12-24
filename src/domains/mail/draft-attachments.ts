@@ -36,10 +36,10 @@ export const UPLOAD_MAX = 18 * 1024 * 1024;
 const MB = 1024 * 1024;
 /**
  * Ce que chaque voie d'envoi accepte. Gmail : 25 Mo par message une fois encodé, soit environ 18 Mo de fichiers.
- * Microsoft Graph : 3 Mo par pièce en envoi simple (au-delà, une session d'envoi que SYLAS ne fait pas encore).
+ * Outlook.com : la même limite ; au-delà de 3 Mo, la pièce part par morceaux (session d'envoi de Microsoft).
  */
 export function attachmentLimits(kind: string): { perFile: number; total: number; label: string } {
-  if (kind === "outlook-graph") return { perFile: 3 * MB, total: 18 * MB, label: "3 Mo par fichier, 18 Mo en tout (Outlook)" };
+  if (kind === "outlook-graph") return { perFile: 18 * MB, total: 18 * MB, label: "18 Mo en tout (Outlook)" };
   return { perFile: 18 * MB, total: 18 * MB, label: "18 Mo en tout (Gmail)" };
 }
 

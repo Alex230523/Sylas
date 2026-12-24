@@ -1,0 +1,26 @@
+/* Éditeur de signature (V7 13A), en jetons du socle (ADR 0057). */
+.editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.text {
+  min-height: 72px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  /* Le papier du mail : les couleurs se lisent ici comme chez le destinataire, même en thème sombre. */
+  background: var(--paper);
+  color: var(--paper-ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.editor .text a {
+  color: var(--paper-link);
+}
