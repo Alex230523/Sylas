@@ -13,6 +13,7 @@ L'export. Dans l'application : « Export Your Pins & Trips as CSV Files » (tuto
 3. Lis l'**aperçu**. Rien n'est écrit à ce stade.
    - _Lieux sans visite datée_ : coche « Confirmer comme visités les lieux hors liste de souhaits sans visite datée » si c'est vrai pour presque tous, puis coche les exceptions. Sans choix, ils restent sur la carte en « À confirmer ».
    - _Doublons probables_ : pour chaque paire (même nom, à quelques mètres), choisis fusionner, garder les deux, ou décider plus tard.
+   - _Lieux nommés dans une note_ : coche « Relier … à ce voyage » pour garder le lien. Ce n'est ni une étape ni une nuit.
    - _Points signalés_ : chaque ligne dit le fichier, la ligne, la cause et quoi faire.
    - _Toutes les lignes_ : tu peux en écarter une de ce lot.
 4. **Confirmer l'import**. Le message dit ce qui a été créé, rapproché, mis à jour et ce qui attend. Un import ne supprime jamais rien.
@@ -22,6 +23,9 @@ L'export. Dans l'application : « Export Your Pins & Trips as CSV Files » (tuto
 - **Réimporter** : exporte à nouveau et dépose les fichiers. Seules les nouvelles épingles sont créées. Une épingle retirée de Pin Traveler reste dans SYLAS ; un lieu que tu as retiré de SYLAS ne revient pas ; tes corrections (nom, pays, sorte, position) sont gardées.
 - **Confirmer un lieu** un par un : Voyages › Lieux, « J'y suis allé », « Souhait » ou « Remettre à confirmer ».
 - **Annuler un lot** : Sources et imports › Historique › « Annuler ce lot… ». SYLAS dit d'abord ce qui partirait et ce qui serait gardé (tout ce que tu as modifié ou relié depuis), puis attend ta confirmation.
+
+- **Lire ses chiffres** : Voyages › Statistiques. Ouvre un chiffre pour voir sa méthode et ce qui le compose. Un lieu confirmé sans date compte depuis toujours, dans aucune année.
+- **Rejouer** : Voyages › Chronologie. Seul ce qui est daté se rejoue ; donne un jour de visite à un lieu (dans Lieux) pour l'y faire entrer.
 
 ## Sans fond de carte
 
@@ -37,5 +41,6 @@ Les lieux, les lots et leur provenance sont dans la base : la sauvegarde habitue
 | ----------------------------------------------------------------------- | ------------------------------------------- |
 | Import manuel, aperçu, réimport, annulation                             | testé (unitaire, intégration, bout en bout) |
 | Statuts « à confirmer », « visité sans date », « souhait » sur la carte | testé                                       |
+| Liens « note → lieu », statistiques, chronologie et relecture           | testé                                       |
 | Dossier iCloud surveillé                                                | pas encore développé                        |
 | Connexion directe à Pin Traveler                                        | bloquée : aucune interface officielle       |

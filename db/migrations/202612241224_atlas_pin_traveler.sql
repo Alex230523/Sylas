@@ -62,8 +62,9 @@ CREATE INDEX travel_import_files_sha ON travel_import_files (sha256);
 CREATE TABLE travel_import_refs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   batch_id uuid NOT NULL REFERENCES travel_import_batches (id) ON DELETE CASCADE,
-  -- `place` et `trip` : identifiant de l'élément ; `stop` : identifiant de l'étape.
-  entity text NOT NULL CHECK (entity IN ('place', 'trip', 'stop')),
+  -- `place` et `trip` : identifiant de l'élément ; `stop` : identifiant de l'étape ; `link` : identifiant du lien
+  -- « mentionne » entre un voyage et un lieu nommé dans la note d'une étape.
+  entity text NOT NULL CHECK (entity IN ('place', 'trip', 'stop', 'link')),
   entity_id uuid NOT NULL,
   fingerprint text NOT NULL CHECK (length(fingerprint) <= 600),
   outcome text NOT NULL CHECK (outcome IN ('created', 'matched', 'updated')),

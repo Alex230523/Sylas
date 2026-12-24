@@ -65,7 +65,7 @@ test("importer : de la carte à l'aperçu, rien n'est écrit avant la confirmati
   await expect(preview.getByRole("status")).toContainText("1 en attente");
   await expect(preview.getByRole("status")).toContainText("1 voyage (2 étapes)");
   await expect(preview.getByText(/Tanja → Titwan.*11 nuits/)).toBeVisible();
-  await expect(preview.getByText(/la note nomme aussi Cabo Azul/)).toBeVisible();
+  await expect(preview.getByLabel(/Relier « Cabo Azul » à ce voyage/)).not.toBeChecked();
   await expect(preview.getByText("aucune ligne de données")).toBeVisible();
   await expect(preview.getByRole("group", { name: "Lieux sans visite datée (4)" })).toBeVisible();
   await expect(preview.getByRole("group", { name: "Doublons probables (1)" })).toBeVisible();
@@ -83,10 +83,13 @@ test("importer : confirmation des lieux sans date avec une exception, import, ca
   await preview.getByLabel("Confirmer comme visités les lieux hors liste de souhaits sans visite datée").check();
   await preview.getByText(/^Exceptions/).click();
   await preview.getByLabel(/^Cabo Azul/).check();
+  await preview.getByLabel(/Relier « Cabo Azul » à ce voyage/).check();
   await expect(preview.getByText(/^Exceptions \(1\)/)).toBeVisible();
   await preview.getByRole("button", { name: "Confirmer l'import" }).click();
   await expect(
-    page.getByText(/6 lieux créés.*1 voyage \(2 étapes\).*1 à confirmer.*1 en attente de ta décision.*Aucune suppression\./),
+    page.getByText(
+      /6 lieux créés.*1 voyage \(2 étapes\).*1 lien confirmé.*1 à confirmer.*1 en attente de ta décision.*Aucune suppression\./,
+    ),
   ).toBeVisible();
   await expect(page.getByText(/userPins\.csv \(7\)/)).toBeVisible();
 
@@ -111,6 +114,38 @@ test("importer : confirmation des lieux sans date avec une exception, import, ca
   await expect(cabo).toContainText("Visité, sans date");
 });
 
+test("statistiques et chronologie : chaque chiffre s'ouvre, les lieux sans date restent hors des années", async () => {
+  await page.goto("/voyages/statistiques");
+  await expect(page.getByRole("heading", { name: "Statistiques", level: 1 })).toBeVisible();
+  await expect(page.locator("#periode")).toContainText("Depuis toujours");
+  await expect(page.locator("#periode")).toContainText("1 voyage daté, 2 lieux avec une date");
+  await expect(page.locator("#chiffre-countries summary")).toContainText("2 / 250");
+  await expect(page.locator("#chiffre-nights summary")).toContainText("11 nuits");
+  await expect(page.locator("#chiffre-capitals summary")).toContainText("indisponible");
+  await page.locator("#chiffre-km summary").click();
+  await expect(page.locator("#chiffre-km")).toContainText("à vol d'oiseau");
+  await expect(page.locator("#chiffre-km").getByRole("link", { name: "Tanja → Titwan" })).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.locator("#annees").getByRole("link", { name: "2025" }).click();
+  await expect(page.locator("#periode")).toContainText("Année 2025");
+  // Dans une année : les visites datées seulement (le Maroc), pas les lieux confirmés sans date (la Belgique).
+  await expect(page.locator("#chiffre-countries summary")).toContainText("1 / 250");
+
+  await page.goto("/voyages/chronologie");
+  await expect(page.getByRole("heading", { name: "Chronologie", level: 1 })).toBeVisible();
+  const replay = page.getByRole("group", { name: "Relecture des voyages" });
+  await expect(replay.getByRole("link", { name: "Tanja → Titwan" })).toBeVisible();
+  await expect(replay).toContainText("Tanja Fictive ⇢ Titwan Fictive");
+  await expect(replay).toContainText("liaisons estimées");
+  await replay.getByRole("button", { name: "Lire" }).click();
+  await expect(replay.getByRole("button", { name: "Lire" })).toBeVisible();
+  await expect(page.locator("#annee-2025")).toContainText("première visite documentée : Maroc");
+  await expect(page.locator("#sans-date")).toContainText("Valdor");
+  await expect(page.locator("#sans-date")).not.toContainText("Tanja Fictive");
+  await expectNoA11yViolations(page);
+});
+
 test("importer : un réimport ne refait rien, l'annulation dit d'abord ce qu'elle ferait", async () => {
   await page.goto("/voyages/imports");
   await page.getByLabel(/Fichiers exportés de Pin Traveler/).setInputFiles(FILES);
@@ -122,7 +157,7 @@ test("importer : un réimport ne refait rien, l'annulation dit d'abord ce qu'ell
   await page.getByRole("button", { name: "Annuler ce lot…" }).click();
   // « Cabo Azul » a été confirmé à la main depuis : il est gardé.
   const undo = page.getByRole("group", { name: "Annulation du lot" });
-  await expect(undo).toContainText("5 lieux retirés ; 1 voyage retiré ; 1 gardé (modifié ou relié depuis).");
+  await expect(undo).toContainText("5 lieux retirés ; 1 voyage retiré ; 1 lien retiré ; 1 gardé (modifié ou relié depuis).");
   await undo.getByRole("button", { name: "Confirmer l'annulation" }).click();
   await expect(page.getByText(/^Lot annulé/)).toBeVisible();
   await expect(page.getByText(/annulé le/)).toBeVisible();

@@ -4,6 +4,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { archiveItem, createItem, updateItem } from "../../lib/items/items";
+import { linkItems, unlinkItems } from "../../lib/items/links";
 import { localDate } from "../../lib/time";
 import { countryName } from "./countries";
 import type { PlaceKind } from "./format";
@@ -58,6 +59,8 @@ export const importOptionsSchema = z.object({
   duplicates: z.record(fingerprint, z.enum(["defer", "keep", "merge"])).default({}),
   /** Lignes qu'Alex écarte de ce lot. */
   excluded: z.array(fingerprint).max(MAX_ROWS).default([]),
+  /** Liens confirmés entre un voyage et un lieu nommé dans la note d'une étape (clé donnée par l'aperçu). */
+  mentions: z.array(z.string().min(1).max(900)).max(2000).default([]),
 });
 export type ImportOptions = z.infer<typeof importOptionsSchema>;
 
@@ -102,7 +105,18 @@ export type StopPlan = {
   target: "pin" | "existing" | "new";
   placeId: string | null;
   /** Lieux nommés dans la note de l'étape : des liens à confirmer, jamais une étape de plus. */
-  mentions: string[];
+  mentions: MentionPlan[];
+};
+
+export type MentionPlan = {
+  /** À renvoyer dans `options.mentions` pour confirmer le lien. */
+  key: string;
+  name: string;
+  /** Le lieu visé : une épingle du lot (empreinte) ou un lieu déjà connu. */
+  fingerprint: string | null;
+  placeId: string | null;
+  /** Le voyage mentionne déjà ce lieu. */
+  linked: boolean;
 };
 
 export type TripPlan = {
@@ -114,6 +128,8 @@ export type TripPlan = {
   endsOn: string;
   nights: number;
   outcome: "new" | "known" | "removed";
+  /** Le voyage déjà en base, quand un lot précédent l'a créé. */
+  tripId: string | null;
   stops: StopPlan[];
 };
 
@@ -135,6 +151,8 @@ export type PreviewCounts = {
   tripsCreated: number;
   tripsKnown: number;
   stops: number;
+  /** Liens « mentionne » confirmés dans ce lot, pas encore en base. */
+  links: number;
 };
 
 export type ImportPreview = {
@@ -211,14 +229,24 @@ async function plan(db: Queryable, parsed: ParsedExport, options: ImportOptions)
       countryCode: r.country_code,
     });
   }
-  const tripRefs = new Map<string, { archived: boolean }>();
+  const tripRefs = new Map<string, { id: string; archived: boolean }>();
   for (const r of (
-    await db.query<{ fingerprint: string; archived: boolean }>(
-      `SELECT r.fingerprint, i.archived_at IS NOT NULL AS archived FROM travel_import_refs r JOIN items i ON i.id = r.entity_id
+    await db.query<{ fingerprint: string; id: string; archived: boolean }>(
+      `SELECT r.fingerprint, r.entity_id::text AS id, i.archived_at IS NOT NULL AS archived
+         FROM travel_import_refs r JOIN items i ON i.id = r.entity_id
         WHERE r.entity = 'trip' ORDER BY r.id`,
     )
   ).rows)
-    tripRefs.set(r.fingerprint, { archived: r.archived });
+    tripRefs.set(r.fingerprint, { id: r.id, archived: r.archived });
+  const mentioned = new Set(
+    (
+      await db.query<{ trip_id: string; place_id: string }>(
+        `SELECT from_item_id::text AS trip_id, to_item_id::text AS place_id FROM item_links
+          WHERE relation = 'mentions' AND from_item_id = ANY($1::uuid[])`,
+        [[...tripRefs.values()].map((t) => t.id)],
+      )
+    ).rows.map((l) => `${l.trip_id}>${l.place_id}`),
+  );
 
   const places = (
     await db.query<KnownPlace>(
@@ -245,6 +273,7 @@ async function plan(db: Queryable, parsed: ParsedExport, options: ImportOptions)
       endsOn: trip.endsOn,
       nights: trip.nights,
       outcome,
+      tripId: known?.id ?? null,
       stops: [],
     });
   }
@@ -368,11 +397,9 @@ async function plan(db: Queryable, parsed: ParsedExport, options: ImportOptions)
   }
 
   // Étapes : l'épingle du même endroit, sinon un lieu connu, sinon un lieu à créer.
-  const candidates = [
-    ...parsed.pins.map((p) => ({ name: p.name, countryCode: p.countryCode })),
-    ...places.map((p) => ({ name: p.title, countryCode: p.countryCode })),
-  ];
+  const confirmed = new Set(options.mentions);
   let stops = 0;
+  let links = 0;
   for (const [index, trip] of parsed.trips.entries()) {
     const target = tripPlans[index]!;
     for (const stop of trip.stops) {
@@ -380,6 +407,23 @@ async function plan(db: Queryable, parsed: ParsedExport, options: ImportOptions)
       const pin = byFingerprint.get(stop.fingerprint) ?? nearestPin(stop, pins);
       const usable = pin && pin.outcome !== "deferred" && pin.outcome !== "excluded" && pin.outcome !== "removed";
       const known = !usable ? refs.get(stop.fingerprint) : undefined;
+      // Les lieux que la note nomme : d'abord les épingles du lot, puis les lieux déjà connus du même pays.
+      const candidates = [
+        ...pins
+          .filter((p) => p.countryCode === stop.countryCode && ["new", "known", "matched", "renamed"].includes(p.outcome))
+          .map((p) => ({ name: p.name, fingerprint: p.fingerprint as string | null, placeId: p.placeId })),
+        ...(byCountry.get(stop.countryCode ?? "") ?? []).map((p) => ({
+          name: p.title,
+          fingerprint: null as string | null,
+          placeId: p.id as string | null,
+        })),
+      ];
+      const mentions = mentionsIn(stop.description, candidates, [stop.name]).map((m) => {
+        const linked = Boolean(target.tripId && m.placeId && mentioned.has(`${target.tripId}>${m.placeId}`));
+        const key = `${trip.fingerprint}>${normName(m.name)}`.slice(0, 900);
+        if (confirmed.has(key) && !linked && target.outcome !== "removed") links++;
+        return { key, name: m.name, fingerprint: m.fingerprint, placeId: m.placeId, linked };
+      });
       target.stops.push({
         line: stop.line,
         fingerprint: usable ? pin.fingerprint : stop.fingerprint,
@@ -389,11 +433,7 @@ async function plan(db: Queryable, parsed: ParsedExport, options: ImportOptions)
         nights: stop.computedNights ?? stop.nights,
         target: usable ? "pin" : known && !known.archived ? "existing" : "new",
         placeId: usable ? pin.placeId : known && !known.archived ? known.placeId : null,
-        mentions: mentionsIn(
-          stop.description,
-          candidates.filter((c) => c.countryCode === stop.countryCode),
-          [stop.name],
-        ).map((c) => c.name),
+        mentions,
       });
     }
   }
@@ -423,6 +463,7 @@ async function plan(db: Queryable, parsed: ParsedExport, options: ImportOptions)
       tripsCreated: tripPlans.filter((t) => t.outcome === "new").length,
       tripsKnown: tripPlans.filter((t) => t.outcome !== "new").length,
       stops,
+      links,
     },
   };
 }
@@ -474,6 +515,8 @@ export function importReportText(c: PreviewCounts): string {
   if (c.updated) parts.push(plural(c.updated, "mis à jour", "mis à jour"));
   if (c.known) parts.push(`${c.known} déjà là`);
   if (c.tripsCreated) parts.push(`${plural(c.tripsCreated, "voyage", "voyages")} (${plural(c.stops, "étape", "étapes")})`);
+  if (c.links)
+    parts.push(plural(c.links, "lien confirmé vers un lieu nommé dans une note", "liens confirmés vers des lieux nommés dans une note"));
   if (c.toConfirm) parts.push(`${c.toConfirm} à confirmer`);
   if (c.deferred) parts.push(`${c.deferred} en attente de ta décision`);
   if (c.rejected) parts.push(plural(c.rejected, "ligne rejetée", "lignes rejetées"));
@@ -498,7 +541,7 @@ export async function applyPinTravelerImport(
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('sylas.travel.import'))`);
     const preview = await plan(client, parsed, data.options);
     const c = preview.counts;
-    const nothing = c.created + c.matched + c.updated + c.tripsCreated === 0;
+    const nothing = c.created + c.matched + c.updated + c.tripsCreated + c.links === 0;
     if (nothing) return { batchId: null, counts: c, message: `Rien de nouveau : ${c.known} déjà là. Aucune suppression.` };
 
     const batchId = (
@@ -522,7 +565,7 @@ export async function applyPinTravelerImport(
     const placeOf = new Map<string, string>();
     const touched = new Set<string>();
     const ref = (
-      entity: "place" | "trip" | "stop",
+      entity: "place" | "trip" | "stop" | "link",
       entityId: string,
       fp: string,
       outcome: "created" | "matched" | "updated",
@@ -610,7 +653,9 @@ export async function applyPinTravelerImport(
       }
     }
 
+    const tripOf = new Map<string, string>();
     for (const [index, trip] of preview.trips.entries()) {
+      if (trip.outcome === "known" && trip.tripId) tripOf.set(trip.fingerprint, trip.tripId);
       if (trip.outcome !== "new") continue;
       const source = parsed.trips[index]!;
       const destination = [
@@ -624,6 +669,7 @@ export async function applyPinTravelerImport(
         actor,
         today,
       );
+      tripOf.set(trip.fingerprint, tripId);
       await ref(
         "trip",
         tripId,
@@ -668,6 +714,22 @@ export async function applyPinTravelerImport(
           [placeId],
         );
         await ref("stop", stopId, `${trip.fingerprint}|${position}`, "created", { tripId, placeId }, row.line);
+      }
+    }
+
+    // Liens confirmés par Alex : le voyage « mentionne » le lieu que la note nomme. Ni étape, ni nuit, ni visite.
+    const confirmedMentions = new Set(data.options.mentions);
+    for (const trip of preview.trips) {
+      const tripId = tripOf.get(trip.fingerprint);
+      if (!tripId) continue;
+      for (const stop of trip.stops) {
+        for (const mention of stop.mentions) {
+          if (!confirmedMentions.has(mention.key) || mention.linked) continue;
+          const placeId = (mention.fingerprint && placeOf.get(mention.fingerprint)) ?? mention.placeId;
+          if (!placeId) continue;
+          const { link, created } = await linkItems(client, { fromItemId: tripId, toItemId: placeId, relation: "mentions" }, actor);
+          if (created) await ref("link", link.id, mention.key, "created", { tripId, placeId }, stop.line);
+        }
       }
     }
 
@@ -741,6 +803,8 @@ export type UndoReport = {
   /** Gardés : modifiés depuis, ou reliés à autre chose (un autre voyage, une tâche, un lot plus récent). */
   placesKept: number;
   tripsKept: number;
+  /** Liens « mentionne » posés par le lot, retirés. */
+  linksRemoved: number;
 };
 
 export function undoReportText(r: UndoReport): string {
@@ -748,6 +812,7 @@ export function undoReportText(r: UndoReport): string {
     `${plural(r.placesRemoved, "lieu retiré", "lieux retirés")}`,
     `${plural(r.tripsRemoved, "voyage retiré", "voyages retirés")}`,
   ];
+  if (r.linksRemoved) parts.push(plural(r.linksRemoved, "lien retiré", "liens retirés"));
   if (r.placesRestored) parts.push(plural(r.placesRestored, "lieu rendu à son état d'avant", "lieux rendus à leur état d'avant"));
   const kept = r.placesKept + r.tripsKept;
   if (kept) parts.push(`${kept} gardé${kept > 1 ? "s" : ""} (modifié${kept > 1 ? "s" : ""} ou relié${kept > 1 ? "s" : ""} depuis)`);
@@ -782,7 +847,8 @@ export async function undoImportBatch(
                 (i.title = r.source_fields->>'title' AND t.starts_on::text = r.source_fields->>'startsOn'
                  AND t.ends_on::text = r.source_fields->>'endsOn' AND t.journal IS NULL
                  AND NOT EXISTS (SELECT 1 FROM trip_photos ph WHERE ph.trip_id = t.item_id)
-                 AND NOT EXISTS (SELECT 1 FROM item_links l WHERE l.from_item_id = t.item_id OR l.to_item_id = t.item_id)
+                 AND NOT EXISTS (SELECT 1 FROM item_links l WHERE (l.from_item_id = t.item_id OR l.to_item_id = t.item_id)
+                                    AND l.id NOT IN (SELECT entity_id FROM travel_import_refs WHERE batch_id = $1 AND entity = 'link'))
                  AND NOT EXISTS (SELECT 1 FROM trip_stops s WHERE s.trip_id = t.item_id
                                     AND s.id NOT IN (SELECT entity_id FROM travel_import_refs WHERE batch_id = $1 AND entity = 'stop'))
                  AND (SELECT count(*) FROM trip_stops s WHERE s.trip_id = t.item_id)
@@ -812,7 +878,8 @@ export async function undoImportBatch(
                 r.before IS DISTINCT FROM r.after AS changed,
                 r.before,
                 (EXISTS (SELECT 1 FROM trip_stops s WHERE s.place_id = p.item_id AND NOT (s.trip_id = ANY($2::uuid[])))
-                 OR EXISTS (SELECT 1 FROM item_links l WHERE l.from_item_id = p.item_id OR l.to_item_id = p.item_id)
+                 OR EXISTS (SELECT 1 FROM item_links l WHERE (l.from_item_id = p.item_id OR l.to_item_id = p.item_id)
+                              AND l.id NOT IN (SELECT entity_id FROM travel_import_refs WHERE batch_id = $1 AND entity = 'link'))
                  OR EXISTS (SELECT 1 FROM travel_import_refs o JOIN travel_import_batches ob ON ob.id = o.batch_id
                              WHERE o.entity = 'place' AND o.entity_id = p.item_id AND o.batch_id <> $1 AND ob.created_at > b.created_at)) AS linked
            FROM travel_import_refs r JOIN travel_import_batches b ON b.id = r.batch_id
@@ -831,15 +898,24 @@ export async function undoImportBatch(
     }
     const toRemove = [...created.values()].filter((p) => p.same && !p.linked);
     const toRestore = [...restorable.values()].filter((p) => p.same && !p.linked);
+    const links = (
+      await client.query<{ id: string }>(
+        `SELECT l.id::text AS id FROM travel_import_refs r JOIN item_links l ON l.id = r.entity_id WHERE r.batch_id = $1 AND r.entity = 'link'`,
+        [batchId],
+      )
+    ).rows.map((l) => l.id);
     const report: UndoReport = {
       placesRemoved: toRemove.length,
       tripsRemoved: tripsToRemove.length,
       placesRestored: toRestore.length,
       placesKept: created.size - toRemove.length + restorable.size - toRestore.length,
       tripsKept,
+      linksRemoved: links.length,
     };
     if (options.dryRun) return report;
 
+    for (const linkId of links) await unlinkItems(client, linkId, actor);
+    await client.query(`DELETE FROM travel_import_refs WHERE batch_id = $1 AND entity = 'link'`, [batchId]);
     for (const tripId of tripsToRemove) {
       await client.query(`DELETE FROM trip_stops WHERE trip_id = $1`, [tripId]);
       await archiveItem(client, tripId, actor);

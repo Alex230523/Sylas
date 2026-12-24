@@ -25,7 +25,7 @@ import { isModuleEnabled } from "@/lib/modules/settings";
 import { countdown, formatDateRange, nightsBetween, PLACE_KIND_LABELS, TRIP_STATUS_LABELS } from "@/domains/travel/format";
 import { listTripPhotos } from "@/domains/travel/photos";
 import { listPlaces } from "@/domains/travel/places";
-import { getTrip, tripChecklist, tripSpending } from "@/domains/travel/trips";
+import { getTrip, tripChecklist, tripMentions, tripSpending } from "@/domains/travel/trips";
 import { immichStatus } from "@/connectors/photos-accounts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -58,13 +58,14 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const today = localDate();
   const trip = await getTrip(pool, id, today);
   if (!trip) notFound();
-  const [spending, checklist, photos, tickets, places, immich] = await Promise.all([
+  const [spending, checklist, photos, tickets, places, immich, mentions] = await Promise.all([
     tripSpending(pool, id, today),
     tripChecklist(pool, id),
     listTripPhotos(pool, id, PHOTOS_SHOWN),
     listTickets(pool, { tripId: id }, today),
     listPlaces(pool),
     immichStatus(pool),
+    tripMentions(pool, id),
   ]);
   // V7 C9 : les contacts dont une adresse actuelle correspond à une étape ou à la destination (module Contacts allumé).
   const nearby = (await isModuleEnabled(pool, "crm"))
@@ -151,6 +152,18 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                 </li>
               ))}
             </ol>
+          )}
+          {mentions.length > 0 && (
+            <p className="tiny soft" style={{ margin: "12px 0 0" }}>
+              Nommés dans les notes, sans être des étapes :{" "}
+              {mentions.map((m, index) => (
+                <span key={m.id}>
+                  {index > 0 && ", "}
+                  <Link href={`/voyages/lieux#lieu-${m.id}`}>{m.name}</Link>
+                </span>
+              ))}
+              .
+            </p>
           )}
           <details style={{ marginTop: 12 }}>
             <summary className="lnk">Ajouter une étape</summary>

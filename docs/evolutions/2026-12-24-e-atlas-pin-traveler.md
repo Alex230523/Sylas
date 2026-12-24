@@ -1,8 +1,8 @@
-# Atlas personnel — import Pin Traveler (premier lot)
+# Atlas personnel — import Pin Traveler, statistiques et chronologie (lots 1 et 2)
 
 **Demande** : « Construis mon atlas dans SYLAS » (prompt du 24/12/2026, 12 pages). Faire de Voyages une carte personnelle alimentée par Pin Traveler, utilisable sur le Mac et l'iPhone sans Immich ni NAS.
 
-**Ce lot** : le premier de l'ordre de livraison demandé — un parcours complet de l'import à la carte, avec réimport et annulation. Les lots suivants sont listés en bas, avec ce qui les bloque.
+**Lot 1** : un parcours complet de l'import à la carte, avec réimport et annulation. **Lot 2** : les rapprochements (liens « note → lieu »), les statistiques et la chronologie avec relecture. Les lots suivants sont listés en bas, avec ce qui les bloque.
 
 ## Chiffres de contrôle (corrigés)
 
@@ -33,6 +33,16 @@ Ces nombres ne sont écrits nulle part dans l'application : ce sont des contrôl
 - **Interface** : Voyages › Sources et imports (`/voyages/imports`), bouton « Importer » au-dessus de la carte, lien depuis la vue d'ensemble. Sélecteur multiple (Mac) ou Fichiers (iPhone).
 - **Connexion directe** : non activée. Les tutoriels officiels (pintraveler.net/tutorials, lus le 24/12/2026) ne décrivent que l'export CSV — ni API, ni import, ni synchronisation. Aucun jeton de session, aucune interface privée, aucun envoi vers Pin Traveler.
 
+## Lot 2 — rapprochements, statistiques, chronologie
+
+- **Liens « note → lieu »** : l'aperçu propose, pour chaque lieu connu que la note d'une étape nomme, une case « Relier … à ce voyage ». Coché, le voyage « mentionne » le lieu (relation `mentions` existante) : ni étape, ni nuit, ni visite. Le lien peut se confirmer plus tard, en redéposant les mêmes fichiers ; il part avec l'annulation du lot ; la fiche du voyage le montre sous l'itinéraire.
+- **Statistiques** (`/voyages/statistiques`, `src/domains/travel/stats.ts`, pur) : chaque chiffre s'ouvre sur sa méthode et sur les lieux, pays ou voyages qui le composent, et dit sa nature (exact, estimation, indisponible). Monde : pays et territoires (sur les 250 codes ISO), continents (découpage M49, `continents.ts`), Union européenne (sur 27), lieux, villes, voyages, séjours, à confirmer, souhaits. Géographie : couverture par continent, extrêmes nord, sud, est, ouest, lieu le plus loin du domicile (indication de la source, jamais additionnée), kilomètres entre étapes à vol d'oiseau, pays le plus exploré. Temps : nuits (union des nuits des voyages, sans double compte), durée médiane et moyenne, nouveaux pays, plus longue période sans voyage, lieux hors chronologie. Tableau année par année. Filtre par années ; la page dit toujours la période et la couverture.
+- **Ce que les statistiques disent ne pas savoir** : capitales, Méditerranée (pas de référentiel), budget et souvenirs (pas encore reliés). Ces chiffres valent « indisponible », jamais zéro.
+- **Chronologie** (`/voyages/chronologie`) : les événements datés par année (voyages avec leurs étapes, visites hors voyage, première visite documentée d'un pays), et à part les lieux visités sans date. « Rejouer » : curseur, lire et pause, vitesse ×1 ×2 ×4, retour au début, précédent et suivant, compteurs cumulés ou limités à l'année. Les liaisons entre étapes sont dites estimées ; deux voyages ne sont jamais reliés. La liste par année est la version statique.
+- **Règle commune** : un lieu confirmé sans date compte depuis toujours, dans aucune année ; un lieu à confirmer ne compte nulle part.
+
+Avec les vrais exports, tout confirmé : 38 pays sur 250, 4 continents, 18 États de l'Union sur 27, 372 lieux, 1 voyage daté, 11 nuits, 131 km entre étapes à vol d'oiseau, une seule année au tableau. C'est un historique partiel et la page le dit.
+
 ## Migration
 
 `202612241224_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
@@ -44,16 +54,18 @@ Ces nombres ne sont écrits nulle part dans l'application : ce sont des contrôl
 - Bout en bout `tests/e2e/atlas-import.spec.ts` (4) : de la carte à l'aperçu, confirmation, import, carte et liste, réimport, essai puis annulation, écran de 390 px, axe.
 - Mesure (bac à sable Linux, 2 cœurs, PostgreSQL 18 embarqué) : 10 000 épingles — aperçu 0,2 s, import 22 s, réimport 0,5 s, 340 Mo. **À remesurer sur le M1 Pro.**
 
-Résultats : `npm run check` (1 127 tests), `npm run test:integration` (126 fichiers), `npm run db:check -- origin/main`, et `npm run test:e2e -- --project=atlas-import` passent. **La chaîne de bout en bout complète n'a pas été lancée ici** (seulement `socle` et `atlas-import`) : la CI de la pull request la joue.
+- Lot 2 — unitaires `tests/unit/atlas-stats.test.ts` (7) : chaque code de pays dans un seul continent, totaux de toujours et d'une période, nuits qui se chevauchent, lieu vu deux fois sans séjour inventé, distances, chiffres indisponibles, base vide, ordre de la chronologie, compteurs de la relecture. Intégration : statistiques et chronologie lues en base, lien « mentionne » confirmé puis annulé. Bout en bout : case de lien, pages Statistiques et Chronologie, période, axe.
+
+Résultats : `npm run check` (1 134 tests), `npm run test:integration` (126 fichiers, 1 011 tests), `npm run db:check -- origin/main`, et `npm run test:e2e -- --project=atlas-import` (24 tests avec `socle`) passent. **La chaîne de bout en bout complète n'a pas été lancée ici** (seulement `socle` et `atlas-import`) : la CI de la pull request la joue.
 
 ## Ce qui reste, dans l'ordre du prompt
 
 | Lot                                       | État    | Ce qui manque                                                                                                                    |
 | ----------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Liens « note → lieu » confirmés           | à faire | Proposés dans l'aperçu ; les enregistrer demande une relation (`mentions`) dans `src/lib/items/relations.ts`                     |
 | Dossier iCloud surveillé                  | à faire | Agent du Mac (`mac/`), transfert authentifié, dossiers en attente/traités/erreurs ; le cœur accepte déjà `mode = watched_folder` |
 | Réglages › Connecteurs › Voyages          | à faire | Carte « Pin Traveler » avec mode réel, dernière tentative, dernier succès                                                        |
-| Chronologie, statistiques, « rejouer »    | à faire | Dépend des dates : aujourd'hui un seul voyage est daté                                                                           |
+| Relecture animée sur la carte             | à faire | La relecture met à jour les compteurs et la liste, pas encore les repères de la carte (dépend de la couche GeoJSON)              |
+| Statistiques manquantes                   | à faire | Capitales et Méditerranée (référentiels), budget (Finances), souvenirs (Immich), frontières, âge à la découverte                 |
 | Carte à 10 000 points, globe, filtres     | à faire | Les pins sont des boutons HTML : fluide à 373, pas à 10 000 ; passer à une couche GeoJSON groupée de MapLibre                    |
 | Fond de carte guidé, sans NAS             | à faire | Le chemin du fond est déjà réglable ; manque l'installation guidée (poids, licence, zoom)                                        |
 | Fiche destination, souhaits détaillés     | à faire |                                                                                                                                  |

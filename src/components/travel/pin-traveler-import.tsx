@@ -17,10 +17,16 @@ import { api } from "../use-api";
  */
 type ExportFile = { name: string; text: string };
 type Decision = "defer" | "keep" | "merge";
-type Options = { confirmUndated: boolean; exceptions: string[]; duplicates: Record<string, Decision>; excluded: string[] };
+type Options = {
+  confirmUndated: boolean;
+  exceptions: string[];
+  duplicates: Record<string, Decision>;
+  excluded: string[];
+  mentions: string[];
+};
 type Filter = "all" | "new" | "known" | "matched" | "waiting" | "to_confirm";
 
-const EMPTY: Options = { confirmUndated: false, exceptions: [], duplicates: {}, excluded: [] };
+const EMPTY: Options = { confirmUndated: false, exceptions: [], duplicates: {}, excluded: [], mentions: [] };
 const KIND_LABELS = { pins: "épingles", places: "lieux enregistrés", trips: "voyages" } as const;
 const OUTCOME_LABELS: Record<PinPlan["outcome"], string> = {
   new: "nouveau",
@@ -88,7 +94,7 @@ export function PinTravelerImport() {
   };
 
   const c = preview?.counts;
-  const writes = c ? c.created + c.matched + c.updated + c.tripsCreated : 0;
+  const writes = c ? c.created + c.matched + c.updated + c.tripsCreated + c.links : 0;
   const confirmable =
     preview?.pins.filter((p) => p.confirmable && (p.outcome === "new" || p.outcome === "known" || p.outcome === "matched")) ?? [];
   const waiting =
@@ -250,10 +256,29 @@ export function PinTravelerImport() {
                       {stop.target === "new" ? "lieu à créer" : "relié à son épingle"}
                     </span>
                     {stop.mentions.length > 0 && (
-                      <span className="tiny soft">
-                        {" "}
-                        · la note nomme aussi {stop.mentions.join(", ")} (liens à confirmer, pas des étapes)
-                      </span>
+                      <ul className="list" style={{ gap: 2, margin: "2px 0 4px" }} aria-label={`Lieux nommés dans la note de ${stop.name}`}>
+                        {stop.mentions.map((m) => (
+                          <li key={m.key}>
+                            <label className="row" style={{ justifyContent: "flex-start", gap: 8 }}>
+                              <input
+                                type="checkbox"
+                                checked={m.linked || options.mentions.includes(m.key)}
+                                disabled={action.busy || m.linked || trip.outcome === "removed"}
+                                onChange={(event) =>
+                                  decide({ ...options, mentions: toggle(options.mentions, m.key, event.currentTarget.checked) })
+                                }
+                              />
+                              <span>
+                                Relier « {m.name} » à ce voyage
+                                <span className="tiny soft">
+                                  {" "}
+                                  · {m.linked ? "déjà relié" : "nommé dans la note ; un lien, pas une étape ni une nuit"}
+                                </span>
+                              </span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </li>
                 ))}

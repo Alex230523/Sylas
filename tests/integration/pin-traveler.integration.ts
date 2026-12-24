@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
 import { listEvents } from "@/lib/events/events";
+import { loadAtlasFacts } from "@/domains/travel/atlas";
 import { mapData } from "@/domains/travel/map";
 import { listImportBatches, previewPinTravelerImport, undoImportBatch } from "@/domains/travel/pin-traveler-import";
 import { listPlaces } from "@/domains/travel/places";
+import { buildTimeline, computeAtlasStats } from "@/domains/travel/stats";
 import { getTrip, listTrips } from "@/domains/travel/trips";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -98,7 +100,10 @@ describe("import Pin Traveler", () => {
       ["pin", 4],
     ]);
     // La note nomme deux épingles : des liens à confirmer, pas des étapes.
-    expect(trip.stops[2]!.mentions).toEqual(["Cabo Azul", "M'tiq"]);
+    expect(trip.stops[2]!.mentions.map((m) => [m.name, m.linked])).toEqual([
+      ["Cabo Azul", false],
+      ["M'tiq", false],
+    ]);
     expect(preview.anomalies.some((a) => a.code === "file_empty" && a.file === "userPlaces.csv")).toBe(true);
     expect(await livePlaces()).toBe(0);
   });
@@ -139,6 +144,22 @@ describe("import Pin Traveler", () => {
     // Deux homonymes, deux repères superposés : quatre lieux.
     expect((await listPlaces(db.pool)).filter((p) => ["Valdor", "Chebra", "Tamra"].includes(p.name))).toHaveLength(4);
 
+    // Statistiques et chronologie lues en base : un voyage daté, dix lieux hors de tout total.
+    const facts = await loadAtlasFacts(db.pool);
+    const stats = computeAtlasStats(facts, { today: TODAY });
+    const figure = (id: string) => stats.sections.flatMap((section) => section.figures).find((f) => f.id === id)!;
+    expect(figure("countries").items.map((i) => i.id)).toEqual(["MA"]);
+    expect([figure("places").value, figure("to_confirm").value, figure("nights").value, figure("trips").value]).toEqual([3, 10, 11, 1]);
+    expect(figure("km").value).toBeGreaterThan(80);
+    // La distance au domicile vient de la source (ici 1 000,5 m), jamais d'une somme.
+    expect(figure("farthest")).toMatchObject({ value: 1, nature: "estimate" });
+    expect(stats.years).toEqual([{ year: 2025, trips: 1, nights: 11, km: figure("km").value, newCountries: ["MA"], places: 3 }]);
+    const timeline = buildTimeline(facts, TODAY);
+    expect(timeline.events.map((e) => [e.kind, e.from, e.to, e.nights, e.stops.length])).toEqual([
+      ["trip", "2025-09-15", "2025-09-26", 11, 3],
+    ]);
+    expect(timeline.undated).toEqual([]);
+
     const events = await listEvents(db.pool, { limit: 500 });
     const applied = events.find((e) => e.type === "travel.import_applied")!;
     expect(applied.payload).toEqual({ places: 13, matched: 0, updated: 0, trips: 1 });
@@ -170,7 +191,7 @@ describe("import Pin Traveler", () => {
     expect(await count(`SELECT count(*)::int AS n FROM trips`)).toBe(1);
 
     const dry = await undoImportBatch(db.pool, report.batchId!, "owner", { dryRun: true });
-    expect(dry).toEqual({ placesRemoved: 0, tripsRemoved: 0, placesRestored: 9, placesKept: 0, tripsKept: 0 });
+    expect(dry).toEqual({ placesRemoved: 0, tripsRemoved: 0, placesRestored: 9, placesKept: 0, tripsKept: 0, linksRemoved: 0 });
     expect(await runAction(db.pool, owner, "travel.import.undo", { id: report.batchId! })).toEqual(dry);
     expect((await mapData(db.pool, TODAY)).pins.filter((p) => p.status === "to_confirm")).toHaveLength(10);
     expect(await livePlaces()).toBe(13);
@@ -199,7 +220,7 @@ describe("import Pin Traveler", () => {
     const { id: tripId } = await runAction(db.pool, owner, "travel.trip.create", { title: "Week-end fictif" });
     await runAction(db.pool, owner, "travel.stop.add", { tripId, stop: { placeId: second!.id } });
     const dry = await undoImportBatch(db.pool, report.batchId!, "owner", { dryRun: true });
-    expect(dry).toEqual({ placesRemoved: 8, tripsRemoved: 0, placesRestored: 0, placesKept: 2, tripsKept: 0 });
+    expect(dry).toEqual({ placesRemoved: 8, tripsRemoved: 0, placesRestored: 0, placesKept: 2, tripsKept: 0, linksRemoved: 0 });
     expect(await livePlaces()).toBe(23);
     expect(await runAction(db.pool, owner, "travel.import.undo", { id: report.batchId! })).toEqual(dry);
     expect(await livePlaces()).toBe(15);
@@ -271,9 +292,43 @@ describe("import Pin Traveler", () => {
       placesRestored: 1,
       placesKept: 0,
       tripsKept: 0,
+      linksRemoved: 0,
     });
     const restored = (await listPlaces(db.pool, { ids: [id] }))[0]!;
     expect([restored.firstVisitedOn, restored.lastVisitedOn, restored.name]).toEqual([null, null, "Lisbonne fictive"]);
+  });
+
+  it("relie au voyage un lieu nommé dans une note, sur confirmation seulement : ni étape, ni nuit, ni visite", async () => {
+    const lot = [files()[0]!, files()[2]!];
+    const preview = await previewPinTravelerImport(db.pool, { files: lot });
+    const mention = preview.trips[0]!.stops[2]!.mentions.find((m) => m.name === "Cabo Azul")!;
+    expect(preview.trips[0]).toMatchObject({ outcome: "known" });
+    expect(preview.counts.links).toBe(0);
+
+    const report = await apply({ files: lot, options: { mentions: [mention.key] } });
+    expect(report.counts).toMatchObject({ created: 0, tripsCreated: 0, links: 1 });
+    const tripId = (await listTrips(db.pool, TODAY)).find((t) => t.title === "Tanja → Titwan")!.id;
+    expect((await getTrip(db.pool, tripId, TODAY))!.itinerary).toHaveLength(3);
+    const cabo = (await listPlaces(db.pool)).find((p) => p.name === "Cabo Azul")!;
+    expect(cabo.firstVisitedOn).toBeNull();
+    expect(
+      await count(`SELECT count(*)::int AS n FROM item_links WHERE from_item_id = $1 AND to_item_id = $2 AND relation = 'mentions'`, [
+        tripId,
+        cabo.id,
+      ]),
+    ).toBe(1);
+    // Déjà relié : le même choix ne refait rien.
+    const again = await previewPinTravelerImport(db.pool, { files: lot, options: { mentions: [mention.key] } });
+    expect(again.trips[0]!.stops[2]!.mentions.find((m) => m.name === "Cabo Azul")!.linked).toBe(true);
+    expect(again.counts.links).toBe(0);
+
+    expect(await runAction(db.pool, owner, "travel.import.undo", { id: report.batchId! })).toMatchObject({
+      linksRemoved: 1,
+      placesRemoved: 0,
+      tripsRemoved: 0,
+    });
+    expect(await count(`SELECT count(*)::int AS n FROM item_links WHERE from_item_id = $1 AND relation = 'mentions'`, [tripId])).toBe(0);
+    expect((await listPlaces(db.pool)).some((p) => p.id === cabo.id)).toBe(true);
   });
 
   it("deux imports simultanés du même fichier ne créent qu'une fois", async () => {
