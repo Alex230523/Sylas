@@ -68,6 +68,8 @@ Un appareil qui écrit dans Apple Santé (par son application : Renpho Health, G
 
 Sans appareil connecté (tensiomètre simple, mètre ruban) : **Santé › Mesures › Saisir une mesure**.
 
+Ce que l'application d'un appareil n'écrit pas dans Apple Santé (masse musculaire, eau, graisse viscérale…) : exporter un CSV depuis cette application, puis **Santé › Appareils › Importer un fichier**. Tu dis ce que contient chaque colonne, tu vérifies, puis tu importes ; rien n'est écrit avant.
+
 À savoir :
 
 - Seul ce que l'application de l'appareil écrit dans Apple Santé arrive. Une balance à « 50 indicateurs » n'en écrit en général que quelques-uns (poids, graisse, masse maigre, IMC) ; le reste demandera un import de fichier (à venir).

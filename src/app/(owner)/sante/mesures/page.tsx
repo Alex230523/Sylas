@@ -43,7 +43,19 @@ const SCALARS: { kind: ScalarMetricKind; label: string }[] = [
 ];
 
 /** Composition corporelle et cardiovasculaire (ADR 0058) : seulement les sortes qu'une source branchée peut envoyer. */
-const BODY_KINDS: ObservationKind[] = ["body_fat_pct", "lean_mass", "bmi", "waist", "height"];
+// L'indice de graisse viscérale d'une marque est masqué par défaut (catalogue) : il n'est pas dans cette liste.
+const BODY_KINDS: ObservationKind[] = [
+  "body_fat_pct",
+  "lean_mass",
+  "muscle_mass",
+  "skeletal_muscle_mass",
+  "bone_mineral_mass",
+  "body_water_pct",
+  "basal_metabolic_rate",
+  "bmi",
+  "waist",
+  "height",
+];
 const CARDIO_KINDS: ObservationKind[] = ["spo2", "respiratory_rate"];
 const ENTRY_LABELS: Record<ObservationSource, string> = {
   apple_health: "Apple Santé",

@@ -125,6 +125,7 @@ const ACTIONS = {
   "health.device.update": health.updateDeviceAction,
   "health.device.remove": health.removeDeviceAction,
   "health.device.erase_data": health.eraseOriginAction,
+  "health.import.run": health.importFileAction,
   "health.observation.add": health.addObservationAction,
   "health.observation.remove": health.removeObservationAction,
   "health.sleep_environment.save": health.saveSleepEnvironmentAction,
