@@ -1,4 +1,4 @@
--- 202612241712_sante_appareils.sql
+-- 202612241951_sante_appareils.sql
 -- Pourquoi cette migration : centre des appareils de santé (cahier des charges
 -- « Santé, Sport et objets connectés », lot B). Alex note les appareils qu'il
 -- utilise (balance, montre, tensiomètre…) et par quel chemin leurs mesures

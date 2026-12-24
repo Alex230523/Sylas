@@ -17,7 +17,7 @@
 
 ## Migration
 
-`202612241712_sante_appareils.sql` : une table nouvelle (`health_devices`). À appliquer au prochain déploiement, par Alex.
+`202612241951_sante_appareils.sql` : une table nouvelle (`health_devices`). À appliquer au prochain déploiement, par Alex.
 
 ## Tests
 
