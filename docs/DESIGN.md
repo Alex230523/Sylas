@@ -167,6 +167,11 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Tuiles** de Finances, de Projets et de sport : `--tile`, `--tile-edge`, `--radius-tile`. La couleur vit dans le chiffre ou dans un liseré de 3 px.
 - **« Les 7 prochains jours »** commence aujourd'hui ; la colonne du jour est cernée de bleu et porte l'étiquette « Aujourd'hui ».
 
+### Projet ouvert et Notes (lots 3B et 3C)
+
+- **Projet en page entière** (`.project-page`) : pas de grand cadre. L'en-tête est une carte teintée à la couleur du projet (`--chip`), le titre a la taille d'un titre de page ; chaque partie (`.pw-section`) est une carte en verre ; les tuiles sont en verre, la couleur du projet n'y est qu'un liseré de 3 px. La fenêtre ouverte depuis Aujourd'hui (`.sheet.project`) ne change pas.
+- **Notes** : `.notes-layout`, les cartes à gauche et le classement (`.notes-side` : Projets, Catégories) à droite à partir de 1 100 px, en liste. Sur un écran étroit, le classement reste au-dessus des cartes, en pastilles : il vient donc d'abord dans la page.
+
 ## Apparence (Communication V7, étape 03)
 
 - **Réglages › Apparence** (`/reglages/apparence`) : thème Système (par défaut), Clair ou Sombre ; fond Aurore (par défaut), Brume, Uni ou une image importée (JPEG, PNG ou WebP, 4 Mo, recadrée au centre, privée, supprimable) ; transparence de 0 à 60 % (36 % par défaut depuis le style Givre). Chaque choix s'essaie sur la page même ; « Appliquer », « Annuler », « Réinitialiser ».

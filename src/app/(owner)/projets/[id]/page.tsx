@@ -26,7 +26,8 @@ export default async function ProjectPage({
   const data = await loadProjectWindow(id, parseRange(query.periode), parseWindowAction(query.action));
   if (!data) notFound();
   return (
-    <section className="panel" aria-labelledby="pw-title">
+    // Style Givre (lot 3B) : plus de grand cadre ; l'en-tête et chaque partie sont leurs propres cartes.
+    <section className="project-page" aria-labelledby="pw-title">
       <ProjectWindow data={data} asPage />
     </section>
   );
