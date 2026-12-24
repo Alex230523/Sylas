@@ -180,13 +180,10 @@ export default defineConfig({
     { name: "v7-recette", testMatch: "v7-recette.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11A : spam, blocage, désabonnement, règles de classement, tous les résultats.
     { name: "v7-mails-regles", testMatch: "v7-mails-regles.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
-<<<<<<< HEAD
-    // Streameo : la liste « À voir ».
-    { name: "streameo-a-voir", testMatch: "streameo-a-voir.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
-=======
     // Étape 13A : signature mise en forme, « Mon style personnel ».
     { name: "v7-mails-style", testMatch: "v7-mails-style.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
->>>>>>> origin/main
+    // Streameo : la liste « À voir ».
+    { name: "streameo-a-voir", testMatch: "streameo-a-voir.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11B : suggestions « Important ».
     { name: "v7-mails-important", testMatch: "v7-mails-important.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12A : pièces à la demande et galerie (faux Beeper, même port que v7-releve).
