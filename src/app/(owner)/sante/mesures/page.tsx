@@ -9,6 +9,7 @@ import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
 import { addDays, localDate, localTime } from "@/lib/time";
 import { DeleteRecordButton } from "@/components/health/forms";
 import { ObservationForm } from "@/components/health/observation-form";
+import { SleepEnvironmentForm } from "@/components/health/sleep-environment-form";
 import {
   comparePeriods,
   dailyValues,
@@ -20,6 +21,8 @@ import {
 } from "@/domains/health/catalog";
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
 import { readMetric } from "@/domains/health/metrics";
+import { getSleepEnvironment, sleepEnvironmentReport } from "@/domains/health/sleep-environment";
+import { AMBIENT_CLASSES, listTrackedSensors } from "@/domains/home/sensor-history";
 import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
 import { lastIgnoredDetails } from "@/domains/sport/apple-health";
 import { describeIgnored } from "@/domains/sport/health-export";
@@ -167,6 +170,18 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
       delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} bpm`,
     },
   ].filter((v) => v.compared !== null);
+  // ADR 0060 : nuits et air de la chambre, seulement si Alex l'a activé ; rien n'est lu des capteurs sinon.
+  const [sleepEnvironment, trackedSensors] = await Promise.all([getSleepEnvironment(pool), listTrackedSensors(pool)]);
+  const nightSensors = trackedSensors.filter((t) => sleepEnvironment.entityIds.includes(t.entityId));
+  const nightReport =
+    sleepEnvironment.enabled && nightSensors.length
+      ? await sleepEnvironmentReport(
+          pool,
+          sleepChart,
+          nightSensors.map((t) => t.entityId),
+        )
+      : null;
+  const ONE = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 1 });
   const byKind = new Map(SCALARS.map((s, i) => [s.kind, new Map(scalars[i]!.map((p) => [p.day, p.value]))]));
   const sleepByDay = new Map(sleep.map((p) => [p.day, p.value]));
   const days = Array.from({ length: 30 }, (_, i) => addDays(today, -i)).filter(
@@ -193,6 +208,9 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           </p>
         </div>
         <div className="cluster">
+          <Link className="lnk" href="/sante/mesures/rapport">
+            Rapport de suivi →
+          </Link>
           <Link className="lnk" href="/sante">
             Dossier de santé →
           </Link>
@@ -373,6 +391,91 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
               Les deux chiffres d&apos;une tension viennent de la même prise. Aucune interprétation : ce n&apos;est pas un avis médical.
             </p>
           </>
+        )}
+      </section>
+
+      <section className="panel stack" aria-labelledby="t-nuits">
+        <h2 id="t-nuits" className="lbl">
+          <span>Nuits et air de la chambre</span>
+          <b>{sleepEnvironment.enabled ? "activé" : "coupé"}</b>
+        </h2>
+        <p className="tiny soft">
+          Pour chaque nuit dont Apple Santé donne le coucher et le réveil, ce que les capteurs de ta chambre ont relevé entre les deux. Des
+          valeurs côte à côte, calculées ici à l&apos;ouverture de la page : elles ne disent pas qu&apos;une chose en cause une autre. Rien
+          n&apos;apparaît dans la page Maison ni chez un proche.
+        </p>
+        {nightReport &&
+          (nightReport.nights.length === 0 ? (
+            <Empty>Aucune nuit de cette période n&apos;a à la fois ses heures et assez de relevés.</Empty>
+          ) : (
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Nuits et relevés de la chambre">
+              <table className="table">
+                <caption className="sr">
+                  Par nuit : durée de sommeil et relevés des capteurs de la chambre entre le coucher et le réveil
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Nuit</th>
+                    <th scope="col" className="num">
+                      Sommeil
+                    </th>
+                    {nightSensors.map((t) => (
+                      <th key={t.entityId} scope="col" className="num">
+                        {t.name} ({t.unit})
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {nightReport.nights.slice(0, 30).map((night) => (
+                    <tr key={night.day}>
+                      <td className="mono tiny">{formatDay(night.day)}</td>
+                      <td className="num mono tiny">{formatHours(night.asleepHours)}</td>
+                      {nightSensors.map((t) => {
+                        const v = night.sensors[t.entityId];
+                        return (
+                          <td key={t.entityId} className="num mono tiny">
+                            {v ? (
+                              <>
+                                {ONE.format(v.mean)}
+                                <div className="muted">
+                                  de {ONE.format(v.min)} à {ONE.format(v.max)} · {v.readings} relevés sur {v.expected}
+                                </div>
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        {nightReport && (
+          <p className="tiny soft">
+            {nightReport.nights.length} nuit{nightReport.nights.length > 1 ? "s" : ""} rapprochée{nightReport.nights.length > 1 ? "s" : ""}{" "}
+            sur {periodLabel}. Écartées : {nightReport.withoutWindow} sans heure de coucher ou de réveil (elles ne sont pas inventées),{" "}
+            {nightReport.withoutReadings} sans assez de relevés (moins de la moitié de la nuit). La valeur principale est la moyenne de la
+            nuit.
+          </p>
+        )}
+        {trackedSensors.length === 0 ? (
+          <Empty>
+            Aucun capteur n&apos;a d&apos;historique. Choisis d&apos;abord ceux de ta chambre dans{" "}
+            <Link href="/maison#ambiance">Maison</Link>.
+          </Empty>
+        ) : (
+          <SleepEnvironmentForm
+            enabled={sleepEnvironment.enabled}
+            selected={sleepEnvironment.entityIds}
+            sensors={trackedSensors.map((t) => ({
+              entityId: t.entityId,
+              label: `${t.name} · ${AMBIENT_CLASSES[t.deviceClass]}${t.room ? ` · ${t.room}` : ""}`,
+            }))}
+          />
         )}
       </section>
 

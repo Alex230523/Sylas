@@ -330,7 +330,7 @@ export const EVENT_SCHEMAS = {
   "health.intake_recorded": z.object({ status: z.enum(["taken", "skipped"]), count: count }),
   // Fiche, génome et marqueurs suivis (décembre 2026) : la partie et le geste, jamais le contenu.
   "health.record_changed": z.object({
-    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation", "device"]),
+    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation", "sleep_environment", "device"]),
     action: z.enum(["created", "updated", "deleted"]),
   }),
   "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),

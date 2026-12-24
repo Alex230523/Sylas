@@ -109,6 +109,8 @@ export const AUDIT_ACTIONS = [
   "health.record_deleted",
   "health.genome_uploaded",
   "health.genome_deleted",
+  // ADR 0061 · Rapport de suivi sorti en fichier (période et format, jamais une valeur)
+  "health.report_exported",
   // Lot 3 · Documents (coffre chiffré et Paperless-ngx, ADR 0025)
   "documents.vault_uploaded",
   "documents.vault_downloaded",
