@@ -414,6 +414,26 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await entry.getByLabel("Valeur (cm)").fill("8250");
   await entry.getByRole("button", { name: "Enregistrer la mesure" }).click();
   await expect(entry.getByRole("alert")).toContainText("vérifie l'unité");
+  // ADR 0060 : nuits et air de la chambre — coupé par défaut, activé avec un capteur historisé, puis coupé.
+  await pool.query(
+    `INSERT INTO home_sensor_tracking (entity_id, device_class, unit, name, room)
+     VALUES ('sensor.chambre_fictive_temperature', 'temperature', '°C', 'Température chambre fictive', 'Chambre')`,
+  );
+  await page.reload();
+  const nights = page.getByRole("region", { name: "Nuits et air de la chambre" }).first();
+  await expect(nights.getByText("coupé", { exact: true })).toBeVisible();
+  await expect(nights.getByRole("table")).toHaveCount(0);
+  await nights.getByLabel(/Température chambre fictive/).check();
+  await nights.getByRole("button", { name: "Activer le rapprochement" }).click();
+  await expect(nights.getByText("activé", { exact: true })).toBeVisible();
+  // Aucun relevé fictif cette nuit-là : la page le dit, elle n'invente rien.
+  await expect(nights.getByText(/nuits? rapprochées? sur/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await nights.getByRole("button", { name: "Couper le rapprochement" }).click();
+  await expect(nights.getByText("coupé", { exact: true })).toBeVisible();
+  await pool.query(`DELETE FROM home_sensor_tracking WHERE entity_id = 'sensor.chambre_fictive_temperature'`);
+  await pool.query(`UPDATE health_sleep_environment SET entity_ids = '{}'`);
+
   // Un envoi avec une mesure inconnue : son nom et la raison, dans la zone santé seulement.
   await ingestHealthExport(pool, keyring, {
     data: { metrics: [{ name: "mesure_fictive", units: "count", data: [{ date: hae(new Date()), qty: 3 }] }] },
