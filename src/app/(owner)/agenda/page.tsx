@@ -1,12 +1,15 @@
 import Link from "next/link";
-import { formatAgo, formatDay } from "@/components/format";
+import type { CSSProperties } from "react";
+import { formatAgo, formatDay, formatDayLong } from "@/components/format";
+import { MonthGrid } from "@/components/calendar/month-grid";
 import { NewEventButton } from "@/components/calendar/new-event";
 import { toWeekSegments } from "@/components/calendar/segments";
 import { FlowSettings, FlowWeek } from "@/components/calendar/flow-panel";
 import { WeekPlanner, type FlowBand } from "@/components/calendar/week-planner";
 import { listPeople } from "@/domains/crm/people";
 import { specialDaysBetween, withoutDuplicateDays, type SpecialDay } from "@/lib/special-days";
-import { addDays, isLocalDate, localDate, localTime, startOfLocalDay, startOfWeek } from "@/lib/time";
+import { AGENDA_VIEWS, agendaHref, agendaRange, parseAgendaView, parseHiddenCalendars, toggleHidden } from "@/lib/agenda-view";
+import { addDays, localDate, localTime, startOfLocalDay } from "@/lib/time";
 import { findOverlaps, slotKey, type Slot } from "@/lib/overlaps";
 import { acceptedOverlaps, flexibleEvents } from "@/domains/calendar/overlaps";
 import type { OverlapView } from "@/components/calendar/overlap-list";
@@ -22,31 +25,52 @@ import { requireOwnerPage } from "@/server/session";
 
 export const metadata = { title: "Agenda" };
 
+const MONTH_LABEL = new Intl.DateTimeFormat("fr-BE", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** Les mots de la navigation, par vue : « la semaine précédente » mais « le jour précédent ». */
+const PERIOD_WORDS = {
+  jour: { label: "Changer de jour", previous: "← Précédent", current: "Aujourd'hui", next: "Suivant →" },
+  semaine: { label: "Changer de semaine", previous: "← Précédente", current: "Cette semaine", next: "Suivante →" },
+  mois: { label: "Changer de mois", previous: "← Précédent", current: "Ce mois", next: "Suivant →" },
+} as const;
+
 /**
- * Agenda de la semaine : Apple Calendar (deux sens) et Parasport Manager,
- * couleurs par contexte, tâches à glisser dans un créneau.
+ * Agenda : Apple Calendar (deux sens) et Parasport Manager, couleurs par contexte, tâches à glisser
+ * dans un créneau. Trois vues (jour, 7 jours, mois) et un filtre par calendrier, portés par l'adresse.
  */
-export default async function AgendaPage({ searchParams }: { searchParams: Promise<{ semaine?: string }> }) {
+export default async function AgendaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ semaine?: string; vue?: string; jour?: string; sans?: string }>;
+}) {
   await requireOwnerPage();
-  const { semaine } = await searchParams;
+  const params = await searchParams;
   const today = localDate();
-  const monday = startOfWeek(semaine && isLocalDate(semaine) ? semaine : today);
-  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const view = parseAgendaView(params.vue);
+  const range = agendaRange(view, view === "semaine" ? (params.semaine ?? params.jour) : (params.jour ?? params.semaine), today);
+  const days = range.days;
   const pool = getPool();
-  const [occurrences, calendars, tasks, connectors, pending, flowBlocks, flowTasks, contexts, people] = await Promise.all([
-    listOccurrences(pool, startOfLocalDay(monday), startOfLocalDay(addDays(monday, 7))),
+  const [allOccurrences, calendars, tasks, connectors, pending, flowBlocks, flowTasks, contexts, people] = await Promise.all([
+    listOccurrences(pool, startOfLocalDay(days[0]!), startOfLocalDay(addDays(days.at(-1)!, 1))),
     listCalendars(pool),
     listUnscheduledTasks(pool, today),
     listConnectors(pool),
     pendingChangesCount(pool),
     listFlowBlocks(pool),
-    listFlowTasks(pool, days[0]!, days[6]!),
+    listFlowTasks(pool, days[0]!, days.at(-1)!),
     listContexts(pool),
     listPeople(pool, { birthdayWithinDays: 366, sort: "birthday" }),
   ]);
+  // Filtre par calendrier : un calendrier masqué disparaît de la vue (et de ses chevauchements), rien n'est modifié.
+  const shown = calendars.filter((c) => c.syncEnabled);
+  const hidden = parseHiddenCalendars(
+    params.sans,
+    shown.map((c) => c.id),
+  );
+  const occurrences = hidden.length ? allOccurrences.filter((o) => !hidden.includes(o.calendarId)) : allOccurrences;
   // Jours fériés, fêtes et anniversaires du carnet (calculés, jamais écrits dans Apple Calendar).
   const computed: SpecialDay[] = [
-    ...specialDaysBetween(days[0]!, days[6]!),
+    ...specialDaysBetween(days[0]!, days.at(-1)!),
     ...people.flatMap((p) => {
       const b = p.birthday;
       if (!b) return [];
@@ -59,7 +83,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   // Un jour déjà porté par un événement « journée entière » d'Apple (jours fériés abonnés, anniversaires) ne s'affiche pas deux fois.
   const specials = withoutDuplicateDays(
     computed,
-    occurrences.filter((o) => o.allDay && o.status !== "cancelled").map((o) => ({ date: localDate(o.start), title: o.title })),
+    allOccurrences.filter((o) => o.allDay && o.status !== "cancelled").map((o) => ({ date: localDate(o.start), title: o.title })),
   );
   const flows: FlowBand[] = flowOccurrences(flowBlocks, days).map((o) => ({
     ...o,
@@ -102,13 +126,25 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
   // Apple Calendar d'abord (le compte d'origine), sinon le premier agenda Google (lot 20).
   const icloud = connectors.find((c) => c.kind === "icloud-caldav") ?? connectors.find((c) => c.kind === "google-caldav");
 
+  const words = PERIOD_WORDS[view];
+  const monthName = MONTH_LABEL.format(new Date(`${range.anchor}T12:00:00Z`));
+  const monthLabel = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+  const period =
+    view === "jour"
+      ? formatDayLong(days[0]!)
+      : view === "mois"
+        ? monthLabel
+        : `Semaine du ${formatDay(days[0]!)} au ${formatDay(days[6]!)}`;
+  // Le jour qu'on garde en changeant de vue.
+  const focusDay = days.includes(today) ? today : view === "mois" ? range.anchor : days[0]!;
+
   return (
     <div className="stack">
       <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
         <div>
           <h1 className="page-title">Agenda</h1>
           <p className="page-intro" style={{ marginBottom: 0 }}>
-            Semaine du {formatDay(days[0]!)} au {formatDay(days[6]!)} ·{" "}
+            {period} ·{" "}
             {icloud ? (
               <>
                 {icloud.kind === "google-caldav" ? "Google Agenda" : "Apple Calendar"} synchronisé {formatAgo(icloud.last_success_at)}
@@ -132,56 +168,117 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           {writable.length > 0 && (
             <NewEventButton
               calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
-              defaultDate={days.includes(today) ? today : days[0]!}
+              defaultDate={days.includes(today) ? today : view === "mois" ? range.anchor : days[0]!}
             />
           )}
-          <nav className="cluster" aria-label="Changer de semaine">
-            <Link className="btn small" href={`/agenda?semaine=${addDays(monday, -7)}`}>
-              ← Précédente
+          <nav className="cluster agenda-views" aria-label="Vue de l'agenda">
+            {AGENDA_VIEWS.map((v) => (
+              <Link
+                key={v.id}
+                className="btn small"
+                // On garde le jour regardé en changeant de vue ; depuis un mois, son premier jour (ou aujourd'hui s'il y est).
+                href={agendaHref(
+                  v.id,
+                  v.id === view ? (range.isCurrent ? null : range.anchor) : focusDay === today ? null : focusDay,
+                  hidden,
+                )}
+                aria-current={v.id === view ? "true" : undefined}
+              >
+                {v.label}
+              </Link>
+            ))}
+          </nav>
+          <nav className="cluster" aria-label={words.label}>
+            <Link className="btn small" href={agendaHref(view, range.previous, hidden)}>
+              {words.previous}
             </Link>
-            <Link className="btn small" href="/agenda" aria-current={monday === startOfWeek(today) ? "page" : undefined}>
-              Cette semaine
+            <Link className="btn small" href={agendaHref(view, null, hidden)} aria-current={range.isCurrent ? "page" : undefined}>
+              {words.current}
             </Link>
-            <Link className="btn small" href={`/agenda?semaine=${addDays(monday, 7)}`}>
-              Suivante →
+            <Link className="btn small" href={agendaHref(view, range.next, hidden)}>
+              {words.next}
             </Link>
           </nav>
         </div>
       </div>
 
-      <WeekPlanner
-        days={days}
-        today={today}
-        segments={toWeekSegments(occurrences, days, plannedTasks, flexible)}
-        overlaps={overlaps}
-        specials={specials}
-        flows={flows}
-        tasks={carnet}
-        canPlan={writable.length > 0}
-        calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
-      />
+      {shown.length > 1 && (
+        <nav className="cal-filters" aria-label="Calendriers affichés">
+          {shown.map((c) => {
+            const off = hidden.includes(c.id);
+            return (
+              <Link
+                key={c.id}
+                className="chip"
+                data-color=""
+                data-off={off || undefined}
+                href={agendaHref(view, range.isCurrent ? null : range.anchor, toggleHidden(hidden, c.id))}
+                aria-current={off ? undefined : "true"}
+                style={{ "--chip": c.contextColor ?? c.remoteColor ?? undefined } as CSSProperties}
+                // Le lien remplace la page sans remonter en haut : on coche plusieurs calendriers d'affilée.
+                scroll={false}
+              >
+                {c.displayName}
+                <span className="sr">{off ? " (masqué, afficher)" : " (affiché, masquer)"}</span>
+              </Link>
+            );
+          })}
+          {hidden.length > 0 && (
+            <Link className="lnk tiny" href={agendaHref(view, range.isCurrent ? null : range.anchor)} scroll={false}>
+              Tout afficher
+            </Link>
+          )}
+        </nav>
+      )}
 
-      <section className="panel" aria-labelledby="t-flow">
-        <h2 id="t-flow" className="lbl">
-          <span>Périodes de flow</span>
-        </h2>
-        <p className="tiny muted" style={{ marginTop: 0 }}>
-          Des blocs de travail concentré, gardés dans SYLAS (pas dans Apple Calendar). Glisse une tâche du carnet dedans, ou range-la ici.
-        </p>
-        {flowBlocks.length > 0 && <FlowWeek bands={flows} tasks={carnet} today={today} />}
-        <FlowSettings
-          blocks={flowBlocks.map((b) => ({
-            id: b.id,
-            label: b.label,
-            weekdays: b.weekdays,
-            startTime: b.startTime,
-            endTime: b.endTime,
-            contextId: b.contextId,
-            autoFill: b.autoFill,
-          }))}
-          contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+      {view === "mois" ? (
+        <MonthGrid
+          days={days}
+          month={range.anchor.slice(0, 7)}
+          today={today}
+          label={monthLabel}
+          segments={toWeekSegments(occurrences, days, plannedTasks, flexible)}
+          specials={specials}
+          dayHref={(day) => agendaHref("jour", day === today ? null : day, hidden)}
         />
-      </section>
+      ) : (
+        <WeekPlanner
+          days={days}
+          today={today}
+          segments={toWeekSegments(occurrences, days, plannedTasks, flexible)}
+          overlaps={overlaps}
+          specials={specials}
+          flows={flows}
+          tasks={carnet}
+          canPlan={writable.length > 0}
+          calendars={writable.map((c) => ({ id: c.id, label: c.displayName }))}
+        />
+      )}
+
+      {/* Les périodes de flow se règlent et se remplissent à la semaine ou au jour : la vue Mois reste une vue d'ensemble. */}
+      {view !== "mois" && (
+        <section className="panel" aria-labelledby="t-flow">
+          <h2 id="t-flow" className="lbl">
+            <span>Périodes de flow</span>
+          </h2>
+          <p className="tiny muted" style={{ marginTop: 0 }}>
+            Des blocs de travail concentré, gardés dans SYLAS (pas dans Apple Calendar). Glisse une tâche du carnet dedans, ou range-la ici.
+          </p>
+          {flowBlocks.length > 0 && <FlowWeek bands={flows} tasks={carnet} today={today} />}
+          <FlowSettings
+            blocks={flowBlocks.map((b) => ({
+              id: b.id,
+              label: b.label,
+              weekdays: b.weekdays,
+              startTime: b.startTime,
+              endTime: b.endTime,
+              contextId: b.contextId,
+              autoFill: b.autoFill,
+            }))}
+            contexts={contexts.map((c) => ({ id: c.id, label: c.label }))}
+          />
+        </section>
+      )}
     </div>
   );
 }
