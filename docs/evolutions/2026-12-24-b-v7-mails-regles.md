@@ -15,6 +15,8 @@ Première partie du reste à faire de la [recette V7](../communication/RECETTE.m
   notée ; si des mails arrivent encore après deux jours, la fenêtre le dit.
 - **Tous les résultats** : après « Tout sélectionner », le même geste vaut pour toute la vue ou la recherche (500 au plus).
 - Réglages › Mails liste les règles et les expéditeurs bloqués. Sur téléphone, « Annuler » n'est plus caché par la barre du bas.
+- **Messages** (défaut trouvé par la CI) : cliquer « Envoyer » enregistrait aussi le brouillon ; arrivé après l'envoi, il faisait revenir un
+  texte déjà parti. L'envoi attend maintenant cet enregistrement.
 
 ## Technique
 

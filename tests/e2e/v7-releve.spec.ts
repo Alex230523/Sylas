@@ -170,12 +170,21 @@ test("écriture activée : la lecture part jusqu'au dernier message vu, pas au-d
 });
 
 test("une réponse envoyée depuis SYLAS part une fois, telle quelle, et se confirme", async () => {
+  // Le brouillon s'enregistre lentement, juste quand « Envoyer » est cliqué : il ne doit pas revenir après l'envoi.
+  await page.route("**/api/messages/reponse/brouillon", async (route) => {
+    await new Promise((done) => setTimeout(done, 1_500));
+    await route.continue();
+  });
   await page.goto(`/messages?fil=${threadId}`);
   await composer().getByRole("textbox").fill("Oui, 2*3 gilets.");
   await composer()
     .getByRole("button", { name: /^Envoyer à / })
     .click();
   await expect(composer().getByRole("status")).toHaveText("Réponse confiée à la relève du Mac.");
+  await page.waitForTimeout(2_000);
+  await expect(composer().getByRole("status")).toHaveText("Réponse confiée à la relève du Mac.");
+  expect((await pool.query("SELECT 1 FROM message_drafts WHERE thread_id = $1", [threadId])).rows).toEqual([]);
+  await page.unroute("**/api/messages/reponse/brouillon");
   await relay(true);
   await relay(true);
   expect(writes.filter((w) => w.path.endsWith("/messages"))).toEqual([
