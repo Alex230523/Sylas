@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../use-api";
 import type { MediaFile } from "@/domains/messages/medias";
 import { tabOf } from "@/domains/messages/media-format";
+import { MediaFiling } from "./media-filing";
 import styles from "./media.module.css";
 
 /**
@@ -184,9 +185,12 @@ function Ready({ file, media, about }: { file: MediaFile; media: Media; about: s
           Ce navigateur ne sait pas ouvrir ce format. Télécharge-le.
         </p>
       )}
-      <a className={`btn small ${styles.ask}`} href={`${src}?telecharger`} download>
-        Télécharger<span className="sr"> : {label}</span>
-      </a>
+      <span className="cluster">
+        <a className={`btn small ${styles.ask}`} href={`${src}?telecharger`} download>
+          Télécharger<span className="sr"> : {label}</span>
+        </a>
+        {(file.kind === "image" || file.kind === null) && <MediaFiling fileId={file.id} about={label} />}
+      </span>
     </>
   );
 }

@@ -16,6 +16,7 @@ import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
  */
 
 const PAGES = [
+  "/recherche/fichiers",
   ...new Set([
     ...QUICK_LINKS.map((l) => l.href),
     ...[DAILY, ...SITE].flatMap((s) =>
