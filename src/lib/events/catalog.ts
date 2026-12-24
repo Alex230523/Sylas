@@ -198,6 +198,8 @@ export const EVENT_SCHEMAS = {
   }),
   "messages.read_changed": z.object({ read: z.boolean(), origin: z.enum(["vue", "geste"]), toSource: z.boolean() }),
   "messages.read_reported": z.object({ marks: count }),
+  // Étape 12A : une pièce demandée, reçue ou manquée ; jamais son nom ni sa conversation.
+  "messages.media_changed": z.object({ status: z.enum(["pending", "ready", "failed"]), files: count }),
   "messages.recap_seen": z.object({}),
   // Communication V7, étape 09E : ce qui a été réglé, jamais la cible ni l'heure.
   "messages.alerts_changed": z.object({ part: z.enum(["content", "rule", "quiet", "gestures"]) }),
@@ -633,6 +635,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
   "messages.read_changed": "Messages : lu ou non lu",
   "messages.read_reported": "Messages : lectures reportées par le Mac",
+  "messages.media_changed": "Messages : pièce demandée ou reçue",
   "messages.recap_seen": "Messages : résumé consulté",
   "messages.alerts_changed": "Messages : alertes ou gestes réglés",
   "messages.draft_changed": "Messages : brouillon de réponse",

@@ -39,16 +39,18 @@ CHROME = HOME / "Library/Application Support/Google/Chrome/NativeMessagingHosts/
 PYTHON = "/usr/bin/python3"
 KEY = b"SYLAS - Releve Beeper"
 ACCOUNT = b"messages-v1"
-VERSION = "2.1"
+VERSION = "2.2"
 # Versions de releve.py relues et validées avec cet agent (empreinte → version). On n'en ajoute une
 # qu'après relecture, dans une pull request : test_agent.py échoue si la version du dépôt n'y est pas.
 TRUSTED = {"609c21f40c5243e689a1b5a38eab788c65e63335a4cb34658eb1bd4dc60a1793": "1.0",
            # 2.0 (21/12/2026, Communication V7) : contrat 2, deux sens, groupes, pièces jointes décrites, archives.
            "11e3fb55380853b4020c0d526d359aaf19a567b9671b3d4688d610ecbf658897": "2.0",
            # 2.1 (24/12/2026, MSG8 et MSG9) : non-lus, lectures et envois ; écriture inactive sans « agent.py ecriture ».
-           "41085a206144d6066622cd8ae5cb5dbba2eadb90a920cc4c2c8c39f4a2cabf85": "2.1"}
+           "41085a206144d6066622cd8ae5cb5dbba2eadb90a920cc4c2c8c39f4a2cabf85": "2.1",
+           # 2.2 (24/12/2026, étape 12A) : un fichier demandé par Alex dans SYLAS, un à la fois ; lecture seule dans Beeper.
+           "eefc2639d7de74de577ef13ed90acd0cda991c0129969a695210b316cea30c84": "2.2"}
 REQUIRED = ("Failure", "request", "domain", "configure", "load_state", "cycle", "summary", "stamp",
-            "push_reads", "push_sends", "deliver", "literal")
+            "push_reads", "push_sends", "push_media", "deliver", "literal")
 # Un passage dure moins que l'intervalle du service (120 s) : le reste du temps, il guette les envois et les lectures.
 WATCH_UNTIL = 100
 WATCH_EVERY = 10
@@ -208,15 +210,17 @@ def synchronize(module, config):
 
 
 def watch(module, config, started):
-    """Entre deux passages : une réponse part en quelques secondes au lieu d'attendre deux minutes."""
-    if not config.get("write"):
-        return
+    """Entre deux passages : une réponse part, un fichier demandé arrive, en quelques secondes au lieu de deux minutes."""
+    steps = [module.push_sends, module.push_reads] if config.get("write") else []
+    steps.append(module.push_media)
     while True:
-        try:
-            module.push_sends(config)
-            module.push_reads(config)
-        except (module.Failure, KeyError, TypeError, AttributeError):
-            # SYLAS plus ancien, réseau coupé, réponse inattendue : le passage suivant reprendra.
+        for step in list(steps):
+            try:
+                step(config)
+            except (module.Failure, KeyError, TypeError, AttributeError):
+                # SYLAS plus ancien, réseau coupé, réponse inattendue : le passage suivant reprendra celle-là.
+                steps.remove(step)
+        if not steps:
             return
         if time.monotonic() - started + WATCH_EVERY > WATCH_UNTIL:
             return

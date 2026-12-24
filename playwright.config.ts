@@ -178,6 +178,8 @@ export default defineConfig({
     { name: "v7-mails-regles", testMatch: "v7-mails-regles.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11B : suggestions « Important ».
     { name: "v7-mails-important", testMatch: "v7-mails-important.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 12A : pièces à la demande et galerie (faux Beeper, même port que v7-releve).
+    { name: "v7-messages-medias", testMatch: "v7-messages-medias.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-suivis", testMatch: "v7-suivis.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },

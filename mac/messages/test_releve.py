@@ -342,3 +342,64 @@ class TestUnread(TestCase):
             sync_unread("a", "WhatsApp", record, END, get, send)
         sync_unread("a", "WhatsApp", record, END, get, send)
         self.assertEqual(send.call_args[0][0]["chats"][0]["unread"], 0)
+
+
+class TestMedia(TestCase):
+    CONFIG = dict(host="sylas.example.test", sylas="s", beeper="b", selected={"a": "WhatsApp"})
+    ITEM = dict(id="f1", platform="WhatsApp", chat="!fil:x", sortKey="42".zfill(40), sentAt="2026-01-01T00:01:00.000Z", index=1)
+
+    def run_media(self, message=None, asset=b"octets", item=None, account="a", stored=None):
+        from releve import push_media
+        message = {**ONE, "chatID": "!fil:x", "sortKey": "42", "attachments": [
+            dict(type="img", id="mxc://x/1"), dict(type="audio", id="mxc://x/2", srcURL="file:///tmp/x")], **(message or {})}
+        calls, uploads, reports = [], [], []
+
+        def request(host, path, token, body=None):
+            if host:
+                if body is None:
+                    return {"files": [{**self.ITEM, **(item or {})}]}
+                reports.extend(body["results"])
+                return {"failed": 1}
+            calls.append(path)
+            return {"items": [message]} if "search" in path else {"accountID": account}
+
+        read = Mock(side_effect=asset) if isinstance(asset, Exception) else Mock(return_value=asset)
+        send = Mock(side_effect=stored) if stored else Mock(side_effect=lambda host, path, token, data: uploads.append((path, data)))
+        with patch("releve.request", request), patch("releve.read_asset", read), patch("releve.upload", send):
+            count = push_media(self.CONFIG)
+        return count, uploads, reports, read, calls
+
+    def test_brings_the_asked_piece_only(self):
+        count, uploads, reports, read, calls = self.run_media()
+        self.assertEqual((count, reports), (1, []))
+        self.assertEqual(uploads, [("/api/capture/messages/medias/f1", b"octets")])
+        read.assert_called_once_with("b", "mxc://x/2")
+        self.assertIn("chatIDs=%21fil%3Ax", calls[1])
+
+    def test_never_reads_a_file_of_the_mac_nor_the_web(self):
+        for url in ("file:///etc/passwd", "https://pirate.invalid/x", "/etc/passwd", None, 12):
+            _, uploads, reports, read, _ = self.run_media(dict(attachments=[{}, dict(type="img", id=url, srcURL=url)]))
+            self.assertEqual((uploads, reports), ([], [dict(id="f1", error="introuvable")]))
+            read.assert_not_called()
+
+    def test_says_why_it_cannot_come(self):
+        from releve import MEDIA_MAX, failure
+        for kwargs, error in [
+            (dict(account="pro"), "refuse"),
+            (dict(message=dict(sortKey="43")), "introuvable"),
+            (dict(message=dict(chatID="!autre:x")), "introuvable"),
+            (dict(message=dict(isDeleted=True)), "introuvable"),
+            (dict(item=dict(index=5)), "introuvable"),
+            (dict(asset=failure("x", 404, True)), "expire"),
+            (dict(asset=b""), "expire"),
+            (dict(asset=b"0" * (MEDIA_MAX + 1)), "trop_lourd"),
+            (dict(stored=failure("x", 413, True)), "trop_lourd"),
+        ]:
+            count, uploads, reports, _, _ = self.run_media(**kwargs)
+            self.assertEqual((count, uploads, reports), (0, [], [dict(id="f1", error=error)]))
+
+    def test_beeper_closed_keeps_the_demand(self):
+        from releve import failure
+        for err in (failure("fermé"), failure("x", 500, True), failure("x", 401, True)):
+            count, uploads, reports, _, _ = self.run_media(asset=err)
+            self.assertEqual((count, uploads, reports), (0, [], []))

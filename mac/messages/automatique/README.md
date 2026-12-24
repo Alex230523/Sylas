@@ -70,6 +70,18 @@ Limites : texte seul, sans citation ni pièce jointe ; Beeper transforme le Mark
 quand l'essai montre que Beeper le comprend ; seules les 50 conversations les plus récentes de chaque compte disent leurs
 non-lus. `update`, `token`, `ecriture` et `lecture-seule` attendent la fin du passage en cours, jusqu'à deux minutes.
 
+## Relève 2.2 : photos, vocaux et fichiers à la demande (24/12/2026)
+
+`agent.py update` installe la version 2.2. Aucun nouveau jeton : lire un fichier est une lecture, `ecriture` n'est pas
+nécessaire.
+
+- Quand tu demandes une pièce dans SYLAS, la relève retrouve **ce** message dans **cette** conversation, lit la pièce dans le
+  Beeper du Mac et la dépose dans SYLAS. Une à la fois, 20 Mo au plus, jamais d'avance.
+- Elle vérifie toutes les dix secondes entre deux passages : un fichier arrive en général en moins de vingt secondes.
+- Elle n'accepte que les adresses internes de Beeper (`mxc://`, `localmxc://`), prises dans le message lui-même. SYLAS ne peut
+  pas lui faire lire un fichier du Mac ni une adresse du Web, et un compte non choisi est refusé.
+- Beeper fermé : la demande attend, deux jours au plus.
+
 ## Passer de la version 1 à la version 2
 
 Après la mise à jour de SYLAS sur le Mac (le dépôt `~/Sylas/app` contient alors l'agent 2) :

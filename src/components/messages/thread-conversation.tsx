@@ -8,6 +8,9 @@ import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
 import type { Gestures } from "@/domains/messages/alert-rules";
 import { ThreadAlertChoice, type AlertChoice } from "./alert-mode";
+import type { MediaFile } from "@/domains/messages/medias";
+import { MediaGallery } from "./media-gallery";
+import { mediaLabel, MediaPiece, type Media } from "./media-piece";
 import { SWIPE_DISTANCE, useGestures } from "./gestures";
 
 /**
@@ -20,13 +23,14 @@ import { SWIPE_DISTANCE, useGestures } from "./gestures";
  * dernier message affiché l'est vraiment, un court instant ; le curseur ne recule jamais. Ni la relève, ni le
  * survol, ni la liste ne marquent rien. Aucun accusé n'est envoyé à qui que ce soit.
  */
-type Media = { type: string; name?: string; size?: number; mime?: string; duration?: number; voice?: boolean };
 type Entry = {
   id: string;
   direction: "in" | "out";
   author: string | null;
   text: string;
   media: Media[];
+  /** Les pièces déjà demandées à la relève du Mac, et où elles en sont. */
+  files: MediaFile[];
   kind: string;
   sentAt: string;
   editedAt: string | null;
@@ -61,16 +65,6 @@ function withLinks(text: string): ReactNode[] {
     ),
   );
 }
-
-const sizeLabel = (bytes?: number) =>
-  bytes === undefined
-    ? null
-    : bytes < 1024
-      ? `${bytes} o`
-      : bytes < 1048576
-        ? `${Math.round(bytes / 1024)} Ko`
-        : `${(bytes / 1048576).toFixed(1)} Mo`;
-const MEDIA_LABELS: Record<string, string> = { image: "Image", video: "Vidéo", audio: "Audio", file: "Fichier", other: "Pièce jointe" };
 
 export function ThreadConversation({
   threadId,
@@ -127,6 +121,7 @@ export function ThreadConversation({
   const [query, setQuery] = useState("");
   const [hit, setHit] = useState(0);
   const [infos, setInfos] = useState(false);
+  const [gallery, setGallery] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const origin = useRef<number | null>(null);
@@ -195,6 +190,8 @@ export function ThreadConversation({
   // Un lien vers un message précis (`#bulle-…`, étape 10B) : on remonte jusqu'à lui, dix pages au plus, puis on le montre.
   const wanted = useRef(typeof window === "undefined" ? "" : (/^#bulle-([0-9a-f-]{36})$/.exec(window.location.hash)?.[1] ?? ""));
   const pagesUp = useRef(0);
+  const maxPagesUp = useRef(10);
+  const [seeking, setSeeking] = useState<"" | "oui" | "trop-loin">("");
   useEffect(() => {
     if (!wanted.current || !entries.length) return;
     const node = document.getElementById(`bulle-${wanted.current}`);
@@ -203,13 +200,30 @@ export function ThreadConversation({
       atBottom.current = false;
       node.dataset.target = "true";
       node.scrollIntoView({ block: "center" });
-    } else if (hasMore && pagesUp.current < 10) {
+
+      setSeeking("");
+    } else if (hasMore && pagesUp.current < maxPagesUp.current) {
       pagesUp.current += 1;
       void loadOlder(entries[0]!);
-    } else wanted.current = "";
+    } else {
+      wanted.current = "";
+      setSeeking((now) => (now ? "trop-loin" : now));
+    }
     // `loadOlder` change à chaque rendu ; seule l'arrivée de messages relance la recherche.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries, hasMore]);
+
+  /** Depuis la galerie : le message, en remontant plus loin que pour un simple lien (2 000 messages au plus). */
+  const reveal = (id: string) => {
+    setGallery(false);
+    document.querySelectorAll('[data-target="true"]').forEach((n) => n.removeAttribute("data-target"));
+    wanted.current = id;
+    pagesUp.current = 0;
+    maxPagesUp.current = 50;
+    setSeeking("oui");
+    // Une nouvelle liste, même identique, relance la recherche du message.
+    setEntries((current) => [...current]);
+  };
 
   const markRead = useCallback(
     (upTo: string) => {
@@ -369,12 +383,20 @@ export function ThreadConversation({
           >
             {archived ? "Sortir des archives" : "Archiver"}
           </button>
+          <button type="button" className="btn small" onClick={() => setGallery(true)} aria-haspopup="dialog">
+            Galerie
+          </button>
           <button type="button" className="btn small" onClick={() => setInfos(true)} aria-haspopup="dialog">
             Infos
           </button>
         </span>
       </div>
       <Feedback error={error} notice={notice} />
+      {seeking && (
+        <p className="tiny" role="status">
+          {seeking === "oui" ? "Recherche du message…" : "Ce message est trop ancien pour être montré ici : remonte la conversation."}
+        </p>
+      )}
       <div
         ref={scroller}
         className="thread-conv-scroll"
@@ -440,13 +462,16 @@ export function ThreadConversation({
                       {e.replyTo && <p className="msg-quote">En réponse à un message précédent</p>}
                       {e.text && <span className="msg-text">{withLinks(e.text)}</span>}
                       {e.media.map((m, j) => (
-                        <p key={j} className="msg-media">
-                          {m.voice ? "Vocal" : (MEDIA_LABELS[m.type] ?? "Pièce jointe")}
-                          {m.name ? ` · ${m.name}` : ""}
-                          {sizeLabel(m.size) ? ` · ${sizeLabel(m.size)}` : ""}
-                          {m.duration ? ` · ${Math.round(m.duration)} s` : ""}
-                          <span className="tiny"> — à ouvrir dans {platform}</span>
-                        </p>
+                        <MediaPiece
+                          key={j}
+                          entryId={e.id}
+                          index={j}
+                          media={m}
+                          file={e.files.find((f) => f.index === j) ?? null}
+                          platform={platform}
+                          about={`de ${e.direction === "out" ? "vous" : (e.author ?? title)}, ${time.format(new Date(e.sentAt))}`}
+                          available={platform !== "Slack"}
+                        />
                       ))}
                       {e.truncated && (
                         <p className="tiny">Texte coupé par la relève : {e.textLength.toLocaleString("fr-BE")} caractères à la source.</p>
@@ -495,6 +520,17 @@ export function ThreadConversation({
         />
       )}
       {transforming && <TransformDialog source={{ type: "message", id: transforming }} onClose={() => setTransforming(null)} />}
+      {gallery && (
+        <MediaGallery
+          threadId={threadId}
+          title={title}
+          platform={platform}
+          available={platform !== "Slack"}
+          knownAuthors={authors}
+          onReveal={reveal}
+          onClose={() => setGallery(false)}
+        />
+      )}
       {infos && (
         <ThreadInfos
           title={title}
@@ -503,7 +539,7 @@ export function ThreadConversation({
           authors={authors}
           files={files.map((f) => ({
             key: f.key,
-            label: `${MEDIA_LABELS[f.media.type] ?? "Pièce jointe"}${f.media.name ? ` · ${f.media.name}` : ""}`,
+            label: `${mediaLabel(f.media)}${f.media.name ? ` · ${f.media.name}` : ""}`,
             at: f.entry.sentAt,
           }))}
           links={links.map((l) => ({ key: l.key, url: l.url, at: l.entry.sentAt }))}
