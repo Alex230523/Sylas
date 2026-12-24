@@ -20,6 +20,8 @@ export const HEALTH_CONTEXT = {
   metricValue: (id: string) => `health:metric:${id}:value`,
   // Socle des mesures (ADR 0058) : une observation horodatée (valeur, unité, nature, provenance), en un JSON.
   observation: (id: string) => `health:observation:${id}:data`,
+  // Ce qu'un envoi d'Apple Santé n'a pas gardé (noms de mesures et raisons, sans valeur).
+  receiptIgnored: (id: string) => `health:receipt:${id}:ignored`,
   // Fiche, prises de sang et génome (décembre 2026).
   profile: "health:profile:data",
   labReportLab: (id: string) => `health:lab:${id}:lab`,
