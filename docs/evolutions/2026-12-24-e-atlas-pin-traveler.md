@@ -88,9 +88,22 @@ Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se pr�
 - **Texte importé** : une réponse faite de chiffres, de dates et de noms de pays du référentiel ne marque pas la conversation. Dès qu'elle rend des noms de lieux ou de voyages (détail d'un pays, lieu, souhaits), elle part entre `<donnees_externes>` et la conversation est marquée : propositions et actions y sont bloquées, comme après la lecture d'un mail.
 - **Agents** : l'outil est ouvert aux agents qui ont le module Voyages (`AGENT_READS`). Module éteint : rien n'est lu. Prompt `assistant-v3`.
 
+## Lot 8 — automatisations
+
+Quatre règles au centre d'automatisations (`src/automations/travel-reminders.ts`), allumées par défaut, sans Claude. Aucune n'envoie de message à qui que ce soit : ce sont des notifications pour Alex, sans titre de voyage, nom de lieu ni nom de personne (écran verrouillé).
+
+| Règle                    | Quand                     | Ce qu'elle fait                                                                                                                                            |
+| ------------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Export déposé par le Mac | À la réception d'un dépôt | Prévient qu'un export attend la validation. Rien pour un dépôt sans nouveauté.                                                                             |
+| Avant un départ          | Chaque jour, 8 h 15       | Voyage qui part dans les 7 jours : si des personnes du carnet vivent dans un pays de ses étapes, le dit une fois, avec leur nombre et un lien vers Réseau. |
+| Après un retour          | Chaque jour, 9 h 10       | Voyage fini depuis 7 jours au plus : rappelle une fois d'exporter depuis Pin Traveler. Seulement si un import Pin Traveler existe.                         |
+| Atlas à relire           | Le dimanche, 10 h 30      | Une fois par mois au plus : nombre de lieux « à confirmer » et de dépôts en attente depuis plus de trois jours.                                            |
+
+Ce qui a été rappelé est retenu dans `travel_reminders` (une sorte et une clé, aucun contenu). « Avant un départ » ne retient rien tant qu'il n'y a personne à signaler : une fiche ajoutée le lendemain compte encore. Carnet éteint : la règle ne tourne pas.
+
 ## Migration
 
-`202612241717_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`, `trip_companions`, `travel_year_reviews`, `travel_import_deposits`, `travel_import_watch` ; portée de jeton `voyages`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
+`202612241717_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`, `trip_companions`, `travel_year_reviews`, `travel_import_deposits`, `travel_import_watch`, `travel_reminders` ; portée de jeton `voyages`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
 
 ## Tests
 
@@ -111,6 +124,8 @@ Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se pr�
 
 - Lot 7 — unitaires `tests/unit/atlas-answers.test.ts` (12) : jours comptés une fois, pays en français, en anglais ou par code, durée inconnue, pays à confirmer ou absent, voyage à venir, séjour en cours, homonymes non tranchés, année, résumé, souhaits, texte hostile jamais rendu hors balises. Intégration `tests/integration/atlas-assistant.integration.ts` (7) : l'outil sur une base importée, conversation marquée ou non, paramètres invalides, aucune écriture, module éteint.
 
+- Lot 8 — intégration `tests/integration/atlas-rappels.integration.ts` (7) : départ sans personne sur la route, départ signalé une fois sans titre ni nom, carnet éteint, retour (sans import, à blanc, une fois, ni trop ancien ni du jour), atlas à relire une fois par mois, dépôt ancien compté, dépôt signalé une fois par le moteur et pas pour un dépôt sans nouveauté, essai à blanc sans écriture.
+
 Résultats : `npm run check`, `npm run test:integration`, `npm run db:check -- origin/main`, et `npm run test:e2e -- --project=atlas-import` (26 tests avec `socle`) passent. **La chaîne de bout en bout complète n'a pas été lancée ici** (seulement `socle` et `atlas-import`) : la CI de la pull request la joue.
 
 ## Ce qui reste, dans l'ordre du prompt
@@ -124,7 +139,7 @@ Résultats : `npm run check`, `npm run test:integration`, `npm run db:check -- o
 | Fiche : souvenirs et souhaits détaillés    | à faire                                          | Photos, dépenses, météo, évaluation, favori ; priorité, saison, budget et tâches d'un souhait                                                                                        |
 | Réseau : rappels                           | à faire                                          | Pas de date de confirmation pour une adresse (le carnet n'en garde pas) ; pas de « relations masquées » dans le carnet ; rappel avant un départ non automatisé                       |
 | Bilan : images et vidéo                    | à faire                                          | Cartes PNG, vidéo silencieuse, photo de couverture au choix ; activités sportives dans « Moments »                                                                                   |
-| Automatisations                            | à faire                                          | Par import, à la réception d'un dépôt, avant un départ et après un retour, périodiques                                                                                               |
+| Automatisations                            | livré (lot 8)                                    | Pas de règle « par import » : l'import est déjà un geste d'Alex, avec son compte rendu. Les nouveaux pays d'un import ne donnent pas encore de trophée                               |
 | Exports en image                           | à faire                                          | PDF, PNG haute résolution et SVG d'une carte mondiale, annuelle, régionale ou par voyage                                                                                             |
 
 ## Limites connues de ce lot

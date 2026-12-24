@@ -14,7 +14,7 @@
 -- Les exports n'ont aucun identifiant stable : l'empreinte d'une ligne (pays, nom, position) en tient lieu.
 -- Le numéro de ligne ne sert qu'au diagnostic.
 -- Retour arrière (à la main, si la migration doit être défaite avant d'être partie sur main) :
---   DROP TABLE travel_import_watch, travel_import_deposits, travel_year_reviews, trip_companions, travel_import_refs,
+--   DROP TABLE travel_reminders, travel_import_watch, travel_import_deposits, travel_year_reviews, trip_companions, travel_import_refs,
 --     travel_import_files, travel_import_batches;  puis remettre la contrainte de portée des jetons sans 'voyages'.
 --   ALTER TABLE places DROP COLUMN presence;  puis remettre les deux contraintes de 0020 et 0057.
 -- Rappel : ne plus jamais modifier ce fichier une fois appliqué (ni le renommer une fois sur main).
@@ -140,3 +140,12 @@ CREATE TABLE travel_import_watch (
   last_error text CHECK (last_error IS NULL OR length(last_error) <= 200)
 );
 INSERT INTO travel_import_watch DEFAULT VALUES;
+
+-- Rappels de l'atlas (lot 8) : ce qui a déjà été rappelé, pour ne le dire qu'une fois.
+-- `key` : l'identifiant d'un voyage, ou un mois (AAAA-MM) pour le rappel périodique. Aucun contenu.
+CREATE TABLE travel_reminders (
+  kind text NOT NULL CHECK (kind IN ('before_departure', 'after_return', 'to_confirm')),
+  key text NOT NULL CHECK (length(key) BETWEEN 1 AND 40),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (kind, key)
+);

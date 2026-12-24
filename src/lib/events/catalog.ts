@@ -425,6 +425,8 @@ export const EVENT_SCHEMAS = {
   // Atlas · dossier surveillé : un nombre de fichiers et l'état, jamais un nom de fichier ni un lieu.
   "travel.import_deposited": z.object({ files: count, pending: z.boolean() }),
   "travel.watch_changed": z.object({ paused: z.boolean() }),
+  // Atlas · rappels : la sorte de rappel, jamais un titre ni un nom.
+  "travel.reminder_sent": z.object({ kind: z.enum(["before_departure", "after_return", "to_confirm"]) }),
   // Lot 6 · Hall of Fame (ADR 0031) : jamais un titre, un lieu ni un prix.
   "hof.ticket_filed": z.object({ category: ticketCategory, source: z.enum(["manual", "mail"]) }),
   "hof.booking_read": z.object({ outcome: z.enum(["proposed", "not_booking", "failed"]) }),
@@ -756,6 +758,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.year_review_saved": "Voyages : bilan de l'année réglé",
   "travel.import_deposited": "Voyages : export déposé par le Mac",
   "travel.watch_changed": "Voyages : dossier surveillé suspendu ou repris",
+  "travel.reminder_sent": "Voyages : rappel de l'atlas",
   "hof.ticket_filed": "Hall of Fame : billet rangé",
   "hof.booking_read": "Hall of Fame : réservation lue",
   "hof.trophy_earned": "Hall of Fame : trophée gagné",
