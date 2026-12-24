@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { replayTotals, type TimelineEvent } from "@/domains/travel/stats";
 import { formatDayYear } from "../format";
+import { AtlasMap, type AtlasPoint, type AtlasRoute } from "./atlas-map";
 
 /**
  * « Rejouer ma vie en voyages » (atlas, 24/12/2026) : un curseur sur les
@@ -15,7 +16,7 @@ import { formatDayYear } from "../format";
 const SPEEDS = [1, 2, 4] as const;
 const STEP_MS = 1600;
 
-export function TimelineReplay({ events }: { events: TimelineEvent[] }) {
+export function TimelineReplay({ events, mapReady = false }: { events: TimelineEvent[]; mapReady?: boolean }) {
   const [cursor, setCursor] = useState(events.length - 1);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
@@ -41,6 +42,34 @@ export function TimelineReplay({ events }: { events: TimelineEvent[] }) {
     if (!event) return null;
     return replayTotals(events, { from: mode === "year" ? `${event.from.slice(0, 4)}-01-01` : null, until: event.from });
   }, [events, event, mode]);
+  // La carte suit le curseur : les lieux et les liaisons de ce qui a commencé dans la fenêtre, rien d'autre.
+  const drawn = useMemo(() => {
+    const points = new Map<string, AtlasPoint>();
+    const routes: AtlasRoute[] = [];
+    if (!event) return { points: [], routes };
+    const from = mode === "year" ? `${event.from.slice(0, 4)}-01-01` : null;
+    for (const e of events) {
+      if (e.from > event.from || (from && e.from < from)) continue;
+      const line: [number, number][] = [];
+      for (const stop of e.stops) {
+        if (stop.latitude === null || stop.longitude === null) continue;
+        line.push([stop.longitude, stop.latitude]);
+        if (!points.has(stop.placeId))
+          points.set(stop.placeId, {
+            id: stop.placeId,
+            name: stop.name,
+            latitude: stop.latitude,
+            longitude: stop.longitude,
+            status: "visited",
+            detail: formatDayYear(stop.arriveOn ?? e.from),
+            href: `/voyages/lieux/${stop.placeId}`,
+          });
+      }
+      // Une liaison par voyage : deux voyages ne sont jamais reliés entre eux.
+      if (e.kind === "trip" && line.length >= 2) routes.push({ id: e.id, title: e.title, coordinates: line });
+    }
+    return { points: [...points.values()], routes };
+  }, [events, event, mode]);
   if (!event || !totals) return null;
 
   const go = (index: number) => {
@@ -54,6 +83,7 @@ export function TimelineReplay({ events }: { events: TimelineEvent[] }) {
 
   return (
     <div className="stack" role="group" aria-label="Relecture des voyages">
+      {mapReady && <AtlasMap label="Carte de la relecture" points={drawn.points} routes={drawn.routes} />}
       <div className="cluster">
         <button type="button" className="btn primary" onClick={() => (playing ? setPlaying(false) : play())}>
           {playing ? "Pause" : "Lire"}

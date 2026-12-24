@@ -12109,3 +12109,55 @@ strong.pw-amount {
   padding: 32px;
   overflow: auto;
 }
+
+/* Atlas : la légende de la carte à grande échelle reprend les pastilles de la couche (mêmes jetons de couleur). */
+.atlas-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+.atlas-key[data-status="confirmed"] {
+  border-color: var(--orb-mid);
+  background: var(--orb-mid);
+}
+.atlas-key[data-status="planned"] {
+  border-color: var(--violet-ink);
+  background: var(--panel);
+}
+.atlas-key[data-status="to_confirm"] {
+  border-color: var(--muted);
+  background: var(--panel);
+}
+.atlas-key[data-status="wishlist"] {
+  border-color: var(--orange);
+  background: var(--panel);
+}
+.atlas-key[data-status="residence"] {
+  border-color: var(--success);
+  background: var(--success);
+}
+.atlas-key[data-status="encounter"] {
+  border-color: var(--warn);
+  background: var(--warn);
+}
+.atlas-key[data-status="trip"] {
+  border-color: var(--violet-ink);
+  background: var(--violet-ink);
+}
+.atlas-key[data-status="cluster"] {
+  width: 14px;
+  height: 14px;
+  background: var(--panel);
+}
+.atlas-key[data-status="route"] {
+  width: 18px;
+  height: 0;
+  border: 0;
+  border-top: 2px dashed var(--text-soft);
+  border-radius: 0;
+  background: transparent;
+}

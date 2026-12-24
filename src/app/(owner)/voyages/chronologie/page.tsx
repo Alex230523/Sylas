@@ -2,9 +2,11 @@ import Link from "next/link";
 import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { TimelineReplay } from "@/components/travel/timeline-replay";
+import { mapDirectory } from "@/lib/env";
 import { localDate } from "@/lib/time";
 import { loadAtlasFacts } from "@/domains/travel/atlas";
 import { countryName } from "@/domains/travel/countries";
+import { baseMapStatus } from "@/domains/travel/map-files";
 import { buildTimeline, type TimelineEvent } from "@/domains/travel/stats";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -18,7 +20,8 @@ export const metadata = { title: "Chronologie" };
  */
 export default async function TravelTimelinePage() {
   await requireOwnerPage();
-  const timeline = buildTimeline(await loadAtlasFacts(getPool()), localDate());
+  const [facts, base] = await Promise.all([loadAtlasFacts(getPool()), baseMapStatus(mapDirectory())]);
+  const timeline = buildTimeline(facts, localDate());
   const byYear = new Map<string, TimelineEvent[]>();
   for (const event of timeline.events) byYear.set(event.from.slice(0, 4), [...(byYear.get(event.from.slice(0, 4)) ?? []), event]);
   const years = [...byYear.entries()].sort(([a], [b]) => b.localeCompare(a));
@@ -38,7 +41,7 @@ export default async function TravelTimelinePage() {
               Rien de daté pour l&apos;instant : un voyage avec des dates, ou un lieu avec son jour de visite, lance la chronologie.
             </Empty>
           ) : (
-            <TimelineReplay events={timeline.events} />
+            <TimelineReplay events={timeline.events} mapReady={base.installed} />
           )}
         </Panel>
         {years.map(([year, events]) => (

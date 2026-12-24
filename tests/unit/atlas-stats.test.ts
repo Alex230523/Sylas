@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONTINENTS, continentOf, countriesOf, EU_MEMBERS } from "@/domains/travel/continents";
 import { COUNTRY_CODES, isCountryCode } from "@/domains/travel/countries";
+import { pinsWouldOverlap } from "@/domains/travel/geo";
 import {
   buildTimeline,
   computeAtlasStats,
@@ -187,5 +188,20 @@ describe("chronologie", () => {
       trips: 2,
     });
     expect(replayTotals(events, { from: null, until: "2020-01-01" })).toEqual({ countries: 0, places: 0, nights: 0, km: 0, trips: 0 });
+  });
+});
+
+describe("carte", () => {
+  it("passe à la couche groupée dès que deux pins se toucheraient", () => {
+    const at = (latitude: number, longitude: number) => ({ latitude, longitude });
+    expect(pinsWouldOverlap([])).toBe(false);
+    expect(pinsWouldOverlap([at(50, 4)])).toBe(false);
+    // Deux villes à 300 km, seules sur la carte : séparées.
+    expect(pinsWouldOverlap([at(38.72, -9.14), at(41.15, -8.61)])).toBe(false);
+    // Deux repères superposés, ou deux villages voisins : ils se touchent.
+    expect(pinsWouldOverlap([at(34.2, 7.9), at(34.2, 7.9)])).toBe(true);
+    expect(pinsWouldOverlap([at(50.088, 4.297), at(50.047, 4.322), at(35.7, -5.8)])).toBe(true);
+    // Les mêmes villes à 300 km, vues à l'échelle du monde : elles se touchent.
+    expect(pinsWouldOverlap([at(38.72, -9.14), at(41.15, -8.61), at(35.68, 139.76)])).toBe(true);
   });
 });

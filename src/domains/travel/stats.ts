@@ -119,6 +119,18 @@ export function tripKm(trip: AtlasTrip, places: ReadonlyMap<string, AtlasPlace>)
   return total;
 }
 
+/** Les liaisons d'un voyage : ses étapes situées, dans l'ordre, en [longitude, latitude]. Estimées, jamais observées. */
+export function tripRoute(trip: AtlasTrip, places: ReadonlyMap<string, AtlasPlace>): [number, number][] {
+  const line: [number, number][] = [];
+  for (const stop of trip.stops) {
+    const place = places.get(stop.placeId);
+    if (!place || place.latitude === null || place.longitude === null) continue;
+    const last = line.at(-1);
+    if (!last || last[0] !== place.longitude || last[1] !== place.latitude) line.push([place.longitude, place.latitude]);
+  }
+  return line;
+}
+
 const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);

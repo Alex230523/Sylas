@@ -2,11 +2,15 @@ import Link from "next/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { WorldMap, type MapPinView } from "@/components/memory/world-map";
+import { AtlasMap } from "@/components/travel/atlas-map";
 import { mapDirectory } from "@/lib/env";
 import { localDate } from "@/lib/time";
 import { countryName } from "@/domains/travel/countries";
 import { MAP_STATUS_LABELS, mapData } from "@/domains/travel/map";
 import { baseMapStatus } from "@/domains/travel/map-files";
+import { loadAtlasFacts } from "@/domains/travel/atlas";
+import { pinsWouldOverlap } from "@/domains/travel/geo";
+import { tripRoute } from "@/domains/travel/stats";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -17,6 +21,18 @@ export const metadata = { title: "Carte" };
  * lieu prévu. Le fond de carte est sur le NAS ; s'il n'y est pas encore, la
  * page le dit et garde la liste des lieux (l'équivalent texte de la carte).
  */
+const MAP_LAYER_FROM = 200;
+
+/** Les liaisons estimées des voyages commencés : entre étapes situées, dans l'ordre. */
+async function routesOf(pool: ReturnType<typeof getPool>, today: string) {
+  const facts = await loadAtlasFacts(pool);
+  const places = new Map(facts.places.map((p) => [p.id, p]));
+  return facts.trips
+    .filter((t) => t.startsOn && t.startsOn <= today)
+    .map((t) => ({ id: t.id, title: t.title, coordinates: tripRoute(t, places) }))
+    .filter((r) => r.coordinates.length >= 2);
+}
+
 export default async function MapPage() {
   await requireOwnerPage();
   const pool = getPool();
@@ -52,8 +68,9 @@ export default async function MapPage() {
       <div>
         <h1 className="page-title">Carte</h1>
         <p className="page-intro">
-          Un pin par lieu où tu es allé, posé par tes exports Pin Traveler, les photos d&apos;Immich, les étapes des voyages et tes propres
-          lieux. Losange plein : visité ; losange creux : prévu ; carré en pointillé : à confirmer ; rond : souhait.
+          Un repère par lieu où tu es allé, posé par tes exports Pin Traveler, les photos d&apos;Immich, les étapes des voyages et tes
+          propres lieux. Visités, prévus, à confirmer et souhaits se distinguent sur la carte ; quand les lieux se touchent, ils se
+          regroupent sous leur nombre.
         </p>
       </div>
       <div className="row" style={{ justifyContent: "flex-start", gap: 8, flexWrap: "wrap" }}>
@@ -68,7 +85,24 @@ export default async function MapPage() {
         )}
       </div>
       {base.installed ? (
-        <WorldMap pins={pins} />
+        // Beaucoup de lieux, ou deux lieux qui se toucheraient (cibles de 24 px) : les lieux deviennent une couche groupée.
+        map.pins.length > MAP_LAYER_FROM || pinsWouldOverlap(map.pins) ? (
+          <AtlasMap
+            label="Carte des lieux visités et prévus"
+            points={map.pins.map((p, index) => ({
+              id: p.id,
+              name: p.name,
+              latitude: p.latitude,
+              longitude: p.longitude,
+              status: p.status,
+              detail: pins[index]!.detail,
+              href: `/voyages/lieux/${p.id}`,
+            }))}
+            routes={await routesOf(pool, today)}
+          />
+        ) : (
+          <WorldMap pins={pins} />
+        )
       ) : (
         <p className="alert" data-tone="warning">
           La carte hors ligne n&apos;est pas encore posée sur le NAS (fond de carte, polices et icônes dans le dossier de la carte) : suis

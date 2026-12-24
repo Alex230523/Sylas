@@ -163,6 +163,8 @@ export default defineConfig({
     { name: "v7-carte", testMatch: "v7-carte.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Atlas (24/12/2026) : import Pin Traveler, de l'aperçu à la carte, réimport et annulation.
     { name: "atlas-import", testMatch: "atlas-import.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Carte à grande échelle : seulement avec un fond posé (SYLAS_E2E_MAP_DIR), sinon le fichier se saute lui-même.
+    { name: "atlas-carte", testMatch: "atlas-carte.spec.ts", dependencies: ["atlas-import"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-reseau", testMatch: "v7-reseau.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-chemins", testMatch: "v7-chemins.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-evolution", testMatch: "v7-evolution.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },

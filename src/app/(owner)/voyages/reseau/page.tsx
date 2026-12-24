@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
+import { AtlasMap, type AtlasPoint } from "@/components/travel/atlas-map";
+import { mapDirectory } from "@/lib/env";
+import { loadAtlasFacts } from "@/domains/travel/atlas";
+import { baseMapStatus } from "@/domains/travel/map-files";
+import { normName } from "@/domains/travel/pin-traveler";
 import { countriesByName, countryName } from "@/domains/travel/countries";
 import { groupNetwork, LINK_KIND_LABELS, networkStats, travelNetwork, type LinkKind } from "@/domains/travel/network";
 import { getPool } from "@/server/runtime";
@@ -34,6 +39,35 @@ export default async function TravelNetworkPage({
   const person = personId ? network.links.find((l) => l.personId === personId) : null;
   const countries = countriesByName().filter((c) => network.links.some((l) => l.countryCode === c.code));
   const filtered = kinds.length > 0 || group || countryCode || personId;
+  // Une ville se place seulement si Voyages la connaît avec une position : rien n'est géocodé à l'extérieur.
+  const [facts, base] = network.enabled ? await Promise.all([loadAtlasFacts(getPool()), baseMapStatus(mapDirectory())]) : [null, null];
+  const known = new Map<string, { latitude: number; longitude: number }>();
+  for (const place of facts?.places ?? [])
+    if (place.latitude !== null && place.longitude !== null && place.kind !== "country" && place.kind !== "region")
+      known.set(`${place.countryCode}|${normName(place.name)}`, { latitude: place.latitude, longitude: place.longitude });
+  const points: AtlasPoint[] = [];
+  let unlocated = 0;
+  for (const country of view.countries) {
+    for (const city of country.cities) {
+      const at = city.name ? known.get(`${country.code}|${normName(city.name)}`) : undefined;
+      if (!at) {
+        unlocated++;
+        continue;
+      }
+      for (const kind of KINDS) {
+        const people = city.people.filter((p) => p.links.some((l) => l.kind === kind)).length;
+        if (!people) continue;
+        points.push({
+          id: `${country.code}|${city.name}|${kind}`,
+          name: city.name!,
+          ...at,
+          status: kind,
+          detail: `${people} personne${people > 1 ? "s" : ""}`,
+          href: `/voyages/reseau?pays=${country.code}`,
+        });
+      }
+    }
+  }
 
   return (
     <div className="stack">
@@ -102,6 +136,17 @@ export default async function TravelNetworkPage({
               )}
             </p>
           </Panel>
+
+          {base?.installed && points.length > 0 && (
+            <Panel id="carte" title="Sur la carte" aside={<b>{points.length}</b>} span={12}>
+              <AtlasMap label="Carte du réseau" points={points} refit />
+              {unlocated > 0 && (
+                <p className="tiny soft">
+                  {unlocated} ville{unlocated > 1 ? "s" : ""} ou pays sans position connue de Voyages : dans la liste, pas sur la carte.
+                </p>
+              )}
+            </Panel>
+          )}
 
           {view.countries.length === 0 && (
             <Panel id="vide" title="Réseau" span={12}>

@@ -1,4 +1,4 @@
-# Atlas personnel — import Pin Traveler, statistiques, réseau et bilan annuel (lots 1 à 4)
+# Atlas personnel — import Pin Traveler, statistiques, réseau et bilan annuel (lots 1 à 5)
 
 **Demande** : « Construis mon atlas dans SYLAS » (prompt du 24/12/2026, 12 pages). Faire de Voyages une carte personnelle alimentée par Pin Traveler, utilisable sur le Mac et l'iPhone sans Immich ni NAS.
 
@@ -63,6 +63,15 @@ Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se pr�
 - **Exports** (Voyages › Sources et imports › Exporter, `export.ts`, route `/api/voyages/export`) : CSV des lieux, CSV des voyages et étapes, JSON, GeoJSON, KML. Chaque format existe en version complète et en version expurgée (lieux visités seulement, positions arrondies au centième de degré, sans note, alias, distance au domicile ni provenance). Les liaisons entre étapes sont marquées « estimées ». Les cellules CSV qui ressembleraient à une formule sont neutralisées. Le journal d'audit note le format et des comptes, jamais un lieu.
 - **GPX** : refusé avec une explication. Il est réservé aux traces réelles et SYLAS n'en enregistre pas.
 
+## Lot 5 — carte à grande échelle
+
+- **Couche groupée** (`src/components/travel/atlas-map.tsx`) : les lieux deviennent une couche de la carte, regroupés sous leur nombre tant qu'ils se chevauchent. Un clic sur un groupe zoome et le découpe ; des repères exactement superposés ne se séparent jamais, le clic les liste. Couleur par statut (jetons du design system), points creux pour prévu, à confirmer et souhait, légende écrite sous la carte, liaisons entre étapes en pointillés (estimées), plein écran, respect de la réduction des animations.
+- **Quand elle s'applique** : au-delà de 200 lieux, ou dès que deux pins se toucheraient (`pinsWouldOverlap`, cible de 24 px). En dessous, l'ancienne carte reste (un bouton par pin, atteignable au clavier). La liste sous la carte reste l'équivalent texte dans les deux cas.
+- **Constat fait en posant un fond de carte** : avec des lieux voisins, l'ancienne carte échouait au contrôle d'accessibilité (cibles qui se recouvrent). Le passage à la couche groupée dès que deux pins se touchent le corrige.
+- **Relecture sur la carte** : dans Chronologie, la carte suit le curseur — les lieux et les liaisons de ce qui a commencé dans la fenêtre. La carte n'est pas refaite à chaque pas : seule sa source change.
+- **Réseau sur la carte** : dans Réseau, une pastille par ville et par lien (y habite, rencontré là, voyage commun), placée seulement si Voyages connaît la ville avec une position. Les autres restent dans la liste, et la page les compte.
+- **Fond de test** : `tests/e2e/atlas-carte.spec.ts` ne tourne qu'avec `SYLAS_E2E_MAP_DIR`. Ici, le fond a été assemblé à partir d'échantillons publics : les polices et icônes de `protomaps/basemaps-assets` et l'extrait d'exemple de la spécification PMTiles (`protomaps/PMTiles`, `spec/v3`), renommé `monde.pmtiles`. Il ne couvre qu'une petite zone : la couche, les groupes, les clics et les liaisons sont vérifiés ; l'allure du fond mondial complet ne l'est pas.
+
 ## Migration
 
 `202612241421_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
@@ -80,23 +89,24 @@ Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se pr�
 
 - Lot 4 — unitaires `tests/unit/atlas-export.test.ts` (4) : formules neutralisées, CSV avec BOM, GeoJSON et KML valides, liaison estimée, version expurgée. Intégration : fiche (visite, nuits, provenance, voisins, repères superposés), exports lus en base, GPX refusé, audit sans nom. Bout en bout : de la carte à la fiche, d'une fiche à sa voisine, téléchargements, version expurgée sans position précise, axe.
 
+- Lot 5 — unitaire : deux pins qui se toucheraient ou non (`pinsWouldOverlap`). Bout en bout `tests/e2e/atlas-carte.spec.ts` (3, avec un fond posé) : 274 lieux en couche groupée, aucun bouton par lieu, groupes et liaisons dessinés, clic sur le plus gros groupe qui zoome, relecture (2 puis 5 lieux), réseau sur la carte, aucune erreur de page, axe.
+
 Résultats : `npm run check`, `npm run test:integration`, `npm run db:check -- origin/main`, et `npm run test:e2e -- --project=atlas-import` (26 tests avec `socle`) passent. **La chaîne de bout en bout complète n'a pas été lancée ici** (seulement `socle` et `atlas-import`) : la CI de la pull request la joue.
 
 ## Ce qui reste, dans l'ordre du prompt
 
-| Lot                                     | État    | Ce qui manque                                                                                                                                                                                                                                                          |
-| --------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dossier iCloud surveillé                | à faire | Agent du Mac (`mac/`), transfert authentifié, dossiers en attente/traités/erreurs ; le cœur accepte déjà `mode = watched_folder`                                                                                                                                       |
-| Réglages › Connecteurs › Voyages        | à faire | Carte « Pin Traveler » avec mode réel, dernière tentative, dernier succès                                                                                                                                                                                              |
-| Relecture animée sur la carte           | à faire | La relecture met à jour les compteurs et la liste, pas encore les repères de la carte (dépend de la couche GeoJSON)                                                                                                                                                    |
-| Statistiques manquantes                 | à faire | Capitales et Méditerranée (référentiels), budget (Finances), souvenirs (Immich), frontières, âge à la découverte                                                                                                                                                       |
-| Carte à 10 000 points, globe, filtres   | à faire | Les pins sont des boutons HTML : fluide à 373, pas à 10 000 ; passer à une couche GeoJSON groupée de MapLibre                                                                                                                                                          |
-| Fond de carte guidé, sans NAS           | à faire | Le chemin du fond est déjà réglable ; manque l'installation guidée (poids, licence, zoom)                                                                                                                                                                              |
-| Fiche : souvenirs et souhaits détaillés | à faire | Photos, dépenses, météo, évaluation, favori ; priorité, saison, budget et tâches d'un souhait                                                                                                                                                                          |
-| Réseau : carte et rappels               | à faire | La vue Réseau est une liste par pays et ville, pas encore une couche de la carte ; pas de date de confirmation pour une adresse (le carnet n'en garde pas) ; pas de « relations masquées » dans le carnet, donc rien à exclure ; rappel avant un départ non automatisé |
-| Bilan : images et vidéo                 | à faire | Cartes PNG, vidéo silencieuse, photo de couverture au choix ; activités sportives dans « Moments »                                                                                                                                                                     |
-| Automatisations, outils de l'assistant  | à faire |                                                                                                                                                                                                                                                                        |
-| Exports en image                        | à faire | PDF, PNG haute résolution et SVG d'une carte mondiale, annuelle, régionale ou par voyage                                                                                                                                                                               |
+| Lot                                        | État    | Ce qui manque                                                                                                                                                                  |
+| ------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dossier iCloud surveillé                   | à faire | Agent du Mac (`mac/`), transfert authentifié, dossiers en attente/traités/erreurs ; le cœur accepte déjà `mode = watched_folder`                                               |
+| Réglages › Connecteurs › Voyages           | à faire | Carte « Pin Traveler » avec mode réel, dernière tentative, dernier succès                                                                                                      |
+| Statistiques manquantes                    | à faire | Capitales et Méditerranée (référentiels), budget (Finances), souvenirs (Immich), frontières, âge à la découverte                                                               |
+| Carte : globe, filtres, couleurs réglables | à faire | Vue globe, filtres par année, pays, type et statut sur la carte, couleurs modifiables, sélection gardée d'une vue à l'autre ; fluidité à 10 000 points à mesurer sur le M1 Pro |
+| Fond de carte guidé, sans NAS              | à faire | Le chemin du fond est déjà réglable ; manque l'installation guidée (poids, licence, zoom)                                                                                      |
+| Fiche : souvenirs et souhaits détaillés    | à faire | Photos, dépenses, météo, évaluation, favori ; priorité, saison, budget et tâches d'un souhait                                                                                  |
+| Réseau : rappels                           | à faire | Pas de date de confirmation pour une adresse (le carnet n'en garde pas) ; pas de « relations masquées » dans le carnet ; rappel avant un départ non automatisé                 |
+| Bilan : images et vidéo                    | à faire | Cartes PNG, vidéo silencieuse, photo de couverture au choix ; activités sportives dans « Moments »                                                                             |
+| Automatisations, outils de l'assistant     | à faire |                                                                                                                                                                                |
+| Exports en image                           | à faire | PDF, PNG haute résolution et SVG d'une carte mondiale, annuelle, régionale ou par voyage                                                                                       |
 
 ## Limites connues de ce lot
 

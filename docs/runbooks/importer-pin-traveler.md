@@ -35,7 +35,7 @@ L'export. Dans l'application : « Export Your Pins & Trips as CSV Files » (tuto
 
 ## Sans fond de carte
 
-La liste, les pays, les imports et l'historique marchent sans fond de carte. Pour afficher la carte elle-même : [Carte sur le NAS](carte-sur-le-nas.md) (le dossier peut être sur le Mac).
+La liste, les pays, les imports, l'historique, les statistiques, le réseau et le bilan marchent sans fond de carte. Avec un fond posé, la carte regroupe les lieux qui se touchent sous leur nombre (clique un groupe pour l'ouvrir), et la relecture comme le réseau s'y dessinent. Pour afficher la carte elle-même : [Carte sur le NAS](carte-sur-le-nas.md) (le dossier peut être sur le Mac).
 
 ## Sauvegarde
 
