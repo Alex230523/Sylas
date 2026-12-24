@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
+import { saveObservations } from "../../src/domains/health/observations";
 import { listAudit } from "../../src/lib/audit/audit";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { addDays, localDate, startOfWeek } from "../../src/lib/time";
@@ -349,10 +350,23 @@ test("Treks : deux étapes envoyées avec leur route, reliées en un trek d'une 
 });
 
 test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture notée à l'audit", async () => {
+  // Socle des mesures (ADR 0058) : une pesée avec sa composition et une prise de tension, fictives.
+  const measuredAt = new Date(Date.now() - 2 * 3_600_000);
+  await saveObservations(
+    pool,
+    keyring,
+    [
+      { kind: "body_fat_pct", measuredAt, utcOffsetMinutes: 60, value: 18.4, origin: "Balance Exemple" },
+      { kind: "lean_mass", measuredAt, utcOffsetMinutes: 60, value: 59.1, origin: "Balance Exemple" },
+      { kind: "blood_pressure", measuredAt, utcOffsetMinutes: 60, value: { systolic: 124, diastolic: 79 }, origin: null },
+    ],
+    "apple_health",
+  );
   await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
   await page.goto("/sante/mesures");
   await expect(page.getByRole("heading", { name: "Reconfirmer ton identité" })).toBeVisible();
   await expect(page.getByText("78,4 kg")).toHaveCount(0);
+  await expect(page.getByText("124/79 mmHg")).toHaveCount(0);
 
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.reload();
@@ -371,7 +385,22 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await curves.getByRole("link", { name: "90 jours" }).click();
   await page.waitForURL(/periode=90/);
   await expect(curves.getByRole("link", { name: "90 jours" })).toHaveAttribute("aria-current", "page");
+
+  // Composition et tension : valeurs à leur heure, nature dite, provenance inconnue dite inconnue, rien par membre.
+  const composition = page.getByRole("region", { name: "Composition corporelle" });
+  await expect(composition.getByText(/18,4 % · /)).toBeVisible();
+  await expect(composition.getByText("(estimation)").first()).toBeVisible();
+  await expect(composition.getByText(/aucune source branchée n'en envoie/)).toBeVisible();
+  const pressures = page.getByRole("table", { name: /^Prises de tension/ });
+  await expect(pressures.getByRole("cell", { name: "124/79 mmHg" })).toBeVisible();
+  await expect(pressures.getByRole("cell", { name: "Apple Santé · appareil non précisé" })).toBeVisible();
   await expectNoA11yViolations(page);
+  // Retirer une observation : elle disparaît de la page.
+  const history = page.getByRole("region", { name: "Observations à leur heure" }).first();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await history.getByRole("button", { name: /Retirer l'observation « Tension »/ }).click();
+  await expect(page.getByText("124/79 mmHg")).toHaveCount(0);
+  await expect(composition.getByText(/18,4 % · /)).toBeVisible();
 
   // En base, rien de lisible ; à l'audit, l'ouverture sans aucune valeur.
   const stored = (await pool.query<{ value_encrypted: string }>(`SELECT value_encrypted FROM health_metrics`)).rows;

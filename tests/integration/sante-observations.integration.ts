@@ -1,0 +1,137 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { listAudit } from "@/lib/audit/audit";
+import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
+import { readMetric, saveDailyMetrics } from "@/domains/health/metrics";
+import { observationCoverage, readObservations, removeObservation, saveObservations } from "@/domains/health/observations";
+import { ingestHealthExport } from "@/domains/sport/apple-health";
+import { createTestDatabase, type TestDatabase } from "../support/database";
+
+/**
+ * Socle des mesures (ADR 0058) : observations horodatées reçues d'Apple Santé,
+ * sans doublon, chiffrées, et poids du jour qui suit les pesées gardées.
+ * Données fictives.
+ */
+let db: TestDatabase;
+const keyring = parseKeyring(`test:${generateKey()}`);
+const DAY = "2026-12-03";
+const range = { from: "2026-11-01", to: "2026-12-31" };
+
+const metric = (name: string, units: string, data: unknown[]) => ({ name, units, data });
+const envoi = (...metrics: unknown[]) => ({ data: { metrics } });
+const morning = { date: `${DAY} 07:10:00 +0100`, source: "Balance Exemple" };
+const scale = (weight = 72.4, fat = 18.4) =>
+  envoi(
+    metric("weight_&_body_mass", "kg", [{ ...morning, qty: weight }]),
+    metric("body_fat_percentage", "%", [{ ...morning, qty: fat }]),
+    metric("lean_body_mass", "kg", [{ ...morning, qty: 59.1 }]),
+  );
+
+beforeAll(async () => {
+  db = await createTestDatabase("observations");
+});
+
+afterAll(async () => {
+  await db?.drop();
+});
+
+describe("observations de santé", () => {
+  it("garde les anciennes valeurs du jour lisibles, sans leur inventer d'heure ni d'appareil", async () => {
+    await saveDailyMetrics(db.pool, keyring, [{ kind: "weight", day: "2026-11-20", value: 73 }]);
+    expect(await readObservations(db.pool, keyring, range)).toEqual([]);
+    expect(await readMetric(db.pool, keyring, "weight", "2026-11-20", "2026-11-20")).toEqual([{ day: "2026-11-20", value: 73 }]);
+  });
+
+  it("reçoit une pesée et sa composition : même prise, chiffrées, provenance gardée", async () => {
+    const receipt = await ingestHealthExport(db.pool, keyring, scale());
+    expect(receipt).toMatchObject({ metrics: 1, observations: 3, ignored: 0 });
+    const observations = await readObservations(db.pool, keyring, range);
+    expect(observations.map((o) => [o.kind, o.value, o.unit, o.nature, o.origin, o.source])).toEqual([
+      ["body_fat_pct", 18.4, "%", "estimated", "Balance Exemple", "apple_health"],
+      ["lean_mass", 59.1, "kg", "estimated", "Balance Exemple", "apple_health"],
+      ["weight", 72.4, "kg", "measured", "Balance Exemple", "apple_health"],
+    ]);
+    expect(new Set(observations.map((o) => o.sessionId)).size).toBe(1);
+    expect(observations[0]!.day).toBe(DAY);
+    const raw = JSON.stringify((await db.pool.query(`SELECT * FROM health_observations`)).rows);
+    for (const secret of ["18.4", "59.1", "72.4", "Balance"]) expect(raw).not.toContain(secret);
+    const events = JSON.stringify((await db.pool.query(`SELECT type, payload FROM events WHERE type LIKE 'health.%'`)).rows);
+    expect(events).toContain("health.observations_received");
+    for (const secret of ["18.4", "59.1", "72.4", "Balance"]) expect(events).not.toContain(secret);
+  });
+
+  it("un renvoi identique ne crée rien ; une valeur corrigée par la source remplace la sienne", async () => {
+    expect(await ingestHealthExport(db.pool, keyring, scale())).toMatchObject({ observations: 0 });
+    expect(await ingestHealthExport(db.pool, keyring, scale(72.4, 18.9))).toMatchObject({ observations: 1 });
+    const observations = await readObservations(db.pool, keyring, range);
+    expect(observations).toHaveLength(3);
+    expect(observations.find((o) => o.kind === "body_fat_pct")!.value).toBe(18.9);
+  });
+
+  it("deux pesées du même jour restent deux observations ; le poids du jour est la dernière, même reçue dans le désordre", async () => {
+    await ingestHealthExport(db.pool, keyring, envoi(metric("weight_&_body_mass", "kg", [{ date: `${DAY} 21:30:00 +0100`, qty: 73.1 }])));
+    // L'envoi du matin revient après celui du soir : il ne reprend pas la place de la dernière pesée.
+    await ingestHealthExport(db.pool, keyring, envoi(metric("weight_&_body_mass", "kg", [{ ...morning, qty: 72.4 }])));
+    const weights = (await readObservations(db.pool, keyring, { ...range, kinds: ["weight"] })).map((o) => o.value);
+    expect(weights).toEqual([73.1, 72.4]);
+    expect(await readMetric(db.pool, keyring, "weight", DAY, DAY)).toEqual([{ day: DAY, value: 73.1 }]);
+  });
+
+  it("une prise de tension garde ses deux chiffres ; un envoi incomplet ou inconnu est compté, pas inventé", async () => {
+    const receipt = await ingestHealthExport(
+      db.pool,
+      keyring,
+      envoi(
+        metric("blood_pressure", "mmHg", [
+          { date: `${DAY} 08:00:00 +0100`, systolic: 124, diastolic: 79 },
+          { date: `${DAY} 20:00:00 +0100`, systolic: 118 },
+        ]),
+        metric("lean_body_mass", "st", [{ date: `${DAY} 08:00:00 +0100`, qty: 9 }]),
+      ),
+    );
+    expect(receipt).toMatchObject({ observations: 1, ignored: 2 });
+    const pressures = await readObservations(db.pool, keyring, { ...range, kinds: ["blood_pressure"] });
+    expect(pressures.map((o) => o.value)).toEqual([{ systolic: 124, diastolic: 79 }]);
+    // Une tension n'appartient pas à la prise de la balance.
+    expect(pressures[0]!.sessionId).toBeNull();
+    expect(pressures[0]!.origin).toBeNull();
+  });
+
+  it("une observation retirée s'efface, ne revient pas au renvoi, et le poids du jour suit", async () => {
+    const evening = (await readObservations(db.pool, keyring, { ...range, kinds: ["weight"] }))[0]!;
+    await removeObservation(db.pool, keyring, evening.id, "owner");
+    expect(await readMetric(db.pool, keyring, "weight", DAY, DAY)).toEqual([{ day: DAY, value: 72.4 }]);
+    const again = await ingestHealthExport(
+      db.pool,
+      keyring,
+      envoi(metric("weight_&_body_mass", "kg", [{ date: `${DAY} 21:30:00 +0100`, qty: 73.1 }])),
+    );
+    expect(again).toMatchObject({ observations: 0, ignored: 1 });
+    expect((await readObservations(db.pool, keyring, { ...range, kinds: ["weight"] })).map((o) => o.value)).toEqual([72.4]);
+    expect(await readMetric(db.pool, keyring, "weight", DAY, DAY)).toEqual([{ day: DAY, value: 72.4 }]);
+    await expect(removeObservation(db.pool, keyring, evening.id, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const audit = JSON.stringify(await listAudit(db.pool, { limit: 5 }));
+    expect(audit).toContain("health.record_deleted");
+    expect(audit).not.toContain("73.1");
+
+    // Dernière pesée du jour retirée aussi : plus de poids ce jour-là, jamais un zéro.
+    const last = (await readObservations(db.pool, keyring, { ...range, kinds: ["weight"] }))[0]!;
+    await removeObservation(db.pool, keyring, last.id, "owner");
+    expect(await readMetric(db.pool, keyring, "weight", DAY, DAY)).toEqual([]);
+    // Le jour d'avant ce socle n'a pas bougé.
+    expect(await readMetric(db.pool, keyring, "weight", "2026-11-20", "2026-11-20")).toEqual([{ day: "2026-11-20", value: 73 }]);
+  });
+
+  it("refuse une valeur hors bornes à l'écriture, et dit ce qui est reçu sans aucune valeur", async () => {
+    const report = await saveObservations(
+      db.pool,
+      keyring,
+      [{ kind: "spo2", measuredAt: new Date("2026-12-04T02:00:00Z"), utcOffsetMinutes: null, value: 140, origin: null }],
+      "manual",
+    );
+    expect(report).toMatchObject({ created: 0, refused: 1 });
+    const coverage = await observationCoverage(db.pool);
+    expect(coverage).toContainEqual({ kind: "body_fat_pct", source: "apple_health", lastDay: DAY, count: 1 });
+    expect(coverage.find((c) => c.kind === "weight")).toBeUndefined();
+    expect(JSON.stringify(coverage)).not.toContain("18.9");
+  });
+});

@@ -120,6 +120,7 @@ const ACTIONS = {
   "documents.claim.reminder": documents.setClaimReminderAction,
   "documents.claim.delete": documents.deleteClaimAction,
   "health.profile.save": health.saveProfileAction,
+  "health.observation.remove": health.removeObservationAction,
   "health.condition.create": health.createConditionAction,
   "health.condition.update": health.updateConditionAction,
   "health.condition.delete": health.deleteConditionAction,

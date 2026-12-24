@@ -18,6 +18,8 @@ export const HEALTH_CONTEXT = {
   practitionerSpecialty: (personId: string) => `health:practitioner:${personId}:specialty`,
   // Lot 5 : une mesure d'Apple Santé (valeur JSON d'un jour).
   metricValue: (id: string) => `health:metric:${id}:value`,
+  // Socle des mesures (ADR 0058) : une observation horodatée (valeur, unité, nature, provenance), en un JSON.
+  observation: (id: string) => `health:observation:${id}:data`,
   // Fiche, prises de sang et génome (décembre 2026).
   profile: "health:profile:data",
   labReportLab: (id: string) => `health:lab:${id}:lab`,

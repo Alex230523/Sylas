@@ -12,6 +12,7 @@ import {
   saveGenome,
   saveHealthProfile,
 } from "../domains/health/dossier";
+import { removeObservation } from "../domains/health/observations";
 import { addShoppingItem, clearDoneShopping, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
 import { confirmSlot, intakeInputSchema, recordIntake, skipSlot, slotInputSchema } from "../domains/health/intakes";
 import {
@@ -376,4 +377,13 @@ export const clearShoppingAction = defineAction({
   effect: "delete",
   input: z.object({}),
   run: async ({ db, actor }) => ({ removed: await clearDoneShopping(db, actor) }),
+});
+
+export const removeObservationAction = defineAction({
+  ...health,
+  name: "health.observation.remove",
+  summary: "Retirer une observation des mesures (elle ne revient pas au prochain envoi)",
+  effect: "delete",
+  input: id,
+  run: (ctx, input) => removeObservation(ctx.db, keyringOf(ctx), input.id, ctx.actor, ctx.meta),
 });

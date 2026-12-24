@@ -56,3 +56,19 @@ Puis **Update**, et **Export** pour un premier envoi à la main. Pour que l'envo
 - **Envoi trop gros (10 Mo)** : vérifier que les tracés GPS sont exclus ; réduire la période.
 - **iPhone perdu** : Réglages › Raccourcis iOS › **Révoquer** le jeton ([téléphone perdu](telephone-perdu.md)).
 - 60 envois par minute au plus par jeton (l'app découpe un gros historique en lots).
+
+## Balance, tensiomètre et autres appareils (ADR 0058)
+
+Un appareil qui écrit dans Apple Santé (par son application : Renpho Health, Garmin Connect, Withings…) est suivi sans rien installer de plus dans SYLAS.
+
+1. Dans l'application de l'appareil, activer l'écriture dans Apple Santé, puis vérifier dans l'app **Santé** de l'iPhone que la mesure y apparaît bien (Parcourir › Mensurations, ou Cœur).
+2. Dans Health Auto Export, autoriser la lecture puis ajouter à une automatisation de mesures celles qui existent : **Weight & Body Mass**, **Body Fat Percentage**, **Lean Body Mass**, **Body Mass Index**, **Height**, **Waist Circumference**, **Blood Pressure**, **Blood Oxygen Saturation**, **Respiratory Rate**.
+3. Pour garder **chaque pesée et chaque prise de tension à son heure**, créer pour elles une automatisation à part avec « Summarize Data » **coupé** (données non agrégées). Les autres mesures (sommeil, pas, VFC…) restent dans l'automatisation agrégée par jour.
+4. Lancer un envoi à la main, puis ouvrir **Santé › Mesures** : sections « Composition corporelle », « Tension, oxygène et respiration » et « Observations à leur heure » (heure, valeur, provenance).
+
+À savoir :
+
+- Seul ce que l'application de l'appareil écrit dans Apple Santé arrive. Une balance à « 50 indicateurs » n'en écrit en général que quelques-uns (poids, graisse, masse maigre, IMC) ; le reste demandera un import de fichier (à venir).
+- Dans « Derniers envois », la colonne **ignoré** compte ce que SYLAS n'a pas gardé : mesure inconnue, unité inconnue, valeur hors bornes, tension sans ses deux chiffres, observation que tu as retirée. Rien n'est deviné.
+- Les noms de ces mesures dans l'envoi n'ont pas encore été vus sur un vrai export : si une mesure cochée reste absente de Santé › Mesures alors que « ignoré » monte, le noter (nom de la mesure dans Health Auto Export) pour corriger l'alias.
+- La graisse et la masse maigre d'une balance sont des **estimations** par impédance : SYLAS les étiquette ainsi et ne les interprète pas.

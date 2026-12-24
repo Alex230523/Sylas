@@ -61,5 +61,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0055 | [Contrats de couverture lus sur place, sans IA](0055-couvertures-lues-sur-place.md)                                                           | Acceptée                           |
 | 0056 | [Thème givré, mode sombre et rail compact](0056-theme-givre-et-rail.md)                                                                       | Remplacée en partie par 0057       |
 | 0057 | [Style Givre : des cartes en verre, plus de grand cadre](0057-style-givre.md)                                                                 | Acceptée                           |
+| 0058 | [Mesures de santé : des observations à leur heure](0058-observations-de-sante.md)                                                             | Proposée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.

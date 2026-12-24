@@ -7,8 +7,11 @@ import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
 import { addDays, localDate } from "@/lib/time";
+import { DeleteRecordButton } from "@/components/health/forms";
+import { dailyValues, formatDelta, formatObservation, MEASURES, NATURE_LABELS, type ObservationKind } from "@/domains/health/catalog";
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
 import { readMetric } from "@/domains/health/metrics";
+import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
 import { describeReadiness } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
 import { getKeyring, getPool } from "@/server/runtime";
@@ -24,6 +27,26 @@ const SCALARS: { kind: ScalarMetricKind; label: string }[] = [
   { kind: "active_energy", label: "Énergie active" },
   { kind: "body_battery", label: "Body Battery" },
 ];
+
+/** Composition corporelle et cardiovasculaire (ADR 0058) : seulement les sortes qu'une source branchée peut envoyer. */
+const BODY_KINDS: ObservationKind[] = ["body_fat_pct", "lean_mass", "bmi", "waist", "height"];
+const CARDIO_KINDS: ObservationKind[] = ["spo2", "respiratory_rate"];
+const ENTRY_LABELS: Record<ObservationSource, string> = {
+  apple_health: "Apple Santé",
+  garmin: "Garmin",
+  file: "Fichier importé",
+  manual: "Saisie",
+};
+const WHEN = new Intl.DateTimeFormat("fr-BE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Brussels",
+});
+const provenance = (o: Observation) =>
+  o.origin ? `${ENTRY_LABELS[o.source]} · ${o.origin}` : `${ENTRY_LABELS[o.source]} · appareil non précisé`;
 
 const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
@@ -65,6 +88,12 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const asked = (await searchParams).periode;
   const span = asked && asked in PERIODS ? PERIODS[asked as keyof typeof PERIODS] : 30;
   const chartFrom = addDays(today, -(span - 1));
+  const observations = await readObservations(pool, keyring, { from: addDays(today, -364), to: today });
+  const ofKind = (kind: ObservationKind) => observations.filter((o) => o.kind === kind && o.segment === "");
+  const bodyKinds = BODY_KINDS.filter((kind) => ofKind(kind).length > 0);
+  const cardioKinds = CARDIO_KINDS.filter((kind) => ofKind(kind).length > 0);
+  const pressures = ofKind("blood_pressure");
+  const hasSegments = observations.some((o) => o.segment !== "");
   const [sleep, weight, readiness, sleepChart, hrvChart, rhrChart, batteryChart, ...scalars] = await Promise.all([
     readMetric(pool, keyring, "sleep", from, today),
     readMetric(pool, keyring, "weight", addDays(today, -365), today),
@@ -138,6 +167,172 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           )}
           <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
         </div>
+      </section>
+
+      <section className="panel stack" aria-labelledby="t-composition">
+        <h2 id="t-composition" className="lbl">
+          <span>Composition corporelle</span>
+        </h2>
+        {bodyKinds.length === 0 ? (
+          <Empty>
+            Aucune mesure de composition reçue. Une balance qui écrit dans Apple Santé les envoie par Health Auto Export : ajoute « Body Fat
+            Percentage », « Lean Body Mass » et « Body Mass Index » à l&apos;automatisation.
+          </Empty>
+        ) : (
+          <>
+            <p className="tiny soft">
+              La graisse et la masse maigre d&apos;une balance sont des estimations par impédance (BIA) : la tendance compte plus
+              qu&apos;une pesée. Un pourcentage et une masse ne s&apos;additionnent pas. Ce n&apos;est pas un avis médical.
+            </p>
+            <ul className="list" style={{ gap: 6 }}>
+              {bodyKinds.map((kind) => {
+                const [last, previous] = ofKind(kind);
+                return (
+                  <li key={kind} className="row" style={{ flexWrap: "wrap" }}>
+                    <span>
+                      {MEASURES[kind].label} <span className="tiny soft">({NATURE_LABELS[MEASURES[kind].nature]})</span>
+                    </span>
+                    <span className="mono tiny">
+                      {formatObservation(kind, last!.value)} · {WHEN.format(last!.measuredAt)}
+                      {previous && typeof previous.value === "number" && typeof last!.value === "number"
+                        ? ` · ${formatDelta(kind as Exclude<ObservationKind, "blood_pressure">, previous.value, last!.value)} depuis le ${formatDay(previous.day)}`
+                        : ""}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="trend-grid-cards">
+              {bodyKinds
+                .filter((kind) => kind !== "height")
+                .map((kind) => (
+                  <TrendChart
+                    key={kind}
+                    title={`${MEASURES[kind].label}, sur un an`}
+                    kind="number"
+                    unit={MEASURES[kind].unit}
+                    points={dailyValues(kind, ofKind(kind)).map((p) => ({ day: p.day, value: p.value as number }))}
+                    from={addDays(today, -364)}
+                    to={today}
+                    maxGap={45}
+                  />
+                ))}
+            </div>
+          </>
+        )}
+        {!hasSegments && (
+          <p className="tiny soft">
+            Répartition par membre (bras, jambes, tronc) : aucune source branchée n&apos;en envoie. Rien n&apos;est dessiné tant
+            qu&apos;aucune valeur réelle n&apos;existe.
+          </p>
+        )}
+      </section>
+
+      <section className="panel stack" aria-labelledby="t-cardio">
+        <h2 id="t-cardio" className="lbl">
+          <span>Tension, oxygène et respiration</span>
+        </h2>
+        {pressures.length === 0 && cardioKinds.length === 0 ? (
+          <Empty>Aucune prise de tension, saturation ou fréquence respiratoire reçue.</Empty>
+        ) : (
+          <>
+            {pressures.length > 0 && (
+              <div className="table-wrap" tabIndex={0} role="region" aria-label="Prises de tension">
+                <table className="table">
+                  <caption className="sr">Prises de tension, de la plus récente à la plus ancienne</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Prise</th>
+                      <th scope="col" className="num">
+                        Systolique / diastolique
+                      </th>
+                      <th scope="col">Provenance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pressures.slice(0, 12).map((o) => (
+                      <tr key={o.id}>
+                        <td className="mono tiny">{WHEN.format(o.measuredAt)}</td>
+                        <td className="num mono tiny">{formatObservation("blood_pressure", o.value)}</td>
+                        <td className="tiny">{provenance(o)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {cardioKinds.length > 0 && (
+              <div className="trend-grid-cards">
+                {cardioKinds.map((kind) => (
+                  <TrendChart
+                    key={kind}
+                    title={`${MEASURES[kind].label} (moyenne du jour)`}
+                    kind="number"
+                    unit={MEASURES[kind].unit}
+                    points={dailyValues(kind, ofKind(kind))
+                      .filter((p) => p.day >= chartFrom)
+                      .map((p) => ({ day: p.day, value: p.value as number }))}
+                    from={chartFrom}
+                    to={today}
+                  />
+                ))}
+              </div>
+            )}
+            <p className="tiny soft">
+              Les deux chiffres d&apos;une tension viennent de la même prise. Aucune interprétation : ce n&apos;est pas un avis médical.
+            </p>
+          </>
+        )}
+      </section>
+
+      <section className="panel stack" aria-labelledby="t-observations">
+        <h2 id="t-observations" className="lbl">
+          <span>Observations à leur heure</span>
+          <b>{observations.length}</b>
+        </h2>
+        {observations.length === 0 ? (
+          <Empty>
+            Aucune observation horodatée sur un an. Les pesées et les mesures d&apos;avant ce suivi restent dans les courbes du jour.
+          </Empty>
+        ) : (
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Observations à leur heure">
+            <table className="table">
+              <caption className="sr">Les 60 dernières observations, avec leur provenance</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Heure</th>
+                  <th scope="col">Mesure</th>
+                  <th scope="col" className="num">
+                    Valeur
+                  </th>
+                  <th scope="col">Provenance</th>
+                  <th scope="col">
+                    <span className="sr">Retirer</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {observations.slice(0, 60).map((o) => (
+                  <tr key={o.id}>
+                    <td className="mono tiny">{WHEN.format(o.measuredAt)}</td>
+                    <td>
+                      {MEASURES[o.kind].label} <span className="tiny soft">({NATURE_LABELS[o.nature]})</span>
+                    </td>
+                    <td className="num mono tiny">{formatObservation(o.kind, o.value)}</td>
+                    <td className="tiny">{provenance(o)}</td>
+                    <td>
+                      <DeleteRecordButton
+                        url={`/api/medical/observations/${o.id}`}
+                        label={`l'observation « ${MEASURES[o.kind].label} » du ${WHEN.format(o.measuredAt)}`}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="tiny soft">Une observation retirée ne revient pas au prochain envoi d&apos;Apple Santé.</p>
       </section>
 
       <div className="g">
