@@ -79,6 +79,9 @@ export default async function DevicesPage() {
           <Link className="lnk" href="/sante/mesures">
             ← Mesures
           </Link>
+          <Link className="lnk" href="/sante/mesures/import">
+            Importer un fichier →
+          </Link>
           <Link className="lnk" href="/reglages/sport">
             Brancher Apple Santé →
           </Link>
@@ -198,8 +201,12 @@ export default async function DevicesPage() {
             <strong>Par saisie</strong> : poids, graisse, masse maigre, tour de taille, taille, tension, saturation, fréquence respiratoire.
           </li>
           <li>
-            <strong>Pas encore</strong> : import de fichier (masse musculaire, eau, graisse viscérale, mesures par membre), connexion
-            directe à une marque.
+            <strong>Par fichier CSV</strong> (<Link href="/sante/mesures/import">Importer un fichier</Link>) : les mêmes, plus masse
+            musculaire, masse musculaire squelettique, masse minérale osseuse, eau corporelle, métabolisme de base et indice de graisse
+            viscérale.
+          </li>
+          <li>
+            <strong>Pas encore</strong> : mesures par membre, connexion directe à une marque.
           </li>
         </ul>
         <p className="tiny soft">

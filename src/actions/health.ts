@@ -15,6 +15,7 @@ import {
 import { addManualObservation, manualObservationSchema, removeObservation } from "../domains/health/observations";
 import { deviceSchema, eraseOriginObservations, eraseOriginSchema, removeDevice, saveDevice } from "../domains/health/devices";
 import { saveSleepEnvironment, sleepEnvironmentSchema } from "../domains/health/sleep-environment";
+import { fileImportSchema, runFileImport } from "../domains/health/file-import";
 import { addShoppingItem, clearDoneShopping, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
 import { confirmSlot, intakeInputSchema, recordIntake, skipSlot, slotInputSchema } from "../domains/health/intakes";
 import {
@@ -444,4 +445,13 @@ export const saveSleepEnvironmentAction = defineAction({
   effect: "update",
   input: sleepEnvironmentSchema,
   run: (ctx, input) => saveSleepEnvironment(ctx.db, input, ctx.actor),
+});
+
+export const importFileAction = defineAction({
+  ...health,
+  name: "health.import.run",
+  summary: "Vérifier ou importer un fichier de mesures (CSV)",
+  effect: "create",
+  input: fileImportSchema,
+  run: (ctx, input) => runFileImport(ctx.db, keyringOf(ctx), input, ctx.actor),
 });
