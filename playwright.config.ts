@@ -104,12 +104,23 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Liste de courses : rayons, mode magasin, souvent achetés.
+    { name: "courses", testMatch: "courses.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 6 : titre des fiches, trophées du Hall of Fame.
     { name: "givre-fiches", testMatch: "givre-fiches.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Documents : proposition au dépôt, d'après le nom du fichier.
+    {
+      name: "documents-proposition",
+      testMatch: "documents-proposition.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Messages (19/12, contrat 2 depuis la V7) : ce parcours n'était rattaché à aucun projet, donc jamais lancé.
     { name: "messages", testMatch: "messages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 3A : colonne de droite des Tâches, grille de l'Agenda en carte.
     { name: "givre-pages", testMatch: "givre-pages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Agenda : vues Jour, 7 jours et Mois, filtre par calendrier.
+    { name: "agenda-vues", testMatch: "agenda-vues.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 5 : Sport, Santé et Finances.
     {
       name: "givre-sante-finances",
@@ -178,10 +189,14 @@ export default defineConfig({
     { name: "v7-relations", testMatch: "v7-relations.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 10D : recette transversale (parcours de référence, largeurs, zoom, thème sombre, contenus difficiles).
     { name: "v7-recette", testMatch: "v7-recette.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Projet ouvert : onglets, dernière visite, feuille de route, versements par mois.
+    { name: "projet-onglets", testMatch: "projet-onglets.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11A : spam, blocage, désabonnement, règles de classement, tous les résultats.
     { name: "v7-mails-regles", testMatch: "v7-mails-regles.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 13A : signature mise en forme, « Mon style personnel ».
     { name: "v7-mails-style", testMatch: "v7-mails-style.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Streameo : la liste « À voir ».
+    { name: "streameo-a-voir", testMatch: "streameo-a-voir.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11B : suggestions « Important ».
     { name: "v7-mails-important", testMatch: "v7-mails-important.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12A : pièces à la demande et galerie (faux Beeper, même port que v7-releve).

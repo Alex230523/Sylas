@@ -4,7 +4,8 @@ import { HISTORY_LABELS, HISTORY_RANGES, type HistoryRange } from "@/domains/bus
 import { localDate } from "@/lib/time";
 import { signed } from "@/domains/business/project-card";
 import { Empty } from "../hud";
-import { SwitchButtons, Switcher } from "../switcher";
+import { SwitchButtons, Switcher, TabButtons, TabSwitcher } from "../switcher";
+import { DocumentsBlock, MailsBlock, PayoutMonthsBlock, RoadmapBlock, SinceVisitBlock, TechBlock } from "./project-extras";
 import { formatDay, formatTime } from "../format";
 import { ProjectDescription, ProjectSettingsControls, WindowOpened } from "./forms";
 import { PayoutsBlock } from "./project-payouts";
@@ -25,117 +26,179 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
   const ranges = (Object.keys(HISTORY_RANGES) as HistoryRange[]).map((r) => ({ id: r, label: HISTORY_LABELS[r] }));
   const hasHistory = data.kpis.some((k) => k.since);
   const activity = data.activity;
+  const hasFinances = Boolean(data.allowances || data.funding || data.payouts);
+  // Les onglets filtrent la même page : « Vue d'ensemble » montre tout, les autres un seul sujet.
+  const tabs = [
+    { id: "ensemble", label: "Vue d'ensemble" },
+    { id: "taches", label: "Tâches", count: data.todo.length },
+    ...(data.mails ? [{ id: "mails", label: "Mails", count: data.mailsTotal }] : []),
+    ...(data.documents ? [{ id: "documents", label: "Documents", count: data.documentsTotal }] : []),
+    ...(data.notes ? [{ id: "notes", label: "Notes", count: data.notesTotal }] : []),
+    ...(hasFinances ? [{ id: "finances", label: "Finances" }] : []),
+  ];
   return (
-    <Switcher initial={data.range}>
-      <div
-        className="project-window"
-        data-kind={activity ? "app" : undefined}
-        style={context.color ? ({ "--chip": context.color } as CSSProperties) : undefined}
-      >
-        <WindowOpened contextId={context.id} focusId={data.focus ? `pw-action-${data.focus}` : null} />
-        {/* Plan unique 30 : en-tête teinté sur toute la largeur — identité, indicateurs d'en-tête, liens du projet. */}
-        <header className="pw-head">
-          <span className="pw-badge" aria-hidden="true">
-            {context.label.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="pw-id">
-            <Title id="pw-title">{context.label}</Title>
-            <p className="pw-sub">
-              {[
-                data.profile,
-                // Plan unique 33 : une application vendue dit son domaine, la lecture du hub et sa dernière version.
-                ...(activity ? activityLine(activity) : []),
-                activity
-                  ? null
-                  : data.appsConnected
-                    ? `${data.appsConnected} application${data.appsConnected > 1 ? "s" : ""} branchée${data.appsConnected > 1 ? "s" : ""}`
-                    : "Aucune application branchée",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            <ProjectDescription contextId={context.id} description={data.settings.description} />
-            {data.links.length > 0 && (
-              <p className="pw-links">
-                {data.links.map((l, i) => (
-                  <span key={l.href}>
-                    {i > 0 && " · "}
-                    {l.external ? (
-                      <a href={l.href} target="_blank" rel="noopener noreferrer">
-                        {l.label}
-                        <span className="sr"> (nouvel onglet)</span>
-                      </a>
-                    ) : (
-                      <Link href={l.href}>{l.label}</Link>
-                    )}
-                  </span>
-                ))}
+    <TabSwitcher initial="ensemble">
+      <Switcher initial={data.range}>
+        <div
+          className="project-window"
+          data-kind={activity ? "app" : undefined}
+          style={context.color ? ({ "--chip": context.color } as CSSProperties) : undefined}
+        >
+          <WindowOpened contextId={context.id} focusId={data.focus ? `pw-action-${data.focus}` : null} />
+          {/* Plan unique 30 : en-tête teinté sur toute la largeur — identité, indicateurs d'en-tête, liens du projet. */}
+          <header className="pw-head">
+            <span className="pw-badge" aria-hidden="true">
+              {context.label.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="pw-id">
+              <Title id="pw-title">{context.label}</Title>
+              <p className="pw-sub">
+                {[
+                  data.profile,
+                  // Plan unique 33 : une application vendue dit son domaine, la lecture du hub et sa dernière version.
+                  ...(activity ? activityLine(activity) : []),
+                  activity
+                    ? null
+                    : data.appsConnected
+                      ? `${data.appsConnected} application${data.appsConnected > 1 ? "s" : ""} branchée${data.appsConnected > 1 ? "s" : ""}`
+                      : "Aucune application branchée",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
-            )}
-          </div>
-          <div className="pw-head-side">
-            {data.club ? (
-              <ClubChips club={data.club} nextEvent={data.nextEvent} />
-            ) : (
-              <p className="pw-chip">
-                <span className="tiny">Prochain rendez-vous</span>
-                {data.nextEvent ? (
-                  <Link href={data.nextEvent.href}>
-                    {data.nextEvent.title} · {formatDay(localDate(new Date(data.nextEvent.start)))}, {formatTime(data.nextEvent.start)}
-                  </Link>
-                ) : (
-                  <span>aucun d&apos;ici 60 jours</span>
-                )}
-              </p>
-            )}
-            <ProjectSettingsControls
-              contextId={context.id}
-              status={data.settings.status}
-              favorite={data.settings.favorite}
-              asPage={asPage}
-            />
-          </div>
-        </header>
-
-        <div className="pw-content">
-          <section aria-labelledby="pw-todo" className="pw-section">
-            <h3 id="pw-todo">À faire, rappels et renouvellements</h3>
-            {data.todo.length === 0 ? <Empty>Rien d&apos;ouvert pour ce projet.</Empty> : <TodoTable data={data} />}
-          </section>
-
-          {data.club && <ClubIndicators club={data.club} />}
-
-          <section aria-labelledby="pw-kpis" className="pw-section">
-            <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-              <h3 id="pw-kpis">Indicateurs</h3>
-              {hasHistory && <SwitchButtons label="Évolution sur" options={ranges} />}
+              <ProjectDescription contextId={context.id} description={data.settings.description} />
+              {data.links.length > 0 && (
+                <p className="pw-links">
+                  {data.links.map((l, i) => (
+                    <span key={l.href}>
+                      {i > 0 && " · "}
+                      {l.external ? (
+                        <a href={l.href} target="_blank" rel="noopener noreferrer">
+                          {l.label}
+                          <span className="sr"> (nouvel onglet)</span>
+                        </a>
+                      ) : (
+                        <Link href={l.href}>{l.label}</Link>
+                      )}
+                    </span>
+                  ))}
+                </p>
+              )}
             </div>
-            {activity ? (
-              <ActivityIndicators activity={activity} />
-            ) : (
-              <ul className="pw-kpis">
-                {data.indicators.map((ind) =>
-                  ind.kind === "app" ? <AppIndicator key={ind.kpi.key} k={ind.kpi} /> : <CountIndicator key={ind.key} ind={ind} />,
-                )}
-              </ul>
-            )}
-            {!activity && data.kpis.length === 0 && (
-              <p className="tiny soft">
-                {data.appsConnected
-                  ? "L'application n'envoie pas encore de chiffres : ces indicateurs sont ceux que SYLAS compte lui-même."
-                  : "Aucune application branchée (Réglages › Applications) : ces indicateurs sont ceux que SYLAS compte lui-même."}
-              </p>
-            )}
-          </section>
+            <div className="pw-head-side">
+              {data.club ? (
+                <ClubChips club={data.club} nextEvent={data.nextEvent} />
+              ) : (
+                <p className="pw-chip">
+                  <span className="tiny">Prochain rendez-vous</span>
+                  {data.nextEvent ? (
+                    <Link href={data.nextEvent.href}>
+                      {data.nextEvent.title} · {formatDay(localDate(new Date(data.nextEvent.start)))}, {formatTime(data.nextEvent.start)}
+                    </Link>
+                  ) : (
+                    <span>aucun d&apos;ici 60 jours</span>
+                  )}
+                </p>
+              )}
+              <ProjectSettingsControls
+                contextId={context.id}
+                status={data.settings.status}
+                favorite={data.settings.favorite}
+                asPage={asPage}
+              />
+            </div>
+          </header>
 
-          {activity && <ActivityPanels data={data} />}
-          {data.notes && <NotesBlock data={data} />}
-          {data.allowances && <AllowancesBlock data={data} />}
-          {data.funding && <ClubFinanceBlock data={data} isClub={data.club !== null} />}
-          {data.payouts && <PayoutsBlock data={data} />}
+          <div className="pw-content">
+            <TabButtons label={`Parties de ${context.label}`} options={tabs} />
+
+            <div className="pw-tab" data-tabs="ensemble">
+              <SinceVisitBlock data={data} />
+            </div>
+
+            <div className="pw-tab" data-tabs="ensemble taches">
+              <section aria-labelledby="pw-todo" className="pw-section">
+                <h3 id="pw-todo">À faire, rappels et renouvellements</h3>
+                {data.todo.length === 0 ? <Empty>Rien d&apos;ouvert pour ce projet.</Empty> : <TodoTable data={data} />}
+              </section>
+            </div>
+
+            {data.club && (
+              <div className="pw-tab" data-tabs="ensemble">
+                <ClubIndicators club={data.club} />
+              </div>
+            )}
+
+            <div className="pw-tab" data-tabs="ensemble">
+              <section aria-labelledby="pw-kpis" className="pw-section">
+                <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                  <h3 id="pw-kpis">Indicateurs</h3>
+                  {hasHistory && <SwitchButtons label="Évolution sur" options={ranges} />}
+                </div>
+                {activity ? (
+                  <ActivityIndicators activity={activity} />
+                ) : (
+                  <ul className="pw-kpis">
+                    {data.indicators.map((ind) =>
+                      ind.kind === "app" ? <AppIndicator key={ind.kpi.key} k={ind.kpi} /> : <CountIndicator key={ind.key} ind={ind} />,
+                    )}
+                  </ul>
+                )}
+                {!activity && data.kpis.length === 0 && (
+                  <p className="tiny soft">
+                    {data.appsConnected
+                      ? "L'application n'envoie pas encore de chiffres : ces indicateurs sont ceux que SYLAS compte lui-même."
+                      : "Aucune application branchée (Réglages › Applications) : ces indicateurs sont ceux que SYLAS compte lui-même."}
+                  </p>
+                )}
+              </section>
+            </div>
+
+            {activity && (
+              <div className="pw-tab" data-tabs="ensemble">
+                <ActivityPanels data={data} />
+              </div>
+            )}
+            {data.tech.length > 0 && (
+              <div className="pw-tab" data-tabs="ensemble">
+                <TechBlock data={data} />
+              </div>
+            )}
+            {data.notes && (
+              <>
+                <div className="pw-tab" data-tabs="ensemble">
+                  <RoadmapBlock data={data} id="pw-roadmap" />
+                  <NotesBlock data={data} />
+                </div>
+                {/* L'onglet Notes : la même chose, dépliée (un bloc replié n'aurait pas de sens seul à l'écran). */}
+                <div className="pw-tab" data-tabs="notes">
+                  <RoadmapBlock data={data} id="pw-roadmap-notes" />
+                  <NotesBlock data={data} unfolded />
+                </div>
+              </>
+            )}
+            {data.mails && (
+              <div className="pw-tab" data-tabs="mails">
+                <MailsBlock data={data} />
+              </div>
+            )}
+            {data.documents && (
+              <div className="pw-tab" data-tabs="documents">
+                <DocumentsBlock data={data} />
+              </div>
+            )}
+            {hasFinances && (
+              <div className="pw-tab" data-tabs="ensemble finances">
+                {data.allowances && <AllowancesBlock data={data} />}
+                {data.funding && <ClubFinanceBlock data={data} isClub={data.club !== null} />}
+                {data.payoutMonths && <PayoutMonthsBlock data={data} />}
+                {data.payouts && <PayoutsBlock data={data} />}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-    </Switcher>
+      </Switcher>
+    </TabSwitcher>
   );
 }
 
@@ -248,14 +311,11 @@ function CountIndicator({ ind }: { ind: Extract<ProjectWindowData["indicators"][
 }
 
 /** Les notes du projet, sous les indicateurs et repliées : on les ouvre quand on en a besoin. */
-function NotesBlock({ data }: { data: ProjectWindowData }) {
+function NotesBlock({ data, unfolded = false }: { data: ProjectWindowData; unfolded?: boolean }) {
   const notes = data.notes!;
   const { context } = data;
-  return (
-    <details className="pw-section pw-fold">
-      <summary>
-        <h3 id="pw-notes">Notes ({data.notesTotal})</h3>
-      </summary>
+  const body = (
+    <>
       {notes.length === 0 ? (
         <Empty>Pas encore de note pour ce projet.</Empty>
       ) : (
@@ -275,6 +335,22 @@ function NotesBlock({ data }: { data: ProjectWindowData }) {
         </Link>{" "}
         · écris une nouvelle note là-bas, elle sera rangée dans ce projet.
       </p>
+    </>
+  );
+  // Dans l'onglet Notes, la liste est le sujet de l'écran : elle n'est pas repliée.
+  if (unfolded)
+    return (
+      <section aria-labelledby="pw-notes-tab" className="pw-section">
+        <h3 id="pw-notes-tab">Notes ({data.notesTotal})</h3>
+        {body}
+      </section>
+    );
+  return (
+    <details className="pw-section pw-fold">
+      <summary>
+        <h3 id="pw-notes">Notes ({data.notesTotal})</h3>
+      </summary>
+      {body}
     </details>
   );
 }

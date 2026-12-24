@@ -197,12 +197,24 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Agenda** : la grille `.week` est une carte en verre arrondie ; un rendez-vous est une petite carte claire dont la couleur vit dans le liseré de gauche ; la colonne du jour porte l'étiquette « Aujourd'hui ». Les dimensions de la grille ne changent pas (le glisser-déposer en dépend).
 - **Tâches** : `.tasks-layout`, la liste à gauche (deux tiers) et `.tasks-side` à droite à partir de 1 100 px : « Par casquette » (`.context-bars`), « En attente de » et « Revient dans les 7 jours » (`.side-rows`). Dessous sur un écran étroit.
 
+### Agenda : vues et filtre par calendrier
+
+- **Vues** (`.agenda-views`) : trois liens « Jour », « 7 jours », « Mois » ; la vue en cours est une pastille pleine (`--accent-solid`) en gras. La grille `.week` prend le nombre de jours reçu (`--week-days` : 1 ou 7).
+- **Filtre** (`.cal-filters`) : une pastille de 44 px par calendrier, point à la couleur de la casquette. Masqué : texte barré et point creux, jamais la couleur seule.
+- **Mois** (`.month`) : carte en verre comme `.week`, sept colonnes ; aujourd'hui est une pastille pleine sur le numéro ; les jours des mois voisins sont en retrait ; trois rendez-vous par case (`.month-event`, couleur dans le liseré), puis « + N autres » vers la vue Jour. Sous 700 px, la case ne garde que le jour et le nombre de rendez-vous.
+
 ### Sport, Santé et Finances (lot 5)
 
 - **Tuiles de chiffres** (`.money-kpis`, `.sport-overview-tile`) : en verre partout. Un ton (bon, à surveiller) ne colorie plus la tuile : il se lit dans un liseré de 3 px en haut, et le chiffre garde sa couleur.
 - **Bandeau d'alerte** (`.alert`) : du verre, la gravité dans un liseré de 4 px à gauche (bleu, ambre, rouge), plus de fond plein.
 - **Sport** : la page s'ouvre sur « Sport, cette semaine », le même composant que sur Aujourd'hui.
 - **Santé** : les habitudes du jour sont en pastilles (`compact`), comme sur Aujourd'hui.
+
+### Liste de courses : rayons et mode magasin
+
+- **Rayons** (`.aisle`) : un petit titre par rayon avec son nombre d'articles, dans l'ordre du magasin ; un rayon vide n'apparaît pas.
+- **Mode magasin** (`.shopping[data-store]`) : chaque article est une tuile de 60 px de haut au moins, texte en `--fs-lead`, case de 28 px ; `.shop-progress` donne « 3 sur 12 dans le panier » et une barre verte. Rien d'autre à l'écran que la liste.
+- **Souvent achetés** (`.frequent-list`) : des boutons de 44 px, « + Lait ».
 
 ## Apparence (Communication V7, étape 03)
 
@@ -214,6 +226,13 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Verre des panneaux** (`.pane[data-surface]`) : `folders` au taux et 26 px de flou, `list` à 70 % du taux et 22 px, `reader` à 2 % au plus ; `.paper` (contenu d'un mail) toujours opaque. Opaque à 0 %, avec `prefers-reduced-transparency`, ou sans `backdrop-filter`.
 - **Rail** : anthracite, arrondi, icônes blanches, marqueur actif blanc. Compact 72 px par défaut, déplié 216 px par le bouton en haut du rail, choix mémorisé. En compact, une section s'ouvre en volet à côté du rail, au clic ou au clavier, jamais au survol (Échap le ferme et rend le focus) ; une infobulle donne le nom au survol (400 ms) ou tout de suite au clavier.
 - **Grille et type** : grille de 4 px ; titres 20/26, noms 14/20, métadonnées 12/16 (`--type-title`, `--type-name`, `--type-meta`) ; rayons 10 px (sélection) et 14 px (panneau flottant) ; cibles de 44 px.
+
+## Projet ouvert : onglets et blocs (24 décembre)
+
+- **Onglets** (`.tab-buttons` dans `.tabbed`) : des boutons à l'allure des `.tabs`, l'onglet en cours en gras et souligné. Un bloc dit où il se montre avec `data-tabs="ensemble finances"` sur un `.pw-tab` ; rien n'est rechargé.
+- **Depuis ta dernière visite** (`.pw-since-list`) : une pastille par changement.
+- **Santé technique** (`.pw-tech`) : une tuile par mesure, l'état en mots, un liseré à gauche (vert, orange, rouge, gris quand on ne sait pas).
+- **Feuille de route** (`.pw-roadmap`) : une ligne par élément, l'état en mots dans une pastille `.pw-state`.
 
 ## Mouvement
 
