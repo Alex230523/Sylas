@@ -179,6 +179,8 @@ export const EVENT_SCHEMAS = {
   // 07C : signatures (genre et portée, jamais le texte) ; restauration d'une version d'un brouillon.
   "mail.signature_saved": z.object({ kind: z.enum(["full", "short"]), project: z.boolean() }),
   "mail.signature_deleted": z.object({}),
+  // Étape 13A : un profil de style relevé ou changé ; jamais le projet, la relation ni les préférences.
+  "writing.style_changed": z.object({ change: z.enum(["learned", "edited", "suspended", "resumed", "deleted"]) }),
   "mail.composition_restored": z.object({}),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
@@ -335,7 +337,7 @@ export const EVENT_SCHEMAS = {
   "health.intake_recorded": z.object({ status: z.enum(["taken", "skipped"]), count: count }),
   // Fiche, génome et marqueurs suivis (décembre 2026) : la partie et le geste, jamais le contenu.
   "health.record_changed": z.object({
-    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation", "sleep_environment"]),
+    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation", "sleep_environment", "device"]),
     action: z.enum(["created", "updated", "deleted"]),
   }),
   "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),
@@ -644,6 +646,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.composition_detached": "Mails : pièce jointe retirée",
   "mail.signature_saved": "Mails : signature enregistrée",
   "mail.signature_deleted": "Mails : signature supprimée",
+  "writing.style_changed": "Rédaction : profil de style changé",
   "mail.composition_restored": "Mails : version d'un brouillon restaurée",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",

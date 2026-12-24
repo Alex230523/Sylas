@@ -26,6 +26,7 @@ import {
 } from "../../ai/prompts/writing";
 import { wordDiff, type DiffPart } from "./diff";
 import { LANGUAGES } from "./language";
+import { activeStyle } from "./style";
 import { plainProposal, protectedChanges, sensitiveReason } from "./protect";
 
 /**
@@ -110,6 +111,8 @@ export const rewriteInputSchema = z.object({
   language: languageSchema,
   tone: z.enum(TONES).optional(),
   target: languageSchema.optional(),
+  /** « Mon style » : le profil à appliquer. */
+  styleId: z.uuid().optional(),
   consent: z.literal(true, { error: "Accord requis avant d'envoyer le passage" }),
 });
 
@@ -169,7 +172,14 @@ export async function rewritePassage(
 ): Promise<RewriteResult> {
   const data = rewriteInputSchema.parse(input);
   refuseSensitive(data.text);
-  const instruction = rewriteInstruction(data.op, { tone: data.tone, target: data.target, language: data.language });
+  if (data.op === "style" && !data.styleId) throw new AppError("INVALID_INPUT", "Choisis un profil de style.");
+  const style = data.op === "style" ? await activeStyle(pool, data.styleId!) : undefined;
+  const instruction = rewriteInstruction(data.op, {
+    style,
+    tone: data.tone,
+    target: data.target,
+    language: data.language,
+  });
   const { value, response } = await callClaudeJson(
     pool,
     deps,

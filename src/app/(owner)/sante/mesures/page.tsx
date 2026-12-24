@@ -214,6 +214,9 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           <Link className="lnk" href="/sante">
             Dossier de santé →
           </Link>
+          <Link className="lnk" href="/sante/appareils">
+            Appareils →
+          </Link>
           <Link className="lnk" href="/reglages/sport">
             Brancher Apple Santé →
           </Link>

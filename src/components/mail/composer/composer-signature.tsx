@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { SignatureChoice } from "@/domains/mail/signatures";
+import { signatureRuns, type Run } from "@/domains/mail/compose-doc";
 import { api } from "../../use-api";
+import { SignatureEditor } from "./signature-editor";
 
 /**
  * La signature d'un mail dans la fenêtre de rédaction (Communication V7, 11.3) : SYLAS la propose selon le compte, le
@@ -14,17 +16,50 @@ export type SignatureState = {
   choice: "auto" | "full" | "short" | "none";
   signatureId: string | null;
   body: string | null;
+  /** Ses styles, s'il y en a (étape 13A). */
+  runs: Run[] | null;
   edited: boolean;
   reason: string | null;
 };
-export type SignatureOption = { id: string; contextId: string | null; kind: "full" | "short"; body: string };
+export type SignatureOption = { id: string; contextId: string | null; kind: "full" | "short"; body: string; runs: Run[] | null };
 export type Suggestion = { choice: SignatureChoice; options: SignatureOption[] };
 
 /** Une signature encore automatique et non retouchée suit la proposition ; sinon rien ne change. */
 export function applySuggestion(state: SignatureState, s: Suggestion): SignatureState {
   if (state.choice !== "auto" || state.edited) return state;
-  if (state.signatureId === s.choice.signatureId && state.body === s.choice.body && state.reason === s.choice.reason) return state;
-  return { choice: "auto", signatureId: s.choice.signatureId, body: s.choice.body, edited: false, reason: s.choice.reason };
+  const sameStyles = JSON.stringify(state.runs) === JSON.stringify(s.choice.runs);
+  if (state.signatureId === s.choice.signatureId && state.body === s.choice.body && sameStyles && state.reason === s.choice.reason)
+    return state;
+  return {
+    choice: "auto",
+    signatureId: s.choice.signatureId,
+    body: s.choice.body,
+    runs: s.choice.runs,
+    edited: false,
+    reason: s.choice.reason,
+  };
+}
+
+/** La signature telle qu'elle partira. Un lien se voit et dit où il mène, sans quitter la rédaction. */
+function StyledRuns({ runs }: { runs: Run[] }) {
+  return (
+    <div>
+      {runs.map((r, i) => (
+        <span
+          key={i}
+          title={r.href}
+          style={{
+            fontWeight: r.b ? 700 : undefined,
+            fontStyle: r.i ? "italic" : undefined,
+            textDecoration: [(r.u || r.href) && "underline", r.s && "line-through"].filter(Boolean).join(" ") || undefined,
+            fontSize: r.size === "small" ? "13px" : r.size === "large" ? "18px" : undefined,
+          }}
+        >
+          {r.text}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 const KIND = { full: "Complète", short: "Courte" } as const;
@@ -106,13 +141,15 @@ export function SignatureSelect({
                 choice: "auto",
                 signatureId: suggestion?.choice.signatureId ?? null,
                 body: suggestion?.choice.body ?? null,
+                runs: suggestion?.choice.runs ?? null,
                 edited: false,
                 reason: suggestion?.choice.reason ?? null,
               });
-            else if (v === "none") pick({ choice: "none", signatureId: null, body: null, edited: false, reason: "Choisie par toi." });
+            else if (v === "none")
+              pick({ choice: "none", signatureId: null, body: null, runs: null, edited: false, reason: "Choisie par toi." });
             else {
               const o = options.find((x) => x.id === v);
-              if (o) pick({ choice: o.kind, signatureId: o.id, body: o.body, edited: false, reason: "Choisie par toi." });
+              if (o) pick({ choice: o.kind, signatureId: o.id, body: o.body, runs: o.runs, edited: false, reason: "Choisie par toi." });
             }
           }}
         >
@@ -168,18 +205,21 @@ export function SignatureBlock({
   return (
     <div className="composer-signature-block">
       {editing ? (
-        <label className="field">
-          <span className="tiny">Signature de ce mail (ta signature enregistrée ne change pas)</span>
-          <textarea
-            className="input textarea"
-            rows={Math.min(8, state.body.split("\n").length + 1)}
-            value={state.body}
-            maxLength={2000}
-            onChange={(e) => onChange({ ...state, body: e.target.value, edited: true })}
+        <div className="field">
+          <span className="tiny" aria-hidden="true">
+            Signature de ce mail (ta signature enregistrée ne change pas)
+          </span>
+          <SignatureEditor
+            label="Signature de ce mail (ta signature enregistrée ne change pas)"
+            value={signatureRuns({ body: state.body, runs: state.runs })}
+            onChange={(next) => onChange({ ...state, ...next, edited: true })}
           />
-        </label>
+        </div>
       ) : (
-        <pre className="composer-signature-text">{`-- \n${state.body}`}</pre>
+        <div className="composer-signature-text">
+          <span>-- </span>
+          <StyledRuns runs={signatureRuns({ body: state.body, runs: state.runs })} />
+        </div>
       )}
       <div className="cluster">
         <button type="button" className="btn small" onClick={() => setEditing((v) => !v)}>

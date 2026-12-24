@@ -562,6 +562,76 @@ test("habitudes et journal du soir : une habitude cochée seule, l'humeur et le 
   await expectNoA11yViolations(page);
 });
 
+test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qui est reçu, mesures effacées, fiche retirée", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+  await page.goto("/sante/appareils");
+  await expect(page.getByRole("heading", { name: "Reconfirmer ton identité" })).toBeVisible();
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Appareils de santé", level: 1 })).toBeVisible();
+
+  // Une fiche est une note : sans mesure reçue sous son nom, elle ne se dit pas branchée.
+  const add = page.getByRole("region", { name: "Noter un appareil" });
+  await add.getByLabel("Nom que tu lui donnes").fill("Tensiomètre du salon");
+  await add.getByLabel("Sorte d'appareil").selectOption("blood_pressure");
+  await add.getByLabel("Par où ses mesures arrivent").selectOption("apple_health");
+  await add.getByRole("button", { name: "Noter cet appareil" }).click();
+  const mine = page.getByRole("region", { name: "Mes appareils" });
+  await expect(mine.getByText("Tensiomètre du salon").first()).toBeVisible();
+  await expect(mine.getByText("Noté, aucune mesure reçue")).toBeVisible();
+
+  // Deux prises fictives arrivent sous le nom que la source donne à l'appareil.
+  await saveObservations(
+    pool,
+    keyring,
+    [
+      {
+        kind: "blood_pressure",
+        measuredAt: new Date(Date.now() - 3_600_000),
+        utcOffsetMinutes: 60,
+        value: { systolic: 122, diastolic: 78 },
+        origin: "Tensiomètre Fictif",
+      },
+      {
+        kind: "blood_pressure",
+        measuredAt: new Date(Date.now() - 7_200_000),
+        utcOffsetMinutes: 60,
+        value: { systolic: 126, diastolic: 81 },
+        origin: "Tensiomètre Fictif",
+      },
+    ],
+    "apple_health",
+  );
+  await page.reload();
+  const received = page.getByRole("region", { name: "Ce qui est reçu, par provenance" });
+  await expect(received.getByText("Apple Santé · Tensiomètre Fictif")).toBeVisible();
+  // Jamais une valeur sur cette page : seulement des sortes, des nombres et des dates.
+  await expect(page.getByText("122/78")).toHaveCount(0);
+  await mine.getByText("Modifier").click();
+  await mine.getByLabel("Nom dans les mesures reçues").selectOption("Tensiomètre Fictif");
+  await mine.getByRole("button", { name: "Enregistrer la fiche" }).click();
+  await expect(mine.getByText("Des mesures reçues")).toBeVisible();
+  await expect(mine.getByText(/Reçu sous le nom « Tensiomètre Fictif » : tension \(2,/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Effacer les mesures de cet appareil : geste à part, confirmé ; la fiche reste.
+  page.once("dialog", (dialog) => void dialog.accept());
+  await received.getByRole("button", { name: "Effacer ces mesures : Tensiomètre Fictif" }).click();
+  await expect(received.getByText("Apple Santé · Tensiomètre Fictif")).toHaveCount(0);
+  await expect(mine.getByText("Noté, aucune mesure reçue")).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await mine.locator("details").evaluate((el: HTMLDetailsElement) => {
+    el.open = true;
+  });
+  await mine.getByRole("button", { name: /Retirer la fiche « Tensiomètre du salon »/ }).click();
+  await expect(mine.getByText(/Aucun appareil noté/)).toBeVisible();
+  const stored = (await pool.query(`SELECT 1 FROM health_devices`)).rowCount;
+  expect(stored).toBe(0);
+});
+
 test("Aujourd'hui pour le lot 5, puis Strava jusqu'à sa porte : application enregistrée, accès refusé", async () => {
   await page.goto("/");
   const sport = page.getByRole("region", { name: /^Santé et sport/ });

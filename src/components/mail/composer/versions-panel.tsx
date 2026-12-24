@@ -159,7 +159,11 @@ export function VersionsPanel({
           <p className="tiny">
             Objet : <strong>{shown.subject || "(sans objet)"}</strong>
           </p>
-          <pre className="compose-preview-text">{renderText(shown.document, { signature: shown.signatureBody })}</pre>
+          <pre className="compose-preview-text">
+            {renderText(shown.document, {
+              signature: shown.signatureBody === null ? null : { body: shown.signatureBody, runs: shown.signatureRuns },
+            })}
+          </pre>
         </section>
       )}
       {diff && (
