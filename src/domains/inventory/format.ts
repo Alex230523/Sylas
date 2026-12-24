@@ -277,3 +277,13 @@ export function sameBook(a: { title: string; authors: string[] }, b: { title: st
   const names = new Set(a.authors.map(lastName).filter(Boolean));
   return b.authors.some((x) => names.has(lastName(x)));
 }
+
+/**
+ * Les livres mis en avant sur la vue d'ensemble : ceux en cours de lecture d'abord, puis les derniers ajoutés,
+ * sans doublon. `limit` au plus : c'est un aperçu, la liste complète est dans « Livres ».
+ */
+export function featuredBooks<T extends { id: string; status: string; createdAt: Date }>(books: readonly T[], limit = 6): T[] {
+  const reading = books.filter((b) => b.status === "reading");
+  const recent = books.filter((b) => b.status !== "reading").sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return [...reading, ...recent].slice(0, limit);
+}
