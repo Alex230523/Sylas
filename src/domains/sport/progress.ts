@@ -1,4 +1,4 @@
-import { addDays, daysBetween, startOfWeek } from "../../lib/time";
+import { addDays, daysBetween, isoWeek, startOfWeek } from "../../lib/time";
 import { formatDistance, formatDuration, formatInteger, formatKm, SPORTS, type Sport } from "./format";
 
 /**
@@ -323,6 +323,41 @@ export function weeklyVolume(facts: readonly WorkoutFact[], today: string, weeks
     });
   }
   return out;
+}
+
+export type WeekRunGym = {
+  weekStart: string;
+  /** Numéro de semaine ISO (« S51 »). */
+  week: number;
+  runKm: number;
+  gymSessions: number;
+  current: boolean;
+};
+
+/**
+ * Les `weeks` dernières semaines, la plus ancienne d'abord : les kilomètres de course et les
+ * séances de salle de chacune (page Sport, « Volume des 12 dernières semaines »). Deux mesures
+ * qui ne s'additionnent pas : le graphique les empile, chacune à sa propre échelle.
+ */
+export function weeklyRunGym(facts: readonly WorkoutFact[], today: string, weeks: number): WeekRunGym[] {
+  const current = startOfWeek(today);
+  return Array.from({ length: weeks }, (_, n) => {
+    const weekStart = addDays(current, -7 * (weeks - 1 - n));
+    const weekEnd = addDays(weekStart, 6);
+    const inWeek = facts.filter((f) => f.day >= weekStart && f.day <= weekEnd);
+    return {
+      weekStart,
+      week: isoWeek(weekStart),
+      runKm: Math.round(inWeek.filter((f) => f.sport === "running").reduce((s, f) => s + (f.distanceM ?? 0), 0) / 100) / 10,
+      gymSessions: inWeek.filter((f) => f.gym).length,
+      current: weekStart === current,
+    };
+  });
+}
+
+/** Les derniers records en date, le plus récent d'abord (page Sport, « Records récents »). */
+export function recentRecords(facts: readonly WorkoutFact[], limit = 3): PersonalRecord[] {
+  return [...computeRecords(facts)].sort((a, b) => b.day.localeCompare(a.day) || a.label.localeCompare(b.label, "fr")).slice(0, limit);
 }
 
 /**

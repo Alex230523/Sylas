@@ -171,6 +171,12 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Liste et fil ouvert** : des cartes arrondies (`--radius-card`), presque opaques (94 %) : leurs en-têtes et leur compositeur sont collants et doivent cacher ce qui défile dessous. Pas de flou sur ces cartes.
 - **Contacts** : la liste est une carte en verre, les cartes de personnes des tuiles (`--tile`).
 
+### Graphique en barres chiffrées (page Sport)
+
+- `.run-gym` : une colonne par semaine, deux séries empilées (course `--orange`, salle `--violet-ink`), en teinte claire ; la semaine en cours plus soutenue et cernée de sa couleur.
+- **Le chiffre est dans la barre**, dans la couleur du texte (lisible en clair et en sombre) ; une barre trop basse l'affiche au-dessus. Sur téléphone, le chiffre rétrécit pour tenir.
+- Le graphique est une image pour un lecteur d'écran, avec son résumé ; « Voir les valeurs » ouvre le tableau.
+
 ### Aujourd'hui (lot 2B)
 
 - **Pastilles** : « fait » est un V blanc sur vert (`--success`) ; « prévu » un anneau en pointillé bleu ; « manqué » un anneau en pointillé gris ; « repos » un point. Mêmes signes pour les habitudes (`.habit-circles`) et la semaine de sport (`.sport-mark`). L'état s'écrit toujours aussi en toutes lettres pour un lecteur d'écran.
