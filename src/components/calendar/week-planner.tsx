@@ -309,7 +309,12 @@ export function WeekPlanner({
         )}
 
         {/* Grand écran : grille horaire. */}
-        <section className="week" aria-label="Semaine">
+        <section
+          className="week"
+          aria-label={days.length === 1 ? "Jour" : "Semaine"}
+          // Une colonne en vue Jour, sept en vue 7 jours : la grille suit le nombre de jours.
+          style={{ "--week-days": days.length } as CSSProperties}
+        >
           {/* Les noms des jours sont repris par l'étiquette de chaque colonne pour les lecteurs d'écran. */}
           <div className="week-head" aria-hidden="true">
             <span className="week-gutter" />
@@ -403,7 +408,7 @@ export function WeekPlanner({
           }}
         />
         {/* iPhone : liste par jour. */}
-        <ol className="agenda-list" aria-label="Semaine, jour par jour">
+        <ol className="agenda-list" aria-label={days.length === 1 ? "Jour" : "Semaine, jour par jour"}>
           {days.map((day) => {
             const items = segments.filter((s) => s.date === day);
             const dayFlows = flows.filter((f) => f.date === day);

@@ -197,6 +197,12 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Agenda** : la grille `.week` est une carte en verre arrondie ; un rendez-vous est une petite carte claire dont la couleur vit dans le liseré de gauche ; la colonne du jour porte l'étiquette « Aujourd'hui ». Les dimensions de la grille ne changent pas (le glisser-déposer en dépend).
 - **Tâches** : `.tasks-layout`, la liste à gauche (deux tiers) et `.tasks-side` à droite à partir de 1 100 px : « Par casquette » (`.context-bars`), « En attente de » et « Revient dans les 7 jours » (`.side-rows`). Dessous sur un écran étroit.
 
+### Agenda : vues et filtre par calendrier
+
+- **Vues** (`.agenda-views`) : trois liens « Jour », « 7 jours », « Mois » ; la vue en cours est une pastille pleine (`--accent-solid`) en gras. La grille `.week` prend le nombre de jours reçu (`--week-days` : 1 ou 7).
+- **Filtre** (`.cal-filters`) : une pastille de 44 px par calendrier, point à la couleur de la casquette. Masqué : texte barré et point creux, jamais la couleur seule.
+- **Mois** (`.month`) : carte en verre comme `.week`, sept colonnes ; aujourd'hui est une pastille pleine sur le numéro ; les jours des mois voisins sont en retrait ; trois rendez-vous par case (`.month-event`, couleur dans le liseré), puis « + N autres » vers la vue Jour. Sous 700 px, la case ne garde que le jour et le nombre de rendez-vous.
+
 ### Sport, Santé et Finances (lot 5)
 
 - **Tuiles de chiffres** (`.money-kpis`, `.sport-overview-tile`) : en verre partout. Un ton (bon, à surveiller) ne colorie plus la tuile : il se lit dans un liseré de 3 px en haut, et le chiffre garde sa couleur.
