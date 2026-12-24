@@ -71,6 +71,55 @@ export default async function TravelImportsPage() {
             </li>
           </ul>
         </Panel>
+        <Panel id="exporter" title="Exporter mes voyages" span={12}>
+          <p style={{ margin: "0 0 8px" }}>
+            Tes lieux et tes voyages, dans des formats ouverts. Le fichier est rendu à ton navigateur seulement.
+          </p>
+          <div className="table-wrap">
+            <table className="table">
+              <caption className="sr">Formats d&apos;export, en version complète ou expurgée</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Format</th>
+                  <th scope="col">Pour</th>
+                  <th scope="col">Complet</th>
+                  <th scope="col">Expurgé</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ["csv", "CSV des lieux", "un tableur"],
+                    ["csv-voyages", "CSV des voyages et étapes", "un tableur"],
+                    ["json", "JSON", "une sauvegarde lisible, un autre outil"],
+                    ["geojson", "GeoJSON", "une carte (QGIS, geojson.io)"],
+                    ["kml", "KML", "Google Earth, Apple Plans"],
+                  ] as const
+                ).map(([format, label, use]) => (
+                  <tr key={format}>
+                    <th scope="row">{label}</th>
+                    <td>{use}</td>
+                    <td>
+                      <a href={`/api/voyages/export?format=${format}`}>
+                        Télécharger<span className="sr"> {label}, complet</span>
+                      </a>
+                    </td>
+                    <td>
+                      <a href={`/api/voyages/export?format=${format}&partage=1`}>
+                        Télécharger<span className="sr"> {label}, expurgé</span>
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="tiny soft">
+            Expurgé : lieux visités seulement, positions arrondies au centième de degré (environ un kilomètre), sans note, alias, distance
+            au domicile ni provenance. Les liaisons entre étapes sont marquées « estimées ». Pas de GPX : il est réservé aux traces réelles,
+            et SYLAS n&apos;en enregistre pas. Une cellule qui ressemblerait à une formule est neutralisée dans les CSV.
+          </p>
+        </Panel>
         <Panel id="historique" title="Historique des lots" aside={<b>{batches.length}</b>} span={12}>
           {batches.length === 0 ? <Empty>Aucun import pour l&apos;instant.</Empty> : <ImportHistory batches={batches} />}
         </Panel>

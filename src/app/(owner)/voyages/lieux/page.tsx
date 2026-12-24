@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PlaceActions, PlaceForm, PlacePresenceActions } from "@/components/memory/place-forms";
@@ -68,7 +69,7 @@ export default async function PlacesPage() {
                 <li key={p.id} id={`lieu-${p.id}`} className="stack" style={{ gap: 2 }}>
                   <div className="row" style={{ flexWrap: "wrap" }}>
                     <span>
-                      {p.name}
+                      <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
                       <span className="tiny soft">
                         {" "}
                         · {PLACE_KIND_LABELS[p.kind]} · {SOURCE_LABELS[p.source]}

@@ -17,7 +17,7 @@ const hrefOf = (item: FigureItem) =>
   item.kind === "trip"
     ? `/voyages/${item.id}`
     : item.kind === "place"
-      ? `/voyages/lieux#lieu-${item.id}`
+      ? `/voyages/lieux/${item.id}`
       : /^[A-Z]{2}$/.test(item.id)
         ? `/voyages/lieux#pays-${item.id}`
         : null;

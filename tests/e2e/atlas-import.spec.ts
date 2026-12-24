@@ -151,6 +151,34 @@ test("statistiques et chronologie : chaque chiffre s'ouvre, les lieux sans date 
   await expectNoA11yViolations(page);
 });
 
+test("fiche d'une destination et exports : visites, provenance, formats ouverts, version expurgée", async () => {
+  await page.goto("/voyages/carte");
+  await page.locator("#lieux-visites").getByRole("link", { name: "Titwan Fictive" }).click();
+  await expect(page.getByRole("heading", { name: "Titwan Fictive", level: 1 })).toBeVisible();
+  await expect(page.locator("#resume")).toContainText("Nuits cumulées");
+  await expect(page.locator("#visites").getByRole("link", { name: "Tanja → Titwan" })).toBeVisible();
+  await expect(page.locator("#visites")).toContainText("8 nuits");
+  await expect(page.locator("#provenance")).toContainText("Pin Traveler");
+  await expect(page.locator("#provenance")).toContainText("Visites comptées par la source");
+  await expect(page.locator("#proches").getByRole("link", { name: "Cabo Azul" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.locator("#proches").getByRole("link", { name: "Cabo Azul" }).click();
+  await expect(page.locator("#visites")).toContainText("Nommé dans les notes de : Tanja → Titwan");
+
+  await page.goto("/voyages/imports");
+  await expect(page.locator("#exporter").getByRole("link", { name: "Télécharger GeoJSON, expurgé" })).toBeVisible();
+  const csv = await page.request.get("/api/voyages/export?format=csv");
+  expect(csv.headers()["content-disposition"]).toMatch(/attachment; filename="sylas-voyages-\d{4}-\d{2}-\d{2}-lieux\.csv"/);
+  expect(await csv.text()).toContain("Tanja Fictive,Ville");
+  const shared = (await (await page.request.get("/api/voyages/export?format=geojson&partage=1")).json()) as {
+    features: { geometry: { type: string }; properties: { estimated?: boolean } }[];
+  };
+  expect(shared.features.some((f) => f.geometry.type === "LineString" && f.properties.estimated === true)).toBe(true);
+  expect(JSON.stringify(shared)).not.toContain("35.7594651");
+  expect((await page.request.get("/api/voyages/export?format=gpx")).status()).toBe(400);
+  await expectNoA11yViolations(page);
+});
+
 test("réseau et bilan : un accompagnant noté, la personne placée une fois, le partage sans son nom", async () => {
   await createPerson(
     pool,

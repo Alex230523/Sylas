@@ -119,7 +119,7 @@ export function buildYearReview(input: ReviewInput, options: { shared?: boolean 
       items: visited.map(({ stop, on }) => ({
         label: stop.name,
         detail: [stop.countryCode ? countryName(stop.countryCode) : null, formatDay(on)].filter(Boolean).join(" · "),
-        ...link(`/voyages/lieux#lieu-${stop.placeId}`),
+        ...link(`/voyages/lieux/${stop.placeId}`),
       })),
     });
   } else missing.push({ id: "decouvertes", reason: `aucune visite datée en ${year}` });

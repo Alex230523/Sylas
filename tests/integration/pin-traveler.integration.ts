@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAction } from "@/actions/run";
 import { listEvents } from "@/lib/events/events";
+import { listAudit } from "@/lib/audit/audit";
 import { loadAtlasFacts } from "@/domains/travel/atlas";
+import { exportAtlas } from "@/domains/travel/export";
 import { mapData } from "@/domains/travel/map";
 import { listImportBatches, previewPinTravelerImport, undoImportBatch } from "@/domains/travel/pin-traveler-import";
+import { placeCard } from "@/domains/travel/place-card";
 import { listPlaces } from "@/domains/travel/places";
 import { buildTimeline, computeAtlasStats } from "@/domains/travel/stats";
 import { getTrip, listTrips } from "@/domains/travel/trips";
@@ -159,6 +162,41 @@ describe("import Pin Traveler", () => {
       ["trip", "2025-09-15", "2025-09-26", 11, 3],
     ]);
     expect(timeline.undated).toEqual([]);
+
+    // La fiche d'une destination : sa visite datée, son voyage, sa provenance d'origine, ses voisins.
+    const card = (await placeCard(db.pool, tanja.id, TODAY))!;
+    expect(card.visits).toEqual([
+      { tripId: trip.id, tripTitle: "Tanja → Titwan", arriveOn: "2025-09-15", leaveOn: "2025-09-18", nights: 3 },
+    ]);
+    expect(card.nights).toBe(3);
+    expect(card.provenance).toMatchObject({
+      file: "userPins.csv",
+      name: "Tanja Fictive",
+      visits: 1,
+      distanceFromHomeM: 1000.5,
+      localCountry: "Morocco",
+    });
+    expect(card.nearby).toEqual([]);
+    const titwan = (await listPlaces(db.pool)).find((p) => p.name === "Titwan Fictive")!;
+    expect((await placeCard(db.pool, titwan.id, TODAY))!.nearby.map((p) => p.name)).toEqual(["Cabo Azul", "M'tiq"]);
+    const chebra = (await listPlaces(db.pool)).find((p) => p.name === "Chebra")!;
+    expect((await placeCard(db.pool, chebra.id, TODAY))!.superposed.map((p) => p.name)).toEqual(["Tamra"]);
+    expect(await placeCard(db.pool, "00000000-0000-4000-8000-000000000000", TODAY)).toBeNull();
+
+    // Exports ouverts lus en base ; le GPX est refusé (pas de trace réelle) ; l'audit ne nomme aucun lieu.
+    const csv = await exportAtlas(db.pool, { format: "csv" }, "owner", TODAY);
+    expect([csv.places, csv.trips]).toEqual([13, 1]);
+    expect(csv.body).toContain(
+      "Tanja Fictive,Ville,Tanja Fictive,,Maroc,MA,35.7594651,-5.8339543,visité,2025-09-15,2025-09-18,pin_traveler",
+    );
+    const shared = JSON.parse((await exportAtlas(db.pool, { format: "geojson", shared: true }, "owner", TODAY)).body) as {
+      features: { geometry: { type: string } }[];
+    };
+    expect(shared.features.map((f) => f.geometry.type).sort()).toEqual(["LineString", "Point", "Point", "Point"]);
+    await expect(exportAtlas(db.pool, { format: "gpx" }, "owner", TODAY)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const exported = (await listAudit(db.pool, { limit: 20 })).filter((a) => a.action === "travel.exported");
+    expect(exported).toHaveLength(2);
+    expect(JSON.stringify(exported)).not.toMatch(/Tanja|35\.75/);
 
     const events = await listEvents(db.pool, { limit: 500 });
     const applied = events.find((e) => e.type === "travel.import_applied")!;

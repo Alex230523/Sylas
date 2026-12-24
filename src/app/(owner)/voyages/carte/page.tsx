@@ -40,7 +40,7 @@ export default async function MapPage() {
     ]
       .filter(Boolean)
       .join(" · "),
-    href: p.trips[0] ? `/voyages/${p.trips[0].id}` : `/voyages/lieux#lieu-${p.id}`,
+    href: p.trips[0] ? `/voyages/${p.trips[0].id}` : `/voyages/lieux/${p.id}`,
   }));
   const visited = map.pins.filter((p) => p.status === "visited" || p.status === "confirmed");
   const planned = map.pins.filter((p) => p.status === "planned");
@@ -110,7 +110,9 @@ export default async function MapPage() {
                 <tbody>
                   {visited.map((p) => (
                     <tr key={p.id}>
-                      <td>{p.name}</td>
+                      <td>
+                        <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
+                      </td>
                       <td>{p.countryCode ? countryName(p.countryCode) : "—"}</td>
                       <td className="mono tiny">{p.visited && p.firstVisitedOn ? formatDay(p.firstVisitedOn) : "sans date"}</td>
                       <td>{p.trips[0] ? <Link href={`/voyages/${p.trips[0].id}`}>{p.trips[0].title}</Link> : "—"}</td>
@@ -127,7 +129,7 @@ export default async function MapPage() {
             <ul className="list" style={{ gap: 4, columns: "16rem" }}>
               {toConfirm.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/voyages/lieux#lieu-${p.id}`}>{p.name}</Link>
+                  <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
                   <span className="tiny soft"> · {p.countryCode ? countryName(p.countryCode) : "sans pays"}</span>
                 </li>
               ))}

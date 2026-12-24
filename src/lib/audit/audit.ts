@@ -165,6 +165,7 @@ export const AUDIT_ACTIONS = [
   "travel.import_applied",
   "travel.import_undone",
   "travel.companion_removed",
+  "travel.exported",
   "travel.train_route_removed",
   "photos.immich_connected",
   "photos.immich_disconnected",

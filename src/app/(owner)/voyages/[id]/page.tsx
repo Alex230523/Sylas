@@ -163,7 +163,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               {mentions.map((m, index) => (
                 <span key={m.id}>
                   {index > 0 && ", "}
-                  <Link href={`/voyages/lieux#lieu-${m.id}`}>{m.name}</Link>
+                  <Link href={`/voyages/lieux/${m.id}`}>{m.name}</Link>
                 </span>
               ))}
               .

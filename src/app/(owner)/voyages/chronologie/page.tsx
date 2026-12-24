@@ -74,7 +74,7 @@ export default async function TravelTimelinePage() {
               <ul className="list" style={{ gap: 2, columns: "16rem" }}>
                 {timeline.undated.slice(0, 600).map((p) => (
                   <li key={p.id}>
-                    <Link href={`/voyages/lieux#lieu-${p.id}`}>{p.name}</Link>
+                    <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
                     <span className="tiny soft"> · {p.countryCode ? countryName(p.countryCode) : "sans pays"}</span>
                   </li>
                 ))}
