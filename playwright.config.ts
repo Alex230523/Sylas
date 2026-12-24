@@ -88,6 +88,13 @@ export default defineConfig({
     { name: "plan-07", testMatch: "plan-07.spec.ts", dependencies: ["boutons"], use: { ...devices["Desktop Chrome"] } },
     // Captures d'écran sur les données de démonstration : seulement avec SYLAS_E2E_CAPTURES=<dossier>.
     { name: "captures", testMatch: "captures.spec.ts", dependencies: ["boutons"], use: { ...devices["Desktop Chrome"] } },
+    // Style Givre, lots 3B et 3C : projet ouvert en cartes, classement des notes à droite.
+    {
+      name: "givre-projet-notes",
+      testMatch: "givre-projet-notes.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Messages (19/12, contrat 2 depuis la V7) : ce parcours n'était rattaché à aucun projet, donc jamais lancé.
     { name: "messages", testMatch: "messages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 3A : colonne de droite des Tâches, grille de l'Agenda en carte.

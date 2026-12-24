@@ -89,58 +89,75 @@ export default async function NotesPage({ searchParams }: { searchParams: Promis
           />
         </section>
       </div>
-      <section className="panel" aria-label="Chercher">
-        <NoteSearch q={q} semanticAvailable={Boolean(embeddingsService())} />
-      </section>
-      {projects.length > 0 && (
-        <nav className="note-filters" aria-label="Projets">
-          <Link href="/notes" aria-current={!project && !category && !q ? "page" : undefined}>
-            Tous les projets
-          </Link>
-          {projects.map((p) => (
-            <Link
-              key={p.id}
-              href={`/notes?projet=${p.id}`}
-              aria-current={p.id === project ? "page" : undefined}
-              style={{ "--chip": p.color } as CSSProperties}
-              data-color=""
-            >
-              {p.label} <span className="tiny">{p.notes}</span>
-            </Link>
-          ))}
-        </nav>
-      )}
-      {categories.length > 0 && (
-        <nav className="note-filters" aria-label="Catégories">
-          <Link href="/notes" aria-current={!category && !q && !project ? "page" : undefined}>
-            Toutes
-          </Link>
-          {categories.map((c) => (
-            <Link
-              key={c.name}
-              href={`/notes?categorie=${encodeURIComponent(c.name)}`}
-              aria-current={c.name === category ? "page" : undefined}
-            >
-              {c.name} <span className="tiny">{c.notes}</span>
-            </Link>
-          ))}
-        </nav>
-      )}
-      <section className="stack" aria-labelledby="t-liste" style={{ gap: 12 }}>
-        <h2 id="t-liste" className="lbl">
-          <span>{title}</span>
-          <b>{notes.length}</b>
-        </h2>
-        {notes.length === 0 ? (
-          <Empty>
-            {q || category || project
-              ? "Aucune note ne correspond."
-              : "Pas encore de note : crée la première, ou dicte un mémo après une réunion."}
-          </Empty>
-        ) : (
-          <ul className="note-cards">{notes.map(card)}</ul>
-        )}
-      </section>
+      {/* Style Givre (lot 3C) : le classement à droite sur ordinateur, au-dessus de la liste sur téléphone (il vient donc d'abord). */}
+      <div className="notes-layout">
+        <aside className="notes-side" aria-label="Classement">
+          {projects.length > 0 && (
+            <section className="panel" aria-labelledby="n-projets">
+              <h2 id="n-projets" className="lbl">
+                <span>Projets</span>
+              </h2>
+              <nav className="note-filters" aria-labelledby="n-projets">
+                <Link href="/notes" aria-current={!project && !category && !q ? "page" : undefined}>
+                  Tous les projets
+                </Link>
+                {projects.map((p) => (
+                  <Link
+                    key={p.id}
+                    href={`/notes?projet=${p.id}`}
+                    aria-current={p.id === project ? "page" : undefined}
+                    style={{ "--chip": p.color } as CSSProperties}
+                    data-color=""
+                  >
+                    {p.label} <span className="tiny">{p.notes}</span>
+                  </Link>
+                ))}
+              </nav>
+            </section>
+          )}
+          {categories.length > 0 && (
+            <section className="panel" aria-labelledby="n-categories">
+              <h2 id="n-categories" className="lbl">
+                <span>Catégories</span>
+              </h2>
+              <nav className="note-filters" aria-labelledby="n-categories">
+                <Link href="/notes" aria-current={!category && !q && !project ? "page" : undefined}>
+                  Toutes
+                </Link>
+                {categories.map((c) => (
+                  <Link
+                    key={c.name}
+                    href={`/notes?categorie=${encodeURIComponent(c.name)}`}
+                    aria-current={c.name === category ? "page" : undefined}
+                  >
+                    {c.name} <span className="tiny">{c.notes}</span>
+                  </Link>
+                ))}
+              </nav>
+            </section>
+          )}
+        </aside>
+        <div className="stack notes-main">
+          <section className="panel" aria-label="Chercher">
+            <NoteSearch q={q} semanticAvailable={Boolean(embeddingsService())} />
+          </section>
+          <section className="stack" aria-labelledby="t-liste" style={{ gap: 12 }}>
+            <h2 id="t-liste" className="lbl">
+              <span>{title}</span>
+              <b>{notes.length}</b>
+            </h2>
+            {notes.length === 0 ? (
+              <Empty>
+                {q || category || project
+                  ? "Aucune note ne correspond."
+                  : "Pas encore de note : crée la première, ou dicte un mémo après une réunion."}
+              </Empty>
+            ) : (
+              <ul className="note-cards">{notes.map(card)}</ul>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

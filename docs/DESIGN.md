@@ -153,6 +153,11 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Couleur** : discrète. Elle vit dans les points, les pastilles et les étiquettes ; « fait » est un V blanc sur vert ; un objectif atteint prend un contour vert et un halo, pas un fond plein.
 - **Garde-fou** : `tests/unit/design-jetons.test.ts` plafonne les couleurs en dur, les tailles de texte et les rayons de la feuille.
 
+### Projet ouvert et Notes (lots 3B et 3C)
+
+- **Projet en page entière** (`.project-page`) : pas de grand cadre. L'en-tête est une carte teintée à la couleur du projet (`--chip`), le titre a la taille d'un titre de page ; chaque partie (`.pw-section`) est une carte en verre ; les tuiles sont en verre, la couleur du projet n'y est qu'un liseré de 3 px. La fenêtre ouverte depuis Aujourd'hui (`.sheet.project`) ne change pas.
+- **Notes** : `.notes-layout`, les cartes à gauche et le classement (`.notes-side` : Projets, Catégories) à droite à partir de 1 100 px, en liste. Sur un écran étroit, le classement reste au-dessus des cartes, en pastilles : il vient donc d'abord dans la page.
+
 ### Aujourd'hui (lot 2A)
 
 - **En-tête** `.today-head` : le titre est la date, la semaine dessous ; à droite la pastille `.today-weather` et « Mode concentration ».

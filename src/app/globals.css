@@ -11639,3 +11639,155 @@ strong.pw-amount {
 .writing-diff del + ins {
   margin-left: 3px;
 }
+
+/* ── Projet ouvert en page entière, style Givre (lot 3B) ─────────────────── */
+/* L'en-tête est une carte à la couleur du projet ; chaque partie est une carte en verre. La fenêtre
+   ouverte depuis Aujourd'hui (`.sheet.project`) garde sa mise en page d'avant. */
+.project-page .project-window {
+  gap: var(--gap);
+}
+.project-page .project-window > .pw-head {
+  padding: 26px 28px;
+  border: 1px solid color-mix(in srgb, var(--chip, var(--accent)) 28%, var(--card-edge));
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--chip, var(--accent)) 16%, transparent),
+      color-mix(in srgb, var(--chip, var(--accent)) 5%, transparent)
+    ),
+    var(--tile);
+  box-shadow: var(--card-shadow);
+}
+.project-page .pw-head h1 {
+  font-size: var(--fs-page);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.project-page .pw-badge {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius);
+  font-size: var(--fs-lead);
+  box-shadow: 0 12px 24px -12px var(--chip, var(--accent));
+}
+.project-page .pw-chip {
+  border-radius: var(--radius);
+  background: var(--tile);
+  border-color: var(--tile-edge);
+}
+.project-page .pw-content {
+  gap: var(--gap);
+  padding: 0;
+}
+.project-page .pw-content > .pw-section,
+.project-page .pw-content > .pw-fold,
+.project-page .pw-content > .pw-activity {
+  padding: 22px 24px;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
+  background: var(--tile);
+  box-shadow: var(--card-shadow);
+}
+.project-page .pw-section h3 {
+  font-size: var(--fs-title);
+  font-weight: 700;
+}
+/* Les tuiles : du verre ; la couleur du projet ne vit que dans un liseré, celle d'un chiffre dans le chiffre. */
+.project-page .pw-kpis > li,
+.project-page .pw-card,
+.project-page .pw-money > li,
+.project-page .pw-money > li[data-tone] {
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+}
+.project-page .pw-kpis > li {
+  padding: 14px 16px;
+  box-shadow:
+    inset 0 3px 0 color-mix(in srgb, var(--chip, var(--accent)) 70%, transparent),
+    var(--tile-shadow);
+}
+.project-page .pw-kpis strong {
+  font-size: var(--fs-lead);
+}
+.project-page .pw-money > li {
+  padding: 14px 16px;
+}
+.project-page .pw-money > li[data-tone="income"] > strong {
+  color: var(--success);
+}
+.project-page .pw-money > li[data-tone="spent"] > strong {
+  color: var(--warn);
+}
+
+/* ── Notes, style Givre (lot 3C) : les cartes à gauche, le classement à droite ── */
+.notes-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.notes-main,
+.notes-side {
+  min-width: 0;
+}
+.notes-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+@media (min-width: 1100px) {
+  .notes-layout {
+    grid-template-columns: minmax(0, 3fr) minmax(240px, 1fr);
+  }
+  .notes-side {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .notes-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  /* Dans la colonne, le classement est une liste : une ligne par projet, le nombre à droite. */
+  .notes-side .note-filters {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .notes-side .note-filters a {
+    justify-content: space-between;
+    min-height: 40px;
+    padding: 0 12px;
+    border-color: transparent;
+    border-radius: var(--radius-small);
+    background: transparent;
+  }
+  .notes-side .note-filters a[data-color]::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-right: 2px;
+    border-radius: 50%;
+    background: var(--chip, var(--muted));
+  }
+  .notes-side .note-filters a[data-color] > .tiny {
+    margin-left: auto;
+  }
+  .notes-side .note-filters a:hover {
+    background: var(--tile);
+  }
+  .notes-side .note-filters a[aria-current="page"] {
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+  }
+}
+.note-card {
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+}
