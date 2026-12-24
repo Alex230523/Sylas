@@ -24,4 +24,5 @@ agent.synchronize(module, config)
 if config.get("write"):
     module.push_sends(config, sleep=lambda _: None)
     module.push_reads(config)
+module.push_media(config)
 print(agent.read_status())

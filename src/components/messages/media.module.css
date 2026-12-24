@@ -1,0 +1,114 @@
+/* Pièces d'une conversation et galerie (V7 12A), en jetons du socle (ADR 0057). */
+.piece {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 0 0 4px;
+  min-width: 0;
+}
+.facts {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+/* Dans une bulle envoyée (fond bleu), le bouton garde ses propres couleurs. */
+.piece a.ask,
+.piece .ask {
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+.frame {
+  display: block;
+  max-width: 100%;
+}
+.frame img {
+  display: block;
+  max-width: 100%;
+  min-height: 80px;
+  max-height: 320px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.video {
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 10px;
+}
+.player {
+  display: grid;
+  gap: 6px;
+  width: 300px;
+  max-width: 100%;
+}
+.player audio {
+  width: 100%;
+}
+.speeds {
+  display: flex;
+  gap: 4px;
+}
+.speeds button {
+  min-width: 44px;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.speeds button[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--panel);
+}
+.tabs {
+  flex-wrap: wrap;
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.grid,
+.rows {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.grid {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+.item {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.item p {
+  margin: 0;
+}
+.link {
+  overflow-wrap: anywhere;
+}
+.reveal {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}

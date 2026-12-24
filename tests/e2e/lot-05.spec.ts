@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
+import { saveObservations } from "../../src/domains/health/observations";
 import { listAudit } from "../../src/lib/audit/audit";
 import { parseKeyring } from "../../src/lib/crypto/field-encryption";
 import { addDays, localDate, startOfWeek } from "../../src/lib/time";
@@ -349,10 +350,23 @@ test("Treks : deux étapes envoyées avec leur route, reliées en un trek d'une 
 });
 
 test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture notée à l'audit", async () => {
+  // Socle des mesures (ADR 0058) : une pesée avec sa composition et une prise de tension, fictives.
+  const measuredAt = new Date(Date.now() - 2 * 3_600_000);
+  await saveObservations(
+    pool,
+    keyring,
+    [
+      { kind: "body_fat_pct", measuredAt, utcOffsetMinutes: 60, value: 18.4, origin: "Balance Exemple" },
+      { kind: "lean_mass", measuredAt, utcOffsetMinutes: 60, value: 59.1, origin: "Balance Exemple" },
+      { kind: "blood_pressure", measuredAt, utcOffsetMinutes: 60, value: { systolic: 124, diastolic: 79 }, origin: null },
+    ],
+    "apple_health",
+  );
   await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
   await page.goto("/sante/mesures");
   await expect(page.getByRole("heading", { name: "Reconfirmer ton identité" })).toBeVisible();
   await expect(page.getByText("78,4 kg")).toHaveCount(0);
+  await expect(page.getByText("124/79 mmHg")).toHaveCount(0);
 
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.reload();
@@ -371,6 +385,36 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await curves.getByRole("link", { name: "90 jours" }).click();
   await page.waitForURL(/periode=90/);
   await expect(curves.getByRole("link", { name: "90 jours" })).toHaveAttribute("aria-current", "page");
+
+  // Composition et tension : valeurs à leur heure, nature dite, provenance inconnue dite inconnue, rien par membre.
+  const composition = page.getByRole("region", { name: "Composition corporelle" });
+  await expect(composition.getByText(/18,4 % · /)).toBeVisible();
+  await expect(composition.getByText("(estimation)").first()).toBeVisible();
+  await expect(composition.getByText(/aucune source branchée n'en envoie/)).toBeVisible();
+  const pressures = page.getByRole("table", { name: /^Prises de tension/ });
+  await expect(pressures.getByRole("cell", { name: "124/79 mmHg" })).toBeVisible();
+  await expect(pressures.getByRole("cell", { name: "Apple Santé · appareil non précisé" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  // Retirer une observation : elle disparaît de la page.
+  const history = page.getByRole("region", { name: "Observations à leur heure" }).first();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await history.getByRole("button", { name: /Retirer l'observation « Tension »/ }).click();
+  await expect(page.getByText("124/79 mmHg")).toHaveCount(0);
+  await expect(composition.getByText(/18,4 % · /)).toBeVisible();
+  // Saisie à la main : un tour de taille, puis une valeur impossible refusée avec son unité.
+  const entry = page.getByRole("region", { name: "Saisir une mesure" });
+  await entry.getByLabel("Mesure").selectOption("waist");
+  await entry.getByLabel("Valeur (cm)").fill("82,5");
+  await entry.getByRole("button", { name: "Enregistrer la mesure" }).click();
+  await expect(entry.getByRole("status").filter({ hasText: "Mesure enregistrée." })).toBeVisible();
+  await expect(history.getByRole("cell", { name: "82,5 cm" })).toBeVisible();
+  await expect(history.getByRole("cell", { name: "Saisie", exact: true })).toBeVisible();
+  await entry.getByLabel("Mesure").selectOption("waist");
+  await entry.getByLabel("Valeur (cm)").fill("8250");
+  await entry.getByRole("button", { name: "Enregistrer la mesure" }).click();
+  await expect(entry.getByRole("alert")).toContainText("vérifie l'unité");
+  await curves.getByRole("link", { name: "1 an" }).click();
+  await page.waitForURL(/periode=365/);
   await expectNoA11yViolations(page);
 
   // En base, rien de lisible ; à l'audit, l'ouverture sans aucune valeur.
@@ -1154,7 +1198,8 @@ test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, m
   // Corrigée à 14 h, puis inscrite après vérification.
   await first.getByLabel(/^Heure — /).fill("14:00");
   await proposal.getByRole("button", { name: "Vérifier avant d'inscrire" }).click();
-  await expect(review.getByText(/à 14:00 — /)).toBeVisible();
+  // Entre 14 h et 15 h, l'heure habituelle des séances du test est aussi 14 h : une autre ligne peut porter la même heure.
+  await expect(review.getByText(/à 14:00 — /).first()).toBeVisible();
   await review.getByRole("button", { name: "Inscrire dans l'agenda" }).click();
   await expect(proposal.getByText(new RegExp(`${count} séances? inscrites? dans l'agenda`))).toBeVisible();
   await expect

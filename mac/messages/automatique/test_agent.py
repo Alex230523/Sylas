@@ -189,12 +189,16 @@ class Test(unittest.TestCase):
     def test_watch(self):
         self.m.push_sends=Mock(return_value=0)
         self.m.push_reads=Mock(return_value=0)
-        with patch.object(time,"sleep"),patch.object(time,"monotonic",side_effect=[0,50,95]):
+        self.m.push_media=Mock(return_value=0)
+        with patch.object(time,"sleep"),patch.object(time,"monotonic",side_effect=[0,50,95]*2):
             a.watch(self.m,self.cfg,0)
+            # Sans écriture : seulement les fichiers demandés, qui se lisent.
             self.m.push_sends.assert_not_called()
+            self.assertEqual(self.m.push_media.call_count,3)
             a.watch(self.m,dict(self.cfg,write=True),0)
         self.assertEqual(self.m.push_sends.call_count,3)
         self.m.push_sends.side_effect=self.m.Failure("SYLAS · HTTP 404.")
+        self.m.push_media.side_effect=self.m.Failure("SYLAS · HTTP 404.")
         a.watch(self.m,dict(self.cfg,write=True),0)
     def writing(self,answers,outcome):
         store={"value":dict(self.cfg,beeper="ancien",sylas="sylas_cap_x")}

@@ -198,6 +198,8 @@ export const EVENT_SCHEMAS = {
   }),
   "messages.read_changed": z.object({ read: z.boolean(), origin: z.enum(["vue", "geste"]), toSource: z.boolean() }),
   "messages.read_reported": z.object({ marks: count }),
+  // Étape 12A : une pièce demandée, reçue ou manquée ; jamais son nom ni sa conversation.
+  "messages.media_changed": z.object({ status: z.enum(["pending", "ready", "failed"]), files: count }),
   "messages.recap_seen": z.object({}),
   // Communication V7, étape 09E : ce qui a été réglé, jamais la cible ni l'heure.
   "messages.alerts_changed": z.object({ part: z.enum(["content", "rule", "quiet", "gestures"]) }),
@@ -328,7 +330,7 @@ export const EVENT_SCHEMAS = {
   "health.intake_recorded": z.object({ status: z.enum(["taken", "skipped"]), count: count }),
   // Fiche, génome et marqueurs suivis (décembre 2026) : la partie et le geste, jamais le contenu.
   "health.record_changed": z.object({
-    part: z.enum(["profile", "genome", "marker", "emergency_contacts"]),
+    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation"]),
     action: z.enum(["created", "updated", "deleted"]),
   }),
   "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),
@@ -394,6 +396,8 @@ export const EVENT_SCHEMAS = {
   }),
   // Lot 5 · Mesures d'Apple Santé (module Santé, ADR 0024) : des types de mesure et un nombre, jamais une valeur.
   "health.metrics_received": z.object({ count: count, kinds: z.array(z.string()) }),
+  // ADR 0058 · Observations horodatées : des sortes et un nombre, jamais une valeur ni un appareil.
+  "health.observations_received": z.object({ count: count, kinds: z.array(z.string()) }),
   // Lot 5 · Journal et habitudes (ADR 0029) : jamais le texte, l'humeur ni le nom d'une habitude.
   "journal.entry_written": z.object({ first: z.boolean() }),
   "journal.day_captured": z.object({ automatic: z.boolean() }),
@@ -634,6 +638,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.thread_settings_changed": "Messages : réglage d'une conversation",
   "messages.read_changed": "Messages : lu ou non lu",
   "messages.read_reported": "Messages : lectures reportées par le Mac",
+  "messages.media_changed": "Messages : pièce demandée ou reçue",
   "messages.recap_seen": "Messages : résumé consulté",
   "messages.alerts_changed": "Messages : alertes ou gestes réglés",
   "messages.draft_changed": "Messages : brouillon de réponse",
@@ -687,7 +692,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "crm.person_merged": "Contacts : fiches fusionnées",
   "crm.merge_undone": "Contacts : fusion annulée",
   "health.intake_recorded": "Santé : prise notée",
-  "health.record_changed": "Santé : fiche, génome ou contacts d'urgence modifiés",
+  "health.record_changed": "Santé : fiche, génome, contacts d'urgence ou observation modifiés",
   "shopping.list_changed": "Liste de courses modifiée",
   "document.import_queued": "Document à ranger",
   "document.import_completed": "Document rangé",
@@ -724,6 +729,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "sport.plan_changed": "Sport : plan d'entraînement modifié",
   "sport.maintenance_done": "Sport : entretien fait",
   "health.metrics_received": "Santé : mesures reçues",
+  "health.observations_received": "Santé : observations reçues",
   "journal.entry_written": "Journal : entrée écrite",
   "journal.day_captured": "Journal : journée photographiée",
   "habit.checked": "Habitude cochée",

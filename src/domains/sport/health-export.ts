@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { addDays, localDate, zonedParts, TIME_ZONE } from "../../lib/time";
+import { toBloodPressure, toCanonical, type ObservationKind, type ObservationValue } from "../health/catalog";
 import type { DailyMetric, MetricKind, ScalarMetricKind } from "../health/measures";
 import { normalizeSport, type Sport } from "./format";
 import type { TrackPoint } from "./tracks";
@@ -24,7 +25,13 @@ import type { TrackPoint } from "./tracks";
  * - mesures en snake_case : sleep_analysis (agrégé : totalSleep, asleep,
  *   core, deep, rem, awake, inBed, sleepStart, sleepEnd ; ou par phases avec
  *   `value`), heart_rate_variability (ms), resting_heart_rate, weight_&_body_mass,
- *   step_count, mindful_minutes, active_energy, vo2_max (plan unique 12).
+ *   step_count, mindful_minutes, active_energy, vo2_max (plan unique 12) ;
+ * - observations horodatées (ADR 0058), au format commun {date, qty, source} :
+ *   weight_&_body_mass, body_fat_percentage, body_mass_index, lean_body_mass,
+ *   height, waist_circumference, blood_oxygen_saturation, respiratory_rate ;
+ *   blood_pressure a son format : {date, systolic, diastolic, source}. Chaque
+ *   point garde son heure, son décalage horaire et sa source ; une unité
+ *   inconnue écarte le point (compté dans `ignored`), elle n'est pas devinée.
  *
  * Réglage conseillé (runbook brancher-apple-sante.md) : données agrégées par
  * jour. Une mesure reçue REMPLACE celle du même jour : un envoi doit donc
@@ -50,7 +57,17 @@ export type HealthWorkout = {
   route: TrackPoint[] | null;
 };
 
-export type ParsedHealthExport = { workouts: HealthWorkout[]; metrics: DailyMetric[]; ignored: number };
+/** Une observation à son heure, déjà dans l'unité du catalogue (src/domains/health/catalog.ts). */
+export type ParsedObservation = {
+  kind: ObservationKind;
+  measuredAt: Date;
+  utcOffsetMinutes: number | null;
+  value: ObservationValue;
+  /** Champ `source` de Health Auto Export (application ou appareil), s'il est donné. */
+  origin: string | null;
+};
+
+export type ParsedHealthExport = { workouts: HealthWorkout[]; metrics: DailyMetric[]; observations: ParsedObservation[]; ignored: number };
 
 type Json = Record<string, unknown>;
 
@@ -74,6 +91,15 @@ export function parseHealthDate(value: unknown): Date | null {
     return Number.isNaN(date.getTime()) ? null : date;
   }
   return null;
+}
+
+/** Décalage écrit dans la date (« +0100 » → 60) ; null si la date n'en porte pas : il n'est pas déduit. */
+export function parseHealthOffset(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const m = DATE_RE.exec(value.trim());
+  if (!m) return null;
+  if (!m[7]) return /Z$/.test(value.trim()) ? 0 : null;
+  return (m[7] === "-" ? -1 : 1) * (Number(m[8]) * 60 + Number(m[9]));
 }
 
 function num(value: unknown): number | null {
@@ -243,6 +269,56 @@ const METRIC_NAMES: Record<string, MetricKind> = {
   vo2max: "vo2max",
 };
 
+/** Noms de Health Auto Export gardés aussi comme observations horodatées (le poids a les deux : valeur du jour et pesées). */
+const OBSERVATION_NAMES: Record<string, ObservationKind> = {
+  weight_body_mass: "weight",
+  body_mass: "weight",
+  weight: "weight",
+  body_fat_percentage: "body_fat_pct",
+  body_mass_index: "bmi",
+  lean_body_mass: "lean_mass",
+  height: "height",
+  waist_circumference: "waist",
+  blood_oxygen_saturation: "spo2",
+  oxygen_saturation: "spo2",
+  respiratory_rate: "respiratory_rate",
+  blood_pressure: "blood_pressure",
+};
+
+function parseObservations(
+  kind: ObservationKind,
+  units: string,
+  points: unknown[],
+): { observations: ParsedObservation[]; ignored: number } {
+  const observations: ParsedObservation[] = [];
+  let ignored = 0;
+  for (const point of points) {
+    const measuredAt = isObject(point) ? parseHealthDate(point.date) : null;
+    // Un jour seul (« 2026-12-03 ») n'est pas une heure de mesure : pas d'observation inventée à midi.
+    if (!isObject(point) || !measuredAt || (typeof point.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(point.date.trim()))) {
+      ignored++;
+      continue;
+    }
+    let value: ObservationValue | null;
+    if (kind === "blood_pressure") {
+      const systolic = num(point.systolic);
+      const diastolic = num(point.diastolic);
+      // Une prise sans ses deux chiffres n'est pas gardée à moitié.
+      value = systolic === null || diastolic === null ? null : toBloodPressure(systolic, diastolic, units);
+    } else {
+      const qty = num(point.qty);
+      value = qty === null ? null : toCanonical(kind, qty, units);
+    }
+    if (value === null) {
+      ignored++;
+      continue;
+    }
+    const origin = typeof point.source === "string" && point.source.trim() ? point.source.trim().slice(0, 120) : null;
+    observations.push({ kind, measuredAt, utcOffsetMinutes: parseHealthOffset(point.date), value, origin });
+  }
+  return { observations, ignored };
+}
+
 /** Valeur d'un point convertie dans l'unité de SYLAS ; null si l'unité est inconnue ou la valeur absurde. */
 function scalarValue(kind: ScalarMetricKind, qty: number, units: string): number | null {
   const u = units.trim().toLowerCase();
@@ -383,15 +459,25 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
   }
 
   const metrics: DailyMetric[] = [];
+  const observationsByKey = new Map<string, ParsedObservation>();
   const scalars = new Map<string, { kind: ScalarMetricKind; day: string; values: number[]; last: { at: number; value: number } | null }>();
   for (const metric of Array.isArray(data.metrics) ? data.metrics : []) {
     if (!isObject(metric) || typeof metric.name !== "string" || !Array.isArray(metric.data)) {
       ignored++;
       continue;
     }
-    const kind = METRIC_NAMES[canonicalMetricName(metric.name)];
+    const canonical = canonicalMetricName(metric.name);
+    const kind = METRIC_NAMES[canonical];
+    const observed = OBSERVATION_NAMES[canonical];
+    if (observed) {
+      const parsed = parseObservations(observed, typeof metric.units === "string" ? metric.units : "", metric.data);
+      // Même échantillon deux fois dans l'envoi : le dernier lu l'emporte.
+      for (const o of parsed.observations) observationsByKey.set(`${o.kind}|${o.measuredAt.getTime()}`, o);
+      // Le poids est aussi une mesure du jour : ses points illisibles sont comptés une fois, plus bas.
+      if (!kind) ignored += parsed.ignored;
+    }
     if (!kind) {
-      ignored += metric.data.length || 1;
+      if (!observed) ignored += metric.data.length || 1;
       continue;
     }
     if (kind === "sleep") {
@@ -446,5 +532,8 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
     metrics.push({ kind: entry.kind, day: entry.day, value });
   }
   metrics.sort((a, b) => a.day.localeCompare(b.day) || a.kind.localeCompare(b.kind));
-  return { workouts, metrics, ignored };
+  const observations = [...observationsByKey.values()].sort(
+    (a, b) => a.measuredAt.getTime() - b.measuredAt.getTime() || a.kind.localeCompare(b.kind),
+  );
+  return { workouts, metrics, observations, ignored };
 }
