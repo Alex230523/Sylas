@@ -23,6 +23,7 @@ Compléments et médicaments, prises du jour, problèmes de santé, soignants, r
 | `metrics.ts`          | Mesures d'Apple Santé (lot 5) : enregistrement par sorte et par jour (chiffré, remplacé si renvoyé), lecture avec le trousseau, couverture (sortes et jours, sans valeur)                                                                                                                                                   | non   |
 | `catalog.ts`          | Catalogue des mesures (ADR 0058) : sortes, unité, nature (mesure, estimation, calcul, indice d'une marque), bornes techniques, conversions sûres, valeur du jour (dernière ou moyenne, jamais de somme), écart en points                                                                                                    | oui   |
 | `observations.ts`     | Observations horodatées (ADR 0058) : enregistrement sans doublon, valeur et provenance chiffrées, retrait qui ne revient pas, saisie à la main, poids du jour qui suit les pesées, couverture sans valeur                                                                                                                   | non   |
+| `report.ts`           | Rapport de suivi (ADR 0061) : une semaine ou un mois face à la période d'avant, jours mesurés, écart, provenance, constats techniques, CSV ; calculé à la lecture, jamais stocké                                                                                                                                            | non   |
 
 ## Tables (migration 0015)
 
@@ -45,7 +46,7 @@ Compléments et médicaments, prises du jour, problèmes de santé, soignants, r
 
 ## Événements
 
-- **Émis** : `health.intake_recorded` (statut et nombre seulement ; pour un créneau, sans élément), `health.metrics_received` (lot 5 : nombre et sortes de mesures, émis par la réception d'Apple Santé du module Sport), `health.observations_received` (ADR 0058 : nombre et sortes d'observations horodatées, jamais une valeur ni un appareil), `shopping.list_changed` (action, automatique ou non), `health.record_changed` (fiche, génome, marqueur ou contacts d'urgence ; créé, modifié ou retiré), plus `item.*` et `link.*` du socle. L'audit note `health.record_viewed` (ouverture de la zone, avec la page), `health.record_deleted`, `health.genome_uploaded` (nombre de variants) et `health.genome_deleted`, sans contenu.
+- **Émis** : `health.intake_recorded` (statut et nombre seulement ; pour un créneau, sans élément), `health.metrics_received` (lot 5 : nombre et sortes de mesures, émis par la réception d'Apple Santé du module Sport), `health.observations_received` (ADR 0058 : nombre et sortes d'observations horodatées, jamais une valeur ni un appareil), `shopping.list_changed` (action, automatique ou non), `health.record_changed` (fiche, génome, marqueur ou contacts d'urgence ; créé, modifié ou retiré), plus `item.*` et `link.*` du socle. L'audit note `health.record_viewed` (ouverture de la zone, avec la page), `health.record_deleted`, `health.report_exported` (période et format), `health.genome_uploaded` (nombre de variants) et `health.genome_deleted`, sans contenu.
 - **Écoutés** : aucun. Les règles « Rappels de prise et stock » et « Rappels de vaccin » sont dans `src/automations/health-reminders.ts`.
 
 ## Limites

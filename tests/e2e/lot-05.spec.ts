@@ -439,6 +439,45 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   expect(viewed?.details).toEqual({ page: "mesures" });
 });
 
+test("Santé › Rapport de suivi : zone protégée, mesures de la période, fichier rendu après reconfirmation seulement", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+  await page.goto("/sante/mesures/rapport");
+  await expect(page.getByRole("heading", { name: "Reconfirmer ton identité" })).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+  const refused = await page.request.get("/api/medical/report?periode=semaine&format=csv");
+  expect(refused.status()).toBe(403);
+  expect(await refused.text()).not.toContain("Sommeil");
+
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Rapport de suivi", level: 1 })).toBeVisible();
+  const table = page.getByRole("table", { name: /^Par mesure/ });
+  await expect(table.getByRole("rowheader", { name: /^Sommeil/ })).toBeVisible();
+  await expect(table.getByRole("rowheader", { name: /^Graisse corporelle.*estimation/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "À vérifier" }).first()).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("navigation", { name: "Période du rapport" }).getByRole("link", { name: "30 jours" }).click();
+  await page.waitForURL(/periode=mois/);
+  await expect(page.getByRole("navigation", { name: "Période du rapport" }).getByRole("link", { name: "30 jours" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expectNoA11yViolations(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  const file = await page.request.get("/api/medical/report?periode=mois&format=csv");
+  expect(file.status()).toBe(200);
+  expect(file.headers()["cache-control"]).toBe("no-store");
+  expect(file.headers()["content-type"]).toContain("text/csv");
+  expect(await file.text()).toContain("Mesure;Unité;Nature;Valeur");
+  expect((await page.request.get("/api/medical/report?periode=annee&format=csv")).status()).toBe(400);
+  // À l'audit : la période et le format, jamais une valeur.
+  const exported = (await listAudit(pool, { limit: 20 })).find((a) => a.action === "health.report_exported");
+  expect(exported?.details).toEqual({ period: "mois", format: "csv" });
+});
+
 test("habitudes et journal du soir : une habitude cochée seule, l'humeur et le texte chiffrés", async () => {
   await page.goto("/journal/habitudes");
   await expect(page.getByRole("heading", { name: "Habitudes", level: 1 })).toBeVisible();
