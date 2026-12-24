@@ -2,6 +2,14 @@ import { z } from "zod";
 import { dismissSlackWaiting, slackWaitingToTask } from "../domains/mail/slack";
 import { bridgeInput, receiveMessages, receiveThreads } from "../domains/messages/bridge";
 import { purgeThreadCopy, relayBatchInput, setThreadExcluded, setThreadPrivate, threadSettingInput } from "../domains/messages/threads";
+import {
+  mediaRequestInput,
+  mediaResultsInput,
+  pendingMedia,
+  recordMediaFailures,
+  requestMedia,
+  storeMedia,
+} from "../domains/messages/medias";
 import { linkInput, saveLinks } from "../domains/messages/links";
 import { relayReportInput, reportRelay } from "../domains/messages/relay";
 import { deleteShared, shareMessage, shareSchema } from "../domains/messages/shared";
@@ -224,6 +232,50 @@ export const readMarksReportAction = defineAction({
   tokenScopes: ["messages"],
   input: readMarkResultsInput,
   run: ({ db, actor }, input) => recordReadMarkResults(db, input, actor),
+});
+
+// MSG9, étape 12A : une pièce demandée par Alex, apportée par la relève du Mac. Aucune IA ne fait venir un fichier.
+export const mediaRequestAction = defineAction({
+  name: "messages.media.request",
+  module: "messages",
+  summary: "Demander une photo, un vocal ou un fichier d'une conversation à la relève du Mac",
+  effect: "update",
+  agents: "forbidden",
+  input: mediaRequestInput,
+  run: (ctx, input) => requestMedia(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const mediaListAction = defineAction({
+  name: "messages.media.list",
+  module: "messages",
+  summary: "Lister les pièces à aller chercher dans Beeper (relève du Mac)",
+  effect: "update",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: z.strictObject({}),
+  run: async (ctx) => ({ files: await pendingMedia(ctx.db, keyringOf(ctx)) }),
+});
+
+export const mediaStoreAction = defineAction({
+  name: "messages.media.store",
+  module: "messages",
+  summary: "Déposer une pièce demandée (relève du Mac)",
+  effect: "update",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: z.strictObject({ id: z.uuid(), bytes: z.instanceof(Buffer) }),
+  run: (ctx, input) => storeMedia(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const mediaFailuresAction = defineAction({
+  name: "messages.media.report",
+  module: "messages",
+  summary: "Dire pourquoi une pièce demandée n'a pas pu venir (relève du Mac)",
+  effect: "update",
+  agents: "forbidden",
+  tokenScopes: ["messages"],
+  input: mediaResultsInput,
+  run: ({ db, actor }, input) => recordMediaFailures(db, input, actor),
 });
 
 // MSG6 : le résumé consulté (le repère avance) et « Marquer les messages résumés comme lus ». La consultation et la
