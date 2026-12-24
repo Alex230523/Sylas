@@ -9791,6 +9791,12 @@ strong.pw-amount {
   .content {
     padding-bottom: calc(96px + env(safe-area-inset-bottom));
   }
+  /* « Annuler » reste au-dessus de la barre du bas, et tient sur la largeur du téléphone. */
+  .undo-bar {
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    width: max-content;
+    max-width: calc(100vw - 32px);
+  }
   .capture {
     scroll-margin-top: 72px;
   }

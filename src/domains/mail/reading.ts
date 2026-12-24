@@ -3,6 +3,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
+import { dismissImportant } from "./important";
 import type { MailFlagOperation } from "./outbox";
 
 /**
@@ -72,6 +73,12 @@ export async function applyFlag(
   }
   if (moving.length)
     await client.query(`UPDATE mail_messages SET ${column} = $2 WHERE item_id = ANY($1)`, [moving.map((r) => r.item_id), value]);
+  // Retirer une étoile, c'est aussi refuser la suggestion : elle ne revient pas avec les mêmes motifs (V7 M5).
+  if (column === "is_starred" && !value && moving.length)
+    await dismissImportant(
+      client,
+      moving.map((r) => r.item_id),
+    );
   return { changed: moving.length, queued };
 }
 

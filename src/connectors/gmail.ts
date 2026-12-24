@@ -291,6 +291,10 @@ export function gmailRemote(gmail: GmailApi, now: () => Date = () => new Date())
     async untrash(providerId) {
       await gmail.trash(providerId, true);
     },
+    // Gmail apprend de ce geste, comme « Signaler comme spam » dans son interface.
+    async setSpam(providerId, spam) {
+      await gmail.modify(providerId, spam ? { add: ["SPAM"], remove: ["INBOX"] } : { add: ["INBOX"], remove: ["SPAM"] });
+    },
     async setStarred(providerId, starred) {
       await gmail.modify(providerId, starred ? { add: ["STARRED"] } : { remove: ["STARRED"] });
     },

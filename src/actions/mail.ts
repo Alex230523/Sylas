@@ -20,6 +20,11 @@ import { parcelStatusSchema, setParcelStatus } from "../domains/mail/parcels";
 import { removeSenderContext, senderContextSchema, senderSchema, setSenderContext } from "../domains/mail/senders";
 import { correctTriage, requeueTriage, triageCorrectionSchema } from "../domains/mail/triage";
 import { readInput, setMailRead, setMailStarred, starInput } from "../domains/mail/reading";
+import { blockInput, blockSender, unblockSender } from "../domains/mail/blocked";
+import { ignoreImportant, importantIgnoreInput } from "../domains/mail/important";
+import { applyRule, removeRule, ruleApplyInput, ruleUndoInput, undoRule } from "../domains/mail/rules";
+import { startUnsubscribe, unsubscribeInput } from "../domains/mail/unsubscribe-start";
+import { manageResults, manageResultsInput } from "../domains/mail/manage-results";
 import { manageInput, manageMails, snoozeInput, snoozeMails, undoGroup } from "../domains/mail/manage";
 import {
   closeFollowup,
@@ -301,11 +306,92 @@ export const setStarredAction = defineAction({
 export const manageMailsAction = defineAction({
   name: "mail.manage",
   module: "mails",
-  summary: "Archiver, mettre à la corbeille, restaurer, marquer lu, non lu ou important des mails (annulable 20 secondes)",
+  summary:
+    "Archiver, mettre à la corbeille, restaurer, signaler comme spam, marquer lu, non lu ou important des mails (annulable 20 secondes)",
   effect: "update",
   agents: "forbidden",
   input: manageInput,
   run: ({ db, actor }, input) => manageMails(db, input, actor),
+});
+
+export const manageResultsAction = defineAction({
+  name: "mail.manage_results",
+  module: "mails",
+  summary: "Le même geste sur tous les résultats d'une vue ou d'une recherche, au-delà des lignes visibles",
+  effect: "update",
+  agents: "forbidden",
+  input: manageResultsInput,
+  run: ({ db, actor }, input) => manageResults(db, input, actor),
+});
+
+export const ignoreImportantAction = defineAction({
+  name: "mail.important.ignore",
+  module: "mails",
+  summary: "Ignorer une suggestion « Important », ou revenir sur ce refus",
+  effect: "update",
+  agents: "forbidden",
+  input: importantIgnoreInput,
+  run: ({ db, actor }, input) => ignoreImportant(db, input, actor),
+});
+
+export const blockSenderAction = defineAction({
+  name: "mail.sender.block",
+  module: "mails",
+  summary: "Bloquer un expéditeur ou son domaine : ses prochains mails vont dans les Indésirables",
+  effect: "update",
+  agents: "forbidden",
+  input: blockInput,
+  run: ({ db, actor }, input) => blockSender(db, input, actor),
+});
+
+export const unblockSenderAction = defineAction({
+  name: "mail.sender.unblock",
+  module: "mails",
+  summary: "Débloquer un expéditeur (ses mails déjà rangés restent dans les Indésirables)",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ sender: senderSchema }),
+  run: ({ db, actor }, input) => unblockSender(db, input, actor),
+});
+
+export const unsubscribeAction = defineAction({
+  name: "mail.unsubscribe.start",
+  module: "mails",
+  summary: "Commencer un désabonnement : la page de l'expéditeur, ou un mail préparé qu'Alex envoie lui-même",
+  effect: "update",
+  agents: "forbidden",
+  input: unsubscribeInput,
+  run: ({ db, actor }, input) => startUnsubscribe(db, input, actor),
+});
+
+export const applyRuleAction = defineAction({
+  name: "mail.rule.apply",
+  module: "mails",
+  summary: "Classer un fil, une adresse ou un domaine dans un projet ou une catégorie",
+  effect: "update",
+  agents: "forbidden",
+  input: ruleApplyInput,
+  run: ({ db, actor }, input) => applyRule(db, input, actor),
+});
+
+export const undoRuleAction = defineAction({
+  name: "mail.rule.undo",
+  module: "mails",
+  summary: "Annuler un classement par règle : chaque mail retrouve ce qu'il avait",
+  effect: "update",
+  agents: "forbidden",
+  input: ruleUndoInput,
+  run: ({ db, actor }, input) => undoRule(db, input, actor),
+});
+
+export const removeRuleAction = defineAction({
+  name: "mail.rule.remove",
+  module: "mails",
+  summary: "Retirer une règle de classement des mails",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removeRule(db, input, actor),
 });
 
 export const undoMailsAction = defineAction({

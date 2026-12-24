@@ -8,6 +8,11 @@ import { MailBodyRead } from "@/components/mail/thread-view";
 import { AttachmentImport } from "@/components/documents/attachment-import";
 import { AddSenderToContacts } from "@/components/crm/sender-contact";
 import { PersonCardButton } from "@/components/crm/person-card";
+import { classifyTargets } from "@/components/mail/classify-targets";
+import { SenderTools } from "@/components/mail/sender-tools";
+import { CATEGORY_SECTIONS, listCategories } from "@/domains/mail/categories";
+import { senderPanel } from "@/domains/mail/sender-panel";
+import { isProjectContext } from "@/lib/contexts/projects";
 import { SenderContextForm } from "@/components/mail/sender-context";
 import { listContexts } from "@/lib/contexts/contexts";
 import { isModuleEnabled } from "@/lib/modules/settings";
@@ -40,13 +45,23 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
   const pool = getPool();
   const mail = await getMailDetail(pool, id);
   if (!mail) notFound();
-  const [draft, contexts, links, crmOn, documentsOn] = await Promise.all([
+  const [draft, contexts, links, crmOn, documentsOn, categories, panel] = await Promise.all([
     getOpenDraft(pool, id),
     listContexts(pool),
     listLinks(pool, id),
     isModuleEnabled(pool, "crm"),
     isModuleEnabled(pool, "documents"),
+    listCategories(pool),
+    senderPanel(pool, id),
   ]);
+  const targets = classifyTargets(
+    contexts.filter(isProjectContext),
+    (Object.keys(CATEGORY_SECTIONS) as (keyof typeof CATEGORY_SECTIONS)[]).map((section) => ({
+      id: section,
+      label: CATEGORY_SECTIONS[section],
+      categories: categories.filter((c) => c.section === section),
+    })),
+  );
   // Expéditeur dans le CRM (lot 3) : sa fiche, ou « Ajouter aux contacts ».
   const senderAddress = mail.folder !== "sent" ? mail.from?.address.toLowerCase() : undefined;
   const senderIds = crmOn && senderAddress ? ((await peopleByEmails(pool, [senderAddress])).get(senderAddress) ?? []) : [];
@@ -159,10 +174,18 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
             <SenderContextForm
               address={senderAddress}
               current={mail.contextId}
+              counts={panel?.all ?? { address: 0, domain: 0 }}
+              shared={panel?.sharedDomain ?? false}
               contexts={contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }))}
             />
           )}
-          {mail.listUnsubscribe && <p className="tiny muted">Envoi de masse : désinscription possible depuis le mail lui-même.</p>}
+          <SenderTools
+            mailId={id}
+            spamIds={["sent", "drafts", "trash"].includes(mail.folder) ? [] : [id]}
+            inSpam={mail.folder === "spam"}
+            canUnsubscribe={Boolean(mail.listUnsubscribe) && mail.folder !== "spam"}
+            targets={targets}
+          />
         </Panel>
 
         <Panel id="liens" title="Éléments liés" span={4}>

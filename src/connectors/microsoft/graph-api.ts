@@ -139,7 +139,7 @@ export function createGraphApi(options: Omit<BearerFetchOptions, "baseUrl" | "se
       return status === 404 || data?.isDraft === false ? "gone" : "draft";
     },
 
-    async move(id: string, destination: "archive" | "inbox" | "deleteditems"): Promise<boolean> {
+    async move(id: string, destination: "archive" | "inbox" | "deleteditems" | "junkemail"): Promise<boolean> {
       const { status } = await request(`/me/messages/${encode(id)}/move`, {
         method: "POST",
         idempotent: true,

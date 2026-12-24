@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { senderContextFor } from "./senders";
+import { ruledContext } from "./rules";
 import { AppError } from "../../lib/errors";
 import { withTransaction, type Pool, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
@@ -238,7 +238,13 @@ async function applyTriage(
     );
     if (!claimed.rowCount) return;
     // Un expéditeur relié à une casquette par Alex l'emporte sur la proposition de l'IA.
-    const contextId = (await senderContextFor(client, mail.from_address)) ?? result.context ?? mail.context_id;
+    const thread = (
+      await client.query<{ key: string }>(`SELECT coalesce(thread_id, provider_id) AS key FROM mail_messages WHERE item_id = $1`, [
+        mail.item_id,
+      ])
+    ).rows[0]!;
+    const ruled = await ruledContext(client, { connectorId: mail.connector_id, threadKey: thread.key, address: mail.from_address });
+    const contextId = ruled ?? result.context ?? mail.context_id;
     await client.query(`UPDATE items SET summary = $2, context_id = $3 WHERE id = $1`, [mail.item_id, result.summary, contextId]);
     await emitEvent(client, {
       type: "mail.triaged",

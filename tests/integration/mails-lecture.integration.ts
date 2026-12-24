@@ -196,6 +196,7 @@ describe("Lecture synchronisée (M7)", () => {
       setStarred: async (p, on) => void calls.push(`${on ? "étoile" : "sans étoile"} ${p}`),
       trash: async (p) => void calls.push(`corbeille ${p}`),
       untrash: async (p) => void calls.push(`restauré ${p}`),
+      setSpam: async (p, on) => void calls.push(`${on ? "spam" : "pas spam"} ${p}`),
     };
     await setMailRead(db.pool, { mailIds: [ids["fil-1"]!], read: false }, owner);
     const result = await pushMailOutbox(db.pool, "mails-fictifs", async () => remote, { actor: owner });

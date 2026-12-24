@@ -28,11 +28,13 @@ export const MAX_SEND_ATTEMPTS = 5;
 /** Les opérations de lecture et d'étoile (V7 M7) : chacune a son inverse, qui annule l'autre en attente. */
 export type MailFlagOperation = "mark_read" | "mark_unread" | "star" | "unstar";
 /** Les déplacements (V7 M7) : le dossier local suit le geste tout de suite, le fournisseur après le délai d'annulation. */
-export type MailMoveOperation = "archive" | "trash" | "untrash";
-export const MOVE_FOLDER: Record<MailMoveOperation, "archive" | "trash" | "inbox"> = {
+export type MailMoveOperation = "archive" | "trash" | "untrash" | "spam" | "unspam";
+export const MOVE_FOLDER: Record<MailMoveOperation, "archive" | "trash" | "inbox" | "spam"> = {
   archive: "archive",
   trash: "trash",
   untrash: "inbox",
+  spam: "spam",
+  unspam: "inbox",
 };
 export const FLAG_EFFECT: Record<MailFlagOperation, ["is_read" | "is_starred", boolean]> = {
   mark_read: ["is_read", true],
@@ -73,6 +75,8 @@ export type MailRemote = {
   /** Corbeille du fournisseur, et retour (V7 M7). Jamais de suppression définitive. */
   trash(providerId: string): Promise<void>;
   untrash(providerId: string): Promise<void>;
+  /** Indésirables du fournisseur, et retour dans la boîte de réception (étape 11A). */
+  setSpam(providerId: string, spam: boolean): Promise<void>;
   /** Étoile Gmail ou drapeau Outlook : l'« Important » de SYLAS (V7 M5). */
   setStarred(providerId: string, starred: boolean): Promise<void>;
   /** Le contenu d'une pièce d'un mail reçu, pour un transfert (V7 07B) ; null si le fournisseur ne l'a plus. */
@@ -114,6 +118,8 @@ export async function pushMailOutbox(
         if (entry.operation === "archive") await remote.archive(entry.provider_id);
         else if (entry.operation === "trash") await remote.trash(entry.provider_id);
         else if (entry.operation === "untrash") await remote.untrash(entry.provider_id);
+        else if (entry.operation === "spam" || entry.operation === "unspam")
+          await remote.setSpam(entry.provider_id, entry.operation === "spam");
         else if (entry.operation === "mark_read") await remote.markRead(entry.provider_id);
         else if (entry.operation === "mark_unread") await remote.markUnread(entry.provider_id);
         else await remote.setStarred(entry.provider_id, entry.operation === "star");
@@ -121,10 +127,10 @@ export async function pushMailOutbox(
           await client.query(`UPDATE mail_outbox SET status = 'done', done_at = now(), last_error = NULL WHERE id = $1`, [entry.id]);
           if (entry.operation === "archive") {
             await client.query(`UPDATE mail_messages SET folder = 'archive' WHERE item_id = $1 AND folder = 'inbox'`, [entry.mail_item_id]);
-          } else if (entry.operation === "trash" || entry.operation === "untrash") {
+          } else if (entry.operation in MOVE_FOLDER) {
             await client.query(`UPDATE mail_messages SET folder = $2 WHERE item_id = $1`, [
               entry.mail_item_id,
-              MOVE_FOLDER[entry.operation],
+              MOVE_FOLDER[entry.operation as MailMoveOperation],
             ]);
           } else {
             // Le fournisseur a confirmé : l'état local suit (une relève entre-temps ne l'a pas fait régresser).
