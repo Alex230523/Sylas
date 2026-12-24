@@ -340,9 +340,18 @@ test("dossier surveillé : le Mac dépose avec son jeton, rien n'est importé av
   expect((await send("pain,lait\n1,2\n")).status()).toBe(400);
   expect(await places()).toBe(before);
 
+  // Le serveur et le navigateur ne sont pas toujours dans le même fuseau (CI en UTC, navigateur à Bruxelles) :
+  // une heure écrite différemment des deux côtés fait refuser la page par React.
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
   await page.goto("/voyages/imports");
   const panel = page.locator("#dossier-surveille");
   await expect(panel).toContainText("1 à valider");
+  await expect(panel).toContainText("Dernier dépôt refusé");
+  await page.waitForLoadState("networkidle");
+  expect(errors).toEqual([]);
+  page.off("pageerror", onError);
   await expect(panel).toContainText("Dernier dépôt refusé");
   await expectNoA11yViolations(page);
   await panel.getByRole("button", { name: /Relire et importer/ }).click();
