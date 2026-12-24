@@ -165,6 +165,12 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **« Maintenant »** dans Ma journée : un bandeau entouré (`.feed-now`) avec sa pastille à droite, pas un simple filet.
 - Sous 900 px, une seule colonne : titre, mode concentration, saisie, résumé, prochaine chose.
 
+### Fiches et Hall of Fame (lot 6)
+
+- **Titre d'une fiche** (`.page-title.detail-title` : tâche, rendez-vous, voyage, livre, objet, projet de tâches, élément) : l'écriture du titre de page, à 30 px, parce qu'un titre de fiche peut être long. Plus de taille écrite dans la page.
+- **Trophées** (`.trophies li`) : des tuiles en verre arrondies, un liseré ambre en haut.
+- Maison, Courses, Inventaire, Bibliothèque, Homestead, Documents, Voyages, Streameo et les Réglages n'ont demandé aucun style propre : ils sont faits de `.panel`, donc en verre depuis le socle.
+
 ### Mails, Messages et Contacts (lot 4)
 
 - **Menu des vues** (`.mail-nav`, partagé par Mails et Messages) : posé sur le fond, sans cadre ; la vue active est une pastille claire.

@@ -45,7 +45,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
             </>
           )}
         </p>
-        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{project.title}</h1>
+        <h1 className="page-title detail-title">{project.title}</h1>
         <SourceLinks itemId={project.id} />
         <div className="cluster">
           <span className="chip">{PROJECT_STATUS_LABELS[project.status]}</span>
