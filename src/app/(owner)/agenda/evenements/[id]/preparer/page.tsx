@@ -79,12 +79,7 @@ export default async function PreparePage({
       </div>
       <div className="g">
         <Panel id="objectif" title="Objectif" span={7}>
-          <ObjectiveForm
-            key={prep.objective ?? ""}
-            eventId={prep.eventId}
-            occurrenceStart={prep.start.toISOString()}
-            objective={prep.objective}
-          />
+          <ObjectiveForm eventId={prep.eventId} occurrenceStart={prep.start.toISOString()} objective={prep.objective} />
           {prep.notes && (
             <>
               <p className="lbl tiny" style={{ marginTop: 12 }}>

@@ -57,7 +57,17 @@ describe("Frontière serveur / navigateur", () => {
     const root = join(process.cwd(), "src");
     const all = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f));
     const code = new Map(all.map((f) => [f, readFileSync(join(root, f), "utf8")]));
-    const isClient = (text: string) => /^\s*(\/\*[\s\S]*?\*\/\s*)*["']use client["']/.test(text);
+    // La directive est la première ligne utile : on saute les commentaires qui la précèdent, sans expression régulière coûteuse.
+    const isClient = (text: string) => {
+      let rest = text.trimStart();
+      while (rest.startsWith("/*") || rest.startsWith("//")) {
+        const [mark, size] = rest.startsWith("/*") ? (["*/", 2] as const) : (["\n", 1] as const);
+        const end = rest.indexOf(mark);
+        if (end < 0) return false;
+        rest = rest.slice(end + size).trimStart();
+      }
+      return rest.startsWith('"use client"') || rest.startsWith("'use client'");
+    };
     const exported = new Map(
       [...code]
         .filter(([, text]) => isClient(text))

@@ -4,7 +4,10 @@ import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
-/** L'objectif d'un rendez-vous (Communication V7, étape 10C) : pour Alex, pour cette date, jamais dans l'invitation. */
+/**
+ * L'objectif d'un rendez-vous (Communication V7, étape 10C) : pour Alex, pour cette date, jamais dans l'invitation. Sans
+ * `key` tirée de l'objectif : l'enregistrer recréerait le formulaire au rafraîchissement, et la confirmation avec.
+ */
 export function ObjectiveForm({
   eventId,
   occurrenceStart,

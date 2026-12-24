@@ -95,9 +95,9 @@ L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape 
 
 ### Étape 10D — en revue (recette)
 
-| Réf.            | Livré                                                                                          | Preuve                                                                         | Reste                                  |
-| --------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------- |
-| MSG10, C12, M13 | Tous les critères rejoués ou déclarés non joués, matrice, limites par source, cinq corrections | `v7-recette.spec.ts`, `v7-recette.integration.ts`, `server-boundaries.test.ts` | [RECETTE.md](RECETTE.md), « Non fait » |
+| Réf.            | Livré                                                                                         | Preuve                                                                         | Reste                                  |
+| --------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------- |
+| MSG10, C12, M13 | Tous les critères rejoués ou déclarés non joués, matrice, limites par source, six corrections | `v7-recette.spec.ts`, `v7-recette.integration.ts`, `server-boundaries.test.ts` | [RECETTE.md](RECETTE.md), « Non fait » |
 
 ### Étape 10B — livrée, #186 (Transformer en…, À traiter)
 
