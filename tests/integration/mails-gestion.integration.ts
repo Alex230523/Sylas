@@ -115,6 +115,28 @@ describe("Gestes annulables (M7)", () => {
     expect(await pending("b1")).toEqual([]);
   });
 
+  it("un envoi qui a échoué n'est plus proposé à l'annulation et ne cache pas le geste suivant", async () => {
+    const failed = await manageMails(db.pool, { mailIds: [ids.b1!], action: "archive" }, owner);
+    const later = at(UNDO_SECONDS + 1);
+    const broken = { ...fakeRemote([]), archive: async () => Promise.reject(new Error("fournisseur en panne (fictif)")) };
+    expect(await pushMailOutbox(db.pool, "gestion-b", async () => broken, { actor: owner, now: later })).toEqual({ pushed: 0, failed: 1 });
+    // Toujours en file, pour une nouvelle tentative dans plusieurs minutes : ce n'est plus un geste annulable.
+    expect(await pending("b1")).toEqual([{ operation: "archive", previous_folder: "inbox" }]);
+    expect(await pendingUndo(db.pool, later)).toBeNull();
+    await expect(undoGroup(db.pool, failed.group, owner, later)).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await folderOf("b1")).toBe("archive");
+    // Le geste d'après est bien celui que la barre propose, et il s'annule.
+    const next = await manageMails(db.pool, { mailIds: [ids.a1!], action: "archive" }, owner);
+    expect(await pendingUndo(db.pool)).toMatchObject({ group: next.group, label: "1 mail archivé" });
+    expect(await undoGroup(db.pool, next.group, owner)).toEqual({ undone: 1 });
+    expect(await folderOf("a1")).toBe("inbox");
+    // La nouvelle tentative finit par passer : la suite des tests repart d'une boîte propre.
+    const calls: string[] = [];
+    await pushMailOutbox(db.pool, "gestion-b", async () => fakeRemote(calls), { actor: owner, now: at(3600) });
+    expect(calls).toEqual(["archive b1"]);
+    await db.pool.query(`UPDATE mail_messages SET folder = 'inbox' WHERE item_id = $1`, [ids.b1]);
+  });
+
   it("lu, non lu et Important groupés s'annulent aussi, en rétablissant l'état d'avant", async () => {
     const result = await manageMails(db.pool, { mailIds: [ids.a1!, ids.a2!], action: "read" }, owner);
     expect(result.changed).toBe(2);
