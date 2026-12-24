@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { checkDoc, renderText, type ComposeDoc } from "@/domains/mail/compose-doc";
 import { asksForReply } from "@/domains/mail/followup-rules";
 import { sendChecks } from "@/domains/mail/compose-checks";
 import { textOnlyLosses, type SendFormat } from "@/domains/mail/send-format";
 import { api, ApiError, upload } from "../../use-api";
+import { WritingScope } from "@/components/writing/style-scope";
 import { BlockEditor } from "./block-editor";
 import { ComposePreview } from "./compose-preview";
 import { AccountField, AttachmentList, OriginalQuote, TextOnlyNotice, useAccountChoice, useImageSources } from "./composer-extras";
@@ -198,6 +199,11 @@ export function ComposerWindow({
   const set = (patch: Partial<ComposeInitial>) => setForm((f) => ({ ...f, ...patch }));
   const account = ctx.accounts.find((a) => a.id === form.connectorId);
   const addresses = [form.to, form.cc].flatMap((t) => parseRecipients(t).valid.map((a) => a.address));
+  const recipients = addresses.join(",");
+  const writingScope = useMemo(
+    () => ({ contextId: form.contextId, addresses: recipients ? recipients.split(",") : [] }),
+    [form.contextId, recipients],
+  );
   const signatureSuggestion = useSignatureSuggestion(
     { connectorId: form.connectorId, contextId: form.contextId, addresses, draftId },
     (sug) =>
@@ -427,14 +433,16 @@ export function ComposerWindow({
             }}
           />
         )}
-        <BlockEditor
-          doc={form.document}
-          onChange={(document) => set({ document })}
-          insertSignal={insertSignal}
-          label={`Message : ${title}`}
-          images={{ upload: async (file) => (await attach(file, true)).id, src: pieceSrc }}
-          toolbarHost={toolbarHost}
-        />
+        <WritingScope value={writingScope}>
+          <BlockEditor
+            doc={form.document}
+            onChange={(document) => set({ document })}
+            insertSignal={insertSignal}
+            label={`Message : ${title}`}
+            images={{ upload: async (file) => (await attach(file, true)).id, src: pieceSrc }}
+            toolbarHost={toolbarHost}
+          />
+        </WritingScope>
         <SignatureBlock
           state={form.signature}
           ambiguous={Boolean(signatureSuggestion?.choice.ambiguous) && form.signature.choice === "auto"}
@@ -582,7 +590,9 @@ export function ComposerWindow({
         textOnly={textOnly}
         startOnText={previewText}
         quote={form.original?.quote ?? null}
-        signature={form.signature.choice === "none" ? null : form.signature.body}
+        signature={
+          form.signature.choice === "none" || !form.signature.body ? null : { body: form.signature.body, runs: form.signature.runs }
+        }
         images={imageSources}
         attachments={files}
         doc={form.document}

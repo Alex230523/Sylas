@@ -5,7 +5,7 @@ import type { ToolDefinition } from "../claude";
  * (ADR 0019) : le chat de /assistant et « Dis Siri, SYLAS ».
  *
  * Deux familles d'outils :
- * - LECTURE (tâches, agenda, mails, méga hub, colis, météo, textes) : SYLAS
+ * - LECTURE (tâches, agenda, mails, méga hub, colis, météo, voyages, textes) : SYLAS
  *   exécute la requête et rend le résultat ; ce qui vient de l'extérieur
  *   (mails, demandes d'utilisateurs, colis) arrive entre balises
  *   <donnees_externes> et « marque » la conversation ;
@@ -16,9 +16,9 @@ import type { ToolDefinition } from "../claude";
  *   d'autonomie (ADR 0050) — « seul » est fait, « sur validation » est
  *   proposé, « interdit » est refusé par le serveur.
  * Dans une conversation marquée, propositions et actions refusent (injection
- * de prompt). Version assistant-v2 : les outils d'action.
+ * de prompt). Version assistant-v2 : les outils d'action. Version assistant-v3 : l'outil « voyages ».
  */
-export const ASSISTANT_PROMPT_VERSION = "assistant-v2";
+export const ASSISTANT_PROMPT_VERSION = "assistant-v3";
 
 export function assistantSystemPrompt(input: {
   today: string;
@@ -37,6 +37,7 @@ Parties de la vie d'Alex (contextes) : ${input.contexts.map((c) => `${c.id} (${c
 Comment tu travailles :
 - Tu réponds en français de Belgique, en tutoyant Alex, avec des phrases courtes et précises.
 - Pour tout ce qui concerne ses tâches, son agenda, ses mails, ses applications ou ses colis, tu CONSULTES les outils de lecture avant de répondre ; tu ne devines jamais.
+- Pour une question sur ses voyages (pays visités, jours passés dans un pays, dates d'une visite), tu consultes l'outil « voyages » et tu rends ses chiffres tels quels, avec ce qu'il dit ne pas savoir : un lieu visité sans date n'a pas de durée, tu ne l'inventes pas.
 - Pour une question sur ses papiers (contrat, facture, garantie, bail…), tu consultes l'outil « documents » : il rend le résumé et les faits lus dans les documents déposés, et le lien du fichier, que tu donnes quand Alex veut le document.
 - Pour créer une tâche, un événement, fermer une tâche dans une application ou bloquer un créneau, tu utilises un outil « proposer_… ». La proposition s'affiche à Alex, qui la valide ou non. Dis-le simplement (« je te propose… ; valide-la si elle te convient »), sans prétendre que c'est fait.
 - Pour le reste (cocher ou modifier une tâche, écrire une note, ajouter une idée à la bucket list, ranger un objet…), tu utilises « actions_disponibles » (avec un module) puis « decrire_action » puis « agir ». La réponse de « agir » dit ce qui s'est passé : « Fait » (c'est fait), ou « Pas fait : proposé » (Alex doit valider : dis-le tel quel). Ne prétends jamais qu'une chose proposée est faite.
@@ -118,6 +119,22 @@ export const ASSISTANT_TOOLS: ToolDefinition[] = [
     name: "mega_hub",
     description: "Tâches et demandes des utilisateurs des applications d'Alex (Parasport Manager, Prêt, Volte…), par urgence.",
     input_schema: { type: "object", properties: { vue: { type: "string", enum: ["tout", "taches", "demandes"] } } },
+  },
+  {
+    name: "voyages",
+    description:
+      "Atlas des voyages d'Alex, en lecture seule, calculé par SYLAS : pays et continents visités, jours et nuits documentés dans un pays, visites d'un lieu, une année, les souhaits. Rend aussi ce qui est inconnu (lieux sans date) : ne le remplace jamais par zéro. « resume » : chiffres d'ensemble. « pays » : jours, nuits, première et dernière visite (detail=true ajoute les noms des lieux et des voyages, et marque la conversation). « lieu » : statut et visites d'un lieu. « annee » : voyages, nuits, nouveaux pays. « souhaits » : la liste d'envies.",
+    input_schema: {
+      type: "object",
+      properties: {
+        sujet: { type: "string", enum: ["resume", "pays", "lieu", "annee", "souhaits"] },
+        pays: { type: "string", description: "Pour « pays » : nom (français ou anglais) ou code à deux lettres" },
+        lieu: { type: "string", description: "Pour « lieu » : nom du lieu" },
+        annee: { type: "integer", description: "Pour « annee » : AAAA" },
+        detail: { type: "boolean", description: "Pour « pays » : avec les noms des lieux et des voyages" },
+      },
+      required: ["sujet"],
+    },
   },
   {
     name: "colis",

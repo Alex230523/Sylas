@@ -21,7 +21,7 @@ Fonction nouvelle des maquettes, validée par Alex le 24 décembre (page « À v
 
 ## Technique
 
-- Migration `202612241940_streameo_a_voir.sql` : table `media_watchlist`. **À appliquer au prochain déploiement,
+- Migration `202612242155_streameo_a_voir.sql` : table `media_watchlist`. **À appliquer au prochain déploiement,
   par Alex.**
 - `src/domains/streameo/watchlist.ts`, actions `streameo.watchlist.add` / `.seen` / `.remove` (une IA peut ajouter
   et cocher ; retirer passe par validation), routes `/api/streameo/a-voir` et `/api/streameo/a-voir/[id]`,

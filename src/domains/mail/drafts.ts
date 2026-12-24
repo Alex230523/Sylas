@@ -11,20 +11,20 @@ import { formatAddress } from "./addresses";
 import { stripQuotedReply } from "./html";
 import { replySubject, newMessageId } from "./mime";
 import type { MailAddress } from "./message";
-import { composeDocSchema, docFromText, type ComposeDoc } from "./compose-doc";
+import { composeDocSchema, docFromText, type ComposeDoc, type Run } from "./compose-doc";
 import { recordVersion } from "./draft-versions";
 
 /** Le texte d'un brouillon de réponse tel qu'une version le garde (document, sinon texte en paragraphes). */
 async function draftContent(db: Queryable, draftId: string) {
   const row = (
-    await db.query<{ subject: string; body: string; document: unknown; signature_body: string | null }>(
-      `SELECT subject, body, document, signature_body FROM mail_drafts WHERE id = $1`,
+    await db.query<{ subject: string; body: string; document: unknown; signature_body: string | null; signature_runs: Run[] | null }>(
+      `SELECT subject, body, document, signature_body, signature_runs FROM mail_drafts WHERE id = $1`,
       [draftId],
     )
   ).rows[0]!;
   let n = 0;
   const document: ComposeDoc = row.document ? composeDocSchema.parse(row.document) : docFromText(row.body, () => `p-${++n}`);
-  return { subject: row.subject, document, signatureBody: row.signature_body, empty: !row.body.trim() };
+  return { subject: row.subject, document, signatureBody: row.signature_body, signatureRuns: row.signature_runs, empty: !row.body.trim() };
 }
 
 /**

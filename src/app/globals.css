@@ -44,6 +44,8 @@
   --border-strong: rgba(15, 23, 42, 0.16);
   /* Fond blanc du contenu d'un mail : les mails sont écrits pour un fond clair. */
   --paper: #ffffff;
+  --paper-ink: #111827;
+  --paper-link: #1d4ed8;
   --orb-light: #93c5fd;
   --orb-mid: #3b82f6;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
@@ -4936,6 +4938,24 @@ details > summary.lnk {
   transform: rotate(45deg);
 }
 .map-pin[data-planned]::after {
+  background: var(--bg);
+}
+/* Atlas : visité sans date (losange cerclé), à confirmer (carré gris), souhait (rond orange) — forme, couleur et libellé. */
+.map-pin[data-status="confirmed"]::after {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3px var(--accent);
+}
+.map-pin[data-status="to_confirm"]::after {
+  transform: none;
+  border-color: var(--text-soft);
+  background: var(--bg);
+  border-style: dashed;
+}
+.map-pin[data-status="wishlist"]::after {
+  transform: none;
+  border-radius: 50%;
+  border-color: var(--warn);
   background: var(--bg);
 }
 /* V7 C9 : le pin de la ligne choisie dans la liste synchronisée. */
@@ -12083,4 +12103,63 @@ strong.pw-amount {
   box-shadow:
     inset 4px 0 0 var(--danger),
     var(--tile-shadow);
+}
+
+/* Atlas, « Mon année en voyages » : en plein écran, le diaporama garde le fond et les marges de la page. */
+.review-frame:fullscreen {
+  background: var(--bg);
+  padding: 32px;
+  overflow: auto;
+}
+
+/* Atlas : la légende de la carte à grande échelle reprend les pastilles de la couche (mêmes jetons de couleur). */
+.atlas-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+.atlas-key[data-status="confirmed"] {
+  border-color: var(--orb-mid);
+  background: var(--orb-mid);
+}
+.atlas-key[data-status="planned"] {
+  border-color: var(--violet-ink);
+  background: var(--panel);
+}
+.atlas-key[data-status="to_confirm"] {
+  border-color: var(--muted);
+  background: var(--panel);
+}
+.atlas-key[data-status="wishlist"] {
+  border-color: var(--orange);
+  background: var(--panel);
+}
+.atlas-key[data-status="residence"] {
+  border-color: var(--success);
+  background: var(--success);
+}
+.atlas-key[data-status="encounter"] {
+  border-color: var(--warn);
+  background: var(--warn);
+}
+.atlas-key[data-status="trip"] {
+  border-color: var(--violet-ink);
+  background: var(--violet-ink);
+}
+.atlas-key[data-status="cluster"] {
+  width: 14px;
+  height: 14px;
+  background: var(--panel);
+}
+.atlas-key[data-status="route"] {
+  width: 18px;
+  height: 0;
+  border: 0;
+  border-top: 2px dashed var(--text-soft);
+  border-radius: 0;
+  background: transparent;
 }
