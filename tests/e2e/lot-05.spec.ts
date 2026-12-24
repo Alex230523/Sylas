@@ -1198,7 +1198,8 @@ test("plan 44 : conseils coupés par défaut, semaine proposée et expliquée, m
   // Corrigée à 14 h, puis inscrite après vérification.
   await first.getByLabel(/^Heure — /).fill("14:00");
   await proposal.getByRole("button", { name: "Vérifier avant d'inscrire" }).click();
-  await expect(review.getByText(/à 14:00 — /)).toBeVisible();
+  // Entre 14 h et 15 h, l'heure habituelle des séances du test est aussi 14 h : une autre ligne peut porter la même heure.
+  await expect(review.getByText(/à 14:00 — /).first()).toBeVisible();
   await review.getByRole("button", { name: "Inscrire dans l'agenda" }).click();
   await expect(proposal.getByText(new RegExp(`${count} séances? inscrites? dans l'agenda`))).toBeVisible();
   await expect
