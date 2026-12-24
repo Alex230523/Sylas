@@ -177,6 +177,8 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Objectif atteint** : un contour vert (`--ok-line`) et un halo, jamais une tuile coloriée.
 - **Tuiles** de Finances, de Projets et de sport : `--tile`, `--tile-edge`, `--radius-tile`. La couleur vit dans le chiffre ou dans un liseré de 3 px.
 - **« Les 7 prochains jours »** commence aujourd'hui ; la colonne du jour est cernée de bleu et porte l'étiquette « Aujourd'hui ».
+- **Tâches** : en pleine largeur sous « À traiter », groupes côte à côte ; l'ajout est un « + » discret (`.task-add`) qui déplie la saisie.
+- **Données de santé dans une ligne de sport** : seulement zone santé ouverte, dans un composant client qui les retire à l'expiration.
 
 ### Agenda et Tâches (lot 3A)
 

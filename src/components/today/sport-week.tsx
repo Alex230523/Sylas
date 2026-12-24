@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SportWeek, SportWeekMark } from "@/lib/today";
 
 const DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
@@ -8,11 +9,12 @@ const km = (value: number) => value.toLocaleString("fr-BE", { maximumFractionDig
 
 /**
  * La semaine de sport d'Aujourd'hui (style Givre, maquette validée) : à gauche, une ligne de sept
- * pastilles pour la salle et une pour la course ; à droite, deux chiffres. Aucune donnée de santé
- * ici : les pas et le poids restent dans la zone protégée, juste dessous. L'état de chaque jour
- * s'écrit aussi en toutes lettres (tableau lu par un lecteur d'écran), jamais par la couleur seule.
+ * pastilles pour la salle et une pour la course ; à droite, les chiffres. Ce composant ne connaît
+ * aucune donnée de santé : les pas et le poids arrivent par `health`, que la page ne remplit que
+ * zone santé ouverte. L'état de chaque jour s'écrit aussi en toutes lettres (tableau lu par un
+ * lecteur d'écran), jamais par la couleur seule.
  */
-export function SportWeekSummary({ week }: { week: SportWeek }) {
+export function SportWeekSummary({ week, health }: { week: SportWeek; health?: ReactNode }) {
   const reached = week.gymTarget !== null && week.gymDone >= week.gymTarget;
   return (
     <section className="sport-week" aria-label="Sport, cette semaine">
@@ -81,6 +83,7 @@ export function SportWeekSummary({ week }: { week: SportWeek }) {
             {week.runs === 0 ? "pas encore de sortie cette semaine" : `${week.runs} sortie${week.runs > 1 ? "s" : ""} cette semaine`}
           </dd>
         </div>
+        {health}
       </dl>
     </section>
   );

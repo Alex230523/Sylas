@@ -1,3 +1,4 @@
+import { addDays } from "./time";
 import { periodStarts, type SportPeriod } from "./today";
 
 /**
@@ -72,6 +73,35 @@ export function healthTiles(
 }
 
 /** Le premier jour à lire pour couvrir les trois périodes (cinq années pleines). */
+export type SportWeekHealth = {
+  stepsYesterday: number | null;
+  /** Moyenne des sept jours d'avant hier ; null sous trois jours mesurés (rien de fiable à comparer). */
+  stepsUsual: number | null;
+  weightKg: number | null;
+  idealWeightKg: number | null;
+};
+
+/**
+ * Les deux chiffres de santé de la ligne « Sport, cette semaine » : les pas d'hier, jugés par rapport
+ * à l'habitude d'Alex (il n'a pas d'objectif de pas), et le dernier poids à côté du poids idéal.
+ */
+export function sportWeekHealth(
+  steps: readonly { day: string; value: number }[],
+  weight: readonly { day: string; value: number }[],
+  today: string,
+  idealWeightKg: number | null,
+): SportWeekHealth {
+  const yesterday = addDays(today, -1);
+  const before = steps.filter((p) => p.day < yesterday && p.day >= addDays(yesterday, -7));
+  const last = [...weight].sort((a, b) => a.day.localeCompare(b.day)).at(-1);
+  return {
+    stepsYesterday: steps.find((p) => p.day === yesterday)?.value ?? null,
+    stepsUsual: before.length >= 3 ? Math.round(before.reduce((n, p) => n + p.value, 0) / before.length) : null,
+    weightKg: last?.value ?? null,
+    idealWeightKg,
+  };
+}
+
 export function healthFrom(today: string): string {
   return `${Number(today.slice(0, 4)) - 4}-01-01`;
 }

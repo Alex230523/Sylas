@@ -54,6 +54,13 @@ export const profileSchema = z.object({
     .max(250)
     .nullish()
     .transform((v) => v ?? null),
+  // Le poids qu'Alex vise : affiché à côté du poids mesuré (Aujourd'hui, style Givre). Donnée de santé, chiffrée avec la fiche.
+  idealWeightKg: z
+    .number()
+    .min(20)
+    .max(300)
+    .nullish()
+    .transform((v) => v ?? null),
   notes: text(2000),
 });
 export type HealthProfile = z.output<typeof profileSchema>;
@@ -66,6 +73,7 @@ const EMPTY_PROFILE: HealthProfile = {
   insurer: null,
   organDonor: "unknown",
   heightCm: null,
+  idealWeightKg: null,
   notes: null,
 };
 

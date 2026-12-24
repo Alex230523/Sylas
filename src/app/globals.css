@@ -7499,6 +7499,52 @@ tr[aria-current="true"] td {
   gap: 6px;
   min-width: 0;
 }
+/* Aujourd'hui, style Givre : les groupes côte à côte quand le bloc a la place (pleine largeur). */
+@media (min-width: 900px) {
+  .task-groups[data-wide] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 8px 28px;
+    align-items: start;
+  }
+  .task-groups[data-wide] > .task-later {
+    grid-column: 1 / -1;
+  }
+}
+/* Le « + » des tâches : une pastille discrète en haut à droite du bloc, la saisie se déplie dessous. */
+.task-add > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px 0 2px -8px;
+  border-radius: 50%;
+  color: var(--text-soft);
+  font-size: var(--fs-title);
+  cursor: pointer;
+  list-style: none;
+}
+.task-add > summary::-webkit-details-marker {
+  display: none;
+}
+.task-add > summary > span[aria-hidden] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--tile);
+}
+.task-add > summary:hover > span[aria-hidden] {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+.task-add[open] {
+  margin-bottom: 10px;
+}
 .task-later > summary {
   min-height: 44px;
   display: flex;
@@ -9445,6 +9491,7 @@ strong.pw-amount {
 .sport-week-stats {
   flex: 2 1 240px;
   display: grid;
+  /* Deux tuiles zone santé fermée (une rangée), quatre ouverte avec les pas d'hier et le poids (deux rangées de deux). */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 0;
