@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AISLES, groupByAisle, type AisleId } from "@/domains/health/shopping-aisles";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
@@ -201,6 +201,33 @@ export function FrequentShopping({ items }: { items: { label: string; aisle: Ais
         ))}
       </ul>
       <Feedback error={error} notice={notice} />
+    </div>
+  );
+}
+
+/** « Copier la liste » : le texte part dans le presse-papiers de l'appareil, nulle part ailleurs. */
+export function CopyShopping({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <div>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() =>
+            void navigator.clipboard.writeText(text).then(
+              () => setState("copied"),
+              () => setState("failed"),
+            )
+          }
+        >
+          Copier la liste
+        </button>
+      </div>
+      <p className="tiny muted" role="status" style={{ margin: 0 }}>
+        {state === "copied" && "Liste copiée : colle-la où tu veux."}
+        {state === "failed" && "Copie refusée par le navigateur : sélectionne la liste à la main."}
+      </p>
     </div>
   );
 }

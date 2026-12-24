@@ -271,3 +271,22 @@ export function guessAisle(label: string): AisleId {
 export function groupByAisle<T extends { aisle: AisleId }>(items: T[]): { id: AisleId; label: string; items: T[] }[] {
   return AISLES.map((a) => ({ id: a.id, label: a.label, items: items.filter((i) => i.aisle === a.id) })).filter((g) => g.items.length > 0);
 }
+
+/**
+ * Ce que le potager donne déjà et qui est aussi sur la liste : « Ail » au jardin et « Ail, 2 têtes » à acheter.
+ * Comparaison sur le mot, au singulier comme au pluriel (« tomate » et « tomates »).
+ */
+export function alreadyInGarden(harvest: string[], shopping: string[]): string[] {
+  const words = new Set(shopping.flatMap((label) => shoppingKey(label).split(" ")).map((w) => w.replace(/s$/, "")));
+  return harvest.filter((name) => {
+    const key = shoppingKey(name).split(" ")[0]?.replace(/s$/, "");
+    return !!key && words.has(key);
+  });
+}
+
+/** La liste en texte, rayon par rayon, pour la coller dans un message. */
+export function shoppingText(items: { label: string; quantity: string | null; aisle: AisleId }[]): string {
+  return groupByAisle(items)
+    .map((g) => `${g.label}\n${g.items.map((i) => `- ${i.label}${i.quantity ? ` (${i.quantity})` : ""}`).join("\n")}`)
+    .join("\n\n");
+}

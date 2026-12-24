@@ -46,5 +46,22 @@ numéros 1, 2 et 3).
 ## Reste
 
 - Changer le rayon d'un article déjà sur la liste (aujourd'hui : le retirer et le rajouter avec le bon rayon).
-- De la maquette, non codé ici car pas dans les trois nouveautés validées : « Prochaines courses », « Du potager
-  cette semaine », « Copier la liste ».
+
+## Ajout du même jour : la colonne de droite (demandée par Alex)
+
+Les trois blocs de la maquette qui n'étaient pas dans les nouveautés numérotées, à droite de la liste (dessous sur
+un écran étroit, absents du mode magasin) :
+
+- **Prochaines courses** : le prochain rendez-vous de l'agenda dont le titre contient le mot « courses », dans les
+  30 jours, avec un lien vers lui. Rien n'est créé : s'il n'y en a pas, le bloc le dit.
+- **Du potager en (mois)** : les plantes du Homestead à récolter ce mois-ci (en terre ou installées). Si l'une
+  est aussi sur la liste, le bloc la nomme. Le calendrier des plantes est au mois, pas à la semaine : le titre
+  de la maquette (« cette semaine ») est donc devenu « en décembre ».
+- **Partage** : « Copier la liste » met la liste en texte, rayon par rayon, dans le presse-papiers de l'appareil.
+
+Non repris de la maquette : le bouton « Raccourci iPhone ». Un jeton de Raccourci ne sait qu'ajouter une tâche à
+trier (ADR 0015) ; lui faire lire la liste est une décision de sécurité à prendre à part.
+
+Technique : `nextOccurrenceTitled` (`src/domains/calendar/events.ts`), `alreadyInGarden` et `shoppingText`
+(`shopping-aisles.ts`), `CopyShopping` (`shopping-list.tsx`) ; la mise en page reprend `.tasks-layout`. Tests :
+`tests/integration/courses-prochaines.integration.ts`, un parcours de plus dans `tests/e2e/courses.spec.ts`.

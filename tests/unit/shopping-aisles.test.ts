@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AISLES, groupByAisle, guessAisle, shoppingKey } from "../../src/domains/health/shopping-aisles";
+import { AISLES, alreadyInGarden, groupByAisle, guessAisle, shoppingKey, shoppingText } from "../../src/domains/health/shopping-aisles";
 
 describe("rayons de la liste de courses", () => {
   it("ramène un nom à une clé sans accents ni majuscules", () => {
@@ -41,5 +41,21 @@ describe("rayons de la liste de courses", () => {
     expect(groups.map((g) => g.label)).toEqual(["Fruits et légumes", "Épicerie"]);
     expect(groups[1]!.items.map((i) => i.name)).toEqual(["Café", "Riz"]);
     expect(AISLES.at(-1)!.id).toBe("autres");
+  });
+
+  it("repère ce que le potager donne déjà et qui est sur la liste", () => {
+    expect(alreadyInGarden(["Ail", "Framboises", "Tomate cerise"], ["Ail (2 têtes)", "Tomates", "Pain"])).toEqual(["Ail", "Tomate cerise"]);
+    expect(alreadyInGarden(["Ail"], ["Aile de poulet"])).toEqual([]);
+    expect(alreadyInGarden([], ["Ail"])).toEqual([]);
+  });
+
+  it("écrit la liste en texte, rayon par rayon", () => {
+    expect(
+      shoppingText([
+        { label: "Café", quantity: "500 g", aisle: "epicerie" },
+        { label: "Bananes", quantity: null, aisle: "fruits-legumes" },
+      ]),
+    ).toBe("Fruits et légumes\n- Bananes\n\nÉpicerie\n- Café (500 g)");
+    expect(shoppingText([])).toBe("");
   });
 });
