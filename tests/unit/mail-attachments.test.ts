@@ -3,6 +3,7 @@ import { checkDoc, composeDocSchema, inlineCid, renderHtml, renderText, type Com
 import { attachmentLimits, checkLimits, cleanFilename, detectType } from "@/domains/mail/draft-attachments";
 import { buildReplyMime } from "@/domains/mail/mime";
 import { textOnlyLosses } from "@/domains/mail/send-format";
+import { createGraphApi } from "@/connectors/microsoft/graph-api";
 import { outlookRemote } from "@/connectors/outlook";
 import type { GraphApi } from "@/connectors/microsoft/graph-api";
 import type { ReplyToSend } from "@/domains/mail/outbox";
@@ -51,7 +52,7 @@ describe("fichiers joints", () => {
     expect(cleanFilename("../../")).toBe("piece-jointe");
   });
 
-  it("limites du compte : 18 Mo chez Gmail, 3 Mo par fichier chez Outlook, 20 pièces au plus", () => {
+  it("limites du compte : 18 Mo chez Gmail et chez Outlook, 20 pièces au plus", () => {
     const mb = 1024 * 1024;
     expect(checkLimits("gmail", [{ filename: "a.pdf", size: 10 * mb }])).toBeNull();
     expect(
@@ -60,8 +61,9 @@ describe("fichiers joints", () => {
         { filename: "b.pdf", size: 9 * mb },
       ]),
     ).toBe("Les pièces jointes font 19 Mo : ce compte accepte 18 Mo en tout (Gmail).");
-    expect(checkLimits("outlook-graph", [{ filename: "scan.pdf", size: 4 * mb }])).toBe(
-      "« scan.pdf » (4 Mo) dépasse la limite de ce compte : 3 Mo par fichier, 18 Mo en tout (Outlook).",
+    expect(checkLimits("outlook-graph", [{ filename: "scan.pdf", size: 4 * mb }])).toBeNull();
+    expect(checkLimits("outlook-graph", [{ filename: "scan.pdf", size: 19 * mb }])).toBe(
+      "« scan.pdf » (19 Mo) dépasse la limite de ce compte : 18 Mo en tout (Outlook).",
     );
     expect(
       checkLimits(
@@ -119,6 +121,45 @@ describe("message MIME avec pièces", () => {
     expect(raw).not.toContain("multipart/related");
     expect(raw).not.toContain("Content-ID");
     expect(raw).toContain('Content-Disposition: attachment; filename="plan.png"');
+  });
+});
+
+describe("Outlook : une grosse pièce part par morceaux", () => {
+  const open = (uploadUrl: string, answers: number[]) => {
+    const calls: { url: string; range: string | null; auth: string | null; size: number }[] = [];
+    const fetcher = (async (input: URL, init: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/createUploadSession")) return Response.json({ uploadUrl }, { status: 201 });
+      const headers = new Headers(init.headers);
+      calls.push({ url, range: headers.get("content-range"), auth: headers.get("authorization"), size: (init.body as Uint8Array).length });
+      return new Response(null, { status: answers.shift() ?? 500 });
+    }) as unknown as typeof fetch;
+    const graph = createGraphApi({ fetch: fetcher, getToken: async () => "jeton-fictif", sleep: async () => {} });
+    const send = () =>
+      graph.uploadDraftAttachment("d", { name: "a.pdf", contentType: "application/pdf", content: Buffer.alloc(5_000_000) });
+    return { calls, send };
+  };
+
+  it("morceaux de moins de 4 Mo, sans le jeton du compte ; un refus passager se retente", async () => {
+    const { calls, send } = open("https://outlook.office.com/api/session-fictive", [200, 503, 201]);
+    await send();
+    expect(calls.map((c) => c.range)).toEqual([
+      "bytes 0-3276799/5000000",
+      "bytes 3276800-4999999/5000000",
+      "bytes 3276800-4999999/5000000",
+    ]);
+    expect(calls.every((c) => c.auth === null && c.size < 4_000_000)).toBe(true);
+  });
+
+  it("une adresse hors de Microsoft est refusée sans rien envoyer ; un refus net s'arrête sans montrer l'adresse", async () => {
+    for (const url of ["https://outlook.office.com.pirate.example.test/x", "http://outlook.office.com/x"]) {
+      const { calls, send } = open(url, [201]);
+      await expect(send()).rejects.toThrow("adresse d'envoi inattendue refusée");
+      expect(calls).toEqual([]);
+    }
+    const { send } = open("https://outlook.office.com/api/session-fictive", [403]);
+    const error = await send().catch((e: Error) => e.message);
+    expect(error).toBe("Outlook : la pièce jointe n'est pas passée (HTTP 403)");
   });
 });
 
