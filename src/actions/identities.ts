@@ -16,6 +16,8 @@ import {
   decideLinkInput,
   declareRelation,
   declareRelationInput,
+  declareAffiliation,
+  declareAffiliationInput,
   endLink,
   endAffiliation,
   endInput,
@@ -34,8 +36,10 @@ import {
   removeLink,
 } from "../domains/crm/identities";
 import { addSkill, decideSkill, removeSkill, skillDecisionInput, skillInput } from "../domains/crm/skills";
+import { factInput, removeFact, saveFact } from "../domains/crm/person-facts";
+import { bankInput, privateNoteInput, removePrivate, revealBank, saveBank, savePrivateNote } from "../domains/crm/person-secrets";
 import { mailCategoriesInput, setMailCategories } from "../domains/mail/categories";
-import { defineAction } from "./action";
+import { defineAction, keyringOf } from "./action";
 
 /**
  * Communication V7, étape 02 : identités et liens du carnet, participation à un événement, catégories
@@ -157,6 +161,66 @@ export const removeIdentityAction = defineAction({
   run: ({ db, actor }, input) => removeIdentity(db, input.id, actor),
 });
 
+/** Détails d'une fiche (V7, étape 14A) : écrits par Alex seul, une IA n'en propose pas. */
+export const saveFactAction = defineAction({
+  name: "crm.fact.save",
+  module: "crm",
+  summary: "Noter ou corriger un détail d'une personne",
+  effect: "update",
+  agents: "forbidden",
+  input: factInput,
+  run: ({ db, actor }, input) => saveFact(db, input, actor),
+});
+
+export const removeFactAction = defineAction({
+  name: "crm.fact.remove",
+  module: "crm",
+  summary: "Retirer un détail d'une personne",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeFact(db, input.id, actor),
+});
+
+/** Rubrique privée (V7, étape 14A) : chiffrée, connexion récente exigée, fermée aux agents. */
+const priv = { module: "crm", agents: "forbidden", recentAuth: true } as const;
+
+export const savePrivateNoteAction = defineAction({
+  ...priv,
+  name: "crm.private.note",
+  summary: "Écrire une note privée sur une personne",
+  effect: "update",
+  input: privateNoteInput,
+  run: (ctx, input) => savePrivateNote(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const saveBankAction = defineAction({
+  ...priv,
+  name: "crm.private.bank",
+  summary: "Enregistrer les coordonnées bancaires d'une personne",
+  effect: "update",
+  input: bankInput,
+  run: (ctx, input) => saveBank(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const revealBankAction = defineAction({
+  ...priv,
+  name: "crm.private.reveal",
+  summary: "Afficher un IBAN en clair",
+  effect: "update",
+  input: z.object({ id }),
+  run: (ctx, input) => revealBank(ctx.db, keyringOf(ctx), input.id, ctx.actor),
+});
+
+export const removePrivateAction = defineAction({
+  ...priv,
+  name: "crm.private.remove",
+  summary: "Effacer une note privée ou un compte d'une personne",
+  effect: "delete",
+  input: z.object({ id }),
+  run: (ctx, input) => removePrivate(ctx.db, input.id, ctx.actor),
+});
+
 export const addAffiliationAction = defineAction({
   name: "crm.affiliation.add",
   module: "crm",
@@ -165,6 +229,16 @@ export const addAffiliationAction = defineAction({
   agents: "validation",
   input: affiliationInput,
   run: ({ db, actor }, input) => addAffiliation(db, input, actor),
+});
+
+export const declareAffiliationAction = defineAction({
+  name: "crm.affiliation.declare",
+  module: "crm",
+  summary: "Noter un poste ou une fonction, actuel ou passé",
+  effect: "create",
+  agents: "forbidden",
+  input: declareAffiliationInput,
+  run: ({ db, actor }, input) => declareAffiliation(db, input, actor),
 });
 
 export const endAffiliationAction = defineAction({

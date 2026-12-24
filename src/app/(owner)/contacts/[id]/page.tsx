@@ -28,6 +28,14 @@ import {
 import { LinkActions, LinkForm } from "@/components/crm/link-editor";
 import { SkillEditor } from "@/components/crm/skill-editor";
 import { listSkills } from "@/domains/crm/skills";
+import { AffiliationForm, EndAffiliation } from "@/components/crm/affiliations";
+import { FactValue, PersonFacts } from "@/components/crm/person-facts";
+import { PersonPrivate } from "@/components/crm/person-private";
+import { PersonProfiles, ProfileValue } from "@/components/crm/person-profiles";
+import { RelationStatsPanel } from "@/components/crm/relation-stats";
+import { listFacts } from "@/domains/crm/person-facts";
+import { PERSON_FIELDS } from "@/domains/crm/person-fields";
+import { PLATFORM_INFO } from "@/domains/crm/profiles";
 import { Changes } from "@/components/crm/changes";
 import { Gifts } from "@/components/crm/gifts";
 import { cadenceLabel } from "@/domains/crm/touch-rules";
@@ -50,7 +58,7 @@ import { listInteractions } from "@/domains/crm/interactions";
 import { getPerson } from "@/domains/crm/people";
 import { isFavorite, searchDirectory } from "@/domains/crm/directory";
 import { directoryFilter, directorySearch, type DirectoryParams } from "@/domains/crm/directory-query";
-import { listAffiliations, listPersonLinks, listPersonRoles, listRelationTypes } from "@/domains/crm/identities";
+import { listAffiliations, listIdentities, listPersonLinks, listPersonRoles, listRelationTypes } from "@/domains/crm/identities";
 import { listMerges, personHistory, personProjectContexts } from "@/domains/crm/merge";
 import { CircleToggles, UndoMergeButton } from "@/components/crm/duplicates";
 import { EVENT_LABELS, type EventType } from "@/lib/events/catalog";
@@ -184,6 +192,8 @@ export default async function PersonPage({
     questions,
     fieldChanges,
     [touch = null],
+    facts,
+    profiles,
   ] = await Promise.all([
     listInteractions(pool, id, 60),
     listRelationships(pool, id),
@@ -215,6 +225,9 @@ export default async function PersonPage({
     listFieldChanges(pool, id),
     // V7 10C : le rappel de cette relation, s'il est actif.
     listTouches(pool, { personId: id, today }),
+    // V7 14A : détails complémentaires et profils (la rubrique privée, elle, ne se lit qu'à l'ouverture).
+    listFacts(pool, id),
+    listIdentities(pool, id),
   ]);
   // Les anciennes relations (sans sens) sont déjà dans `relationships` : ici, les liens déclarés, puis ceux à valider.
   const validatedLinks = declaredLinks.filter((l) => l.origin === "link");
@@ -313,6 +326,12 @@ export default async function PersonPage({
             </a>
           </li>
         )}
+        {profiles.map((p) => (
+          <li key={p.id} className="row">
+            <span className="muted">{PLATFORM_INFO[p.platform].label}</span>
+            <ProfileValue profile={p} />
+          </li>
+        ))}
         {person.languages.length > 0 && (
           <li className="row">
             <span className="muted">Langues</span>
@@ -340,6 +359,22 @@ export default async function PersonPage({
       <div style={{ marginTop: 12 }}>
         <LinkedinField personId={person.id} url={person.linkedinUrl} />
       </div>
+    </Panel>
+  );
+
+  // Seulement ce qui est rempli : aucun champ vide ne réclame d'attention.
+  const aboutPanel = facts.length > 0 && (
+    <Panel id="a-savoir" title="À savoir" aside={<Link href={here({ onglet: "details" })}>Tout voir</Link>}>
+      <ul className="list" style={{ gap: 8 }}>
+        {facts.slice(0, 8).map((f) => (
+          <li key={f.id} className="row">
+            <span className="muted">{PERSON_FIELDS[f.field].label}</span>
+            <span style={{ textAlign: "right", overflowWrap: "anywhere" }}>
+              <FactValue fact={f} />
+            </span>
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 
@@ -600,6 +635,9 @@ export default async function PersonPage({
                 {a.startedOn ? ` · depuis ${a.startedOn}` : ""}
                 {a.endedOn ? ` · jusqu'au ${a.endedOn}` : ""}
               </span>
+              {tab === "organisations" && a.status === "current" && (
+                <EndAffiliation id={a.id} label={[a.role, a.organization].filter(Boolean).join(", ")} today={today} />
+              )}
             </li>
           ))}
           {affiliations.length === 0 && person.organization && (
@@ -619,6 +657,7 @@ export default async function PersonPage({
       <p className="tiny muted" style={{ marginTop: 8 }}>
         Une organisation entre dans l&apos;annuaire des organisations quand elle est reliée à un projet, depuis sa page.
       </p>
+      {tab === "organisations" && <AffiliationForm personId={person.id} />}
     </Panel>
   );
 
@@ -697,6 +736,9 @@ export default async function PersonPage({
           defaultLead={GIFT_LEAD_DAYS}
           financesOn={relation[3]}
         />
+      </Panel>
+      <Panel id="statistiques" title="Repères">
+        <RelationStatsPanel personId={person.id} />
       </Panel>
     </div>
   );
@@ -857,6 +899,7 @@ export default async function PersonPage({
       <div className="person-overview">
         <div className="stack">
           {coordinates}
+          {aboutPanel}
           {activityPanel(false)}
         </div>
         <div className="stack">
@@ -926,6 +969,15 @@ export default async function PersonPage({
     ),
     details: (
       <div className="stack">
+        <Panel id="complements" title="Détails" aside={<b>{facts.length}</b>}>
+          <PersonFacts personId={person.id} facts={facts.map(({ updatedAt, ...f }) => ({ ...f, updatedOn: localDate(updatedAt) }))} />
+        </Panel>
+        <Panel id="profils" title="Profils" aside={<b>{profiles.length}</b>}>
+          <PersonProfiles personId={person.id} profiles={profiles} />
+        </Panel>
+        <Panel id="prive" title="Privé">
+          <PersonPrivate personId={person.id} name={person.displayName} />
+        </Panel>
         <div className="g">
           <div className="s6">{followPanel}</div>
           <div className="s6">{circlesPanel}</div>

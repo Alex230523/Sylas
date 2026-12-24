@@ -1,3 +1,6 @@
+import { ensureOrganization } from "./organizations";
+import { lockLivePerson } from "./person-facts";
+import { PLATFORM_INFO, isForeignProfile } from "./profiles";
 import { z } from "zod";
 import type { Actor } from "../../lib/audit/audit";
 import { listContexts } from "../../lib/contexts/contexts";
@@ -616,6 +619,8 @@ export async function addIdentity(db: Queryable, input: z.input<typeof identityI
         data.personId,
         data.platform,
       ]);
+    if (data.validation === "validated" && isForeignProfile(data.platform, data.value))
+      throw new AppError("INVALID_INPUT", `Cette adresse n'est pas un profil ${PLATFORM_INFO[data.platform].label}.`);
     const row = await client.query<{ id: string }>(
       `INSERT INTO crm_identities (person_item_id, platform, value, label, is_primary, source, validation)
        VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
@@ -936,5 +941,29 @@ export async function linkOrganizations(db: Queryable, input: z.input<typeof org
     );
     await changed(client, actor, "organization_link", "created");
     return { id: row.rows[0]!.id };
+  });
+}
+
+/** Un poste ou une fonction, avec le nom de l'organisation tel qu'Alex l'écrit (V7, étape 14A). */
+export const declareAffiliationInput = z.strictObject({
+  personId: z.uuid(),
+  organization: z.string().trim().min(1).max(200),
+  role: z
+    .string()
+    .trim()
+    .max(120)
+    .nullish()
+    .transform((v) => v || null),
+  ...period,
+  /** Terminée, même sans date connue. */
+  past: z.boolean().default(false),
+});
+
+export async function declareAffiliation(db: Queryable, input: z.input<typeof declareAffiliationInput>, actor: Actor) {
+  const { organization, past, ...data } = declareAffiliationInput.parse(input);
+  return withTransaction(db, async (client) => {
+    await lockLivePerson(client, data.personId);
+    const organizationId = await ensureOrganization(client, organization, actor);
+    return addAffiliation(client, { ...data, organizationId, status: past ? "past" : "current" }, actor);
   });
 }

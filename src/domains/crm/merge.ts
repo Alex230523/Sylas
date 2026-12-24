@@ -1,3 +1,4 @@
+import { SINGLE_FIELDS } from "./person-fields";
 import { z } from "zod";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { withTransaction, type PoolClient, type Queryable } from "../../lib/db";
@@ -273,6 +274,15 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
       column: "person_item_id",
       guard: "NOT EXISTS (SELECT 1 FROM crm_skills x WHERE x.person_item_id = $1 AND lower(btrim(x.label)) = lower(btrim(t.label)))",
     },
+    // Communication V7, étape 14A : les détails suivent la fiche gardée, sauf une valeur déjà là ou un champ unique déjà
+    // rempli (elle reste sur la fiche fusionnée) ; les notes privées et les comptes, chiffrés, suivent tous.
+    "crm_person_facts.person_item_id": {
+      table: "crm_person_facts",
+      column: "person_item_id",
+      guard: `NOT EXISTS (SELECT 1 FROM crm_person_facts x WHERE x.person_item_id = $1 AND x.field = t.field
+                AND (lower(btrim(x.value)) = lower(btrim(t.value)) OR x.field IN (${SINGLE_FIELDS.map((f) => `'${f}'`).join(", ")})))`,
+    },
+    "crm_person_secrets.person_item_id": { table: "crm_person_secrets", column: "person_item_id", guard: "true" },
     // Communication V7, étape 10C : les cadeaux suivent la fiche gardée, avec leurs contributions et leur dépense.
     "crm_gifts.person_id": { table: "crm_gifts", column: "person_id", guard: "true" },
     // Communication V7, étape 12C : une promesse reste due à la même personne.
