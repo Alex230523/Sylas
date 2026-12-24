@@ -12102,3 +12102,10 @@ strong.pw-amount {
     inset 4px 0 0 var(--danger),
     var(--tile-shadow);
 }
+
+/* Atlas, « Mon année en voyages » : en plein écran, le diaporama garde le fond et les marges de la page. */
+.review-frame:fullscreen {
+  background: var(--bg);
+  padding: 32px;
+  overflow: auto;
+}

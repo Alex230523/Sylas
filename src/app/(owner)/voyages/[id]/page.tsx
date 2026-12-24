@@ -25,7 +25,9 @@ import { isModuleEnabled } from "@/lib/modules/settings";
 import { countdown, formatDateRange, nightsBetween, PLACE_KIND_LABELS, TRIP_STATUS_LABELS } from "@/domains/travel/format";
 import { listTripPhotos } from "@/domains/travel/photos";
 import { listPlaces } from "@/domains/travel/places";
+import { companionCandidates, tripCompanions } from "@/domains/travel/companions";
 import { getTrip, tripChecklist, tripMentions, tripSpending } from "@/domains/travel/trips";
+import { CompanionForm, RemoveCompanion } from "@/components/travel/companion-forms";
 import { immichStatus } from "@/connectors/photos-accounts";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -74,6 +76,8 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
         ...(trip.destination ? [destinationOf(trip.destination)] : []),
       ])
     : null;
+  // Atlas, fonction D : les accompagnants viennent du carnet ; module Contacts éteint, rien n'en est lu.
+  const companions = nearby ? { list: await tripCompanions(pool, id), people: await companionCandidates(pool) } : null;
   const countries = countriesByName();
   const dated = Boolean(trip.startsOn && trip.endsOn);
   const nights = dated ? nightsBetween(trip.startsOn!, trip.endsOn!) : 0;
@@ -196,6 +200,39 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             </ul>
           )}
         </Panel>
+
+        {companions && (
+          <Panel id="accompagnants" title="Accompagnants" aside={<b>{new Set(companions.list.map((c) => c.personId)).size}</b>} span={5}>
+            {companions.list.length === 0 ? (
+              <Empty>Personne de noté. Un mail, une photo ou un événement commun ne suffisent pas : c&apos;est toi qui le dis.</Empty>
+            ) : (
+              <ul className="list" style={{ gap: 6 }}>
+                {companions.list.map((c) => (
+                  <li key={c.id} className="row" style={{ flexWrap: "wrap" }}>
+                    <span>
+                      <Link href={`/contacts/${c.personId}`}>{c.name}</Link>
+                      <span className="tiny soft">
+                        {" "}
+                        · {c.stopName ? `l'étape ${c.stopName}` : "tout le voyage"} · confirmé le {formatDay(c.confirmedOn)}
+                      </span>
+                    </span>
+                    <RemoveCompanion tripId={trip.id} id={c.id} name={c.name} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <details style={{ marginTop: 12 }}>
+              <summary className="lnk">Noter un accompagnant</summary>
+              <div style={{ marginTop: 8 }}>
+                <CompanionForm
+                  tripId={trip.id}
+                  people={companions.people}
+                  stops={trip.itinerary.map((stop) => ({ id: stop.id, name: stop.name }))}
+                />
+              </div>
+            </details>
+          </Panel>
+        )}
 
         {nearby && (
           <Panel id="contacts-sur-place" title="Contacts sur place" aside={<b>{nearby.length}</b>} span={5}>

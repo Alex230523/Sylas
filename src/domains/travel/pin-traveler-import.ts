@@ -847,6 +847,7 @@ export async function undoImportBatch(
                 (i.title = r.source_fields->>'title' AND t.starts_on::text = r.source_fields->>'startsOn'
                  AND t.ends_on::text = r.source_fields->>'endsOn' AND t.journal IS NULL
                  AND NOT EXISTS (SELECT 1 FROM trip_photos ph WHERE ph.trip_id = t.item_id)
+                 AND NOT EXISTS (SELECT 1 FROM trip_companions tc WHERE tc.trip_id = t.item_id)
                  AND NOT EXISTS (SELECT 1 FROM item_links l WHERE (l.from_item_id = t.item_id OR l.to_item_id = t.item_id)
                                     AND l.id NOT IN (SELECT entity_id FROM travel_import_refs WHERE batch_id = $1 AND entity = 'link'))
                  AND NOT EXISTS (SELECT 1 FROM trip_stops s WHERE s.trip_id = t.item_id

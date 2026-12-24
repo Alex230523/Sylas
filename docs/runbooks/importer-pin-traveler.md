@@ -27,6 +27,9 @@ L'export. Dans l'application : « Export Your Pins & Trips as CSV Files » (tuto
 - **Lire ses chiffres** : Voyages › Statistiques. Ouvre un chiffre pour voir sa méthode et ce qui le compose. Un lieu confirmé sans date compte depuis toujours, dans aucune année.
 - **Rejouer** : Voyages › Chronologie. Seul ce qui est daté se rejoue ; donne un jour de visite à un lieu (dans Lieux) pour l'y faire entrer.
 
+- **Mon réseau** : sur la fiche d'un voyage, « Noter un accompagnant » (tout le voyage ou une étape). Voyages › Réseau montre alors, pays par pays, qui y habite, qui tu y as rencontré et avec qui tu y as voyagé. Une rencontre n'est placée que si son lieu porte le nom d'un lieu de Voyages ou d'un pays.
+- **Mon année** : Voyages › Mon année. Choisis l'année, lis le diaporama ou la version complète, règle l'ordre, le titre et ta conclusion. « Aperçu de partage » retire le budget et les noms ; « Imprimer ou enregistrer en PDF » en fait un fichier. Rien n'est publié.
+
 ## Sans fond de carte
 
 La liste, les pays, les imports et l'historique marchent sans fond de carte. Pour afficher la carte elle-même : [Carte sur le NAS](carte-sur-le-nas.md) (le dossier peut être sur le Mac).
@@ -37,10 +40,12 @@ Les lieux, les lots et leur provenance sont dans la base : la sauvegarde habitue
 
 ## État des fonctions
 
-| Fonction                                                                | État                                        |
-| ----------------------------------------------------------------------- | ------------------------------------------- |
-| Import manuel, aperçu, réimport, annulation                             | testé (unitaire, intégration, bout en bout) |
-| Statuts « à confirmer », « visité sans date », « souhait » sur la carte | testé                                       |
-| Liens « note → lieu », statistiques, chronologie et relecture           | testé                                       |
-| Dossier iCloud surveillé                                                | pas encore développé                        |
-| Connexion directe à Pin Traveler                                        | bloquée : aucune interface officielle       |
+| Fonction                                                                                           | État                                        |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Import manuel, aperçu, réimport, annulation                                                        | testé (unitaire, intégration, bout en bout) |
+| Statuts « à confirmer », « visité sans date », « souhait » sur la carte                            | testé                                       |
+| Liens « note → lieu », statistiques, chronologie et relecture                                      | testé                                       |
+| Accompagnants, réseau international, bilan annuel (diaporama, partage expurgé, PDF par impression) | testé                                       |
+| Cartes PNG et vidéo du bilan                                                                       | pas encore développé                        |
+| Dossier iCloud surveillé                                                                           | pas encore développé                        |
+| Connexion directe à Pin Traveler                                                                   | bloquée : aucune interface officielle       |

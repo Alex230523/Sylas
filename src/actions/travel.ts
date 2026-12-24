@@ -20,8 +20,10 @@ import {
   updateTrip,
 } from "../domains/travel/trips";
 import { localDate } from "../lib/time";
+import { addCompanion, companionInputSchema, removeCompanion } from "../domains/travel/companions";
 import { applyPinTravelerImport, importInputSchema, undoImportBatch } from "../domains/travel/pin-traveler-import";
 import { importRides } from "../domains/travel/rides";
+import { reviewCustomizationSchema, saveReviewCustomization, yearSchema } from "../domains/travel/year-review-store";
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
 import { addTrainRoute, homeStationSchema, removeTrainRoute, setHomeStation, trainRouteInputSchema } from "../domains/travel/trains";
 import { defineAction } from "./action";
@@ -264,4 +266,39 @@ export const undoImportAction = defineAction({
   agents: "validation",
   input: z.object({ id }),
   run: ({ db, actor }, input) => undoImportBatch(db, input.id, actor),
+});
+
+/**
+ * Atlas, fonction D : un accompagnant est une confirmation d'Alex (jamais déduite d'un mail ou d'une photo).
+ * Une IA peut le proposer, pas le décider.
+ */
+export const addCompanionAction = defineAction({
+  name: "travel.companion.add",
+  module: "voyages",
+  summary: "Noter une personne du carnet comme accompagnante d'un voyage ou d'une étape",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ tripId: id, companion: companionInputSchema }),
+  run: async ({ db, actor }, input) => ({ id: await addCompanion(db, input.tripId, input.companion, actor) }),
+});
+
+export const removeCompanionAction = defineAction({
+  name: "travel.companion.remove",
+  module: "voyages",
+  summary: "Retirer un accompagnant d'un voyage",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ tripId: id, companionId: id }),
+  run: ({ db, actor }, input) => removeCompanion(db, input.tripId, input.companionId, actor),
+});
+
+/** Atlas, fonction E : les choix d'Alex pour le bilan d'une année (ordre, séquences masquées, titre, conclusion). */
+export const saveYearReviewAction = defineAction({
+  name: "travel.year_review.save",
+  module: "voyages",
+  summary: "Régler le bilan d'une année de voyages (ordre des séquences, titre, conclusion)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ year: yearSchema, review: reviewCustomizationSchema }),
+  run: ({ db, actor }, input) => saveReviewCustomization(db, input.year, input.review, actor),
 });

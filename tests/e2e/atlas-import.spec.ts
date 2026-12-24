@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createPool, type Pool } from "../../src/lib/db";
+import { createPerson } from "../../src/domains/crm/people";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -36,6 +38,7 @@ const FILES = [file("userPins.csv", PINS), file("userPlaces.csv", PLACES), file(
 test.describe.configure({ mode: "serial" });
 
 let page: Page;
+let pool: Pool;
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
@@ -45,9 +48,11 @@ test.beforeAll(async ({ browser }) => {
     storageState: E2E_OWNER_STATE,
   });
   page = await context.newPage();
+  pool = createPool({ connectionString: process.env.SYLAS_E2E_DATABASE_URL!, applicationName: "sylas-e2e" });
 });
 
 test.afterAll(async () => {
+  await pool?.end();
   await page?.context().close();
 });
 
@@ -144,6 +149,77 @@ test("statistiques et chronologie : chaque chiffre s'ouvre, les lieux sans date 
   await expect(page.locator("#sans-date")).toContainText("Valdor");
   await expect(page.locator("#sans-date")).not.toContainText("Tanja Fictive");
   await expectNoA11yViolations(page);
+});
+
+test("réseau et bilan : un accompagnant noté, la personne placée une fois, le partage sans son nom", async () => {
+  await createPerson(
+    pool,
+    {
+      givenName: "Ada",
+      familyName: "Fictive",
+      addresses: [
+        { label: "perso", street: "Rue Fictive 1", postalCode: null, city: "Valdor", region: null, country: "Belgique", countryCode: null },
+      ],
+      inICloud: false,
+    },
+    "owner",
+  );
+  await page.goto("/voyages");
+  await page
+    .getByRole("link", { name: /Tanja → Titwan/ })
+    .first()
+    .click();
+  const companions = page.locator("#accompagnants");
+  await expect(companions).toContainText("Personne de noté");
+  await companions.getByText("Noter un accompagnant").click();
+  await companions.getByLabel("Personne du carnet").selectOption({ label: "Ada Fictive" });
+  await companions.getByRole("button", { name: "Noter l'accompagnant" }).click();
+  await expect(companions.getByRole("link", { name: "Ada Fictive" })).toBeVisible();
+  await expect(companions).toContainText("tout le voyage");
+  await expectNoA11yViolations(page);
+  const tripUrl = page.url();
+
+  await page.goto("/voyages/reseau");
+  await expect(page.getByRole("heading", { name: "Réseau", level: 1 })).toBeVisible();
+  await expect(page.locator("#filtres").getByRole("status")).toContainText("1 personne distincte dans 2 pays");
+  await expect(page.locator("#pays-MA")).toContainText("voyage commun");
+  await expect(page.locator("#pays-BE")).toContainText("y habite");
+  await expect(page.locator("#chiffres")).toContainText("Voyages avec un accompagnant noté : 1");
+  await page.locator("#filtres").getByLabel("Y habite").check();
+  await page.locator("#filtres").getByRole("button", { name: "Filtrer" }).click();
+  await expect(page.locator("#filtres").getByRole("status")).toContainText("1 personne distincte dans 1 pays");
+  await expectNoA11yViolations(page);
+
+  await page.goto("/voyages/bilan?annee=2025");
+  await expect(page.getByRole("heading", { name: "Mon année 2025 en voyages", level: 1 })).toBeVisible();
+  const show = page.getByRole("group", { name: "Mon année 2025 en voyages" });
+  await expect(show).toContainText("Ouverture");
+  await show.getByRole("button", { name: "Suivant" }).click();
+  await expect(show).toContainText("Découvertes");
+  await show.press("ArrowLeft");
+  await expect(show).toContainText("Historique partiel");
+  await expect(page.locator("#sequence-rencontres")).toContainText("Ada Fictive");
+  await expect(page.locator("#sequence-parcours")).toContainText("11 nuits");
+  await expect(page.locator("#chiffres")).toContainText("Budget (sur demande seulement");
+  await expectNoA11yViolations(page);
+
+  const settings = page.locator("#reglages");
+  await settings.getByLabel("Titre du bilan").fill("Le nord du Maroc");
+  await settings.getByRole("button", { name: "Descendre Ouverture" }).click();
+  await settings.getByRole("button", { name: "Enregistrer mes choix" }).click();
+  await expect(page.getByRole("heading", { name: "Le nord du Maroc", level: 1 })).toBeVisible();
+  await expect(page.locator("#chiffres section h3").first()).toContainText("Découvertes");
+
+  await page.getByRole("link", { name: "Aperçu de partage" }).click();
+  await expect(page.getByText(/^Aperçu de partage : sans budget/)).toBeVisible();
+  await expect(page.locator("#sequence-rencontres")).toContainText("Les noms ne figurent pas");
+  await expect(page.locator("#chiffres")).not.toContainText("Ada Fictive");
+  await expect(page.locator("#reglages")).toHaveCount(0);
+
+  // On retire l'accompagnant : le voyage redevient tel que l'import l'a laissé.
+  await page.goto(tripUrl);
+  await page.locator("#accompagnants").getByRole("button", { name: "Retirer Ada Fictive" }).click();
+  await expect(page.locator("#accompagnants")).toContainText("Personne de noté");
 });
 
 test("importer : un réimport ne refait rien, l'annulation dit d'abord ce qu'elle ferait", async () => {

@@ -1,8 +1,8 @@
-# Atlas personnel — import Pin Traveler, statistiques et chronologie (lots 1 et 2)
+# Atlas personnel — import Pin Traveler, statistiques, réseau et bilan annuel (lots 1 à 3)
 
 **Demande** : « Construis mon atlas dans SYLAS » (prompt du 24/12/2026, 12 pages). Faire de Voyages une carte personnelle alimentée par Pin Traveler, utilisable sur le Mac et l'iPhone sans Immich ni NAS.
 
-**Lot 1** : un parcours complet de l'import à la carte, avec réimport et annulation. **Lot 2** : les rapprochements (liens « note → lieu »), les statistiques et la chronologie avec relecture. Les lots suivants sont listés en bas, avec ce qui les bloque.
+**Lot 1** : un parcours complet de l'import à la carte, avec réimport et annulation. **Lot 2** : les rapprochements (liens « note → lieu »), les statistiques et la chronologie avec relecture. **Lot 3** : le réseau international (fonction D) et « Mon année en voyages » (fonction E), les deux obligatoires. Les lots suivants sont listés en bas, avec ce qui les bloque.
 
 ## Chiffres de contrôle (corrigés)
 
@@ -43,9 +43,22 @@ Ces nombres ne sont écrits nulle part dans l'application : ce sont des contrôl
 
 Avec les vrais exports, tout confirmé : 38 pays sur 250, 4 continents, 18 États de l'Union sur 27, 372 lieux, 1 voyage daté, 11 nuits, 131 km entre étapes à vol d'oiseau, une seule année au tableau. C'est un historique partiel et la page le dit.
 
+## Lot 3 — réseau international et bilan annuel
+
+- **Accompagnants** (`companions.ts`, table `trip_companions`) : sur la fiche d'un voyage, Alex note une personne du carnet, pour tout le voyage ou pour une étape. Jamais déduit d'un mail, d'une photo ou d'un événement commun. Un voyage qui a reçu un accompagnant n'est plus retiré par l'annulation d'un lot.
+- **Réseau** (`/voyages/reseau`, `network.ts`) : trois liens géographiques distincts — résidence (adresse actuelle du carnet, non datée), rencontre (le lieu écrit dans une rencontre, situé seulement s'il nomme un lieu connu de Voyages ou un pays), voyage commun (accompagnant noté). Par pays puis par ville ; une personne sans ville reste au niveau du pays ; une personne compte une fois, quel que soit son nombre de liens. Filtres : lien, cercle ou projet, pays, personne. Chiffres : pays avec contacts, rencontres par pays, voyages partagés, compagnons les plus fréquents.
+- **Accès réciproque** : la fiche d'un contact (vue géographique) mène à son réseau de voyages ; la fiche d'un voyage distingue ses accompagnants des contacts qui vivent sur place (V7 C9, inchangé).
+- **Droits** : tout vient du module Contacts. Éteint, `travelNetwork` ne lit rien du carnet, la page le dit, le bilan perd sa séquence Rencontres, et la fiche d'un voyage n'affiche plus d'accompagnants. Vérifié en intégration.
+- **« Mon année en voyages »** (`/voyages/bilan`, `year-review.ts` pur, sans modèle d'IA) : sept séquences — ouverture, découvertes, parcours, moments, rencontres, budget, conclusion. Diaporama (lire, pause, précédent, suivant, vitesse, plein écran, flèches du clavier, glissement du doigt) et version complète statique sous le diaporama. Une séquence sans matière est absente et la page dit pourquoi.
+- **Version partageable** : un aperçu expurgé — sans budget, sans nom de contact (des comptes par pays), sans lien vers SYLAS. Le budget n'apparaît que sur demande, avec le module Finances, jamais dans le partage.
+- **Choix d'Alex** (table `travel_year_reviews`) : ordre des séquences, séquences masquées, titre, conclusion. Le contenu se recalcule à chaque lecture ; ces choix restent.
+- **Formats réellement disponibles** : PDF par l'impression du navigateur. Cartes PNG et vidéo : pas encore. Aucune publication.
+
+Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se présente comme un historique partiel, et ne place aucune épingle non datée dans l'année.
+
 ## Migration
 
-`202612241224_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
+`202612241421_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
 
 ## Tests
 
@@ -56,23 +69,25 @@ Avec les vrais exports, tout confirmé : 38 pays sur 250, 4 continents, 18 État
 
 - Lot 2 — unitaires `tests/unit/atlas-stats.test.ts` (7) : chaque code de pays dans un seul continent, totaux de toujours et d'une période, nuits qui se chevauchent, lieu vu deux fois sans séjour inventé, distances, chiffres indisponibles, base vide, ordre de la chronologie, compteurs de la relecture. Intégration : statistiques et chronologie lues en base, lien « mentionne » confirmé puis annulé. Bout en bout : case de lien, pages Statistiques et Chronologie, période, axe.
 
-Résultats : `npm run check` (1 134 tests), `npm run test:integration` (126 fichiers, 1 011 tests), `npm run db:check -- origin/main`, et `npm run test:e2e -- --project=atlas-import` (24 tests avec `socle`) passent. **La chaîne de bout en bout complète n'a pas été lancée ici** (seulement `socle` et `atlas-import`) : la CI de la pull request la joue.
+- Lot 3 — unitaires `tests/unit/atlas-review.test.ts` (6) : lieu écrit situé ou non, deux homonymes non tranchés, personne liée à deux cercles, rencontrée dans une ville et domiciliée dans une autre, comptée une fois ; bilan partiel, partage expurgé, choix gardés, sans carnet, année vide. Intégration `tests/integration/atlas-reseau.integration.ts` (5) : accompagnant (doublon, étape inconnue, proche refusé), trois liens distincts lus en base, voyage à venir non placé, retrait, module Contacts éteint puis rallumé, choix du bilan gardés après recalcul. Bout en bout : accompagnant noté et retiré, page Réseau et filtre, diaporama, réglages, aperçu de partage sans nom, axe.
+
+Résultats : `npm run check`, `npm run test:integration`, `npm run db:check -- origin/main`, et `npm run test:e2e -- --project=atlas-import` (25 tests avec `socle`) passent. **La chaîne de bout en bout complète n'a pas été lancée ici** (seulement `socle` et `atlas-import`) : la CI de la pull request la joue.
 
 ## Ce qui reste, dans l'ordre du prompt
 
-| Lot                                       | État    | Ce qui manque                                                                                                                    |
-| ----------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Dossier iCloud surveillé                  | à faire | Agent du Mac (`mac/`), transfert authentifié, dossiers en attente/traités/erreurs ; le cœur accepte déjà `mode = watched_folder` |
-| Réglages › Connecteurs › Voyages          | à faire | Carte « Pin Traveler » avec mode réel, dernière tentative, dernier succès                                                        |
-| Relecture animée sur la carte             | à faire | La relecture met à jour les compteurs et la liste, pas encore les repères de la carte (dépend de la couche GeoJSON)              |
-| Statistiques manquantes                   | à faire | Capitales et Méditerranée (référentiels), budget (Finances), souvenirs (Immich), frontières, âge à la découverte                 |
-| Carte à 10 000 points, globe, filtres     | à faire | Les pins sont des boutons HTML : fluide à 373, pas à 10 000 ; passer à une couche GeoJSON groupée de MapLibre                    |
-| Fond de carte guidé, sans NAS             | à faire | Le chemin du fond est déjà réglable ; manque l'installation guidée (poids, licence, zoom)                                        |
-| Fiche destination, souhaits détaillés     | à faire |                                                                                                                                  |
-| Réseau international (fonction D)         | à faire | S'appuie sur « Contacts sur place » (V7 C9) et les rencontres du CRM                                                             |
-| « Mon année en voyages » (fonction E)     | à faire | Avec les trois CSV : trois étapes et 11 nuits, à présenter comme un historique partiel                                           |
-| Automatisations, outils de l'assistant    | à faire |                                                                                                                                  |
-| Exports CSV, JSON, GeoJSON, KML, PDF, PNG | à faire | Neutraliser les formules CSV à l'export                                                                                          |
+| Lot                                       | État    | Ce qui manque                                                                                                                                                                                                                                                          |
+| ----------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dossier iCloud surveillé                  | à faire | Agent du Mac (`mac/`), transfert authentifié, dossiers en attente/traités/erreurs ; le cœur accepte déjà `mode = watched_folder`                                                                                                                                       |
+| Réglages › Connecteurs › Voyages          | à faire | Carte « Pin Traveler » avec mode réel, dernière tentative, dernier succès                                                                                                                                                                                              |
+| Relecture animée sur la carte             | à faire | La relecture met à jour les compteurs et la liste, pas encore les repères de la carte (dépend de la couche GeoJSON)                                                                                                                                                    |
+| Statistiques manquantes                   | à faire | Capitales et Méditerranée (référentiels), budget (Finances), souvenirs (Immich), frontières, âge à la découverte                                                                                                                                                       |
+| Carte à 10 000 points, globe, filtres     | à faire | Les pins sont des boutons HTML : fluide à 373, pas à 10 000 ; passer à une couche GeoJSON groupée de MapLibre                                                                                                                                                          |
+| Fond de carte guidé, sans NAS             | à faire | Le chemin du fond est déjà réglable ; manque l'installation guidée (poids, licence, zoom)                                                                                                                                                                              |
+| Fiche destination, souhaits détaillés     | à faire |                                                                                                                                                                                                                                                                        |
+| Réseau : carte et rappels                 | à faire | La vue Réseau est une liste par pays et ville, pas encore une couche de la carte ; pas de date de confirmation pour une adresse (le carnet n'en garde pas) ; pas de « relations masquées » dans le carnet, donc rien à exclure ; rappel avant un départ non automatisé |
+| Bilan : images et vidéo                   | à faire | Cartes PNG, vidéo silencieuse, photo de couverture au choix ; activités sportives dans « Moments »                                                                                                                                                                     |
+| Automatisations, outils de l'assistant    | à faire |                                                                                                                                                                                                                                                                        |
+| Exports CSV, JSON, GeoJSON, KML, PDF, PNG | à faire | Neutraliser les formules CSV à l'export                                                                                                                                                                                                                                |
 
 ## Limites connues de ce lot
 
