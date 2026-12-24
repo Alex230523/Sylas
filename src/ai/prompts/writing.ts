@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { styleInstruction, type StyleTraits } from "../../domains/writing/style-traits";
 import { truncate, untrusted } from "../untrusted";
 
 /**
@@ -12,7 +13,18 @@ export const WRITING_PROMPT_VERSION = "redaction-v1";
 export const WRITING_MAX_CHARS = 4_000;
 export const SYNONYM_CONTEXT_CHARS = 300;
 
-export const REWRITE_OPS = ["correct", "rephrase", "shorten", "clarify", "tone", "translate", "develop", "list", "paragraphs"] as const;
+export const REWRITE_OPS = [
+  "correct",
+  "rephrase",
+  "shorten",
+  "clarify",
+  "tone",
+  "translate",
+  "develop",
+  "list",
+  "paragraphs",
+  "style",
+] as const;
 export type RewriteOp = (typeof REWRITE_OPS)[number];
 
 export const OP_LABEL: Record<RewriteOp, string> = {
@@ -25,6 +37,7 @@ export const OP_LABEL: Record<RewriteOp, string> = {
   develop: "Développer l'idée",
   list: "En liste",
   paragraphs: "En paragraphes",
+  style: "Mon style",
 };
 
 export const TONES = [
@@ -86,7 +99,7 @@ Règles, toujours :
 - Texte simple : pas de HTML, pas de Markdown (ni gras, ni titre). Une liste s'écrit avec « - » en début de ligne. Garde les retours à la ligne utiles.
 - Si le passage est déjà bien, rends-le tel quel et dis-le dans "note".`;
 
-export function rewriteInstruction(op: RewriteOp, options: { tone?: Tone; target?: Lang; language: Lang }): string {
+export function rewriteInstruction(op: RewriteOp, options: { tone?: Tone; target?: Lang; language: Lang; style?: StyleTraits }): string {
   const lang = LANGUAGE_NAME[options.language];
   switch (op) {
     case "correct":
@@ -107,6 +120,9 @@ export function rewriteInstruction(op: RewriteOp, options: { tone?: Tone; target
       return "Transforme le passage en liste à puces (une idée par ligne, « - » en début de ligne).";
     case "paragraphs":
       return "Transforme le passage (une liste, des notes) en paragraphes rédigés.";
+    case "style":
+      if (!options.style) throw new Error("profil de style absent");
+      return styleInstruction(options.style);
   }
 }
 

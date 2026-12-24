@@ -1215,6 +1215,10 @@ export default async function PersonPage({
               mapReady={geography.mapReady}
               others={geography.rows.filter((r) => r.kind === "autre").length}
             />
+            <p className="tiny soft" style={{ margin: "8px 0 0" }}>
+              Où vous vous êtes rencontrés et les voyages partagés :{" "}
+              <Link href={`/voyages/reseau?personne=${person.id}`}>son réseau de voyages</Link>.
+            </p>
           </Panel>
         )}
       </div>

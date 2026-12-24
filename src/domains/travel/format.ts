@@ -49,7 +49,8 @@ export function countdown(today: string, day: string): string {
   return `dans ${days} jours`;
 }
 
-export const PLACE_KINDS = ["city", "venue", "lodging", "transport", "nature", "other"] as const;
+/** `country` et `region` : une épingle posée sur un pays ou une région entière (atlas, Pin Traveler). */
+export const PLACE_KINDS = ["city", "venue", "lodging", "transport", "nature", "other", "country", "region"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 
 export const PLACE_KIND_LABELS: Record<PlaceKind, string> = {
@@ -59,6 +60,8 @@ export const PLACE_KIND_LABELS: Record<PlaceKind, string> = {
   transport: "Gare, aéroport",
   nature: "Nature",
   other: "Autre",
+  country: "Pays",
+  region: "Région",
 };
 
 /**

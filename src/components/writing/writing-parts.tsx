@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CATEGORY_LABEL, type Suggestion } from "@/domains/writing/checks";
 import type { DiffPart } from "@/domains/writing/diff";
@@ -8,6 +9,7 @@ import { OP_LABEL, TONE_LABEL, TONES, type RewriteOp, type Tone } from "@/ai/pro
 import { api, ApiError } from "@/components/use-api";
 import { getSelectionOffsets, rangeAtOffsets, setSelectionOffsets } from "@/components/mail/composer/rich-text";
 import { clearHighlights, setHighlight, type HighlightName } from "./highlights";
+import { useStyleOptions } from "./style-scope";
 
 /**
  * Les pièces du panneau de l'assistant de rédaction (Communication V7, M10) : le passage éditable et souligné, la
@@ -190,7 +192,7 @@ type Status = {
   maxCostEur: number;
 };
 
-type Request = { op: RewriteOp; tone?: Tone; target?: Language } | { op: "synonyms" };
+type Request = { op: RewriteOp; tone?: Tone; target?: Language; styleId?: string } | { op: "synonyms" };
 type Result = { text: string; note: string; warnings: string[]; diff: DiffPart[] };
 
 const euro = (v: number) => `${v.toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
@@ -223,6 +225,10 @@ export function AiTools({
   const [remember, setRemember] = useState(false);
   const [tone, setTone] = useState<Tone>("natural");
   const [target, setTarget] = useState<Language>(language === "en" ? "fr" : "en");
+  const { styles, suggested } = useStyleOptions();
+  const [pickedStyle, setPickedStyle] = useState<string | null>(null);
+  // Le profil qui convient, celui qu'Alex choisit, ou le seul qui existe ; sinon il choisit d'abord.
+  const style = styles.find((s) => s.id === (pickedStyle ?? suggested)) ?? (styles.length === 1 ? styles[0] : undefined);
   const sentFor = useRef<string | null>(null);
   const latest = useRef(text);
   useEffect(() => {
@@ -263,7 +269,15 @@ export function AiTools({
         if (sentFor.current === latest.current) setSynonyms(r.synonyms);
       } else {
         const r = await api<Result>("/api/redaction/assistant/reecrire", {
-          body: { op: request.op, text: passage, language, tone: request.tone, target: request.target, consent: true },
+          body: {
+            op: request.op,
+            text: passage,
+            language,
+            tone: request.tone,
+            target: request.target,
+            styleId: request.styleId,
+            consent: true,
+          },
         });
         // Le passage a changé pendant le calcul : la proposition ne correspond plus à rien, on la jette.
         if (sentFor.current !== latest.current) setError("Le passage a changé pendant le calcul : relance si besoin.");
@@ -309,9 +323,6 @@ export function AiTools({
                     {TONE_LABEL[t]}
                   </option>
                 ))}
-                <option value="personal" disabled>
-                  Mon style personnel (profil à créer)
-                </option>
               </select>
             </span>
           ) : extra === "target" ? (
@@ -338,7 +349,37 @@ export function AiTools({
             </button>
           ),
         )}
+        {styles.length > 0 && (
+          <span className="cluster writing-tool-pair">
+            <button
+              type="button"
+              className="btn small"
+              disabled={busy || !style}
+              onClick={() => style && void ask({ op: "style", styleId: style.id })}
+            >
+              {OP_LABEL.style}
+            </button>
+            <select
+              className="select small"
+              aria-label="Profil de style"
+              value={style?.id ?? ""}
+              onChange={(e) => setPickedStyle(e.target.value)}
+            >
+              {!style && <option value="">Choisis un profil</option>}
+              {styles.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </span>
+        )}
       </div>
+      {style && (
+        <p className="tiny muted">
+          Mon style : {style.summary}. <Link href="/reglages/mails#style">Changer</Link>
+        </p>
+      )}
       {asked && status && !status.available && (
         <p className="tiny link-error" role="alert">
           {status.message} La saisie et les corrections locales restent disponibles.

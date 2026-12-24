@@ -3,8 +3,8 @@ import { AppError } from "../../lib/errors";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { emitEvent } from "../../lib/events/events";
 import type { Actor } from "../../lib/audit/audit";
-import { checkDoc, composeDocSchema, renderText, type ComposeDoc } from "./compose-doc";
-import { compareVersions, summarizeDiff, type VersionContent } from "./compose-diff";
+import { checkDoc, composeDocSchema, renderText, type ComposeDoc, type Run } from "./compose-doc";
+import { compareVersions, signatureKey, summarizeDiff, type VersionContent } from "./compose-diff";
 
 /**
  * L'historique d'un brouillon (Communication V7, 11.4). Une version garde le texte — document, objet, signature —,
@@ -37,6 +37,7 @@ type Row = {
   subject: string;
   document: ComposeDoc;
   signature_body: string | null;
+  signature_runs: Run[] | null;
   created_at: Date;
   updated_at: Date;
   fresh: boolean;
@@ -51,9 +52,10 @@ const toVersion = (r: Row): DraftVersion => ({
   subject: r.subject,
   document: composeDocSchema.parse(r.document),
   signatureBody: r.signature_body,
+  signatureRuns: r.signature_runs,
 });
 
-const COLUMNS = `id, origin, nature, subject, document, signature_body, created_at, updated_at,
+const COLUMNS = `id, origin, nature, subject, document, signature_body, signature_runs, created_at, updated_at,
   created_at > now() - make_interval(mins => ${VERSION_GROUP_MINUTES}) AS fresh`;
 
 async function latest(db: Queryable, draftId: string, limit: number): Promise<Row[]> {
@@ -66,9 +68,7 @@ async function latest(db: Queryable, draftId: string, limit: number): Promise<Ro
 }
 
 const same = (a: VersionContent, b: VersionContent) =>
-  a.subject === b.subject &&
-  (a.signatureBody ?? "") === (b.signatureBody ?? "") &&
-  JSON.stringify(a.document) === JSON.stringify(b.document);
+  a.subject === b.subject && signatureKey(a) === signatureKey(b) && JSON.stringify(a.document) === JSON.stringify(b.document);
 
 /** Garde une version ; une étape manuelle récente met à jour la version manuelle en cours au lieu d'en créer une. */
 export async function recordVersion(
@@ -84,21 +84,30 @@ export async function recordVersion(
   if (origin === "manual" && last?.origin === "manual" && last.fresh) {
     const base = before ? toVersion(before) : null;
     await db.query(
-      `UPDATE mail_draft_versions SET subject = $2, document = $3, signature_body = $4, nature = $5, updated_at = now() WHERE id = $1`,
+      `UPDATE mail_draft_versions SET subject = $2, document = $3, signature_body = $4, nature = $5, signature_runs = $6, updated_at = now() WHERE id = $1`,
       [
         last.id,
         content.subject,
         JSON.stringify(content.document),
         content.signatureBody,
         base ? summarizeDiff(compareVersions(base, content)) : "Premier état",
+        content.signatureRuns ? JSON.stringify(content.signatureRuns) : null,
       ],
     );
     return;
   }
   const label = nature ?? (lastContent ? summarizeDiff(compareVersions(lastContent, content)) : "Premier état");
   await db.query(
-    `INSERT INTO mail_draft_versions (draft_id, origin, nature, subject, document, signature_body) VALUES ($1, $2, $3, $4, $5, $6)`,
-    [draftId, origin, label.slice(0, 300), content.subject, JSON.stringify(content.document), content.signatureBody],
+    `INSERT INTO mail_draft_versions (draft_id, origin, nature, subject, document, signature_body, signature_runs) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      draftId,
+      origin,
+      label.slice(0, 300),
+      content.subject,
+      JSON.stringify(content.document),
+      content.signatureBody,
+      content.signatureRuns ? JSON.stringify(content.signatureRuns) : null,
+    ],
   );
   // Au-delà de la limite, les plus anciennes partent — jamais le texte d'origine d'avant l'IA.
   await db.query(
@@ -149,8 +158,8 @@ export async function restoreVersion(
   const data = restoreInput.parse(input);
   return withTransaction(db, async (client) => {
     const draft = (
-      await client.query<{ status: string; revision: number; signature_body: string | null }>(
-        `SELECT status, revision, signature_body FROM mail_drafts WHERE id = $1 FOR UPDATE`,
+      await client.query<{ status: string; revision: number; signature_body: string | null; signature_runs: Run[] | null }>(
+        `SELECT status, revision, signature_body, signature_runs FROM mail_drafts WHERE id = $1 FOR UPDATE`,
         [data.draftId],
       )
     ).rows[0];
@@ -183,7 +192,7 @@ export async function restoreVersion(
       client,
       data.draftId,
       "restore",
-      { subject: version.subject, document: version.document, signatureBody: draft.signature_body },
+      { subject: version.subject, document: version.document, signatureBody: draft.signature_body, signatureRuns: draft.signature_runs },
       `Restauration de la version du ${DAY.format(version.updatedAt)} à ${TIME.format(version.updatedAt)} (${ORIGIN_LABEL[version.origin].toLowerCase()})`,
     );
     await emitEvent(client, { type: "mail.composition_restored", actor, payload: {} });

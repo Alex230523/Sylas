@@ -54,10 +54,24 @@ export function UpcomingList({ movements }: { movements: PlannedMovement[] }) {
 export type CategoryShare = { name: string; spentCents: number; averageCents: number | null };
 
 /** Répartition détaillée des dépenses du mois : toutes les catégories, et l'écart à la moyenne des trois mois d'avant. */
-export function CategoryBreakdown({ categories, plannedCents }: { categories: CategoryShare[]; plannedCents: number }) {
-  if (!categories.length) return <p className="soft">Aucune dépense passée ce mois-ci pour l&apos;instant.</p>;
-  const total = categories.reduce((n, c) => n + c.spentCents, 0);
-  const max = Math.max(1, ...categories.map((c) => c.spentCents));
+/**
+ * `limit` (vue rapide, maquette validée le 24/12) : seulement les plus grosses catégories ; le total et les
+ * pourcentages restent ceux de TOUTES les dépenses du mois, et une ligne dit combien de catégories manquent.
+ */
+export function CategoryBreakdown({
+  categories: all,
+  plannedCents,
+  limit,
+}: {
+  categories: CategoryShare[];
+  plannedCents: number;
+  limit?: number;
+}) {
+  if (!all.length) return <p className="soft">Aucune dépense passée ce mois-ci pour l&apos;instant.</p>;
+  const total = all.reduce((n, c) => n + c.spentCents, 0);
+  const max = Math.max(1, ...all.map((c) => c.spentCents));
+  const categories = limit ? [...all].sort((a, b) => b.spentCents - a.spentCents).slice(0, limit) : all;
+  const hidden = all.length - categories.length;
   return (
     <div className="stack" style={{ gap: 10 }}>
       <ul className="spend-bars">
@@ -81,6 +95,7 @@ export function CategoryBreakdown({ categories, plannedCents }: { categories: Ca
       </ul>
       <p className="tiny soft">
         Dépenses déjà passées, {formatCents(total)} en tout
+        {hidden > 0 ? ` ; ${hidden} autre${hidden > 1 ? "s" : ""} catégorie${hidden > 1 ? "s" : ""} dans l'onglet Catégories` : ""}
         {plannedCents ? ` ; ${formatCents(plannedCents)} encore prévus d'ici la fin du mois, pas encore classés` : ""}.
       </p>
     </div>

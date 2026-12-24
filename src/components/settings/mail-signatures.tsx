@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { submitHandler } from "../forms";
+import { signatureRuns, type Run } from "@/domains/mail/compose-doc";
+import { SignatureEditor } from "../mail/composer/signature-editor";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 
@@ -10,7 +11,7 @@ import { api } from "../use-api";
  * courte communes, et au besoin celles d'un projet. SYLAS les propose dans la fenêtre de rédaction selon le fil et les
  * destinataires ; il n'écrit jamais une signature à ta place.
  */
-type Signature = { id: string; connectorId: string; contextId: string | null; kind: "full" | "short"; body: string };
+type Signature = { id: string; connectorId: string; contextId: string | null; kind: "full" | "short"; body: string; runs: Run[] | null };
 const KIND = { full: "Complète", short: "Courte" } as const;
 
 function SignatureForm({
@@ -27,27 +28,22 @@ function SignatureForm({
   label: string;
 }) {
   const { busy, error, notice, run } = useAction();
+  const [value, setValue] = useState<{ body: string; runs: Run[] }>(() => ({ body: existing?.body ?? "", runs: signatureRuns(existing) }));
   return (
     <form
       className="stack signature-form"
-      onSubmit={submitHandler(async (data) => {
-        await run(
-          () => api("/api/mails/signatures", { body: { connectorId, contextId, kind, body: String(data.get("body") ?? "") } }),
-          "Signature enregistrée.",
-        );
-      })}
+      onSubmit={(e) => {
+        e.preventDefault();
+        // Les blancs du début et de la fin ne comptent pas : le texte et ses styles sont rognés ensemble.
+        const runs = signatureRuns(value);
+        const body = runs.map((r) => r.text).join("");
+        void run(() => api("/api/mails/signatures", { body: { connectorId, contextId, kind, body, runs } }), "Signature enregistrée.");
+      }}
     >
-      <label className="field">
-        <span>{label}</span>
-        <textarea
-          className="input textarea"
-          name="body"
-          rows={kind === "full" ? 5 : 2}
-          maxLength={2000}
-          defaultValue={existing?.body ?? ""}
-          required
-        />
-      </label>
+      <div className="field">
+        <span aria-hidden="true">{label}</span>
+        <SignatureEditor label={label} value={value.runs} onChange={setValue} />
+      </div>
       <div className="cluster">
         <button type="submit" className="btn small" disabled={busy}>
           Enregistrer<span className="sr"> : {label}</span>

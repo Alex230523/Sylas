@@ -19,7 +19,10 @@ import type { PhotoCity } from "./geo";
  * émet `travel.country_discovered` (le Hall of Fame en fait un trophée).
  */
 /** `rides` : ville tirée de l'export Uber ou Bolt (lot 20, `rides.ts`). */
-export type PlaceSource = "manual" | "immich" | "booking" | "rides";
+/** `pin_traveler` : épingle importée d'un export Pin Traveler (atlas, `pin-traveler-import.ts`). */
+export type PlaceSource = "manual" | "immich" | "booking" | "rides" | "pin_traveler";
+/** Présence sans visite datée : à confirmer, confirmée par Alex, ou souhait. `null` : elle se lit dans les jours de visite. */
+export type PlacePresence = "to_confirm" | "confirmed" | "wishlist";
 
 export type Place = {
   id: string;
@@ -33,6 +36,7 @@ export type Place = {
   firstVisitedOn: string | null;
   lastVisitedOn: string | null;
   source: PlaceSource;
+  presence: PlacePresence | null;
 };
 
 type PlaceRow = {
@@ -47,10 +51,11 @@ type PlaceRow = {
   first_visited_on: string | null;
   last_visited_on: string | null;
   source: PlaceSource;
+  presence: PlacePresence | null;
 };
 
 const SELECT = `SELECT p.item_id, i.title, p.kind, p.city, p.region, p.country_code, p.latitude, p.longitude,
-                       p.first_visited_on::text, p.last_visited_on::text, p.source
+                       p.first_visited_on::text, p.last_visited_on::text, p.source, p.presence
                   FROM places p JOIN items i ON i.id = p.item_id`;
 
 function toPlace(r: PlaceRow): Place {
@@ -66,6 +71,7 @@ function toPlace(r: PlaceRow): Place {
     firstVisitedOn: r.first_visited_on,
     lastVisitedOn: r.last_visited_on,
     source: r.source,
+    presence: r.presence,
   };
 }
 
@@ -114,6 +120,8 @@ export const placePatchSchema = z
     countryCode: countryCodeSchema.nullable().optional(),
     latitude: coordinates.latitude.optional(),
     longitude: coordinates.longitude.optional(),
+    /** Présence sans visite datée (atlas) : confirmer « j'y suis allé », remettre à confirmer, ou souhait. */
+    presence: z.enum(["to_confirm", "confirmed", "wishlist"]).nullable().optional(),
   })
   .refine((p) => (p.latitude === undefined) === (p.longitude === undefined) && pairedCoordinates(p), {
     message: "latitude et longitude vont ensemble",
@@ -243,12 +251,13 @@ export async function updatePlace(db: Queryable, id: string, patch: z.input<type
       countryCode: data.countryCode === undefined ? current.countryCode : data.countryCode,
       latitude: data.latitude === undefined ? current.latitude : (data.latitude ?? null),
       longitude: data.longitude === undefined ? current.longitude : (data.longitude ?? null),
+      presence: data.presence === undefined ? current.presence : data.presence,
     };
     for (const key of Object.keys(next) as (keyof typeof next)[]) if (next[key] !== current[key]) fields.push(key);
     if (!fields.length) return;
     await client.query(
-      `UPDATE places SET kind = $2, city = $3, region = $4, country_code = $5, latitude = $6, longitude = $7 WHERE item_id = $1`,
-      [id, next.kind, next.city, next.region, next.countryCode, next.latitude, next.longitude],
+      `UPDATE places SET kind = $2, city = $3, region = $4, country_code = $5, latitude = $6, longitude = $7, presence = $8 WHERE item_id = $1`,
+      [id, next.kind, next.city, next.region, next.countryCode, next.latitude, next.longitude, next.presence],
     );
     await emitEvent(client, { type: "item.updated", actor, itemId: id, payload: { fields } });
   });

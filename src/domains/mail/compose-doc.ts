@@ -426,8 +426,39 @@ function groupBlocks(blocks: ComposeBlock[]): (ComposeBlock | ListItemBlock[])[]
 }
 
 /** Le corps HTML (fragment), sans aucun contrôle d'édition ni identifiant de bloc ni métadonnée interne. */
+// ── Signature mise en forme (étape 13A) ─────────────────────────────────────────────────────────
+
+/** Une signature : son texte, et ses passages quand Alex lui a donné des styles (gras, couleur, lien…). */
+export type SignatureText = { body: string; runs: Run[] | null };
+export const SIGNATURE_MAX = 2000;
+export const signatureRunsSchema = z
+  .array(runSchema)
+  .max(100)
+  .superRefine((list, ctx) => {
+    if (plainText(list).length > SIGNATURE_MAX) ctx.addIssue({ code: "custom", message: "La signature est trop longue." });
+    for (const r of list) {
+      const check = r.href === undefined ? null : checkLinkHref(r.href);
+      if (check && !check.ok) ctx.addIssue({ code: "custom", message: `Lien « ${r.text.trim()} » : ${check.reason}` });
+    }
+  });
+
+/** Les passages d'une signature, sans blancs autour ; un texte retouché sans ses styles l'emporte sur eux. */
+export function signatureRuns(signature: string | SignatureText | null | undefined): Run[] {
+  if (!signature) return [];
+  const body = typeof signature === "string" ? signature : signature.body;
+  const styled = typeof signature === "string" ? null : signature.runs;
+  const list = styled && plainText(styled) === body ? styled : [{ text: body }];
+  const text = plainText(list);
+  return sliceRuns(list, text.length - text.trimStart().length, text.trimEnd().length);
+}
+/** Des styles utiles ? Un simple texte n'en garde pas : `null`. */
+export const styledRuns = (list: Run[]): Run[] | null => {
+  const clean = normalizeRuns(list);
+  return clean.some((r) => Object.keys(r).length > 1) ? clean : null;
+};
+
 /** Ce qui s'ajoute au document : la signature (avant la citation, une seule) et la citation protégée. */
-export type RenderExtra = { quote?: string | null; images?: Record<string, string>; signature?: string | null };
+export type RenderExtra = { quote?: string | null; images?: Record<string, string>; signature?: string | SignatureText | null };
 
 export function renderHtml(doc: ComposeDoc, extra: RenderExtra = {}): string {
   const body = groupBlocks(doc.blocks)
@@ -445,9 +476,8 @@ export function renderHtml(doc: ComposeDoc, extra: RenderExtra = {}): string {
     ? `\n<blockquote style="margin:16px 0 0;padding-left:12px;border-left:2px solid #cccccc;color:#555555">${escapeLines(extra.quote)}</blockquote>`
     : "";
   // La signature suit le texte, avant la citation : le séparateur « -- » la fait reconnaître des logiciels de mail.
-  const signature = extra.signature?.trim()
-    ? `\n<div style="margin:16px 0 0;color:#374151">-- <br>${escapeLines(extra.signature.trim())}</div>`
-    : "";
+  const signed = signatureRuns(extra.signature);
+  const signature = signed.length ? `\n<div style="margin:16px 0 0;color:#374151">-- <br>${runsHtml(signed)}</div>` : "";
   return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111111">\n${body}${signature}${quote}\n</div>`;
 }
 
@@ -508,7 +538,7 @@ export function renderText(doc: ComposeDoc, extra: RenderExtra = {}): string {
   }
   return [
     ...parts.filter((p) => p.trim().length > 0),
-    ...(extra.signature?.trim() ? [`-- \n${extra.signature.trim()}`] : []),
+    ...(signatureRuns(extra.signature).length ? [`-- \n${runsText(signatureRuns(extra.signature))}`] : []),
     ...(extra.quote ? [extra.quote] : []),
   ].join("\n\n");
 }
