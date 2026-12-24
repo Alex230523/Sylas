@@ -182,6 +182,13 @@ export default defineConfig({
     { name: "v7-messages-medias", testMatch: "v7-messages-medias.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 12B : recherche de fichiers et rangement d'une pièce.
     { name: "v7-fichiers", testMatch: "v7-fichiers.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 12C : promesses, changements de programme, décisions.
+    {
+      name: "v7-engagements",
+      testMatch: "v7-engagements.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     { name: "v7-suivis", testMatch: "v7-suivis.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },

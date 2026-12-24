@@ -1,0 +1,80 @@
+/* Promesses, changements et décisions (V7 12C), en jetons du socle (ADR 0057). */
+.list,
+.sources {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sources {
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.item {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.item:first-child {
+  border-top: 0;
+}
+.item p {
+  margin: 0;
+}
+.title {
+  margin: 0;
+  font-size: 15px;
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.proof {
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+}
+.choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 10px 12px;
+}
+.values {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+.values > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.values dt {
+  min-width: 52px;
+  color: var(--text-soft);
+}
+.values dd {
+  margin: 0;
+}
+.ended {
+  color: var(--text-soft);
+  text-decoration: line-through;
+}
+.correct {
+  margin-left: auto;
+}
+/* Des lignes de liens empilées : chacune se touche sans viser sa voisine. */
+.sources a,
+.proof a {
+  display: inline-block;
+  padding-block: 5px;
+}
