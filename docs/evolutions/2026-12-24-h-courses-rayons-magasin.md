@@ -27,7 +27,7 @@ numéros 1, 2 et 3).
 
 ## Technique
 
-- Migration `202612241941_courses_rayons.sql` : colonne `shopping_list_items.aisle` (nullable), table
+- Migration `202612242156_courses_rayons.sql` : colonne `shopping_list_items.aisle` (nullable), table
   `shopping_history`. **À appliquer au prochain déploiement, par Alex.**
 - `src/domains/health/shopping-aisles.ts` (pur) : `AISLES`, `guessAisle`, `shoppingKey`, `groupByAisle`.
 - `src/domains/health/shopping.ts` : `aisle` et `inBasket` sur un article, `listFrequentShopping`, mémoire tenue
