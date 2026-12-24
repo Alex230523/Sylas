@@ -18,7 +18,7 @@ Toute écriture d'un module migré passe par une **action** : un nom (`tasks.cre
 | `finances.ts`     | Finances : classement, propositions de Claude, avances, budgets suivis, consentement bancaire, réglages ; budget de SYLAS          |
 | `mail.ts`         | Mails : traité, rangement, brouillon, envoi, tri (correction, relance), état d'un colis                                            |
 | `crm.ts`          | CRM : personnes, organisations, échanges notés, relations, carnets, relance vers iCloud                                            |
-| `home.ts`         | Page Maison : favoris, réglages, taille de « Chez moi », relire la maison                                                          |
+| `home.ts`         | Page Maison : favoris, réglages, taille de « Chez moi », relire la maison ; Streameo : lectures, liste « À voir »                  |
 | `notes.ts`        | Notes : écrire, modifier, retirer, note de réunion, compte rendu d'un mémo                                                         |
 | `travel.ts`       | Voyages : voyages, étapes, lieux, checklist, couverture, photos, dépenses, carnet                                                  |
 | `journal.ts`      | Journal : entrée du jour (chiffrée), photographie de la journée, habitudes                                                         |
