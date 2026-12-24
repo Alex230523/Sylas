@@ -13,6 +13,7 @@ import {
   saveHealthProfile,
 } from "../domains/health/dossier";
 import { addManualObservation, manualObservationSchema, removeObservation } from "../domains/health/observations";
+import { deviceSchema, eraseOriginObservations, eraseOriginSchema, removeDevice, saveDevice } from "../domains/health/devices";
 import { addShoppingItem, clearDoneShopping, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
 import { confirmSlot, intakeInputSchema, recordIntake, skipSlot, slotInputSchema } from "../domains/health/intakes";
 import {
@@ -395,4 +396,42 @@ export const addObservationAction = defineAction({
   effect: "create",
   input: manualObservationSchema,
   run: (ctx, input) => addManualObservation(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const createDeviceAction = defineAction({
+  ...health,
+  name: "health.device.create",
+  summary: "Noter un appareil de santé (balance, montre, tensiomètre…)",
+  effect: "create",
+  input: deviceSchema,
+  run: async (ctx, input) => ({ id: await saveDevice(ctx.db, keyringOf(ctx), null, input, ctx.actor) }),
+});
+
+export const updateDeviceAction = defineAction({
+  ...health,
+  name: "health.device.update",
+  summary: "Modifier la fiche d'un appareil de santé",
+  effect: "update",
+  input: z.object({ id: z.uuid(), device: deviceSchema }),
+  run: async (ctx, input) => {
+    await saveDevice(ctx.db, keyringOf(ctx), input.id, input.device, ctx.actor);
+  },
+});
+
+export const removeDeviceAction = defineAction({
+  ...health,
+  name: "health.device.remove",
+  summary: "Retirer la fiche d'un appareil de santé (ses mesures restent)",
+  effect: "delete",
+  input: id,
+  run: ({ db, actor, meta }, input) => removeDevice(db, input.id, actor, meta),
+});
+
+export const eraseOriginAction = defineAction({
+  ...health,
+  name: "health.device.erase_data",
+  summary: "Effacer toutes les mesures reçues d'un appareil",
+  effect: "delete",
+  input: eraseOriginSchema,
+  run: async (ctx, input) => ({ erased: await eraseOriginObservations(ctx.db, keyringOf(ctx), input, ctx.actor) }),
 });
