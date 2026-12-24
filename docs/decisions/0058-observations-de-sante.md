@@ -21,6 +21,7 @@ Vérifié le 24 décembre 2026 dans la documentation de Health Auto Export (help
 - **Valeur du jour** : pour les nouvelles sortes, elle est **calculée à la lecture** depuis les observations (`dailyValues`) et n'est écrite nulle part : pas de seconde vérité. Pour le **poids**, `health_metrics` suit désormais les pesées gardées (dernière du jour ; plus aucune pesée gardée ce jour-là : plus de valeur). Les huit autres mesures d'origine ne changent pas ; la priorité de Garmin (VFC de la nuit, Body Battery) non plus.
 - **Unités** : une unité inconnue pour une sorte écarte le point, compté dans « ignoré ». Une fraction (`0,18`) n'est pas prise pour un pourcentage. Une tension sans ses deux chiffres n'est pas gardée à moitié. Un jour sans heure ne devient pas une observation.
 - **Événement** `health.observations_received` (nombre et sortes) : distinct de `health.metrics_received` pour ne pas réveiller la forme du jour sur une pesée. La composition corporelle n'entre dans aucun score de récupération.
+- **Ce qui n'est pas gardé se dit** : par envoi, le nom de la mesure, la raison et un nombre (jamais une valeur), chiffrés (`health:receipt:<id>:ignored`) parce que le nom d'une mesure dit ce qu'Alex suit ; lus dans la zone santé seulement.
 - **Anciennes valeurs** : rien n'est recopié de `health_metrics` vers les observations ; aucune heure ni aucun appareil n'est inventé pour elles.
 
 ## Conséquences

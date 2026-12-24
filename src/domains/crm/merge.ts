@@ -275,6 +275,8 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
     },
     // Communication V7, étape 10C : les cadeaux suivent la fiche gardée, avec leurs contributions et leur dépense.
     "crm_gifts.person_id": { table: "crm_gifts", column: "person_id", guard: "true" },
+    // Communication V7, étape 12C : une promesse reste due à la même personne.
+    "commitments.person_id": { table: "commitments", column: "person_id", guard: "true" },
     // Communication V7, étape 09E : la règle d'alerte suit, sauf si la fiche gardée a déjà la sienne.
     "message_alert_rules.person_id": {
       table: "message_alert_rules",
@@ -293,6 +295,13 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
       table: "crm_encounter_people",
       column: "person_id",
       guard: "NOT EXISTS (SELECT 1 FROM crm_encounter_people x WHERE x.person_id = $1 AND x.encounter_id = t.encounter_id)",
+    },
+    // Atlas : un accompagnant de voyage suit la fiche gardée, sans doubler une présence déjà notée.
+    "trip_companions.person_id": {
+      table: "trip_companions",
+      column: "person_id",
+      guard: `NOT EXISTS (SELECT 1 FROM trip_companions x WHERE x.person_id = $1
+                AND x.trip_id = t.trip_id AND x.stop_id IS NOT DISTINCT FROM t.stop_id)`,
     },
     "calendar_participants.person_item_id": {
       table: "calendar_participants",

@@ -1035,6 +1035,22 @@ test("plan 12 : Santé générale en 3 × 2 seulement après la reconfirmation ;
   await pool.query(`DELETE FROM health_metrics WHERE kind = 'vo2max' AND day = $1`, [vo2Day]);
 });
 
+test("Santé : les six mesures à courbe ouvrent le tableau de bord, zone ouverte", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.goto("/sante");
+  const measures = page.getByRole("region", { name: /^Mesures de la semaine/ });
+  const tiles = measures.getByRole("list", { name: "Santé générale" }).getByRole("listitem");
+  await expect(tiles).toHaveCount(6);
+  await expect(tiles.filter({ hasText: "Poids" }).locator(".health-value")).toHaveText(/^\d+(,\d)? kg$|^—$/);
+  // Le bloc ouvre la page : avant la fiche.
+  const top = (await measures.boundingBox())!;
+  const card = (await page.getByRole("region", { name: "Fiche" }).boundingBox())!;
+  expect(top.y).toBeLessThan(card.y);
+  await expectNoA11yViolations(page);
+  if (process.env.SYLAS_E2E_CAPTURES)
+    await page.screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/sante-mesures-1440.png`, fullPage: true });
+});
+
 test("plan 13 : l'agenda ouvre une fenêtre à côté du bloc ; blocs de 5, 10 et 15 min ; brouillon sans écriture ; lecture seule ; téléphone", async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const sunday = addDays(startOfWeek(today), 6);
@@ -2973,6 +2989,12 @@ test("plan 26 : page Finances — quatre vues, cartes solde, prévu, entrées, s
   await expect(upcoming.getByText("Nom de domaine (e2e-26)")).toBeVisible();
   if (next <= addDays(today, 30)) await expect(upcoming.getByText("Hébergement (e2e-26)")).toBeVisible();
   await expect(upcoming.getByText(/−50,00\s€/)).toBeVisible();
+  // Les dépenses du mois se lisent dès la vue rapide : cinq catégories au plus, les mêmes barres que l'onglet Catégories.
+  const spending = page.getByRole("region", { name: /^Dépenses de / });
+  await expect(spending).toBeVisible();
+  const quickBars = await spending.locator(".spend-bars li").count();
+  expect(quickBars).toBeLessThanOrEqual(5);
+  await expect(spending.getByText(/Dépenses déjà passées|Aucune dépense passée/)).toBeVisible();
   await expectNoA11yViolations(page);
   if (process.env.SYLAS_E2E_CAPTURES)
     await page.locator("main").screenshot({ path: `${process.env.SYLAS_E2E_CAPTURES}/plan26-vue-rapide-1440.png` });

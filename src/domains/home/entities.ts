@@ -14,6 +14,7 @@ import {
   type HomeEntity,
   type RawState,
 } from "./format";
+import { recordReadings } from "./sensor-history";
 
 /**
  * La copie de l'état de la maison (lot 9, ADR 0035) : Home Assistant reste la
@@ -85,6 +86,8 @@ export async function replaceSnapshot(
       );
     }
     const removed = await client.query(`DELETE FROM home_entities WHERE NOT (entity_id = ANY($1::text[]))`, [kept.map((s) => s.entity_id)]);
+    // ADR 0059 : un relevé des capteurs qu'Alex a choisi d'historiser, et l'effacement de ce qui est trop vieux.
+    await recordReadings(client, kept);
     await emitEvent(client, {
       type: "home.synced",
       actor,

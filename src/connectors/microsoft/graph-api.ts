@@ -36,10 +36,25 @@ const SELECT = [
 const PREFER_IMMUTABLE = 'IdType="ImmutableId"';
 const PREFER_BODY = 'outlook.body-content-type="html"';
 
+/** Au-delà, Graph refuse l'envoi simple d'une pièce : il faut une session d'envoi, par morceaux. */
+export const SIMPLE_ATTACHMENT_MAX = 3 * 1024 * 1024;
+/** Moins de 4 Mo par morceau, en multiple de 320 Kio comme le demandent les sessions d'envoi de Microsoft. */
+const CHUNK_BYTES = 10 * 320 * 1024;
+
+/** L'adresse d'une session porte son propre droit d'écrire : seulement chez Microsoft, en HTTPS. */
+function uploadTarget(raw: string, base: string): URL {
+  const url = new URL(raw);
+  const microsoft = url.protocol === "https:" && /\.(?:office|office365|microsoft|live)\.com$/.test(url.hostname);
+  if (!microsoft && url.origin !== new URL(base).origin) throw new Error("Outlook : adresse d'envoi inattendue refusée");
+  return url;
+}
+
 export type GraphApi = ReturnType<typeof createGraphApi>;
 
 export function createGraphApi(options: Omit<BearerFetchOptions, "baseUrl" | "service"> & { baseUrl?: string }) {
   const request = createBearerFetch({ ...options, baseUrl: options.baseUrl ?? GRAPH_API_BASE, service: "Outlook" });
+  const doFetch = options.fetch ?? fetch;
+  const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const encode = encodeURIComponent;
   const prefer = (...values: string[]) => ({ prefer: values.join(", ") });
 
@@ -124,6 +139,58 @@ export function createGraphApi(options: Omit<BearerFetchOptions, "baseUrl" | "se
         },
         headers: prefer(PREFER_IMMUTABLE),
       });
+    },
+
+    /**
+     * Une pièce de plus de 3 Mo : session d'envoi, puis les morceaux dans l'ordre. L'adresse de la session est
+     * pré-autorisée par Microsoft : le jeton du compte n'y part jamais, et elle n'est ni gardée ni écrite dans un
+     * message d'erreur. Une session inachevée ne pose rien sur le brouillon : un envoi repris recommence la pièce.
+     */
+    async uploadDraftAttachment(
+      id: string,
+      attachment: { name: string; contentType: string; content: Buffer; contentId?: string | null },
+    ): Promise<void> {
+      const { status, data } = await request<{ uploadUrl?: string }>(`/me/messages/${encode(id)}/attachments/createUploadSession`, {
+        method: "POST",
+        body: {
+          AttachmentItem: {
+            attachmentType: "file",
+            name: attachment.name,
+            contentType: attachment.contentType,
+            size: attachment.content.length,
+            ...(attachment.contentId ? { isInline: true, contentId: attachment.contentId } : {}),
+          },
+        },
+        headers: prefer(PREFER_IMMUTABLE),
+      });
+      if (status === 404 || !data?.uploadUrl) throw new Error("Outlook : envoi de la pièce jointe refusé");
+      const url = uploadTarget(data.uploadUrl, options.baseUrl ?? GRAPH_API_BASE);
+      const total = attachment.content.length;
+      for (let start = 0; start < total; start += CHUNK_BYTES) {
+        const chunk = attachment.content.subarray(start, start + CHUNK_BYTES);
+        const last = start + chunk.length >= total;
+        for (let attempt = 1; ; attempt++) {
+          options.signal?.throwIfAborted();
+          const response = await doFetch(url, {
+            method: "PUT",
+            headers: {
+              "content-type": "application/octet-stream",
+              "content-range": `bytes ${start}-${start + chunk.length - 1}/${total}`,
+            },
+            body: new Uint8Array(chunk),
+            redirect: "error",
+            signal: options.signal,
+          }).catch(() => null);
+          options.signal?.throwIfAborted();
+          await response?.arrayBuffer().catch(() => undefined);
+          // Le dernier morceau pose la pièce (201) ; les autres sont seulement reçus (200 ou 202).
+          if (response && (last ? response.status === 201 : response.ok)) break;
+          const retryable = !response || response.status === 429 || response.status >= 500;
+          if (!retryable || attempt >= 3)
+            throw new Error(`Outlook : la pièce jointe n'est pas passée (${response ? `HTTP ${response.status}` : "erreur réseau"})`);
+          await sleep(1000 * 2 ** (attempt - 1));
+        }
+      }
     },
 
     async sendDraft(id: string): Promise<void> {

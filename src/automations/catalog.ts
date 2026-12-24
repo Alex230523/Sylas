@@ -497,6 +497,46 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
     defaultEnabled: true,
   },
   {
+    id: "atlas-depot-recu",
+    name: "Export déposé par le Mac",
+    description:
+      "Le Mac a déposé un export Pin Traveler du dossier surveillé : une notification, sans contenu. Rien n'est importé tant que tu ne l'as pas relu dans Voyages › Sources et imports.",
+    lot: 6,
+    modules: ["voyages"],
+    events: ["travel.import_deposited"],
+    defaultEnabled: true,
+  },
+  {
+    id: "atlas-avant-depart",
+    name: "Avant un départ",
+    description:
+      "Dans la semaine qui précède un voyage : si des personnes de ton carnet vivent dans un pays de ce voyage, SYLAS te le dit une fois, avec leur nombre et un lien vers Voyages › Réseau. Aucun message n'est envoyé à personne.",
+    lot: 6,
+    modules: ["voyages", "crm"],
+    schedule: { kind: "daily", at: "08:15" },
+    defaultEnabled: true,
+  },
+  {
+    id: "atlas-apres-retour",
+    name: "Après un retour",
+    description:
+      "Dans la semaine qui suit un voyage, si tu importes tes lieux depuis Pin Traveler : un rappel, une fois, d'exporter pour mettre ta carte à jour. SYLAS ne se connecte pas à Pin Traveler.",
+    lot: 6,
+    modules: ["voyages"],
+    schedule: { kind: "daily", at: "09:10" },
+    defaultEnabled: true,
+  },
+  {
+    id: "atlas-a-relire",
+    name: "Atlas à relire",
+    description:
+      "Le dimanche, une fois par mois au plus : le nombre de lieux « à confirmer » et d'exports du Mac qui attendent depuis plus de trois jours.",
+    lot: 6,
+    modules: ["voyages"],
+    schedule: { kind: "weekly", weekday: 6, at: "10:30" },
+    defaultEnabled: true,
+  },
+  {
     id: "soiree-streameo",
     name: "Soirée Streameo",
     description:

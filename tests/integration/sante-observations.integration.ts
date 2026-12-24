@@ -9,7 +9,8 @@ import {
   removeObservation,
   saveObservations,
 } from "@/domains/health/observations";
-import { ingestHealthExport } from "@/domains/sport/apple-health";
+import { loadHealthReport } from "@/domains/health/report";
+import { ingestHealthExport, lastIgnoredDetails } from "@/domains/sport/apple-health";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -95,6 +96,14 @@ describe("observations de santé", () => {
       ),
     );
     expect(receipt).toMatchObject({ observations: 1, ignored: 2 });
+    // Ce qui n'a pas été gardé : nom et raison, chiffrés, lisibles avec le trousseau seulement.
+    expect((await lastIgnoredDetails(db.pool, keyring))!.details).toEqual([
+      { name: "blood_pressure", reason: "unreadable", unit: "mmHg", count: 1 },
+      { name: "lean_body_mass", reason: "unknown_unit", unit: "st", count: 1 },
+    ]);
+    const receipts = JSON.stringify((await db.pool.query(`SELECT * FROM apple_health_receipts`)).rows);
+    expect(receipts).not.toContain("lean_body_mass");
+    expect(receipts).not.toContain("blood_pressure");
     const pressures = await readObservations(db.pool, keyring, { ...range, kinds: ["blood_pressure"] });
     expect(pressures.map((o) => o.value)).toEqual([{ systolic: 124, diastolic: 79 }]);
     // Une tension n'appartient pas à la prise de la balance.
@@ -112,6 +121,9 @@ describe("observations de santé", () => {
       envoi(metric("weight_&_body_mass", "kg", [{ date: `${DAY} 21:30:00 +0100`, qty: 73.1 }])),
     );
     expect(again).toMatchObject({ observations: 0, ignored: 1 });
+    expect((await lastIgnoredDetails(db.pool, keyring))!.details).toEqual([
+      { name: "observations", reason: "removed", unit: null, count: 1 },
+    ]);
     expect((await readObservations(db.pool, keyring, { ...range, kinds: ["weight"] })).map((o) => o.value)).toEqual([72.4]);
     expect(await readMetric(db.pool, keyring, "weight", DAY, DAY)).toEqual([{ day: DAY, value: 72.4 }]);
     await expect(removeObservation(db.pool, keyring, evening.id, "owner")).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -178,5 +190,25 @@ describe("observations de santé", () => {
     const events = JSON.stringify((await db.pool.query(`SELECT payload FROM events WHERE type = 'health.record_changed'`)).rows);
     expect(events).toContain("observation");
     expect(events).not.toContain("72.8");
+  });
+
+  it("rapport de suivi : lit les mesures du jour et les observations gardées, avec leur provenance, sans rien écrire", async () => {
+    const rows = async () =>
+      (await db.pool.query(`SELECT (SELECT count(*) FROM health_observations) + (SELECT count(*) FROM health_metrics) AS n`)).rows[0].n;
+    const before = await rows();
+    // Semaine du 30 novembre au 6 décembre : la pesée du 3 a été retirée plus haut, la tension saisie le 5 reste.
+    const report = await loadHealthReport(db.pool, keyring, "semaine", "2026-12-06");
+    expect(report.from).toBe("2026-11-30");
+    expect(report.lines.find((l) => l.key === "body_fat_pct")).toMatchObject({
+      value: 18.9,
+      measuredDays: 1,
+      origins: ["Apple Santé · Balance Exemple"],
+    });
+    expect(report.lines.find((l) => l.key === "weight")).toBeUndefined();
+    expect(report.pressures.map((p) => [p.systolic, p.diastolic, p.origin])).toEqual([
+      [121, 77, "Saisie"],
+      [124, 79, "Apple Santé · appareil non précisé"],
+    ]);
+    expect(await rows()).toBe(before);
   });
 });

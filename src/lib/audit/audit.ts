@@ -109,6 +109,8 @@ export const AUDIT_ACTIONS = [
   "health.record_deleted",
   "health.genome_uploaded",
   "health.genome_deleted",
+  // ADR 0061 · Rapport de suivi sorti en fichier (période et format, jamais une valeur)
+  "health.report_exported",
   // Lot 3 · Documents (coffre chiffré et Paperless-ngx, ADR 0025)
   "documents.vault_uploaded",
   "documents.vault_downloaded",
@@ -162,6 +164,11 @@ export const AUDIT_ACTIONS = [
   // Lot 6 · Voyages et Immich (ADR 0030) : jamais un lieu ni une clé d'API.
   "travel.trip_removed",
   "travel.place_removed",
+  "travel.import_applied",
+  "travel.import_undone",
+  "travel.companion_removed",
+  "travel.exported",
+  "travel.deposit_dismissed",
   "travel.train_route_removed",
   "photos.immich_connected",
   "photos.immich_disconnected",
@@ -187,6 +194,7 @@ export const AUDIT_ACTIONS = [
   "home.connected",
   "home.disconnected",
   "home.settings_saved",
+  "home.sensor_history_erased",
   "home.away_cancelled",
   "media.settings_saved",
   "media.watch_forgotten",

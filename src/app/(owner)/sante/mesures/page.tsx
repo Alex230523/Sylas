@@ -9,6 +9,7 @@ import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
 import { addDays, localDate, localTime } from "@/lib/time";
 import { DeleteRecordButton } from "@/components/health/forms";
 import { ObservationForm } from "@/components/health/observation-form";
+import { SleepEnvironmentForm } from "@/components/health/sleep-environment-form";
 import {
   comparePeriods,
   dailyValues,
@@ -20,7 +21,11 @@ import {
 } from "@/domains/health/catalog";
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
 import { readMetric } from "@/domains/health/metrics";
+import { getSleepEnvironment, sleepEnvironmentReport } from "@/domains/health/sleep-environment";
+import { AMBIENT_CLASSES, listTrackedSensors } from "@/domains/home/sensor-history";
 import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
+import { lastIgnoredDetails } from "@/domains/sport/apple-health";
+import { describeIgnored } from "@/domains/sport/health-export";
 import { describeReadiness } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
 import { getKeyring, getPool } from "@/server/runtime";
@@ -122,6 +127,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const cardioKinds = CARDIO_KINDS.filter((kind) => ofKind(kind).length > 0);
   const pressures = ofKind("blood_pressure");
   const hasSegments = observations.some((o) => o.segment !== "");
+  const ignoredLast = await lastIgnoredDetails(pool, keyring);
   const [sleep, weight, readiness, sleepChart, hrvChart, rhrChart, batteryChart, ...scalars] = await Promise.all([
     readMetric(pool, keyring, "sleep", from, today),
     readMetric(pool, keyring, "weight", addDays(today, -365), today),
@@ -132,6 +138,50 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
     readMetric(pool, keyring, "body_battery", chartFrom, today),
     ...SCALARS.map((s) => readMetric(pool, keyring, s.kind, from, today)),
   ]);
+  // Sommeil, VFC et pouls : la période affichée face à celle d'avant (moyenne des jours mesurés).
+  const [sleepWide, hrvWide, rhrWide] = await Promise.all([
+    readMetric(pool, keyring, "sleep", previousFrom, today),
+    readMetric(pool, keyring, "hrv", previousFrom, today),
+    readMetric(pool, keyring, "resting_hr", previousFrom, today),
+  ]);
+  const periodLabel = PERIOD_LABELS[String(span) as keyof typeof PERIODS];
+  const versus = [
+    {
+      label: "Sommeil",
+      compared: comparePeriods(
+        sleepWide.map((p) => ({ day: p.day, value: p.value.asleepHours })),
+        previousFrom,
+        chartFrom,
+        today,
+      ),
+      format: (v: number) => formatHours(v),
+      delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from) * 60)} min`,
+    },
+    {
+      label: "VFC",
+      compared: comparePeriods(hrvWide, previousFrom, chartFrom, today),
+      format: (v: number) => formatMetric("hrv", v),
+      delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} ms`,
+    },
+    {
+      label: "Pouls au repos",
+      compared: comparePeriods(rhrWide, previousFrom, chartFrom, today),
+      format: (v: number) => formatMetric("resting_hr", v),
+      delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} bpm`,
+    },
+  ].filter((v) => v.compared !== null);
+  // ADR 0060 : nuits et air de la chambre, seulement si Alex l'a activé ; rien n'est lu des capteurs sinon.
+  const [sleepEnvironment, trackedSensors] = await Promise.all([getSleepEnvironment(pool), listTrackedSensors(pool)]);
+  const nightSensors = trackedSensors.filter((t) => sleepEnvironment.entityIds.includes(t.entityId));
+  const nightReport =
+    sleepEnvironment.enabled && nightSensors.length
+      ? await sleepEnvironmentReport(
+          pool,
+          sleepChart,
+          nightSensors.map((t) => t.entityId),
+        )
+      : null;
+  const ONE = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 1 });
   const byKind = new Map(SCALARS.map((s, i) => [s.kind, new Map(scalars[i]!.map((p) => [p.day, p.value]))]));
   const sleepByDay = new Map(sleep.map((p) => [p.day, p.value]));
   const days = Array.from({ length: 30 }, (_, i) => addDays(today, -i)).filter(
@@ -158,8 +208,14 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           </p>
         </div>
         <div className="cluster">
+          <Link className="lnk" href="/sante/mesures/rapport">
+            Rapport de suivi →
+          </Link>
           <Link className="lnk" href="/sante">
             Dossier de santé →
+          </Link>
+          <Link className="lnk" href="/sante/appareils">
+            Appareils →
           </Link>
           <Link className="lnk" href="/reglages/sport">
             Brancher Apple Santé →
@@ -195,6 +251,22 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           )}
           <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
         </div>
+        {versus.length > 0 && (
+          <div>
+            <h3 className="tiny soft">Moyenne sur {periodLabel}, face à la période d&apos;avant</h3>
+            <ul className="list" style={{ gap: 6 }}>
+              {versus.map((v) => (
+                <li key={v.label} className="row">
+                  <span>{v.label}</span>
+                  <span className="mono tiny">
+                    {v.format(v.compared!.current.mean)} ({v.compared!.current.days} jours mesurés) ·{" "}
+                    {v.delta(v.compared!.previous.mean, v.compared!.current.mean)} ({v.compared!.previous.days} jours mesurés avant)
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <section className="panel stack" aria-labelledby="t-composition">
@@ -322,6 +394,91 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
         )}
       </section>
 
+      <section className="panel stack" aria-labelledby="t-nuits">
+        <h2 id="t-nuits" className="lbl">
+          <span>Nuits et air de la chambre</span>
+          <b>{sleepEnvironment.enabled ? "activé" : "coupé"}</b>
+        </h2>
+        <p className="tiny soft">
+          Pour chaque nuit dont Apple Santé donne le coucher et le réveil, ce que les capteurs de ta chambre ont relevé entre les deux. Des
+          valeurs côte à côte, calculées ici à l&apos;ouverture de la page : elles ne disent pas qu&apos;une chose en cause une autre. Rien
+          n&apos;apparaît dans la page Maison ni chez un proche.
+        </p>
+        {nightReport &&
+          (nightReport.nights.length === 0 ? (
+            <Empty>Aucune nuit de cette période n&apos;a à la fois ses heures et assez de relevés.</Empty>
+          ) : (
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Nuits et relevés de la chambre">
+              <table className="table">
+                <caption className="sr">
+                  Par nuit : durée de sommeil et relevés des capteurs de la chambre entre le coucher et le réveil
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Nuit</th>
+                    <th scope="col" className="num">
+                      Sommeil
+                    </th>
+                    {nightSensors.map((t) => (
+                      <th key={t.entityId} scope="col" className="num">
+                        {t.name} ({t.unit})
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {nightReport.nights.slice(0, 30).map((night) => (
+                    <tr key={night.day}>
+                      <td className="mono tiny">{formatDay(night.day)}</td>
+                      <td className="num mono tiny">{formatHours(night.asleepHours)}</td>
+                      {nightSensors.map((t) => {
+                        const v = night.sensors[t.entityId];
+                        return (
+                          <td key={t.entityId} className="num mono tiny">
+                            {v ? (
+                              <>
+                                {ONE.format(v.mean)}
+                                <div className="muted">
+                                  de {ONE.format(v.min)} à {ONE.format(v.max)} · {v.readings} relevés sur {v.expected}
+                                </div>
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        {nightReport && (
+          <p className="tiny soft">
+            {nightReport.nights.length} nuit{nightReport.nights.length > 1 ? "s" : ""} rapprochée{nightReport.nights.length > 1 ? "s" : ""}{" "}
+            sur {periodLabel}. Écartées : {nightReport.withoutWindow} sans heure de coucher ou de réveil (elles ne sont pas inventées),{" "}
+            {nightReport.withoutReadings} sans assez de relevés (moins de la moitié de la nuit). La valeur principale est la moyenne de la
+            nuit.
+          </p>
+        )}
+        {trackedSensors.length === 0 ? (
+          <Empty>
+            Aucun capteur n&apos;a d&apos;historique. Choisis d&apos;abord ceux de ta chambre dans{" "}
+            <Link href="/maison#ambiance">Maison</Link>.
+          </Empty>
+        ) : (
+          <SleepEnvironmentForm
+            enabled={sleepEnvironment.enabled}
+            selected={sleepEnvironment.entityIds}
+            sensors={trackedSensors.map((t) => ({
+              entityId: t.entityId,
+              label: `${t.name} · ${AMBIENT_CLASSES[t.deviceClass]}${t.room ? ` · ${t.room}` : ""}`,
+            }))}
+          />
+        )}
+      </section>
+
       <section className="panel stack" aria-labelledby="t-observations">
         <h2 id="t-observations" className="lbl">
           <span>Observations à leur heure</span>
@@ -371,6 +528,23 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
         )}
         <p className="tiny soft">Une observation retirée ne revient pas au prochain envoi d&apos;Apple Santé.</p>
       </section>
+
+      {ignoredLast && (
+        <section className="panel stack" aria-labelledby="t-envois">
+          <h2 id="t-envois" className="lbl">
+            <span>Non gardé au dernier envoi</span>
+          </h2>
+          <p className="tiny soft">
+            Envoi d&apos;Apple Santé du {WHEN.format(ignoredLast.receivedAt)}. Seulement le nom de la mesure, la raison et un nombre ;
+            aucune valeur n&apos;est gardée. Une mesure cochée dans Health Auto Export qui apparaît ici sous un nom inconnu est à signaler.
+          </p>
+          <ul className="list" style={{ gap: 6 }}>
+            {ignoredLast.details.map((d) => (
+              <li key={`${d.name}-${d.reason}`}>{describeIgnored(d)}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="panel stack" aria-labelledby="t-saisie">
         <h2 id="t-saisie" className="lbl">

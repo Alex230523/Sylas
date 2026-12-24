@@ -11,6 +11,7 @@ import {
 } from "../domains/mail/compositions";
 import { setMailHandled } from "../domains/mail/inbox";
 import { addDraftAttachment, attachInput, detachInput, removeDraftAttachment } from "../domains/mail/draft-attachments";
+import { deleteStyle, learnStyle, styleScopeInput, styleUpdateInput, updateStyle } from "../domains/writing/style";
 import { deleteSignature, saveSignature, signatureSaveInput } from "../domains/mail/signatures";
 import { restoreInput, restoreVersion } from "../domains/mail/draft-versions";
 import { queueArchive, retryReply } from "../domains/mail/outbox";
@@ -179,6 +180,37 @@ export const deleteSignatureAction = defineAction({
   agents: "validation",
   input: z.strictObject({ id: z.uuid() }),
   run: ({ db, actor }, input) => deleteSignature(db, input, actor),
+});
+
+// Étape 13A : « Mon style personnel » se relève dans les mails envoyés, avec l'accord d'Alex ; une IA n'y touche pas.
+export const learnStyleAction = defineAction({
+  name: "writing.style.learn",
+  module: "mails",
+  summary: "Relever ou réinitialiser un profil de style à partir des mails envoyés",
+  effect: "update",
+  agents: "forbidden",
+  input: styleScopeInput,
+  run: ({ db, actor }, input) => learnStyle(db, input, actor),
+});
+
+export const updateStyleAction = defineAction({
+  name: "writing.style.update",
+  module: "mails",
+  summary: "Corriger, suspendre ou reprendre un profil de style",
+  effect: "update",
+  agents: "forbidden",
+  input: styleUpdateInput,
+  run: ({ db, actor }, input) => updateStyle(db, input, actor),
+});
+
+export const deleteStyleAction = defineAction({
+  name: "writing.style.delete",
+  module: "mails",
+  summary: "Effacer un profil de style",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.strictObject({ id: z.uuid() }),
+  run: ({ db, actor }, input) => deleteStyle(db, input, actor),
 });
 
 export const sendCompositionAction = defineAction({

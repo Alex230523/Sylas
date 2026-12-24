@@ -12,7 +12,7 @@ import {
 } from "../domains/mail/mailbox";
 import { pushMailOutbox, type MailRemote } from "../domains/mail/outbox";
 import { downloadMailAttachments } from "../domains/documents/imports";
-import { createGraphApi, type GraphApi } from "./microsoft/graph-api";
+import { createGraphApi, SIMPLE_ATTACHMENT_MAX, type GraphApi } from "./microsoft/graph-api";
 import { GRAPH_FOLDERS, parseGraphMessage, type GraphFolderName } from "./microsoft/graph-message";
 import { ensureAccessToken, oauthSecretsSchema, readOAuthApp, type OAuthEndpoints, type OAuthSecrets } from "./oauth";
 import { ConnectorAuthError, type ConnectorDefinition } from "./types";
@@ -242,6 +242,15 @@ export function outlookRemote(graph: GraphApi): MailRemote {
           const index = already.indexOf(a.filename);
           if (index >= 0) {
             already.splice(index, 1);
+            continue;
+          }
+          if (a.content.length > SIMPLE_ATTACHMENT_MAX) {
+            await graph.uploadDraftAttachment(draftId, {
+              name: a.filename,
+              contentType: a.mimeType,
+              content: a.content,
+              contentId: a.contentId ?? null,
+            });
             continue;
           }
           await graph.addDraftAttachment(draftId, {

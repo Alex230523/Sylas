@@ -27,6 +27,7 @@ const TOOL_LABELS: Record<string, string> = {
   meteo: "la météo",
   mega_hub: "le méga hub",
   colis: "tes colis",
+  voyages: "tes voyages",
   dernier_texte: "un texte de SYLAS",
 };
 

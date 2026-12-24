@@ -9,6 +9,7 @@ import { archiveExternalItem, createItem, updateItem, upsertExternalItem } from 
 import { addDays, isLocalDate, localDate, localTime, startOfLocalDay, zonedTimeToInstant } from "../../lib/time";
 import {
   buildEventObject,
+  contentHash,
   cutSeries,
   eventParticipantEmails,
   eventReminderMinutes,
@@ -870,4 +871,15 @@ export async function eventInvitation(db: Queryable, id: string): Promise<{ remi
   const row = (await db.query<{ ics: string }>(`SELECT ics FROM calendar_events WHERE item_id = $1`, [id])).rows[0];
   if (!row) return null;
   return { reminders: eventReminderMinutes(row.ics), invited: eventParticipantEmails(row.ics) };
+}
+
+/**
+ * L'empreinte de ce que dit un événement maintenant : un écran qui propose un changement la garde, et la modification
+ * est refusée si l'événement a bougé entre-temps. Dans une transaction, `lock` retient l'événement jusqu'à la fin.
+ */
+export async function eventVersion(db: Queryable, id: string, options: { lock?: boolean } = {}): Promise<string | null> {
+  const row = (
+    await db.query<{ ics: string }>(`SELECT ics FROM calendar_events WHERE item_id = $1 ${options.lock ? "FOR UPDATE" : ""}`, [id])
+  ).rows[0];
+  return row ? contentHash(row.ics) : null;
 }

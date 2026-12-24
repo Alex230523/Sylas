@@ -282,36 +282,37 @@ const PRESSURE: Record<Unit, number> = { mmhg: 1, kpa: 7.50061683 };
  * n'est pas connue pour cette sorte : une unité inconnue n'est JAMAIS prise
  * pour des kilos ou des pour cent.
  */
-export function toCanonical(kind: Exclude<ObservationKind, "blood_pressure">, qty: number, units: string): number | null {
+function convert(kind: Exclude<ObservationKind, "blood_pressure">, qty: number, units: string): number | null {
   const u = units.trim().toLowerCase();
-  const d = MEASURES[kind];
-  let value: number | null;
-  switch (d.unit) {
+  switch (MEASURES[kind].unit) {
     case "kg":
-      value = u in MASS ? qty * MASS[u]! : null;
-      break;
+      return u in MASS ? qty * MASS[u]! : null;
     case "cm":
-      value = u in LENGTH_CM ? qty * LENGTH_CM[u]! : null;
-      break;
+      return u in LENGTH_CM ? qty * LENGTH_CM[u]! : null;
     case "%":
       // Une fraction (0,18) n'est pas devinée : elle sort des bornes et l'observation est écartée.
-      value = u === "%" ? qty : null;
-      break;
+      return u === "%" ? qty : null;
     case "kg/m²":
-      value = u === "count" || u === "" || u === "kg/m2" || u === "kg/m²" ? qty : null;
-      break;
+      return u === "count" || u === "" || u === "kg/m2" || u === "kg/m²" ? qty : null;
     case "/min":
-      value = u === "count/min" || u === "/min" || u === "brpm" ? qty : null;
-      break;
+      return u === "count/min" || u === "/min" || u === "brpm" ? qty : null;
     case "kcal/j":
-      value = u === "kcal" ? qty : u === "kj" ? qty / 4.184 : null;
-      break;
+      return u === "kcal" ? qty : u === "kj" ? qty / 4.184 : null;
     default:
-      value = u === "" || u === "count" ? qty : null;
+      return u === "" || u === "count" ? qty : null;
   }
+}
+
+export function toCanonical(kind: Exclude<ObservationKind, "blood_pressure">, qty: number, units: string): number | null {
+  const value = convert(kind, qty, units);
   if (value === null) return null;
   const rounded = Math.round(value * 100) / 100;
   return isValidValue(kind, rounded) ? rounded : null;
+}
+
+/** L'unité annoncée est-elle connue pour cette sorte ? (pour dire pourquoi un point a été écarté) */
+export function acceptsUnit(kind: ObservationKind, units: string): boolean {
+  return kind === "blood_pressure" ? units.trim().toLowerCase() in PRESSURE : convert(kind, 1, units) !== null;
 }
 
 /** Tension reçue (deux chiffres de la même prise) vers des mmHg ; `null` si l'unité est inconnue ou la prise incohérente. */

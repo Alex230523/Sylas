@@ -587,7 +587,7 @@ describe("Pièces jointes et images du texte (07B, dernière partie)", () => {
     expect(JSON.stringify(entry)).not.toContain("Devis");
   });
 
-  it("une image citée mais retirée bloque l'envoi ; Outlook refuse un fichier de plus de 3 Mo", async () => {
+  it("une image citée mais retirée bloque l'envoi ; Outlook refuse un fichier de plus de 18 Mo", async () => {
     const draft = await saveComposition(
       db.pool,
       { connectorId: gmailId, to: [{ name: null, address: "a@example.test" }], document: text("x") },
@@ -620,10 +620,10 @@ describe("Pièces jointes et images du texte (07B, dernière partie)", () => {
       addDraftAttachment(
         db.pool,
         keyring,
-        { draftId: outlook.id, file: { name: "scan.pdf", bytes: Buffer.alloc(4 * 1024 * 1024, 1) } },
+        { draftId: outlook.id, file: { name: "scan.pdf", bytes: Buffer.alloc(19 * 1024 * 1024, 1) } },
         "owner",
       ),
-    ).rejects.toMatchObject({ code: "INVALID_INPUT", message: expect.stringContaining("3 Mo par fichier") });
+    ).rejects.toMatchObject({ code: "INVALID_INPUT", message: expect.stringContaining("18 Mo en tout (Outlook)") });
   });
 
   it("Outlook : les pièces sont posées sur le brouillon (image avec son Content-ID), une seule fois", async () => {
@@ -650,6 +650,34 @@ describe("Pièces jointes et images du texte (07B, dernière partie)", () => {
     expect(sent.attachments).toHaveLength(1);
     expect(sent.attachments[0]).toMatchObject({ name: "liste.csv", contentType: "text/csv" });
     expect(Buffer.from(sent.attachments[0]!.contentBytes, "base64").toString()).toBe("nom;role\nA;B");
+  });
+
+  it("Outlook : une pièce de 7 Mo part par morceaux, entière et une fois, même après une panne ; le jeton n'y va pas", async () => {
+    const draft = await saveComposition(
+      db.pool,
+      {
+        connectorId: outlookId,
+        to: [{ name: null, address: "club@example.test" }],
+        subject: "Grosse pièce",
+        document: text("Voir ci-joint."),
+      },
+      "owner",
+    );
+    const bytes = Buffer.alloc(7 * 1024 * 1024, "grosse pièce fictive ");
+    await addDraftAttachment(db.pool, keyring, { draftId: draft.id, file: { name: "plan.zip", bytes } }, "owner");
+    await sendComposition(db.pool, { id: draft.id, revision: draft.revision }, "owner");
+    const before = fake.graphSent.length;
+    // Trois refus de suite : l'envoi s'arrête sans rien poser ni envoyer, puis reprend tout seul au passage suivant.
+    fake.failChunks = 3;
+    await push(outlookId, outlookDef());
+    expect(fake.graphSent).toHaveLength(before);
+    await db.pool.query("UPDATE mail_outbox SET next_attempt_at = now() WHERE status = 'pending'");
+    await push(outlookId, outlookDef());
+    expect(fake.graphSent).toHaveLength(before + 1);
+    const sent = fake.graphSent[before] as { attachments: { name: string; contentBytes: string }[] };
+    expect(sent.attachments.map((a) => a.name)).toEqual(["plan.zip"]);
+    expect(Buffer.from(sent.attachments[0]!.contentBytes, "base64").equals(bytes)).toBe(true);
+    expect(fake.uploadAuthorizations).toBe(0);
   });
 
   it("transfert : la pièce du mail d'origine part, relue chez le fournisseur ; introuvable, l'envoi s'arrête en le disant", async () => {
@@ -707,6 +735,38 @@ describe("Pièces jointes et images du texte (07B, dernière partie)", () => {
     expect(fake.gmailSent.length).toBe(count);
     const outbox = await db.pool.query<{ last_error: string }>(`SELECT last_error FROM mail_outbox WHERE draft_id = $1`, [lost.id]);
     expect(outbox.rows[0]!.last_error).toContain("« disparue.pdf » du mail transféré n'est plus disponible");
+  });
+});
+
+describe("Signature mise en forme (13A)", () => {
+  it("styles gardés du réglage à l'envoi ; un lien dangereux ou un texte différent est refusé", async () => {
+    const runs = [{ text: "Alex Exemple", b: true as const }, { text: "\n" }, { text: "Le club", href: "https://club.example.test" }];
+    const body = "Alex Exemple\nLe club";
+    const save = (extra: object) => saveSignature(db.pool, { connectorId: outlookId, kind: "full", body, ...extra }, "owner");
+    await expect(save({ runs: [{ text: body, href: "javascript:alert(1)" }] })).rejects.toThrow();
+    await expect(save({ runs: [{ text: "Autre", b: true }] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect((await save({ runs: [{ text: body }] })).runs).toBeNull();
+    const signature = await save({ runs });
+    const { choice } = await suggestSignature(db.pool, { connectorId: outlookId, addresses: ["neuf@example.test"] });
+    expect(choice).toMatchObject({ body, runs, signatureId: signature.id });
+    const draft = await saveComposition(
+      db.pool,
+      {
+        connectorId: outlookId,
+        to: [{ name: null, address: "neuf@example.test" }],
+        subject: "Signé",
+        document: text("Bonjour"),
+        signature: { choice: "auto", signatureId: signature.id, body, runs, edited: false, reason: null },
+      },
+      "owner",
+    );
+    expect((await listVersions(db.pool, draft.id)).length).toBe(1);
+    await sendComposition(db.pool, { id: draft.id, revision: draft.revision }, "owner");
+    await push(outlookId, outlookDef());
+    const html = (fake.graphSent.at(-1) as { body: { content: string } }).body.content;
+    expect(html).toContain("<strong>Alex Exemple</strong><br>");
+    expect(html).toMatch(/<a href="https:\/\/club\.example\.test"[^>]*>Le club<\/a>/);
+    await db.pool.query("DELETE FROM mail_signatures WHERE connector_id = $1", [outlookId]);
   });
 });
 

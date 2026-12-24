@@ -4,7 +4,8 @@ import type { Keyring } from "../../lib/crypto/field-encryption";
 import { emitEvent } from "../../lib/events/events";
 import { saveDailyMetrics } from "../health/metrics";
 import { saveObservations } from "../health/observations";
-import { parseHealthExport } from "./health-export";
+import { HEALTH_CONTEXT, open, seal } from "../health/secure";
+import { MAX_IGNORED_DETAILS, parseHealthExport, type IgnoredDetail } from "./health-export";
 import { saveTrack } from "./treks";
 import { upsertHealthWorkouts } from "./workouts";
 
@@ -54,16 +55,31 @@ export async function ingestHealthExport(
     // Après les mesures du jour : le poids du jour suit alors les pesées gardées (une pesée retirée ne revient pas).
     const observed = await saveObservations(client, keyring, parsed.observations, "apple_health");
     const observations = observed.created + observed.updated;
-    await client.query(
-      `INSERT INTO apple_health_receipts (automation, workouts_created, workouts_updated, metrics_saved, ignored) VALUES ($1, $2, $3, $4, $5)`,
-      [
-        options.automation?.slice(0, 120) || null,
-        workouts.created + workouts.merged,
-        workouts.updated,
-        metrics + observations,
-        parsed.ignored + observed.refused,
-      ],
-    );
+    // Une observation qu'Alex a retirée et que la source renvoie : dite à part, sans sa sorte.
+    const ignoredDetails: IgnoredDetail[] = [
+      ...parsed.ignoredDetails,
+      ...(observed.refused ? [{ name: "observations", reason: "removed" as const, unit: null, count: observed.refused }] : []),
+    ].slice(0, MAX_IGNORED_DETAILS);
+    const receiptId = (
+      await client.query<{ id: string }>(
+        `INSERT INTO apple_health_receipts (automation, workouts_created, workouts_updated, metrics_saved, ignored)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id::text AS id`,
+        [
+          options.automation?.slice(0, 120) || null,
+          workouts.created + workouts.merged,
+          workouts.updated,
+          metrics + observations,
+          parsed.ignored + observed.refused,
+        ],
+      )
+    ).rows[0]!.id;
+    // Le nom d'une mesure non gardée dit ce qu'Alex suit : chiffré, lu seulement dans la zone santé.
+    if (ignoredDetails.length) {
+      await client.query(`UPDATE apple_health_receipts SET ignored_details_encrypted = $2 WHERE id = $1`, [
+        receiptId,
+        seal(keyring, JSON.stringify(ignoredDetails), HEALTH_CONTEXT.receiptIgnored(receiptId)),
+      ]);
+    }
     await client.query(`DELETE FROM apple_health_receipts WHERE received_at < now() - make_interval(days => $1)`, [RECEIPT_RETENTION_DAYS]);
     await emitEvent(client, {
       type: "sport.health_received",
@@ -125,4 +141,19 @@ export async function listReceipts(db: Queryable, limit = 10): Promise<ReceiptRo
     metricsSaved: r.metrics_saved,
     ignored: r.ignored,
   }));
+}
+
+/**
+ * Ce que le dernier envoi n'a pas gardé (nom de la mesure, raison, nombre), pour
+ * la zone santé seulement. `null` : le dernier envoi a tout gardé, ou rien n'est arrivé.
+ */
+export async function lastIgnoredDetails(db: Queryable, keyring: Keyring): Promise<{ receivedAt: Date; details: IgnoredDetail[] } | null> {
+  const row = (
+    await db.query<{ id: string; received_at: Date; ignored_details_encrypted: string | null }>(
+      `SELECT id::text AS id, received_at, ignored_details_encrypted FROM apple_health_receipts ORDER BY received_at DESC, id DESC LIMIT 1`,
+    )
+  ).rows[0];
+  if (!row?.ignored_details_encrypted) return null;
+  const details = JSON.parse(open(keyring, row.ignored_details_encrypted, HEALTH_CONTEXT.receiptIgnored(row.id))!) as IgnoredDetail[];
+  return { receivedAt: row.received_at, details };
 }

@@ -1,7 +1,27 @@
 import Link from "next/link";
 import { formatAgo, formatDay } from "@/components/format";
 import { Empty, Panel, StatusDot } from "@/components/hud";
-import { CancelAway, EntityControls, FavoriteToggle, LinkMeterForm, RefreshHome, type EntityView } from "@/components/home/controls";
+import {
+  CancelAway,
+  EntityControls,
+  FavoriteToggle,
+  HistoryDaysForm,
+  LinkMeterForm,
+  RefreshHome,
+  StopSensorHistory,
+  TrackSensor,
+  type EntityView,
+} from "@/components/home/controls";
+import { TrendChart } from "@/components/charts/trend-chart";
+import {
+  AMBIENT_CLASSES,
+  dailyReadings,
+  historyUsage,
+  isAmbientClass,
+  lastDayRange,
+  listTrackedSensors,
+  MAX_TRACKED_SENSORS,
+} from "@/domains/home/sensor-history";
 import { activeAwayPlans } from "@/domains/home/away";
 import { homeSummary, listEntities } from "@/domains/home/entities";
 import { byArea, controlRefusal, DOMAIN_LABELS, stateLabel, type HomeEntity } from "@/domains/home/format";
@@ -92,6 +112,22 @@ export default async function HomePage() {
     if (!f.haEntityId) continue;
     linkedTo.set(f.haEntityId, [...(linkedTo.get(f.haEntityId) ?? []), `${NETWORKS[f.network].label} · ${partName.get(f.partId) ?? "?"}`]);
   }
+  // ADR 0059 : historique des capteurs d'ambiance choisis (30 jours affichés, moyenne par jour).
+  const historyFrom = addDays(today, -29);
+  const [tracked, usage] = await Promise.all([listTrackedSensors(pool), historyUsage(pool)]);
+  const history = await Promise.all(
+    tracked.map(async (t) => ({
+      sensor: t,
+      days: await dailyReadings(pool, t.entityId, historyFrom, today),
+      range: await lastDayRange(pool, t.entityId),
+    })),
+  );
+  const trackedIds = new Set(tracked.map((t) => t.entityId));
+  const trackable = entities.filter(
+    (e) => e.domain === "sensor" && isAmbientClass(e.attributes.deviceClass) && e.attributes.unit && !trackedIds.has(e.entityId),
+  );
+  const rooms = [...new Set(history.map((h) => h.sensor.room ?? "Sans pièce"))];
+  const NUMBER = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 1 });
   const scenes = entities.filter((e) => e.domain === "scene");
   const favorites = entities.filter((e) => e.favorite && e.domain !== "scene");
   const sensors = entities.filter((e) => ["sensor", "binary_sensor", "weather"].includes(e.domain));
@@ -270,6 +306,97 @@ export default async function HomePage() {
             </Panel>
           )}
         </div>
+      )}
+
+      {(status.connected || tracked.length > 0) && (
+        <Panel
+          id="ambiance"
+          title="Qualité de l'air et environnement"
+          aside={
+            <b>
+              {tracked.filter((t) => !t.stoppedAt).length} / {MAX_TRACKED_SENSORS}
+            </b>
+          }
+        >
+          <p className="tiny soft">
+            Tu choisis les capteurs dont SYLAS garde l&apos;historique : un relevé toutes les 5 minutes, effacé après {usage.days} jours.
+            Des valeurs, sans seuil ni avis. Un capteur indisponible laisse un trou dans la courbe, jamais un zéro.
+          </p>
+          {history.length === 0 ? (
+            <Empty>Aucun capteur suivi. Choisis-en un ci-dessous : l&apos;historique commence au prochain relevé.</Empty>
+          ) : (
+            rooms.map((room) => (
+              <section key={room} className="stack" aria-label={`Historique : ${room}`} style={{ gap: 10, marginTop: 14 }}>
+                {/* Pas un titre : une pièce a déjà son panneau, deux titres « Bureau » se confondraient. */}
+                <p>
+                  <strong>{room}</strong>
+                </p>
+                <ul className="list" style={{ gap: 6 }}>
+                  {history
+                    .filter((h) => (h.sensor.room ?? "Sans pièce") === room)
+                    .map(({ sensor: t, range }) => (
+                      <li key={t.entityId} className="row" style={{ flexWrap: "wrap" }}>
+                        <span>
+                          {t.name} <span className="tiny soft">· {AMBIENT_CLASSES[t.deviceClass]}</span>
+                          {t.stoppedAt ? <span className="tiny soft"> · relevé arrêté {formatAgo(t.stoppedAt)}</span> : null}
+                        </span>
+                        <span className="cluster">
+                          <span className="mono tiny">
+                            {t.last ? `${NUMBER.format(t.last.value)} ${t.unit} · ${formatAgo(t.last.at)}` : "pas encore de relevé"}
+                            {range ? ` · 24 h : de ${NUMBER.format(range.min)} à ${NUMBER.format(range.max)} ${t.unit}` : ""}
+                          </span>
+                          <StopSensorHistory entityId={t.entityId} name={t.name} stopped={!!t.stoppedAt} />
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+                <div className="trend-grid-cards">
+                  {history
+                    .filter((h) => (h.sensor.room ?? "Sans pièce") === room && h.days.length > 0)
+                    .map(({ sensor: t, days }) => (
+                      <TrendChart
+                        key={t.entityId}
+                        title={`${t.name} (moyenne du jour)`}
+                        kind="number"
+                        unit={t.unit}
+                        points={days.map((d) => ({ day: d.day, value: Math.round(d.mean * 10) / 10 }))}
+                        from={historyFrom}
+                        to={today}
+                        maxGap={1}
+                      />
+                    ))}
+                </div>
+              </section>
+            ))
+          )}
+          {trackable.length > 0 && (
+            <details style={{ marginTop: 14 }}>
+              <summary style={{ cursor: "pointer" }}>Choisir un capteur à suivre ({trackable.length})</summary>
+              <ul className="list" style={{ gap: 6, marginTop: 8 }}>
+                {trackable.map((e) => (
+                  <li key={e.entityId} className="row" style={{ flexWrap: "wrap" }}>
+                    <span>
+                      {e.name}
+                      <span className="tiny soft">
+                        {" "}
+                        · {AMBIENT_CLASSES[e.attributes.deviceClass as keyof typeof AMBIENT_CLASSES]}
+                        {e.area ? ` · ${e.area}` : ""} · {stateLabel(e)}
+                      </span>
+                    </span>
+                    <TrackSensor entityId={e.entityId} name={e.name} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <div className="stack" style={{ gap: 6, marginTop: 14 }}>
+            <HistoryDaysForm days={usage.days} />
+            <p className="tiny soft">
+              {usage.readings} relevé{usage.readings > 1 ? "s" : ""} gardé{usage.readings > 1 ? "s" : ""}, environ{" "}
+              {NUMBER.format(usage.bytes / 1_048_576)} Mo sur le disque. Un capteur suivi ajoute 288 relevés par jour.
+            </p>
+          </div>
+        </Panel>
       )}
 
       <Panel id="relier" title="Ajouter un appareil connecté">

@@ -4,6 +4,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { emitEvent } from "../../lib/events/events";
 import type { Actor } from "../../lib/audit/audit";
 import { isProjectContext } from "../../lib/contexts/projects";
+import { plainText, signatureRunsSchema, SIGNATURE_MAX, styledRuns, type Run } from "./compose-doc";
 
 /**
  * Les signatures d'Alex (Communication V7, 11.3) : par compte, une complète et une courte communes au compte, et au
@@ -17,29 +18,40 @@ import { isProjectContext } from "../../lib/contexts/projects";
  * Des destinataires mêlés reçoivent la signature commune au compte, à vérifier.
  */
 export type SignatureKind = "full" | "short";
-export type Signature = { id: string; connectorId: string; contextId: string | null; kind: SignatureKind; body: string };
+export type Signature = {
+  id: string;
+  connectorId: string;
+  contextId: string | null;
+  kind: SignatureKind;
+  body: string;
+  runs: Run[] | null;
+};
 
 export const SIGNATURE_KIND_LABEL: Record<SignatureKind, string> = { full: "Complète", short: "Courte" };
 
 export async function listSignatures(db: Queryable, connectorId?: string): Promise<Signature[]> {
   return (
-    await db.query<{ id: string; connector_id: string; context_id: string | null; kind: SignatureKind; body: string }>(
-      `SELECT id, connector_id, context_id, kind, body FROM mail_signatures
+    await db.query<{ id: string; connector_id: string; context_id: string | null; kind: SignatureKind; body: string; runs: Run[] | null }>(
+      `SELECT id, connector_id, context_id, kind, body, runs FROM mail_signatures
         WHERE $1::text IS NULL OR connector_id = $1 ORDER BY connector_id, context_id NULLS FIRST, kind`,
       [connectorId ?? null],
     )
-  ).rows.map((r) => ({ id: r.id, connectorId: r.connector_id, contextId: r.context_id, kind: r.kind, body: r.body }));
+  ).rows.map((r) => ({ id: r.id, connectorId: r.connector_id, contextId: r.context_id, kind: r.kind, body: r.body, runs: r.runs }));
 }
 
 export const signatureSaveInput = z.strictObject({
   connectorId: z.string().min(1).max(100),
   contextId: z.string().max(64).nullish(),
   kind: z.enum(["full", "short"]),
-  body: z.string().trim().min(1, "La signature est vide.").max(2000),
+  body: z.string().trim().min(1, "La signature est vide.").max(SIGNATURE_MAX),
+  /** Le même texte, avec ses styles (étape 13A) ; absent : un simple texte. */
+  runs: signatureRunsSchema.nullish(),
 });
 
 export async function saveSignature(db: Queryable, input: z.input<typeof signatureSaveInput>, actor: Actor): Promise<Signature> {
   const data = signatureSaveInput.parse(input);
+  const runs = data.runs ? styledRuns(data.runs) : null;
+  if (runs && plainText(runs) !== data.body) throw new AppError("INVALID_INPUT", "Le texte et la mise en forme ne correspondent pas.");
   return withTransaction(db, async (client) => {
     const account = (
       await client.query(`SELECT 1 FROM connectors WHERE id = $1 AND kind IN ('gmail', 'outlook-graph')`, [data.connectorId])
@@ -56,14 +68,14 @@ export async function saveSignature(db: Queryable, input: z.input<typeof signatu
     }
     const row = (
       await client.query<{ id: string }>(
-        `INSERT INTO mail_signatures (connector_id, context_id, kind, body) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (connector_id, coalesce(context_id, ''), kind) DO UPDATE SET body = EXCLUDED.body, updated_at = now()
+        `INSERT INTO mail_signatures (connector_id, context_id, kind, body, runs) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (connector_id, coalesce(context_id, ''), kind) DO UPDATE SET body = EXCLUDED.body, runs = EXCLUDED.runs, updated_at = now()
          RETURNING id`,
-        [data.connectorId, data.contextId ?? null, data.kind, data.body],
+        [data.connectorId, data.contextId ?? null, data.kind, data.body, runs ? JSON.stringify(runs) : null],
       )
     ).rows[0]!;
     await emitEvent(client, { type: "mail.signature_saved", actor, payload: { kind: data.kind, project: Boolean(data.contextId) } });
-    return { id: row.id, connectorId: data.connectorId, contextId: data.contextId ?? null, kind: data.kind, body: data.body };
+    return { id: row.id, connectorId: data.connectorId, contextId: data.contextId ?? null, kind: data.kind, body: data.body, runs };
   });
 }
 
@@ -82,6 +94,7 @@ export type SignatureChoice = {
   kind: SignatureKind | "none";
   signatureId: string | null;
   body: string | null;
+  runs: Run[] | null;
   reason: string;
   /** Destinataires mêlés : la signature commune est proposée, Alex vérifie. */
   ambiguous: boolean;
@@ -114,11 +127,12 @@ export function chooseSignature(input: {
       pickSignature(input.signatures, input.contextId, kind, commonOnly) ??
       pickSignature(input.signatures, input.contextId, kind === "full" ? "short" : "full", commonOnly);
     return signature
-      ? { kind: signature.kind, signatureId: signature.id, body: signature.body, reason, ambiguous }
+      ? { kind: signature.kind, signatureId: signature.id, body: signature.body, runs: signature.runs, reason, ambiguous }
       : {
           kind: "none",
           signatureId: null,
           body: null,
+          runs: null,
           reason: "Aucune signature enregistrée pour ce compte (Réglages › Mails).",
           ambiguous: false,
         };

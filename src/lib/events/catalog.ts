@@ -179,6 +179,8 @@ export const EVENT_SCHEMAS = {
   // 07C : signatures (genre et portée, jamais le texte) ; restauration d'une version d'un brouillon.
   "mail.signature_saved": z.object({ kind: z.enum(["full", "short"]), project: z.boolean() }),
   "mail.signature_deleted": z.object({}),
+  // Étape 13A : un profil de style relevé ou changé ; jamais le projet, la relation ni les préférences.
+  "writing.style_changed": z.object({ change: z.enum(["learned", "edited", "suspended", "resumed", "deleted"]) }),
   "mail.composition_restored": z.object({}),
   "mail.send_failed": z.object({ connectorId: id, attempts: count }),
   "mail.archive_requested": z.object({ connectorId: id, automatic: z.boolean() }),
@@ -201,6 +203,11 @@ export const EVENT_SCHEMAS = {
   // Étape 12A : une pièce demandée, reçue ou manquée ; jamais son nom ni sa conversation.
   "messages.media_changed": z.object({ status: z.enum(["pending", "ready", "failed"]), files: count }),
   "messages.recap_seen": z.object({}),
+  // Étape 12C : la réponse d'Alex à une promesse, un changement ou une décision ; jamais le texte, la personne ni la date.
+  "engagements.changed": z.object({
+    what: z.enum(["promesse", "changement", "decision"]),
+    state: z.enum(["open", "done", "ignored", "tache", "applied", "proposition", "confirmee", "remplacee", "annulee", "aucune", "relue"]),
+  }),
   // Communication V7, étape 09E : ce qui a été réglé, jamais la cible ni l'heure.
   "messages.alerts_changed": z.object({ part: z.enum(["content", "rule", "quiet", "gestures"]) }),
   // Communication V7, MSG9 : brouillon d'une réponse, état d'un envoi. Jamais un texte, un nom ni une conversation.
@@ -330,7 +337,7 @@ export const EVENT_SCHEMAS = {
   "health.intake_recorded": z.object({ status: z.enum(["taken", "skipped"]), count: count }),
   // Fiche, génome et marqueurs suivis (décembre 2026) : la partie et le geste, jamais le contenu.
   "health.record_changed": z.object({
-    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation"]),
+    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation", "sleep_environment", "device"]),
     action: z.enum(["created", "updated", "deleted"]),
   }),
   "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),
@@ -416,6 +423,17 @@ export const EVENT_SCHEMAS = {
   "travel.home_station_changed": z.object({}),
   // Lot 20 · trajets Uber et Bolt : des comptes, jamais une ville ni une adresse.
   "travel.rides_imported": z.object({ rides: count, cities: count, newPlaces: count }),
+  // Atlas · import Pin Traveler : des comptes, jamais un lieu, un pays ni une position.
+  "travel.import_applied": z.object({ places: count, matched: count, updated: count, trips: count }),
+  "travel.import_undone": z.object({ places: count, trips: count, restored: count, kept: count }),
+  // Atlas · accompagnants et bilan annuel : jamais un nom ni un lieu (le voyage ou l'année suffit).
+  "travel.companion_changed": z.object({ action: z.enum(["added", "removed"]) }),
+  "travel.year_review_saved": z.object({ year: z.number().int() }),
+  // Atlas · dossier surveillé : un nombre de fichiers et l'état, jamais un nom de fichier ni un lieu.
+  "travel.import_deposited": z.object({ files: count, pending: z.boolean() }),
+  "travel.watch_changed": z.object({ paused: z.boolean() }),
+  // Atlas · rappels : la sorte de rappel, jamais un titre ni un nom.
+  "travel.reminder_sent": z.object({ kind: z.enum(["before_departure", "after_return", "to_confirm"]) }),
   // Lot 6 · Hall of Fame (ADR 0031) : jamais un titre, un lieu ni un prix.
   "hof.ticket_filed": z.object({ category: ticketCategory, source: z.enum(["manual", "mail"]) }),
   "hof.booking_read": z.object({ outcome: z.enum(["proposed", "not_booking", "failed"]) }),
@@ -516,6 +534,8 @@ export const EVENT_SCHEMAS = {
     source: z.enum(["alex", "automation", "member"]),
   }),
   "home.favorite_changed": z.object({ favorite: z.boolean() }),
+  // ADR 0059 · Historique des capteurs choisis : ce qui a changé, jamais un nom de capteur, une pièce ni une valeur.
+  "home.sensor_history_changed": z.object({ action: z.enum(["tracked", "stopped", "erased", "retention"]) }),
   "home.away_planned": z.object({ mailboxes: count, scenes: count }),
   "home.away_reply_set": z.object({}),
   "home.away_scene_applied": z.object({ step: z.enum(["away", "back"]) }),
@@ -626,6 +646,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.composition_detached": "Mails : pièce jointe retirée",
   "mail.signature_saved": "Mails : signature enregistrée",
   "mail.signature_deleted": "Mails : signature supprimée",
+  "writing.style_changed": "Rédaction : profil de style changé",
   "mail.composition_restored": "Mails : version d'un brouillon restaurée",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
@@ -637,6 +658,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "messages.read_reported": "Messages : lectures reportées par le Mac",
   "messages.media_changed": "Messages : pièce demandée ou reçue",
   "messages.recap_seen": "Messages : résumé consulté",
+  "engagements.changed": "Engagements : promesse, changement ou décision traité",
   "messages.alerts_changed": "Messages : alertes ou gestes réglés",
   "messages.draft_changed": "Messages : brouillon de réponse",
   "messages.send_changed": "Messages : envoi d'une réponse",
@@ -739,6 +761,13 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.train_route_changed": "Voyages : trajet en train",
   "travel.home_station_changed": "Voyages : gare de départ",
   "travel.rides_imported": "Voyages : trajets Uber et Bolt importés",
+  "travel.import_applied": "Voyages : export Pin Traveler importé",
+  "travel.import_undone": "Voyages : import annulé",
+  "travel.companion_changed": "Voyages : accompagnant d'un voyage",
+  "travel.year_review_saved": "Voyages : bilan de l'année réglé",
+  "travel.import_deposited": "Voyages : export déposé par le Mac",
+  "travel.watch_changed": "Voyages : dossier surveillé suspendu ou repris",
+  "travel.reminder_sent": "Voyages : rappel de l'atlas",
   "hof.ticket_filed": "Hall of Fame : billet rangé",
   "hof.booking_read": "Hall of Fame : réservation lue",
   "hof.trophy_earned": "Hall of Fame : trophée gagné",
@@ -787,6 +816,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "home.synced": "Maison : appareils relus",
   "home.action": "Maison : action",
   "home.favorite_changed": "Maison : appareil épinglé",
+  "home.sensor_history_changed": "Maison : historique des capteurs modifié",
   "home.away_planned": "Maison : mode absence prévu",
   "home.away_reply_set": "Maison : réponse automatique posée",
   "home.away_scene_applied": "Maison : scène d'absence ou de retour",

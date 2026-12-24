@@ -18,7 +18,9 @@ import { BLOOD_TYPES, getHealthProfile, listLabReports } from "@/domains/health/
 import { choosablePeople, emergencySuggestions, listEmergencyContacts } from "@/domains/health/emergency";
 import { formatDose, formatSchedule } from "@/domains/health/format";
 import { LAB_FLAG_LABELS, labFlag } from "@/domains/health/lab-format";
-import { readMetric } from "@/domains/health/metrics";
+import { readMetric, readSleepHours } from "@/domains/health/metrics";
+import { HealthGrid, type HealthView } from "@/components/today/health-grid";
+import { healthFrom, healthTiles } from "@/lib/health-tiles";
 import { listAppointments, listPractitioners, listVaccines } from "@/domains/health/records";
 import { listTreatments } from "@/domains/health/treatments";
 import { formatDuration, sportLabel } from "@/domains/sport/format";
@@ -64,6 +66,27 @@ export default async function HealthDashboardPage() {
       habitBoard(pool, today),
     ]);
   const closesAt = new Date(session.sessionCreatedAt.getTime() + RECENT_AUTH_SECONDS * 1000);
+  // Maquette validée le 24/12 : les six mesures et leur courbe ouvrent la page (les mêmes tuiles qu'Aujourd'hui).
+  // La page entière est déjà derrière la reconfirmation : rien de neuf ne part hors de la zone.
+  const from = healthFrom(today);
+  const [vo2max, sleepHours, restingHr, hrv, steps, weightSeries] = await Promise.all([
+    readMetric(pool, keyring, "vo2max", from, today),
+    readSleepHours(pool, keyring, from, today),
+    readMetric(pool, keyring, "resting_hr", from, today),
+    readMetric(pool, keyring, "hrv", from, today),
+    readMetric(pool, keyring, "steps", from, today),
+    readMetric(pool, keyring, "weight", from, today),
+  ]);
+  const series = { vo2max, sleep: sleepHours, resting_hr: restingHr, hrv, steps, weight: weightSeries };
+  const measures: HealthView = {
+    state: "open",
+    closesAt: closesAt.toISOString(),
+    tiles: {
+      semaine: healthTiles(series, today, "semaine"),
+      mois: healthTiles(series, today, "mois"),
+      annee: healthTiles(series, today, "annee"),
+    },
+  };
   const upcoming = appointments.filter((a) => localDate(a.startsAt) >= today).reverse();
   const active = treatments.filter((t) => t.active);
   const dueSoon = vaccines.filter((v) => v.nextDueOn && v.nextDueOn <= addDays(today, 90));
@@ -118,6 +141,9 @@ export default async function HealthDashboardPage() {
       </div>
 
       <div className="g">
+        <Panel id="mesures-semaine" title="Mesures de la semaine" span={12} aside={<Link href="/sante/mesures">Toutes les mesures</Link>}>
+          <HealthGrid health={measures} period="semaine" />
+        </Panel>
         <Panel id="fiche" title="Fiche" span={6}>
           <dl className="facts">
             {facts.map(([label, text]) => (
