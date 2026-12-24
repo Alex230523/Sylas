@@ -82,6 +82,8 @@ test("voyage : préparé avec sa checklist, son itinéraire et son carnet", asyn
   await expect(checklist.getByText("6 à faire")).toBeVisible();
 
   const add = await openDetails("Ajouter une étape");
+  // Un autre parcours (l'atlas) peut avoir déjà créé des lieux : le formulaire s'ouvre alors sur « Un lieu connu ».
+  await add.getByLabel("Un nouveau lieu").check();
   await add.getByLabel("Nom du lieu").fill("Porto");
   await add.getByLabel("Pays").selectOption("PT");
   await add.getByLabel(/Coordonnées/).fill("41.15, -8.61");
