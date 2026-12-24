@@ -306,6 +306,7 @@ export default async function HealthDashboardPage() {
             <Empty>Aucune habitude prévue aujourd&apos;hui.</Empty>
           ) : (
             <HabitChecklist
+              compact
               day={today}
               habits={habits
                 .filter((h) => h.scheduled)

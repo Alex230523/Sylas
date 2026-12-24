@@ -8,6 +8,10 @@ import { listOAuthApps } from "@/connectors/oauth";
 import { listMailAccounts } from "@/domains/mail/inbox";
 import { listSenderContexts } from "@/domains/mail/senders";
 import { SenderContextList } from "@/components/mail/sender-context";
+import { BlockedSenders, MailRules } from "@/components/mail/sender-rules";
+import { formatDateTime } from "@/components/format";
+import { listBlockedSenders } from "@/domains/mail/blocked";
+import { listRules } from "@/domains/mail/rules";
 import { MailSignatures } from "@/components/settings/mail-signatures";
 import { listSignatures } from "@/domains/mail/signatures";
 import { isProjectContext } from "@/lib/contexts/projects";
@@ -29,12 +33,14 @@ export default async function MailSettingsPage({
   await requireOwnerPage();
   const { branche, erreur, reconfirmer } = await searchParams;
   const pool = getPool();
-  const [apps, accounts, contexts, senders, signatures] = await Promise.all([
+  const [apps, accounts, contexts, senders, signatures, rules, blocked] = await Promise.all([
     listOAuthApps(pool),
     listMailAccounts(pool),
     listContexts(pool),
     listSenderContexts(pool),
     listSignatures(pool),
+    listRules(pool),
+    listBlockedSenders(pool),
   ]);
   const projects = contexts.filter((c) => !c.archived_at && isProjectContext(c)).map((c) => ({ id: c.id, label: c.label }));
   const activeContexts = contexts.filter((c) => !c.archived_at).map((c) => ({ id: c.id, label: c.label }));
@@ -137,6 +143,12 @@ export default async function MailSettingsPage({
           contexts={activeContexts}
           links={senders.map((l) => ({ sender: l.sender, contextLabel: l.contextLabel, mails: l.mails }))}
         />
+      </Panel>
+      <Panel id="regles" title="Règles de classement" span={12} aside={<b>{rules.length}</b>}>
+        <MailRules rules={rules} />
+      </Panel>
+      <Panel id="bloques" title="Expéditeurs bloqués" span={12} aside={<b>{blocked.length}</b>}>
+        <BlockedSenders blocked={blocked.map((b) => ({ ...b, since: formatDateTime(b.since) }))} />
       </Panel>
       <Link className="lnk" id="slack" href="/reglages/messages">
         Slack est dans les réglages des messages →

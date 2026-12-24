@@ -180,5 +180,6 @@ function fakeRemote(calls: string[]): MailRemote {
     setStarred: async (p, on) => void calls.push(`${on ? "étoile" : "sans étoile"} ${p}`),
     trash: async (p) => void calls.push(`corbeille ${p}`),
     untrash: async (p) => void calls.push(`restauré ${p}`),
+    setSpam: async (p, on) => void calls.push(`${on ? "spam" : "pas spam"} ${p}`),
   };
 }

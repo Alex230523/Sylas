@@ -71,6 +71,9 @@ export function MessageComposer({
   const token = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirty = useRef(false);
+  // Les enregistrements se suivent, et l'envoi attend le dernier : arrivé après lui, il ferait revenir en brouillon un
+  // texte déjà envoyé (cliquer « Envoyer » quitte le champ, donc enregistre).
+  const saving = useRef<Promise<void>>(Promise.resolve());
   // Le texte et la citation les plus récents, pour l'enregistrement fait en quittant la conversation.
   const latest = useRef<{ text: string; replyTo: Draft["replyTo"] }>({ text: "", replyTo: null });
   const key = encodeURIComponent(conversationKey);
@@ -125,13 +128,15 @@ export function MessageComposer({
     if (autoFocus && loaded) field.current?.focus();
   }, [autoFocus, loaded]);
 
-  const save = async (value: string, quote: Draft["replyTo"]) => {
+  const save = (value: string, quote: Draft["replyTo"]) => (saving.current = saving.current.then(() => store(value, quote)));
+  const store = async (value: string, quote: Draft["replyTo"]) => {
     try {
       const r = await api<{ revision: number }>("/api/messages/reponse/brouillon", {
         body: { conversationKey, text: value, replyToEntry: quote?.entryId ?? null, revision: revision.current },
       });
       revision.current = r.revision;
-      dirty.current = false;
+      // Un texte tapé pendant l'enregistrement reste à enregistrer.
+      if (latest.current.text === value) dirty.current = false;
       setStatus(value.trim() || quote ? "Brouillon enregistré." : "");
     } catch (e) {
       setStatus(
@@ -193,8 +198,11 @@ export function MessageComposer({
     setBusy(true);
     setError("");
     try {
+      await saving.current;
       const r = await api<{ send: Send }>("/api/messages/reponse/envoyer", { body: { conversationKey, clientToken: token.current, text } });
       setSends((list) => [...list.filter((s) => s.id !== r.send.id), r.send]);
+      latest.current = { text: "", replyTo: null };
+      dirty.current = false;
       setText("");
       setReplyTo(null);
       revision.current = 0;
@@ -319,6 +327,9 @@ export function MessageComposer({
                 className="btn small"
                 onClick={async () => {
                   if (timer.current) clearTimeout(timer.current);
+                  await saving.current;
+                  latest.current = { text: "", replyTo: null };
+                  dirty.current = false;
                   await api("/api/messages/reponse/brouillon/supprimer", { body: { conversationKey } }).catch(() => undefined);
                   setText("");
                   setReplyTo(null);

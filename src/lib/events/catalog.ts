@@ -230,11 +230,21 @@ export const EVENT_SCHEMAS = {
   "mail.read_changed": z.object({ read: z.boolean(), origin: z.enum(["vue", "geste"]), mails: count, queued: count }),
   "mail.star_changed": z.object({ starred: z.boolean(), mails: count, queued: count }),
   "mail.managed": z.object({
-    action: z.enum(["archive", "trash", "restore", "read", "unread", "star", "unstar"]),
+    action: z.enum(["archive", "trash", "restore", "spam", "unspam", "read", "unread", "star", "unstar"]),
     mails: count,
     queued: count,
   }),
   "mail.undone": z.object({ operations: count }),
+  // Étape 11A : la portée et des nombres, jamais l'adresse, le projet ni la catégorie.
+  "mail.sender_block_changed": z.object({ blocked: z.boolean(), scope: z.enum(["address", "domain"]), mails: count }),
+  "mail.important_suggestion_decided": z.object({ ignored: z.boolean() }),
+  "mail.unsubscribe_started": z.object({ method: z.enum(["link", "mail"]) }),
+  "mail.rule_changed": z.object({
+    change: z.enum(["applied", "removed", "undone"]),
+    scope: z.enum(["thread", "address", "domain"]),
+    target: z.enum(["project", "category"]),
+    mails: count,
+  }),
   // Étape 10B : d'où et vers quoi, jamais le contenu ni le titre.
   "communication.transformed": z.object({
     from: z.enum(["mail", "message"]),
@@ -633,6 +643,10 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "mail.read_changed": "Mails : lu ou non lu",
   "mail.star_changed": "Mails : importance modifiée",
   "mail.managed": "Mails : conversations rangées ou marquées",
+  "mail.sender_block_changed": "Mails : expéditeur bloqué ou débloqué",
+  "mail.important_suggestion_decided": "Mails : suggestion « Important » ignorée ou rétablie",
+  "mail.unsubscribe_started": "Mails : désabonnement demandé par Alex",
+  "mail.rule_changed": "Mails : règle de classement appliquée, retirée ou annulée",
   "mail.undone": "Mails : geste annulé",
   "mail.snoozed": "Mails : mise en attente",
   "appearance.changed": "Apparence modifiée",

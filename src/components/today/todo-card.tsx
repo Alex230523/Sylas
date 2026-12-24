@@ -34,7 +34,7 @@ const ICON: Record<TodoGroup, string> = {
 const KIND: Record<TodoGroup, string> = { mails: "Mail", messages: "Message", relances: "Relance", relations: "Relation" };
 
 function reasonLabel(m: MailAttention, today: string): string[] {
-  return m.reasons.map((r) => {
+  const reasons = m.reasons.map((r) => {
     switch (r) {
       case "reply":
         return "attend ta réponse";
@@ -56,6 +56,7 @@ function reasonLabel(m: MailAttention, today: string): string[] {
         return "document à consulter";
     }
   });
+  return m.relation ? [...reasons, m.relation] : reasons;
 }
 
 function Row({

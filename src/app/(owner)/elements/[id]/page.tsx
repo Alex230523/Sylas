@@ -91,7 +91,7 @@ export default async function ItemPage({
         <p className="mono tiny muted">
           <Link href="/">Cockpit</Link> / {kindLabel(item.kind)}
         </p>
-        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{item.title}</h1>
+        <h1 className="page-title detail-title">{item.title}</h1>
         <div className="cluster">
           <span className="chip">{kindLabel(item.kind)}</span>
           {item.context_label && <ContextChip label={item.context_label} color={item.context_color} />}

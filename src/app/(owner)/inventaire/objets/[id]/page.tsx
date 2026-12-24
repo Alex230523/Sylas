@@ -57,7 +57,7 @@ export default async function ObjectPage({ params }: { params: Promise<{ id: str
         <p className="mono tiny muted">
           <Link href="/inventaire/objets">Objets</Link> / {object.room ?? "Sans pièce"}
         </p>
-        <h1 style={{ fontSize: 24, margin: "6px 0 4px" }}>{object.name}</h1>
+        <h1 className="page-title detail-title">{object.name}</h1>
         <p className="soft">
           {object.categoryPath ?? OBJECT_CATEGORIES[object.category]}
           {object.fragile ? " · fragile" : ""}

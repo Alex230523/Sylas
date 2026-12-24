@@ -56,7 +56,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             </>
           )}
         </p>
-        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{task.title}</h1>
+        <h1 className="page-title detail-title">{task.title}</h1>
         <div className="cluster">
           <span className="chip">{STATUS_LABELS[task.status]}</span>
           {task.contextLabel && <ContextChip label={task.contextLabel} color={task.contextColor} />}

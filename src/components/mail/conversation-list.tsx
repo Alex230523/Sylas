@@ -8,6 +8,7 @@ import { formatDue } from "../format";
 import { FicheButton } from "../today/fiche-dialog";
 import { useAction } from "../use-action";
 import { api } from "../use-api";
+import { SenderToolDialog, type ClassifyTargets, type SenderToolKind } from "./sender-tools";
 import { SnoozeDialog, type SnoozeChoiceView } from "./snooze-dialog";
 
 /**
@@ -15,7 +16,7 @@ import { SnoozeDialog, type SnoozeChoiceView } from "./snooze-dialog";
  * repère non lu et heure ; objet et nombre de messages ; extrait nettoyé ou résumé de l'IA ; projet.
  *
  * Sélection : case à cocher, Maj pour une plage, Cmd ou Ctrl sur la ligne pour des lignes non contiguës, Échap pour
- * tout désélectionner ; la barre dit combien de conversations (lignes visibles) sont visées. Menu : clic droit,
+ * tout désélectionner ; la barre dit combien de conversations sont visées, et distingue lignes visibles et tous les résultats. Menu : clic droit,
  * « … », Maj+F10 ou appui long ; hors de la sélection il ne vise que la ligne pointée, dans la sélection il dit le
  * nombre. Ni le menu ni les gestes rapides n'ouvrent la conversation ni ne la marquent lue.
  */
@@ -39,6 +40,7 @@ export type ConversationRowView = {
   mailIds: string[];
   dueOn: string | null;
   knownSender: boolean;
+  canUnsubscribe: boolean;
   snooze: { until: string; back: boolean } | null;
 };
 
@@ -58,7 +60,7 @@ export function conversationTime(date: Date, today: string): string {
   return dayKey.format(date) === today ? timeFormat.format(date) : dayFormat.format(date);
 }
 
-type Action = "read" | "unread" | "star" | "unstar" | "archive" | "trash" | "restore";
+type Action = "read" | "unread" | "star" | "unstar" | "archive" | "trash" | "restore" | "spam" | "unspam";
 
 /** Les mails qu'un geste vise dans une conversation : seulement ceux qu'il change. */
 function idsFor(row: ConversationRowView, action: Action): string[] {
@@ -91,7 +93,10 @@ export function ConversationList({
   base,
   summaries,
   trashView,
+  spamView,
   snoozeChoices,
+  targets,
+  results,
 }: {
   rows: ConversationRowView[];
   today: string;
@@ -102,14 +107,29 @@ export function ConversationList({
   summaries: boolean;
   /** Dans la Corbeille, « Restaurer » remplace « Corbeille ». */
   trashView: boolean;
+  /** Dans les Indésirables, « Ce n'est pas du spam » remplace « Signaler comme spam ». */
+  spamView: boolean;
   snoozeChoices: SnoozeChoiceView[];
+  targets: ClassifyTargets;
+  /** La vue telle que le serveur la relit, et son total : pour agir au-delà des lignes visibles. */
+  results: { total: number; max: number; query: Record<string, string | undefined> };
 }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const anchor = useRef<number | null>(null);
   const [menu, setMenu] = useState<{ index: number; x: number; y: number } | null>(null);
+  const [allResults, setAllResults] = useState(false);
+  const [tool, setTool] = useState<{ kind: SenderToolKind; mailId: string } | null>(null);
   const [snoozing, setSnoozing] = useState<ConversationRowView[] | null>(null);
   const press = useRef<number | undefined>(undefined);
   const { busy, error, run } = useAction();
+
+  const clear = () => {
+    setPicked(new Set());
+    setAllResults(false);
+  };
+  // La sélection « tous les résultats » vaut pour toutes les lignes visibles cochées ; décocher une ligne la quitte.
+  const everything = allResults && rows.every((r) => picked.has(r.mailId));
+  const n = everything ? results.total : picked.size;
 
   const hrefFor = (id: string) => `${base}${base.includes("?") ? "&" : "?"}fil=${id}`;
   const chosen = rows.filter((r) => picked.has(r.mailId));
@@ -123,9 +143,20 @@ export function ConversationList({
     [run],
   );
 
+  /** Le geste de la barre : sur les lignes choisies, ou sur toute la vue relue par le serveur. */
+  const applyBar = (action: Action) => {
+    if (!everything) return apply(chosen, action);
+    void run(() => api("/api/mails/resultats", { body: { query: results.query, action, expected: results.total } })).then(
+      (ok) => ok && clear(),
+    );
+  };
+
   useEffect(() => {
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape" && !menu) setPicked(new Set());
+      if (event.key === "Escape" && !menu) {
+        setPicked(new Set());
+        setAllResults(false);
+      }
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
@@ -165,41 +196,51 @@ export function ConversationList({
         <section className="selection-bar" aria-label="Sélection">
           <p className="tiny">
             <strong>
-              {picked.size} conversation{picked.size > 1 ? "s" : ""} sélectionnée{picked.size > 1 ? "s" : ""}
+              {n} conversation{n > 1 ? "s" : ""} sélectionnée{n > 1 ? "s" : ""}
             </strong>{" "}
-            parmi les lignes visibles
+            {everything ? "· tous les résultats, au-delà des lignes visibles" : "parmi les lignes visibles"}
           </p>
           <div className="cluster">
-            <button type="button" className="btn small" disabled={busy} onClick={() => apply(chosen, "read")}>
+            <button type="button" className="btn small" disabled={busy} onClick={() => applyBar("read")}>
               Marquer lu
             </button>
-            <button type="button" className="btn small" disabled={busy} onClick={() => apply(chosen, "unread")}>
+            <button type="button" className="btn small" disabled={busy} onClick={() => applyBar("unread")}>
               Marquer non lu
             </button>
-            <button type="button" className="btn small" disabled={busy} onClick={() => apply(chosen, "star")}>
+            <button type="button" className="btn small" disabled={busy} onClick={() => applyBar("star")}>
               Important
             </button>
-            <button type="button" className="btn small" disabled={busy} onClick={() => apply(chosen, "archive")}>
+            <button type="button" className="btn small" disabled={busy} onClick={() => applyBar("archive")}>
               Archiver
             </button>
             {trashView ? (
-              <button type="button" className="btn small" disabled={busy} onClick={() => apply(chosen, "restore")}>
+              <button type="button" className="btn small" disabled={busy} onClick={() => applyBar("restore")}>
                 Restaurer
               </button>
             ) : (
-              <button type="button" className="btn small" disabled={busy} onClick={() => apply(chosen, "trash")}>
+              <button type="button" className="btn small" disabled={busy} onClick={() => applyBar("trash")}>
                 Corbeille
               </button>
             )}
-            <button type="button" className="btn small" disabled={busy} onClick={() => setSnoozing(chosen)}>
-              Mettre en attente…
+            <button type="button" className="btn small" disabled={busy} onClick={() => applyBar(spamView ? "unspam" : "spam")}>
+              {spamView ? "Pas du spam" : "Spam"}
             </button>
+            {!everything && (
+              <button type="button" className="btn small" disabled={busy} onClick={() => setSnoozing(chosen)}>
+                Mettre en attente…
+              </button>
+            )}
             {picked.size < rows.length && (
               <button type="button" className="btn small" onClick={() => setPicked(new Set(rows.map((r) => r.mailId)))}>
                 Tout sélectionner ({rows.length})
               </button>
             )}
-            <button type="button" className="btn small" onClick={() => setPicked(new Set())}>
+            {picked.size === rows.length && !everything && results.total > rows.length && results.total <= results.max && (
+              <button type="button" className="btn small" onClick={() => setAllResults(true)}>
+                Tous les résultats ({results.total})
+              </button>
+            )}
+            <button type="button" className="btn small" onClick={clear}>
               Désélectionner
             </button>
           </div>
@@ -390,6 +431,8 @@ export function ConversationList({
             x={menu.x}
             y={menu.y}
             trashView={trashView}
+            spamView={spamView}
+            onTool={(kind) => setTool({ kind, mailId: menuTargets[0]!.mailId })}
             hrefFor={hrefFor}
             onAction={(action) => apply(menuTargets, action)}
             onSnooze={() => setSnoozing(menuTargets)}
@@ -397,6 +440,16 @@ export function ConversationList({
           />,
           document.body,
         )}
+      {tool && (
+        <SenderToolDialog
+          key={`${tool.kind}/${tool.mailId}`}
+          kind={tool.kind}
+          mailId={tool.mailId}
+          targets={targets}
+          onClose={() => setTool(null)}
+          onSwitch={(kind) => setTool({ kind, mailId: tool.mailId })}
+        />
+      )}
       {snoozing && (
         <SnoozeDialog
           open
@@ -446,7 +499,9 @@ function ConversationMenu({
   x,
   y,
   trashView,
+  spamView,
   hrefFor,
+  onTool,
   onAction,
   onSnooze,
   onClose,
@@ -455,7 +510,9 @@ function ConversationMenu({
   x: number;
   y: number;
   trashView: boolean;
+  spamView: boolean;
   hrefFor: (id: string) => string;
+  onTool: (kind: SenderToolKind) => void;
   onAction: (action: Action) => void;
   onSnooze: () => void;
   onClose: () => void;
@@ -493,7 +550,18 @@ function ConversationMenu({
     ...(targets.some((t) => t.inboxIds.length) ? [{ label: "Archiver", act: () => onAction("archive") }] : []),
     trashView ? { label: "Restaurer", act: () => onAction("restore") } : { label: "Mettre à la corbeille", act: () => onAction("trash") },
     { label: "Mettre en attente…", act: onSnooze },
-    ...(one ? (["—", { label: "Créer une tâche, classer, répondre…", href: `/mails/${one.mailId}` }] as Item[]) : []),
+    "—",
+    ...(one ? [{ label: "Classer…", act: () => onTool("classer") }] : []),
+    ...(one?.canUnsubscribe ? [{ label: "Se désabonner…", act: () => onTool("desabonner") }] : []),
+    ...(targets.some((t) => t.folder !== "sent")
+      ? [
+          spamView
+            ? { label: "Ce n'est pas du spam", act: () => onAction("unspam") }
+            : { label: "Signaler comme spam", act: () => onAction("spam") },
+        ]
+      : []),
+    ...(one && one.folder !== "sent" ? [{ label: "Bloquer l'expéditeur…", act: () => onTool("bloquer") }] : []),
+    ...(one ? (["—", { label: "Créer une tâche, répondre…", href: `/mails/${one.mailId}` }] as Item[]) : []),
   ];
   const actionable = items.filter((i): i is Exclude<Item, "—"> => i !== "—");
   const left = Math.max(8, Math.min(x, (typeof window === "undefined" ? 1024 : window.innerWidth) - 280));

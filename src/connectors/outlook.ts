@@ -275,6 +275,10 @@ export function outlookRemote(graph: GraphApi): MailRemote {
     async untrash(providerId) {
       await graph.move(providerId, "inbox");
     },
+    // Microsoft Graph range seulement dans « Courrier indésirable » : ce n'est pas un signalement à Microsoft.
+    async setSpam(providerId, spam) {
+      await graph.move(providerId, spam ? "junkemail" : "inbox");
+    },
     async setStarred(providerId, starred) {
       await graph.setFlag(providerId, starred);
     },

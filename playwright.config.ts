@@ -104,10 +104,19 @@ export default defineConfig({
       dependencies: ["socle"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Style Givre, lot 6 : titre des fiches, trophées du Hall of Fame.
+    { name: "givre-fiches", testMatch: "givre-fiches.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Messages (19/12, contrat 2 depuis la V7) : ce parcours n'était rattaché à aucun projet, donc jamais lancé.
     { name: "messages", testMatch: "messages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 3A : colonne de droite des Tâches, grille de l'Agenda en carte.
     { name: "givre-pages", testMatch: "givre-pages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Style Givre, lot 5 : Sport, Santé et Finances.
+    {
+      name: "givre-sante-finances",
+      testMatch: "givre-sante-finances.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Communication V7, étape 03 : thème, fond, verre, rail, poignée ; rend l'apparence d'origine à la fin.
     { name: "v7-apparence", testMatch: "v7-apparence.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Communication V7, étape 04A : annuaire, fiche à trois vues, organisations suivies, exports.
@@ -165,6 +174,10 @@ export default defineConfig({
     { name: "v7-relations", testMatch: "v7-relations.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 10D : recette transversale (parcours de référence, largeurs, zoom, thème sombre, contenus difficiles).
     { name: "v7-recette", testMatch: "v7-recette.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 11A : spam, blocage, désabonnement, règles de classement, tous les résultats.
+    { name: "v7-mails-regles", testMatch: "v7-mails-regles.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 11B : suggestions « Important ».
+    { name: "v7-mails-important", testMatch: "v7-mails-important.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-suivis", testMatch: "v7-suivis.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },

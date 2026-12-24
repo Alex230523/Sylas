@@ -87,7 +87,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
         <p className="mono tiny muted">
           <Link href="/voyages">Voyages</Link> / {TRIP_STATUS_LABELS[trip.status]}
         </p>
-        <h1 style={{ fontSize: 24, margin: "6px 0 8px" }}>{trip.title}</h1>
+        <h1 className="page-title detail-title">{trip.title}</h1>
         <div className="cluster">
           <span className="chip">{TRIP_STATUS_LABELS[trip.status]}</span>
           {dated && (

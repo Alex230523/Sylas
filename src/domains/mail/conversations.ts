@@ -92,7 +92,7 @@ export const conversationQuery = z.object({
   segment: z.enum(["tous", "lus", "non-lus"]).default("tous"),
   /** Le fil ouvert reste dans « Non lus » même devenu lu, jusqu'au changement de sélection. */
   keepMailId: z.uuid().optional(),
-  limit: z.number().int().min(1).max(200).default(60),
+  limit: z.number().int().min(1).max(500).default(60),
 });
 
 export type ConversationRow = {
@@ -119,6 +119,8 @@ export type ConversationRow = {
   inboxIds: string[];
   /** Échéance relevée par le tri (une facture ouvre sa fenêtre d'échéance). */
   dueOn: string | null;
+  /** Le mail porte un en-tête de désabonnement (jamais proposé dans les Indésirables). */
+  canUnsubscribe: boolean;
   /** L'expéditeur est dans le carnet (demande du 17/12). */
   knownSender: boolean;
   /** Tous les mails du fil dans la vue : la corbeille, la restauration et la mise en attente portent sur eux. */
@@ -152,6 +154,7 @@ type Row = {
   inbox_ids: string[];
   due_on: string | null;
   known_sender: boolean;
+  can_unsubscribe: boolean;
   snoozed_until: Date | null;
   mail_ids: string[];
 };
@@ -219,6 +222,7 @@ export async function listConversations(
                   AND coalesce(x.thread_id, x.provider_id) = p.conv AND x.folder NOT IN ('spam', 'trash')) AS messages,
               i.context_id, ctx.label AS context_label, ctx.color AS context_color, t.type, t.due_on::text AS due_on,
               EXISTS (SELECT 1 FROM crm_emails ce WHERE ce.email = lower(m.from_address)) AS known_sender,
+              (m.list_unsubscribe IS NOT NULL AND m.folder NOT IN ('spam', 'sent')) AS can_unsubscribe,
               (SELECT sz.until FROM mail_snoozes sz WHERE sz.connector_id = p.connector_id AND sz.thread_key = p.conv) AS snoozed_until,
               p.mail_ids,
               count(*) OVER ()::int AS total
@@ -257,6 +261,7 @@ export async function listConversations(
       inboxIds: r.inbox_ids,
       dueOn: r.due_on,
       knownSender: r.known_sender,
+      canUnsubscribe: r.can_unsubscribe,
       mailIds: r.mail_ids,
       snooze: r.snoozed_until ? { until: r.snoozed_until, back: r.snoozed_until.getTime() <= Date.now() } : null,
     })),
