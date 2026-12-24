@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AMBIENT_CLASSES, bucketOf, isAmbientClass, numericState } from "@/domains/home/sensor-history";
+import { AMBIENT_CLASSES, bucketOf, hourSlots, isAmbientClass, numericState } from "@/domains/home/sensor-history";
 import { keepEntity, SENSOR_CLASSES } from "@/domains/home/format";
 
 /** Historique des capteurs d'ambiance (ADR 0059) : ce qui se relève et ce qui ne se relève jamais. */
@@ -26,5 +26,13 @@ describe("historique des capteurs de la maison", () => {
     expect(keepEntity({ entity_id: "person.alex", state: "home" })).toBe(false);
     expect(keepEntity({ entity_id: "camera.salon", state: "idle" })).toBe(false);
     expect(keepEntity({ entity_id: "device_tracker.telephone", state: "home" })).toBe(false);
+  });
+
+  it("découpe les 24 dernières heures en heures pleines, l'heure en cours en dernier", () => {
+    const slots = hourSlots(new Date("2026-11-10T14:37:12Z"));
+    expect(slots).toHaveLength(24);
+    expect(slots[0]!.toISOString()).toBe("2026-11-09T15:00:00.000Z");
+    expect(slots.at(-1)!.toISOString()).toBe("2026-11-10T14:00:00.000Z");
+    expect(hourSlots(new Date("2026-11-10T14:00:00Z"), 3).map((d) => d.getUTCHours())).toEqual([12, 13, 14]);
   });
 });

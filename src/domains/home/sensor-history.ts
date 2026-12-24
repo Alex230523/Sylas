@@ -276,3 +276,29 @@ export async function windowStats(
     )
   ).rows.map((r) => ({ key: r.key, entityId: r.entity_id, mean: r.mean, min: r.min, max: r.max, readings: r.readings }));
 }
+
+export type HourlyReading = { hour: Date; mean: number; min: number; max: number; readings: number };
+
+/**
+ * Moyenne, minimum et maximum par heure sur les `hours` dernières heures (24 par
+ * défaut, 72 au plus). Une heure sans relevé est absente : la courbe s'y interrompt.
+ */
+export async function hourlyReadings(db: Queryable, entityId: string, now: Date = new Date(), hours = 24): Promise<HourlyReading[]> {
+  const span = Math.min(Math.max(Math.trunc(hours), 1), 72);
+  return (
+    await db.query<{ hour: Date; mean: number; min: number; max: number; readings: number }>(
+      `SELECT date_trunc('hour', measured_at) AS hour, avg(value)::float8 AS mean, min(value)::float8 AS min,
+              max(value)::float8 AS max, count(*)::int AS readings
+         FROM home_sensor_readings
+        WHERE entity_id = $1 AND measured_at > $2::timestamptz - make_interval(hours => $3) AND measured_at <= $2::timestamptz
+        GROUP BY 1 ORDER BY 1`,
+      [entityId, now, span],
+    )
+  ).rows;
+}
+
+/** Les heures pleines d'une fenêtre (la plus ancienne d'abord), pour placer les points et voir les trous. */
+export function hourSlots(now: Date, hours = 24): Date[] {
+  const last = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
+  return Array.from({ length: hours }, (_, i) => new Date(last - (hours - 1 - i) * 3_600_000));
+}
