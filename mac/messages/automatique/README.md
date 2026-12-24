@@ -30,7 +30,7 @@ de compte, ni jeton. SYLAS refuse tout autre champ.
 - les **archives** : une fois les nouveautés à jour, quelques pages plus anciennes à chaque passage, jusqu'au début de ce
   que Beeper restitue (sans notification).
 
-Elle ne marque toujours rien comme lu, n'envoie rien et n'écrit rien dans Beeper. L'exclusion d'une conversation et son
+La version 2.0 ne marque rien comme lu, n'envoie rien et n'écrit rien dans Beeper. L'exclusion d'une conversation et son
 mode privé se règlent dans **Réglages → Messages → Conversations relevées**.
 
 Mise à jour sur le Mac, une fois SYLAS déployé avec cette version :
@@ -41,6 +41,34 @@ Mise à jour sur le Mac, une fois SYLAS déployé avec cette version :
 ```
 
 Le premier passage relit les dernières heures dans les deux sens, puis les archives remontent peu à peu.
+
+## Relève 2.1 : non-lus, lectures et envois (24/12/2026)
+
+`agent.py update` installe la version 2.1. À lui seul, il ajoute une chose : les **non-lus de Beeper** (une conversation lue
+sur le téléphone le devient dans SYLAS). La relève reste en **lecture seule** tant que tu n'as pas lancé :
+
+```bash
+/usr/bin/python3 -I "$HOME/Library/Application Support/SYLAS-Relève/agent.py" ecriture
+```
+
+1. Elle demande un **nouveau jeton Beeper qui autorise l'écriture** (Beeper → Réglages → Developers ou Integrations → « + »).
+   La frappe est invisible, le jeton va dans le Trousseau. Révoque ensuite l'ancien dans Beeper.
+2. Pour chaque compte, elle demande une **conversation d'essai** : tape le début de son nom, vérifie-le, réponds `oui`. Un vrai
+   message part : « Essai d'envoi depuis SYLAS : 2\*3\*4 ». Choisis quelqu'un que tu as prévenu, ou une conversation avec
+   toi-même. Laisse vide pour ne pas ouvrir l'envoi sur ce compte.
+3. « Envoyer » apparaît dans SYLAS, au passage suivant, pour les réseaux dont **tous** les comptes choisis ont réussi l'essai.
+
+Ensuite, à chaque passage et toutes les dix secondes entre deux passages :
+
+- **ce que tu lis dans SYLAS** est marqué lu dans Beeper, jusqu'au dernier message que tu as vu et pas au-delà ;
+- **ce que tu envoies depuis SYLAS** part une seule fois, après vérification du compte et de la conversation. Dans le doute
+  (réseau coupé au mauvais moment), SYLAS affiche « Envoi à vérifier » : la relève n'essaie jamais une seconde fois.
+
+Pour tout refermer : `agent.py lecture-seule` (même chemin que ci-dessus).
+
+Limites : texte seul, sans citation ni pièce jointe ; Beeper transforme le Markdown, donc les caractères spéciaux sont protégés
+quand l'essai montre que Beeper le comprend ; seules les 50 conversations les plus récentes de chaque compte disent leurs
+non-lus. `update`, `token`, `ecriture` et `lecture-seule` attendent la fin du passage en cours, jusqu'à deux minutes.
 
 ## Passer de la version 1 à la version 2
 
@@ -139,6 +167,8 @@ Ne jamais modifier une empreinte pour faire passer une version non relue.
 | `install` (depuis le dépôt)                   | Première installation : comptes, jetons, nouvelle date de départ.               |
 | `update` (depuis le dépôt)                    | Passe à la version du dépôt, garde Trousseau et progression.                    |
 | `token`                                       | Remplace le seul jeton SYLAS (vérifié avant), garde le reste.                   |
+| `ecriture`                                    | Autorise les lectures et les envois : jeton Beeper, puis un essai par compte.   |
+| `lecture-seule`                               | Referme l'écriture.                                                             |
 | `status`                                      | Dernier bilan local et état de chaque compte.                                   |
 | `version`                                     | Versions de l'agent et de `releve.py` installés.                                |
 | `badge`                                       | Ancienne extension Chrome (facultative, remplacée par l'indicateur dans SYLAS). |

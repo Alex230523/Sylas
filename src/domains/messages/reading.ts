@@ -105,7 +105,8 @@ export async function setThreadRead(db: Queryable, input: z.input<typeof threadR
 
 // ── Relève du Mac : les lectures à reporter dans Beeper ───────────────────────────────────────────
 
-export type PendingReadMark = { id: string; platform: string; chat: string };
+/** `upTo` : clé d'ordre du dernier message vu par Alex ; la relève (2.1) ne marque jamais lu au-delà. */
+export type PendingReadMark = { id: string; platform: string; chat: string; upTo: string };
 
 /**
  * Ce que l'agent du Mac doit marquer lu dans Beeper : l'identifiant natif de la conversation (déchiffré pour lui
@@ -114,8 +115,15 @@ export type PendingReadMark = { id: string; platform: string; chat: string };
  */
 export async function pendingReadMarks(db: Queryable, keys: Keyring, limit = 50): Promise<PendingReadMark[]> {
   const rows = (
-    await db.query<{ id: string; thread_id: string; platform: string; native_ref_encrypted: string | null; stale: boolean }>(
-      `SELECT r.id::text, r.thread_id, a.platform, t.native_ref_encrypted,
+    await db.query<{
+      id: string;
+      thread_id: string;
+      platform: string;
+      native_ref_encrypted: string | null;
+      up_to_sort_key: string;
+      stale: boolean;
+    }>(
+      `SELECT r.id::text, r.thread_id, a.platform, t.native_ref_encrypted, r.up_to_sort_key,
               EXISTS (SELECT 1 FROM message_entries e WHERE e.thread_id = r.thread_id AND e.deleted_at IS NULL AND e.sort_key > r.up_to_sort_key) AS stale
          FROM message_read_marks r JOIN message_threads t ON t.id = r.thread_id JOIN message_accounts a ON a.id = t.account_id
         WHERE r.status = 'pending' AND a.source = 'beeper' AND t.excluded_at IS NULL
@@ -133,6 +141,7 @@ export async function pendingReadMarks(db: Queryable, keys: Keyring, limit = 50)
       id: row.id,
       platform: row.platform,
       chat: decryptField(keys, row.native_ref_encrypted, `message_threads/${row.thread_id}/native`),
+      upTo: row.up_to_sort_key,
     });
   }
   return marks;

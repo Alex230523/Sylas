@@ -119,6 +119,8 @@ export default defineConfig({
     { name: "v7-mails-redaction", testMatch: "v7-mails-redaction.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-mails-enrichi", testMatch: "v7-mails-enrichi.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-mails-reponses", testMatch: "v7-mails-reponses.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Relève du Mac 2.1 : le vrai programme Python, un faux Beeper sur le port 23373.
+    { name: "v7-releve", testMatch: "v7-releve.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     {
       name: "v7-messages-reponse",
       testMatch: "v7-messages-reponse.spec.ts",

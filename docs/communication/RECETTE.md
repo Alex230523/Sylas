@@ -35,8 +35,8 @@ d'Alex ; **Non fait** = demandé par la V7, absent du code ; **Hors périmètre*
 | MSG6 | Synthèse rédigée, questions, décisions et échéances, « Rattraper » à partir de dix non-lus                                                | Non fait   | Le résumé cite des extraits : il montre « 10 h » puis « 11 h », il n'en conclut rien                                                                                                        |
 | MSG7 | Conversation en bulles, jours, nouveaux messages, recherche, Infos                                                                        | Testé      | `v7-messages`                                                                                                                                                                               |
 | MSG7 | Portraits, filtres d'un groupe, citations liées, sous-fils Slack                                                                          | Non fait   | —                                                                                                                                                                                           |
-| MSG8 | Lecture synchronisée ; rien depuis un résumé ou un aperçu                                                                                 | Bloqué     | Côté SYLAS testé (`messages-lecture.integration`) ; l'agent du Mac doit être mis à jour (`agent.py update`)                                                                                 |
-| MSG9 | Réponse : brouillon par fil, un seul envoi, vérification, réessai                                                                         | Bloqué     | Côté SYLAS testé (`messages-reponse.integration`) ; même mise à jour de l'agent, et droit d'envoi du jeton Beeper                                                                           |
+| MSG8 | Lecture synchronisée ; rien depuis un résumé ou un aperçu                                                                                 | À vérifier | Relève 2.1 (24/12) : `v7-releve` (vrai programme, faux Beeper) ; reste `agent.py update` puis `ecriture` sur le Mac                                                                         |
+| MSG9 | Réponse : brouillon par fil, un seul envoi, vérification, réessai                                                                         | À vérifier | Idem : `v7-releve`, `messages-reponse.integration` ; un essai réel par compte pendant `ecriture`                                                                                            |
 | MSG9 | Alertes par règle, tranquillité, gestes, état des plateformes                                                                             | À vérifier | `messages-alertes.integration`, `v7-messages-alertes` ; jamais essayé sur l'iPhone d'Alex                                                                                                   |
 | MSG9 | Vocaux, galerie, recherche de fichiers, traduction, changements de programme, promesses, décisions du groupe, envoi de pièces et mentions | Non fait   | Les critères de recette « vocal à 2× », « promesse répétée » et « changement de salle » n'ont donc pas pu être joués                                                                        |
 
@@ -87,16 +87,16 @@ d'Alex ; **Non fait** = demandé par la V7, absent du code ; **Hors périmètre*
 
 Rien de ce qui suit n'a été vérifié sur un vrai compte pendant la V7.
 
-| Source                                            | Ce que le code fait (faux service)                                         | Ce qui reste à vérifier ou à accorder                                                                |
-| ------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Gmail                                             | Lire, classer, archiver, corbeille, étoile, envoyer en HTML et avec pièces | Un premier envoi à soi-même ; secret OAuth à renouveler par Alex dans les réglages sécurisés         |
-| Outlook                                           | Idem                                                                       | Idem ; pièces limitées à 3 Mo                                                                        |
-| WhatsApp, Messenger, Instagram, LinkedIn (Beeper) | Lire dans les deux sens, groupes, marquer lu, envoyer                      | Seule l'ancienne relève (18/12) a été vue sur le Mac ; mettre à jour l'agent, puis autoriser l'envoi |
-| Slack                                             | Messages privés et mentions, en lecture seule                              | Canaux : `channels:read`, `groups:read` ; envoi : `chat:write`                                       |
-| iCloud Contacts                                   | Lire et écrire en gardant les champs inconnus                              | Une première modification validée, puis sa relecture sur l'iPhone                                    |
-| Agenda (iCloud, Google)                           | Invités lus, présence notée dans SYLAS seulement                           | De vraies invitations                                                                                |
-| Actual                                            | Relier une dépense déjà relevée                                            | Une vraie dépense                                                                                    |
-| iPhone                                            | Notifications discrètes, gestes, écrans à 390 px                           | L'appareil lui-même ; clavier ouvert dans une conversation                                           |
+| Source                                            | Ce que le code fait (faux service)                                         | Ce qui reste à vérifier ou à accorder                                                                     |
+| ------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Gmail                                             | Lire, classer, archiver, corbeille, étoile, envoyer en HTML et avec pièces | Un premier envoi à soi-même ; secret OAuth à renouveler par Alex dans les réglages sécurisés              |
+| Outlook                                           | Idem                                                                       | Idem ; pièces limitées à 3 Mo                                                                             |
+| WhatsApp, Messenger, Instagram, LinkedIn (Beeper) | Lire dans les deux sens, groupes, marquer lu, envoyer                      | Seule l'ancienne relève (18/12) a été vue sur le Mac ; lancer `agent.py update`, puis `agent.py ecriture` |
+| Slack                                             | Messages privés et mentions, en lecture seule                              | Canaux : `channels:read`, `groups:read` ; envoi : `chat:write`                                            |
+| iCloud Contacts                                   | Lire et écrire en gardant les champs inconnus                              | Une première modification validée, puis sa relecture sur l'iPhone                                         |
+| Agenda (iCloud, Google)                           | Invités lus, présence notée dans SYLAS seulement                           | De vraies invitations                                                                                     |
+| Actual                                            | Relier une dépense déjà relevée                                            | Une vraie dépense                                                                                         |
+| iPhone                                            | Notifications discrètes, gestes, écrans à 390 px                           | L'appareil lui-même ; clavier ouvert dans une conversation                                                |
 
 ## Écarts visuels encore visibles
 
@@ -125,7 +125,7 @@ Les captures (fictives) ne sont pas dans le dépôt : la dernière commande les 
 
 ## Pour finir la V7
 
-1. **Alex** : mettre à jour l'agent du Mac, accorder les droits Slack, renouveler le secret Google, puis décider du déploiement
+1. **Alex** : déployer, lancer `agent.py update` puis `agent.py ecriture` sur le Mac (relève 2.1, prête depuis le 24/12), accorder les droits Slack, renouveler le secret Google
    (la production est à l'étape 07).
 2. **Ensuite, un essai réel par source**, un message ou un mail à soi-même à la fois.
 3. **À choisir** : les lignes « Non fait » et « Partiel » ci-dessus. Aucune n'est commencée.
