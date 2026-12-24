@@ -1,8 +1,10 @@
 .layout {
   /* Les deux colonnes et leur poignée viennent de SplitPane (src/components/split-pane.tsx). */
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  /* Style Givre (lot 4) : une carte arrondie, presque opaque (le compositeur collant doit cacher ce qui défile). */
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
   overflow: hidden;
   min-height: 55vh;
 }

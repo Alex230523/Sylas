@@ -9237,6 +9237,54 @@ strong.pw-amount {
   height: 8px;
 }
 
+/* ── Mails, Messages et Contacts, style Givre (lot 4) ────────────────────── */
+/* Le menu des vues est posé sur le fond, sans cadre ; la liste et le fil ouvert sont deux cartes arrondies.
+   Les cartes restent presque opaques : leurs en-têtes collants doivent cacher ce qui défile dessous. */
+.mail-nav {
+  border: 0;
+  background: transparent;
+  padding: 6px 4px;
+}
+.mail-nav-list a,
+.mail-nav-group > summary,
+.mail-nav-subgroup > summary {
+  border-radius: var(--radius-small);
+}
+.mail-nav-list a:hover {
+  background: var(--tile);
+}
+.mail-nav-list a[aria-current="page"] {
+  background: var(--panel-raised);
+  box-shadow: var(--tile-shadow);
+}
+.mail-list-col,
+.mail-reader {
+  border-color: var(--card-edge);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: var(--card-shadow);
+}
+.mail-list-head {
+  padding: 18px 18px 12px;
+}
+.conv-row[aria-current="true"] {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+/* Contacts : la liste est une carte en verre, les cartes de personnes des tuiles. */
+.table-wrap:has(> .person-table) {
+  padding: 6px 18px 10px;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
+  background: var(--tile);
+  box-shadow: var(--card-shadow);
+}
+.person-card {
+  border-color: var(--tile-edge);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+}
+
 /* ── Aujourd'hui, style Givre (lot 2B) ───────────────────────────────────── */
 /* Habitudes en pastilles : « fait » est un V blanc sur vert ; le nom se lit dessous. */
 .habit-circles {
