@@ -110,6 +110,8 @@ export default defineConfig({
     { name: "messages", testMatch: "messages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 3A : colonne de droite des Tâches, grille de l'Agenda en carte.
     { name: "givre-pages", testMatch: "givre-pages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Liste de courses : rayons, mode magasin, souvent achetés.
+    { name: "courses", testMatch: "courses.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 5 : Sport, Santé et Finances.
     {
       name: "givre-sante-finances",

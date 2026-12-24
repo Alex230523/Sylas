@@ -191,18 +191,19 @@ Contenu externe toujours entre balises (`untrusted()`) ; l'IA qui lit un contenu
 
 ## Modèle de données (lot 03)
 
-| Table                                                                                 | Migration | Rôle                                                                                                               |
-| ------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| `crm_address_books`                                                                   | 0014      | Carnets iCloud : synchronisé, modifiable, carnet des nouvelles fiches                                              |
-| `crm_people`, `crm_emails`                                                            | 0014      | Une personne par élément `person` : champs synchronisés, champs du CRM, vCard brute, ETag ; adresses en minuscules |
-| `crm_organizations`                                                                   | 0014      | Une organisation par élément `organization` (nom de comparaison unique)                                            |
-| `crm_relationships`, `crm_interactions`                                               | 0014      | Relations typées entre deux personnes ; échanges (mails, rendez-vous, notes d'Alex)                                |
-| `crm_contact_outbox`                                                                  | 0014      | Changements à envoyer à iCloud, une opération en attente par personne                                              |
-| `health_treatments`, `health_intakes`                                                 | 0015      | Traitements (nom et consignes chiffrés, posologie, stock, épisode de stock bas) ; prises notées                    |
-| `health_conditions`, `health_vaccines`, `health_appointments`, `health_practitioners` | 0015      | Dossier de santé, chiffré champ par champ ; éléments `health_record` au titre générique                            |
-| `shopping_list_items`                                                                 | 0015      | Liste de courses (ajout d'Alex, ou de la règle de stock pour un complément non discret)                            |
-| `documents`, `document_files`                                                         | 0016      | Fiche d'un document (coffre ou Paperless) ; contenu chiffré d'un document du coffre, à part                        |
-| `document_imports`                                                                    | 0016      | Documents à ranger (pièces jointes, Raccourci) : fichier en attente chiffré, état, tâche Paperless                 |
+| Table                                                                                 | Migration    | Rôle                                                                                                               |
+| ------------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `crm_address_books`                                                                   | 0014         | Carnets iCloud : synchronisé, modifiable, carnet des nouvelles fiches                                              |
+| `crm_people`, `crm_emails`                                                            | 0014         | Une personne par élément `person` : champs synchronisés, champs du CRM, vCard brute, ETag ; adresses en minuscules |
+| `crm_organizations`                                                                   | 0014         | Une organisation par élément `organization` (nom de comparaison unique)                                            |
+| `crm_relationships`, `crm_interactions`                                               | 0014         | Relations typées entre deux personnes ; échanges (mails, rendez-vous, notes d'Alex)                                |
+| `crm_contact_outbox`                                                                  | 0014         | Changements à envoyer à iCloud, une opération en attente par personne                                              |
+| `health_treatments`, `health_intakes`                                                 | 0015         | Traitements (nom et consignes chiffrés, posologie, stock, épisode de stock bas) ; prises notées                    |
+| `health_conditions`, `health_vaccines`, `health_appointments`, `health_practitioners` | 0015         | Dossier de santé, chiffré champ par champ ; éléments `health_record` au titre générique                            |
+| `shopping_list_items`                                                                 | 0015         | Liste de courses (ajout d'Alex, ou de la règle de stock pour un complément non discret)                            |
+| `shopping_history`                                                                    | 202612241528 | « Souvent achetés » : une ligne par article coché, avec son nombre d'achats (la liste, elle, se vide)              |
+| `documents`, `document_files`                                                         | 0016         | Fiche d'un document (coffre ou Paperless) ; contenu chiffré d'un document du coffre, à part                        |
+| `document_imports`                                                                    | 0016         | Documents à ranger (pièces jointes, Raccourci) : fichier en attente chiffré, état, tâche Paperless                 |
 
 ### Contacts dans les deux sens ([ADR 0023](decisions/0023-contacts-deux-sens.md))
 

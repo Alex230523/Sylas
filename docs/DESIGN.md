@@ -204,6 +204,12 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Sport** : la page s'ouvre sur « Sport, cette semaine », le même composant que sur Aujourd'hui.
 - **Santé** : les habitudes du jour sont en pastilles (`compact`), comme sur Aujourd'hui.
 
+### Liste de courses : rayons et mode magasin
+
+- **Rayons** (`.aisle`) : un petit titre par rayon avec son nombre d'articles, dans l'ordre du magasin ; un rayon vide n'apparaît pas.
+- **Mode magasin** (`.shopping[data-store]`) : chaque article est une tuile de 60 px de haut au moins, texte en `--fs-lead`, case de 28 px ; `.shop-progress` donne « 3 sur 12 dans le panier » et une barre verte. Rien d'autre à l'écran que la liste.
+- **Souvent achetés** (`.frequent-list`) : des boutons de 44 px, « + Lait ».
+
 ## Apparence (Communication V7, étape 03)
 
 - **Réglages › Apparence** (`/reglages/apparence`) : thème Système (par défaut), Clair ou Sombre ; fond Aurore (par défaut), Brume, Uni ou une image importée (JPEG, PNG ou WebP, 4 Mo, recadrée au centre, privée, supprimable) ; transparence de 0 à 60 % (36 % par défaut depuis le style Givre). Chaque choix s'essaie sur la page même ; « Appliquer », « Annuler », « Réinitialiser ».

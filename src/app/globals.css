@@ -3856,6 +3856,64 @@ details > summary::-webkit-details-marker {
 .busy-warning {
   font-size: 13px;
 }
+/* ── Liste de courses : rayons, mode magasin, souvent achetés ───────────── */
+.aisle {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aisle > h3 {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: var(--text-soft);
+}
+.frequent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.frequent-list .btn {
+  min-height: 44px;
+}
+/* Mode magasin : la liste en grand, une ligne = une cible pour le pouce. */
+.shopping[data-store] .aisle > h3 {
+  font-size: var(--fs-body);
+}
+.shopping[data-store] .shop-row {
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius);
+  background: var(--tile);
+}
+.shopping[data-store] .shop-row .toggle {
+  flex: 1;
+  min-height: 60px;
+  padding: 8px 16px;
+  font-size: var(--fs-lead);
+  align-items: center;
+  gap: 14px;
+}
+.shopping[data-store] .shop-row .toggle input {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.shop-progress {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: var(--fs-title);
+}
+.shop-progress progress {
+  flex: 1 1 200px;
+  height: 10px;
+  accent-color: var(--success);
+}
 .week {
   border: 1px solid var(--border);
   background: var(--panel);
