@@ -206,6 +206,7 @@ const ACTIONS = {
   "messages.read_marks.list": messages.readMarksListAction,
   "messages.read_marks.report": messages.readMarksReportAction,
   "messages.media.request": messages.mediaRequestAction,
+  "messages.media.file": messages.mediaFileAction,
   "messages.media.list": messages.mediaListAction,
   "messages.media.store": messages.mediaStoreAction,
   "messages.media.report": messages.mediaFailuresAction,

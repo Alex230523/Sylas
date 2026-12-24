@@ -37,7 +37,7 @@ code existe.
 | MSG7  | Infos du groupe en fenêtre modale (seulement sur le bouton), filtres du groupe, menu des bulles                             | Absent                                                                    | 05    |
 | MSG8  | Lecture synchronisée dans les deux sens ; rien depuis un aperçu, un résumé ou un clic droit                                 | Absent (aucune écriture de lecture)                                       | 05    |
 | MSG9  | Éditeur au bas du fil, brouillon par fil, envoi vérifié ou « Copier » / « Ouvrir dans… »                                    | Absent (SYLAS n'envoie rien)                                              | 07    |
-| MSG9  | Vocaux (vitesses ≤ 2×, transcription locale), galerie, recherche de fichiers, traduction                                    | Partiel (12A : vocaux, galerie)                                           | 07    |
+| MSG9  | Vocaux (vitesses ≤ 2×, transcription locale), galerie, recherche de fichiers, traduction                                    | Partiel (12A : vocaux, galerie ; 12B : recherche de fichiers)             | 07    |
 | MSG9  | Changements de programme, « Ce que j'ai promis », Décisions du groupe                                                       | Absent                                                                    | 07–10 |
 | MSG9  | Notifications par règles, périodes de tranquillité, réponse iPhone, gestes                                                  | Livré (09E) ; photo et réaction impossibles, réponse iPhone par l'éditeur | 09    |
 | MSG9  | Réglages › Messages : tableau par plateforme et compte, Actualiser, Réessayer, Vérifier                                     | Livré (09E)                                                               | 09    |

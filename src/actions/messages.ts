@@ -10,6 +10,7 @@ import {
   requestMedia,
   storeMedia,
 } from "../domains/messages/medias";
+import { fileMedia, filingInput } from "../domains/messages/media-filing";
 import { linkInput, saveLinks } from "../domains/messages/links";
 import { relayReportInput, reportRelay } from "../domains/messages/relay";
 import { deleteShared, shareMessage, shareSchema } from "../domains/messages/shared";
@@ -243,6 +244,16 @@ export const mediaRequestAction = defineAction({
   agents: "forbidden",
   input: mediaRequestInput,
   run: (ctx, input) => requestMedia(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const mediaFileAction = defineAction({
+  name: "messages.media.file",
+  module: "messages",
+  summary: "Ranger dans Documents une pièce apportée d'une conversation",
+  effect: "create",
+  agents: "forbidden",
+  input: filingInput,
+  run: (ctx, input) => fileMedia(ctx.db, keyringOf(ctx), input, ctx.actor),
 });
 
 export const mediaListAction = defineAction({
