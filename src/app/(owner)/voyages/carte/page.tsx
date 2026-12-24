@@ -6,7 +6,16 @@ import { AtlasMap } from "@/components/travel/atlas-map";
 import { mapDirectory } from "@/lib/env";
 import { localDate } from "@/lib/time";
 import { countryName } from "@/domains/travel/countries";
+import { PLACE_KIND_LABELS } from "@/domains/travel/format";
 import { MAP_STATUS_LABELS, mapData } from "@/domains/travel/map";
+import {
+  countriesOfPins,
+  filterPins,
+  mapFilterActive,
+  mapFilterChoices,
+  mapFilterQuery,
+  parseMapFilter,
+} from "@/domains/travel/map-filter";
 import { baseMapStatus } from "@/domains/travel/map-files";
 import { loadAtlasFacts } from "@/domains/travel/atlas";
 import { pinsWouldOverlap } from "@/domains/travel/geo";
@@ -20,24 +29,36 @@ export const metadata = { title: "Carte" };
  * Grande carte (lot 6, ADR 0030) : un pin par lieu visité, un pin creux par
  * lieu prévu. Le fond de carte est sur le NAS ; s'il n'y est pas encore, la
  * page le dit et garde la liste des lieux (l'équivalent texte de la carte).
+ *
+ * Atlas, lot 9 : filtres par année, pays, sorte et statut, et vue globe. Le
+ * filtre est dans l'adresse (`?annee=2025&pays=MA&vue=globe`) : il s'applique
+ * à la carte ET aux listes, sans JavaScript, et se garde au rechargement.
  */
 const MAP_LAYER_FROM = 200;
 
 /** Les liaisons estimées des voyages commencés : entre étapes situées, dans l'ordre. */
-async function routesOf(pool: ReturnType<typeof getPool>, today: string) {
+async function routesOf(pool: ReturnType<typeof getPool>, today: string, year: number | null) {
   const facts = await loadAtlasFacts(pool);
   const places = new Map(facts.places.map((p) => [p.id, p]));
   return facts.trips
     .filter((t) => t.startsOn && t.startsOn <= today)
+    .filter((t) => year === null || Number(t.startsOn!.slice(0, 4)) === year || Number((t.endsOn ?? t.startsOn!).slice(0, 4)) === year)
     .map((t) => ({ id: t.id, title: t.title, coordinates: tripRoute(t, places) }))
     .filter((r) => r.coordinates.length >= 2);
 }
 
-export default async function MapPage() {
+export default async function MapPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
-  const [map, base] = await Promise.all([mapData(pool, today), baseMapStatus(mapDirectory())]);
+  const [all, base, params] = await Promise.all([mapData(pool, today), baseMapStatus(mapDirectory()), searchParams]);
+  const filter = parseMapFilter(params);
+  const filtered = mapFilterActive(filter);
+  const choices = mapFilterChoices(all.pins);
+  const shown = filterPins(all.pins, filter);
+  const map = { pins: shown, atlasCountries: filtered ? countriesOfPins(shown) : all.atlasCountries };
+  // Les liaisons relient des étapes : avec un filtre de pays, de sorte ou de statut, elles pointeraient vers des lieux cachés.
+  const withRoutes = filter.country === null && filter.kind === null && filter.statuses.length === 0;
   const pins: MapPinView[] = map.pins.map((p) => ({
     id: p.id,
     name: p.name,
@@ -84,11 +105,82 @@ export default async function MapPage() {
           </span>
         )}
       </div>
+      <form method="get" className="cluster" aria-label="Filtrer la carte" style={{ alignItems: "flex-end" }}>
+        <label className="field">
+          <span>Année</span>
+          <select className="select" name="annee" defaultValue={filter.year ?? ""}>
+            <option value="">Toutes</option>
+            {choices.years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Pays</span>
+          <select className="select" name="pays" defaultValue={filter.country ?? ""}>
+            <option value="">Tous</option>
+            {choices.countries
+              .map((code) => ({ code, name: countryName(code) }))
+              .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+              .map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Sorte</span>
+          <select className="select" name="sorte" defaultValue={filter.kind ?? ""}>
+            <option value="">Toutes</option>
+            {choices.kinds.map((k) => (
+              <option key={k} value={k}>
+                {PLACE_KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <fieldset className="cluster" style={{ border: 0, padding: 0, margin: 0 }}>
+          <legend className="tiny soft">Statut (aucun coché : tous)</legend>
+          {choices.statuses.map((s) => (
+            <label key={s} className="row" style={{ justifyContent: "flex-start", gap: 6, minHeight: 44 }}>
+              <input type="checkbox" name="statut" value={s} defaultChecked={filter.statuses.includes(s)} /> {MAP_STATUS_LABELS[s]}
+            </label>
+          ))}
+        </fieldset>
+        <label className="field">
+          <span>Vue</span>
+          <select className="select" name="vue" defaultValue={filter.globe ? "globe" : ""}>
+            <option value="">À plat</option>
+            <option value="globe">Globe</option>
+          </select>
+        </label>
+        <button type="submit" className="btn">
+          Afficher
+        </button>
+        {filtered && (
+          <Link className="btn" href={mapFilterQuery({ ...filter, year: null, country: null, kind: null, statuses: [] })}>
+            Tout afficher
+          </Link>
+        )}
+      </form>
+      <p id="carte-compte" role="status" className="tiny soft" style={{ margin: 0 }}>
+        {filtered
+          ? `${shown.length} lieu${shown.length > 1 ? "x" : ""} sur ${all.pins.length} avec ce filtre.${
+              filter.year !== null ? " Année : lieux dont la première ou la dernière visite datée y tombe." : ""
+            }`
+          : `${all.pins.length} lieu${all.pins.length > 1 ? "x" : ""} sur la carte.`}
+      </p>
       {base.installed ? (
         // Beaucoup de lieux, ou deux lieux qui se toucheraient (cibles de 24 px) : les lieux deviennent une couche groupée.
-        map.pins.length > MAP_LAYER_FROM || pinsWouldOverlap(map.pins) ? (
+        // Le globe n'existe que sur cette couche.
+        filter.globe || map.pins.length > MAP_LAYER_FROM || pinsWouldOverlap(map.pins) ? (
           <AtlasMap
             label="Carte des lieux visités et prévus"
+            globe={filter.globe}
+            refit
             points={map.pins.map((p, index) => ({
               id: p.id,
               name: p.name,
@@ -98,7 +190,7 @@ export default async function MapPage() {
               detail: pins[index]!.detail,
               href: `/voyages/lieux/${p.id}`,
             }))}
-            routes={await routesOf(pool, today)}
+            routes={withRoutes ? await routesOf(pool, today, filter.year) : []}
           />
         ) : (
           <WorldMap pins={pins} />
@@ -112,7 +204,9 @@ export default async function MapPage() {
       <div className="g">
         <Panel id="pays" title="Pays visités" aside={<b>{map.atlasCountries.length}</b>} span={4}>
           {map.atlasCountries.length === 0 ? (
-            <Empty>Aucun pays encore : un voyage passé, ses photos ou un lieu saisi en ajoutent.</Empty>
+            <Empty>
+              {filtered ? "Aucun pays avec ce filtre." : "Aucun pays encore : un voyage passé, ses photos ou un lieu saisi en ajoutent."}
+            </Empty>
           ) : (
             <ul className="list" style={{ gap: 6 }}>
               {map.atlasCountries.map((c) => (
@@ -128,7 +222,7 @@ export default async function MapPage() {
         </Panel>
         <Panel id="lieux-visites" title="Lieux visités" aside={<b>{visited.length}</b>} span={8}>
           {visited.length === 0 ? (
-            <Empty>Aucun lieu avec des coordonnées pour l&apos;instant.</Empty>
+            <Empty>{filtered ? "Aucun lieu visité avec ce filtre." : "Aucun lieu avec des coordonnées pour l'instant."}</Empty>
           ) : (
             <div className="table-wrap">
               <table className="table">

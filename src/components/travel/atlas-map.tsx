@@ -100,30 +100,39 @@ function popupContent(items: { name: string; status: string; detail: string; hre
   return box;
 }
 
-type MapHandle = { setPoints(points: readonly AtlasPoint[]): void; setRoutes(routes: readonly AtlasRoute[]): void; remove(): void };
+type MapHandle = {
+  setPoints(points: readonly AtlasPoint[]): void;
+  setRoutes(routes: readonly AtlasRoute[]): void;
+  setGlobe(globe: boolean): void;
+  remove(): void;
+};
 
 export function AtlasMap({
   points,
   routes = [],
   label,
   refit = false,
+  globe = false,
 }: {
   points: AtlasPoint[];
   routes?: AtlasRoute[];
   label: string;
   /** Recadrer à chaque changement de points (une liste filtrée) ; sinon le cadre de départ est gardé (une relecture). */
   refit?: boolean;
+  /** La Terre en sphère plutôt qu'à plat : mêmes lieux, mêmes groupes. */
+  globe?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const handle = useRef<MapHandle | null>(null);
-  const latest = useRef({ points, routes });
+  const latest = useRef({ points, routes, globe });
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    latest.current = { points, routes };
+    latest.current = { points, routes, globe };
     handle.current?.setPoints(points);
     handle.current?.setRoutes(routes);
-  }, [points, routes]);
+    handle.current?.setGlobe(globe);
+  }, [points, routes, globe]);
 
   useEffect(() => {
     let cancelled = false;
@@ -303,17 +312,27 @@ export function AtlasMap({
           setRoutes(list) {
             (map.getSource("routes") as import("maplibre-gl").GeoJSONSource).setData(toLines(list));
           },
+          setGlobe(on) {
+            map.setProjection({ type: on ? "globe" : "mercator" });
+            element.dataset.projection = on ? "globe" : "mercator";
+          },
           remove() {
             map.remove();
             maplibre.removeProtocol("pmtiles");
           },
         };
+        handle.current.setGlobe(latest.current.globe);
         element.dataset.points = String(latest.current.points.length);
         element.dataset.ready = "";
       });
       // Démonté avant la fin du chargement : on nettoie quand même.
       if (!handle.current)
-        handle.current = { setPoints() {}, setRoutes() {}, remove: () => (map.remove(), maplibre.removeProtocol("pmtiles")) };
+        handle.current = {
+          setPoints() {},
+          setRoutes() {},
+          setGlobe() {},
+          remove: () => (map.remove(), maplibre.removeProtocol("pmtiles")),
+        };
     })().catch(() => {
       if (!cancelled) setFailed(true);
     });

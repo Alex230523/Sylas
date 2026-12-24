@@ -126,6 +126,35 @@ test("carte : au-delà de 200 lieux, une couche groupée qui s'ouvre au clic", a
   expect(errors).toEqual([]);
 });
 
+test("carte : vue globe et filtre, la couche suit sans se remonter", async () => {
+  await page.goto("/voyages/carte?vue=globe");
+  const map = page.getByRole("region", { name: "Carte des lieux visités et prévus" });
+  await expect(map).toHaveAttribute("data-ready", "", { timeout: 30_000 });
+  await expect(map).toHaveAttribute("data-projection", "globe");
+  const all = await number(map, "points");
+  expect(all).toBeGreaterThanOrEqual(274);
+  await page.screenshot({ path: "test-results/atlas-carte-globe.png" });
+
+  // Un filtre de statut : moins de points dans la même carte, le globe est gardé.
+  const form = page.getByRole("form", { name: "Filtrer la carte" });
+  await form.getByLabel("visité", { exact: true }).check();
+  await form.getByRole("button", { name: "Afficher" }).click();
+  await expect(page).toHaveURL(/statut=visited.*vue=globe/);
+  await expect(map).toHaveAttribute("data-ready", "", { timeout: 30_000 });
+  await expect.poll(() => number(map, "points")).toBeLessThan(all);
+  await expect.poll(() => number(map, "points")).toBeGreaterThan(0);
+  await expect(map).toHaveAttribute("data-projection", "globe");
+
+  // Retour à plat, sans filtre : tous les lieux, donc toujours la couche groupée.
+  await form.getByLabel("visité", { exact: true }).uncheck();
+  await form.getByLabel("Vue").selectOption("");
+  await form.getByRole("button", { name: "Afficher" }).click();
+  await expect(map).toHaveAttribute("data-projection", "mercator", { timeout: 30_000 });
+  await expect.poll(() => number(map, "points")).toBe(all);
+  await expectNoA11yViolations(page);
+  expect(errors).toEqual([]);
+});
+
 test("chronologie : la relecture dessine les lieux et les liaisons jusqu'au curseur", async () => {
   await page.goto("/voyages/chronologie");
   const map = page.getByRole("region", { name: "Carte de la relecture" });

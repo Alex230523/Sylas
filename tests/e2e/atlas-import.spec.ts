@@ -119,6 +119,47 @@ test("importer : confirmation des lieux sans date avec une exception, import, ca
   await expect(cabo).toContainText("Visité, sans date");
 });
 
+test("carte : filtres par pays, année et statut, gardés dans l'adresse, sans fond de carte", async () => {
+  await page.goto("/voyages/carte");
+  const form = page.getByRole("form", { name: "Filtrer la carte" });
+  const status = page.locator("#carte-compte");
+  await expect(status).toHaveText("6 lieux sur la carte.");
+
+  await form.getByLabel("Pays").selectOption({ label: "Belgique" });
+  await form.getByRole("button", { name: "Afficher" }).click();
+  await expect(page).toHaveURL(/pays=BE/);
+  await expect(status).toContainText("3 lieux sur 6 avec ce filtre.");
+  await expect(page.locator("#pays")).toContainText("Belgique");
+  await expect(page.locator("#pays")).not.toContainText("Maroc");
+  await expect(page.locator("#lieux-visites")).not.toContainText("Tanja Fictive");
+  await expectNoA11yViolations(page);
+  // Le filtre est dans l'adresse : un rechargement le garde.
+  await page.reload();
+  await expect(form.getByLabel("Pays")).toHaveValue("BE");
+  await expect(status).toContainText("3 lieux sur 6");
+
+  await form.getByLabel("Pays").selectOption("");
+  await form.getByLabel("Année").selectOption("2025");
+  await form.getByRole("button", { name: "Afficher" }).click();
+  await expect(status).toContainText("2 lieux sur 6 avec ce filtre. Année : lieux dont la première ou la dernière visite datée y tombe.");
+  await expect(page.locator("#lieux-visites")).toContainText("Tanja Fictive");
+  await expect(page.locator("#lieux-visites")).not.toContainText("Valdor");
+
+  await form.getByLabel("Année").selectOption("");
+  await form.getByLabel("visité, sans date").check();
+  await form.getByRole("button", { name: "Afficher" }).click();
+  await expect(page).toHaveURL(/statut=confirmed/);
+  await expect(status).toContainText("4 lieux sur 6");
+  await expect(page.locator("#lieux-visites")).toContainText("Cabo Azul");
+  await expect(page.locator("#lieux-visites")).not.toContainText("Tanja Fictive");
+
+  await page.getByRole("link", { name: "Tout afficher" }).click();
+  await expect(status).toHaveText("6 lieux sur la carte.");
+  // Une valeur inconnue dans l'adresse est ignorée.
+  await page.goto("/voyages/carte?pays=ZZ&annee=abc&statut=inconnu");
+  await expect(status).toHaveText("6 lieux sur la carte.");
+});
+
 test("statistiques et chronologie : chaque chiffre s'ouvre, les lieux sans date restent hors des années", async () => {
   await page.goto("/voyages/statistiques");
   await expect(page.getByRole("heading", { name: "Statistiques", level: 1 })).toBeVisible();

@@ -101,6 +101,14 @@ Quatre règles au centre d'automatisations (`src/automations/travel-reminders.ts
 
 Ce qui a été rappelé est retenu dans `travel_reminders` (une sorte et une clé, aucun contenu). « Avant un départ » ne retient rien tant qu'il n'y a personne à signaler : une fiche ajoutée le lendemain compte encore. Carnet éteint : la règle ne tourne pas.
 
+## Lot 9 — filtres de la carte et vue globe
+
+- **Filtres** (`src/domains/travel/map-filter.ts`, pur) : année, pays, sorte, statut (plusieurs à la fois). Ils s'appliquent à la carte **et** aux listes en dessous (pays visités, lieux visités, à confirmer, souhaits, prévus), et marchent sans fond de carte et sans JavaScript : c'est un formulaire dont le résultat est dans l'adresse (`/voyages/carte?annee=2025&pays=MA&statut=visited`). Un rechargement ou un lien garde le filtre. Une ligne dit combien de lieux sont affichés sur combien.
+- **Année** : un lieu ne garde que son premier et son dernier jour de visite ; il répond à une année si l'un des deux y tombe, pas pour les années entre les deux. Un lieu sans date ne répond à aucune année. La page le rappelle quand ce filtre est actif.
+- **Listes de choix** : seulement ce qui existe dans les lieux d'Alex (années, pays, sortes, statuts présents). Une valeur inconnue dans l'adresse est ignorée.
+- **Liaisons** : avec un filtre d'année, seules celles des voyages de cette année ; avec un filtre de pays, de sorte ou de statut, aucune (elles pointeraient vers des lieux cachés).
+- **Globe** : « Vue › Globe » passe la carte en sphère (`vue=globe`), mêmes groupes et mêmes clics ; le choix est gardé avec les filtres. Le globe utilise toujours la couche groupée, même sous 200 lieux.
+
 ## Migration
 
 `202612241717_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`, `trip_companions`, `travel_year_reviews`, `travel_import_deposits`, `travel_import_watch`, `travel_reminders` ; portée de jeton `voyages`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
@@ -126,21 +134,23 @@ Ce qui a été rappelé est retenu dans `travel_reminders` (une sorte et une cl�
 
 - Lot 8 — intégration `tests/integration/atlas-rappels.integration.ts` (7) : départ sans personne sur la route, départ signalé une fois sans titre ni nom, carnet éteint, retour (sans import, à blanc, une fois, ni trop ancien ni du jour), atlas à relire une fois par mois, dépôt ancien compté, dépôt signalé une fois par le moteur et pas pour un dépôt sans nouveauté, essai à blanc sans écriture.
 
+- Lot 9 — unitaires `tests/unit/atlas-map-filter.test.ts` (7) : sans filtre, année (première ou dernière visite, jamais entre les deux), combinaisons, valeurs inconnues ignorées, choix proposés, pays d'une liste filtrée, adresse relue à l'identique. Bout en bout : filtres par pays, année et statut sans fond de carte, rechargement, « Tout afficher », axe ; avec un fond posé, globe, filtre qui réduit les points de la couche, retour à plat.
+
 Résultats : `npm run check`, `npm run test:integration`, `npm run db:check -- origin/main`, et `npm run test:e2e -- --project=atlas-import` (26 tests avec `socle`) passent. **La chaîne de bout en bout complète n'a pas été lancée ici** (seulement `socle` et `atlas-import`) : la CI de la pull request la joue.
 
 ## Ce qui reste, dans l'ordre du prompt
 
-| Lot                                        | État                                             | Ce qui manque                                                                                                                                                                        |
-| ------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Dossier iCloud surveillé                   | livré (lot 6), **agent jamais lancé sur un Mac** | À essayer sur le Mac : droits d'accès à iCloud Drive pour le service, réveil par `WatchPaths`. Pas de page « Réglages › Connecteurs » : l'état est dans Voyages › Sources et imports |
-| Statistiques manquantes                    | à faire                                          | Capitales et Méditerranée (référentiels), budget (Finances), souvenirs (Immich), frontières, âge à la découverte                                                                     |
-| Carte : globe, filtres, couleurs réglables | à faire                                          | Vue globe, filtres par année, pays, type et statut sur la carte, couleurs modifiables, sélection gardée d'une vue à l'autre ; fluidité à 10 000 points à mesurer sur le M1 Pro       |
-| Fond de carte guidé, sans NAS              | à faire                                          | Le chemin du fond est déjà réglable ; manque l'installation guidée (poids, licence, zoom)                                                                                            |
-| Fiche : souvenirs et souhaits détaillés    | à faire                                          | Photos, dépenses, météo, évaluation, favori ; priorité, saison, budget et tâches d'un souhait                                                                                        |
-| Réseau : rappels                           | à faire                                          | Pas de date de confirmation pour une adresse (le carnet n'en garde pas) ; pas de « relations masquées » dans le carnet ; rappel avant un départ non automatisé                       |
-| Bilan : images et vidéo                    | à faire                                          | Cartes PNG, vidéo silencieuse, photo de couverture au choix ; activités sportives dans « Moments »                                                                                   |
-| Automatisations                            | livré (lot 8)                                    | Pas de règle « par import » : l'import est déjà un geste d'Alex, avec son compte rendu. Les nouveaux pays d'un import ne donnent pas encore de trophée                               |
-| Exports en image                           | à faire                                          | PDF, PNG haute résolution et SVG d'une carte mondiale, annuelle, régionale ou par voyage                                                                                             |
+| Lot                                     | État                                             | Ce qui manque                                                                                                                                                                        |
+| --------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dossier iCloud surveillé                | livré (lot 6), **agent jamais lancé sur un Mac** | À essayer sur le Mac : droits d'accès à iCloud Drive pour le service, réveil par `WatchPaths`. Pas de page « Réglages › Connecteurs » : l'état est dans Voyages › Sources et imports |
+| Statistiques manquantes                 | à faire                                          | Capitales et Méditerranée (référentiels), budget (Finances), souvenirs (Immich), frontières, âge à la découverte                                                                     |
+| Carte : couleurs réglables              | à faire                                          | Couleurs modifiables par statut ; filtres et globe livrés au lot 9 ; fluidité à 10 000 points à mesurer sur le M1 Pro ; allure du globe avec un fond mondial complet jamais vue      |
+| Fond de carte guidé, sans NAS           | à faire                                          | Le chemin du fond est déjà réglable ; manque l'installation guidée (poids, licence, zoom)                                                                                            |
+| Fiche : souvenirs et souhaits détaillés | à faire                                          | Photos, dépenses, météo, évaluation, favori ; priorité, saison, budget et tâches d'un souhait                                                                                        |
+| Réseau : rappels                        | à faire                                          | Pas de date de confirmation pour une adresse (le carnet n'en garde pas) ; pas de « relations masquées » dans le carnet ; rappel avant un départ non automatisé                       |
+| Bilan : images et vidéo                 | à faire                                          | Cartes PNG, vidéo silencieuse, photo de couverture au choix ; activités sportives dans « Moments »                                                                                   |
+| Automatisations                         | livré (lot 8)                                    | Pas de règle « par import » : l'import est déjà un geste d'Alex, avec son compte rendu. Les nouveaux pays d'un import ne donnent pas encore de trophée                               |
+| Exports en image                        | à faire                                          | PDF, PNG haute résolution et SVG d'une carte mondiale, annuelle, régionale ou par voyage                                                                                             |
 
 ## Limites connues de ce lot
 

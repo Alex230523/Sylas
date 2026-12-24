@@ -30,6 +30,7 @@ L'export. Dans l'application : « Export Your Pins & Trips as CSV Files » (tuto
 - **Mon réseau** : sur la fiche d'un voyage, « Noter un accompagnant » (tout le voyage ou une étape). Voyages › Réseau montre alors, pays par pays, qui y habite, qui tu y as rencontré et avec qui tu y as voyagé. Une rencontre n'est placée que si son lieu porte le nom d'un lieu de Voyages ou d'un pays.
 - **Mon année** : Voyages › Mon année. Choisis l'année, lis le diaporama ou la version complète, règle l'ordre, le titre et ta conclusion. « Aperçu de partage » retire le budget et les noms ; « Imprimer ou enregistrer en PDF » en fait un fichier. Rien n'est publié.
 
+- **Filtrer la carte** : Voyages › Carte, choisis une année, un pays, une sorte ou des statuts, puis « Afficher ». La carte et les listes suivent ; l'adresse garde le filtre. « Vue › Globe » montre la Terre en sphère (avec un fond de carte posé).
 - **Fiche d'un lieu** : clique sur un lieu (carte, Lieux, un chiffre) pour voir ses visites, ses personnes, sa provenance d'origine et ses voisins.
 - **Exporter** : Voyages › Sources et imports › Exporter mes voyages. CSV, JSON, GeoJSON ou KML ; la colonne « Expurgé » donne une version à montrer (lieux visités, positions arrondies, sans note).
 
