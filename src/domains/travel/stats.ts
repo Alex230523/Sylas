@@ -137,10 +137,10 @@ const median = (values: number[]) => {
   return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 };
 
-type Visit = { place: AtlasPlace; from: string; to: string; tripId: string | null };
+export type Visit = { place: AtlasPlace; from: string; to: string; tripId: string | null };
 
 /** Toutes les visites datées et passées : étapes des voyages commencés, puis jours de visite des lieux hors voyage. */
-function datedVisits(facts: AtlasFacts, today: string): Visit[] {
+export function datedVisits(facts: AtlasFacts, today: string): Visit[] {
   const places = new Map(facts.places.map((p) => [p.id, p]));
   const visits: Visit[] = [];
   const inTrip = new Set<string>();

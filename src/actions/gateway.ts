@@ -47,6 +47,7 @@ export const AGENT_READS: Record<string, string> = {
   colis: "mails",
   mega_hub: "mega-hub",
   documents: "documents",
+  voyages: "voyages",
 };
 
 export type AgentActionSpec = {

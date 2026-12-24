@@ -81,6 +81,13 @@ Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se pr�
 - **Docker et iCloud** : le conteneur n'a aucun accès à iCloud. C'est le service du Mac qui pousse, et il ne lit que ce dossier, sans suivre les liens ni descendre dans les sous-dossiers. Il ne supprime jamais un fichier.
 - **Cœur** : `src/domains/travel/pin-traveler-deposits.ts` ; actions `travel.import.deposit`, `travel.deposit.apply`, `travel.deposit.dismiss`, `travel.watch.pause` ; événements `travel.import_deposited` et `travel.watch_changed` (des comptes) ; audit `travel.deposit_dismissed`. Un lot né d'un dépôt porte le mode « dossier surveillé » et s'annule comme un autre.
 
+## Lot 7 — l'assistant lit l'atlas
+
+- **Outil « voyages »** (lecture seule, `src/domains/travel/answers.ts`) : « resume » (pays, continents, Union européenne, lieux, voyages, nuits, kilomètres), « pays » (jours et nuits documentés, première et dernière visite datée), « lieu » (statut et visites), « annee », « souhaits ». Les chiffres sont ceux de Voyages › Statistiques : l'assistant ne calcule rien.
+- **Jours dans un pays** : jours du calendrier couverts par les étapes datées et les jours de visite, chacun compté une fois ; un séjour en cours s'arrête à aujourd'hui, un voyage à venir ne compte pas. Sans visite datée, la réponse dit « INCONNU », jamais zéro ; les lieux confirmés sans date et « à confirmer » sont annoncés à part.
+- **Texte importé** : une réponse faite de chiffres, de dates et de noms de pays du référentiel ne marque pas la conversation. Dès qu'elle rend des noms de lieux ou de voyages (détail d'un pays, lieu, souhaits), elle part entre `<donnees_externes>` et la conversation est marquée : propositions et actions y sont bloquées, comme après la lecture d'un mail.
+- **Agents** : l'outil est ouvert aux agents qui ont le module Voyages (`AGENT_READS`). Module éteint : rien n'est lu. Prompt `assistant-v3`.
+
 ## Migration
 
 `202612241717_atlas_pin_traveler.sql` : sortes `country` et `region`, source `pin_traveler`, colonne `places.presence`, tables `travel_import_batches`, `travel_import_files`, `travel_import_refs`, `trip_companions`, `travel_year_reviews`, `travel_import_deposits`, `travel_import_watch` ; portée de jeton `voyages`. Retour arrière manuel décrit en tête du fichier. **Pas appliquée en production.**
@@ -102,6 +109,8 @@ Avec les trois seuls CSV, le bilan 2025 montre trois étapes et 11 nuits, se pr�
 
 - Lot 6 — Python `mac/voyages/test_agent.py` (13, dossiers temporaires et réponses simulées, joué par la CI) : fichier stable avant envoi, fichier encore en écriture ou pas descendu d'iCloud, liens et sous-dossiers ignorés, refus rangé dans « Erreurs », SYLAS injoignable ou suspendu → fichiers laissés en place puis réessai, fichier trop gros ou illisible, plus de six fichiers, BOM, deux rangements la même seconde, état sans jeton ni contenu. Intégration `tests/integration/atlas-depots.integration.ts` (11) : dépôt sans écriture, doublon, aperçu, jeton limité au dépôt, validation (lot « dossier surveillé », texte effacé), annulation du lot, rien de nouveau, écarté, fichier étranger, suspension, jeton de portée. Bout en bout : jeton créé dans Réglages, dépôt par l'API, aperçu, validation, dépôt écarté, suspension, axe.
 
+- Lot 7 — unitaires `tests/unit/atlas-answers.test.ts` (12) : jours comptés une fois, pays en français, en anglais ou par code, durée inconnue, pays à confirmer ou absent, voyage à venir, séjour en cours, homonymes non tranchés, année, résumé, souhaits, texte hostile jamais rendu hors balises. Intégration `tests/integration/atlas-assistant.integration.ts` (7) : l'outil sur une base importée, conversation marquée ou non, paramètres invalides, aucune écriture, module éteint.
+
 Résultats : `npm run check`, `npm run test:integration`, `npm run db:check -- origin/main`, et `npm run test:e2e -- --project=atlas-import` (26 tests avec `socle`) passent. **La chaîne de bout en bout complète n'a pas été lancée ici** (seulement `socle` et `atlas-import`) : la CI de la pull request la joue.
 
 ## Ce qui reste, dans l'ordre du prompt
@@ -115,7 +124,7 @@ Résultats : `npm run check`, `npm run test:integration`, `npm run db:check -- o
 | Fiche : souvenirs et souhaits détaillés    | à faire                                          | Photos, dépenses, météo, évaluation, favori ; priorité, saison, budget et tâches d'un souhait                                                                                        |
 | Réseau : rappels                           | à faire                                          | Pas de date de confirmation pour une adresse (le carnet n'en garde pas) ; pas de « relations masquées » dans le carnet ; rappel avant un départ non automatisé                       |
 | Bilan : images et vidéo                    | à faire                                          | Cartes PNG, vidéo silencieuse, photo de couverture au choix ; activités sportives dans « Moments »                                                                                   |
-| Automatisations, outils de l'assistant     | à faire                                          |                                                                                                                                                                                      |
+| Automatisations                            | à faire                                          | Par import, à la réception d'un dépôt, avant un départ et après un retour, périodiques                                                                                               |
 | Exports en image                           | à faire                                          | PDF, PNG haute résolution et SVG d'une carte mondiale, annuelle, régionale ou par voyage                                                                                             |
 
 ## Limites connues de ce lot

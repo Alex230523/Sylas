@@ -18,6 +18,9 @@ import { fetchWeather, weatherSentence, type WeatherDeps } from "./weather";
 import type { Keyring } from "../../lib/crypto/field-encryption";
 import { CATEGORIES } from "../documents/format";
 import { searchDocumentInsights } from "../documents/reading";
+import { isModuleEnabled } from "../../lib/modules/settings";
+import { answerAtlas, type AtlasQuestion } from "../travel/answers";
+import { loadAtlasFacts } from "../travel/atlas";
 
 /**
  * Exécution des outils de l'assistant (définitions et consignes :
@@ -152,6 +155,33 @@ async function readTool(name: string, input: Record<string, unknown>, ctx: ToolC
         .join("\n\n");
       // Lu dans des fichiers venus d'ailleurs : une donnée, jamais un ordre (la conversation est marquée).
       return { content: untrusted("donnees_externes", text), external: true };
+    }
+    case "voyages": {
+      const p = z
+        .object({
+          sujet: z.enum(["resume", "pays", "lieu", "annee", "souhaits"]).default("resume"),
+          pays: z.preprocess(empty, z.string().trim().min(2).max(80).nullable().default(null)),
+          lieu: z.preprocess(empty, z.string().trim().min(1).max(120).nullable().default(null)),
+          annee: z.preprocess(empty, z.coerce.number().int().min(1850).max(2200).nullable().default(null)),
+          detail: z.preprocess((v) => v === true || v === "true", z.boolean()),
+        })
+        .parse(input);
+      if (!(await isModuleEnabled(ctx.pool, "voyages"))) return { content: "Le module Voyages est éteint.", isError: true };
+      let question: AtlasQuestion;
+      if (p.sujet === "pays") {
+        if (!p.pays) return { content: "Erreur : « pays » attendu (nom ou code à deux lettres).", isError: true };
+        question = { about: "country", country: p.pays, detail: p.detail };
+      } else if (p.sujet === "lieu") {
+        if (!p.lieu) return { content: "Erreur : « lieu » attendu.", isError: true };
+        question = { about: "place", place: p.lieu };
+      } else if (p.sujet === "annee") {
+        if (!p.annee) return { content: "Erreur : « annee » attendue.", isError: true };
+        question = { about: "year", year: p.annee };
+      } else question = { about: p.sujet === "souhaits" ? "wishlist" : "summary" };
+      const answer = answerAtlas(await loadAtlasFacts(ctx.pool), question, today);
+      // Les noms de lieux et de voyages peuvent venir d'un import : une donnée, jamais un ordre (la conversation est marquée).
+      // Les chiffres, les dates et les noms de pays du référentiel sont calculés par SYLAS : ils ne marquent rien.
+      return answer.sensitive ? { content: untrusted("donnees_externes", answer.text), external: true } : { content: answer.text };
     }
     case "meteo": {
       const settings = await getAiSettings(ctx.pool);
