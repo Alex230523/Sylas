@@ -99,6 +99,13 @@ export default defineConfig({
     { name: "messages", testMatch: "messages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Style Givre, lot 3A : colonne de droite des Tâches, grille de l'Agenda en carte.
     { name: "givre-pages", testMatch: "givre-pages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Style Givre, lot 5 : Sport, Santé et Finances.
+    {
+      name: "givre-sante-finances",
+      testMatch: "givre-sante-finances.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Communication V7, étape 03 : thème, fond, verre, rail, poignée ; rend l'apparence d'origine à la fin.
     { name: "v7-apparence", testMatch: "v7-apparence.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Communication V7, étape 04A : annuaire, fiche à trois vues, organisations suivies, exports.
