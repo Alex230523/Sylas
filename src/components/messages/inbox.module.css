@@ -294,3 +294,14 @@
   color: var(--accent);
   background: var(--accent-soft);
 }
+/* De 1 024 à 1 279 px avec le menu ouvert : la liste ou la conversation, jamais les deux coupées. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :global(.messages-workspace[data-menu="ouvert"]) .detail .back {
+    display: inline-flex;
+    align-self: flex-start;
+  }
+  :global(.messages-workspace[data-menu="ouvert"]) .layout[data-open="no"] .detail,
+  :global(.messages-workspace[data-menu="ouvert"]) .layout[data-open="yes"] .list {
+    display: none;
+  }
+}

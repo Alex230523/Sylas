@@ -143,6 +143,8 @@ export default defineConfig({
     },
     { name: "v7-transformer", testMatch: "v7-transformer.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-relations", testMatch: "v7-relations.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 10D : recette transversale (parcours de référence, largeurs, zoom, thème sombre, contenus difficiles).
+    { name: "v7-recette", testMatch: "v7-recette.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-suivis", testMatch: "v7-suivis.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Plan unique 45 : recette des 18 vues sur les données de démonstration, en dernier (elle sème la démonstration).
     { name: "recette", testMatch: "recette.spec.ts", dependencies: ["captures", "plan-07"], use: { ...devices["Desktop Chrome"] } },

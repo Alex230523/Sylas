@@ -79,7 +79,13 @@ export function ThreadView({ messages, initiallyOpen }: { messages: ThreadMessag
     const node = target ? document.getElementById(`message-${target}`) : null;
     if (node && node !== anchor.current) {
       anchor.current = node;
-      node.scrollIntoView({ block: "start" });
+      // Le premier message est déjà sous l'objet et les actions du fil : y défiler les cacherait.
+      if (target === messages[0]?.id) return;
+      // Sur ordinateur, seule la colonne de lecture défile ; sur téléphone, où elle n'a pas de défilement propre, la page.
+      const reader = node.closest<HTMLElement>(".mail-reader");
+      if (reader && /auto|scroll/.test(getComputedStyle(reader).overflowY) && reader.scrollHeight > reader.clientHeight)
+        reader.scrollTop += node.getBoundingClientRect().top - reader.getBoundingClientRect().top - 12;
+      else node.scrollIntoView({ block: "start" });
     }
   }, [firstUnread, messages]);
 

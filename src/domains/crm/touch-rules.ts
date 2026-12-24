@@ -17,6 +17,9 @@ export const RESET_ON = {
 } as const;
 export type ResetOn = keyof typeof RESET_ON;
 export const CADENCES = [14, 30, 60, 90, 180, 365] as const;
+/** Lu par la fiche (rendue par le serveur) et par la carte du rappel (navigateur) : le texte vit donc ici, pas dans la carte. */
+export const cadenceLabel = (days: number) =>
+  days % 365 === 0 ? (days === 365 ? "une fois par an" : `tous les ${days / 365} ans`) : `tous les ${days} jours`;
 
 export type Contacts = { lastExchange: Date | null; lastEncounter: Date | null; lastAny: Date | null };
 export type TouchState = "due" | "waiting" | "snoozed" | "paused";

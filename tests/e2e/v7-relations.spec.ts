@@ -205,6 +205,9 @@ test("préparer un rendez-vous : personnes, dernier échange, objectif privé ga
   await page.getByLabel("Ce que tu veux obtenir de ce rendez-vous").fill("Fixer les dates");
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByText("Objectif enregistré.")).toBeVisible();
+  // La confirmation reste après le rafraîchissement de la page (elle disparaissait avec le formulaire recréé).
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText("Objectif enregistré.")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Ce que tu veux obtenir de ce rendez-vous")).toHaveValue("Fixer les dates");
   await expectNoA11yViolations(page);

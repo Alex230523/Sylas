@@ -262,6 +262,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="mail-workspace" data-open={conversation ? "yes" : "no"}>
+      {conversation && <h1 className="sr mail-reading-title">Mails</h1>}
       <nav className="mail-nav" aria-label="Vues des mails">
         <div className="mail-nav-head">
           <h1 className="page-title">Mails</h1>

@@ -111,7 +111,8 @@ jobs:
   bout-en-bout:
     name: Bout en bout (Playwright)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Le parcours complet prend 18 à 25 min ; un exécuteur lent (installation de Chromium comprise) dépassait 30 min.
+    timeout-minutes: 45
     services:
       postgres:
         image: pgvector/pgvector:1.0.0-pg18-trixie
