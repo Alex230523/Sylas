@@ -29,3 +29,10 @@ Deuxième partie du reste de MSG9 ([recette V7](../communication/RECETTE.md)).
 - « Ranger » sur une pièce de **mail** garde son fonctionnement d'avant : ni titre ni projet demandés.
 - Slack ne donne que des noms de fichiers. Non vérifié avec de vrais comptes.
 - Transcription, traduction, changements de programme, promesses, décisions du groupe.
+
+## Tests rendus fiables au passage
+
+- `v7-messages-alertes` : le geste du bord déclenchait parfois la « page précédente » de Chrome, et un défilement laissait la ligne
+  sous la barre du bas (le doigt touchait « + »). Le test vérifie maintenant que la page est active et que le doigt touche la ligne.
+- `v7-mails-regles` : la barre « Annuler » d'un geste précédent (20 s) recevait le clic. Le test attend celle du geste en cours.
+- Aucune vérification retirée, aucun changement dans l'application.

@@ -176,6 +176,8 @@ test("sur un téléphone, les fenêtres tiennent dans l'écran, en sombre aussi"
   // « Annuler » ne se cache pas derrière la barre du bas.
   await page.goto(`${inbox}&fil=${ids.club1}`);
   await page.getByRole("group", { name: "Actions du fil" }).getByRole("button", { name: "Archiver" }).click();
+  // Un geste d'un test précédent peut encore s'annuler (20 s) : attendre la barre de celui-ci avant de cliquer.
+  await expect(page.locator(".undo-bar")).toContainText("1 mail archivé");
   await page.locator(".undo-bar").getByRole("button", { name: "Annuler" }).click();
   await expect.poll(() => folder("club1")).toBe("inbox");
   await page.emulateMedia({ reducedMotion: "reduce" });

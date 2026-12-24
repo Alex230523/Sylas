@@ -70,9 +70,16 @@ test.afterAll(async () => {
 
 /** Un vrai geste tactile du navigateur, en plusieurs mouvements. */
 async function swipe(target: Locator, dx: number, dy = 0, startX?: number) {
-  await target.scrollIntoViewIfNeeded();
-  const box = (await target.boundingBox())!;
-  const from = { x: startX ?? box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 30) };
+  let from = { x: 0, y: 0 };
+  // Un geste précédent peut laisser la page défiler et la cible sous la barre du bas : le doigt doit toucher la cible elle-même.
+  await expect(async () => {
+    await target.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const box = (await target.boundingBox())!;
+    from = { x: startX ?? box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 30) };
+    expect(await target.evaluate((el, at) => el.contains(document.elementFromPoint(at.x, at.y)), from)).toBe(true);
+    await page.waitForTimeout(50);
+    expect((await target.boundingBox())!.y).toBe(box.y);
+  }).toPass();
   await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
   for (let i = 1; i <= 6; i++)
     await touch.send("Input.dispatchTouchEvent", {
@@ -124,6 +131,10 @@ test("réglages : une règle, la règle gagnante expliquée, une période, l'ét
 test("au doigt : archiver, annuler, lu ; un défilement ou un geste du bord ne fait rien", async () => {
   await page.goto("/messages?vue=non-lus");
   await expect(row("Iris Alerte")).toBeVisible();
+  // Le geste du bord est aussi la « page précédente » de Chrome : sans page précédente, il ne peut pas quitter l'écran testé.
+  await touch.send("Page.resetNavigationHistory");
+  // Les gestes n'existent qu'une fois la page activée par React : avant, « ne fait rien » serait vrai à vide.
+  await expect.poll(() => row("Iris Alerte").evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps")))).toBe(true);
   await swipe(row("Iris Alerte"), -20, 160);
   await swipe(row("Iris Alerte"), 200, 0, 20);
   await expect(page.getByText(/Alerte : lue/)).toHaveCount(0);
