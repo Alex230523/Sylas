@@ -1,3 +1,5 @@
+import { SportWeekSummary } from "@/components/today/sport-week";
+import { sportWeek } from "@/lib/today";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { formatAgo, formatDay, formatTime } from "@/components/format";
@@ -86,6 +88,9 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
           <Link href="/reglages/sport">Réglages › Sport</Link> (pas à pas : docs/runbooks/brancher-apple-sante.md).
         </p>
       )}
+
+      {/* Style Givre (lot 5) : la semaine en cours d'abord, comme sur Aujourd'hui (mêmes pastilles, même calcul). */}
+      <SportWeekSummary week={sportWeek(facts, today, state.trainingWeekdays)} />
 
       <div className="g">
         <Panel id="apercu" title="Aperçu" span={12} aside={<span className="tiny">{period} derniers jours</span>}>

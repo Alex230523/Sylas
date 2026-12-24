@@ -185,6 +185,13 @@ Plan unique 24 (maquette M5) : deux colonnes et grand titre ; au-dessus du titre
 - **Agenda** : la grille `.week` est une carte en verre arrondie ; un rendez-vous est une petite carte claire dont la couleur vit dans le liseré de gauche ; la colonne du jour porte l'étiquette « Aujourd'hui ». Les dimensions de la grille ne changent pas (le glisser-déposer en dépend).
 - **Tâches** : `.tasks-layout`, la liste à gauche (deux tiers) et `.tasks-side` à droite à partir de 1 100 px : « Par casquette » (`.context-bars`), « En attente de » et « Revient dans les 7 jours » (`.side-rows`). Dessous sur un écran étroit.
 
+### Sport, Santé et Finances (lot 5)
+
+- **Tuiles de chiffres** (`.money-kpis`, `.sport-overview-tile`) : en verre partout. Un ton (bon, à surveiller) ne colorie plus la tuile : il se lit dans un liseré de 3 px en haut, et le chiffre garde sa couleur.
+- **Bandeau d'alerte** (`.alert`) : du verre, la gravité dans un liseré de 4 px à gauche (bleu, ambre, rouge), plus de fond plein.
+- **Sport** : la page s'ouvre sur « Sport, cette semaine », le même composant que sur Aujourd'hui.
+- **Santé** : les habitudes du jour sont en pastilles (`compact`), comme sur Aujourd'hui.
+
 ## Apparence (Communication V7, étape 03)
 
 - **Réglages › Apparence** (`/reglages/apparence`) : thème Système (par défaut), Clair ou Sombre ; fond Aurore (par défaut), Brume, Uni ou une image importée (JPEG, PNG ou WebP, 4 Mo, recadrée au centre, privée, supprimable) ; transparence de 0 à 60 % (36 % par défaut depuis le style Givre). Chaque choix s'essaie sur la page même ; « Appliquer », « Annuler », « Réinitialiser ».

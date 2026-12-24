@@ -11886,3 +11886,54 @@ strong.pw-amount {
   background: var(--tile);
   box-shadow: var(--tile-shadow);
 }
+
+/* ── Sport, Santé et Finances, style Givre (lot 5) ───────────────────────── */
+/* Les tuiles de chiffres sont en verre partout ; un ton (bon, à surveiller) ne colore plus la tuile
+   entière : il se lit dans un liseré de 3 px, et le chiffre garde sa couleur. */
+.money-kpis > div,
+.money-kpis > div[data-tone],
+.sport-overview-tile {
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  box-shadow: var(--tile-shadow);
+}
+.money-kpis > div {
+  padding: 14px 16px;
+}
+.money-kpis > div[data-tone="ok"] {
+  box-shadow:
+    inset 0 3px 0 var(--success),
+    var(--tile-shadow);
+}
+.money-kpis > div[data-tone="warning"] {
+  box-shadow:
+    inset 0 3px 0 var(--warn),
+    var(--tile-shadow);
+}
+.money-kpis > div[data-tone="accent"] {
+  box-shadow:
+    inset 0 3px 0 var(--accent),
+    var(--tile-shadow);
+}
+/* Un bandeau d'alerte : du verre, et sa gravité dans un liseré à gauche plutôt que dans un fond plein. */
+.alert,
+.alert[data-tone] {
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius);
+  background: var(--tile);
+  box-shadow:
+    inset 4px 0 0 var(--accent),
+    var(--tile-shadow);
+  padding: 12px 16px 12px 20px;
+}
+.alert[data-tone="warning"] {
+  box-shadow:
+    inset 4px 0 0 var(--warn),
+    var(--tile-shadow);
+}
+.alert[data-tone="critical"] {
+  box-shadow:
+    inset 4px 0 0 var(--danger),
+    var(--tile-shadow);
+}
