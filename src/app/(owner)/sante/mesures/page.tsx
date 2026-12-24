@@ -208,6 +208,9 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           </p>
         </div>
         <div className="cluster">
+          <Link className="lnk" href="/sante/mesures/rapport">
+            Rapport de suivi →
+          </Link>
           <Link className="lnk" href="/sante">
             Dossier de santé →
           </Link>
