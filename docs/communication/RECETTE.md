@@ -105,7 +105,8 @@ Rien de ce qui suit n'a été vérifié sur un vrai compte pendant la V7.
 
 - Le style Givre ([ADR 0057](../decisions/0057-style-givre.md)) a remplacé le rail anthracite et le grand cadre de MAIL 1 et
   CONTACT 7 : c'est un choix d'Alex, pas un oubli.
-- Aucun portrait : initiales partout (CONTACT 1, 2 et 5, MESSAGERIE 1 montrent des photos).
+- Portraits : la photo choisie sur la fiche ou celle d'iCloud (`v7-contacts-photos`) ; sinon les initiales. Les groupes gardent la
+  mosaïque d'initiales, et une photo qu'iCloud ne donne que par adresse n'est pas téléchargée.
 - Mon réseau : au zoom de départ, les noms des couronnes sont très petits, illisibles sur téléphone. Le zoom et la liste
   équivalente sous la carte les donnent.
 - Messages sur téléphone : le menu complet précède les conversations ; « Masquer le menu » le replie et s'en souvient.

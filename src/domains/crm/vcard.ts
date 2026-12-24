@@ -309,6 +309,19 @@ export function parseVCard(text: string): ContactFields {
   };
 }
 
+/** Les octets d'une photo contenue dans la vCard (3.0 en base64, 4.0 en « data: ») ; null pour une simple adresse. */
+export function inlinePhoto(text: string): Buffer | null {
+  if (!/^(?:[^:\r\n]*\.)?PHOTO[;:]/im.test(text)) return null;
+  const line = unfold(text)
+    .map(parseLine)
+    .find((l) => l?.name === "PHOTO");
+  if (!line) return null;
+  const data = /^data:[^,]*;base64,(.*)$/is.exec(line.value.trim());
+  const encoded = data ? data[1]! : /;ENCODING=(b|base64)\b/i.test(line.params) ? line.value : null;
+  const clean64 = encoded?.replace(/\s+/g, "") ?? "";
+  return clean64 && /^[a-z0-9+/]+=*$/i.test(clean64) ? Buffer.from(clean64, "base64") : null;
+}
+
 // ── Écriture ──────────────────────────────────────────────────────────────
 
 /** Coupe une ligne à 75 octets (RFC 6350 § 3.2), sans casser un caractère UTF-8. */

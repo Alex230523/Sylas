@@ -27,6 +27,7 @@ export const cardInput = z
 export type PersonCard = {
   id: string;
   displayName: string;
+  photo: string | null;
   jobTitle: string | null;
   organization: string | null;
   projects: DirectoryProject[];
@@ -81,6 +82,7 @@ export async function personCard(db: Queryable, input: z.input<typeof cardInput>
     card: {
       id: entry.id,
       displayName: entry.displayName,
+      photo: entry.photo,
       jobTitle: entry.jobTitle,
       organization: entry.organization,
       projects: entry.projects,

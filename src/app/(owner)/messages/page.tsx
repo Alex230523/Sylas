@@ -24,6 +24,7 @@ import { CATEGORY_SECTIONS, listCategories } from "@/domains/mail/categories";
 import { isProjectContext } from "@/lib/contexts/projects";
 import { RememberedDetails } from "@/components/mail/remembered-details";
 import { MessagesLayout } from "@/components/messages/layout";
+import { photosOf } from "@/domains/crm/photos";
 import { buildRecap, RECAP_PERIODS, type RecapPeriod } from "@/domains/messages/recap";
 
 export const metadata = { title: "Messages" };
@@ -71,11 +72,14 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   ]);
   const contexts = all.filter((c) => !c.archived_at).map(({ id, label }) => ({ id, label }));
   const names = new Map(contacts.map((c) => [c.id, c.label]));
+  // Portrait d'une conversation directe reliée à une fiche ; jamais pour une conversation privée ou un groupe.
+  const photos = await photosOf(db, [...rows.map((r) => r.personId), ...threads.threads.map((t) => t.personId)]);
   const items = [...rows.map(fromSlack), ...threads.threads.map(fromThread), ...shared]
     .sort((a, b) => b.received - a.received)
     .map((row) => ({
       ...row,
       person: names.get(row.personId ?? ""),
+      photo: row.kind === "dm" && !row.privateMode ? photos.get(row.personId ?? "") : undefined,
       context: contexts.find((c) => c.id === row.contextId)?.label,
       age: formatAgo(new Date(row.received)),
     }));
@@ -134,6 +138,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       kind: c.kind,
       threadId: c.threadId,
       title: c.title,
+      photo: items.find((i) => i.key === c.key)?.photo ?? null,
       platform: c.platform,
       group: c.group,
       lastAt: c.lastAt.toISOString(),

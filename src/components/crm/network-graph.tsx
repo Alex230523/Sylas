@@ -333,6 +333,11 @@ export function NetworkGraph({
           role="group"
           aria-label={mode === "me" ? "Carte de ton réseau" : "Carte des relations de la fiche"}
         >
+          <defs>
+            <clipPath id="portrait-rond" clipPathUnits="objectBoundingBox">
+              <circle cx={0.5} cy={0.5} r={0.5} />
+            </clipPath>
+          </defs>
           {zones.map((z) => {
             const importance = groups.find((g) => g.key === z.key)?.importance[dimension];
             const color = colorOfGroup(z.key);
@@ -453,14 +458,26 @@ export function NetworkGraph({
                 </g>
                 {/* Les textes vivent à côté du bouton : son nom accessible reste « nom, couronne ». */}
                 <g transform={`translate(${n.x} ${n.y})`} opacity={dim ? 0.22 : 1} aria-hidden="true" className={styles.labels}>
-                  <text
-                    aria-hidden="true"
-                    textAnchor="middle"
-                    dy="0.35em"
-                    className={n.kind === "me" ? styles.meInitials : styles.initials}
-                  >
-                    {n.kind === "me" ? "Toi" : n.initials}
-                  </text>
+                  {n.photo && n.kind === "person" ? (
+                    <image
+                      href={n.photo}
+                      x={-r + 1}
+                      y={-r + 1}
+                      width={2 * r - 2}
+                      height={2 * r - 2}
+                      preserveAspectRatio="xMidYMid slice"
+                      clipPath="url(#portrait-rond)"
+                    />
+                  ) : (
+                    <text
+                      aria-hidden="true"
+                      textAnchor="middle"
+                      dy="0.35em"
+                      className={n.kind === "me" ? styles.meInitials : styles.initials}
+                    >
+                      {n.kind === "me" ? "Toi" : n.initials}
+                    </text>
+                  )}
                   {showLabel(n) && n.kind !== "me" && (
                     <text aria-hidden="true" y={r + 13} textAnchor="middle" className={styles.name}>
                       {n.label.length > 22 ? `${n.label.slice(0, 21)}…` : n.label}

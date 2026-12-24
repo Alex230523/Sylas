@@ -92,6 +92,8 @@ export type DirectoryEntry = {
   lastMetAt: Date | null;
   nextMeetingAt: Date | null;
   createdAt: Date;
+  /** Adresse de sa photo, si elle en a une. */
+  photo: string | null;
   birthday: Birthday | null;
   nextBirthday: { date: string; inDays: number; age: number | null } | null;
   contactDueOn: string | null;
@@ -248,7 +250,12 @@ export async function searchDirectory(
   if (f.dueForContact) people = people.filter((p) => p.contactDueOn !== null && p.contactDueOn <= today);
   if (f.birthdayWithinDays !== undefined) people = people.filter((p) => p.nextBirthday && p.nextBirthday.inDays <= f.birthdayWithinDays!);
   people.sort(comparator(sort));
-  return { people: people.slice(0, f.limit), total: people.length, sort };
+  const shown = people.slice(0, f.limit);
+  const photos = await photosOf(
+    db,
+    shown.map((p) => p.id),
+  );
+  return { people: shown.map((p) => ({ ...p, photo: photos.get(p.id) ?? null })), total: people.length, sort };
 }
 
 function isMissing(p: DirectoryEntry, field: MissingField): boolean {
@@ -291,6 +298,7 @@ function toEntry(r: Row, today: string, dueOn: string | null): DirectoryEntry {
     lastMetAt: r.last_met_at,
     nextMeetingAt: r.next_meeting_at,
     createdAt: r.created_at,
+    photo: null,
     birthday,
     nextBirthday: birthday ? nextBirthday(birthday, today) : null,
     contactDueOn: dueOn,
@@ -354,12 +362,16 @@ export async function setFavorite(db: Queryable, input: z.input<typeof favoriteI
 }
 
 /** La bande des favoris : épinglés dans l'ordre où ils l'ont été. */
-export async function listFavorites(db: Queryable): Promise<{ id: string; displayName: string }[]> {
+export async function listFavorites(db: Queryable): Promise<{ id: string; displayName: string; photo: string | null }[]> {
   const rows = await db.query<{ id: string; title: string }>(
     `SELECT p.item_id AS id, i.title FROM crm_people p JOIN items i ON i.id = p.item_id
       WHERE p.favorite_at IS NOT NULL AND i.archived_at IS NULL ORDER BY p.favorite_at, i.title LIMIT 60`,
   );
-  return rows.rows.map((r) => ({ id: r.id, displayName: r.title }));
+  const photos = await photosOf(
+    db,
+    rows.rows.map((r) => r.id),
+  );
+  return rows.rows.map((r) => ({ id: r.id, displayName: r.title, photo: photos.get(r.id) ?? null }));
 }
 
 // ── Réglages de l'annuaire ─────────────────────────────────────────────────────────────────────
@@ -367,6 +379,7 @@ export async function listFavorites(db: Queryable): Promise<{ id: string; displa
 export { DEFAULT_DIRECTORY_SETTINGS, type DirectorySettings } from "./catalog";
 import { DEFAULT_DIRECTORY_SETTINGS, type DirectorySettings } from "./catalog";
 import { addressKind } from "./geography";
+import { photosOf } from "./photos";
 import type { PostalAddress } from "./vcard";
 
 export async function getDirectorySettings(db: Queryable): Promise<DirectorySettings> {

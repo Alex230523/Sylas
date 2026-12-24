@@ -193,7 +193,7 @@ function FloatingCard({
 function CardIdentity({ card }: { card: PersonCard }) {
   return (
     <div className="floating-card-identity">
-      <Avatar name={card.displayName} size={72} />
+      <Avatar name={card.displayName} photo={card.photo} size={72} />
       <div style={{ minWidth: 0 }}>
         <h2 id="floating-card-title" className="floating-card-name">
           {card.displayName}

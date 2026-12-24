@@ -150,7 +150,7 @@ export function DirectoryResults({
               {...touch(p)}
             >
               <div className="person-card-head">
-                <Avatar name={p.displayName} size={44} />
+                <Avatar name={p.displayName} photo={p.photo} size={44} />
                 <div className="person-card-id">
                   <Link href={href(p.id)} className="person-card-link">
                     {p.displayName}

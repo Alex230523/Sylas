@@ -10,6 +10,7 @@ import { writableAddressBookFor } from "./address-books";
 import { matchName, nextBirthday, personDisplayName, personSummary } from "./format";
 import { recordFieldHistory } from "./field-history";
 import { syncMembership } from "./organizations";
+import { syncCardPhoto } from "./photos";
 import type { RemoteCard } from "./remote";
 import { touchDueDates } from "./touch";
 import {
@@ -288,6 +289,7 @@ export async function applyRemoteCard(
     item.id,
     JSON.stringify(fields.addresses.slice(0, 20)),
   ]);
+  await syncCardPhoto(client, item.id, card.vcard, existing?.vcard ?? null);
   if (existing && !existing.archived)
     await recordFieldHistory(
       client,

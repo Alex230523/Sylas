@@ -66,6 +66,8 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module parle à iCloud à trav
 
 **Communication V7, étape 02** (migration `202612210811_identites_contacts`) : `crm_relation_types` (catalogue, orienté ou symétrique), `crm_person_roles` (rôle pour Alex, par projet ou hors projet, daté), `crm_links` (lien orienté entre deux personnes ou mentions, contexte, période, provenance, validation), `crm_mentions` (personne connue par un libellé, hors iCloud et hors annuaire), `crm_identities` (profils et identifiants de messagerie), `crm_affiliations` (organisation, rôle, période ; reprise depuis le champ Organisation), `crm_organization_projects` (organisation reliée à un projet : c'est ce qui la rend « suivie »), `crm_organization_links` (maison mère, partenariat). Aucune de ces tables n'entre dans la vCard ni dans la boîte d'envoi : rien ne part vers iCloud. La fusion de deux fiches les fait suivre (et l'annulation les rend).
 
+**Communication V7, étape 14B**, `photos.ts` (migration `202612242342_contacts_photos`) : `crm_person_photos` (une photo par provenance, 2 Mo au plus, empreinte dans l'adresse) et `crm_people.photo_read` (vCard déjà relue pour sa photo).
+
 **Communication V7, étape 04** (migration `202612211243_annuaire_contacts`) : `crm_people.favorite_at` (favori, épinglé dans l'ordre), `crm_directory_settings` (une ligne : grille ou liste, tri, colonnes, champs des cartes), `crm_lists` et `crm_list_members` (listes manuelles ; une liste dynamique garde sa règle et se recalcule à la lecture). Supprimer une liste ne supprime aucun contact.
 
 **Communication V7, étape 08B** (migration `202612221938_contacts_a_completer`) : `crm_people.languages` (langues parlées, propres à SYLAS, jamais dans la vCard), `crm_queue_decisions` (réponse d'Alex par empreinte de question : confirmée, corrigée, je ne sais pas, plus tard jusqu'à une date, ne plus demander), `crm_field_changes` (ancienne et nouvelle valeur, source — mail, affiliation ou file —, date de la source, origine automatique, confirmée ou corrigée, annulation).
@@ -91,7 +93,8 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module parle à iCloud à trav
 
 ## Limites
 
-- Photos, adresses postales, dates personnalisées : non affichées, gardées intactes.
+- Dates personnalisées : non affichées, gardées intactes.
+- Une photo iCloud donnée par son adresse (et non contenue dans la vCard) n'est pas téléchargée ; une photo choisie dans SYLAS ne part pas vers iCloud.
 - Les groupes iCloud sont ignorés.
 - La wishlist d'une personne (Anniversaire → cadeau) arrivera avec l'Inventaire (lot 8).
 

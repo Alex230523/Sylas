@@ -248,6 +248,8 @@ const ACTIONS = {
   "slack.waiting.links": messages.slackLinksAction,
   "slack.waiting.to_task": messages.slackToTaskAction,
   "crm.person.create": crm.createPersonAction,
+  "crm.photo.set": crm.setPhotoAction,
+  "crm.photo.remove": crm.removePhotoAction,
   "crm.person.update": crm.updatePersonAction,
   "crm.person.delete": crm.deletePersonAction,
   "crm.organization.create": crm.createOrganizationAction,

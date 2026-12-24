@@ -28,6 +28,7 @@ import { listContexts } from "@/lib/contexts/contexts";
 import { isProjectContext } from "@/lib/contexts/projects";
 import { listMailAccounts } from "@/domains/mail/inbox";
 import { CATEGORY_SECTIONS, listCategories } from "@/domains/mail/categories";
+import { photosByEmail } from "@/domains/crm/photos";
 import {
   CONVERSATION_VIEW_LABELS,
   CONVERSATION_VIEWS,
@@ -253,6 +254,13 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
     importantView ? importantSuggestions(pool, today, { connectorId: account?.id }) : Promise.resolve([]),
     messages.length ? importantSuggestions(pool, today, { mailId: messages.at(-1)!.itemId }) : Promise.resolve([]),
   ]);
+  // Portraits : par adresse exacte, et seulement si elle désigne une seule fiche.
+  const conversationWith = (r: { folder: string; from: { address: string } | null; to: { address: string }[] }) =>
+    r.folder === "sent" ? (r.to.length === 1 ? r.to[0]! : null) : r.from;
+  const photos = await photosByEmail(pool, [
+    ...messages.map((m) => m.from?.address),
+    ...list.rows.map((r) => conversationWith(r)?.address),
+  ]);
   const threadViews: ThreadMessageView[] = messages.map((m) => ({
     id: m.itemId,
     from: m.from,
@@ -267,6 +275,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
     removedRemotely: m.removedRemotely,
     sync: syncStates.get(m.itemId) ?? { state: "synced", error: null },
     outgoing: m.folder === "sent",
+    photo: photos.get(m.from?.address.toLowerCase() ?? "") ?? null,
   }));
   const latest = messages.at(-1);
   const lastIncoming = [...messages].reverse().find((m) => m.folder !== "sent") ?? latest;
@@ -466,6 +475,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
               <ConversationList
                 rows={list.rows.map((r) => ({
                   ...r,
+                  photo: photos.get(conversationWith(r)?.address.toLowerCase() ?? "") ?? null,
                   receivedAt: r.receivedAt.toISOString(),
                   snooze: r.snooze ? { until: r.snooze.until.toISOString(), back: r.snooze.back } : null,
                 }))}
