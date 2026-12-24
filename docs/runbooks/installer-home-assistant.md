@@ -66,6 +66,15 @@ Elle demande une autorisation de plus aux boîtes mail. Une boîte branchée ava
 
 Sans cela, le mode absence fonctionne pour la maison, et SYLAS te prévient que la réponse n'a pas pu être posée.
 
+## Garder l'historique d'un capteur d'ambiance
+
+Dans **Maison › Qualité de l'air et environnement**, ouvrir « Choisir un capteur à suivre » et cliquer **Garder l'historique** sur les capteurs voulus (température, humidité, CO₂, particules…). L'historique commence au relevé suivant (5 minutes) ; la courbe montre la moyenne du jour.
+
+- Un capteur n'est proposé que s'il a une classe d'ambiance et une unité dans Home Assistant. Présence, mouvement, ouvertures, caméras, serrures et alarme ne sont jamais historisés.
+- **Arrêter** garde ce qui est déjà relevé ; **Effacer** le supprime tout de suite.
+- La durée de garde (90 jours par défaut, de 7 à 730) se règle au même endroit, avec la place occupée.
+- Un trou dans la courbe veut dire que le capteur était indisponible, ou qu'il a changé d'unité.
+
 ## Changer le jeton, débrancher
 
 - Nouveau jeton : en créer un dans Home Assistant, le coller dans Réglages › Maison (« Remplacer le jeton »), puis supprimer l'ancien dans Home Assistant.

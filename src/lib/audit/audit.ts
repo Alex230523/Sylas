@@ -187,6 +187,7 @@ export const AUDIT_ACTIONS = [
   "home.connected",
   "home.disconnected",
   "home.settings_saved",
+  "home.sensor_history_erased",
   "home.away_cancelled",
   "media.settings_saved",
   "media.watch_forgotten",

@@ -324,3 +324,68 @@ export function LinkMeterForm({
     </form>
   );
 }
+
+/** Historique d'un capteur d'ambiance (ADR 0059) : le garder, l'arrêter, ou l'effacer. */
+export function TrackSensor({ entityId, name }: { entityId: string; name: string }) {
+  const { busy, error, run } = useAction();
+  return (
+    <>
+      <button
+        type="button"
+        className="btn small"
+        disabled={busy}
+        onClick={() => void run(() => api("/api/maison/historique", { body: { entityId } }))}
+      >
+        Garder l&apos;historique<span className="sr"> : {name}</span>
+      </button>
+      <Feedback error={error} />
+    </>
+  );
+}
+
+export function StopSensorHistory({ entityId, name, stopped }: { entityId: string; name: string; stopped: boolean }) {
+  const { busy, error, run } = useAction();
+  const stop = (erase: boolean) => api("/api/maison/historique/arreter", { body: { entityId, erase } });
+  return (
+    <span className="cluster">
+      {!stopped && (
+        <button type="button" className="btn small" disabled={busy} onClick={() => void run(() => stop(false))}>
+          Arrêter<span className="sr"> le relevé : {name}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn small danger"
+        disabled={busy}
+        onClick={() => window.confirm(`Effacer tout l'historique de « ${name} » ? C'est définitif.`) && void run(() => stop(true))}
+      >
+        Effacer<span className="sr"> l&apos;historique : {name}</span>
+      </button>
+      <Feedback error={error} />
+    </span>
+  );
+}
+
+export function HistoryDaysForm({ days }: { days: number }) {
+  const { busy, error, notice, run } = useAction();
+  return (
+    <form
+      className="cluster"
+      onSubmit={submitHandler(async (data) => {
+        await run(
+          () => api("/api/maison/historique", { method: "PATCH", body: { days: Number(data.get("days")) } }),
+          "Durée de garde enregistrée.",
+        );
+      })}
+    >
+      <label className="field" style={{ maxWidth: 220 }}>
+        <span>Garder l&apos;historique (jours)</span>
+        <input className="input mono" type="number" name="days" min={7} max={730} step={1} required defaultValue={days} />
+      </label>
+      <button type="submit" className="btn small" disabled={busy}>
+        Enregistrer
+      </button>
+      <Feedback error={error} notice={notice} />
+    </form>
+  );
+}
