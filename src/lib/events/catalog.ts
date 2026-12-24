@@ -545,6 +545,10 @@ export const EVENT_SCHEMAS = {
   "media.playback_started": z.object({ kind: z.enum(["movie", "episode", "video"]), live: z.boolean() }),
   "media.playback_finished": z.object({ kind: z.enum(["movie", "episode", "video"]), firstTime: z.boolean() }),
   "media.watch_forgotten": z.object({}),
+  "media.watchlist_changed": z.object({
+    action: z.enum(["added", "seen", "unseen", "removed"]),
+    kind: z.enum(["movie", "series", "video"]),
+  }),
   // Lot 20 · export RGPD d'un service (Netflix) : des comptes, jamais un titre.
   "media.history_imported": z.object({ source: z.enum(["netflix"]), films: count, episodes: count }),
   // Lot 13 · Budget en euros (ADR 0044) : jamais un montant ni le nom d'un fournisseur.
@@ -826,6 +830,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "media.playback_started": "Streameo : lecture lancée",
   "media.playback_finished": "Streameo : vidéo finie",
   "media.watch_forgotten": "Streameo : lecture oubliée",
+  "media.watchlist_changed": "Streameo : liste « À voir » modifiée",
   "media.history_imported": "Streameo : historique importé (Netflix)",
   "budget.settings_updated": "Budget : plafonds modifiés",
   "budget.fixed_cost_changed": "Budget : coût fixe",

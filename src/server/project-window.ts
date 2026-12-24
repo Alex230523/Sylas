@@ -15,14 +15,26 @@ import {
 import { listHubApps, listHubEntries } from "@/domains/hub/hub";
 import { listPeople } from "@/domains/crm/people";
 import { listTasks } from "@/domains/tasks/tasks";
-import { listNotes } from "@/domains/notes/notes";
+import { getNote, listNotes } from "@/domains/notes/notes";
+import { listConversations } from "@/domains/mail/conversations";
+import { listDocuments } from "@/domains/documents/documents";
+import { formatAgo } from "@/components/format";
 import { listContexts } from "@/lib/contexts/contexts";
 import { isProjectContext, personalSpaceHref } from "@/lib/contexts/projects";
 import { listModules } from "@/lib/modules/settings";
 import { addDays, localDate } from "@/lib/time";
 import { buildPayouts, type PayoutsView } from "./project-payouts";
 import { getProjectSettings, projectPilotage, type ProjectStatus } from "@/domains/business/projects";
-import { PROJECT_FEATURES, comparableChange, type WindowAction } from "@/domains/business/project-card";
+import { PROJECT_FEATURES, changeSince, comparableChange, type SinceVisit, type WindowAction } from "@/domains/business/project-card";
+import {
+  isRoadmapTitle,
+  monthlyTotals,
+  parseRoadmap,
+  techHealth,
+  type MonthTotal,
+  type RoadmapItem,
+  type TechLine,
+} from "@/domains/business/project-overview";
 import { clubFigures, isMatch, seasonOf, type ClubFigures } from "@/domains/business/club";
 import { clubFinance, type ClubFinance } from "@/domains/business/club-finance";
 import {
@@ -114,6 +126,23 @@ export type ProjectWindowData = {
   /** Les notes rangées dans ce projet (17 décembre), les plus récentes d'abord ; null si le module Notes est éteint. */
   notes: { id: string; title: string; excerpt: string | null; pinned: boolean; updatedAt: string }[] | null;
   notesTotal: number;
+  /**
+   * Ce qui a bougé depuis la dernière ouverture de cette fenêtre (lu AVANT que l'ouverture en cours soit notée) ;
+   * null à la première visite.
+   */
+  sinceVisit: SinceVisit | null;
+  /** L'état technique connu de SYLAS (lecture du hub, dépôt GitHub) ; vide : le bloc ne s'affiche pas. */
+  tech: TechLine[];
+  /** La feuille de route, lue dans la note « Feuille de route » du projet ; null sans cette note. */
+  roadmap: { noteId: string; items: RoadmapItem[] } | null;
+  /** Les versements notés, mois par mois sur douze mois ; null si le projet n'a pas de versements. */
+  payoutMonths: MonthTotal[] | null;
+  /** Les derniers fils de mails rangés dans le projet ; null si le module Mails est éteint. */
+  mails: { mailId: string; subject: string; from: string; receivedAt: string; unread: boolean }[] | null;
+  mailsTotal: number;
+  /** Les derniers documents rangés dans le projet ; null si le module Documents est éteint. */
+  documents: { id: string; title: string; category: string; day: string | null }[] | null;
+  documentsTotal: number;
 };
 
 export function parseRange(value: string | undefined): HistoryRange {
@@ -147,6 +176,8 @@ export async function loadProjectWindow(
   const tasksOn = modules.find((m) => m.id === "taches")?.enabled ?? false;
   const crmOn = modules.find((m) => m.id === "crm")?.enabled ?? false;
   const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
+  const mailsOn = modules.find((m) => m.id === "mails")?.enabled ?? false;
+  const documentsOn = modules.find((m) => m.id === "documents")?.enabled ?? false;
   // Les blocs propres à certains projets (défraiements, financements, versements) : project-card.ts.
   const features = PROJECT_FEATURES[contextId] ?? {};
 
@@ -186,6 +217,13 @@ export async function loadProjectWindow(
       pool,
       [...tasks, ...waitingTasks].map((t) => t.id),
     ),
+  ]);
+  // Onglets Mails et Documents : les derniers rangés dans le projet, sans rien déchiffrer (pas de trousseau ici).
+  const roadmapNote = notes?.find((n) => isRoadmapTitle(n.title)) ?? null;
+  const [mailList, documentList, roadmapBody] = await Promise.all([
+    mailsOn ? listConversations(pool, { view: "tout", projectId: contextId, limit: 8 }) : null,
+    documentsOn ? listDocuments(pool, { contextId }, null, today) : null,
+    roadmapNote ? getNote(pool, roadmapNote.id) : null,
   ]);
 
   const todo: TodoRow[] = [
@@ -347,6 +385,7 @@ export async function loadProjectWindow(
     };
   }
 
+  const seen = pilotage.get(contextId)?.sinceVisit ?? null;
   const payoutBlock: ProjectWindowData["payouts"] = features.payouts || payouts.payouts.length ? buildPayouts(payouts, today) : null;
 
   return {
@@ -404,5 +443,57 @@ export async function loadProjectWindow(
           .map((n) => ({ id: n.id, title: n.title, excerpt: n.excerpt, pinned: n.pinned, updatedAt: n.updatedAt.toISOString() }))
       : null,
     notesTotal: notes?.length ?? 0,
+    sinceVisit: seen
+      ? {
+          seenAt: seen.seenAt.toISOString(),
+          mails: seen.mails,
+          newTasks: seen.newTasks,
+          doneTasks: seen.doneTasks,
+          metrics: myApps
+            .flatMap((a) => a.metrics.map((m) => ({ ...m, points: history.get(`${a.connectorId}:${m.key}`) ?? [] })))
+            .slice(0, 3)
+            .flatMap((m) => {
+              const delta = changeSince(m.points, localDate(seen.seenAt));
+              return delta ? [{ label: m.label, delta, unit: m.unit }] : [];
+            }),
+        }
+      : null,
+    tech: techHealth(
+      {
+        hub: myApps.map((a) => ({ label: a.label, status: a.status, lastSuccessAt: a.lastSuccessAt })),
+        repo: settings.githubRepo
+          ? {
+              name: settings.githubRepo,
+              read: repo !== null,
+              failures: repo?.failures.length ?? 0,
+              lastRelease: repo?.lastRelease ?? null,
+              lastCommit: repo?.lastCommit ?? null,
+            }
+          : null,
+      },
+      now,
+      (date) => formatAgo(date, now),
+    ),
+    roadmap: roadmapNote && roadmapBody ? { noteId: roadmapNote.id, items: parseRoadmap(roadmapBody.body) } : null,
+    payoutMonths: payoutBlock
+      ? monthlyTotals(
+          payoutBlock.years.flatMap((y) => y.lines),
+          today,
+        )
+      : null,
+    mails: mailList
+      ? mailList.rows.map((m) => ({
+          mailId: m.mailId,
+          subject: m.subject,
+          from: m.from?.name || m.from?.address || "Expéditeur inconnu",
+          receivedAt: m.receivedAt.toISOString(),
+          unread: m.unread > 0,
+        }))
+      : null,
+    mailsTotal: mailList?.total ?? 0,
+    documents: documentList
+      ? documentList.documents.slice(0, 8).map((d) => ({ id: d.id, title: d.title, category: d.category, day: d.documentDate }))
+      : null,
+    documentsTotal: documentList?.total ?? 0,
   };
 }

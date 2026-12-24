@@ -2,6 +2,8 @@ import Link from "next/link";
 import { formatDateTime } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { ForgetWatch } from "@/components/home/settings";
+import { Watchlist } from "@/components/home/watchlist";
+import { listWatchlist, WATCHLIST_KINDS, type WatchlistKind } from "@/domains/streameo/watchlist";
 import { durationLabel, MEDIA_KIND_LABELS, mediaLabel, progressPct } from "@/domains/streameo/format";
 import { listHistory, listProfiles, listResume, mediaStats } from "@/domains/streameo/watch";
 import { localDate } from "@/lib/time";
@@ -21,11 +23,13 @@ export default async function StreameoPage({ searchParams }: { searchParams: Pro
   const { profil } = await searchParams;
   const profiles = await listProfiles(pool);
   const profileId = profiles.some((p) => p.id === profil) ? profil : undefined;
-  const year = Number(localDate().slice(0, 4));
-  const [resume, history, stats] = await Promise.all([
+  const today = localDate();
+  const year = Number(today.slice(0, 4));
+  const [resume, history, stats, watchlist] = await Promise.all([
     listResume(pool, { profileId }),
     listHistory(pool, { profileId, limit: 100 }),
     mediaStats(pool, year),
+    listWatchlist(pool),
   ]);
 
   return (
@@ -152,6 +156,24 @@ export default async function StreameoPage({ searchParams }: { searchParams: Pro
           </Panel>
         </div>
       )}
+
+      {/* « À voir » ne dépend pas de ce que Streameo envoie : la liste se tient ici, même avant le branchement. */}
+      <div className="g">
+        <Panel id="a-voir" title="À voir" aside={<b>{watchlist.filter((w) => !w.seen).length}</b>} span={12}>
+          <Watchlist
+            today={today}
+            kinds={(Object.keys(WATCHLIST_KINDS) as WatchlistKind[]).map((id) => ({ id, label: WATCHLIST_KINDS[id] }))}
+            items={watchlist.map((w) => ({
+              id: w.id,
+              title: w.title,
+              kindLabel: WATCHLIST_KINDS[w.kind],
+              note: w.note,
+              plannedOn: w.plannedOn,
+              seen: w.seen,
+            }))}
+          />
+        </Panel>
+      </div>
     </div>
   );
 }

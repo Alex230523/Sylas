@@ -48,6 +48,7 @@ describe("vue semaine", () => {
       status: "confirmed",
       syncState: "synced",
       recurring: false,
+      calendarId: "cal-demo",
       calendarName: "Démo",
       writable: true,
       contextId: null,

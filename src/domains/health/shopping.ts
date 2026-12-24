@@ -3,6 +3,7 @@ import { AppError } from "../../lib/errors";
 import { withTransaction, type Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
+import { AISLE_IDS, guessAisle, shoppingKey, type AisleId } from "./shopping-aisles";
 
 /**
  * Liste de courses (choix d'Alex au lot 3 : dans SYLAS seulement). Alex y
@@ -17,10 +18,26 @@ export type ShoppingItem = {
   quantity: string | null;
   addedBy: "owner" | "automation";
   done: boolean;
+  /** Coché ces douze dernières heures : le mode magasin ne montre « dans le panier » que les courses en cours. */
+  inBasket: boolean;
   createdAt: Date;
+  /** Le rayon choisi par Alex, sinon celui deviné d'après le nom (un rachat de complément : hygiène et pharmacie). */
+  aisle: AisleId;
 };
 
-type Row = { id: string; label: string; quantity: string | null; added_by: "owner" | "automation"; done_at: Date | null; created_at: Date };
+type Row = {
+  id: string;
+  label: string;
+  quantity: string | null;
+  added_by: "owner" | "automation";
+  done_at: Date | null;
+  created_at: Date;
+  aisle: AisleId | null;
+  in_basket: boolean;
+};
+
+const COLUMNS =
+  "id, label, quantity, added_by, done_at, created_at, aisle, coalesce(done_at > now() - interval '12 hours', false) AS in_basket";
 
 const toItem = (r: Row): ShoppingItem => ({
   id: r.id,
@@ -28,13 +45,15 @@ const toItem = (r: Row): ShoppingItem => ({
   quantity: r.quantity,
   addedBy: r.added_by,
   done: r.done_at !== null,
+  inBasket: r.in_basket,
   createdAt: r.created_at,
+  aisle: r.aisle ?? (r.added_by === "automation" ? "hygiene" : guessAisle(r.label)),
 });
 
 /** Lignes à acheter, puis celles cochées ces 7 derniers jours. */
 export async function listShopping(db: Queryable): Promise<ShoppingItem[]> {
   const rows = await db.query<Row>(
-    `SELECT id, label, quantity, added_by, done_at, created_at FROM shopping_list_items
+    `SELECT ${COLUMNS} FROM shopping_list_items
       WHERE done_at IS NULL OR done_at > now() - interval '7 days'
       ORDER BY (done_at IS NOT NULL), created_at`,
   );
@@ -53,6 +72,8 @@ export const shoppingInputSchema = z.object({
     .max(60)
     .nullish()
     .transform((v) => v || null),
+  /** Absent : SYLAS devine le rayon d'après le nom. */
+  aisle: z.enum(AISLE_IDS).nullish(),
 });
 
 export async function addShoppingItem(db: Queryable, input: z.input<typeof shoppingInputSchema>, actor: Actor): Promise<ShoppingItem> {
@@ -60,9 +81,9 @@ export async function addShoppingItem(db: Queryable, input: z.input<typeof shopp
   return withTransaction(db, async (client) => {
     const row = (
       await client.query<Row>(
-        `INSERT INTO shopping_list_items (label, quantity, added_by) VALUES ($1, $2, 'owner')
-         RETURNING id, label, quantity, added_by, done_at, created_at`,
-        [data.label, data.quantity],
+        `INSERT INTO shopping_list_items (label, quantity, aisle, added_by) VALUES ($1, $2, $3, 'owner')
+         RETURNING ${COLUMNS}`,
+        [data.label, data.quantity, data.aisle ?? null],
       )
     ).rows[0]!;
     await emitEvent(client, { type: "shopping.list_changed", actor, payload: { action: "added", automatic: false } });
@@ -99,8 +120,32 @@ export async function setShoppingDone(db: Queryable, id: string, done: boolean, 
       );
       if (duplicate.rowCount) throw new AppError("CONFLICT", "ce produit est déjà sur la liste");
     }
-    const updated = await client.query(`UPDATE shopping_list_items SET done_at = CASE WHEN $2 THEN now() END WHERE id = $1`, [id, done]);
-    if (!updated.rowCount) throw new AppError("NOT_FOUND");
+    // L'état d'avant, lu sous verrou : cocher deux fois de suite ne compte qu'un achat.
+    const before = (
+      await client.query<{ label: string; aisle: AisleId | null; was_done: boolean; automatic: boolean }>(
+        `SELECT label, aisle, done_at IS NOT NULL AS was_done, treatment_item_id IS NOT NULL OR added_by = 'automation' AS automatic
+           FROM shopping_list_items WHERE id = $1 FOR UPDATE`,
+        [id],
+      )
+    ).rows[0];
+    if (!before) throw new AppError("NOT_FOUND");
+    await client.query(`UPDATE shopping_list_items SET done_at = CASE WHEN $2 THEN now() END WHERE id = $1`, [id, done]);
+    // « Souvent achetés » : un achat de plus, ou un de moins si la case est décochée (coché par erreur).
+    // Un rachat posé par la règle de stock n'y entre pas : son nom vient de la santé.
+    const key = shoppingKey(before.label);
+    if (!before.automatic && key && before.was_done !== done) {
+      if (done) {
+        await client.query(
+          `INSERT INTO shopping_history (label_key, label, aisle, times, last_bought_at) VALUES ($1, $2, $3, 1, now())
+           ON CONFLICT (label_key) DO UPDATE
+             SET times = shopping_history.times + 1, label = EXCLUDED.label, last_bought_at = now(),
+                 aisle = coalesce(EXCLUDED.aisle, shopping_history.aisle)`,
+          [key, before.label, before.aisle],
+        );
+      } else {
+        await client.query(`UPDATE shopping_history SET times = greatest(times - 1, 0) WHERE label_key = $1`, [key]);
+      }
+    }
     await emitEvent(client, {
       type: "shopping.list_changed",
       actor,
@@ -126,4 +171,26 @@ export async function clearDoneShopping(db: Queryable, actor: Actor): Promise<nu
       await emitEvent(client, { type: "shopping.list_changed", actor, payload: { action: "cleared", automatic: false } });
     return deleted.rowCount ?? 0;
   });
+}
+
+export type FrequentItem = { label: string; aisle: AisleId | null; times: number };
+
+/** Au moins deux achats : une seule fois ne dit pas encore « souvent ». */
+const FREQUENT_MIN = 2;
+
+/** « Souvent achetés » : les articles cochés le plus souvent, sauf ceux déjà sur la liste. */
+export async function listFrequentShopping(db: Queryable, limit = 8): Promise<FrequentItem[]> {
+  const [history, open] = await Promise.all([
+    db.query<{ label_key: string; label: string; aisle: AisleId | null; times: number }>(
+      `SELECT label_key, label, aisle, times FROM shopping_history WHERE times >= $1 ORDER BY times DESC, last_bought_at DESC LIMIT $2`,
+      // De la marge : ceux déjà sur la liste sont retirés ensuite.
+      [FREQUENT_MIN, limit + 40],
+    ),
+    db.query<{ label: string }>(`SELECT label FROM shopping_list_items WHERE done_at IS NULL`),
+  ]);
+  const onList = new Set(open.rows.map((r) => shoppingKey(r.label)));
+  return history.rows
+    .filter((r) => !onList.has(r.label_key))
+    .slice(0, limit)
+    .map((r) => ({ label: r.label, aisle: r.aisle, times: r.times }));
 }

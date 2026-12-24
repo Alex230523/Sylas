@@ -44,7 +44,8 @@ test("Projet ouvert : plus de grand cadre, l'en-tête et chaque partie sont des 
       .first()
       .evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius));
   expect(await radius(".project-page .pw-head")).toBeGreaterThanOrEqual(20);
-  expect(await radius(".project-page .pw-content > .pw-section")).toBeGreaterThanOrEqual(20);
+  // Depuis les onglets (24 décembre), chaque partie est dans un `.pw-tab` transparent à la mise en page.
+  expect(await radius(".project-page .pw-content > .pw-tab > .pw-section")).toBeGreaterThanOrEqual(20);
   // Le titre a la taille d'un titre de page, comme partout.
   const size = await page.getByRole("heading", { level: 1 }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(size).toBeGreaterThanOrEqual(32);
