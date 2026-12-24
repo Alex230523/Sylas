@@ -252,3 +252,27 @@ export async function historyUsage(db: Queryable): Promise<{ readings: number; b
   ).rows[0]!;
   return { readings: row.readings, bytes: Number(row.bytes), days: await getHistoryDays(db) };
 }
+
+export type WindowStats = { key: string; entityId: string; mean: number; min: number; max: number; readings: number };
+
+/**
+ * Moyenne, minimum et maximum de capteurs suivis sur des fenêtres de temps
+ * données (des instants, sans rien savoir de ce qu'elles représentent). Une
+ * fenêtre sans relevé pour un capteur est absente du résultat.
+ */
+export async function windowStats(
+  db: Queryable,
+  entityIds: readonly string[],
+  windows: readonly { key: string; from: Date; to: Date }[],
+): Promise<WindowStats[]> {
+  if (!entityIds.length || !windows.length) return [];
+  return (
+    await db.query<{ key: string; entity_id: string; mean: number; min: number; max: number; readings: number }>(
+      `SELECT w.key, r.entity_id, avg(r.value)::float8 AS mean, min(r.value)::float8 AS min, max(r.value)::float8 AS max, count(*)::int AS readings
+         FROM unnest($2::text[], $3::timestamptz[], $4::timestamptz[]) AS w(key, t_from, t_to)
+         JOIN home_sensor_readings r ON r.entity_id = ANY($1::text[]) AND r.measured_at >= w.t_from AND r.measured_at <= w.t_to
+        GROUP BY w.key, r.entity_id ORDER BY w.key, r.entity_id`,
+      [[...entityIds], windows.map((w) => w.key), windows.map((w) => w.from), windows.map((w) => w.to)],
+    )
+  ).rows.map((r) => ({ key: r.key, entityId: r.entity_id, mean: r.mean, min: r.min, max: r.max, readings: r.readings }));
+}

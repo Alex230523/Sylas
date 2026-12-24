@@ -94,9 +94,18 @@ test("santé : zone protégée, complément ajouté, prise confirmée sans nom, 
   await page.goto("/sante");
   await expect(page.getByRole("heading", { name: "Santé", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: /Reconfirmer/ })).toBeVisible();
+  // Zone fermée : ni le bloc des mesures ni ses tuiles ne sont dans la page.
+  expect(await (await page.request.get("/sante")).text()).not.toContain("Mesures de la semaine");
   await expectNoA11yViolations(page);
 
   await reconfirm();
+  // Zone ouverte : les six mesures et leur courbe ouvrent la page (maquette validée le 24/12).
+  await page.goto("/sante");
+  const measures = page.getByRole("region", { name: /^Mesures de la semaine/ });
+  // À ce moment du parcours aucune mesure n'est encore arrivée : le bloc le dit (les six tuiles sont vérifiées au plan 12).
+  await expect(measures.getByText("Aucune mesure sur cette période.")).toBeVisible();
+  await expect(measures.getByRole("link", { name: "Toutes les mesures", exact: true })).toHaveAttribute("href", "/sante/mesures");
+  await expectNoA11yViolations(page);
   await page.goto("/sante/dossier");
   await page.getByText("Ajouter un traitement").click();
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Ajouter le traitement" }) });

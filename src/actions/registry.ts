@@ -24,6 +24,7 @@ import * as notes from "./notes";
 import * as organization from "./organization";
 import * as sport from "./sport";
 import * as tasks from "./tasks";
+import * as engagements from "./engagements";
 import * as transform from "./transform";
 import * as travel from "./travel";
 
@@ -122,6 +123,7 @@ const ACTIONS = {
   "health.profile.save": health.saveProfileAction,
   "health.observation.add": health.addObservationAction,
   "health.observation.remove": health.removeObservationAction,
+  "health.sleep_environment.save": health.saveSleepEnvironmentAction,
   "health.condition.create": health.createConditionAction,
   "health.condition.update": health.updateConditionAction,
   "health.condition.delete": health.deleteConditionAction,
@@ -185,6 +187,11 @@ const ACTIONS = {
   "mail.undo": mail.undoMailsAction,
   "mail.snooze": mail.snoozeMailsAction,
   "communication.transform": transform.transformAction,
+  "engagements.commitment": engagements.commitmentAction,
+  "engagements.commitment.task": engagements.commitmentTaskAction,
+  "engagements.commitment.restore": engagements.commitmentRestoreAction,
+  "engagements.change": engagements.changeAction,
+  "engagements.decision": engagements.decisionAction,
   "mail.followup.start": mail.startFollowupAction,
   "mail.followup.update": mail.updateFollowupAction,
   "mail.followup.close": mail.closeFollowupAction,
