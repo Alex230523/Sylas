@@ -80,8 +80,10 @@ export class FakeMailProviders {
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
-        const body = Buffer.concat(chunks).toString("utf8");
+        const raw = Buffer.concat(chunks);
+        const body = raw.toString("utf8");
         try {
+          if (req.url!.startsWith("/outlook-upload/")) return this.uploadChunk(req, res, raw);
           this.route(req, res, body);
         } catch (error) {
           send(res, 500, { error: String(error) });
@@ -120,6 +122,32 @@ export class FakeMailProviders {
     const code = `code-${++this.tokenCounter}-abcdef`;
     this.codes.set(code, { challenge: url.searchParams.get("code_challenge")!, provider });
     return { code, state: url.searchParams.get("state")! };
+  }
+
+  /** Sessions d'envoi d'une grosse pièce (V7 13A) : adresse pré-autorisée, morceaux dans l'ordre, sans jeton. */
+  readonly uploads = new Map<string, { draftId: string; item: Json; bytes: Buffer }>();
+  /** Répond 503 aux N prochains morceaux. */
+  failChunks = 0;
+  uploadAuthorizations = 0;
+  private uploadChunk(req: IncomingMessage, res: ServerResponse, raw: Buffer) {
+    this.requests.push({ method: req.method!, path: "/outlook-upload" });
+    if (req.headers.authorization) this.uploadAuthorizations++;
+    const session = this.uploads.get(req.url!.split("/").at(-1)!);
+    const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(req.headers["content-range"] ?? "");
+    if (!session || !range) return send(res, 404, {});
+    if (this.failChunks > 0) {
+      this.failChunks--;
+      return send(res, 503, {});
+    }
+    const [start, end, total] = range.slice(1).map(Number) as [number, number, number];
+    if (start !== session.bytes.length || end - start + 1 !== raw.length || raw.length >= 4 * 1024 * 1024 || total !== session.item.size)
+      return send(res, 400, {});
+    session.bytes = Buffer.concat([session.bytes, raw]);
+    if (session.bytes.length < total) return send(res, 200, { nextExpectedRanges: [`${session.bytes.length}-`] });
+    const draft = this.graphDrafts.get(session.draftId)!;
+    const list = ((draft.attachments as Json[] | undefined) ??= []);
+    list.push({ ...session.item, contentBytes: session.bytes.toString("base64") });
+    return send(res, 201, {});
   }
 
   private route(req: IncomingMessage, res: ServerResponse, body: string) {
@@ -446,6 +474,13 @@ export class FakeMailProviders {
         return send(res, 201, list.at(-1)!);
       }
       return send(res, 200, { value: list.map((a) => ({ name: a.name })) });
+    }
+    const session = /^\/me\/messages\/([^/]+)\/attachments\/createUploadSession$/.exec(path);
+    if (session && method === "POST" && this.graphDrafts.has(session[1]!)) {
+      const token = `session-${++this.graphCounter}`;
+      const { AttachmentItem } = JSON.parse(body) as { AttachmentItem: Json };
+      this.uploads.set(token, { draftId: session[1]!, item: AttachmentItem, bytes: Buffer.alloc(0) });
+      return send(res, 201, { uploadUrl: `${this.url}/outlook-upload/${token}`, nextExpectedRanges: ["0-"] });
     }
     const graphAttachment = /^\/me\/messages\/([^/]+)\/attachments\/([^/]+)$/.exec(path);
     if (graphAttachment && method === "GET") {

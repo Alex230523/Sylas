@@ -19,6 +19,10 @@ export type MapPinView = {
   latitude: number;
   longitude: number;
   visited: boolean;
+  /** Atlas : « à confirmer » (gris, carré) et « souhait » (orange, rond) se distinguent par la forme, le texte et la couleur. */
+  status?: "to_confirm" | "wishlist" | "confirmed";
+  /** Le statut en toutes lettres, lu avec le nom du pin. */
+  statusLabel?: string;
   detail: string;
   href: string;
 };
@@ -107,8 +111,12 @@ export function WorldMap({
         const element = document.createElement("button");
         element.type = "button";
         element.className = "map-pin";
-        if (!pin.visited) element.dataset.planned = "";
-        element.setAttribute("aria-label", `${pin.name}${pin.visited ? "" : ` (${plannedLabel})`}`);
+        if (pin.status) element.dataset.status = pin.status;
+        else if (!pin.visited) element.dataset.planned = "";
+        element.setAttribute(
+          "aria-label",
+          `${pin.name}${pin.statusLabel ? ` (${pin.statusLabel})` : pin.visited ? "" : ` (${plannedLabel})`}`,
+        );
         element.addEventListener("click", () => select.current?.(pin.id));
         markers.current.set(pin.id, element);
         new maplibre.Marker({ element })

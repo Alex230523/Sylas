@@ -530,6 +530,21 @@ export async function tripsWithUnrecordedVisits(db: Queryable, today = localDate
   ).rows.map((r) => r.trip_id);
 }
 
+/**
+ * Lieux que le voyage « mentionne » (atlas) : nommés dans la note d'une étape et confirmés par Alex.
+ * Ce ne sont ni des étapes ni des visites : seulement un lien.
+ */
+export async function tripMentions(db: Queryable, tripId: string): Promise<{ id: string; name: string }[]> {
+  if (!z.uuid().safeParse(tripId).success) return [];
+  return (
+    await db.query<{ id: string; name: string }>(
+      `SELECT i.id::text AS id, i.title AS name FROM item_links l JOIN items i ON i.id = l.to_item_id JOIN places p ON p.item_id = i.id
+        WHERE l.from_item_id = $1 AND l.relation = 'mentions' AND i.archived_at IS NULL ORDER BY i.title, i.id`,
+      [tripId],
+    )
+  ).rows;
+}
+
 // ── Checklist ─────────────────────────────────────────────────────────
 
 /** Tâches reliées au voyage par « Prépare » (lues par le module Tâches). */

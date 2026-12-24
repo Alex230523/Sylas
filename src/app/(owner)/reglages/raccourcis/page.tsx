@@ -126,6 +126,14 @@ export default async function ShortcutsPage() {
             ranger, tu valides. Ce jeton ne permet jamais de lire tes trouvailles. Pas à pas : docs/runbooks/raccourci-homestead.md.
           </p>
         </Panel>
+        <Panel id="voyages" title="Dossier Pin Traveler du Mac" span={12}>
+          <p style={{ margin: 0 }}>
+            Un jeton de portée « Voyages » sert au service du Mac qui dépose tes exports Pin Traveler (iCloud
+            Drive/SYLAS/Imports/PinTraveler/). Il ne permet que ce dépôt : il ne lit rien et n&apos;importe rien. Tu valides chaque dépôt
+            dans <Link href="/voyages/imports#dossier-surveille">Voyages › Sources et imports</Link>. Installation :
+            docs/runbooks/importer-pin-traveler.md.
+          </p>
+        </Panel>
         <Panel id="range-ce-ticket" title="« Range ce ticket »" span={12}>
           <ol className="steps">
             <li>Créer un jeton de portée « Documents » (plus haut).</li>

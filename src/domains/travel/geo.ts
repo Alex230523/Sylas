@@ -99,3 +99,31 @@ export function boundsOf(points: readonly Point[]): [number, number, number, num
   }
   return [west, south, east, north];
 }
+
+/**
+ * Deux pins se chevaucheraient-ils sur la carte cadrée sur l'ensemble ? Un pin est une cible de 24 px (WCAG 2.5.8) :
+ * dès que deux se touchent, la carte passe à la couche groupée, qui les réunit sous un effectif. Estimation prudente,
+ * pour un cadre étroit (un téléphone) et le zoom maximal du cadrage (6).
+ */
+export function pinsWouldOverlap(
+  points: readonly Point[],
+  frame = { width: 300, height: 300, padding: 60, maxZoom: 6, target: 24 },
+): boolean {
+  if (points.length < 2) return false;
+  const bounds = boundsOf(points);
+  if (!bounds) return false;
+  const [west, south, east, north] = bounds;
+  const perPixel = Math.max(
+    (east - west) / (frame.width - 2 * frame.padding),
+    (north - south) / (frame.height - 2 * frame.padding),
+    360 / (256 * 2 ** frame.maxZoom),
+  );
+  const reach = frame.target * perPixel;
+  const sorted = [...points].sort((a, b) => a.longitude - b.longitude);
+  for (let i = 0; i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length && sorted[j]!.longitude - sorted[i]!.longitude < reach; j++) {
+      if (Math.abs(sorted[j]!.latitude - sorted[i]!.latitude) < reach) return true;
+    }
+  }
+  return false;
+}

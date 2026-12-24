@@ -62,7 +62,9 @@ export default async function TravelPage() {
   const upcoming = trips.filter((t) => t.status === "upcoming");
   const ideas = trips.filter((t) => t.status === "idea");
   const past = trips.filter((t) => t.status === "past");
-  const visited = map.pins.filter((p) => p.visited).length;
+  const visited = map.pins.filter((p) => p.status === "visited" || p.status === "confirmed").length;
+  const toConfirm = map.pins.filter((p) => p.status === "to_confirm").length;
+  const planned = map.pins.filter((p) => p.status === "planned").length;
   // Lot 20 : trajets en train habituels. Les horaires et la liste des gares viennent d'iRail, sans bloquer la page.
   const trains = getTrainSource();
   const trainRoutes = await listTrainRoutes(pool);
@@ -130,12 +132,13 @@ export default async function TravelPage() {
         </Panel>
         <Panel id="carte" title="Carte" aside={<Link href="/voyages/carte">Ouvrir</Link>} span={4}>
           <p className="big">
-            {map.countries.length}
-            <small> pays visité{map.countries.length > 1 ? "s" : ""}</small>
+            {map.atlasCountries.length}
+            <small> pays visité{map.atlasCountries.length > 1 ? "s" : ""}</small>
           </p>
           <p className="tiny soft">
             {visited} lieu{visited > 1 ? "x" : ""} sur la carte
-            {map.pins.length > visited ? `, ${map.pins.length - visited} prévu${map.pins.length - visited > 1 ? "s" : ""}` : ""}.
+            {planned ? `, ${planned} prévu${planned > 1 ? "s" : ""}` : ""}
+            {toConfirm ? `, ${toConfirm} à confirmer` : ""}. <Link href="/voyages/imports">Importer</Link>
           </p>
         </Panel>
         <Panel id="trains" title="Trains (SNCB)" aside={<b>{trainRoutes.length}</b>} span={12}>
