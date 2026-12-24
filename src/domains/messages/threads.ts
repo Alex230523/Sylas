@@ -177,7 +177,16 @@ export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadB
     const accountId = await ensureAccount(client, keys, batch);
     const declared = new Map(batch.chats.map((c) => [c.id, c]));
     const threads = new Map<string, { id: string; excluded: boolean; private: boolean }>();
-    for (const chat of new Set([...declared.keys(), ...batch.entries.map((e) => e.chat)])) {
+    const withEntries = new Set(batch.entries.map((e) => e.chat));
+    for (const chat of new Set([...declared.keys(), ...withEntries])) {
+      // Relève 2.1 : un simple compte de non-lus ne crée pas une conversation vide ; elle naîtra avec ses messages.
+      if (declared.get(chat)?.unread !== undefined && !withEntries.has(chat)) {
+        const known = await client.query("SELECT 1 FROM message_threads WHERE account_id = $1 AND native_key = ANY($2)", [
+          accountId,
+          keyedDigests(keys, chat, THREAD_CONTEXT),
+        ]);
+        if (!known.rowCount) continue;
+      }
       threads.set(chat, await ensureThread(client, keys, accountId, declared.get(chat) ?? { id: chat }));
     }
     const touched = new Set<string>();

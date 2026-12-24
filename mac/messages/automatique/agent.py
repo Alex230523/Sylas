@@ -39,13 +39,20 @@ CHROME = HOME / "Library/Application Support/Google/Chrome/NativeMessagingHosts/
 PYTHON = "/usr/bin/python3"
 KEY = b"SYLAS - Releve Beeper"
 ACCOUNT = b"messages-v1"
-VERSION = "2.0"
+VERSION = "2.1"
 # Versions de releve.py relues et validées avec cet agent (empreinte → version). On n'en ajoute une
 # qu'après relecture, dans une pull request : test_agent.py échoue si la version du dépôt n'y est pas.
 TRUSTED = {"609c21f40c5243e689a1b5a38eab788c65e63335a4cb34658eb1bd4dc60a1793": "1.0",
            # 2.0 (21/12/2026, Communication V7) : contrat 2, deux sens, groupes, pièces jointes décrites, archives.
-           "11e3fb55380853b4020c0d526d359aaf19a567b9671b3d4688d610ecbf658897": "2.0"}
-REQUIRED = ("Failure", "request", "domain", "configure", "load_state", "cycle", "summary", "stamp")
+           "11e3fb55380853b4020c0d526d359aaf19a567b9671b3d4688d610ecbf658897": "2.0",
+           # 2.1 (24/12/2026, MSG8 et MSG9) : non-lus, lectures et envois ; écriture inactive sans « agent.py ecriture ».
+           "41085a206144d6066622cd8ae5cb5dbba2eadb90a920cc4c2c8c39f4a2cabf85": "2.1"}
+REQUIRED = ("Failure", "request", "domain", "configure", "load_state", "cycle", "summary", "stamp",
+            "push_reads", "push_sends", "deliver", "literal")
+# Un passage dure moins que l'intervalle du service (120 s) : le reste du temps, il guette les envois et les lectures.
+WATCH_UNTIL = 100
+WATCH_EVERY = 10
+TRIAL = "Essai d'envoi depuis SYLAS : 2*3*4"
 FILES = ("agent.py", "badge.js", "bridge.py", "public.key", "background.js")
 
 
@@ -155,9 +162,16 @@ def account_state(text):
     return "error"
 
 
+def may_send(config, platform):
+    # SYLAS raisonne par réseau : on ne déclare l'envoi que si tous les comptes choisis de ce réseau ont réussi l'essai.
+    accounts = [a for a, name in config["selected"].items() if name == platform]
+    return bool(config.get("write")) and bool(accounts) and all(a in (config.get("send") or {}) for a in accounts)
+
+
 def send_report(module, config, rows):
-    status = dict(version=VERSION, accounts=[dict(platform=row["name"], state=account_state(row.get("status", "")),
-                                                  checked=row["checked"], added=int(row.get("added", 0))) for row in rows])
+    status = dict(version=VERSION, accounts=[dict(dict(platform=row["name"], state=account_state(row.get("status", "")),
+                                                       checked=row["checked"], added=int(row.get("added", 0))),
+                                                  **({"send": True} if may_send(config, row["name"]) else {})) for row in rows])
     try:
         module.request(config["host"], "/api/capture/messages", config["sylas"], {"status": status})
     except module.Failure:
@@ -193,11 +207,29 @@ def synchronize(module, config):
     report(msg)
 
 
+def watch(module, config, started):
+    """Entre deux passages : une réponse part en quelques secondes au lieu d'attendre deux minutes."""
+    if not config.get("write"):
+        return
+    while True:
+        try:
+            module.push_sends(config)
+            module.push_reads(config)
+        except (module.Failure, KeyError, TypeError, AttributeError):
+            # SYLAS plus ancien, réseau coupé, réponse inattendue : le passage suivant reprendra.
+            return
+        if time.monotonic() - started + WATCH_EVERY > WATCH_UNTIL:
+            return
+        time.sleep(WATCH_EVERY)
+
+
 def worker():
+    started = time.monotonic()
     refresh()
     module = load_source()
     config = keychain("read")
     synchronize(module, config)
+    watch(module, config, started)
 
 
 def launch(*args):
@@ -264,7 +296,7 @@ def update():
         raise Problem("Agent non installé · utilise install.")
     load_source(REPO_SOURCE)
     with (BASE/"verrou").open("a") as lock:
-        # Attend la fin d'un passage en cours : jamais deux versions en même temps.
+        # Attend la fin d'un passage en cours (jusqu'à deux minutes) : jamais deux versions en même temps.
         fcntl.flock(lock, fcntl.LOCK_EX)
         copy_files()
         report("Mise à jour installée")
@@ -300,6 +332,74 @@ def replace_token():
         if keychain("read").get("sylas") != token:
             raise Problem("Vérification du Trousseau impossible.")
     print("Nouveau jeton enregistré dans le Trousseau. Révoque maintenant l’ancien dans SYLAS (Réglages → Raccourcis iOS).")
+
+
+def pick_chat(module, token, account):
+    """La conversation d'essai, choisie par Alex : rien ne part sans un nom reconnu et un « oui »."""
+    from urllib.parse import urlencode
+    page = module.request(None, "/v1/chats?" + urlencode(dict(accountIDs=account, limit=200)), token)
+    chats = [c for c in page.get("items") or [] if c.get("accountID") == account and c.get("type") != "group"
+             and c.get("isReadOnly") is not True and isinstance(c.get("title"), str)]
+    while True:
+        start = input("  Début du nom de la conversation d’essai (vide : pas d’envoi sur ce compte) : ").strip().casefold()
+        if not start:
+            return None
+        found = [c for c in chats if c["title"].casefold().startswith(start)]
+        if len(found) != 1:
+            print("  %s. Précise le nom." % ("Aucune conversation récente à ce nom" if not found else "Plusieurs conversations à ce nom"))
+            continue
+        if input("  Envoyer « %s » à %s (oui) ? " % (TRIAL, found[0]["title"])).strip() == "oui":
+            return found[0]["id"]
+
+
+def enable_writing():
+    """Active l'écriture : un jeton Beeper qui peut écrire, puis un essai réel par compte, choisi et confirmé par Alex."""
+    if not sys.stdin.isatty():
+        raise Problem("Ouvre un Terminal interactif.")
+    config = keychain("read")
+    module = load_source()
+    print("Dans Beeper : Réglages → Developers (ou Integrations) → « + » → crée un jeton qui autorise l’écriture.")
+    print("Il permettra de marquer lu ce que tu lis dans SYLAS et d’envoyer ce que tu y envoies. Rien d’autre.")
+    token = getpass("Nouveau jeton Beeper (frappe invisible) : ").strip()
+    if not token or token.startswith("sylas_cap_"):
+        raise Problem("Ce jeton doit venir de Beeper.")
+    tested = {}
+    try:
+        present = {a.get("accountID") for a in module.request(None, "/v1/accounts", token)}
+        if not set(config["selected"]) <= present:
+            raise Problem("Ce jeton ne voit pas tous les comptes choisis. Rien n’a changé.")
+        for account, name in config["selected"].items():
+            print(name)
+            chat = pick_chat(module, token, account)
+            if not chat:
+                continue
+            result = module.deliver(token, chat, module.literal(TRIAL))
+            if result["outcome"] != "sent":
+                print("  Essai non confirmé (%s) : l’envoi reste fermé pour ce compte." % result.get("error", "autre"))
+                continue
+            # Ce que Beeper relit dit s'il comprend les caractères protégés ; sinon le texte partira sans protection.
+            tested[account] = isinstance(result.get("text"), str) and "\\" not in result["text"]
+            print("  Essai envoyé et confirmé.")
+    except module.Failure as exc:
+        raise Problem(str(exc)) from None
+    print("Enregistrement… (jusqu’à deux minutes si un passage est en cours)")
+    with (BASE/"verrou").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        # Relu sous le verrou : un jeton SYLAS remplacé entre-temps n'est pas perdu.
+        saved = dict(keychain("read"), beeper=token, write=True, send=tested)
+        keychain("save", saved)
+        if keychain("read") != saved:
+            raise Problem("Vérification du Trousseau impossible.")
+    print("Lectures : activées. Envoi : %d compte(s) sur %d." % (len(tested), len(config["selected"])))
+    print("Révoque l’ancien jeton dans Beeper. Pour tout refermer : agent.py lecture-seule")
+
+
+def disable_writing():
+    with (BASE/"verrou").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        saved = dict(keychain("read"), write=False, send={})
+        keychain("save", saved)
+    print("La relève ne marque plus rien lu et n’envoie plus rien. Tu peux aussi révoquer son jeton dans Beeper.")
 
 
 def extension():
@@ -360,6 +460,11 @@ def main(action):
     elif action == "token":
         refresh()
         replace_token()
+    elif action == "ecriture":
+        refresh()
+        enable_writing()
+    elif action == "lecture-seule":
+        disable_writing()
     elif action == "badge":
         extension()
     elif action == "remove":
@@ -374,7 +479,7 @@ def main(action):
                 path.unlink()
         print("Agent et entrée du Trousseau supprimés. Retire aussi l’extension de Chrome si installée.")
     else:
-        raise Problem("Commande attendue : install, update, token, status, version, badge ou remove.")
+        raise Problem("Commande attendue : install, update, token, ecriture, lecture-seule, status, version, badge ou remove.")
 
 
 if __name__ == "__main__":

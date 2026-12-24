@@ -175,6 +175,63 @@ class Test(unittest.TestCase):
         for value in ("sylas_cap_ancien","beeper-123"):
             with patch.object(a,"keychain",return_value=cfg),patch.object(a,"load_source",return_value=self.m),patch.object(sys.stdin,"isatty",return_value=True),patch.object(a,"getpass",return_value=value),contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaises(a.Problem): a.replace_token()
+    def test_send_declared_only_when_every_account_passed(self):
+        self.cfg.update(selected={"demo":"Messenger","deux":"Messenger"},write=True,send={"demo":True})
+        self.accounts.append(dict(network="messenger",accountID="deux"))
+        self.sync()
+        self.assertFalse(any("send" in r for r in self.reports[-1]["accounts"]))
+        self.cfg["send"]["deux"]=False
+        self.sync()
+        self.assertTrue(all(r["send"] is True for r in self.reports[-1]["accounts"]))
+        self.cfg["write"]=False
+        self.sync()
+        self.assertFalse(any("send" in r for r in self.reports[-1]["accounts"]))
+    def test_watch(self):
+        self.m.push_sends=Mock(return_value=0)
+        self.m.push_reads=Mock(return_value=0)
+        with patch.object(time,"sleep"),patch.object(time,"monotonic",side_effect=[0,50,95]):
+            a.watch(self.m,self.cfg,0)
+            self.m.push_sends.assert_not_called()
+            a.watch(self.m,dict(self.cfg,write=True),0)
+        self.assertEqual(self.m.push_sends.call_count,3)
+        self.m.push_sends.side_effect=self.m.Failure("SYLAS · HTTP 404.")
+        a.watch(self.m,dict(self.cfg,write=True),0)
+    def writing(self,answers,outcome):
+        store={"value":dict(self.cfg,beeper="ancien",sylas="sylas_cap_x")}
+        def keychain(action,value=None):
+            if action=="save": store["value"]=value
+            return store["value"]
+        def request(host,route,token,body=None):
+            self.assertIsNone(host)
+            self.assertEqual(token,"nouveau")
+            if route=="/v1/accounts": return self.accounts
+            return dict(items=[dict(accountID="demo",id="c1",title="Moi",type="single"),dict(accountID="demo",id="c2",title="Groupe",type="group")])
+        self.m.request=request
+        self.m.deliver=Mock(return_value=outcome)
+        out=io.StringIO()
+        with patch.object(a,"keychain",side_effect=keychain),patch.object(a,"load_source",return_value=self.m),patch.object(sys.stdin,"isatty",return_value=True),patch.object(a,"getpass",return_value="nouveau"),patch("builtins.input",side_effect=answers),contextlib.redirect_stdout(out):
+            a.enable_writing()
+        self.assertNotIn("nouveau",out.getvalue())
+        return store["value"]
+    def test_enable_writing(self):
+        saved=self.writing(["moi","oui"],dict(outcome="sent",text=a.TRIAL))
+        self.assertEqual((saved["beeper"],saved["write"],saved["send"],saved["sylas"]),("nouveau",True,{"demo":True},"sylas_cap_x"))
+        self.m.deliver.assert_called_once_with("nouveau","c1","Essai d'envoi depuis SYLAS : 2\\*3\\*4")
+    def test_enable_writing_without_proof(self):
+        # Pas d'essai, « non », groupe, ou issue incertaine : les lectures seulement.
+        self.assertEqual(self.writing([""],None)["send"],{})
+        self.assertEqual(self.writing(["moi","non","groupe",""],None)["send"],{})
+        self.m.deliver.assert_not_called()
+        self.assertEqual(self.writing(["moi","oui"],dict(outcome="uncertain",error="delai"))["send"],{})
+        self.assertEqual(self.writing(["moi","oui"],dict(outcome="sent",text="2\\*3"))["send"],{"demo":False})
+    def test_enable_writing_wrong_account(self):
+        self.accounts.clear()
+        with self.assertRaisesRegex(a.Problem,"Rien n’a changé"): self.writing([],None)
+    def test_disable_writing(self):
+        store={}
+        with patch.object(a,"keychain",side_effect=lambda action,value=None: store.update(value) if action=="save" else dict(self.cfg,write=True,send={"demo":True})),contextlib.redirect_stdout(io.StringIO()):
+            a.disable_writing()
+        self.assertEqual((store["write"],store["send"]),(False,{}))
     def test_refuse_parallel(self):
         with patch.object(a,"launch",return_value=0),patch.object(a.sp,"run",return_value=Mock(returncode=1)),patch.object(sys.stdin,"isatty",return_value=True):
             with self.assertRaisesRegex(a.Problem,"Swift"):

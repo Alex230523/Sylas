@@ -1,4 +1,5 @@
-"""Relève locale facultative. Démarrage interactif, aucune écriture dans Beeper."""
+"""Relève locale facultative. Lecture seule, sauf si Alex a activé l'écriture (agent.py ecriture) :
+marquer lu ce qu'il a lu dans SYLAS, envoyer ce qu'il y a envoyé. Jamais rien d'autre dans Beeper."""
 from datetime import datetime, timezone, timedelta
 from getpass import getpass
 import hashlib
@@ -10,7 +11,7 @@ from pathlib import Path
 import re
 import sys
 import time
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 NETWORKS = {"whatsapp": "WhatsApp", "messenger": "Messenger",
             "facebook messenger": "Messenger", "facebook": "Messenger",
@@ -18,30 +19,41 @@ NETWORKS = {"whatsapp": "WhatsApp", "messenger": "Messenger",
 
 
 class Failure(Exception):
-    pass
+    # status : code HTTP reçu ; reached : la demande a pu arriver (une écriture a donc pu être faite).
+    status = None
+    reached = False
+
+
+def failure(text, status=None, reached=False):
+    err = Failure(text)
+    err.status, err.reached = status, reached
+    return err
 
 
 def request(host, path, token, body=None):
-    # Aucun proxy ni redirection. Le jeton Beeper ne quitte jamais le Mac.
-    local = body is None
+    # Aucun proxy ni redirection. Le jeton Beeper ne quitte jamais le Mac : sans hôte, l'adresse est toujours locale.
+    local = host is None
     if local:
         conn = http.client.HTTPConnection("127.0.0.1", 23373, timeout=15)
     else:
         conn = http.client.HTTPSConnection(host, timeout=25)
     headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
-    if not local:
+    if body is not None:
         headers["Content-Type"] = "application/json"
     source = "Beeper" if local else "SYLAS"
+    reached = False
     try:
-        conn.request("GET" if local else "POST", path,
-                     None if local else json.dumps(body, ensure_ascii=False).encode(), headers)
+        conn.connect()
+        reached = True
+        conn.request("GET" if body is None else "POST", path,
+                     None if body is None else json.dumps(body, ensure_ascii=False).encode(), headers)
         res = conn.getresponse()
         if not 200 <= res.status < 300:
             hint = " Vérifie le jeton et sa portée." if res.status in (401, 403) else ""
-            raise Failure(f"{source} · HTTP {res.status}.{hint}")
+            raise failure(f"{source} · HTTP {res.status}.{hint}", res.status, True)
         return json.loads(res.read(8000000))
     except (OSError, ValueError, http.client.HTTPException):
-        raise Failure(source + " inaccessible ou réponse non reconnue.") from None
+        raise failure(source + " inaccessible ou réponse non reconnue.", reached=reached) from None
     finally:
         conn.close()
 
@@ -222,6 +234,164 @@ def backfill(account, name, archive, get_page, send):
     return added
 
 
+# Relève 2.1 : les non-lus de Beeper, puis (si Alex l'a activé) ses lectures et ses envois.
+UNREAD_CHATS = 50
+SEND_WAIT = 20
+SPECIAL = re.compile(r"([\\`*_~\[\]<>#|])")
+
+
+def chat_path(chat, rest=""):
+    return "/v1/chats/" + quote(chat, safe="") + rest
+
+
+def moment(value):
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+
+
+def sync_unread(account, name, record, end, get_page, send):
+    """Dit à SYLAS les non-lus des conversations récentes quand ils changent : lues sur le téléphone, par exemple."""
+    page = get_page("/v1/chats?" + urlencode(dict(accountIDs=account, limit=UNREAD_CHATS)))
+    if not isinstance(page, dict) or not isinstance(page.get("items"), list):
+        return
+    known, chats = record.setdefault("unread", {}), []
+    fresh = {}
+    for chat in page["items"]:
+        if not isinstance(chat, dict) or chat.get("accountID") != account or not isinstance(chat.get("id"), str):
+            continue
+        count, key = chat.get("unreadCount"), hashlib.sha256(chat["id"].encode()).hexdigest()[:16]
+        last = moment(chat.get("lastActivity"))
+        # Un message arrivé depuis le relevé fausserait le compte : on attend le passage suivant.
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0 or (last and last >= end):
+            if key in known:
+                fresh[key] = known[key]
+            continue
+        # Avec l'heure : un message lu et un autre arrivé laissent le même compte, mais plus les mêmes non-lus.
+        fresh[key] = f"{count}@{chat.get('lastActivity') or ''}"
+        if known.get(key) != fresh[key]:
+            chats.append(dict(id=chat["id"], type="group" if chat.get("type") == "group" else "single", unread=count))
+    if chats:
+        send(dict(version=2, platform=name, account=account, chats=chats, items=[]))
+    # Noté seulement après l'accord de SYLAS : un échec sera repris.
+    record["unread"] = fresh
+
+
+def sort_key(message):
+    """La même clé d'ordre que SYLAS (entrySortKey) : « jusqu'ici » veut dire la même chose des deux côtés."""
+    key = str(message.get("sortKey") or "").strip()
+    if re.fullmatch(r"[0-9]{1,40}", key):
+        return key.zfill(40)
+    if re.fullmatch(r"[0-9]{1,20}[.][0-9]{1,9}", key):
+        whole, part = key.split(".")
+        return whole.zfill(20) + "." + part.ljust(9, "0")
+    if key:
+        return ("k" + key)[:120]
+    when = moment(message.get("timestamp"))
+    return ("t" + stamp(when) + "#" + str(message.get("id")))[:120] if when else ""
+
+
+def push_reads(config):
+    """Marque lu dans Beeper ce qu'Alex a lu dans SYLAS, jusqu'au dernier message qu'il a vu et pas plus loin."""
+    host, sylas, beeper = config["host"], config["sylas"], config["beeper"]
+    marks = request(host, "/api/capture/messages/lectures", sylas).get("marks") or []
+    results = []
+    for mark in marks:
+        outcome = dict(id=mark["id"], ok=False, error="introuvable")
+        try:
+            chat = request(None, chat_path(mark["chat"]), beeper)
+            if chat.get("accountID") not in config["selected"]:
+                outcome["error"] = "refuse"
+            elif mark.get("upTo"):
+                items = request(None, chat_path(mark["chat"], "/messages"), beeper).get("items") or []
+                seen = [m for m in items if isinstance(m, dict) and m.get("id") and sort_key(m) and sort_key(m) <= mark["upTo"]]
+                if seen:
+                    last = max(seen, key=sort_key)
+                    request(None, chat_path(mark["chat"], "/read"), beeper, {"messageID": last["id"]})
+                    outcome = dict(id=mark["id"], ok=True)
+        except Failure as err:
+            if err.status != 404:
+                # Beeper fermé ou jeton sans droit d'écriture : la demande reste en attente, rien n'est perdu.
+                break
+        results.append(outcome)
+    if results:
+        request(host, "/api/capture/messages/lectures", sylas, {"results": results})
+    return sum(r["ok"] for r in results)
+
+
+def literal(text):
+    """Le texte tel quel : Beeper lit le Markdown, « 2*3*4 » perdrait ses étoiles. Les adresses ne sont pas touchées."""
+    parts = re.split(r"(https?://\S+)", text)
+    out = "".join(part if i % 2 else SPECIAL.sub(r"\\\1", part) for i, part in enumerate(parts))
+    return re.sub(r"(?m)^(\s*)([-+]|[0-9]+(?=[.)]\s))", lambda m: m[1] + ("\\" + m[2] if m[2] in "-+" else m[2] + "\\"), out)
+
+
+def deliver(beeper, chat, text, sleep=time.sleep):
+    """Un envoi, une seule fois. Rend l'issue pour SYLAS ; dans le doute « uncertain », jamais un second essai."""
+    try:
+        answer = request(None, chat_path(chat, "/messages"), beeper, {"text": text})
+        pending = answer["pendingMessageID"]
+        # Une conversation fusionnée part par l'une de ses conversations membres : c'est là qu'on relit le message.
+        target = answer.get("chatID") or chat
+    except Failure as err:
+        if err.status in (401, 403):
+            return dict(outcome="failed", error="refuse")
+        if err.status == 404:
+            return dict(outcome="failed", error="introuvable")
+        if err.status and 400 <= err.status < 500:
+            return dict(outcome="failed", error="refuse")
+        return dict(outcome="uncertain", error="delai") if err.reached else dict(outcome="failed", error="indisponible")
+    except (KeyError, TypeError, AttributeError):
+        return dict(outcome="uncertain", error="autre")
+    for _ in range(SEND_WAIT // 2):
+        sleep(2)
+        try:
+            message = request(None, chat_path(target, "/messages/" + quote(str(pending), safe="")), beeper)
+        except Failure:
+            continue
+        if not isinstance(message, dict):
+            continue
+        status = (message.get("sendStatus") or {}).get("status")
+        if status == "FAIL_PERMANENT":
+            return dict(outcome="failed", error="refuse")
+        # FAIL_RETRIABLE : Beeper peut encore le renvoyer lui-même. L'annoncer échoué inviterait à un doublon.
+        if message.get("id") and (status == "SUCCESS" or (status is None and message["id"] != pending)):
+            result = dict(outcome="sent", text=message.get("text"))
+            if message["id"] != pending:
+                result["nativeId"] = str(message["id"])[:500]
+            return result
+    return dict(outcome="uncertain", error="delai")
+
+
+def push_sends(config, sleep=time.sleep):
+    """Envoie ce qu'Alex a envoyé depuis SYLAS, seulement sur un compte où il a lui-même réussi un essai."""
+    host, sylas, beeper = config["host"], config["sylas"], config["beeper"]
+    tested = config.get("send") or {}
+    if not tested:
+        return 0
+    sends = request(host, "/api/capture/messages/envois", sylas).get("sends") or []
+    for item in sends:
+        try:
+            chat = request(None, chat_path(item["chat"]), beeper)
+            account = chat.get("accountID")
+            if account not in tested or config["selected"].get(account) != item["platform"] or chat.get("isReadOnly") is True:
+                result = dict(outcome="failed", error="refuse")
+            else:
+                result = deliver(beeper, item["chat"], literal(item["text"]) if tested[account] else item["text"], sleep)
+        except Failure as err:
+            result = dict(outcome="failed", error="introuvable" if err.status == 404 else "indisponible")
+        result.pop("text", None)
+        # Rendu envoi par envoi : une panne au milieu ne laisse dans le doute que celui qui était en cours.
+        for attempt in range(3):
+            try:
+                request(host, "/api/capture/messages/envois", sylas, {"results": [dict(result, id=item["id"])]})
+                break
+            except Failure:
+                sleep(2)
+    return len(sends)
+
+
 def domain():
     config = Path(__file__).resolve().parents[2] / "deploy" / ".env"
     match = re.search(r"^SYLAS_DOMAIN=([a-zA-Z0-9.-]+)$", config.read_text(), re.M)
@@ -317,6 +487,13 @@ def cycle(config, state, path=None, now=None):
             archive = record.setdefault("archive", {"before": stamp(end), "done": False})
             if upper == end and not archive.get("done"):
                 record["added"] += backfill(account, name, archive, get_page, send)
+            # Après les archives : elles relisent aussi le récent et le compteraient lu dans SYLAS.
+            if upper == end:
+                try:
+                    sync_unread(account, name, record, end, get_page, send)
+                except Failure:
+                    # Un Beeper plus ancien, ou une panne ici, ne remet pas en cause les messages déjà relevés.
+                    pass
         except Failure as err:
             record["status"] = str(err)
         except Exception:

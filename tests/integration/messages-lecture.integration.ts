@@ -90,7 +90,13 @@ describe("Lecture d'une conversation (MSG8)", () => {
     const t = await thread("Lou Fictive");
     expect(await setThreadRead(db.pool, { threadId: t.id, origin: "vue" }, owner)).toEqual({ unread: 0, scope: "source" });
     const marks = await pendingReadMarks(db.pool, keyring);
-    expect(marks).toEqual([{ id: expect.stringMatching(/^\d+$/), platform: "WhatsApp", chat: "fil-l" }]);
+    // `upTo` : le dernier message vu, dans l'ordre de SYLAS ; la relève ne marque jamais lu au-delà (relève 2.1).
+    const last = (
+      await db.pool.query<{ k: string }>(`SELECT max(sort_key) AS k FROM message_entries WHERE thread_id = $1 AND deleted_at IS NULL`, [
+        t.id,
+      ])
+    ).rows[0]!.k;
+    expect(marks).toEqual([{ id: expect.stringMatching(/^\d+$/), platform: "WhatsApp", chat: "fil-l", upTo: last }]);
     expect(await recordReadMarkResults(db.pool, { results: [{ id: marks[0]!.id, ok: true }] }, owner)).toEqual({ recorded: 1 });
     expect(await pendingReadMarks(db.pool, keyring)).toEqual([]);
   });
@@ -120,6 +126,13 @@ describe("Lecture d'une conversation (MSG8)", () => {
     await setThreadRead(db.pool, { threadId: t.id }, owner);
     await receiveThreads(db.pool, keyring, batch([], { chats: [{ id: "fil-l", type: "single", unread: 2 }] }), owner);
     expect((await thread("Lou Fictive")).unread).toBe(0);
+  });
+
+  it("un compte de non-lus pour une conversation encore inconnue ne crée pas de fil vide", async () => {
+    const count = async () => (await db.pool.query<{ n: number }>("SELECT count(*)::int AS n FROM message_threads")).rows[0]!.n;
+    const before = await count();
+    await receiveThreads(db.pool, keyring, batch([], { chats: [{ id: "jamais-vue", type: "single", unread: 4 }] }), owner);
+    expect(await count()).toBe(before);
   });
 
   it("un rattrapage d'archives ne crée pas de non-lus", async () => {
