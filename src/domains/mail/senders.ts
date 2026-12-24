@@ -31,6 +31,20 @@ export function domainOf(address: string): string {
   return address.slice(address.lastIndexOf("@")).toLowerCase();
 }
 
+/** Les mails d'une adresse ou d'un « @domaine » (fragment SQL constant, `param` est un numéro de paramètre). */
+export const sentBy = (param: string) =>
+  `(lower(m.from_address) = ${param} OR (left(${param}, 1) = '@' AND right(lower(m.from_address), length(${param})) = ${param}))`;
+
+/**
+ * Les mails dont une règle d'expéditeur peut changer le projet : ni un fil rangé à la main, ni un mail corrigé à la
+ * main, ni — pour un domaine — une adresse reliée à part. L'ordre de décision de la V7 (M5) : fil, adresse, domaine.
+ */
+export const FREE_CONTEXT = (param: string) =>
+  `NOT EXISTS (SELECT 1 FROM mail_rules tr WHERE tr.connector_id = m.connector_id AND tr.thread_key = coalesce(m.thread_id, m.provider_id)
+                 AND tr.context_id IS NOT NULL)
+   AND NOT EXISTS (SELECT 1 FROM mail_triage ct WHERE ct.item_id = m.item_id AND ct.corrected_at IS NOT NULL)
+   AND (left(${param}, 1) <> '@' OR NOT EXISTS (SELECT 1 FROM mail_sender_contexts s WHERE s.sender = lower(m.from_address)))`;
+
 export async function listSenderContexts(db: Queryable): Promise<SenderContext[]> {
   const rows = await db.query<{ sender: string; context_id: string; label: string; color: string; mails: number }>(
     `SELECT s.sender, s.context_id, c.label, c.color,
@@ -66,6 +80,7 @@ export async function setSenderContext(
   db: Queryable,
   input: z.input<typeof senderContextSchema>,
   actor: Actor,
+  options: { retroactive?: boolean } = {},
 ): Promise<{ sender: string; updated: number }> {
   const data = senderContextSchema.parse(input);
   return withTransaction(db, async (client) => {
@@ -76,16 +91,15 @@ export async function setSenderContext(
        ON CONFLICT (sender) DO UPDATE SET context_id = EXCLUDED.context_id`,
       [data.sender, data.contextId],
     );
-    // Un domaine ne repasse pas sur les adresses de ce domaine reliées une à une.
-    const updated = await client.query(
-      `UPDATE items i SET context_id = $2
-         FROM mail_messages m
-        WHERE m.item_id = i.id AND i.context_id IS DISTINCT FROM $2
-          AND (lower(m.from_address) = $1
-               OR ($1 LIKE '@%' AND lower(m.from_address) LIKE '%' || $1
-                   AND NOT EXISTS (SELECT 1 FROM mail_sender_contexts s WHERE s.sender = lower(m.from_address))))`,
-      [data.sender, data.contextId],
-    );
+    const updated =
+      options.retroactive === false
+        ? { rowCount: 0 }
+        : await client.query(
+            `UPDATE items i SET context_id = $2
+               FROM mail_messages m
+              WHERE m.item_id = i.id AND i.context_id IS DISTINCT FROM $2 AND ${sentBy("$1")} AND ${FREE_CONTEXT("$1")}`,
+            [data.sender, data.contextId],
+          );
     const scope = data.sender.startsWith("@") ? "domain" : "address";
     await emitEvent(client, {
       type: "mail.sender_context_changed",

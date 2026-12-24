@@ -3,7 +3,8 @@ import type { PoolClient, Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { createItem } from "../../lib/items/items";
-import { senderContextFor } from "./senders";
+import { isBlockedSender } from "./blocked";
+import { applyIncomingRules, ruledContext } from "./rules";
 import { clampBodies, mailTitle, type MailFolder, type NormalizedMessage } from "./message";
 
 /**
@@ -65,7 +66,7 @@ export async function applyRemoteMessage(client: PoolClient, ctx: ApplyContext, 
       JSON.stringify(existing.labels) === JSON.stringify(message.labels);
     if (same) return "unchanged";
     await client.query(
-      `UPDATE mail_messages SET folder = ${KEEP_PENDING("folder", "$2", "'archive', 'trash', 'untrash'")}, labels = $3,
+      `UPDATE mail_messages SET folder = ${KEEP_PENDING("folder", "$2", "'archive', 'trash', 'untrash', 'spam', 'unspam'")}, labels = $3,
               is_read = ${KEEP_PENDING("is_read", "$4", "'mark_read', 'mark_unread'")},
               is_starred = ${KEEP_PENDING("is_starred", "$5", "'star', 'unstar'")}, removed_remotely_at = NULL, synced_at = now()
         WHERE item_id = $1`,
@@ -75,7 +76,11 @@ export async function applyRemoteMessage(client: PoolClient, ctx: ApplyContext, 
   }
 
   // Un expéditeur relié à une casquette (Réglages › Mails) passe devant la casquette du compte.
-  const linkedContext = await senderContextFor(client, message.from?.address ?? null);
+  const threadKey = message.threadId ?? message.providerId;
+  const linkedContext = await ruledContext(client, { connectorId: ctx.connectorId, threadKey, address: message.from?.address ?? null });
+  // Expéditeur bloqué par Alex : rangé dans les Indésirables dès l'arrivée, ici puis chez le fournisseur.
+  const blocked = message.folder === "inbox" && (await isBlockedSender(client, message.from?.address ?? null, message.receivedAt));
+  if (blocked) message.folder = "spam";
   const item = await createItem(
     client,
     {
@@ -124,8 +129,16 @@ export async function applyRemoteMessage(client: PoolClient, ctx: ApplyContext, 
       message.sizeBytes,
     ],
   );
-  const skipReason =
-    message.folder !== "inbox"
+  await applyIncomingRules(client, { itemId: item.id, connectorId: ctx.connectorId, threadKey, address: message.from?.address ?? null });
+  if (blocked)
+    await client.query(
+      `INSERT INTO mail_outbox (connector_id, operation, mail_item_id, previous_folder) VALUES ($1, 'spam', $2, 'inbox')
+       ON CONFLICT (mail_item_id, operation) WHERE status = 'pending' AND operation <> 'send' DO NOTHING`,
+      [ctx.connectorId, item.id],
+    );
+  const skipReason = blocked
+    ? "expéditeur bloqué"
+    : message.folder !== "inbox"
       ? "hors de la boîte de réception"
       : !ctx.triageEnabled
         ? "tri par l'IA coupé pour ce compte"
@@ -164,7 +177,7 @@ export async function updateRemoteFlags(
   flags: { folder: MailFolder; labels: string[]; isRead: boolean; isStarred: boolean },
 ): Promise<boolean> {
   const result = await client.query(
-    `UPDATE mail_messages SET folder = ${KEEP_PENDING("folder", "$3::text", "'archive', 'trash', 'untrash'")}, labels = $4,
+    `UPDATE mail_messages SET folder = ${KEEP_PENDING("folder", "$3::text", "'archive', 'trash', 'untrash', 'spam', 'unspam'")}, labels = $4,
             is_read = ${KEEP_PENDING("is_read", "$5::boolean", "'mark_read', 'mark_unread'")},
             is_starred = ${KEEP_PENDING("is_starred", "$6::boolean", "'star', 'unstar'")}, synced_at = now()
       WHERE connector_id = $1 AND provider_id = $2

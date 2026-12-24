@@ -75,9 +75,9 @@ code existe.
 | M3   | Références visuelles traduites                                                                                      | Fait ([audit](AUDIT-01.md#7-références-visuelles))          | 01      |
 | M4   | Géométrie, thème verre, fond, transparence, thèmes, rail 72 px, poignées, tag projet                                | Absent                                                      | 03      |
 | M5   | Second menu : Important, Boîte de réception, Projets, Catégories, dossiers ; étoile manuelle                        | Partiel (8 vues)                                            | 04 / 05 |
-| M5   | 22 catégories (dont Factures, Billets, Commandes, Newsletters déjà là), règles fil / adresse / domaine              | Partiel                                                     | 02 / 05 |
+| M5   | 22 catégories (dont Factures, Billets, Commandes, Newsletters déjà là), règles fil / adresse / domaine              | Livré (11A)                                                 | 02 / 05 |
 | M5   | Propositions Tâche, Événement, Finances, Voyage depuis un mail, après validation                                    | Livré (10B)                                                 | 10      |
-| M6   | Liste à droite, ligne par conversation, Extrait / Résumé IA, actions au survol, sélection multiple, clic droit      | Partiel (liste simple)                                      | 05      |
+| M6   | Liste à droite, ligne par conversation, Extrait / Résumé IA, actions au survol, sélection multiple, clic droit      | Livré (05B, 11A)                                            | 05      |
 | M6   | Mise en attente personnelle des mails (pas des messages)                                                            | Absent                                                      | 05      |
 | M7   | Lecture synchronisée Gmail / Outlook à l'ouverture visible ; annulation 20 s ; file durable                         | Absent (`mark_read` jamais mis en file)                     | 05      |
 | M8   | Fiche flottante 336 px, résolution d'identité sans le nom seul, fiche complète, liens vers le fil exact             | Partiel (contact de l'expéditeur)                           | 04 / 05 |

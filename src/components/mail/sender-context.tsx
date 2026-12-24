@@ -11,7 +11,21 @@ type Option = { id: string; label: string };
  * ou tout son domaine ; ses mails déjà là prennent la casquette, les suivants
  * aussi, avant toute proposition de l'IA.
  */
-export function SenderContextForm({ address, contexts, current }: { address: string; contexts: Option[]; current: string | null }) {
+export function SenderContextForm({
+  address,
+  contexts,
+  current,
+  counts,
+  shared,
+}: {
+  address: string;
+  contexts: Option[];
+  current: string | null;
+  /** Ses mails déjà là, par portée : relier est rétroactif, le nombre se voit avant. */
+  counts: { address: number; domain: number };
+  /** Un domaine de messagerie grand public (gmail.com…) : l'écran prévient. */
+  shared: boolean;
+}) {
   const { busy, error, notice, run } = useAction();
   const domain = address.slice(address.lastIndexOf("@"));
   return (
@@ -42,8 +56,13 @@ export function SenderContextForm({ address, contexts, current }: { address: str
       <label className="field">
         <span>Pour</span>
         <select className="select" name="scope" defaultValue="address">
-          <option value="address">{address}</option>
-          <option value="domain">tout {domain}</option>
+          <option value="address">
+            {address} ({counts.address} mail{counts.address > 1 ? "s" : ""})
+          </option>
+          <option value="domain">
+            tout {domain} ({counts.domain} mail{counts.domain > 1 ? "s" : ""}
+            {shared ? ", domaine partagé" : ""})
+          </option>
         </select>
       </label>
       <button type="submit" className="btn small" disabled={busy}>

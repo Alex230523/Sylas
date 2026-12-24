@@ -16,11 +16,14 @@ import { applyFlag, targets } from "./reading";
  */
 export const UNDO_SECONDS = 20;
 
-export const MANAGE_ACTIONS = ["archive", "trash", "restore", "read", "unread", "star", "unstar"] as const;
+export const MANAGE_ACTIONS = ["archive", "trash", "restore", "spam", "unspam", "read", "unread", "star", "unstar"] as const;
 export type ManageAction = (typeof MANAGE_ACTIONS)[number];
 
+/** Un geste sur « tous les résultats » (étape 11A) vise plus que les lignes visibles, mais reste borné. */
+export const MANAGE_MAX = 2000;
+
 export const manageInput = z.strictObject({
-  mailIds: z.array(z.uuid()).min(1).max(500),
+  mailIds: z.array(z.uuid()).min(1).max(MANAGE_MAX),
   action: z.enum(MANAGE_ACTIONS),
 });
 
@@ -39,6 +42,16 @@ const MOVES: Partial<Record<ManageAction, { operation: MailMoveOperation; from: 
   archive: { operation: "archive", from: (f) => f === "inbox" },
   trash: { operation: "trash", from: (f) => f !== "trash" },
   restore: { operation: "untrash", from: (f) => f === "trash" },
+  // Un mail envoyé ou un brouillon n'est jamais un indésirable : dans un fil, seuls les reçus bougent.
+  spam: { operation: "spam", from: (f) => f === "inbox" || f === "archive" || f === "other" },
+  unspam: { operation: "unspam", from: (f) => f === "spam" },
+};
+
+const INVERSE: Partial<Record<MailMoveOperation, MailMoveOperation>> = {
+  trash: "untrash",
+  untrash: "trash",
+  spam: "unspam",
+  unspam: "spam",
 };
 
 export async function manageMails(db: Queryable, input: z.input<typeof manageInput>, actor: Actor): Promise<ManageResult> {
@@ -55,7 +68,7 @@ export async function manageMails(db: Queryable, input: z.input<typeof manageInp
         changed++;
         await client.query(`UPDATE mail_messages SET folder = $2 WHERE item_id = $1`, [row.item_id, MOVE_FOLDER[move.operation]]);
         // L'inverse encore en attente (archiver puis restaurer avant le départ) : l'annuler suffit.
-        const inverse = move.operation === "trash" ? "untrash" : move.operation === "untrash" ? "trash" : null;
+        const inverse = INVERSE[move.operation];
         const cancelled = inverse
           ? await client.query(
               `UPDATE mail_outbox SET status = 'cancelled', done_at = now() WHERE mail_item_id = $1 AND operation = $2 AND status = 'pending'`,
@@ -96,6 +109,7 @@ export async function manageMails(db: Queryable, input: z.input<typeof manageInp
     if (changed || total)
       await emitEvent(client, { type: "mail.managed", actor, payload: { action: data.action, mails: changed, queued: total } });
     // La corbeille se trace : c'est le seul geste qui retire un mail de toutes les vues ordinaires.
+    if (data.action === "spam" && changed) await audit(client, { actor, action: "mail.spam_requested", target: `mails:${changed}` });
     if (data.action === "trash" && changed) await audit(client, { actor, action: "mail.trash_requested", target: `mails:${changed}` });
     return { group, until: new Date(Date.now() + UNDO_SECONDS * 1000), changed, queued, localOnly };
   });
@@ -107,6 +121,8 @@ const UNDO_LABELS: Record<string, [string, string]> = {
   archive: ["mail archivé", "mails archivés"],
   trash: ["mail mis à la corbeille", "mails mis à la corbeille"],
   untrash: ["mail restauré", "mails restaurés"],
+  spam: ["mail rangé dans les Indésirables", "mails rangés dans les Indésirables"],
+  unspam: ["mail sorti des Indésirables", "mails sortis des Indésirables"],
   mark_read: ["mail marqué lu", "mails marqués lus"],
   mark_unread: ["mail marqué non lu", "mails marqués non lus"],
   star: ["mail marqué important", "mails marqués importants"],

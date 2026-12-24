@@ -6,6 +6,9 @@ import { formatDateTime, formatDay } from "@/components/format";
 import { TransformButton } from "@/components/transform/transform-dialog";
 import { SplitPane } from "@/components/split-pane";
 import { AccountSelect } from "@/components/mail/account-select";
+import { classifyTargets } from "@/components/mail/classify-targets";
+import { SenderTools } from "@/components/mail/sender-tools";
+import { RESULTS_MAX } from "@/domains/mail/manage-results";
 import { CategoryPicker } from "@/components/mail/category-picker";
 import { ConversationActions } from "@/components/mail/conversation-actions";
 import { ConversationList } from "@/components/mail/conversation-list";
@@ -127,7 +130,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
     ? (params.vue as ConversationView)
     : "a-traiter";
   const q = params.q?.trim().slice(0, 200) || undefined;
-  const segment = params.segment === "lus" || params.segment === "non-lus" ? params.segment : "tous";
+  const segment: "tous" | "lus" | "non-lus" = params.segment === "lus" || params.segment === "non-lus" ? params.segment : "tous";
   const summaries = params.apercu === "resume";
   const fil = uuid(params.fil);
 
@@ -155,20 +158,18 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
 
   // Étape 10A : la vue « En attente de réponse » montre des suivis (personne, délai, état), pas des lignes de mails.
   const followView = view === "suivis" && !q && !categoryId;
+  const listQuery = {
+    view: q ? ("tout" as const) : view,
+    connectorId: account?.id,
+    projectId: projectId ?? casquette,
+    categoryId,
+    q,
+    segment,
+    keepMailId: fil,
+  };
   const followFilter = { connectorId: account?.id, projectId: projectId ?? casquette, today };
   const [list, counts, conversation, parcels, undo, snooze, followCount, followed, follow] = await Promise.all([
-    accounts.length && !followView
-      ? listConversations(pool, {
-          view: q ? "tout" : view,
-          connectorId: account?.id,
-          projectId: projectId ?? casquette,
-          categoryId,
-          q,
-          segment,
-          keepMailId: fil,
-          limit: 100,
-        })
-      : Promise.resolve({ rows: [], total: 0 }),
+    accounts.length && !followView ? listConversations(pool, { ...listQuery, limit: 100 }) : Promise.resolve({ rows: [], total: 0 }),
     conversationCounts(pool, account?.id),
     fil ? getConversation(pool, fil) : Promise.resolve(null),
     listOpenParcels(pool, today),
@@ -249,6 +250,8 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
     label: CATEGORY_SECTIONS[id],
     categories: categories.filter((c) => c.section === id).map(({ id: cid, label }) => ({ id: cid, label })),
   }));
+
+  const targets = classifyTargets(projects, sections);
 
   const navLink = (patch: { vue?: ConversationView; projet?: string; categorie?: string }, label: string, count?: number) => (
     <Link
@@ -431,7 +434,10 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
               summaries={summaries}
               base={href({ fil: undefined })}
               trashView={view === "corbeille" && !categoryId && !projectId && !casquette}
+              spamView={view === "indesirables" && !q && !categoryId && !projectId && !casquette}
               snoozeChoices={choices}
+              targets={targets}
+              results={{ total: list.total, max: RESULTS_MAX, query: listQuery }}
               empty={q ? "Aucun mail ne contient ces mots." : categoryId || projectId || casquette ? "Aucun mail ici." : EMPTY[view]}
             />
           )}
@@ -534,6 +540,14 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                     <Tag key={id}>{categories.find((c) => c.id === id)?.label ?? id}</Tag>
                   ))}
                 </p>
+                <SenderTools
+                  key={`outils/${(lastIncoming ?? latest).itemId}`}
+                  mailId={(lastIncoming ?? latest).itemId}
+                  spamIds={messages.filter((m) => !["sent", "drafts", "trash"].includes(m.folder)).map((m) => m.itemId)}
+                  inSpam={messages.some((m) => m.folder === "spam")}
+                  canUnsubscribe={Boolean(lastIncoming?.listUnsubscribe) && lastIncoming?.folder !== "spam"}
+                  targets={targets}
+                />
                 <CategoryPicker key={latest.itemId} mailId={latest.itemId} sections={sections} current={latestCategories} />
               </header>
               {conversation.older > 0 && (

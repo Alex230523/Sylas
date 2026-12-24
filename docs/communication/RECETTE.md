@@ -62,8 +62,8 @@ d'Alex ; **Non fait** = demandé par la V7, absent du code ; **Hors périmètre*
 | Réf. | Fonction                                                                                  | Résultat   | Preuve, ou ce qui manque                                                                                                                                |
 | ---- | ----------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | M4   | Thèmes, fond, transparence, menu, colonnes                                                | Testé      | `v7-apparence`, `v7-recette`                                                                                                                            |
-| M5   | Vues, projets réels, 22 catégories ; projet renommé, homonyme, archivé, aucun projet      | Testé      | `v7-mails`, `v7-recette.integration` ; manquent les suggestions « Important » avec motif et les règles par fil, adresse ou domaine                      |
-| M6   | Liste par conversation, sélection, clic droit sans ouvrir, mise en attente                | Testé      | `v7-mails-gestion`, `v7-recette` ; manquent « tous les résultats », se désabonner, spam, bloquer                                                        |
+| M5   | Vues, projets réels, 22 catégories ; projet renommé, homonyme, archivé, aucun projet      | Testé      | `v7-mails`, `v7-recette.integration`, `v7-mails-regles` (règles par fil, adresse, domaine) ; manquent les suggestions « Important » avec motif          |
+| M6   | Liste par conversation, sélection, clic droit sans ouvrir, mise en attente                | Testé      | `v7-mails-gestion`, `v7-recette`, `v7-mails-regles` (tous les résultats, se désabonner, spam, bloquer) ; jamais sur un vrai compte                      |
 | M7   | Lecture synchronisée, annulation 20 s, file durable                                       | À vérifier | `mails-lecture.integration`, `mails-gestion.integration` ; faux Gmail et faux Graph seulement                                                           |
 | M8   | Fiche flottante ; la lecture ne bouge pas ; homonymes jamais choisis                      | Testé      | `v7-fiche-flottante`, `v7-recette` ; manquent les statistiques de relation                                                                              |
 | M10  | Assistant de rédaction, FR, EN et NL, texte sensible jamais envoyé                        | Partiel    | `v7-redaction-assistant` ; « Mon style personnel » n'est pas fait ; autres zones de texte : [EDITEURS.md](EDITEURS.md)                                  |
@@ -128,4 +128,4 @@ Les captures (fictives) ne sont pas dans le dépôt : la dernière commande les 
 1. **Alex** : déployer, lancer `agent.py update` puis `agent.py ecriture` sur le Mac (relève 2.1, prête depuis le 24/12), accorder les droits Slack, renouveler le secret Google
    (la production est à l'étape 07).
 2. **Ensuite, un essai réel par source**, un message ou un mail à soi-même à la fois.
-3. **À choisir** : les lignes « Non fait » et « Partiel » ci-dessus. Aucune n'est commencée.
+3. **À choisir** : les lignes « Non fait » et « Partiel » ci-dessus. Mails M5 et M6 complétés le 24/12 (étape 11A).

@@ -61,6 +61,10 @@ L'objet d'un mail (titre de l'élément), son résumé (`items.summary`) et son 
 
 **`mail_sender_contexts`** (migration 0050, 17/12/2026) : un expéditeur — une adresse, ou « @domaine » — relié à une casquette (`senders.ts`). À l'arrivée, ses mails prennent cette casquette (avant celle du compte) ; au tri, elle passe devant la proposition de l'IA ; relier un expéditeur range aussi ses mails déjà là. L'adresse précise passe devant son domaine. Délier ne défait rien. Événement `mail.sender_context_changed` (lié ou délié, adresse ou domaine, nombre de mails — jamais l'adresse).
 
+**Règles de classement** (V7 11A, `rules.ts`) : trois portées, « Ce fil », « Cette adresse », « Tout le domaine ». Le projet d'une adresse ou d'un domaine reste dans `mail_sender_contexts` ; `mail_rules` porte le projet d'un fil et les catégories des trois portées ; `mail_categories.rule_id` dit quelle règle a rangé un mail. Ordre : choix à la main sur le mail, fil, adresse, domaine, tri. `previewRule` compte sans rien changer ; `undoRule` rend à chaque mail son projet d'avant (`mail_context_runs`, gardé 30 jours).
+
+**Expéditeurs** (V7 11A) : `blocked.ts` (`mail_blocked_senders` : ses prochains mails vont dans les Indésirables dès `applyRemoteMessage`), `unsubscribe.ts` (lecture méfiante de `List-Unsubscribe`, pur) et `unsubscribe-start.ts` (`mail_unsubscribes` ; SYLAS n'ouvre jamais le lien lui-même), `sender-panel.ts` (ce que les fenêtres montrent avant d'agir), `shared-domains.ts`. `manage-results.ts` : un geste sur tous les résultats d'une vue, refusé si leur nombre a changé.
+
 Dans « À traiter », les mails des personnes du carnet (`crm_emails`) passent en tête, avant l'urgence (`knownSender`, badge « Contact » dans les listes).
 
 ## Événements

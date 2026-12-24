@@ -70,7 +70,7 @@ export async function setMailCategories(db: Queryable, input: z.input<typeof mai
     const known = await client.query<{ id: string }>("SELECT id FROM communication_categories WHERE id = ANY($1)", [data.categoryIds]);
     if (known.rows.length !== data.categoryIds.length) throw new AppError("INVALID_INPUT", "Catégorie inconnue.");
     await client.query(
-      `UPDATE mail_categories SET validation = 'rejected', source = 'manual' WHERE mail_item_id = $1 AND NOT (category_id = ANY($2))`,
+      `UPDATE mail_categories SET validation = 'rejected', source = 'manual', rule_id = NULL WHERE mail_item_id = $1 AND NOT (category_id = ANY($2))`,
       [data.mailId, data.categoryIds],
     );
     // La catégorie que le tri donne d'office n'a pas forcément de ligne : la décocher doit l'écarter aussi.
@@ -79,13 +79,13 @@ export async function setMailCategories(db: Queryable, input: z.input<typeof mai
     if (fromTriage && !data.categoryIds.includes(fromTriage))
       await client.query(
         `INSERT INTO mail_categories (mail_item_id, category_id, source, validation) VALUES ($1, $2, 'manual', 'rejected')
-         ON CONFLICT (mail_item_id, category_id) DO UPDATE SET source = 'manual', validation = 'rejected'`,
+         ON CONFLICT (mail_item_id, category_id) DO UPDATE SET source = 'manual', validation = 'rejected', rule_id = NULL`,
         [data.mailId, fromTriage],
       );
     for (const id of data.categoryIds)
       await client.query(
         `INSERT INTO mail_categories (mail_item_id, category_id, source, validation) VALUES ($1, $2, 'manual', 'validated')
-         ON CONFLICT (mail_item_id, category_id) DO UPDATE SET source = 'manual', validation = 'validated'`,
+         ON CONFLICT (mail_item_id, category_id) DO UPDATE SET source = 'manual', validation = 'validated', rule_id = NULL`,
         [data.mailId, id],
       );
     await emitEvent(client, { type: "mail.categories_changed", actor, payload: { categories: data.categoryIds.length } });
