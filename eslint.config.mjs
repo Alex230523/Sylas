@@ -560,6 +560,12 @@ const writesGoThroughActions = {
             message: "Trajets Uber et Bolt : action « travel.rides.import ».",
           },
           {
+            name: "@/domains/travel/pin-traveler-import",
+            importNames: ["applyPinTravelerImport", "undoImportBatch"],
+            message:
+              "Import Pin Traveler : actions « travel.import.apply » et « travel.import.undo » (l'aperçu et l'essai d'annulation se lisent directement).",
+          },
+          {
             name: "@/domains/hub/requests",
             importNames: ["setRequestStatus"],
             message: "État d'une demande : action « hub.request.status ».",

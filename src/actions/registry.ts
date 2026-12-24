@@ -300,6 +300,8 @@ const ACTIONS = {
   "notes.memo.retry": notes.retryMemoAction,
   "travel.trip.create": travel.createTripAction,
   "travel.rides.import": travel.importRidesAction,
+  "travel.import.apply": travel.applyImportAction,
+  "travel.import.undo": travel.undoImportAction,
   "travel.trip.update": travel.updateTripAction,
   "travel.trip.remove": travel.removeTripAction,
   "travel.trip.share": travel.shareTripAction,

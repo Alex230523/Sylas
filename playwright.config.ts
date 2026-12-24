@@ -159,6 +159,8 @@ export default defineConfig({
     { name: "v7-recherche", testMatch: "v7-recherche.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-a-completer", testMatch: "v7-a-completer.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-carte", testMatch: "v7-carte.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Atlas (24/12/2026) : import Pin Traveler, de l'aperçu à la carte, réimport et annulation.
+    { name: "atlas-import", testMatch: "atlas-import.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-reseau", testMatch: "v7-reseau.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-chemins", testMatch: "v7-chemins.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     { name: "v7-evolution", testMatch: "v7-evolution.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },

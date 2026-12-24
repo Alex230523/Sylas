@@ -6,19 +6,21 @@ TypeScript pur comme tout le cœur (ADR 0002). Les photos restent dans Immich : 
 
 ## Fichiers
 
-| Fichier           | Rôle                                                                                                                                                                                                                                                             | Pur ? |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `countries.ts`    | Les 249 codes ISO 3166-1 et le Kosovo, nommés en français (`Intl.DisplayNames`) ; code retrouvé depuis un nom anglais (Immich), français, néerlandais ou officiel                                                                                                | oui   |
-| `format.ts`       | État d'un voyage (idée, à venir, en cours, passé) calculé depuis les dates, nuits, dates en français, compte à rebours, sortes de lieux, checklist type et ses échéances                                                                                         | oui   |
-| `geo.ts`          | Distance, arrondi des coordonnées, photos regroupées par ville (centre, premier et dernier jour), cadre d'un ensemble de points                                                                                                                                  | oui   |
-| `places.ts`       | Lieux : création, modification, retrait, liste (par pays, visités), visites notées (premier et dernier jour, `travel.country_discovered`), lieux tirés des photos, pays visités (sur une période ou toujours)                                                    | non   |
-| `rides.ts`        | Lot 20 : villes des trajets Uber et Bolt (export CSV ou JSON) — lecture tolérante, regroupement par ville, rapprochement d'une ville déjà sur la carte (nom ou 25 km), lieu `rides` sinon ; rien d'autre gardé                                                   | non   |
-| `trips.ts`        | Voyages : liste, fiche, création (avec la checklist), modification, retrait ; étapes (ajout, ordre, retrait) ; voyages couvrant une date ; visites notées ; checklist (tâches) ; dépenses (Finances)                                                             | non   |
-| `photos.ts`       | Photos d'Immich : fenêtre de recherche (un jour de plus de chaque côté), tri par jour local, photos au bord des dates, plafond (favorites d'abord), couverture, enregistrement d'une lecture, voyages à relire, photos et jours d'un voyage, photo connue ou non | non   |
-| `journal.ts`      | Carnet : faits du voyage pour Claude, brouillon (jamais par-dessus Alex), texte d'Alex, voyages qui attendent leur carnet                                                                                                                                        | non   |
-| `shared-trips.ts` | Lot 16 : l'espace « Vacances » des proches — partager un voyage avec des proches (`shareTrip`), ce qu'ils en voient (itinéraire, checklist, photos ; jamais budget, dépenses ni carnet), ajouter et cocher ce qu'il y a à préparer                               | non   |
-| `map.ts`          | Données de la carte : pins (visités, prévus) et pays                                                                                                                                                                                                             | non   |
-| `map-files.ts`    | Fichiers de la carte hors ligne : chemins autorisés, lecture par morceaux (`Range`), état du fond posé sur le NAS                                                                                                                                                | non   |
+| Fichier                  | Rôle                                                                                                                                                                                                                                                                           | Pur ? |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `countries.ts`           | Les 249 codes ISO 3166-1 et le Kosovo, nommés en français (`Intl.DisplayNames`) ; code retrouvé depuis un nom anglais (Immich), français, néerlandais ou officiel                                                                                                              | oui   |
+| `format.ts`              | État d'un voyage (idée, à venir, en cours, passé) calculé depuis les dates, nuits, dates en français, compte à rebours, sortes de lieux, checklist type et ses échéances                                                                                                       | oui   |
+| `geo.ts`                 | Distance, arrondi des coordonnées, photos regroupées par ville (centre, premier et dernier jour), cadre d'un ensemble de points                                                                                                                                                | oui   |
+| `places.ts`              | Lieux : création, modification, retrait, liste (par pays, visités), visites notées (premier et dernier jour, `travel.country_discovered`), lieux tirés des photos, pays visités (sur une période ou toujours)                                                                  | non   |
+| `rides.ts`               | Lot 20 : villes des trajets Uber et Bolt (export CSV ou JSON) — lecture tolérante, regroupement par ville, rapprochement d'une ville déjà sur la carte (nom ou 25 km), lieu `rides` sinon ; rien d'autre gardé                                                                 | non   |
+| `trips.ts`               | Voyages : liste, fiche, création (avec la checklist), modification, retrait ; étapes (ajout, ordre, retrait) ; voyages couvrant une date ; visites notées ; checklist (tâches) ; dépenses (Finances)                                                                           | non   |
+| `photos.ts`              | Photos d'Immich : fenêtre de recherche (un jour de plus de chaque côté), tri par jour local, photos au bord des dates, plafond (favorites d'abord), couverture, enregistrement d'une lecture, voyages à relire, photos et jours d'un voyage, photo connue ou non               | non   |
+| `journal.ts`             | Carnet : faits du voyage pour Claude, brouillon (jamais par-dessus Alex), texte d'Alex, voyages qui attendent leur carnet                                                                                                                                                      | non   |
+| `shared-trips.ts`        | Lot 16 : l'espace « Vacances » des proches — partager un voyage avec des proches (`shareTrip`), ce qu'ils en voient (itinéraire, checklist, photos ; jamais budget, dépenses ni carnet), ajouter et cocher ce qu'il y a à préparer                                             | non   |
+| `pin-traveler.ts`        | Atlas : lecture des exports Pin Traveler (épingles, lieux, voyages) — séparateurs, BOM, champs multilignes, dates civiles, zéro/vide/invalide, anomalies (fichier, ligne, cause, correction), homonymes, doublons probables, repères superposés, en-tête et étapes d'un voyage | oui   |
+| `pin-traveler-import.ts` | Atlas : aperçu sans écriture, import par lot (créé, rapproché, mis à jour, état d'avant et d'après), réimport sans doublon, annulation qui protège ce qu'Alex a touché, historique des lots                                                                                    | non   |
+| `map.ts`                 | Données de la carte : pins (visités, prévus) et pays                                                                                                                                                                                                                           | non   |
+| `map-files.ts`           | Fichiers de la carte hors ligne : chemins autorisés, lecture par morceaux (`Range`), état du fond posé sur le NAS                                                                                                                                                              | non   |
 
 ## Tables (migration 0020)
 
@@ -29,6 +31,8 @@ TypeScript pur comme tout le cœur (ADR 0002). Les photos restent dans Immich : 
 | `trip_stops`  | Les étapes, dans l'ordre : lieu, arrivée, départ, notes                                                                                                                                                                                      |
 | `trip_photos` | Métadonnées des photos d'Immich : identifiant, prise de vue, jour local, GPS, ville, région, pays (nom et code), vidéo, favorite                                                                                                             |
 
+Atlas (migration `202612241224_atlas_pin_traveler`) : `places.presence` (`to_confirm`, `confirmed`, `wishlist` ; NULL : la présence se lit dans les jours de visite), sortes `country` et `region`, source `pin_traveler` ; `travel_import_batches` (un lot, ses choix, ses comptes, son annulation), `travel_import_files` (empreinte du fichier et de son contenu trié), `travel_import_refs` (empreinte d'une ligne → lieu, voyage ou étape, libellés d'origine, état d'avant et d'après).
+
 Lot 16 (migration 0040) : `trip_members`, les proches avec qui un voyage est partagé (effacé avec le proche ou le voyage).
 
 La checklist est faite de tâches (lien `prepares`) et les dépenses de transactions des Finances (lien `part_of`) : rien n'est recopié.
@@ -38,6 +42,7 @@ La checklist est faite de tâches (lien `prepares`) et les dépenses de transact
 - **Émis** : `travel.country_discovered` (rien d'autre : ni pays ni lieu), `travel.photos_read` (nombres), `travel.journal_drafted` (automatique ou non), plus `item.*` et `link.*`.
 - **Émis (lot 16)** : `member.trip_shared` (nombre de proches).
 - **Audit** : `members.trip_shared`, `travel.trip_removed`, `travel.place_removed` ; `photos.immich_connected` (version), `photos.immich_disconnected`.
+- **Atlas** : `travel.import_applied`, `travel.import_undone` (des comptes, jamais un lieu ni une position) ; audit du même nom.
 - **Écoutés** : aucun. « Carnet de voyage » est programmé (10 h) ; « Trophées automatiques » (Hall of Fame) note les visites chaque matin.
 
 ## Règles
@@ -48,6 +53,9 @@ La checklist est faite de tâches (lien `prepares`) et les dépenses de transact
 - Les lieux d'Immich sont une ville chacun (clé « pays|région|ville ») : relire ne crée pas de doublon.
 - Le brouillon de Claude ne remplace jamais un carnet écrit par Alex.
 - Une vignette n'est servie que pour une photo d'un voyage connu (`isKnownPhoto`).
+
+- Atlas : un import ne supprime rien et n'écrase aucune correction d'Alex ; une épingle sans visite datée reste « à confirmer » tant qu'Alex n'a rien dit ; « confirmé » n'invente ni date ni séjour ; `visitedCountries` (trophées) ne compte que les visites datées, `mapData().atlasCountries` compte aussi les lieux confirmés.
+- Atlas : l'empreinte d'une épingle est « pays | nom normalisé | position à cinq décimales » ; le numéro de ligne ne sert qu'au diagnostic.
 
 ## Limites
 

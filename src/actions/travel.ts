@@ -20,6 +20,7 @@ import {
   updateTrip,
 } from "../domains/travel/trips";
 import { localDate } from "../lib/time";
+import { applyPinTravelerImport, importInputSchema, undoImportBatch } from "../domains/travel/pin-traveler-import";
 import { importRides } from "../domains/travel/rides";
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
 import { addTrainRoute, homeStationSchema, removeTrainRoute, setHomeStation, trainRouteInputSchema } from "../domains/travel/trains";
@@ -239,4 +240,28 @@ export const importRidesAction = defineAction({
   agents: "validation",
   input: z.object({ text: z.string().min(1).max(30_000_000) }),
   run: ({ db, actor }, input) => importRides(db, input.text, actor),
+});
+
+/**
+ * Atlas (24/12/2026) : un export Pin Traveler devient un lot de lieux et de voyages. L'aperçu se lit sans action
+ * (rien n'est écrit) ; l'import et son annulation demandent Alex — une IA ne décide pas de ce qu'il a visité.
+ */
+export const applyImportAction = defineAction({
+  name: "travel.import.apply",
+  module: "voyages",
+  summary: "Importer un export Pin Traveler (épingles, lieux, voyages) sur la carte",
+  effect: "create",
+  agents: "validation",
+  input: importInputSchema,
+  run: ({ db, actor }, input) => applyPinTravelerImport(db, input, actor, localDate()),
+});
+
+export const undoImportAction = defineAction({
+  name: "travel.import.undo",
+  module: "voyages",
+  summary: "Annuler un lot d'import des voyages (seuls ses apports non modifiés partent)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => undoImportBatch(db, input.id, actor),
 });

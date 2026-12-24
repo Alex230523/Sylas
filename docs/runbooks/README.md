@@ -38,6 +38,7 @@ Lot 19 : [Hors ligne](hors-ligne.md) — vérifier la copie de l'appareil en mod
 | [Brancher Strava](brancher-strava.md)                                  | Lot 5 : application Strava d'Alex, affichage seulement, débrancher                                        |
 | [Installer Immich](installer-immich.md)                                | Lot 6 : profil « photos », sauvegarde de l'iPhone, clé de SYLAS, mise à jour                              |
 | [Carte sur le NAS](carte-sur-le-nas.md)                                | Lot 6 : fond de carte hors ligne (PMTiles), polices et icônes, rafraîchir chaque année                    |
+| [Importer ses exports Pin Traveler](importer-pin-traveler.md)          | Atlas : premier import, confirmations, réimport, annulation d'un lot                                      |
 | [Recherche par le sens](recherche-par-le-sens.md)                      | Lot 7 : profil « notes », service d'empreintes local, vérifier, mise à jour                               |
 | [Raccourci « Mémo pour SYLAS »](raccourci-memo.md)                     | Lot 7 : dicter un mémo après une réunion, jeton « Notes », compte rendu                                   |
 | [Installer Home Assistant](installer-home-assistant.md)                | Lot 9 : profil « maison », pièces et scènes, jeton de SYLAS, réponse automatique, mise à jour             |

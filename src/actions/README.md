@@ -20,7 +20,7 @@ Toute écriture d'un module migré passe par une **action** : un nom (`tasks.cre
 | `crm.ts`          | CRM : personnes, organisations, échanges notés, relations, carnets, relance vers iCloud                                            |
 | `home.ts`         | Page Maison : favoris, réglages, taille de « Chez moi », relire la maison                                                          |
 | `notes.ts`        | Notes : écrire, modifier, retirer, note de réunion, compte rendu d'un mémo                                                         |
-| `travel.ts`       | Voyages : voyages, étapes, lieux, checklist, couverture, photos, dépenses, carnet                                                  |
+| `travel.ts`       | Voyages : voyages, étapes, lieux, checklist, couverture, photos, dépenses, carnet ; import Pin Traveler et annulation d'un lot     |
 | `journal.ts`      | Journal : entrée du jour (chiffrée), photographie de la journée, habitudes                                                         |
 | `hall-of-fame.ts` | Hall of Fame : billets, bucket list, objectifs de l'année, trophées, récap de l'année                                              |
 | `sport.ts`        | Sport : rotation, compétences, matériel, entretiens, objectifs, réglages, séances                                                  |

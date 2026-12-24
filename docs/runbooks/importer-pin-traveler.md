@@ -1,0 +1,41 @@
+# Importer ses exports Pin Traveler
+
+Premier lot de l'atlas (24/12/2026). Tout se passe dans **Voyages › Sources et imports** ; rien ne part vers un service extérieur.
+
+## Ce qui reste manuel chez Pin Traveler
+
+L'export. Dans l'application : « Export Your Pins & Trips as CSV Files » (tutoriels officiels : pintraveler.net/tutorials). Tu obtiens `userPins.csv`, `userPlaces.csv` et `userTrips.csv`. Pin Traveler ne propose ni API ni synchronisation documentées : SYLAS ne s'y connecte pas. Coût de l'export : non précisé par la page des tutoriels — à vérifier dans l'application.
+
+## Premier import
+
+1. Voyages › Carte › **Importer** (ou Voyages › Sources et imports).
+2. Choisis les trois fichiers ensemble (Mac : sélection multiple ; iPhone : Fichiers).
+3. Lis l'**aperçu**. Rien n'est écrit à ce stade.
+   - _Lieux sans visite datée_ : coche « Confirmer comme visités les lieux hors liste de souhaits sans visite datée » si c'est vrai pour presque tous, puis coche les exceptions. Sans choix, ils restent sur la carte en « À confirmer ».
+   - _Doublons probables_ : pour chaque paire (même nom, à quelques mètres), choisis fusionner, garder les deux, ou décider plus tard.
+   - _Points signalés_ : chaque ligne dit le fichier, la ligne, la cause et quoi faire.
+   - _Toutes les lignes_ : tu peux en écarter une de ce lot.
+4. **Confirmer l'import**. Le message dit ce qui a été créé, rapproché, mis à jour et ce qui attend. Un import ne supprime jamais rien.
+
+## Ensuite
+
+- **Réimporter** : exporte à nouveau et dépose les fichiers. Seules les nouvelles épingles sont créées. Une épingle retirée de Pin Traveler reste dans SYLAS ; un lieu que tu as retiré de SYLAS ne revient pas ; tes corrections (nom, pays, sorte, position) sont gardées.
+- **Confirmer un lieu** un par un : Voyages › Lieux, « J'y suis allé », « Souhait » ou « Remettre à confirmer ».
+- **Annuler un lot** : Sources et imports › Historique › « Annuler ce lot… ». SYLAS dit d'abord ce qui partirait et ce qui serait gardé (tout ce que tu as modifié ou relié depuis), puis attend ta confirmation.
+
+## Sans fond de carte
+
+La liste, les pays, les imports et l'historique marchent sans fond de carte. Pour afficher la carte elle-même : [Carte sur le NAS](carte-sur-le-nas.md) (le dossier peut être sur le Mac).
+
+## Sauvegarde
+
+Les lieux, les lots et leur provenance sont dans la base : la sauvegarde habituelle de SYLAS les couvre. Garde tes CSV d'origine où tu veux ; SYLAS ne les conserve pas.
+
+## État des fonctions
+
+| Fonction                                                                | État                                        |
+| ----------------------------------------------------------------------- | ------------------------------------------- |
+| Import manuel, aperçu, réimport, annulation                             | testé (unitaire, intégration, bout en bout) |
+| Statuts « à confirmer », « visité sans date », « souhait » sur la carte | testé                                       |
+| Dossier iCloud surveillé                                                | pas encore développé                        |
+| Connexion directe à Pin Traveler                                        | bloquée : aucune interface officielle       |

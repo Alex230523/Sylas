@@ -5,7 +5,7 @@ import { WorldMap, type MapPinView } from "@/components/memory/world-map";
 import { mapDirectory } from "@/lib/env";
 import { localDate } from "@/lib/time";
 import { countryName } from "@/domains/travel/countries";
-import { mapData } from "@/domains/travel/map";
+import { MAP_STATUS_LABELS, mapData } from "@/domains/travel/map";
 import { baseMapStatus } from "@/domains/travel/map-files";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -28,29 +28,44 @@ export default async function MapPage() {
     latitude: p.latitude,
     longitude: p.longitude,
     visited: p.visited,
+    status: p.status === "to_confirm" || p.status === "wishlist" || p.status === "confirmed" ? p.status : undefined,
+    statusLabel: p.status === "visited" ? undefined : MAP_STATUS_LABELS[p.status],
     detail: [
       p.countryCode ? countryName(p.countryCode) : null,
       p.visited && p.firstVisitedOn
         ? p.lastVisitedOn && p.lastVisitedOn !== p.firstVisitedOn
           ? `du ${formatDay(p.firstVisitedOn)} au ${formatDay(p.lastVisitedOn)}`
           : `le ${formatDay(p.firstVisitedOn)}`
-        : "prévu",
+        : MAP_STATUS_LABELS[p.status],
     ]
       .filter(Boolean)
       .join(" · "),
     href: p.trips[0] ? `/voyages/${p.trips[0].id}` : `/voyages/lieux#lieu-${p.id}`,
   }));
-  const visited = map.pins.filter((p) => p.visited);
-  const planned = map.pins.filter((p) => !p.visited);
+  const visited = map.pins.filter((p) => p.status === "visited" || p.status === "confirmed");
+  const planned = map.pins.filter((p) => p.status === "planned");
+  const toConfirm = map.pins.filter((p) => p.status === "to_confirm");
+  const wishes = map.pins.filter((p) => p.status === "wishlist");
 
   return (
     <div className="stack">
       <div>
         <h1 className="page-title">Carte</h1>
         <p className="page-intro">
-          Un pin par lieu où tu es allé, posé par les photos d&apos;Immich, les étapes des voyages et tes propres lieux. Les pins creux sont
-          les lieux prévus.
+          Un pin par lieu où tu es allé, posé par tes exports Pin Traveler, les photos d&apos;Immich, les étapes des voyages et tes propres
+          lieux. Losange plein : visité ; losange creux : prévu ; carré en pointillé : à confirmer ; rond : souhait.
         </p>
+      </div>
+      <div className="row" style={{ justifyContent: "flex-start", gap: 8, flexWrap: "wrap" }}>
+        <Link className="btn primary" href="/voyages/imports">
+          Importer
+        </Link>
+        {toConfirm.length > 0 && (
+          <span className="tiny soft">
+            {toConfirm.length} lieu{toConfirm.length > 1 ? "x" : ""} à confirmer : coche « confirmer comme visités » dans un import, ou
+            confirme-les un par un dans <Link href="/voyages/lieux">Lieux</Link>.
+          </span>
+        )}
       </div>
       {base.installed ? (
         <WorldMap pins={pins} />
@@ -61,16 +76,16 @@ export default async function MapPage() {
         </p>
       )}
       <div className="g">
-        <Panel id="pays" title="Pays visités" aside={<b>{map.countries.length}</b>} span={4}>
-          {map.countries.length === 0 ? (
+        <Panel id="pays" title="Pays visités" aside={<b>{map.atlasCountries.length}</b>} span={4}>
+          {map.atlasCountries.length === 0 ? (
             <Empty>Aucun pays encore : un voyage passé, ses photos ou un lieu saisi en ajoutent.</Empty>
           ) : (
             <ul className="list" style={{ gap: 6 }}>
-              {map.countries.map((c) => (
+              {map.atlasCountries.map((c) => (
                 <li key={c.code} className="row">
                   <span>{countryName(c.code)}</span>
                   <span className="mono tiny">
-                    {c.firstVisitedOn.slice(0, 4)} · {c.places} lieu{c.places > 1 ? "x" : ""}
+                    {c.firstVisitedOn ? c.firstVisitedOn.slice(0, 4) : "sans date"} · {c.places} lieu{c.places > 1 ? "x" : ""}
                   </span>
                 </li>
               ))}
@@ -97,7 +112,7 @@ export default async function MapPage() {
                     <tr key={p.id}>
                       <td>{p.name}</td>
                       <td>{p.countryCode ? countryName(p.countryCode) : "—"}</td>
-                      <td className="mono tiny">{p.firstVisitedOn ? formatDay(p.firstVisitedOn) : "—"}</td>
+                      <td className="mono tiny">{p.visited && p.firstVisitedOn ? formatDay(p.firstVisitedOn) : "sans date"}</td>
                       <td>{p.trips[0] ? <Link href={`/voyages/${p.trips[0].id}`}>{p.trips[0].title}</Link> : "—"}</td>
                     </tr>
                   ))}
@@ -106,6 +121,31 @@ export default async function MapPage() {
             </div>
           )}
         </Panel>
+        {toConfirm.length > 0 && (
+          <Panel id="lieux-a-confirmer" title="À confirmer" aside={<b>{toConfirm.length}</b>} span={12}>
+            <p className="tiny soft">Épingles importées sans visite datée : ni comptées comme visitées, ni cachées.</p>
+            <ul className="list" style={{ gap: 4, columns: "16rem" }}>
+              {toConfirm.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/voyages/lieux#lieu-${p.id}`}>{p.name}</Link>
+                  <span className="tiny soft"> · {p.countryCode ? countryName(p.countryCode) : "sans pays"}</span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
+        {wishes.length > 0 && (
+          <Panel id="souhaits" title="Liste de souhaits" aside={<b>{wishes.length}</b>} span={12}>
+            <ul className="list" style={{ gap: 4, columns: "16rem" }}>
+              {wishes.map((p) => (
+                <li key={p.id}>
+                  {p.name}
+                  <span className="tiny soft"> · {p.countryCode ? countryName(p.countryCode) : "sans pays"}</span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
         {planned.length > 0 && (
           <Panel id="lieux-prevus" title="Lieux prévus" aside={<b>{planned.length}</b>} span={12}>
             <ul className="list" style={{ gap: 6 }}>

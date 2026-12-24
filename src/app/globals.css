@@ -4938,6 +4938,24 @@ details > summary.lnk {
 .map-pin[data-planned]::after {
   background: var(--bg);
 }
+/* Atlas : visité sans date (losange cerclé), à confirmer (carré gris), souhait (rond orange) — forme, couleur et libellé. */
+.map-pin[data-status="confirmed"]::after {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3px var(--accent);
+}
+.map-pin[data-status="to_confirm"]::after {
+  transform: none;
+  border-color: var(--text-soft);
+  background: var(--bg);
+  border-style: dashed;
+}
+.map-pin[data-status="wishlist"]::after {
+  transform: none;
+  border-radius: 50%;
+  border-color: var(--warn);
+  background: var(--bg);
+}
 /* V7 C9 : le pin de la ligne choisie dans la liste synchronisée. */
 .map-pin[data-selected]::after {
   width: 16px;

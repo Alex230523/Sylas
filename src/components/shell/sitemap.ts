@@ -232,6 +232,7 @@ export const SITE: readonly SiteSection[] = [
           { href: "/voyages", label: "Vacances" },
           { href: "/voyages/carte", label: "Carte" },
           { href: "/voyages/lieux", label: "Lieux" },
+          { href: "/voyages/imports", label: "Sources et imports" },
         ],
       },
       {

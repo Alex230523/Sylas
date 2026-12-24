@@ -412,6 +412,9 @@ export const EVENT_SCHEMAS = {
   "travel.home_station_changed": z.object({}),
   // Lot 20 · trajets Uber et Bolt : des comptes, jamais une ville ni une adresse.
   "travel.rides_imported": z.object({ rides: count, cities: count, newPlaces: count }),
+  // Atlas · import Pin Traveler : des comptes, jamais un lieu, un pays ni une position.
+  "travel.import_applied": z.object({ places: count, matched: count, updated: count, trips: count }),
+  "travel.import_undone": z.object({ places: count, trips: count, restored: count, kept: count }),
   // Lot 6 · Hall of Fame (ADR 0031) : jamais un titre, un lieu ni un prix.
   "hof.ticket_filed": z.object({ category: ticketCategory, source: z.enum(["manual", "mail"]) }),
   "hof.booking_read": z.object({ outcome: z.enum(["proposed", "not_booking", "failed"]) }),
@@ -733,6 +736,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.train_route_changed": "Voyages : trajet en train",
   "travel.home_station_changed": "Voyages : gare de départ",
   "travel.rides_imported": "Voyages : trajets Uber et Bolt importés",
+  "travel.import_applied": "Voyages : export Pin Traveler importé",
+  "travel.import_undone": "Voyages : import annulé",
   "hof.ticket_filed": "Hall of Fame : billet rangé",
   "hof.booking_read": "Hall of Fame : réservation lue",
   "hof.trophy_earned": "Hall of Fame : trophée gagné",
