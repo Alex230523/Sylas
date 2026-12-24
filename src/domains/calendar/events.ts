@@ -883,3 +883,33 @@ export async function eventVersion(db: Queryable, id: string, options: { lock?: 
   ).rows[0];
   return row ? contentHash(row.ics) : null;
 }
+
+/**
+ * La prochaine date d'un rendez-vous dont le titre contient un mot entier (page Courses : « courses »).
+ * Lecture seule ; un rendez-vous annulé ou d'un calendrier coupé ne compte pas.
+ */
+export async function nextOccurrenceTitled(
+  db: Queryable,
+  word: string,
+  from: Date,
+  to: Date,
+): Promise<{ eventId: string; title: string; start: Date; allDay: boolean; recurring: boolean } | null> {
+  const row = (
+    await db.query<{ event_id: string; title: string; starts_at: Date; all_day: boolean; recurring: boolean }>(
+      `SELECT o.event_item_id AS event_id, coalesce(o.title, i.title) AS title, o.starts_at, o.all_day, e.recurring
+         FROM calendar_occurrences o
+         JOIN calendar_events e ON e.item_id = o.event_item_id
+         JOIN items i ON i.id = e.item_id
+         JOIN calendars cal ON cal.id = e.calendar_id
+        WHERE o.starts_at >= $1 AND o.starts_at < $2
+          AND coalesce(o.title, i.title) ~* ('\\m' || $3 || '\\M')
+          AND i.archived_at IS NULL AND cal.sync_enabled AND cal.removed_at IS NULL
+          AND e.status <> 'cancelled' AND e.sync_state <> 'pending_delete'
+        ORDER BY o.starts_at
+        LIMIT 1`,
+      // Le mot est fixé par le code ; échappé quand même, pour qu'il reste un mot et pas une expression.
+      [from, to, word.replace(/[^\p{L}\p{N}]/gu, "")],
+    )
+  ).rows[0];
+  return row ? { eventId: row.event_id, title: row.title, start: row.starts_at, allDay: row.all_day, recurring: row.recurring } : null;
+}
