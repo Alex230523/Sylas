@@ -40,7 +40,23 @@ export const FORBIDDEN_DOMAINS = ["lock", "alarm_control_panel"] as const;
 export const PROTECTED_COVER_CLASSES = ["garage", "gate", "door"] as const;
 
 /** Capteurs utiles à l'écran (les autres, souvent techniques, ne sont pas gardés). */
-export const SENSOR_CLASSES = ["temperature", "humidity", "power", "energy", "battery", "illuminance", "carbon_dioxide", "pm25"] as const;
+export const SENSOR_CLASSES = [
+  "temperature",
+  "humidity",
+  "power",
+  "energy",
+  "battery",
+  "illuminance",
+  "carbon_dioxide",
+  "pm25",
+  // ADR 0059 : ambiance d'une pièce, pour l'historique des capteurs choisis.
+  "pm10",
+  "pm1",
+  "volatile_organic_compounds",
+  "volatile_organic_compounds_parts",
+  "sound_pressure",
+  "atmospheric_pressure",
+] as const;
 export const BINARY_SENSOR_CLASSES = [
   "door",
   "window",

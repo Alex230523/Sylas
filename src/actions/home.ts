@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { refreshHome } from "../connectors/home-accounts";
 import { homeSettingsSchema, setFavorite, updateHomeSettings } from "../domains/home/entities";
+import {
+  historyDaysSchema,
+  setHistoryDays,
+  stopTracking,
+  stopTrackingSchema,
+  trackSensor,
+  trackSensorSchema,
+} from "../domains/home/sensor-history";
 import { homeTerrainSchema, updateHomeTerrain } from "../domains/homestead/plan";
 import { assignProfile, profileAssignSchema } from "../domains/streameo/shared-streameo";
 import { forgetWatch, mediaSettingsSchema, updateMediaSettings } from "../domains/streameo/watch";
@@ -99,4 +107,37 @@ export const importNetflixAction = defineAction({
   agents: "validation",
   input: z.object({ csv: z.string().min(1).max(20_000_000) }),
   run: ({ db, actor }, input) => importNetflixHistory(db, input.csv, actor),
+});
+
+/**
+ * Historique des capteurs d'ambiance (ADR 0059). Choisir ce qui est gardé, l'arrêter, l'effacer ou
+ * changer la durée de garde est un choix d'Alex sur ses données : interdit aux agents.
+ */
+const history = { module: "maison-streameo", agents: "forbidden" } as const;
+
+export const trackSensorAction = defineAction({
+  ...history,
+  name: "home.sensor.track",
+  summary: "Garder l'historique d'un capteur d'ambiance de la maison",
+  effect: "create",
+  input: trackSensorSchema,
+  run: ({ db, actor }, input) => trackSensor(db, input, actor),
+});
+
+export const stopTrackingAction = defineAction({
+  ...history,
+  name: "home.sensor.stop",
+  summary: "Arrêter l'historique d'un capteur (et l'effacer si demandé)",
+  effect: "delete",
+  input: stopTrackingSchema,
+  run: ({ db, actor }, input) => stopTracking(db, input, actor),
+});
+
+export const setHistoryDaysAction = defineAction({
+  ...history,
+  name: "home.history.retention",
+  summary: "Changer la durée de garde de l'historique des capteurs",
+  effect: "update",
+  input: historyDaysSchema,
+  run: ({ db, actor }, input) => setHistoryDays(db, input, actor),
 });

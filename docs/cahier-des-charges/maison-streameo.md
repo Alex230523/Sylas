@@ -41,7 +41,7 @@ Lot 16 — espace « Streameo » des proches : Alex relie un profil de Streameo 
 
 - Garder deux baies du NAS libres pour les vidéos de Streameo.
 - Streameo lui-même reste à écrire : son agent de code part de `packages/contrat-sylas/STREAMEO.md`.
-- Pas d'historique des capteurs (courbes) : Home Assistant les montre déjà.
+- Historique limité aux capteurs d'ambiance choisis par Alex ([ADR 0059](../decisions/0059-historique-des-capteurs.md), [évolution](../evolutions/2026-12-24-f-historique-des-capteurs.md)) : un relevé toutes les 5 minutes, moyenne du jour en courbe, durée de garde réglable — **En revue**. Les autres capteurs gardent leurs courbes dans Home Assistant. Pas de seuil ni d'alerte.
 
 ## Contrat du module
 
