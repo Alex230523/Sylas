@@ -42,10 +42,12 @@ Conflits : aucun (pas de PR ouverte, pas d'autre branche sur ces fichiers). Risq
 - **Saisie à la main** (second commit) : section « Saisir une mesure » de Santé › Mesures (poids, graisse, masse maigre, tour de taille, taille, tension à deux chiffres, SpO₂, fréquence respiratoire). Action `health.observation.add`, route `POST /api/medical/observations`. Valeur hors bornes refusée avec l'unité attendue ; heure à venir refusée ; un poids saisi devient le poids du jour.
 - **Périodes** des courbes : 7 jours, 30 jours, 90 jours, 1 an. **Comparaison à la période d'avant** pour la composition corporelle : moyenne des jours mesurés et écart (en points pour un pourcentage), affichée seulement avec au moins 3 jours mesurés dans chaque période.
 - **Réglages › Sport** : la liste des observations reçues, par sorte et par source, sans aucune valeur.
+- **Ce qu'un envoi n'a pas gardé** (seconde pull request, branche `claude/sante-envois-non-gardes`) : pour chaque envoi d'Apple Santé, le nom de la mesure, la raison (mesure que SYLAS ne suit pas, unité inconnue pour cette mesure, date ou valeur illisible, observation retirée par Alex) et un nombre, **jamais une valeur**. Chiffré (`health:receipt:<id>:ignored`), 30 lignes au plus, gardé 60 jours avec l'envoi. Lisible dans Santé › Mesures (« Non gardé au dernier envoi ») ; Réglages › Sport dit seulement qu'il y en a et renvoie vers la zone protégée. C'est ce qui permettra de corriger un nom de mesure dès le premier envoi réel.
+- **Sommeil, VFC et pouls au repos** : moyenne de la période affichée face à la période d'avant, sous les courbes, avec le nombre de jours mesurés de chaque côté (au moins 3).
 
 ## Migration
 
-`202612241226_sante_observations.sql` : une table nouvelle, rien de modifié ni de recopié. À appliquer au prochain déploiement du Mac, par Alex.
+`202612241226_sante_observations.sql` : une table nouvelle, rien de modifié ni de recopié. `202612241418_sante_envois_ignores.sql` : une colonne chiffrée, vide par défaut, sur `apple_health_receipts`. À appliquer au prochain déploiement du Mac, par Alex.
 
 ## Appareils × mesures × chemin
 
@@ -63,7 +65,7 @@ Conflits : aucun (pas de PR ouverte, pas d'autre branche sur ces fichiers). Risq
 
 ## Tests
 
-- `npm run check` : lint, mise en forme, types, 140 fichiers et 1 128 tests unitaires verts (dont `tests/unit/sante-observations.test.ts`, 13 tests).
+- `npm run check` : lint, mise en forme, types, 140 fichiers et 1 130 tests unitaires verts (dont `tests/unit/sante-observations.test.ts`, 15 tests).
 - `npm run test:integration` : 124 fichiers verts, 2 sautés (1 008 tests, 9 sautés), dont `tests/integration/sante-observations.integration.ts` (8 tests : saisie à la main, ancienne base lisible, pesée et composition chiffrées, renvoi identique, correction, deux pesées du même jour et envoi dans le désordre, tension appariée, retrait qui ne revient pas, valeur hors bornes, couverture sans valeur).
 - `npm run db:check -- origin/main` : conforme, une migration nouvelle.
 - `npm run test:e2e -- tests/e2e/lot-05.spec.ts` : 62 tests verts (les lots 0 à 5, dont Santé › Mesures étendu : zone verrouillée, composition, tension, accessibilité, retrait, saisie à la main, valeur refusée, période d'un an). **La suite de bout en bout complète n'a pas été lancée** : la CI la lancera sur la pull request.
@@ -73,6 +75,7 @@ Conflits : aucun (pas de PR ouverte, pas d'autre branche sur ces fichiers). Risq
 - Les noms `body_fat_percentage`, `body_mass_index`, `lean_body_mass`, `height`, `waist_circumference`, `blood_oxygen_saturation`, `respiratory_rate` suivent la règle de nommage de Health Auto Export mais ne sont pas dans la page de documentation lue et n'ont pas été vus dans un vrai envoi. Un nom différent serait compté « ignoré » : rien de faux ne serait écrit. À confirmer avec le premier export réel d'Alex.
 - Aucun appareil n'a été testé : aucune intégration n'est « testée sur matériel ».
 - La colonne « mesures » des derniers envois compte une pesée deux fois (valeur du jour et observation).
+- La fréquence cardiaque au fil de la journée n'est pas gardée : non agrégée, elle ferait des milliers de lignes chiffrées par jour ; il faudra une mesure du jour (minimum, moyenne, maximum), donc une décision à part.
 - Largeur 390 px et zoom 200 % : couverts par le contrôle d'accessibilité automatique, pas regardés à l'œil.
 
 ## Reste à faire
@@ -80,8 +83,7 @@ Conflits : aucun (pas de PR ouverte, pas d'autre branche sur ces fichiers). Risq
 **Fin du lot A**
 
 - Fréquence cardiaque (`heart_rate`), observations de sommeil par source, heure exacte du coucher déjà gardée par nuit.
-- Santé › Mesures en sections avec navigation, périodes « tout » et personnalisée, comparaison à la période d'avant pour les autres mesures, tendance lissée avec sa méthode, choix des tuiles d'Aujourd'hui.
-- Mesures ignorées par nom dans Réglages.
+- Santé › Mesures en sections avec navigation, périodes « tout » et personnalisée, comparaison à la période d'avant pour les pas et l'énergie active, tendance lissée avec sa méthode, choix des tuiles d'Aujourd'hui.
 
 **Lot B** : centre « Santé et objets connectés », fiches d'appareil, import de fichier avec aperçu (Renpho d'abord, sur un vrai export), fiches de compatibilité, priorité par sorte entre sources, Withings par API : écarté pour l'instant.
 

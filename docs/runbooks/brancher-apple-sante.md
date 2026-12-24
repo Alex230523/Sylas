@@ -72,5 +72,5 @@ Sans appareil connecté (tensiomètre simple, mètre ruban) : **Santé › Mesur
 
 - Seul ce que l'application de l'appareil écrit dans Apple Santé arrive. Une balance à « 50 indicateurs » n'en écrit en général que quelques-uns (poids, graisse, masse maigre, IMC) ; le reste demandera un import de fichier (à venir).
 - Dans « Derniers envois », la colonne **ignoré** compte ce que SYLAS n'a pas gardé : mesure inconnue, unité inconnue, valeur hors bornes, tension sans ses deux chiffres, observation que tu as retirée. Rien n'est deviné.
-- Les noms de ces mesures dans l'envoi n'ont pas encore été vus sur un vrai export : si une mesure cochée reste absente de Santé › Mesures alors que « ignoré » monte, le noter (nom de la mesure dans Health Auto Export) pour corriger l'alias.
+- Les noms de ces mesures dans l'envoi n'ont pas encore été vus sur un vrai export. Si une mesure cochée reste absente, ouvrir **Santé › Mesures › Non gardé au dernier envoi** : le nom reçu et la raison y sont écrits (sans aucune valeur). Les transmettre pour corriger l'alias.
 - La graisse et la masse maigre d'une balance sont des **estimations** par impédance : SYLAS les étiquette ainsi et ne les interprète pas.

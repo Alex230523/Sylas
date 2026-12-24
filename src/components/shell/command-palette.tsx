@@ -89,6 +89,7 @@ const COMMANDS: readonly Command[] = [
   { id: "reglages-maison", label: "Réglages de la maison (Home Assistant)", hint: "Réglages", href: "/reglages/maison" },
   { id: "reglages-streameo", label: "Réglages de Streameo", hint: "Réglages", href: "/reglages/streameo" },
   { id: "recherche", label: "Rechercher partout : mails, messages, contacts, documents", hint: "Page", href: "/recherche" },
+  { id: "fichiers", label: "Chercher un fichier : mails, messages, documents", hint: "Page", href: "/recherche/fichiers" },
   { id: "assistant", label: "Parler à SYLAS (assistant)", hint: "Page", href: "/assistant" },
   { id: "propositions", label: "Propositions à valider", hint: "Page", href: "/assistant#propositions" },
   { id: "textes", label: "Briefings et revues", hint: "Page", href: "/assistant/textes" },

@@ -10,7 +10,7 @@ import {
   toBloodPressure,
   toCanonical,
 } from "@/domains/health/catalog";
-import { parseHealthExport, parseHealthOffset } from "@/domains/sport/health-export";
+import { describeIgnored, parseHealthExport, parseHealthOffset } from "@/domains/sport/health-export";
 
 /** Socle des mesures (ADR 0058) : catalogue et lecture des observations de Health Auto Export. Données fictives. */
 const at = (iso: string) => new Date(iso);
@@ -197,5 +197,38 @@ describe("observations de Health Auto Export", () => {
     );
     expect(parsed.metrics.map((m) => m.day)).toEqual(["2026-03-29", "2026-10-25", "2026-12-04"]);
     expect(parsed.observations.map((o) => o.utcOffsetMinutes)).toEqual([120, 60, 0]);
+  });
+
+  it("dit pourquoi un point n'est pas gardé, par mesure, sans aucune valeur", () => {
+    const parsed = parse(
+      metric("lean_body_mass", "st", [{ date: "2026-12-03 07:10:00 +0100", qty: 9.123 }]),
+      metric("body_fat_percentage", "%", [
+        { date: "2026-12-03 07:10:00 +0100", qty: 0.184 },
+        { date: "hier", qty: 18 },
+      ]),
+      metric("Blood Glucose", "mg/dL", [
+        { date: "2026-12-03 08:00:00 +0100", qty: 95.5 },
+        { date: "2026-12-03 12:00:00 +0100", qty: 101.5 },
+      ]),
+      metric("step_count", "count", [{ date: "illisible", qty: 12 }]),
+    );
+    expect(parsed.ignoredDetails).toEqual([
+      { name: "lean_body_mass", reason: "unknown_unit", unit: "st", count: 1 },
+      { name: "body_fat_percentage", reason: "unreadable", unit: "%", count: 2 },
+      { name: "blood_glucose", reason: "unknown_metric", unit: "mg/dL", count: 2 },
+      { name: "step_count", reason: "unreadable", unit: "count", count: 1 },
+    ]);
+    expect(parsed.ignored).toBe(6);
+    const text = parsed.ignoredDetails.map(describeIgnored).join(" | ");
+    expect(text).toContain("« lean body mass » : unité « st » inconnue pour cette mesure (1)");
+    expect(text).toContain("« blood glucose » : mesure que SYLAS ne suit pas (2)");
+    for (const value of ["9.123", "0.184", "95.5", "101.5"]) expect(JSON.stringify(parsed.ignoredDetails)).not.toContain(value);
+  });
+
+  it("borne le détail d'un envoi rempli de mesures inconnues", () => {
+    const many = Array.from({ length: 80 }, (_, i) => metric(`inconnue_${i}`, "count", [{ date: "2026-12-03 08:00:00 +0100", qty: 1 }]));
+    const parsed = parse(...many);
+    expect(parsed.ignored).toBe(80);
+    expect(parsed.ignoredDetails).toHaveLength(30);
   });
 });

@@ -137,6 +137,12 @@ export default async function SportSettingsPage({
                 </table>
               </div>
             )}
+            {receipts[0] && receipts[0].ignored > 0 && (
+              <p className="tiny soft">
+                Le dernier envoi n&apos;a pas tout gardé ({receipts[0].ignored}) : le nom des mesures et la raison sont dans{" "}
+                <Link href="/sante/mesures#t-envois">Santé › Mesures</Link> (zone protégée).
+              </p>
+            )}
             {coverage.length > 0 && (
               <p className="tiny soft">
                 Mesures reçues :{" "}

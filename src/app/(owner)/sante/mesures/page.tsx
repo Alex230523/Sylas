@@ -21,6 +21,8 @@ import {
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
 import { readMetric } from "@/domains/health/metrics";
 import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
+import { lastIgnoredDetails } from "@/domains/sport/apple-health";
+import { describeIgnored } from "@/domains/sport/health-export";
 import { describeReadiness } from "@/domains/sport/readiness";
 import { getReadiness } from "@/domains/sport/readiness-store";
 import { getKeyring, getPool } from "@/server/runtime";
@@ -122,6 +124,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const cardioKinds = CARDIO_KINDS.filter((kind) => ofKind(kind).length > 0);
   const pressures = ofKind("blood_pressure");
   const hasSegments = observations.some((o) => o.segment !== "");
+  const ignoredLast = await lastIgnoredDetails(pool, keyring);
   const [sleep, weight, readiness, sleepChart, hrvChart, rhrChart, batteryChart, ...scalars] = await Promise.all([
     readMetric(pool, keyring, "sleep", from, today),
     readMetric(pool, keyring, "weight", addDays(today, -365), today),
@@ -132,6 +135,38 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
     readMetric(pool, keyring, "body_battery", chartFrom, today),
     ...SCALARS.map((s) => readMetric(pool, keyring, s.kind, from, today)),
   ]);
+  // Sommeil, VFC et pouls : la période affichée face à celle d'avant (moyenne des jours mesurés).
+  const [sleepWide, hrvWide, rhrWide] = await Promise.all([
+    readMetric(pool, keyring, "sleep", previousFrom, today),
+    readMetric(pool, keyring, "hrv", previousFrom, today),
+    readMetric(pool, keyring, "resting_hr", previousFrom, today),
+  ]);
+  const periodLabel = PERIOD_LABELS[String(span) as keyof typeof PERIODS];
+  const versus = [
+    {
+      label: "Sommeil",
+      compared: comparePeriods(
+        sleepWide.map((p) => ({ day: p.day, value: p.value.asleepHours })),
+        previousFrom,
+        chartFrom,
+        today,
+      ),
+      format: (v: number) => formatHours(v),
+      delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from) * 60)} min`,
+    },
+    {
+      label: "VFC",
+      compared: comparePeriods(hrvWide, previousFrom, chartFrom, today),
+      format: (v: number) => formatMetric("hrv", v),
+      delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} ms`,
+    },
+    {
+      label: "Pouls au repos",
+      compared: comparePeriods(rhrWide, previousFrom, chartFrom, today),
+      format: (v: number) => formatMetric("resting_hr", v),
+      delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} bpm`,
+    },
+  ].filter((v) => v.compared !== null);
   const byKind = new Map(SCALARS.map((s, i) => [s.kind, new Map(scalars[i]!.map((p) => [p.day, p.value]))]));
   const sleepByDay = new Map(sleep.map((p) => [p.day, p.value]));
   const days = Array.from({ length: 30 }, (_, i) => addDays(today, -i)).filter(
@@ -195,6 +230,22 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           )}
           <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
         </div>
+        {versus.length > 0 && (
+          <div>
+            <h3 className="tiny soft">Moyenne sur {periodLabel}, face à la période d&apos;avant</h3>
+            <ul className="list" style={{ gap: 6 }}>
+              {versus.map((v) => (
+                <li key={v.label} className="row">
+                  <span>{v.label}</span>
+                  <span className="mono tiny">
+                    {v.format(v.compared!.current.mean)} ({v.compared!.current.days} jours mesurés) ·{" "}
+                    {v.delta(v.compared!.previous.mean, v.compared!.current.mean)} ({v.compared!.previous.days} jours mesurés avant)
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <section className="panel stack" aria-labelledby="t-composition">
@@ -371,6 +422,23 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
         )}
         <p className="tiny soft">Une observation retirée ne revient pas au prochain envoi d&apos;Apple Santé.</p>
       </section>
+
+      {ignoredLast && (
+        <section className="panel stack" aria-labelledby="t-envois">
+          <h2 id="t-envois" className="lbl">
+            <span>Non gardé au dernier envoi</span>
+          </h2>
+          <p className="tiny soft">
+            Envoi d&apos;Apple Santé du {WHEN.format(ignoredLast.receivedAt)}. Seulement le nom de la mesure, la raison et un nombre ;
+            aucune valeur n&apos;est gardée. Une mesure cochée dans Health Auto Export qui apparaît ici sous un nom inconnu est à signaler.
+          </p>
+          <ul className="list" style={{ gap: 6 }}>
+            {ignoredLast.details.map((d) => (
+              <li key={`${d.name}-${d.reason}`}>{describeIgnored(d)}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="panel stack" aria-labelledby="t-saisie">
         <h2 id="t-saisie" className="lbl">
