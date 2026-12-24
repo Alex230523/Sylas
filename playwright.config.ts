@@ -90,6 +90,8 @@ export default defineConfig({
     { name: "captures", testMatch: "captures.spec.ts", dependencies: ["boutons"], use: { ...devices["Desktop Chrome"] } },
     // Messages (19/12, contrat 2 depuis la V7) : ce parcours n'était rattaché à aucun projet, donc jamais lancé.
     { name: "messages", testMatch: "messages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Style Givre, lot 3A : colonne de droite des Tâches, grille de l'Agenda en carte.
+    { name: "givre-pages", testMatch: "givre-pages.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Communication V7, étape 03 : thème, fond, verre, rail, poignée ; rend l'apparence d'origine à la fin.
     { name: "v7-apparence", testMatch: "v7-apparence.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Communication V7, étape 04A : annuaire, fiche à trois vues, organisations suivies, exports.
