@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { addDays, localDate, zonedParts, TIME_ZONE } from "../../lib/time";
-import { toBloodPressure, toCanonical, type ObservationKind, type ObservationValue } from "../health/catalog";
+import { acceptsUnit, toBloodPressure, toCanonical, type ObservationKind, type ObservationValue } from "../health/catalog";
 import type { DailyMetric, MetricKind, ScalarMetricKind } from "../health/measures";
 import { normalizeSport, type Sport } from "./format";
 import type { TrackPoint } from "./tracks";
@@ -67,7 +67,24 @@ export type ParsedObservation = {
   origin: string | null;
 };
 
-export type ParsedHealthExport = { workouts: HealthWorkout[]; metrics: DailyMetric[]; observations: ParsedObservation[]; ignored: number };
+/**
+ * Pourquoi un point n'a pas été gardé, SANS sa valeur : la mesure est inconnue de
+ * SYLAS, son unité l'est pour cette mesure, ou le point est illisible (date,
+ * valeur hors bornes, tension incomplète). « removed » : une observation qu'Alex
+ * a retirée et que la source renvoie (ajouté à la réception, pas par ce lecteur).
+ */
+export type IgnoredReason = "unknown_metric" | "unknown_unit" | "unreadable" | "removed";
+export type IgnoredDetail = { name: string; reason: IgnoredReason; unit: string | null; count: number };
+export const MAX_IGNORED_DETAILS = 30;
+
+export type ParsedHealthExport = {
+  workouts: HealthWorkout[];
+  metrics: DailyMetric[];
+  observations: ParsedObservation[];
+  ignored: number;
+  /** Le détail de `ignored` par mesure (les séances illisibles sont sous « workouts »), 30 lignes au plus. */
+  ignoredDetails: IgnoredDetail[];
+};
 
 type Json = Record<string, unknown>;
 
@@ -445,13 +462,23 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
   const timeZone = options.timeZone ?? TIME_ZONE;
   const data = isObject(body) && isObject(body.data) ? body.data : isObject(body) ? body : {};
   let ignored = 0;
+  const details = new Map<string, IgnoredDetail>();
+  const note = (name: string, reason: IgnoredReason, unit: string | null, count: number) => {
+    if (count <= 0) return;
+    ignored += count;
+    const clean = name.slice(0, 60) || "sans_nom";
+    const key = `${clean}|${reason}`;
+    const entry = details.get(key) ?? { name: clean, reason, unit: unit === null ? null : unit.slice(0, 20), count: 0 };
+    entry.count += count;
+    if (details.size < MAX_IGNORED_DETAILS || details.has(key)) details.set(key, entry);
+  };
 
   const workouts: HealthWorkout[] = [];
   const seen = new Set<string>();
   for (const raw of Array.isArray(data.workouts) ? data.workouts : []) {
     const workout = parseWorkout(raw);
     if (!workout || seen.has(workout.healthId)) {
-      ignored++;
+      note("workouts", "unreadable", null, 1);
       continue;
     }
     seen.add(workout.healthId);
@@ -463,7 +490,7 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
   const scalars = new Map<string, { kind: ScalarMetricKind; day: string; values: number[]; last: { at: number; value: number } | null }>();
   for (const metric of Array.isArray(data.metrics) ? data.metrics : []) {
     if (!isObject(metric) || typeof metric.name !== "string" || !Array.isArray(metric.data)) {
-      ignored++;
+      note("", "unreadable", null, 1);
       continue;
     }
     const canonical = canonicalMetricName(metric.name);
@@ -474,15 +501,18 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
       // Même échantillon deux fois dans l'envoi : le dernier lu l'emporte.
       for (const o of parsed.observations) observationsByKey.set(`${o.kind}|${o.measuredAt.getTime()}`, o);
       // Le poids est aussi une mesure du jour : ses points illisibles sont comptés une fois, plus bas.
-      if (!kind) ignored += parsed.ignored;
+      if (!kind) {
+        const unit = typeof metric.units === "string" ? metric.units : "";
+        note(canonical, acceptsUnit(observed, unit) ? "unreadable" : "unknown_unit", unit, parsed.ignored);
+      }
     }
     if (!kind) {
-      if (!observed) ignored += metric.data.length || 1;
+      if (!observed) note(canonical, "unknown_metric", typeof metric.units === "string" ? metric.units : null, metric.data.length || 1);
       continue;
     }
     if (kind === "sleep") {
       const { nights, ignored: skipped } = parseSleep(metric.data, timeZone);
-      ignored += skipped;
+      note(canonical, "unreadable", null, skipped);
       for (const [day, acc] of nights) {
         if (acc.asleep <= 0 && acc.inBed === null) continue;
         metrics.push({
@@ -508,7 +538,7 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
       const qty = isObject(point) ? num(point.qty) : null;
       const value = date && qty !== null ? scalarValue(kind, qty, units) : null;
       if (!date || value === null) {
-        ignored++;
+        note(canonical, "unreadable", units, 1);
         continue;
       }
       const day = dayOf(date, timeZone);
@@ -535,5 +565,20 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
   const observations = [...observationsByKey.values()].sort(
     (a, b) => a.measuredAt.getTime() - b.measuredAt.getTime() || a.kind.localeCompare(b.kind),
   );
-  return { workouts, metrics, observations, ignored };
+  return { workouts, metrics, observations, ignored, ignoredDetails: [...details.values()] };
+}
+
+/** « masse maigre : unité « st » inconnue (1) » : une ligne lisible pour Réglages, sans aucune valeur. */
+export function describeIgnored(detail: IgnoredDetail): string {
+  const what =
+    detail.name === "workouts" ? "séances" : detail.name === "observations" ? "observations" : `« ${detail.name.replaceAll("_", " ")} »`;
+  const why =
+    detail.reason === "unknown_metric"
+      ? "mesure que SYLAS ne suit pas"
+      : detail.reason === "unknown_unit"
+        ? `unité « ${detail.unit ?? ""} » inconnue pour cette mesure`
+        : detail.reason === "removed"
+          ? "retirées par toi, non reprises"
+          : "date ou valeur illisible, ou hors bornes";
+  return `${what} : ${why} (${detail.count})`;
 }
