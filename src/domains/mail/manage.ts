@@ -129,13 +129,18 @@ const UNDO_LABELS: Record<string, [string, string]> = {
   unstar: ["mail retiré d'Important", "mails retirés d'Important"],
 };
 
-/** Le dernier geste encore annulable (la page le relit à chaque affichage : il survit au rechargement). */
+/**
+ * Le dernier geste encore annulable (la page le relit à chaque affichage : il survit au rechargement).
+ * Une opération déjà tentée chez le fournisseur n'en fait plus partie : après un échec, sa prochaine tentative
+ * est repoussée de plusieurs minutes, et cette échéance lointaine la faisait passer pour le geste le plus
+ * récent. La barre « Annuler » proposait alors ce vieux geste à la place de celui qu'Alex venait de faire.
+ */
 export async function pendingUndo(db: Queryable, now = new Date()): Promise<PendingUndo | null> {
   const row = (
     await db.query<{ undo_group: string; until: Date; operations: number; operation: string; snooze: boolean }>(
       `SELECT g.undo_group, g.until, g.operations, g.operation, false AS snooze FROM (
          SELECT undo_group, min(next_attempt_at) AS until, count(*)::int AS operations, min(operation) AS operation, max(id) AS last
-           FROM mail_outbox WHERE undo_group IS NOT NULL AND status = 'pending' GROUP BY undo_group) g
+           FROM mail_outbox WHERE undo_group IS NOT NULL AND status = 'pending' AND attempts = 0 GROUP BY undo_group) g
         WHERE g.until > $1
        UNION ALL
        SELECT undo_group, created_at + make_interval(secs => $2), count(*)::int, 'snooze', true FROM mail_snoozes
@@ -169,14 +174,23 @@ export async function undoGroup(db: Queryable, group: string, actor: Actor, now 
       UNDO_SECONDS,
     ]);
     const rows = (
-      await client.query<{ id: string; operation: string; mail_item_id: string; previous_folder: string | null; next_attempt_at: Date }>(
-        `SELECT id::text, operation, mail_item_id, previous_folder, next_attempt_at FROM mail_outbox
+      await client.query<{
+        id: string;
+        operation: string;
+        mail_item_id: string;
+        previous_folder: string | null;
+        next_attempt_at: Date;
+        attempts: number;
+      }>(
+        `SELECT id::text, operation, mail_item_id, previous_folder, next_attempt_at, attempts FROM mail_outbox
           WHERE undo_group = $1 AND status = 'pending' FOR UPDATE`,
         [group],
       )
     ).rows;
     if (!rows.length && !snoozes.rowCount) throw new AppError("CONFLICT", "Ce geste ne peut plus être annulé : il est déjà parti.");
     if (rows.some((r) => r.next_attempt_at <= now)) throw new AppError("CONFLICT", "Le délai d'annulation est dépassé.");
+    // Déjà tentée chez le fournisseur (échec, nouvelle tentative programmée) : elle a pu y être appliquée en partie.
+    if (rows.some((r) => r.attempts > 0)) throw new AppError("CONFLICT", "Ce geste ne peut plus être annulé : son envoi a déjà commencé.");
     for (const r of rows) {
       await client.query(`UPDATE mail_outbox SET status = 'cancelled', done_at = now() WHERE id = $1`, [r.id]);
       if (r.previous_folder)

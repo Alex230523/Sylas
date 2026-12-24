@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import type { Deposit, WatchStatus } from "@/domains/travel/pin-traveler-deposits";
-import { formatDateTime } from "../format";
+import { localDate } from "@/lib/time";
+import { formatDay, formatTime } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
 import { PinTravelerImport } from "./pin-traveler-import";
@@ -21,9 +22,10 @@ const STATUS_LABELS: Record<Deposit["status"], string> = {
   empty: "rien de nouveau",
 };
 
-// Heure de Bruxelles, fixée : le serveur et le navigateur doivent écrire la même chose, où qu'ils soient
-// (sinon React refuse la page : le texte rendu par le serveur ne correspond pas).
-const time = (iso: string) => formatDateTime(iso);
+// Jour et heure à Bruxelles, calculés de la même façon par le serveur et par le navigateur : avec le fuseau de
+// la machine (`toLocaleTimeString`), le serveur et le navigateur n'écrivaient pas la même heure, et React
+// signalait une erreur à l'ouverture de la page.
+const time = (iso: string) => `${formatDay(localDate(new Date(iso)))} à ${formatTime(iso)}`;
 
 export function WatchedFolder({ status, deposits }: { status: WatchStatus; deposits: Deposit[] }) {
   const action = useAction();

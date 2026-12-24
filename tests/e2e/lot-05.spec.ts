@@ -632,6 +632,58 @@ test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qu
   expect(stored).toBe(0);
 });
 
+test("Santé › Importer : zone protégée, colonnes décrites sans valeur, vérification à blanc, import, pas de doublon", async () => {
+  await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
+  await page.goto("/sante/mesures/import");
+  await expect(page.getByRole("heading", { name: "Reconfirmer ton identité" })).toBeVisible();
+  const refused = await page.request.post("/api/medical/import", {
+    data: { text: "a;b\n1;2", mapping: {}, apply: false },
+    headers: { origin: E2E_BASE_URL },
+  });
+  expect(refused.status()).toBe(403);
+  await pool.query(`UPDATE "session" SET "createdAt" = now()`);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Importer des mesures", level: 1 })).toBeVisible();
+
+  const csv = ["Date;Muscle;Commentaire", "03/12/2026 07:10;55,2;fictif", "04/12/2026;55,0;fictif", "05/12/2026 07:05;abc;fictif"].join(
+    "\n",
+  );
+  await page
+    .getByLabel(/^Fichier CSV/)
+    .setInputFiles({ name: "balance-fictive.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+  const columns = page.getByRole("table", { name: /^Colonnes du fichier/ });
+  await expect(columns.getByRole("rowheader", { name: "Muscle" })).toBeVisible();
+  // Les colonnes sont décrites, jamais leurs valeurs.
+  await expect(page.getByText("55,2")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Vérifier sans rien écrire" })).toBeDisabled();
+  await page.getByLabel("Contenu de la colonne Date").selectOption("date");
+  await page.getByLabel("Contenu de la colonne Muscle").selectOption("muscle_mass");
+  await page.getByLabel("Les dates sont écrites comme").selectOption("dmy");
+  await page.getByLabel("Appareil ou application d'où vient le fichier").fill("Balance Fictive");
+  await page.getByRole("button", { name: "Vérifier sans rien écrire" }).click();
+  const result = page.getByRole("status", { name: "Résultat" });
+  await expect(result.getByText("Vérification faite, rien n'est écrit.")).toBeVisible();
+  await expect(result.getByText(/À ajouter : 1 ·/)).toBeVisible();
+  await expect(result.getByText(/Écartées : 1 — pas d'heure/)).toBeVisible();
+  await expect(result.getByText(/Écartées : 1 — valeur illisible/)).toBeVisible();
+  expect((await pool.query(`SELECT 1 FROM health_observations WHERE source = 'file'`)).rowCount).toBe(0);
+  await expectNoA11yViolations(page);
+
+  await page.getByRole("button", { name: "Importer 1 observation" }).click();
+  await expect(result.getByText("Import fait.")).toBeVisible();
+  expect((await pool.query(`SELECT 1 FROM health_observations WHERE source = 'file'`)).rowCount).toBe(1);
+  // Le même fichier revérifié : plus rien à ajouter.
+  await page.getByRole("button", { name: "Vérifier sans rien écrire" }).click();
+  await expect(result.getByText(/À ajouter : 0 · à corriger : 0 · déjà importées à l'identique : 1/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Importer \d/ })).toHaveCount(0);
+
+  await page.goto("/sante/appareils");
+  await expect(
+    page.getByRole("region", { name: "Ce qui est reçu, par provenance" }).getByText("Fichier importé · Balance Fictive"),
+  ).toBeVisible();
+  await pool.query(`DELETE FROM health_observations WHERE source = 'file'`);
+});
+
 test("Aujourd'hui pour le lot 5, puis Strava jusqu'à sa porte : application enregistrée, accès refusé", async () => {
   await page.goto("/");
   const sport = page.getByRole("region", { name: /^Santé et sport/ });
