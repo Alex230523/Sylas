@@ -2,7 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listAudit } from "@/lib/audit/audit";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { readMetric, saveDailyMetrics } from "@/domains/health/metrics";
-import { observationCoverage, readObservations, removeObservation, saveObservations } from "@/domains/health/observations";
+import {
+  addManualObservation,
+  observationCoverage,
+  readObservations,
+  removeObservation,
+  saveObservations,
+} from "@/domains/health/observations";
 import { ingestHealthExport } from "@/domains/sport/apple-health";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -133,5 +139,44 @@ describe("observations de santé", () => {
     expect(coverage).toContainEqual({ kind: "body_fat_pct", source: "apple_health", lastDay: DAY, count: 1 });
     expect(coverage.find((c) => c.kind === "weight")).toBeUndefined();
     expect(JSON.stringify(coverage)).not.toContain("18.9");
+  });
+
+  it("saisie à la main : tension appariée, bornes, heure à venir, doublon, poids du jour", async () => {
+    await addManualObservation(
+      db.pool,
+      keyring,
+      { kind: "blood_pressure", day: "2026-12-05", time: "08:15", systolic: 121, diastolic: 77 },
+      "owner",
+    );
+    const [pressure] = await readObservations(db.pool, keyring, { from: "2026-12-05", to: "2026-12-05" });
+    expect(pressure).toMatchObject({ source: "manual", origin: null, value: { systolic: 121, diastolic: 77 }, day: "2026-12-05" });
+    // 08:15 à Bruxelles en hiver.
+    expect(pressure!.measuredAt.toISOString()).toBe("2026-12-05T07:15:00.000Z");
+
+    const refuse = (input: Parameters<typeof addManualObservation>[2]) => addManualObservation(db.pool, keyring, input, "owner");
+    // Des livres prises pour des kilos, une fraction, une tension à moitié ou inversée : refusées, rien n'est écrit.
+    await expect(refuse({ kind: "body_fat_pct", day: "2026-12-05", time: "08:00", value: 0.18 })).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    await expect(refuse({ kind: "blood_pressure", day: "2026-12-05", time: "09:00", systolic: 120 })).rejects.toThrow();
+    await expect(refuse({ kind: "blood_pressure", day: "2026-12-05", time: "09:00", systolic: 77, diastolic: 121 })).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    await expect(refuse({ kind: "waist", day: "2100-01-01", time: "08:00", value: 82 })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(refuse({ kind: "blood_pressure", day: "2026-12-05", time: "08:15", systolic: 121, diastolic: 77 })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(await readObservations(db.pool, keyring, { from: "2026-12-05", to: "2026-12-05" })).toHaveLength(1);
+
+    // Un poids saisi devient le poids du jour ; retiré, il n'y en a plus.
+    await addManualObservation(db.pool, keyring, { kind: "weight", day: "2026-12-06", time: "07:00", value: 72.8 }, "owner");
+    expect(await readMetric(db.pool, keyring, "weight", "2026-12-06", "2026-12-06")).toEqual([{ day: "2026-12-06", value: 72.8 }]);
+    const [weight] = await readObservations(db.pool, keyring, { from: "2026-12-06", to: "2026-12-06" });
+    await removeObservation(db.pool, keyring, weight!.id, "owner");
+    expect(await readMetric(db.pool, keyring, "weight", "2026-12-06", "2026-12-06")).toEqual([]);
+    await expect(refuse({ kind: "weight", day: "2026-12-06", time: "07:00", value: 72.8 })).rejects.toMatchObject({ code: "CONFLICT" });
+    const events = JSON.stringify((await db.pool.query(`SELECT payload FROM events WHERE type = 'health.record_changed'`)).rows);
+    expect(events).toContain("observation");
+    expect(events).not.toContain("72.8");
   });
 });

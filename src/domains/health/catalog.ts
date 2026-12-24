@@ -378,3 +378,39 @@ export function dailyValues(
       return { day, value: last, count: sorted.length };
     });
 }
+
+/** Sortes qu'Alex peut saisir à la main : celles qui se lisent sur un appareil ou un mètre ruban. L'IMC se calcule, il ne se saisit pas. */
+export const MANUAL_KINDS = [
+  "weight",
+  "body_fat_pct",
+  "lean_mass",
+  "waist",
+  "height",
+  "blood_pressure",
+  "spo2",
+  "respiratory_rate",
+] as const;
+export type ManualKind = (typeof MANUAL_KINDS)[number];
+
+export type PeriodComparison = { current: { mean: number; days: number }; previous: { mean: number; days: number } };
+
+/** Sous ce nombre de jours mesurés dans l'une des deux périodes, pas de comparaison : elle ne dirait rien. */
+export const MIN_DAYS_TO_COMPARE = 3;
+
+/**
+ * Moyenne des jours mesurés d'une période (`from` à `to` inclus) et de la
+ * période de même longueur juste avant. `null` si l'une des deux a trop peu de
+ * jours mesurés. Les jours sans mesure ne comptent pas (jamais de zéro).
+ */
+export function comparePeriods(
+  points: readonly { day: string; value: number }[],
+  previousFrom: string,
+  from: string,
+  to: string,
+): PeriodComparison | null {
+  const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+  const current = points.filter((p) => p.day >= from && p.day <= to).map((p) => p.value);
+  const previous = points.filter((p) => p.day >= previousFrom && p.day < from).map((p) => p.value);
+  if (current.length < MIN_DAYS_TO_COMPARE || previous.length < MIN_DAYS_TO_COMPARE) return null;
+  return { current: { mean: mean(current), days: current.length }, previous: { mean: mean(previous), days: previous.length } };
+}

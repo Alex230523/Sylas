@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  comparePeriods,
   dailyValues,
   formatDelta,
   formatObservation,
@@ -80,6 +81,30 @@ describe("catalogue des mesures", () => {
     ];
     // Pas de moyenne de tensions : la dernière prise, entière.
     expect(dailyValues("blood_pressure", pressure)).toEqual([{ day: "2026-12-03", value: { systolic: 122, diastolic: 78 }, count: 2 }]);
+  });
+});
+
+describe("comparaison de périodes", () => {
+  const points = [
+    { day: "2026-11-05", value: 20 },
+    { day: "2026-11-12", value: 19.6 },
+    { day: "2026-11-19", value: 19.4 },
+    { day: "2026-12-04", value: 19 },
+    { day: "2026-12-11", value: 18.8 },
+    { day: "2026-12-18", value: 18.6 },
+  ];
+
+  it("compare les moyennes des jours mesurés, sans compter les jours vides", () => {
+    const compared = comparePeriods(points, "2026-10-25", "2026-11-24", "2026-12-23")!;
+    expect(compared.current.days).toBe(3);
+    expect(compared.previous.days).toBe(3);
+    expect(compared.current.mean).toBeCloseTo(18.8, 5);
+    expect(compared.previous.mean).toBeCloseTo(19.67, 2);
+  });
+
+  it("ne compare pas quand une période a trop peu de jours mesurés", () => {
+    expect(comparePeriods(points, "2026-11-24", "2026-12-09", "2026-12-23")).toBeNull();
+    expect(comparePeriods([], "2026-10-25", "2026-11-24", "2026-12-23")).toBeNull();
   });
 });
 

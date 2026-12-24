@@ -5,8 +5,9 @@ import type { Keyring } from "../../lib/crypto/field-encryption";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
-import { localDate } from "../../lib/time";
+import { isLocalDate, isLocalTime, localDate, zonedTimeToInstant } from "../../lib/time";
 import {
+  MANUAL_KINDS,
   isObservationKind,
   isValidValue,
   MEASURES,
@@ -269,5 +270,64 @@ export async function removeObservation(db: Queryable, keyring: Keyring, id: str
     if (row.kind === "weight" && row.segment === "") await projectWeightDay(client, keyring, row.day);
     await emitEvent(client, { type: "health.record_changed", actor, payload: { part: "observation", action: "deleted" } });
     await audit(client, { actor, action: "health.record_deleted", target: id, details: { kind: "observation" }, ...meta });
+  });
+}
+
+/** Saisie à la main : une sorte, le jour et l'heure lus sur l'appareil, la valeur dans l'unité de SYLAS. */
+export const manualObservationSchema = z
+  .object({
+    kind: z.enum(MANUAL_KINDS),
+    day: z.string().refine(isLocalDate, "jour attendu : AAAA-MM-JJ"),
+    time: z.string().refine(isLocalTime, "heure attendue : HH:MM"),
+    value: z.number().finite().optional(),
+    systolic: z.number().finite().optional(),
+    diastolic: z.number().finite().optional(),
+  })
+  .refine((o) => (o.kind === "blood_pressure" ? o.systolic !== undefined && o.diastolic !== undefined : o.value !== undefined), {
+    message: "valeur manquante (une tension demande ses deux chiffres)",
+  });
+
+/**
+ * Ajoute une observation saisie par Alex (source « manual », provenance : aucune,
+ * il n'y a pas d'appareil à nommer). Même contrôle de bornes que pour un envoi ;
+ * une heure à venir est refusée ; deux saisies de la même sorte à la même minute
+ * sont la même observation.
+ */
+export async function addManualObservation(
+  db: Queryable,
+  keyring: Keyring,
+  input: z.input<typeof manualObservationSchema>,
+  actor: Actor,
+): Promise<void> {
+  const data = manualObservationSchema.parse(input);
+  const measuredAt = zonedTimeToInstant(data.day, data.time.slice(0, 5));
+  if (measuredAt.getTime() > Date.now() + 60_000) throw new AppError("INVALID_INPUT", "cette heure n'est pas encore passée");
+  const value: ObservationValue =
+    data.kind === "blood_pressure"
+      ? { systolic: Math.round(data.systolic!), diastolic: Math.round(data.diastolic!) }
+      : Math.round(data.value! * 100) / 100;
+  if (!isValidValue(data.kind, value)) {
+    const d = MEASURES[data.kind];
+    throw new AppError(
+      "INVALID_INPUT",
+      data.kind === "blood_pressure"
+        ? `tension attendue en ${d.unit}, le premier chiffre plus grand que le second`
+        : `valeur attendue entre ${d.min} et ${d.max} ${d.unit} : vérifie l'unité`,
+    );
+  }
+  await withTransaction(db, async (client) => {
+    const report = await saveObservations(
+      client,
+      keyring,
+      [{ kind: data.kind, measuredAt, utcOffsetMinutes: null, value, origin: null }],
+      "manual",
+    );
+    if (report.refused) throw new AppError("CONFLICT", "une saisie retirée existe déjà à cette heure : change l'heure d'une minute");
+    if (report.unchanged) throw new AppError("CONFLICT", "cette saisie existe déjà");
+    await emitEvent(client, {
+      type: "health.record_changed",
+      actor,
+      payload: { part: "observation", action: report.created ? "created" : "updated" },
+    });
   });
 }

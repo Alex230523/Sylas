@@ -401,6 +401,21 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await history.getByRole("button", { name: /Retirer l'observation « Tension »/ }).click();
   await expect(page.getByText("124/79 mmHg")).toHaveCount(0);
   await expect(composition.getByText(/18,4 % · /)).toBeVisible();
+  // Saisie à la main : un tour de taille, puis une valeur impossible refusée avec son unité.
+  const entry = page.getByRole("region", { name: "Saisir une mesure" });
+  await entry.getByLabel("Mesure").selectOption("waist");
+  await entry.getByLabel("Valeur (cm)").fill("82,5");
+  await entry.getByRole("button", { name: "Enregistrer la mesure" }).click();
+  await expect(entry.getByRole("status").filter({ hasText: "Mesure enregistrée." })).toBeVisible();
+  await expect(history.getByRole("cell", { name: "82,5 cm" })).toBeVisible();
+  await expect(history.getByRole("cell", { name: "Saisie", exact: true })).toBeVisible();
+  await entry.getByLabel("Mesure").selectOption("waist");
+  await entry.getByLabel("Valeur (cm)").fill("8250");
+  await entry.getByRole("button", { name: "Enregistrer la mesure" }).click();
+  await expect(entry.getByRole("alert")).toContainText("vérifie l'unité");
+  await curves.getByRole("link", { name: "1 an" }).click();
+  await page.waitForURL(/periode=365/);
+  await expectNoA11yViolations(page);
 
   // En base, rien de lisible ; à l'audit, l'ouverture sans aucune valeur.
   const stored = (await pool.query<{ value_encrypted: string }>(`SELECT value_encrypted FROM health_metrics`)).rows;

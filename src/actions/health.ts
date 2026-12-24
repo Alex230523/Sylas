@@ -12,7 +12,7 @@ import {
   saveGenome,
   saveHealthProfile,
 } from "../domains/health/dossier";
-import { removeObservation } from "../domains/health/observations";
+import { addManualObservation, manualObservationSchema, removeObservation } from "../domains/health/observations";
 import { addShoppingItem, clearDoneShopping, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
 import { confirmSlot, intakeInputSchema, recordIntake, skipSlot, slotInputSchema } from "../domains/health/intakes";
 import {
@@ -386,4 +386,13 @@ export const removeObservationAction = defineAction({
   effect: "delete",
   input: id,
   run: (ctx, input) => removeObservation(ctx.db, keyringOf(ctx), input.id, ctx.actor, ctx.meta),
+});
+
+export const addObservationAction = defineAction({
+  ...health,
+  name: "health.observation.add",
+  summary: "Saisir une mesure à la main (poids, tension, tour de taille…)",
+  effect: "create",
+  input: manualObservationSchema,
+  run: (ctx, input) => addManualObservation(ctx.db, keyringOf(ctx), input, ctx.actor),
 });

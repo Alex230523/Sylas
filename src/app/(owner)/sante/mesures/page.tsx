@@ -6,9 +6,18 @@ import { TrendChart } from "@/components/charts/trend-chart";
 import { audit } from "@/lib/audit/audit";
 import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
-import { addDays, localDate } from "@/lib/time";
+import { addDays, localDate, localTime } from "@/lib/time";
 import { DeleteRecordButton } from "@/components/health/forms";
-import { dailyValues, formatDelta, formatObservation, MEASURES, NATURE_LABELS, type ObservationKind } from "@/domains/health/catalog";
+import { ObservationForm } from "@/components/health/observation-form";
+import {
+  comparePeriods,
+  dailyValues,
+  formatDelta,
+  formatObservation,
+  MEASURES,
+  NATURE_LABELS,
+  type ObservationKind,
+} from "@/domains/health/catalog";
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
 import { readMetric } from "@/domains/health/metrics";
 import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
@@ -45,8 +54,13 @@ const WHEN = new Intl.DateTimeFormat("fr-BE", {
   minute: "2-digit",
   timeZone: "Europe/Brussels",
 });
+/** Une saisie n'a pas d'appareil à nommer ; pour le reste, un appareil inconnu est dit inconnu. */
 const provenance = (o: Observation) =>
-  o.origin ? `${ENTRY_LABELS[o.source]} · ${o.origin}` : `${ENTRY_LABELS[o.source]} · appareil non précisé`;
+  o.source === "manual"
+    ? ENTRY_LABELS.manual
+    : o.origin
+      ? `${ENTRY_LABELS[o.source]} · ${o.origin}`
+      : `${ENTRY_LABELS[o.source]} · appareil non précisé`;
 
 const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
@@ -56,7 +70,8 @@ const average = (values: number[]) => (values.length ? values.reduce((a, b) => a
  * poids. Zone santé : connexion de moins de 30 minutes, chaque ouverture
  * notée à l'audit (sans contenu). Les valeurs sont chiffrées dans la base.
  */
-const PERIODS = { "30": 30, "90": 90 } as const;
+const PERIODS = { "7": 7, "30": 30, "90": 90, "365": 365 } as const;
+const PERIOD_LABELS: Record<keyof typeof PERIODS, string> = { "7": "7 jours", "30": "30 jours", "90": "90 jours", "365": "1 an" };
 
 export default async function MeasuresPage({ searchParams }: { searchParams: Promise<{ periode?: string }> }) {
   const session = await requireOwnerPage();
@@ -88,7 +103,20 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const asked = (await searchParams).periode;
   const span = asked && asked in PERIODS ? PERIODS[asked as keyof typeof PERIODS] : 30;
   const chartFrom = addDays(today, -(span - 1));
-  const observations = await readObservations(pool, keyring, { from: addDays(today, -364), to: today });
+  // Deux fois la période affichée, pour la comparer à celle d'avant (au moins un an pour les courbes de composition).
+  const previousFrom = addDays(chartFrom, -span);
+  const all = await readObservations(pool, keyring, { from: addDays(today, -Math.max(364, 2 * span - 1)), to: today });
+  const observations = all.filter((o) => o.day >= addDays(today, -364));
+  const comparisonOf = (kind: ObservationKind) =>
+    comparePeriods(
+      dailyValues(
+        kind,
+        all.filter((o) => o.kind === kind && o.segment === ""),
+      ).flatMap((p) => (typeof p.value === "number" ? [{ day: p.day, value: p.value }] : [])),
+      previousFrom,
+      chartFrom,
+      today,
+    );
   const ofKind = (kind: ObservationKind) => observations.filter((o) => o.kind === kind && o.segment === "");
   const bodyKinds = BODY_KINDS.filter((kind) => ofKind(kind).length > 0);
   const cardioKinds = CARDIO_KINDS.filter((kind) => ofKind(kind).length > 0);
@@ -145,9 +173,9 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
             <span>Évolution</span>
           </h2>
           <nav className="tabs" aria-label="Période des courbes">
-            {(["30", "90"] as const).map((p) => (
+            {(["7", "30", "90", "365"] as const).map((p) => (
               <Link key={p} href={`/sante/mesures?periode=${p}`} aria-current={span === PERIODS[p] ? "page" : undefined}>
-                {p} jours
+                {PERIOD_LABELS[p]}
               </Link>
             ))}
           </nav>
@@ -187,6 +215,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
             <ul className="list" style={{ gap: 6 }}>
               {bodyKinds.map((kind) => {
                 const [last, previous] = ofKind(kind);
+                const compared = kind === "height" ? null : comparisonOf(kind);
                 return (
                   <li key={kind} className="row" style={{ flexWrap: "wrap" }}>
                     <span>
@@ -197,6 +226,14 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
                       {previous && typeof previous.value === "number" && typeof last!.value === "number"
                         ? ` · ${formatDelta(kind as Exclude<ObservationKind, "blood_pressure">, previous.value, last!.value)} depuis le ${formatDay(previous.day)}`
                         : ""}
+                      {compared && (
+                        <span className="soft" style={{ display: "block" }}>
+                          Moyenne sur {PERIOD_LABELS[String(span) as keyof typeof PERIODS]} :{" "}
+                          {formatObservation(kind, compared.current.mean)} ({compared.current.days} jours mesurés) ·{" "}
+                          {formatDelta(kind as Exclude<ObservationKind, "blood_pressure">, compared.previous.mean, compared.current.mean)}{" "}
+                          par rapport à la période d&apos;avant ({compared.previous.days} jours mesurés)
+                        </span>
+                      )}
                     </span>
                   </li>
                 );
@@ -333,6 +370,16 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           </div>
         )}
         <p className="tiny soft">Une observation retirée ne revient pas au prochain envoi d&apos;Apple Santé.</p>
+      </section>
+
+      <section className="panel stack" aria-labelledby="t-saisie">
+        <h2 id="t-saisie" className="lbl">
+          <span>Saisir une mesure</span>
+        </h2>
+        <p className="tiny soft">
+          Pour un appareil qui n&apos;envoie rien à Apple Santé. La valeur est gardée telle que tu la lis, sans interprétation.
+        </p>
+        <ObservationForm today={today} now={localTime(new Date()).slice(0, 5)} />
       </section>
 
       <div className="g">

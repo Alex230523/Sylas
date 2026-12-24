@@ -39,6 +39,9 @@ Conflits : aucun (pas de PR ouverte, pas d'autre branche sur ces fichiers). Risq
 - **Santé › Mesures** : sections « Composition corporelle » (dernière valeur à son heure, écart en points pour un pourcentage, courbe sur un an, étiquette « estimation »), « Tension, oxygène et respiration » (prises appariées, provenance) et « Observations à leur heure » (60 dernières, retrait). États vides qui disent quoi brancher ; aucune silhouette tant qu'aucune valeur par membre n'existe.
 - **Action** `health.observation.remove` (zone santé, connexion récente, interdite aux agents) et route `DELETE /api/medical/observations/:id`.
 - **Événement** `health.observations_received` (nombre et sortes).
+- **Saisie à la main** (second commit) : section « Saisir une mesure » de Santé › Mesures (poids, graisse, masse maigre, tour de taille, taille, tension à deux chiffres, SpO₂, fréquence respiratoire). Action `health.observation.add`, route `POST /api/medical/observations`. Valeur hors bornes refusée avec l'unité attendue ; heure à venir refusée ; un poids saisi devient le poids du jour.
+- **Périodes** des courbes : 7 jours, 30 jours, 90 jours, 1 an. **Comparaison à la période d'avant** pour la composition corporelle : moyenne des jours mesurés et écart (en points pour un pourcentage), affichée seulement avec au moins 3 jours mesurés dans chaque période.
+- **Réglages › Sport** : la liste des observations reçues, par sorte et par source, sans aucune valeur.
 
 ## Migration
 
@@ -60,10 +63,10 @@ Conflits : aucun (pas de PR ouverte, pas d'autre branche sur ces fichiers). Risq
 
 ## Tests
 
-- `npm run check` : lint, mise en forme, types, 140 fichiers et 1 126 tests unitaires verts (dont `tests/unit/sante-observations.test.ts`, 11 tests).
-- `npm run test:integration` : 124 fichiers verts, 2 sautés (1 007 tests, 9 sautés), dont `tests/integration/sante-observations.integration.ts` (7 tests : ancienne base lisible, pesée et composition chiffrées, renvoi identique, correction, deux pesées du même jour et envoi dans le désordre, tension appariée, retrait qui ne revient pas, valeur hors bornes, couverture sans valeur).
+- `npm run check` : lint, mise en forme, types, 140 fichiers et 1 128 tests unitaires verts (dont `tests/unit/sante-observations.test.ts`, 13 tests).
+- `npm run test:integration` : 124 fichiers verts, 2 sautés (1 008 tests, 9 sautés), dont `tests/integration/sante-observations.integration.ts` (8 tests : saisie à la main, ancienne base lisible, pesée et composition chiffrées, renvoi identique, correction, deux pesées du même jour et envoi dans le désordre, tension appariée, retrait qui ne revient pas, valeur hors bornes, couverture sans valeur).
 - `npm run db:check -- origin/main` : conforme, une migration nouvelle.
-- `npm run test:e2e -- tests/e2e/lot-05.spec.ts` : 62 tests verts (les lots 0 à 5, dont Santé › Mesures étendu : zone verrouillée, composition, tension, accessibilité, retrait). **La suite de bout en bout complète n'a pas été lancée** : la CI la lancera sur la pull request.
+- `npm run test:e2e -- tests/e2e/lot-05.spec.ts` : 62 tests verts (les lots 0 à 5, dont Santé › Mesures étendu : zone verrouillée, composition, tension, accessibilité, retrait, saisie à la main, valeur refusée, période d'un an). **La suite de bout en bout complète n'a pas été lancée** : la CI la lancera sur la pull request.
 
 ## Limites
 
@@ -77,15 +80,19 @@ Conflits : aucun (pas de PR ouverte, pas d'autre branche sur ces fichiers). Risq
 **Fin du lot A**
 
 - Fréquence cardiaque (`heart_rate`), observations de sommeil par source, heure exacte du coucher déjà gardée par nuit.
-- Santé › Mesures en sections avec navigation, périodes 7 jours / année / tout / personnalisée, comparaison à la période d'avant, tendance lissée avec sa méthode, choix des tuiles d'Aujourd'hui.
-- Types reçus (sans valeur) et mesures ignorées par nom dans Réglages.
+- Santé › Mesures en sections avec navigation, périodes « tout » et personnalisée, comparaison à la période d'avant pour les autres mesures, tendance lissée avec sa méthode, choix des tuiles d'Aujourd'hui.
+- Mesures ignorées par nom dans Réglages.
 
-**Lot B** : centre « Santé et objets connectés », fiches d'appareil, saisie à la main, import de fichier avec aperçu (Renpho d'abord, sur un vrai export), fiches de compatibilité, priorité par sorte entre sources, Withings par API seulement si Alex le demande.
+**Lot B** : centre « Santé et objets connectés », fiches d'appareil, import de fichier avec aperçu (Renpho d'abord, sur un vrai export), fiches de compatibilité, priorité par sorte entre sources, Withings par API : écarté pour l'instant.
 
 **Lot C** : historique des capteurs choisis de Home Assistant, vues par pièce, rapports locaux, rapprochement sommeil / chambre (coupé par défaut, zone santé seulement), rappels neutres.
 
-## Décisions attendues d'Alex
+## Décisions d'Alex (24 décembre 2026)
+
+- ADR 0058 : **acceptée**.
+- Withings par son API : **non pour l'instant** (une balance Withings passerait par Apple Santé).
+
+## Attendu d'Alex
 
 1. Un premier **export réel** de Health Auto Export avec les mesures de balance (dès qu'une balance écrit dans Apple Santé), pour confirmer les noms.
 2. Un **fichier d'export Renpho** réel, avant d'écrire l'import (lot B).
-3. Withings par API : oui ou non (compte, abonnement Withings+ possible).

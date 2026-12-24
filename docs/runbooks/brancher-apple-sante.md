@@ -66,6 +66,8 @@ Un appareil qui écrit dans Apple Santé (par son application : Renpho Health, G
 3. Pour garder **chaque pesée et chaque prise de tension à son heure**, créer pour elles une automatisation à part avec « Summarize Data » **coupé** (données non agrégées). Les autres mesures (sommeil, pas, VFC…) restent dans l'automatisation agrégée par jour.
 4. Lancer un envoi à la main, puis ouvrir **Santé › Mesures** : sections « Composition corporelle », « Tension, oxygène et respiration » et « Observations à leur heure » (heure, valeur, provenance).
 
+Sans appareil connecté (tensiomètre simple, mètre ruban) : **Santé › Mesures › Saisir une mesure**.
+
 À savoir :
 
 - Seul ce que l'application de l'appareil écrit dans Apple Santé arrive. Une balance à « 50 indicateurs » n'en écrit en général que quelques-uns (poids, graisse, masse maigre, IMC) ; le reste demandera un import de fichier (à venir).

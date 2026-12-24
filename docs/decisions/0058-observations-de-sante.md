@@ -1,7 +1,7 @@
 # 0058 — Mesures de santé : des observations à leur heure, la valeur du jour comme projection
 
 - **Date** : 2026-12-24
-- **Statut** : Proposée
+- **Statut** : Acceptée (Alex, 24 décembre 2026)
 - **Lot** : hors lot (socle « Santé, Sport et objets connectés », lot A)
 
 ## Contexte
@@ -29,7 +29,9 @@ Vérifié le 24 décembre 2026 dans la documentation de Health Auto Export (help
 - Les noms non vus dans un envoi réel sont à confirmer avec le premier export d'Alex ; un nom différent serait compté « ignoré », rien de faux ne serait écrit.
 - Avec le réglage « données agrégées par jour » de Health Auto Export, deux pesées d'un jour arrivent en une moyenne : pour les garder séparées, l'automatisation des mesures de balance doit envoyer les données non agrégées (runbook).
 - Les proches n'ont aucun droit sur la table (aucun accord au rôle `sylas_member`). La sauvegarde de la base la couvre comme les autres tables.
-- À faire ensuite (lots B et C) : saisie à la main, import de fichier, priorité par sorte entre deux sources, répartition par membre, fréquence cardiaque, centre des appareils, historique de Maison, rapports.
+- **Saisie à la main** (action `health.observation.add`, source `manual`) : mêmes bornes que pour un envoi, heure à venir refusée, aucune provenance à nommer. L'IMC ne se saisit pas (il se calcule).
+- **Withings par son API : écarté** pour l'instant (décision d'Alex du 24 décembre 2026) : une balance Withings passerait par Apple Santé ; à revoir seulement si des mesures manquent par ce chemin.
+- À faire ensuite (lots B et C) : import de fichier, priorité par sorte entre deux sources, répartition par membre, fréquence cardiaque, centre des appareils, historique de Maison, rapports.
 
 ## Alternatives écartées
 
