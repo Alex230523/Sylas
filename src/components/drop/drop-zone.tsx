@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState, type DragEvent } from "react";
+import type { FileSuggestion } from "@/domains/documents/suggest";
+import { FileSuggestionNote, suggestionFor } from "../documents/document-forms";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api, upload } from "../use-api";
@@ -93,8 +95,14 @@ const CATEGORY_OPTIONS = [
 
 export function DropDocument() {
   const { busy, error, notice, run } = useAction();
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFileOnly] = useState<File | null>(null);
   const [category, setCategory] = useState("contrat");
+  const [suggestion, setSuggestion] = useState<FileSuggestion | null>(null);
+  // Le nom du fichier dit souvent la catégorie : la proposer compte ici, car elle décide si Claude lit le document.
+  const setFile = (next: File | null) => {
+    setFileOnly(next);
+    setSuggestion(suggestionFor(next));
+  };
   const [read, setRead] = useState(true);
   const [over, setOver] = useState(false);
   const [result, setResult] = useState<{ id: string; reading: Reading } | null>(null);
@@ -164,6 +172,19 @@ export function DropDocument() {
           </select>
         </label>
       </div>
+      {suggestion && (
+        <FileSuggestionNote
+          suggestion={suggestion}
+          fields={["category", "title"]}
+          onApply={(form) => {
+            if (suggestion.category) setCategory(suggestion.category);
+            const title = form.elements.namedItem("titre");
+            if (suggestion.title && title instanceof HTMLInputElement) title.value = suggestion.title;
+            setSuggestion(null);
+          }}
+          onDismiss={() => setSuggestion(null)}
+        />
+      )}
       <label className="toggle">
         <input type="checkbox" checked={read && !neverRead} disabled={neverRead} onChange={(e) => setRead(e.target.checked)} />
         <span>

@@ -3858,6 +3858,64 @@ details > summary::-webkit-details-marker {
 .busy-warning {
   font-size: 13px;
 }
+/* ── Liste de courses : rayons, mode magasin, souvent achetés ───────────── */
+.aisle {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aisle > h3 {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  color: var(--text-soft);
+}
+.frequent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.frequent-list .btn {
+  min-height: 44px;
+}
+/* Mode magasin : la liste en grand, une ligne = une cible pour le pouce. */
+.shopping[data-store] .aisle > h3 {
+  font-size: var(--fs-body);
+}
+.shopping[data-store] .shop-row {
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius);
+  background: var(--tile);
+}
+.shopping[data-store] .shop-row .toggle {
+  flex: 1;
+  min-height: 60px;
+  padding: 8px 16px;
+  font-size: var(--fs-lead);
+  align-items: center;
+  gap: 14px;
+}
+.shopping[data-store] .shop-row .toggle input {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.shop-progress {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: var(--fs-title);
+}
+.shop-progress progress {
+  flex: 1 1 200px;
+  height: 10px;
+  accent-color: var(--success);
+}
 .week {
   border: 1px solid var(--border);
   background: var(--panel);
@@ -3866,7 +3924,7 @@ details > summary::-webkit-details-marker {
 .week-allday,
 .week-body {
   display: grid;
-  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 52px repeat(var(--week-days, 7), minmax(0, 1fr));
 }
 .week-head {
   border-bottom: 1px solid var(--border);
@@ -8616,6 +8674,114 @@ tr[aria-current="true"] td {
 .table td[data-tone="critical"] {
   color: var(--danger);
 }
+/* ── Projet ouvert : onglets et blocs du 24 décembre ────────────────────── */
+/* Un onglet filtre la page : un bloc se montre dans les onglets nommés par `data-tabs`. */
+.pw-tab {
+  display: contents;
+}
+.tabbed[data-tab="ensemble"] [data-tabs]:not([data-tabs~="ensemble"]),
+.tabbed[data-tab="taches"] [data-tabs]:not([data-tabs~="taches"]),
+.tabbed[data-tab="mails"] [data-tabs]:not([data-tabs~="mails"]),
+.tabbed[data-tab="documents"] [data-tabs]:not([data-tabs~="documents"]),
+.tabbed[data-tab="notes"] [data-tabs]:not([data-tabs~="notes"]),
+.tabbed[data-tab="finances"] [data-tabs]:not([data-tabs~="finances"]) {
+  display: none;
+}
+.tab-buttons button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-body);
+  color: var(--text-soft);
+  cursor: pointer;
+}
+.tab-buttons button:hover {
+  color: var(--text);
+}
+/* L'onglet en cours : gras et souligné, pas seulement coloré. */
+.tab-buttons button[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
+  margin-bottom: -1px;
+}
+.pw-since-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pw-since-list li {
+  padding: 6px 12px;
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius-pill);
+  background: var(--tile);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+.pw-tech {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+.pw-tech > div {
+  padding: 12px 14px;
+  border: 1px solid var(--tile-edge);
+  border-radius: var(--radius);
+  background: var(--tile);
+  box-shadow: inset 3px 0 0 var(--border-strong);
+  min-width: 0;
+}
+.pw-tech > div[data-tone="ok"] {
+  box-shadow: inset 3px 0 0 var(--success);
+}
+.pw-tech > div[data-tone="warn"] {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+.pw-tech > div[data-tone="late"] {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+.pw-tech dt {
+  font-size: var(--fs-meta);
+  color: var(--text-soft);
+}
+.pw-tech dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pw-tech dd .tiny {
+  font-weight: 400;
+}
+.pw-roadmap {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pw-roadmap li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.pw-roadmap li:first-child {
+  border-top: 0;
+}
+.pw-roadmap li[data-state="idea"] > span:first-child {
+  color: var(--text-soft);
+}
 /* Notes d'un projet (17 décembre). */
 .pw-notes {
   list-style: none;
@@ -11945,7 +12111,10 @@ strong.pw-amount {
 }
 .project-page .pw-content > .pw-section,
 .project-page .pw-content > .pw-fold,
-.project-page .pw-content > .pw-activity {
+.project-page .pw-content > .pw-activity,
+.project-page .pw-content > .pw-tab > .pw-section,
+.project-page .pw-content > .pw-tab > .pw-fold,
+.project-page .pw-content > .pw-tab > .pw-activity {
   padding: 22px 24px;
   border: 1px solid var(--card-edge);
   border-radius: var(--radius-card);
@@ -12162,4 +12331,190 @@ strong.pw-amount {
   border-top: 2px dashed var(--text-soft);
   border-radius: 0;
   background: transparent;
+}
+
+/* ── Agenda : filtre par calendrier et vue Mois ─────────────────────────── */
+/* Une pastille par calendrier : pleine quand il est affiché, barrée et éteinte quand il est masqué. */
+.cal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cal-filters a.chip {
+  min-height: 44px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  border-color: var(--tile-edge);
+  background: var(--tile);
+  color: var(--text);
+}
+.cal-filters a.chip::before {
+  width: 10px;
+  height: 10px;
+}
+.cal-filters a.chip[data-off] {
+  background: transparent;
+  color: var(--muted);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+.cal-filters a.chip[data-off]::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--chip, var(--muted));
+}
+.cal-filters a.lnk {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+/* La vue en cours se lit sans la couleur seule : pastille pleine et texte gras. */
+.agenda-views a.btn[aria-current="true"] {
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--accent-solid-ink);
+  font-weight: 700;
+}
+.month {
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
+  background: var(--tile);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.month-head,
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.month-head {
+  border-bottom: 1px solid var(--border);
+}
+.month-head span {
+  padding: 10px 8px;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.month-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.month-grid > li {
+  min-width: 0;
+  min-height: 124px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+.month-grid > li:nth-child(-n + 7) {
+  border-top: 0;
+}
+.month-grid > li:nth-child(7n + 1) {
+  border-left: 0;
+}
+/* Les jours des mois voisins restent lisibles, mais en retrait. */
+.month-grid > li[data-out] {
+  background: color-mix(in srgb, var(--border) 22%, transparent);
+}
+.month-day {
+  align-self: flex-start;
+  min-width: 44px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  color: var(--text);
+}
+.month-grid > li[data-out] .month-day {
+  color: var(--muted);
+  font-weight: 400;
+}
+.month-grid > li[data-today] .month-day {
+  background: var(--accent-solid);
+  color: var(--accent-solid-ink);
+}
+.month-count {
+  display: none;
+}
+.month-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.month-event,
+.month-more {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: var(--fs-meta);
+  color: var(--text);
+}
+.month-event {
+  border-left: 3px solid var(--chip, var(--accent));
+  border-radius: calc(var(--radius-small) - 4px);
+  background: color-mix(in srgb, var(--chip, var(--accent)) 14%, var(--tile));
+}
+.month-event:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--chip, var(--accent)) 26%, var(--tile));
+}
+.month-event .mono {
+  color: var(--text-soft);
+}
+.month-event-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.month-event[data-cancelled] .month-event-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.month-more {
+  color: var(--text-soft);
+}
+@media (max-width: 700px) {
+  /* Téléphone : une case = le jour et son nombre de rendez-vous ; le détail s'ouvre dans la vue Jour. */
+  .month-grid > li {
+    min-height: 56px;
+    padding: 4px 2px;
+    align-items: center;
+  }
+  .month-day {
+    align-self: center;
+    min-height: 44px;
+    flex-direction: column;
+    gap: 0;
+    padding: 0 4px;
+    border-radius: var(--radius-small);
+  }
+  .month-count {
+    display: block;
+    font-size: var(--fs-meta);
+    font-weight: 400;
+  }
+  .month .special-days,
+  .month-events {
+    display: none;
+  }
+  .month-head span {
+    padding: 8px 2px;
+    text-align: center;
+  }
 }

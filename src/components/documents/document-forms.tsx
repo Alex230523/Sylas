@@ -1,8 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, CATEGORY_IDS, MAX_FILE_BYTES, type Category } from "@/domains/documents/format";
+import { isEmptySuggestion, suggestFromFileName, type FileSuggestion } from "@/domains/documents/suggest";
+import { localDate } from "@/lib/time";
 import { submitHandler } from "../forms";
+import { formatDayYear } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api, upload } from "../use-api";
 
@@ -37,10 +41,71 @@ function ContextSelect({ contexts, value, name = "contexte" }: { contexts: Conte
   );
 }
 
+/** Ce que le nom d'un fichier choisi permet de proposer ; null quand il ne dit rien. */
+export function suggestionFor(file: File | null | undefined): FileSuggestion | null {
+  if (!file) return null;
+  const suggestion = suggestFromFileName(file.name, localDate());
+  return isEmptySuggestion(suggestion) ? null : suggestion;
+}
+
+/**
+ * « SYLAS propose » au dépôt : la catégorie, le titre, la date et l'échéance tirés du nom du fichier.
+ * Rien n'est rempli tant qu'Alex n'a pas cliqué « Appliquer » ; `fields` dit ce que ce formulaire sait recevoir.
+ */
+export function FileSuggestionNote({
+  suggestion,
+  fields,
+  onApply,
+  onDismiss,
+}: {
+  suggestion: FileSuggestion;
+  fields: readonly (keyof FileSuggestion)[];
+  onApply: (form: HTMLFormElement) => void;
+  onDismiss: () => void;
+}) {
+  const parts = [
+    fields.includes("category") && suggestion.category ? `catégorie « ${CATEGORIES[suggestion.category]} »` : null,
+    fields.includes("title") && suggestion.title ? `titre « ${suggestion.title} »` : null,
+    fields.includes("documentDate") && suggestion.documentDate ? `date du ${formatDayYear(suggestion.documentDate)}` : null,
+    fields.includes("expiresOn") && suggestion.expiresOn
+      ? `échéance le ${formatDayYear(suggestion.expiresOn)} (${suggestion.expiryNote})`
+      : null,
+  ].filter(Boolean);
+  if (parts.length === 0) return null;
+  return (
+    <div className="alert file-suggestion" role="status">
+      <p style={{ margin: 0 }}>
+        <strong>SYLAS propose</strong>, d&apos;après le nom du fichier : {parts.join(", ")}.
+      </p>
+      <div className="cluster" style={{ marginTop: 8 }}>
+        <button type="button" className="btn small" onClick={(e) => e.currentTarget.form && onApply(e.currentTarget.form)}>
+          Appliquer
+        </button>
+        <button type="button" className="btn small" onClick={onDismiss}>
+          Ignorer
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Dépôt d'un fichier dans le coffre chiffré (connexion récente). */
 export function VaultUploadForm({ contexts }: { contexts: ContextOption[] }) {
   const { busy, error, notice, run, setError } = useAction();
   const router = useRouter();
+  const [suggestion, setSuggestion] = useState<FileSuggestion | null>(null);
+  // Les champs ne sont pas contrôlés : « Appliquer » écrit dans le formulaire, comme une saisie.
+  const apply = (form: HTMLFormElement, s: FileSuggestion) => {
+    const set = (name: string, value: string | null) => {
+      const field = form.elements.namedItem(name);
+      if (value && (field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) field.value = value;
+    };
+    set("categorie", s.category);
+    set("titre", s.title);
+    set("date", s.documentDate);
+    set("expiration", s.expiresOn);
+    setSuggestion(null);
+  };
   return (
     <form
       className="stack"
@@ -56,6 +121,7 @@ export function VaultUploadForm({ contexts }: { contexts: ContextOption[] }) {
         }, "Document rangé dans le coffre.");
         if (ok) {
           form.reset();
+          setSuggestion(null);
           router.push(`/documents/${id}`);
         }
       })}
@@ -69,6 +135,7 @@ export function VaultUploadForm({ contexts }: { contexts: ContextOption[] }) {
             name="fichier"
             required
             accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic"
+            onChange={(e) => setSuggestion(suggestionFor(e.target.files?.[0]))}
           />
         </label>
         <label className="field">
@@ -96,6 +163,14 @@ export function VaultUploadForm({ contexts }: { contexts: ContextOption[] }) {
           <input className="input" type="number" name="rappel" min="1" max="365" defaultValue="30" />
         </label>
       </div>
+      {suggestion && (
+        <FileSuggestionNote
+          suggestion={suggestion}
+          fields={["category", "title", "documentDate", "expiresOn"]}
+          onApply={(form) => apply(form, suggestion)}
+          onDismiss={() => setSuggestion(null)}
+        />
+      )}
       <Feedback error={error} notice={notice} />
       <div>
         <button type="submit" className="btn primary" disabled={busy}>

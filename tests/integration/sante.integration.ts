@@ -28,6 +28,7 @@ import {
   addShoppingItem,
   clearDoneShopping,
   countOpenShopping,
+  listFrequentShopping,
   listShopping,
   removeShoppingItem,
   setShoppingDone,
@@ -410,5 +411,51 @@ describe("liste de courses", () => {
     expect((await listShopping(db.pool)).map((s) => s.label)).not.toContain("Lait");
     await expect(removeShoppingItem(db.pool, milk.id, "owner")).rejects.toThrow();
     await expect(addShoppingItem(db.pool, { label: "  " }, "owner")).rejects.toThrow();
+  });
+
+  it("range par rayon : deviné d'après le nom, ou choisi à l'ajout", async () => {
+    const guessed = await addShoppingItem(db.pool, { label: "Bananes (rayons)" }, "owner");
+    const chosen = await addShoppingItem(db.pool, { label: "Bananes séchées (rayons)", aisle: "epicerie" }, "owner");
+    expect(guessed.aisle).toBe("fruits-legumes");
+    expect(chosen.aisle).toBe("epicerie");
+    expect(guessed.inBasket).toBe(false);
+    await setShoppingDone(db.pool, guessed.id, true, "owner");
+    expect((await listShopping(db.pool)).find((s) => s.id === guessed.id)!.inBasket).toBe(true);
+    await expect(addShoppingItem(db.pool, { label: "Clous", aisle: "bricolage" as never }, "owner")).rejects.toThrow();
+    await removeShoppingItem(db.pool, guessed.id, "owner");
+    await removeShoppingItem(db.pool, chosen.id, "owner");
+  });
+
+  it("« souvent achetés » : compte les achats cochés, pas les rachats de la règle de stock, et oublie ce qui est déjà sur la liste", async () => {
+    const buy = async (label: string, aisle?: "frais") => {
+      const item = await addShoppingItem(db.pool, { label, aisle }, "owner");
+      await setShoppingDone(db.pool, item.id, true, "owner");
+      return item;
+    };
+    await buy("Œufs (souvent)", "frais");
+    const second = await buy("oeufs (SOUVENT)");
+    await buy("Riz (souvent)");
+    // Une seule fois : pas encore « souvent ».
+    let frequent = await listFrequentShopping(db.pool, 50);
+    expect(frequent.find((f) => f.label === "oeufs (SOUVENT)")).toMatchObject({ times: 2, aisle: "frais" });
+    expect(frequent.some((f) => f.label === "Riz (souvent)")).toBe(false);
+    // Cocher une ligne déjà cochée ne compte pas un achat de plus ; la décocher en retire un.
+    await setShoppingDone(db.pool, second.id, true, "owner");
+    expect((await listFrequentShopping(db.pool, 50)).find((f) => f.label === "oeufs (SOUVENT)")!.times).toBe(2);
+    await setShoppingDone(db.pool, second.id, false, "owner");
+    // Décochée, elle est de nouveau à acheter : elle n'est plus proposée, et son compte est retombé à 1.
+    frequent = await listFrequentShopping(db.pool, 50);
+    expect(frequent.some((f) => f.label.toLowerCase().startsWith("oeufs"))).toBe(false);
+    expect(
+      (await db.pool.query<{ times: number }>("SELECT times FROM shopping_history WHERE label_key = 'oeufs souvent'")).rows[0]!.times,
+    ).toBe(1);
+    await setShoppingDone(db.pool, second.id, true, "owner");
+    // Vider les cochés garde la mémoire.
+    await clearDoneShopping(db.pool, "owner");
+    expect((await listFrequentShopping(db.pool, 50)).some((f) => f.label === "oeufs (SOUVENT)")).toBe(true);
+    // Rien de ce que la règle de stock a posé (nom venu de la santé) n'entre dans la mémoire.
+    const names = (await db.pool.query<{ label: string }>("SELECT label FROM shopping_history")).rows.map((r) => r.label);
+    expect(names).not.toContain("Vitamine D");
+    expect(names).not.toContain("Zinc");
   });
 });

@@ -545,6 +545,11 @@ const writesGoThroughActions = {
             message: "Streameo : passer par une action (ownerAction, ADR 0045).",
           },
           {
+            name: "@/domains/streameo/watchlist",
+            importNames: ["addToWatchlist", "setWatchlistSeen", "removeFromWatchlist"],
+            message: "Streameo, liste « À voir » : passer par une action (ownerAction, ADR 0045).",
+          },
+          {
             name: "@/domains/streameo/netflix",
             importNames: ["importNetflixHistory"],
             message: "Historique Netflix : action « streameo.netflix.import ».",
