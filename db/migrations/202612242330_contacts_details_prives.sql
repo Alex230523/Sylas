@@ -1,4 +1,4 @@
--- 202612242009_contacts_details_prives.sql
+-- 202612242330_contacts_details_prives.sql
 -- Pourquoi cette migration : Communication V7, étape 14A (C4). Les champs complémentaires d'une fiche (surnom, enfants,
 -- loisirs, première rencontre…), une ligne par valeur, et sa rubrique privée (notes, coordonnées bancaires), chiffrée.
 -- Propre à SYLAS : rien ne part vers iCloud, un export, la recherche ou une IA.

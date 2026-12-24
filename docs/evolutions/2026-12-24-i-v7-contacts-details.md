@@ -23,7 +23,7 @@ Fin de C4 et statistiques de relation de M8 ([recette V7](../communication/RECET
 
 ## Technique
 
-- Migration `202612242009_contacts_details_prives.sql` : deux tables, rien de modifié.
+- Migration `202612242330_contacts_details_prives.sql` : deux tables, rien de modifié.
 - Actions `crm.fact.*`, `crm.private.*`, `crm.affiliation.declare`, fermées aux agents. Aucune dépendance.
 - Tests : `contacts-details.test.ts`, `contacts-details.integration.ts`, `v7-contacts-details.spec.ts`.
 

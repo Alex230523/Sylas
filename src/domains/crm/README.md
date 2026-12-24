@@ -83,7 +83,7 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module parle à iCloud à trav
 
 **Communication V7, étape 10C** (migration `202612231708_contacts_relations_cadeaux`) : `crm_person_reminders` (événement qui remet à zéro, motif, report, suspension, délai des cadeaux ; le rythme reste `crm_people.keep_in_touch_days`), `crm_gifts` et `crm_gift_contributions` (dépense reliée, jamais créée), `crm_field_changes` étendue (modifications à la main et d'iCloud, faits notés, date du fait ; jamais une adresse). Une fusion emporte les cadeaux.
 
-**Communication V7, étape 14A** (migration `202612242009_contacts_details_prives`) : `crm_person_facts` (une ligne par valeur, propre à SYLAS), `crm_person_secrets` (note ou compte, JSON chiffré avec le contexte `crm_person_secrets/<id>`). Une fusion emporte les deux ; un champ unique déjà rempli sur la fiche gardée n'est pas écrasé. Rien n'en sort vers iCloud, un export, la recherche ou une IA.
+**Communication V7, étape 14A** (migration `202612242330_contacts_details_prives`) : `crm_person_facts` (une ligne par valeur, propre à SYLAS), `crm_person_secrets` (note ou compte, JSON chiffré avec le contexte `crm_person_secrets/<id>`). Une fusion emporte les deux ; un champ unique déjà rempli sur la fiche gardée n'est pas écrasé. Rien n'en sort vers iCloud, un export, la recherche ou une IA.
 
 ## Événements
 
