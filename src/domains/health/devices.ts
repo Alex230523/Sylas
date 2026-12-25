@@ -47,6 +47,15 @@ export const deviceSchema = z.object({
     .refine((v) => v === null || isLocalDate(v), "date attendue : AAAA-MM-JJ"),
   notes: text(1000),
   /**
+   * L'objet de l'inventaire qui correspond à cet appareil (garantie, facture, pièce). Le lien n'est écrit qu'ici, dans
+   * la fiche chiffrée : l'inventaire, lui, ne sait pas qu'un de ses objets est un appareil de santé.
+   */
+  inventoryItemId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .transform((v) => v || null),
+  /**
    * Les mesures pour lesquelles cet appareil fait foi (ADR 0065) : quand une autre source donne la même mesure le
    * même jour, c'est la sienne qui compte pour la valeur du jour. Demande un nom dans les mesures reçues.
    */
@@ -74,9 +83,16 @@ export async function listDevices(db: Queryable, keyring: Keyring): Promise<Devi
       "authoritativeFor"
     > & {
       authoritativeFor?: ObservationKind[];
+      inventoryItemId?: string | null;
     };
     // Une fiche d'avant l'ADR 0065 n'a pas la liste : elle ne fait foi pour rien.
-    return { ...stored, authoritativeFor: stored.authoritativeFor ?? [], id: r.id, updatedAt: r.updated_at };
+    return {
+      ...stored,
+      authoritativeFor: stored.authoritativeFor ?? [],
+      inventoryItemId: stored.inventoryItemId ?? null,
+      id: r.id,
+      updatedAt: r.updated_at,
+    };
   });
 }
 
@@ -92,6 +108,13 @@ export async function saveDevice(db: Queryable, keyring: Keyring, id: string | n
   }
   return withTransaction(db, async (client) => {
     // Une seule fiche fait foi pour une mesure : sinon, laquelle croire ?
+    if (data.inventoryItemId) {
+      const found = await client.query(
+        `SELECT 1 FROM inventory_objects o JOIN items i ON i.id = o.item_id WHERE o.item_id = $1 AND i.archived_at IS NULL`,
+        [data.inventoryItemId],
+      );
+      if (!found.rowCount) throw new AppError("INVALID_INPUT", "cet objet n'est pas dans l'inventaire");
+    }
     const existing = await listDevices(client, keyring);
     const others = existing.filter((d) => d.id !== id);
     const before = existing.find((d) => d.id === id);
