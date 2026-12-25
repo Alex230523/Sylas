@@ -1,6 +1,6 @@
 # Voyages — un budget dans une autre monnaie, au taux noté (25/12/2026)
 
-Suite de l'atlas, sur la branche `claude/atlas-sport-sources` (même pull request que [le sport et les sources](2026-12-25-g-atlas-sport-et-sources.md) : les deux lots touchent la fiche d'un voyage).
+Suite de l'atlas, après [le sport et les sources d'un voyage](2026-12-25-g-atlas-sport-et-sources.md). Branche `claude/voyages-budget-monnaie`.
 
 ## Ce que j'ai trouvé avant d'écrire
 
