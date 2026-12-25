@@ -33,6 +33,11 @@ describe("noms des migrations", () => {
   it("refuse tout autre doublon, historique ou horodaté, et un nom mal formé", () => {
     expect(() => checkMigrationNames(["0062_a.sql", "0062_b.sql"])).toThrow(/Numéro de migration en double : 0062/);
     expect(() => checkMigrationNames(["202612191630_a.sql", "202612191630_b.sql"])).toThrow(/en double : 202612191630/);
+    // Les deux migrations créées à la même minute le 25/12/2026 passent, dans l'ordre de leur nom ; une troisième, non.
+    const pair = ["202612250949_sante_frequence_cardiaque.sql", "202612250949_contacts_operations_proches.sql"];
+    expect(checkMigrationNames(pair)).toEqual([...pair].reverse());
+    expect(() => checkMigrationNames([...pair, "202612250949_autre.sql"])).toThrow(/en double : 202612250949/);
+    expect(() => checkMigrationNames([...pair, "202612250949_zzz.sql"])).toThrow(/en double : 202612250949/);
     expect(() => checkMigrationNames(["67_a.sql"])).toThrow(/Nom de migration invalide/);
     expect(() => checkMigrationNames(["202612191630_Majuscule.sql"])).toThrow(/Nom de migration invalide/);
   });
