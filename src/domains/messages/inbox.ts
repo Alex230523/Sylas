@@ -35,6 +35,8 @@ export type Conversation = {
   person?: string;
   /** Photo de la personne reliée (conversation directe seulement). */
   photo?: string;
+  /** Groupe : quelques personnes qui y ont écrit récemment, pour sa mosaïque (16B). Pas la liste des membres. */
+  members?: string[];
   context?: string;
   /** Projets secondaires de la conversation, et leurs noms pour l'écran (15A). */
   otherProjects?: string[];
@@ -180,17 +182,65 @@ export function navCounts(rows: readonly Conversation[]) {
   };
 }
 
-export type Filter = {
-  personId?: string;
-  contextId?: string;
-  accountId?: string;
+/**
+ * Les familles de filtres de la liste (MSG5, étape 16B) : plusieurs valeurs cochées dans une famille s'ajoutent (WhatsApp
+ * ou Slack), les familles se combinent (et Tigerstorm). Une famille vide ne filtre rien.
+ */
+export const FILTER_FAMILIES = ["channels", "kinds", "projects", "categories", "persons", "accounts"] as const;
+export type FilterFamily = (typeof FILTER_FAMILIES)[number];
+export type Filter = Record<FilterFamily, readonly string[]> & {
   deadline?: boolean;
   term: string;
-  kind: "all" | Conversation["kind"];
   task: "all" | "linked" | "open";
-  channel: "all" | Channel;
 };
-export const initialFilter: Filter = { term: "", kind: "all", task: "all", channel: "all" };
+export const initialFilter: Filter = {
+  term: "",
+  task: "all",
+  channels: [],
+  kinds: [],
+  projects: [],
+  categories: [],
+  persons: [],
+  accounts: [],
+};
+/** Les valeurs d'une conversation dans une famille ; un projet secondaire compte comme le principal. */
+export function valuesIn(row: Conversation, family: FilterFamily): readonly string[] {
+  const one = (value: string | null | undefined) => (value ? [value] : []);
+  switch (family) {
+    case "channels":
+      return [row.channel];
+    case "kinds":
+      return [row.kind];
+    case "projects":
+      return [...one(row.contextId), ...(row.otherProjects ?? [])];
+    case "categories":
+      return row.categories ?? [];
+    case "persons":
+      return one(row.personId);
+    case "accounts":
+      return one(row.accountId);
+  }
+}
+export const matches = (row: Conversation, filter: Filter, families: readonly FilterFamily[] = FILTER_FAMILIES) =>
+  families.every((family) => !filter[family].length || valuesIn(row, family).some((v) => filter[family].includes(v)));
+
+/** Cocher ou décocher une valeur, sans toucher aux autres. */
+export const toggled = (filter: Filter, family: FilterFamily, value: string): Filter => ({
+  ...filter,
+  [family]: filter[family].includes(value) ? filter[family].filter((v) => v !== value) : [...filter[family], value],
+});
+
+/** Un choix gardé par le navigateur : seulement des valeurs encore proposées, jamais le texte cherché. */
+export function restoredFilter(saved: unknown, offered: Record<FilterFamily, readonly string[]>): Filter {
+  if (typeof saved !== "object" || !saved) return initialFilter;
+  const from = saved as Record<string, unknown>;
+  const next = { ...initialFilter, task: from.task === "linked" || from.task === "open" ? from.task : "all" } as Filter;
+  for (const family of FILTER_FAMILIES) {
+    const values = from[family];
+    if (Array.isArray(values)) next[family] = offered[family].filter((v) => values.includes(v));
+  }
+  return next;
+}
 function normalize(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
@@ -198,12 +248,8 @@ export function conversations(rows: readonly Conversation[], filter: Filter) {
   const words = normalize(filter.term).trim().split(/\s+/);
   return rows
     .filter((row) => {
-      if (filter.channel !== "all" && row.channel !== filter.channel) return false;
       if (filter.task !== "all" && Boolean(row.taskId) !== (filter.task === "linked")) return false;
-      if (filter.kind !== "all" && row.kind !== filter.kind) return false;
-      if (filter.accountId && row.accountId !== filter.accountId) return false;
-      if (filter.personId && row.personId !== filter.personId) return false;
-      if (filter.contextId && !servesProject(row, filter.contextId)) return false;
+      if (!matches(row, filter)) return false;
       // Personnes, groupes, plateformes, projets, catégories et texte autorisé (jamais celui d'un fil privé).
       const search = normalize(
         [

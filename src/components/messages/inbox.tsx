@@ -5,7 +5,7 @@ import { MessageComposer } from "./message-composer";
 import { MessageLinks, type Option } from "./links";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CHANNELS, conversations, initialFilter, type Conversation, type Filter } from "@/domains/messages/inbox";
+import { conversations, initialFilter, matches, type Conversation, type Filter } from "@/domains/messages/inbox";
 import {
   categoriesOf,
   GROUPING_LABELS,
@@ -17,6 +17,7 @@ import {
   type Grouping,
   type Sort,
 } from "@/domains/messages/arrange";
+import { ActiveFilters, activeCount, FilterPanel, offeredFilters, useListFilters } from "./list-filters";
 import { ThreadAssociation } from "./thread-association";
 import { SlackWaitingActions } from "../today/slack-waiting";
 import { Avatar } from "../hud";
@@ -41,7 +42,7 @@ const stamp = new Intl.DateTimeFormat("fr-BE", {
 });
 // L'avatar partagé de Mails, Messages et Contacts (Communication V7, étape 03).
 function RowAvatar({ row }: { row: Conversation }) {
-  return <Avatar name={row.sender} photo={row.photo} channel={row.channel} />;
+  return <Avatar name={row.sender} photo={row.photo} members={row.members} channel={row.channel} />;
 }
 
 export function MessageInbox({
@@ -82,7 +83,8 @@ export function MessageInbox({
   /** Ouvert par « Répondre » d'une notification : le curseur va dans l'éditeur, rien n'est transmis. */
   replyFirst?: boolean;
 }) {
-  const [filters, setFilters] = useState<Filter>({ ...initialFilter, personId: contact });
+  const offered = offeredFilters(items, { contacts, contexts, categories: categoryOptions.flatMap((s) => s.categories) }, contact);
+  const [filters, setFilters] = useListFilters(offered, contact);
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<string | null>(initialSelected ?? null);
   const [replyFocus, setReplyFocus] = useState<string | null>(replyFirst ? (initialSelected ?? null) : null);
@@ -97,12 +99,15 @@ export function MessageInbox({
   const [arrangement, arrange] = useArrangement();
   const rows = sortConversations(conversations(items, filters), arrangement.sort, categoryLabels);
   const sections = groupConversations(rows, arrangement.group, categoryLabels);
-  const accounts = [...new Map(items.flatMap((i) => (i.account && i.accountId ? [[i.accountId, i.account] as const] : [])))];
+  // Le résumé suit les filtres de la liste (MSG6), sans la recherche ni le suivi des tâches.
+  const keep = activeCount({ ...filters, task: "all" }) ? new Set(items.filter((i) => matches(i, filters)).map((i) => i.key)) : undefined;
   // Aucune conversation présélectionnée (MSG6) : sans choix d'Alex, la surface de droite montre le résumé.
   // Lue, une conversation quitte la vue « Non lus » : elle reste ouverte sous les yeux d'Alex jusqu'à ce qu'il en change.
   const [opened, setOpened] = useState<Conversation | null>(null);
   const kept = selected && opened?.key === selected ? { ...opened, unread: 0 } : undefined;
-  const active = rows.find((row) => row.key === selected) ?? kept ?? (recap ? undefined : rows[0]);
+  // Un filtre retrouvé ne cache jamais une conversation ouverte par un lien ou depuis le résumé.
+  const active =
+    rows.find((row) => row.key === selected) ?? kept ?? items.find((row) => row.key === selected) ?? (recap ? undefined : rows[0]);
   const open = active && active.key === selected;
   // Sur téléphone, une entrée ordinaire montre le résumé, avec un accès explicite aux conversations.
   const [listOnPhone, setListOnPhone] = useState(false);
@@ -112,6 +117,7 @@ export function MessageInbox({
   const recapScroll = useRef<number | null>(null);
   const backToRecap = () => {
     setSelected(null);
+    setListOnPhone(false);
     const y = recapScroll.current;
     if (y !== null) requestAnimationFrame(() => window.scrollTo({ top: y }));
   };
@@ -143,11 +149,9 @@ export function MessageInbox({
       setFailure((e as Error).message);
     }
   };
-  const badges = [filters.kind, filters.task, filters.channel, filters.personId, filters.contextId, filters.accountId].filter(
-    (v) => v && v !== "all",
-  ).length;
+  const badges = activeCount(filters);
   function update(values: Partial<Filter>) {
-    setFilters(values === initialFilter ? initialFilter : { ...filters, ...values });
+    setFilters({ ...filters, ...values });
     setSelected(null);
   }
   return (
@@ -176,79 +180,9 @@ export function MessageInbox({
             </button>
           </div>
           <div id="message-filters" hidden={!expanded}>
-            <div className={styles.filters}>
-              <label className="field">
-                <span>Plateforme</span>
-                <select
-                  className="select"
-                  value={filters.channel}
-                  onChange={(e) => update({ channel: e.target.value as Filter["channel"] })}
-                >
-                  <option value="all">Toutes</option>
-                  {CHANNELS.filter((c) => items.some((item) => item.channel === c)).map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Type</span>
-                <select className="select" value={filters.kind} onChange={(e) => update({ kind: e.target.value as Filter["kind"] })}>
-                  <option value="all">Tous</option>
-                  <option value="dm">Messages privés</option>
-                  <option value="group">Groupes</option>
-                  <option value="mention">Mentions</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Suivi</span>
-                <select className="select" value={filters.task} onChange={(e) => update({ task: e.target.value as Filter["task"] })}>
-                  <option value="all">Tout</option>
-                  <option value="linked">Avec tâche</option>
-                  <option value="open">Sans tâche</option>
-                </select>
-              </label>
-              <label className="field">
-                Contact
-                <select className="select" value={filters.personId ?? ""} onChange={(e) => update({ personId: e.target.value })}>
-                  <option value="">Tous</option>
-                  {contacts
-                    .filter((c) => items.some((i) => i.personId === c.id) || c.id === filters.personId)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="field">
-                Contexte
-                <select className="select" value={filters.contextId ?? ""} onChange={(e) => update({ contextId: e.target.value })}>
-                  <option value="">Tous</option>
-                  {contexts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {accounts.length > 0 && (
-                <label className="field">
-                  Compte
-                  <select className="select" value={filters.accountId ?? ""} onChange={(e) => update({ accountId: e.target.value })}>
-                    <option value="">Tous</option>
-                    {accounts.map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <button className="btn" onClick={() => update(initialFilter)}>
-                Réinitialiser
-              </button>
-            </div>
+            <FilterPanel filters={filters} offered={offered} onChange={update} />
           </div>
+          <ActiveFilters filters={filters} offered={offered} onChange={update} />
           <div className={styles.arrange}>
             <label className="field">
               <span>Trier</span>
@@ -385,7 +319,8 @@ export function MessageInbox({
             className={"btn " + styles.back}
             onClick={() => {
               setSelected(null);
-              if (!active) setListOnPhone(true);
+              // Le bouton dit « Conversations » : la liste, pas le résumé (qui a le sien).
+              setListOnPhone(true);
             }}
           >
             ← Conversations
@@ -396,6 +331,7 @@ export function MessageInbox({
               <MessageRecap
                 recap={frozenRecap ?? recap}
                 latest={recap}
+                keep={keep}
                 relay={relay ?? { lastSeen: null, late: false }}
                 onOpen={(key) => {
                   if (!items.some((i) => i.key === key)) return false;
@@ -437,6 +373,16 @@ export function MessageInbox({
                       active.sender
                     )}
                   </h2>
+                  {active.members && (
+                    <span className={styles.members}>
+                      <span className={styles.faces} aria-hidden="true">
+                        {active.members.map((m) => (
+                          <Avatar key={m} name={m} size={24} />
+                        ))}
+                      </span>
+                      <span className="tiny soft">Ont écrit récemment : {active.members.join(", ")}</span>
+                    </span>
+                  )}
                   <span className="soft">
                     {active.channel} · {active.channel !== "Slack" ? active.place : active.kind === "dm" ? "Message privé" : active.place}
                   </span>
