@@ -233,8 +233,10 @@ describe("observations de santé", () => {
     ]);
     const row = (await db.pool.query(`SELECT value_encrypted, source FROM health_metrics WHERE kind = 'heart_rate'`)).rows;
     expect(row).toHaveLength(1);
-    // Aucun des trois chiffres n'est lisible dans la base.
-    expect(row[0].value_encrypted).not.toMatch(/47|64|163/);
+    // La valeur est chiffrée : ni accolade ni guillemet du JSON d'origine. (Chercher « 47 » ou « 64 » dans le chiffré
+    // échouait par hasard une fois sur vingt : ces chiffres apparaissent aussi dans du texte chiffré.)
+    expect(row[0].value_encrypted).toMatch(/^v1\./);
+    expect(row[0].value_encrypted).not.toMatch(/[{"]/);
     expect(row[0].source).toBe("apple_health");
     // Le rapport de suivi la reprend comme une moyenne du jour.
     const report = await loadHealthReport(db.pool, keyring, "semaine", "2026-11-25");

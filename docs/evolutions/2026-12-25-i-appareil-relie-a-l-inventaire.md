@@ -1,7 +1,7 @@
 # Santé : une fiche d'appareil reliée à son objet de l'inventaire (lot B)
 
 - **Date** : 25 décembre 2026
-- **Branche** : `claude/sante-appareil-inventaire`, partie de la branche de la PR #256 (elle touche les mêmes fiches) ; à ouvrir sur `main` une fois #256 fusionnée
+- **Branche** : `claude/sante-appareil-inventaire` (commencée sur la branche de la PR #256, qui touche les mêmes fiches ; `main` intégrée après sa fusion)
 - **Demande d'Alex** : « Lien avec l'inventaire » (25 décembre 2026). Pas de décision nouvelle, **aucune migration**.
 
 ## Ce qui change
