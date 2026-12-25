@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Panel } from "@/components/hud";
 import { PrintButton } from "@/components/print-button";
+import { MapImageLinks } from "@/components/travel/map-image";
 import { YearReviewPlayer, YearReviewSettings } from "@/components/travel/year-review";
 import { localDate } from "@/lib/time";
 import { loadAtlasFacts } from "@/domains/travel/atlas";
@@ -72,6 +73,14 @@ export default async function YearReviewPage({
             </Link>
           ),
         )}
+        <span aria-hidden="true">·</span>
+        <span className="row" style={{ gap: 6 }}>
+          Carte de {year} :
+          <MapImageLinks
+            href={`/api/voyages/export?format=svg&cadrage=lieux&annee=${year}${shared ? "&partage=1" : ""}`}
+            label={`carte de ${year}${shared ? ", expurgée" : ""}`}
+          />
+        </span>
         <span aria-hidden="true">·</span>
         {shared ? <Link href={query({})}>Version privée</Link> : <Link href={query({ partage: "1" })}>Aperçu de partage</Link>}
         {!shared &&

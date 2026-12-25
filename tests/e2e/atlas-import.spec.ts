@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { createPerson } from "../../src/domains/crm/people";
@@ -263,6 +264,33 @@ test("fiche d'une destination et exports : visites, provenance, formats ouverts,
   expect(shared.features.some((f) => f.geometry.type === "LineString" && f.properties.estimated === true)).toBe(true);
   expect(JSON.stringify(shared)).not.toContain("35.7594651");
   expect((await page.request.get("/api/voyages/export?format=gpx")).status()).toBe(400);
+
+  // La carte en image : un SVG autonome, servi avec une politique stricte ; le PNG est fabriqué par le navigateur.
+  const svg = await page.request.get("/api/voyages/export?format=svg&cadrage=lieux&partage=1");
+  expect(svg.headers()["content-type"]).toBe("image/svg+xml; charset=utf-8");
+  expect(svg.headers()["content-security-policy"]).toContain("default-src 'none'");
+  expect(svg.headers()["content-disposition"]).toMatch(/filename="sylas-voyages-\d{4}-\d{2}-\d{2}-partage-carte\.svg"/);
+  const drawing = await svg.text();
+  expect(drawing).toContain("<title>Mes voyages</title>");
+  expect(drawing).toContain("<title>Maroc</title>");
+  expect(drawing).not.toMatch(/Tanja|Titwan|Cabo Azul|<script/);
+  expect((await page.request.get("/api/voyages/export?format=svg&annee=abc")).status()).toBe(400);
+  const panel = page.locator("#carte-en-image");
+  await expect(panel.getByRole("link", { name: "SVG Le monde entier, complète" })).toHaveAttribute(
+    "href",
+    "/api/voyages/export?format=svg&cadrage=monde",
+  );
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    panel.getByRole("button", { name: "PNG Resserrée sur mes lieux, expurgée" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^sylas-voyages-\d{4}-\d{2}-\d{2}-partage-carte\.png$/);
+  const png = readFileSync((await download.path())!);
+  // Signature PNG, puis largeur et hauteur : deux fois les 1600 × 880 du SVG.
+  expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([3200, 1760]);
+  expect(png.length).toBeGreaterThan(20_000);
+  await expect(panel.getByText("Image PNG prête")).toBeVisible();
   await expectNoA11yViolations(page);
 });
 

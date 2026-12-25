@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Empty, Panel } from "@/components/hud";
+import { MapImageLinks } from "@/components/travel/map-image";
 import { ImportHistory, PinTravelerImport } from "@/components/travel/pin-traveler-import";
 import { WatchedFolder } from "@/components/travel/watched-folder";
 import { listDeposits, watchStatus } from "@/domains/travel/pin-traveler-deposits";
@@ -133,6 +134,48 @@ export default async function TravelImportsPage() {
             Expurgé : lieux visités seulement, positions arrondies au centième de degré (environ un kilomètre), sans note, alias, distance
             au domicile ni provenance. Les liaisons entre étapes sont marquées « estimées ». Pas de GPX : il est réservé aux traces réelles,
             et SYLAS n&apos;en enregistre pas. Une cellule qui ressemblerait à une formule est neutralisée dans les CSV.
+          </p>
+        </Panel>
+        <Panel id="carte-en-image" title="La carte en image" span={12}>
+          <p style={{ margin: "0 0 8px" }}>
+            Ta carte dans un fichier qui s&apos;ouvre partout : les pays visités colorés, un point par lieu, aucun nom de lieu ni de voyage.
+            Le SVG s&apos;agrandit sans perte et s&apos;imprime ; le PNG se colle dans un message. Pour un PDF : ouvre le SVG, puis «
+            Imprimer › Enregistrer en PDF ».
+          </p>
+          <div className="table-wrap">
+            <table className="table">
+              <caption className="sr">Carte en image : cadrage, en version complète ou expurgée</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Cadrage</th>
+                  <th scope="col">Complète</th>
+                  <th scope="col">Expurgée (lieux visités, positions arrondies)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ["monde", "Le monde entier"],
+                    ["lieux", "Resserrée sur mes lieux"],
+                  ] as const
+                ).map(([frame, label]) => (
+                  <tr key={frame}>
+                    <th scope="row">{label}</th>
+                    <td>
+                      <MapImageLinks href={`/api/voyages/export?format=svg&cadrage=${frame}`} label={`${label}, complète`} />
+                    </td>
+                    <td>
+                      <MapImageLinks href={`/api/voyages/export?format=svg&cadrage=${frame}&partage=1`} label={`${label}, expurgée`} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="tiny soft" style={{ margin: "8px 0 0" }}>
+            Les couleurs sont celles que tu as réglées sur la carte. Contours des pays : Natural Earth (domaine public), à petite échelle —
+            les très petits pays n&apos;ont pas de contour, et une carte très resserrée montre des côtes simplifiées. La carte d&apos;une
+            seule année se télécharge depuis <Link href="/voyages/bilan">Mon année</Link>.
           </p>
         </Panel>
         <Panel id="historique" title="Historique des lots" aside={<b>{batches.length}</b>} span={12}>

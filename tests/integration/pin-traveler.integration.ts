@@ -194,8 +194,24 @@ describe("import Pin Traveler", () => {
     };
     expect(shared.features.map((f) => f.geometry.type).sort()).toEqual(["LineString", "Point", "Point", "Point"]);
     await expect(exportAtlas(db.pool, { format: "gpx" }, "owner", TODAY)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    // La carte en image : lue en base, avec les couleurs réglées ; une année ou un cadrage inconnus sont refusés.
+    await runAction(db.pool, { kind: "owner" }, "travel.map.colors", {
+      colors: { visited: "vert", confirmed: "azur", planned: "violet", to_confirm: "gris", wishlist: "ambre" },
+    });
+    const image = await exportAtlas(db.pool, { format: "svg", frame: "lieux" }, "owner", TODAY);
+    expect(image.contentType).toBe("image/svg+xml; charset=utf-8");
+    expect([image.places, image.trips]).toEqual([13, 1]);
+    expect(image.body).toContain('fill="#047857" fill-opacity="0.45"><title>Maroc</title>');
+    expect(image.body).not.toMatch(/Tanja|Titwan|Cabo Azul/);
+    const year = await exportAtlas(db.pool, { format: "svg", year: "2025", shared: true }, "owner", TODAY);
+    expect(year.fileName).toBe(`sylas-voyages-${TODAY}-partage-2025-carte.svg`);
+    expect(year.body).toContain("<title>Mes voyages en 2025</title>");
+    await expect(exportAtlas(db.pool, { format: "svg", year: "vingt" }, "owner", TODAY)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(exportAtlas(db.pool, { format: "svg", frame: "lune" }, "owner", TODAY)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await runAction(db.pool, { kind: "owner" }, "travel.map.colors", { reset: true });
     const exported = (await listAudit(db.pool, { limit: 20 })).filter((a) => a.action === "travel.exported");
-    expect(exported).toHaveLength(2);
+    expect(exported).toHaveLength(4);
+    expect(exported.filter((a) => (a.details as { format?: string }).format === "svg")).toHaveLength(2);
     expect(JSON.stringify(exported)).not.toMatch(/Tanja|35\.75/);
 
     const events = await listEvents(db.pool, { limit: 500 });

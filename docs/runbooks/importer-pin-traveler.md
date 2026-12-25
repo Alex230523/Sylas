@@ -32,6 +32,7 @@ L'export. Dans l'application : « Export Your Pins & Trips as CSV Files » (tuto
 
 - **Filtrer la carte** : Voyages › Carte, choisis une année, un pays, une sorte ou des statuts, puis « Afficher ». La carte et les listes suivent ; l'adresse garde le filtre. « Vue › Globe » montre la Terre en sphère (avec un fond de carte posé).
 - **Couleurs de la carte** : en bas de Voyages › Carte, une couleur par statut, dans une palette de huit. Deux statuts ne peuvent pas avoir la même. « Couleurs d'origine » remet tout.
+- **La carte en image** : Voyages › Sources et imports › « La carte en image ». SVG (s'agrandit sans perte, s'imprime) ou PNG ; monde entier ou resserrée sur tes lieux ; complète ou expurgée. Aucun nom de lieu n'y figure. La carte d'une seule année : Voyages › Mon année. Pour un PDF : ouvrir le SVG, puis « Imprimer › Enregistrer en PDF ».
 - **Fiche d'un lieu** : clique sur un lieu (carte, Lieux, un chiffre) pour voir ses visites, ses personnes, sa provenance d'origine et ses voisins.
 - **Exporter** : Voyages › Sources et imports › Exporter mes voyages. CSV, JSON, GeoJSON ou KML ; la colonne « Expurgé » donne une version à montrer (lieux visités, positions arrondies, sans note).
 
