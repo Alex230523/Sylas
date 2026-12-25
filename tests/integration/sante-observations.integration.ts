@@ -292,4 +292,25 @@ describe("observations de santé", () => {
     await db.pool.query(`UPDATE health_today_tiles SET kinds = '{weight,sorte_future}'`);
     expect(await getTodayTiles(db.pool)).toEqual(["weight"]);
   });
+
+  it("saisie à la main par membre : gardée avec son membre, bornée comme un membre, refusée pour un poids", async () => {
+    const entry = { kind: "lean_mass" as const, day: "2026-10-20", time: "07:30" };
+    // 3,4 kg : refusé pour le corps entier, accepté pour un bras.
+    await expect(addManualObservation(db.pool, keyring, { ...entry, value: 3.4 }, "owner")).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    await addManualObservation(db.pool, keyring, { ...entry, value: 3.4, segment: "left_arm" }, "owner");
+    await addManualObservation(db.pool, keyring, { ...entry, value: 59.2 }, "owner");
+    const day = await readObservations(db.pool, keyring, { kinds: ["lean_mass"], from: "2026-10-20", to: "2026-10-20" });
+    expect(day.map((o) => [o.segment, o.value, o.source]).sort()).toEqual([
+      ["", 59.2, "manual"],
+      ["left_arm", 3.4, "manual"],
+    ]);
+    await expect(addManualObservation(db.pool, keyring, { ...entry, value: 0.05, segment: "left_arm" }, "owner")).rejects.toThrow(
+      /entre 0[.,]2 et/,
+    );
+    await expect(
+      addManualObservation(db.pool, keyring, { kind: "weight", day: "2026-10-20", time: "07:30", value: 9, segment: "left_arm" }, "owner"),
+    ).rejects.toThrow();
+  });
 });

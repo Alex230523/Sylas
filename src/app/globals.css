@@ -6576,6 +6576,32 @@ tr[aria-current="true"] td {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+/* Silhouette des mesures par membre : des zones neutres, aucune couleur ne code une valeur. */
+.limb-figures {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 260px));
+}
+.limb-figure {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.limb-zone {
+  fill: transparent;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.limb-name {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.limb-value {
+  fill: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Moyenne glissante : un trait fin et neutre par-dessus la courbe, qui ne la remplace pas. */
 .trend-smooth {
   fill: none;

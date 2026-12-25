@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MANUAL_KINDS, MEASURES, type ManualKind } from "@/domains/health/catalog";
+import { isLimbKind, MANUAL_KINDS, MEASURES, SEGMENT_LABELS, SEGMENTS, type ManualKind } from "@/domains/health/catalog";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
@@ -36,6 +36,8 @@ export function ObservationForm({ today, now }: { today: string; now: string }) 
                 value: number(data, "value"),
                 systolic: number(data, "systolic"),
                 diastolic: number(data, "diastolic"),
+                // Le membre ne vaut que pour une mesure qui existe par membre.
+                segment: isLimbKind(kind) ? String(data.get("segment") ?? "") : "",
               },
             }),
           "Mesure enregistrée.",
@@ -69,6 +71,18 @@ export function ObservationForm({ today, now }: { today: string; now: string }) 
           <label className="field">
             <span>Valeur ({unit})</span>
             <input className="input mono" name="value" inputMode="decimal" required maxLength={8} />
+          </label>
+        )}
+        {isLimbKind(kind) && (
+          <label className="field">
+            <span>Partie du corps</span>
+            <select className="input" name="segment" defaultValue="">
+              {SEGMENTS.map((segment) => (
+                <option key={segment} value={segment}>
+                  {SEGMENT_LABELS[segment]}
+                </option>
+              ))}
+            </select>
           </label>
         )}
         <label className="field">

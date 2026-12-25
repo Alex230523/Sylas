@@ -276,7 +276,7 @@ const inBounds = (d: MeasureDefinition, n: number) => Number.isFinite(n) && n >=
 
 /** Une valeur déjà dans l'unité de SYLAS est-elle techniquement possible pour cette sorte ? */
 /** Une masse d'un seul membre est bien plus petite que celle du corps : en dessous de 200 g, c'est une erreur de colonne ou d'unité. */
-const LIMB_MASS_MIN_KG = 0.2;
+export const LIMB_MASS_MIN_KG = 0.2;
 
 /**
  * `segment` : pour un membre, la borne basse d'une masse est celle d'un membre

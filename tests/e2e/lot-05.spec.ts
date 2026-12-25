@@ -532,6 +532,14 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await expect(limbs.getByRole("row", { name: /^Bras gauche/ }).getByRole("cell", { name: /^3,4 kg/ })).toBeVisible();
   await expect(limbs.getByRole("row", { name: /^Bras droit/ }).getByRole("cell", { name: "—" })).toBeVisible();
   await expect(composition.getByText(/aucune valeur reçue/)).toHaveCount(0);
+  // La silhouette redit les valeurs dans sa description ; la saisie à la main propose le membre pour une mesure qui en a.
+  await expect(
+    composition.getByRole("img", { name: /^Masse maigre, par membre : bras droit pas de valeur, tronc pas de valeur, bras gauche 3,4 kg/ }),
+  ).toBeVisible();
+  await expect(entry.getByLabel("Partie du corps")).toHaveCount(0);
+  await entry.getByLabel("Mesure").selectOption({ label: "Masse maigre" });
+  await expect(entry.getByLabel("Partie du corps")).toHaveValue("");
+  await entry.getByLabel("Mesure").selectOption({ label: "Poids" });
   await expectNoA11yViolations(page);
   await pool.query(`DELETE FROM health_observations WHERE segment = 'left_arm'`);
   await page.reload();
