@@ -44,27 +44,29 @@ l'application d'origine (le lien de chaque échange y mène).
 - **Alertes, gestes et état** (Communication V7, étape 09E, MSG9, 23/12/2026) : règles d'alerte par conversation, contact (conversation directe), projet ou plateforme, la plus précise gagne ; périodes de tranquillité par horaire ou pendant un événement, avec exceptions explicites et sans rattrapage ; contenu de l'alerte masqué par défaut ; archivage dans SYLAS seulement ; gestes réglables, chacun avec son bouton ; « État des plateformes » dans Réglages › Messages.
 - **Photos, vocaux et fichiers** (Communication V7, étape 12A, MSG9, 24/12/2026) : une pièce ne vient que demandée ; la relève du Mac (2.2) l'apporte, SYLAS la garde chiffrée sept jours. Vocal à 1×, 1,25×, 1,5× ou 2×. Galerie d'une conversation (Photos, Vidéos, Documents, Liens, Vocaux), filtres par texte, auteur et date, retour au message. Un fichier expiré, introuvable, trop lourd ou un Mac éteint se disent en clair. — **Livré**, sauf la transcription.
 - **Recherche de fichiers et rangement** (Communication V7, étape 12B, MSG9, 24/12/2026) : `/recherche/fichiers` cherche dans les pièces des mails, des messages et dans Documents (nom, texte autour, personne, lieu, type, projet, dates) ; un fichier vu à plusieurs endroits apparaît une fois, avec ses sources. « Ranger… » classe une photo ou un PDF d'une conversation au coffre : titre, catégorie et projet à valider, double identique signalé. — **Livré** ; le contenu des pièces n'est pas cherché.
+- **Messages enregistrés, citations, filtres, projets** (Communication V7, étape 15A, MSG5 et MSG7, 25/12/2026) : « Enregistrer » garde un repère vers une bulle (`/messages/enregistres`), jamais une copie de son texte. Une réponse montre le message cité et y mène. Dans un groupe, « Filtrer » : réponses à toi, fichiers, décisions, dates, une personne. Une conversation a un projet principal et d'autres projets existants (Infos → Projets) ; seul le principal décide des alertes et du rangement des pièces. — **Livré**.
 - **Promesses, changements de programme, décisions** (Communication V7, étape 12C, MSG9, 24/12/2026) : `/engagements` montre ce que mails et messages annoncent. Promesse : confirmer, corriger, en faire une tâche, tenue, ignorer ; la même dite dans deux canaux n'en fait qu'une. Changement : événement, ancienne et nouvelle valeur, message source ; l'agenda ne bouge qu'après validation, sur la version relue. Infos → Décisions : historique et correction ; la décision du moment dans le résumé. — **Livré**, par règles (français surtout), sans IA.
 - **Conversations relevées** (Réglages › Messages) : groupes et conversations intégrés d'office, recherche, exclusion
   qui tient au renommage, mode privé, « Effacer la copie locale » (rien n'est supprimé à la source). — **Livré**.
 
 ## Données et connecteurs
 
-| Table                    | Contenu                                                                                                                                       |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slack_waiting`          | Ce qui attend dans Slack (extrait de 280 caractères, lien), liens contact / casquette / échéance (0059)                                       |
-| `shared_messages`        | Messages du Mac ou partagés : expéditeur et texte **chiffrés** (`encryptField`, contexte par ligne), réseau, date (0060)                      |
-| `message_receipts`       | Empreintes opaques déjà reçues du Mac : un message n'entre qu'une fois, même supprimé depuis (0061)                                           |
-| `message_relay_reports`  | Dernier bilan de la relève par jeton : réseau, état dans une liste fermée, heure, ajouts (202612191544)                                       |
-| `message_accounts`       | Compte d'une source (Beeper par réseau, espace Slack), par empreinte à clé ; couverture de l'historique (202612210744)                        |
-| `message_threads`        | Conversation durable : empreinte à clé de l'identifiant natif, nom chiffré, genre, liens, exclusion, mode privé                               |
-| `message_entries`        | Message d'une conversation : sens, auteur et texte chiffrés, ordre natif, modification, suppression, texte coupé signalé                      |
-| `message_drafts`         | MSG9 : brouillon de réponse par propriétaire, conversation et sous-fil ; texte **chiffré**, message cité, révision (202612221633)             |
-| `message_sends`          | MSG9 : file d'envoi ; jeton unique par envoi, texte **chiffré**, empreinte à clé du texte, état, code d'erreur court, écho relié              |
-| `message_alert_settings` | 09E : réglage général, champs de l'alerte, gestes (une ligne ; 202612231012)                                                                  |
-| `message_alert_rules`    | 09E : une règle par conversation, contact, projet ou plateforme ; exception à la tranquillité                                                 |
-| `message_media_files`    | 12A : pièce demandée (message, place), état, code d'erreur court, type lu sur les octets, contenu **chiffré** gardé sept jours (202612241209) |
-| `message_quiet_periods`  | 09E : jours, début et fin, heure de Bruxelles                                                                                                 |
+| Table                                              | Contenu                                                                                                                                       |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slack_waiting`                                    | Ce qui attend dans Slack (extrait de 280 caractères, lien), liens contact / casquette / échéance (0059)                                       |
+| `shared_messages`                                  | Messages du Mac ou partagés : expéditeur et texte **chiffrés** (`encryptField`, contexte par ligne), réseau, date (0060)                      |
+| `message_receipts`                                 | Empreintes opaques déjà reçues du Mac : un message n'entre qu'une fois, même supprimé depuis (0061)                                           |
+| `message_relay_reports`                            | Dernier bilan de la relève par jeton : réseau, état dans une liste fermée, heure, ajouts (202612191544)                                       |
+| `message_accounts`                                 | Compte d'une source (Beeper par réseau, espace Slack), par empreinte à clé ; couverture de l'historique (202612210744)                        |
+| `message_threads`                                  | Conversation durable : empreinte à clé de l'identifiant natif, nom chiffré, genre, liens, exclusion, mode privé                               |
+| `message_entries`                                  | Message d'une conversation : sens, auteur et texte chiffrés, ordre natif, modification, suppression, texte coupé signalé                      |
+| `message_drafts`                                   | MSG9 : brouillon de réponse par propriétaire, conversation et sous-fil ; texte **chiffré**, message cité, révision (202612221633)             |
+| `message_sends`                                    | MSG9 : file d'envoi ; jeton unique par envoi, texte **chiffré**, empreinte à clé du texte, état, code d'erreur court, écho relié              |
+| `message_alert_settings`                           | 09E : réglage général, champs de l'alerte, gestes (une ligne ; 202612231012)                                                                  |
+| `message_alert_rules`                              | 09E : une règle par conversation, contact, projet ou plateforme ; exception à la tranquillité                                                 |
+| `message_saved_entries`, `message_thread_contexts` | 15A : repère vers une bulle enregistrée ; projets secondaires d'une conversation (202612251140)                                               |
+| `message_media_files`                              | 12A : pièce demandée (message, place), état, code d'erreur court, type lu sur les octets, contenu **chiffré** gardé sept jours (202612241209) |
+| `message_quiet_periods`                            | 09E : jours, début et fin, heure de Bruxelles                                                                                                 |
 
 Dépôt du Mac : `POST /api/capture/messages` avec un jeton de portée **Messages** (Réglages › Raccourcis iOS),
 qui ne permet que de déposer des messages et un bilan (`messages.receive`, `messages.relay.report`). 30 lots

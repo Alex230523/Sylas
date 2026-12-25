@@ -218,6 +218,8 @@ const ACTIONS = {
   "messages.thread.read": messages.threadReadAction,
   "messages.thread.flag": messages.threadFlagAction,
   "messages.thread.categories": messages.threadCategoriesAction,
+  "messages.thread.projects": messages.threadProjectsAction,
+  "messages.entry.save": messages.saveEntryAction,
   "messages.read_marks.list": messages.readMarksListAction,
   "messages.read_marks.report": messages.readMarksReportAction,
   "messages.media.request": messages.mediaRequestAction,

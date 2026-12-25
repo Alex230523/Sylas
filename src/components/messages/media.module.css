@@ -112,3 +112,12 @@
   text-underline-offset: 2px;
   cursor: pointer;
 }
+/* Texte d'un message retrouvé (15A) : ses retours à la ligne, six lignes au plus. */
+.item .excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

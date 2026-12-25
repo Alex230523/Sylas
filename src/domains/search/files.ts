@@ -1,3 +1,4 @@
+import { inProjectSql } from "../messages/projects";
 import { z } from "zod";
 import { decryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import type { Queryable } from "../../lib/db";
@@ -68,9 +69,8 @@ type Found = { refs: (FileRef & { haystack: string })[]; partial: boolean };
 
 const PERIOD = (column: string) =>
   `($1::date IS NULL OR ${column} >= ($1::date)::timestamp AT TIME ZONE 'Europe/Brussels')
-   AND ($2::date IS NULL OR ${column} < ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Brussels')
-   AND ($3::text IS NULL OR %C = $3)`;
-const period = (column: string, context: string) => PERIOD(column).replace("%C", context);
+   AND ($2::date IS NULL OR ${column} < ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Brussels')`;
+const period = (column: string, context: string) => `${PERIOD(column)} AND ($3::text IS NULL OR ${context} = $3)`;
 const base = (q: Query) => [q.since ?? null, q.until ?? null, q.contextId ?? null];
 
 async function fromMails(db: Queryable, q: Query): Promise<Found> {
@@ -139,7 +139,7 @@ async function fromMessages(db: Queryable, keys: Keyring, q: Query): Promise<Fou
          FROM message_entries e JOIN message_threads t ON t.id = e.thread_id JOIN message_accounts a ON a.id = t.account_id
          LEFT JOIN contexts x ON x.id = t.context_id
         WHERE e.kind = 'media' AND e.deleted_at IS NULL AND t.excluded_at IS NULL AND NOT t.private_mode
-          AND ($4::text IS NULL OR a.platform = $4) AND ${period("e.sent_at", "t.context_id")}
+          AND ($4::text IS NULL OR a.platform = $4) AND ${PERIOD("e.sent_at")} AND ($3::text IS NULL OR ${inProjectSql("$3")})
         ORDER BY e.sent_at DESC LIMIT ${WINDOW}`,
       [...base(q), q.place ?? null],
     )
