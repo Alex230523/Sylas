@@ -200,6 +200,8 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     { name: "v7-relations", testMatch: "v7-relations.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 16A : conversations privées de Slack et leurs fils de réponses ; le lot 2 branche Slack.
+    { name: "v7-slack", testMatch: "v7-slack.spec.ts", dependencies: ["lot-2"], use: { ...devices["Desktop Chrome"] } },
     // Étape 15B : tri, regroupement, projet proposé, onglet Communication d'un projet.
     {
       name: "v7-messages-classement",

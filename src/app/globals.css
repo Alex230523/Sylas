@@ -3053,6 +3053,13 @@ a.chip[aria-current="page"] {
   font-size: 13px;
   opacity: 0.85;
 }
+.msg-replies {
+  align-self: flex-start;
+  margin: 4px 0 0;
+}
+.msg-row[data-dir="out"] .msg-replies {
+  align-self: flex-end;
+}
 .msg-quoted {
   display: grid;
   gap: 2px;

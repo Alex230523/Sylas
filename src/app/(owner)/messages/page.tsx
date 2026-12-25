@@ -7,6 +7,7 @@ import { isModuleEnabled } from "@/lib/modules/settings";
 import { requireOwnerPage } from "@/server/session";
 import { ShareMessage } from "@/components/messages/share";
 import { listShared } from "@/domains/messages/shared";
+import { mergeWaiting, slackThreadLinks } from "@/domains/messages/slack-threads";
 import { getPool, getKeyring } from "@/server/runtime";
 import { getConnector } from "@/connectors/store";
 import { SLACK_CONNECTOR_ID } from "@/connectors/slack-accounts";
@@ -60,9 +61,8 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const [rows, shared, threads, contacts, all, relay, categories, alerts, rules, accounts] = await Promise.all([
     slack?.enabled ? listSlackWaiting(db, { limit: 201 }) : Promise.resolve([]),
     listShared(db, getKeyring()),
-    // Conversations durables relevées par le Mac (contrat 2). Celles de Slack attendent l'écran du fil (étape 05) :
-    // leurs messages en attente sont déjà ici par « slack_waiting », une seconde ligne ferait doublon.
-    listThreads(db, getKeyring(), { limit: 200, source: "beeper" }),
+    // Conversations durables du Mac et de Slack ; un message privé Slack en attente rejoint la ligne de la sienne (16A).
+    listThreads(db, getKeyring(), { limit: 200 }),
     contactOptions(db),
     listContexts(db),
     relayOverview(db),
@@ -75,13 +75,27 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const direct = /^[0-9a-f-]{36}$/i.test(params.fil ?? "") ? params.fil!.toLowerCase() : null;
   if (direct && !threads.threads.some((t) => t.id === direct)) {
     const older = await getThread(db, getKeyring(), direct);
-    if (older && !older.excluded && older.source === "beeper") threads.threads.push(older);
+    if (older && !older.excluded) threads.threads.push(older);
   }
   const contexts = all.filter((c) => !c.archived_at).map(({ id, label }) => ({ id, label }));
   const names = new Map(contacts.map((c) => [c.id, c.label]));
   // Portrait d'une conversation directe reliée à une fiche ; jamais pour une conversation privée ou un groupe.
   const photos = await photosOf(db, [...rows.map((r) => r.personId), ...threads.threads.map((t) => t.personId)]);
-  const items = [...rows.map(fromSlack), ...threads.threads.map(fromThread), ...shared]
+  const teamUrl = (slack?.config as { teamUrl?: unknown } | undefined)?.teamUrl;
+  const slackLinks =
+    typeof teamUrl === "string" && teamUrl.startsWith("https://")
+      ? await slackThreadLinks(
+          db,
+          getKeyring(),
+          teamUrl,
+          threads.threads.filter((t) => t.source === "slack").map((t) => t.id),
+        )
+      : new Map<string, string>();
+  const conversations = threads.threads.map((t) => {
+    const row = fromThread(t);
+    return { ...row, link: slackLinks.get(t.id) ?? row.link };
+  });
+  const items = [...mergeWaiting(rows, conversations, fromSlack), ...shared]
     .sort((a, b) => b.received - a.received)
     .map((row) => ({
       ...row,

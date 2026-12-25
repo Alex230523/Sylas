@@ -217,7 +217,13 @@ export function TodoCard({
           group="messages"
           kind="Slack"
           hat={w.contextId}
-          title={w.excerpt || "(message sans texte)"}
+          title={
+            w.threadId ? (
+              <Link href={`/messages?fil=${w.threadId}`}>{w.excerpt || "(message sans texte)"}</Link>
+            ) : (
+              w.excerpt || "(message sans texte)"
+            )
+          }
           meta={`${label}${w.messages > 1 ? ` · ${w.messages} messages` : ""}`}
           age={days(w.receivedAt)}
           tone={ageTone(days(w.receivedAt), 2, 3)}

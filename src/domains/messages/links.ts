@@ -3,6 +3,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
+import { mirrorToThread, mirrorToWaiting } from "./slack-threads";
 import { refuseProject } from "./project-suggest";
 
 export const linkInput = z
@@ -64,6 +65,12 @@ RETURNING id`,
     );
     if (!result.rows.length)
       throw new AppError("CONFLICT", "Échange modifié ou lien indisponible. Actualise les messages et vérifie les champs.");
+    // Slack : la conversation et son échange en attente gardent les mêmes choix (16A).
+    if (thread) await mirrorToWaiting(client, data.id.slice(7));
+    else if (!shared) {
+      const linked = await mirrorToThread(client, data.id);
+      if (linked?.before && linked.before !== data.contextId) await refuseProject(client, linked.threadId, linked.before);
+    }
     // Un projet retiré par Alex est une correction : SYLAS ne le propose plus pour cette conversation (15B).
     if (before && before !== data.contextId) await refuseProject(client, data.id.slice(7), before);
     if (thread) await emitEvent(client, { type: "messages.thread_settings_changed", actor, payload: { setting: "links", value: true } });
@@ -87,7 +94,8 @@ export async function notificationIdentity(db: Queryable, id: string) {
 JOIN crm_people p ON p.item_id=w.person_id AND p.sync_state<>'pending_delete'
 JOIN items i ON i.id=p.item_id AND i.archived_at IS NULL
 LEFT JOIN contexts c ON c.id=w.context_id AND c.archived_at IS NULL
-WHERE w.id=$1 AND w.status='waiting' AND w.kind='dm' AND w.show_identity`,
+LEFT JOIN message_threads t ON t.id=w.thread_id
+WHERE t.private_mode IS NOT TRUE AND w.id=$1 AND w.status='waiting' AND w.kind='dm' AND w.show_identity`,
       [id],
     )
   ).rows[0];

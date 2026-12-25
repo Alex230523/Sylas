@@ -11,6 +11,7 @@ import type { Gestures } from "@/domains/messages/alert-rules";
 import { ThreadAlertChoice, type AlertChoice } from "./alert-mode";
 import type { MediaFile } from "@/domains/messages/medias";
 import type { Quoted } from "@/domains/messages/quotes";
+import { SubThread } from "./sub-thread";
 import { ThreadFilter } from "./thread-filter";
 import { ThreadProjects } from "./thread-projects";
 import { MediaGallery } from "./media-gallery";
@@ -44,6 +45,7 @@ type Entry = {
   replyTo: string | null;
   quoted: Quoted | null;
   saved: boolean;
+  replies: number;
   sortKey: string;
 };
 type Page = { entries: Entry[]; hasMore: boolean };
@@ -135,6 +137,8 @@ export function ThreadConversation({
   const [infos, setInfos] = useState(false);
   const [gallery, setGallery] = useState(false);
   const [filtering, setFiltering] = useState(false);
+  /** Le fil de réponses ouvert (Slack) : sa racine ou l'une de ses réponses. */
+  const [openThread, setOpenThread] = useState<string | null>(null);
   /** La réponse d'où l'on est parti voir le message cité : un bouton y ramène. */
   const [cameFrom, setCameFrom] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -243,6 +247,7 @@ export function ThreadConversation({
   const reveal = (id: string, from: string | null = null) => {
     setGallery(false);
     setFiltering(false);
+    setOpenThread(null);
     setCameFrom(from);
     document.querySelectorAll('[data-target="true"]').forEach((n) => n.removeAttribute("data-target"));
     wanted.current = id;
@@ -527,6 +532,12 @@ export function ThreadConversation({
                     </>
                   )}
                 </Bubble>
+                {e.replies > 0 && (
+                  <button type="button" className="btn small msg-replies" aria-haspopup="dialog" onClick={() => setOpenThread(e.id)}>
+                    {e.replies} réponse{e.replies > 1 ? "s" : ""}
+                    <span className="sr"> au message de {e.direction === "out" ? "vous" : (e.author ?? title)}</span>
+                  </button>
+                )}
                 <time className={endsSequence ? "msg-time" : "msg-time sr"} dateTime={e.sentAt}>
                   {e.direction === "out" ? "Vous · " : ""}
                   {time.format(new Date(e.sentAt))}
@@ -574,6 +585,16 @@ export function ThreadConversation({
         />
       )}
       {transforming && <TransformDialog source={{ type: "message", id: transforming }} onClose={() => setTransforming(null)} />}
+      {openThread && (
+        <SubThread
+          key={openThread}
+          threadId={threadId}
+          entryId={openThread}
+          title={title}
+          onReveal={(id) => reveal(id)}
+          onClose={() => setOpenThread(null)}
+        />
+      )}
       {filtering && (
         <ThreadFilter
           threadId={threadId}

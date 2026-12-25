@@ -12,10 +12,11 @@ import {
   type WaitingFound,
 } from "../domains/mail/slack";
 import { mapLimit } from "./http-json";
-import { createSlackApi, SLACK_API, type SlackApi, type SlackMessage } from "./slack/api";
+import { createSlackApi, SLACK_API, SlackApiError, type SlackApi, type SlackMessage } from "./slack/api";
 import type { ConnectorDefinition, SyncContext } from "./types";
 import { slackText } from "../domains/messages/slack";
-import { ingestThreads, threadHistory, type IncomingEntry, type IngestResult } from "../domains/messages/threads";
+import { linkSlackThreads, staleSlackThreads } from "../domains/messages/slack-threads";
+import { ingestThreads, threadHistory, type IncomingEntry, type EntryMedia, type IngestResult } from "../domains/messages/threads";
 import type { Keyring } from "../lib/crypto/field-encryption";
 
 /**
@@ -126,8 +127,21 @@ function mpimTitle(name: string | null): string | null {
 const ARCHIVE_CONVERSATIONS = 2;
 const ARCHIVE_PAGE = 100;
 
+/** Fils de réponses relus par passage : les conversations récentes, puis les pages d'archives. */
+const THREADS_RECENT = 5;
+const THREADS_ARCHIVE = 10;
+
+const mediaOf = (f: NonNullable<SlackMessage["files"]>[number]): EntryMedia => ({
+  type: f.mime?.startsWith("image/") ? "image" : f.mime?.startsWith("video/") ? "video" : f.mime?.startsWith("audio/") ? "audio" : "file",
+  ...(f.name ? { name: f.name.slice(0, 300) } : {}),
+  ...(f.mime ? { mime: f.mime.slice(0, 120) } : {}),
+  ...(f.size !== null ? { size: f.size } : {}),
+});
+
 /** Un message Slack devenu message durable : sens d'après l'utilisateur, ordre d'après `ts`. */
 async function toEntry(api: SlackApi, me: string, chat: string, m: SlackMessage): Promise<IncomingEntry> {
+  const root = m.threadTs && m.threadTs !== m.ts ? m.threadTs : undefined;
+  const media = (m.files ?? []).slice(0, 20).map(mediaOf);
   return {
     chat,
     id: m.ts,
@@ -136,9 +150,11 @@ async function toEntry(api: SlackApi, me: string, chat: string, m: SlackMessage)
     timestamp: new Date(Number(m.ts) * 1000).toISOString(),
     sortKey: m.ts,
     text: slackText(m.text),
-    kind: "text",
-    media: [],
-    replyTo: m.threadTs && m.threadTs !== m.ts ? m.threadTs : undefined,
+    kind: media.length ? "media" : "text",
+    media,
+    edited: m.editedTs ? new Date(Number(m.editedTs) * 1000).toISOString() : undefined,
+    replyTo: root,
+    threadRoot: root,
   };
 }
 
@@ -161,6 +177,32 @@ export async function keepSlackConversations(
   const entries: IncomingEntry[] = [];
   for (const c of read) for (const m of c.messages) entries.push(await toEntry(api, me, c.id, m));
   const total = await ingestThreads(ctx.client, ctx.keyring, { ...base, backfill: false, chats, entries }, actor);
+
+  // Les réponses d'un fil ne sont pas dans l'historique d'une conversation : on relit les fils qui ont du nouveau (16A).
+  const keepReplies = async (from: { chat: string; messages: readonly SlackMessage[] }[], limit: number) => {
+    const roots = from.flatMap(({ chat, messages }) =>
+      messages.flatMap((m) => (m.replies && m.latestReply ? [{ chat, root: m.ts, latestReply: m.latestReply }] : [])),
+    );
+    for (const t of (await staleSlackThreads(ctx.client, ctx.keyring, roots)).slice(0, limit)) {
+      let found: SlackMessage[];
+      try {
+        found = await api.replies(t.chat, t.root, 200, t.since);
+      } catch (error) {
+        // Un fil effacé ou refusé n'arrête pas la relève ; un jeton refusé, si.
+        if (error instanceof SlackApiError) continue;
+        throw error;
+      }
+      const replies: IncomingEntry[] = [];
+      for (const m of found) if (m.ts !== t.root) replies.push(await toEntry(api, me, t.chat, m));
+      const result = await ingestThreads(ctx.client, ctx.keyring, { ...base, backfill: false, chats: [], entries: replies }, actor);
+      total.created += result.created;
+      total.updated += result.updated;
+    }
+  };
+  await keepReplies(
+    read.map((c) => ({ chat: c.id, messages: c.messages })),
+    THREADS_RECENT,
+  );
 
   const history = await threadHistory(
     ctx.client,
@@ -187,6 +229,7 @@ export async function keepSlackConversations(
     );
     total.created += result.created;
     total.updated += result.updated;
+    await keepReplies([{ chat: c.id, messages: page.messages }], THREADS_ARCHIVE);
   }
   return total;
 }
@@ -214,6 +257,7 @@ export function slackConnector(deps: SlackDeps = {}): ConnectorDefinition<Config
       const found = await collectSlackWaiting(api, ctx.config, now, (c) => read.push(c));
       await keepSlackConversations(ctx, api, ctx.config, read);
       const counts = await applySlackWaiting(ctx.client, ctx.connectorId, found, `connector:${ctx.connectorId}`);
+      await linkSlackThreads(ctx.client, ctx.keyring, ctx.connectorId);
       const digest = slackDigest(
         ctx.cursor,
         found.map((f) => f.messageTs),

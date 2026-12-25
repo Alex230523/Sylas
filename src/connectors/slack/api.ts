@@ -23,7 +23,14 @@ export class SlackApiError extends Error {
   }
 }
 
-export type SlackMessage = { ts: string; user: string | null; text: string; threadTs: string | null; bot: boolean };
+export type SlackMessage = { ts: string; user: string | null; text: string; threadTs: string | null; bot: boolean } & {
+  /** Fil de réponses ouvert par ce message : combien, et l'heure de la dernière (16A). */
+  replies?: number;
+  latestReply?: string | null;
+  editedTs?: string | null;
+  /** Fichiers décrits par Slack ; SYLAS n'en télécharge aucun. */
+  files?: { name: string | null; mime: string | null; size: number | null }[];
+};
 
 export type SlackApi = {
   authTest(): Promise<{ userId: string; team: string; url: string }>;
@@ -31,7 +38,7 @@ export type SlackApi = {
   history(channel: string, options: { oldest?: string; limit: number }): Promise<SlackMessage[]>;
   /** Une page d'historique plus ancienne que `latest` (rattrapage des archives). */
   historyBefore(channel: string, options: { latest: string; limit: number }): Promise<{ messages: SlackMessage[]; hasMore: boolean }>;
-  replies(channel: string, threadTs: string, limit: number): Promise<SlackMessage[]>;
+  replies(channel: string, threadTs: string, limit: number, oldest?: string | null): Promise<SlackMessage[]>;
   searchMentions(userId: string, count: number): Promise<(SlackMessage & { channel: string; channelName: string; permalink: string })[]>;
   userName(userId: string): Promise<string>;
 };
@@ -43,6 +50,14 @@ const messageSchema = z.object({
   thread_ts: z.string().optional(),
   bot_id: z.string().optional(),
   subtype: z.string().optional(),
+  reply_count: z.number().int().nonnegative().optional(),
+  latest_reply: z.string().optional(),
+  edited: z.object({ ts: z.string() }).optional(),
+  // Un fichier mal décrit n'empêche jamais de lire le message.
+  files: z
+    .array(z.object({ name: z.string().nullish(), mimetype: z.string().nullish(), size: z.number().int().nonnegative().nullish() }))
+    .optional()
+    .catch(undefined),
 });
 
 function toMessage(m: z.infer<typeof messageSchema>): SlackMessage {
@@ -52,6 +67,10 @@ function toMessage(m: z.infer<typeof messageSchema>): SlackMessage {
     text: m.text,
     threadTs: m.thread_ts ?? null,
     bot: Boolean(m.bot_id) || m.subtype === "bot_message",
+    replies: m.reply_count ?? 0,
+    latestReply: m.latest_reply ?? null,
+    editedTs: m.edited?.ts ?? null,
+    files: (m.files ?? []).map((f) => ({ name: f.name ?? null, mime: f.mimetype ?? null, size: f.size ?? null })),
   };
 }
 
@@ -65,7 +84,8 @@ export function createSlackApi(options: {
   const base = (options.baseUrl ?? SLACK_API).replace(/\/+$/, "");
   const doFetch = options.fetch ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-  const names = new Map<string, string>();
+  // Le robot de Slack a un identifiant fixe, que `users.info` ne décrit pas toujours.
+  const names = new Map<string, string>([["USLACKBOT", "Slackbot"]]);
 
   async function call<T>(method: string, params: Record<string, string>, schema: z.ZodType<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
@@ -148,10 +168,10 @@ export function createSlackApi(options: {
       );
       return { messages: data.messages.map(toMessage), hasMore: data.has_more };
     },
-    async replies(channel, threadTs, limit) {
+    async replies(channel, threadTs, limit, oldest) {
       const data = await call(
         "conversations.replies",
-        { channel, ts: threadTs, limit: String(limit) },
+        { channel, ts: threadTs, limit: String(limit), ...(oldest ? { oldest } : {}) },
         z.object({ messages: z.array(messageSchema).default([]) }),
       );
       return data.messages.map(toMessage);

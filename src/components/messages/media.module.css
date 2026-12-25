@@ -121,3 +121,15 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+/* Fil de réponses Slack (16A) : l'origine, puis les réponses en retrait. */
+.message {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.root {
+  margin-bottom: 12px;
+  background: var(--accent-soft);
+}
+.replies {
+  padding-left: 16px;
+}

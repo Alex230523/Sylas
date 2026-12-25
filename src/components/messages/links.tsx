@@ -31,7 +31,7 @@ export function MessageLinks({ item, contacts, contexts }: { item: Conversation;
                   personId: person || null,
                   contextId: context || null,
                   due,
-                  showIdentity: Boolean(person && identity && item.kind === "dm"),
+                  showIdentity: Boolean(person && identity && item.sourceId.startsWith("dm:")),
                 },
               }),
             "Liens enregistrés.",
@@ -104,13 +104,13 @@ export function MessageLinks({ item, contacts, contexts }: { item: Conversation;
             Répondre avant le
             <input type="date" className="input" min="2000-01-01" max="9999-12-31" name="due" defaultValue={item.due ?? ""} />
           </label>
-          {item.channel === "Slack" && person && item.kind === "dm" && (
+          {item.sourceId.startsWith("dm:") && person && (
             <label>
               <input type="checkbox" checked={identity} onChange={(e) => setIdentity(e.target.checked)} /> Afficher le nom et le contexte
               dans les notifications de cette conversation, y compris sur l’écran verrouillé.
             </label>
           )}
-          {item.channel === "Slack" && (
+          {item.channel === "Slack" && !item.sourceId.startsWith("thread:") && (
             <p className="tiny soft">
               Le contexte et l’échéance enregistrés seront repris à la création d’une tâche. Les tâches existantes restent inchangées.
             </p>

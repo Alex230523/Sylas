@@ -10,7 +10,11 @@ import type { AddressInfo } from "node:net";
 export const FAKE_SLACK_TOKEN = "xoxp-e2e-0000000000-fictif";
 export const FAKE_SLACK_ME = "U0ALEX";
 
-type Msg = { ts: string; user?: string; text: string; thread_ts?: string; bot_id?: string };
+type Msg = { ts: string; user?: string; text: string; thread_ts?: string; bot_id?: string } & {
+  reply_count?: number;
+  latest_reply?: string;
+  files?: { name: string; mimetype: string; size: number }[];
+};
 
 const ago = (seconds: number) => (Math.floor(Date.now() / 1000) - seconds).toFixed(6);
 
@@ -19,7 +23,7 @@ export class FakeSlack {
   /** Méthodes appelées, dans l'ordre (pour vérifier la lecture seule). */
   readonly calls: string[] = [];
   readonly users: Record<string, string> = { U0ALEX: "Alex", U0LEA: "Léa Témoin", U0MAX: "Max Essai" };
-  readonly conversations = [
+  readonly conversations: { id: string; user: string; priority: number }[] = [
     { id: "D0LEA", user: "U0LEA", priority: 0.9 },
     { id: "D0MAX", user: "U0MAX", priority: 0.5 },
     { id: "D0BOT", user: "USLACKBOT", priority: 0.1 },
@@ -75,12 +79,21 @@ export class FakeSlack {
           return send({ ok: true, channels: this.conversations.map((c) => ({ ...c, is_im: true, is_user_deleted: false })) });
         case "conversations.history": {
           const oldest = Number(q.get("oldest") ?? 0);
+          const latest = Number(q.get("latest") ?? Infinity);
           const all = this.history[q.get("channel") ?? ""];
           if (!all) return send({ ok: false, error: "channel_not_found" });
-          return send({ ok: true, messages: all.filter((m) => Number(m.ts) >= oldest).slice(0, Number(q.get("limit") ?? 100)) });
+          return send({
+            ok: true,
+            messages: all.filter((m) => Number(m.ts) >= oldest && Number(m.ts) < latest).slice(0, Number(q.get("limit") ?? 100)),
+          });
         }
         case "conversations.replies":
-          return send({ ok: true, messages: this.threads[`${q.get("channel")}:${q.get("ts")}`] ?? [] });
+          return send({
+            ok: true,
+            messages: (this.threads[`${q.get("channel")}:${q.get("ts")}`] ?? []).filter(
+              (m) => Number(m.ts) >= Number(q.get("oldest") ?? 0),
+            ),
+          });
         case "search.messages":
           if (q.get("query") !== `<@${FAKE_SLACK_ME}>`) return send({ ok: true, messages: { matches: [] } });
           return send({
@@ -111,6 +124,15 @@ export class FakeSlack {
   /** Alex répond dans une conversation privée, depuis Slack. */
   replyFromSlack(channel: string, text: string) {
     this.history[channel]!.unshift({ ts: ago(0), user: FAKE_SLACK_ME, text });
+  }
+
+  /** Quelqu'un répond dans le fil d'un message : absent de l'historique, annoncé par le message d'origine. */
+  replyInThread(channel: string, root: string, user: string, text: string, secondsAgo = 0) {
+    const parent = this.history[channel]!.find((m) => m.ts === root)!;
+    const ts = ago(secondsAgo);
+    const replies = (this.threads[`${channel}:${root}`] ??= [parent]);
+    replies.push({ ts, user, text, thread_ts: root });
+    Object.assign(parent, { thread_ts: root, reply_count: replies.length - 1, latest_reply: ts });
   }
 
   /** Quelqu'un écrit à Alex. */

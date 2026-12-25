@@ -42,13 +42,16 @@ export type SlackWaiting = {
   due?: string | null;
   showIdentity?: boolean;
   revision?: number;
+  /** Sa conversation gardée, pour un message privé (V7, 16A). */
+  threadId?: string | null;
 };
 
 export { type SlackMessageLite, slackExcerpt, pendingInConversation, mentionAnswered, slackPermalink } from "../messages/slack";
 
 export async function countSlackWaiting(db: Queryable): Promise<number> {
   const { rows } = await db.query<{ total: number }>(
-    `SELECT count(*)::int AS total FROM slack_waiting w JOIN connectors c ON c.id=w.connector_id AND c.enabled WHERE w.status='waiting'`,
+    `SELECT count(*)::int AS total FROM slack_waiting w JOIN connectors c ON c.id=w.connector_id AND c.enabled
+      LEFT JOIN message_threads t ON t.id=w.thread_id WHERE w.status='waiting' AND t.excluded_at IS NULL`,
   );
   return rows[0]?.total ?? 0;
 }
@@ -107,9 +110,12 @@ status = CASE
 
 export async function listSlackWaiting(db: Queryable, options: { limit?: number } = {}): Promise<SlackWaiting[]> {
   const { rows } = await db.query<SlackWaiting>(
-    `SELECT w.id, w.kind, w.place, w.author, w.excerpt, w.messages, w.permalink, w.received_at AS "receivedAt", w.task_id AS "taskId",w.person_id AS "personId",w.context_id AS "contextId",w.reply_due::text AS due,w.show_identity AS "showIdentity",w.link_revision AS revision
+    `SELECT w.id, w.kind, w.place, w.author,
+            CASE WHEN t.private_mode THEN 'Conversation privée' ELSE w.excerpt END AS excerpt, w.messages, w.permalink, w.received_at AS "receivedAt", w.task_id AS "taskId",w.person_id AS "personId",w.context_id AS "contextId",w.reply_due::text AS due,w.show_identity AS "showIdentity",w.link_revision AS revision, w.thread_id AS "threadId"
        FROM slack_waiting w JOIN connectors c ON c.id = w.connector_id AND c.enabled
-      WHERE w.status = 'waiting'
+       -- Exclue ou privée : la règle de la conversation vaut aussi pour ce qui attend.
+       LEFT JOIN message_threads t ON t.id = w.thread_id
+      WHERE w.status = 'waiting' AND t.excluded_at IS NULL
       ORDER BY w.received_at DESC
       LIMIT $1`,
     [options.limit ?? 20],
