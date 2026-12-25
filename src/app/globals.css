@@ -1653,6 +1653,10 @@ legend {
     animation: none;
   }
 }
+/* Une ligne qu'un bouton vient de faire partir : cachée au clic, le serveur confirme derrière (use-leaving-row.ts). */
+[data-leaving] {
+  display: none !important;
+}
 .person-row {
   gap: 12px;
 }

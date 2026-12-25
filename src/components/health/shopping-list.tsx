@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AISLES, groupByAisle, type AisleId } from "@/domains/health/shopping-aisles";
+import { AISLES, groupByAisle, guessAisle, type AisleId } from "@/domains/health/shopping-aisles";
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { useInstant } from "../use-instant";
 
 /**
  * Liste de courses : ajouter, cocher, retirer, vider ce qui est coché. Les articles à acheter sont rangés
@@ -51,20 +52,34 @@ function useScreenAwake(active: boolean) {
   }, [active]);
 }
 
+/** Un article tout juste ajouté, que le serveur n'a pas encore rendu : visible, mais pas encore cochable. */
+const PENDING = "en-cours-";
+const isPending = (item: ShoppingRow) => item.id.startsWith(PENDING);
+
 export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; store?: boolean }) {
-  const { busy, error, notice, run } = useAction();
+  // `writing` : en magasin, on coche à la suite sans attendre la relecture de la page.
+  const { writing: busy, busy: settling, error, notice, run } = useAction();
   useScreenAwake(store);
-  const open = items.filter((i) => !i.done);
-  const done = items.filter((i) => (store ? i.inBasket : i.done));
+  // Réponse immédiate : un article ajouté apparaît, un article retiré disparaît ; le serveur confirme derrière.
+  const added = useInstant<ShoppingRow>(items);
+  const removed = useInstant<boolean>(items);
+  const shown = [...items.filter((i) => !removed.value(i.id, false)), ...added.all()];
+  const open = shown.filter((i) => !i.done);
+  const done = shown.filter((i) => (store ? i.inBasket : i.done));
   const groups = groupByAisle(open);
   // Case non contrôlée : elle bascule tout de suite au clic ; la clé (état compris) la recrée après le rafraîchissement.
   const row = (item: ShoppingRow) => (
-    <li key={`${item.id}-${item.done}`} className="row shop-row" style={{ alignItems: "center" }}>
+    <li
+      key={`${item.id}-${item.done}`}
+      className="row shop-row"
+      style={{ alignItems: "center" }}
+      data-pending={isPending(item) || undefined}
+    >
       <label className="toggle">
         <input
           type="checkbox"
           defaultChecked={item.done}
-          disabled={busy}
+          disabled={busy || isPending(item)}
           onChange={(e) => void run(() => api(`/api/shopping/${item.id}`, { method: "PATCH", body: { done: e.target.checked } }))}
         />{" "}
         <span style={item.done ? { textDecoration: "line-through" } : undefined}>
@@ -77,8 +92,12 @@ export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; s
         <button
           type="button"
           className="btn small danger"
-          disabled={busy}
-          onClick={() => void run(() => api(`/api/shopping/${item.id}`, { method: "DELETE" }))}
+          disabled={busy || isPending(item)}
+          onClick={async () => {
+            removed.choose(item.id, true);
+            const ok = await run(() => api(`/api/shopping/${item.id}`, { method: "DELETE" }));
+            if (!ok) removed.undo(item.id);
+          }}
         >
           Retirer<span className="sr"> {item.label}</span>
         </button>
@@ -103,16 +122,34 @@ export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; s
           className="cluster"
           style={{ alignItems: "flex-end" }}
           onSubmit={submitHandler(async (data, form) => {
-            const ok = await run(() =>
-              api("/api/shopping", {
-                body: {
-                  label: String(data.get("label") ?? ""),
-                  quantity: String(data.get("quantity") ?? "") || null,
-                  aisle: String(data.get("aisle") ?? "") || null,
-                },
-              }),
-            );
-            if (ok) form.reset();
+            const label = String(data.get("label") ?? "").trim();
+            const quantity = String(data.get("quantity") ?? "") || null;
+            const aisle = (String(data.get("aisle") ?? "") || null) as AisleId | null;
+            // L'article apparaît et le formulaire se vide au clic ; un échec retire l'article et remet la saisie.
+            const key = `${PENDING}${added.all().length}-${label}`;
+            added.choose(key, {
+              id: key,
+              label,
+              quantity,
+              addedBy: "owner",
+              done: false,
+              aisle: aisle ?? guessAisle(label),
+              inBasket: false,
+            });
+            form.reset();
+            const ok = await run(() => api("/api/shopping", { body: { label, quantity, aisle } }));
+            if (!ok) {
+              added.undo(key);
+              const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+              for (const [name, value] of [
+                ["label", label],
+                ["quantity", quantity ?? ""],
+                ["aisle", aisle ?? ""],
+              ] as const) {
+                const input = field(name);
+                if (input && !input.value) input.value = value;
+              }
+            }
           })}
         >
           <label className="field" style={{ flex: "1 1 220px" }}>
@@ -161,7 +198,7 @@ export function ShoppingList({ items, store = false }: { items: ShoppingRow[]; s
               <button
                 type="button"
                 className="btn small"
-                disabled={busy}
+                disabled={settling}
                 onClick={() => void run(() => api("/api/shopping/clear", { body: {} }))}
               >
                 Vider ce qui est coché

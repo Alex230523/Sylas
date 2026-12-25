@@ -44,6 +44,19 @@ Ce qui n'est pas fait, et pourquoi : afficher la page elle-même avant la répon
 secondes ouvre une page périmée hors ligne). Le contenu d'une page arrive donc toujours au rythme du serveur ; ce
 qui change, c'est que le clic se voit tout de suite.
 
+## Ajouts, retraits et lignes qui partent (26/12)
+
+- **Courses** : un article ajouté apparaît dans son rayon au clic (case grisée tant que le serveur ne l'a pas
+  rendu), le formulaire se vide ; un article retiré disparaît au clic. Un refus retire l'article, remet la saisie
+  et affiche le message. Les cases se cochent à la suite (`writing`), ce qui compte en mode magasin.
+- **Saisie rapide d'une tâche** : le champ se vide au clic, on peut taper la suivante ; un refus remet le texte
+  (si rien n'a été retapé). La tâche elle-même apparaît avec la page relue : le serveur seul sait où elle se range
+  (date, casquette).
+- **« Traité » (mails d'À traiter), « Ignorer » (Slack), écarter une remarque** : la ligne part au clic
+  (`use-leaving-row.ts`, `[data-leaving]`). Le bouton vit dans une ligne rendue par le serveur : il la marque
+  cachée et retire la marque dès que l'action est finie ; si le serveur a gardé la ligne ou refusé, elle revient
+  avec son message.
+
 ## À savoir
 
 - Une tâche répétée cochée s'affiche faite un instant, puis revient avec sa prochaine date : c'est ce que le serveur
@@ -54,12 +67,13 @@ qui change, c'est que le clic se voit tout de suite.
 
 - Unitaires (`use-instant`) : valeurs cumulées, nouvelle liste qui fait foi, échec.
 - Unitaires (`intended-path`) : clic ordinaire, nouvel onglet, téléchargement, autre site, page déjà affichée.
-- Bout en bout (`cases-immediates`) : la réponse du serveur est retenue, la case est déjà cochée ; un refus (409) la
+- Bout en bout (`lot-2`) : « Ignorer » un message Slack, écriture retenue, la ligne est déjà partie.
+- Bout en bout (`cases-immediates`, service worker coupé pour que les requêtes retenues le soient vraiment : article
+  ajouté puis retiré avant la réponse, ajout refusé, saisie rapide vidée puis remise) et : la réponse du serveur est retenue, la case est déjà cochée ; un refus (409) la
   remet décochée avec le message ; la relecture d'Agenda est retenue, le repère du menu y est déjà ; un bouton
   « Retirer » reste grisé tant que la page relue n'est pas affichée.
 
 ## Reste
 
-Le résultat des autres gestes (ajouts, « Traité », boutons des mails) arrive toujours avec la relecture : le bouton
-le dit maintenant, mais la ligne n'apparaît ou ne disparaît pas avant. Les passer un à un à `useInstant`, dans
-l'ordre de ceux qu'Alex utilise le plus.
+Les boutons des mails (liste et lecture), des messages et des fenêtres de projet attendent toujours la relecture :
+le bouton le dit, la ligne ne bouge pas avant. À passer un à un à `useInstant` ou `useLeavingRow`.

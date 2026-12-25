@@ -35,6 +35,8 @@ export function useInstant<V>(basis: unknown) {
     /** La valeur à afficher : celle qu'on vient de choisir, sinon celle du serveur. */
     value: (id: string, real: V): V => (id in values ? (values[id] as V) : real),
     choose: (id: string, value: V) => setState((s) => instantSet(s, basis, id, value)),
+    /** Toutes les valeurs choisies (pour des lignes provisoires, par exemple). */
+    all: (): V[] => Object.values(values),
     /** Après un échec : on revient à la valeur du serveur. */
     undo: (id: string) => setState((s) => instantDrop(s, id)),
   };

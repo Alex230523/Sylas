@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
+import { pageReady } from "../support/page-ready";
 
 /**
  * Audit de vitesse du 25/12/2026 : cocher une tâche ou une habitude se voit tout de suite, sans attendre
@@ -23,6 +24,9 @@ test.beforeAll(async ({ browser }) => {
     timezoneId: "Europe/Brussels",
     storageState: E2E_OWNER_STATE,
     viewport: { width: 1440, height: 1000 },
+    // Ces tests retiennent des requêtes : une fois le service worker aux commandes, elles passent par lui et
+    // échappent à l'interception (échecs au hasard, selon qu'il avait pris la main ou non).
+    serviceWorkers: "block",
   });
   page = await context.newPage();
   const created = await page.request.post("/api/tasks", {
@@ -38,6 +42,7 @@ test.afterAll(async () => {
 
 test("la case d'une tâche est cochée avant même la réponse du serveur", async () => {
   await page.goto("/taches");
+  await pageReady(page);
   await expect(check()).toBeVisible();
   let release: () => void = () => undefined;
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -71,6 +76,7 @@ test("un refus du serveur remet la case comme elle était, avec le message", asy
     data: { title: `${TITLE} bis`, status: "todo", dueOn: TODAY },
   });
   await page.goto("/taches");
+  await pageReady(page);
   const second = page.getByRole("button", { name: `Marquer « ${TITLE} bis » comme faite` });
   await expect(second).toBeVisible();
   await page.route("**/api/tasks/*", (route) =>
@@ -106,6 +112,7 @@ async function holdPageReads(path: string) {
 
 test("le repère du menu passe sur la page cliquée avant qu'elle n'arrive", async () => {
   await page.goto("/taches");
+  await pageReady(page);
   await page.waitForLoadState("networkidle");
   const side = page.locator("aside.side");
   const agenda = side.getByRole("link", { name: "Agenda", exact: true }).first();
@@ -125,20 +132,114 @@ test("le repère du menu passe sur la page cliquée avant qu'elle n'arrive", asy
 test("un bouton reste occupé jusqu'à ce que son résultat soit à l'écran", async () => {
   const label = `${TITLE} article`;
   await page.goto("/courses");
+  await pageReady(page);
   await page.getByRole("textbox", { name: "À acheter" }).fill(label);
   await page.getByRole("button", { name: "Ajouter", exact: true }).click();
-  const row = page.getByRole("region", { name: "À acheter" }).locator("li", { hasText: label });
-  await expect(row).toBeVisible();
+  const todo = page.getByRole("region", { name: "À acheter" });
+  // L'article devient cochable quand le serveur l'a rendu.
+  const box = todo.locator("li", { hasText: label }).getByRole("checkbox");
+  await expect(box).toBeEnabled();
+  await box.check();
+  const clear = page.getByRole("button", { name: "Vider ce qui est coché" });
+  await expect(clear).toBeEnabled();
   await page.waitForLoadState("networkidle");
-  const remove = row.getByRole("button").last();
   const hold = await holdPageReads("/courses");
-  const written = page.waitForResponse((response) => response.request().method() === "DELETE");
-  await remove.click();
+  const written = page.waitForResponse((response) => response.url().endsWith("/api/shopping/clear"));
+  await clear.click();
   await written;
   // L'écriture est finie, la page relue n'est pas encore là : le bouton ne redevient pas actif dans le vide.
   await expect.poll(() => hold.asked()).toBe(1);
-  await expect(remove).toBeDisabled();
+  await expect(clear).toBeDisabled();
   hold.release();
+  await expect(clear).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+/** Retient une écriture jusqu'à `release()` ; `refuse` répond 409 à la place du serveur. */
+async function holdWrite(pattern: string, method: string, refuse = false) {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let asked = 0;
+  await page.route(pattern, async (route) => {
+    if (route.request().method() !== method) return route.continue();
+    asked += 1;
+    await held;
+    if (refuse) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "CONFLICT" }) });
+    await route.continue();
+  });
+  return { release: () => release(), asked: () => asked };
+}
+
+test("un article ajouté apparaît, et un article retiré disparaît, avant la réponse du serveur", async () => {
+  const label = `${TITLE} pain`;
+  await page.goto("/courses");
+  await pageReady(page);
+  const field = page.getByRole("textbox", { name: "À acheter" });
+  const todo = page.getByRole("region", { name: "À acheter" });
+  const row = todo.locator("li", { hasText: label });
+  let hold = await holdWrite("**/api/shopping", "POST");
+  await field.fill(label);
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  // Rien n'est encore enregistré : l'article est déjà dans la liste, le champ est vide, la case attend.
+  await expect(row).toBeVisible();
+  await expect(field).toHaveValue("");
+  await expect(row.getByRole("checkbox")).toBeDisabled();
+  await expect.poll(() => hold.asked()).toBe(1);
+  hold.release();
+  await expect(row.getByRole("checkbox")).toBeEnabled();
+  await expect(row).toHaveCount(1);
+  await page.unrouteAll({ behavior: "wait" });
+  await page.waitForLoadState("networkidle");
+
+  hold = await holdWrite("**/api/shopping/*", "DELETE");
+  await row.getByRole("button", { name: /Retirer/ }).click();
   await expect(row).toHaveCount(0);
+  await expect.poll(() => hold.asked()).toBe(1);
+  const deleted = page.waitForResponse((response) => response.request().method() === "DELETE");
+  hold.release();
+  await deleted;
+  await page.unrouteAll({ behavior: "wait" });
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
+test("un ajout refusé retire l'article, remet la saisie et dit pourquoi", async () => {
+  const label = `${TITLE} refusé`;
+  await page.goto("/courses");
+  await pageReady(page);
+  const field = page.getByRole("textbox", { name: "À acheter" });
+  const hold = await holdWrite("**/api/shopping", "POST", true);
+  await field.fill(label);
+  await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+  const row = page.locator("li", { hasText: label });
+  await expect(row).toBeVisible();
+  hold.release();
+  await expect(page.getByRole("alert").filter({ hasText: "impossible dans l'état actuel" })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(field).toHaveValue(label);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("la saisie rapide d'une tâche se vide au clic, et revient si le serveur refuse", async () => {
+  await page.goto("/taches");
+  await pageReady(page);
+  const quick = page.getByPlaceholder("Appeler le garage demain 9h #perso !haute");
+  const text = `${TITLE} saisie rapide`;
+  let hold = await holdWrite("**/api/tasks/quick", "POST");
+  await quick.fill(text);
+  await quick.press("Enter");
+  await expect(quick).toHaveValue("");
+  await expect.poll(() => hold.asked()).toBe(1);
+  hold.release();
+  await expect(page.getByRole("status").filter({ hasText: "Tâche ajoutée." })).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
+
+  hold = await holdWrite("**/api/tasks/quick", "POST", true);
+  await quick.fill(`${text} bis`);
+  await quick.press("Enter");
+  await expect(quick).toHaveValue("");
+  hold.release();
+  await expect(quick).toHaveValue(`${text} bis`);
   await page.unrouteAll({ behavior: "wait" });
 });
