@@ -31,6 +31,7 @@ Compléments et médicaments, prises du jour, problèmes de santé, soignants, r
 | `observations.ts`       | Observations horodatées (ADR 0058) : enregistrement sans doublon, valeur et provenance chiffrées, retrait qui ne revient pas, saisie à la main, poids du jour qui suit les pesées, couverture sans valeur                                                                                                                   | non   |
 | `report.ts`             | Rapport de suivi (ADR 0061) : une semaine ou un mois face à la période d'avant, jours mesurés, écart, provenance, constats techniques, CSV ; calculé à la lecture, jamais stocké                                                                                                                                            | non   |
 | `sleep-environment.ts`  | Nuits et air de la chambre (ADR 0060) : réglage (coupé par défaut, capteurs désignés) et rapprochement calculé à la lecture, jamais stocké                                                                                                                                                                                  | non   |
+| `session-recovery.ts`   | Séances et récupération (ADR 0064) : lendemains de séance face aux autres jours (`afterSessionSplit`, pur) ; 5 jours au moins de chaque côté ; jamais Strava.                                                                                                                                                               |
 
 ## Tables (migration 0015)
 

@@ -394,7 +394,12 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await expect(curves.getByText(/Pas \(jours complets\)/)).toHaveCount(0);
   // Le sommaire mène à chaque section de la page.
   const sections = page.getByRole("navigation", { name: "Sections de la page" });
-  await expect(sections.getByRole("link")).toHaveCount(7);
+  await expect(sections.getByRole("link")).toHaveCount(8);
+  // ADR 0064 : séances et récupération. Trop peu de jours : la page le dit, et dit d'où viennent les séances.
+  const recovery = page.getByRole("region", { name: /^Séances et récupération/ });
+  await expect(recovery.getByText(/Strava n'est jamais lu ici/)).toBeVisible();
+  await expect(recovery.getByText(/Pas encore assez de jours : il en faut 5 mesurés après une séance et 5 sans/)).toBeVisible();
+  await expect(recovery.getByText(/après une séance :/)).toHaveCount(0);
   await sections.getByRole("link", { name: "Saisir une mesure" }).click();
   await expect(page).toHaveURL(/#t-saisie$/);
   await expect(page.getByRole("heading", { name: "Saisir une mesure" })).toBeInViewport();
