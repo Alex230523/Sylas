@@ -186,6 +186,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     { name: "v7-transformer", testMatch: "v7-transformer.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "v7-contacts-details",
+      testMatch: "v7-contacts-details.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     { name: "v7-relations", testMatch: "v7-relations.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 10D : recette transversale (parcours de référence, largeurs, zoom, thème sombre, contenus difficiles).
     { name: "v7-recette", testMatch: "v7-recette.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },

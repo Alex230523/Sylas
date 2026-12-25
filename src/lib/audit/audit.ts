@@ -101,6 +101,8 @@ export const AUDIT_ACTIONS = [
   "crm.address_book_updated",
   "crm.change_retried",
   "crm.person_deleted",
+  "crm.private_changed",
+  "crm.bank_revealed",
   "crm.person_merged",
   "crm.merge_undone",
   "crm.exported",
