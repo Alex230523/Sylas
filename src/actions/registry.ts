@@ -273,6 +273,8 @@ const ACTIONS = {
   "crm.queue.decide": crm.decideQueueAction,
   "crm.change.undo": crm.undoFieldChangeAction,
   "crm.network.proximity": crm.setProximityAction,
+  "crm.network.arrange": crm.arrangeNetworkAction,
+  "crm.network.answer": crm.answerPlacementAction,
   "crm.network.importance": crm.setGroupImportanceAction,
   "crm.person.merge": crm.mergePeopleAction,
   "crm.merge.undo": crm.undoMergeAction,

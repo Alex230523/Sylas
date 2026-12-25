@@ -45,27 +45,27 @@ code existe.
 
 ## Contacts (C)
 
-| Réf. | Exigence                                                                                                    | État de départ                                                | Étape   |
-| ---- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------- |
-| C1   | Identifiants internes stables (personnes, organisations, mentions, identités par plateforme, lieux)         | Partiel (personnes, organisations)                            | 02      |
-| C1   | vCard : aller-retour sans perte des attributs inconnus ; rien de privé dans les notes synchronisées         | Existe (à préserver)                                          | —       |
-| C1   | Relations orientées, réciproques, plusieurs contextes et périodes par paire                                 | Absent (une relation non orientée par paire)                  | 02      |
-| C1   | Participation et rencontre distinctes d'une invitation                                                      | Absent                                                        | 02 / 06 |
-| C2   | Direction artistique CONTACT 1–7, jetons citron / pêche / rose, mode sombre                                 | Absent                                                        | 03      |
-| C3   | Annuaire en grille et en liste, favoris, personnaliser les cartes, filtres, tri, recherche tolérante        | Partiel (liste et recherche)                                  | 04      |
-| C3   | « Poser la question » (recherche élaborée sans action)                                                      | Livré (08A)                                                   | 08      |
-| C3   | Listes manuelles et dynamiques, clic droit, sélection multiple, export CSV / XLSX / vCard / PDF             | Absent                                                        | 04      |
-| C4   | Fiche : Basique · Relationnelle · Géographique ; onglets de la vue Basique ; aperçu en deux colonnes        | Partiel (fiche unique)                                        | 04      |
-| C4   | 29 champs complémentaires, 13 profils, IBAN masqué et protégé                                               | Livré (14A, 14B, 14C)                                         | 02 / 04 |
-| C5   | Bande des conversations (directes puis groupes), téléphone fixe, « Derniers mails »                         | Absent                                                        | 05      |
-| C6   | Activité : dix faits, dernière rencontre confirmée, « Je l'ai croisé », lecture automatique de la rencontre | Livré en grande partie (06B)                                  | 06      |
-| C7   | Organisations suivies (reliées à un projet), affiliations datées, liens typés, finances publiques vérifiées | Partiel (organisations par nom)                               | 04 / 10 |
-| C8   | File « À compléter », mises à jour sourcées et réversibles, rien vers iCloud sans validation                | Livré (08B)                                                   | 08      |
-| C8   | Participants d'un événement : réponse, présence effective, rencontre                                        | Livré (06A)                                                   | 06      |
-| C9   | Miniatures d'adresses, vue Géographique, carte générale, contacts d'une destination de Voyages              | Livré (09A) ; regroupement par zoom et géocodage non faits    | 09      |
-| C10  | Mon réseau et vue Relationnelle, cinq couronnes, « Pourquoi ici ? »                                         | Livré (09B) ; mode Organiser et questions concrètes non faits | 09      |
-| C11  | Qui connaît qui, arbre généalogique, compétences, Évolution                                                 | Livré (09C, 09D)                                              | 09      |
-| C12  | Relations à entretenir, cadeaux, historique des changements, préparer un rendez-vous, Qualité du carnet     | Livré (08B, 10C) ; recette 10D                                | 10      |
+| Réf. | Exigence                                                                                                    | État de départ                                             | Étape   |
+| ---- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------- |
+| C1   | Identifiants internes stables (personnes, organisations, mentions, identités par plateforme, lieux)         | Partiel (personnes, organisations)                         | 02      |
+| C1   | vCard : aller-retour sans perte des attributs inconnus ; rien de privé dans les notes synchronisées         | Existe (à préserver)                                       | —       |
+| C1   | Relations orientées, réciproques, plusieurs contextes et périodes par paire                                 | Absent (une relation non orientée par paire)               | 02      |
+| C1   | Participation et rencontre distinctes d'une invitation                                                      | Absent                                                     | 02 / 06 |
+| C2   | Direction artistique CONTACT 1–7, jetons citron / pêche / rose, mode sombre                                 | Absent                                                     | 03      |
+| C3   | Annuaire en grille et en liste, favoris, personnaliser les cartes, filtres, tri, recherche tolérante        | Partiel (liste et recherche)                               | 04      |
+| C3   | « Poser la question » (recherche élaborée sans action)                                                      | Livré (08A)                                                | 08      |
+| C3   | Listes manuelles et dynamiques, clic droit, sélection multiple, export CSV / XLSX / vCard / PDF             | Absent                                                     | 04      |
+| C4   | Fiche : Basique · Relationnelle · Géographique ; onglets de la vue Basique ; aperçu en deux colonnes        | Partiel (fiche unique)                                     | 04      |
+| C4   | 29 champs complémentaires, 13 profils, IBAN masqué et protégé                                               | Livré (14A, 14B, 14C)                                      | 02 / 04 |
+| C5   | Bande des conversations (directes puis groupes), téléphone fixe, « Derniers mails »                         | Absent                                                     | 05      |
+| C6   | Activité : dix faits, dernière rencontre confirmée, « Je l'ai croisé », lecture automatique de la rencontre | Livré en grande partie (06B)                               | 06      |
+| C7   | Organisations suivies (reliées à un projet), affiliations datées, liens typés, finances publiques vérifiées | Partiel (organisations par nom)                            | 04 / 10 |
+| C8   | File « À compléter », mises à jour sourcées et réversibles, rien vers iCloud sans validation                | Livré (08B)                                                | 08      |
+| C8   | Participants d'un événement : réponse, présence effective, rencontre                                        | Livré (06A)                                                | 06      |
+| C9   | Miniatures d'adresses, vue Géographique, carte générale, contacts d'une destination de Voyages              | Livré (09A) ; regroupement par zoom et géocodage non faits | 09      |
+| C10  | Mon réseau et vue Relationnelle, cinq couronnes, « Pourquoi ici ? »                                         | Livré (09B, 16C)                                           | 09      |
+| C11  | Qui connaît qui, arbre généalogique, compétences, Évolution                                                 | Livré (09C, 09D)                                           | 09      |
+| C12  | Relations à entretenir, cadeaux, historique des changements, préparer un rendez-vous, Qualité du carnet     | Livré (08B, 10C) ; recette 10D                             | 10      |
 
 ## Mails (M)
 
@@ -217,6 +217,14 @@ L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape 
 | M11        | Fenêtre flottante 600 × 560 en bas à droite, redimensionnable, Réduire / Agrandir / Fermer (garde le brouillon), plein écran sur téléphone ; plusieurs brouillons, une fenêtre au premier plan, onglets regroupés au-delà de trois, conservés au changement de module et au rechargement ; De, À, Cc / Cci, Objet, Projet existant ; enregistrement automatique à révision (conflit signalé, « Garder ma version ») ; « Supprimer le brouillon » distinct de « Fermer » ; contrôles avant envoi (destinataire, adresse invalide, message vide, objet vide, lien interne, contraste) avec Corriger / Poursuivre ; un seul envoi | `mails-redaction.integration.ts` (5), `v7-mails-redaction.spec.ts` (4)                          | Réponses et transferts dans la fenêtre ; compte proposé selon le projet et les destinataires ; pièces jointes ; contrôles pièce promise, prénom, jour / date, montant, réponse large |
 | M11 (11.1) | Bouton de bout en bout : « /bouton », + en marge, « Insérer un bouton » ; panneau (aperçu en direct, focus au libellé, Échap annule) ; destination HTTPS absolue vérifiée à l'insertion et à l'envoi, domaine affiché, Copier, Tester le lien, lien interne signalé ; plein / contour, couleurs, contraste et variante lisible ; alignement, taille, largeur ; Modifier, Tester, Dupliquer, Monter, Descendre, Supprimer, poignée à six points, annulation de la dernière manipulation ; brouillon repris à l'identique ; vrai lien HTML lisible sans styles, texte « Libellé — adresse »                                      | `mail-compose-doc.test.ts` (10), `mails-redaction.integration.ts`, `v7-mails-redaction.spec.ts` | Glisser depuis la palette ; Monter / Descendre sur iPhone (le clavier le fait) ; rendu vérifié dans de vrais clients                                                                 |
 | M11 (11.2) | Rendus HTML et texte de la même révision sur les deux connecteurs simulés : multipart/alternative chez Gmail, corps HTML chez Microsoft Graph ; aucun contrôle d'édition ni métadonnée dans le corps ; aperçu ordinateur, 390 px, 320 px et version texte                                                                                                                                                                                                                                                                                                                                                                      | `mails-redaction.integration.ts`                                                                | Capacités : voir 07B ci-dessous ; signatures et versions : 07C ; assistant (07D)                                                                                                     |
+
+### Étape 16C — organiser Mon réseau
+
+| Réf. | Livré                                                                                                                                   | Preuve                                                |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| C10  | Organiser : glisser ou flèches, figer, remettre en place, annuler ; seule la place à l'écran change                                     | `contacts-reseau.integration.ts`, `v7-reseau.spec.ts` |
+| C10  | Modifier la proximité : couronne visée montrée, confirmation, annulation, place gardée au choix ; personne hors de la carte par son nom | idem                                                  |
+| C10  | Questions concrètes, trois au plus, jamais reposées                                                                                     | `crm-reseau.test.ts`, idem                            |
 
 ### Étape 16B — filtres à plusieurs valeurs et portraits de groupe
 
