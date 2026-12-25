@@ -20,6 +20,9 @@ const config: NextConfig = {
     "/api/agents/extension": ["./mcp/manifest.json", "./mcp/server/index.js"],
     "/reglages/systeme": ["./db/migrations/*.sql"],
   },
+  // Revenir sur une page vue il y a moins de trente secondes ne redemande rien au serveur. Une écriture
+  // (router.refresh) vide ce cache : voir tests/e2e/retour-rapide.spec.ts.
+  experimental: { staleTimes: { dynamic: 30 } },
   poweredByHeader: false,
   reactStrictMode: true,
   distDir: process.env.SYLAS_BUILD_DIR ?? ".next",
