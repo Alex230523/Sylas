@@ -52,6 +52,8 @@ export type Conversation = {
   categories?: string[];
   /** Le dernier message vient d'Alex : rien n'attend sa réponse. */
   lastFromMe?: boolean;
+  /** Un échange Slack relevé comme sans réponse, sur la ligne de sa conversation (16A). */
+  waiting?: boolean;
   privateMode?: boolean;
   readSortKey?: string | null;
 };
@@ -155,7 +157,7 @@ export function inView(row: Conversation, filter: NavFilter): boolean {
       return (row.unread ?? 0) > 0;
     case "a-repondre":
       // Slack ne garde que ce qui attend une réponse ; un fil attend quand le dernier message n'est pas d'Alex.
-      return row.channel === "Slack" ? true : row.threadId ? !row.lastFromMe : Boolean(row.due);
+      return row.channel === "Slack" ? !row.threadId || Boolean(row.waiting) : row.threadId ? !row.lastFromMe : Boolean(row.due);
     case "mentions":
       return row.kind === "mention";
     case "groupes":

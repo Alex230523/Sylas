@@ -6,6 +6,7 @@ import { decryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
+import { mirrorToWaiting } from "./slack-threads";
 import { mentionsProject, proposeProjects, titleNames, type ProjectProposal } from "./project-rules";
 
 /**
@@ -105,6 +106,7 @@ export async function associateThread(db: Queryable, input: z.input<typeof assoc
         data.threadId,
         data.projectId,
       ]);
+      await mirrorToWaiting(client, data.threadId);
       await client.query("DELETE FROM message_project_refusals WHERE thread_id = $1 AND context_id = $2", [data.threadId, data.projectId]);
     } else await refuseProject(client, data.threadId, data.projectId);
     await emitEvent(client, {

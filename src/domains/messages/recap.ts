@@ -184,6 +184,10 @@ export async function buildRecap(
     if (said) card.decision = { entryId: said.entryId, text: said.text };
   }
   for (const s of options.slack ?? []) {
+    // Un message privé a déjà la carte de sa conversation : elle attend ta réponse, sans seconde carte (16A).
+    const own = s.threadId ? byThread.get(s.threadId) : undefined;
+    if (own) own.answered = false;
+    if (s.threadId) continue;
     if (s.receivedAt <= from || s.receivedAt > until) continue;
     cards.push({
       key: `slack/${s.id}`,
