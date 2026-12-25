@@ -64,7 +64,7 @@ function summary(facts: AtlasFacts, today: string): AtlasAnswer {
   const c = stats.coverage;
   const lines = [
     "Atlas d'Alex, depuis toujours (visites datées et lieux confirmés sans date) :",
-    ...["countries", "continents", "eu", "places", "trips", "nights", "km"].map(read),
+    ...["countries", "continents", "eu", "mediterranean", "capitals", "places", "trips", "nights", "km"].map(read),
     `- Ce qui est daté : ${plural(c.datedTrips, "voyage")}, ${plural(c.datedPlaces, "lieu", "lieux")}${c.from && c.to ? `, du ${fr(c.from)} au ${fr(c.to)}` : ""}.`,
     c.confirmedUndated
       ? `- ${plural(c.confirmedUndated, "lieu confirmé", "lieux confirmés")} sans date : ${c.confirmedUndated > 1 ? "comptés" : "compté"} depuis toujours, dans aucune année.`

@@ -1,0 +1,33 @@
+import type { Queryable } from "../../lib/db";
+import { isModuleEnabled } from "../../lib/modules/settings";
+import type { StatsExtras, TripMoney } from "./stats";
+import { tripSpending } from "./trips";
+import { tripPhotoCounts } from "./year-review-store";
+
+/**
+ * Ce que les statistiques de l'atlas lisent ailleurs que dans les lieux et
+ * les voyages (lot 12) : les dépenses rattachées aux voyages (module
+ * Finances) et le nombre de photos (Immich). Lecture seule. Module Finances
+ * éteint : aucune dépense n'est lue, et la statistique le dit.
+ */
+export async function loadStatsExtras(db: Queryable, today: string): Promise<StatsExtras> {
+  const photos = await tripPhotoCounts(db);
+  if (!(await isModuleEnabled(db, "finances"))) return { money: null, photos };
+  const trips = (
+    await db.query<{ id: string; budget_cents: string | null; currency: string }>(
+      `SELECT t.item_id::text AS id, t.budget_cents::text, t.currency FROM trips t JOIN items i ON i.id = t.item_id
+        WHERE i.archived_at IS NULL AND t.starts_on IS NOT NULL AND t.starts_on <= $1::date`,
+      [today],
+    )
+  ).rows;
+  const money: Record<string, TripMoney> = {};
+  for (const trip of trips) {
+    const spending = await tripSpending(db, trip.id, today);
+    money[trip.id] = {
+      spentCents: spending.spentCents,
+      budgetCents: trip.budget_cents === null ? null : Number(trip.budget_cents),
+      currency: trip.currency,
+    };
+  }
+  return { money, photos };
+}

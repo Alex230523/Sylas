@@ -213,7 +213,10 @@ test("statistiques et chronologie : chaque chiffre s'ouvre, les lieux sans date 
   await expect(page.locator("#periode")).toContainText("1 voyage daté, 2 lieux avec une date");
   await expect(page.locator("#chiffre-countries summary")).toContainText("2 / 250");
   await expect(page.locator("#chiffre-nights summary")).toContainText("11 nuits");
-  await expect(page.locator("#chiffre-capitals summary")).toContainText("indisponible");
+  // Aucun lieu de ce jeu ne porte le nom d'une capitale ; le Maroc borde la Méditerranée ; aucune dépense rattachée.
+  await expect(page.locator("#chiffre-capitals summary")).toContainText("0 / 197");
+  await expect(page.locator("#chiffre-mediterranean summary")).toContainText("1 / 22");
+  await expect(page.locator("#chiffre-budget summary")).toContainText("indisponible");
   await page.locator("#chiffre-km summary").click();
   await expect(page.locator("#chiffre-km")).toContainText("à vol d'oiseau");
   await expect(page.locator("#chiffre-km").getByRole("link", { name: "Tanja → Titwan" })).toBeVisible();
