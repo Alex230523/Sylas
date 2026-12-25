@@ -56,7 +56,8 @@ export function TaskList({
   triage?: boolean;
   draggable?: boolean;
 }) {
-  const { busy, error, run } = useAction();
+  // `writing` et non `busy` : les cases se cochent à la suite, sans attendre la relecture de la page.
+  const { writing: busy, error, run } = useAction();
   // La case répond tout de suite ; le serveur confirme derrière, un échec la remet comme elle était.
   const instant = useInstant<string>(tasks);
 

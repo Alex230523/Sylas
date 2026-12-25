@@ -35,7 +35,8 @@ export type HabitCheck = {
  * une habitude mesurée garde sa ligne entière, avec sa jauge et sa saisie.
  */
 export function HabitChecklist({ day, habits, compact = false }: { day: string; habits: HabitCheck[]; compact?: boolean }) {
-  const { busy, error, run } = useAction();
+  // `writing` et non `busy` : les cases se cochent à la suite, sans attendre la relecture de la page.
+  const { writing: busy, error, run } = useAction();
   // La case répond tout de suite ; le serveur confirme derrière, un échec la remet comme elle était.
   const instant = useInstant<boolean>(habits);
   const check = async (id: string, done: boolean) => {

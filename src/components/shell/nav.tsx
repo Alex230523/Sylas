@@ -7,6 +7,7 @@ import { api } from "../use-api";
 import { RailIcon } from "./rail-icons";
 import { Clock } from "./clock";
 import { CommandPalette } from "./command-palette";
+import { useIntendedPathname } from "./intended-path";
 import { currentPage, moduleOf, QUICK_LINKS, SITE } from "./sitemap";
 
 /**
@@ -35,7 +36,9 @@ export function SideNav({
   /** Communication V7 (M4) : menu compact (rail de 72 px, pictogrammes) ou déplié (environ 216 px). */
   rail?: "compact" | "expanded";
 }) {
-  const pathname = usePathname();
+  // Le repère suit le clic tout de suite ; la page arrive ensuite (intended-path.ts).
+  const pathname = useIntendedPathname();
+  const realPathname = usePathname();
   const [mode, setMode] = useState(rail);
   // Rail compact sur ordinateur : une section s'ouvre en volet à côté du rail, jamais au simple survol.
   const [flyout, setFlyout] = useState<{ id: string; top: number; left: number } | null>(null);
@@ -128,7 +131,8 @@ export function SideNav({
   };
 
   // Le mode concentration occupe tout l'écran : pas de menu, pas de ⌘K, rien à côté.
-  if (pathname === "/concentration") return null;
+  // Le mode concentration cache le menu : seulement une fois la page vraiment arrivée.
+  if (realPathname === "/concentration") return null;
 
   return (
     <>
@@ -388,10 +392,12 @@ function TabBar({
 
 /** Onglets du module de la page courante (s'il en a plusieurs), en haut du contenu. */
 export function ModuleTabs() {
-  const pathname = usePathname();
-  const here = moduleOf(pathname);
+  // Les onglets sont ceux du module affiché ; dans ce module, le repère suit le clic tout de suite.
+  const realPathname = usePathname();
+  const intended = useIntendedPathname();
+  const here = moduleOf(realPathname);
   if (!here || here.module.pages.length < 2) return null;
-  const current = currentPage(here.module, pathname);
+  const current = currentPage(here.module, moduleOf(intended)?.module === here.module ? intended : realPathname);
   return (
     <nav className="tabs module-tabs" aria-label={here.module.label}>
       {here.module.pages.map((page) => (

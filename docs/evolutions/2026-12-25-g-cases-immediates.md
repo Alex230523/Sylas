@@ -25,6 +25,25 @@ Les deux premières colonnes de l'ordinateur comprennent le temps de l'outil de 
   un échec retire la valeur et l'erreur s'affiche comme avant.
 - `TaskList` (Tâches, Aujourd'hui, projets) et `HabitChecklist` (Aujourd'hui, Journal) s'en servent pour leur case.
 
+## Les autres boutons, et les changements de page
+
+Demande d'Alex ensuite : « applique aux autres boutons, ceux pour changer de page aussi ».
+
+- **Tous les boutons passant par `useAction`** (162 fichiers) : `busy` reste vrai jusqu'à l'affichage de la page
+  relue (`useTransition` autour de `router.refresh()`). Avant, le bouton redevenait actif dès l'écriture finie,
+  alors que l'écran ne montrait encore rien : un temps mort où l'on ne savait pas si le clic avait pris. Le bouton
+  reste maintenant grisé jusqu'à ce que le résultat soit à l'écran. `writing` ne couvre que l'écriture : les cases
+  à réponse immédiate s'en servent, pour se cocher à la suite sans attendre.
+- **Changer de page** (`src/components/shell/intended-path.ts`) : le repère du menu (latéral, barre du téléphone,
+  onglets du module) passe sur la page cliquée au moment du clic, avant que le serveur n'ait répondu. L'intention
+  ne vaut que depuis la page où le clic a eu lieu et s'efface seule après 8 s si la page n'arrive pas. Le mode
+  concentration ne cache le menu qu'une fois la page vraiment arrivée.
+
+Ce qui n'est pas fait, et pourquoi : afficher la page elle-même avant la réponse du serveur. Les deux moyens ont
+été mesurés le 25/12 et retirés (notes D : l'écran d'attente retarde les chargements complets, le cache de trente
+secondes ouvre une page périmée hors ligne). Le contenu d'une page arrive donc toujours au rythme du serveur ; ce
+qui change, c'est que le clic se voit tout de suite.
+
 ## À savoir
 
 - Une tâche répétée cochée s'affiche faite un instant, puis revient avec sa prochaine date : c'est ce que le serveur
@@ -34,10 +53,13 @@ Les deux premières colonnes de l'ordinateur comprennent le temps de l'outil de 
 ## Tests
 
 - Unitaires (`use-instant`) : valeurs cumulées, nouvelle liste qui fait foi, échec.
+- Unitaires (`intended-path`) : clic ordinaire, nouvel onglet, téléchargement, autre site, page déjà affichée.
 - Bout en bout (`cases-immediates`) : la réponse du serveur est retenue, la case est déjà cochée ; un refus (409) la
-  remet décochée avec le message.
+  remet décochée avec le message ; la relecture d'Agenda est retenue, le repère du menu y est déjà ; un bouton
+  « Retirer » reste grisé tant que la page relue n'est pas affichée.
 
 ## Reste
 
-Les autres gestes fréquents attendent encore la relecture (ajouts, « Fait » d'À traiter, boutons des mails) : à
-faire dans l'ordre de ceux qu'Alex utilise le plus.
+Le résultat des autres gestes (ajouts, « Traité », boutons des mails) arrive toujours avec la relecture : le bouton
+le dit maintenant, mais la ligne n'apparaît ou ne disparaît pas avant. Les passer un à un à `useInstant`, dans
+l'ordre de ceux qu'Alex utilise le plus.
