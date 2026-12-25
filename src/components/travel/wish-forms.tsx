@@ -1,0 +1,242 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { WISH_PRIORITIES, WISH_PRIORITY_LABELS, WISH_SEASONS, WISH_SEASON_LABELS, type WishDetails } from "@/domains/travel/wish-compare";
+import { submitHandler } from "../forms";
+import { Feedback, useAction } from "../use-action";
+import { api } from "../use-api";
+
+/**
+ * Souhaits de voyage (atlas, lot 14) : noter une envie et son détail, la
+ * retirer, en faire un voyage. Toutes les cases sont facultatives : une case
+ * vide reste vide, rien n'est deviné.
+ */
+type CountryOption = { code: string; name: string };
+
+const text = (value: FormDataEntryValue | null) => String(value ?? "").trim();
+const whole = (value: FormDataEntryValue | null) => (text(value) ? Number(text(value)) : null);
+/** « 1 200,50 » ou « 1200.5 » → 1200.5 ; vide → null ; illisible → NaN (le serveur le refuse). */
+const euros = (value: FormDataEntryValue | null) => {
+  const raw = text(value).replace(/\s|€/g, "").replace(",", ".");
+  return raw ? Number(raw) : null;
+};
+const amount = (cents: number | null) => (cents === null ? "" : String(cents / 100).replace(".", ","));
+
+function read(data: FormData) {
+  return {
+    priority: whole(data.get("priority")),
+    season: text(data.get("season")) || null,
+    year: whole(data.get("year")),
+    days: whole(data.get("days")),
+    budget: euros(data.get("budget")),
+    saved: euros(data.get("saved")),
+    activities: text(data.get("activities")) || null,
+  };
+}
+
+function DetailFields({ wish, year }: { wish?: WishDetails & { activities: string | null }; year: number }) {
+  return (
+    <>
+      <div className="cluster" style={{ alignItems: "flex-end" }}>
+        <label className="field">
+          <span>Priorité</span>
+          <select className="select" name="priority" defaultValue={wish?.priority ?? ""}>
+            <option value="">—</option>
+            {WISH_PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {WISH_PRIORITY_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Saison</span>
+          <select className="select" name="season" defaultValue={wish?.season ?? ""}>
+            <option value="">—</option>
+            {WISH_SEASONS.map((s) => (
+              <option key={s} value={s}>
+                {WISH_SEASON_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Année visée</span>
+          <input
+            className="input mono"
+            name="year"
+            type="number"
+            min={2000}
+            max={2100}
+            step={1}
+            placeholder={String(year + 1)}
+            defaultValue={wish?.year ?? ""}
+            style={{ width: "7em" }}
+          />
+        </label>
+        <label className="field">
+          <span>Durée (jours)</span>
+          <input
+            className="input mono"
+            name="days"
+            type="number"
+            min={1}
+            max={365}
+            step={1}
+            defaultValue={wish?.days ?? ""}
+            style={{ width: "6em" }}
+          />
+        </label>
+        <label className="field">
+          <span>Budget (€)</span>
+          <input
+            className="input mono"
+            name="budget"
+            inputMode="decimal"
+            pattern="\s*\d[\d\s]*([.,]\d{1,2})?\s*€?\s*"
+            defaultValue={amount(wish?.budgetCents ?? null)}
+            style={{ width: "8em" }}
+          />
+        </label>
+        <label className="field">
+          <span>Déjà mis de côté (€)</span>
+          <input
+            className="input mono"
+            name="saved"
+            inputMode="decimal"
+            pattern="\s*\d[\d\s]*([.,]\d{1,2})?\s*€?\s*"
+            defaultValue={amount(wish?.savedCents ?? null)}
+            style={{ width: "8em" }}
+          />
+        </label>
+      </div>
+      <label className="field">
+        <span>Ce que je veux y faire, où dormir, où manger</span>
+        <textarea className="input" name="activities" rows={3} maxLength={2000} defaultValue={wish?.activities ?? ""} />
+      </label>
+    </>
+  );
+}
+
+/** Un nouveau souhait : un lieu où aller un jour. */
+export function WishCreateForm({ countries, year }: { countries: CountryOption[]; year: number }) {
+  const { busy, error, errorCode, notice, run } = useAction();
+  const [round, setRound] = useState(0);
+  return (
+    <form
+      key={round}
+      className="stack"
+      aria-label="Ajouter un souhait"
+      onSubmit={submitHandler(async (data) => {
+        const body = { name: text(data.get("name")), countryCode: text(data.get("countryCode")) || null, ...read(data) };
+        if (await run(() => api("/api/voyages/souhaits", { body }), "Souhait ajouté.")) setRound((r) => r + 1);
+      })}
+    >
+      <div className="cluster" style={{ alignItems: "flex-end" }}>
+        <label className="field">
+          <span>Lieu</span>
+          <input className="input" name="name" required maxLength={200} />
+        </label>
+        <label className="field">
+          <span>Pays</span>
+          <select className="select" name="countryCode" defaultValue="">
+            <option value="">—</option>
+            {countries.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <DetailFields year={year} />
+      <Feedback error={error} notice={notice} code={errorCode} />
+      <div>
+        <button type="submit" className="btn primary" disabled={busy}>
+          Ajouter le souhait
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Le détail d'un souhait, sur la fiche du lieu. */
+export function WishForm({
+  placeId,
+  wish,
+  year,
+  removable,
+}: {
+  placeId: string;
+  wish: WishDetails & { activities: string | null };
+  year: number;
+  removable: boolean;
+}) {
+  const { busy, error, errorCode, notice, run } = useAction();
+  return (
+    <form
+      className="stack"
+      aria-label="Détail du souhait"
+      onSubmit={submitHandler(async (data) => {
+        await run(() => api(`/api/voyages/lieux/${placeId}/souhait`, { method: "PUT", body: read(data) }), "Souhait enregistré.");
+      })}
+    >
+      <DetailFields wish={wish} year={year} />
+      <Feedback error={error} notice={notice} code={errorCode} />
+      <div className="row" style={{ justifyContent: "flex-start", gap: 8 }}>
+        <button type="submit" className="btn primary" disabled={busy}>
+          Enregistrer le souhait
+        </button>
+        {removable && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void run(() => api(`/api/voyages/lieux/${placeId}/souhait`, { method: "DELETE" }), "Retiré des souhaits.")}
+          >
+            Retirer des souhaits
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** « En faire un voyage » : avec des dates, un voyage à venir ; sans, une idée de voyage. Ouvre le voyage créé. */
+export function WishPlanForm({ placeId, today }: { placeId: string; today: string }) {
+  const router = useRouter();
+  const { busy, error, errorCode, run } = useAction();
+  return (
+    <form
+      className="stack"
+      aria-label="En faire un voyage"
+      onSubmit={submitHandler(async (data) => {
+        const body = { startsOn: text(data.get("startsOn")) || null, endsOn: text(data.get("endsOn")) || null };
+        let tripId = "";
+        const done = await run(async () => {
+          tripId = (await api<{ id: string }>(`/api/voyages/lieux/${placeId}/souhait/voyage`, { body })).id;
+        });
+        if (done && tripId) router.push(`/voyages/${tripId}`);
+      })}
+    >
+      <div className="cluster" style={{ alignItems: "flex-end" }}>
+        <label className="field">
+          <span>Premier jour</span>
+          <input className="input mono" type="date" name="startsOn" min={today} />
+        </label>
+        <label className="field">
+          <span>Dernier jour</span>
+          <input className="input mono" type="date" name="endsOn" min={today} />
+        </label>
+        <button type="submit" className="btn" disabled={busy}>
+          En faire un voyage
+        </button>
+      </div>
+      <p className="tiny soft" style={{ margin: 0 }}>
+        Sans dates, le voyage est créé comme une idée. Ce lieu en devient la première étape, avec le budget noté ici.
+      </p>
+      <Feedback error={error} notice="" code={errorCode} />
+    </form>
+  );
+}
