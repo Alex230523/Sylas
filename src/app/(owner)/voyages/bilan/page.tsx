@@ -9,6 +9,7 @@ import { loadAtlasFacts } from "@/domains/travel/atlas";
 import { travelNetwork } from "@/domains/travel/network";
 import { computeAtlasStats } from "@/domains/travel/stats";
 import { buildYearReview, REVIEW_TITLES } from "@/domains/travel/year-review";
+import { allTripsSport } from "@/domains/travel/trip-sources";
 import { getReviewCustomization, tripPhotoCounts, yearTripMoney } from "@/domains/travel/year-review-store";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -38,13 +39,15 @@ export default async function YearReviewPage({
     params.annee && /^\d{4}$/.test(params.annee) && Number(params.annee) >= 1850 ? Number(params.annee) : (known.at(-1) ?? thisYear);
   const shared = params.partage === "1";
   const wantBudget = params.budget === "1" && !shared;
-  const [network, photos, custom, money] = await Promise.all([
+  const [network, photos, custom, money, sport] = await Promise.all([
     travelNetwork(pool, today),
     tripPhotoCounts(pool),
     getReviewCustomization(pool, year),
     wantBudget ? yearTripMoney(pool, year, today) : Promise.resolve(null),
+    // Comme le budget : le sport reste dans la version privée.
+    shared ? Promise.resolve(null) : allTripsSport(pool, today),
   ]);
-  const review = buildYearReview({ year, today, facts, network, photos, money, custom }, { shared });
+  const review = buildYearReview({ year, today, facts, network, photos, money, sport, custom }, { shared });
   const query = (extra: Record<string, string>) => `/voyages/bilan?${new URLSearchParams({ annee: String(year), ...extra }).toString()}`;
   const all = [
     ...review.sequences.map((s) => ({ id: s.id, title: s.title })),

@@ -29,7 +29,11 @@ export type Trip = {
   endsOn: string | null;
   status: TripStatus;
   budgetCents: number | null;
+  /** Monnaie du BUDGET. Les dépenses reliées, elles, sont toujours en euros (celles du compte). */
   currency: string;
+  /** Euros pour une unité de la monnaie du budget, noté par Alex, et le jour de ce taux (`money.ts`). */
+  fxRate: number | null;
+  fxOn: string | null;
   journalSource: "claude" | "alex" | null;
   journalAt: Date | null;
   coverAssetId: string | null;
@@ -69,6 +73,8 @@ type TripRow = {
   ends_on: string | null;
   budget_cents: string | null;
   currency: string;
+  fx_rate: string | null;
+  fx_on: string | null;
   journal_source: "claude" | "alex" | null;
   journal_at: Date | null;
   cover_asset_id: string | null;
@@ -82,7 +88,7 @@ type TripRow = {
 };
 
 const selectTrip = (extra = "") => `
-  SELECT ${extra} t.item_id, i.title, i.context_id, t.destination, t.starts_on::text, t.ends_on::text, t.budget_cents::text, t.currency,
+  SELECT ${extra} t.item_id, i.title, i.context_id, t.destination, t.starts_on::text, t.ends_on::text, t.budget_cents::text, t.currency, t.fx_rate::text, t.fx_on::text,
          t.journal_source, t.journal_at, t.cover_asset_id, t.photos_synced_at, t.edge_photos_before, t.edge_photos_after, i.created_at,
          (SELECT count(*)::int FROM trip_photos ph WHERE ph.trip_id = t.item_id) AS photos,
          (SELECT count(*)::int FROM trip_stops s WHERE s.trip_id = t.item_id) AS stops,
@@ -105,6 +111,8 @@ function toTrip(r: TripRow, today: string): Trip {
     status: tripStatus({ startsOn: r.starts_on, endsOn: r.ends_on }, today),
     budgetCents: r.budget_cents === null ? null : Number(r.budget_cents),
     currency: r.currency,
+    fxRate: r.fx_rate === null ? null : Number(r.fx_rate),
+    fxOn: r.fx_on,
     journalSource: r.journal_source,
     journalAt: r.journal_at,
     coverAssetId: r.cover_asset_id,
@@ -217,7 +225,7 @@ const optionalText = (max: number) =>
     .max(max)
     .nullish()
     .transform((v) => v || null);
-/** Budget saisi en euros (ou dans la devise du voyage) ; gardé en centimes, comme les Finances. */
+/** Budget saisi dans la monnaie du voyage (euros par défaut) ; gardé en centimes, comme les Finances. */
 const budget = z.number().min(0).max(1_000_000).nullish();
 const currency = z
   .string()
@@ -252,6 +260,10 @@ export const tripPatchSchema = z
       .string()
       .regex(/^[A-Z]{3}$/)
       .optional(),
+    /** Taux du budget : euros pour une unité de sa monnaie. `null` l'efface. Noté par Alex, jamais cherché ailleurs. */
+    rate: z.number().positive().max(1_000_000).nullable().optional(),
+    /** Jour du taux ; sans lui, le jour où le taux est noté. */
+    rateOn: date.nullable().optional(),
   })
   .refine((t) => (t.startsOn === undefined) === (t.endsOn === undefined), {
     message: "les deux jours se changent ensemble",
@@ -291,7 +303,13 @@ export async function createTrip(
   });
 }
 
-export async function updateTrip(db: Queryable, id: string, patch: z.input<typeof tripPatchSchema>, actor: Actor): Promise<string[]> {
+export async function updateTrip(
+  db: Queryable,
+  id: string,
+  patch: z.input<typeof tripPatchSchema>,
+  actor: Actor,
+  today = localDate(),
+): Promise<string[]> {
   const data = tripPatchSchema.parse(patch);
   return withTransaction(db, async (client) => {
     const current = (
@@ -301,8 +319,10 @@ export async function updateTrip(db: Queryable, id: string, patch: z.input<typeo
         ends_on: string | null;
         budget_cents: string | null;
         currency: string;
+        fx_rate: string | null;
+        fx_on: string | null;
       }>(
-        `SELECT t.destination, t.starts_on::text, t.ends_on::text, t.budget_cents::text, t.currency
+        `SELECT t.destination, t.starts_on::text, t.ends_on::text, t.budget_cents::text, t.currency, t.fx_rate::text, t.fx_on::text
            FROM trips t JOIN items i ON i.id = t.item_id WHERE t.item_id = $1 AND i.archived_at IS NULL FOR UPDATE OF t`,
         [id],
       )
@@ -315,6 +335,13 @@ export async function updateTrip(db: Queryable, id: string, patch: z.input<typeo
       budgetCents: data.budget === undefined ? (current.budget_cents === null ? null : Number(current.budget_cents)) : cents(data.budget),
       currency: data.currency ?? current.currency,
     };
+    const currentRate = current.fx_rate === null ? null : Number(current.fx_rate);
+    if (next.currency === "EUR" && data.rate) throw new AppError("INVALID_INPUT", "Un budget en euros n'a pas de taux de change.");
+    // Un taux vaut pour une monnaie : changer la monnaie sans redonner de taux efface l'ancien.
+    const rate =
+      next.currency === "EUR" ? null : data.rate !== undefined ? data.rate : next.currency !== current.currency ? null : currentRate;
+    const rateOn = rate === null ? null : (data.rateOn ?? (rate !== currentRate ? today : (current.fx_on ?? today)));
+    if (rateOn !== null && rateOn > today) throw new AppError("INVALID_INPUT", "Le jour du taux ne peut pas être à venir.");
     const datesChanged = next.startsOn !== current.starts_on || next.endsOn !== current.ends_on;
     const fields = await updateItem(
       client,
@@ -328,14 +355,15 @@ export async function updateTrip(db: Queryable, id: string, patch: z.input<typeo
     if (datesChanged) changed.push("dates");
     if (next.budgetCents !== (current.budget_cents === null ? null : Number(current.budget_cents))) changed.push("budget");
     if (next.currency !== current.currency) changed.push("currency");
+    if (rate !== currentRate || rateOn !== current.fx_on) changed.push("rate");
     if (!changed.length) return changed;
     await client.query(
-      `UPDATE trips SET destination = $2, starts_on = $3, ends_on = $4, budget_cents = $5, currency = $6,
+      `UPDATE trips SET destination = $2, starts_on = $3, ends_on = $4, budget_cents = $5, currency = $6, fx_rate = $8, fx_on = $9::date,
               photos_synced_at = CASE WHEN $7 THEN NULL ELSE photos_synced_at END,
               edge_photos_before = CASE WHEN $7 THEN 0 ELSE edge_photos_before END,
               edge_photos_after = CASE WHEN $7 THEN 0 ELSE edge_photos_after END
         WHERE item_id = $1`,
-      [id, next.destination, next.startsOn, next.endsOn, next.budgetCents, next.currency, datesChanged],
+      [id, next.destination, next.startsOn, next.endsOn, next.budgetCents, next.currency, datesChanged, rate, rateOn],
     );
     // D'autres jours : d'autres photos. Celles d'avant ne correspondent plus.
     if (datesChanged) await client.query(`DELETE FROM trip_photos WHERE trip_id = $1`, [id]);
@@ -601,6 +629,8 @@ export type TripSpending = {
   spentCents: number;
   /** Dépenses faites pendant le voyage, pas encore reliées : à relier d'un clic. */
   suggestions: TransactionRow[];
+  /** Dépenses reliées aussi à un autre voyage : comptées ici, mais une seule fois dans un total de plusieurs voyages. */
+  shared: Record<string, { id: string; title: string }[]>;
 };
 
 async function linkedTransactionIds(db: Queryable, tripId: string): Promise<string[]> {
@@ -629,7 +659,20 @@ export async function tripSpending(db: Queryable, tripId: string, today = localD
     const end = trip.ends_on < today ? trip.ends_on : today;
     suggestions = (await spendingBetween(db, trip.starts_on, end, 60)).filter((t) => !known.has(t.itemId)).slice(0, 30);
   }
-  return { linked, spentCents: linked.reduce((sum, t) => sum - t.amountCents, 0), suggestions };
+  const others = ids.length
+    ? (
+        await db.query<{ transaction_id: string; id: string; title: string }>(
+          `SELECT l.from_item_id::text AS transaction_id, ti.id::text AS id, ti.title
+             FROM item_links l JOIN trips t ON t.item_id = l.to_item_id JOIN items ti ON ti.id = t.item_id
+            WHERE l.from_item_id = ANY($1::uuid[]) AND l.relation = 'part_of' AND l.to_item_id <> $2 AND ti.archived_at IS NULL
+            ORDER BY ti.title, ti.id`,
+          [ids, tripId],
+        )
+      ).rows
+    : [];
+  const shared: TripSpending["shared"] = {};
+  for (const o of others) (shared[o.transaction_id] ??= []).push({ id: o.id, title: o.title });
+  return { linked, spentCents: linked.reduce((sum, t) => sum - t.amountCents, 0), suggestions, shared };
 }
 
 async function assertTransaction(db: Queryable, transactionId: string): Promise<void> {

@@ -4,7 +4,8 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { setModuleEnabled } from "@/lib/modules/settings";
 import { saveTrack } from "@/domains/sport/treks";
 import { createManualWorkout, dismissWorkout, removeWorkout } from "@/domains/sport/workouts";
-import { tripImported, tripSport } from "@/domains/travel/trip-sources";
+import { loadStatsExtras } from "@/domains/travel/stats-store";
+import { allTripsSport, tripImported, tripSport } from "@/domains/travel/trip-sources";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
 /**
@@ -107,6 +108,43 @@ describe("sport pendant le voyage", () => {
   it("module Sport éteint : aucune séance n'est lue", async () => {
     await setModuleEnabled(db.pool, "sport", false, me);
     expect(await tripSport(db.pool, trip(), "2026-12-25")).toEqual({ state: "off" });
+    await setModuleEnabled(db.pool, "sport", true, me);
+  });
+});
+
+describe("sport de tous les voyages, en une lecture", () => {
+  it("rend les mêmes séances que la fiche de chaque voyage, en nombres seulement", async () => {
+    const all = (await allTripsSport(db.pool, "2026-12-25"))!;
+    const one = await tripSport(db.pool, trip(), "2026-12-25");
+    if (one.state !== "ready") throw new Error("le sport devrait être prêt");
+    expect(all[tripId]!.map((w) => [w.id, w.day])).toEqual(one.workouts.map((w) => [w.id, w.day]));
+    expect(Object.keys(all[tripId]![0]!).sort()).toEqual(["day", "distanceM", "durationSeconds", "elevationGainM", "id"]);
+    expect(JSON.stringify(all)).not.toContain("Sortie fictive");
+  });
+
+  it("un voyage qui chevauche le premier reçoit la séance commune ; un voyage à venir ou sans dates, rien", async () => {
+    const overlap = (
+      await runAction(db.pool, owner, "travel.trip.create", { title: "Suite fictive", startsOn: "2025-09-18", endsOn: "2025-09-20" })
+    ).id;
+    const future = (
+      await runAction(db.pool, owner, "travel.trip.create", { title: "Projet fictif", startsOn: "2027-05-01", endsOn: "2027-05-03" })
+    ).id;
+    const idea = (await runAction(db.pool, owner, "travel.trip.create", { title: "Idée fictive" })).id;
+    const all = (await allTripsSport(db.pool, "2026-12-25"))!;
+    // Le 18 au soir : commune aux deux voyages. Le 19 juste après minuit : seulement au second.
+    expect(all[overlap]!.map((w) => w.day)).toEqual(["2025-09-18", "2025-09-19"]);
+    expect(all[overlap]![0]!.id).toBe(all[tripId]!.at(-1)!.id);
+    expect(all[future]).toBeUndefined();
+    expect(all[idea]).toBeUndefined();
+    // En cours de voyage, la lecture s'arrête à aujourd'hui.
+    expect((await allTripsSport(db.pool, "2025-09-16"))![tripId]).toHaveLength(1);
+  });
+
+  it("les statistiques reçoivent le sport ; module éteint : null, et rien n'est lu", async () => {
+    expect(Object.keys((await loadStatsExtras(db.pool, "2026-12-25")).sport!).length).toBe(2);
+    await setModuleEnabled(db.pool, "sport", false, me);
+    expect(await allTripsSport(db.pool, "2026-12-25")).toBeNull();
+    expect((await loadStatsExtras(db.pool, "2026-12-25")).sport).toBeNull();
     await setModuleEnabled(db.pool, "sport", true, me);
   });
 });

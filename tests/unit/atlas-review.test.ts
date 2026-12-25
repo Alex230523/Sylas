@@ -167,6 +167,58 @@ describe("mon année en voyages", () => {
     expect(shared.sequences.flatMap((s) => s.items).some((i) => i.href)).toBe(false);
   });
 
+  it("budget : dépenses en euros comptées une fois, budgets convertis au taux noté, les autres dits « sans taux »", () => {
+    const money = [
+      {
+        tripId: "t1",
+        title: "Cap au sud",
+        spentCents: 40_000,
+        budgetCents: 500_000,
+        currency: "MAD",
+        rate: 0.0925,
+        parts: [{ id: "a", cents: 40_000 }],
+      },
+      {
+        tripId: "t2",
+        title: "Cap au nord",
+        spentCents: 50_000,
+        budgetCents: 2_000_000,
+        currency: "ZAR",
+        parts: [
+          { id: "a", cents: 40_000 },
+          { id: "b", cents: 10_000 },
+        ],
+      },
+      { tripId: "t3", title: "Cap à l'est", spentCents: 0, budgetCents: 30_000, currency: "EUR" },
+    ];
+    const budget = buildYearReview(input({ money })).sequences.find((s) => s.id === "budget")!;
+    const lines = budget.lines.map((l) => l.replace(/\s/g, " "));
+    // 400 € + 500 €, dont 400 € reliés aux deux voyages : 500 €.
+    expect(lines[0]).toContain("en euros) : 500 €.");
+    expect(lines[0]).toContain("1 dépense reliée à deux voyages : comptée une fois.");
+    // 5 000 MAD à 0,0925 = 462,50 € ; plus 300 € : 763 € (arrondi) ; le budget en rands n'a pas de taux.
+    expect(lines[1]).toBe("Prévu pour 2 voyages : 763 €. 1 budget dans une autre monnaie, sans taux noté : non compté.");
+    expect(budget.items.map((i) => i.detail!.replace(/\s/g, " "))).toEqual([
+      "400 € sur 5 000 MAD (≈ 463 €) prévus",
+      "500 € sur 20 000 ZAR, sans taux prévus",
+      "0 € sur 300 € prévus",
+    ]);
+  });
+
+  it("parcours : le sport pendant les voyages s'écrit quand il y en a, voyage par voyage", () => {
+    const base = buildYearReview(input()).sequences.find((s) => s.id === "parcours")!;
+    expect(base.lines.join(" ")).not.toContain("Sport");
+    const tripId = base.items[0]!.href!.split("/").pop()!;
+    const sport = { [tripId]: [{ id: "a", day: "2025-06-02", durationSeconds: 5400, distanceM: 12_400, elevationGainM: 350 }] };
+    const withSport = buildYearReview(input({ sport })).sequences.find((s) => s.id === "parcours")!;
+    expect(withSport.lines.at(-1)!.replace(/\s/g, " ")).toBe(
+      "Sport pendant les voyages : 1 séance sur 1 jour · 1 h 30 · 12,4 km · 350 m de dénivelé (séances rapprochées par les dates, pas par le lieu).",
+    );
+    expect(withSport.items[0]!.detail!.replace(/\s/g, " ")).toContain("sport : 1 séance sur 1 jour · 1 h 30 · 12,4 km · 350 m de dénivelé");
+    // Module éteint ou version partageable : rien.
+    expect(buildYearReview(input({ sport: null })).sequences.find((s) => s.id === "parcours")!.lines).toEqual(base.lines);
+  });
+
   it("garde les choix d'Alex après recalcul, et se passe du carnet et des voyages", () => {
     const custom = { order: ["conclusion", "parcours"], hidden: ["moments"], title: "Le sud", conclusion: "À refaire." };
     const review = buildYearReview(input({ custom }));

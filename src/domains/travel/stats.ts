@@ -5,6 +5,8 @@ import { CONTINENT_LABELS, CONTINENTS, continentOf, countriesOf, EU_MEMBERS, typ
 import { COUNTRY_CODES, countryName } from "./countries";
 import type { PlaceKind } from "./format";
 import { haversineKm } from "./geo";
+import { distinctSpending, formatBudget, formatMoney, needsRate } from "./money";
+import { distinctSport, sportSummary, type SportPart } from "./sport-totals";
 
 /**
  * Statistiques et chronologie de l'atlas (24/12/2026). Pur : des faits en
@@ -190,29 +192,54 @@ function budgetFigure(trips: readonly AtlasTrip[], extras: StatsExtras | undefin
       label,
       "Aucune dépense n'est rattachée à un voyage de la période. Elles se rattachent dans Finances ou sur la fiche du voyage.",
     );
-  // Une seule monnaie dans le total : additionner des euros et des dirhams ne voudrait rien dire.
-  const currencies = [...new Set(spent.map((t) => t.money!.currency))];
-  const main = currencies.includes("EUR") ? "EUR" : currencies[0]!;
-  const counted = spent.filter((t) => t.money!.currency === main);
-  const total = counted.reduce((sum, t) => sum + t.money!.spentCents, 0);
-  const days = counted.reduce((sum, t) => sum + tripDays(t.trip, today), 0);
+  // Les dépenses viennent du compte : elles sont en euros, quelle que soit la monnaie du budget du voyage.
+  const { cents: total, shared } = distinctSpending(spent.map((t) => t.money!.parts ?? [{ id: t.trip.id, cents: t.money!.spentCents }]));
+  const days = spent.reduce((sum, t) => sum + tripDays(t.trip, today), 0);
   const without = trips.length - spent.length;
+  const unrated = spent.filter((t) => needsRate(budgetOf(t.money!))).length;
   return {
     id: "budget",
     label,
     value: total / 100,
-    text: `${money(total, main)} · ${money(Math.round(total / days), main)} par jour`,
+    text: `${formatMoney(total, "EUR")} · ${formatMoney(Math.round(total / days), "EUR")} par jour`,
     nature: "exact",
-    method: `Dépenses rattachées aux voyages de la période, divisées par leurs jours (départ et retour compris), sur ${counted.length} voyage${counted.length > 1 ? "s" : ""}.${
+    method: `Dépenses rattachées aux voyages de la période, en euros (celles du compte), divisées par leurs jours (départ et retour compris), sur ${spent.length} voyage${spent.length > 1 ? "s" : ""}. Un remboursement relié se déduit.${
       without
         ? ` ${without} voyage${without > 1 ? "s" : ""} sans dépense rattachée ${without > 1 ? "ne sont pas comptés" : "n'est pas compté"} : la moyenne par jour ne vaut que pour les autres.`
         : ""
-    }${currencies.length > 1 ? ` Seuls les voyages en ${main} sont additionnés ; les autres monnaies sont listées sans conversion.` : ""}`,
+    }${
+      shared
+        ? ` ${shared} dépense${shared > 1 ? "s reliées" : " reliée"} à deux voyages ${shared > 1 ? "comptent" : "compte"} une seule fois dans le total.`
+        : ""
+    }${
+      unrated
+        ? ` ${unrated} budget${unrated > 1 ? "s" : ""} dans une autre monnaie ${unrated > 1 ? "n'ont" : "n'a"} pas de taux noté : ${unrated > 1 ? "ils ne sont pas convertis" : "il n'est pas converti"}.`
+        : ""
+    }`,
     items: spent.map((t) => {
-      const perDay = money(Math.round(t.money!.spentCents / tripDays(t.trip, today)), t.money!.currency);
-      const planned = t.money!.budgetCents !== null ? ` · prévu ${money(t.money!.budgetCents, t.money!.currency)}` : "";
-      return tripItem(t.trip, `${money(t.money!.spentCents, t.money!.currency)} · ${perDay} par jour${planned}`);
+      const perDay = formatMoney(Math.round(t.money!.spentCents / tripDays(t.trip, today)), "EUR");
+      const planned = formatBudget(budgetOf(t.money!));
+      return tripItem(t.trip, `${formatMoney(t.money!.spentCents, "EUR")} · ${perDay} par jour${planned ? ` · prévu ${planned}` : ""}`);
     }),
+  };
+}
+
+function sportFigure(trips: readonly AtlasTrip[], extras: StatsExtras | undefined): Figure {
+  const label = "Sport en voyage";
+  if (!extras || extras.sport === undefined) return unavailable("sport", label, "Le sport n'a pas été lu pour ce calcul.");
+  if (extras.sport === null) return unavailable("sport", label, "Module Sport éteint : aucune séance n'est lue.");
+  const active = trips.map((trip) => ({ trip, parts: extras.sport![trip.id] ?? [] })).filter((t) => t.parts.length > 0);
+  if (!active.length) return unavailable("sport", label, "Aucune séance de sport pendant les dates d'un voyage de la période.");
+  const total = distinctSport(active.map((t) => t.parts));
+  return {
+    id: "sport",
+    label,
+    value: total.count,
+    text: sportSummary(total),
+    // Les dates sont sûres, le lieu ne l'est pas : la séance a été faite pendant le voyage, pas forcément sur place.
+    nature: "estimate",
+    method: `Séances faites entre le premier et le dernier jour des voyages de la période (heure de Bruxelles), sur ${active.length} voyage${active.length > 1 ? "s" : ""} parmi ${trips.length}. Rapprochées par les dates seulement : SYLAS ne lit pas où une séance a eu lieu. Une séance faite pendant deux voyages qui se chevauchent compte une fois.`,
+    items: active.map((t) => tripItem(t.trip, sportSummary(distinctSport([t.parts])))),
   };
 }
 
@@ -244,18 +271,27 @@ function memoriesFigure(trips: readonly AtlasTrip[], extras: StatsExtras | undef
   };
 }
 
+/**
+ * Dépensé (toujours en euros) et prévu (dans la monnaie du budget, avec son taux s'il est noté) pour un voyage.
+ * `parts` : les dépenses une à une, sans libellé, pour ne pas compter deux fois celle qui est reliée à deux voyages.
+ */
+export type TripMoney = {
+  spentCents: number;
+  budgetCents: number | null;
+  currency: string;
+  rate?: number | null;
+  parts?: readonly { id: string; cents: number }[];
+};
+const budgetOf = (m: TripMoney) => ({ cents: m.budgetCents, currency: m.currency, rate: m.rate ?? null });
 /** Ce que les statistiques ne tirent pas des lieux et des voyages : lu ailleurs par `loadStatsExtras`. */
-export type TripMoney = { spentCents: number; budgetCents: number | null; currency: string };
 export type StatsExtras = {
   /** Dépensé et prévu par voyage. `null` : module Finances éteint. */
   money: Readonly<Record<string, TripMoney>> | null;
   /** Photos par voyage, lues dans Immich. Vide s'il n'est pas branché. */
   photos: Readonly<Record<string, { total: number; favorites: number }>>;
+  /** Séances de sport par voyage, rapprochées par les dates. `null` : module Sport éteint ; absent : pas lu. */
+  sport?: Readonly<Record<string, readonly SportPart[]>> | null;
 };
-
-const euros = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
-const money = (cents: number, currency: string) =>
-  currency === "EUR" ? euros.format(cents / 100) : `${number.format(Math.round(cents / 100))} ${currency}`;
 
 export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period; today: string; extras?: StatsExtras }): AtlasStats {
   const { today } = options;
@@ -560,6 +596,7 @@ export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period;
     },
     budgetFigure(trips, options.extras, today),
     memoriesFigure(trips, options.extras),
+    sportFigure(trips, options.extras),
   ];
 
   // Année par année : seulement ce qui est daté.
@@ -597,7 +634,7 @@ export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period;
       { id: "monde", title: "Monde", figures: world },
       { id: "geographie", title: "Géographie", figures: geography },
       { id: "temps", title: "Temps", figures: time },
-      { id: "en-plus", title: "Capitales, Méditerranée, budget, souvenirs", figures: more },
+      { id: "en-plus", title: "Capitales, Méditerranée, budget, souvenirs, sport", figures: more },
     ],
     years: [...years.values()].sort((a, b) => a.year - b.year),
   };

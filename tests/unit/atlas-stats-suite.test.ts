@@ -142,15 +142,98 @@ describe("dépenses et photos", () => {
     expect(items).toContain("Grand sud fictif : 1 200 € · 100 € par jour");
   });
 
-  it("deux monnaies : seuls les euros sont additionnés, l'autre est listée sans conversion", () => {
+  it("les dépenses sont toujours en euros ; un budget dans une autre monnaie est converti au taux noté, ou dit « sans taux »", () => {
     const money = {
-      t1: { spentCents: 40_000, budgetCents: null, currency: "EUR" },
-      t2: { spentCents: 900_000, budgetCents: null, currency: "ZAR" },
+      t1: { spentCents: 40_000, budgetCents: 500_000, currency: "MAD", rate: 0.0925 },
+      t2: { spentCents: 120_000, budgetCents: 2_000_000, currency: "ZAR" },
     };
     const budget = figure(stats({ money, photos: {} }), "budget");
-    expect(budget.value).toBe(400);
-    expect(budget.method).toContain("Seuls les voyages en EUR sont additionnés");
-    expect(budget.items.find((i) => i.label === "Grand sud fictif")!.detail!.replace(/\s/g, " ")).toContain("9 000 ZAR");
+    // Les deux voyages s'additionnent : la monnaie du budget ne change pas celle des dépenses.
+    expect(budget.value).toBe(1600);
+    expect(budget.method).toContain("en euros (celles du compte)");
+    expect(budget.method).toContain("1 budget dans une autre monnaie n'a pas de taux noté : il n'est pas converti");
+    const detail = (label: string) => budget.items.find((i) => i.label === label)!.detail!.replace(/\s/g, " ");
+    expect(detail("Escale fictive")).toBe("400 € · 100 € par jour · prévu 5 000 MAD (≈ 463 €)");
+    expect(detail("Grand sud fictif")).toBe("1 200 € · 100 € par jour · prévu 20 000 ZAR, sans taux");
+  });
+
+  it("une dépense reliée à deux voyages ne compte qu'une fois dans le total, et la méthode le dit", () => {
+    const money = {
+      t1: {
+        spentCents: 40_000,
+        budgetCents: null,
+        currency: "EUR",
+        parts: [
+          { id: "a", cents: 30_000 },
+          { id: "b", cents: 10_000 },
+        ],
+      },
+      t2: {
+        spentCents: 120_000,
+        budgetCents: null,
+        currency: "EUR",
+        parts: [
+          { id: "b", cents: 10_000 },
+          { id: "c", cents: 110_000 },
+        ],
+      },
+    };
+    const budget = figure(stats({ money, photos: {} }), "budget");
+    expect(budget.value).toBe(1500);
+    expect(budget.method).toContain("1 dépense reliée à deux voyages compte une seule fois dans le total");
+    // Chaque voyage garde son propre montant.
+    expect(budget.items.map((i) => i.detail!.replace(/\s/g, " ").split(" · ")[0]).sort()).toEqual(["1 200 €", "400 €"]);
+  });
+
+  it("un remboursement relié se déduit, jusqu'à annuler la dépense", () => {
+    const money = {
+      t1: {
+        spentCents: 25_000,
+        budgetCents: null,
+        currency: "EUR",
+        parts: [
+          { id: "a", cents: 40_000 },
+          { id: "r", cents: -15_000 },
+        ],
+      },
+    };
+    const budget = figure(stats({ money, photos: {} }), "budget");
+    expect(budget.value).toBe(250);
+    expect(budget.method).toContain("Un remboursement relié se déduit");
+  });
+
+  it("sport en voyage : additionne par les dates, une séance commune à deux voyages compte une fois, et c'est une estimation", () => {
+    const part = (id: string, day: string, km: number, minutes: number) => ({
+      id,
+      day,
+      durationSeconds: minutes * 60,
+      distanceM: km * 1000,
+      elevationGainM: null,
+    });
+    const sport = {
+      t1: [part("a", "2024-06-02", 10, 60), part("b", "2024-06-03", 5, 30)],
+      t2: [part("b", "2024-06-03", 5, 30), part("c", "2025-02-02", 0, 45)],
+    };
+    const figureSport = figure(stats({ money: null, photos: {}, sport }), "sport");
+    expect(figureSport).toMatchObject({ value: 3, nature: "estimate" });
+    expect(figureSport.text.replace(/\s/g, " ")).toBe("3 séances sur 3 jours · 2 h 15 · 15,0 km");
+    expect(figureSport.method).toContain("Rapprochées par les dates seulement");
+    expect(figureSport.items).toHaveLength(2);
+  });
+
+  it("sport : module éteint, pas lu, ou aucune séance — indisponible, avec la raison", () => {
+    expect(figure(stats({ money: null, photos: {}, sport: null }), "sport")).toMatchObject({
+      nature: "unavailable",
+      method: expect.stringContaining("Module Sport éteint"),
+    });
+    expect(figure(stats({ money: null, photos: {} }), "sport")).toMatchObject({
+      nature: "unavailable",
+      method: expect.stringContaining("pas été lu"),
+    });
+    expect(figure(stats({ money: null, photos: {}, sport: {} }), "sport")).toMatchObject({
+      nature: "unavailable",
+      method: expect.stringContaining("Aucune séance"),
+    });
   });
 
   it("dans une période, seuls ses voyages", () => {
