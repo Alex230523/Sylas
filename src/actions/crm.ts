@@ -9,7 +9,16 @@ import { addRelationship, relationshipInputSchema, removeRelationship } from "..
 import { importLinkedinConnections, setPersonLinkedin } from "../domains/crm/linkedin";
 import { decideDuplicate, duplicateDecisionSchema, mergeInputSchema, mergePeople, undoMerge } from "../domains/crm/merge";
 import { decideQueueItem, queueDecisionSchema, undoChangeSchema, undoFieldChange } from "../domains/crm/completion";
-import { groupImportanceInput, proximityInput, setGroupImportance, setProximity } from "../domains/crm/network";
+import {
+  answerPlacementQuestion,
+  arrangeInput,
+  arrangeNetwork,
+  groupImportanceInput,
+  placementAnswerInput,
+  proximityInput,
+  setGroupImportance,
+  setProximity,
+} from "../domains/crm/network";
 import { photoInput, removePhoto, setPhoto } from "../domains/crm/photos";
 import { defineAction } from "./action";
 
@@ -276,6 +285,27 @@ export const setProximityAction = defineAction({
   agents: "validation",
   input: proximityInput,
   run: ({ db, actor }, input) => setProximity(db, input, actor),
+});
+
+/** Place à l'écran seulement (16C) : rien à proposer par une IA. */
+export const arrangeNetworkAction = defineAction({
+  name: "crm.network.arrange",
+  module: "crm",
+  summary: "Déplacer des bulles de « Mon réseau », figer la disposition ou la remettre en place",
+  effect: "update",
+  agents: "forbidden",
+  input: arrangeInput,
+  run: ({ db, actor }, input) => arrangeNetwork(db, input, actor),
+});
+
+export const answerPlacementAction = defineAction({
+  name: "crm.network.answer",
+  module: "crm",
+  summary: "Répondre à une question sur la place d'une personne dans « Mon réseau »",
+  effect: "update",
+  agents: "forbidden",
+  input: placementAnswerInput,
+  run: ({ db, actor }, input) => answerPlacementQuestion(db, input, actor),
 });
 
 /** L'importance d'un groupe pour Alex, par dimension (personnelle, professionnelle, vie actuelle). */

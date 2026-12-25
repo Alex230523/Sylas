@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import type { Dimension, Importance, NetworkEdge, NetworkNode, NetworkZone } from "@/domains/crm/network";
-import { fanOut } from "@/domains/crm/network-layout";
+import { boundedPlace, fanOut, ringAt, type Point } from "@/domains/crm/network-layout";
 import { LEVEL_LABEL, UNKNOWN_LABEL, type Level } from "@/domains/crm/network-proximity";
 import { api } from "../use-api";
+import { ArrangeBar, ARROWS, DropCard, MovePad, type Tool } from "./network-arrange";
 import styles from "./network.module.css";
 
 /**
@@ -105,6 +106,15 @@ export function NetworkGraph({
   const [filters, setFilters] = useState({ q: "", project: "", group: "", family: "" });
   const [notice, setNotice] = useState<{ text: string; undo?: () => Promise<void> } | null>(null);
 
+  // 16C : les places déplacées ici, avant que le serveur ne les rende ; la bulle tenue ; le dépôt à confirmer.
+  const [tool, setTool] = useState<Tool>("explorer");
+  const [places, setPlaces] = useState<ReadonlyMap<string, Point>>(new Map());
+  const [held, setHeld] = useState<{ id: string; at: Point; dropped: boolean } | null>(null);
+  const grip = useRef<{ id: string; pointer: number; x: number; y: number; moved: boolean } | null>(null);
+  const swallowClick = useRef(false);
+  const nudges = useRef<{ timer: number; id: string } | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+
   // V7 C11 : au retour d'« Évolution », la carte actuelle retrouve son zoom, ses filtres et ses couleurs.
   useEffect(() => {
     if (mode !== "me") return;
@@ -122,8 +132,12 @@ export function NetworkGraph({
 
   const nodes = useMemo(() => {
     const known = new Set(initialNodes.map((n) => n.id));
-    return [...initialNodes, ...extra.nodes.filter((n) => !known.has(n.id))];
-  }, [initialNodes, extra.nodes]);
+    return [...initialNodes, ...extra.nodes.filter((n) => !known.has(n.id))].map((n) => {
+      if (held?.id === n.id) return { ...n, ...held.at };
+      const place = places.get(n.id);
+      return place ? { ...n, ...place, moved: true } : n;
+    });
+  }, [initialNodes, extra.nodes, places, held]);
   const edges = useMemo(() => {
     const known = new Set(initialEdges.map((e) => e.id));
     return [...initialEdges, ...extra.edges.filter((e) => !known.has(e.id))];
@@ -180,24 +194,57 @@ export function NetworkGraph({
     };
   };
 
+  /** Une fenêtre à côté d'un point, toujours entière dans la carte : vers le haut depuis le bas, vers la gauche depuis la droite. */
+  const beside = (p: Point) => {
+    const { left, top } = toScreen(p.x, p.y);
+    const low = top > box.height / 2;
+    const edge = Math.max(10, (low ? box.height - top : top) - 40);
+    return {
+      ...(low ? { bottom: edge } : { top: edge }),
+      ...(left > box.width / 2 ? { right: Math.max(10, box.width - left + 16) } : { left: Math.max(10, left + 16) }),
+      maxHeight: Math.max(200, box.height - edge - 10),
+    };
+  };
+
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSelected(null);
         setActiveEdge(null);
+        // Échap pendant un glisser : la bulle revient d'où elle vient, rien n'est enregistré.
+        grip.current = null;
+        setHeld(null);
       }
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
 
-  const changeLevel = async (node: NetworkNode, level: Level | null) => {
-    const result = await api<{ previous: Level | null }>("/api/contacts/reseau/proximite", { body: { personId: node.id, level } });
-    const previous = result.previous;
+  const fail = (e: Error) => setNotice({ text: e.message });
+  const applyPlaces = (list: readonly { personId: string; position: Point | null }[]) =>
+    setPlaces((old) => {
+      const next = new Map(old);
+      for (const { personId, position } of list) {
+        if (position) next.set(personId, position);
+        else next.delete(personId);
+      }
+      return next;
+    });
+
+  const changeLevel = async (person: { id: string; label: string }, level: Level | null, position: Point | null = null) => {
+    const result = await api<{ previous: Level | null; previousPosition: Point | null }>("/api/contacts/reseau/proximite", {
+      body: { personId: person.id, level, position },
+    });
+    applyPlaces([{ personId: person.id, position }]);
     setNotice({
-      text: level ? `${node.label} : placée dans « ${LEVEL_LABEL[level]} ».` : `${node.label} : rendue à la suggestion.`,
+      text: level
+        ? `${person.label} : placée dans « ${LEVEL_LABEL[level]} »${level === 5 ? ", dans la liste sous la carte" : ""}.`
+        : `${person.label} : rendue à la suggestion.`,
       undo: async () => {
-        await api("/api/contacts/reseau/proximite", { body: { personId: node.id, level: previous } });
+        await api("/api/contacts/reseau/proximite", {
+          body: { personId: person.id, level: result.previous, position: result.previousPosition },
+        });
+        applyPlaces([{ personId: person.id, position: result.previousPosition }]);
         setNotice({ text: "Place précédente rétablie." });
         router.refresh();
       },
@@ -205,6 +252,80 @@ export function NetworkGraph({
     setSelected(null);
     router.refresh();
   };
+
+  /** Mode Organiser : la place à l'écran, tout de suite ici puis sur le serveur ; un échec la remet comme avant. */
+  const arrange = async (list: { personId: string; position: Point | null }[], text: string) => {
+    const before = places;
+    applyPlaces(list);
+    try {
+      const { previous } = await api<{ previous: typeof list }>("/api/contacts/reseau/disposition", { body: { places: list } });
+      setNotice({
+        text,
+        undo: async () => {
+          await api("/api/contacts/reseau/disposition", { body: { places: previous } });
+          applyPlaces(previous);
+          setNotice({ text: "Disposition précédente rétablie." });
+          router.refresh();
+        },
+      });
+      router.refresh();
+    } catch (error) {
+      setPlaces(before);
+      fail(error as Error);
+    }
+  };
+  /** Un pas aux flèches : enregistré quand la main s'arrête, pas à chaque appui. */
+  const nudge = (node: NetworkNode, dx: number, dy: number) => {
+    const position = boundedPlace({ x: node.x + dx * 12, y: node.y + dy * 12 });
+    applyPlaces([{ personId: node.id, position }]);
+    if (nudges.current?.id === node.id) window.clearTimeout(nudges.current.timer);
+    nudges.current = {
+      id: node.id,
+      timer: window.setTimeout(() => void arrange([{ personId: node.id, position }], `${node.label} : déplacée à l'écran.`), 600),
+    };
+  };
+  const toMap = (e: ReactPointerEvent): Point | null => {
+    const matrix = svg.current?.getScreenCTM()?.inverse();
+    return matrix ? new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix) : null;
+  };
+  const movable = (n: NetworkNode) => tool !== "explorer" && n.kind === "person";
+  const dragHandlers = (n: NetworkNode) =>
+    movable(n)
+      ? {
+          onPointerDown: (e: ReactPointerEvent<SVGGElement>) => {
+            if (e.button !== 0 || held?.dropped) return;
+            swallowClick.current = false;
+            grip.current = { id: n.id, pointer: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          },
+          onPointerMove: (e: ReactPointerEvent<SVGGElement>) => {
+            const g = grip.current;
+            if (!g || g.pointer !== e.pointerId) return;
+            // Un tremblement du doigt reste un clic.
+            if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return;
+            g.moved = true;
+            const at = toMap(e);
+            if (at) setHeld({ id: n.id, at: boundedPlace(at), dropped: false });
+            setSelected(null);
+          },
+          onPointerUp: (e: ReactPointerEvent<SVGGElement>) => {
+            const g = grip.current;
+            grip.current = null;
+            if (!g?.moved) return;
+            swallowClick.current = true;
+            const point = toMap(e);
+            if (!point) return setHeld(null);
+            const at = boundedPlace(point);
+            if (tool === "proximite") return setHeld({ id: n.id, at, dropped: true });
+            setHeld(null);
+            void arrange([{ personId: n.id, position: at }], `${n.label} : déplacée à l'écran.`);
+          },
+          onPointerCancel: () => {
+            grip.current = null;
+            setHeld(null);
+          },
+        }
+      : {};
 
   const expand = async (node: NetworkNode) => {
     const more = await api<{ neighbours: NetworkNode[]; edges: NetworkEdge[] }>(`/api/contacts/reseau/liens?personne=${node.id}`);
@@ -238,6 +359,10 @@ export function NetworkGraph({
   const nodeRadius = (n: NetworkNode) => (n.kind === "me" ? 34 : n.kind === "mention" ? 13 : 18);
   const showLabel = (n: NetworkNode) =>
     n.kind !== "person" || scale >= 1.6 || (n.level !== null && n.level <= 2) || hovered === n.id || selected === n.id || mode === "person";
+
+  const target = tool === "proximite" && held ? ringAt(held.at) : null;
+  const dropped = held?.dropped ? (byId.get(held.id) ?? null) : null;
+  const persons = nodes.filter((n) => n.kind === "person");
 
   return (
     <div className="stack">
@@ -288,6 +413,32 @@ export function NetworkGraph({
         </label>
       </form>
 
+      {mode === "me" && (
+        <ArrangeBar
+          tool={tool}
+          onTool={(next) => {
+            setTool(next);
+            setHeld(null);
+            setSelected(null);
+          }}
+          canFreeze={persons.some((n) => !n.moved)}
+          canReset={persons.some((n) => n.moved)}
+          onFreeze={() =>
+            void arrange(
+              persons.filter((n) => !n.moved).map((n) => ({ personId: n.id, position: boundedPlace(n) })),
+              "Disposition figée : ces bulles ne bougeront plus d'elles-mêmes.",
+            )
+          }
+          onReset={() =>
+            void arrange(
+              persons.filter((n) => n.moved).map((n) => ({ personId: n.id, position: null })),
+              "Bulles remises à leur place calculée.",
+            )
+          }
+          onPlace={(person, level) => void changeLevel(person, level).catch(fail)}
+        />
+      )}
+
       <div ref={frame} className={styles.frame}>
         <div className={styles.controls} role="toolbar" aria-label="Commandes de la carte">
           <button type="button" className="btn small" onClick={() => setScale((s) => Math.min(4, s * 1.4))}>
@@ -328,6 +479,7 @@ export function NetworkGraph({
         </div>
 
         <svg
+          ref={svg}
           viewBox={viewBox}
           className={styles.svg}
           role="group"
@@ -364,8 +516,14 @@ export function NetworkGraph({
           })}
           {rings.map((r) => (
             <g key={r.level}>
-              <circle r={r.radius} fill="none" stroke="var(--border)" strokeDasharray="2 6" />
-              <text x={0} y={-r.radius + 12} textAnchor="middle" className={styles.ringLabel}>
+              <circle
+                r={r.radius}
+                fill="none"
+                stroke={target === r.level ? "var(--accent)" : "var(--border)"}
+                strokeWidth={target === r.level ? 4 : 1}
+                strokeDasharray={target === r.level ? undefined : "2 6"}
+              />
+              <text x={0} y={-r.radius + 12} textAnchor="middle" className={styles.ringLabel} data-target={target === r.level || undefined}>
                 {r.label}
               </text>
             </g>
@@ -417,11 +575,21 @@ export function NetworkGraph({
                   opacity={dim ? 0.22 : 1}
                   tabIndex={0}
                   role="button"
-                  aria-label={`${n.label}${n.kind === "me" ? "" : `, ${n.level ? LEVEL_LABEL[n.level] : n.kind === "mention" ? "mention sans fiche" : UNKNOWN_LABEL}`}`}
+                  aria-label={`${n.label}${n.kind === "me" ? "" : `, ${n.level ? LEVEL_LABEL[n.level] : n.kind === "mention" ? "mention sans fiche" : UNKNOWN_LABEL}`}${n.moved ? ", place choisie à l'écran" : ""}`}
                   aria-pressed={selected === n.id}
                   className={styles.node}
-                  onClick={() => setSelected(selected === n.id ? null : n.id)}
+                  data-movable={movable(n) || undefined}
+                  {...dragHandlers(n)}
+                  onClick={() => {
+                    if (swallowClick.current) swallowClick.current = false;
+                    else setSelected(selected === n.id ? null : n.id);
+                  }}
                   onKeyDown={(e) => {
+                    const step = tool === "organiser" && n.kind === "person" ? ARROWS[e.key] : undefined;
+                    if (step) {
+                      e.preventDefault();
+                      nudge(n, step[0] * (e.shiftKey ? 4 : 1), step[1] * (e.shiftKey ? 4 : 1));
+                    }
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setSelected(selected === n.id ? null : n.id);
@@ -478,6 +646,8 @@ export function NetworkGraph({
                       {n.kind === "me" ? "Toi" : n.initials}
                     </text>
                   )}
+                  {/* Une bulle déplacée ou figée le dit : sa distance ne se lit plus. */}
+                  {n.moved && <rect x={r * 0.55} y={-r - 3} width={8} height={8} rx={2} className={styles.pinned} />}
                   {showLabel(n) && n.kind !== "me" && (
                     <text aria-hidden="true" y={r + 13} textAnchor="middle" className={styles.name}>
                       {n.label.length > 22 ? `${n.label.slice(0, 21)}…` : n.label}
@@ -500,20 +670,40 @@ export function NetworkGraph({
           </div>
         )}
 
-        {current && (
+        {held?.dropped && dropped && target && (
+          <DropCard
+            key={dropped.id}
+            label={dropped.label}
+            from={dropped.level}
+            level={target}
+            style={beside(held.at)}
+            onCancel={() => setHeld(null)}
+            onConfirm={(keepPlace) =>
+              void changeLevel(dropped, target, keepPlace && target < 5 ? held.at : null)
+                .catch(fail)
+                .finally(() => setHeld(null))
+            }
+          />
+        )}
+
+        {current && !held && (
+          // La clé change avec la bulle : le choix entamé pour l'une ne passe pas à l'autre.
           <NodeCard
+            key={current.id}
             node={current}
             mode={mode}
             groups={groups}
             projects={projects}
             people={people ?? []}
-            style={toScreen(current.x, current.y)}
+            style={beside(current)}
             onClose={() => setSelected(null)}
             onRecentre={() => setFocus({ x: current.x, y: current.y })}
-            onLevel={(level) => void changeLevel(current, level).catch((e: Error) => setNotice({ text: e.message }))}
-            onExpand={() => void expand(current).catch((e: Error) => setNotice({ text: e.message }))}
-            onAttach={(personId) => void attach(current, personId).catch((e: Error) => setNotice({ text: e.message }))}
+            onLevel={(level) => void changeLevel(current, level).catch(fail)}
+            onExpand={() => void expand(current).catch(fail)}
+            onAttach={(personId) => void attach(current, personId).catch(fail)}
             centerId={centerId}
+            onMove={tool === "organiser" ? (dx, dy) => nudge(current, dx, dy) : undefined}
+            onResetPlace={() => void arrange([{ personId: current.id, position: null }], `${current.label} : remise à sa place calculée.`)}
           />
         )}
 
@@ -521,7 +711,8 @@ export function NetworkGraph({
           <summary>Légende</summary>
           {mode === "me" && (
             <p className="tiny">
-              Distance au centre : la proximité suggérée ou choisie avec toi. Une bordure épaisse : couronne choisie à la main.
+              Distance au centre : la proximité suggérée ou choisie avec toi. Une bordure épaisse : couronne choisie à la main. Un petit
+              carré : bulle déplacée ou figée, sa distance ne dit plus sa proximité.
             </p>
           )}
           {mode === "person" && (
@@ -588,11 +779,7 @@ export function NetworkGraph({
       <p role="status" className="tiny" aria-live="polite">
         {notice?.text}{" "}
         {notice?.undo && (
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => void notice.undo!().catch((e: Error) => setNotice({ text: e.message }))}
-          >
+          <button type="button" className="btn small" onClick={() => void notice.undo!().catch(fail)}>
             Annuler
           </button>
         )}
@@ -614,19 +801,24 @@ function NodeCard({
   onExpand,
   onAttach,
   centerId,
+  onMove,
+  onResetPlace,
 }: {
   node: NetworkNode;
   mode: "me" | "person";
   groups: GraphGroup[];
   projects: { id: string; label: string }[];
   people: { id: string; label: string }[];
-  style: { left: number; top: number };
+  style: CSSProperties;
   onClose: () => void;
   onRecentre: () => void;
   onLevel: (level: Level | null) => void;
   onExpand: () => void;
   onAttach: (personId: string | null) => void;
   centerId: string;
+  /** Mode Organiser seulement. */
+  onMove?: (dx: number, dy: number) => void;
+  onResetPlace: () => void;
 }) {
   const [target, setTarget] = useState<string>(node.manual && node.level ? String(node.level) : "auto");
   const [choice, setChoice] = useState("");
@@ -651,6 +843,7 @@ function NodeCard({
               {node.manual ? " · choisie à la main" : " · suggestion"}
             </p>
           )}
+          {onMove && <MovePad label={node.label} moved={Boolean(node.moved)} onMove={onMove} onReset={onResetPlace} />}
           {node.groups.length > 0 && <p className="tiny">Groupes : {node.groups.map(groupLabel).join(", ")}</p>}
           {node.projects.length > 0 && <p className="tiny">Projets : {node.projects.map(projectLabel).join(", ")}</p>}
           <p className="tiny">{node.lastMet ? `Dernière rencontre confirmée : ${node.lastMet}` : "Aucune rencontre confirmée."}</p>

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { fanOut, layoutNetwork, RING_RADIUS, sectorPath } from "@/domains/crm/network-layout";
-import { circleOfTag, circleOfType, groupRank, placedLevel, suggestProximity, type Signals } from "@/domains/crm/network-proximity";
+import { boundedPlace, fanOut, layoutNetwork, RING_RADIUS, ringAt, sectorPath } from "@/domains/crm/network-layout";
+import {
+  circleOfTag,
+  circleOfType,
+  groupRank,
+  placedLevel,
+  placementQuestion,
+  suggestProximity,
+  type Signals,
+} from "@/domains/crm/network-proximity";
 
 /** Communication V7, étape 09B (C10) : cercles, suggestion de proximité explicable et géométrie, sans base. */
 const none: Signals = {
@@ -144,5 +152,40 @@ describe("géométrie", () => {
     const spots = fanOut({ x: 200, y: 0 }, 3);
     expect(spots).toHaveLength(3);
     for (const s of spots) expect(Math.round(Math.hypot(s.x - 200, s.y))).toBe(150);
+  });
+});
+
+describe("organiser la carte (16C)", () => {
+  it("une place reste dans la carte et hors du portrait central", () => {
+    expect(boundedPlace({ x: 900, y: -900 })).toEqual({ x: 480, y: -480 });
+    expect(boundedPlace({ x: 0, y: 0 })).toEqual({ x: 0, y: -60 });
+    expect(Math.hypot(...Object.values(boundedPlace({ x: 3, y: 4 })))).toBeCloseTo(60, 0);
+    expect(boundedPlace({ x: 100.04, y: 20 })).toEqual({ x: 100, y: 20 });
+  });
+  it("un dépôt vise la couronne la plus proche", () => {
+    expect(ringAt({ x: 0, y: -70 })).toBe(1);
+    expect(ringAt({ x: 150, y: 0 })).toBe(1);
+    expect(ringAt({ x: 165, y: 0 })).toBe(2);
+    expect(ringAt({ x: 0, y: 345 })).toBe(4);
+    expect(ringAt({ x: 480, y: 480 })).toBe(5);
+  });
+});
+
+describe("questions concrètes (16C)", () => {
+  const work = { ...none, ...busy, groups: ["pro"], lastExchange: "2026-12-20" };
+  const quiet = { ...none, groups: ["amis-proches"], firstTrace: "2024-01-01", lastExchange: "2026-06-01" };
+  it("« proche » : beaucoup d'échanges, rien de personnel ; « garder » : des échanges qui se sont arrêtés", () => {
+    expect(placementQuestion(work, 3, false, [])).toEqual({ question: "proche", level: 2 });
+    expect(placementQuestion({ ...work, groups: ["projet:tigerstorm"], projects: 1 }, 3, false, [])?.question).toBe("proche");
+    expect(placementQuestion(quiet, 2, false, [])).toEqual({ question: "garder", level: 2 });
+  });
+  it("rien sans trace, pour un ami, une place choisie, ou une question déjà répondue", () => {
+    expect(placementQuestion({ ...quiet, lastExchange: null }, 2, false, [])).toBeNull();
+    expect(placementQuestion({ ...quiet, metDays12: 1 }, 2, false, [])).toBeNull();
+    expect(placementQuestion({ ...work, groups: ["pro", "amis"] }, 3, false, [])).toBeNull();
+    expect(placementQuestion({ ...work, groups: [], projects: 0 }, 3, false, [])).toBeNull();
+    expect(placementQuestion(work, 3, true, [])).toBeNull();
+    expect(placementQuestion(work, 3, false, ["proche"])).toBeNull();
+    expect(placementQuestion(work, null, false, [])).toBeNull();
   });
 });

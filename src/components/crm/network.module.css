@@ -5,6 +5,24 @@
 .filters :global(.field) {
   flex: 1 1 160px;
 }
+/* 16C : les modes de la carte. */
+.arrange {
+  display: grid;
+  gap: 8px;
+}
+.arrange p {
+  margin: 0;
+}
+.grow {
+  flex: 2 1 240px;
+}
+.grow :global(.field) {
+  flex: none;
+}
+.pad button {
+  min-width: 44px;
+  min-height: 44px;
+}
 .frame {
   position: relative;
   height: min(78vh, 760px);
@@ -83,6 +101,18 @@
   stroke: var(--text);
   stroke-width: 3;
 }
+.node[data-movable] {
+  cursor: grab;
+  touch-action: none;
+}
+.node[data-movable]:active {
+  cursor: grabbing;
+}
+.pinned {
+  fill: var(--text-soft);
+  stroke: var(--panel);
+  stroke-width: 1.5px;
+}
 .hit {
   cursor: pointer;
   outline: none;
@@ -123,6 +153,14 @@
   font-size: 10px;
   fill: var(--muted);
 }
+.ringLabel[data-target] {
+  font-size: 14px;
+  font-weight: 700;
+  fill: var(--accent-strong);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+}
 .tip {
   position: absolute;
   transform: translate(-50%, -120%);
@@ -139,7 +177,7 @@
 }
 .card {
   position: absolute;
-  transform: translate(16px, -20%);
+  overflow: auto;
   width: min(300px, 90%);
   display: grid;
   gap: 6px;
@@ -155,13 +193,13 @@
   .card {
     position: fixed;
     left: 0 !important;
-    right: 0;
+    right: 0 !important;
     top: auto !important;
-    bottom: 0;
+    bottom: 0 !important;
     width: 100%;
     transform: none;
     border-radius: var(--radius) var(--radius) 0 0;
-    max-height: 70vh;
+    max-height: 70vh !important;
     overflow: auto;
   }
 }
