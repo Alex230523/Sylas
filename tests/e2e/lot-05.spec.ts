@@ -394,7 +394,7 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await expect(curves.getByText(/Pas \(jours complets\)/)).toHaveCount(0);
   // Le sommaire mène à chaque section de la page.
   const sections = page.getByRole("navigation", { name: "Sections de la page" });
-  await expect(sections.getByRole("link")).toHaveCount(8);
+  await expect(sections.getByRole("link")).toHaveCount(9);
   // ADR 0064 : séances et récupération. Trop peu de jours : la page le dit, et dit d'où viennent les séances.
   const recovery = page.getByRole("region", { name: /^Séances et récupération/ });
   await expect(recovery.getByText(/Strava n'est jamais lu ici/)).toBeVisible();
@@ -510,6 +510,24 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await pool.query(`DELETE FROM apple_health_receipts WHERE id = (SELECT max(id) FROM apple_health_receipts)`);
   await page.goto("/sante/mesures?periode=365");
   await expectNoA11yViolations(page);
+
+  // Tuiles d'Aujourd'hui : Alex remplace la VO2 max par la graisse corporelle ; à six, les autres cases se grisent.
+  const tilesForm = page.getByRole("region", { name: /^Tuiles d'Aujourd'hui/ });
+  await expect(tilesForm.getByRole("checkbox", { checked: true })).toHaveCount(6);
+  await expect(tilesForm.getByLabel("Graisse corporelle")).toBeDisabled();
+  await tilesForm.getByLabel("VO2 max").uncheck();
+  await tilesForm.getByLabel("Graisse corporelle").check();
+  await tilesForm.getByRole("button", { name: "Enregistrer les tuiles" }).click();
+  await expect(tilesForm.getByText("Tuiles d'Aujourd'hui enregistrées.")).toBeVisible();
+  await page.goto("/?moment=journee");
+  const homeTiles = page.getByRole("list", { name: "Santé générale" }).getByRole("listitem");
+  await expect(homeTiles).toHaveCount(6);
+  await expect(homeTiles.filter({ hasText: "Graisse corporelle" }).locator(".health-value")).toHaveText("18,4 %");
+  await expect(homeTiles.filter({ hasText: "VO2 max" })).toHaveCount(0);
+  // Les six d'origine sont remises : les tests suivants lisent la grille par défaut.
+  await pool.query(`UPDATE health_today_tiles SET kinds = DEFAULT`);
+  await page.goto("/sante/mesures");
+  await expect(page.getByRole("heading", { name: "Mesures", level: 1 })).toBeVisible();
 
   // En base, rien de lisible ; à l'audit, l'ouverture sans aucune valeur.
   const stored = (await pool.query<{ value_encrypted: string }>(`SELECT value_encrypted FROM health_metrics`)).rows;
