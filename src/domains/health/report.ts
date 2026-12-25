@@ -10,7 +10,7 @@ import {
   type ObservationKind,
   type ObservationValue,
 } from "./catalog";
-import { METRIC_LABELS, METRIC_UNITS, type MetricKind } from "./measures";
+import { METRIC_LABELS, METRIC_UNITS, type MetricKind, type ScalarMetricKind } from "./measures";
 import { readMetric } from "./metrics";
 import { readObservations, type Observation } from "./observations";
 
@@ -31,7 +31,7 @@ export const isReportPeriod = (value: string | undefined): value is ReportPeriod
 export const MIN_DAYS = 3;
 
 /** Mesures du jour reprises, et ce que vaut « la valeur de la période » : une moyenne, ou la dernière (où l'on en est). */
-const DAILY: { kind: MetricKind; mode: "mean" | "last" }[] = [
+const DAILY: { kind: "sleep" | ScalarMetricKind; mode: "mean" | "last" }[] = [
   { kind: "sleep", mode: "mean" },
   { kind: "hrv", mode: "mean" },
   { kind: "resting_hr", mode: "mean" },
