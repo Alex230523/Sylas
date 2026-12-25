@@ -469,6 +469,21 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   // Aucun relevé fictif cette nuit-là : la page le dit, elle n'invente rien.
   await expect(nights.getByText(/nuits? rapprochées? sur/)).toBeVisible();
   await expectNoA11yViolations(page);
+  // ADR 0063 : avec une seule nuit relevée (fictive), pas de coupure en deux moitiés, et la page dit pourquoi.
+  await expect(nights.getByRole("group", { name: "Deux moitiés de nuits, par capteur" })).toHaveCount(0);
+  await pool.query(
+    `INSERT INTO home_sensor_readings (entity_id, measured_at, value)
+     SELECT 'sensor.chambre_fictive_temperature', t, 18.5
+       FROM generate_series($1::timestamptz, $2::timestamptz, interval '5 minutes') AS t`,
+    [new Date(`${today}T00:10:00Z`), new Date(`${today}T05:30:00Z`)],
+  );
+  await page.reload();
+  await expect(nights.getByRole("table").getByRole("cell", { name: /^18,5/ })).toBeVisible();
+  const halves = nights.getByRole("group", { name: "Deux moitiés de nuits, par capteur" });
+  await expect(halves.getByText(/Pas encore assez de nuits pour les couper en deux : il en faut 7 de chaque côté/)).toBeVisible();
+  await expect(halves.getByText(/moitié basse/)).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await pool.query(`DELETE FROM home_sensor_readings WHERE entity_id = 'sensor.chambre_fictive_temperature'`);
   await nights.getByRole("button", { name: "Couper le rapprochement" }).click();
   await expect(nights.getByText("coupé", { exact: true })).toBeVisible();
   await pool.query(`DELETE FROM home_sensor_tracking WHERE entity_id = 'sensor.chambre_fictive_temperature'`);

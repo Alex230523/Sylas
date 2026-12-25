@@ -12,6 +12,8 @@ import {
 } from "../domains/messages/medias";
 import { fileMedia, filingInput } from "../domains/messages/media-filing";
 import { linkInput, saveLinks } from "../domains/messages/links";
+import { setThreadProjects, threadProjectsInput } from "../domains/messages/projects";
+import { saveEntry, saveEntryInput } from "../domains/messages/saved";
 import { relayReportInput, reportRelay } from "../domains/messages/relay";
 import { deleteShared, shareMessage, shareSchema } from "../domains/messages/shared";
 import {
@@ -210,6 +212,26 @@ export const threadCategoriesAction = defineAction({
   agents: "forbidden",
   input: threadCategoriesInput,
   run: ({ db, actor }, input) => setThreadCategories(db, input, actor),
+});
+
+export const threadProjectsAction = defineAction({
+  name: "messages.thread.projects",
+  module: "messages",
+  summary: "Choisir les projets secondaires d'une conversation entière",
+  effect: "update",
+  agents: "forbidden",
+  input: threadProjectsInput,
+  run: ({ db, actor }, input) => setThreadProjects(db, input, actor),
+});
+
+export const saveEntryAction = defineAction({
+  name: "messages.entry.save",
+  module: "messages",
+  summary: "Enregistrer un message pour le retrouver, ou le retirer des messages enregistrés",
+  effect: "update",
+  agents: "forbidden",
+  input: saveEntryInput,
+  run: ({ db, actor }, input) => saveEntry(db, input, actor),
 });
 
 /** La relève du Mac lit les lectures à reporter dans Beeper, puis dit ce qu'elle a fait (jeton « Messages »). */

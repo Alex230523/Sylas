@@ -25,7 +25,7 @@ import { earliestHealthDay, readMetric } from "@/domains/health/metrics";
 import { resolvePeriod, type PresetKey } from "@/domains/health/periods";
 import { afterSessionSplit, MIN_DAYS_PER_GROUP } from "@/domains/health/session-recovery";
 import { workoutFacts } from "@/domains/sport/workouts";
-import { getSleepEnvironment, sleepEnvironmentReport } from "@/domains/health/sleep-environment";
+import { getSleepEnvironment, MIN_NIGHTS_PER_HALF, nightHalves, sleepEnvironmentReport } from "@/domains/health/sleep-environment";
 import { AMBIENT_CLASSES, listTrackedSensors } from "@/domains/home/sensor-history";
 import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
 import { lastIgnoredDetails } from "@/domains/sport/apple-health";
@@ -232,6 +232,13 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           nightSensors.map((t) => t.entityId),
         )
       : null;
+  // ADR 0063 : les nuits de chaque capteur coupées en deux moitiés égales, quand il y en a assez.
+  const halves = nightReport
+    ? nightSensors.flatMap((sensor) => {
+        const split = nightHalves(nightReport.nights, sensor.entityId);
+        return split ? [{ sensor, split }] : [];
+      })
+    : [];
   // ADR 0064 : les lendemains de séance face aux autres jours. Séances gardées par SYLAS (Apple Santé, saisie) : jamais le cache Strava.
   const sessionDays = new Set((await workoutFacts(pool, { from: addDays(chartFrom, -1), to: chartTo })).map((w) => w.day));
   const inPeriod = <T extends { day: string }>(points: T[]) => points.filter((p) => p.day >= chartFrom && p.day <= chartTo);
@@ -583,6 +590,43 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
               </table>
             </div>
           ))}
+        {nightReport && nightReport.nights.length > 0 && (
+          <div className="stack" role="group" aria-labelledby="t-moities">
+            <h3 id="t-moities" className="tiny soft">
+              Deux moitiés de nuits, par capteur
+            </h3>
+            {halves.length === 0 ? (
+              <p className="tiny soft">
+                Pas encore assez de nuits pour les couper en deux : il en faut {MIN_NIGHTS_PER_HALF} de chaque côté pour un même capteur{" "}
+                {periodPhrase}.
+              </p>
+            ) : (
+              <>
+                <ul className="list" style={{ gap: 6 }}>
+                  {halves.map(({ sensor: t, split }) => (
+                    <li key={t.entityId} className="row" style={{ alignItems: "baseline" }}>
+                      <span>
+                        {t.name} ({t.unit})
+                      </span>
+                      <span className="mono tiny">
+                        moitié basse ({ONE.format(split.low.from)} à {ONE.format(split.low.to)}) : {formatHours(split.low.asleepHours)} sur{" "}
+                        {split.low.nights} nuits
+                        <span style={{ display: "block" }}>
+                          moitié haute ({ONE.format(split.high.from)} à {ONE.format(split.high.to)}) : {formatHours(split.high.asleepHours)}{" "}
+                          sur {split.high.nights} nuits
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="tiny soft">
+                  La coupure vient de tes propres nuits, pas d&apos;un seuil. Un écart entre deux moitiés ne dit pas pourquoi : la saison,
+                  le jour de la semaine ou une séance peuvent jouer autant que l&apos;air de la chambre.
+                </p>
+              </>
+            )}
+          </div>
+        )}
         {nightReport && (
           <p className="tiny soft">
             {nightReport.nights.length} nuit{nightReport.nights.length > 1 ? "s" : ""} rapprochée{nightReport.nights.length > 1 ? "s" : ""}{" "}
