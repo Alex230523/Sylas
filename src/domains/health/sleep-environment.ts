@@ -113,3 +113,45 @@ export async function sleepEnvironmentReport(
   report.nights.sort((a, b) => b.day.localeCompare(a.day));
   return report;
 }
+
+/** Il faut au moins 7 nuits de chaque côté : en dessous, deux moyennes ne disent rien. */
+export const MIN_NIGHTS_PER_HALF = 7;
+
+export type NightHalf = {
+  nights: number;
+  /** Étendue des moyennes de nuit du capteur dans cette moitié. */
+  from: number;
+  to: number;
+  /** Durée de sommeil moyenne des nuits de cette moitié, en heures. */
+  asleepHours: number;
+};
+
+export type NightHalves = { low: NightHalf; high: NightHalf; setAside: number };
+
+/**
+ * Les nuits rapprochées d'un capteur, coupées en deux moitiés égales d'après
+ * ce que le capteur a relevé (ADR 0063) : la moitié basse et la moitié haute,
+ * avec la durée de sommeil moyenne de chacune. La coupure vient des nuits
+ * d'Alex, pas d'un seuil choisi par SYLAS. Fonction pure.
+ *
+ * `null` quand il n'y a pas 7 nuits par moitié, ou quand les deux moitiés se
+ * touchent (même valeur de part et d'autre : la coupure ne séparerait rien).
+ * Avec un nombre impair de nuits, celle du milieu est mise de côté.
+ */
+export function nightHalves(nights: readonly NightEnvironment[], entityId: string): NightHalves | null {
+  const points = nights
+    .flatMap((n) => (n.sensors[entityId] ? [{ mean: n.sensors[entityId].mean, asleepHours: n.asleepHours }] : []))
+    .sort((a, b) => a.mean - b.mean);
+  const size = Math.floor(points.length / 2);
+  if (size < MIN_NIGHTS_PER_HALF) return null;
+  const low = points.slice(0, size);
+  const high = points.slice(points.length - size);
+  if (low.at(-1)!.mean >= high[0]!.mean) return null;
+  const half = (group: typeof points): NightHalf => ({
+    nights: group.length,
+    from: group[0]!.mean,
+    to: group.at(-1)!.mean,
+    asleepHours: group.reduce((sum, p) => sum + p.asleepHours, 0) / group.length,
+  });
+  return { low: half(low), high: half(high), setAside: points.length - 2 * size };
+}
