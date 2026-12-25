@@ -202,6 +202,8 @@ export default defineConfig({
     { name: "v7-relations", testMatch: "v7-relations.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 16A : conversations privées de Slack et leurs fils de réponses ; le lot 2 branche Slack.
     { name: "v7-slack", testMatch: "v7-slack.spec.ts", dependencies: ["lot-2"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 16D : importer des contacts depuis un fichier.
+    { name: "contacts-import", testMatch: "contacts-import.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 16B : filtres à plusieurs valeurs, portrait d'un groupe.
     {
       name: "v7-messages-filtres",

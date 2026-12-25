@@ -29,8 +29,8 @@ export type StravaArchiveActivity = {
   filename: string | null;
 };
 
-/** CSV avec guillemets (champs multilignes compris) → lignes de cellules. */
-export function parseCsv(text: string): string[][] {
+/** CSV avec guillemets (champs multilignes compris) → lignes de cellules. Excel en français sépare par « ; ». */
+export function parseCsv(text: string, separator = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -46,7 +46,7 @@ export function parseCsv(text: string): string[][] {
         } else quoted = false;
       } else cell += c;
     } else if (c === '"') quoted = true;
-    else if (c === ",") {
+    else if (c === separator) {
       row.push(cell);
       cell = "";
     } else if (c === "\n" || c === "\r") {
