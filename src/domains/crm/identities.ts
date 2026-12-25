@@ -1,5 +1,5 @@
 import { ensureOrganization } from "./organizations";
-import { lockLivePerson } from "./person-facts";
+import { lockLivePerson } from "./live-person";
 import { PLATFORM_INFO, isForeignProfile } from "./profiles";
 import { z } from "zod";
 import type { Actor } from "../../lib/audit/audit";

@@ -302,6 +302,7 @@ const ACTIONS = {
   "crm.fact.remove": identities.removeFactAction,
   "crm.private.note": identities.savePrivateNoteAction,
   "crm.private.bank": identities.saveBankAction,
+  "crm.private.operations": identities.decideOperationsAction,
   "crm.private.reveal": identities.revealBankAction,
   "crm.private.remove": identities.removePrivateAction,
   "crm.identity.add": identities.addIdentityAction,

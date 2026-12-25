@@ -12,6 +12,7 @@ export function NodePicker({
   value,
   onChange,
   organizations = true,
+  mentions = true,
   exclude,
   onText,
   placeholder = "Rechercher un nom",
@@ -20,6 +21,7 @@ export function NodePicker({
   value: PickedNode | null;
   onChange: (node: PickedNode | null) => void;
   organizations?: boolean;
+  mentions?: boolean;
   exclude?: string;
   /** Le texte tapé, quand un simple libellé suffit (proche sans coordonnées). */
   onText?: (text: string) => void;
@@ -43,7 +45,8 @@ export function NodePicker({
     };
   }, [q, value, organizations]);
 
-  const results = !value && q.length >= 2 && found.q === q ? found.nodes.filter((n) => n.id !== exclude) : [];
+  const results =
+    !value && q.length >= 2 && found.q === q ? found.nodes.filter((n) => n.id !== exclude && (mentions || n.kind !== "mention")) : [];
   return (
     <div className="stack" style={{ gap: 6 }}>
       <label className="field">

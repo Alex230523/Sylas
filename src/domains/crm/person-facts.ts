@@ -1,23 +1,15 @@
 import { z } from "zod";
 import type { Actor } from "../../lib/audit/audit";
-import { withTransaction, type PoolClient, type Queryable } from "../../lib/db";
+import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
+import { declareRelation } from "./identities";
+import { lockLivePerson } from "./live-person";
 import { PERSON_FIELD_IDS, fieldInfo, timeIn, type PersonFact, type PersonField } from "./person-fields";
 
 /** Champs complémentaires d'une fiche (V7, étape 14A) : écrits par Alex seulement, propres à SYLAS. */
 
 const MAX_FACTS = 200;
-
-/** La fiche existe et n'est ni fusionnée ni archivée ; verrouillée le temps de l'écriture. */
-export async function lockLivePerson(client: PoolClient, personId: string) {
-  const person = await client.query(
-    `SELECT 1 FROM crm_people p JOIN items i ON i.id = p.item_id
-      WHERE p.item_id = $1 AND p.merged_into IS NULL AND i.archived_at IS NULL FOR UPDATE OF p`,
-    [personId],
-  );
-  if (!person.rowCount) throw new AppError("NOT_FOUND", "Fiche introuvable.");
-}
 
 export async function listFacts(db: Queryable, personId: string): Promise<PersonFact[]> {
   const rows = await db.query<{
@@ -27,14 +19,27 @@ export async function listFacts(db: Queryable, personId: string): Promise<Person
     detail: string | null;
     is_primary: boolean;
     updated_at: Date;
+    linked_id: string | null;
+    linked_name: string | null;
   }>(
-    `SELECT id, field, value, detail, is_primary, updated_at FROM crm_person_facts WHERE person_item_id = $1
-      ORDER BY array_position($2::text[], field), is_primary DESC, created_at, id`,
+    // Une fiche liée archivée, fusionnée ou devenue celle-ci n'est plus un lien : le nom noté reste.
+    `SELECT f.id, f.field, f.value, f.detail, f.is_primary, f.updated_at, i.id AS linked_id, i.title AS linked_name
+       FROM crm_person_facts f LEFT JOIN items i ON i.id = f.linked_person_id AND i.archived_at IS NULL AND i.id <> f.person_item_id
+      WHERE f.person_item_id = $1
+      ORDER BY array_position($2::text[], f.field), f.is_primary DESC, f.created_at, f.id`,
     [personId, PERSON_FIELD_IDS],
   );
   return rows.rows
     .filter((r) => PERSON_FIELD_IDS.includes(r.field))
-    .map((r) => ({ id: r.id, field: r.field, value: r.value, detail: r.detail, isPrimary: r.is_primary, updatedAt: r.updated_at }));
+    .map((r) => ({
+      id: r.id,
+      field: r.field,
+      value: r.value,
+      detail: r.detail,
+      isPrimary: r.is_primary,
+      updatedAt: r.updated_at,
+      linked: r.linked_id ? { id: r.linked_id, name: r.linked_name! } : null,
+    }));
 }
 
 export const factInput = z
@@ -51,6 +56,10 @@ export const factInput = z
       .nullish()
       .transform((v) => v || null),
     isPrimary: z.boolean().default(false),
+    /** La fiche de ce proche, pour les champs qui désignent quelqu'un. */
+    linkedPersonId: z.uuid().nullish(),
+    /** Déclarer aussi le lien correspondant (partenaire, enfant) : le même que dans « Relations », jamais un second. */
+    declareRelation: z.boolean().default(false),
   })
   .superRefine((data, ctx) => {
     const { input } = fieldInfo(data.field);
@@ -74,6 +83,9 @@ export async function saveFact(db: Queryable, input: z.input<typeof factInput>, 
     if (!info.many && same.length) throw new AppError("CONFLICT", `« ${info.label} » est déjà rempli : corrige la valeur existante.`);
     if (same.some((r) => r.value.trim().toLowerCase() === data.value.toLowerCase()))
       throw new AppError("CONFLICT", "Cette valeur est déjà sur la fiche.");
+    const linked = info.person ? (data.linkedPersonId ?? null) : null;
+    if (linked === data.personId) throw new AppError("INVALID_INPUT", "Une fiche ne se relie pas à elle-même.");
+    if (linked) await lockLivePerson(client, linked);
     const primary = info.many && data.isPrimary;
     if (primary)
       await client.query("UPDATE crm_person_facts SET is_primary = false WHERE person_item_id = $1 AND field = $2 AND is_primary", [
@@ -83,15 +95,24 @@ export async function saveFact(db: Queryable, input: z.input<typeof factInput>, 
     const detail = info.detail ? data.detail : null;
     const row = data.id
       ? await client.query<{ id: string }>(
-          `UPDATE crm_person_facts SET value = $4, detail = $5, is_primary = $6
+          `UPDATE crm_person_facts SET value = $4, detail = $5, is_primary = $6, linked_person_id = $7
             WHERE id = $1 AND person_item_id = $2 AND field = $3 RETURNING id`,
-          [data.id, data.personId, data.field, data.value, detail, primary],
+          [data.id, data.personId, data.field, data.value, detail, primary, linked],
         )
       : await client.query<{ id: string }>(
-          `INSERT INTO crm_person_facts (person_item_id, field, value, detail, is_primary) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-          [data.personId, data.field, data.value, detail, primary],
+          `INSERT INTO crm_person_facts (person_item_id, field, value, detail, is_primary, linked_person_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [data.personId, data.field, data.value, detail, primary, linked],
         );
     if (!row.rows[0]) throw new AppError("NOT_FOUND", "Ce détail n'existe plus.");
+    const typeId = info.person?.typeId;
+    if (linked && typeId && data.declareRelation) {
+      const known = await client.query(
+        `SELECT 1 FROM crm_links WHERE validation = 'validated' AND ended_on IS NULL
+            AND (from_person_id, to_person_id) IN (($1, $2), ($2, $1)) AND type_id IN ($3, coalesce((SELECT reverse_id FROM crm_relation_types WHERE id = $3), $3))`,
+        [data.personId, linked, typeId],
+      );
+      if (!known.rowCount) await declareRelation(client, { of: { personId: data.personId }, other: { personId: linked }, typeId }, actor);
+    }
     await emitEvent(client, { type: "crm.identity_changed", actor, payload: { entity: "fact", action: data.id ? "updated" : "created" } });
     return { id: row.rows[0].id };
   });

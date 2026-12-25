@@ -288,6 +288,13 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
       guard: `NOT EXISTS (SELECT 1 FROM crm_person_facts x WHERE x.person_item_id = $1 AND x.field = t.field
                 AND (lower(btrim(x.value)) = lower(btrim(t.value)) OR x.field IN (${SINGLE_FIELDS.map((f) => `'${f}'`).join(", ")})))`,
     },
+    // Communication V7, étape 14C : un proche noté ailleurs mène à la fiche gardée ; une opération écartée le reste.
+    "crm_person_facts.linked_person_id": { table: "crm_person_facts", column: "linked_person_id", guard: "t.person_item_id <> $1" },
+    "crm_person_transaction_refusals.person_item_id": {
+      table: "crm_person_transaction_refusals",
+      column: "person_item_id",
+      guard: `NOT EXISTS (SELECT 1 FROM crm_person_transaction_refusals x WHERE x.person_item_id = $1 AND x.transaction_item_id = t.transaction_item_id)`,
+    },
     "crm_person_secrets.person_item_id": { table: "crm_person_secrets", column: "person_item_id", guard: "true" },
     // Communication V7, étape 10C : les cadeaux suivent la fiche gardée, avec leurs contributions et leur dépense.
     "crm_gifts.person_id": { table: "crm_gifts", column: "person_id", guard: "true" },

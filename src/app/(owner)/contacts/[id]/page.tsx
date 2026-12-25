@@ -165,6 +165,7 @@ export default async function PersonPage({
     redirect(`/agenda/evenements/${query["rendez-vous"]}/preparer`);
   const today = localDate();
   const photo = await photoOf(pool, id);
+  const financesOn = await isModuleEnabled(pool, "finances");
   const back = directorySearch(query).toString();
   // Venue de l'annuaire (même sans filtre) : la fiche montre ses voisins et sait y revenir.
   const fromDirectory = back.length > 0 || query.depuis === "annuaire";
@@ -979,7 +980,7 @@ export default async function PersonPage({
           <PersonProfiles personId={person.id} profiles={profiles} />
         </Panel>
         <Panel id="prive" title="Privé">
-          <PersonPrivate personId={person.id} name={person.displayName} />
+          <PersonPrivate personId={person.id} name={person.displayName} financesOn={financesOn} />
         </Panel>
         <div className="g">
           <div className="s6">{followPanel}</div>
