@@ -11,6 +11,8 @@ type Field = {
   detail?: string;
   placeholder?: string;
   input?: "date" | "timezone";
+  /** Le champ désigne quelqu'un : il peut mener à sa fiche. `typeId` : ce que cette personne est pour elle. */
+  person?: { typeId?: string };
 };
 export const FIELD_GROUPS = {
   identite: "Identité",
@@ -28,8 +30,8 @@ export const PERSON_FIELDS = {
   nationality: { label: "Nationalité", group: "identite", many: true },
   birth_place: { label: "Lieu de naissance", group: "identite", many: false },
   family_status: { label: "Situation familiale", group: "entourage", many: false, placeholder: "En couple" },
-  partner: { label: "Conjoint ou partenaire", group: "entourage", many: false },
-  child: { label: "Enfant", group: "entourage", many: true, detail: "Âge ou année de naissance" },
+  partner: { label: "Conjoint ou partenaire", group: "entourage", many: false, person: { typeId: "partenaire-vie" } },
+  child: { label: "Enfant", group: "entourage", many: true, detail: "Âge ou année de naissance", person: { typeId: "enfant" } },
   pet: { label: "Animal de compagnie", group: "entourage", many: true, detail: "Espèce" },
   preferred_language: { label: "Langue préférée", group: "communication", many: false },
   language_with_me: { label: "Langue utilisée avec toi", group: "communication", many: false },
@@ -45,7 +47,7 @@ export const PERSON_FIELDS = {
   diploma: { label: "Diplôme ou formation", group: "parcours", many: true, detail: "École et période" },
   met_on: { label: "Date de la première rencontre", group: "rencontre", many: false, input: "date" },
   met_how: { label: "Circonstances", group: "rencontre", many: false },
-  met_through: { label: "Qui vous a présentés", group: "rencontre", many: false },
+  met_through: { label: "Qui vous a présentés", group: "rencontre", many: false, person: {} },
 } as const satisfies Record<string, Field>;
 export type PersonField = keyof typeof PERSON_FIELDS;
 export const PERSON_FIELD_IDS = Object.keys(PERSON_FIELDS) as [PersonField, ...PersonField[]];
@@ -70,4 +72,6 @@ export type PersonFact = {
   isPrimary: boolean;
   /** Date de la dernière correction. */
   updatedAt: Date;
+  /** La fiche de la personne nommée, si Alex l'a reliée. */
+  linked: { id: string; name: string } | null;
 };

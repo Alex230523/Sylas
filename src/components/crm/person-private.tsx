@@ -8,6 +8,7 @@ import { submitHandler } from "../forms";
 import { formatDayYear } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { PersonOperations } from "./person-operations";
 import styles from "./person-details.module.css";
 
 type Note = { id: string; text: string; updatedAt: string };
@@ -189,7 +190,7 @@ function BankForm({
  * La rubrique privée d'une fiche : rien n'est dans la page tant qu'elle est repliée. Un IBAN reste masqué, s'affiche ou se
  * copie sur un geste, puis se remasque : après une minute, en repliant, en changeant d'onglet ou en quittant la fiche.
  */
-export function PersonPrivate({ personId, name }: { personId: string; name: string }) {
+export function PersonPrivate({ personId, name, financesOn }: { personId: string; name: string; financesOn: boolean }) {
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState<Content | null>(null);
   const [shown, setShown] = useState<(BankDetails & { id: string }) | null>(null);
@@ -362,6 +363,8 @@ export function PersonPrivate({ personId, name }: { personId: string; name: stri
                 Ajouter un compte
               </button>
             </section>
+            {/* Un compte ajouté, corrigé ou retiré change ce qui se propose : la clé relit la liste. */}
+            {financesOn && <PersonOperations key={content.banks.map((b) => b.id + b.masked).join()} personId={personId} />}
           </>
         )}
       </div>

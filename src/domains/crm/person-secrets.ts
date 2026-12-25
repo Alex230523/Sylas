@@ -6,7 +6,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { isValidBic, isValidIban, maskIban, normalizeIban, type BankDetails } from "./bank-format";
-import { lockLivePerson } from "./person-facts";
+import { lockLivePerson } from "./live-person";
 
 /**
  * La rubrique privée d'une fiche (V7, C4, étape 14A) : notes personnelles et coordonnées bancaires, chiffrées. Un IBAN
@@ -36,6 +36,17 @@ export async function readPrivate(db: Queryable, keys: Keyring, personId: string
     }
   }
   return { notes, banks };
+}
+
+/** Tous les comptes notés, en clair : pour comparer dans SYLAS seulement, jamais pour un écran. */
+export async function bankAccounts(db: Queryable, keys: Keyring): Promise<{ personId: string; holder: string; iban: string }[]> {
+  const rows = await db.query<{ id: string; person_item_id: string; content_encrypted: string }>(
+    "SELECT id, person_item_id, content_encrypted FROM crm_person_secrets WHERE kind = 'bank'",
+  );
+  return rows.rows.map((r) => {
+    const { holder, iban } = JSON.parse(decryptField(keys, r.content_encrypted, context(r.id))) as BankDetails;
+    return { personId: r.person_item_id, holder, iban };
+  });
 }
 
 const emptyToNull = (v: string | null | undefined) => v || null;

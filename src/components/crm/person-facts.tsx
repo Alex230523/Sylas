@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useRef, useState } from "react";
 import {
   FIELD_GROUPS,
   PERSON_FIELDS,
@@ -16,6 +17,7 @@ import { submitHandler } from "../forms";
 import { formatDayYear } from "../format";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { NodePicker, type PickedNode } from "./node-picker";
 import styles from "./person-details.module.css";
 
 export type FactView = Omit<PersonFact, "updatedAt"> & { updatedOn: string };
@@ -23,12 +25,21 @@ const PATH = "/api/contacts/details";
 const GROUPS = Object.keys(FIELD_GROUPS) as FieldGroup[];
 
 /** La valeur d'un détail, lisible : une date en toutes lettres, un fuseau avec l'heure qu'il est. */
-export function FactValue({ fact }: { fact: Pick<FactView, "field" | "value" | "detail"> }) {
+export function FactValue({ fact }: { fact: Pick<FactView, "field" | "value" | "detail" | "linked"> }) {
   const { input } = fieldInfo(fact.field);
   const time = input === "timezone" ? timeIn(fact.value) : null;
   return (
     <>
-      {input === "date" ? formatDayYear(fact.value) : fact.value}
+      {fact.linked ? (
+        <Link href={`/contacts/${fact.linked.id}`}>
+          {fact.value}
+          {fact.linked.name !== fact.value && <span className="sr"> (fiche de {fact.linked.name})</span>}
+        </Link>
+      ) : input === "date" ? (
+        formatDayYear(fact.value)
+      ) : (
+        fact.value
+      )}
       {/* L'heure est celle de l'affichage : le serveur et le navigateur peuvent différer d'une minute. */}
       {time && (
         <span className="tiny muted" suppressHydrationWarning>
@@ -46,6 +57,10 @@ function FactForm({ personId, fact, taken, onDone }: { personId: string; fact?: 
   const choices = PERSON_FIELD_IDS.filter((f) => PERSON_FIELDS[f].many || !taken.includes(f));
   const [field, setField] = useState<PersonField>(fact?.field ?? choices[0]!);
   const info = fieldInfo(field);
+  const [linked, setLinked] = useState<PickedNode | null>(
+    fact?.linked ? { id: fact.linked.id, kind: "person", label: fact.linked.name } : null,
+  );
+  const value = useRef<HTMLInputElement>(null);
   return (
     <form
       className="stack"
@@ -59,6 +74,8 @@ function FactForm({ personId, fact, taken, onDone }: { personId: string; fact?: 
               value: String(data.get("value")),
               detail: String(data.get("detail") ?? ""),
               isPrimary: data.get("isPrimary") === "on",
+              linkedPersonId: info.person ? (linked?.id ?? null) : null,
+              declareRelation: data.get("declareRelation") === "on",
             },
           }),
         );
@@ -89,6 +106,7 @@ function FactForm({ personId, fact, taken, onDone }: { personId: string; fact?: 
       <label className="field" key={field}>
         <span>{fact ? info.label : "Valeur"}</span>
         <input
+          ref={value}
           className="input"
           name="value"
           type={info.input === "date" ? "date" : "text"}
@@ -104,6 +122,26 @@ function FactForm({ personId, fact, taken, onDone }: { personId: string; fact?: 
           <span>{info.detail} (facultatif)</span>
           <input className="input" name="detail" maxLength={200} defaultValue={fact?.detail ?? ""} autoComplete="off" />
         </label>
+      )}
+      {info.person && (
+        <>
+          <NodePicker
+            label="Sa fiche (facultatif)"
+            value={linked}
+            onChange={(node) => {
+              setLinked(node);
+              if (node && value.current && !value.current.value.trim()) value.current.value = node.label;
+            }}
+            organizations={false}
+            mentions={false}
+            exclude={personId}
+          />
+          {linked && info.person.typeId && (
+            <label className="toggle">
+              <input type="checkbox" name="declareRelation" /> Déclarer aussi ce lien dans « Relations »
+            </label>
+          )}
+        </>
       )}
       {info.many && (
         <label className="toggle">

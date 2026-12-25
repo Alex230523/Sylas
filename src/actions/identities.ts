@@ -37,6 +37,7 @@ import {
 } from "../domains/crm/identities";
 import { addSkill, decideSkill, removeSkill, skillDecisionInput, skillInput } from "../domains/crm/skills";
 import { factInput, removeFact, saveFact } from "../domains/crm/person-facts";
+import { decideOperations, operationsInput } from "../domains/crm/person-operations";
 import { bankInput, privateNoteInput, removePrivate, revealBank, saveBank, savePrivateNote } from "../domains/crm/person-secrets";
 import { mailCategoriesInput, setMailCategories } from "../domains/mail/categories";
 import { defineAction, keyringOf } from "./action";
@@ -201,6 +202,16 @@ export const saveBankAction = defineAction({
   effect: "update",
   input: bankInput,
   run: (ctx, input) => saveBank(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+/** Opérations de Finances d'une personne (V7, étape 14C) : un lien se pose ou s'enlève, l'opération ne bouge pas. */
+export const decideOperationsAction = defineAction({
+  ...priv,
+  name: "crm.private.operations",
+  summary: "Relier des opérations de Finances à une personne, les écarter ou les dissocier",
+  effect: "update",
+  input: operationsInput,
+  run: ({ db, actor }, input) => decideOperations(db, input, actor),
 });
 
 export const revealBankAction = defineAction({
