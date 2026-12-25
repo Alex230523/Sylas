@@ -153,7 +153,9 @@ describe("statistiques", () => {
     expect(km.value).toBe(Math.round(tripKm(FACTS.trips[0]!, new Map(FACTS.places.map((p) => [p.id, p])))));
     expect(figure(stats, "farthest")).toMatchObject({ value: 1900, nature: "estimate" });
     expect(figure(stats, "north").items[0]!.id).toBe("d");
-    expect(figure(stats, "capitals")).toMatchObject({ value: null, nature: "unavailable" });
+    // Aucun lieu de ce jeu ne porte le nom d'une capitale ; les dépenses et les photos n'ont pas été lues.
+    expect(figure(stats, "capitals")).toMatchObject({ value: 0, nature: "estimate" });
+    expect(figure(stats, "budget")).toMatchObject({ value: null, nature: "unavailable" });
     const empty = computeAtlasStats({ places: [], trips: [] }, { today: TODAY });
     expect(figure(empty, "countries").value).toBe(0);
     expect(figure(empty, "km").value).toBeNull();

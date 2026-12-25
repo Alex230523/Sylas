@@ -1,3 +1,5 @@
+import { CAPITALS, MEDITERRANEAN } from "./capitals";
+import { normName } from "./names";
 import { addDays, daysBetween } from "../../lib/time";
 import { CONTINENT_LABELS, CONTINENTS, continentOf, countriesOf, EU_MEMBERS, type Continent } from "./continents";
 import { COUNTRY_CODES, countryName } from "./countries";
@@ -169,7 +171,93 @@ export function datedVisits(facts: AtlasFacts, today: string): Visit[] {
   return visits.sort((a, b) => a.from.localeCompare(b.from) || a.place.name.localeCompare(b.place.name, "fr"));
 }
 
-export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period; today: string }): AtlasStats {
+/** Jours d'un voyage, départ et retour compris ; un voyage en cours s'arrête à aujourd'hui. */
+function tripDays(trip: AtlasTrip, today: string): number {
+  const end = trip.endsOn! > today ? today : trip.endsOn!;
+  let days = 0;
+  for (let day = trip.startsOn!; day <= end; day = addDays(day, 1)) days++;
+  return days;
+}
+
+function budgetFigure(trips: readonly AtlasTrip[], extras: StatsExtras | undefined, today: string): Figure {
+  const label = "Dépensé en voyage";
+  if (!extras) return unavailable("budget", label, "Les dépenses n'ont pas été lues pour ce calcul.");
+  if (extras.money === null) return unavailable("budget", label, "Le module Finances est éteint : aucune dépense n'est lue.");
+  const spent = trips.map((trip) => ({ trip, money: extras.money![trip.id] })).filter((t) => t.money && t.money.spentCents > 0);
+  if (!spent.length)
+    return unavailable(
+      "budget",
+      label,
+      "Aucune dépense n'est rattachée à un voyage de la période. Elles se rattachent dans Finances ou sur la fiche du voyage.",
+    );
+  // Une seule monnaie dans le total : additionner des euros et des dirhams ne voudrait rien dire.
+  const currencies = [...new Set(spent.map((t) => t.money!.currency))];
+  const main = currencies.includes("EUR") ? "EUR" : currencies[0]!;
+  const counted = spent.filter((t) => t.money!.currency === main);
+  const total = counted.reduce((sum, t) => sum + t.money!.spentCents, 0);
+  const days = counted.reduce((sum, t) => sum + tripDays(t.trip, today), 0);
+  const without = trips.length - spent.length;
+  return {
+    id: "budget",
+    label,
+    value: total / 100,
+    text: `${money(total, main)} · ${money(Math.round(total / days), main)} par jour`,
+    nature: "exact",
+    method: `Dépenses rattachées aux voyages de la période, divisées par leurs jours (départ et retour compris), sur ${counted.length} voyage${counted.length > 1 ? "s" : ""}.${
+      without
+        ? ` ${without} voyage${without > 1 ? "s" : ""} sans dépense rattachée ${without > 1 ? "ne sont pas comptés" : "n'est pas compté"} : la moyenne par jour ne vaut que pour les autres.`
+        : ""
+    }${currencies.length > 1 ? ` Seuls les voyages en ${main} sont additionnés ; les autres monnaies sont listées sans conversion.` : ""}`,
+    items: spent.map((t) => {
+      const perDay = money(Math.round(t.money!.spentCents / tripDays(t.trip, today)), t.money!.currency);
+      const planned = t.money!.budgetCents !== null ? ` · prévu ${money(t.money!.budgetCents, t.money!.currency)}` : "";
+      return tripItem(t.trip, `${money(t.money!.spentCents, t.money!.currency)} · ${perDay} par jour${planned}`);
+    }),
+  };
+}
+
+function memoriesFigure(trips: readonly AtlasTrip[], extras: StatsExtras | undefined): Figure {
+  const label = "Photos de voyage";
+  if (!extras) return unavailable("memories", label, "Les photos n'ont pas été lues pour ce calcul.");
+  const withPhotos = trips.map((trip) => ({ trip, photos: extras.photos[trip.id] })).filter((t) => t.photos && t.photos.total > 0);
+  if (!withPhotos.length)
+    return unavailable(
+      "memories",
+      label,
+      "Aucune photo n'est rattachée à un voyage de la période : elles viennent d'Immich, quand il est branché.",
+    );
+  const total = withPhotos.reduce((sum, t) => sum + t.photos!.total, 0);
+  const favorites = withPhotos.reduce((sum, t) => sum + t.photos!.favorites, 0);
+  return {
+    id: "memories",
+    label,
+    value: total,
+    text: `${number.format(total)} photo${total > 1 ? "s" : ""}, dont ${number.format(favorites)} favorite${favorites > 1 ? "s" : ""}`,
+    nature: "exact",
+    method: `Photos qu'Immich a rattachées aux voyages de la période, sur ${withPhotos.length} voyage${withPhotos.length > 1 ? "s" : ""} parmi ${trips.length}. SYLAS ne lit que leur nombre.`,
+    items: withPhotos.map((t) =>
+      tripItem(
+        t.trip,
+        `${t.photos!.total} photo${t.photos!.total > 1 ? "s" : ""}${t.photos!.favorites ? `, ${t.photos!.favorites} favorite${t.photos!.favorites > 1 ? "s" : ""}` : ""}`,
+      ),
+    ),
+  };
+}
+
+/** Ce que les statistiques ne tirent pas des lieux et des voyages : lu ailleurs par `loadStatsExtras`. */
+export type TripMoney = { spentCents: number; budgetCents: number | null; currency: string };
+export type StatsExtras = {
+  /** Dépensé et prévu par voyage. `null` : module Finances éteint. */
+  money: Readonly<Record<string, TripMoney>> | null;
+  /** Photos par voyage, lues dans Immich. Vide s'il n'est pas branché. */
+  photos: Readonly<Record<string, { total: number; favorites: number }>>;
+};
+
+const euros = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const money = (cents: number, currency: string) =>
+  currency === "EUR" ? euros.format(cents / 100) : `${number.format(Math.round(cents / 100))} ${currency}`;
+
+export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period; today: string; extras?: StatsExtras }): AtlasStats {
   const { today } = options;
   const period = options.period ?? null;
   const places = new Map(facts.places.map((p) => [p.id, p]));
@@ -445,19 +533,33 @@ export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period;
       items: confirmedUndated.map((p) => placeItem(p)),
     });
 
-  const pending: Figure[] = [
-    unavailable("capitals", "Capitales visitées", "Pas encore calculé : SYLAS n'a pas de référentiel des capitales."),
-    unavailable("mediterranean", "Pays méditerranéens", "Pas encore calculé : aucun référentiel du pourtour méditerranéen."),
-    unavailable(
-      "budget",
-      "Budget par voyage et par jour",
-      "Pas encore relié : les dépenses des voyages existent dans Finances, pas dans ces statistiques.",
-    ),
-    unavailable(
-      "memories",
-      "Photos et souvenirs",
-      "Pas encore relié : les photos des voyages existent quand Immich est branché, pas dans ces statistiques.",
-    ),
+  // Capitales : reconnues au nom du lieu, dans le bon pays. Une estimation, dite comme telle.
+  const capitalPlaces = visitedList.filter(
+    (p) => p.countryCode && CAPITALS[p.countryCode]?.some((name) => normName(name) === normName(p.name)),
+  );
+  const capitalCountries = [...new Set(capitalPlaces.map((p) => p.countryCode!))];
+  const mediterranean = countries.filter((c) => MEDITERRANEAN.includes(c));
+  const more: Figure[] = [
+    {
+      id: "capitals",
+      label: "Capitales visitées",
+      value: capitalCountries.length,
+      text: share(capitalCountries.length, Object.keys(CAPITALS).length),
+      nature: "estimate",
+      method: `Lieux visités ${scope} dont le nom est celui de la capitale de leur pays, sur les ${Object.keys(CAPITALS).length} États du référentiel (membres des Nations unies, Kosovo, Palestine, Taïwan, Vatican). Reconnu au nom seulement : un lieu nommé autrement que sa ville n'est pas compté.`,
+      items: capitalPlaces.map((p) => placeItem(p)),
+    },
+    {
+      id: "mediterranean",
+      label: "Pays méditerranéens",
+      value: mediterranean.length,
+      text: share(mediterranean.length, MEDITERRANEAN.length),
+      nature: "exact",
+      method: `Pays visités ${scope} parmi les ${MEDITERRANEAN.length} États riverains de la Méditerranée (territoires comme Gibraltar non comptés). Le pays est visité, pas forcément sa côte.`,
+      items: mediterranean.map((c) => countryItem(c)),
+    },
+    budgetFigure(trips, options.extras, today),
+    memoriesFigure(trips, options.extras),
   ];
 
   // Année par année : seulement ce qui est daté.
@@ -495,7 +597,7 @@ export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period;
       { id: "monde", title: "Monde", figures: world },
       { id: "geographie", title: "Géographie", figures: geography },
       { id: "temps", title: "Temps", figures: time },
-      { id: "a-venir", title: "Pas encore calculé", figures: pending },
+      { id: "en-plus", title: "Capitales, Méditerranée, budget, souvenirs", figures: more },
     ],
     years: [...years.values()].sort((a, b) => a.year - b.year),
   };
