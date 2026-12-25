@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  compareFullDays,
   comparePeriods,
   dailyValues,
   formatDelta,
@@ -230,5 +231,22 @@ describe("observations de Health Auto Export", () => {
     const parsed = parse(...many);
     expect(parsed.ignored).toBe(80);
     expect(parsed.ignoredDetails).toHaveLength(30);
+  });
+
+  it("compare les pas sans le total d'aujourd'hui, encore partiel", () => {
+    const day = (d: number) => `2026-12-${String(d).padStart(2, "0")}`;
+    // Du 10 au 16 : 8 000 pas par jour ; du 17 au 22 : 10 000 ; aujourd'hui (le 23), 500 pas à 8 h du matin.
+    const points = [
+      ...[10, 11, 12, 13, 14, 15, 16].map((d) => ({ day: day(d), value: 8000 })),
+      ...[17, 18, 19, 20, 21, 22].map((d) => ({ day: day(d), value: 10000 })),
+      { day: day(23), value: 500 },
+    ];
+    const compared = compareFullDays(points, day(10), day(17), day(23), day(23))!;
+    expect(compared.current).toEqual({ mean: 10000, days: 6 });
+    expect(compared.previous).toEqual({ mean: 8000, days: 7 });
+    // Avec la journée en cours, la moyenne serait tirée vers le bas à tort.
+    expect(comparePeriods(points, day(10), day(17), day(23))!.current.mean).toBeLessThan(9000);
+    // Deux jours complets seulement : pas de comparaison.
+    expect(compareFullDays(points, day(14), day(21), day(23), day(23))).toBeNull();
   });
 });
