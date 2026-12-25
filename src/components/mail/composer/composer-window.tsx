@@ -5,6 +5,7 @@ import { checkDoc, renderText, type ComposeDoc } from "@/domains/mail/compose-do
 import { asksForReply } from "@/domains/mail/followup-rules";
 import { sendChecks } from "@/domains/mail/compose-checks";
 import { textOnlyLosses, type SendFormat } from "@/domains/mail/send-format";
+import { formatRecipients } from "./recipients";
 import { api, ApiError, upload } from "../../use-api";
 import { WritingScope } from "@/components/writing/style-scope";
 import { BlockEditor } from "./block-editor";
@@ -69,7 +70,7 @@ export function parseRecipients(text: string): { valid: Address[]; invalid: stri
   }
   return { valid, invalid };
 }
-export const formatRecipients = (list: Address[]) => list.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)).join(", ");
+export { formatRecipients };
 
 /** Aujourd'hui à Bruxelles (AAAA-MM-JJ) : l'année d'une date écrite sans année dans le contrôle jour / date. */
 const brusselsToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels" }).format(new Date());
