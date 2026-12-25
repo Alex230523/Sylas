@@ -187,6 +187,8 @@ export const EVENT_SCHEMAS = {
   // 17/12/2026 : un expéditeur relié à une casquette (jamais l'adresse elle-même).
   "mail.sender_context_changed": z.object({ change: z.enum(["linked", "unlinked"]), scope: z.enum(["address", "domain"]), mails: count }),
   // Lot 20 · LinkedIn : seulement des comptes, jamais un nom ni un lien.
+  "crm.contacts_imported": z.object({ format: z.enum(["xlsx", "csv", "vcf"]), created: count, completed: count, skipped: count }),
+  "crm.import_undone": z.object({ removed: count, kept: count }),
   "crm.linkedin_imported": z.object({ connections: count, linked: count, alreadyLinked: count, notInContacts: count, ambiguous: count }),
   // Lot 20 · Slack : des comptes, jamais un nom, un canal ni un message.
   "messages.shared_changed": z.object({ action: z.enum(["created", "deleted", "links"]) }),
@@ -686,6 +688,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "writing.style_changed": "Rédaction : profil de style changé",
   "mail.composition_restored": "Mails : version d'un brouillon restaurée",
   "mail.sender_context_changed": "Mails : expéditeur relié à une casquette",
+  "crm.contacts_imported": "Contacts : fichier importé",
+  "crm.import_undone": "Contacts : import annulé",
   "crm.linkedin_imported": "CRM : liens LinkedIn relus",
   "messages.shared_changed": "Messages : extrait partagé modifié",
   "messages.relay_changed": "Messages : état de la relève du Mac",

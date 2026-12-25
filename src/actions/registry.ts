@@ -268,6 +268,8 @@ const ACTIONS = {
   "crm.address_book.update": crm.updateAddressBookAction,
   "crm.outbox.retry": crm.retryContactOutboxAction,
   "crm.person.set_linkedin": crm.setLinkedinAction,
+  "crm.contacts.import": crm.importContactsAction,
+  "crm.contacts.undo_import": crm.undoImportAction,
   "crm.linkedin.import": crm.importLinkedinAction,
   "crm.duplicate.decide": crm.decideDuplicateAction,
   "crm.queue.decide": crm.decideQueueAction,

@@ -6,6 +6,7 @@ import { createOrganization, organizationInputSchema, organizationPatchSchema, u
 import { retryContactOutboxEntry } from "../domains/crm/outbox";
 import { createPerson, deletePerson, personInputSchema, personPatchSchema, updatePerson } from "../domains/crm/people";
 import { addRelationship, relationshipInputSchema, removeRelationship } from "../domains/crm/relationships";
+import { importContacts, importInput, undoImport, undoImportInput } from "../domains/crm/import";
 import { importLinkedinConnections, setPersonLinkedin } from "../domains/crm/linkedin";
 import { decideDuplicate, duplicateDecisionSchema, mergeInputSchema, mergePeople, undoMerge } from "../domains/crm/merge";
 import { decideQueueItem, queueDecisionSchema, undoChangeSchema, undoFieldChange } from "../domains/crm/completion";
@@ -196,6 +197,27 @@ export const importLinkedinAction = defineAction({
   agents: "validation",
   input: z.object({ csv: z.string().min(1).max(5_000_000) }),
   run: ({ db, actor }, input) => importLinkedinConnections(db, input.csv, actor),
+});
+
+/** Un fichier entier d'un coup, avec un choix par ligne : seul Alex le lance. */
+export const importContactsAction = defineAction({
+  name: "crm.contacts.import",
+  module: "crm",
+  summary: "Importer des contacts depuis un fichier Excel, CSV ou vCard, ligne par ligne",
+  effect: "create",
+  agents: "forbidden",
+  input: importInput,
+  run: ({ db, actor }, input) => importContacts(db, input, actor),
+});
+
+export const undoImportAction = defineAction({
+  name: "crm.contacts.undo_import",
+  module: "crm",
+  summary: "Retirer les fiches créées par un import et restées intactes",
+  effect: "delete",
+  agents: "forbidden",
+  input: undoImportInput,
+  run: ({ db, actor }, input) => undoImport(db, input, actor),
 });
 
 /** Plan unique 35 : ignorer ou reporter une paire de doublons possibles (rien n'est modifié dans les fiches). */
