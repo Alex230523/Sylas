@@ -232,5 +232,8 @@ describe("observations de santé", () => {
     // Aucun des trois chiffres n'est lisible dans la base.
     expect(row[0].value_encrypted).not.toMatch(/47|64|163/);
     expect(row[0].source).toBe("apple_health");
+    // Le rapport de suivi la reprend comme une moyenne du jour.
+    const report = await loadHealthReport(db.pool, keyring, "semaine", "2026-11-25");
+    expect(report.lines.find((l) => l.key === "heart_rate")).toMatchObject({ value: 64, measuredDays: 1, unit: "bpm" });
   });
 });
