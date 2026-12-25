@@ -5583,6 +5583,49 @@ li[data-target]:not(.trophies li) {
   color: var(--muted);
   background: var(--panel-raised);
 }
+/* Vue d'ensemble de l'inventaire : une rangée de couvertures, le titre dessous. */
+.cover-row {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 14px 10px;
+}
+.cover-row li {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cover-row a {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+.cover-row img,
+.cover-row .cover-placeholder {
+  width: 72px;
+  height: 108px;
+  object-fit: cover;
+  border: 1px solid var(--tile-edge);
+  border-radius: calc(var(--radius-small) - 4px);
+  box-shadow: var(--tile-shadow);
+}
+.cover-title {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.cover-row a:hover .cover-title {
+  color: var(--accent);
+}
 .cover {
   width: 160px;
   height: auto;

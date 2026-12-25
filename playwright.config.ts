@@ -106,6 +106,13 @@ export default defineConfig({
     },
     // Liste de courses : rayons, mode magasin, souvent achetés.
     { name: "courses", testMatch: "courses.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Inventaire : couvertures des livres sur la vue d'ensemble.
+    {
+      name: "inventaire-couvertures",
+      testMatch: "inventaire-couvertures.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Style Givre, lot 6 : titre des fiches, trophées du Hall of Fame.
     { name: "givre-fiches", testMatch: "givre-fiches.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Documents : proposition au dépôt, d'après le nom du fichier.
