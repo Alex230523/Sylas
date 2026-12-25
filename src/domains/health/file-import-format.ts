@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { isLocalDate, isLocalTime, zonedTimeToInstant } from "../../lib/time";
-import { MEASURES, OBSERVATION_KINDS, toBloodPressure, toCanonical, type ObservationKind, type ObservationValue } from "./catalog";
+import {
+  isLimbKind,
+  MEASURES,
+  OBSERVATION_KINDS,
+  SEGMENTS,
+  toBloodPressure,
+  toCanonical,
+  type ObservationKind,
+  type ObservationValue,
+  type Segment,
+} from "./catalog";
 
 /**
  * Import d'un fichier de mesures (lot B) : lecture d'un CSV, description de
@@ -162,7 +172,17 @@ export const importMappingSchema = z
       .nullable()
       .default(null)
       .refine((v) => v === null || isLocalTime(v), "heure attendue : HH:MM"),
-    columns: z.array(z.object({ index: column, kind: z.enum(scalarKinds), unit: z.string().max(10) })).max(MAX_IMPORT_COLUMNS),
+    columns: z
+      .array(
+        z.object({
+          index: column,
+          kind: z.enum(scalarKinds),
+          unit: z.string().max(10),
+          /** Le membre mesuré par cette colonne (« masse maigre du bras gauche ») ; vide : le corps entier. */
+          segment: z.enum(SEGMENTS as [Segment, ...Segment[]]).default(""),
+        }),
+      )
+      .max(MAX_IMPORT_COLUMNS),
     pressure: z
       .object({ systolic: column, diastolic: column, unit: z.enum(["mmHg", "kPa"]) })
       .nullable()
@@ -177,11 +197,15 @@ export const importMappingSchema = z
       .transform((v) => v || null),
   })
   .refine((m) => m.columns.length > 0 || m.pressure !== null, "choisis au moins une colonne de mesure")
-  .refine((m) => new Set(m.columns.map((c) => c.kind)).size === m.columns.length, "une même mesure est choisie pour deux colonnes")
+  .refine(
+    (m) => new Set(m.columns.map((c) => `${c.kind}|${c.segment}`)).size === m.columns.length,
+    "une même mesure est choisie pour deux colonnes",
+  )
+  .refine((m) => m.columns.every((c) => c.segment === "" || isLimbKind(c.kind)), "cette mesure n'existe pas par membre")
   .refine((m) => m.columns.every((c) => unitsFor(c.kind).includes(c.unit)), "unité inconnue pour une des mesures");
 export type ImportMapping = z.output<typeof importMappingSchema>;
 
-export type PlannedObservation = { kind: ObservationKind; measuredAt: Date; value: ObservationValue };
+export type PlannedObservation = { kind: ObservationKind; segment: Segment; measuredAt: Date; value: ObservationValue };
 export type IgnoredReason = "date" | "no_time" | "future" | "value";
 export const IGNORED_LABELS: Record<IgnoredReason, string> = {
   date: "date illisible dans le format indiqué",
@@ -219,10 +243,10 @@ export function planImport(table: CsvTable, mapping: ImportMapping, now: Date = 
       plan.ignored.future++;
       continue;
     }
-    const keep = (kind: ObservationKind, value: ObservationValue | null) => {
+    const keep = (kind: ObservationKind, value: ObservationValue | null, segment: Segment = "") => {
       if (value === null) plan.ignored.value++;
-      // Même mesure au même instant deux fois dans le fichier : la dernière ligne l'emporte.
-      else seen.set(`${kind}|${measuredAt.getTime()}`, { kind, measuredAt, value });
+      // Même mesure du même membre au même instant deux fois dans le fichier : la dernière ligne l'emporte.
+      else seen.set(`${kind}|${segment}|${measuredAt.getTime()}`, { kind, segment, measuredAt, value });
     };
     for (const c of mapping.columns) {
       const cell = row[c.index] ?? "";
@@ -233,7 +257,10 @@ export function planImport(table: CsvTable, mapping: ImportMapping, now: Date = 
       const qty = parseNumber(cell);
       keep(
         c.kind,
-        qty === null ? null : toCanonical(c.kind as Exclude<ObservationKind, "blood_pressure">, qty, c.unit === "kJ" ? "kj" : c.unit),
+        qty === null
+          ? null
+          : toCanonical(c.kind as Exclude<ObservationKind, "blood_pressure">, qty, c.unit === "kJ" ? "kj" : c.unit, c.segment),
+        c.segment,
       );
     }
     if (mapping.pressure) {

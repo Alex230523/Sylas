@@ -1,7 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { MEASURES, OBSERVATION_KINDS, type ObservationKind } from "@/domains/health/catalog";
+import {
+  isLimbKind,
+  MEASURES,
+  OBSERVATION_KINDS,
+  SEGMENT_LABELS,
+  SEGMENTS,
+  type ObservationKind,
+  type Segment,
+} from "@/domains/health/catalog";
 import {
   DATE_FORMATS,
   describeColumns,
@@ -48,6 +56,7 @@ export function ImportForm() {
   const [problem, setProblem] = useState<string | null>(null);
   const [roles, setRoles] = useState<Record<number, Role>>({});
   const [units, setUnits] = useState<Record<number, string>>({});
+  const [segments, setSegments] = useState<Record<number, Segment>>({});
   const [dateFormat, setDateFormat] = useState<DateFormat>("iso");
   const [defaultTime, setDefaultTime] = useState("");
   const [pressureUnit, setPressureUnit] = useState<"mmHg" | "kPa">("mmHg");
@@ -62,7 +71,15 @@ export function ImportForm() {
     const measures = columns.flatMap((c) => {
       const role = roles[c.index];
       if (!role || role === "date" || role === "time" || role === "systolic" || role === "diastolic") return [];
-      return [{ index: c.index, kind: role, unit: units[c.index] ?? unitsFor(role)[0]! }];
+      // Un membre ne vaut que pour une mesure qui existe par membre : sinon, le corps entier.
+      return [
+        {
+          index: c.index,
+          kind: role,
+          unit: units[c.index] ?? unitsFor(role)[0]!,
+          segment: isLimbKind(role) ? (segments[c.index] ?? "") : "",
+        },
+      ];
     });
     if (!measures.length && (systolic === undefined || diastolic === undefined)) return null;
     return {
@@ -74,7 +91,7 @@ export function ImportForm() {
       pressure: systolic !== undefined && diastolic !== undefined ? { systolic, diastolic, unit: pressureUnit } : null,
       origin: origin.trim() || null,
     };
-  }, [columns, roles, units, dateFormat, defaultTime, pressureUnit, origin]);
+  }, [columns, roles, units, segments, dateFormat, defaultTime, pressureUnit, origin]);
 
   const load = async (file: File | undefined) => {
     setReport(null);
@@ -82,6 +99,7 @@ export function ImportForm() {
     setColumns([]);
     setRoles({});
     setUnits({});
+    setSegments({});
     setProblem(null);
     if (!file) return;
     if (file.size > MAX_IMPORT_CHARS) return setProblem("Fichier trop grand : 1 Mo au plus.");
@@ -135,6 +153,7 @@ export function ImportForm() {
                   <th scope="col">Contient</th>
                   <th scope="col">C&apos;est…</th>
                   <th scope="col">Unité</th>
+                  <th scope="col">Partie du corps</th>
                 </tr>
               </thead>
               <tbody>
@@ -191,6 +210,24 @@ export function ImportForm() {
                           >
                             <option value="mmHg">mmHg</option>
                             <option value="kPa">kPa</option>
+                          </select>
+                        ) : (
+                          <span className="tiny soft">—</span>
+                        )}
+                      </td>
+                      <td>
+                        {kind && isLimbKind(kind) ? (
+                          <select
+                            className="input"
+                            aria-label={`Partie du corps de la colonne ${c.header || c.index + 1}`}
+                            value={segments[c.index] ?? ""}
+                            onChange={(e) => touch(setSegments)({ ...segments, [c.index]: e.target.value as Segment })}
+                          >
+                            {SEGMENTS.map((segment) => (
+                              <option key={segment} value={segment}>
+                                {SEGMENT_LABELS[segment]}
+                              </option>
+                            ))}
                           </select>
                         ) : (
                           <span className="tiny soft">—</span>
