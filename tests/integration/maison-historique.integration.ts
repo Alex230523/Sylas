@@ -5,6 +5,7 @@ import type { RawState } from "@/domains/home/format";
 import {
   dailyReadings,
   historyUsage,
+  hourlyReadings,
   lastDayRange,
   listTrackedSensors,
   MAX_TRACKED_SENSORS,
@@ -149,5 +150,25 @@ describe("historique des capteurs de la maison", () => {
     await expect(trackSensor(db.pool, { entityId: `sensor.piece_${MAX_TRACKED_SENSORS}_temperature` }, "owner")).rejects.toMatchObject({
       code: "INVALID_INPUT",
     });
+  });
+
+  it("résume chaque heure des dernières 24 heures et laisse absente une heure sans relevé", async () => {
+    const id = "sensor.chambre_temperature";
+    const now = new Date("2026-11-20T12:30:00Z");
+    await db.pool.query(`DELETE FROM home_sensor_readings WHERE entity_id = $1`, [id]);
+    await db.pool.query(
+      `INSERT INTO home_sensor_readings (entity_id, measured_at, value) VALUES
+         ($1, '2026-11-20T10:05:00Z', 19), ($1, '2026-11-20T10:35:00Z', 21),
+         ($1, '2026-11-20T12:10:00Z', 20.5),
+         ($1, '2026-11-19T12:10:00Z', 30), ($1, '2026-11-20T12:45:00Z', 40)`,
+      [id],
+    );
+    const hours = await hourlyReadings(db.pool, id, now);
+    // 11 h n'a aucun relevé : l'heure est absente. La veille à 12 h 10 (plus de 24 h) et 12 h 45 (futur) ne comptent pas.
+    expect(hours.map((h) => [h.hour.toISOString(), h.mean, h.min, h.max, h.readings])).toEqual([
+      ["2026-11-20T10:00:00.000Z", 20, 19, 21, 2],
+      ["2026-11-20T12:00:00.000Z", 20.5, 20.5, 20.5, 1],
+    ]);
+    expect(await hourlyReadings(db.pool, "sensor.bureau_humidite", now)).toEqual([]);
   });
 });

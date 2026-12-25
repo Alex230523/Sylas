@@ -12,11 +12,14 @@ import {
   TrackSensor,
   type EntityView,
 } from "@/components/home/controls";
+import { HourChart } from "@/components/charts/hour-chart";
 import { TrendChart } from "@/components/charts/trend-chart";
 import {
   AMBIENT_CLASSES,
   dailyReadings,
   historyUsage,
+  hourlyReadings,
+  hourSlots,
   isAmbientClass,
   lastDayRange,
   listTrackedSensors,
@@ -115,13 +118,16 @@ export default async function HomePage() {
   // ADR 0059 : historique des capteurs d'ambiance choisis (30 jours affichés, moyenne par jour).
   const historyFrom = addDays(today, -29);
   const [tracked, usage] = await Promise.all([listTrackedSensors(pool), historyUsage(pool)]);
+  const now = new Date();
   const history = await Promise.all(
     tracked.map(async (t) => ({
       sensor: t,
       days: await dailyReadings(pool, t.entityId, historyFrom, today),
       range: await lastDayRange(pool, t.entityId),
+      hours: await hourlyReadings(pool, t.entityId, now),
     })),
   );
+  const slots = hourSlots(now);
   const trackedIds = new Set(tracked.map((t) => t.entityId));
   const trackable = entities.filter(
     (e) => e.domain === "sensor" && isAmbientClass(e.attributes.deviceClass) && e.attributes.unit && !trackedIds.has(e.entityId),
@@ -350,6 +356,19 @@ export default async function HomePage() {
                       </li>
                     ))}
                 </ul>
+                <div className="trend-grid-cards">
+                  {history
+                    .filter((h) => (h.sensor.room ?? "Sans pièce") === room && h.hours.length > 0)
+                    .map(({ sensor: t, hours }) => (
+                      <HourChart
+                        key={t.entityId}
+                        title={`${t.name} (24 dernières heures, par heure)`}
+                        unit={t.unit}
+                        slots={slots}
+                        points={hours}
+                      />
+                    ))}
+                </div>
                 <div className="trend-grid-cards">
                   {history
                     .filter((h) => (h.sensor.room ?? "Sans pièce") === room && h.days.length > 0)
