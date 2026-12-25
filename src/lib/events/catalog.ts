@@ -352,7 +352,7 @@ export const EVENT_SCHEMAS = {
   "health.intake_recorded": z.object({ status: z.enum(["taken", "skipped"]), count: count }),
   // Fiche, génome et marqueurs suivis (décembre 2026) : la partie et le geste, jamais le contenu.
   "health.record_changed": z.object({
-    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation", "sleep_environment", "device"]),
+    part: z.enum(["profile", "genome", "marker", "emergency_contacts", "observation", "sleep_environment", "device", "today_tiles"]),
     action: z.enum(["created", "updated", "deleted"]),
   }),
   "shopping.list_changed": z.object({ action: z.enum(["added", "checked", "unchecked", "removed", "cleared"]), automatic: z.boolean() }),
@@ -450,6 +450,12 @@ export const EVENT_SCHEMAS = {
   // Atlas · rappels : la sorte de rappel, jamais un titre ni un nom.
   // Atlas · couleurs de la carte : un réglage d'affichage, aucun contenu.
   "travel.map_colors_changed": z.object({ reset: z.boolean() }),
+  // Atlas · souhaits : qu'un souhait a bougé, jamais le lieu, le budget ni les envies notées.
+  // Atlas · fusion de deux fiches d'un lieu : des nombres, jamais un nom.
+  "travel.place_merged": z.object({ stops: count, tickets: count, mentions: count }),
+  "travel.wish_saved": z.object({ created: z.boolean() }),
+  "travel.wish_removed": z.object({}),
+  "travel.wish_planned": z.object({ dated: z.boolean() }),
   "travel.reminder_sent": z.object({ kind: z.enum(["before_departure", "after_return", "to_confirm"]) }),
   // Lot 6 · Hall of Fame (ADR 0031) : jamais un titre, un lieu ni un prix.
   "hof.ticket_filed": z.object({ category: ticketCategory, source: z.enum(["manual", "mail"]) }),
@@ -790,6 +796,10 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.watch_changed": "Voyages : dossier surveillé suspendu ou repris",
   "travel.reminder_sent": "Voyages : rappel de l'atlas",
   "travel.map_colors_changed": "Voyages : couleurs de la carte modifiées",
+  "travel.place_merged": "Voyages : deux fiches d'un lieu fusionnées",
+  "travel.wish_saved": "Voyages : souhait enregistré",
+  "travel.wish_removed": "Voyages : souhait retiré",
+  "travel.wish_planned": "Voyages : souhait devenu un voyage",
   "hof.ticket_filed": "Hall of Fame : billet rangé",
   "hof.booking_read": "Hall of Fame : réservation lue",
   "hof.trophy_earned": "Hall of Fame : trophée gagné",

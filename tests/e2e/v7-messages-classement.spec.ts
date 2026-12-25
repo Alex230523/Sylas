@@ -111,8 +111,10 @@ test("trier, regrouper, replier, choisir un compte ; le choix tient au retour", 
     .getByRole("button", { name: /^Filtres/ })
     .click();
   await list()
-    .getByRole("combobox", { name: /^Compte/ })
-    .selectOption({ label: zoeAccount });
+    .locator("summary")
+    .filter({ hasText: /^Compte/ })
+    .click();
+  await list().getByRole("checkbox", { name: zoeAccount, exact: true }).check();
   await expect(rows()).toHaveCount(1);
   await expect(rows()).toContainText("Zoé");
   await list().getByRole("button", { name: "Réinitialiser" }).click();

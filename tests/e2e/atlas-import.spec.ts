@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { createPerson } from "../../src/domains/crm/people";
+import { createPlace, getPlace, removePlace } from "../../src/domains/travel/places";
+import { removeTrip } from "../../src/domains/travel/trips";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -503,6 +505,148 @@ test("fond de carte : sans dossier, la page guidée dit quoi faire et la carte y
   await expectNoA11yViolations(page);
   await page.goto("/reglages");
   await expect(page.getByRole("link", { name: /Fond de carte/ })).toBeVisible();
+});
+
+test("souhaits : ajouter, comparer, détailler, en faire un voyage", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  const ids = async (name: string) =>
+    (
+      await pool.query<{ id: string }>(
+        `SELECT id::text FROM items WHERE title = $1 AND kind IN ('place', 'trip') AND archived_at IS NULL ORDER BY kind DESC`,
+        [name],
+      )
+    ).rows.map((r) => r.id);
+  try {
+    await page.goto("/voyages/souhaits");
+    await expect(page.getByRole("heading", { name: "Liste de souhaits", level: 1 })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    const form = page.getByRole("form", { name: "Ajouter un souhait" });
+    const add = async (name: string, days: string, budget: string, saved = "") => {
+      await form.getByLabel("Lieu").fill(name);
+      await form.getByLabel("Pays").selectOption("JP");
+      await form.getByLabel("Durée (jours)").fill(days);
+      await form.getByLabel("Budget (€)").fill(budget);
+      await form.getByLabel("Déjà mis de côté (€)").fill(saved);
+      await form.getByRole("button", { name: "Ajouter le souhait" }).click();
+      await expect(page.locator("#comparer").getByRole("link", { name })).toBeVisible();
+    };
+    await form.getByLabel("Priorité").selectOption("1");
+    await form.getByLabel("Saison").selectOption("autumn");
+    await form.getByLabel("Année visée").fill("2028");
+    await add("Kyoto Fictive", "10", "2 500", "500");
+    // Le formulaire repart vide après un ajout.
+    await expect(form.getByLabel("Lieu")).toHaveValue("");
+    await add("Oslo Fictive", "3", "900");
+
+    const table = page.locator("#comparer table");
+    const kyoto = table.getByRole("row", { name: /Kyoto Fictive/ });
+    await expect(kyoto).toContainText("Haute");
+    await expect(kyoto).toContainText("Automne 2028");
+    await expect(kyoto).toContainText("250,00");
+    await expect(kyoto).toContainText("20 %");
+    await expect(kyoto).toContainText(/reste 2.000,00/);
+    // Oslo n'a ni priorité ni épargne : des tirets, jamais zéro.
+    const oslo = table.getByRole("row", { name: /Oslo Fictive/ }).locator("td");
+    await expect(oslo.first()).toHaveText("—");
+    await expect(oslo.last()).toHaveText("—");
+
+    const first = () => table.locator("tbody tr").first();
+    await expect(first()).toContainText("Kyoto Fictive");
+    await page.getByRole("navigation", { name: "Trier les souhaits" }).getByRole("link", { name: "Budget" }).click();
+    await expect(page).toHaveURL(/tri=budget/);
+    await expect(first()).toContainText("Oslo Fictive");
+    await page.getByRole("navigation", { name: "Trier les souhaits" }).getByRole("link", { name: "Coût par jour" }).click();
+    await expect(first()).toContainText("Kyoto Fictive");
+    await expectNoA11yViolations(page);
+
+    // La fiche du lieu porte le détail ; on le change, puis on en fait un voyage sans dates.
+    await table.getByRole("link", { name: "Kyoto Fictive" }).click();
+    await expect(page.getByRole("heading", { name: "Kyoto Fictive", level: 1 })).toBeVisible();
+    const detail = page.getByRole("form", { name: "Détail du souhait" });
+    await expect(detail.getByLabel("Budget (€)")).toHaveValue("2500");
+    await detail.getByLabel("Priorité").selectOption("3");
+    await detail.getByRole("button", { name: "Enregistrer le souhait" }).click();
+    await expect(page.getByText("Souhait enregistré.")).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.getByRole("form", { name: "En faire un voyage" }).getByRole("button", { name: "En faire un voyage" }).click();
+    await expect(page).toHaveURL(/\/voyages\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { name: "Kyoto Fictive", level: 1 })).toBeVisible();
+
+    await page.goto("/voyages/souhaits");
+    await expect(page.locator("#prevus")).toContainText("Kyoto Fictive");
+    await expect(page.locator("#prevus")).toContainText("sans dates");
+    await expect(page.locator("#comparer table")).not.toContainText("Kyoto Fictive");
+
+    // Retirer l'autre souhait depuis sa fiche : il quitte la liste, le lieu reste.
+    await page.locator("#comparer").getByRole("link", { name: "Oslo Fictive" }).click();
+    await page.getByRole("button", { name: "Retirer des souhaits" }).click();
+    await expect(page.getByRole("heading", { name: "En faire un souhait" })).toBeVisible();
+    await page.goto("/voyages/souhaits");
+    await expect(page.locator("#comparer")).not.toContainText("Oslo Fictive");
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    // Les spécifications suivantes comptent les voyages et les lieux : on ne leur laisse rien.
+    for (const name of ["Kyoto Fictive", "Oslo Fictive"]) {
+      const [first, second] = await ids(name);
+      if (second) await removeTrip(pool, first!, "owner");
+      const place = second ?? first;
+      if (place) await removePlace(pool, place, "owner");
+    }
+  }
+});
+
+test("fiche d'un lieu : favori, note, visite à la main, puis fusion de deux fiches après aperçu", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  const keep = await createPlace(pool, { name: "Rade Fictive", countryCode: "PT" }, "owner");
+  const other = await createPlace(pool, { name: "Rade Fictive", countryCode: "PT", city: "Ville Fictive" }, "owner");
+  try {
+    await page.goto(`/voyages/lieux/${keep}`);
+    await expect(page.getByRole("heading", { name: "Rade Fictive", level: 1 })).toBeVisible();
+
+    await page.getByRole("button", { name: /Mettre en favori/ }).click();
+    await expect(page.getByRole("button", { name: /★ Favori/ })).toHaveAttribute("aria-pressed", "true");
+    await page.getByLabel("Ma note").selectOption("4");
+    await expect(page.locator(".page-intro")).toContainText("★ favori · 4 sur 5");
+
+    await page.getByText("Ajouter une visite à la main").click();
+    const visit = page.getByRole("form", { name: "Ajouter une visite" });
+    await visit.getByLabel("Jour de la visite").fill("2020-03-04");
+    await visit.getByRole("button", { name: "Ajouter la visite" }).click();
+    await expect(page.getByText("Visite notée.")).toBeVisible();
+    await expect(page.locator(".page-intro")).toContainText("Visité");
+    await expect(page.locator("#resume")).toContainText("4 mars 2020");
+
+    // L'autre fiche du même nom est proposée ; l'aperçu se lit avant d'écrire.
+    const merge = page.locator("#fusion");
+    await merge.getByLabel("Fiche à absorber dans celle-ci").selectOption(other);
+    await merge.getByRole("button", { name: "Voir l'aperçu" }).click();
+    const preview = page.getByRole("region", { name: "Aperçu de la fusion" });
+    await expect(preview).toContainText("est gardée");
+    await expect(preview).toContainText("0 étape de voyage, 0 billet, 0 mention");
+    await expect(preview).toContainText("Cases vides remplies par l'autre fiche : ville.");
+    expect(await getPlace(pool, other)).not.toBeNull();
+    await expectNoA11yViolations(page);
+
+    await preview.getByRole("button", { name: /^Fusionner : absorber/ }).click();
+    await expect(page.getByText("Les deux fiches n'en font plus qu'une.")).toBeVisible();
+    await expect(page.locator("#fusion")).toHaveCount(0);
+    expect(await getPlace(pool, other)).toBeNull();
+    expect(await getPlace(pool, keep)).toMatchObject({ city: "Ville Fictive", favorite: true, rating: 4, firstVisitedOn: "2020-03-04" });
+
+    await page.goto(`/voyages/lieux#lieu-${keep}`);
+    await expect(page.locator(`#lieu-${keep}`)).toContainText("favori");
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    // Les spécifications suivantes comptent les lieux et les pays visités : on ne leur laisse rien.
+    for (const id of [keep, other]) if (await getPlace(pool, id)) await removePlace(pool, id, "owner");
+  }
 });
 
 test("importer : sur un écran de téléphone, sans débordement", async () => {

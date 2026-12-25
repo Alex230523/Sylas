@@ -70,6 +70,13 @@ export default async function PlacesPage() {
                   <div className="row" style={{ flexWrap: "wrap" }}>
                     <span>
                       <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
+                      {p.favorite && (
+                        <span title="Favori">
+                          {" "}
+                          <span aria-hidden="true">★</span>
+                          <span className="sr">favori</span>
+                        </span>
+                      )}
                       <span className="tiny soft">
                         {" "}
                         · {PLACE_KIND_LABELS[p.kind]} · {SOURCE_LABELS[p.source]}

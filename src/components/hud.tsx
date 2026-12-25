@@ -124,16 +124,17 @@ export function Avatar({
   const key = channel?.toLocaleLowerCase("fr").replace(/\s+/g, "") ?? null;
   const group = members && members.length > 1 ? members : null;
   return (
-    <span className="avatar" data-size={size} data-group={group ? "" : undefined} aria-hidden="true">
+    <span className="avatar" data-size={size} aria-hidden="true">
       {group ? (
-        <>
+        // Un cadre à part : la pastille du canal ne compte pas parmi les tuiles.
+        <span className="avatar-tiles">
           {group.slice(0, group.length > 3 ? 2 : 3).map((member, i) => (
             <span key={`${member}-${i}`} className="avatar-tile">
               {initials(member).slice(0, 1)}
             </span>
           ))}
           {group.length > 3 && <span className="avatar-tile avatar-more">+{group.length - 2}</span>}
-        </>
+        </span>
       ) : photo ? (
         // eslint-disable-next-line @next/next/no-img-element -- une photo servie par SYLAS, déjà à la bonne taille
         <img src={photo} alt="" width={size} height={size} loading="lazy" decoding="async" />
