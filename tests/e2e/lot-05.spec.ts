@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
+import { saveDailyMetrics } from "../../src/domains/health/metrics";
 import { saveObservations } from "../../src/domains/health/observations";
 import { ingestHealthExport } from "../../src/domains/sport/apple-health";
 import { listAudit } from "../../src/lib/audit/audit";
@@ -363,6 +364,8 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
     ],
     "apple_health",
   );
+  // ADR 0062 : la fréquence cardiaque d'hier (le plus bas, la moyenne, le plus haut), fictive.
+  await saveDailyMetrics(pool, keyring, [{ kind: "heart_rate", day: yesterday, value: { min: 48, avg: 67, max: 142, samples: 24 } }]);
   await pool.query(`UPDATE "session" SET "createdAt" = now() - interval '1 hour'`);
   await page.goto("/sante/mesures");
   await expect(page.getByRole("heading", { name: "Reconfirmer ton identité" })).toBeVisible();
@@ -376,6 +379,11 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await expect(page.getByRole("region", { name: /Poids/ }).getByText("78,4 kg")).toBeVisible();
   const table = page.getByRole("table", { name: "Mesures des 30 derniers jours" });
   await expect(table.getByRole("cell", { name: /^5 h 12/ })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Fréquence cardiaque" })).toBeVisible();
+  await expect(table.getByRole("cell", { name: /^48 – 142 bpm\s*moyenne 67/ })).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /^Fréquence cardiaque, moyenne du jour, du .* : 1 jour mesuré.*dernière valeur 67 bpm/ }),
+  ).toBeVisible();
   await expect(table.getByRole("cell", { name: "41 ms" })).toBeVisible();
   // Les courbes : une par mesure, résumée pour un lecteur d'écran, avec ses valeurs en tableau.
   const curves = page.getByRole("region", { name: "Évolution" });
@@ -480,7 +488,8 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
 
   // En base, rien de lisible ; à l'audit, l'ouverture sans aucune valeur.
   const stored = (await pool.query<{ value_encrypted: string }>(`SELECT value_encrypted FROM health_metrics`)).rows;
-  expect(stored.length).toBe(19);
+  // Les 19 valeurs de l'envoi du matin et la fréquence cardiaque d'hier.
+  expect(stored.length).toBe(20);
   expect(stored.every((r) => r.value_encrypted.startsWith("v1.") && !/asleep|\{/.test(r.value_encrypted))).toBe(true);
   const viewed = (await listAudit(pool, { limit: 20 })).find((a) => a.action === "health.record_viewed");
   expect(viewed?.details).toEqual({ page: "mesures" });

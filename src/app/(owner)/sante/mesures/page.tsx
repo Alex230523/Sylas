@@ -162,6 +162,11 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
     readMetric(pool, keyring, "steps", wideFrom, chartTo),
     readMetric(pool, keyring, "active_energy", wideFrom, chartTo),
   ]);
+  // ADR 0062 : la fréquence cardiaque de la journée (le plus bas, la moyenne, le plus haut), sur les courbes et sur 30 jours.
+  const heartWide = await readMetric(pool, keyring, "heart_rate", wideFrom < from ? wideFrom : from, today);
+  const heartMeans = heartWide.filter((p) => p.day <= chartTo).map((p) => ({ day: p.day, value: p.value.avg }));
+  const heartChart = heartMeans.filter((p) => p.day >= chartFrom);
+  const heartByDay = new Map(heartWide.map((p) => [p.day, p.value]));
   const stepsChart = stepsWide.filter((p) => p.day >= chartFrom);
   const energyChart = energyWide.filter((p) => p.day >= chartFrom);
   // « Moyenne sur 30 jours », « sur tout l'historique », « du 1 au 15 mars ».
@@ -194,6 +199,12 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
       format: (v: number) => formatMetric("resting_hr", v),
       delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} bpm`,
     },
+    {
+      label: "Fréquence cardiaque (moyenne du jour)",
+      compared: compare(heartMeans),
+      format: (v: number) => `${Math.round(v)} bpm`,
+      delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} bpm`,
+    },
     // Les pas et l'énergie s'additionnent au fil de la journée : aujourd'hui, encore partiel, ne compte pas.
     {
       label: "Pas (jours complets)",
@@ -223,7 +234,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const byKind = new Map(SCALARS.map((s, i) => [s.kind, new Map(scalars[i]!.map((p) => [p.day, p.value]))]));
   const sleepByDay = new Map(sleep.map((p) => [p.day, p.value]));
   const days = Array.from({ length: 30 }, (_, i) => addDays(today, -i)).filter(
-    (day) => sleepByDay.has(day) || SCALARS.some((s) => byKind.get(s.kind)!.has(day)),
+    (day) => sleepByDay.has(day) || heartByDay.has(day) || SCALARS.some((s) => byKind.get(s.kind)!.has(day)),
   );
   const week = (values: { day: string; value: number }[]) => average(values.filter((v) => v.day > addDays(today, -7)).map((v) => v.value));
   const month = (values: { day: string; value: number }[]) => average(values.map((v) => v.value));
@@ -322,6 +333,16 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           />
           <TrendChart title="Variabilité cardiaque (VFC)" kind="hrv" points={hrvChart} from={chartFrom} to={chartTo} />
           <TrendChart title="Pouls au repos" kind="resting_hr" points={rhrChart} from={chartFrom} to={chartTo} />
+          {heartChart.length > 0 && (
+            <TrendChart
+              title="Fréquence cardiaque, moyenne du jour"
+              kind="number"
+              unit="bpm"
+              points={heartChart}
+              from={chartFrom}
+              to={chartTo}
+            />
+          )}
           {batteryChart.length > 0 && (
             <TrendChart title="Body Battery (Garmin)" kind="body_battery" points={batteryChart} from={chartFrom} to={chartTo} />
           )}
@@ -700,6 +721,9 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
                     <th scope="col" className="num">
                       Sommeil
                     </th>
+                    <th scope="col" className="num">
+                      Fréquence cardiaque
+                    </th>
                     {SCALARS.map((s) => (
                       <th key={s.kind} scope="col" className="num">
                         {s.label}
@@ -710,12 +734,17 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
                 <tbody>
                   {days.map((day) => {
                     const night = sleepByDay.get(day);
+                    const heart = heartByDay.get(day);
                     return (
                       <tr key={day}>
                         <td className="mono tiny">{formatDay(day)}</td>
                         <td className="num mono tiny">
                           {night ? formatHours(night.asleepHours) : "—"}
                           {night?.deepHours ? <div className="muted">profond {formatHours(night.deepHours)}</div> : null}
+                        </td>
+                        <td className="num mono tiny">
+                          {heart ? `${heart.min} – ${heart.max} bpm` : "—"}
+                          {heart ? <div className="muted">moyenne {heart.avg}</div> : null}
                         </td>
                         {SCALARS.map((s) => {
                           const value = byKind.get(s.kind)!.get(day);

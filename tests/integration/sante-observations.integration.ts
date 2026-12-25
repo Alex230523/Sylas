@@ -214,4 +214,23 @@ describe("observations de santé", () => {
     ]);
     expect(await rows()).toBe(before);
   });
+
+  it("fréquence cardiaque du jour : reçue d'Apple Santé, chiffrée, remplacée au renvoi, absente de la forme du jour", async () => {
+    const send = (max: number) =>
+      ingestHealthExport(db.pool, keyring, {
+        data: {
+          metrics: [{ name: "heart_rate", units: "count/min", data: [{ date: "2026-11-22 00:00:00 +0100", Min: 47, Avg: 64, Max: max }] }],
+        },
+      });
+    expect(await send(151)).toMatchObject({ metrics: 1, ignored: 0 });
+    expect(await send(163)).toMatchObject({ metrics: 1 });
+    expect(await readMetric(db.pool, keyring, "heart_rate", "2026-11-22", "2026-11-22")).toEqual([
+      { day: "2026-11-22", value: { min: 47, avg: 64, max: 163, samples: 1 } },
+    ]);
+    const row = (await db.pool.query(`SELECT value_encrypted, source FROM health_metrics WHERE kind = 'heart_rate'`)).rows;
+    expect(row).toHaveLength(1);
+    // Aucun des trois chiffres n'est lisible dans la base.
+    expect(row[0].value_encrypted).not.toMatch(/47|64|163/);
+    expect(row[0].source).toBe("apple_health");
+  });
 });

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { withTransaction, type Queryable } from "../../lib/db";
 import type { Keyring } from "../../lib/crypto/field-encryption";
 import { HEALTH_CONTEXT, open, seal } from "./secure";
-import type { DailyMetric, MetricKind, SleepValue } from "./measures";
+import type { DailyMetric, HeartRateValue, MetricKind, MetricValue, SleepValue } from "./measures";
 
 /**
  * Mesures d'Apple Santé (lot 5, ADR 0024 et 0028) : une valeur par jour et
@@ -16,7 +16,7 @@ import type { DailyMetric, MetricKind, SleepValue } from "./measures";
  */
 export type MetricPoint<T = number> = { day: string; value: T };
 
-type StoredValue = number | SleepValue;
+type StoredValue = number | SleepValue | HeartRateValue;
 
 /**
  * Enregistre des mesures : chaque valeur REMPLACE celle du même jour (un envoi
@@ -84,7 +84,7 @@ export async function readMetric<K extends MetricKind>(
   kind: K,
   from: string,
   to: string,
-): Promise<MetricPoint<K extends "sleep" ? SleepValue : number>[]> {
+): Promise<MetricPoint<MetricValue<K>>[]> {
   const rows = (
     await db.query<{ id: string; day: string; value_encrypted: string }>(
       `SELECT id, day::text AS day, value_encrypted FROM health_metrics WHERE kind = $1 AND day BETWEEN $2 AND $3 ORDER BY day`,
@@ -93,7 +93,7 @@ export async function readMetric<K extends MetricKind>(
   ).rows;
   return rows.map((r) => {
     const parsed = JSON.parse(open(keyring, r.value_encrypted, HEALTH_CONTEXT.metricValue(r.id))!) as { v: StoredValue };
-    return { day: r.day, value: parsed.v as K extends "sleep" ? SleepValue : number };
+    return { day: r.day, value: parsed.v as MetricValue<K> };
   });
 }
 

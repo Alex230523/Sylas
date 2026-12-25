@@ -25,7 +25,8 @@ import type { TrackPoint } from "./tracks";
  * - mesures en snake_case : sleep_analysis (agrégé : totalSleep, asleep,
  *   core, deep, rem, awake, inBed, sleepStart, sleepEnd ; ou par phases avec
  *   `value`), heart_rate_variability (ms), resting_heart_rate, weight_&_body_mass,
- *   step_count, mindful_minutes, active_energy, vo2_max (plan unique 12) ;
+ *   step_count, mindful_minutes, active_energy, vo2_max (plan unique 12),
+ *   heart_rate ({date, Min, Avg, Max} ou {date, qty} ; ADR 0062) ;
  * - observations horodatées (ADR 0058), au format commun {date, qty, source} :
  *   weight_&_body_mass, body_fat_percentage, body_mass_index, lean_body_mass,
  *   height, waist_circumference, blood_oxygen_saturation, respiratory_rate ;
@@ -284,6 +285,7 @@ const METRIC_NAMES: Record<string, MetricKind> = {
   active_energy_burned: "active_energy",
   vo2_max: "vo2max",
   vo2max: "vo2max",
+  heart_rate: "heart_rate",
 };
 
 /** Noms de Health Auto Export gardés aussi comme observations horodatées (le poids a les deux : valeur du jour et pesées). */
@@ -363,6 +365,21 @@ function scalarValue(kind: ScalarMetricKind, qty: number, units: string): number
     case "vo2max":
       return bounded(qty, 10, 95);
   }
+}
+
+/**
+ * Un point de fréquence cardiaque : Health Auto Export donne `Min`, `Avg` et
+ * `Max` (données agrégées) ou un seul `qty` (un échantillon). Hors de 20 à
+ * 250 bpm, ou dans le désordre, le point est écarté.
+ */
+function heartRatePoint(point: Record<string, unknown>): { min: number; avg: number; max: number } | null {
+  const qty = num(point.qty);
+  const avg = num(point.Avg ?? point.avg) ?? qty;
+  const min = num(point.Min ?? point.min) ?? avg;
+  const max = num(point.Max ?? point.max) ?? avg;
+  if (avg === null || min === null || max === null) return null;
+  if ([min, avg, max].some((v) => bounded(v, 20, 250) === null) || min > avg || avg > max) return null;
+  return { min, avg, max };
 }
 
 /** Jour local d'une date (fuseau de SYLAS). */
@@ -487,6 +504,8 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
 
   const metrics: DailyMetric[] = [];
   const observationsByKey = new Map<string, ParsedObservation>();
+  // Fréquence cardiaque (ADR 0062) : le plus bas, le plus haut et la moyenne des points reçus pour le jour.
+  const dayHeartRates = new Map<string, { min: number; max: number; sum: number; samples: number }>();
   const scalars = new Map<string, { kind: ScalarMetricKind; day: string; values: number[]; last: { at: number; value: number } | null }>();
   for (const metric of Array.isArray(data.metrics) ? data.metrics : []) {
     if (!isObject(metric) || typeof metric.name !== "string" || !Array.isArray(metric.data)) {
@@ -533,6 +552,26 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
       continue;
     }
     const units = typeof metric.units === "string" ? metric.units : "";
+    if (kind === "heart_rate") {
+      // Battements par minute seulement : une autre unité (battements par seconde…) n'est pas devinée.
+      const bpm = ["", "bpm", "count/min", "beats/min"].includes(units.trim().toLowerCase());
+      for (const point of metric.data) {
+        const date = isObject(point) ? parseHealthDate(point.date) : null;
+        const reading = bpm && isObject(point) ? heartRatePoint(point) : null;
+        if (!date || !reading) {
+          note(canonical, bpm ? "unreadable" : "unknown_unit", units, 1);
+          continue;
+        }
+        const day = dayOf(date, timeZone);
+        const acc = dayHeartRates.get(day) ?? { min: reading.min, max: reading.max, sum: 0, samples: 0 };
+        acc.min = Math.min(acc.min, reading.min);
+        acc.max = Math.max(acc.max, reading.max);
+        acc.sum += reading.avg;
+        acc.samples++;
+        dayHeartRates.set(day, acc);
+      }
+      continue;
+    }
     for (const point of metric.data) {
       const date = isObject(point) ? parseHealthDate(point.date) : null;
       const qty = isObject(point) ? num(point.qty) : null;
@@ -549,6 +588,12 @@ export function parseHealthExport(body: unknown, options: { timeZone?: string } 
       scalars.set(key, entry);
     }
   }
+  for (const [day, acc] of dayHeartRates)
+    metrics.push({
+      kind: "heart_rate",
+      day,
+      value: { min: Math.round(acc.min), avg: Math.round(acc.sum / acc.samples), max: Math.round(acc.max), samples: acc.samples },
+    });
   for (const entry of scalars.values()) {
     const sum = entry.values.reduce((a, b) => a + b, 0);
     const value =
