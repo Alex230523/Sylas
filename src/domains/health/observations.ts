@@ -8,9 +8,12 @@ import { emitEvent } from "../../lib/events/events";
 import { isLocalDate, isLocalTime, localDate, zonedTimeToInstant } from "../../lib/time";
 import {
   MANUAL_KINDS,
+  isLimbKind,
   isObservationKind,
   isValidValue,
+  LIMB_MASS_MIN_KG,
   MEASURES,
+  SEGMENTS,
   type MeasureNature,
   type ObservationKind,
   type ObservationValue,
@@ -337,7 +340,10 @@ export const manualObservationSchema = z
     value: z.number().finite().optional(),
     systolic: z.number().finite().optional(),
     diastolic: z.number().finite().optional(),
+    /** Le membre mesuré (bras, jambe, tronc) ; vide : le corps entier. */
+    segment: z.enum(SEGMENTS as [Segment, ...Segment[]]).default(""),
   })
+  .refine((o) => o.segment === "" || isLimbKind(o.kind), { message: "cette mesure n'existe pas par membre" })
   .refine((o) => (o.kind === "blood_pressure" ? o.systolic !== undefined && o.diastolic !== undefined : o.value !== undefined), {
     message: "valeur manquante (une tension demande ses deux chiffres)",
   });
@@ -361,20 +367,21 @@ export async function addManualObservation(
     data.kind === "blood_pressure"
       ? { systolic: Math.round(data.systolic!), diastolic: Math.round(data.diastolic!) }
       : Math.round(data.value! * 100) / 100;
-  if (!isValidValue(data.kind, value)) {
+  if (!isValidValue(data.kind, value, data.segment)) {
     const d = MEASURES[data.kind];
+    const min = data.segment !== "" && d.unit === "kg" ? LIMB_MASS_MIN_KG : d.min;
     throw new AppError(
       "INVALID_INPUT",
       data.kind === "blood_pressure"
         ? `tension attendue en ${d.unit}, le premier chiffre plus grand que le second`
-        : `valeur attendue entre ${d.min} et ${d.max} ${d.unit} : vérifie l'unité`,
+        : `valeur attendue entre ${min} et ${d.max} ${d.unit} : vérifie l'unité`,
     );
   }
   await withTransaction(db, async (client) => {
     const report = await saveObservations(
       client,
       keyring,
-      [{ kind: data.kind, measuredAt, utcOffsetMinutes: null, value, origin: null }],
+      [{ kind: data.kind, segment: data.segment, measuredAt, utcOffsetMinutes: null, value, origin: null }],
       "manual",
     );
     if (report.refused) throw new AppError("CONFLICT", "une saisie retirée existe déjà à cette heure : change l'heure d'une minute");

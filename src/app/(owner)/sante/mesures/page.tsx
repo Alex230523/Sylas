@@ -8,6 +8,7 @@ import { isRecentAuth } from "@/lib/auth/owner";
 import { RECENT_AUTH_SECONDS } from "@/lib/auth/config";
 import { addDays, localDate, localTime } from "@/lib/time";
 import { DeleteRecordButton } from "@/components/health/forms";
+import { LimbFigure } from "@/components/health/limb-figure";
 import { ObservationForm } from "@/components/health/observation-form";
 import { SleepEnvironmentForm } from "@/components/health/sleep-environment-form";
 import {
@@ -534,6 +535,23 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
                 </tbody>
               </table>
             </div>
+            <div className="limb-figures">
+              {limbs.kinds.map((kind, i) => (
+                <LimbFigure
+                  key={kind}
+                  title={MEASURES[kind].label}
+                  cells={
+                    Object.fromEntries(limbs.rows.map((row) => [row.segment, row.cells[i] ?? null])) as Parameters<
+                      typeof LimbFigure
+                    >[0]["cells"]
+                  }
+                  format={(value) => formatObservation(kind, value)}
+                />
+              ))}
+            </div>
+            <p className="tiny soft">
+              Silhouette vue de face : ton bras gauche est à droite de l&apos;image. Aucune couleur ne juge une valeur.
+            </p>
             <p className="tiny soft">
               Des estimations par impédance, membre par membre : elles servent à suivre une tendance sur le même appareil, pas à comparer un
               bras à l&apos;autre au gramme près. Une case vide n&apos;est pas déduite du reste.
