@@ -343,6 +343,7 @@ const ACTIONS = {
   "travel.deposit.apply": travel.applyDepositAction,
   "travel.deposit.dismiss": travel.dismissDepositAction,
   "travel.watch.pause": travel.pauseWatchAction,
+  "travel.map.colors": travel.mapColorsAction,
   "travel.trip.update": travel.updateTripAction,
   "travel.trip.remove": travel.removeTripAction,
   "travel.trip.share": travel.shareTripAction,

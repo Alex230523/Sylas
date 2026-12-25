@@ -47,7 +47,7 @@ const STATUS_TOKENS: Record<AtlasStatus, string> = {
   confirmed: "--orb-mid",
   planned: "--violet-ink",
   to_confirm: "--muted",
-  wishlist: "--orange",
+  wishlist: "--warn",
   residence: "--success",
   encounter: "--warn",
   trip: "--violet-ink",
@@ -146,6 +146,11 @@ export function AtlasMap({
       const origin = window.location.origin;
       const css = getComputedStyle(document.documentElement);
       const token = (name: string) => css.getPropertyValue(name).trim() || "#1d4ed8";
+      // Atlas, lot 11 : la page peut régler la couleur d'un statut (--atlas-visited…, lues sur la carte elle-même) ;
+      // sans réglage, le jeton d'origine.
+      const tuned = getComputedStyle(element);
+      const statusColor = (status: AtlasStatus) =>
+        tuned.getPropertyValue(`--atlas-${status.replace("_", "-")}`).trim() || token(STATUS_TOKENS[status]);
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const map = new maplibre.Map({
         container: element,
@@ -230,15 +235,15 @@ export function AtlasMap({
           paint: {
             "circle-radius": 6,
             "circle-stroke-width": 2,
-            "circle-stroke-color": byStatus(Object.fromEntries(statuses.map((status) => [status, token(STATUS_TOKENS[status])]))),
+            "circle-stroke-color": byStatus(Object.fromEntries(statuses.map((status) => [status, statusColor(status)]))),
             // Creux : ni visité ni confirmé (prévu, à confirmer, souhait) — la forme double la couleur.
             "circle-color": byStatus(
-              Object.fromEntries(
-                statuses.map((status) => [status, HOLLOW.includes(status) ? token("--panel") : token(STATUS_TOKENS[status])]),
-              ),
+              Object.fromEntries(statuses.map((status) => [status, HOLLOW.includes(status) ? token("--panel") : statusColor(status)])),
             ),
           },
         });
+        // Pour les tests : la couleur réellement donnée à chaque statut.
+        element.dataset.statusColors = statuses.map((status) => `${status}:${statusColor(status)}`).join(" ");
         fit(latest.current.points);
 
         const source = () => map.getSource("pins") as import("maplibre-gl").GeoJSONSource;
