@@ -427,7 +427,7 @@ export const removeDeviceAction = defineAction({
   summary: "Retirer la fiche d'un appareil de santé (ses mesures restent)",
   effect: "delete",
   input: id,
-  run: ({ db, actor, meta }, input) => removeDevice(db, input.id, actor, meta),
+  run: (ctx, input) => removeDevice(ctx.db, keyringOf(ctx), input.id, ctx.actor, ctx.meta),
 });
 
 export const eraseOriginAction = defineAction({

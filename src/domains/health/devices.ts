@@ -6,9 +6,9 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { isLocalDate } from "../../lib/time";
-import { MEASURES, type ObservationKind } from "./catalog";
+import { MEASURES, OBSERVATION_KINDS, type ObservationKind } from "./catalog";
 import { DEVICE_CATEGORIES, DEVICE_PATHS, type DeviceCategory, type DevicePath } from "./device-format";
-import { readObservations, removeObservation, type Observation, type ObservationSource } from "./observations";
+import { readObservations, removeObservation, reprojectWeightDays, type Observation, type ObservationSource } from "./observations";
 import { HEALTH_CONTEXT, open, seal } from "./secure";
 
 /**
@@ -46,6 +46,15 @@ export const deviceSchema = z.object({
     .transform((v) => v || null)
     .refine((v) => v === null || isLocalDate(v), "date attendue : AAAA-MM-JJ"),
   notes: text(1000),
+  /**
+   * Les mesures pour lesquelles cet appareil fait foi (ADR 0065) : quand une autre source donne la même mesure le
+   * même jour, c'est la sienne qui compte pour la valeur du jour. Demande un nom dans les mesures reçues.
+   */
+  authoritativeFor: z
+    .array(z.enum(OBSERVATION_KINDS))
+    .max(OBSERVATION_KINDS.length)
+    .default([])
+    .transform((kinds) => OBSERVATION_KINDS.filter((kind) => kinds.includes(kind))),
 });
 export type DeviceInput = z.input<typeof deviceSchema>;
 export { DEVICE_CATEGORIES, DEVICE_PATHS, type DeviceCategory, type DevicePath } from "./device-format";
@@ -59,18 +68,42 @@ export async function listDevices(db: Queryable, keyring: Keyring): Promise<Devi
       `SELECT id, data_encrypted, updated_at FROM health_devices ORDER BY created_at`,
     )
   ).rows;
-  return rows.map((r) => ({
-    ...(JSON.parse(open(keyring, r.data_encrypted, HEALTH_CONTEXT.device(r.id))!) as z.output<typeof deviceSchema>),
-    id: r.id,
-    updatedAt: r.updated_at,
-  }));
+  return rows.map((r) => {
+    const stored = JSON.parse(open(keyring, r.data_encrypted, HEALTH_CONTEXT.device(r.id))!) as Omit<
+      z.output<typeof deviceSchema>,
+      "authoritativeFor"
+    > & {
+      authoritativeFor?: ObservationKind[];
+    };
+    // Une fiche d'avant l'ADR 0065 n'a pas la liste : elle ne fait foi pour rien.
+    return { ...stored, authoritativeFor: stored.authoritativeFor ?? [], id: r.id, updatedAt: r.updated_at };
+  });
 }
 
 /** Crée (`id` nul) ou modifie une fiche d'appareil. */
 export async function saveDevice(db: Queryable, keyring: Keyring, id: string | null, input: DeviceInput, actor: Actor): Promise<string> {
   const data = deviceSchema.parse(input);
   const creating = !id;
+  if (data.authoritativeFor.includes("blood_pressure")) {
+    throw new AppError("INVALID_INPUT", "une tension se lit prise par prise : aucun appareil ne fait foi pour elle");
+  }
+  if (data.authoritativeFor.length && !data.origin) {
+    throw new AppError("INVALID_INPUT", "pour faire foi, l'appareil doit avoir un nom dans les mesures reçues");
+  }
   return withTransaction(db, async (client) => {
+    // Une seule fiche fait foi pour une mesure : sinon, laquelle croire ?
+    const existing = await listDevices(client, keyring);
+    const others = existing.filter((d) => d.id !== id);
+    const before = existing.find((d) => d.id === id);
+    for (const kind of data.authoritativeFor) {
+      const taken = others.find((d) => d.authoritativeFor.includes(kind));
+      if (taken) {
+        throw new AppError(
+          "INVALID_INPUT",
+          `« ${taken.alias} » fait déjà foi pour ${MEASURES[kind].label.toLowerCase()} : retire-le d'abord de sa fiche`,
+        );
+      }
+    }
     if (id) {
       const updated = await client.query(`UPDATE health_devices SET data_encrypted = $2, updated_at = now() WHERE id = $1`, [
         id,
@@ -91,6 +124,10 @@ export async function saveDevice(db: Queryable, keyring: Keyring, id: string | n
       actor,
       payload: { part: "device", action: creating ? "created" : "updated" },
     });
+    // Le poids du jour suit la balance qui fait foi : il se recalcule quand elle change (nom ou désignation).
+    const ruledWeight = (d: { origin: string | null; authoritativeFor: readonly ObservationKind[] } | undefined) =>
+      d?.authoritativeFor.includes("weight") ? d.origin : null;
+    if (ruledWeight(before) !== ruledWeight(data)) await reprojectWeightDays(client, keyring);
     return id;
   });
 }
@@ -98,11 +135,14 @@ export async function saveDevice(db: Queryable, keyring: Keyring, id: string | n
 type Meta = { ipAddress?: string | null; userAgent?: string | null };
 
 /** Retire la fiche. Les mesures déjà reçues restent : les effacer est un autre geste (`eraseOriginObservations`). */
-export async function removeDevice(db: Queryable, id: string, actor: Actor, meta: Meta = {}): Promise<void> {
+export async function removeDevice(db: Queryable, keyring: Keyring, id: string, actor: Actor, meta: Meta = {}): Promise<void> {
   if (!z.uuid().safeParse(id).success) throw new AppError("NOT_FOUND");
   await withTransaction(db, async (client) => {
+    const ruledWeight = (await listDevices(client, keyring)).some((d) => d.id === id && d.origin && d.authoritativeFor.includes("weight"));
     const removed = await client.query(`DELETE FROM health_devices WHERE id = $1`, [id]);
     if (!removed.rowCount) throw new AppError("NOT_FOUND");
+    // La balance qui faisait foi s'en va : le poids du jour redevient la dernière pesée, toutes sources confondues.
+    if (ruledWeight) await reprojectWeightDays(client, keyring);
     await emitEvent(client, { type: "health.record_changed", actor, payload: { part: "device", action: "deleted" } });
     await audit(client, { actor, action: "health.record_deleted", target: id, details: { kind: "device" }, ...meta });
   });

@@ -11,6 +11,7 @@ import {
   type ObservationValue,
 } from "./catalog";
 import { METRIC_LABELS, METRIC_UNITS, type MetricKind } from "./measures";
+import { preferAuthority, readAuthority } from "./authority";
 import { readMetric } from "./metrics";
 import { readObservations, type Observation } from "./observations";
 
@@ -223,7 +224,11 @@ export async function loadHealthReport(db: Queryable, keyring: Keyring, period: 
       daily.set(d.kind, await readMetric(db, keyring, d.kind, previousFrom, today));
     }
   }
-  const observations = await readObservations(db, keyring, { from: previousFrom, to: today });
+  // ADR 0065 : la valeur du jour vient de la source qui fait foi quand elle a mesuré ce jour-là.
+  const observations = preferAuthority(
+    await readObservations(db, keyring, { from: previousFrom, to: today }),
+    await readAuthority(db, keyring),
+  );
   return buildReport(period, today, daily, observations);
 }
 
