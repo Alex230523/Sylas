@@ -23,6 +23,8 @@ import {
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
 import { earliestHealthDay, readMetric } from "@/domains/health/metrics";
 import { resolvePeriod, type PresetKey } from "@/domains/health/periods";
+import { afterSessionSplit, MIN_DAYS_PER_GROUP } from "@/domains/health/session-recovery";
+import { workoutFacts } from "@/domains/sport/workouts";
 import { getSleepEnvironment, MIN_NIGHTS_PER_HALF, nightHalves, sleepEnvironmentReport } from "@/domains/health/sleep-environment";
 import { AMBIENT_CLASSES, listTrackedSensors } from "@/domains/home/sensor-history";
 import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
@@ -237,6 +239,32 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
         return split ? [{ sensor, split }] : [];
       })
     : [];
+  // ADR 0064 : les lendemains de séance face aux autres jours. Séances gardées par SYLAS (Apple Santé, saisie) : jamais le cache Strava.
+  const sessionDays = new Set((await workoutFacts(pool, { from: addDays(chartFrom, -1), to: chartTo })).map((w) => w.day));
+  const inPeriod = <T extends { day: string }>(points: T[]) => points.filter((p) => p.day >= chartFrom && p.day <= chartTo);
+  const recovery = [
+    {
+      label: "Sommeil de la nuit qui suit",
+      split: afterSessionSplit(
+        inPeriod(sleepWide).map((p) => ({ day: p.day, value: p.value.asleepHours })),
+        sessionDays,
+        chartFrom,
+        chartTo,
+      ),
+      format: (v: number) => formatHours(v),
+    },
+    {
+      label: "VFC du lendemain",
+      split: afterSessionSplit(hrvWide, sessionDays, chartFrom, chartTo),
+      format: (v: number) => `${Math.round(v)} ms`,
+    },
+    {
+      label: "Pouls au repos du lendemain",
+      split: afterSessionSplit(rhrWide, sessionDays, chartFrom, chartTo),
+      format: (v: number) => `${Math.round(v)} bpm`,
+    },
+  ].flatMap((r) => (r.split ? [{ ...r, split: r.split }] : []));
+  const sessionDaysInPeriod = [...sessionDays].filter((day) => day >= chartFrom && day <= chartTo).length;
   const ONE = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 1 });
   const byKind = new Map(SCALARS.map((s, i) => [s.kind, new Map(scalars[i]!.map((p) => [p.day, p.value]))]));
   const sleepByDay = new Map(sleep.map((p) => [p.day, p.value]));
@@ -285,6 +313,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           ["t-composition", "Composition corporelle"],
           ["t-cardio", "Tension, oxygène et respiration"],
           ["t-nuits", "Nuits et air de la chambre"],
+          ["t-seances", "Séances et récupération"],
           ["t-observations", "Observations"],
           ["t-saisie", "Saisir une mesure"],
           ["t-jours", "30 derniers jours"],
@@ -620,6 +649,43 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
               label: `${t.name} · ${AMBIENT_CLASSES[t.deviceClass]}${t.room ? ` · ${t.room}` : ""}`,
             }))}
           />
+        )}
+      </section>
+
+      <section className="panel stack" aria-labelledby="t-seances">
+        <h2 id="t-seances" className="lbl">
+          <span>Séances et récupération</span>
+          <b>{sessionDaysInPeriod}</b>
+        </h2>
+        <p className="tiny soft">
+          {sessionDaysInPeriod} jour{sessionDaysInPeriod > 1 ? "s" : ""} avec une séance faite {periodPhrase} (séances reçues d&apos;Apple
+          Santé ou saisies ; Strava n&apos;est jamais lu ici). Les lendemains de séance face aux autres jours.
+        </p>
+        {recovery.length === 0 ? (
+          <Empty>
+            Pas encore assez de jours : il en faut {MIN_DAYS_PER_GROUP} mesurés après une séance et {MIN_DAYS_PER_GROUP} sans, sur la
+            période choisie.
+          </Empty>
+        ) : (
+          <>
+            <ul className="list" style={{ gap: 6 }}>
+              {recovery.map((r) => (
+                <li key={r.label} className="row" style={{ alignItems: "baseline" }}>
+                  <span>{r.label}</span>
+                  <span className="mono tiny">
+                    après une séance : {r.format(r.split.afterSession.mean)} sur {r.split.afterSession.days} jours
+                    <span style={{ display: "block" }}>
+                      autres jours : {r.format(r.split.otherDays.mean)} sur {r.split.otherDays.days} jours
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="tiny soft">
+              Deux moyennes, pas une explication : l&apos;heure de la séance, son intensité, la veille ou le jour de la semaine ne sont pas
+              pris en compte.
+            </p>
+          </>
         )}
       </section>
 
