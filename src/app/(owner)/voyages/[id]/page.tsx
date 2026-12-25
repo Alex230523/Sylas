@@ -23,6 +23,7 @@ import { countriesByName, countryCodeFromName, countryName } from "@/domains/tra
 import { contactsForDestinations } from "@/domains/crm/geography";
 import { isModuleEnabled } from "@/lib/modules/settings";
 import { countdown, formatDateRange, nightsBetween, PLACE_KIND_LABELS, TRIP_STATUS_LABELS } from "@/domains/travel/format";
+import { budgetInEuroCents, budgetShare, formatMoney, formatRate } from "@/domains/travel/money";
 import { listTripPhotos } from "@/domains/travel/photos";
 import { listPlaces } from "@/domains/travel/places";
 import { companionCandidates, tripCompanions } from "@/domains/travel/companions";
@@ -106,7 +107,10 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const edgeSide = (count: number, day: string) => (count > 0 ? { count, day, dayLabel: formatDayLong(day) } : null);
   const edgeBefore = dated ? edgeSide(trip.edgePhotos.before, addDays(trip.startsOn!, -1)) : null;
   const edgeAfter = dated ? edgeSide(trip.edgePhotos.after, addDays(trip.endsOn!, 1)) : null;
-  const budgetShare = trip.budgetCents ? Math.min(100, Math.round((spending.spentCents / trip.budgetCents) * 100)) : null;
+  // Les dépenses sont en euros (celles du compte) ; le budget se compare à elles en euros, au taux noté s'il est dans une autre monnaie.
+  const budget = { cents: trip.budgetCents, currency: trip.currency, rate: trip.fxRate };
+  const budgetEuros = budgetInEuroCents(budget);
+  const share = budgetShare(spending.spentCents, budget);
 
   return (
     <div className="stack">
@@ -287,18 +291,35 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
 
         <Panel id="budget" title="Budget" aside={<b>{formatCents(spending.spentCents)}</b>} span={5}>
           <div className="stack" style={{ gap: 8 }}>
-            {trip.budgetCents !== null ? (
+            {trip.budgetCents === null ? (
+              <p className="tiny soft">Pas de budget prévu (Modifier le voyage).</p>
+            ) : budgetEuros === null ? (
+              <p className="tiny">
+                {formatCents(spending.spentCents)} dépensés · {formatMoney(trip.budgetCents, trip.currency)} prévus.{" "}
+                <span className="soft">
+                  Pas de taux noté pour cette monnaie : le budget ne se compare pas aux dépenses, qui sont en euros (Modifier le voyage).
+                </span>
+              </p>
+            ) : (
               <>
                 <p className="tiny">
-                  {formatCents(spending.spentCents)} dépensés sur {formatCents(trip.budgetCents)} prévus
-                  {spending.spentCents > trip.budgetCents ? ` · ${formatCents(spending.spentCents - trip.budgetCents)} de dépassement` : ""}
+                  {formatCents(spending.spentCents)} dépensés sur {formatCents(budgetEuros)} prévus
+                  {spending.spentCents > budgetEuros ? ` · ${formatCents(spending.spentCents - budgetEuros)} de dépassement` : ""}
                 </p>
-                <div className="bar" role="img" aria-label={`${budgetShare} % du budget dépensé`}>
-                  <span style={{ "--value": `${budgetShare}%` } as CSSProperties} />
-                </div>
+                {trip.currency !== "EUR" && trip.fxRate !== null && (
+                  <p className="tiny soft" style={{ margin: 0 }}>
+                    Budget de {formatMoney(trip.budgetCents, trip.currency)}, converti au taux que tu as noté (
+                    {formatRate(trip.currency, trip.fxRate)}
+                    {trip.fxOn ? `, le ${formatDay(trip.fxOn)}` : ""}). Les dépenses sont en euros, converties par ta banque le jour de
+                    l&apos;achat.
+                  </p>
+                )}
+                {share !== null && (
+                  <div className="bar" role="img" aria-label={`${share} % du budget dépensé`}>
+                    <span style={{ "--value": `${share}%` } as CSSProperties} />
+                  </div>
+                )}
               </>
-            ) : (
-              <p className="tiny soft">Pas de budget prévu (Modifier le voyage).</p>
             )}
             {spending.linked.length > 0 && (
               <ul className="list" style={{ gap: 6 }}>
@@ -307,6 +328,18 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                     <span>
                       <Link href={`/finances/transactions/${t.itemId}`}>{t.title}</Link>
                       <span className="tiny soft"> · {formatDay(t.bookedOn)}</span>
+                      {spending.shared[t.itemId] && (
+                        <span className="tiny soft">
+                          {" "}
+                          · aussi dans{" "}
+                          {spending.shared[t.itemId]!.map((other, index) => (
+                            <span key={other.id}>
+                              {index > 0 && ", "}
+                              <Link href={`/voyages/${other.id}#budget`}>{other.title}</Link>
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </span>
                     <span className="cluster">
                       <span className="mono tiny">{formatSignedCents(t.amountCents)}</span>
@@ -504,7 +537,11 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               startsOn: trip.startsOn,
               endsOn: trip.endsOn,
               budgetCents: trip.budgetCents,
+              currency: trip.currency,
+              fxRate: trip.fxRate,
+              fxOn: trip.fxOn,
             }}
+            today={today}
           />
         </Panel>
       </div>

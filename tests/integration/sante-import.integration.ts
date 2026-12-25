@@ -128,4 +128,30 @@ describe("import d'un fichier de mesures", () => {
     await expect(runFileImport(db.pool, keyring, { text: "x".repeat(1_000_001), mapping, apply: true }, "owner")).rejects.toThrow();
     expect(await rows()).toBe(before);
   });
+
+  it("importe une mesure par membre à côté du corps entier, sans toucher au poids du jour", async () => {
+    const limbs = {
+      dateColumn: 0,
+      dateFormat: "iso" as const,
+      columns: [
+        { index: 1, kind: "lean_mass" as const, unit: "kg" },
+        { index: 2, kind: "lean_mass" as const, unit: "kg", segment: "left_arm" as const },
+        { index: 3, kind: "lean_mass" as const, unit: "kg", segment: "trunk" as const },
+      ],
+      origin: "Balance Exemple",
+    };
+    const csv = "date,maigre,bras gauche,tronc\n2026-12-12 07:00,59.3,3.4,27.2\n";
+    const report = await runFileImport(db.pool, keyring, { text: csv, mapping: limbs, apply: true }, "owner");
+    expect(report).toMatchObject({ applied: true, created: 3, duplicates: 0 });
+    const stored = (
+      await db.pool.query(`SELECT segment FROM health_observations WHERE kind = 'lean_mass' AND day = '2026-12-12' ORDER BY segment`)
+    ).rows.map((r) => r.segment);
+    expect(stored).toEqual(["", "left_arm", "trunk"]);
+    // Un renvoi identique ne crée rien : la clé d'une observation tient compte du membre.
+    expect(await runFileImport(db.pool, keyring, { text: csv, mapping: limbs, apply: true }, "owner")).toMatchObject({
+      created: 0,
+      unchanged: 3,
+    });
+    expect(await readMetric(db.pool, keyring, "weight", "2026-12-12", "2026-12-12")).toEqual([]);
+  });
 });

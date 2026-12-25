@@ -225,6 +225,13 @@ L'état de départ ci-dessus ne bouge pas ; ce tableau dit ce que chaque étape 
 | C10  | Groupes personnalisés : une liste manuelle de l'annuaire montrée sur la carte (zone, filtre, couleur, importance) ; créer, remplir, renommer, retirer de la carte, supprimer | `contacts-reseau.integration.ts`, `v7-reseau.spec.ts` |
 | C10  | Groupe principal d'une personne de plusieurs groupes, au choix ; aucune proximité, aucun lien ni projet changé                                                               | `crm-reseau.test.ts`, idem                            |
 
+### Étape 16D — importer des contacts (hors V7, demande du 22/12)
+
+| Réf. | Livré                                                                                                     | Preuve                                                      |
+| ---- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| —    | Lecture Excel, CSV, vCard sans dépendance ; colonnes reconnues en trois langues, corrigeables             | `crm-import.test.ts`                                        |
+| —    | Aperçu sans écriture, doublons, choix par ligne, compléter sans remplacer, iCloud sur demande, annulation | `contacts-import.integration.ts`, `contacts-import.spec.ts` |
+
 ### Étape 16C — organiser Mon réseau
 
 | Réf. | Livré                                                                                                                                   | Preuve                                                |

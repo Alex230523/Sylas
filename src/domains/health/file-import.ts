@@ -83,13 +83,20 @@ export async function runFileImport(
     // Une mesure déjà reçue d'une autre source (Apple Santé, saisie) à la même minute n'est pas importée une seconde fois.
     const days = plan.observations.map((o) => localDate(o.measuredAt)).sort();
     const existing = await readObservations(client, keyring, { from: days[0]!, to: days.at(-1)! });
-    const elsewhere = new Set(existing.filter((o) => o.source !== "file").map((o) => `${o.kind}|${minute(o.measuredAt)}`));
-    const fresh = plan.observations.filter((o) => !elsewhere.has(`${o.kind}|${minute(o.measuredAt)}`));
+    const elsewhere = new Set(existing.filter((o) => o.source !== "file").map((o) => `${o.kind}|${o.segment}|${minute(o.measuredAt)}`));
+    const fresh = plan.observations.filter((o) => !elsewhere.has(`${o.kind}|${o.segment}|${minute(o.measuredAt)}`));
     report.duplicates = plan.observations.length - fresh.length;
     const saved = await saveObservations(
       client,
       keyring,
-      fresh.map((o) => ({ kind: o.kind, measuredAt: o.measuredAt, utcOffsetMinutes: null, value: o.value, origin: data.mapping.origin })),
+      fresh.map((o) => ({
+        kind: o.kind,
+        segment: o.segment,
+        measuredAt: o.measuredAt,
+        utcOffsetMinutes: null,
+        value: o.value,
+        origin: data.mapping.origin,
+      })),
       "file",
     );
     Object.assign(report, { created: saved.created, unchanged: saved.unchanged, updated: saved.updated, refused: saved.refused });

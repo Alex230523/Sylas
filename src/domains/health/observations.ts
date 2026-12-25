@@ -90,7 +90,7 @@ export async function saveObservations(
     const weightDays = new Set<string>();
     for (const o of observations) {
       const segment = o.segment ?? "";
-      if (!isValidValue(o.kind, o.value) || Number.isNaN(o.measuredAt.getTime())) {
+      if (!isValidValue(o.kind, o.value, o.segment ?? "") || Number.isNaN(o.measuredAt.getTime())) {
         report.refused++;
         continue;
       }

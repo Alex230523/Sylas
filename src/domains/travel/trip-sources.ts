@@ -2,6 +2,7 @@ import type { Queryable } from "../../lib/db";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import { addDays, startOfLocalDay } from "../../lib/time";
 import type { Sport } from "../sport/format";
+import type { SportPart } from "./sport-totals";
 
 /**
  * Atlas, lot 16 : ce que les autres modules savent d'un voyage.
@@ -53,6 +54,45 @@ export function sportTotals(workouts: readonly TripWorkout[]): SportTotals {
     elevationGainM: workouts.reduce((n, w) => n + (w.elevationGainM ?? 0), 0),
     outdoor: workouts.filter((w) => w.indoor === false || w.hasTrack).length,
   };
+}
+
+/**
+ * Les séances de tous les voyages commencés, par voyage, en une lecture. `null` : module Sport éteint
+ * (aucune séance n'est lue). Mêmes bornes que `tripSport` : du premier au dernier jour, à l'heure de Bruxelles,
+ * sans dépasser aujourd'hui. Des nombres seulement : ni titre, ni trace.
+ */
+export async function allTripsSport(db: Queryable, today: string): Promise<Record<string, SportPart[]> | null> {
+  if (!(await isModuleEnabled(db, "sport"))) return null;
+  const rows = await db.query<{
+    trip_id: string;
+    id: string;
+    day: string;
+    duration_seconds: number | null;
+    distance_m: number | null;
+    elevation_gain_m: number | null;
+  }>(
+    `SELECT t.item_id::text AS trip_id, w.item_id::text AS id, to_char(w.started_at AT TIME ZONE 'Europe/Brussels', 'YYYY-MM-DD') AS day,
+            w.duration_seconds, w.distance_m, w.elevation_gain_m
+       FROM trips t
+       JOIN items ti ON ti.id = t.item_id AND ti.archived_at IS NULL
+       JOIN workouts w ON w.status = 'done'
+        AND w.started_at >= (t.starts_on::timestamp AT TIME ZONE 'Europe/Brussels')
+        AND w.started_at < ((LEAST(t.ends_on, $1::date) + 1)::timestamp AT TIME ZONE 'Europe/Brussels')
+       JOIN items wi ON wi.id = w.item_id AND wi.archived_at IS NULL
+      WHERE t.starts_on IS NOT NULL AND t.ends_on IS NOT NULL AND t.starts_on <= $1::date
+      ORDER BY t.item_id, w.started_at, w.item_id`,
+    [today],
+  );
+  const out: Record<string, SportPart[]> = {};
+  for (const r of rows.rows)
+    (out[r.trip_id] ??= []).push({
+      id: r.id,
+      day: r.day,
+      durationSeconds: r.duration_seconds,
+      distanceM: r.distance_m,
+      elevationGainM: r.elevation_gain_m,
+    });
+  return out;
 }
 
 export async function tripSport(

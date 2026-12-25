@@ -1,6 +1,8 @@
 import { addDays } from "../../lib/time";
 import { countryName } from "./countries";
+import { budgetInEuroCents, distinctSpending, formatBudget, formatMoney, needsRate } from "./money";
 import type { TravelNetwork } from "./network";
+import { distinctSport, sportSummary, type SportPart } from "./sport-totals";
 import { buildTimeline, computeAtlasStats, periodOfYears, type AtlasFacts } from "./stats";
 
 /**
@@ -43,7 +45,16 @@ export type YearReview = {
   missing: { id: ReviewSequenceId; reason: string }[];
 };
 
-export type TripMoney = { tripId: string; title: string; spentCents: number; budgetCents: number | null; currency: string };
+/** Dépensé (toujours en euros) et prévu (dans la monnaie du budget, avec son taux s'il est noté) : voir `money.ts`. */
+export type TripMoney = {
+  tripId: string;
+  title: string;
+  spentCents: number;
+  budgetCents: number | null;
+  currency: string;
+  rate?: number | null;
+  parts?: readonly { id: string; cents: number }[];
+};
 export type ReviewInput = {
   year: number;
   today: string;
@@ -53,12 +64,12 @@ export type ReviewInput = {
   photos: Record<string, { total: number; favorites: number }>;
   /** `null` : pas demandé, ou module Finances éteint. */
   money: TripMoney[] | null;
+  /** Séances de sport par voyage, rapprochées par les dates. `null` ou absent : module Sport éteint, ou pas lu. */
+  sport?: Readonly<Record<string, readonly SportPart[]>> | null;
   custom: ReviewCustomization | null;
 };
 
 const s = (n: number) => (n > 1 ? "s" : "");
-const euros = (cents: number, currency: string) =>
-  new Intl.NumberFormat("fr-BE", { style: "currency", currency, maximumFractionDigits: 0 }).format(cents / 100);
 const day = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "long", timeZone: "UTC" });
 const formatDay = (date: string) => day.format(new Date(`${date}T12:00:00Z`));
 
@@ -126,12 +137,17 @@ export function buildYearReview(input: ReviewInput, options: { shared?: boolean 
 
   if (trips.length) {
     const km = trips.reduce((n, t) => n + t.km, 0);
+    const sportOf = (tripId: string | null) => (tripId && input.sport?.[tripId]) || [];
+    const sport = distinctSport(trips.map((t) => sportOf(t.tripId)));
     built.set("parcours", {
       id: "parcours",
       title: REVIEW_TITLES.parcours,
       lines: [
         `${figure("nights").value} nuit${s(figure("nights").value ?? 0)} en voyage${km ? `, environ ${km} km entre étapes à vol d'oiseau` : ""}.`,
         "Les liaisons entre étapes sont estimées (en pointillés sur une carte) : ce ne sont pas des trajets observés. Deux voyages ne sont pas reliés entre eux.",
+        ...(sport.count
+          ? [`Sport pendant les voyages : ${sportSummary(sport)} (séances rapprochées par les dates, pas par le lieu).`]
+          : []),
       ],
       items: trips.map((t) => ({
         label: t.title,
@@ -140,6 +156,7 @@ export function buildYearReview(input: ReviewInput, options: { shared?: boolean 
           `${t.nights} nuit${s(t.nights)}`,
           t.stops.length ? t.stops.map((stop) => stop.name).join(" ⇢ ") : null,
           t.km ? `≈ ${t.km} km` : null,
+          sportOf(t.tripId).length ? `sport : ${sportSummary(distinctSport([sportOf(t.tripId)]))}` : null,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -226,24 +243,30 @@ export function buildYearReview(input: ReviewInput, options: { shared?: boolean 
   else if (!input.money) missing.push({ id: "budget", reason: "sur demande seulement, et avec le module Finances" });
   else if (!input.money.length) missing.push({ id: "budget", reason: `aucun voyage daté en ${year}` });
   else {
-    const spent = input.money.reduce((n, m) => n + m.spentCents, 0);
+    const budgetOf = (m: TripMoney) => ({ cents: m.budgetCents, currency: m.currency, rate: m.rate ?? null });
+    // Une dépense reliée à deux voyages de l'année ne compte qu'une fois.
+    const { cents: spent, shared: twice } = distinctSpending(input.money.map((m) => m.parts ?? [{ id: m.tripId, cents: m.spentCents }]));
     const planned = input.money.filter((m) => m.budgetCents !== null);
+    const comparable = planned.filter((m) => !needsRate(budgetOf(m)));
+    const unrated = planned.length - comparable.length;
     built.set("budget", {
       id: "budget",
       title: REVIEW_TITLES.budget,
       lines: [
-        `Dépensé (transactions reliées aux voyages) : ${euros(spent, input.money[0]!.currency)}.`,
+        `Dépensé (transactions reliées aux voyages, en euros) : ${formatMoney(spent, "EUR")}.${twice ? ` ${twice} dépense${s(twice)} reliée${s(twice)} à deux voyages : comptée${s(twice)} une fois.` : ""}`,
         planned.length
-          ? `Prévu pour ${planned.length} voyage${s(planned.length)} : ${euros(
-              planned.reduce((n, m) => n + m.budgetCents!, 0),
-              planned[0]!.currency,
-            )}.`
+          ? comparable.length
+            ? `Prévu pour ${comparable.length} voyage${s(comparable.length)} : ${formatMoney(
+                comparable.reduce((n, m) => n + budgetInEuroCents(budgetOf(m))!, 0),
+                "EUR",
+              )}.${unrated ? ` ${unrated} budget${s(unrated)} dans une autre monnaie, sans taux noté : non compté${s(unrated)}.` : ""}`
+            : `${planned.length} budget${s(planned.length)} dans une autre monnaie, sans taux noté : pas de total prévu.`
           : "Aucun budget prévu n'était saisi.",
         "Seules les dépenses reliées à un voyage comptent ; une dépense non reliée n'apparaît pas. Cette séquence n'entre jamais dans la version partageable.",
       ],
       items: input.money.map((m) => ({
         label: m.title,
-        detail: `${euros(m.spentCents, m.currency)}${m.budgetCents !== null ? ` sur ${euros(m.budgetCents, m.currency)} prévus` : ""}`,
+        detail: `${formatMoney(m.spentCents, "EUR")}${m.budgetCents !== null ? ` sur ${formatBudget(budgetOf(m))} prévus` : ""}`,
         href: `/voyages/${m.tripId}#budget`,
       })),
     });

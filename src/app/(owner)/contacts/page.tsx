@@ -261,6 +261,9 @@ export default async function ContactsPage({
             search={directorySearch(params, { tri: undefined, affichage: undefined }).toString()}
             sample={first ? sampleOf(first) : null}
           />
+          <Link className="btn" href="/contacts/importer">
+            Importer
+          </Link>
           <Link className="btn" href={`/contacts/exporter?${back}`}>
             Exporter
           </Link>
