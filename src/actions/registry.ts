@@ -129,6 +129,7 @@ const ACTIONS = {
   "health.observation.add": health.addObservationAction,
   "health.observation.remove": health.removeObservationAction,
   "health.sleep_environment.save": health.saveSleepEnvironmentAction,
+  "health.today_tiles.save": health.saveTodayTilesAction,
   "health.condition.create": health.createConditionAction,
   "health.condition.update": health.updateConditionAction,
   "health.condition.delete": health.deleteConditionAction,

@@ -27,7 +27,10 @@ import { acceptedOverlaps, dismissedOverlapSuggestions, flexibleEvents } from "@
 import { eventsWithSyncTrouble } from "@/domains/calendar/outbox";
 import { slotKey } from "@/lib/overlaps";
 import type { HealthView } from "@/components/today/health-grid";
-import { HEALTH_TILES, healthFrom, healthTiles, sportWeekHealth, type SportWeekHealth } from "@/lib/health-tiles";
+import { HEALTH_TILES, healthFrom, healthTiles, sportWeekHealth, type HealthTileKind, type SportWeekHealth } from "@/lib/health-tiles";
+import { dailyValues } from "@/domains/health/catalog";
+import { observationCoverage, readObservations } from "@/domains/health/observations";
+import { getTodayTiles } from "@/domains/health/today-tiles";
 import { getHealthProfile } from "@/domains/health/dossier";
 import { SportWeekHealthStats } from "@/components/today/sport-week-health";
 import { metricCoverage, readMetric, readSleepHours } from "@/domains/health/metrics";
@@ -801,28 +804,54 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   let health: HealthView | null = null;
   let weekHealth: SportWeekHealth | null = null;
   if (healthOn) {
+    const tileKinds = await getTodayTiles(pool);
     if (isRecentAuth(session.sessionCreatedAt)) {
       try {
         const keyring = getKeyring();
         const from = healthFrom(today);
-        const [vo2max, sleep, restingHr, hrv, steps, weight] = await Promise.all([
-          readMetric(pool, keyring, "vo2max", from, today),
-          readSleepHours(pool, keyring, from, today),
-          readMetric(pool, keyring, "resting_hr", from, today),
-          readMetric(pool, keyring, "hrv", from, today),
+        // Seules les mesures des tuiles choisies sont lues ; les pas et le poids servent aussi à « Sport, cette semaine ».
+        const wanted = (kind: HealthTileKind) => tileKinds.includes(kind);
+        const none: { day: string; value: number }[] = [];
+        const [vo2max, sleep, restingHr, hrv, steps, weight, heartRate, activeEnergy, bodyFat] = await Promise.all([
+          wanted("vo2max") ? readMetric(pool, keyring, "vo2max", from, today) : none,
+          wanted("sleep") ? readSleepHours(pool, keyring, from, today) : none,
+          wanted("resting_hr") ? readMetric(pool, keyring, "resting_hr", from, today) : none,
+          wanted("hrv") ? readMetric(pool, keyring, "hrv", from, today) : none,
           readMetric(pool, keyring, "steps", from, today),
           readMetric(pool, keyring, "weight", from, today),
+          wanted("heart_rate")
+            ? readMetric(pool, keyring, "heart_rate", from, today).then((points) => points.map((p) => ({ day: p.day, value: p.value.avg })))
+            : none,
+          wanted("active_energy") ? readMetric(pool, keyring, "active_energy", from, today) : none,
+          wanted("body_fat_pct")
+            ? readObservations(pool, keyring, { kinds: ["body_fat_pct"], from, to: today }).then((list) =>
+                dailyValues(
+                  "body_fat_pct",
+                  list.filter((o) => o.segment === ""),
+                ).flatMap((p) => (typeof p.value === "number" ? [{ day: p.day, value: p.value }] : [])),
+              )
+            : none,
         ]);
         weekHealth = sportWeekHealth(steps, weight, today, (await getHealthProfile(pool, keyring)).idealWeightKg);
         await audit(pool, { actor: "owner", action: "health.record_viewed", target: "sante", details: { page: "aujourdhui" } });
-        const series = { vo2max, sleep, resting_hr: restingHr, hrv, steps, weight };
+        const series = {
+          vo2max,
+          sleep,
+          resting_hr: restingHr,
+          hrv,
+          steps,
+          weight,
+          heart_rate: heartRate,
+          active_energy: activeEnergy,
+          body_fat_pct: bodyFat,
+        };
         health = {
           state: "open",
           closesAt: new Date(session.sessionCreatedAt.getTime() + RECENT_AUTH_SECONDS * 1000).toISOString(),
           tiles: {
-            semaine: healthTiles(series, today, "semaine"),
-            mois: healthTiles(series, today, "mois"),
-            annee: healthTiles(series, today, "annee"),
+            semaine: healthTiles(series, today, "semaine", tileKinds),
+            mois: healthTiles(series, today, "mois", tileKinds),
+            annee: healthTiles(series, today, "annee", tileKinds),
           },
         };
       } catch {
@@ -830,8 +859,18 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         health = { state: "error" };
       }
     } else {
-      const tracked = (await metricCoverage(pool)).filter((c) => HEALTH_TILES.some((t) => t.kind === c.kind)).length;
-      health = { state: "locked", tracked };
+      // Sans valeur : combien des mesures choisies ont déjà été reçues, et leurs noms.
+      const received = new Set<string>([
+        ...(await metricCoverage(pool)).map((c) => c.kind),
+        ...(await observationCoverage(pool)).map((c) => c.kind),
+      ]);
+      const chosen = HEALTH_TILES.filter((t) => tileKinds.includes(t.kind));
+      health = {
+        state: "locked",
+        tracked: chosen.filter((t) => received.has(t.kind)).length,
+        total: chosen.length,
+        labels: chosen.map((t) => t.label.split(" · ")[0]!),
+      };
     }
   }
 

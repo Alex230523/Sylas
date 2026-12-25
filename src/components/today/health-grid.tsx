@@ -15,22 +15,26 @@ import type { SportPeriod } from "@/lib/today";
  * tuiles et l'heure où la zone se referme.
  */
 export type HealthView =
-  { state: "open"; closesAt: string; tiles: Record<SportPeriod, HealthTile[]> } | { state: "locked"; tracked: number } | { state: "error" };
+  | { state: "open"; closesAt: string; tiles: Record<SportPeriod, HealthTile[]> }
+  /** `total` et `labels` : les tuiles choisies par Alex (leur nombre, leurs noms), jamais une valeur. */
+  | { state: "locked"; tracked: number; total: number; labels: string[] }
+  | { state: "error" };
 
 const COMPARED: Record<SportPeriod, string> = { semaine: "la semaine d'avant", mois: "le mois d'avant", annee: "l'année d'avant" };
 
-const number = (value: number, kind: HealthTile["kind"]) =>
-  value.toLocaleString("fr-BE", { maximumFractionDigits: kind === "vo2max" || kind === "weight" ? 1 : 0 });
+const number = (value: number, tile: HealthTile) => value.toLocaleString("fr-BE", { maximumFractionDigits: tile.digits === 1 ? 1 : 0 });
 
 function valueText(tile: HealthTile, value: number): string {
-  return tile.kind === "sleep" ? formatHours(value) : `${number(value, tile.kind)} ${tile.unit}`;
+  return tile.kind === "sleep" ? formatHours(value) : `${number(value, tile)} ${tile.unit}`;
 }
 
 function deltaText(tile: HealthTile, delta: number): string {
   if (delta === 0) return "stable";
   const sign = delta > 0 ? "+" : "−";
   const size = Math.abs(delta);
-  return tile.kind === "sleep" ? `${sign} ${Math.round(size * 60)} min` : `${sign} ${number(size, tile.kind)} ${tile.unit}`;
+  return tile.kind === "sleep"
+    ? `${sign} ${Math.round(size * 60)} min`
+    : `${sign} ${number(size, tile)} ${tile.unit === "%" ? "pt" : tile.unit}`;
 }
 
 /** La grille 3 × 2, ou le résumé protégé. La zone se referme seule à l'heure dite, sans attendre un rechargement. */
@@ -64,13 +68,14 @@ export function HealthGrid({ health, period }: { health: HealthView; period: Spo
     return (
       <div className="health-locked">
         <p>
-          <strong>{expired ? "La zone santé s'est refermée." : "Mesures protégées."}</strong> VO2 max, sommeil, fréquence au repos,
-          variabilité, pas et poids s&apos;affichent après une reconfirmation de moins de 30 minutes.
+          <strong>{expired ? "La zone santé s'est refermée." : "Mesures protégées."}</strong>{" "}
+          {health.state === "locked" && health.labels.length ? `Tes mesures (${health.labels.join(", ")})` : "Tes mesures"} s&apos;affichent
+          après une reconfirmation de moins de 30 minutes.
         </p>
         {health.state === "locked" && (
           <p className="tiny soft">
             {health.tracked > 0
-              ? `${health.tracked} mesure${health.tracked > 1 ? "s" : ""} sur 6 reçue${health.tracked > 1 ? "s" : ""} ; rien n'est chargé tant que c'est fermé.`
+              ? `${health.tracked} mesure${health.tracked > 1 ? "s" : ""} sur ${health.total} reçue${health.tracked > 1 ? "s" : ""} ; rien n'est chargé tant que c'est fermé.`
               : "Aucune mesure reçue pour l'instant (Réglages › Sport pour brancher Apple Santé)."}
           </p>
         )}
