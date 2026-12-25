@@ -88,11 +88,17 @@ export type TripEdit = {
   startsOn: string | null;
   endsOn: string | null;
   budgetCents: number | null;
+  /** Monnaie du budget ; le taux (euros pour une unité) et son jour ne valent que hors euros. */
+  currency: string;
+  fxRate: number | null;
+  fxOn: string | null;
 };
 
-export function TripEditForm({ trip }: { trip: TripEdit }) {
+export function TripEditForm({ trip, today }: { trip: TripEdit; today: string }) {
   const router = useRouter();
   const { busy, error, notice, run } = useAction();
+  const [currency, setCurrency] = useState(trip.currency);
+  const foreign = currency.trim().toUpperCase() !== "EUR" && currency.trim() !== "";
   return (
     <div className="stack">
       <form
@@ -108,6 +114,9 @@ export function TripEditForm({ trip }: { trip: TripEdit }) {
                   startsOn: optional(data.get("startsOn")),
                   endsOn: optional(data.get("endsOn")),
                   budget: amount(data.get("budget")),
+                  currency: text(data.get("currency")).toUpperCase() || "EUR",
+                  // Un budget en euros n'a pas de taux ; hors euros, une case vide efface le taux.
+                  ...(foreign ? { rate: amount(data.get("rate")), rateOn: optional(data.get("rateOn")) } : {}),
                 },
               }),
             "Voyage enregistré.",
@@ -132,7 +141,7 @@ export function TripEditForm({ trip }: { trip: TripEdit }) {
             <input className="input mono" type="date" name="endsOn" defaultValue={trip.endsOn ?? ""} />
           </label>
           <label className="field">
-            <span>Budget en euros</span>
+            <span>Budget</span>
             <input
               className="input mono"
               name="budget"
@@ -140,7 +149,49 @@ export function TripEditForm({ trip }: { trip: TripEdit }) {
               defaultValue={trip.budgetCents === null ? "" : String(trip.budgetCents / 100).replace(".", ",")}
             />
           </label>
+          <label className="field">
+            <span>Monnaie du budget</span>
+            <input
+              className="input mono"
+              name="currency"
+              required
+              maxLength={3}
+              pattern="[A-Za-z]{3}"
+              autoCapitalize="characters"
+              placeholder="EUR"
+              title="Code à trois lettres : EUR, MAD, USD…"
+              value={currency}
+              onChange={(event) => setCurrency(event.target.value)}
+              style={{ textTransform: "uppercase" }}
+            />
+          </label>
+          {foreign && (
+            <>
+              <label className="field">
+                <span>Taux : 1 {currency.trim().toUpperCase()} vaut combien d&apos;euros ?</span>
+                <input
+                  className="input mono"
+                  name="rate"
+                  inputMode="decimal"
+                  pattern="\s*\d+([.,]\d+)?\s*"
+                  defaultValue={
+                    trip.fxRate === null || trip.currency !== currency.trim().toUpperCase() ? "" : String(trip.fxRate).replace(".", ",")
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>Jour de ce taux</span>
+                <input className="input mono" type="date" name="rateOn" max={today} defaultValue={trip.fxOn ?? ""} />
+              </label>
+            </>
+          )}
         </div>
+        {foreign && (
+          <p className="tiny soft">
+            Les dépenses reliées viennent de ton compte : elles sont en euros. Le taux sert à comparer le budget avec elles ; SYLAS ne va
+            chercher aucun taux ailleurs. Sans jour, c&apos;est celui d&apos;aujourd&apos;hui.
+          </p>
+        )}
         <p className="tiny soft">Changer les dates relit les photos du voyage dans Immich.</p>
         <Feedback error={error} notice={notice} />
         <div className="cluster">

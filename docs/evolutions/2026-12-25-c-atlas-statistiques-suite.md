@@ -17,7 +17,7 @@ Chaque chiffre s'ouvre sur sa méthode et sur les éléments qui le composent, c
 
 - **Capitales** : reconnues au nom seulement. Un lieu nommé autrement que sa ville (un quartier, un monument) n'est pas compté ; une ville homonyme d'une capitale, dans le même pays, le serait à tort. Un pays à plusieurs capitales (Afrique du Sud, Bolivie) compte une fois. Les territoires n'ont pas de ligne.
 - **Méditerranée** : le pays est visité, pas forcément sa côte. Gibraltar et les bases britanniques de Chypre ne sont pas comptés ; la Palestine l'est.
-- **Dépenses** : seulement celles qu'Alex a rattachées à un voyage. Un voyage sans dépense rattachée n'entre ni dans le total ni dans la moyenne, et la méthode dit combien sont dans ce cas. Deux monnaies ne s'additionnent pas : seuls les voyages en euros font le total, les autres sont listés sans conversion. Module Finances éteint : rien n'est lu. Le libellé d'une dépense ne sort jamais.
+- **Dépenses** : seulement celles qu'Alex a rattachées à un voyage. Un voyage sans dépense rattachée n'entre ni dans le total ni dans la moyenne, et la méthode dit combien sont dans ce cas. ~~Deux monnaies ne s'additionnent pas : seuls les voyages en euros font le total.~~ Corrigé le 25/12 ([note](2026-12-25-h-voyages-budget-autre-monnaie.md)) : les dépenses viennent du compte, elles sont toujours en euros et s'additionnent toutes ; seul le budget peut être dans une autre monnaie. Module Finances éteint : rien n'est lu. Le libellé d'une dépense ne sort jamais.
 - **Photos** : SYLAS ne lit que leur nombre. Sans Immich, « indisponible ».
 
 L'assistant (outil « voyages », résumé) rend aussi les capitales et les pays méditerranéens.

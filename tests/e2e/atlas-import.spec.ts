@@ -692,6 +692,49 @@ test("voyage : le sport pendant les dates et l'état de chaque source", async ()
   }
 });
 
+test("voyage : un budget dans une autre monnaie se compare aux dépenses au taux noté", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  const tripId = await createTrip(
+    pool,
+    { title: "Budget Fictif 2022", startsOn: "2022-05-02", endsOn: "2022-05-06", budget: 5000 },
+    "owner",
+  );
+  try {
+    await page.goto(`/voyages/${tripId}`);
+    const budget = page.locator("#budget");
+    const edit = page.locator("#modifier");
+    await expect(budget).toContainText(/sur 5.000,00.€ prévus/);
+    // En euros, pas de case pour le taux.
+    await expect(edit.getByLabel(/^Taux/)).toHaveCount(0);
+
+    await edit.getByLabel("Monnaie du budget").fill("mad");
+    await edit.getByLabel("Taux : 1 MAD vaut combien d'euros ?").fill("0,0925");
+    await edit.getByLabel("Jour de ce taux").fill("2022-04-28");
+    await edit.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await expect(edit.getByText("Voyage enregistré.")).toBeVisible();
+    await expect(budget).toContainText(/sur 462,50.€ prévus/);
+    await expect(budget).toContainText(/Budget de 5.000.MAD/);
+    await expect(budget).toContainText(/1.MAD = 0,0925.€, le jeu\. 28 avr\./);
+    await expect(budget.getByRole("img", { name: "0 % du budget dépensé" })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // Le taux retiré : la page ne compare plus, et le dit.
+    await edit.getByLabel("Taux : 1 MAD vaut combien d'euros ?").fill("");
+    await edit.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await expect(budget).toContainText("Pas de taux noté pour cette monnaie");
+    await expect(budget.getByRole("img")).toHaveCount(0);
+    await page.reload();
+    await expect(edit.getByLabel("Monnaie du budget")).toHaveValue("MAD");
+    await expect(edit.getByLabel("Taux : 1 MAD vaut combien d'euros ?")).toHaveValue("");
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    await removeTrip(pool, tripId, "owner");
+  }
+});
+
 test("importer : sur un écran de téléphone, sans débordement", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/voyages/imports");

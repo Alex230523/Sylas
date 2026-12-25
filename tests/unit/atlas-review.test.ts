@@ -167,6 +167,44 @@ describe("mon année en voyages", () => {
     expect(shared.sequences.flatMap((s) => s.items).some((i) => i.href)).toBe(false);
   });
 
+  it("budget : dépenses en euros comptées une fois, budgets convertis au taux noté, les autres dits « sans taux »", () => {
+    const money = [
+      {
+        tripId: "t1",
+        title: "Cap au sud",
+        spentCents: 40_000,
+        budgetCents: 500_000,
+        currency: "MAD",
+        rate: 0.0925,
+        parts: [{ id: "a", cents: 40_000 }],
+      },
+      {
+        tripId: "t2",
+        title: "Cap au nord",
+        spentCents: 50_000,
+        budgetCents: 2_000_000,
+        currency: "ZAR",
+        parts: [
+          { id: "a", cents: 40_000 },
+          { id: "b", cents: 10_000 },
+        ],
+      },
+      { tripId: "t3", title: "Cap à l'est", spentCents: 0, budgetCents: 30_000, currency: "EUR" },
+    ];
+    const budget = buildYearReview(input({ money })).sequences.find((s) => s.id === "budget")!;
+    const lines = budget.lines.map((l) => l.replace(/\s/g, " "));
+    // 400 € + 500 €, dont 400 € reliés aux deux voyages : 500 €.
+    expect(lines[0]).toContain("en euros) : 500 €.");
+    expect(lines[0]).toContain("1 dépense reliée à deux voyages : comptée une fois.");
+    // 5 000 MAD à 0,0925 = 462,50 € ; plus 300 € : 763 € (arrondi) ; le budget en rands n'a pas de taux.
+    expect(lines[1]).toBe("Prévu pour 2 voyages : 763 €. 1 budget dans une autre monnaie, sans taux noté : non compté.");
+    expect(budget.items.map((i) => i.detail!.replace(/\s/g, " "))).toEqual([
+      "400 € sur 5 000 MAD (≈ 463 €) prévus",
+      "500 € sur 20 000 ZAR, sans taux prévus",
+      "0 € sur 300 € prévus",
+    ]);
+  });
+
   it("garde les choix d'Alex après recalcul, et se passe du carnet et des voyages", () => {
     const custom = { order: ["conclusion", "parcours"], hidden: ["moments"], title: "Le sud", conclusion: "À refaire." };
     const review = buildYearReview(input({ custom }));

@@ -34,7 +34,13 @@ export type JournalFacts = {
     notes: string | null;
   }[];
   days: { day: string; photos: number; cities: string[] }[];
-  spending: { spentCents: number; budgetCents: number | null; currency: string; categories: { name: string; cents: number }[] } | null;
+  spending: {
+    spentCents: number;
+    budgetCents: number | null;
+    currency: string;
+    rate?: number | null;
+    categories: { name: string; cents: number }[];
+  } | null;
   tickets: JournalTicket[];
 };
 
@@ -79,6 +85,7 @@ export async function journalFacts(
             spentCents: spending.spentCents,
             budgetCents: trip.budgetCents,
             currency: trip.currency,
+            rate: trip.fxRate,
             categories: [...byCategory.entries()]
               .map(([name, cents]) => ({ name, cents }))
               .filter((c) => c.cents > 0)

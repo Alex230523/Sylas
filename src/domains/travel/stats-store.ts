@@ -14,8 +14,8 @@ export async function loadStatsExtras(db: Queryable, today: string): Promise<Sta
   const photos = await tripPhotoCounts(db);
   if (!(await isModuleEnabled(db, "finances"))) return { money: null, photos };
   const trips = (
-    await db.query<{ id: string; budget_cents: string | null; currency: string }>(
-      `SELECT t.item_id::text AS id, t.budget_cents::text, t.currency FROM trips t JOIN items i ON i.id = t.item_id
+    await db.query<{ id: string; budget_cents: string | null; currency: string; fx_rate: string | null }>(
+      `SELECT t.item_id::text AS id, t.budget_cents::text, t.currency, t.fx_rate::text FROM trips t JOIN items i ON i.id = t.item_id
         WHERE i.archived_at IS NULL AND t.starts_on IS NOT NULL AND t.starts_on <= $1::date`,
       [today],
     )
@@ -27,6 +27,9 @@ export async function loadStatsExtras(db: Queryable, today: string): Promise<Sta
       spentCents: spending.spentCents,
       budgetCents: trip.budget_cents === null ? null : Number(trip.budget_cents),
       currency: trip.currency,
+      rate: trip.fx_rate === null ? null : Number(trip.fx_rate),
+      // Sans libellé : seulement de quoi ne pas compter deux fois une dépense reliée à deux voyages.
+      parts: spending.linked.map((t) => ({ id: t.itemId, cents: -t.amountCents })),
     };
   }
   return { money, photos };

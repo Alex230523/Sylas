@@ -72,8 +72,8 @@ export async function tripPhotoCounts(db: Queryable): Promise<Record<string, { t
 export async function yearTripMoney(db: Queryable, year: number, today: string): Promise<TripMoney[] | null> {
   if (!(await isModuleEnabled(db, "finances"))) return null;
   const trips = (
-    await db.query<{ id: string; title: string; budget_cents: string | null; currency: string }>(
-      `SELECT t.item_id::text AS id, i.title, t.budget_cents::text, t.currency FROM trips t JOIN items i ON i.id = t.item_id
+    await db.query<{ id: string; title: string; budget_cents: string | null; currency: string; fx_rate: string | null }>(
+      `SELECT t.item_id::text AS id, i.title, t.budget_cents::text, t.currency, t.fx_rate::text FROM trips t JOIN items i ON i.id = t.item_id
         WHERE i.archived_at IS NULL AND t.starts_on <= $2::date AND t.starts_on <= $3::date AND t.ends_on >= $1::date
         ORDER BY t.starts_on, i.title`,
       [`${year}-01-01`, `${year}-12-31`, today],
@@ -88,6 +88,8 @@ export async function yearTripMoney(db: Queryable, year: number, today: string):
       spentCents: spending.spentCents,
       budgetCents: trip.budget_cents === null ? null : Number(trip.budget_cents),
       currency: trip.currency,
+      rate: trip.fx_rate === null ? null : Number(trip.fx_rate),
+      parts: spending.linked.map((t) => ({ id: t.itemId, cents: -t.amountCents })),
     });
   }
   return money;
