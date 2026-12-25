@@ -104,12 +104,15 @@ test("trier, regrouper, replier, choisir un compte ; le choix tient au retour", 
   await page.goto("/messages");
   await expect(list().getByRole("combobox", { name: /^Trier/ })).toHaveValue("nom");
   await expect(list().getByRole("combobox", { name: /^Regrouper/ })).toHaveValue("projet");
+  // Le numéro du compte dépend de ceux déjà relevés : on le lit sur la ligne.
+  await list().locator("summary").filter({ hasText: "Sans projet" }).waitFor();
+  const zoeAccount = /WhatsApp, compte \d+/.exec((await rows().filter({ hasText: "Zoé" }).textContent()) ?? "")![0];
   await list()
     .getByRole("button", { name: /^Filtres/ })
     .click();
   await list()
     .getByRole("combobox", { name: /^Compte/ })
-    .selectOption({ label: "WhatsApp, compte 2" });
+    .selectOption({ label: zoeAccount });
   await expect(rows()).toHaveCount(1);
   await expect(rows()).toContainText("Zoé");
   await list().getByRole("button", { name: "Réinitialiser" }).click();
