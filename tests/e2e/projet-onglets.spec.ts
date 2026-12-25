@@ -107,7 +107,8 @@ test("les onglets ne montrent que leur sujet, sans recharger la page", async () 
   await expect(notes.getByRole("link", { name: "Feuille de route" })).toBeVisible();
   await expect(page.locator("section[aria-labelledby='pw-roadmap-notes']").getByRole("listitem")).toHaveCount(3);
 
-  await tabs.getByRole("button", { name: /^Mails/ }).click();
+  // V7 15B : l'onglet Communication réunit les mails, les discussions et les groupes.
+  await tabs.getByRole("button", { name: /^Communication/ }).click();
   await expect(region(/^Mails rangés dans ce projet/)).toBeVisible();
   await expect(notes).toBeHidden();
   await expect(region(/^Mails rangés dans ce projet/).getByRole("link", { name: "Tous les mails de Volte" })).toHaveAttribute(

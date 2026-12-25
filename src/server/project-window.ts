@@ -16,6 +16,7 @@ import { listHubApps, listHubEntries } from "@/domains/hub/hub";
 import { listPeople } from "@/domains/crm/people";
 import { listTasks } from "@/domains/tasks/tasks";
 import { getNote, listNotes } from "@/domains/notes/notes";
+import { threadsForProject } from "@/domains/messages/threads";
 import { listConversations } from "@/domains/mail/conversations";
 import { listDocuments } from "@/domains/documents/documents";
 import { formatAgo } from "@/components/format";
@@ -48,7 +49,7 @@ import {
 import { companyRevenue, repoSummary, supportRequests } from "@/domains/business/app-activity";
 import { tasksFromDeadlines } from "@/domains/tasks/deadlines";
 import { buildActivity, type ProjectActivity } from "./project-activity";
-import { getPool } from "./runtime";
+import { getKeyring, getPool } from "./runtime";
 
 /**
  * Ce qu'une fenêtre de projet montre (lot 14B), lu une fois pour la page
@@ -140,6 +141,8 @@ export type ProjectWindowData = {
   /** Les derniers fils de mails rangés dans le projet ; null si le module Mails est éteint. */
   mails: { mailId: string; subject: string; from: string; receivedAt: string; unread: boolean }[] | null;
   mailsTotal: number;
+  /** Discussions et groupes du projet (15B) ; null si le module Messages est éteint. */
+  threads: Awaited<ReturnType<typeof threadsForProject>> | null;
   /** Les derniers documents rangés dans le projet ; null si le module Documents est éteint. */
   documents: { id: string; title: string; category: string; day: string | null }[] | null;
   documentsTotal: number;
@@ -177,6 +180,7 @@ export async function loadProjectWindow(
   const crmOn = modules.find((m) => m.id === "crm")?.enabled ?? false;
   const notesOn = modules.find((m) => m.id === "notes")?.enabled ?? false;
   const mailsOn = modules.find((m) => m.id === "mails")?.enabled ?? false;
+  const messagesOn = modules.find((m) => m.id === "messages")?.enabled ?? false;
   const documentsOn = modules.find((m) => m.id === "documents")?.enabled ?? false;
   // Les blocs propres à certains projets (défraiements, financements, versements) : project-card.ts.
   const features = PROJECT_FEATURES[contextId] ?? {};
@@ -218,10 +222,11 @@ export async function loadProjectWindow(
       [...tasks, ...waitingTasks].map((t) => t.id),
     ),
   ]);
-  // Onglets Mails et Documents : les derniers rangés dans le projet, sans rien déchiffrer (pas de trousseau ici).
+  // Onglets Communication et Documents : les derniers rangés dans le projet ; seul le nom des conversations est déchiffré.
   const roadmapNote = notes?.find((n) => isRoadmapTitle(n.title)) ?? null;
-  const [mailList, documentList, roadmapBody] = await Promise.all([
+  const [mailList, threads, documentList, roadmapBody] = await Promise.all([
     mailsOn ? listConversations(pool, { view: "tout", projectId: contextId, limit: 8 }) : null,
+    messagesOn ? threadsForProject(pool, getKeyring(), contextId) : null,
     documentsOn ? listDocuments(pool, { contextId }, null, today) : null,
     roadmapNote ? getNote(pool, roadmapNote.id) : null,
   ]);
@@ -491,6 +496,7 @@ export async function loadProjectWindow(
         }))
       : null,
     mailsTotal: mailList?.total ?? 0,
+    threads,
     documents: documentList
       ? documentList.documents.slice(0, 8).map((d) => ({ id: d.id, title: d.title, category: d.category, day: d.documentDate }))
       : null,

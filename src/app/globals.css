@@ -8804,7 +8804,7 @@ tr[aria-current="true"] td {
 }
 .tabbed[data-tab="ensemble"] [data-tabs]:not([data-tabs~="ensemble"]),
 .tabbed[data-tab="taches"] [data-tabs]:not([data-tabs~="taches"]),
-.tabbed[data-tab="mails"] [data-tabs]:not([data-tabs~="mails"]),
+.tabbed[data-tab="communication"] [data-tabs]:not([data-tabs~="communication"]),
 .tabbed[data-tab="documents"] [data-tabs]:not([data-tabs~="documents"]),
 .tabbed[data-tab="notes"] [data-tabs]:not([data-tabs~="notes"]),
 .tabbed[data-tab="finances"] [data-tabs]:not([data-tabs~="finances"]) {
@@ -12236,6 +12236,7 @@ strong.pw-amount {
 .project-page .pw-content > .pw-fold,
 .project-page .pw-content > .pw-activity,
 .project-page .pw-content > .pw-tab > .pw-section,
+.project-page .pw-content > .pw-tab > .pw-part > .pw-section,
 .project-page .pw-content > .pw-tab > .pw-fold,
 .project-page .pw-content > .pw-tab > .pw-activity {
   padding: 22px 24px;

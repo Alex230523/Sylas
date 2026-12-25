@@ -3,9 +3,21 @@
 import { RemoveShared } from "./share";
 import { MessageComposer } from "./message-composer";
 import { MessageLinks, type Option } from "./links";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CHANNELS, conversations, initialFilter, type Conversation, type Filter } from "@/domains/messages/inbox";
+import {
+  categoriesOf,
+  GROUPING_LABELS,
+  GROUPINGS,
+  groupConversations,
+  SORT_LABELS,
+  sortConversations,
+  SORTS,
+  type Grouping,
+  type Sort,
+} from "@/domains/messages/arrange";
+import { ThreadAssociation } from "./thread-association";
 import { SlackWaitingActions } from "../today/slack-waiting";
 import { Avatar } from "../hud";
 import { SplitPane, type PaneFormat } from "../split-pane";
@@ -78,7 +90,14 @@ export function MessageInbox({
   const [done, setDone] = useState<{ text: string; undo: () => Promise<unknown> } | null>(null);
   const [failure, setFailure] = useState("");
   const router = useRouter();
-  const rows = conversations(items, filters);
+  const categoryLabels = useMemo(
+    () => new Map(categoryOptions.flatMap((s) => s.categories.map((c) => [c.id, c.label] as const))),
+    [categoryOptions],
+  );
+  const [arrangement, arrange] = useArrangement();
+  const rows = sortConversations(conversations(items, filters), arrangement.sort, categoryLabels);
+  const sections = groupConversations(rows, arrangement.group, categoryLabels);
+  const accounts = [...new Map(items.flatMap((i) => (i.account && i.accountId ? [[i.accountId, i.account] as const] : [])))];
   // Aucune conversation présélectionnée (MSG6) : sans choix d'Alex, la surface de droite montre le résumé.
   // Lue, une conversation quitte la vue « Non lus » : elle reste ouverte sous les yeux d'Alex jusqu'à ce qu'il en change.
   const [opened, setOpened] = useState<Conversation | null>(null);
@@ -124,7 +143,7 @@ export function MessageInbox({
       setFailure((e as Error).message);
     }
   };
-  const badges = [filters.kind, filters.task, filters.channel, filters.personId, filters.contextId, filters.deadline].filter(
+  const badges = [filters.kind, filters.task, filters.channel, filters.personId, filters.contextId, filters.accountId].filter(
     (v) => v && v !== "all",
   ).length;
   function update(values: Partial<Filter>) {
@@ -212,18 +231,49 @@ export function MessageInbox({
                   ))}
                 </select>
               </label>
-              <label>
-                <input type="checkbox" checked={!!filters.deadline} onChange={(e) => update({ deadline: e.target.checked })} /> Échéances en
-                premier
-              </label>
+              {accounts.length > 0 && (
+                <label className="field">
+                  Compte
+                  <select className="select" value={filters.accountId ?? ""} onChange={(e) => update({ accountId: e.target.value })}>
+                    <option value="">Tous</option>
+                    {accounts.map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <button className="btn" onClick={() => update(initialFilter)}>
                 Réinitialiser
               </button>
             </div>
           </div>
+          <div className={styles.arrange}>
+            <label className="field">
+              <span>Trier</span>
+              <select className="select" value={arrangement.sort} onChange={(e) => arrange({ sort: e.target.value as Sort })}>
+                {SORTS.map((s) => (
+                  <option key={s} value={s}>
+                    {SORT_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Regrouper</span>
+              <select className="select" value={arrangement.group} onChange={(e) => arrange({ group: e.target.value as Grouping })}>
+                {GROUPINGS.map((g) => (
+                  <option key={g} value={g}>
+                    {GROUPING_LABELS[g]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <div className={styles.meta}>
             <span aria-live="polite">
-              {rows.length} à traiter · {filters.deadline ? "Échéances ↑" : "Plus récents ↓"}
+              {rows.length} conversation{rows.length > 1 ? "s" : ""}
             </span>
             <button className="btn" onClick={() => router.refresh()}>
               Actualiser
@@ -258,58 +308,65 @@ export function MessageInbox({
             </p>
           )}
           <div className={styles.rows}>
-            {rows.map((row) => (
-              <SwipeRow
-                key={row.key}
-                row={row}
-                gestures={gestures}
-                current={row.key === active?.key}
-                onOpen={() => {
-                  setSelected(row.key);
-                  setOpened(row);
-                }}
-                onGesture={(what) => void gesture(row, what)}
-              >
-                <RowAvatar row={row} />
-                <span className={styles.summary} data-unread={row.unread ? "" : undefined}>
-                  <strong>
-                    {row.pinned && (
-                      <span className={styles.pin} aria-label="Épinglée">
-                        📌{" "}
+            {sections.map((section) => (
+              <ListSection key={section.key} label={section.label} count={section.rows.length}>
+                {section.rows.map((row) => (
+                  <SwipeRow
+                    key={row.key}
+                    row={row}
+                    gestures={gestures}
+                    current={row.key === active?.key}
+                    onOpen={() => {
+                      setSelected(row.key);
+                      setOpened(row);
+                    }}
+                    onGesture={(what) => void gesture(row, what)}
+                  >
+                    <RowAvatar row={row} />
+                    <span className={styles.summary} data-unread={row.unread ? "" : undefined}>
+                      <strong>
+                        {row.pinned && (
+                          <span className={styles.pin} aria-label="Épinglée">
+                            📌{" "}
+                          </span>
+                        )}
+                        {row.person || row.sender}
+                        {row.favorite && (
+                          <span className={styles.star} aria-label="Favori">
+                            {" "}
+                            ★
+                          </span>
+                        )}
+                      </strong>
+                      {row.context && <span>{[row.context, ...(row.otherContexts ?? [])].join(" · ")}</span>}
+                      <span>
+                        {row.account ?? row.channel} · {row.channel !== "Slack" ? row.place : row.kind === "dm" ? "Privé" : row.place}
                       </span>
-                    )}
-                    {row.person || row.sender}
-                    {row.favorite && (
-                      <span className={styles.star} aria-label="Favori">
-                        {" "}
-                        ★
-                      </span>
-                    )}
-                  </strong>
-                  {row.context && <span>{[row.context, ...(row.otherContexts ?? [])].join(" · ")}</span>}
-                  <span>
-                    {row.channel} · {row.channel !== "Slack" ? row.place : row.kind === "dm" ? "Privé" : row.place}
-                  </span>
-                  <span>{row.excerpt || "Message sans texte"}</span>
-                </span>
-                <span className={styles.time}>
-                  <span title={stamp.format(row.received)}>{row.age}</span>
-                  {row.due && (
-                    <b>
-                      {row.due < today ? "En retard · " : row.due === today ? "Aujourd’hui · " : "Avant le "}
-                      {row.due.split("-").reverse().join("/")}
-                    </b>
-                  )}
-                  {row.taskId && <span>Tâche liée</span>}
-                  {row.unread ? (
-                    <b className={styles.unread} aria-label={`${row.unread} non lu${row.unread > 1 ? "s" : ""}`}>
-                      {row.unread}
-                    </b>
-                  ) : (
-                    row.messages > 1 && <b>{row.messages} messages</b>
-                  )}
-                </span>
-              </SwipeRow>
+                      {arrangement.group === "categorie" && (row.categories?.length ?? 0) > 1 && (
+                        <span>Aussi : {categoriesOf(row, categoryLabels).slice(1).join(", ")}</span>
+                      )}
+                      <span>{row.excerpt || "Message sans texte"}</span>
+                    </span>
+                    <span className={styles.time}>
+                      <span title={stamp.format(row.received)}>{row.age}</span>
+                      {row.due && (
+                        <b>
+                          {row.due < today ? "En retard · " : row.due === today ? "Aujourd’hui · " : "Avant le "}
+                          {row.due.split("-").reverse().join("/")}
+                        </b>
+                      )}
+                      {row.taskId && <span>Tâche liée</span>}
+                      {row.unread ? (
+                        <b className={styles.unread} aria-label={`${row.unread} non lu${row.unread > 1 ? "s" : ""}`}>
+                          {row.unread}
+                        </b>
+                      ) : (
+                        row.messages > 1 && <b>{row.messages} messages</b>
+                      )}
+                    </span>
+                  </SwipeRow>
+                ))}
+              </ListSection>
             ))}
           </div>
           {rows.length === 0 && (
@@ -386,6 +443,9 @@ export function MessageInbox({
                 </div>
               </header>
               {active.threadId && <OtherThreads current={active} items={items} onSwitch={(key) => setSelected(key)} />}
+              {active.threadId && !active.contextId && !active.privateMode && (
+                <ThreadAssociation key={"projet/" + active.threadId} threadId={active.threadId} />
+              )}
               {active.threadId ? (
                 <ThreadConversation
                   key={active.threadId}
@@ -462,6 +522,45 @@ export function MessageInbox({
         </section>
       </SplitPane>
     </div>
+  );
+}
+
+/** Le tri et le regroupement choisis, gardés dans ce navigateur : on les retrouve en revenant de Contacts. */
+const ARRANGE_KEY = "sylas.messages.liste";
+function useArrangement() {
+  const [value, setValue] = useState<{ sort: Sort; group: Grouping }>({ sort: "recent", group: "aucun" });
+  useEffect(() => {
+    try {
+      // Lu après l'hydratation : le serveur ne connaît pas ce choix.
+      const saved = JSON.parse(window.localStorage.getItem(ARRANGE_KEY) ?? "null") as { sort?: Sort; group?: Grouping } | null;
+      if (saved && SORTS.includes(saved.sort!) && GROUPINGS.includes(saved.group!))
+        queueMicrotask(() => setValue({ sort: saved.sort!, group: saved.group! }));
+    } catch {
+      // Stockage refusé ou illisible : l'ordre habituel.
+    }
+  }, []);
+  const change = (patch: Partial<typeof value>) => {
+    const next = { ...value, ...patch };
+    setValue(next);
+    try {
+      window.localStorage.setItem(ARRANGE_KEY, JSON.stringify(next));
+    } catch {
+      // Stockage refusé : le choix vaut pour cette page.
+    }
+  };
+  return [value, change] as const;
+}
+
+/** Une section repliable ; sans regroupement, la liste telle quelle. */
+function ListSection({ label, count, children }: { label: string; count: number; children: ReactNode }) {
+  if (!label) return <>{children}</>;
+  return (
+    <details className={styles.section} open>
+      <summary>
+        {label} <span className="tiny soft">{count}</span>
+      </summary>
+      {children}
+    </details>
   );
 }
 

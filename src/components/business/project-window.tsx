@@ -5,7 +5,7 @@ import { localDate } from "@/lib/time";
 import { signed } from "@/domains/business/project-card";
 import { Empty } from "../hud";
 import { SwitchButtons, Switcher, TabButtons, TabSwitcher } from "../switcher";
-import { DocumentsBlock, MailsBlock, PayoutMonthsBlock, RoadmapBlock, SinceVisitBlock, TechBlock } from "./project-extras";
+import { DocumentsBlock, CommunicationBlock, PayoutMonthsBlock, RoadmapBlock, SinceVisitBlock, TechBlock } from "./project-extras";
 import { formatDay, formatTime } from "../format";
 import { ProjectDescription, ProjectSettingsControls, WindowOpened } from "./forms";
 import { PayoutsBlock } from "./project-payouts";
@@ -31,7 +31,15 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
   const tabs = [
     { id: "ensemble", label: "Vue d'ensemble" },
     { id: "taches", label: "Tâches", count: data.todo.length },
-    ...(data.mails ? [{ id: "mails", label: "Mails", count: data.mailsTotal }] : []),
+    ...(data.mails || data.threads
+      ? [
+          {
+            id: "communication",
+            label: "Communication",
+            count: data.mailsTotal + (data.threads ? data.threads.directTotal + data.threads.groupsTotal : 0),
+          },
+        ]
+      : []),
     ...(data.documents ? [{ id: "documents", label: "Documents", count: data.documentsTotal }] : []),
     ...(data.notes ? [{ id: "notes", label: "Notes", count: data.notesTotal }] : []),
     ...(hasFinances ? [{ id: "finances", label: "Finances" }] : []),
@@ -177,9 +185,9 @@ export function ProjectWindow({ data, asPage }: { data: ProjectWindowData; asPag
                 </div>
               </>
             )}
-            {data.mails && (
-              <div className="pw-tab" data-tabs="mails">
-                <MailsBlock data={data} />
+            {(data.mails || data.threads) && (
+              <div className="pw-tab" data-tabs="communication">
+                <CommunicationBlock data={data} />
               </div>
             )}
             {data.documents && (

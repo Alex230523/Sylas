@@ -12,7 +12,7 @@ import { getConnector } from "@/connectors/store";
 import { SLACK_CONNECTOR_ID } from "@/connectors/slack-accounts";
 import { listSlackWaiting } from "@/domains/mail/slack";
 import { fromSlack, fromThread } from "@/domains/messages/inbox";
-import { getThread, listThreads } from "@/domains/messages/threads";
+import { accountNames, getThread, listThreads } from "@/domains/messages/threads";
 import { MessageInbox } from "@/components/messages/inbox";
 import { formatAgo } from "@/components/format";
 import { RelayLine } from "@/components/messages/relay";
@@ -57,7 +57,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const slack = await getConnector(db, SLACK_CONNECTOR_ID);
   const params = await searchParams;
   const { contact, partage } = params;
-  const [rows, shared, threads, contacts, all, relay, categories, alerts, rules] = await Promise.all([
+  const [rows, shared, threads, contacts, all, relay, categories, alerts, rules, accounts] = await Promise.all([
     slack?.enabled ? listSlackWaiting(db, { limit: 201 }) : Promise.resolve([]),
     listShared(db, getKeyring()),
     // Conversations durables relevées par le Mac (contrat 2). Celles de Slack attendent l'écran du fil (étape 05) :
@@ -69,6 +69,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     listCategories(db),
     alertSettings(db),
     listAlertRules(db),
+    accountNames(db),
   ]);
   // Un lien direct (message enregistré, recherche) peut viser une conversation plus ancienne que les 200 dernières.
   const direct = /^[0-9a-f-]{36}$/i.test(params.fil ?? "") ? params.fil!.toLowerCase() : null;
@@ -84,6 +85,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     .sort((a, b) => b.received - a.received)
     .map((row) => ({
       ...row,
+      account: accounts.get(row.accountId ?? ""),
       person: names.get(row.personId ?? ""),
       photo: row.kind === "dm" && !row.privateMode ? photos.get(row.personId ?? "") : undefined,
       context: contexts.find((c) => c.id === row.contextId)?.label,

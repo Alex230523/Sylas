@@ -64,6 +64,7 @@ describe("Conversations durables : parties pures", () => {
       archived: false,
       categories: [],
       otherProjects: [],
+      accountId: "compte",
     };
     expect(fromThread(thread)).toMatchObject({
       kind: "group",
