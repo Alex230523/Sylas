@@ -29,7 +29,7 @@ const stamp = new Intl.DateTimeFormat("fr-BE", {
 });
 // L'avatar partagé de Mails, Messages et Contacts (Communication V7, étape 03).
 function RowAvatar({ row }: { row: Conversation }) {
-  return <Avatar name={row.sender} channel={row.channel} />;
+  return <Avatar name={row.sender} photo={row.photo} channel={row.channel} />;
 }
 
 export function MessageInbox({

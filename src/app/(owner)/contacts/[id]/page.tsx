@@ -6,6 +6,7 @@ import { formatAgo, formatDateTime, formatDay, formatDayLong } from "@/component
 import { Avatar, ContextChip, Empty, Panel, TabLinks, Tag } from "@/components/hud";
 import { FavoriteButton } from "@/components/crm/favorite-button";
 import { LinkManager } from "@/components/items/link-manager";
+import { PersonPhoto } from "@/components/crm/person-photo";
 import { PersonForm } from "@/components/crm/person-form";
 import { CompletionQueue, UndoFieldChange } from "@/components/crm/completion-queue";
 import { listFieldChanges, listQueue } from "@/domains/crm/completion";
@@ -55,6 +56,7 @@ import { personEvents } from "@/domains/calendar/event-links";
 import { PersonEventForm } from "@/components/crm/person-events";
 import { formatBirthday, INTERACTION_KINDS, nextBirthday, RELATIONSHIP_KINDS } from "@/domains/crm/format";
 import { listInteractions } from "@/domains/crm/interactions";
+import { photoOf } from "@/domains/crm/photos";
 import { getPerson } from "@/domains/crm/people";
 import { isFavorite, searchDirectory } from "@/domains/crm/directory";
 import { directoryFilter, directorySearch, type DirectoryParams } from "@/domains/crm/directory-query";
@@ -162,6 +164,7 @@ export default async function PersonPage({
   if (query["rendez-vous"] && z.uuid().safeParse(query["rendez-vous"]).success)
     redirect(`/agenda/evenements/${query["rendez-vous"]}/preparer`);
   const today = localDate();
+  const photo = await photoOf(pool, id);
   const back = directorySearch(query).toString();
   // Venue de l'annuaire (même sans filtre) : la fiche montre ses voisins et sait y revenir.
   const fromDirectory = back.length > 0 || query.depuis === "annuaire";
@@ -999,7 +1002,7 @@ export default async function PersonPage({
             {neighbours.people.map((n) => (
               <li key={n.id}>
                 <Link href={`/contacts/${n.id}?${carry}`} aria-current={n.id === person.id ? "page" : undefined}>
-                  <Avatar name={n.displayName} size={32} />
+                  <Avatar name={n.displayName} photo={n.photo} size={32} />
                   <span className="truncate">{n.displayName}</span>
                 </Link>
               </li>
@@ -1013,7 +1016,7 @@ export default async function PersonPage({
             <Link href={backHref}>← Retour à l&apos;annuaire</Link>
           </p>
           <div className="person-identity">
-            <Avatar name={person.displayName} size={56} />
+            <PersonPhoto personId={person.id} name={person.displayName} photo={photo.url} chosen={photo.chosen} />
             <div style={{ minWidth: 0 }}>
               <h1 className="person-name">
                 {person.displayName}

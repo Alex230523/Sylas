@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { photosOf } from "./photos";
 import type { Actor } from "../../lib/audit/audit";
 import { listContexts } from "../../lib/contexts/contexts";
 import { isProjectContext } from "../../lib/contexts/projects";
@@ -36,6 +37,8 @@ export type NetworkNode = {
   kind: "me" | "person" | "mention";
   label: string;
   initials: string;
+  /** Adresse de sa photo, si elle en a une. */
+  photo?: string | null;
   x: number;
   y: number;
   level: Level | null;
@@ -151,6 +154,10 @@ async function collectSignals(db: Queryable, now: Date) {
     ),
     listContexts(db),
   ]);
+  const photos = await photosOf(
+    db,
+    people.rows.map((p) => p.item_id),
+  );
   const projects = new Map(contexts.filter(isProjectContext).map((c) => [c.id, c]));
   const byPerson = <T extends Record<string, unknown>>(rows: T[], key: keyof T) => {
     const map = new Map<string, T[]>();
@@ -216,6 +223,7 @@ async function collectSignals(db: Queryable, now: Date) {
           : suggestion.reasons;
       return {
         row: p,
+        photo: photos.get(p.item_id) ?? null,
         level,
         manual: manual !== null,
         suggestion,
@@ -254,6 +262,7 @@ const nodeOf = (p: Awaited<ReturnType<typeof collectSignals>>["people"][number],
   kind: "person",
   label: p.row.title,
   initials: initials(p.row.title),
+  photo: p.photo,
   x,
   y,
   level: p.level,

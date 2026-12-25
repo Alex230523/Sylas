@@ -5,6 +5,7 @@ import { emitEvent } from "../../lib/events/events";
 import { notify } from "../../lib/notifications/notifications";
 import { syncAddressBookList } from "./address-books";
 import { applyRemoteCard, readStoredAddresses, removeLocalCopy } from "./people";
+import { readStoredPhotos } from "./photos";
 import { ContactsAuthError, type CardWriteResult, type ContactsRemote, type RemoteCard, type RemoteCardRef } from "./remote";
 import { contactFingerprint, parseVCard } from "./vcard";
 
@@ -82,6 +83,7 @@ export async function pullContacts(
 ): Promise<SyncCounts> {
   // V7 C9 : rattrapage des adresses des fiches déjà relevées (lecture de la vCard gardée, rien vers iCloud).
   await readStoredAddresses(client);
+  await readStoredPhotos(client);
   const books = await remote.listAddressBooks();
   await syncAddressBookList(client, connectorId, books, options.actor);
   const infoByUrl = new Map(books.map((b) => [b.url, b]));

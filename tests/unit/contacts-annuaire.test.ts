@@ -23,6 +23,7 @@ const entry = (over: Partial<DirectoryEntry>): DirectoryEntry => ({
   lastExchangeAt: null,
   lastMetAt: null,
   nextMeetingAt: null,
+  photo: null,
   createdAt: new Date("2026-01-01"),
   birthday: null,
   nextBirthday: null,

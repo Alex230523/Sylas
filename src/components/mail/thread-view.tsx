@@ -28,6 +28,8 @@ export type ThreadMessageView = {
   text: string | null;
   attachments: { name: string; type: string; size: string | null }[];
   removedRemotely: boolean;
+  /** Photo de l'expéditeur, si son adresse désigne une seule fiche. */
+  photo: string | null;
   sync: { state: "synced" | "pending" | "failed"; error: string | null };
   /** Envoyé par Alex : jamais à « marquer lu », et le nom affiché est le destinataire. */
   outgoing: boolean;
@@ -183,7 +185,7 @@ function ThreadMessage({
         </p>
       )}
       <div className="thread-head">
-        <Avatar name={name} size={36} />
+        <Avatar name={name} photo={m.photo} size={36} />
         <div className="grow" style={{ minWidth: 0 }}>
           <p className="thread-from">
             {m.from ? (

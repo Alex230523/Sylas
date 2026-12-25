@@ -255,6 +255,12 @@ function extraMoves(): Record<string, { table: string; column: string; guard: st
     },
     "crm_links.from_person_id": { table: "crm_links", column: "from_person_id", guard: "t.to_person_id IS DISTINCT FROM $1" },
     "crm_links.to_person_id": { table: "crm_links", column: "to_person_id", guard: "t.from_person_id IS DISTINCT FROM $1" },
+    // Communication V7, étape 14B : une photo suit si la fiche gardée n'en a pas de la même provenance.
+    "crm_person_photos.person_item_id": {
+      table: "crm_person_photos",
+      column: "person_item_id",
+      guard: "NOT EXISTS (SELECT 1 FROM crm_person_photos x WHERE x.person_item_id = $1 AND x.source = t.source)",
+    },
     "crm_mentions.person_item_id": { table: "crm_mentions", column: "person_item_id", guard: "true" },
     "crm_identities.person_item_id": {
       table: "crm_identities",

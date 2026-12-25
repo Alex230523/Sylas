@@ -26,6 +26,7 @@ export type RecapView = {
     kind: "thread" | "slack";
     threadId: string | null;
     title: string;
+    photo: string | null;
     platform: string;
     group: boolean;
     lastAt: string;
@@ -226,7 +227,7 @@ export function MessageRecap({
             return (
               <li key={c.key} className="recap-card">
                 <div className="recap-card-head">
-                  <Avatar name={c.title} channel={c.platform} />
+                  <Avatar name={c.title} photo={c.photo} channel={c.platform} />
                   <div className="grow" style={{ minWidth: 0 }}>
                     <h3 className="recap-card-title truncate">{c.title}</h3>
                     <p className="tiny muted">

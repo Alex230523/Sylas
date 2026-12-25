@@ -10,6 +10,7 @@ import { importLinkedinConnections, setPersonLinkedin } from "../domains/crm/lin
 import { decideDuplicate, duplicateDecisionSchema, mergeInputSchema, mergePeople, undoMerge } from "../domains/crm/merge";
 import { decideQueueItem, queueDecisionSchema, undoChangeSchema, undoFieldChange } from "../domains/crm/completion";
 import { groupImportanceInput, proximityInput, setGroupImportance, setProximity } from "../domains/crm/network";
+import { photoInput, removePhoto, setPhoto } from "../domains/crm/photos";
 import { defineAction } from "./action";
 
 /**
@@ -246,6 +247,27 @@ export const undoFieldChangeAction = defineAction({
 });
 
 /** Communication V7, étape 09B : placer une personne sur une couronne de « Mon réseau » (placement privé). */
+/** La photo d'une personne (V7, étape 14B) : choisie par Alex seul, elle ne quitte pas SYLAS. */
+export const setPhotoAction = defineAction({
+  name: "crm.photo.set",
+  module: "crm",
+  summary: "Mettre une photo sur la fiche d'une personne",
+  effect: "update",
+  agents: "forbidden",
+  input: photoInput,
+  run: ({ db, actor }, input) => setPhoto(db, input, actor),
+});
+
+export const removePhotoAction = defineAction({
+  name: "crm.photo.remove",
+  module: "crm",
+  summary: "Retirer la photo choisie pour une personne",
+  effect: "delete",
+  agents: "forbidden",
+  input: z.object({ id: z.uuid() }),
+  run: ({ db, actor }, input) => removePhoto(db, input.id, actor),
+});
+
 export const setProximityAction = defineAction({
   name: "crm.network.proximity",
   module: "crm",
