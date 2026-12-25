@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Panel } from "@/components/hud";
 import { PrintButton } from "@/components/print-button";
 import { MapImageLinks } from "@/components/travel/map-image";
+import { ReviewVideoButton } from "@/components/travel/review-video";
 import { YearReviewPlayer, YearReviewSettings } from "@/components/travel/year-review";
 import { localDate } from "@/lib/time";
 import { loadAtlasFacts } from "@/domains/travel/atlas";
@@ -86,6 +87,13 @@ export default async function YearReviewPage({
         {!shared &&
           (wantBudget ? <Link href={query({})}>Retirer le budget</Link> : <Link href={query({ budget: "1" })}>Ajouter le budget</Link>)}
         <PrintButton label="Imprimer ou enregistrer en PDF" />
+        <ReviewVideoButton
+          key={`video-${year}-${shared}-${wantBudget}`}
+          title={review.title}
+          year={year}
+          sequences={review.sequences}
+          mapHref={`/api/voyages/export?format=svg&cadrage=lieux&annee=${year}${shared ? "&partage=1" : ""}`}
+        />
       </nav>
       <div className="g">
         <Panel id="lecture" title="Lire" span={12}>

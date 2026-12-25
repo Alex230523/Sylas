@@ -174,8 +174,9 @@ export default async function TravelImportsPage() {
           </div>
           <p className="tiny soft" style={{ margin: "8px 0 0" }}>
             Les couleurs sont celles que tu as réglées sur la carte. Contours des pays : Natural Earth (domaine public), à petite échelle —
-            les très petits pays n&apos;ont pas de contour, et une carte très resserrée montre des côtes simplifiées. La carte d&apos;une
-            seule année se télécharge depuis <Link href="/voyages/bilan">Mon année</Link>.
+            les très petits pays n&apos;ont pas de contour, et une carte très resserrée montre des côtes simplifiées. Les frontières sont
+            celles de cette source, qui dessine la situation de fait : un territoire disputé peut y apparaître rattaché à un pays. La carte
+            d&apos;une seule année se télécharge depuis <Link href="/voyages/bilan">Mon année</Link>.
           </p>
         </Panel>
         <Panel id="historique" title="Historique des lots" aside={<b>{batches.length}</b>} span={12}>

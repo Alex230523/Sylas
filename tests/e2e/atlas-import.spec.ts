@@ -365,6 +365,39 @@ test("réseau et bilan : un accompagnant noté, la personne placée une fois, le
   await expect(page.locator("#accompagnants")).toContainText("Personne de noté");
 });
 
+test("bilan : la vidéo s'enregistre dans le navigateur, s'arrête sur demande, et la carte de l'année se télécharge", async () => {
+  test.setTimeout(180_000);
+  await page.goto("/voyages/bilan?annee=2025&partage=1");
+  const bar = page.getByRole("navigation", { name: "Année et version du bilan" });
+  await expect(bar.getByRole("link", { name: "SVG carte de 2025, expurgée" })).toHaveAttribute(
+    "href",
+    "/api/voyages/export?format=svg&cadrage=lieux&annee=2025&partage=1",
+  );
+  const record = bar.getByRole("button", { name: /^Enregistrer la vidéo \(\d+ s\)$/ });
+  await expect(record).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Arrêtée en route : aucun fichier.
+  await record.click();
+  await expect(bar.getByRole("status")).toContainText("Enregistrement :");
+  await bar.getByRole("button", { name: "Arrêter" }).click();
+  await expect(bar.getByText("Enregistrement arrêté : aucun fichier n'a été gardé.")).toBeVisible();
+  await expect(record).toBeEnabled();
+
+  // Menée au bout : un vrai fichier vidéo, fabriqué sur place.
+  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), record.click()]);
+  expect(download.suggestedFilename()).toMatch(/^sylas-bilan-2025\.(webm|mp4)$/);
+  // Gardée à côté des captures, pour pouvoir la regarder après un passage de tests.
+  await download.saveAs("test-results/atlas-bilan-2025.video");
+  const video = readFileSync((await download.path())!);
+  // WebM commence par l'en-tête EBML ; MP4 porte « ftyp » à l'octet 4.
+  const webm = video.subarray(0, 4).toString("hex") === "1a45dfa3";
+  const mp4 = video.subarray(4, 8).toString("latin1") === "ftyp";
+  expect(webm || mp4).toBe(true);
+  expect(video.length).toBeGreaterThan(30_000);
+  await expect(bar.getByText("Vidéo prête : regarde tes téléchargements.")).toBeVisible();
+});
+
 test("importer : un réimport ne refait rien, l'annulation dit d'abord ce qu'elle ferait", async () => {
   await page.goto("/voyages/imports");
   await page.getByLabel(/Fichiers exportés de Pin Traveler/).setInputFiles(FILES);
