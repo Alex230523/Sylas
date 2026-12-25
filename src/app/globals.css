@@ -6472,7 +6472,11 @@ tr[aria-current="true"] td {
   flex-direction: column;
   gap: 8px;
   box-shadow: var(--shadow);
-  /* Posé sur la page : un fond plein sous la teinte d'alerte, sinon le texte derrière transparaît. */
+  /* Posé sur la page : un fond plein, sinon le texte derrière transparaît. */
+  background: var(--panel);
+}
+/* Rouge seulement pour une vraie erreur : une mise à jour ou une coupure de réseau ne sont pas des pannes. */
+.error-toast[data-kind="critical"] {
   background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--panel);
 }
 .error-toast p {

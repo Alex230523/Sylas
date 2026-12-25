@@ -208,6 +208,8 @@ export default defineConfig({
     { name: "v7-recette", testMatch: "v7-recette.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Projet ouvert : onglets, dernière visite, feuille de route, versements par mois.
     { name: "projet-onglets", testMatch: "projet-onglets.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Filet de sécurité : code périmé après une mise à jour, avis du navigateur, coupure de réseau.
+    { name: "mise-a-jour-code", testMatch: "mise-a-jour-code.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11A : spam, blocage, désabonnement, règles de classement, tous les résultats.
     { name: "v7-mails-regles", testMatch: "v7-mails-regles.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 13A : signature mise en forme, « Mon style personnel ».
