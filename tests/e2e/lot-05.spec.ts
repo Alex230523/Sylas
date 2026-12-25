@@ -570,6 +570,11 @@ test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qu
   await page.reload();
   await expect(page.getByRole("heading", { name: "Appareils de santé", level: 1 })).toBeVisible();
 
+  // Fiches de compatibilité : ce que disent les marques, daté et sourcé, jamais présenté comme un essai.
+  const compat = page.getByRole("region", { name: /^Avant d'acheter/ });
+  await expect(compat.getByText(/Ce ne sont pas des essais/)).toBeVisible();
+  await expect(compat.getByRole("link", { name: "Renpho Health sur l'App Store" })).toHaveAttribute("rel", /noopener/);
+
   // Une fiche est une note : sans mesure reçue sous son nom, elle ne se dit pas branchée.
   const add = page.getByRole("region", { name: "Noter un appareil" });
   await add.getByLabel("Nom que tu lui donnes").fill("Tensiomètre du salon");
