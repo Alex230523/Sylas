@@ -3,7 +3,7 @@
 - **Date** : 25 décembre 2026
 - **Branche** : `claude/sante-frequence-cardiaque`, partie de `main` à `ed3cfa4`
 - **Demande d'Alex** : « 1 oui » le 25 décembre 2026 (garder par jour le plus bas, la moyenne et le plus haut). Décision : [ADR 0062](../decisions/0062-frequence-cardiaque-du-jour.md).
-- **Migration** : `202612250949_sante_frequence_cardiaque` (une sorte de plus acceptée par `health_metrics` ; aucune donnée touchée).
+- **Migration** : `202612251125_sante_frequence_cardiaque` (une sorte de plus acceptée par `health_metrics` ; aucune donnée touchée). Renommée le 25/12 : fusionnée à la même minute que `202612250949_contacts_operations_proches`, les deux portaient le même numéro et le migrateur refusait de démarrer ; elle n'avait été appliquée nulle part.
 
 ## Ce qui change
 
