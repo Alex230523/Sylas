@@ -4,6 +4,7 @@ import { Panel } from "@/components/hud";
 import { localDate } from "@/lib/time";
 import { loadAtlasFacts } from "@/domains/travel/atlas";
 import { countryName } from "@/domains/travel/countries";
+import { loadStatsExtras } from "@/domains/travel/stats-store";
 import { computeAtlasStats, periodOfYears, type Figure, type FigureItem } from "@/domains/travel/stats";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -65,14 +66,14 @@ function FigureRow({ figure }: { figure: Figure }) {
 export default async function TravelStatsPage({ searchParams }: { searchParams: Promise<{ de?: string; a?: string }> }) {
   await requireOwnerPage();
   const today = localDate();
-  const facts = await loadAtlasFacts(getPool());
-  const all = computeAtlasStats(facts, { today });
+  const [facts, extras] = await Promise.all([loadAtlasFacts(getPool()), loadStatsExtras(getPool(), today)]);
+  const all = computeAtlasStats(facts, { today, extras });
   const { de, a } = await searchParams;
   const year = (value: string | undefined) => (value && /^\d{4}$/.test(value) ? Number(value) : null);
   const from = year(de);
   const to = year(a) ?? from;
   const period = from !== null && to !== null ? periodOfYears(from, to) : null;
-  const stats = period ? computeAtlasStats(facts, { today, period }) : all;
+  const stats = period ? computeAtlasStats(facts, { today, period, extras }) : all;
   const years = all.years.map((y) => y.year);
   const c = all.coverage;
 
@@ -133,7 +134,7 @@ export default async function TravelStatsPage({ searchParams }: { searchParams: 
           </p>
         </Panel>
         {stats.sections.map((section) => (
-          <Panel key={section.id} id={section.id} title={section.title} span={section.id === "a-venir" ? 12 : 6}>
+          <Panel key={section.id} id={section.id} title={section.title} span={section.id === "en-plus" ? 12 : 6}>
             <ul className="list" style={{ gap: 6 }}>
               {section.figures.map((figure) => (
                 <FigureRow key={figure.id} figure={figure} />

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { daysBetween, isLocalDate } from "../../lib/time";
 import { countryCodeFromName, isCountryCode } from "./countries";
 import type { PlaceKind } from "./format";
+import { normName } from "./names";
 import { haversineKm } from "./geo";
 
 /**
@@ -125,15 +126,7 @@ export type ParsedExport = {
   groups: PinGroups;
 };
 
-/** « L’Île », « L'ile » et « l ile » se valent ; les lettres non latines sont gardées. */
-export function normName(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
+export { normName } from "./names";
 
 const sha = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
