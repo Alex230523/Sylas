@@ -26,7 +26,7 @@ const FILE_NAME = MIGRATION_FILE_NAME;
 const LOCK_KEY = 5_141_700_042; // arbitraire, propre à SYLAS
 
 /**
- * La première exception au numéro unique. Ces trois migrations du module Messages ont été écrites
+ * La seule exception au numéro unique. Ces trois migrations du module Messages ont été écrites
  * sur le Mac d'Alex en même temps que 0059_remarques_ecartees, 0060_vo2_max et
  * 0061_chevauchements_acceptes sur GitHub, et appliquées en production le 18/12/2026 sous ces
  * noms. Le nom est l'identité d'une migration dans `schema_migrations` : les garder évite de
@@ -41,16 +41,15 @@ export const SHARED_LEGACY_NUMBERS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Autre exception, d'une autre nature : deux migrations horodatées créées à la même minute sur deux branches.
- * `202612250949_sante_frequence_cardiaque` (#232) porte le numéro de `202612250949_contacts_operations_proches`
- * (#231), fusionnée juste avant. `db:check` compare une branche à `main` : chacune était seule de son numéro
- * quand il l'a regardée, et il n'a pas vu la collision. Une fois sur `main`, un nom ne se change plus (il a pu
- * être appliqué) : les deux restent, sous leur nom. Elles sont indépendantes — l'une touche les tables des
- * contacts, l'autre la contrainte de `health_metrics` — donc l'ordre entre elles est indifférent.
- * Cette liste ne doit pas grandir : `db:check` est à relancer après toute mise à jour de la branche sur `main`.
+ * Deux migrations créées à la même minute sur deux branches, fusionnées le 25/12/2026 à quelques secondes d'écart (#231,
+ * #232) : la CI de l'une n'a pas pu voir l'autre. Publiées, elles gardent leur nom. Elles ne touchent aucune table commune
+ * (contacts d'un côté, `health_metrics` de l'autre) : leur ordre, celui du nom, est sans effet. Seule cette paire exacte
+ * est admise ; un troisième fichier de la même minute reste refusé.
  */
-export const SHARED_SAME_MINUTE: ReadonlySet<string> = new Set(["202612250949_sante_frequence_cardiaque.sql"]);
-const SHARED_NUMBERS = (name: string) => SHARED_LEGACY_NUMBERS.has(name) || SHARED_SAME_MINUTE.has(name);
+export const SAME_MINUTE_PAIR: readonly [string, string] = [
+  "202612250949_contacts_operations_proches.sql",
+  "202612250949_sante_frequence_cardiaque.sql",
+];
 
 export type MigrationFile = { name: string; checksum: string; sql: string };
 export type MigrationState = { name: string; state: "applied" | "pending" | "modified" | "unknown" };
@@ -71,10 +70,10 @@ export function checkMigrationNames(names: readonly string[]): string[] {
       throw new Error(`Nom de migration invalide : ${name} (attendu AAAAMMJJHHMM_sujet.sql en minuscules, créé par npm run db:new)`);
     }
     const prefix = match[1] as string;
-    // Une exception nommée ne prend pas le numéro : une seule AUTRE migration peut le porter.
-    if (SHARED_NUMBERS(name)) continue;
     const owner = owners.get(prefix);
-    if (owner) {
+    // La liste est triée : le premier de la paire est toujours lu avant le second.
+    const pair = owner === SAME_MINUTE_PAIR[0] && name === SAME_MINUTE_PAIR[1];
+    if (owner && !pair && !(SHARED_LEGACY_NUMBERS.has(name) || SHARED_LEGACY_NUMBERS.has(owner))) {
       throw new Error(`Numéro de migration en double : ${prefix} (${owner} et ${name}). Recréer la plus récente avec npm run db:new.`);
     }
     owners.set(prefix, name);

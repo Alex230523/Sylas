@@ -160,6 +160,52 @@ test("carte : filtres par pays, année et statut, gardés dans l'adresse, sans f
   await expect(status).toHaveText("6 lieux sur la carte.");
 });
 
+test("carte : couleurs par statut, palette fermée, gardées et remises d'origine", async () => {
+  await page.goto("/voyages/carte");
+  const form = page.getByRole("form", { name: "Couleurs de la carte" });
+  const root = page.locator("div.stack").first();
+  const custom = (name: string) => root.evaluate((el, n) => (el as HTMLElement).style.getPropertyValue(n), name);
+  expect(await custom("--atlas-visited")).toBe("var(--accent)");
+  await expect(form.getByRole("button", { name: "Enregistrer les couleurs" })).toBeDisabled();
+  await expect(form.getByRole("button", { name: "Couleurs d'origine" })).toBeDisabled();
+
+  // Deux statuts de la même couleur : refusé avant l'envoi.
+  await form.getByRole("combobox", { name: "visité", exact: true }).selectOption("gris");
+  await expect(form.getByRole("alert")).toContainText("Deux statuts ont la même couleur");
+  await expect(form.getByRole("button", { name: "Enregistrer les couleurs" })).toBeDisabled();
+
+  await form.getByRole("combobox", { name: "visité", exact: true }).selectOption("vert");
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await form.getByRole("button", { name: "Enregistrer les couleurs" }).click();
+  await expect(page.getByText("Couleurs enregistrées.")).toBeVisible();
+  await expect.poll(() => custom("--atlas-visited")).toBe("var(--success)");
+  await expectNoA11yViolations(page);
+  await page.reload();
+  expect(await custom("--atlas-visited")).toBe("var(--success)");
+  await expect(form.getByRole("combobox", { name: "visité", exact: true })).toHaveValue("vert");
+  // La relecture de la chronologie suit le même réglage.
+  await page.goto("/voyages/chronologie");
+  expect(
+    await page
+      .locator("div.stack")
+      .first()
+      .evaluate((el) => (el as HTMLElement).style.getPropertyValue("--atlas-visited")),
+  ).toBe("var(--success)");
+
+  // Le serveur refuse aussi un doublon et une couleur hors palette.
+  const put = (body: unknown) =>
+    page.request.put("/api/voyages/carte/couleurs", { data: body, headers: { origin: new URL(page.url()).origin } });
+  const all = { visited: "vert", confirmed: "azur", planned: "violet", to_confirm: "gris", wishlist: "ambre" };
+  expect((await put({ colors: { ...all, confirmed: "vert" } })).status()).toBe(400);
+  expect((await put({ colors: { ...all, visited: "#ff0000" } })).status()).toBe(400);
+
+  await page.goto("/voyages/carte");
+  await form.getByRole("button", { name: "Couleurs d'origine" }).click();
+  await expect(page.getByText("Couleurs d'origine remises.")).toBeVisible();
+  await expect.poll(() => custom("--atlas-visited")).toBe("var(--accent)");
+  await expect(form.getByRole("combobox", { name: "visité", exact: true })).toHaveValue("bleu");
+});
+
 test("statistiques et chronologie : chaque chiffre s'ouvre, les lieux sans date restent hors des années", async () => {
   await page.goto("/voyages/statistiques");
   await expect(page.getByRole("heading", { name: "Statistiques", level: 1 })).toBeVisible();

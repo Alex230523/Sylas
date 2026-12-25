@@ -436,6 +436,8 @@ export const EVENT_SCHEMAS = {
   "travel.import_deposited": z.object({ files: count, pending: z.boolean() }),
   "travel.watch_changed": z.object({ paused: z.boolean() }),
   // Atlas · rappels : la sorte de rappel, jamais un titre ni un nom.
+  // Atlas · couleurs de la carte : un réglage d'affichage, aucun contenu.
+  "travel.map_colors_changed": z.object({ reset: z.boolean() }),
   "travel.reminder_sent": z.object({ kind: z.enum(["before_departure", "after_return", "to_confirm"]) }),
   // Lot 6 · Hall of Fame (ADR 0031) : jamais un titre, un lieu ni un prix.
   "hof.ticket_filed": z.object({ category: ticketCategory, source: z.enum(["manual", "mail"]) }),
@@ -775,6 +777,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.import_deposited": "Voyages : export déposé par le Mac",
   "travel.watch_changed": "Voyages : dossier surveillé suspendu ou repris",
   "travel.reminder_sent": "Voyages : rappel de l'atlas",
+  "travel.map_colors_changed": "Voyages : couleurs de la carte modifiées",
   "hof.ticket_filed": "Hall of Fame : billet rangé",
   "hof.booking_read": "Hall of Fame : réservation lue",
   "hof.trophy_earned": "Hall of Fame : trophée gagné",

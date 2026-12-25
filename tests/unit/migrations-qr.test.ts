@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { readMigrationFiles, SHARED_LEGACY_NUMBERS, SHARED_SAME_MINUTE } from "@/lib/db/migrations";
+import { readMigrationFiles, SAME_MINUTE_PAIR, SHARED_LEGACY_NUMBERS } from "@/lib/db/migrations";
 import { qrMatrix, qrPath } from "@/lib/qr";
 
 /** Règles des migrations SQL (db/README.md) et encodeur QR du TOTP. */
@@ -17,18 +17,17 @@ function folder(files: Record<string, string>): string {
 
 describe("migrations du dépôt", () => {
   // Le doublon est refusé par readMigrationFiles, sauf les trois migrations Messages appliquées
-  // en production sous les numéros 0059 à 0061 (ADR 0054), et celle de la fréquence cardiaque, créée à la
-  // même minute qu'une migration des contacts sur une autre branche ; les nouvelles portent l'heure UTC.
-  it("sont rangées dans l'ordre, à partir de 0001, sans autre doublon que les exceptions nommées", async () => {
+  // en production sous les numéros 0059 à 0061 (ADR 0054) ; les nouvelles portent l'heure UTC.
+  it("sont rangées dans l'ordre, à partir de 0001, sans autre doublon que les trois Messages et la paire du 25/12", async () => {
     const files = await readMigrationFiles(MIGRATIONS);
     expect(files.length).toBeGreaterThanOrEqual(7);
     const prefixes = files.map((file) => file.name.slice(0, file.name.indexOf("_")));
     expect(prefixes[0]).toBe("0001");
     const shared = files.filter((f) => SHARED_LEGACY_NUMBERS.has(f.name)).map((f) => f.name);
     expect(shared).toEqual([...SHARED_LEGACY_NUMBERS]);
-    expect(files.filter((f) => SHARED_SAME_MINUTE.has(f.name)).map((f) => f.name)).toEqual([...SHARED_SAME_MINUTE]);
+    expect(files.map((f) => f.name)).toEqual(expect.arrayContaining([...SAME_MINUTE_PAIR]));
     const others = files
-      .filter((f) => !SHARED_LEGACY_NUMBERS.has(f.name) && !SHARED_SAME_MINUTE.has(f.name))
+      .filter((f) => !SHARED_LEGACY_NUMBERS.has(f.name) && f.name !== SAME_MINUTE_PAIR[1])
       .map((f) => f.name.slice(0, f.name.indexOf("_")));
     others.slice(1).forEach((p, index) => expect(p.length > others[index]!.length || p > others[index]!).toBe(true));
     expect(files.every((f) => /^(\d{4}|\d{12})_/.test(f.name))).toBe(true);

@@ -23,6 +23,8 @@ import { localDate } from "../lib/time";
 import { addCompanion, companionInputSchema, removeCompanion } from "../domains/travel/companions";
 import { applyPinTravelerImport, importInputSchema, importOptionsSchema, undoImportBatch } from "../domains/travel/pin-traveler-import";
 import { applyDeposit, depositExport, depositInputSchema, dismissDeposit, setWatchPaused } from "../domains/travel/pin-traveler-deposits";
+import { saveMapColors } from "../domains/travel/map-colors";
+import { mapColorsInput } from "../domains/travel/map-palette";
 import { importRides } from "../domains/travel/rides";
 import { reviewCustomizationSchema, saveReviewCustomization, yearSchema } from "../domains/travel/year-review-store";
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
@@ -347,4 +349,15 @@ export const pauseWatchAction = defineAction({
   agents: "validation",
   input: z.object({ paused: z.boolean() }),
   run: ({ db, actor }, input) => setWatchPaused(db, input.paused, actor),
+});
+
+/** Atlas : un choix d'Alex sur son propre écran. Aucun agent n'y touche. */
+export const mapColorsAction = defineAction({
+  name: "travel.map.colors",
+  module: "voyages",
+  summary: "Choisir les couleurs de la carte par statut de lieu (ou revenir à celles d'origine)",
+  effect: "update",
+  agents: "forbidden",
+  input: mapColorsInput,
+  run: ({ db, actor }, input) => saveMapColors(db, input, actor),
 });
