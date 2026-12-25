@@ -17,7 +17,7 @@ import {
   summarizeOrigins,
   type OriginSummary,
 } from "@/domains/health/devices";
-import { MEASURES } from "@/domains/health/catalog";
+import { MEASURES, OBSERVATION_KINDS } from "@/domains/health/catalog";
 import { COMPAT_CHECKED_ON, DEVICE_COMPAT, EVIDENCE_LABELS } from "@/domains/health/device-compat";
 import { readObservations } from "@/domains/health/observations";
 import { getKeyring, getPool } from "@/server/runtime";
@@ -64,6 +64,11 @@ export default async function DevicesPage() {
     readObservations(pool, keyring, { from: addDays(today, -729), to: today }),
   ]);
   const origins = summarizeOrigins(observations);
+  // ADR 0065 : les mesures pour lesquelles un appareil peut faire foi (une tension se lit prise par prise : pas de valeur du jour).
+  const authorityKinds = OBSERVATION_KINDS.filter((kind) => kind !== "blood_pressure").map((kind) => ({
+    kind,
+    label: MEASURES[kind].label,
+  }));
   const named = origins.filter((o): o is OriginSummary & { origin: string } => o.origin !== null && o.source !== "manual");
   const closesAt = new Date(session.sessionCreatedAt.getTime() + RECENT_AUTH_SECONDS * 1000);
 
@@ -124,13 +129,16 @@ export default async function DevicesPage() {
                       ? ` Coût récurrent : ${d.recurringCost}${d.renewsOn ? `, prochaine échéance le ${formatDay(d.renewsOn)}` : ""}.`
                       : ""}
                   </p>
+                  {d.authoritativeFor.length > 0 && (
+                    <p className="tiny">Fait foi pour : {d.authoritativeFor.map((k) => MEASURES[k].label.toLowerCase()).join(", ")}.</p>
+                  )}
                   {d.notes && <p className="tiny">{d.notes}</p>}
                   <details>
                     <summary className="tiny" style={{ cursor: "pointer" }}>
                       Modifier<span className="sr"> : {d.alias}</span>
                     </summary>
                     <div className="stack" style={{ marginTop: 8 }}>
-                      <DeviceForm device={d} origins={named.map((o) => o.origin)} />
+                      <DeviceForm device={d} origins={named.map((o) => o.origin)} kinds={authorityKinds} />
                       <div>
                         <DeleteRecordButton url={`/api/medical/devices/${d.id}`} label={`la fiche « ${d.alias} » (ses mesures restent)`} />
                       </div>
@@ -183,7 +191,7 @@ export default async function DevicesPage() {
         <h2 id="t-ajouter" className="lbl">
           <span>Noter un appareil</span>
         </h2>
-        <DeviceForm origins={named.map((o) => o.origin)} />
+        <DeviceForm origins={named.map((o) => o.origin)} kinds={authorityKinds} />
       </section>
 
       <section className="panel stack" aria-labelledby="t-chemins">

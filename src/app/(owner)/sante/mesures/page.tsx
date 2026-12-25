@@ -30,6 +30,7 @@ import { afterSessionSplit, MIN_DAYS_PER_GROUP } from "@/domains/health/session-
 import { workoutFacts } from "@/domains/sport/workouts";
 import { getSleepEnvironment, MIN_NIGHTS_PER_HALF, nightHalves, sleepEnvironmentReport } from "@/domains/health/sleep-environment";
 import { AMBIENT_CLASSES, listTrackedSensors } from "@/domains/home/sensor-history";
+import { preferAuthority, readAuthority } from "@/domains/health/authority";
 import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
 import { lastIgnoredDetails } from "@/domains/sport/apple-health";
 import { describeIgnored } from "@/domains/sport/health-export";
@@ -132,21 +133,26 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const yearAgo = addDays(today, -364);
   const all = await readObservations(pool, keyring, { from: wideFrom < yearAgo ? wideFrom : yearAgo, to: today });
   const observations = all.filter((o) => o.day >= addDays(today, -364));
+  // ADR 0065 : pour la valeur d'un jour, la source qui fait foi compte seule quand elle a mesuré ce jour-là.
+  // Le tableau « à leur heure » et les prises de tension gardent tout.
+  const authority = await readAuthority(pool, keyring);
+  const ruled = preferAuthority(all, authority);
+  const ruledYear = ruled.filter((o) => o.day >= addDays(today, -364));
   const comparisonOf = (kind: ObservationKind) =>
     previousFrom &&
     comparePeriods(
       dailyValues(
         kind,
-        all.filter((o) => o.kind === kind && o.segment === ""),
+        ruled.filter((o) => o.kind === kind && o.segment === ""),
       ).flatMap((p) => (typeof p.value === "number" ? [{ day: p.day, value: p.value }] : [])),
       previousFrom,
       chartFrom,
       chartTo,
     );
-  const ofKind = (kind: ObservationKind) => observations.filter((o) => o.kind === kind && o.segment === "");
+  const ofKind = (kind: ObservationKind) => ruledYear.filter((o) => o.kind === kind && o.segment === "");
   const bodyKinds = BODY_KINDS.filter((kind) => ofKind(kind).length > 0);
   const cardioKinds = CARDIO_KINDS.filter((kind) => ofKind(kind).length > 0);
-  const pressures = ofKind("blood_pressure");
+  const pressures = observations.filter((o) => o.kind === "blood_pressure" && o.segment === "");
   const hasSegments = observations.some((o) => o.segment !== "");
   const ignoredLast = await lastIgnoredDetails(pool, keyring);
   const [sleep, weight, readiness, sleepChart, hrvChart, rhrChart, batteryChart, ...scalars] = await Promise.all([
@@ -428,6 +434,14 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           </Empty>
         ) : (
           <>
+            {authority.size > 0 && (
+              <p className="tiny soft">
+                Source qui fait foi :{" "}
+                {[...authority.entries()].map(([kind, origin]) => `${MEASURES[kind].label.toLowerCase()} → « ${origin} »`).join(" ; ")}. Un
+                jour où elle a mesuré, sa valeur compte seule ; les autres restent dans « Observations à leur heure ». Réglage dans{" "}
+                <Link href="/sante/appareils">Santé › Appareils</Link>.
+              </p>
+            )}
             <p className="tiny soft">
               La graisse et la masse maigre d&apos;une balance sont des estimations par impédance (BIA) : la tendance compte plus
               qu&apos;une pesée. Un pourcentage et une masse ne s&apos;additionnent pas. Ce n&apos;est pas un avis médical.

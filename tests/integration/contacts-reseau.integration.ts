@@ -3,7 +3,16 @@ import { createItem } from "@/lib/items/items";
 import { listEvents } from "@/lib/events/events";
 import { addLink, addPersonRole, createMention } from "@/domains/crm/identities";
 import { recordEncounter } from "@/domains/crm/encounters";
-import { directLinks, myNetwork, personNetwork, refreshSuggestions, setGroupImportance, setProximity } from "@/domains/crm/network";
+import {
+  answerPlacementQuestion,
+  arrangeNetwork,
+  directLinks,
+  myNetwork,
+  personNetwork,
+  refreshSuggestions,
+  setGroupImportance,
+  setProximity,
+} from "@/domains/crm/network";
 import { createPerson } from "@/domains/crm/people";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -84,7 +93,7 @@ describe("Mon réseau", () => {
 
   it("le choix d'Alex l'emporte, se défait, et ne touche à aucun lien ; l'importance d'un groupe se règle par dimension", async () => {
     const result = await setProximity(db.pool, { personId: ids.pro!, level: 2 }, owner);
-    expect(result).toEqual({ previous: null, level: 2 });
+    expect(result).toEqual({ previous: null, previousPosition: null, level: 2 });
     let pro = (await myNetwork(db.pool, NOW)).nodes.find((n) => n.id === ids.pro)!;
     expect(pro).toMatchObject({ level: 2, manual: true, suggestedLevel: 3 });
     expect(pro.reasons[0]).toBe("Placée à la main dans « Très proche » ; la suggestion serait « Relation régulière ».");
@@ -118,6 +127,64 @@ describe("Mon réseau", () => {
       [ids.sam!]: 2,
       [ids.pro!]: 3,
     });
+  });
+});
+
+describe("Organiser et questions (16C)", () => {
+  const nodeOf = async (key: string) => (await myNetwork(db.pool, NOW)).nodes.find((n) => n.id === ids[key])!;
+
+  it("déplacer ne change que la place à l'écran ; annuler et remettre en place", async () => {
+    const start = await nodeOf("sam");
+    expect(start.moved).toBe(false);
+    const first = await arrangeNetwork(db.pool, { places: [{ personId: ids.sam!, position: { x: 300, y: -40 } }] }, owner);
+    expect(first.previous).toEqual([{ personId: ids.sam, position: null }]);
+    expect(await nodeOf("sam")).toMatchObject({ x: 300, y: -40, moved: true, level: start.level, manual: false, reasons: start.reasons });
+    const second = await arrangeNetwork(db.pool, { places: [{ personId: ids.sam!, position: { x: 1, y: 0 } }] }, owner);
+    expect(second.previous[0]!.position).toEqual({ x: 300, y: -40 });
+    // Jamais sur le portrait d'Alex.
+    expect(await nodeOf("sam")).toMatchObject({ x: 60, y: 0 });
+    await arrangeNetwork(db.pool, { places: first.previous }, owner);
+    expect(await nodeOf("sam")).toMatchObject({ x: start.x, y: start.y, moved: false });
+    await expect(arrangeNetwork(db.pool, { places: [{ personId: ids.sam!, position: { x: 900, y: 0 } }] }, owner)).rejects.toThrow();
+    const unknown = "00000000-0000-4000-8000-000000000000";
+    await expect(arrangeNetwork(db.pool, { places: [{ personId: unknown, position: null }] }, owner)).rejects.toThrow("Fiche introuvable");
+  });
+
+  it("changer la proximité rend la bulle à sa couronne, sauf si sa place est gardée", async () => {
+    await arrangeNetwork(db.pool, { places: [{ personId: ids.sam!, position: { x: 300, y: 0 } }] }, owner);
+    const moved = await setProximity(db.pool, { personId: ids.sam!, level: 1 }, owner);
+    expect(moved).toEqual({ previous: null, previousPosition: { x: 300, y: 0 }, level: 1 });
+    const placed = await nodeOf("sam");
+    expect(placed).toMatchObject({ level: 1, moved: false });
+    expect(Math.round(Math.hypot(placed.x, placed.y))).toBe(120);
+    await setProximity(db.pool, { personId: ids.sam!, level: 1, position: { x: 0, y: 130 } }, owner);
+    expect(await nodeOf("sam")).toMatchObject({ level: 1, x: 0, y: 130, moved: true });
+    await setProximity(db.pool, { personId: ids.sam!, level: null }, owner);
+    expect(await nodeOf("sam")).toMatchObject({ manual: false, moved: false });
+  });
+
+  it("une question concrète, une seule fois : « non » ne change rien, « oui » fixe la couronne", async () => {
+    const asked = async () => (await myNetwork(db.pool, NOW)).questions;
+    expect(await asked()).toEqual([
+      {
+        personId: ids.pro,
+        question: "proche",
+        level: 2,
+        text: "Tu échanges souvent avec Paul Bureau, dans un cadre professionnel ou associatif. Est-ce aussi une personne proche ?",
+      },
+    ]);
+    await answerPlacementQuestion(db.pool, { personId: ids.pro!, question: "proche", level: null }, owner);
+    expect(await asked()).toEqual([]);
+    expect(await nodeOf("pro")).toMatchObject({ level: 3, manual: false });
+    await db.pool.query("UPDATE crm_network_people SET questions_closed = '{}'");
+    const yes = await answerPlacementQuestion(db.pool, { personId: ids.pro!, question: "proche", level: 2 }, owner);
+    expect(yes).toEqual({ previous: null, previousPosition: null });
+    expect(await nodeOf("pro")).toMatchObject({ level: 2, manual: true });
+    await setProximity(db.pool, { personId: ids.pro!, level: null }, owner);
+    expect(await asked()).toEqual([]);
+    const events = (await listEvents(db.pool, { type: "crm.network_changed" })).map((e) => (e.payload as { what: string }).what);
+    expect(events).toEqual(expect.arrayContaining(["arranged", "arrangement_reset", "question_answered"]));
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM crm_links`)).rows[0].n).toBe(0);
   });
 });
 

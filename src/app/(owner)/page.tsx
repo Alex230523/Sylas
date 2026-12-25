@@ -28,6 +28,7 @@ import { eventsWithSyncTrouble } from "@/domains/calendar/outbox";
 import { slotKey } from "@/lib/overlaps";
 import type { HealthView } from "@/components/today/health-grid";
 import { HEALTH_TILES, healthFrom, healthTiles, sportWeekHealth, type HealthTileKind, type SportWeekHealth } from "@/lib/health-tiles";
+import { preferAuthority, readAuthority } from "@/domains/health/authority";
 import { dailyValues } from "@/domains/health/catalog";
 import { observationCoverage, readObservations } from "@/domains/health/observations";
 import { getTodayTiles } from "@/domains/health/today-tiles";
@@ -824,10 +825,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             : none,
           wanted("active_energy") ? readMetric(pool, keyring, "active_energy", from, today) : none,
           wanted("body_fat_pct")
-            ? readObservations(pool, keyring, { kinds: ["body_fat_pct"], from, to: today }).then((list) =>
+            ? readObservations(pool, keyring, { kinds: ["body_fat_pct"], from, to: today }).then(async (list) =>
                 dailyValues(
                   "body_fat_pct",
-                  list.filter((o) => o.segment === ""),
+                  // ADR 0065 : la balance qui fait foi, quand elle a mesuré ce jour-là.
+                  preferAuthority(
+                    list.filter((o) => o.segment === ""),
+                    await readAuthority(pool, keyring),
+                  ),
                 ).flatMap((p) => (typeof p.value === "number" ? [{ day: p.day, value: p.value }] : [])),
               )
             : none,
