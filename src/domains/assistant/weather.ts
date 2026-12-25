@@ -48,6 +48,9 @@ const responseSchema = z.object({
 const SUCCESS_TTL_MS = 30 * 60_000;
 const FAILURE_TTL_MS = 5 * 60_000;
 const TIMEOUT_MS = 3_000;
+/** Au-delà, une météo périmée ne s'affiche plus : on attend la nouvelle. */
+const STALE_OK_MS = 3 * 60 * 60_000;
+const refreshing = new Set<string>();
 const cache = new Map<string, { at: number; value: Weather | null }>();
 
 /** Codes météo de l'OMM utilisés par Open-Meteo, en français. */
@@ -69,7 +72,13 @@ export function describeWeatherCode(code: number): string {
   return "temps variable";
 }
 
-export type WeatherDeps = { baseUrl?: string; fetch?: typeof fetch; now?: () => Date };
+export type WeatherDeps = {
+  baseUrl?: string;
+  fetch?: typeof fetch;
+  now?: () => Date;
+  /** Rendre tout de suite une météo récente mais périmée, et la rafraîchir en arrière-plan (affichage d'une page). */
+  staleWhileRefresh?: boolean;
+};
 
 export async function fetchWeather(place: WeatherPlace, deps: WeatherDeps = {}): Promise<Weather | null> {
   const now = deps.now?.() ?? new Date();
@@ -79,6 +88,17 @@ export async function fetchWeather(place: WeatherPlace, deps: WeatherDeps = {}):
   const cached = cache.get(key);
   if (cached && now.getTime() - cached.at < (cached.value ? SUCCESS_TTL_MS : FAILURE_TTL_MS)) {
     return cached.value ? { ...cached.value, place: place.label } : null;
+  }
+  // Pour une page : une météo de moins de trois heures s'affiche tout de suite, et se rafraîchit derrière. Avant,
+  // toutes les trente minutes, la page Aujourd'hui attendait Open-Meteo (jusqu'à 3 s) avant de s'afficher.
+  if (deps.staleWhileRefresh && cached?.value && now.getTime() - cached.at < STALE_OK_MS) {
+    if (!refreshing.has(key)) {
+      refreshing.add(key);
+      void fetchWeather(place, { ...deps, staleWhileRefresh: false })
+        .catch(() => null)
+        .finally(() => refreshing.delete(key));
+    }
+    return { ...cached.value, place: place.label };
   }
   const params = new URLSearchParams({
     latitude: String(latitude),

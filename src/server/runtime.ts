@@ -28,7 +28,7 @@ type Runtime = {
 const runtime = ((globalThis as { __sylas?: Runtime }).__sylas ??= {});
 
 export function getPool(): Pool {
-  return (runtime.pool ??= createPool({ connectionString: databaseUrl(), applicationName: "sylas-web", max: 10 }));
+  return (runtime.pool ??= createPool({ connectionString: databaseUrl(), applicationName: "sylas-web", max: 20 }));
 }
 
 export function getAuth(): Auth {
