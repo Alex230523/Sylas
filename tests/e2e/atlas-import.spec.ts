@@ -3,7 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { createPerson } from "../../src/domains/crm/people";
 import { createPlace, getPlace, removePlace } from "../../src/domains/travel/places";
-import { removeTrip } from "../../src/domains/travel/trips";
+import { createTrip, removeTrip } from "../../src/domains/travel/trips";
+import { archiveItem, createItem } from "../../src/lib/items/items";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -646,6 +647,48 @@ test("fiche d'un lieu : favori, note, visite à la main, puis fusion de deux fic
     page.off("pageerror", onError);
     // Les spécifications suivantes comptent les lieux et les pays visités : on ne leur laisse rien.
     for (const id of [keep, other]) if (await getPlace(pool, id)) await removePlace(pool, id, "owner");
+  }
+});
+
+test("voyage : le sport pendant les dates et l'état de chaque source", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  const tripId = await createTrip(pool, { title: "Escale Fictive 2023", startsOn: "2023-04-10", endsOn: "2023-04-13" }, "owner");
+  // Une séance posée telle quelle : ce parcours ne doit déclencher ni record ni trophée pour les spécifications suivantes.
+  const workout = await createItem(pool, { kind: "workout", title: "Randonnée fictive" }, "owner");
+  await pool.query(
+    `INSERT INTO workouts (item_id, sport, activity_name, source, status, started_at, duration_seconds, distance_m, elevation_gain_m, indoor)
+     VALUES ($1, 'hiking', 'Randonnée fictive', 'manual', 'done', '2023-04-11T08:00:00Z', 9000, 12400, 350, false)`,
+    [workout.id],
+  );
+  try {
+    await page.goto(`/voyages/${tripId}`);
+    await expect(page.getByRole("heading", { name: "Escale Fictive 2023", level: 1 })).toBeVisible();
+
+    const sport = page.locator("#sport");
+    await expect(sport.getByRole("link", { name: "Randonnée fictive" })).toHaveAttribute("href", `/sport/seances/${workout.id}`);
+    await expect(sport).toContainText("1 séance sur 1 jour");
+    await expect(sport).toContainText("2 h 30");
+    await expect(sport).toContainText("12,4 km");
+    await expect(sport).toContainText("350 m de dénivelé");
+    await expect(sport).toContainText("Rapprochées par les dates seulement");
+
+    const sources = page.locator("#sources");
+    await expect(sources.locator("li[data-source]")).toHaveCount(7);
+    await expect(sources.locator('[data-source="pin_traveler"]')).toHaveAttribute("data-state", "ready");
+    await expect(sources.locator('[data-source="sport"]')).toHaveAttribute("data-state", "used");
+    await expect(sources.locator('[data-source="sport"]')).toContainText("1 séance pendant les dates du voyage");
+    // Immich n'est pas branché dans cette base : la page le dit et mène au réglage.
+    const immich = sources.locator('[data-source="immich"]');
+    await expect(immich).toHaveAttribute("data-state", "missing");
+    await expect(immich.getByRole("link", { name: /Régler/ })).toHaveAttribute("href", "/reglages/photos");
+    await expectNoA11yViolations(page);
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    await archiveItem(pool, workout.id, "owner");
+    await removeTrip(pool, tripId, "owner");
   }
 });
 
