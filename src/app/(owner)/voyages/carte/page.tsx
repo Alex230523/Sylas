@@ -304,7 +304,8 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
           </Panel>
         )}
         <Panel id="couleurs" title="Couleurs de la carte" span={12}>
-          <MapColorsForm key={colorsKey} colors={colors} labels={MAP_STATUS_LABELS} />
+          {/* Pas de clé ici : remonter le formulaire à chaque enregistrement effacerait son message de confirmation. */}
+          <MapColorsForm colors={colors} labels={MAP_STATUS_LABELS} />
         </Panel>
       </div>
     </div>
