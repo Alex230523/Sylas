@@ -51,7 +51,9 @@ test("la case d'une tâche est cochée avant même la réponse du serveur", asyn
   await check().click();
   // Le serveur n'a rien répondu : la case est déjà cochée.
   await expect(uncheck()).toHaveAttribute("aria-pressed", "true");
-  expect(writes).toBe(1);
+  // La case répond si vite que l'écriture peut ne pas être encore partie : on l'attend, toujours retenue.
+  await expect.poll(() => writes).toBe(1);
+  await expect(uncheck()).toHaveAttribute("aria-pressed", "true");
   const answered = page.waitForResponse((response) => response.request().method() === "PATCH");
   release();
   await answered;
