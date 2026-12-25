@@ -53,6 +53,53 @@ describe("météo", () => {
     expect(urls[0]).toContain("latitude=50.85&longitude=4.35");
     expect(urls[0]).not.toContain("50.8504");
   });
+
+  it("pour une page : une météo périmée de moins de trois heures s'affiche tout de suite et se rafraîchit derrière", async () => {
+    clearWeatherCache();
+    const place = { label: "Maison", latitude: 50.85, longitude: 4.35 };
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const body = (temperature: number) =>
+      JSON.stringify({
+        current: { temperature_2m: temperature, weather_code: 3, wind_speed_10m: 10 },
+        hourly: { time: [], temperature_2m: [], precipitation_probability: [], weather_code: [] },
+        daily: { weather_code: [3], temperature_2m_max: [8], temperature_2m_min: [3] },
+      });
+    const fakeFetch = (async () => {
+      calls += 1;
+      if (calls === 1) return new Response(body(7), { status: 200 });
+      // La deuxième lecture (le rafraîchissement) est lente : la page ne doit pas l'attendre.
+      await new Promise<void>((resolve) => (release = resolve));
+      return new Response(body(9), { status: 200 });
+    }) as unknown as typeof fetch;
+    let clock = new Date("2026-12-25T10:00:00Z");
+    const deps = { fetch: fakeFetch, baseUrl: "http://meteo.test", now: () => clock, staleWhileRefresh: true };
+    expect((await fetchWeather(place, deps))?.current.temperature).toBe(7);
+    // Quarante minutes plus tard : périmée. L'ancienne valeur revient sans attendre, une seule lecture part.
+    clock = new Date("2026-12-25T10:40:00Z");
+    expect((await fetchWeather(place, deps))?.current.temperature).toBe(7);
+    expect((await fetchWeather(place, deps))?.current.temperature).toBe(7);
+    expect(calls).toBe(2);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((await fetchWeather(place, deps))?.current.temperature).toBe(9);
+    // Sans l'option (briefing, assistant) : une valeur périmée s'attend, comme avant.
+    clock = new Date("2026-12-25T11:30:00Z");
+    release = () => undefined;
+    const fresh = fetchWeather(place, { ...deps, staleWhileRefresh: false });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    expect((await fresh)?.current.temperature).toBe(9);
+    expect(calls).toBe(3);
+    // Au-delà de trois heures, même une page attend la nouvelle valeur.
+    clock = new Date("2026-12-25T15:00:00Z");
+    const late = fetchWeather(place, deps);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    expect((await late)?.current.temperature).toBe(9);
+    expect(calls).toBe(4);
+  });
 });
 
 const facts: MorningFacts = {

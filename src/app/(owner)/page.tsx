@@ -193,79 +193,145 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const homesteadOn = on("homestead");
   const inventoryOn = on("inventaire");
 
+  // Vitesse (audit du 25/12/2026) : tout ce qui ne dépend que des modules part EN MÊME TEMPS, ici, et chaque
+  // résultat est attendu plus bas, là où il sert. Avant, une vingtaine de vagues s'attendaient l'une l'autre (et
+  // la météo, quand elle n'est pas en mémoire, retenait toutes les suivantes jusqu'à 3 s).
+  const early = <T,>(promise: Promise<T>): Promise<T> => {
+    // Une lecture en échec est relancée là où elle est attendue ; d'ici là, pas de rejet « non géré ».
+    promise.catch(() => undefined);
+    return promise;
+  };
   // Chaque bloc ne lit que si son module est actif (la météo, gratuite, attend 3 s au plus).
-  const [openTasks, waitingTasks, doneTasks, briefing, weather, proposals, mailCounts, parcels, hub, hubApps] = await Promise.all([
-    tasksOn ? listTasks(pool, { view: "contextes", today, limit: 500 }) : [],
-    tasksOn ? listTasks(pool, { view: "en-attente", today, limit: 50 }) : [],
-    tasksOn ? listTasks(pool, { view: "faites", today, limit: 200 }) : [],
-    assistantOn ? getBriefing(pool, "morning", today) : null,
-    assistantOn ? fetchWeather(aiSettings.weather, { baseUrl: weatherBaseUrl() }) : null,
-    assistantOn ? listProposals(pool, { status: "proposed", limit: 3 }) : [],
-    mailsOn ? countMailViews(pool) : null,
-    mailsOn ? listOpenParcels(pool, today) : [],
-    hubOn ? hubCounts(pool, today) : null,
-    hubOn ? listHubApps(pool) : [],
-  ]);
+  const wave2 = early(
+    Promise.all([
+      tasksOn ? listTasks(pool, { view: "contextes", today, limit: 500 }) : [],
+      tasksOn ? listTasks(pool, { view: "en-attente", today, limit: 50 }) : [],
+      tasksOn ? listTasks(pool, { view: "faites", today, limit: 200 }) : [],
+      assistantOn ? getBriefing(pool, "morning", today) : null,
+      assistantOn ? fetchWeather(aiSettings.weather, { baseUrl: weatherBaseUrl(), staleWhileRefresh: true }) : null,
+      assistantOn ? listProposals(pool, { status: "proposed", limit: 3 }) : [],
+      mailsOn ? countMailViews(pool) : null,
+      mailsOn ? listOpenParcels(pool, today) : [],
+      hubOn ? hubCounts(pool, today) : null,
+      hubOn ? listHubApps(pool) : [],
+    ]),
+  );
   // Les prises se lisent SANS le trousseau : une heure et un nombre, jamais un nom.
-  const [slots, birthdays, expiring, shopping, budgets, finance] = await Promise.all([
-    healthOn ? daySchedule(pool, today) : [],
-    crmOn ? listPeople(pool, { birthdayWithinDays: 14, sort: "birthday" }, now) : [],
-    documentsOn ? countExpiringDocuments(pool, today) : null,
-    healthOn ? countOpenShopping(pool) : 0,
-    financesOn ? listBudgets(pool) : [],
-    // Plan unique 27 : la prévision commune, pour le périmètre de la casquette filtrée (sinon Perso).
-    todayFinance(pool, today).catch((error: unknown): TodayFinance => {
-      getLogger().warn("finances sur Aujourd'hui illisibles", { error: error instanceof Error ? error.name : "inconnue" });
-      return { state: "error" };
-    }),
-  ]);
+  const wave3 = early(
+    Promise.all([
+      healthOn ? daySchedule(pool, today) : [],
+      crmOn ? listPeople(pool, { birthdayWithinDays: 14, sort: "birthday" }, now) : [],
+      documentsOn ? countExpiringDocuments(pool, today) : null,
+      healthOn ? countOpenShopping(pool) : 0,
+      financesOn ? listBudgets(pool) : [],
+      // Plan unique 27 : la prévision commune, pour le périmètre de la casquette filtrée (sinon Perso).
+      todayFinance(pool, today).catch((error: unknown): TodayFinance => {
+        getLogger().warn("finances sur Aujourd'hui illisibles", { error: error instanceof Error ? error.name : "inconnue" });
+        return { state: "error" };
+      }),
+    ]),
+  );
   // V7 08B : quelques questions du jour sur les contacts (la même file que sur les fiches : une réponse vaut partout).
-  const contactQuestions = crmOn
-    ? await listQueue(pool, { filter: "questions", questionsOnly: true, limit: 3 }, now).catch((error: unknown) => {
-        getLogger().warn("questions « À compléter » illisibles", { error: error instanceof Error ? error.name : "inconnue" });
-        return null;
-      })
-    : null;
+  const contactQuestionsLive = early(
+    crmOn
+      ? listQueue(pool, { filter: "questions", questionsOnly: true, limit: 3 }, now).catch((error: unknown) => {
+          getLogger().warn("questions « À compléter » illisibles", { error: error instanceof Error ? error.name : "inconnue" });
+          return null;
+        })
+      : Promise.resolve(null),
+  );
   // Mails à échéance aujourd'hui pour le fil (plan unique 10).
-  const dueMails = mailsOn ? await mailsDueOn(pool, today) : [];
-  const [rotation, readiness, workoutDays, habits, written] = await Promise.all([
-    sportOn ? rotationState(pool, today) : null,
-    sportOn ? getReadiness(pool, today) : null,
-    // Huit semaines : celle-ci pour les chiffres, toutes pour le petit graphe.
-    // Cinq années pleines : la vue « Année » du bloc Santé et sport en montre cinq.
-    sportOn ? workoutFacts(pool, { from: `${Number(today.slice(0, 4)) - 4}-01-01`, to: today }) : [],
-    journalOn ? habitBoard(pool, today) : [],
-    journalOn ? isWritten(pool, today) : true,
-  ]);
+  const dueMailsLive = early(mailsOn ? mailsDueOn(pool, today) : Promise.resolve([]));
+  const wave4 = early(
+    Promise.all([
+      sportOn ? rotationState(pool, today) : null,
+      sportOn ? getReadiness(pool, today) : null,
+      // Huit semaines : celle-ci pour les chiffres, toutes pour le petit graphe.
+      // Cinq années pleines : la vue « Année » du bloc Santé et sport en montre cinq.
+      sportOn ? workoutFacts(pool, { from: `${Number(today.slice(0, 4)) - 4}-01-01`, to: today }) : [],
+      journalOn ? habitBoard(pool, today) : [],
+      journalOn ? isWritten(pool, today) : true,
+    ]),
+  );
   // Plan unique 11 : le compteur d'« À valider », les sources précises d'« À savoir » et les remarques écartées.
   const thisYear = Number(today.slice(0, 4));
   const allowancesOn = contexts.some((c) => c.id === "tigerstorm");
-  const [proposalCount, renewDocs, dismissed, overspentBudgets, allowanceCaps, allowanceEntries] = await Promise.all([
-    assistantOn ? pendingProposalCount(pool) : 0,
-    documentsOn && expiring && expiring.expired + expiring.soon > 0 ? documentsToRenew(pool, today) : [],
-    dismissedRemarks(pool, today),
-    Promise.all(budgets.map(async (b) => ({ name: b.name, lines: overspent(await monthBudget(pool, b.connectorId, monthOf(today))) }))),
-    allowancesOn ? listAllowanceCaps(pool) : [],
-    allowancesOn ? listAllowances(pool, { from: `${thisYear}-01-01` }) : [],
-  ]);
-  const [trips, timeline, idea, quote, plants, listings, openLoans, objects] = await Promise.all([
-    travelOn ? listTrips(pool, today) : [],
-    // Plan unique 17 : le bandeau se compose depuis la frise de vie ; sans le module Voyages, ni voyages ni photos.
-    hallOn ? lifeTimeline(pool, { trips: travelOn }, today) : [],
-    hallOn ? getMonthlyIdea(pool, today.slice(0, 7)) : null,
-    notesOn ? quoteOfDay(pool, today) : null,
-    homesteadOn ? listPlants(pool) : [],
-    homesteadOn ? listListings(pool) : [],
-    inventoryOn ? listLoans(pool, { open: true }) : [],
-    inventoryOn ? listObjects(pool) : [],
-  ]);
+  const wave5 = early(
+    Promise.all([
+      assistantOn ? pendingProposalCount(pool) : 0,
+      // Ces deux lectures ont besoin des documents qui expirent et des budgets : elles suivent la vague 3, sans retenir le reste.
+      wave3.then(([, , expiringDocs]) =>
+        documentsOn && expiringDocs && expiringDocs.expired + expiringDocs.soon > 0 ? documentsToRenew(pool, today) : [],
+      ),
+      dismissedRemarks(pool, today),
+      wave3.then(([, , , , allBudgets]) =>
+        Promise.all(
+          allBudgets.map(async (b) => ({ name: b.name, lines: overspent(await monthBudget(pool, b.connectorId, monthOf(today))) })),
+        ),
+      ),
+      allowancesOn ? listAllowanceCaps(pool) : [],
+      allowancesOn ? listAllowances(pool, { from: `${thisYear}-01-01` }) : [],
+    ]),
+  );
+  const wave6 = early(
+    Promise.all([
+      travelOn ? listTrips(pool, today) : [],
+      // Plan unique 17 : le bandeau se compose depuis la frise de vie ; sans le module Voyages, ni voyages ni photos.
+      hallOn ? lifeTimeline(pool, { trips: travelOn }, today) : [],
+      hallOn ? getMonthlyIdea(pool, today.slice(0, 7)) : null,
+      notesOn ? quoteOfDay(pool, today) : null,
+      homesteadOn ? listPlants(pool) : [],
+      homesteadOn ? listListings(pool) : [],
+      inventoryOn ? listLoans(pool, { open: true }) : [],
+      inventoryOn ? listObjects(pool) : [],
+    ]),
+  );
+  // Lot 20 : trajets habituels et gare de départ ; plan unique 24 : séance de concentration ouverte.
+  const wave7 = early(Promise.all([travelOn ? listTrainRoutes(pool) : [], travelOn ? getHomeStation(pool) : null, openFocusSession(pool)]));
+  // Agenda : habitudes reliées aux rendez-vous du jour, paires gardées, propositions ignorées, ce qui peut bouger.
+  const weekSlotKey = (o: (typeof weekEvents)[number]) => slotKey({ kind: "event", id: o.eventId, start: o.start, end: o.end });
+  const weekIds = agendaOn ? [...new Set(weekEvents.map((o) => o.eventId))] : [];
+  const wave8 = early(
+    Promise.all([
+      agendaOn && journalOn
+        ? linkedHabits(
+            pool,
+            todayEvents.map((o) => o.eventId),
+          )
+        : new Map<string, string>(),
+      agendaOn ? acceptedOverlaps(pool, weekEvents.map(weekSlotKey)) : new Set<string>(),
+      agendaOn ? dismissedOverlapSuggestions(pool, weekEvents.map(weekSlotKey)) : new Set<string>(),
+      flexibleEvents(pool, weekIds),
+      eventsWithSyncTrouble(pool, weekIds),
+      tasksPlannedIn(pool, weekIds),
+    ]),
+  );
+  // Projets : le pilotage, et l'historique des indicateurs dès que les applications du hub sont lues.
+  const wave9 = early(Promise.all([loadPilotage(pool, contexts, now), wave2.then((r) => loadMetricHistory(pool, r[9], today))]));
+  // Slack, suivis de mails, réponses vues ailleurs, ce qui demande quelque chose, relations à relancer.
+  const wave10 = early(
+    Promise.all([
+      messagesOn ? listSlackWaiting(pool, { limit: 20 }) : [],
+      mailsOn ? listFollowups(pool, { today }) : [],
+      mailsOn && messagesOn ? possibleReplies(pool, getKeyring()) : [],
+      mailsOn ? mailsNeedingAttention(pool, today) : [],
+      messagesOn ? threadsNeedingReply(pool, getKeyring(), now) : [],
+      // V7 10C : les relations dont l'échéance est passée ; une réponse déjà attendue par mail a sa propre relance.
+      crmOn ? listTouches(pool, { today, now }).then((all) => all.filter((t) => t.state === "due" && !t.awaitingReply)) : [],
+    ]),
+  );
 
+  const [openTasks, waitingTasks, doneTasks, briefing, weather, proposals, mailCounts, parcels, hub, hubApps] = await wave2;
+  const [slots, birthdays, expiring, shopping, budgets, finance] = await wave3;
+  const contactQuestions = await contactQuestionsLive;
+  const dueMails = await dueMailsLive;
+  const [rotation, readiness, workoutDays, habits, written] = await wave4;
+  const [proposalCount, renewDocs, dismissed, overspentBudgets, allowanceCaps, allowanceEntries] = await wave5;
+  const [trips, timeline, idea, quote, plants, listings, openLoans, objects] = await wave6;
   // Lot 20 : prochains trains des trajets habituels, lus chez iRail pendant que la page s'affiche (Suspense).
-  const trainRoutes = travelOn ? await listTrainRoutes(pool) : [];
-  // Et, avec une gare de départ, les trains vers les prochains rendez-vous dont le lieu est une gare.
-  const homeStation = travelOn ? await getHomeStation(pool) : null;
-  // Plan unique 24 : une séance de concentration ouverte se reprend depuis le bouton du haut.
-  const focusOngoing = (await openFocusSession(pool)) !== null;
+  const [trainRoutes, homeStation, focusSession] = await wave7;
+  const focusOngoing = focusSession !== null;
+  const [linkedHabit, acceptedPairs, dismissedSuggestions, weekFlexible, weekSyncTrouble, weekPlanned] = await wave8;
   const trainSource = trainRoutes.length || homeStation ? getTrainSource() : null;
   const trainBoardsLive = trainSource && trainRoutes.length ? trainBoards(pool, trainSource, { results: 2, limit: 3 }) : null;
   const appointmentTrainsLive = trainSource && homeStation ? trainsToAppointments(pool, trainSource) : null;
@@ -296,13 +362,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // ── Fil de la journée et prochaine chose ───────────────────────────────
   // Un rendez-vous qui fait une habitude du jour se coche depuis le fil : celle reliée sur sa fiche d'abord, sinon
   // celle que son titre suggère (« Méditation » → « Méditation 15 min »), à relier d'un geste (plan unique 03).
-  const linkedHabit =
-    agendaOn && journalOn
-      ? await linkedHabits(
-          pool,
-          todayEvents.map((o) => o.eventId),
-        )
-      : new Map<string, string>();
   const eventHabit = (eventId: string, title: string) => {
     const linked = habits.find((h) => h.habit.id === linkedHabit.get(eventId));
     if (linked) return { id: linked.habit.id, name: linked.habit.name, done: linked.state === "done", day: today };
@@ -514,16 +573,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
   // ── Semaine et projets ─────────────────────────────────────────────────
   // Plan unique 15 : une paire gardée (« Garder les deux cette fois ») ne compte plus comme conflit.
-  const weekSlotKey = (o: (typeof weekEvents)[number]) => slotKey({ kind: "event", id: o.eventId, start: o.start, end: o.end });
-  const acceptedPairs = agendaOn ? await acceptedOverlaps(pool, weekEvents.map(weekSlotKey)) : new Set<string>();
-  // Plan unique 16 : ce que la proposition « Déplacer » peut bouger, et les propositions déjà ignorées.
-  const weekIds = agendaOn ? [...new Set(weekEvents.map((o) => o.eventId))] : [];
-  const [dismissedSuggestions, weekFlexible, weekSyncTrouble, weekPlanned] = await Promise.all([
-    agendaOn ? dismissedOverlapSuggestions(pool, weekEvents.map(weekSlotKey)) : Promise.resolve(new Set<string>()),
-    flexibleEvents(pool, weekIds),
-    eventsWithSyncTrouble(pool, weekIds),
-    tasksPlannedIn(pool, weekIds),
-  ]);
+  // Plan unique 16 : ce que la proposition « Déplacer » peut bouger, et les propositions déjà ignorées (lus plus haut).
   const moveLock = (o: (typeof weekEvents)[number]): MoveLock | null =>
     !o.writable
       ? "readonly"
@@ -557,7 +607,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     acceptedPairs,
   );
   // Plan unique 28 : un projet en attente ou archivé quitte Aujourd'hui (il reste dans Projets) ; les favoris d'abord.
-  const [pilotage, metricHistory] = await Promise.all([loadPilotage(pool, contexts, now), loadMetricHistory(pool, hubApps, today)]);
+  const [pilotage, metricHistory] = await wave9;
   const projects = buildProjectCards(contexts, hubApps, openTasks, weekEvents, today, now, {
     pilotage,
     history: metricHistory,
@@ -731,18 +781,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const failedWrites = budgets.reduce((n, b) => n + b.failedWrites, 0);
   // Lot 20 : ce qui attend une réponse dans Slack (messages privés, mentions), relevé par le connecteur.
   // Slack appartient au module Messages depuis l'intégration du 19/12/2026 : coupé, il ne s'affiche plus ici.
-  const slackWaiting = messagesOn ? await listSlackWaiting(pool, { limit: 20 }) : [];
   // Étape 10A : les suivis de mails (la relance est un vrai brouillon) et les réponses vues sur une messagerie.
-  const [followups, elsewhere] = mailsOn
-    ? await Promise.all([listFollowups(pool, { today }), messagesOn ? possibleReplies(pool, getKeyring()) : Promise.resolve([])])
-    : [[], []];
   // Étape 10B : ce qui demande quelque chose, chaque échange une seule fois avec tous ses motifs. Lecture seule.
-  const [attention, threadsWaiting, touches] = await Promise.all([
-    mailsOn ? mailsNeedingAttention(pool, today) : Promise.resolve([]),
-    messagesOn ? threadsNeedingReply(pool, getKeyring(), now) : Promise.resolve([]),
-    // V7 10C : les relations dont l'échéance est passée ; une réponse déjà attendue par mail a sa propre relance.
-    crmOn ? listTouches(pool, { today, now }).then((all) => all.filter((t) => t.state === "due" && !t.awaitingReply)) : Promise.resolve([]),
-  ]);
+  const [slackWaiting, followups, elsewhere, attention, threadsWaiting, touches] = await wave10;
   // Une relation déjà dans « À traiter » n'est pas redite par sa notification.
   const touched = new Set(touches.map((t) => t.personId));
   const shownNotifications = notifications.filter(
