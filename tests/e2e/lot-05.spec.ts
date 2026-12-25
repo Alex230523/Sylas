@@ -395,6 +395,24 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await curves.getByRole("link", { name: "90 jours" }).click();
   await page.waitForURL(/periode=90/);
   await expect(curves.getByRole("link", { name: "90 jours" })).toHaveAttribute("aria-current", "page");
+  // Tout l'historique : depuis le premier jour mesuré, sans comparaison (rien avant).
+  await curves.getByRole("link", { name: "Tout" }).click();
+  await page.waitForURL(/periode=tout/);
+  await expect(
+    curves.getByText(/^Courbes sur tout l'historique \(depuis le .*Sans période d'avant, aucune comparaison n'est faite\./),
+  ).toBeVisible();
+  await expect(curves.getByText(/face à la période d'avant/)).toHaveCount(0);
+  // Deux dates choisies : hier seulement ; des dates inversées retombent sur 30 jours.
+  const dates = curves.getByRole("form", { name: "Choisir deux dates" });
+  await dates.getByLabel("Du").fill(yesterday);
+  await dates.getByLabel("Au").fill(yesterday);
+  await dates.getByRole("button", { name: "Afficher" }).click();
+  await page.waitForURL(new RegExp(`du=${yesterday}&au=${yesterday}`));
+  await expect(curves.getByText(/^Courbes du .* au /)).toBeVisible();
+  await expect(curves.getByRole("img", { name: /^Pas, du .* : 1 jour mesuré/ })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.goto(`/sante/mesures?du=${today}&au=${yesterday}`);
+  await expect(curves.getByRole("link", { name: "30 jours" })).toHaveAttribute("aria-current", "page");
 
   // Composition et tension : valeurs à leur heure, nature dite, provenance inconnue dite inconnue, rien par membre.
   const composition = page.getByRole("region", { name: "Composition corporelle" });

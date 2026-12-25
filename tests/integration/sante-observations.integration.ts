@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listAudit } from "@/lib/audit/audit";
 import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
-import { readMetric, saveDailyMetrics } from "@/domains/health/metrics";
+import { earliestHealthDay, readMetric, saveDailyMetrics } from "@/domains/health/metrics";
 import {
   addManualObservation,
   observationCoverage,
@@ -43,7 +43,10 @@ afterAll(async () => {
 
 describe("observations de santé", () => {
   it("garde les anciennes valeurs du jour lisibles, sans leur inventer d'heure ni d'appareil", async () => {
+    // Rien de reçu : pas de premier jour. Ensuite, le premier jour mesuré sert à la période « tout ».
+    expect(await earliestHealthDay(db.pool)).toBeNull();
     await saveDailyMetrics(db.pool, keyring, [{ kind: "weight", day: "2026-11-20", value: 73 }]);
+    expect(await earliestHealthDay(db.pool)).toBe("2026-11-20");
     expect(await readObservations(db.pool, keyring, range)).toEqual([]);
     expect(await readMetric(db.pool, keyring, "weight", "2026-11-20", "2026-11-20")).toEqual([{ day: "2026-11-20", value: 73 }]);
   });

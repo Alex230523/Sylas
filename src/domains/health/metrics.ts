@@ -110,3 +110,13 @@ export async function metricCoverage(db: Queryable): Promise<{ kind: MetricKind;
     )
   ).rows.map((r) => ({ kind: r.kind, lastDay: r.last_day, days: r.days }));
 }
+
+/** Le plus ancien jour qui porte une mesure ou une observation gardée (le jour seul, jamais une valeur). */
+export async function earliestHealthDay(db: Queryable): Promise<string | null> {
+  const row = (
+    await db.query<{ day: string | null }>(
+      `SELECT least((SELECT min(day) FROM health_metrics), (SELECT min(day) FROM health_observations))::text AS day`,
+    )
+  ).rows[0];
+  return row?.day ?? null;
+}

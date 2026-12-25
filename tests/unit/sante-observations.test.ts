@@ -241,12 +241,12 @@ describe("observations de Health Auto Export", () => {
       ...[17, 18, 19, 20, 21, 22].map((d) => ({ day: day(d), value: 10000 })),
       { day: day(23), value: 500 },
     ];
-    const compared = compareFullDays(points, day(10), day(17), day(23))!;
+    const compared = compareFullDays(points, day(10), day(17), day(23), day(23))!;
     expect(compared.current).toEqual({ mean: 10000, days: 6 });
     expect(compared.previous).toEqual({ mean: 8000, days: 7 });
     // Avec la journée en cours, la moyenne serait tirée vers le bas à tort.
     expect(comparePeriods(points, day(10), day(17), day(23))!.current.mean).toBeLessThan(9000);
     // Deux jours complets seulement : pas de comparaison.
-    expect(compareFullDays(points, day(14), day(21), day(23))).toBeNull();
+    expect(compareFullDays(points, day(14), day(21), day(23), day(23))).toBeNull();
   });
 });

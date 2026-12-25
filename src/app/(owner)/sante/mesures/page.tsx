@@ -21,7 +21,8 @@ import {
   type ObservationKind,
 } from "@/domains/health/catalog";
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
-import { readMetric } from "@/domains/health/metrics";
+import { earliestHealthDay, readMetric } from "@/domains/health/metrics";
+import { resolvePeriod, type PresetKey } from "@/domains/health/periods";
 import { getSleepEnvironment, sleepEnvironmentReport } from "@/domains/health/sleep-environment";
 import { AMBIENT_CLASSES, listTrackedSensors } from "@/domains/home/sensor-history";
 import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
@@ -88,10 +89,9 @@ const average = (values: number[]) => (values.length ? values.reduce((a, b) => a
  * poids. Zone santé : connexion de moins de 30 minutes, chaque ouverture
  * notée à l'audit (sans contenu). Les valeurs sont chiffrées dans la base.
  */
-const PERIODS = { "7": 7, "30": 30, "90": 90, "365": 365 } as const;
-const PERIOD_LABELS: Record<keyof typeof PERIODS, string> = { "7": "7 jours", "30": "30 jours", "90": "90 jours", "365": "1 an" };
+const PERIOD_LABELS: Record<PresetKey, string> = { "7": "7 jours", "30": "30 jours", "90": "90 jours", "365": "1 an" };
 
-export default async function MeasuresPage({ searchParams }: { searchParams: Promise<{ periode?: string }> }) {
+export default async function MeasuresPage({ searchParams }: { searchParams: Promise<{ periode?: string; du?: string; au?: string }> }) {
   const session = await requireOwnerPage();
   const pool = getPool();
   if (!isRecentAuth(session.sessionCreatedAt)) {
@@ -117,15 +117,18 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const keyring = getKeyring();
   const today = localDate();
   const from = addDays(today, -29);
-  // Les courbes : 30 ou 90 jours (le tableau garde les 30 derniers jours, le poids une année).
-  const asked = (await searchParams).periode;
-  const span = asked && asked in PERIODS ? PERIODS[asked as keyof typeof PERIODS] : 30;
-  const chartFrom = addDays(today, -(span - 1));
-  // Deux fois la période affichée, pour la comparer à celle d'avant (au moins un an pour les courbes de composition).
-  const previousFrom = addDays(chartFrom, -span);
-  const all = await readObservations(pool, keyring, { from: addDays(today, -Math.max(364, 2 * span - 1)), to: today });
+  // Les courbes : une durée courante, tout l'historique ou deux dates (le tableau garde les 30 derniers jours, le poids une année).
+  const period = resolvePeriod(await searchParams, today, await earliestHealthDay(pool));
+  const chartFrom = period.from;
+  const chartTo = period.to;
+  // La période d'avant, de même durée, pour comparer ; rien avant « tout l'historique ».
+  const previousFrom = period.previousFrom;
+  const wideFrom = previousFrom ?? chartFrom;
+  const yearAgo = addDays(today, -364);
+  const all = await readObservations(pool, keyring, { from: wideFrom < yearAgo ? wideFrom : yearAgo, to: today });
   const observations = all.filter((o) => o.day >= addDays(today, -364));
   const comparisonOf = (kind: ObservationKind) =>
+    previousFrom &&
     comparePeriods(
       dailyValues(
         kind,
@@ -133,7 +136,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
       ).flatMap((p) => (typeof p.value === "number" ? [{ day: p.day, value: p.value }] : [])),
       previousFrom,
       chartFrom,
-      today,
+      chartTo,
     );
   const ofKind = (kind: ObservationKind) => observations.filter((o) => o.kind === kind && o.segment === "");
   const bodyKinds = BODY_KINDS.filter((kind) => ofKind(kind).length > 0);
@@ -145,61 +148,66 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
     readMetric(pool, keyring, "sleep", from, today),
     readMetric(pool, keyring, "weight", addDays(today, -365), today),
     getReadiness(pool, today),
-    readMetric(pool, keyring, "sleep", chartFrom, today),
-    readMetric(pool, keyring, "hrv", chartFrom, today),
-    readMetric(pool, keyring, "resting_hr", chartFrom, today),
-    readMetric(pool, keyring, "body_battery", chartFrom, today),
+    readMetric(pool, keyring, "sleep", chartFrom, chartTo),
+    readMetric(pool, keyring, "hrv", chartFrom, chartTo),
+    readMetric(pool, keyring, "resting_hr", chartFrom, chartTo),
+    readMetric(pool, keyring, "body_battery", chartFrom, chartTo),
     ...SCALARS.map((s) => readMetric(pool, keyring, s.kind, from, today)),
   ]);
   // Sommeil, VFC et pouls : la période affichée face à celle d'avant (moyenne des jours mesurés).
   const [sleepWide, hrvWide, rhrWide, stepsWide, energyWide] = await Promise.all([
-    readMetric(pool, keyring, "sleep", previousFrom, today),
-    readMetric(pool, keyring, "hrv", previousFrom, today),
-    readMetric(pool, keyring, "resting_hr", previousFrom, today),
-    readMetric(pool, keyring, "steps", previousFrom, today),
-    readMetric(pool, keyring, "active_energy", previousFrom, today),
+    readMetric(pool, keyring, "sleep", wideFrom, chartTo),
+    readMetric(pool, keyring, "hrv", wideFrom, chartTo),
+    readMetric(pool, keyring, "resting_hr", wideFrom, chartTo),
+    readMetric(pool, keyring, "steps", wideFrom, chartTo),
+    readMetric(pool, keyring, "active_energy", wideFrom, chartTo),
   ]);
   const stepsChart = stepsWide.filter((p) => p.day >= chartFrom);
   const energyChart = energyWide.filter((p) => p.day >= chartFrom);
-  const periodLabel = PERIOD_LABELS[String(span) as keyof typeof PERIODS];
+  // « Moyenne sur 30 jours », « sur tout l'historique », « du 1 au 15 mars ».
+  const periodPhrase =
+    period.key === "tout"
+      ? "sur tout l'historique"
+      : period.key === "dates"
+        ? `du ${formatDay(chartFrom)} au ${formatDay(chartTo)}`
+        : `sur ${PERIOD_LABELS[period.key]}`;
+  const compare = (points: { day: string; value: number }[]) =>
+    previousFrom ? comparePeriods(points, previousFrom, chartFrom, chartTo) : null;
+  const compareFull = (points: { day: string; value: number }[]) =>
+    previousFrom ? compareFullDays(points, previousFrom, chartFrom, chartTo, today) : null;
   const versus = [
     {
       label: "Sommeil",
-      compared: comparePeriods(
-        sleepWide.map((p) => ({ day: p.day, value: p.value.asleepHours })),
-        previousFrom,
-        chartFrom,
-        today,
-      ),
+      compared: compare(sleepWide.map((p) => ({ day: p.day, value: p.value.asleepHours }))),
       format: (v: number) => formatHours(v),
       delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from) * 60)} min`,
     },
     {
       label: "VFC",
-      compared: comparePeriods(hrvWide, previousFrom, chartFrom, today),
+      compared: compare(hrvWide),
       format: (v: number) => formatMetric("hrv", v),
       delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} ms`,
     },
     {
       label: "Pouls au repos",
-      compared: comparePeriods(rhrWide, previousFrom, chartFrom, today),
+      compared: compare(rhrWide),
       format: (v: number) => formatMetric("resting_hr", v),
       delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${Math.round(Math.abs(to - from))} bpm`,
     },
     // Les pas et l'énergie s'additionnent au fil de la journée : aujourd'hui, encore partiel, ne compte pas.
     {
       label: "Pas (jours complets)",
-      compared: compareFullDays(stepsWide, previousFrom, chartFrom, today),
+      compared: compareFull(stepsWide),
       format: (v: number) => formatMetric("steps", v),
       delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${formatMetric("steps", Math.abs(to - from))}`,
     },
     {
       label: "Énergie active (jours complets)",
-      compared: compareFullDays(energyWide, previousFrom, chartFrom, today),
+      compared: compareFull(energyWide),
       format: (v: number) => formatMetric("active_energy", v),
       delta: (from: number, to: number) => `${to >= from ? "+" : "−"}${formatMetric("active_energy", Math.abs(to - from))}`,
     },
-  ].filter((v) => v.compared !== null);
+  ].filter((v) => v.compared);
   // ADR 0060 : nuits et air de la chambre, seulement si Alex l'a activé ; rien n'est lu des capteurs sinon.
   const [sleepEnvironment, trackedSensors] = await Promise.all([getSleepEnvironment(pool), listTrackedSensors(pool)]);
   const nightSensors = trackedSensors.filter((t) => sleepEnvironment.entityIds.includes(t.entityId));
@@ -276,34 +284,56 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           </h2>
           <nav className="tabs" aria-label="Période des courbes">
             {(["7", "30", "90", "365"] as const).map((p) => (
-              <Link key={p} href={`/sante/mesures?periode=${p}`} aria-current={span === PERIODS[p] ? "page" : undefined}>
+              <Link key={p} href={`/sante/mesures?periode=${p}`} aria-current={period.key === p ? "page" : undefined}>
                 {PERIOD_LABELS[p]}
               </Link>
             ))}
+            <Link href="/sante/mesures?periode=tout" aria-current={period.key === "tout" ? "page" : undefined}>
+              Tout
+            </Link>
           </nav>
         </div>
+        <form className="cluster" method="get" action="/sante/mesures" aria-label="Choisir deux dates">
+          <label className="field">
+            <span>Du</span>
+            <input className="input" type="date" name="du" max={today} defaultValue={period.key === "dates" ? chartFrom : ""} required />
+          </label>
+          <label className="field">
+            <span>Au</span>
+            <input className="input" type="date" name="au" max={today} defaultValue={period.key === "dates" ? chartTo : ""} required />
+          </label>
+          <button className="btn" type="submit">
+            Afficher
+          </button>
+        </form>
+        <p className="tiny soft">
+          Courbes {periodPhrase}
+          {period.key === "tout" ? ` (depuis le ${formatDay(chartFrom)})` : ""}.
+          {period.capped ? " L'historique est plus long : seules les cinq dernières années sont tracées." : ""}
+          {period.key === "tout" ? " Sans période d'avant, aucune comparaison n'est faite." : ""}
+        </p>
         <div className="trend-grid-cards">
           <TrendChart
             title="Sommeil"
             kind="sleep_hours"
             points={sleepChart.map((p) => ({ day: p.day, value: p.value.asleepHours }))}
             from={chartFrom}
-            to={today}
+            to={chartTo}
           />
-          <TrendChart title="Variabilité cardiaque (VFC)" kind="hrv" points={hrvChart} from={chartFrom} to={today} />
-          <TrendChart title="Pouls au repos" kind="resting_hr" points={rhrChart} from={chartFrom} to={today} />
+          <TrendChart title="Variabilité cardiaque (VFC)" kind="hrv" points={hrvChart} from={chartFrom} to={chartTo} />
+          <TrendChart title="Pouls au repos" kind="resting_hr" points={rhrChart} from={chartFrom} to={chartTo} />
           {batteryChart.length > 0 && (
-            <TrendChart title="Body Battery (Garmin)" kind="body_battery" points={batteryChart} from={chartFrom} to={today} />
+            <TrendChart title="Body Battery (Garmin)" kind="body_battery" points={batteryChart} from={chartFrom} to={chartTo} />
           )}
-          {stepsChart.length > 0 && <TrendChart title="Pas" kind="steps" points={stepsChart} from={chartFrom} to={today} />}
+          {stepsChart.length > 0 && <TrendChart title="Pas" kind="steps" points={stepsChart} from={chartFrom} to={chartTo} />}
           {energyChart.length > 0 && (
-            <TrendChart title="Énergie active" kind="active_energy" points={energyChart} from={chartFrom} to={today} />
+            <TrendChart title="Énergie active" kind="active_energy" points={energyChart} from={chartFrom} to={chartTo} />
           )}
           <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
         </div>
         {versus.length > 0 && (
           <div>
-            <h3 className="tiny soft">Moyenne sur {periodLabel}, face à la période d&apos;avant</h3>
+            <h3 className="tiny soft">Moyenne {periodPhrase}, face à la période d&apos;avant</h3>
             <ul className="list" style={{ gap: 6 }}>
               {versus.map((v) => (
                 <li key={v.label} className="row">
@@ -350,9 +380,8 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
                         : ""}
                       {compared && (
                         <span className="soft" style={{ display: "block" }}>
-                          Moyenne sur {PERIOD_LABELS[String(span) as keyof typeof PERIODS]} :{" "}
-                          {formatObservation(kind, compared.current.mean)} ({compared.current.days} jours mesurés) ·{" "}
-                          {formatDelta(kind as Exclude<ObservationKind, "blood_pressure">, compared.previous.mean, compared.current.mean)}{" "}
+                          Moyenne {periodPhrase} : {formatObservation(kind, compared.current.mean)} ({compared.current.days} jours mesurés)
+                          · {formatDelta(kind as Exclude<ObservationKind, "blood_pressure">, compared.previous.mean, compared.current.mean)}{" "}
                           par rapport à la période d&apos;avant ({compared.previous.days} jours mesurés)
                         </span>
                       )}
@@ -429,10 +458,10 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
                     kind="number"
                     unit={MEASURES[kind].unit}
                     points={dailyValues(kind, ofKind(kind))
-                      .filter((p) => p.day >= chartFrom)
+                      .filter((p) => p.day >= chartFrom && p.day <= chartTo)
                       .map((p) => ({ day: p.day, value: p.value as number }))}
                     from={chartFrom}
-                    to={today}
+                    to={chartTo}
                   />
                 ))}
               </div>
@@ -507,7 +536,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
         {nightReport && (
           <p className="tiny soft">
             {nightReport.nights.length} nuit{nightReport.nights.length > 1 ? "s" : ""} rapprochée{nightReport.nights.length > 1 ? "s" : ""}{" "}
-            sur {periodLabel}. Écartées : {nightReport.withoutWindow} sans heure de coucher ou de réveil (elles ne sont pas inventées),{" "}
+            {periodPhrase}. Écartées : {nightReport.withoutWindow} sans heure de coucher ou de réveil (elles ne sont pas inventées),{" "}
             {nightReport.withoutReadings} sans assez de relevés (moins de la moitié de la nuit). La valeur principale est la moyenne de la
             nuit.
           </p>

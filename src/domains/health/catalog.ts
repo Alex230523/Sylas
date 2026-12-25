@@ -424,12 +424,13 @@ export function compareFullDays(
   points: readonly { day: string; value: number }[],
   previousFrom: string,
   from: string,
+  to: string,
   today: string,
 ): PeriodComparison | null {
   return comparePeriods(
     points.filter((p) => p.day < today),
     previousFrom,
     from,
-    today,
+    to,
   );
 }
