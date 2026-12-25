@@ -32,6 +32,9 @@ créent une migration au même moment sur deux branches, avant que l'un ait publ
    portée des jetons) : l'ordre relatif avec les 0059 à 0066 de `main` est indifférent, ce que vérifie
    `tests/integration/messages-history.integration.ts` dans les deux sens (production du Mac, installation
    neuve depuis GitHub).
+   Une paire s'y ajoute le 25/12/2026, `202612250949_contacts_operations_proches` et
+   `202612250949_sante_frequence_cardiaque` (`SAME_MINUTE_PAIR`) : créées à la même minute, fusionnées à
+   quelques secondes d'écart, sans table commune. Publiées, elles gardent leur nom.
 2. **Les nouvelles migrations portent l'heure UTC de leur création** : `AAAAMMJJHHMM_sujet.sql`, créées
    par `npm run db:new sujet`. Deux agents qui en créent une au même moment ne prennent le même nom que
    dans la même minute **et** sur le même sujet. Les numéros à quatre chiffres s'arrêtent à 0066
