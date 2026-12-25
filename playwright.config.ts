@@ -200,6 +200,13 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     { name: "v7-relations", testMatch: "v7-relations.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 15A : messages enregistrés, citations, filtres d'un groupe, projets secondaires.
+    {
+      name: "v7-messages-enregistres",
+      testMatch: "v7-messages-enregistres.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Étape 14C : opérations de Finances d'une personne, proches reliés.
     { name: "v7-contacts-liens", testMatch: "v7-contacts-liens.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 14B : photo d'une personne.

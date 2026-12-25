@@ -10,6 +10,9 @@ import { api } from "../use-api";
 import type { Gestures } from "@/domains/messages/alert-rules";
 import { ThreadAlertChoice, type AlertChoice } from "./alert-mode";
 import type { MediaFile } from "@/domains/messages/medias";
+import type { Quoted } from "@/domains/messages/quotes";
+import { ThreadFilter } from "./thread-filter";
+import { ThreadProjects } from "./thread-projects";
 import { MediaGallery } from "./media-gallery";
 import { mediaLabel, MediaPiece, type Media } from "./media-piece";
 import { SWIPE_DISTANCE, useGestures } from "./gestures";
@@ -39,6 +42,8 @@ type Entry = {
   truncated: boolean;
   textLength: number;
   replyTo: string | null;
+  quoted: Quoted | null;
+  saved: boolean;
   sortKey: string;
 };
 type Page = { entries: Entry[]; hasMore: boolean };
@@ -80,6 +85,9 @@ export function ThreadConversation({
   pinned,
   categories,
   categoryOptions,
+  mainProject,
+  otherProjects,
+  projects,
   archived,
   privateMode,
   alert,
@@ -103,6 +111,9 @@ export function ThreadConversation({
   pinned: boolean;
   categories: string[];
   categoryOptions: { section: string; categories: { id: string; label: string }[] }[];
+  mainProject: { id: string; label: string } | null;
+  otherProjects: string[];
+  projects: { id: string; label: string }[];
   archived: boolean;
   privateMode: boolean;
   alert: AlertChoice;
@@ -123,6 +134,9 @@ export function ThreadConversation({
   const [hit, setHit] = useState(0);
   const [infos, setInfos] = useState(false);
   const [gallery, setGallery] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  /** La réponse d'où l'on est parti voir le message cité : un bouton y ramène. */
+  const [cameFrom, setCameFrom] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const origin = useRef<number | null>(null);
@@ -188,13 +202,24 @@ export function ThreadConversation({
     } else if (atBottom.current) node.scrollTop = node.scrollHeight;
   }, [entries]);
 
-  // Un lien vers un message précis (`#bulle-…`, étape 10B) : on remonte jusqu'à lui, dix pages au plus, puis on le montre.
-  const wanted = useRef(typeof window === "undefined" ? "" : (/^#bulle-([0-9a-f-]{36})$/.exec(window.location.hash)?.[1] ?? ""));
+  // Un lien vers un message précis (`#bulle-…`, étape 10B) : on remonte jusqu'à lui, cinquante pages au plus, puis on le montre.
+  const wanted = useRef("");
+  const hashRead = useRef(false);
   const pagesUp = useRef(0);
-  const maxPagesUp = useRef(10);
+  // Un lien vers un message ou une citation peut viser loin : 2 000 messages au plus.
+  const maxPagesUp = useRef(50);
   const [seeking, setSeeking] = useState<"" | "oui" | "trop-loin">("");
   useEffect(() => {
-    if (!wanted.current || !entries.length) return;
+    if (!entries.length) return;
+    if (!hashRead.current) {
+      // Lue une fois les messages là : au premier rendu, une navigation interne n'a pas encore mis l'adresse à jour. Et
+      // seulement pour la conversation que le lien ouvre, pas pour celle qu'Alex choisit ensuite dans la liste.
+      hashRead.current = true;
+      const { hash, search } = window.location;
+      if (new URLSearchParams(search).get("fil")?.toLowerCase() === threadId)
+        wanted.current = /^#bulle-([0-9a-f-]{36})$/.exec(hash)?.[1] ?? "";
+    }
+    if (!wanted.current) return;
     const node = document.getElementById(`bulle-${wanted.current}`);
     if (node) {
       wanted.current = "";
@@ -208,19 +233,20 @@ export function ThreadConversation({
       void loadOlder(entries[0]!);
     } else {
       wanted.current = "";
-      setSeeking((now) => (now ? "trop-loin" : now));
+      setSeeking("trop-loin");
     }
     // `loadOlder` change à chaque rendu ; seule l'arrivée de messages relance la recherche.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entries, hasMore]);
+  }, [entries, hasMore, threadId]);
 
   /** Depuis la galerie : le message, en remontant plus loin que pour un simple lien (2 000 messages au plus). */
-  const reveal = (id: string) => {
+  const reveal = (id: string, from: string | null = null) => {
     setGallery(false);
+    setFiltering(false);
+    setCameFrom(from);
     document.querySelectorAll('[data-target="true"]').forEach((n) => n.removeAttribute("data-target"));
     wanted.current = id;
     pagesUp.current = 0;
-    maxPagesUp.current = 50;
     setSeeking("oui");
     // Une nouvelle liste, même identique, relance la recherche du message.
     setEntries((current) => [...current]);
@@ -290,6 +316,15 @@ export function ThreadConversation({
       author: e.direction === "out" ? "Vous" : e.author,
       excerpt: e.text.replace(/\s+/g, " ").slice(0, 140) || "Pièce jointe",
     });
+  const save = (e: Entry) =>
+    run(
+      async () => {
+        await api("/api/messages/enregistres", { body: { entryId: e.id, saved: !e.saved } });
+        setEntries((current) => current.map((c) => (c.id === e.id ? { ...c, saved: !e.saved } : c)));
+      },
+      e.saved ? "Retiré des messages enregistrés." : "Enregistré : à retrouver dans Messages enregistrés.",
+      { refresh: false },
+    );
   const firstNew =
     marker === null ? entries.find((e) => e.direction === "in")?.id : entries.find((e) => e.direction === "in" && e.sortKey > marker)?.id;
   const authors = [...new Set(entries.filter((e) => e.direction === "in" && e.author).map((e) => e.author!))];
@@ -384,6 +419,11 @@ export function ThreadConversation({
           >
             {archived ? "Sortir des archives" : "Archiver"}
           </button>
+          {group && (
+            <button type="button" className="btn small" onClick={() => setFiltering(true)} aria-haspopup="dialog">
+              Filtrer
+            </button>
+          )}
           <button type="button" className="btn small" onClick={() => setGallery(true)} aria-haspopup="dialog">
             Galerie
           </button>
@@ -397,6 +437,13 @@ export function ThreadConversation({
         <p className="tiny" role="status">
           {seeking === "oui" ? "Recherche du message…" : "Ce message est trop ancien pour être montré ici : remonte la conversation."}
         </p>
+      )}
+      {cameFrom && !seeking && (
+        <div>
+          <button type="button" className="btn small" onClick={() => reveal(cameFrom)}>
+            Revenir à la réponse
+          </button>
+        </div>
       )}
       <div
         ref={scroller}
@@ -460,7 +507,7 @@ export function ThreadConversation({
                     <span className="muted">Message supprimé</span>
                   ) : (
                     <>
-                      {e.replyTo && <p className="msg-quote">En réponse à un message précédent</p>}
+                      {e.replyTo && <QuotedMessage quoted={e.quoted} title={title} onShow={(id) => reveal(id, e.id)} />}
                       {e.text && <span className="msg-text">{withLinks(e.text)}</span>}
                       {e.media.map((m, j) => (
                         <MediaPiece
@@ -484,6 +531,7 @@ export function ThreadConversation({
                   {e.direction === "out" ? "Vous · " : ""}
                   {time.format(new Date(e.sentAt))}
                   {e.editedAt ? " · modifié" : ""}
+                  {e.saved ? " · enregistré" : ""}
                 </time>
               </div>
             </Fragment>
@@ -513,6 +561,11 @@ export function ThreadConversation({
             // La fenêtre se ferme d'abord : sinon elle reprendrait le focus au champ de réponse.
             window.setTimeout(() => quote(chosen), 0);
           }}
+          onSave={() => {
+            const chosen = menu;
+            setMenu(null);
+            void save(chosen);
+          }}
           onTransform={() => {
             setTransforming(menu.id);
             setMenu(null);
@@ -521,6 +574,15 @@ export function ThreadConversation({
         />
       )}
       {transforming && <TransformDialog source={{ type: "message", id: transforming }} onClose={() => setTransforming(null)} />}
+      {filtering && (
+        <ThreadFilter
+          threadId={threadId}
+          title={title}
+          knownAuthors={authors}
+          onReveal={(id) => reveal(id)}
+          onClose={() => setFiltering(false)}
+        />
+      )}
       {gallery && (
         <MediaGallery
           threadId={threadId}
@@ -528,7 +590,7 @@ export function ThreadConversation({
           platform={platform}
           available={platform !== "Slack"}
           knownAuthors={authors}
-          onReveal={reveal}
+          onReveal={(id) => reveal(id)}
           onClose={() => setGallery(false)}
         />
       )}
@@ -547,6 +609,7 @@ export function ThreadConversation({
           threadId={threadId}
           categories={categories}
           categoryOptions={categoryOptions}
+          projectChoice={<ThreadProjects threadId={threadId} main={mainProject} others={otherProjects} projects={projects} />}
           alert={alert}
           privateMode={privateMode}
           onReveal={(id) => {
@@ -557,6 +620,20 @@ export function ThreadConversation({
         />
       )}
     </div>
+  );
+}
+
+/** Le message cité, reconnaissable et cliquable ; s'il n'a pas été relevé ou s'il est supprimé, c'est dit. */
+function QuotedMessage({ quoted, title, onShow }: { quoted: Quoted | null; title: string; onShow: (id: string) => void }) {
+  if (!quoted) return <p className="msg-quote">En réponse à un message que SYLAS n&apos;a pas relevé</p>;
+  const who = quoted.outgoing ? "Vous" : (quoted.author ?? title);
+  if (quoted.deleted) return <p className="msg-quote">En réponse à un message supprimé</p>;
+  return (
+    <button type="button" className="msg-quoted" onClick={() => onShow(quoted.id)}>
+      <span className="sr">Voir le message cité. </span>
+      <strong>{who}</strong>
+      <span>{quoted.excerpt}</span>
+    </button>
   );
 }
 
@@ -610,6 +687,7 @@ function BubbleMenu({
   platform,
   appLink,
   onReply,
+  onSave,
   onTransform,
   onClose,
 }: {
@@ -617,6 +695,7 @@ function BubbleMenu({
   platform: string;
   appLink: string;
   onReply: () => void;
+  onSave: () => void;
   onTransform: () => void;
   onClose: () => void;
 }) {
@@ -628,6 +707,9 @@ function BubbleMenu({
         <div className="cluster">
           <button type="button" className="btn" onClick={onReply}>
             Répondre
+          </button>
+          <button type="button" className="btn" onClick={onSave}>
+            {entry.saved ? "Retirer des enregistrés" : "Enregistrer"}
           </button>
           <button type="button" className="btn" onClick={onTransform}>
             Transformer en…
@@ -659,10 +741,11 @@ function BubbleMenu({
   );
 }
 
-const TABS = ["participants", "decisions", "classement", "alertes", "fichiers", "liens"] as const;
+const TABS = ["participants", "decisions", "projets", "classement", "alertes", "fichiers", "liens"] as const;
 const TAB_LABELS: Record<(typeof TABS)[number], string> = {
   participants: "Participants",
   decisions: "Décisions",
+  projets: "Projets",
   classement: "Catégories",
   alertes: "Alertes",
   fichiers: "Fichiers",
@@ -683,6 +766,7 @@ function ThreadInfos({
   threadId,
   categories,
   categoryOptions,
+  projectChoice,
   alert,
   privateMode,
   onReveal,
@@ -697,6 +781,7 @@ function ThreadInfos({
   threadId: string;
   categories: string[];
   categoryOptions: { section: string; categories: { id: string; label: string }[] }[];
+  projectChoice: ReactNode;
   alert: AlertChoice;
   privateMode: boolean;
   onReveal: (entryId: string) => void;
@@ -739,6 +824,7 @@ function ThreadInfos({
               </p>
             ))}
           {tab === "decisions" && <ThreadDecisions threadId={threadId} onShow={onReveal} />}
+          {tab === "projets" && projectChoice}
           {tab === "classement" && (
             <form
               className="stack"

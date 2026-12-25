@@ -36,6 +36,7 @@ export function MessageInbox({
   items,
   contacts,
   contexts,
+  projects,
   today,
   contact,
   paneSizes,
@@ -50,6 +51,8 @@ export function MessageInbox({
   items: Conversation[];
   contacts: Option[];
   contexts: Option[];
+  /** Les projets qui existent : les seuls où une conversation peut aussi se ranger (15A). */
+  projects: Option[];
   today: string;
   contact?: string;
   /** Les largeurs de colonne mémorisées pour cet écran (Réglages › Apparence, M4). */
@@ -283,7 +286,7 @@ export function MessageInbox({
                       </span>
                     )}
                   </strong>
-                  {row.context && <span>{row.context}</span>}
+                  {row.context && <span>{[row.context, ...(row.otherContexts ?? [])].join(" · ")}</span>}
                   <span>
                     {row.channel} · {row.channel !== "Slack" ? row.place : row.kind === "dm" ? "Privé" : row.place}
                   </span>
@@ -398,6 +401,9 @@ export function MessageInbox({
                   pinned={Boolean(active.pinned)}
                   categories={active.categories ?? []}
                   categoryOptions={categoryOptions}
+                  mainProject={active.contextId ? { id: active.contextId, label: active.context ?? "Contexte archivé" } : null}
+                  otherProjects={active.otherProjects ?? []}
+                  projects={projects}
                   archived={Boolean(active.archived)}
                   privateMode={Boolean(active.privateMode)}
                   alert={alerts[active.threadId] ?? "default"}
