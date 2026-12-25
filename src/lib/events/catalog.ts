@@ -345,7 +345,17 @@ export const EVENT_SCHEMAS = {
   "crm.change_noted": z.object({ action: z.enum(["added", "dated"]) }),
   "calendar.meeting_prepared": z.object({ objective: z.enum(["set", "cleared"]) }),
   // Communication V7, étape 09B : la place d'une personne dans « Mon réseau » (jamais qui, ni où).
-  "crm.network_changed": z.object({ what: z.enum(["proximity_set", "proximity_reset", "group_importance", "suggestions"]) }),
+  "crm.network_changed": z.object({
+    what: z.enum([
+      "proximity_set",
+      "proximity_reset",
+      "group_importance",
+      "suggestions",
+      "arranged",
+      "arrangement_reset",
+      "question_answered",
+    ]),
+  }),
   "crm.person_merged": z.object({ remoteDelete: z.boolean(), interactions: count, relationships: count, links: count }),
   "crm.merge_undone": z.object({}),
   // Lot 3 · Santé (ADR 0024) : jamais un nom, une dose ni une heure de prise.
