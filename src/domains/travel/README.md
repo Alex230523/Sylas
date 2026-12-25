@@ -34,6 +34,7 @@ TypeScript pur comme tout le cœur (ADR 0002). Les photos restent dans Immich : 
 | `map.ts`                   | Données de la carte : pins (visités, prévus) et pays                                                                                                                                                                                                                           | non                                 |
 | `map-filter.ts`            | Atlas : filtres de la carte (année, pays, sorte, statut, vue globe) lus dans l'adresse, choix proposés, pays d'une liste filtrée                                                                                                                                               | non                                 |
 | `map-files.ts`             | Fichiers de la carte hors ligne : chemins autorisés, lecture par morceaux (`Range`), état du fond posé sur le NAS                                                                                                                                                              | non                                 |
+| `map-setup.ts`             | Atlas : installation guidée du fond de carte — ce que SYLAS trouve dans le dossier (fond lu par son en-tête PMTiles : zoom, zone, fichier incomplet ; polices ; icônes) et quoi faire ; lecture seule                                                                          | non                                 |
 
 ## Tables (migration 0020)
 

@@ -340,9 +340,18 @@ test("dossier surveillé : le Mac dépose avec son jeton, rien n'est importé av
   expect((await send("pain,lait\n1,2\n")).status()).toBe(400);
   expect(await places()).toBe(before);
 
+  // Le serveur et le navigateur ne sont pas toujours dans le même fuseau (CI en UTC, navigateur à Bruxelles) :
+  // une heure écrite différemment des deux côtés fait refuser la page par React.
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
   await page.goto("/voyages/imports");
   const panel = page.locator("#dossier-surveille");
   await expect(panel).toContainText("1 à valider");
+  await expect(panel).toContainText("Dernier dépôt refusé");
+  await page.waitForLoadState("networkidle");
+  expect(errors).toEqual([]);
+  page.off("pageerror", onError);
   await expect(panel).toContainText("Dernier dépôt refusé");
   await expectNoA11yViolations(page);
   await panel.getByRole("button", { name: /Relire et importer/ }).click();
@@ -370,6 +379,20 @@ test("dossier surveillé : le Mac dépose avec son jeton, rien n'est importé av
   );
   await panel.getByRole("button", { name: "Reprendre le dossier surveillé" }).click();
   await expect(panel.getByRole("button", { name: "Suspendre le dossier surveillé" })).toBeVisible();
+});
+
+test("fond de carte : sans dossier, la page guidée dit quoi faire et la carte y mène", async () => {
+  test.skip(Boolean(process.env.SYLAS_E2E_MAP_DIR), "un fond de carte est posé pour cette exécution");
+  await page.goto("/voyages/carte");
+  await page.getByRole("link", { name: "Installation guidée" }).click();
+  await expect(page.getByRole("heading", { name: "Fond de carte", level: 1 })).toBeVisible();
+  await expect(page.locator("#etat")).toContainText("À installer");
+  await expect(page.locator('[data-check="folder"]')).toHaveAttribute("data-state", "missing");
+  await expect(page.locator("#fond")).toContainText("--maxzoom=8");
+  await expect(page.getByRole("link", { name: "Ouvrir la carte" })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await page.goto("/reglages");
+  await expect(page.getByRole("link", { name: /Fond de carte/ })).toBeVisible();
 });
 
 test("importer : sur un écran de téléphone, sans débordement", async () => {

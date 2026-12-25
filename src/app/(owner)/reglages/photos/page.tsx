@@ -77,8 +77,8 @@ export default async function PhotoSettingsPage() {
             </li>
           </ul>
           <p className="tiny soft" style={{ marginTop: 12 }}>
-            Télécharger et poser les fichiers : runbook « Carte sur le NAS ». La page <Link href="/voyages/carte">Carte</Link> s&apos;en
-            sert dès qu&apos;ils sont là.
+            <Link href="/reglages/carte">Installation guidée du fond de carte</Link> : ce qui manque, fichier par fichier, et les gestes à
+            faire. La page <Link href="/voyages/carte">Carte</Link> s&apos;en sert dès que les fichiers sont là.
           </p>
         </Panel>
       </div>
