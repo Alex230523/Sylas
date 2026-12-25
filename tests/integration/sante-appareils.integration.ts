@@ -4,6 +4,7 @@ import { generateKey, parseKeyring } from "@/lib/crypto/field-encryption";
 import { preferAuthority, readAuthority } from "@/domains/health/authority";
 import { eraseOriginObservations, listDevices, removeDevice, saveDevice } from "@/domains/health/devices";
 import { readMetric } from "@/domains/health/metrics";
+import { createObject, removeObject } from "@/domains/inventory/objects";
 import { readObservations } from "@/domains/health/observations";
 import { ingestHealthExport } from "@/domains/sport/apple-health";
 import { createTestDatabase, type TestDatabase } from "../support/database";
@@ -142,5 +143,27 @@ describe("appareils de santé", () => {
     await removeDevice(db.pool, keyring, id, "owner");
     expect(await dayWeight("2026-12-10")).toBe(73.8);
     expect((await readAuthority(db.pool, keyring)).size).toBe(0);
+  });
+
+  it("relie une fiche à un objet de l'inventaire, dans la fiche chiffrée seulement, et refuse un objet absent", async () => {
+    const objectId = await createObject(db.pool, { name: "Balance fictive de l'inventaire", category: "electronique" }, "owner");
+    const fiche = { alias: "Balance reliée", category: "scale" as const, path: "manual" as const };
+    await expect(saveDevice(db.pool, keyring, null, { ...fiche, inventoryItemId: crypto.randomUUID() }, "owner")).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    const id = await saveDevice(db.pool, keyring, null, { ...fiche, inventoryItemId: objectId }, "owner");
+    expect((await listDevices(db.pool, keyring)).find((d) => d.id === id)?.inventoryItemId).toBe(objectId);
+    // Le lien n'est lisible nulle part en clair : ni dans les fiches, ni du côté de l'inventaire.
+    expect(JSON.stringify((await db.pool.query(`SELECT * FROM health_devices`)).rows)).not.toContain(objectId);
+    expect(
+      (await db.pool.query(`SELECT count(*)::int AS n FROM item_links WHERE from_item_id = $1 OR to_item_id = $1`, [objectId])).rows[0].n,
+    ).toBe(0);
+    // Une fiche enregistrée sans lien (ou d'avant ce champ) n'en a pas ; un objet retiré ne casse pas la lecture.
+    await saveDevice(db.pool, keyring, id, fiche, "owner");
+    expect((await listDevices(db.pool, keyring)).find((d) => d.id === id)?.inventoryItemId).toBeNull();
+    await saveDevice(db.pool, keyring, id, { ...fiche, inventoryItemId: objectId }, "owner");
+    await removeObject(db.pool, objectId, "owner");
+    expect((await listDevices(db.pool, keyring)).find((d) => d.id === id)?.inventoryItemId).toBe(objectId);
+    await removeDevice(db.pool, keyring, id, "owner");
   });
 });

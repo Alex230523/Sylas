@@ -17,6 +17,7 @@ import {
   summarizeOrigins,
   type OriginSummary,
 } from "@/domains/health/devices";
+import { listObjects } from "@/domains/inventory/objects";
 import { MEASURES, OBSERVATION_KINDS } from "@/domains/health/catalog";
 import { COMPAT_CHECKED_ON, DEVICE_COMPAT, EVIDENCE_LABELS } from "@/domains/health/device-compat";
 import { readObservations } from "@/domains/health/observations";
@@ -64,6 +65,12 @@ export default async function DevicesPage() {
     readObservations(pool, keyring, { from: addDays(today, -729), to: today }),
   ]);
   const origins = summarizeOrigins(observations);
+  // Lien vers l'inventaire : lu d'ici seulement ; la page de l'objet ne dit rien de la santé.
+  const inventory = await listObjects(pool);
+  const linked = new Map(inventory.map((o) => [o.id, o]));
+  const objectOptions = inventory
+    .map((o) => ({ id: o.id, label: [o.name, [o.brand, o.model].filter(Boolean).join(" ")].filter(Boolean).join(" · ") }))
+    .sort((a, b) => a.label.localeCompare(b.label, "fr"));
   // ADR 0065 : les mesures pour lesquelles un appareil peut faire foi (une tension se lit prise par prise : pas de valeur du jour).
   const authorityKinds = OBSERVATION_KINDS.filter((kind) => kind !== "blood_pressure").map((kind) => ({
     kind,
@@ -129,6 +136,22 @@ export default async function DevicesPage() {
                       ? ` Coût récurrent : ${d.recurringCost}${d.renewsOn ? `, prochaine échéance le ${formatDay(d.renewsOn)}` : ""}.`
                       : ""}
                   </p>
+                  {d.inventoryItemId && (
+                    <p className="tiny">
+                      {linked.get(d.inventoryItemId) ? (
+                        <>
+                          Dans l&apos;inventaire :{" "}
+                          <Link href={`/inventaire/objets/${d.inventoryItemId}`}>{linked.get(d.inventoryItemId)!.name}</Link>
+                          {linked.get(d.inventoryItemId)!.warrantyUntil
+                            ? ` · garantie jusqu'au ${formatDay(linked.get(d.inventoryItemId)!.warrantyUntil!)}`
+                            : ""}
+                          .
+                        </>
+                      ) : (
+                        "L'objet relié n'est plus dans l'inventaire."
+                      )}
+                    </p>
+                  )}
                   {d.authoritativeFor.length > 0 && (
                     <p className="tiny">Fait foi pour : {d.authoritativeFor.map((k) => MEASURES[k].label.toLowerCase()).join(", ")}.</p>
                   )}
@@ -138,7 +161,7 @@ export default async function DevicesPage() {
                       Modifier<span className="sr"> : {d.alias}</span>
                     </summary>
                     <div className="stack" style={{ marginTop: 8 }}>
-                      <DeviceForm device={d} origins={named.map((o) => o.origin)} kinds={authorityKinds} />
+                      <DeviceForm device={d} origins={named.map((o) => o.origin)} kinds={authorityKinds} objects={objectOptions} />
                       <div>
                         <DeleteRecordButton url={`/api/medical/devices/${d.id}`} label={`la fiche « ${d.alias} » (ses mesures restent)`} />
                       </div>
@@ -191,7 +214,7 @@ export default async function DevicesPage() {
         <h2 id="t-ajouter" className="lbl">
           <span>Noter un appareil</span>
         </h2>
-        <DeviceForm origins={named.map((o) => o.origin)} kinds={authorityKinds} />
+        <DeviceForm origins={named.map((o) => o.origin)} kinds={authorityKinds} objects={objectOptions} />
       </section>
 
       <section className="panel stack" aria-labelledby="t-chemins">

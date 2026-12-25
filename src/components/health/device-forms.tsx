@@ -17,6 +17,7 @@ export type DeviceView = {
   renewsOn: string | null;
   notes: string | null;
   authoritativeFor: string[];
+  inventoryItemId: string | null;
 };
 
 const value = (data: FormData, key: string) => String(data.get(key) ?? "").trim() || null;
@@ -29,11 +30,14 @@ export function DeviceForm({
   device,
   origins,
   kinds,
+  objects,
 }: {
   device?: DeviceView;
   origins: string[];
   /** Les mesures pour lesquelles un appareil peut faire foi (ADR 0065). */
   kinds: { kind: string; label: string }[];
+  /** Les objets de l'inventaire auxquels la fiche peut être reliée. */
+  objects: { id: string; label: string }[];
 }) {
   const { busy, error, notice, run } = useAction();
   return (
@@ -51,6 +55,7 @@ export function DeviceForm({
           renewsOn: value(data, "renewsOn"),
           notes: value(data, "notes"),
           authoritativeFor: data.getAll("authoritativeFor").map(String),
+          inventoryItemId: value(data, "inventoryItemId"),
         };
         const ok = await run(
           () => (device ? api(`/api/medical/devices/${device.id}`, { method: "PUT", body }) : api("/api/medical/devices", { body })),
@@ -99,6 +104,17 @@ export function DeviceForm({
             {[...new Set([...(device?.origin ? [device.origin] : []), ...origins])].map((o) => (
               <option key={o} value={o}>
                 {o}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Objet de l&apos;inventaire</span>
+          <select className="input" name="inventoryItemId" defaultValue={device?.inventoryItemId ?? ""}>
+            <option value="">Aucun</option>
+            {objects.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
               </option>
             ))}
           </select>

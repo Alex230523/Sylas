@@ -654,6 +654,7 @@ test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qu
   await expect(compat.getByText(/Ce ne sont pas des essais/)).toBeVisible();
   await expect(compat.getByRole("link", { name: "Renpho Health sur l'App Store" })).toHaveAttribute("rel", /noopener/);
 
+  const inventoryObject = await createObject(pool, { name: "Tensiomètre fictif de l'inventaire", category: "electronique" }, "owner");
   // Une fiche est une note : sans mesure reçue sous son nom, elle ne se dit pas branchée.
   const add = page.getByRole("region", { name: "Noter un appareil" });
   await add.getByLabel("Nom que tu lui donnes").fill("Tensiomètre du salon");
@@ -697,9 +698,15 @@ test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qu
   const rules = mine.getByRole("group", { name: /^Fait foi pour/ });
   await expect(rules.getByLabel("Tension", { exact: true })).toHaveCount(0);
   await rules.getByLabel("Saturation en oxygène (SpO₂)").check();
+  // Lien avec l'inventaire : l'objet (fictif) se choisit sur la fiche, qui mène à lui.
+  await mine.getByLabel("Objet de l'inventaire").selectOption({ label: "Tensiomètre fictif de l'inventaire" });
   await mine.getByRole("button", { name: "Enregistrer la fiche" }).click();
   await expect(mine.getByText("Des mesures reçues")).toBeVisible();
   await expect(mine.getByText("Fait foi pour : saturation en oxygène (spo₂).")).toBeVisible();
+  await expect(mine.getByRole("link", { name: "Tensiomètre fictif de l'inventaire" })).toHaveAttribute(
+    "href",
+    `/inventaire/objets/${inventoryObject}`,
+  );
   await expect(mine.getByText(/Reçu sous le nom « Tensiomètre Fictif » : tension \(2,/)).toBeVisible();
   await expectNoA11yViolations(page);
   await page.setViewportSize({ width: 390, height: 844 });
