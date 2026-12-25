@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { JournalFacts } from "../../domains/travel/journal";
 import { formatDateRange } from "../../domains/travel/format";
+import { formatBudget } from "../../domains/travel/money";
 import { stripControl, truncate, untrusted } from "../untrusted";
 
 /**
@@ -72,7 +73,12 @@ export function journalUserContent(facts: JournalFacts): string {
     const s = facts.spending;
     lines.push(
       "",
-      `Dépenses reliées au voyage : ${euros(s.spentCents)}${s.budgetCents !== null ? ` pour un budget de ${euros(s.budgetCents)}` : ""}`,
+      `Dépenses reliées au voyage : ${euros(s.spentCents)}${
+        s.budgetCents === null
+          ? ""
+          : // Un budget en euros s'écrit comme avant ; dans une autre monnaie, avec sa conversion si un taux est noté.
+            ` pour un budget de ${s.currency === "EUR" ? euros(s.budgetCents) : formatBudget({ cents: s.budgetCents, currency: s.currency, rate: s.rate ?? null })}`
+      }`,
     );
     if (s.categories.length)
       lines.push(`Principaux postes : ${s.categories.map((c) => `${line(c.name, 60)} (${euros(c.cents)})`).join(", ")}`);

@@ -23,6 +23,16 @@ export type MeasureFamily = "body" | "hydration" | "metabolism" | "cardio";
 export type DayAggregation = "last" | "mean";
 export type Segment = "" | "left_arm" | "right_arm" | "left_leg" | "right_leg" | "trunk";
 export const SEGMENTS: readonly Segment[] = ["", "left_arm", "right_arm", "left_leg", "right_leg", "trunk"];
+/** Les membres, sans le corps entier. */
+export const LIMBS = ["left_arm", "right_arm", "left_leg", "right_leg", "trunk"] as const satisfies readonly Segment[];
+export const SEGMENT_LABELS: Record<Segment, string> = {
+  "": "Corps entier",
+  left_arm: "Bras gauche",
+  right_arm: "Bras droit",
+  left_leg: "Jambe gauche",
+  right_leg: "Jambe droite",
+  trunk: "Tronc",
+};
 
 export const OBSERVATION_KINDS = [
   "weight",
@@ -265,11 +275,20 @@ export const isBloodPressure = (value: unknown): value is BloodPressure =>
 const inBounds = (d: MeasureDefinition, n: number) => Number.isFinite(n) && n >= d.min && n <= d.max;
 
 /** Une valeur déjà dans l'unité de SYLAS est-elle techniquement possible pour cette sorte ? */
-export function isValidValue(kind: ObservationKind, value: unknown): value is ObservationValue {
+/** Une masse d'un seul membre est bien plus petite que celle du corps : en dessous de 200 g, c'est une erreur de colonne ou d'unité. */
+const LIMB_MASS_MIN_KG = 0.2;
+
+/**
+ * `segment` : pour un membre, la borne basse d'une masse est celle d'un membre
+ * (un bras pèse quelques kilos), la borne haute reste celle du corps entier.
+ */
+export function isValidValue(kind: ObservationKind, value: unknown, segment: Segment = ""): value is ObservationValue {
   const d = MEASURES[kind];
   if (kind === "blood_pressure")
     return isBloodPressure(value) && inBounds(d, value.systolic) && inBounds(d, value.diastolic) && value.systolic > value.diastolic;
-  return typeof value === "number" && inBounds(d, value);
+  if (typeof value !== "number") return false;
+  if (segment !== "" && d.unit === "kg") return Number.isFinite(value) && value >= LIMB_MASS_MIN_KG && value <= d.max;
+  return inBounds(d, value);
 }
 
 type Unit = string;
@@ -303,11 +322,16 @@ function convert(kind: Exclude<ObservationKind, "blood_pressure">, qty: number, 
   }
 }
 
-export function toCanonical(kind: Exclude<ObservationKind, "blood_pressure">, qty: number, units: string): number | null {
+export function toCanonical(
+  kind: Exclude<ObservationKind, "blood_pressure">,
+  qty: number,
+  units: string,
+  segment: Segment = "",
+): number | null {
   const value = convert(kind, qty, units);
   if (value === null) return null;
   const rounded = Math.round(value * 100) / 100;
-  return isValidValue(kind, rounded) ? rounded : null;
+  return isValidValue(kind, rounded, segment) ? rounded : null;
 }
 
 /** L'unité annoncée est-elle connue pour cette sorte ? (pour dire pourquoi un point a été écarté) */
@@ -433,4 +457,44 @@ export function compareFullDays(
     from,
     to,
   );
+}
+
+/**
+ * Les mesures qu'une balance à électrodes donne aussi par membre : une masse ou
+ * un pourcentage de graisse, de muscle ou de masse maigre. Un poids, une taille
+ * ou un IMC « du bras gauche » n'existent pas.
+ */
+export const LIMB_KINDS = [
+  "body_fat_pct",
+  "lean_mass",
+  "muscle_mass",
+  "skeletal_muscle_mass",
+] as const satisfies readonly ObservationKind[];
+export const isLimbKind = (kind: ObservationKind): boolean => (LIMB_KINDS as readonly ObservationKind[]).includes(kind);
+
+export type LimbCell = { value: number; day: string };
+export type LimbTable = { kinds: ObservationKind[]; rows: { segment: Segment; cells: (LimbCell | null)[] }[] };
+
+/**
+ * La dernière valeur de chaque mesure pour chaque membre, depuis des
+ * observations (triées ou non). Une case sans valeur reste vide : rien n'est
+ * déduit du corps entier ni d'un autre membre. `null` s'il n'y a aucune mesure
+ * par membre. Fonction pure.
+ */
+export function limbTable(
+  observations: readonly { kind: ObservationKind; segment: Segment; measuredAt: Date; day: string; value: ObservationValue }[],
+): LimbTable | null {
+  const latest = new Map<string, { at: number; cell: LimbCell }>();
+  for (const o of observations) {
+    if (o.segment === "" || typeof o.value !== "number") continue;
+    const key = `${o.kind}|${o.segment}`;
+    const at = o.measuredAt.getTime();
+    if (!latest.has(key) || latest.get(key)!.at < at) latest.set(key, { at, cell: { value: o.value, day: o.day } });
+  }
+  if (!latest.size) return null;
+  const kinds = OBSERVATION_KINDS.filter((kind) => LIMBS.some((segment) => latest.has(`${kind}|${segment}`)));
+  return {
+    kinds,
+    rows: LIMBS.map((segment) => ({ segment, cells: kinds.map((kind) => latest.get(`${kind}|${segment}`)?.cell ?? null) })),
+  };
 }

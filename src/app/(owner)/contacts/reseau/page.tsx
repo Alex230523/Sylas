@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { NetworkGraph } from "@/components/crm/network-graph";
+import { NetworkQuestions } from "@/components/crm/network-questions";
 import { NetworkGroups } from "@/components/crm/network-groups";
 import { Panel } from "@/components/hud";
 import { myNetwork } from "@/domains/crm/network";
@@ -40,6 +41,8 @@ export default async function NetworkPage() {
         </p>
       </div>
 
+      <NetworkQuestions questions={view.questions} />
+
       <NetworkGraph
         mode="me"
         nodes={view.nodes}
@@ -68,7 +71,8 @@ export default async function NetworkPage() {
                       <span className="tiny muted">
                         {" "}
                         ({p.groups[0] ? groupLabel.get(p.groups[0]) : "sans cercle"}
-                        {p.manual ? ", choisie à la main" : ""})
+                        {p.manual ? ", choisie à la main" : ""}
+                        {p.moved ? ", bulle déplacée" : ""})
                       </span>
                     </li>
                   ))}

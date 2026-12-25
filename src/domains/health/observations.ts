@@ -17,6 +17,7 @@ import {
   type Segment,
 } from "./catalog";
 import { saveDailyMetrics } from "./metrics";
+import { isAuthoritative, readAuthority, type Authority } from "./authority";
 import { HEALTH_CONTEXT, open, seal } from "./secure";
 
 /**
@@ -89,7 +90,7 @@ export async function saveObservations(
     const weightDays = new Set<string>();
     for (const o of observations) {
       const segment = o.segment ?? "";
-      if (!isValidValue(o.kind, o.value) || Number.isNaN(o.measuredAt.getTime())) {
+      if (!isValidValue(o.kind, o.value, o.segment ?? "") || Number.isNaN(o.measuredAt.getTime())) {
         report.refused++;
         continue;
       }
@@ -169,26 +170,48 @@ export async function saveObservations(
 
 /**
  * Le poids du jour de `health_metrics` (tuiles, habitudes, progrès) suit les
- * pesées gardées : la dernière du jour. Si Alex a retiré toutes les pesées
- * d'un jour, la valeur du jour disparaît aussi. Un jour d'avant ce socle (sans
- * aucune observation) n'est pas touché.
+ * pesées gardées : la dernière du jour, prise parmi celles de la balance qui
+ * fait foi quand il y en a une ce jour-là (ADR 0065). Si Alex a retiré toutes
+ * les pesées d'un jour, la valeur du jour disparaît aussi. Un jour d'avant ce
+ * socle (sans aucune observation) n'est pas touché.
  */
-async function projectWeightDay(db: Queryable, keyring: Keyring, day: string): Promise<void> {
+async function projectWeightDay(db: Queryable, keyring: Keyring, day: string, authority?: Authority): Promise<void> {
   const rows = (
-    await db.query<{ id: string; data_encrypted: string; removed_at: Date | null }>(
-      `SELECT id, data_encrypted, removed_at FROM health_observations
+    await db.query<{ id: string; source: ObservationSource; data_encrypted: string; removed_at: Date | null }>(
+      `SELECT id, source, data_encrypted, removed_at FROM health_observations
         WHERE kind = 'weight' AND day = $1 AND segment = '' ORDER BY measured_at DESC, received_at DESC`,
       [day],
     )
   ).rows;
   if (!rows.length) return;
-  const last = rows.find((r) => !r.removed_at);
-  if (!last) {
+  const kept = rows
+    .filter((r) => !r.removed_at)
+    .map((r) => ({ source: r.source, data: JSON.parse(open(keyring, r.data_encrypted, HEALTH_CONTEXT.observation(r.id))!) as Stored }));
+  if (!kept.length) {
     await db.query(`DELETE FROM health_metrics WHERE kind = 'weight' AND day = $1`, [day]);
     return;
   }
-  const value = (JSON.parse(open(keyring, last.data_encrypted, HEALTH_CONTEXT.observation(last.id))!) as Stored).v as number;
-  await saveDailyMetrics(db, keyring, [{ kind: "weight", day, value }]);
+  const rule = authority ?? (await readAuthority(db, keyring));
+  const last = kept.find((k) => isAuthoritative({ kind: "weight", source: k.source, origin: k.data.origin }, rule)) ?? kept[0]!;
+  await saveDailyMetrics(db, keyring, [{ kind: "weight", day, value: last.data.v as number }]);
+}
+
+/**
+ * Recalcule le poids du jour de tous les jours qui portent une pesée : à
+ * appeler quand la balance qui fait foi change (fiche enregistrée ou retirée).
+ * Retourne le nombre de jours revus.
+ */
+export async function reprojectWeightDays(db: Queryable, keyring: Keyring): Promise<number> {
+  return withTransaction(db, async (client) => {
+    const days = (
+      await client.query<{ day: string }>(
+        `SELECT DISTINCT day::text AS day FROM health_observations WHERE kind = 'weight' AND segment = '' ORDER BY 1`,
+      )
+    ).rows;
+    const authority = await readAuthority(client, keyring);
+    for (const { day } of days) await projectWeightDay(client, keyring, day, authority);
+    return days.length;
+  });
 }
 
 export type ObservationQuery = {

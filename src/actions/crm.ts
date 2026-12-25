@@ -6,10 +6,20 @@ import { createOrganization, organizationInputSchema, organizationPatchSchema, u
 import { retryContactOutboxEntry } from "../domains/crm/outbox";
 import { createPerson, deletePerson, personInputSchema, personPatchSchema, updatePerson } from "../domains/crm/people";
 import { addRelationship, relationshipInputSchema, removeRelationship } from "../domains/crm/relationships";
+import { importContacts, importInput, undoImport, undoImportInput } from "../domains/crm/import";
 import { importLinkedinConnections, setPersonLinkedin } from "../domains/crm/linkedin";
 import { decideDuplicate, duplicateDecisionSchema, mergeInputSchema, mergePeople, undoMerge } from "../domains/crm/merge";
 import { decideQueueItem, queueDecisionSchema, undoChangeSchema, undoFieldChange } from "../domains/crm/completion";
-import { groupImportanceInput, proximityInput, setGroupImportance, setProximity } from "../domains/crm/network";
+import {
+  answerPlacementQuestion,
+  arrangeInput,
+  arrangeNetwork,
+  groupImportanceInput,
+  placementAnswerInput,
+  proximityInput,
+  setGroupImportance,
+  setProximity,
+} from "../domains/crm/network";
 import { photoInput, removePhoto, setPhoto } from "../domains/crm/photos";
 import { defineAction } from "./action";
 
@@ -189,6 +199,27 @@ export const importLinkedinAction = defineAction({
   run: ({ db, actor }, input) => importLinkedinConnections(db, input.csv, actor),
 });
 
+/** Un fichier entier d'un coup, avec un choix par ligne : seul Alex le lance. */
+export const importContactsAction = defineAction({
+  name: "crm.contacts.import",
+  module: "crm",
+  summary: "Importer des contacts depuis un fichier Excel, CSV ou vCard, ligne par ligne",
+  effect: "create",
+  agents: "forbidden",
+  input: importInput,
+  run: ({ db, actor }, input) => importContacts(db, input, actor),
+});
+
+export const undoImportAction = defineAction({
+  name: "crm.contacts.undo_import",
+  module: "crm",
+  summary: "Retirer les fiches créées par un import et restées intactes",
+  effect: "delete",
+  agents: "forbidden",
+  input: undoImportInput,
+  run: ({ db, actor }, input) => undoImport(db, input, actor),
+});
+
 /** Plan unique 35 : ignorer ou reporter une paire de doublons possibles (rien n'est modifié dans les fiches). */
 export const decideDuplicateAction = defineAction({
   name: "crm.duplicate.decide",
@@ -276,6 +307,27 @@ export const setProximityAction = defineAction({
   agents: "validation",
   input: proximityInput,
   run: ({ db, actor }, input) => setProximity(db, input, actor),
+});
+
+/** Place à l'écran seulement (16C) : rien à proposer par une IA. */
+export const arrangeNetworkAction = defineAction({
+  name: "crm.network.arrange",
+  module: "crm",
+  summary: "Déplacer des bulles de « Mon réseau », figer la disposition ou la remettre en place",
+  effect: "update",
+  agents: "forbidden",
+  input: arrangeInput,
+  run: ({ db, actor }, input) => arrangeNetwork(db, input, actor),
+});
+
+export const answerPlacementAction = defineAction({
+  name: "crm.network.answer",
+  module: "crm",
+  summary: "Répondre à une question sur la place d'une personne dans « Mon réseau »",
+  effect: "update",
+  agents: "forbidden",
+  input: placementAnswerInput,
+  run: ({ db, actor }, input) => answerPlacementQuestion(db, input, actor),
 });
 
 /** L'importance d'un groupe pour Alex, par dimension (personnelle, professionnelle, vie actuelle). */

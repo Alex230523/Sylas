@@ -16,8 +16,10 @@ import {
   dailyValues,
   formatDelta,
   formatObservation,
+  limbTable,
   MEASURES,
   NATURE_LABELS,
+  SEGMENT_LABELS,
   type ObservationKind,
 } from "@/domains/health/catalog";
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
@@ -30,6 +32,7 @@ import { afterSessionSplit, MIN_DAYS_PER_GROUP } from "@/domains/health/session-
 import { workoutFacts } from "@/domains/sport/workouts";
 import { getSleepEnvironment, MIN_NIGHTS_PER_HALF, nightHalves, sleepEnvironmentReport } from "@/domains/health/sleep-environment";
 import { AMBIENT_CLASSES, listTrackedSensors } from "@/domains/home/sensor-history";
+import { preferAuthority, readAuthority } from "@/domains/health/authority";
 import { readObservations, type Observation, type ObservationSource } from "@/domains/health/observations";
 import { lastIgnoredDetails } from "@/domains/sport/apple-health";
 import { describeIgnored } from "@/domains/sport/health-export";
@@ -132,22 +135,28 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const yearAgo = addDays(today, -364);
   const all = await readObservations(pool, keyring, { from: wideFrom < yearAgo ? wideFrom : yearAgo, to: today });
   const observations = all.filter((o) => o.day >= addDays(today, -364));
+  // ADR 0065 : pour la valeur d'un jour, la source qui fait foi compte seule quand elle a mesuré ce jour-là.
+  // Le tableau « à leur heure » et les prises de tension gardent tout.
+  const authority = await readAuthority(pool, keyring);
+  const ruled = preferAuthority(all, authority);
+  const ruledYear = ruled.filter((o) => o.day >= addDays(today, -364));
   const comparisonOf = (kind: ObservationKind) =>
     previousFrom &&
     comparePeriods(
       dailyValues(
         kind,
-        all.filter((o) => o.kind === kind && o.segment === ""),
+        ruled.filter((o) => o.kind === kind && o.segment === ""),
       ).flatMap((p) => (typeof p.value === "number" ? [{ day: p.day, value: p.value }] : [])),
       previousFrom,
       chartFrom,
       chartTo,
     );
-  const ofKind = (kind: ObservationKind) => observations.filter((o) => o.kind === kind && o.segment === "");
+  const ofKind = (kind: ObservationKind) => ruledYear.filter((o) => o.kind === kind && o.segment === "");
   const bodyKinds = BODY_KINDS.filter((kind) => ofKind(kind).length > 0);
   const cardioKinds = CARDIO_KINDS.filter((kind) => ofKind(kind).length > 0);
-  const pressures = ofKind("blood_pressure");
-  const hasSegments = observations.some((o) => o.segment !== "");
+  const pressures = observations.filter((o) => o.kind === "blood_pressure" && o.segment === "");
+  // Par membre : la dernière valeur de chacun sur un an, en suivant la source qui fait foi (ADR 0065).
+  const limbs = limbTable(ruledYear);
   const ignoredLast = await lastIgnoredDetails(pool, keyring);
   const [sleep, weight, readiness, sleepChart, hrvChart, rhrChart, batteryChart, ...scalars] = await Promise.all([
     readMetric(pool, keyring, "sleep", from, today),
@@ -428,6 +437,14 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           </Empty>
         ) : (
           <>
+            {authority.size > 0 && (
+              <p className="tiny soft">
+                Source qui fait foi :{" "}
+                {[...authority.entries()].map(([kind, origin]) => `${MEASURES[kind].label.toLowerCase()} → « ${origin} »`).join(" ; ")}. Un
+                jour où elle a mesuré, sa valeur compte seule ; les autres restent dans « Observations à leur heure ». Réglage dans{" "}
+                <Link href="/sante/appareils">Santé › Appareils</Link>.
+              </p>
+            )}
             <p className="tiny soft">
               La graisse et la masse maigre d&apos;une balance sont des estimations par impédance (BIA) : la tendance compte plus
               qu&apos;une pesée. Un pourcentage et une masse ne s&apos;additionnent pas. Ce n&apos;est pas un avis médical.
@@ -476,10 +493,57 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
             </div>
           </>
         )}
-        {!hasSegments && (
+        {limbs ? (
+          <div className="stack" role="group" aria-labelledby="t-membres">
+            <h3 id="t-membres" className="tiny soft">
+              Par membre : dernière valeur de chacun
+            </h3>
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Mesures par membre">
+              <table className="table">
+                <caption className="sr">Dernière valeur de chaque mesure, par membre</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Membre</th>
+                    {limbs.kinds.map((kind) => (
+                      <th key={kind} scope="col" className="num">
+                        {MEASURES[kind].label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {limbs.rows.map((row) => (
+                    <tr key={row.segment}>
+                      <th scope="row" style={{ fontWeight: "inherit", textAlign: "left" }}>
+                        {SEGMENT_LABELS[row.segment]}
+                      </th>
+                      {row.cells.map((cell, i) => (
+                        <td key={limbs.kinds[i]} className="num mono tiny">
+                          {cell ? (
+                            <>
+                              {formatObservation(limbs.kinds[i]!, cell.value)}
+                              <div className="muted">{formatDay(cell.day)}</div>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="tiny soft">
+              Des estimations par impédance, membre par membre : elles servent à suivre une tendance sur le même appareil, pas à comparer un
+              bras à l&apos;autre au gramme près. Une case vide n&apos;est pas déduite du reste.
+            </p>
+          </div>
+        ) : (
           <p className="tiny soft">
-            Répartition par membre (bras, jambes, tronc) : aucune source branchée n&apos;en envoie. Rien n&apos;est dessiné tant
-            qu&apos;aucune valeur réelle n&apos;existe.
+            Répartition par membre (bras, jambes, tronc) : aucune valeur reçue. Une balance qui les exporte dans un fichier s&apos;importe
+            par <Link href="/sante/mesures/import">l&apos;import de fichier</Link>, en disant pour chaque colonne de quel membre il
+            s&apos;agit. Rien n&apos;est dessiné tant qu&apos;aucune valeur réelle n&apos;existe.
           </p>
         )}
       </section>

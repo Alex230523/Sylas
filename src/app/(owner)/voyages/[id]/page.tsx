@@ -23,10 +23,13 @@ import { countriesByName, countryCodeFromName, countryName } from "@/domains/tra
 import { contactsForDestinations } from "@/domains/crm/geography";
 import { isModuleEnabled } from "@/lib/modules/settings";
 import { countdown, formatDateRange, nightsBetween, PLACE_KIND_LABELS, TRIP_STATUS_LABELS } from "@/domains/travel/format";
+import { budgetInEuroCents, budgetShare, formatMoney, formatRate } from "@/domains/travel/money";
 import { listTripPhotos } from "@/domains/travel/photos";
 import { listPlaces } from "@/domains/travel/places";
 import { companionCandidates, tripCompanions } from "@/domains/travel/companions";
 import { getTrip, tripChecklist, tripMentions, tripSpending } from "@/domains/travel/trips";
+import { SOURCE_STATE_LABELS, tripImported, tripSources, tripSport } from "@/domains/travel/trip-sources";
+import { formatDistance, formatDuration, sportLabel } from "@/domains/sport/format";
 import { CompanionForm, RemoveCompanion } from "@/components/travel/companion-forms";
 import { immichStatus } from "@/connectors/photos-accounts";
 import { getPool } from "@/server/runtime";
@@ -78,13 +81,36 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
     : null;
   // Atlas, fonction D : les accompagnants viennent du carnet ; module Contacts éteint, rien n'en est lu.
   const companions = nearby ? { list: await tripCompanions(pool, id), people: await companionCandidates(pool) } : null;
+  // Atlas, lot 16 : le sport pendant le voyage (par les dates) et l'état de chaque source.
+  const [sport, imported, financesOn, hallOfFameOn, mailsOn] = await Promise.all([
+    tripSport(pool, trip, today),
+    tripImported(pool, id),
+    isModuleEnabled(pool, "finances"),
+    isModuleEnabled(pool, "hall-of-fame"),
+    isModuleEnabled(pool, "mails"),
+  ]);
+  const sources = tripSources({
+    imported,
+    immich,
+    photos: trip.photos,
+    modules: { finances: financesOn, sport: sport.state !== "off", crm: nearby !== null, hallOfFame: hallOfFameOn, mails: mailsOn },
+    tickets: tickets.length,
+    mailTickets: tickets.filter((t) => t.source === "mail").length,
+    linkedExpenses: spending.linked.length,
+    suggestedExpenses: spending.suggestions.length,
+    workouts: sport.state === "ready" ? sport.totals.count : null,
+    companions: companions ? new Set(companions.list.map((c) => c.personId)).size : 0,
+  });
   const countries = countriesByName();
   const dated = Boolean(trip.startsOn && trip.endsOn);
   const nights = dated ? nightsBetween(trip.startsOn!, trip.endsOn!) : 0;
   const edgeSide = (count: number, day: string) => (count > 0 ? { count, day, dayLabel: formatDayLong(day) } : null);
   const edgeBefore = dated ? edgeSide(trip.edgePhotos.before, addDays(trip.startsOn!, -1)) : null;
   const edgeAfter = dated ? edgeSide(trip.edgePhotos.after, addDays(trip.endsOn!, 1)) : null;
-  const budgetShare = trip.budgetCents ? Math.min(100, Math.round((spending.spentCents / trip.budgetCents) * 100)) : null;
+  // Les dépenses sont en euros (celles du compte) ; le budget se compare à elles en euros, au taux noté s'il est dans une autre monnaie.
+  const budget = { cents: trip.budgetCents, currency: trip.currency, rate: trip.fxRate };
+  const budgetEuros = budgetInEuroCents(budget);
+  const share = budgetShare(spending.spentCents, budget);
 
   return (
     <div className="stack">
@@ -265,18 +291,35 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
 
         <Panel id="budget" title="Budget" aside={<b>{formatCents(spending.spentCents)}</b>} span={5}>
           <div className="stack" style={{ gap: 8 }}>
-            {trip.budgetCents !== null ? (
+            {trip.budgetCents === null ? (
+              <p className="tiny soft">Pas de budget prévu (Modifier le voyage).</p>
+            ) : budgetEuros === null ? (
+              <p className="tiny">
+                {formatCents(spending.spentCents)} dépensés · {formatMoney(trip.budgetCents, trip.currency)} prévus.{" "}
+                <span className="soft">
+                  Pas de taux noté pour cette monnaie : le budget ne se compare pas aux dépenses, qui sont en euros (Modifier le voyage).
+                </span>
+              </p>
+            ) : (
               <>
                 <p className="tiny">
-                  {formatCents(spending.spentCents)} dépensés sur {formatCents(trip.budgetCents)} prévus
-                  {spending.spentCents > trip.budgetCents ? ` · ${formatCents(spending.spentCents - trip.budgetCents)} de dépassement` : ""}
+                  {formatCents(spending.spentCents)} dépensés sur {formatCents(budgetEuros)} prévus
+                  {spending.spentCents > budgetEuros ? ` · ${formatCents(spending.spentCents - budgetEuros)} de dépassement` : ""}
                 </p>
-                <div className="bar" role="img" aria-label={`${budgetShare} % du budget dépensé`}>
-                  <span style={{ "--value": `${budgetShare}%` } as CSSProperties} />
-                </div>
+                {trip.currency !== "EUR" && trip.fxRate !== null && (
+                  <p className="tiny soft" style={{ margin: 0 }}>
+                    Budget de {formatMoney(trip.budgetCents, trip.currency)}, converti au taux que tu as noté (
+                    {formatRate(trip.currency, trip.fxRate)}
+                    {trip.fxOn ? `, le ${formatDay(trip.fxOn)}` : ""}). Les dépenses sont en euros, converties par ta banque le jour de
+                    l&apos;achat.
+                  </p>
+                )}
+                {share !== null && (
+                  <div className="bar" role="img" aria-label={`${share} % du budget dépensé`}>
+                    <span style={{ "--value": `${share}%` } as CSSProperties} />
+                  </div>
+                )}
               </>
-            ) : (
-              <p className="tiny soft">Pas de budget prévu (Modifier le voyage).</p>
             )}
             {spending.linked.length > 0 && (
               <ul className="list" style={{ gap: 6 }}>
@@ -285,6 +328,18 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                     <span>
                       <Link href={`/finances/transactions/${t.itemId}`}>{t.title}</Link>
                       <span className="tiny soft"> · {formatDay(t.bookedOn)}</span>
+                      {spending.shared[t.itemId] && (
+                        <span className="tiny soft">
+                          {" "}
+                          · aussi dans{" "}
+                          {spending.shared[t.itemId]!.map((other, index) => (
+                            <span key={other.id}>
+                              {index > 0 && ", "}
+                              <Link href={`/voyages/${other.id}#budget`}>{other.title}</Link>
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </span>
                     <span className="cluster">
                       <span className="mono tiny">{formatSignedCents(t.amountCents)}</span>
@@ -317,6 +372,44 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
             )}
           </div>
         </Panel>
+
+        {sport.state === "ready" && sport.workouts.length > 0 && (
+          <Panel id="sport" title="Sport pendant le voyage" aside={<b>{sport.totals.count}</b>} span={12}>
+            <p className="tiny" style={{ margin: 0 }}>
+              {sport.totals.count} séance{sport.totals.count > 1 ? "s" : ""} sur {sport.totals.days} jour{sport.totals.days > 1 ? "s" : ""}
+              {sport.totals.durationSeconds > 0 ? ` · ${formatDuration(sport.totals.durationSeconds)}` : ""}
+              {sport.totals.distanceM > 0 ? ` · ${formatDistance(sport.totals.distanceM)}` : ""}
+              {sport.totals.elevationGainM > 0 ? ` · ${sport.totals.elevationGainM} m de dénivelé` : ""}
+            </p>
+            <ul className="list" style={{ gap: 6, marginTop: 8 }}>
+              {sport.workouts.map((w) => (
+                <li key={w.id} className="row" style={{ flexWrap: "wrap" }}>
+                  <span>
+                    <Link href={`/sport/seances/${w.id}`}>{w.title}</Link>
+                    <span className="tiny soft">
+                      {" "}
+                      · {sportLabel(w.sport)} · {formatDay(w.day)}
+                      {w.hasTrack ? " · avec trace" : w.indoor ? " · en salle" : ""}
+                    </span>
+                  </span>
+                  <span className="mono tiny">
+                    {[
+                      w.durationSeconds ? formatDuration(w.durationSeconds) : null,
+                      w.distanceM ? formatDistance(w.distanceM) : null,
+                      w.elevationGainM ? `${w.elevationGainM} m D+` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="tiny soft" style={{ margin: "8px 0 0" }}>
+              Rapprochées par les dates seulement (du {formatDay(sport.from)} au {formatDay(sport.to)}, heure de Bruxelles) : SYLAS ne lit
+              pas où la séance a eu lieu. Rien n&apos;est écrit dans Sport.
+            </p>
+          </Panel>
+        )}
 
         <Panel id="checklist" title="Checklist" aside={<b>{checklist.filter((t) => !isClosed(t.status)).length} à faire</b>} span={7}>
           {checklist.length === 0 ? (
@@ -409,6 +502,32 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
           )}
         </Panel>
 
+        <Panel id="sources" title="Sources de ce voyage" span={12}>
+          <ul className="list" style={{ gap: 6 }}>
+            {sources.map((source) => (
+              <li key={source.id} className="row" style={{ flexWrap: "wrap" }} data-source={source.id} data-state={source.state}>
+                <span>
+                  <b>{source.label}</b>
+                  <span className="tiny soft"> · {source.detail}</span>
+                </span>
+                <span className="cluster tiny">
+                  <span className="chip">{SOURCE_STATE_LABELS[source.state]}</span>
+                  {source.href && (
+                    <Link href={source.href}>
+                      {source.state === "ready" ? "Ouvrir" : "Régler"}
+                      <span className="sr"> : {source.label}</span>
+                    </Link>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="tiny soft" style={{ margin: "8px 0 0" }}>
+            Le voyage se lit avec les seuls exports ; chaque autre source l&apos;enrichit quand elle est branchée. Les mails et
+            l&apos;agenda ne sont lus ici que par les billets déjà rangés.
+          </p>
+        </Panel>
+
         <Panel id="modifier" title="Modifier le voyage" span={12}>
           <TripEditForm
             trip={{
@@ -418,7 +537,11 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               startsOn: trip.startsOn,
               endsOn: trip.endsOn,
               budgetCents: trip.budgetCents,
+              currency: trip.currency,
+              fxRate: trip.fxRate,
+              fxOn: trip.fxOn,
             }}
+            today={today}
           />
         </Panel>
       </div>
