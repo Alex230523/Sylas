@@ -86,6 +86,8 @@ TypeScript pur comme tout le cœur (ADR 0002). Le module parle à iCloud à trav
 
 **Étape 16C** (migration `202612251835_reseau_disposition`) : `crm_network_people` garde aussi la place d'une bulle à l'écran (`map_x`, `map_y`, sans effet sur la couronne) et les questions déjà répondues (`questions_closed`). Changer la couronne rend la bulle à sa place calculée, sauf si Alex garde sa place.
 
+**Étape 16E** (migration `202612252259_reseau_groupes`) : `crm_lists.on_network` montre une liste manuelle comme un groupe de « Mon réseau » (clé `liste:<id>`), `crm_network_people.main_group` garde le groupe principal choisi. Un groupe n'entre pas dans les signaux de proximité ; supprimer la liste efface ses réglages de carte.
+
 **Communication V7, étape 09D** (migration `202612230901_contacts_competences`) : `crm_skills` (terme d'origine, domaine, contexte, provenance, validation, date de confirmation ; un terme une fois par fiche ; suit une fusion).
 
 **Communication V7, étape 10C** (migration `202612231708_contacts_relations_cadeaux`) : `crm_person_reminders` (événement qui remet à zéro, motif, report, suspension, délai des cadeaux ; le rythme reste `crm_people.keep_in_touch_days`), `crm_gifts` et `crm_gift_contributions` (dépense reliée, jamais créée), `crm_field_changes` étendue (modifications à la main et d'iCloud, faits notés, date du fait ; jamais une adresse). Une fusion emporte les cadeaux.

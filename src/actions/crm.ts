@@ -16,7 +16,9 @@ import {
   groupImportanceInput,
   placementAnswerInput,
   proximityInput,
+  mainGroupInput,
   setGroupImportance,
+  setMainGroup,
   setProximity,
 } from "../domains/crm/network";
 import { photoInput, removePhoto, setPhoto } from "../domains/crm/photos";
@@ -306,6 +308,17 @@ export const answerPlacementAction = defineAction({
   agents: "forbidden",
   input: placementAnswerInput,
   run: ({ db, actor }, input) => answerPlacementQuestion(db, input, actor),
+});
+
+/** Le groupe principal d'une personne : la zone où sa bulle se pose. */
+export const setMainGroupAction = defineAction({
+  name: "crm.network.main_group",
+  module: "crm",
+  summary: "Choisir le groupe principal d'une personne dans « Mon réseau »",
+  effect: "update",
+  agents: "forbidden",
+  input: mainGroupInput,
+  run: ({ db, actor }, input) => setMainGroup(db, input, actor),
 });
 
 /** L'importance d'un groupe pour Alex, par dimension (personnelle, professionnelle, vie actuelle). */

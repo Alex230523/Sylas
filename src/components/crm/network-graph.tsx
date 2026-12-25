@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import type { Dimension, Importance, NetworkEdge, NetworkNode, NetworkZone } from "@/domains/crm/network";
+import type { Dimension, Importance, NetworkCircle, NetworkEdge, NetworkNode, NetworkZone } from "@/domains/crm/network";
 import { boundedPlace, fanOut, ringAt, type Point } from "@/domains/crm/network-layout";
 import { LEVEL_LABEL, UNKNOWN_LABEL, type Level } from "@/domains/crm/network-proximity";
 import { api } from "../use-api";
 import { ArrangeBar, ARROWS, DropCard, MovePad, type Tool } from "./network-arrange";
+import { changeMember, NodeCircles } from "./network-circles";
 import styles from "./network.module.css";
 
 /**
@@ -75,8 +76,9 @@ export function NetworkGraph({
   edges: initialEdges,
   zones,
   rings,
-  groups,
+  groups: initialGroups,
   projects,
+  circles = [],
   centerId,
   people,
 }: {
@@ -87,6 +89,8 @@ export function NetworkGraph({
   rings: { level: Level; radius: number; label: string }[];
   groups: GraphGroup[];
   projects: { id: string; label: string; color: string }[];
+  /** Les groupes d'Alex (Mon réseau seulement). */
+  circles?: NetworkCircle[];
   centerId: string;
   /** Fiches proposées pour rattacher une mention (vue d'une fiche). */
   people?: { id: string; label: string }[];
@@ -94,7 +98,11 @@ export function NetworkGraph({
   const router = useRouter();
   const frame = useRef<HTMLDivElement>(null);
   // Ce que « Montrer ses relations » ajoute ; le reste vient du serveur (relu après chaque changement).
-  const [extra, setExtra] = useState<{ nodes: NetworkNode[]; edges: NetworkEdge[] }>({ nodes: [], edges: [] });
+  const [extra, setExtra] = useState<{ nodes: NetworkNode[]; edges: NetworkEdge[]; groups: GraphGroup[] }>({
+    nodes: [],
+    edges: [],
+    groups: [],
+  });
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [scale, setScale] = useState(1);
   const [focus, setFocus] = useState({ x: 0, y: 0 });
@@ -153,6 +161,10 @@ export function NetworkGraph({
     return () => observer.disconnect();
   }, []);
 
+  const groups = useMemo(() => {
+    const known = new Set(initialGroups.map((g) => g.key));
+    return [...initialGroups, ...extra.groups.filter((g) => !known.has(g.key))];
+  }, [initialGroups, extra.groups]);
   const groupIndex = useMemo(() => new Map(groups.map((g, i) => [g.key, i])), [groups]);
   const projectColor = useMemo(() => new Map(projects.map((p) => [p.id, p.color])), [projects]);
   const families = useMemo(() => [...new Set(nodes.flatMap((n) => n.families))].sort(), [nodes]);
@@ -169,13 +181,15 @@ export function NetworkGraph({
     }
     return n.groups[0] ? colorOfGroup(n.groups[0]) : OTHER;
   };
+  // Un groupe retiré ou supprimé entre-temps ne laisse pas la carte grisée par un filtre qu'on ne voit plus.
+  const groupFilter = groupIndex.has(filters.group) ? filters.group : "";
   const matches = (n: NetworkNode) =>
     n.kind === "me" ||
     ((!filters.q || n.label.toLowerCase().includes(filters.q.toLowerCase())) &&
       (!filters.project || n.projects.includes(filters.project)) &&
-      (!filters.group || n.groups.includes(filters.group)) &&
+      (!groupFilter || n.groups.includes(groupFilter)) &&
       (!filters.family || n.families.includes(filters.family)));
-  const filtering = Boolean(filters.q || filters.project || filters.group || filters.family);
+  const filtering = Boolean(filters.q || filters.project || groupFilter || filters.family);
   const edge = edges.find((e) => e.id === activeEdge) ?? null;
   const lit = edge ? new Set([edge.a, edge.b]) : null;
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -328,7 +342,9 @@ export function NetworkGraph({
       : {};
 
   const expand = async (node: NetworkNode) => {
-    const more = await api<{ neighbours: NetworkNode[]; edges: NetworkEdge[] }>(`/api/contacts/reseau/liens?personne=${node.id}`);
+    const more = await api<{ neighbours: NetworkNode[]; edges: NetworkEdge[]; groups: GraphGroup[] }>(
+      `/api/contacts/reseau/liens?personne=${node.id}`,
+    );
     const known = new Set(nodes.map((n) => n.id));
     const fresh = more.neighbours.filter((n) => !known.has(n.id));
     const spots = fanOut(node, fresh.length);
@@ -336,6 +352,7 @@ export function NetworkGraph({
     setExtra({
       nodes: [...extra.nodes, ...fresh.map((n, i) => ({ ...n, ...spots[i]! }))],
       edges: [...extra.edges, ...more.edges.filter((e) => !knownEdges.has(e.id))],
+      groups: [...extra.groups, ...more.groups.filter((g) => !extra.groups.some((x) => x.key === g.key))],
     });
     setNotice({
       text: fresh.length
@@ -355,6 +372,33 @@ export function NetworkGraph({
     setSelected(null);
     router.refresh();
   };
+
+  // 16E : entrer dans un groupe, en sortir, choisir celui de sa zone.
+  const relate = async (work: () => Promise<{ text: string; undo?: () => Promise<unknown> }>) => {
+    const { text, undo } = await work();
+    setNotice({
+      text,
+      undo:
+        undo &&
+        (async () => {
+          await undo();
+          setNotice(null);
+          router.refresh();
+        }),
+    });
+    router.refresh();
+  };
+  const changeMain = (node: NetworkNode, group: string | null) =>
+    relate(async () => {
+      const send = (value: string | null) =>
+        api<{ previous: string | null }>("/api/contacts/reseau/groupe-principal", { body: { personId: node.id, group: value } });
+      const { previous } = await send(group);
+      const label = groups.find((g) => g.key === group)?.label;
+      return {
+        text: `${node.label} : ${label ? `placée avec « ${label} »` : "groupe principal automatique"}.${node.moved ? " Sa bulle reste où tu l'as posée." : ""}`,
+        undo: () => send(previous),
+      };
+    });
 
   const nodeRadius = (n: NetworkNode) => (n.kind === "me" ? 34 : n.kind === "mention" ? 13 : 18);
   const showLabel = (n: NetworkNode) =>
@@ -389,8 +433,8 @@ export function NetworkGraph({
         </label>
         {mode === "me" && (
           <label className="field">
-            <span>Cercle</span>
-            <select className="select" value={filters.group} onChange={(e) => setFilters({ ...filters, group: e.target.value })}>
+            <span>Cercle ou groupe</span>
+            <select className="select" value={groupFilter} onChange={(e) => setFilters({ ...filters, group: e.target.value })}>
               <option value="">Tous</option>
               {groups.map((g) => (
                 <option key={g.key} value={g.key}>
@@ -495,7 +539,7 @@ export function NetworkGraph({
             const color = colorOfGroup(z.key);
             const dash = importance ? DASH[importance] : null;
             return (
-              <g key={z.key} opacity={filtering && filters.group && filters.group !== z.key ? 0.25 : 1}>
+              <g key={z.key} opacity={filtering && groupFilter && groupFilter !== z.key ? 0.25 : 1}>
                 <path
                   d={z.path}
                   fill={color}
@@ -694,6 +738,9 @@ export function NetworkGraph({
             mode={mode}
             groups={groups}
             projects={projects}
+            circles={circles}
+            onMember={(circle, add) => void relate(() => changeMember(circle, current, add)).catch(fail)}
+            onMain={(group) => void changeMain(current, group).catch(fail)}
             people={people ?? []}
             style={beside(current)}
             onClose={() => setSelected(null)}
@@ -793,6 +840,9 @@ function NodeCard({
   mode,
   groups,
   projects,
+  circles,
+  onMember,
+  onMain,
   people,
   style,
   onClose,
@@ -808,6 +858,9 @@ function NodeCard({
   mode: "me" | "person";
   groups: GraphGroup[];
   projects: { id: string; label: string }[];
+  circles: NetworkCircle[];
+  onMember: (circle: NetworkCircle, add: boolean) => void;
+  onMain: (group: string | null) => void;
   people: { id: string; label: string }[];
   style: CSSProperties;
   onClose: () => void;
@@ -845,6 +898,7 @@ function NodeCard({
           )}
           {onMove && <MovePad label={node.label} moved={Boolean(node.moved)} onMove={onMove} onReset={onResetPlace} />}
           {node.groups.length > 0 && <p className="tiny">Groupes : {node.groups.map(groupLabel).join(", ")}</p>}
+          {mode === "me" && <NodeCircles node={node} circles={circles} groupLabel={groupLabel} onMember={onMember} onMain={onMain} />}
           {node.projects.length > 0 && <p className="tiny">Projets : {node.projects.map(projectLabel).join(", ")}</p>}
           <p className="tiny">{node.lastMet ? `Dernière rencontre confirmée : ${node.lastMet}` : "Aucune rencontre confirmée."}</p>
           {node.reasons.length > 0 && (

@@ -361,7 +361,7 @@ export const KEPT_ON_MERGED = [
   // V7 08B : réponses de la file et compléments décrivent la fiche telle qu'elle était ; une fusion annulée les retrouve.
   "crm_queue_decisions.person_id",
   "crm_field_changes.person_id",
-  // V7 09B : la couronne choisie pour la fiche fusionnée reste avec elle ; une fusion annulée la retrouve.
+  // V7 09B : la couronne et le groupe principal choisis pour la fiche fusionnée restent avec elle ; une fusion annulée les retrouve.
   "crm_network_people.person_id",
   // V7 10C : le rythme passe par la fiche (le plus court des deux) ; report et motif restent à la fiche fusionnée.
   "crm_person_reminders.person_id",

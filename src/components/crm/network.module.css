@@ -206,3 +206,38 @@
 .labels {
   pointer-events: none;
 }
+/* 16E : tes groupes, dépliés un à la fois. */
+.circles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.circles > li {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+.circleHead {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.circleHead strong {
+  overflow-wrap: anywhere;
+}
+.circleBody {
+  padding: 4px 12px 12px;
+}
