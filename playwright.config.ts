@@ -228,6 +228,8 @@ export default defineConfig({
     { name: "mise-a-jour-code", testMatch: "mise-a-jour-code.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Audit de vitesse : plafond du code d'une page simple (fenêtre de rédaction chargée à la demande).
     { name: "code-leger", testMatch: "code-leger.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Audit de vitesse : une case cochée se voit avant la réponse du serveur ; un refus la remet.
+    { name: "cases-immediates", testMatch: "cases-immediates.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 11A : spam, blocage, désabonnement, règles de classement, tous les résultats.
     { name: "v7-mails-regles", testMatch: "v7-mails-regles.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 13A : signature mise en forme, « Mon style personnel ».

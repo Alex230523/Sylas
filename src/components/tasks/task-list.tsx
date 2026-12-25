@@ -6,6 +6,7 @@ import { formatDay, formatDue, formatMinutes } from "../format";
 import { confetti, pop } from "../effects";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { useInstant } from "../use-instant";
 
 /**
  * Liste de tâches : case à cocher (faite / à refaire), titre vers la fiche,
@@ -56,17 +57,25 @@ export function TaskList({
   draggable?: boolean;
 }) {
   const { busy, error, run } = useAction();
+  // La case répond tout de suite ; le serveur confirme derrière, un échec la remet comme elle était.
+  const instant = useInstant<string>(tasks);
 
   if (!tasks.length) return <p className="empty">{empty}</p>;
 
-  const setStatus = (task: TaskItem, status: string) => run(() => api(`/api/tasks/${task.id}`, { method: "PATCH", body: { status } }));
+  const setStatus = async (task: TaskItem, status: string) => {
+    instant.choose(task.id, status);
+    const ok = await run(() => api(`/api/tasks/${task.id}`, { method: "PATCH", body: { status } }));
+    if (!ok) instant.undo(task.id);
+    return ok;
+  };
 
   return (
     <div className="stack">
       <Feedback error={error} />
       <ul className="task-list">
         {tasks.map((task) => {
-          const done = task.status === "done" || task.status === "cancelled";
+          const status = instant.value(task.id, task.status);
+          const done = status === "done" || status === "cancelled";
           const due = task.dueOn ? formatDue(task.dueOn, task.dueTime, today) : null;
           return (
             <li
