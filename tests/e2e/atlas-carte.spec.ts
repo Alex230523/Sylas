@@ -171,6 +171,34 @@ test("fond de carte : la page guidée lit le fichier posé et signale un fond r�
   await expect(page.getByRole("heading", { name: "Carte", level: 1 })).toBeVisible();
 });
 
+test("carte : une couleur réglée arrive jusqu'à la couche de la carte", async () => {
+  await page.goto("/voyages/carte");
+  const map = page.getByRole("region", { name: "Carte des lieux visités et prévus" });
+  await expect(map).toHaveAttribute("data-ready", "", { timeout: 30_000 });
+  const colorOf = async (status: string) =>
+    ((await map.getAttribute("data-status-colors")) ?? "")
+      .split(" ")
+      .find((pair) => pair.startsWith(`${status}:`))
+      ?.slice(status.length + 1);
+  const token = (name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+  expect(await colorOf("visited")).toBe(await token("--accent"));
+
+  const form = page.getByRole("form", { name: "Couleurs de la carte" });
+  await form.getByRole("combobox", { name: "visité", exact: true }).selectOption("rose");
+  await form.getByRole("button", { name: "Enregistrer les couleurs" }).click();
+  await expect(page.getByText("Couleurs enregistrées.")).toBeVisible();
+  await expect(map).toHaveAttribute("data-ready", "", { timeout: 30_000 });
+  await expect.poll(() => colorOf("visited")).toBe(await token("--pink-ink"));
+  // Les autres statuts gardent la leur.
+  expect(await colorOf("wishlist")).toBe(await token("--warn"));
+  await page.screenshot({ path: "test-results/atlas-carte-couleurs.png" });
+
+  await form.getByRole("button", { name: "Couleurs d'origine" }).click();
+  await expect(page.getByText("Couleurs d'origine remises.")).toBeVisible();
+  await expect.poll(() => colorOf("visited")).toBe(await token("--accent"));
+  expect(errors).toEqual([]);
+});
+
 test("chronologie : la relecture dessine les lieux et les liaisons jusqu'au curseur", async () => {
   await page.goto("/voyages/chronologie");
   const map = page.getByRole("region", { name: "Carte de la relecture" });

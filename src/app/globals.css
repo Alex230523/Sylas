@@ -4991,29 +4991,33 @@ details > summary.lnk {
   content: "";
   width: 12px;
   height: 12px;
-  border: 2px solid var(--accent);
-  background: var(--accent);
+  /* Atlas, lot 11 : la couleur de chaque statut se règle (--atlas-…, posées par la page) ; sans réglage, celle d'origine. */
+  border: 2px solid var(--atlas-visited, var(--accent));
+  background: var(--atlas-visited, var(--accent));
   transform: rotate(45deg);
 }
 .map-pin[data-planned]::after {
+  border-color: var(--atlas-planned, var(--accent));
   background: var(--bg);
 }
 /* Atlas : visité sans date (losange cerclé), à confirmer (carré gris), souhait (rond orange) — forme, couleur et libellé. */
 .map-pin[data-status="confirmed"]::after {
+  border-color: var(--atlas-confirmed, var(--accent));
+  background: var(--atlas-confirmed, var(--accent));
   box-shadow:
     0 0 0 2px var(--bg),
-    0 0 0 3px var(--accent);
+    0 0 0 3px var(--atlas-confirmed, var(--accent));
 }
 .map-pin[data-status="to_confirm"]::after {
   transform: none;
-  border-color: var(--text-soft);
+  border-color: var(--atlas-to-confirm, var(--text-soft));
   background: var(--bg);
   border-style: dashed;
 }
 .map-pin[data-status="wishlist"]::after {
   transform: none;
   border-radius: 50%;
-  border-color: var(--warn);
+  border-color: var(--atlas-wishlist, var(--warn));
   background: var(--bg);
 }
 /* V7 C9 : le pin de la ligne choisie dans la liste synchronisée. */
@@ -12387,25 +12391,25 @@ strong.pw-amount {
   display: inline-block;
   width: 10px;
   height: 10px;
-  border: 2px solid var(--accent);
+  border: 2px solid var(--atlas-visited, var(--accent));
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--atlas-visited, var(--accent));
   vertical-align: middle;
 }
 .atlas-key[data-status="confirmed"] {
-  border-color: var(--orb-mid);
-  background: var(--orb-mid);
+  border-color: var(--atlas-confirmed, var(--orb-mid));
+  background: var(--atlas-confirmed, var(--orb-mid));
 }
 .atlas-key[data-status="planned"] {
-  border-color: var(--violet-ink);
+  border-color: var(--atlas-planned, var(--violet-ink));
   background: var(--panel);
 }
 .atlas-key[data-status="to_confirm"] {
-  border-color: var(--muted);
+  border-color: var(--atlas-to-confirm, var(--muted));
   background: var(--panel);
 }
 .atlas-key[data-status="wishlist"] {
-  border-color: var(--orange);
+  border-color: var(--atlas-wishlist, var(--warn));
   background: var(--panel);
 }
 .atlas-key[data-status="residence"] {

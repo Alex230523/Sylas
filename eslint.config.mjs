@@ -586,6 +586,11 @@ const writesGoThroughActions = {
             message: "Dossier surveillé des voyages : actions « travel.import.deposit », « travel.deposit.* » et « travel.watch.pause ».",
           },
           {
+            name: "@/domains/travel/map-colors",
+            importNames: ["saveMapColors"],
+            message: "Couleurs de la carte : action « travel.map.colors ».",
+          },
+          {
             name: "@/domains/hub/requests",
             importNames: ["setRequestStatus"],
             message: "État d'une demande : action « hub.request.status ».",

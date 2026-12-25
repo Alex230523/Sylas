@@ -1,13 +1,17 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { formatDay } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { WorldMap, type MapPinView } from "@/components/memory/world-map";
+import { MapColorsForm } from "@/components/travel/map-colors-form";
 import { AtlasMap } from "@/components/travel/atlas-map";
 import { mapDirectory } from "@/lib/env";
 import { localDate } from "@/lib/time";
 import { countryName } from "@/domains/travel/countries";
 import { PLACE_KIND_LABELS } from "@/domains/travel/format";
 import { MAP_STATUS_LABELS, mapData } from "@/domains/travel/map";
+import { getMapColors } from "@/domains/travel/map-colors";
+import { mapColorStyle } from "@/domains/travel/map-palette";
 import {
   countriesOfPins,
   filterPins,
@@ -51,7 +55,15 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
-  const [all, base, params] = await Promise.all([mapData(pool, today), baseMapStatus(mapDirectory()), searchParams]);
+  const [all, base, params, colors] = await Promise.all([
+    mapData(pool, today),
+    baseMapStatus(mapDirectory()),
+    searchParams,
+    getMapColors(pool),
+  ]);
+  // Les couleurs réglées par Alex : posées une fois ici, lues par la carte, sa légende et les repères.
+  const colorStyle = mapColorStyle(colors) as CSSProperties;
+  const colorsKey = Object.values(colors).join("-");
   const filter = parseMapFilter(params);
   const filtered = mapFilterActive(filter);
   const choices = mapFilterChoices(all.pins);
@@ -85,7 +97,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   const wishes = map.pins.filter((p) => p.status === "wishlist");
 
   return (
-    <div className="stack">
+    <div className="stack" style={colorStyle}>
       <div>
         <h1 className="page-title">Carte</h1>
         <p className="page-intro">
@@ -178,6 +190,8 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
         // Le globe n'existe que sur cette couche.
         filter.globe || map.pins.length > MAP_LAYER_FROM || pinsWouldOverlap(map.pins) ? (
           <AtlasMap
+            // Les couleurs sont lues au montage de la carte : un nouveau réglage la remonte.
+            key={colorsKey}
             label="Carte des lieux visités et prévus"
             globe={filter.globe}
             refit
@@ -289,6 +303,10 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
             </ul>
           </Panel>
         )}
+        <Panel id="couleurs" title="Couleurs de la carte" span={12}>
+          {/* Pas de clé ici : remonter le formulaire à chaque enregistrement effacerait son message de confirmation. */}
+          <MapColorsForm colors={colors} labels={MAP_STATUS_LABELS} />
+        </Panel>
       </div>
     </div>
   );
