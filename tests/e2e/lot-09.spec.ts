@@ -114,6 +114,12 @@ test("Home Assistant : branché depuis les réglages, la maison par pièce, gest
   await page.reload();
   await expect(ambiance.getByText(/19,4 °C · /)).toBeVisible();
   await expect(ambiance.getByRole("img", { name: /^Température bureau \(moyenne du jour\).*2 jours mesurés/ })).toBeVisible();
+  // La journée heure par heure : une seule heure relevée sur 24, les autres dites sans relevé (jamais un zéro).
+  await expect(
+    ambiance.getByRole("img", {
+      name: /^Température bureau \(24 dernières heures, par heure\) : 1 heure relevée sur 24.*23 heures sans relevé/,
+    }),
+  ).toBeVisible();
   await expect(ambiance.getByText(/2 relevés gardés/)).toBeVisible();
   await expectNoA11yViolations(page);
   await ambiance.getByLabel("Garder l'historique (jours)").fill("30");

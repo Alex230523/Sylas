@@ -106,6 +106,13 @@ export default defineConfig({
     },
     // Liste de courses : rayons, mode magasin, souvent achetés.
     { name: "courses", testMatch: "courses.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Inventaire : couvertures des livres sur la vue d'ensemble.
+    {
+      name: "inventaire-couvertures",
+      testMatch: "inventaire-couvertures.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Style Givre, lot 6 : titre des fiches, trophées du Hall of Fame.
     { name: "givre-fiches", testMatch: "givre-fiches.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Documents : proposition au dépôt, d'après le nom du fichier.
@@ -186,7 +193,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     { name: "v7-transformer", testMatch: "v7-transformer.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "v7-contacts-details",
+      testMatch: "v7-contacts-details.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     { name: "v7-relations", testMatch: "v7-relations.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 14B : photo d'une personne.
+    { name: "v7-contacts-photos", testMatch: "v7-contacts-photos.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Étape 10D : recette transversale (parcours de référence, largeurs, zoom, thème sombre, contenus difficiles).
     { name: "v7-recette", testMatch: "v7-recette.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
     // Projet ouvert : onglets, dernière visite, feuille de route, versements par mois.

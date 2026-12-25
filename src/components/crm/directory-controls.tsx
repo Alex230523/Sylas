@@ -244,7 +244,13 @@ function CardEditor({
 }
 
 /** Bande des favoris : portraits de 48 px, défilement au doigt, au clavier et par flèches ; masquée si vide. */
-export function FavoritesBand({ favorites, back }: { favorites: { id: string; displayName: string }[]; back: string }) {
+export function FavoritesBand({
+  favorites,
+  back,
+}: {
+  favorites: { id: string; displayName: string; photo: string | null }[];
+  back: string;
+}) {
   const ref = useRef<HTMLUListElement>(null);
   if (!favorites.length) return null;
   const scroll = (delta: number) => ref.current?.scrollBy({ left: delta, behavior: "smooth" });
@@ -257,7 +263,7 @@ export function FavoritesBand({ favorites, back }: { favorites: { id: string; di
         {favorites.map((f) => (
           <li key={f.id}>
             <Link href={`/contacts/${f.id}?${back || "depuis=annuaire"}`}>
-              <Avatar name={f.displayName} size={48} />
+              <Avatar name={f.displayName} photo={f.photo} size={48} />
               <span className="tiny">{f.displayName}</span>
             </Link>
           </li>

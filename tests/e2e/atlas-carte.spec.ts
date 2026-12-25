@@ -155,6 +155,22 @@ test("carte : vue globe et filtre, la couche suit sans se remonter", async () =>
   expect(errors).toEqual([]);
 });
 
+test("fond de carte : la page guidée lit le fichier posé et signale un fond régional", async () => {
+  await page.goto("/reglages/carte");
+  // Le fond de test est un petit extrait : utilisable, mais il ne couvre pas le monde.
+  await expect(page.locator("#etat")).toContainText("Utilisable, à revoir");
+  await expect(page.locator('[data-check="folder"]')).toHaveAttribute("data-state", "ok");
+  const basemap = page.locator('[data-check="basemap"]');
+  await expect(basemap).toHaveAttribute("data-state", "warning");
+  await expect(basemap).toContainText(/niveaux de zoom \d+ à \d+/);
+  await expect(basemap).toContainText("ne couvre qu'une région");
+  await expect(page.locator('[data-check="fonts"]')).toHaveAttribute("data-state", "ok");
+  await expect(page.locator('[data-check="sprites"]')).toHaveAttribute("data-state", "ok");
+  await expectNoA11yViolations(page);
+  await page.getByRole("link", { name: "Ouvrir la carte" }).click();
+  await expect(page.getByRole("heading", { name: "Carte", level: 1 })).toBeVisible();
+});
+
 test("chronologie : la relecture dessine les lieux et les liaisons jusqu'au curseur", async () => {
   await page.goto("/voyages/chronologie");
   const map = page.getByRole("region", { name: "Carte de la relecture" });

@@ -17,6 +17,8 @@ import {
   summarizeOrigins,
   type OriginSummary,
 } from "@/domains/health/devices";
+import { MEASURES } from "@/domains/health/catalog";
+import { COMPAT_CHECKED_ON, DEVICE_COMPAT, EVIDENCE_LABELS } from "@/domains/health/device-compat";
 import { readObservations } from "@/domains/health/observations";
 import { getKeyring, getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
@@ -213,6 +215,53 @@ export default async function DevicesPage() {
           Aucun appareil n&apos;a été testé avec SYLAS : seul « Des mesures reçues » sur une fiche prouve qu&apos;un appareil arrive. Ce
           qu&apos;une application écrit dans Apple Santé dépend de la marque et se vérifie dans l&apos;app Santé de l&apos;iPhone.
         </p>
+      </section>
+
+      <section className="panel stack" aria-labelledby="t-compat">
+        <h2 id="t-compat" className="lbl">
+          <span>Avant d&apos;acheter : ce que disent les marques</span>
+          <b>{DEVICE_COMPAT.length}</b>
+        </h2>
+        <p className="tiny soft">
+          Relevé le {formatDay(COMPAT_CHECKED_ON)} dans les sources citées. Ce ne sont pas des essais : aucun de ces appareils n&apos;a été
+          branché à SYLAS, et une marque peut changer ses conditions. Ce qui n&apos;a pas pu être vérifié est dit tel quel.
+        </p>
+        <ul className="list" style={{ gap: 14 }}>
+          {DEVICE_COMPAT.map((c) => (
+            <li key={c.id} className="stack" style={{ gap: 4 }}>
+              <div>
+                <strong>
+                  {c.brand} · {c.model}
+                </strong>
+              </div>
+              <p className="tiny">
+                Vers Apple Santé, parmi ce que SYLAS lit :{" "}
+                {c.viaAppleHealth.kinds.length
+                  ? `${c.viaAppleHealth.kinds.map((k) => MEASURES[k].label.toLowerCase()).join(", ")} (${EVIDENCE_LABELS[c.viaAppleHealth.evidence]})`
+                  : "non vérifié"}
+                .
+              </p>
+              <p className="tiny">Reste dans l&apos;application : {c.staysInApp}</p>
+              <p className="tiny">Coût récurrent : {c.recurringCost}</p>
+              <ul className="tiny soft" style={{ paddingLeft: 18 }}>
+                {c.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+              <p className="tiny">
+                Sources :{" "}
+                {c.sources.map((source, index) => (
+                  <span key={source.url}>
+                    {index > 0 ? " · " : ""}
+                    <a className="lnk" href={source.url} target="_blank" rel="noreferrer noopener">
+                      {source.label}
+                    </a>
+                  </span>
+                ))}
+              </p>
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );

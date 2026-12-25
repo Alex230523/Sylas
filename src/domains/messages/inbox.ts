@@ -33,6 +33,8 @@ export type Conversation = {
   showIdentity: boolean;
   revision: number;
   person?: string;
+  /** Photo de la personne reliée (conversation directe seulement). */
+  photo?: string;
   context?: string;
   age?: string;
   /** Conversation durable (MSG2) : son identifiant, ses non-lus, son étoile, son épinglage, ses catégories. */

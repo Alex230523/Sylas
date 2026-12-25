@@ -4,7 +4,7 @@ Quand : à l'installation du lot 6, puis une fois par an pour rafraîchir le fon
 
 La grande carte des Voyages ne demande rien à Internet : son fond est **un seul fichier** (PMTiles, extrait du fond de carte libre de Protomaps, données OpenStreetMap), plus les polices et les icônes. Sans ces fichiers, Voyages › Carte le dit et montre les lieux en liste : rien d'autre ne casse.
 
-Tout se fait dans le dossier `deploy/` du NAS.
+Tout se fait dans le dossier `deploy/` de la machine qui héberge SYLAS — le NAS, ou le Mac (`~/Sylas/app/deploy`) : le NAS n'est pas nécessaire. **Réglages › Fond de carte** suit ces mêmes étapes et dit, fichier par fichier, ce que SYLAS trouve.
 
 ## 1. Le dossier
 
@@ -48,7 +48,7 @@ Polices sous licence SIL Open Font License, icônes sous licence MIT, données �
 
 ## 4. Vérifier
 
-- SYLAS → **Réglages › Photos et carte**, panneau « Carte hors ligne » : « Installée », la taille du fond en Mo, polices et icônes « OK ».
+- SYLAS → **Réglages › Fond de carte** : « Prêt », avec le poids du fond, ses niveaux de zoom et « monde entier ». La page lit l'en-tête du fichier : un téléchargement interrompu sort en « À refaire » (poids trouvé sur poids attendu), un fond régional en « À revoir », une police ou une icône manquante est nommée.
 - **Voyages › Carte** : le fond s'affiche en sombre, avec un pin par lieu visité (plein) ou prévu (creux), les noms en français et la mention « © OpenStreetMap · Protomaps ».
 - Pas besoin de redémarrer SYLAS : les fichiers sont lus à chaque demande.
 
@@ -63,4 +63,4 @@ Refaire l'étape 2 avec le build le plus récent, sous un autre nom, puis rempla
 | « La carte hors ligne n'est pas encore posée » | `data/carte/monde.pmtiles` absent ou mal nommé ; ou SYLAS démarré avant la création du dossier : `docker compose up -d web` |
 | Le fond s'affiche sans aucun nom de lieu       | Polices absentes : `ls "data/carte/fonts/Noto Sans Regular" \| head` doit lister des fichiers `.pbf`                        |
 | Des carrés vides à la place des icônes         | `data/carte/sprites/v4/dark.json` absent                                                                                    |
-| La carte reste noire, erreur dans la console   | Le fichier a été tronqué (téléchargement interrompu) : refaire l'étape 2                                                    |
+| La carte reste noire, erreur dans la console   | Le fichier a été tronqué (téléchargement interrompu) : Réglages › Fond de carte le dit ; refaire l'étape 2                  |

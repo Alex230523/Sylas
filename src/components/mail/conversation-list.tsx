@@ -25,6 +25,7 @@ export type ConversationRowView = {
   from: { name: string | null; address: string } | null;
   to: { name: string | null; address: string }[];
   subject: string;
+  photo: string | null;
   snippet: string;
   summary: string | null;
   receivedAt: string;
@@ -296,7 +297,7 @@ export function ConversationList({
                   }
                 }}
               >
-                <Avatar name={name} size={36} />
+                <Avatar name={name} photo={r.photo} size={36} />
                 <span className="conv-main">
                   <span className="conv-line">
                     <span className="conv-from truncate">

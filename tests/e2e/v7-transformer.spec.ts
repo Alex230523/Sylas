@@ -4,6 +4,7 @@ import { createPool, type Pool } from "../../src/lib/db";
 import { createItem } from "../../src/lib/items/items";
 import { receiveThreads } from "../../src/domains/messages/bridge";
 import { relayBatchInput } from "../../src/domains/messages/threads";
+import { localDate } from "../../src/lib/time";
 import { E2E_BASE_URL, E2E_ENCRYPTION_KEYS, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
 
@@ -44,8 +45,10 @@ test.beforeAll(async ({ browser }) => {
     [mailId, SUBJECT],
   );
   await pool.query(
-    `INSERT INTO mail_triage (item_id, status, type, urgency, method, needs_reply, due_on) VALUES ($1, 'done', 'action', 4, 'rules', true, current_date)`,
-    [mailId],
+    // « Aujourd'hui » à Bruxelles, comme l'application : `current_date` de la base (UTC) donne la veille entre minuit et 1 h
+    // (2 h l'été), et le test échouait à ces heures-là avec « échéance dépassée ».
+    `INSERT INTO mail_triage (item_id, status, type, urgency, method, needs_reply, due_on) VALUES ($1, 'done', 'action', 4, 'rules', true, $2)`,
+    [mailId, localDate()],
   );
   await receiveThreads(
     pool,

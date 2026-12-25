@@ -5,7 +5,7 @@ import { localDate } from "@/lib/time";
 import { listDocuments } from "@/domains/documents/documents";
 import { formatCents } from "@/domains/finances/format";
 import { bookCounts, listBooks } from "@/domains/inventory/books";
-import { BOOK_STATUSES, insuranceTotals, warrantyState, WARRANTY_NOTICE_DAYS } from "@/domains/inventory/format";
+import { BOOK_STATUSES, featuredBooks, insuranceTotals, warrantyState, WARRANTY_NOTICE_DAYS } from "@/domains/inventory/format";
 import { listLoans } from "@/domains/inventory/loans";
 import { listObjects } from "@/domains/inventory/objects";
 import { listWishes } from "@/domains/inventory/wishes";
@@ -24,9 +24,9 @@ export default async function InventoryPage() {
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
-  const [counts, reading, objects, loans, wishes, identity] = await Promise.all([
+  const [counts, allBooks, objects, loans, wishes, identity] = await Promise.all([
     bookCounts(pool),
-    listBooks(pool, { status: "reading" }),
+    listBooks(pool),
     listObjects(pool),
     listLoans(pool, { open: true }),
     listWishes(pool, { obtained: false }),
@@ -36,6 +36,7 @@ export default async function InventoryPage() {
   const ending = objects.filter((o) => warrantyState(o.warrantyUntil, today) === "ending");
   const papers = identity.documents.filter((d) => d.expiresOn).sort((a, b) => a.expiresOn!.localeCompare(b.expiresOn!));
   const books = Object.values(counts).reduce((s, n) => s + n, 0);
+  const featured = featuredBooks(allBooks);
 
   return (
     <div className="stack">
@@ -69,20 +70,46 @@ export default async function InventoryPage() {
           </ul>
         </Panel>
 
-        <Panel id="lecture" title="En cours de lecture" aside={<b>{reading.length}</b>} span={4}>
-          {reading.length === 0 ? (
+        <Panel
+          id="bibliotheque"
+          title="Bibliothèque"
+          aside={
+            <>
+              <b>{books}</b> · <Link href="/inventaire/bibliotheque">Voir en 3D</Link>
+            </>
+          }
+          span={4}
+        >
+          {featured.length === 0 ? (
             <Empty>
-              Aucun livre en cours. <Link href="/inventaire/livres">Ajouter ou commencer un livre</Link>.
+              Pas encore de livre. <Link href="/inventaire/livres">Ajouter ou scanner un livre</Link>.
             </Empty>
           ) : (
-            <ul className="list" style={{ gap: 6 }}>
-              {reading.map((b) => (
-                <li key={b.id} className="stack" style={{ gap: 2 }}>
-                  <Link href={`/inventaire/livres/${b.id}`}>{b.title}</Link>
-                  {b.authors.length > 0 && <span className="tiny soft">{b.authors.join(", ")}</span>}
-                </li>
-              ))}
-            </ul>
+            <>
+              <p className="tiny soft" style={{ marginTop: 0 }}>
+                En cours de lecture et derniers ajouts.
+              </p>
+              <ul className="cover-row">
+                {featured.map((b) => (
+                  <li key={b.id}>
+                    <Link href={`/inventaire/livres/${b.id}`}>
+                      {b.hasCover ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- image servie par SYLAS, taille fixe
+                        <img src={`/api/inventaire/livres/${b.id}/couverture`} alt="" width={72} height={108} loading="lazy" />
+                      ) : (
+                        <span className="cover-placeholder" aria-hidden="true">
+                          {b.title.slice(0, 1)}
+                        </span>
+                      )}
+                      <span className="cover-title">{b.title}</span>
+                    </Link>
+                    <span className="tiny soft">
+                      {b.status === "reading" ? "en cours" : BOOK_STATUSES[b.status as keyof typeof BOOK_STATUSES].toLowerCase()}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </Panel>
 

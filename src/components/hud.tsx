@@ -136,7 +136,7 @@ export function Avatar({
         </>
       ) : photo ? (
         // eslint-disable-next-line @next/next/no-img-element -- une photo servie par SYLAS, déjà à la bonne taille
-        <img src={photo} alt="" width={size} height={size} />
+        <img src={photo} alt="" width={size} height={size} loading="lazy" decoding="async" />
       ) : (
         initials(name)
       )}

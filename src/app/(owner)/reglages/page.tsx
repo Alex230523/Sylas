@@ -66,6 +66,11 @@ const SECTIONS = [
     text: "Immich (photos des voyages, sur le NAS) et la carte du monde hors ligne.",
   },
   {
+    href: "/reglages/carte",
+    title: "Fond de carte",
+    text: "Installation guidée de la carte hors ligne : ce que SYLAS trouve dans le dossier, ce qui manque, quoi faire.",
+  },
+  {
     href: "/reglages/notes",
     title: "Notes",
     text: "Recherche par le sens (service local d'empreintes) et Raccourci « Mémo pour SYLAS ».",

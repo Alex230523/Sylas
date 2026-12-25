@@ -381,11 +381,38 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   const curves = page.getByRole("region", { name: "Évolution" });
   await expect(curves.getByRole("img", { name: /^Sommeil, du .* : \d+ jours? mesurés?, de .* moyenne/ })).toBeVisible();
   await expect(curves.getByRole("img", { name: /^Poids, sur un an.*dernière valeur 78,4 kg/ })).toBeVisible();
+  // Les pas reçus d'Apple Santé ont leur courbe ; sans assez de jours de chaque côté, aucune comparaison n'est affichée.
+  await expect(curves.getByRole("img", { name: /^Pas, du .* : 1 jour mesuré/ })).toBeVisible();
+  await expect(curves.getByText(/Pas \(jours complets\)/)).toHaveCount(0);
+  // Le sommaire mène à chaque section de la page.
+  const sections = page.getByRole("navigation", { name: "Sections de la page" });
+  await expect(sections.getByRole("link")).toHaveCount(7);
+  await sections.getByRole("link", { name: "Saisir une mesure" }).click();
+  await expect(page).toHaveURL(/#t-saisie$/);
+  await expect(page.getByRole("heading", { name: "Saisir une mesure" })).toBeInViewport();
   await curves.getByText("Voir les valeurs").first().click();
   await expect(curves.getByRole("table", { name: "Sommeil" }).getByRole("cell", { name: /^5 h 12/ })).toBeVisible();
   await curves.getByRole("link", { name: "90 jours" }).click();
   await page.waitForURL(/periode=90/);
   await expect(curves.getByRole("link", { name: "90 jours" })).toHaveAttribute("aria-current", "page");
+  // Tout l'historique : depuis le premier jour mesuré, sans comparaison (rien avant).
+  await curves.getByRole("link", { name: "Tout" }).click();
+  await page.waitForURL(/periode=tout/);
+  await expect(
+    curves.getByText(/^Courbes sur tout l'historique \(depuis le .*Sans période d'avant, aucune comparaison n'est faite\./),
+  ).toBeVisible();
+  await expect(curves.getByText(/face à la période d'avant/)).toHaveCount(0);
+  // Deux dates choisies : hier seulement ; des dates inversées retombent sur 30 jours.
+  const dates = curves.getByRole("form", { name: "Choisir deux dates" });
+  await dates.getByLabel("Du").fill(yesterday);
+  await dates.getByLabel("Au").fill(yesterday);
+  await dates.getByRole("button", { name: "Afficher" }).click();
+  await page.waitForURL(new RegExp(`du=${yesterday}&au=${yesterday}`));
+  await expect(curves.getByText(/^Courbes du .* au /)).toBeVisible();
+  await expect(curves.getByRole("img", { name: /^Pas, du .* : 1 jour mesuré/ })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.goto(`/sante/mesures?du=${today}&au=${yesterday}`);
+  await expect(curves.getByRole("link", { name: "30 jours" })).toHaveAttribute("aria-current", "page");
 
   // Composition et tension : valeurs à leur heure, nature dite, provenance inconnue dite inconnue, rien par membre.
   const composition = page.getByRole("region", { name: "Composition corporelle" });
@@ -569,6 +596,11 @@ test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qu
   await pool.query(`UPDATE "session" SET "createdAt" = now()`);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Appareils de santé", level: 1 })).toBeVisible();
+
+  // Fiches de compatibilité : ce que disent les marques, daté et sourcé, jamais présenté comme un essai.
+  const compat = page.getByRole("region", { name: /^Avant d'acheter/ });
+  await expect(compat.getByText(/Ce ne sont pas des essais/)).toBeVisible();
+  await expect(compat.getByRole("link", { name: "Renpho Health sur l'App Store" })).toHaveAttribute("rel", /noopener/);
 
   // Une fiche est une note : sans mesure reçue sous son nom, elle ne se dit pas branchée.
   const add = page.getByRole("region", { name: "Noter un appareil" });

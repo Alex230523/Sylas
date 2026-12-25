@@ -220,6 +220,7 @@ export const EVENT_SCHEMAS = {
   "crm.identity_changed": z.object({
     entity: z.enum([
       "relation_type",
+      "photo",
       "mention",
       "role",
       "link",
@@ -228,6 +229,8 @@ export const EVENT_SCHEMAS = {
       "organization_project",
       "organization_link",
       "skill",
+      "fact",
+      "private",
     ]),
     action: z.enum(["created", "updated", "removed"]),
   }),

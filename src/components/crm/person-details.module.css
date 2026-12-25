@@ -1,0 +1,81 @@
+/* Détails, profils, rubrique privée et repères d'une fiche (V7, étape 14A) : jetons du style Givre. */
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px 24px;
+}
+.rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.label {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.note {
+  white-space: pre-wrap;
+}
+.summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.summary::after {
+  content: "▾";
+  margin-left: 6px;
+}
+details[open] > .summary::after {
+  content: "▴";
+}
+.scroll {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.table th,
+.table td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.table td.number,
+.table th.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.qr {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.qr svg {
+  width: min(220px, 100%);
+  height: auto;
+}

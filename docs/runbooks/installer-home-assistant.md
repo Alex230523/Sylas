@@ -74,6 +74,7 @@ Dans **Maison › Qualité de l'air et environnement**, ouvrir « Choisir un cap
 - **Arrêter** garde ce qui est déjà relevé ; **Effacer** le supprime tout de suite.
 - La durée de garde (90 jours par défaut, de 7 à 730) se règle au même endroit, avec la place occupée.
 - Un trou dans la courbe veut dire que le capteur était indisponible, ou qu'il a changé d'unité.
+- Chaque capteur a deux courbes : les 24 dernières heures (moyenne de chaque heure) et la moyenne de chaque jour. « Voir les valeurs » donne le détail, avec le minimum et le maximum de chaque heure.
 
 ## Changer le jeton, débrancher
 
