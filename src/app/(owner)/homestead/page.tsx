@@ -9,6 +9,10 @@ import { ELEMENT_STATUSES, label, PRIORITIES, SPACE_STATUSES, ZONES } from "@/do
 import { listElements, listSpaces, overview } from "@/domains/homestead/spaces";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
+import { PlanPreview } from "@/components/homestead/plan-preview";
+import { getTerrain, listParts } from "@/domains/homestead/plan";
+import { listLines } from "@/domains/homestead/plan-networks";
+import { planPreview } from "@/domains/homestead/plan-preview";
 
 export const metadata = { title: "Homestead" };
 
@@ -34,7 +38,15 @@ function Progress({ done, total }: { done: number; total: number }) {
 export default async function HomesteadPage() {
   await requireOwnerPage();
   const pool = getPool();
-  const [spaces, elements, finds] = await Promise.all([listSpaces(pool), listElements(pool), findCounts(pool)]);
+  const [spaces, elements, finds, terrain, parts, lines] = await Promise.all([
+    listSpaces(pool),
+    listElements(pool),
+    findCounts(pool),
+    getTerrain(pool),
+    listParts(pool),
+    listLines(pool),
+  ]);
+  const preview = planPreview({ terrain, parts, lines });
   const { byZone, totals } = overview(spaces);
   const phases = [...new Set(spaces.map((s) => s.phase))].sort((a, b) => a - b);
   const spaceOptions = spaces.map((s) => ({ id: s.id, label: s.name }));
@@ -111,6 +123,16 @@ export default async function HomesteadPage() {
                 </tbody>
               </table>
             </div>
+          )}
+        </Panel>
+        <Panel id="plan" title="Plan 3D" aside={<Link href="/homestead/plan">Ouvrir le plan</Link>} span={12}>
+          {preview.parts.length === 0 ? (
+            <Empty>
+              Rien n&apos;est encore posé sur le terrain. <Link href="/homestead/plan">Dessiner le plan</Link> : la maison, les bacs, les
+              cuves, puis les réseaux.
+            </Empty>
+          ) : (
+            <PlanPreview preview={preview} />
           )}
         </Panel>
         <Panel id="espaces" title="Espaces par phase" aside={<b>{spaces.length}</b>} span={8}>
