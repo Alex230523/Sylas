@@ -1,9 +1,12 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { TimelineReplay } from "@/components/travel/timeline-replay";
 import { mapDirectory } from "@/lib/env";
 import { localDate } from "@/lib/time";
+import { getMapColors } from "@/domains/travel/map-colors";
+import { mapColorStyle } from "@/domains/travel/map-palette";
 import { loadAtlasFacts } from "@/domains/travel/atlas";
 import { countryName } from "@/domains/travel/countries";
 import { baseMapStatus } from "@/domains/travel/map-files";
@@ -20,14 +23,15 @@ export const metadata = { title: "Chronologie" };
  */
 export default async function TravelTimelinePage() {
   await requireOwnerPage();
-  const [facts, base] = await Promise.all([loadAtlasFacts(getPool()), baseMapStatus(mapDirectory())]);
+  const [facts, base, colors] = await Promise.all([loadAtlasFacts(getPool()), baseMapStatus(mapDirectory()), getMapColors(getPool())]);
   const timeline = buildTimeline(facts, localDate());
   const byYear = new Map<string, TimelineEvent[]>();
   for (const event of timeline.events) byYear.set(event.from.slice(0, 4), [...(byYear.get(event.from.slice(0, 4)) ?? []), event]);
   const years = [...byYear.entries()].sort(([a], [b]) => b.localeCompare(a));
 
   return (
-    <div className="stack">
+    // Les couleurs réglées sur la carte (Voyages › Carte) valent aussi pour la relecture.
+    <div className="stack" style={mapColorStyle(colors) as CSSProperties}>
       <div>
         <h1 className="page-title">Chronologie</h1>
         <p className="page-intro">
