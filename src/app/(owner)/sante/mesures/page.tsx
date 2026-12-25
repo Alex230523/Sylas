@@ -172,6 +172,8 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const stepsChart = stepsWide.filter((p) => p.day >= chartFrom);
   const energyChart = energyWide.filter((p) => p.day >= chartFrom);
   // « Moyenne sur 30 jours », « sur tout l'historique », « du 1 au 15 mars ».
+  // Sous 30 jours, une moyenne sur 7 jours lisserait presque toute la courbe : elle n'est pas tracée.
+  const smooth = period.days >= 30;
   const periodPhrase =
     period.key === "tout"
       ? "sur tout l'historique"
@@ -366,9 +368,10 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
             points={sleepChart.map((p) => ({ day: p.day, value: p.value.asleepHours }))}
             from={chartFrom}
             to={chartTo}
+            smooth={smooth}
           />
-          <TrendChart title="Variabilité cardiaque (VFC)" kind="hrv" points={hrvChart} from={chartFrom} to={chartTo} />
-          <TrendChart title="Pouls au repos" kind="resting_hr" points={rhrChart} from={chartFrom} to={chartTo} />
+          <TrendChart title="Variabilité cardiaque (VFC)" kind="hrv" points={hrvChart} from={chartFrom} to={chartTo} smooth={smooth} />
+          <TrendChart title="Pouls au repos" kind="resting_hr" points={rhrChart} from={chartFrom} to={chartTo} smooth={smooth} />
           {heartChart.length > 0 && (
             <TrendChart
               title="Fréquence cardiaque, moyenne du jour"
@@ -377,14 +380,17 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
               points={heartChart}
               from={chartFrom}
               to={chartTo}
+              smooth={smooth}
             />
           )}
           {batteryChart.length > 0 && (
             <TrendChart title="Body Battery (Garmin)" kind="body_battery" points={batteryChart} from={chartFrom} to={chartTo} />
           )}
-          {stepsChart.length > 0 && <TrendChart title="Pas" kind="steps" points={stepsChart} from={chartFrom} to={chartTo} />}
+          {stepsChart.length > 0 && (
+            <TrendChart title="Pas" kind="steps" points={stepsChart} from={chartFrom} to={chartTo} smooth={smooth} />
+          )}
           {energyChart.length > 0 && (
-            <TrendChart title="Énergie active" kind="active_energy" points={energyChart} from={chartFrom} to={chartTo} />
+            <TrendChart title="Énergie active" kind="active_energy" points={energyChart} from={chartFrom} to={chartTo} smooth={smooth} />
           )}
           <TrendChart title="Poids, sur un an" kind="weight" points={weight} from={addDays(today, -364)} to={today} maxGap={45} />
         </div>

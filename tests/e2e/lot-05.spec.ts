@@ -407,6 +407,11 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await expect(curves.getByRole("table", { name: "Sommeil" }).getByRole("cell", { name: /^5 h 12/ })).toBeVisible();
   await curves.getByRole("link", { name: "90 jours" }).click();
   await page.waitForURL(/periode=90/);
+  // La moyenne glissante n'est tracée qu'avec 4 mesures dans une fenêtre de 7 jours : la VFC en a 8, les pas un seul jour.
+  await expect(
+    curves.getByRole("img", { name: /^Variabilité cardiaque \(VFC\).*Trait fin : moyenne glissante sur 7 jours\.$/ }),
+  ).toBeVisible();
+  await expect(curves.getByRole("img", { name: /^Pas, du .*moyenne glissante/ })).toHaveCount(0);
   await expect(curves.getByRole("link", { name: "90 jours" })).toHaveAttribute("aria-current", "page");
   // Tout l'historique : depuis le premier jour mesuré, sans comparaison (rien avant).
   await curves.getByRole("link", { name: "Tout" }).click();

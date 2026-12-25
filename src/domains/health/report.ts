@@ -10,7 +10,7 @@ import {
   type ObservationKind,
   type ObservationValue,
 } from "./catalog";
-import { METRIC_LABELS, METRIC_UNITS, type MetricKind, type ScalarMetricKind } from "./measures";
+import { METRIC_LABELS, METRIC_UNITS, type MetricKind } from "./measures";
 import { readMetric } from "./metrics";
 import { readObservations, type Observation } from "./observations";
 
@@ -31,10 +31,12 @@ export const isReportPeriod = (value: string | undefined): value is ReportPeriod
 export const MIN_DAYS = 3;
 
 /** Mesures du jour reprises, et ce que vaut « la valeur de la période » : une moyenne, ou la dernière (où l'on en est). */
-const DAILY: { kind: "sleep" | ScalarMetricKind; mode: "mean" | "last" }[] = [
+const DAILY: { kind: MetricKind; mode: "mean" | "last" }[] = [
   { kind: "sleep", mode: "mean" },
   { kind: "hrv", mode: "mean" },
   { kind: "resting_hr", mode: "mean" },
+  // ADR 0062 : la moyenne du jour ; son plus bas et son plus haut restent dans Santé › Mesures.
+  { kind: "heart_rate", mode: "mean" },
   { kind: "steps", mode: "mean" },
   { kind: "active_energy", mode: "mean" },
   { kind: "mindful", mode: "mean" },
@@ -166,7 +168,8 @@ export function buildReport(
   const lines: ReportLine[] = [];
   for (const d of DAILY) {
     const points = daily.get(d.kind) ?? [];
-    const line = reportLine({ key: d.kind, label: METRIC_LABELS[d.kind], unit: METRIC_UNITS[d.kind], mode: d.mode }, points, bounds);
+    const label = d.kind === "heart_rate" ? `${METRIC_LABELS.heart_rate} (moyenne du jour)` : METRIC_LABELS[d.kind];
+    const line = reportLine({ key: d.kind, label, unit: METRIC_UNITS[d.kind], mode: d.mode }, points, bounds);
     if (line.measuredDays || line.previous) lines.push(line);
   }
   const whole = observations.filter((o) => o.segment === "");
@@ -210,6 +213,11 @@ export async function loadHealthReport(db: Queryable, keyring: Keyring, period: 
       daily.set(
         "sleep",
         (await readMetric(db, keyring, "sleep", previousFrom, today)).map((p) => ({ day: p.day, value: p.value.asleepHours })),
+      );
+    } else if (d.kind === "heart_rate") {
+      daily.set(
+        "heart_rate",
+        (await readMetric(db, keyring, "heart_rate", previousFrom, today)).map((p) => ({ day: p.day, value: p.value.avg })),
       );
     } else {
       daily.set(d.kind, await readMetric(db, keyring, d.kind, previousFrom, today));

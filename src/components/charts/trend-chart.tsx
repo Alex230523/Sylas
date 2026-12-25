@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { dayRange, niceTicks, scale, segments, summary, valueDomain } from "@/lib/charts/scale";
+import { dayRange, niceTicks, rollingMean, scale, segments, summary, valueDomain } from "@/lib/charts/scale";
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
 
 /**
@@ -32,6 +32,7 @@ export function TrendChart({
   maxGap = 3,
   unit = null,
   band = null,
+  smooth = false,
 }: {
   title: string;
   kind: TrendKind;
@@ -39,6 +40,8 @@ export function TrendChart({
   unit?: string | null;
   /** Zone normale (bornes basse et haute, l'une ou l'autre) : une bande claire derrière la courbe. */
   band?: [number | null, number | null] | null;
+  /** Trace aussi la moyenne glissante sur 7 jours (4 mesures au moins dans la fenêtre), en trait fin. */
+  smooth?: boolean;
   points: { day: string; value: number }[];
   from: string;
   to: string;
@@ -62,6 +65,7 @@ export function TrendChart({
     () => [...points].filter((p) => p.day >= from && p.day <= to).sort((a, b) => a.day.localeCompare(b.day)),
     [points, from, to],
   );
+  const trend = useMemo(() => (smooth ? rollingMean(sorted) : []), [smooth, sorted]);
   const format = (k: TrendKind, v: number) => formatWith(k, unit, v);
   const domain = useMemo(
     () => valueDomain([...sorted.map((p) => p.value), ...[band?.[0], band?.[1]].filter((v): v is number => typeof v === "number")]),
@@ -79,6 +83,7 @@ export function TrendChart({
   const label = stats
     ? `${title}, du ${dayLabel(from, true)} au ${dayLabel(to, true)} : ${sorted.length} jour${sorted.length > 1 ? "s" : ""} mesuré${sorted.length > 1 ? "s" : ""}, de ${format(kind, stats.min)} à ${format(kind, stats.max)}, moyenne ${format(kind, stats.mean)}${last ? `, dernière valeur ${format(kind, last.value)} le ${dayLabel(last.day, true)}` : ""}.`
     : `${title} : aucune mesure sur la période.`;
+  const fullLabel = trend.length > 1 ? `${label} Trait fin : moyenne glissante sur 7 jours.` : label;
 
   const pick = (clientX: number) => {
     const box = wrap.current?.getBoundingClientRect();
@@ -107,7 +112,7 @@ export function TrendChart({
         onPointerDown={(e) => pick(e.clientX)}
         onPointerLeave={() => setHover(null)}
       >
-        <svg width={width} height={HEIGHT} role="img" aria-label={label}>
+        <svg width={width} height={HEIGHT} role="img" aria-label={fullLabel}>
           {band && (band[0] !== null || band[1] !== null) && (
             <rect
               className="trend-band"
@@ -149,6 +154,16 @@ export function TrendChart({
               />
             ),
           )}
+          {trend.length > 1 &&
+            segments(trend, maxGap).map((seg) =>
+              seg.length > 1 ? (
+                <polyline
+                  key={`t${seg[0]!.day}`}
+                  className="trend-smooth"
+                  points={seg.map((p) => `${x(p.day).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")}
+                />
+              ) : null,
+            )}
           {last && <circle className="trend-last" cx={x(last.day)} cy={y(last.value)} r={4} />}
           {shown && (
             <g>
@@ -163,6 +178,7 @@ export function TrendChart({
           </p>
         )}
       </div>
+      {trend.length > 1 && <p className="tiny muted">Trait fin : moyenne glissante sur 7 jours.</p>}
       {sorted.length > 0 && (
         <details className="trend-table">
           <summary className="tiny">Voir les valeurs</summary>

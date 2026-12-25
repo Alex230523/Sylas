@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayRange, niceTicks, scale, segments, summary, valueDomain } from "@/lib/charts/scale";
+import { dayRange, niceTicks, rollingMean, scale, segments, summary, valueDomain } from "@/lib/charts/scale";
 
 /** Calculs des graphiques d'évolution (ADR 0042) : bornes, graduations, jours, courbe interrompue. */
 describe("graphiques d'évolution", () => {
@@ -40,5 +40,21 @@ describe("graphiques d'évolution", () => {
   it("résume la série pour un lecteur d'écran", () => {
     expect(summary([6, 7, 8])).toEqual({ min: 6, max: 8, mean: 7 });
     expect(summary([])).toBeNull();
+  });
+
+  it("moyenne glissante : 7 jours de calendrier, 4 mesures au moins, jamais sur deux valeurs", () => {
+    const day = (d: number) => `2026-11-${String(d).padStart(2, "0")}`;
+    const daily = Array.from({ length: 10 }, (_, i) => ({ day: day(i + 1), value: (i + 1) * 10 }));
+    const trend = rollingMean(daily);
+    // Les trois premiers jours n'ont pas 4 mesures ; le 4 moyenne 10 à 40 ; le 10 moyenne les 7 derniers (40 à 100).
+    expect(trend.map((p) => p.day)).toEqual([4, 5, 6, 7, 8, 9, 10].map(day));
+    expect(trend[0]).toEqual({ day: day(4), value: 25 });
+    expect(trend.at(-1)).toEqual({ day: day(10), value: 70 });
+    // Un trou : après 8 jours sans mesure, la fenêtre repart de zéro.
+    const holed = [...daily.slice(0, 5), { day: day(20), value: 500 }, { day: day(21), value: 500 }];
+    expect(rollingMean(holed).map((p) => p.day)).toEqual([day(4), day(5)]);
+    // Données dans le désordre, fenêtre et minimum réglables.
+    expect(rollingMean([daily[2]!, daily[0]!, daily[1]!], { window: 3, min: 3 })).toEqual([{ day: day(3), value: 20 }]);
+    expect(rollingMean([])).toEqual([]);
   });
 });

@@ -133,4 +133,20 @@ describe("rapport de suivi", () => {
     report.lines[0]!.label = "=1+1";
     expect(reportToCsv(report)).toContain("\r\n'=1+1;");
   });
+
+  it("reprend la fréquence cardiaque comme une moyenne du jour (ADR 0062)", () => {
+    const days = ["2026-12-19", "2026-12-20", "2026-12-21"].map((day, i) => ({ day, value: 64 + i }));
+    const report = buildReport("semaine", "2026-12-23", new Map([["heart_rate", days]]), []);
+    expect(report.lines).toHaveLength(1);
+    expect(report.lines[0]).toMatchObject({
+      key: "heart_rate",
+      label: "Fréquence cardiaque (moyenne du jour)",
+      unit: "bpm",
+      mode: "mean",
+      value: 65,
+      min: 64,
+      max: 66,
+      measuredDays: 3,
+    });
+  });
 });

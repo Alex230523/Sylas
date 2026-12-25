@@ -67,3 +67,29 @@ export function summary(values: readonly number[]): { min: number; max: number; 
   if (!values.length) return null;
   return { min: Math.min(...values), max: Math.max(...values), mean: values.reduce((a, b) => a + b, 0) / values.length };
 }
+
+/**
+ * Moyenne glissante : pour chaque jour mesuré, la moyenne des valeurs des
+ * `window` derniers jours de calendrier (ce jour compris). Un jour dont la
+ * fenêtre compte moins de `min` mesures n'a pas de point : la tendance ne
+ * s'invente pas sur deux valeurs.
+ */
+export function rollingMean(
+  points: readonly { day: string; value: number }[],
+  options: { window?: number; min?: number } = {},
+): { day: string; value: number }[] {
+  const window = options.window ?? 7;
+  const min = options.min ?? 4;
+  const sorted = [...points].sort((a, b) => a.day.localeCompare(b.day));
+  const at = (day: string) => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
+  const out: { day: string; value: number }[] = [];
+  let start = 0;
+  let sum = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    sum += sorted[i]!.value;
+    while (at(sorted[i]!.day) - at(sorted[start]!.day) >= window) sum -= sorted[start++]!.value;
+    const count = i - start + 1;
+    if (count >= min) out.push({ day: sorted[i]!.day, value: sum / count });
+  }
+  return out;
+}
