@@ -12,6 +12,7 @@ import {
 } from "../domains/messages/medias";
 import { fileMedia, filingInput } from "../domains/messages/media-filing";
 import { linkInput, saveLinks } from "../domains/messages/links";
+import { associateInput, associateThread } from "../domains/messages/project-suggest";
 import { setThreadProjects, threadProjectsInput } from "../domains/messages/projects";
 import { saveEntry, saveEntryInput } from "../domains/messages/saved";
 import { relayReportInput, reportRelay } from "../domains/messages/relay";
@@ -222,6 +223,16 @@ export const threadProjectsAction = defineAction({
   agents: "forbidden",
   input: threadProjectsInput,
   run: ({ db, actor }, input) => setThreadProjects(db, input, actor),
+});
+
+export const associateThreadAction = defineAction({
+  name: "messages.thread.associate",
+  module: "messages",
+  summary: "Associer une conversation au projet proposé, ou écarter la proposition",
+  effect: "update",
+  agents: "forbidden",
+  input: associateInput,
+  run: ({ db, actor }, input) => associateThread(db, input, actor),
 });
 
 export const saveEntryAction = defineAction({

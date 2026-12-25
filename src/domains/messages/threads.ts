@@ -4,6 +4,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { decryptField, encryptField, keyedDigest, keyedDigests, type Keyring } from "../../lib/crypto/field-encryption";
 import { reconcileOutgoingEntry } from "./compose";
 import { ENTRY_CONTEXT } from "./contexts";
+import { inProjectSql } from "./projects";
 import { quotedEntries, type Quoted } from "./quotes";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
@@ -489,6 +490,7 @@ export async function threadHistory(
 
 export type ThreadSummary = {
   id: string;
+  accountId: string;
   platform: ThreadPlatform;
   source: ThreadSource;
   kind: ThreadKind;
@@ -520,6 +522,7 @@ export type ThreadSummary = {
 
 type ThreadRow = {
   id: string;
+  account_id: string;
   platform: ThreadPlatform;
   source: ThreadSource;
   kind: ThreadKind;
@@ -546,7 +549,7 @@ type ThreadRow = {
   other_projects: string[];
 };
 
-const THREAD_SELECT = `SELECT t.id, a.platform, a.source, t.kind, t.title_encrypted, t.excluded_at IS NOT NULL AS excluded, t.private_mode,
+const THREAD_SELECT = `SELECT t.id, a.id AS account_id, a.platform, a.source, t.kind, t.title_encrypted, t.excluded_at IS NOT NULL AS excluded, t.private_mode,
     t.person_id, t.context_id, t.reply_due::text AS due, t.link_revision, t.last_message_at,
     l.id AS last_id, l.direction AS last_direction, l.content_encrypted AS last_content,
     (SELECT count(*)::int FROM message_entries c WHERE c.thread_id = t.id AND c.deleted_at IS NULL) AS entries,
@@ -570,6 +573,7 @@ function toSummary(keys: Keyring, row: ThreadRow): ThreadSummary {
       : null;
   return {
     id: row.id,
+    accountId: row.account_id,
     platform: row.platform,
     source: row.source,
     kind: row.kind,
@@ -634,6 +638,70 @@ export async function threadsForPerson(db: Queryable, keys: Keyring, personId: s
     )
   ).rows;
   return rows.map((row) => toSummary(keys, row));
+}
+
+/** Le nom des comptes d'une plateforme qui en a plusieurs (« WhatsApp, compte 2 »), numérotés comme dans les réglages. */
+export async function accountNames(db: Queryable): Promise<Map<string, string>> {
+  const rows = (
+    await db.query<{ id: string; platform: string; n: number; total: number }>(
+      `SELECT id, platform, row_number() OVER (PARTITION BY platform ORDER BY source, created_at, id)::int AS n,
+              count(*) OVER (PARTITION BY platform)::int AS total FROM message_accounts ORDER BY platform, n`,
+    )
+  ).rows;
+  return new Map(rows.filter((r) => r.total > 1).map((r) => [r.id, `${r.platform}, compte ${r.n}`]));
+}
+
+export type ProjectThread = { id: string; title: string; platform: string; group: boolean; at: string | null; unread: number };
+
+/**
+ * Les conversations d'un projet, principal ou secondaire, pour son onglet Communication (15B) : les plus récentes de
+ * chaque sorte et leur nombre. Aucun message n'est lu ni déchiffré, seulement le nom de la conversation.
+ */
+export async function threadsForProject(
+  db: Queryable,
+  keys: Keyring,
+  contextId: string,
+  limit = 8,
+): Promise<{ direct: ProjectThread[]; directTotal: number; groups: ProjectThread[]; groupsTotal: number }> {
+  const rows = (
+    await db.query<{
+      id: string;
+      title: string | null;
+      person: string | null;
+      platform: string;
+      grouped: boolean;
+      at: Date | null;
+      unread: number;
+      total: number;
+    }>(
+      `SELECT x.*, (SELECT count(*)::int FROM message_entries u WHERE u.thread_id = x.id AND u.direction = 'in' AND u.deleted_at IS NULL
+                      AND (x.cursor IS NULL OR u.sort_key > x.cursor)) AS unread
+         FROM (SELECT t.id, t.title_encrypted AS title, i.title AS person, a.platform, t.kind <> 'direct' AS grouped, t.last_message_at AS at,
+                      t.read_sort_key AS cursor, count(*) OVER (PARTITION BY t.kind <> 'direct')::int AS total,
+                      row_number() OVER (PARTITION BY t.kind <> 'direct' ORDER BY t.last_message_at DESC NULLS LAST, t.id) AS rank
+                 FROM message_threads t JOIN message_accounts a ON a.id = t.account_id AND a.source = 'beeper'
+                 LEFT JOIN items i ON i.id = t.person_id AND i.archived_at IS NULL
+                WHERE t.excluded_at IS NULL AND t.archived_at IS NULL AND ${inProjectSql("$1")}) x
+        WHERE x.rank <= $2 ORDER BY x.rank`,
+      [contextId, limit],
+    )
+  ).rows;
+  const pick = (grouped: boolean) => {
+    const list = rows.filter((r) => r.grouped === grouped);
+    return {
+      total: list[0]?.total ?? 0,
+      list: list.map((r) => ({
+        id: r.id,
+        title: r.person ?? (r.title ? decryptField(keys, r.title, `message_threads/${r.id}`) : grouped ? "Groupe" : "Conversation"),
+        platform: r.platform,
+        group: grouped,
+        at: r.at?.toISOString() ?? null,
+        unread: r.unread,
+      })),
+    };
+  };
+  const [direct, groups] = [pick(false), pick(true)];
+  return { direct: direct.list, directTotal: direct.total, groups: groups.list, groupsTotal: groups.total };
 }
 
 export async function getThread(db: Queryable, keys: Keyring, id: string): Promise<ThreadSummary | null> {

@@ -1,3 +1,5 @@
+import type { ProjectThread } from "@/domains/messages/threads";
+import { ProjectCommunication } from "./project-communication";
 import Link from "next/link";
 import { CATEGORIES } from "@/domains/documents/format";
 import { sinceVisitParts } from "@/domains/business/project-card";
@@ -129,7 +131,82 @@ export function PayoutMonthsBlock({ data }: { data: ProjectWindowData }) {
   );
 }
 
-export function MailsBlock({ data }: { data: ProjectWindowData }) {
+/** L'onglet Communication (V7 MSG5, étape 15B) : liens vers chaque fil ; les échanges restent dans Mails et Messages. */
+export function CommunicationBlock({ data }: { data: ProjectWindowData }) {
+  const { threads } = data;
+  return (
+    <ProjectCommunication
+      parts={[
+        ...(data.mails ? [{ id: "mails", label: "Mails", count: data.mailsTotal, content: <MailsBlock data={data} /> }] : []),
+        ...(threads
+          ? [
+              {
+                id: "discussions",
+                label: "Discussions",
+                count: threads.directTotal,
+                content: (
+                  <ThreadsBlock data={data} id="pw-discussions" title="Discussions" list={threads.direct} total={threads.directTotal} />
+                ),
+              },
+              {
+                id: "groupes",
+                label: "Groupes",
+                count: threads.groupsTotal,
+                content: <ThreadsBlock data={data} id="pw-groupes" title="Groupes" list={threads.groups} total={threads.groupsTotal} />,
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
+}
+
+function ThreadsBlock({
+  data,
+  id,
+  title,
+  list,
+  total,
+}: {
+  data: ProjectWindowData;
+  id: string;
+  title: string;
+  list: ProjectThread[];
+  total: number;
+}) {
+  return (
+    <section aria-labelledby={id} className="pw-section">
+      <h3 id={id}>
+        {title} ({total})
+      </h3>
+      {list.length === 0 ? (
+        <Empty>Aucune conversation de ce type dans ce projet.</Empty>
+      ) : (
+        <ul className="pw-notes">
+          {list.map((t) => (
+            <li key={t.id}>
+              <Link href={`/messages?fil=${t.id}`}>{t.title}</Link>
+              {t.unread > 0 && (
+                <span className="chip">
+                  {t.unread} non lu{t.unread > 1 ? "s" : ""}
+                </span>
+              )}
+              <span className="tiny soft pw-note-excerpt">
+                {t.platform}
+                {t.at && ` · ${formatDay(localDate(new Date(t.at)))}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="tiny">
+        <Link href={`/messages?projet=${encodeURIComponent(data.context.id)}`}>Toutes les conversations de {data.context.label}</Link>
+      </p>
+    </section>
+  );
+}
+
+function MailsBlock({ data }: { data: ProjectWindowData }) {
   const mails = data.mails!;
   const all = `/mails?vue=tout&casquette=${encodeURIComponent(data.context.id)}`;
   return (

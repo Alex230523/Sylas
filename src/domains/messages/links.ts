@@ -3,6 +3,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import type { Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
+import { refuseProject } from "./project-suggest";
 
 export const linkInput = z
   .strictObject({
@@ -34,6 +35,13 @@ export async function saveLinks(db: Queryable, data: z.infer<typeof linkInput>, 
   return withTransaction(db, async (client) => {
     const shared = !data.id.includes(":");
     const thread = data.id.startsWith("thread:");
+    const before = thread
+      ? (
+          await client.query<{ context_id: string | null }>("SELECT context_id FROM message_threads WHERE id = $1 FOR UPDATE", [
+            data.id.slice(7),
+          ])
+        ).rows[0]?.context_id
+      : null;
     const result = await client.query(
       thread
         ? `UPDATE message_threads w SET person_id=$2,context_id=$3,reply_due=$4,link_revision=link_revision+1
@@ -56,6 +64,8 @@ RETURNING id`,
     );
     if (!result.rows.length)
       throw new AppError("CONFLICT", "Échange modifié ou lien indisponible. Actualise les messages et vérifie les champs.");
+    // Un projet retiré par Alex est une correction : SYLAS ne le propose plus pour cette conversation (15B).
+    if (before && before !== data.contextId) await refuseProject(client, data.id.slice(7), before);
     if (thread) await emitEvent(client, { type: "messages.thread_settings_changed", actor, payload: { setting: "links", value: true } });
     else
       await emitEvent(client, { type: shared ? "messages.shared_changed" : "slack.waiting_changed", actor, payload: { action: "links" } });

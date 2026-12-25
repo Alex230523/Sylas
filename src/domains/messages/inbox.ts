@@ -42,6 +42,9 @@ export type Conversation = {
   age?: string;
   /** Conversation durable (MSG2) : son identifiant, ses non-lus, son étoile, son épinglage, ses catégories. */
   threadId?: string;
+  /** Le compte qui l'a reçue, et son nom si la plateforme en a plusieurs (15B). */
+  accountId?: string;
+  account?: string;
   unread?: number;
   favorite?: boolean;
   pinned?: boolean;
@@ -106,6 +109,7 @@ export function fromThread(thread: ThreadSummary): Conversation {
     showIdentity: false,
     revision: thread.revision,
     threadId: thread.id,
+    accountId: thread.accountId,
     unread: thread.unread,
     favorite: thread.favorite,
     pinned: thread.pinned,
@@ -177,6 +181,7 @@ export function navCounts(rows: readonly Conversation[]) {
 export type Filter = {
   personId?: string;
   contextId?: string;
+  accountId?: string;
   deadline?: boolean;
   term: string;
   kind: "all" | Conversation["kind"];
@@ -194,6 +199,7 @@ export function conversations(rows: readonly Conversation[], filter: Filter) {
       if (filter.channel !== "all" && row.channel !== filter.channel) return false;
       if (filter.task !== "all" && Boolean(row.taskId) !== (filter.task === "linked")) return false;
       if (filter.kind !== "all" && row.kind !== filter.kind) return false;
+      if (filter.accountId && row.accountId !== filter.accountId) return false;
       if (filter.personId && row.personId !== filter.personId) return false;
       if (filter.contextId && !servesProject(row, filter.contextId)) return false;
       // Personnes, groupes, plateformes, projets, catégories et texte autorisé (jamais celui d'un fil privé).

@@ -200,6 +200,13 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     { name: "v7-relations", testMatch: "v7-relations.spec.ts", dependencies: ["socle"], use: { ...devices["Desktop Chrome"] } },
+    // Étape 15B : tri, regroupement, projet proposé, onglet Communication d'un projet.
+    {
+      name: "v7-messages-classement",
+      testMatch: "v7-messages-classement.spec.ts",
+      dependencies: ["socle"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Étape 15A : messages enregistrés, citations, filtres d'un groupe, projets secondaires.
     {
       name: "v7-messages-enregistres",
