@@ -120,7 +120,8 @@ describe("suivre une réponse", () => {
     expect(await updateFollowup(db.pool, { id, days: 3, remaining: "le logo" }, owner)).toMatchObject({
       delayDays: 3,
       customDelay: true,
-      dueOn: addDays(today, 3),
+      // Un délai changé se compte depuis l'envoi : parti il y a cinq minutes, le mail date de la veille juste après minuit.
+      dueOn: addDays(localDate(new Date(Date.now() - 5 * 60_000)), 3),
       remaining: "le logo",
     });
     await setFollowupDelay(db.pool, { contextId: "tigerstorm", days: null }, owner);
