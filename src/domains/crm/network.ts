@@ -8,7 +8,7 @@ import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
 import { localDate } from "../../lib/time";
 import { knownLinks } from "./known-links";
-import { layoutNetwork, RING_RADIUS, sectorPath, type Sector } from "./network-layout";
+import { boundedPlace, layoutNetwork, MAP_LIMIT, RING_RADIUS, sectorPath, type Point, type Sector } from "./network-layout";
 import {
   circleLabel,
   circleOfTag,
@@ -16,9 +16,12 @@ import {
   groupRank,
   LEVEL_LABEL,
   placedLevel,
+  PLACEMENT_QUESTIONS,
+  placementQuestion,
   suggestProximity,
   UNKNOWN_LABEL,
   type Level,
+  type PlacementQuestion,
   type Signals,
 } from "./network-proximity";
 
@@ -43,6 +46,8 @@ export type NetworkNode = {
   y: number;
   level: Level | null;
   manual: boolean;
+  /** Bulle déplacée ou figée par Alex : sa place à l'écran ne dit alors plus rien de sa couronne. */
+  moved?: boolean;
   /** Groupe privilégié (où la personne est placée), puis les autres. */
   groups: string[];
   families: string[];
@@ -69,9 +74,12 @@ export type NetworkView = {
   /** Personnes sur la couronne extérieure ou sans données : comptées par groupe, listées sans être dessinées. */
   periphery: { id: string; label: string; level: Level | null; group: string }[];
   rings: { level: Level; radius: number; label: string }[];
+  /** Trois questions au plus sur des places (16C). */
+  questions: { personId: string; question: PlacementQuestion; level: Level; text: string }[];
 };
 
 const MAX_DRAWN = 150;
+const MAX_QUESTIONS = 3;
 const initials = (name: string) =>
   name
     .split(/\s+/)
@@ -89,6 +97,10 @@ type PersonRow = {
   tags: string[];
   context_id: string | null;
 };
+
+type PlaceRow = { map_x: number | null; map_y: number | null };
+const placeOf = (row: PlaceRow | undefined): Point | null =>
+  row && row.map_x !== null && row.map_y !== null ? { x: row.map_x, y: row.map_y } : null;
 
 /** Les signaux et les groupes de chaque personne (lecture seule). */
 async function collectSignals(db: Queryable, now: Date) {
@@ -149,9 +161,14 @@ async function collectSignals(db: Queryable, now: Date) {
        ) facts GROUP BY person`,
       [now],
     ),
-    db.query<{ person_id: string; manual_level: Level | null; suggested_level: Level | null }>(
-      `SELECT person_id, manual_level, suggested_level FROM crm_network_people`,
-    ),
+    db.query<{
+      person_id: string;
+      manual_level: Level | null;
+      suggested_level: Level | null;
+      map_x: number | null;
+      map_y: number | null;
+      questions_closed: string[];
+    }>(`SELECT person_id, manual_level, suggested_level, map_x, map_y, questions_closed FROM crm_network_people`),
     listContexts(db),
   ]);
   const photos = await photosOf(
@@ -226,6 +243,8 @@ async function collectSignals(db: Queryable, now: Date) {
         photo: photos.get(p.item_id) ?? null,
         level,
         manual: manual !== null,
+        place: placeOf(saved),
+        question: placementQuestion(signals, suggestion.level, manual !== null, saved?.questions_closed ?? []),
         suggestion,
         groups: sortedGroups,
         families: [...families],
@@ -314,7 +333,11 @@ export async function myNetwork(db: Queryable, now = new Date()): Promise<Networ
       missing: [],
       suggestedLevel: null,
     },
-    ...drawn.map((p) => nodeOf(p, position.get(p.row.item_id)!.x, position.get(p.row.item_id)!.y)),
+    // La place choisie à l'écran l'emporte sur la place calculée ; la couronne, elle, ne change pas.
+    ...drawn.map((p) => {
+      const at = p.place ?? position.get(p.row.item_id)!;
+      return { ...nodeOf(p, at.x, at.y), moved: p.place !== null };
+    }),
   ];
   const importance = await groupImportance(db);
   return {
@@ -338,6 +361,20 @@ export async function myNetwork(db: Queryable, now = new Date()): Promise<Networ
       .map((p) => ({ id: p.row.item_id, label: p.row.title, level: p.level, group: groupOf(p) }))
       .sort((a, b) => (a.level ?? 6) - (b.level ?? 6) || a.label.localeCompare(b.label, "fr")),
     rings: ([1, 2, 3, 4, 5] as Level[]).map((level) => ({ level, radius: RING_RADIUS[level], label: LEVEL_LABEL[level] })),
+    questions: people
+      .flatMap((p) => {
+        if (!p.question) return [];
+        const { question, level } = p.question;
+        const name = p.row.title;
+        const project = p.projects[0] ? projectLabels.get(p.projects[0]) : undefined;
+        const text =
+          question === "proche"
+            ? `Tu échanges souvent avec ${name}${project ? ` pour ${project}` : ", dans un cadre professionnel ou associatif"}. Est-ce aussi une personne proche ?`
+            : `Garder ${name} dans « ${LEVEL_LABEL[level]} », même si vous n'échangez plus depuis trois mois ?`;
+        return [{ personId: p.row.item_id, question, level, text }];
+      })
+      .sort((a, b) => a.text.localeCompare(b.text, "fr"))
+      .slice(0, MAX_QUESTIONS),
   };
 }
 
@@ -421,10 +458,15 @@ export async function directLinks(db: Queryable, personId: string, now = new Dat
 
 // ── Choix d'Alex ─────────────────────────────────────────────────────────────────────────────
 
+const coordinate = z.number().min(-MAP_LIMIT).max(MAP_LIMIT);
+const placeInput = z.strictObject({ x: coordinate, y: coordinate });
+
 export const proximityInput = z.strictObject({
   personId: z.uuid(),
   /** 1 à 5 : couronne choisie ; null : revenir à la suggestion. */
   level: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable(),
+  /** Garder aussi cette place à l'écran ; absent ou null : la place calculée sur la nouvelle couronne. */
+  position: placeInput.nullable().optional(),
 });
 
 /** Placer une personne sur une couronne (ou la rendre à la suggestion). Ne modifie aucun lien ni étiquette. */
@@ -433,23 +475,91 @@ export async function setProximity(db: Queryable, input: z.input<typeof proximit
   return withTransaction(db, async (client) => {
     const exists = await client.query(`SELECT 1 FROM crm_people WHERE item_id = $1 AND merged_into IS NULL`, [data.personId]);
     if (!exists.rowCount) throw new AppError("NOT_FOUND", "Fiche introuvable.");
-    const previous =
-      (
-        await client.query<{ manual_level: Level | null }>(`SELECT manual_level FROM crm_network_people WHERE person_id = $1`, [
-          data.personId,
-        ])
-      ).rows[0]?.manual_level ?? null;
+    const before = (
+      await client.query<{ manual_level: Level | null } & PlaceRow>(
+        `SELECT manual_level, map_x, map_y FROM crm_network_people WHERE person_id = $1 FOR UPDATE`,
+        [data.personId],
+      )
+    ).rows[0];
+    const place = data.position ? boundedPlace(data.position) : null;
     await client.query(
-      `INSERT INTO crm_network_people (person_id, manual_level, manual_at) VALUES ($1, $2, CASE WHEN $2::smallint IS NULL THEN NULL ELSE now() END)
-       ON CONFLICT (person_id) DO UPDATE SET manual_level = EXCLUDED.manual_level, manual_at = EXCLUDED.manual_at`,
-      [data.personId, data.level],
+      `INSERT INTO crm_network_people (person_id, manual_level, manual_at, map_x, map_y)
+       VALUES ($1, $2, CASE WHEN $2::smallint IS NULL THEN NULL ELSE now() END, $3, $4)
+       ON CONFLICT (person_id) DO UPDATE SET manual_level = EXCLUDED.manual_level, manual_at = EXCLUDED.manual_at,
+                                             map_x = EXCLUDED.map_x, map_y = EXCLUDED.map_y`,
+      [data.personId, data.level, place?.x ?? null, place?.y ?? null],
     );
     await emitEvent(client, {
       type: "crm.network_changed",
       actor,
       payload: { what: data.level === null ? "proximity_reset" : "proximity_set" },
     });
-    return { previous, level: data.level };
+    return { previous: before?.manual_level ?? null, previousPosition: placeOf(before), level: data.level };
+  });
+}
+
+export const arrangeInput = z.strictObject({
+  /** Une place à l'écran par personne ; null : rendre la bulle à sa place calculée. */
+  places: z
+    .array(z.strictObject({ personId: z.uuid(), position: placeInput.nullable() }))
+    .min(1)
+    .max(MAX_DRAWN)
+    .refine((list) => new Set(list.map((p) => p.personId)).size === list.length, "Une seule place par personne."),
+});
+
+/**
+ * Mode Organiser (16C) : déplacer des bulles, figer la disposition ou la remettre en place. Seule la place à l'écran change :
+ * ni la proximité, ni un lien, ni une étiquette. Rend les places d'avant, pour « Annuler ».
+ */
+export async function arrangeNetwork(db: Queryable, input: z.input<typeof arrangeInput>, actor: Actor) {
+  const { places } = arrangeInput.parse(input);
+  return withTransaction(db, async (client) => {
+    const ids = places.map((p) => p.personId);
+    const known = await client.query(`SELECT 1 FROM crm_people WHERE item_id = ANY($1::uuid[]) AND merged_into IS NULL`, [ids]);
+    if (known.rowCount !== ids.length) throw new AppError("NOT_FOUND", "Fiche introuvable. Recharge la carte.");
+    const rows = await client.query<{ person_id: string } & PlaceRow>(
+      `SELECT person_id, map_x, map_y FROM crm_network_people WHERE person_id = ANY($1::uuid[]) ORDER BY person_id FOR UPDATE`,
+      [ids],
+    );
+    const before = new Map(rows.rows.map((r) => [r.person_id, placeOf(r)]));
+    const next = places.map((p) => (p.position ? boundedPlace(p.position) : null));
+    await client.query(
+      `INSERT INTO crm_network_people (person_id, map_x, map_y)
+       SELECT * FROM unnest($1::uuid[], $2::real[], $3::real[])
+       ON CONFLICT (person_id) DO UPDATE SET map_x = EXCLUDED.map_x, map_y = EXCLUDED.map_y`,
+      [ids, next.map((p) => p?.x ?? null), next.map((p) => p?.y ?? null)],
+    );
+    await emitEvent(client, {
+      type: "crm.network_changed",
+      actor,
+      payload: { what: next.some((p) => p) ? "arranged" : "arrangement_reset" },
+    });
+    return { previous: ids.map((personId) => ({ personId, position: before.get(personId) ?? null })) };
+  });
+}
+
+export const placementAnswerInput = z.strictObject({
+  personId: z.uuid(),
+  question: z.enum(PLACEMENT_QUESTIONS),
+  /** « oui » fixe cette couronne ; « non » : rien ne change. Dans les deux cas, la question ne revient pas. */
+  level: proximityInput.shape.level,
+});
+
+/** Répondre à une question sur une place : jamais un lien, une étiquette de relation ou une autorisation. */
+export async function answerPlacementQuestion(db: Queryable, input: z.input<typeof placementAnswerInput>, actor: Actor) {
+  const data = placementAnswerInput.parse(input);
+  return withTransaction(db, async (client) => {
+    const placed = data.level === null ? null : await setProximity(client, { personId: data.personId, level: data.level }, actor);
+    const row = await client.query(
+      `INSERT INTO crm_network_people (person_id, questions_closed)
+       SELECT item_id, ARRAY[$2::text] FROM crm_people WHERE item_id = $1 AND merged_into IS NULL
+       ON CONFLICT (person_id) DO UPDATE SET questions_closed =
+         ARRAY(SELECT DISTINCT unnest(crm_network_people.questions_closed || EXCLUDED.questions_closed))`,
+      [data.personId, data.question],
+    );
+    if (!row.rowCount) throw new AppError("NOT_FOUND", "Fiche introuvable.");
+    await emitEvent(client, { type: "crm.network_changed", actor, payload: { what: "question_answered" } });
+    return { previous: placed?.previous ?? null, previousPosition: placed?.previousPosition ?? null };
   });
 }
 

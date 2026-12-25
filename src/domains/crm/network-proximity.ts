@@ -194,6 +194,33 @@ export function suggestProximity(s: Signals, previous: Level | null = null): Sug
   return { level, score, reasons, missing };
 }
 
+// ── Questions concrètes ──────────────────────────────────────────────────────────────────────
+
+export const PLACEMENT_QUESTIONS = ["proche", "garder"] as const;
+export type PlacementQuestion = (typeof PLACEMENT_QUESTIONS)[number];
+
+/**
+ * La question utile à poser sur une place, s'il y en a une (étape 16C). « proche » : des échanges très réguliers, retenus à
+ * « Relation régulière » parce que tout y est professionnel ou associatif. « garder » : une place proche alors que des
+ * échanges ont existé et se sont arrêtés ; sans aucune trace, SYLAS ne sait pas, il ne demande donc rien.
+ * `level` : la couronne qu'un « oui » fixe. Rien pour une place déjà choisie ou une question déjà répondue.
+ */
+export function placementQuestion(
+  s: Signals,
+  suggested: Level | null,
+  manual: boolean,
+  closed: readonly string[],
+): { question: PlacementQuestion; level: Level } | null {
+  if (manual || suggested === null) return null;
+  const circles = s.groups.filter((g) => CIRCLE.has(g));
+  const onlyWork = circles.every((c) => WORK_CIRCLES.has(c)) && (circles.length > 0 || s.projects > 0);
+  if (!closed.includes("proche") && suggested === 3 && onlyWork && s.exchangeDays90 >= 10 && s.activeMonths12 >= 6)
+    return { question: "proche", level: 2 };
+  if (!closed.includes("garder") && suggested <= 2 && s.lastExchange && s.exchangeDays90 === 0 && s.metDays12 === 0)
+    return { question: "garder", level: suggested };
+  return null;
+}
+
 /** La place affichée : le choix d'Alex l'emporte sur la suggestion. */
 export function placedLevel(manual: Level | null, suggested: Level | null): Level | null {
   return manual ?? suggested;

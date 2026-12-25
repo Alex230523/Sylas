@@ -10,6 +10,28 @@ import type { Level } from "./network-proximity";
 export const RING_RADIUS: Record<Level, number> = { 1: 120, 2: 195, 3: 270, 4: 345, 5: 420 };
 export const VIEW_SIZE = 1000;
 
+/** Au-delà, une bulle sortirait de la carte. Même limite que la base. */
+export const MAP_LIMIT = 480;
+export type Point = { x: number; y: number };
+
+/** Une place à l'écran, tenue dans la carte et hors du portrait d'Alex. */
+export function boundedPlace(p: Point): Point {
+  const clamp = (n: number) => Math.min(MAP_LIMIT, Math.max(-MAP_LIMIT, n));
+  const [x, y] = [clamp(p.x), clamp(p.y)];
+  const distance = Math.hypot(x, y);
+  if (distance >= 60) return { x: round(x), y: round(y) };
+  const angle = distance === 0 ? -Math.PI / 2 : Math.atan2(y, x);
+  return { x: round(60 * Math.cos(angle)), y: round(60 * Math.sin(angle)) };
+}
+
+/** La couronne la plus proche d'un point : celle que vise un dépôt. */
+export function ringAt(p: Point): Level {
+  const distance = Math.hypot(p.x, p.y);
+  return ([1, 2, 3, 4, 5] as Level[]).reduce((best, level) =>
+    Math.abs(RING_RADIUS[level] - distance) < Math.abs(RING_RADIUS[best] - distance) ? level : best,
+  );
+}
+
 export type LayoutInput = { id: string; level: Level; group: string; name: string };
 export type Placed = { id: string; x: number; y: number; angle: number };
 export type Sector = { group: string; start: number; end: number; inner: number; outer: number; count: number };
