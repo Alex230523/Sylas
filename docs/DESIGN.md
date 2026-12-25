@@ -61,7 +61,7 @@ Contrastes vérifiés (WCAG AA, 4,5:1 minimum) : `--muted` sur blanc 6,0:1 et su
 | `ContextChip` | Pastille d'un contexte (couleur + nom)                                                                   |
 | `Orb`         | L'orbe SYLAS : respire au repos (`idle`), s'anime quand il réfléchit                                     |
 | `Empty`       | État vide honnête (« aucun connecteur branché pour l'instant… »)                                         |
-| `Avatar`      | Photo ou initiales, pastille du canal en bas à droite, mosaïque de groupe et « +N » (V7)                 |
+| `Avatar`      | Photo ou initiales, pastille du canal en bas à droite, disques décalés pour un groupe et « +N » (V7)     |
 | `Tag`         | Étiquette : `project` teintée de la couleur du projet, `relation` en contour, `status` avec son ton (V7) |
 | `TabLinks`    | Onglets par adresse, l'onglet courant marqué (`aria-current`) (V7)                                       |
 | `Skeleton`    | Lignes de chargement, annoncées une fois aux lecteurs d'écran (V7)                                       |

@@ -1498,26 +1498,41 @@ legend {
   border-radius: 50%;
   object-fit: cover;
 }
-.avatar[data-group] {
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  overflow: hidden;
-  background: var(--border);
+/* Portrait d'un groupe : des disques décalés, le coin bas droit laissé à la pastille du canal. */
+.avatar-tiles {
+  position: absolute;
+  inset: 0;
 }
 .avatar-tile {
+  position: absolute;
   display: grid;
   place-items: center;
-  width: 100%;
-  height: 100%;
-  background: var(--accent-soft);
+  top: 0;
+  left: 0;
+  width: 58%;
+  height: 58%;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 20%, var(--panel));
+  box-shadow: 0 0 0 1.5px var(--panel);
   font-size: 10px;
 }
-.avatar-tile:first-child:nth-last-child(odd) {
-  grid-column: span 2;
+.avatar-tile:nth-child(2) {
+  left: 46%;
+}
+.avatar-tile:nth-child(3) {
+  top: 46%;
+}
+/* Deux personnes seulement : en diagonale, sous la première. */
+.avatar-tile:nth-child(2):last-child {
+  top: 28%;
+  left: 40%;
 }
 .avatar-more {
   background: var(--panel-raised);
   color: var(--text-soft);
+}
+.avatar:has(> .avatar-tiles) {
+  background: transparent;
 }
 .avatar-badge {
   position: absolute;
@@ -2963,6 +2978,9 @@ a.chip[aria-current="page"] {
   justify-items: end;
 }
 .msg-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0 0 2px 4px;
   font-size: 12px;
   font-weight: 600;
