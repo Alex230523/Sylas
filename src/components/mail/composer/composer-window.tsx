@@ -264,9 +264,13 @@ export function ComposerWindow({
 
   const keepMine = async () => {
     if (!state.current.id) return;
-    const { composition } = await api<{ composition: { revision: number } }>(`/api/mails/redaction/${state.current.id}`);
-    state.current.revision = composition.revision;
-    await save();
+    try {
+      const { composition } = await api<{ composition: { revision: number } }>(`/api/mails/redaction/${state.current.id}`);
+      state.current.revision = composition.revision;
+      await save();
+    } catch (error) {
+      setMessage((error as Error).message);
+    }
   };
 
   const trySend = async (confirmed: boolean, acceptTextOnly = false) => {
@@ -573,8 +577,13 @@ export function ComposerWindow({
             className="btn small danger"
             onClick={async () => {
               if (!window.confirm("Supprimer ce brouillon ?")) return;
-              await api(`/api/mails/redaction/${draftId}/supprimer`, { body: {} });
-              onDiscarded();
+              // Un refus du serveur ou une coupure de réseau se dit dans la fenêtre, pas dans une alerte de la page.
+              try {
+                await api(`/api/mails/redaction/${draftId}/supprimer`, { body: {} });
+                onDiscarded();
+              } catch (error) {
+                setMessage((error as Error).message);
+              }
             }}
           >
             Supprimer le brouillon

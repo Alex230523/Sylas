@@ -588,7 +588,11 @@ export function NetworkGraph({
       <p role="status" className="tiny" aria-live="polite">
         {notice?.text}{" "}
         {notice?.undo && (
-          <button type="button" className="btn small" onClick={() => void notice.undo!()}>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => void notice.undo!().catch((e: Error) => setNotice({ text: e.message }))}
+          >
             Annuler
           </button>
         )}
