@@ -436,7 +436,7 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   const composition = page.getByRole("region", { name: "Composition corporelle" });
   await expect(composition.getByText(/18,4 % · /)).toBeVisible();
   await expect(composition.getByText("(estimation)").first()).toBeVisible();
-  await expect(composition.getByText(/aucune source branchée n'en envoie/)).toBeVisible();
+  await expect(composition.getByText(/Répartition par membre \(bras, jambes, tronc\) : aucune valeur reçue/)).toBeVisible();
   const pressures = page.getByRole("table", { name: /^Prises de tension/ });
   await expect(pressures.getByRole("cell", { name: "124/79 mmHg" })).toBeVisible();
   await expect(pressures.getByRole("cell", { name: "Apple Santé · appareil non précisé" })).toBeVisible();
@@ -510,6 +510,31 @@ test("Santé › Mesures : zone protégée, mesures déchiffrées, ouverture not
   await pool.query(`DELETE FROM apple_health_receipts WHERE id = (SELECT max(id) FROM apple_health_receipts)`);
   await page.goto("/sante/mesures?periode=365");
   await expectNoA11yViolations(page);
+
+  // Par membre : une valeur fictive du bras gauche ; le tableau la montre, les autres cases restent vides.
+  await saveObservations(
+    pool,
+    keyring,
+    [
+      {
+        kind: "lean_mass",
+        segment: "left_arm",
+        measuredAt: new Date(Date.now() - 3_600_000),
+        utcOffsetMinutes: 60,
+        value: 3.4,
+        origin: "Balance Exemple",
+      },
+    ],
+    "file",
+  );
+  await page.reload();
+  const limbs = page.getByRole("table", { name: "Dernière valeur de chaque mesure, par membre" });
+  await expect(limbs.getByRole("row", { name: /^Bras gauche/ }).getByRole("cell", { name: /^3,4 kg/ })).toBeVisible();
+  await expect(limbs.getByRole("row", { name: /^Bras droit/ }).getByRole("cell", { name: "—" })).toBeVisible();
+  await expect(composition.getByText(/aucune valeur reçue/)).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await pool.query(`DELETE FROM health_observations WHERE segment = 'left_arm'`);
+  await page.reload();
 
   // Tuiles d'Aujourd'hui : Alex remplace la VO2 max par la graisse corporelle ; à six, les autres cases se grisent.
   const tilesForm = page.getByRole("region", { name: /^Tuiles d'Aujourd'hui/ });

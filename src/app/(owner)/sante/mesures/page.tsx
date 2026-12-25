@@ -16,8 +16,10 @@ import {
   dailyValues,
   formatDelta,
   formatObservation,
+  limbTable,
   MEASURES,
   NATURE_LABELS,
+  SEGMENT_LABELS,
   type ObservationKind,
 } from "@/domains/health/catalog";
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
@@ -153,7 +155,8 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
   const bodyKinds = BODY_KINDS.filter((kind) => ofKind(kind).length > 0);
   const cardioKinds = CARDIO_KINDS.filter((kind) => ofKind(kind).length > 0);
   const pressures = observations.filter((o) => o.kind === "blood_pressure" && o.segment === "");
-  const hasSegments = observations.some((o) => o.segment !== "");
+  // Par membre : la dernière valeur de chacun sur un an, en suivant la source qui fait foi (ADR 0065).
+  const limbs = limbTable(ruledYear);
   const ignoredLast = await lastIgnoredDetails(pool, keyring);
   const [sleep, weight, readiness, sleepChart, hrvChart, rhrChart, batteryChart, ...scalars] = await Promise.all([
     readMetric(pool, keyring, "sleep", from, today),
@@ -490,10 +493,57 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
             </div>
           </>
         )}
-        {!hasSegments && (
+        {limbs ? (
+          <div className="stack" role="group" aria-labelledby="t-membres">
+            <h3 id="t-membres" className="tiny soft">
+              Par membre : dernière valeur de chacun
+            </h3>
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Mesures par membre">
+              <table className="table">
+                <caption className="sr">Dernière valeur de chaque mesure, par membre</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Membre</th>
+                    {limbs.kinds.map((kind) => (
+                      <th key={kind} scope="col" className="num">
+                        {MEASURES[kind].label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {limbs.rows.map((row) => (
+                    <tr key={row.segment}>
+                      <th scope="row" style={{ fontWeight: "inherit", textAlign: "left" }}>
+                        {SEGMENT_LABELS[row.segment]}
+                      </th>
+                      {row.cells.map((cell, i) => (
+                        <td key={limbs.kinds[i]} className="num mono tiny">
+                          {cell ? (
+                            <>
+                              {formatObservation(limbs.kinds[i]!, cell.value)}
+                              <div className="muted">{formatDay(cell.day)}</div>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="tiny soft">
+              Des estimations par impédance, membre par membre : elles servent à suivre une tendance sur le même appareil, pas à comparer un
+              bras à l&apos;autre au gramme près. Une case vide n&apos;est pas déduite du reste.
+            </p>
+          </div>
+        ) : (
           <p className="tiny soft">
-            Répartition par membre (bras, jambes, tronc) : aucune source branchée n&apos;en envoie. Rien n&apos;est dessiné tant
-            qu&apos;aucune valeur réelle n&apos;existe.
+            Répartition par membre (bras, jambes, tronc) : aucune valeur reçue. Une balance qui les exporte dans un fichier s&apos;importe
+            par <Link href="/sante/mesures/import">l&apos;import de fichier</Link>, en disant pour chaque colonne de quel membre il
+            s&apos;agit. Rien n&apos;est dessiné tant qu&apos;aucune valeur réelle n&apos;existe.
           </p>
         )}
       </section>
