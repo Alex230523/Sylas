@@ -10,6 +10,7 @@ import {
   saveObservations,
 } from "@/domains/health/observations";
 import { loadHealthReport } from "@/domains/health/report";
+import { getTodayTiles, saveTodayTiles } from "@/domains/health/today-tiles";
 import { ingestHealthExport, lastIgnoredDetails } from "@/domains/sport/apple-health";
 import { createTestDatabase, type TestDatabase } from "../support/database";
 
@@ -271,5 +272,22 @@ describe("observations de santé", () => {
     expect((await readObservations(db.pool, keyring, { ...whole, limit: 5, pageSize: 2 })).map((o) => o.id)).toEqual(
       all.slice(0, 5).map((o) => o.id),
     );
+  });
+
+  it("tuiles d'Aujourd'hui : les six d'origine par défaut, un choix gardé dans l'ordre de la grille, sans rien dire du choix dans l'événement", async () => {
+    expect(await getTodayTiles(db.pool)).toEqual(["vo2max", "sleep", "resting_hr", "hrv", "steps", "weight"]);
+    expect(await saveTodayTiles(db.pool, { kinds: ["body_fat_pct", "sleep", "heart_rate"] }, "owner")).toEqual([
+      "sleep",
+      "heart_rate",
+      "body_fat_pct",
+    ]);
+    expect(await getTodayTiles(db.pool)).toEqual(["sleep", "heart_rate", "body_fat_pct"]);
+    await expect(saveTodayTiles(db.pool, { kinds: [] }, "owner")).rejects.toThrow();
+    expect(await getTodayTiles(db.pool)).toEqual(["sleep", "heart_rate", "body_fat_pct"]);
+    const event = (await db.pool.query(`SELECT payload FROM events WHERE type = 'health.record_changed' ORDER BY id DESC LIMIT 1`)).rows[0];
+    expect(event.payload).toEqual({ part: "today_tiles", action: "updated" });
+    // Une sorte écrite par une version plus récente, inconnue d'ici : ignorée à la lecture.
+    await db.pool.query(`UPDATE health_today_tiles SET kinds = '{weight,sorte_future}'`);
+    expect(await getTodayTiles(db.pool)).toEqual(["weight"]);
   });
 });

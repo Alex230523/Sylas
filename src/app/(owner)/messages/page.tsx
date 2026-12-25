@@ -26,6 +26,7 @@ import { isProjectContext } from "@/lib/contexts/projects";
 import { RememberedDetails } from "@/components/mail/remembered-details";
 import { MessagesLayout } from "@/components/messages/layout";
 import { photosOf } from "@/domains/crm/photos";
+import { groupPortraits } from "@/domains/messages/portraits";
 import { buildRecap, RECAP_PERIODS, type RecapPeriod } from "@/domains/messages/recap";
 
 export const metadata = { title: "Messages" };
@@ -80,7 +81,14 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const contexts = all.filter((c) => !c.archived_at).map(({ id, label }) => ({ id, label }));
   const names = new Map(contacts.map((c) => [c.id, c.label]));
   // Portrait d'une conversation directe reliée à une fiche ; jamais pour une conversation privée ou un groupe.
-  const photos = await photosOf(db, [...rows.map((r) => r.personId), ...threads.threads.map((t) => t.personId)]);
+  const [photos, portraits] = await Promise.all([
+    photosOf(db, [...rows.map((r) => r.personId), ...threads.threads.map((t) => t.personId)]),
+    groupPortraits(
+      db,
+      getKeyring(),
+      threads.threads.filter((t) => t.kind !== "direct" && !t.privateMode).map((t) => t.id),
+    ),
+  ]);
   const teamUrl = (slack?.config as { teamUrl?: unknown } | undefined)?.teamUrl;
   const slackLinks =
     typeof teamUrl === "string" && teamUrl.startsWith("https://")
@@ -102,6 +110,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       account: accounts.get(row.accountId ?? ""),
       person: names.get(row.personId ?? ""),
       photo: row.kind === "dm" && !row.privateMode ? photos.get(row.personId ?? "") : undefined,
+      members: portraits.get(row.threadId ?? ""),
       context: contexts.find((c) => c.id === row.contextId)?.label,
       otherContexts: row.otherProjects?.flatMap((id) => contexts.find((c) => c.id === id)?.label ?? []),
       age: formatAgo(new Date(row.received)),
@@ -165,6 +174,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       threadId: c.threadId,
       title: c.title,
       photo: items.find((i) => i.key === c.key)?.photo ?? null,
+      members: items.find((i) => i.key === c.key)?.members ?? [],
       platform: c.platform,
       group: c.group,
       lastAt: c.lastAt.toISOString(),

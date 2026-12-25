@@ -9,6 +9,7 @@
 - **Santé › Appareils** : sur chaque fiche, des cases « Fait foi pour » (toutes les mesures sauf la tension). Il faut un « nom dans les mesures reçues ». Une seule fiche par mesure ; la fiche dit pour quoi elle fait foi.
 - **Valeur du jour** : le jour où l'appareil désigné a mesuré, seules ses observations comptent, dans Santé › Mesures (composition, oxygène, respiration, comparaisons) et dans le rapport de suivi. Les autres observations restent dans « Observations à leur heure ».
 - **Poids du jour** : il suit la balance désignée et se recalcule pour tous les jours quand la désignation change.
+- **Aujourd'hui** : la tuile « Graisse corporelle » (au choix depuis #254) suit aussi l'appareil désigné.
 - **Santé › Mesures** rappelle quelle source fait foi, avec un lien vers Appareils.
 - Sans désignation, rien ne change.
 
@@ -27,6 +28,5 @@
 
 ## Limites
 
-- **La tuile « Graisse corporelle » d'Aujourd'hui** (PR #254, pas encore fusionnée au départ de cette branche) ne suit pas encore la désignation : à brancher dès que #254 est sur `main`.
 - Jamais essayé avec deux vrais appareils.
 - Le recalcul du poids relit tous les jours pesés : quelques secondes au plus sur plusieurs années.

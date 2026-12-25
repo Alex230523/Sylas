@@ -33,6 +33,7 @@ Compléments et médicaments, prises du jour, problèmes de santé, soignants, r
 | `sleep-environment.ts`  | Nuits et air de la chambre (ADR 0060) : réglage (coupé par défaut, capteurs désignés) et rapprochement calculé à la lecture, jamais stocké                                                                                                                                                                                  | non Deux moitiés de nuits par capteur (`nightHalves`, ADR 0063). |
 | `session-recovery.ts`   | Séances et récupération (ADR 0064) : lendemains de séance face aux autres jours (`afterSessionSplit`, pur) ; 5 jours au moins de chaque côté ; jamais Strava.                                                                                                                                                               |
 | `authority.ts`          | Source qui fait foi (ADR 0065) : `readAuthority` (sorte → provenance désignée sur une fiche d'appareil), `preferAuthority` (pur : les observations qui comptent pour la valeur du jour). Ne dépend ni des fiches ni des observations.                                                                                       |
+| `today-tiles.ts`        | Tuiles « Santé générale » d'Aujourd'hui choisies par Alex (une à six sortes, jamais une valeur) : `getTodayTiles`, `saveTodayTiles`.                                                                                                                                                                                        |
 
 ## Tables (migration 0015)
 

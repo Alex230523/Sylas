@@ -2,9 +2,10 @@ import { addDays } from "./time";
 import { periodStarts, type SportPeriod } from "./today";
 
 /**
- * « Santé générale » sur Aujourd'hui (plan unique 12) : six mesures en grille
- * 3 × 2 — valeur, unité, petite courbe et évolution sur la semaine, le mois ou
- * l'année. Pur : la page lit les mesures (chiffrées) seulement après le
+ * « Santé générale » sur Aujourd'hui (plan unique 12) : jusqu'à six mesures en
+ * grille 3 × 2 — valeur, unité, petite courbe et évolution sur la semaine, le
+ * mois ou l'année. Alex choisit lesquelles (Santé › Mesures) ; sans choix, les
+ * six d'origine. Pur : la page lit les mesures (chiffrées) seulement après le
  * contrôle serveur de la reconfirmation, puis calcule ici.
  */
 export const HEALTH_TILES = [
@@ -14,13 +15,30 @@ export const HEALTH_TILES = [
   { kind: "hrv", label: "Variabilité cardiaque", unit: "ms", mode: "mean", digits: 0 },
   { kind: "steps", label: "Pas par jour", unit: "pas", mode: "mean", digits: 0 },
   { kind: "weight", label: "Poids", unit: "kg", mode: "last", digits: 1 },
+  // Au choix d'Alex (25/12/2026) : la moyenne du jour de la fréquence cardiaque (ADR 0062), l'énergie active, la graisse corporelle.
+  { kind: "heart_rate", label: "Fréquence cardiaque · moyenne", unit: "bpm", mode: "mean", digits: 0 },
+  { kind: "active_energy", label: "Énergie active par jour", unit: "kcal", mode: "mean", digits: 0 },
+  { kind: "body_fat_pct", label: "Graisse corporelle", unit: "%", mode: "last", digits: 1 },
 ] as const;
 export type HealthTileKind = (typeof HEALTH_TILES)[number]["kind"];
+export const HEALTH_TILE_KINDS = HEALTH_TILES.map((t) => t.kind) as [HealthTileKind, ...HealthTileKind[]];
+/** La grille est en 3 × 2 : six tuiles au plus. */
+export const MAX_HEALTH_TILES = 6;
+/** Les six tuiles d'origine, montrées tant qu'Alex n'a rien choisi. */
+export const DEFAULT_HEALTH_TILES: readonly HealthTileKind[] = ["vo2max", "sleep", "resting_hr", "hrv", "steps", "weight"];
+
+/** Un choix lu en base, remis dans l'ordre de la grille ; une sorte inconnue d'ici est ignorée, un choix vide rend les six d'origine. */
+export function normalizeTileKinds(kinds: readonly string[]): HealthTileKind[] {
+  const chosen = HEALTH_TILE_KINDS.filter((kind) => kinds.includes(kind)).slice(0, MAX_HEALTH_TILES);
+  return chosen.length ? chosen : [...DEFAULT_HEALTH_TILES];
+}
 
 export type HealthTile = {
   kind: HealthTileKind;
   label: string;
   unit: string;
+  /** Décimales montrées (une pour le poids, la VO2 max et la graisse corporelle). */
+  digits: number;
   /** Les périodes, de la plus ancienne à celle en cours ; `null` quand aucune mesure n'y tombe. */
   points: { label: string; value: number | null }[];
   /** La valeur montrée : la période en cours, ou la dernière qui a des mesures. */
@@ -55,6 +73,7 @@ export function healthTile(
     kind: spec.kind,
     label: spec.label,
     unit: spec.unit,
+    digits: spec.digits,
     points: buckets,
     value: current?.value ?? null,
     from: current && lastIndex !== buckets.length - 1 ? current.label : null,
@@ -63,13 +82,14 @@ export function healthTile(
   };
 }
 
-/** Les six tuiles pour une période. `series` : les mesures par sorte, déjà déchiffrées (sommeil en heures). */
+/** Les tuiles choisies pour une période. `series` : les mesures par sorte, déjà déchiffrées (sommeil en heures). */
 export function healthTiles(
   series: Partial<Record<HealthTileKind, readonly { day: string; value: number }[]>>,
   today: string,
   period: SportPeriod,
+  kinds: readonly HealthTileKind[] = DEFAULT_HEALTH_TILES,
 ): HealthTile[] {
-  return HEALTH_TILES.map((spec) => healthTile(spec, series[spec.kind] ?? [], today, period));
+  return HEALTH_TILES.filter((spec) => kinds.includes(spec.kind)).map((spec) => healthTile(spec, series[spec.kind] ?? [], today, period));
 }
 
 /** Le premier jour à lire pour couvrir les trois périodes (cinq années pleines). */
