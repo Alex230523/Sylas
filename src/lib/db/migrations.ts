@@ -40,6 +40,17 @@ export const SHARED_LEGACY_NUMBERS: ReadonlySet<string> = new Set([
   "0061_passerelle_messages.sql",
 ]);
 
+/**
+ * Deux migrations créées à la même minute sur deux branches, fusionnées le 25/12/2026 à quelques secondes d'écart (#231,
+ * #232) : la CI de l'une n'a pas pu voir l'autre. Publiées, elles gardent leur nom. Elles ne touchent aucune table commune
+ * (contacts d'un côté, `health_metrics` de l'autre) : leur ordre, celui du nom, est sans effet. Seule cette paire exacte
+ * est admise ; un troisième fichier de la même minute reste refusé.
+ */
+export const SAME_MINUTE_PAIR: readonly [string, string] = [
+  "202612250949_contacts_operations_proches.sql",
+  "202612250949_sante_frequence_cardiaque.sql",
+];
+
 export type MigrationFile = { name: string; checksum: string; sql: string };
 export type MigrationState = { name: string; state: "applied" | "pending" | "modified" | "unknown" };
 
@@ -60,7 +71,9 @@ export function checkMigrationNames(names: readonly string[]): string[] {
     }
     const prefix = match[1] as string;
     const owner = owners.get(prefix);
-    if (owner && !(SHARED_LEGACY_NUMBERS.has(name) || SHARED_LEGACY_NUMBERS.has(owner))) {
+    // La liste est triée : le premier de la paire est toujours lu avant le second.
+    const pair = owner === SAME_MINUTE_PAIR[0] && name === SAME_MINUTE_PAIR[1];
+    if (owner && !pair && !(SHARED_LEGACY_NUMBERS.has(name) || SHARED_LEGACY_NUMBERS.has(owner))) {
       throw new Error(`Numéro de migration en double : ${prefix} (${owner} et ${name}). Recréer la plus récente avec npm run db:new.`);
     }
     owners.set(prefix, name);
