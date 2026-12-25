@@ -38,6 +38,8 @@ export type MapPin = {
   lastVisitedOn: string | null;
   visited: boolean;
   status: MapPinStatus;
+  /** Favori d'Alex (fiche du lieu). */
+  favorite?: boolean;
   trips: { id: string; title: string }[];
 };
 
@@ -56,10 +58,11 @@ export async function mapData(db: Queryable, today = localDate()): Promise<MapDa
       first_visited_on: string | null;
       last_visited_on: string | null;
       presence: PlacePresence | null;
+      favorite: boolean;
       trips: { id: string; title: string; starts_on: string | null; ends_on: string | null }[];
     }>(
       `SELECT p.item_id, i.title, p.kind, p.city, p.country_code, p.latitude, p.longitude,
-              p.first_visited_on::text, p.last_visited_on::text, p.presence,
+              p.first_visited_on::text, p.last_visited_on::text, p.presence, p.favorite,
               coalesce((SELECT jsonb_agg(DISTINCT jsonb_build_object('id', t.item_id, 'title', ti.title, 'starts_on', t.starts_on, 'ends_on', t.ends_on))
                           FROM trip_stops s JOIN trips t ON t.item_id = s.trip_id JOIN items ti ON ti.id = t.item_id
                          WHERE s.place_id = p.item_id AND ti.archived_at IS NULL), '[]'::jsonb) AS trips
@@ -93,6 +96,7 @@ export async function mapData(db: Queryable, today = localDate()): Promise<MapDa
       lastVisitedOn: r.last_visited_on,
       visited,
       status,
+      favorite: r.favorite,
       trips: r.trips
         .sort((a, b) => (a.starts_on ?? "9999").localeCompare(b.starts_on ?? "9999"))
         .map((t) => ({ id: t.id, title: t.title })),

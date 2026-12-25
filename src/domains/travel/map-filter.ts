@@ -20,6 +20,8 @@ export type MapFilter = {
   kind: PlaceKind | null;
   /** Vide : tous les statuts. */
   statuses: MapPinStatus[];
+  /** Seulement les lieux favoris d'Alex. */
+  favorites: boolean;
   globe: boolean;
 };
 
@@ -37,16 +39,18 @@ export function parseMapFilter(params: Params): MapFilter {
     kind: (PLACE_KINDS as readonly string[]).includes(kind) ? (kind as PlaceKind) : null,
     // Tous cochés revient à aucun filtre.
     statuses: new Set(statuses).size === MAP_STATUSES.length ? [] : [...new Set(statuses)],
+    favorites: one(params.favoris) === "1",
     globe: one(params.vue) === "globe",
   };
 }
 
 /** Un filtre réduit-il la liste ? (La vue globe n'en est pas un.) */
-export const mapFilterActive = (f: MapFilter) => f.year !== null || f.country !== null || f.kind !== null || f.statuses.length > 0;
+export const mapFilterActive = (f: MapFilter) =>
+  f.year !== null || f.country !== null || f.kind !== null || f.statuses.length > 0 || f.favorites;
 
 const yearOf = (day: string | null) => (day ? Number(day.slice(0, 4)) : null);
 
-export function filterPins<P extends Pick<MapPin, "countryCode" | "kind" | "status" | "firstVisitedOn" | "lastVisitedOn">>(
+export function filterPins<P extends Pick<MapPin, "countryCode" | "kind" | "status" | "firstVisitedOn" | "lastVisitedOn" | "favorite">>(
   pins: readonly P[],
   filter: MapFilter,
 ): P[] {
@@ -55,7 +59,8 @@ export function filterPins<P extends Pick<MapPin, "countryCode" | "kind" | "stat
       (filter.year === null || yearOf(p.firstVisitedOn) === filter.year || yearOf(p.lastVisitedOn) === filter.year) &&
       (filter.country === null || p.countryCode === filter.country) &&
       (filter.kind === null || p.kind === filter.kind) &&
-      (filter.statuses.length === 0 || filter.statuses.includes(p.status)),
+      (filter.statuses.length === 0 || filter.statuses.includes(p.status)) &&
+      (!filter.favorites || p.favorite === true),
   );
 }
 
@@ -100,6 +105,7 @@ export function mapFilterQuery(filter: MapFilter): string {
   if (filter.country) query.set("pays", filter.country);
   if (filter.kind) query.set("sorte", filter.kind);
   for (const s of filter.statuses) query.append("statut", s);
+  if (filter.favorites) query.set("favoris", "1");
   if (filter.globe) query.set("vue", "globe");
   const text = query.toString();
   return text ? `/voyages/carte?${text}` : "/voyages/carte";

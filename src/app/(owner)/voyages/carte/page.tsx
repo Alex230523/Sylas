@@ -70,7 +70,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   const shown = filterPins(all.pins, filter);
   const map = { pins: shown, atlasCountries: filtered ? countriesOfPins(shown) : all.atlasCountries };
   // Les liaisons relient des étapes : avec un filtre de pays, de sorte ou de statut, elles pointeraient vers des lieux cachés.
-  const withRoutes = filter.country === null && filter.kind === null && filter.statuses.length === 0;
+  const withRoutes = filter.country === null && filter.kind === null && filter.statuses.length === 0 && !filter.favorites;
   const pins: MapPinView[] = map.pins.map((p) => ({
     id: p.id,
     name: p.name,
@@ -162,6 +162,11 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
             </label>
           ))}
         </fieldset>
+        {(filter.favorites || all.pins.some((p) => p.favorite)) && (
+          <label className="row" style={{ justifyContent: "flex-start", gap: 6, minHeight: 44 }}>
+            <input type="checkbox" name="favoris" value="1" defaultChecked={filter.favorites} /> Favoris seulement
+          </label>
+        )}
         <label className="field">
           <span>Vue</span>
           <select className="select" name="vue" defaultValue={filter.globe ? "globe" : ""}>
@@ -173,7 +178,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
           Afficher
         </button>
         {filtered && (
-          <Link className="btn" href={mapFilterQuery({ ...filter, year: null, country: null, kind: null, statuses: [] })}>
+          <Link className="btn" href={mapFilterQuery({ ...filter, year: null, country: null, kind: null, statuses: [], favorites: false })}>
             Tout afficher
           </Link>
         )}
@@ -255,6 +260,13 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
                     <tr key={p.id}>
                       <td>
                         <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
+                        {p.favorite && (
+                          <span title="Favori">
+                            {" "}
+                            <span aria-hidden="true">★</span>
+                            <span className="sr">favori</span>
+                          </span>
+                        )}
                       </td>
                       <td>{p.countryCode ? countryName(p.countryCode) : "—"}</td>
                       <td className="mono tiny">{p.visited && p.firstVisitedOn ? formatDay(p.firstVisitedOn) : "sans date"}</td>
@@ -273,6 +285,13 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
               {toConfirm.map((p) => (
                 <li key={p.id}>
                   <Link href={`/voyages/lieux/${p.id}`}>{p.name}</Link>
+                  {p.favorite && (
+                    <span title="Favori">
+                      {" "}
+                      <span aria-hidden="true">★</span>
+                      <span className="sr">favori</span>
+                    </span>
+                  )}
                   <span className="tiny soft"> · {p.countryCode ? countryName(p.countryCode) : "sans pays"}</span>
                 </li>
               ))}

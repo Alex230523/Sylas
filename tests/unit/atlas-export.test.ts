@@ -55,6 +55,38 @@ describe("export des voyages", () => {
     expect(csvCell(null)).toBe("");
   });
 
+  it("favori, note et détail d'un souhait : dans l'export complet, jamais dans la version à partager", () => {
+    const data: ExportData = {
+      places: [
+        place("a", "Tunisville", { favorite: true, rating: 4 }),
+        place("c", "À voir", {
+          status: "wishlist",
+          firstVisitedOn: null,
+          lastVisitedOn: null,
+          wish: { priority: 1, season: "summer", year: 2027, days: 8, budgetCents: 120_050, savedCents: 30_000 },
+        }),
+        place("b", "Sans avis", {}),
+      ],
+      trips: [],
+    };
+    const lines = buildExport(data, "csv", { today: TODAY }).body.split("\r\n");
+    expect(lines[0]).toContain(
+      "Favori,Note (sur 5),Souhait : priorité,Souhait : quand,Souhait : jours,Souhait : budget (€),Souhait : mis de côté (€)",
+    );
+    expect(lines[1]).toMatch(/,oui,4,,,,,$/);
+    expect(lines[2]).toMatch(/,,,Haute,Été 2027,8,1200\.5,300$/);
+    expect(lines[3]).toMatch(/,,,,,,,$/);
+    const json = JSON.parse(buildExport(data, "json", { today: TODAY }).body);
+    expect(json.places[0]).toMatchObject({ favorite: true, rating: 4 });
+    expect(json.places[1].wish).toMatchObject({ priority: 1, budgetCents: 120_050 });
+
+    const shared = buildExport(data, "csv", { today: TODAY, shared: true }).body;
+    expect(shared).not.toMatch(/Favori|Note \(sur 5\)|Souhait/);
+    const sharedJson = buildExport(data, "json", { today: TODAY, shared: true }).body;
+    expect(sharedJson).not.toMatch(/favorite|rating|wish|budgetCents/);
+    expect(redact(data).places.every((p) => p.favorite === undefined && p.rating === undefined && p.wish === undefined)).toBe(true);
+  });
+
   it("écrit les lieux et les voyages en CSV, avec BOM, sans formule active", () => {
     const places = buildExport(DATA, "csv", { today: TODAY });
     expect(places.fileName).toBe("sylas-voyages-2026-12-24-lieux.csv");
