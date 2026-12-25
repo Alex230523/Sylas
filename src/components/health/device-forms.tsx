@@ -16,6 +16,7 @@ export type DeviceView = {
   recurringCost: string | null;
   renewsOn: string | null;
   notes: string | null;
+  authoritativeFor: string[];
 };
 
 const value = (data: FormData, key: string) => String(data.get(key) ?? "").trim() || null;
@@ -24,7 +25,16 @@ const value = (data: FormData, key: string) => String(data.get(key) ?? "").trim(
  * Fiche d'un appareil de santé (lot B) : une note d'Alex. Elle ne branche rien ;
  * « Nom dans les mesures reçues » relie la fiche à ce que la source envoie déjà.
  */
-export function DeviceForm({ device, origins }: { device?: DeviceView; origins: string[] }) {
+export function DeviceForm({
+  device,
+  origins,
+  kinds,
+}: {
+  device?: DeviceView;
+  origins: string[];
+  /** Les mesures pour lesquelles un appareil peut faire foi (ADR 0065). */
+  kinds: { kind: string; label: string }[];
+}) {
   const { busy, error, notice, run } = useAction();
   return (
     <form
@@ -40,6 +50,7 @@ export function DeviceForm({ device, origins }: { device?: DeviceView; origins: 
           recurringCost: value(data, "recurringCost"),
           renewsOn: value(data, "renewsOn"),
           notes: value(data, "notes"),
+          authoritativeFor: data.getAll("authoritativeFor").map(String),
         };
         const ok = await run(
           () => (device ? api(`/api/medical/devices/${device.id}`, { method: "PUT", body }) : api("/api/medical/devices", { body })),
@@ -101,6 +112,20 @@ export function DeviceForm({ device, origins }: { device?: DeviceView; origins: 
           <input className="input" type="date" name="renewsOn" defaultValue={device?.renewsOn ?? ""} />
         </label>
       </div>
+      <fieldset className="stack" style={{ gap: 6 }}>
+        <legend className="tiny soft">
+          Fait foi pour (si une autre source donne la même mesure le même jour, c&apos;est la sienne qui compte ; demande un nom dans les
+          mesures reçues)
+        </legend>
+        <div className="cluster">
+          {kinds.map((k) => (
+            <label key={k.kind} className="cluster">
+              <input type="checkbox" name="authoritativeFor" value={k.kind} defaultChecked={device?.authoritativeFor.includes(k.kind)} />
+              <span>{k.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <label className="field">
         <span>Notes</span>
         <textarea className="textarea" name="notes" rows={2} maxLength={1000} defaultValue={device?.notes ?? ""} />

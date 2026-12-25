@@ -675,8 +675,13 @@ test("Santé › Appareils : zone protégée, une fiche notée, reliée à ce qu
   await expect(page.getByText("122/78")).toHaveCount(0);
   await mine.getByText("Modifier").click();
   await mine.getByLabel("Nom dans les mesures reçues").selectOption("Tensiomètre Fictif");
+  // ADR 0065 : la fiche peut faire foi pour une mesure (ici fictive) ; pas de case pour la tension, lue prise par prise.
+  const rules = mine.getByRole("group", { name: /^Fait foi pour/ });
+  await expect(rules.getByLabel("Tension", { exact: true })).toHaveCount(0);
+  await rules.getByLabel("Saturation en oxygène (SpO₂)").check();
   await mine.getByRole("button", { name: "Enregistrer la fiche" }).click();
   await expect(mine.getByText("Des mesures reçues")).toBeVisible();
+  await expect(mine.getByText("Fait foi pour : saturation en oxygène (spo₂).")).toBeVisible();
   await expect(mine.getByText(/Reçu sous le nom « Tensiomètre Fictif » : tension \(2,/)).toBeVisible();
   await expectNoA11yViolations(page);
   await page.setViewportSize({ width: 390, height: 844 });
