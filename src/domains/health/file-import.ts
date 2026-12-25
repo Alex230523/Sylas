@@ -82,7 +82,7 @@ export async function runFileImport(
     await client.query(`SAVEPOINT health_file_import`);
     // Une mesure déjà reçue d'une autre source (Apple Santé, saisie) à la même minute n'est pas importée une seconde fois.
     const days = plan.observations.map((o) => localDate(o.measuredAt)).sort();
-    const existing = await readObservations(client, keyring, { from: days[0]!, to: days.at(-1)!, limit: 20_000 });
+    const existing = await readObservations(client, keyring, { from: days[0]!, to: days.at(-1)! });
     const elsewhere = new Set(existing.filter((o) => o.source !== "file").map((o) => `${o.kind}|${minute(o.measuredAt)}`));
     const fresh = plan.observations.filter((o) => !elsewhere.has(`${o.kind}|${minute(o.measuredAt)}`));
     report.duplicates = plan.observations.length - fresh.length;

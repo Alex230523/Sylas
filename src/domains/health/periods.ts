@@ -35,7 +35,14 @@ function isDay(value: string | undefined): value is string {
  * Une demande illisible (dates inversées, dans le futur, trop longues) retombe
  * sur 30 jours plutôt que d'afficher une période qu'Alex n'a pas choisie.
  */
-export function resolvePeriod(asked: { periode?: string; du?: string; au?: string }, today: string, earliest: string | null): ChartPeriod {
+export function resolvePeriod(
+  query: { periode?: unknown; du?: unknown; au?: unknown },
+  today: string,
+  earliest: string | null,
+): ChartPeriod {
+  // Un paramètre répété dans l'adresse arrive en liste : seul un texte simple est lu.
+  const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+  const asked = { periode: text(query.periode), du: text(query.du), au: text(query.au) };
   const preset = (key: PresetKey): ChartPeriod => {
     const days = PRESET_DAYS[key];
     const from = addDays(today, -(days - 1));
