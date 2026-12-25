@@ -38,6 +38,11 @@ export const SHARED_LEGACY_NUMBERS: ReadonlySet<string> = new Set([
   "0059_liens_messages.sql",
   "0060_messages_partages.sql",
   "0061_passerelle_messages.sql",
+  // 25/12/2026 : deux sessions ont créé leur migration à la même minute, et les deux PR (#231, #232) ont été
+  // fusionnées à neuf secondes d'écart, chacune verte seule. Renommer l'une est interdit une fois sur main
+  // (db:check) et elle a pu être appliquée entre-temps. L'une touche crm_person_facts, l'autre la contrainte de
+  // health_metrics : aucune dépendance, l'ordre entre elles est indifférent.
+  "202612250949_sante_frequence_cardiaque.sql",
 ]);
 
 export type MigrationFile = { name: string; checksum: string; sql: string };

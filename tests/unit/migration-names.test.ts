@@ -30,6 +30,17 @@ describe("noms des migrations", () => {
     ]);
   });
 
+  it("garde les deux migrations fusionnées à la même minute le 25/12, et les vraies migrations passent", async () => {
+    expect(checkMigrationNames(["202612250949_sante_frequence_cardiaque.sql", "202612250949_contacts_operations_proches.sql"])).toEqual([
+      "202612250949_contacts_operations_proches.sql",
+      "202612250949_sante_frequence_cardiaque.sql",
+    ]);
+    // Le dossier réel : un doublon fusionné sur main casse le démarrage, les tests et le déploiement.
+    const { readdir } = await import("node:fs/promises");
+    const real = (await readdir("db/migrations")).filter((n) => n.endsWith(".sql"));
+    expect(() => checkMigrationNames(real)).not.toThrow();
+  });
+
   it("refuse tout autre doublon, historique ou horodaté, et un nom mal formé", () => {
     expect(() => checkMigrationNames(["0062_a.sql", "0062_b.sql"])).toThrow(/Numéro de migration en double : 0062/);
     expect(() => checkMigrationNames(["202612191630_a.sql", "202612191630_b.sql"])).toThrow(/en double : 202612191630/);
