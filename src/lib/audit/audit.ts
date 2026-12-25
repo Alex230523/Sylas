@@ -168,6 +168,7 @@ export const AUDIT_ACTIONS = [
   // Lot 6 · Voyages et Immich (ADR 0030) : jamais un lieu ni une clé d'API.
   "travel.trip_removed",
   "travel.place_removed",
+  "travel.place_merged",
   "travel.import_applied",
   "travel.import_undone",
   "travel.companion_removed",

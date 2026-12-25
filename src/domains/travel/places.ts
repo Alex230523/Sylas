@@ -37,6 +37,9 @@ export type Place = {
   lastVisitedOn: string | null;
   source: PlaceSource;
   presence: PlacePresence | null;
+  /** Favori et note de 1 à 5 : donnés par Alex seulement. */
+  favorite: boolean;
+  rating: number | null;
 };
 
 type PlaceRow = {
@@ -52,10 +55,12 @@ type PlaceRow = {
   last_visited_on: string | null;
   source: PlaceSource;
   presence: PlacePresence | null;
+  favorite: boolean;
+  rating: number | null;
 };
 
 const SELECT = `SELECT p.item_id, i.title, p.kind, p.city, p.region, p.country_code, p.latitude, p.longitude,
-                       p.first_visited_on::text, p.last_visited_on::text, p.source, p.presence
+                       p.first_visited_on::text, p.last_visited_on::text, p.source, p.presence, p.favorite, p.rating
                   FROM places p JOIN items i ON i.id = p.item_id`;
 
 function toPlace(r: PlaceRow): Place {
@@ -72,6 +77,8 @@ function toPlace(r: PlaceRow): Place {
     lastVisitedOn: r.last_visited_on,
     source: r.source,
     presence: r.presence,
+    favorite: r.favorite,
+    rating: r.rating,
   };
 }
 
@@ -122,6 +129,8 @@ export const placePatchSchema = z
     longitude: coordinates.longitude.optional(),
     /** Présence sans visite datée (atlas) : confirmer « j'y suis allé », remettre à confirmer, ou souhait. */
     presence: z.enum(["to_confirm", "confirmed", "wishlist"]).nullable().optional(),
+    favorite: z.boolean().optional(),
+    rating: z.number().int().min(1).max(5).nullable().optional(),
   })
   .refine((p) => (p.latitude === undefined) === (p.longitude === undefined) && pairedCoordinates(p), {
     message: "latitude et longitude vont ensemble",
@@ -252,14 +261,42 @@ export async function updatePlace(db: Queryable, id: string, patch: z.input<type
       latitude: data.latitude === undefined ? current.latitude : (data.latitude ?? null),
       longitude: data.longitude === undefined ? current.longitude : (data.longitude ?? null),
       presence: data.presence === undefined ? current.presence : data.presence,
+      favorite: data.favorite ?? current.favorite,
+      rating: data.rating === undefined ? current.rating : data.rating,
     };
     for (const key of Object.keys(next) as (keyof typeof next)[]) if (next[key] !== current[key]) fields.push(key);
     if (!fields.length) return;
     await client.query(
-      `UPDATE places SET kind = $2, city = $3, region = $4, country_code = $5, latitude = $6, longitude = $7, presence = $8 WHERE item_id = $1`,
-      [id, next.kind, next.city, next.region, next.countryCode, next.latitude, next.longitude, next.presence],
+      `UPDATE places SET kind = $2, city = $3, region = $4, country_code = $5, latitude = $6, longitude = $7, presence = $8, favorite = $9, rating = $10
+        WHERE item_id = $1`,
+      [id, next.kind, next.city, next.region, next.countryCode, next.latitude, next.longitude, next.presence, next.favorite, next.rating],
     );
     await emitEvent(client, { type: "item.updated", actor, itemId: id, payload: { fields } });
+  });
+}
+
+/**
+ * Visite notée à la main par Alex, sur la fiche d'un lieu : un jour, ou du premier au dernier jour.
+ * Jamais dans le futur : un séjour à venir se prépare par un voyage. Un lieu ne garde que son premier
+ * et son dernier jour connus ; cette visite les élargit, elle ne s'ajoute pas à une liste.
+ */
+export const placeVisitSchema = z
+  .object({ from: date, to: date.nullish() })
+  .refine((v) => !v.to || v.from <= v.to, { message: "le dernier jour suit le premier", path: ["to"] });
+
+export async function addPlaceVisit(
+  db: Queryable,
+  id: string,
+  input: z.input<typeof placeVisitSchema>,
+  actor: Actor,
+  today: string,
+): Promise<{ discovered: boolean }> {
+  const data = placeVisitSchema.parse(input);
+  const to = data.to ?? data.from;
+  if (to > today) throw new AppError("INVALID_INPUT", "Une visite est un jour passé : un séjour à venir se prépare par un voyage.");
+  return withTransaction(db, async (client) => {
+    if (!(await getPlace(client, id))) throw new AppError("NOT_FOUND", "lieu introuvable");
+    return notePlaceVisit(client, id, data.from, to, actor);
   });
 }
 
