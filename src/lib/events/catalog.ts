@@ -451,6 +451,8 @@ export const EVENT_SCHEMAS = {
   // Atlas · couleurs de la carte : un réglage d'affichage, aucun contenu.
   "travel.map_colors_changed": z.object({ reset: z.boolean() }),
   // Atlas · souhaits : qu'un souhait a bougé, jamais le lieu, le budget ni les envies notées.
+  // Atlas · fusion de deux fiches d'un lieu : des nombres, jamais un nom.
+  "travel.place_merged": z.object({ stops: count, tickets: count, mentions: count }),
   "travel.wish_saved": z.object({ created: z.boolean() }),
   "travel.wish_removed": z.object({}),
   "travel.wish_planned": z.object({ dated: z.boolean() }),
@@ -794,6 +796,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.watch_changed": "Voyages : dossier surveillé suspendu ou repris",
   "travel.reminder_sent": "Voyages : rappel de l'atlas",
   "travel.map_colors_changed": "Voyages : couleurs de la carte modifiées",
+  "travel.place_merged": "Voyages : deux fiches d'un lieu fusionnées",
   "travel.wish_saved": "Voyages : souhait enregistré",
   "travel.wish_removed": "Voyages : souhait retiré",
   "travel.wish_planned": "Voyages : souhait devenu un voyage",

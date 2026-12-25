@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createPool, type Pool } from "../../src/lib/db";
 import { createPerson } from "../../src/domains/crm/people";
-import { removePlace } from "../../src/domains/travel/places";
+import { createPlace, getPlace, removePlace } from "../../src/domains/travel/places";
 import { removeTrip } from "../../src/domains/travel/trips";
 import { E2E_BASE_URL, E2E_OWNER_STATE } from "../support/e2e-settings";
 import { expectNoA11yViolations } from "./a11y";
@@ -596,6 +596,56 @@ test("souhaits : ajouter, comparer, détailler, en faire un voyage", async () =>
       const place = second ?? first;
       if (place) await removePlace(pool, place, "owner");
     }
+  }
+});
+
+test("fiche d'un lieu : favori, note, visite à la main, puis fusion de deux fiches après aperçu", async () => {
+  const errors: string[] = [];
+  const onError = (error: Error) => errors.push(error.message);
+  page.on("pageerror", onError);
+  const keep = await createPlace(pool, { name: "Rade Fictive", countryCode: "PT" }, "owner");
+  const other = await createPlace(pool, { name: "Rade Fictive", countryCode: "PT", city: "Ville Fictive" }, "owner");
+  try {
+    await page.goto(`/voyages/lieux/${keep}`);
+    await expect(page.getByRole("heading", { name: "Rade Fictive", level: 1 })).toBeVisible();
+
+    await page.getByRole("button", { name: /Mettre en favori/ }).click();
+    await expect(page.getByRole("button", { name: /★ Favori/ })).toHaveAttribute("aria-pressed", "true");
+    await page.getByLabel("Ma note").selectOption("4");
+    await expect(page.locator(".page-intro")).toContainText("★ favori · 4 sur 5");
+
+    await page.getByText("Ajouter une visite à la main").click();
+    const visit = page.getByRole("form", { name: "Ajouter une visite" });
+    await visit.getByLabel("Jour de la visite").fill("2020-03-04");
+    await visit.getByRole("button", { name: "Ajouter la visite" }).click();
+    await expect(page.getByText("Visite notée.")).toBeVisible();
+    await expect(page.locator(".page-intro")).toContainText("Visité");
+    await expect(page.locator("#resume")).toContainText("4 mars 2020");
+
+    // L'autre fiche du même nom est proposée ; l'aperçu se lit avant d'écrire.
+    const merge = page.locator("#fusion");
+    await merge.getByLabel("Fiche à absorber dans celle-ci").selectOption(other);
+    await merge.getByRole("button", { name: "Voir l'aperçu" }).click();
+    const preview = page.getByRole("region", { name: "Aperçu de la fusion" });
+    await expect(preview).toContainText("est gardée");
+    await expect(preview).toContainText("0 étape de voyage, 0 billet, 0 mention");
+    await expect(preview).toContainText("Cases vides remplies par l'autre fiche : ville.");
+    expect(await getPlace(pool, other)).not.toBeNull();
+    await expectNoA11yViolations(page);
+
+    await preview.getByRole("button", { name: /^Fusionner : absorber/ }).click();
+    await expect(page.getByText("Les deux fiches n'en font plus qu'une.")).toBeVisible();
+    await expect(page.locator("#fusion")).toHaveCount(0);
+    expect(await getPlace(pool, other)).toBeNull();
+    expect(await getPlace(pool, keep)).toMatchObject({ city: "Ville Fictive", favorite: true, rating: 4, firstVisitedOn: "2020-03-04" });
+
+    await page.goto(`/voyages/lieux#lieu-${keep}`);
+    await expect(page.locator(`#lieu-${keep}`)).toContainText("favori");
+    expect(errors).toEqual([]);
+  } finally {
+    page.off("pageerror", onError);
+    // Les spécifications suivantes comptent les lieux et les pays visités : on ne leur laisse rien.
+    for (const id of [keep, other]) if (await getPlace(pool, id)) await removePlace(pool, id, "owner");
   }
 });
 

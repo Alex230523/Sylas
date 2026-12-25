@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PlaceActions, PlacePresenceActions } from "@/components/memory/place-forms";
+import { MergeButton, PlaceOpinion, PlaceVisitForm } from "@/components/travel/place-card-forms";
 import { WishForm, WishPlanForm } from "@/components/travel/wish-forms";
 import { localDate } from "@/lib/time";
 import { countriesByName, countryName } from "@/domains/travel/countries";
@@ -10,6 +11,8 @@ import { PLACE_KIND_LABELS } from "@/domains/travel/format";
 import { LINK_KIND_LABELS, travelNetwork } from "@/domains/travel/network";
 import { normName } from "@/domains/travel/pin-traveler";
 import { placeCard } from "@/domains/travel/place-card";
+import { mergeCandidates, mergePreview } from "@/domains/travel/place-merge";
+import { listPlaces } from "@/domains/travel/places";
 import { WISH_STAGE_LABELS, wishHistory } from "@/domains/travel/wish-compare";
 import { getWish } from "@/domains/travel/wishes";
 import { getPool } from "@/server/runtime";
@@ -30,7 +33,17 @@ const SOURCE_LABELS = {
  * personnes associées, provenance et lieux proches. Elle se lit avec les seuls
  * exports CSV ; le carnet n'y apparaît que si le module Contacts est allumé.
  */
-export default async function PlacePage({ params }: { params: Promise<{ id: string }> }) {
+const MERGE_REASONS = { same_spot: "au même endroit", near: "tout près", same_name: "même nom" } as const;
+const PRESENCE_LABELS = { to_confirm: "à confirmer", confirmed: "visité, sans date", wishlist: "souhait" } as const;
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
+export default async function PlacePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ fusion?: string | string[]; fusionne?: string | string[] }>;
+}) {
   await requireOwnerPage();
   const pool = getPool();
   const today = localDate();
@@ -61,6 +74,10 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
   // Un lieu sans visite peut devenir un souhait ; un lieu visité ne garde que le fil de son ancien souhait.
   const wishable = !dated && place.presence !== "confirmed";
   const emptyWish = { priority: null, season: null, year: null, days: null, budgetCents: null, savedCents: null, activities: null };
+  const asked = await searchParams;
+  const candidates = mergeCandidates(place, card.superposed, card.nearby, await listPlaces(pool));
+  const chosen = typeof asked.fusion === "string" ? asked.fusion : "";
+  const preview = chosen ? await mergePreview(pool, place.id, chosen) : null;
   const located = place.latitude !== null && place.longitude !== null;
   const query = located ? `${place.latitude},${place.longitude}` : "";
 
@@ -75,7 +92,14 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
           {PLACE_KIND_LABELS[place.kind]}
           {place.countryCode ? ` · ${countryName(place.countryCode)}` : ""}
           {place.region ? ` · ${place.region}` : ""} · <b>{status}</b>
+          {place.favorite ? " · ★ favori" : ""}
+          {place.rating ? ` · ${place.rating} sur 5` : ""}
         </p>
+        {asked.fusionne && (
+          <p role="status" className="tiny" style={{ margin: 0 }}>
+            Les deux fiches n&apos;en font plus qu&apos;une.
+          </p>
+        )}
       </div>
       <div className="g">
         <Panel id="resume" title="En bref" span={5}>
@@ -106,6 +130,7 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
           <p className="tiny soft">
             Les nuits sont la somme des étapes datées, jamais l&apos;intervalle entre la première et la dernière visite.
           </p>
+          <PlaceOpinion id={place.id} name={place.name} favorite={place.favorite} rating={place.rating} />
           {place.presence && !dated && <PlacePresenceActions id={place.id} name={place.name} presence={place.presence} />}
           {located && (
             <details style={{ marginTop: 8 }}>
@@ -166,6 +191,10 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
               (un lien, pas une visite).
             </p>
           )}
+          <details style={{ marginTop: 8 }}>
+            <summary className="lnk">Ajouter une visite à la main</summary>
+            <PlaceVisitForm id={place.id} today={today} />
+          </details>
         </Panel>
 
         {(wish || wishable) && (
@@ -288,6 +317,69 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
           )}
           <p className="tiny soft">Tes corrections gagnent sur la source : un réimport ne les écrase pas.</p>
         </Panel>
+
+        {(candidates.length > 0 || chosen) && (
+          <Panel id="fusion" title="Le même lieu en double ?" aside={<b>{candidates.length}</b>} span={12}>
+            {candidates.length > 0 && (
+              <form method="get" action={`/voyages/lieux/${place.id}#fusion`} className="cluster" style={{ alignItems: "flex-end" }}>
+                <label className="field">
+                  <span>Fiche à absorber dans celle-ci</span>
+                  <select className="select" name="fusion" defaultValue={chosen} required>
+                    <option value="">—</option>
+                    {candidates.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({MERGE_REASONS[c.reason]}
+                        {c.km ? `, ${c.km} km` : ""})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="submit" className="btn">
+                  Voir l&apos;aperçu
+                </button>
+              </form>
+            )}
+            {chosen && !preview && (
+              <p role="alert" className="tiny">
+                Cette fiche n&apos;existe plus, ou c&apos;est la même.
+              </p>
+            )}
+            {preview && (
+              <section aria-label="Aperçu de la fusion" className="stack" style={{ gap: 6 }}>
+                <p style={{ margin: 0 }}>
+                  « {preview.keep.name} » est gardée ; « <Link href={`/voyages/lieux/${preview.other.id}`}>{preview.other.name}</Link> » est
+                  absorbée, puis retirée.
+                </p>
+                {preview.otherCountry && (
+                  <p role="alert" className="tiny" style={{ margin: 0 }}>
+                    Les deux fiches ne sont pas dans le même pays : ce n&apos;est sans doute pas le même lieu.
+                  </p>
+                )}
+                <ul className="list tiny" style={{ gap: 4 }}>
+                  <li>
+                    Passent sur la fiche gardée : {plural(preview.stops, "étape de voyage", "étapes de voyage")},{" "}
+                    {plural(preview.tickets, "billet", "billets")}, {plural(preview.mentions, "mention", "mentions")}.
+                  </li>
+                  <li>
+                    Visites après la fusion :{" "}
+                    {preview.firstVisitedOn
+                      ? `du ${formatDayYear(preview.firstVisitedOn)} au ${formatDayYear(preview.lastVisitedOn ?? preview.firstVisitedOn)}`
+                      : preview.presence
+                        ? `sans date (${PRESENCE_LABELS[preview.presence]})`
+                        : "aucune"}
+                    .
+                  </li>
+                  {preview.filled.length > 0 && <li>Cases vides remplies par l&apos;autre fiche : {preview.filled.join(", ")}.</li>}
+                  {preview.kept.length > 0 && <li>Les deux fiches diffèrent, celle-ci garde les siens : {preview.kept.join(", ")}.</li>}
+                </ul>
+                <p className="tiny soft" style={{ margin: 0 }}>
+                  La fusion ne se défait pas d&apos;un geste. Un réimport du même export ne recrée pas la fiche absorbée.
+                </p>
+                <MergeButton keepId={place.id} otherId={preview.other.id} otherName={preview.other.name} />
+              </section>
+            )}
+          </Panel>
+        )}
 
         <Panel id="modifier" title="Modifier" span={6}>
           <PlaceActions

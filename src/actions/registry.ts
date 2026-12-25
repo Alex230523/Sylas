@@ -348,6 +348,8 @@ const ACTIONS = {
   "travel.deposit.dismiss": travel.dismissDepositAction,
   "travel.watch.pause": travel.pauseWatchAction,
   "travel.map.colors": travel.mapColorsAction,
+  "travel.place.visit": travel.addPlaceVisitAction,
+  "travel.place.merge": travel.mergePlacesAction,
   "travel.wish.create": travel.createWishAction,
   "travel.wish.save": travel.saveWishAction,
   "travel.wish.remove": travel.removeWishAction,

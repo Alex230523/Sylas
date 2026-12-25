@@ -2,7 +2,16 @@ import { z } from "zod";
 import { rereadTripPhotos } from "../connectors/photos-accounts";
 import { saveJournal } from "../domains/travel/journal";
 import { assetIdSchema, setTripCover } from "../domains/travel/photos";
-import { createPlace, placeInputSchema, placePatchSchema, removePlace, updatePlace } from "../domains/travel/places";
+import {
+  addPlaceVisit,
+  createPlace,
+  placeInputSchema,
+  placePatchSchema,
+  placeVisitSchema,
+  removePlace,
+  updatePlace,
+} from "../domains/travel/places";
+import { mergeInputSchema, mergePlaces } from "../domains/travel/place-merge";
 import {
   addChecklist,
   addStop,
@@ -406,4 +415,26 @@ export const planWishAction = defineAction({
   agents: "validation",
   input: z.object({ id, plan: wishPlanSchema }),
   run: async ({ db, actor }, input) => ({ id: await planWish(db, input.id, input.plan, actor) }),
+});
+
+/** Atlas, lot 15 : une visite notée à la main sur la fiche d'un lieu (un jour passé). */
+export const addPlaceVisitAction = defineAction({
+  name: "travel.place.visit",
+  module: "voyages",
+  summary: "Noter une visite passée d'un lieu (un jour, ou du premier au dernier jour)",
+  effect: "update",
+  agents: "validation",
+  input: z.object({ id, visit: placeVisitSchema }),
+  run: ({ db, actor }, input) => addPlaceVisit(db, input.id, input.visit, actor, localDate()),
+});
+
+/** Atlas, lot 15 : fusionner deux fiches du même lieu. La fiche absorbée est retirée : jamais sans Alex. */
+export const mergePlacesAction = defineAction({
+  name: "travel.place.merge",
+  module: "voyages",
+  summary: "Fusionner deux fiches du même lieu (la seconde est absorbée par la première, puis retirée)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id, merge: mergeInputSchema }),
+  run: ({ db, actor }, input) => mergePlaces(db, input.id, input.merge.otherId, actor),
 });
