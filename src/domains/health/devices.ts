@@ -184,7 +184,7 @@ export async function eraseOriginObservations(
 ): Promise<number> {
   const target = eraseOriginSchema.parse(input);
   return withTransaction(db, async (client) => {
-    const all = await readObservations(client, keyring, { from: "1900-01-01", to: "2200-12-31", limit: 20_000 });
+    const all = await readObservations(client, keyring, { from: "1900-01-01", to: "2200-12-31" });
     const matching = all.filter((o) => sameOrigin(o, target));
     for (const o of matching) await removeObservation(client, keyring, o.id, actor);
     return matching.length;

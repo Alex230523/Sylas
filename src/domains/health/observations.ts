@@ -191,28 +191,60 @@ async function projectWeightDay(db: Queryable, keyring: Keyring, day: string): P
   await saveDailyMetrics(db, keyring, [{ kind: "weight", day, value }]);
 }
 
-export type ObservationQuery = { kinds?: readonly ObservationKind[]; from: string; to: string; limit?: number };
+export type ObservationQuery = {
+  kinds?: readonly ObservationKind[];
+  from: string;
+  to: string;
+  /** Les N plus récentes seulement. Sans limite, TOUT est lu : une lecture ne s'arrête jamais en silence. */
+  limit?: number;
+  /** Taille d'une page de lecture (réglable pour les tests). */
+  pageSize?: number;
+};
 
-/** Observations gardées (non retirées) entre deux jours inclus, de la plus récente à la plus ancienne. */
+type ObservationRow = {
+  id: string;
+  kind: string;
+  measured_at: Date;
+  day: string;
+  source: ObservationSource;
+  segment: Segment;
+  session_id: string | null;
+  data_encrypted: string;
+  /** L'heure telle que la base la garde (à la microseconde), pour reprendre la lecture exactement après cette ligne. */
+  cursor: string;
+};
+
+const READ_PAGE = 5000;
+
+/**
+ * Observations gardées (non retirées) entre deux jours inclus, de la plus
+ * récente à la plus ancienne. Lues page par page jusqu'au bout : un effacement
+ * par provenance, une recherche de doublons ou une comparaison de périodes qui
+ * s'arrêterait à un plafond donnerait un résultat faux sans le dire.
+ */
 export async function readObservations(db: Queryable, keyring: Keyring, query: ObservationQuery): Promise<Observation[]> {
-  const rows = (
-    await db.query<{
-      id: string;
-      kind: string;
-      measured_at: Date;
-      day: string;
-      source: ObservationSource;
-      segment: Segment;
-      session_id: string | null;
-      data_encrypted: string;
-    }>(
-      `SELECT id, kind, measured_at, day::text AS day, source, segment, session_id, data_encrypted
-         FROM health_observations
-        WHERE removed_at IS NULL AND day BETWEEN $1 AND $2 AND ($3::text[] IS NULL OR kind = ANY($3))
-        ORDER BY measured_at DESC, kind LIMIT $4`,
-      [query.from, query.to, query.kinds?.length ? [...query.kinds] : null, Math.min(Math.max(query.limit ?? 5000, 1), 20_000)],
-    )
-  ).rows;
+  const pageSize = Math.min(Math.max(query.pageSize ?? READ_PAGE, 1), READ_PAGE);
+  const wanted = query.limit === undefined ? Infinity : Math.max(query.limit, 1);
+  const kinds = query.kinds?.length ? [...query.kinds] : null;
+  const rows: ObservationRow[] = [];
+  let after: ObservationRow | null = null;
+  while (rows.length < wanted) {
+    const take = Math.min(pageSize, wanted - rows.length);
+    // Page suivante : strictement après la dernière ligne lue, dans l'ordre du tri (heure décroissante, puis sorte, puis identifiant).
+    const page: ObservationRow[] = (
+      await db.query<ObservationRow>(
+        `SELECT id, kind, measured_at, day::text AS day, source, segment, session_id, data_encrypted, measured_at::text AS cursor
+           FROM health_observations
+          WHERE removed_at IS NULL AND day BETWEEN $1 AND $2 AND ($3::text[] IS NULL OR kind = ANY($3))
+            AND ($5::timestamptz IS NULL OR measured_at < $5 OR (measured_at = $5 AND (kind, id::text) > ($6, $7)))
+          ORDER BY measured_at DESC, kind, id::text LIMIT $4`,
+        [query.from, query.to, kinds, take, after?.cursor ?? null, after?.kind ?? null, after?.id ?? null],
+      )
+    ).rows;
+    rows.push(...page);
+    if (page.length < take) break;
+    after = page.at(-1)!;
+  }
   const result: Observation[] = [];
   for (const r of rows) {
     // Une sorte écrite par une version plus récente et inconnue d'ici : on ne l'invente pas.
