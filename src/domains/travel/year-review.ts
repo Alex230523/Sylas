@@ -2,6 +2,7 @@ import { addDays } from "../../lib/time";
 import { countryName } from "./countries";
 import { budgetInEuroCents, distinctSpending, formatBudget, formatMoney, needsRate } from "./money";
 import type { TravelNetwork } from "./network";
+import { distinctSport, sportSummary, type SportPart } from "./sport-totals";
 import { buildTimeline, computeAtlasStats, periodOfYears, type AtlasFacts } from "./stats";
 
 /**
@@ -63,6 +64,8 @@ export type ReviewInput = {
   photos: Record<string, { total: number; favorites: number }>;
   /** `null` : pas demandé, ou module Finances éteint. */
   money: TripMoney[] | null;
+  /** Séances de sport par voyage, rapprochées par les dates. `null` ou absent : module Sport éteint, ou pas lu. */
+  sport?: Readonly<Record<string, readonly SportPart[]>> | null;
   custom: ReviewCustomization | null;
 };
 
@@ -134,12 +137,17 @@ export function buildYearReview(input: ReviewInput, options: { shared?: boolean 
 
   if (trips.length) {
     const km = trips.reduce((n, t) => n + t.km, 0);
+    const sportOf = (tripId: string | null) => (tripId && input.sport?.[tripId]) || [];
+    const sport = distinctSport(trips.map((t) => sportOf(t.tripId)));
     built.set("parcours", {
       id: "parcours",
       title: REVIEW_TITLES.parcours,
       lines: [
         `${figure("nights").value} nuit${s(figure("nights").value ?? 0)} en voyage${km ? `, environ ${km} km entre étapes à vol d'oiseau` : ""}.`,
         "Les liaisons entre étapes sont estimées (en pointillés sur une carte) : ce ne sont pas des trajets observés. Deux voyages ne sont pas reliés entre eux.",
+        ...(sport.count
+          ? [`Sport pendant les voyages : ${sportSummary(sport)} (séances rapprochées par les dates, pas par le lieu).`]
+          : []),
       ],
       items: trips.map((t) => ({
         label: t.title,
@@ -148,6 +156,7 @@ export function buildYearReview(input: ReviewInput, options: { shared?: boolean 
           `${t.nights} nuit${s(t.nights)}`,
           t.stops.length ? t.stops.map((stop) => stop.name).join(" ⇢ ") : null,
           t.km ? `≈ ${t.km} km` : null,
+          sportOf(t.tripId).length ? `sport : ${sportSummary(distinctSport([sportOf(t.tripId)]))}` : null,
         ]
           .filter(Boolean)
           .join(" · "),

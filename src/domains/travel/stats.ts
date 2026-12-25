@@ -6,6 +6,7 @@ import { COUNTRY_CODES, countryName } from "./countries";
 import type { PlaceKind } from "./format";
 import { haversineKm } from "./geo";
 import { distinctSpending, formatBudget, formatMoney, needsRate } from "./money";
+import { distinctSport, sportSummary, type SportPart } from "./sport-totals";
 
 /**
  * Statistiques et chronologie de l'atlas (24/12/2026). Pur : des faits en
@@ -223,6 +224,25 @@ function budgetFigure(trips: readonly AtlasTrip[], extras: StatsExtras | undefin
   };
 }
 
+function sportFigure(trips: readonly AtlasTrip[], extras: StatsExtras | undefined): Figure {
+  const label = "Sport en voyage";
+  if (!extras || extras.sport === undefined) return unavailable("sport", label, "Le sport n'a pas été lu pour ce calcul.");
+  if (extras.sport === null) return unavailable("sport", label, "Module Sport éteint : aucune séance n'est lue.");
+  const active = trips.map((trip) => ({ trip, parts: extras.sport![trip.id] ?? [] })).filter((t) => t.parts.length > 0);
+  if (!active.length) return unavailable("sport", label, "Aucune séance de sport pendant les dates d'un voyage de la période.");
+  const total = distinctSport(active.map((t) => t.parts));
+  return {
+    id: "sport",
+    label,
+    value: total.count,
+    text: sportSummary(total),
+    // Les dates sont sûres, le lieu ne l'est pas : la séance a été faite pendant le voyage, pas forcément sur place.
+    nature: "estimate",
+    method: `Séances faites entre le premier et le dernier jour des voyages de la période (heure de Bruxelles), sur ${active.length} voyage${active.length > 1 ? "s" : ""} parmi ${trips.length}. Rapprochées par les dates seulement : SYLAS ne lit pas où une séance a eu lieu. Une séance faite pendant deux voyages qui se chevauchent compte une fois.`,
+    items: active.map((t) => tripItem(t.trip, sportSummary(distinctSport([t.parts])))),
+  };
+}
+
 function memoriesFigure(trips: readonly AtlasTrip[], extras: StatsExtras | undefined): Figure {
   const label = "Photos de voyage";
   if (!extras) return unavailable("memories", label, "Les photos n'ont pas été lues pour ce calcul.");
@@ -251,7 +271,6 @@ function memoriesFigure(trips: readonly AtlasTrip[], extras: StatsExtras | undef
   };
 }
 
-/** Ce que les statistiques ne tirent pas des lieux et des voyages : lu ailleurs par `loadStatsExtras`. */
 /**
  * Dépensé (toujours en euros) et prévu (dans la monnaie du budget, avec son taux s'il est noté) pour un voyage.
  * `parts` : les dépenses une à une, sans libellé, pour ne pas compter deux fois celle qui est reliée à deux voyages.
@@ -264,11 +283,14 @@ export type TripMoney = {
   parts?: readonly { id: string; cents: number }[];
 };
 const budgetOf = (m: TripMoney) => ({ cents: m.budgetCents, currency: m.currency, rate: m.rate ?? null });
+/** Ce que les statistiques ne tirent pas des lieux et des voyages : lu ailleurs par `loadStatsExtras`. */
 export type StatsExtras = {
   /** Dépensé et prévu par voyage. `null` : module Finances éteint. */
   money: Readonly<Record<string, TripMoney>> | null;
   /** Photos par voyage, lues dans Immich. Vide s'il n'est pas branché. */
   photos: Readonly<Record<string, { total: number; favorites: number }>>;
+  /** Séances de sport par voyage, rapprochées par les dates. `null` : module Sport éteint ; absent : pas lu. */
+  sport?: Readonly<Record<string, readonly SportPart[]>> | null;
 };
 
 export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period; today: string; extras?: StatsExtras }): AtlasStats {
@@ -574,6 +596,7 @@ export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period;
     },
     budgetFigure(trips, options.extras, today),
     memoriesFigure(trips, options.extras),
+    sportFigure(trips, options.extras),
   ];
 
   // Année par année : seulement ce qui est daté.
@@ -611,7 +634,7 @@ export function computeAtlasStats(facts: AtlasFacts, options: { period?: Period;
       { id: "monde", title: "Monde", figures: world },
       { id: "geographie", title: "Géographie", figures: geography },
       { id: "temps", title: "Temps", figures: time },
-      { id: "en-plus", title: "Capitales, Méditerranée, budget, souvenirs", figures: more },
+      { id: "en-plus", title: "Capitales, Méditerranée, budget, souvenirs, sport", figures: more },
     ],
     years: [...years.values()].sort((a, b) => a.year - b.year),
   };

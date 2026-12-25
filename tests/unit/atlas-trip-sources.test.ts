@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { distinctSport, sportSummary } from "@/domains/travel/sport-totals";
 import { sportTotals, tripSources, type TripSourceFacts, type TripWorkout } from "@/domains/travel/trip-sources";
 
 /** Sources d'un voyage et sport pendant le voyage, lot 16. Pur, données fictives. */
@@ -42,6 +43,35 @@ describe("sport pendant le voyage : totaux", () => {
 
   it("aucune séance : des zéros", () => {
     expect(sportTotals([])).toEqual({ count: 0, days: 0, durationSeconds: 0, distanceM: 0, elevationGainM: 0, outdoor: 0 });
+  });
+});
+
+describe("sport de plusieurs voyages", () => {
+  const part = (id: string, day: string, extra: Partial<{ durationSeconds: number; distanceM: number; elevationGainM: number }> = {}) => ({
+    id,
+    day,
+    durationSeconds: null,
+    distanceM: null,
+    elevationGainM: null,
+    ...extra,
+  });
+
+  it("une séance faite pendant deux voyages qui se chevauchent ne compte qu'une fois", () => {
+    expect(
+      distinctSport([
+        [part("a", "2025-09-15", { durationSeconds: 3600, distanceM: 10_000 }), part("b", "2025-09-16", { distanceM: 2_000 })],
+        [part("b", "2025-09-16", { distanceM: 2_000 }), part("c", "2025-09-16", { elevationGainM: 80 })],
+      ]),
+    ).toEqual({ count: 3, days: 2, durationSeconds: 3600, distanceM: 12_000, elevationGainM: 80 });
+    expect(distinctSport([])).toEqual({ count: 0, days: 0, durationSeconds: 0, distanceM: 0, elevationGainM: 0 });
+  });
+
+  it("le résumé n'écrit que les grandeurs connues", () => {
+    const plain = (text: string) => text.replace(/\s/g, " ");
+    expect(plain(sportSummary({ count: 1, days: 1, durationSeconds: 0, distanceM: 0, elevationGainM: 0 }))).toBe("1 séance sur 1 jour");
+    expect(plain(sportSummary({ count: 3, days: 2, durationSeconds: 9000, distanceM: 12_400, elevationGainM: 350 }))).toBe(
+      "3 séances sur 2 jours · 2 h 30 · 12,4 km · 350 m de dénivelé",
+    );
   });
 });
 

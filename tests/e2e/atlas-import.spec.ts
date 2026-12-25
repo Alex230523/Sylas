@@ -684,6 +684,18 @@ test("voyage : le sport pendant les dates et l'état de chaque source", async ()
     await expect(immich).toHaveAttribute("data-state", "missing");
     await expect(immich.getByRole("link", { name: /Régler/ })).toHaveAttribute("href", "/reglages/photos");
     await expectNoA11yViolations(page);
+
+    // Le même sport dans les statistiques (une estimation : par les dates) et dans le bilan de l'année.
+    await page.goto("/voyages/statistiques");
+    const figure = page.locator("#chiffre-sport");
+    await expect(figure.locator("summary")).toContainText(/Sport en voyage : 1 séance sur 1 jour · 2 h 30 · 12,4 km · 350 m de dénivelé/);
+    await figure.locator("summary").click();
+    await expect(figure).toContainText("Rapprochées par les dates seulement");
+    await expect(figure.getByRole("link", { name: "Escale Fictive 2023" })).toBeVisible();
+    await page.goto("/voyages/bilan?annee=2023");
+    await expect(page.getByText(/Sport pendant les voyages : 1 séance sur 1 jour/).first()).toBeVisible();
+    await page.goto("/voyages/bilan?annee=2023&partage=1");
+    await expect(page.getByText(/Sport pendant les voyages/)).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     page.off("pageerror", onError);

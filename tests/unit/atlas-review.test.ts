@@ -205,6 +205,20 @@ describe("mon année en voyages", () => {
     ]);
   });
 
+  it("parcours : le sport pendant les voyages s'écrit quand il y en a, voyage par voyage", () => {
+    const base = buildYearReview(input()).sequences.find((s) => s.id === "parcours")!;
+    expect(base.lines.join(" ")).not.toContain("Sport");
+    const tripId = base.items[0]!.href!.split("/").pop()!;
+    const sport = { [tripId]: [{ id: "a", day: "2025-06-02", durationSeconds: 5400, distanceM: 12_400, elevationGainM: 350 }] };
+    const withSport = buildYearReview(input({ sport })).sequences.find((s) => s.id === "parcours")!;
+    expect(withSport.lines.at(-1)!.replace(/\s/g, " ")).toBe(
+      "Sport pendant les voyages : 1 séance sur 1 jour · 1 h 30 · 12,4 km · 350 m de dénivelé (séances rapprochées par les dates, pas par le lieu).",
+    );
+    expect(withSport.items[0]!.detail!.replace(/\s/g, " ")).toContain("sport : 1 séance sur 1 jour · 1 h 30 · 12,4 km · 350 m de dénivelé");
+    // Module éteint ou version partageable : rien.
+    expect(buildYearReview(input({ sport: null })).sequences.find((s) => s.id === "parcours")!.lines).toEqual(base.lines);
+  });
+
   it("garde les choix d'Alex après recalcul, et se passe du carnet et des voyages", () => {
     const custom = { order: ["conclusion", "parcours"], hidden: ["moments"], title: "Le sud", conclusion: "À refaire." };
     const review = buildYearReview(input({ custom }));

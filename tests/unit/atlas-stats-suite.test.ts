@@ -202,6 +202,40 @@ describe("dépenses et photos", () => {
     expect(budget.method).toContain("Un remboursement relié se déduit");
   });
 
+  it("sport en voyage : additionne par les dates, une séance commune à deux voyages compte une fois, et c'est une estimation", () => {
+    const part = (id: string, day: string, km: number, minutes: number) => ({
+      id,
+      day,
+      durationSeconds: minutes * 60,
+      distanceM: km * 1000,
+      elevationGainM: null,
+    });
+    const sport = {
+      t1: [part("a", "2024-06-02", 10, 60), part("b", "2024-06-03", 5, 30)],
+      t2: [part("b", "2024-06-03", 5, 30), part("c", "2025-02-02", 0, 45)],
+    };
+    const figureSport = figure(stats({ money: null, photos: {}, sport }), "sport");
+    expect(figureSport).toMatchObject({ value: 3, nature: "estimate" });
+    expect(figureSport.text.replace(/\s/g, " ")).toBe("3 séances sur 3 jours · 2 h 15 · 15,0 km");
+    expect(figureSport.method).toContain("Rapprochées par les dates seulement");
+    expect(figureSport.items).toHaveLength(2);
+  });
+
+  it("sport : module éteint, pas lu, ou aucune séance — indisponible, avec la raison", () => {
+    expect(figure(stats({ money: null, photos: {}, sport: null }), "sport")).toMatchObject({
+      nature: "unavailable",
+      method: expect.stringContaining("Module Sport éteint"),
+    });
+    expect(figure(stats({ money: null, photos: {} }), "sport")).toMatchObject({
+      nature: "unavailable",
+      method: expect.stringContaining("pas été lu"),
+    });
+    expect(figure(stats({ money: null, photos: {}, sport: {} }), "sport")).toMatchObject({
+      nature: "unavailable",
+      method: expect.stringContaining("Aucune séance"),
+    });
+  });
+
   it("dans une période, seuls ses voyages", () => {
     const money = {
       t1: { spentCents: 40_000, budgetCents: null, currency: "EUR" },

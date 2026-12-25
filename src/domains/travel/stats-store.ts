@@ -1,3 +1,4 @@
+import { allTripsSport } from "./trip-sources";
 import type { Queryable } from "../../lib/db";
 import { isModuleEnabled } from "../../lib/modules/settings";
 import type { StatsExtras, TripMoney } from "./stats";
@@ -12,7 +13,8 @@ import { tripPhotoCounts } from "./year-review-store";
  */
 export async function loadStatsExtras(db: Queryable, today: string): Promise<StatsExtras> {
   const photos = await tripPhotoCounts(db);
-  if (!(await isModuleEnabled(db, "finances"))) return { money: null, photos };
+  const sport = await allTripsSport(db, today);
+  if (!(await isModuleEnabled(db, "finances"))) return { money: null, photos, sport };
   const trips = (
     await db.query<{ id: string; budget_cents: string | null; currency: string; fx_rate: string | null }>(
       `SELECT t.item_id::text AS id, t.budget_cents::text, t.currency, t.fx_rate::text FROM trips t JOIN items i ON i.id = t.item_id
@@ -32,5 +34,5 @@ export async function loadStatsExtras(db: Queryable, today: string): Promise<Sta
       parts: spending.linked.map((t) => ({ id: t.itemId, cents: -t.amountCents })),
     };
   }
-  return { money, photos };
+  return { money, photos, sport };
 }
