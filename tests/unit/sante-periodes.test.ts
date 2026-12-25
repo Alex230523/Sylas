@@ -57,6 +57,9 @@ describe("période des courbes de santé", () => {
       { du: "hier", au: "2026-03-05" },
       { du: "2026-03-05" },
       { du: "2019-01-01", au: "2026-12-01" },
+      // Un paramètre répété dans l'adresse (une liste) n'est pas lu.
+      { periode: ["7", "90"] },
+      { du: ["2026-11-01"], au: "2026-11-14" },
     ])
       expect(resolvePeriod(asked, today, null).key).toBe("30");
   });

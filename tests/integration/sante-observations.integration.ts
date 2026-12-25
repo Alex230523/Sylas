@@ -53,6 +53,9 @@ describe("observations de santé", () => {
 
   it("reçoit une pesée et sa composition : même prise, chiffrées, provenance gardée", async () => {
     const receipt = await ingestHealthExport(db.pool, keyring, scale());
+    // La pesée est le poids du jour ET une observation : la ligne de réception la compte une fois (4 valeurs, pas 5).
+    const counted = (await db.pool.query(`SELECT metrics_saved FROM apple_health_receipts ORDER BY id DESC LIMIT 1`)).rows[0].metrics_saved;
+    expect(counted).toBe(receipt.metrics + receipt.observations - 1);
     expect(receipt).toMatchObject({ metrics: 1, observations: 3, ignored: 0 });
     const observations = await readObservations(db.pool, keyring, range);
     expect(observations.map((o) => [o.kind, o.value, o.unit, o.nature, o.origin, o.source])).toEqual([
@@ -235,5 +238,38 @@ describe("observations de santé", () => {
     // Le rapport de suivi la reprend comme une moyenne du jour.
     const report = await loadHealthReport(db.pool, keyring, "semaine", "2026-11-25");
     expect(report.lines.find((l) => l.key === "heart_rate")).toMatchObject({ value: 64, measuredDays: 1, unit: "bpm" });
+  });
+
+  it("lit toutes les observations, page par page, sans doublon ni oubli, dans le même ordre", async () => {
+    const whole = { from: "2000-01-01", to: "2100-01-01" };
+    // Sept observations dont trois à la même seconde (une pesée et sa composition) : la coupure de page tombe dedans.
+    const at = new Date("2026-10-10T06:30:00Z");
+    await saveObservations(
+      db.pool,
+      keyring,
+      [
+        { kind: "weight", measuredAt: at, utcOffsetMinutes: 120, value: 74, origin: "Balance Exemple" },
+        { kind: "body_fat_pct", measuredAt: at, utcOffsetMinutes: 120, value: 19, origin: "Balance Exemple" },
+        { kind: "lean_mass", measuredAt: at, utcOffsetMinutes: 120, value: 58, origin: "Balance Exemple" },
+        ...[1, 2, 3, 4].map((d) => ({
+          kind: "spo2" as const,
+          measuredAt: new Date(`2026-10-1${d}T22:00:00Z`),
+          utcOffsetMinutes: 120,
+          value: 96,
+          origin: "Montre Exemple",
+        })),
+      ],
+      "apple_health",
+    );
+    const all = await readObservations(db.pool, keyring, whole);
+    expect(all.length).toBeGreaterThanOrEqual(7);
+    for (const pageSize of [1, 2, 3]) {
+      const paged = await readObservations(db.pool, keyring, { ...whole, pageSize });
+      expect(paged.map((o) => o.id)).toEqual(all.map((o) => o.id));
+    }
+    // Une limite demandée rend les plus récentes, même à cheval sur plusieurs pages.
+    expect((await readObservations(db.pool, keyring, { ...whole, limit: 5, pageSize: 2 })).map((o) => o.id)).toEqual(
+      all.slice(0, 5).map((o) => o.id),
+    );
   });
 });

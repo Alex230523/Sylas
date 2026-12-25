@@ -2,6 +2,7 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import type { Actor } from "../../lib/audit/audit";
 import type { Keyring } from "../../lib/crypto/field-encryption";
 import { emitEvent } from "../../lib/events/events";
+import { localDate } from "../../lib/time";
 import { saveDailyMetrics } from "../health/metrics";
 import { saveObservations } from "../health/observations";
 import { HEALTH_CONTEXT, open, seal } from "../health/secure";
@@ -55,6 +56,11 @@ export async function ingestHealthExport(
     // Après les mesures du jour : le poids du jour suit alors les pesées gardées (une pesée retirée ne revient pas).
     const observed = await saveObservations(client, keyring, parsed.observations, "apple_health");
     const observations = observed.created + observed.updated;
+    // Une pesée est à la fois le poids du jour et une observation : dans le compte de l'envoi, elle ne vaut qu'une fois.
+    const weighInDays = new Set(parsed.observations.filter((o) => o.kind === "weight").map((o) => localDate(o.measuredAt)));
+    const countedTwice = observed.kinds.includes("weight")
+      ? Math.min(observations, parsed.metrics.filter((m) => m.kind === "weight" && weighInDays.has(m.day)).length)
+      : 0;
     // Une observation qu'Alex a retirée et que la source renvoie : dite à part, sans sa sorte.
     const ignoredDetails: IgnoredDetail[] = [
       ...parsed.ignoredDetails,
@@ -68,7 +74,7 @@ export async function ingestHealthExport(
           options.automation?.slice(0, 120) || null,
           workouts.created + workouts.merged,
           workouts.updated,
-          metrics + observations,
+          metrics + observations - countedTwice,
           parsed.ignored + observed.refused,
         ],
       )

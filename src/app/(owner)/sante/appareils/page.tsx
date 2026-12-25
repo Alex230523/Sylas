@@ -61,7 +61,7 @@ export default async function DevicesPage() {
   const today = localDate();
   const [devices, observations] = await Promise.all([
     listDevices(pool, keyring),
-    readObservations(pool, keyring, { from: addDays(today, -729), to: today, limit: 20_000 }),
+    readObservations(pool, keyring, { from: addDays(today, -729), to: today }),
   ]);
   const origins = summarizeOrigins(observations);
   const named = origins.filter((o): o is OriginSummary & { origin: string } => o.origin !== null && o.source !== "manual");

@@ -72,7 +72,9 @@ export function TrendChart({
     [sorted, band],
   );
   const ticks = niceTicks(domain[0], domain[1], 4).filter((t) => t >= domain[0] && t <= domain[1]);
-  const x = (day: string) => scale(Math.max(0, days.indexOf(day)), [0, Math.max(1, days.length - 1)], [PAD.left, width - PAD.right]);
+  // Un index des jours : sur plusieurs années, chercher chaque jour dans la liste à chaque point ralentissait le survol.
+  const dayIndex = useMemo(() => new Map(days.map((day, index) => [day, index])), [days]);
+  const x = (day: string) => scale(dayIndex.get(day) ?? 0, [0, Math.max(1, days.length - 1)], [PAD.left, width - PAD.right]);
   const y = (v: number) => scale(v, domain, [HEIGHT - PAD.bottom, PAD.top]);
   const stats = summary(sorted.map((p) => p.value));
   const last = sorted.at(-1);
