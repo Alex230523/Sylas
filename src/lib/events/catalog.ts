@@ -195,7 +195,7 @@ export const EVENT_SCHEMAS = {
   // Communication V7 (MSG2, MSG3) : un lot de conversations rangé ; réglage d'un fil. Des nombres, jamais un nom ni un texte.
   "messages.threads_ingested": z.object({ source: z.enum(["beeper", "slack"]), created: count, updated: count, attached: count }),
   "messages.thread_settings_changed": z.object({
-    setting: z.enum(["excluded", "private", "purged", "links", "favorite", "pinned", "archived", "categories"]),
+    setting: z.enum(["excluded", "private", "purged", "links", "favorite", "pinned", "archived", "categories", "saved", "projects"]),
     value: z.boolean(),
   }),
   "messages.read_changed": z.object({ read: z.boolean(), origin: z.enum(["vue", "geste"]), toSource: z.boolean() }),

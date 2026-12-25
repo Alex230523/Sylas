@@ -36,6 +36,9 @@ export type Conversation = {
   /** Photo de la personne reliée (conversation directe seulement). */
   photo?: string;
   context?: string;
+  /** Projets secondaires de la conversation, et leurs noms pour l'écran (15A). */
+  otherProjects?: string[];
+  otherContexts?: string[];
   age?: string;
   /** Conversation durable (MSG2) : son identifiant, ses non-lus, son étoile, son épinglage, ses catégories. */
   threadId?: string;
@@ -98,6 +101,7 @@ export function fromThread(thread: ThreadSummary): Conversation {
     taskId: null,
     personId: thread.personId,
     contextId: thread.contextId,
+    otherProjects: thread.otherProjects,
     due: thread.due,
     showIdentity: false,
     revision: thread.revision,
@@ -112,6 +116,9 @@ export function fromThread(thread: ThreadSummary): Conversation {
     readSortKey: thread.readSortKey,
   };
 }
+
+/** La conversation sert ce projet, à titre principal ou secondaire. */
+const servesProject = (row: Conversation, id: string) => row.contextId === id || (row.otherProjects ?? []).includes(id);
 
 /** Les vues du menu de Messages (MSG5). « Conversations » montre tout ; les autres restreignent. */
 export const MESSAGE_VIEWS = ["tous", "non-lus", "a-repondre", "mentions", "groupes", "favoris", "sans-classement", "archivees"] as const;
@@ -137,7 +144,7 @@ export function inView(row: Conversation, filter: NavFilter): boolean {
   // Une conversation archivée n'est que dans sa vue, et ne compte dans aucune autre.
   if (Boolean(row.archived) !== (filter.view === "archivees")) return false;
   if (filter.platform && row.channel !== filter.platform) return false;
-  if (filter.projectId && row.contextId !== filter.projectId) return false;
+  if (filter.projectId && !servesProject(row, filter.projectId)) return false;
   if (filter.categoryId && !(row.categories ?? []).includes(filter.categoryId)) return false;
   switch (filter.view) {
     case "non-lus":
@@ -188,10 +195,19 @@ export function conversations(rows: readonly Conversation[], filter: Filter) {
       if (filter.task !== "all" && Boolean(row.taskId) !== (filter.task === "linked")) return false;
       if (filter.kind !== "all" && row.kind !== filter.kind) return false;
       if (filter.personId && row.personId !== filter.personId) return false;
-      if (filter.contextId && row.contextId !== filter.contextId) return false;
+      if (filter.contextId && !servesProject(row, filter.contextId)) return false;
       // Personnes, groupes, plateformes, projets, catégories et texte autorisé (jamais celui d'un fil privé).
       const search = normalize(
-        [row.person, row.context, row.sender, row.channel, row.place, row.excerpt, ...(row.categories ?? [])].join(" "),
+        [
+          row.person,
+          row.context,
+          row.sender,
+          row.channel,
+          row.place,
+          row.excerpt,
+          ...(row.otherContexts ?? []),
+          ...(row.categories ?? []),
+        ].join(" "),
       );
       return words.every((word) => search.includes(word));
     })

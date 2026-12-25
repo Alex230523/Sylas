@@ -1,3 +1,4 @@
+import { inProjectSql } from "../messages/projects";
 import { decryptField, type Keyring } from "../../lib/crypto/field-encryption";
 import type { Queryable } from "../../lib/db";
 import { isModuleEnabled } from "../../lib/modules/settings";
@@ -198,7 +199,7 @@ async function searchMessages(db: Queryable, keys: Keyring, plan: Plan): Promise
          FROM message_entries e JOIN message_threads t ON t.id = e.thread_id JOIN message_accounts a ON a.id = t.account_id
         WHERE t.excluded_at IS NULL AND NOT t.private_mode AND e.deleted_at IS NULL
           AND ${periodSql("e.sent_at", "$1", "$2")}
-          AND ($3::text IS NULL OR t.context_id = $3)
+          AND ($3::text IS NULL OR ${inProjectSql("$3")})
         ORDER BY e.sent_at DESC
         LIMIT ${MESSAGE_WINDOW}`,
       [plan.period?.from ?? null, plan.period?.to ?? null, plan.contextId],

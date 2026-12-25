@@ -4,6 +4,7 @@ import type { Actor } from "../../lib/audit/audit";
 import { decryptField, encryptField, keyedDigest, keyedDigests, type Keyring } from "../../lib/crypto/field-encryption";
 import { reconcileOutgoingEntry } from "./compose";
 import { ENTRY_CONTEXT } from "./contexts";
+import { quotedEntries, type Quoted } from "./quotes";
 import { withTransaction, type Queryable } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { emitEvent } from "../../lib/events/events";
@@ -513,6 +514,8 @@ export type ThreadSummary = {
   /** Rangée dans SYLAS (09E) ; revient au prochain message reçu. */
   archived: boolean;
   categories: string[];
+  /** Projets secondaires encore ouverts, sans le principal (15A). */
+  otherProjects: string[];
 };
 
 type ThreadRow = {
@@ -540,6 +543,7 @@ type ThreadRow = {
   archived: boolean;
   unread: number;
   categories: string[];
+  other_projects: string[];
 };
 
 const THREAD_SELECT = `SELECT t.id, a.platform, a.source, t.kind, t.title_encrypted, t.excluded_at IS NOT NULL AS excluded, t.private_mode,
@@ -551,7 +555,10 @@ const THREAD_SELECT = `SELECT t.id, a.platform, a.source, t.kind, t.title_encryp
     t.read_sort_key, t.favorite_at IS NOT NULL AS favorite, t.pinned_at IS NOT NULL AS pinned, t.archived_at IS NOT NULL AS archived,
     (SELECT count(*)::int FROM message_entries u WHERE u.thread_id = t.id AND u.direction = 'in' AND u.deleted_at IS NULL
         AND (t.read_sort_key IS NULL OR u.sort_key > t.read_sort_key)) AS unread,
-    coalesce((SELECT array_agg(c.category_id ORDER BY c.category_id) FROM message_thread_categories c WHERE c.thread_id = t.id), '{}') AS categories
+    coalesce((SELECT array_agg(c.category_id ORDER BY c.category_id) FROM message_thread_categories c WHERE c.thread_id = t.id), '{}') AS categories,
+    coalesce((SELECT array_agg(p.context_id ORDER BY p.created_at, p.context_id) FROM message_thread_contexts p
+        JOIN contexts x ON x.id = p.context_id AND x.archived_at IS NULL
+       WHERE p.thread_id = t.id AND p.context_id IS DISTINCT FROM t.context_id), '{}') AS other_projects
   FROM message_threads t JOIN message_accounts a ON a.id = t.account_id
   LEFT JOIN LATERAL (SELECT e.id, e.direction, e.content_encrypted FROM message_entries e
     WHERE e.thread_id = t.id AND e.deleted_at IS NULL ORDER BY e.sort_key DESC, e.id DESC LIMIT 1) l ON true`;
@@ -585,6 +592,7 @@ function toSummary(keys: Keyring, row: ThreadRow): ThreadSummary {
     pinned: row.pinned,
     archived: row.archived,
     categories: row.categories,
+    otherProjects: row.other_projects,
   };
 }
 
@@ -646,6 +654,10 @@ export type ThreadEntry = {
   truncated: boolean;
   textLength: number;
   replyTo: string | null;
+  /** Le message cité, s'il a été relevé (15A). */
+  quoted: Quoted | null;
+  /** Dans « Messages enregistrés ». */
+  saved: boolean;
   sortKey: string;
 };
 
@@ -672,8 +684,10 @@ export async function threadEntries(
       truncated: boolean;
       text_length: number;
       sort_key: string;
+      saved: boolean;
     }>(
-      `SELECT id, direction, content_encrypted, kind, sent_at, edited_at, deleted_at, truncated, text_length, sort_key
+      `SELECT id, direction, content_encrypted, kind, sent_at, edited_at, deleted_at, truncated, text_length, sort_key,
+              EXISTS (SELECT 1 FROM message_saved_entries s WHERE s.entry_id = message_entries.id) AS saved
          FROM message_entries
         WHERE thread_id = $1 AND ($2::text IS NULL OR (sort_key, id) < ($2, $3::uuid))
         ORDER BY sort_key DESC, id DESC LIMIT $4`,
@@ -698,10 +712,20 @@ export async function threadEntries(
         truncated: row.truncated,
         textLength: row.text_length,
         replyTo: content.replyTo,
+        saved: row.saved,
         sortKey: row.sort_key,
       };
     });
-  return { entries, hasMore: rows.length > limit };
+  const quoted = await quotedEntries(
+    db,
+    keys,
+    threadId,
+    entries.map((e) => e.replyTo),
+  );
+  return {
+    entries: entries.map((e) => ({ ...e, quoted: (e.replyTo && quoted.get(e.replyTo)) || null })),
+    hasMore: rows.length > limit,
+  };
 }
 
 // ── Réglages : exclusion, mode privé, copie locale ──────────────────────

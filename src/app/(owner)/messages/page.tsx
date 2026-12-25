@@ -12,7 +12,7 @@ import { getConnector } from "@/connectors/store";
 import { SLACK_CONNECTOR_ID } from "@/connectors/slack-accounts";
 import { listSlackWaiting } from "@/domains/mail/slack";
 import { fromSlack, fromThread } from "@/domains/messages/inbox";
-import { listThreads } from "@/domains/messages/threads";
+import { getThread, listThreads } from "@/domains/messages/threads";
 import { MessageInbox } from "@/components/messages/inbox";
 import { formatAgo } from "@/components/format";
 import { RelayLine } from "@/components/messages/relay";
@@ -70,6 +70,12 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     alertSettings(db),
     listAlertRules(db),
   ]);
+  // Un lien direct (message enregistré, recherche) peut viser une conversation plus ancienne que les 200 dernières.
+  const direct = /^[0-9a-f-]{36}$/i.test(params.fil ?? "") ? params.fil!.toLowerCase() : null;
+  if (direct && !threads.threads.some((t) => t.id === direct)) {
+    const older = await getThread(db, getKeyring(), direct);
+    if (older && !older.excluded && older.source === "beeper") threads.threads.push(older);
+  }
   const contexts = all.filter((c) => !c.archived_at).map(({ id, label }) => ({ id, label }));
   const names = new Map(contacts.map((c) => [c.id, c.label]));
   // Portrait d'une conversation directe reliée à une fiche ; jamais pour une conversation privée ou un groupe.
@@ -81,6 +87,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       person: names.get(row.personId ?? ""),
       photo: row.kind === "dm" && !row.privateMode ? photos.get(row.personId ?? "") : undefined,
       context: contexts.find((c) => c.id === row.contextId)?.label,
+      otherContexts: row.otherProjects?.flatMap((id) => contexts.find((c) => c.id === id)?.label ?? []),
       age: formatAgo(new Date(row.received)),
     }));
   // Le menu (MSG5) : une vue, puis une plateforme, un projet existant ou une catégorie ; les compteurs comptent
@@ -95,6 +102,9 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     // Un lien direct ouvre aussi une conversation archivée.
     (row) => inView(row, filter) || (params.fil !== undefined && row.threadId === params.fil),
   );
+  const shown = visible.slice(0, 200);
+  const wanted = direct ? visible.find((row) => row.threadId === direct) : undefined;
+  if (wanted && !shown.includes(wanted)) shown.push(wanted);
   const counts = navCounts(items);
   const pinned = items.filter((r) => r.pinned && !r.archived);
   const archived = items.filter((r) => r.archived).length;
@@ -211,6 +221,11 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       <ul className="mail-nav-list">
         <li>{navLink({ vue: "sans-classement" }, MESSAGE_VIEW_LABELS["sans-classement"])}</li>
         <li>
+          <Link href="/messages/enregistres">
+            <span className="truncate">Messages enregistrés</span>
+          </Link>
+        </li>
+        <li>
           <Link href="/engagements">
             <span className="truncate">Promesses et changements</span>
           </Link>
@@ -261,9 +276,9 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
         )}
         <MessageInbox
           key={(contact ?? "") + "/" + JSON.stringify(filter) + "/" + (params.fil ?? "") + "/" + period}
-          items={visible.slice(0, 200)}
+          items={shown}
           // Un lien direct (Contacts, épinglées) ouvre la conversation : c'est une ouverture volontaire.
-          initialSelected={params.fil && /^[0-9a-f-]{36}$/i.test(params.fil) ? `thread/${params.fil}` : undefined}
+          initialSelected={direct ? `thread/${direct}` : undefined}
           recap={filtered ? undefined : recapView}
           relay={{
             lastSeen: relay.lastSeen ? relay.lastSeen.toISOString() : null,
@@ -272,6 +287,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
           categoryOptions={sections.map(({ section, categories: list }) => ({ section, categories: list }))}
           contacts={contacts}
           contexts={contexts}
+          projects={projects.map(({ id, label }) => ({ id, label }))}
           today={localDate()}
           contact={contact}
           gestures={alerts.gestures}
