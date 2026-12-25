@@ -66,5 +66,6 @@ Une fiche par choix structurant, pour savoir dans dix ans **pourquoi** SYLAS est
 | 0060 | [Santé : rapprocher les nuits et l'air de la chambre, sans rien stocker](0060-nuits-et-air-de-la-chambre.md)                                  | Acceptée                           |
 | 0061 | [Santé : un rapport de suivi calculé sur place, que seul Alex emporte](0061-rapport-de-suivi.md)                                              | Acceptée                           |
 | 0062 | [Santé : la fréquence cardiaque gardée comme une mesure du jour](0062-frequence-cardiaque-du-jour.md)                                         | Acceptée                           |
+| 0063 | [Santé : les nuits d'un capteur coupées en deux moitiés, sans seuil](0063-deux-moities-de-nuits.md)                                           | Acceptée                           |
 
 Nouvelle fiche : copier [0000-modele.md](0000-modele.md), prendre le numéro suivant, l'ajouter à ce tableau dans la même pull request que le code concerné.
