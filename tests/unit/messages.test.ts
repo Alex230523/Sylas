@@ -20,8 +20,10 @@ describe("Messages", () => {
     expect(items[0]).toBe(a);
   });
   it("combine accents, type, suivi et plateforme", () => {
-    expect(conversations([a, b], { term: "LEA reunion", kind: "mention", channel: "Slack", task: "linked" })).toEqual([b]);
-    expect(conversations([a, b], { ...initialFilter, channel: "WhatsApp" })).toEqual([]);
+    expect(
+      conversations([a, b], { ...initialFilter, term: "LEA reunion", kinds: ["mention"], channels: ["Slack"], task: "linked" }),
+    ).toEqual([b]);
+    expect(conversations([a, b], { ...initialFilter, channels: ["WhatsApp"] })).toEqual([]);
   });
   it("isole les extraits des données de connexion", () => {
     expect(a.key).toBe("slack/a");
@@ -42,8 +44,8 @@ describe("Messages", () => {
 describe("Liens des échanges", () => {
   it("recherche le nom du carnet et le contexte, même sans accent", () => {
     const linked = { ...a, person: "Chloé", context: "Prêt", personId: "fiche", contextId: "pret" };
-    expect(conversations([a, linked], { ...initialFilter, term: "chloe pret", contextId: "pret", personId: "fiche" })).toEqual([linked]);
-    expect(conversations([linked], { ...initialFilter, personId: "autre" })).toEqual([]);
+    expect(conversations([a, linked], { ...initialFilter, term: "chloe pret", projects: ["pret"], persons: ["fiche"] })).toEqual([linked]);
+    expect(conversations([linked], { ...initialFilter, persons: ["autre"] })).toEqual([]);
   });
   it("classe par échéance, puis par récence, sans date en dernier", () => {
     const older = { ...a, due: "2027-01-01" };

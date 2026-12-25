@@ -15,6 +15,7 @@ import {
 import { addManualObservation, manualObservationSchema, removeObservation } from "../domains/health/observations";
 import { deviceSchema, eraseOriginObservations, eraseOriginSchema, removeDevice, saveDevice } from "../domains/health/devices";
 import { saveSleepEnvironment, sleepEnvironmentSchema } from "../domains/health/sleep-environment";
+import { saveTodayTiles, todayTilesSchema } from "../domains/health/today-tiles";
 import { fileImportSchema, runFileImport } from "../domains/health/file-import";
 import { addShoppingItem, clearDoneShopping, removeShoppingItem, setShoppingDone, shoppingInputSchema } from "../domains/health/shopping";
 import { confirmSlot, intakeInputSchema, recordIntake, skipSlot, slotInputSchema } from "../domains/health/intakes";
@@ -445,6 +446,15 @@ export const saveSleepEnvironmentAction = defineAction({
   effect: "update",
   input: sleepEnvironmentSchema,
   run: (ctx, input) => saveSleepEnvironment(ctx.db, input, ctx.actor),
+});
+
+export const saveTodayTilesAction = defineAction({
+  ...health,
+  name: "health.today_tiles.save",
+  summary: "Choisir les mesures de santé montrées sur Aujourd'hui",
+  effect: "update",
+  input: todayTilesSchema,
+  run: (ctx, input) => saveTodayTiles(ctx.db, input, ctx.actor),
 });
 
 export const importFileAction = defineAction({

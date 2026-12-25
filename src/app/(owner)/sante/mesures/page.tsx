@@ -23,6 +23,9 @@ import {
 import { formatHours, formatMetric, type ScalarMetricKind } from "@/domains/health/measures";
 import { earliestHealthDay, readMetric } from "@/domains/health/metrics";
 import { resolvePeriod, type PresetKey } from "@/domains/health/periods";
+import { getTodayTiles } from "@/domains/health/today-tiles";
+import { HEALTH_TILES, MAX_HEALTH_TILES } from "@/lib/health-tiles";
+import { TodayTilesForm } from "@/components/health/today-tiles-form";
 import { afterSessionSplit, MIN_DAYS_PER_GROUP } from "@/domains/health/session-recovery";
 import { workoutFacts } from "@/domains/sport/workouts";
 import { getSleepEnvironment, MIN_NIGHTS_PER_HALF, nightHalves, sleepEnvironmentReport } from "@/domains/health/sleep-environment";
@@ -267,6 +270,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
     },
   ].flatMap((r) => (r.split ? [{ ...r, split: r.split }] : []));
   const sessionDaysInPeriod = [...sessionDays].filter((day) => day >= chartFrom && day <= chartTo).length;
+  const todayTiles = await getTodayTiles(pool);
   const ONE = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 1 });
   const byKind = new Map(SCALARS.map((s, i) => [s.kind, new Map(scalars[i]!.map((p) => [p.day, p.value]))]));
   const sleepByDay = new Map(sleep.map((p) => [p.day, p.value]));
@@ -318,6 +322,7 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           ["t-seances", "Séances et récupération"],
           ["t-observations", "Observations"],
           ["t-saisie", "Saisir une mesure"],
+          ["t-tuiles", "Tuiles d'Aujourd'hui"],
           ["t-jours", "30 derniers jours"],
         ].map(([id, label]) => (
           <a key={id} className="lnk" href={`#${id}`}>
@@ -761,6 +766,22 @@ export default async function MeasuresPage({ searchParams }: { searchParams: Pro
           </ul>
         </section>
       )}
+
+      <section className="panel stack" aria-labelledby="t-tuiles">
+        <h2 id="t-tuiles" className="lbl">
+          <span>Tuiles d&apos;Aujourd&apos;hui</span>
+          <b>{todayTiles.length}</b>
+        </h2>
+        <p className="tiny soft">
+          Les mesures montrées dans « Santé générale » sur <Link href="/">Aujourd&apos;hui</Link>, après reconfirmation. Six au plus : la
+          grille est en 3 × 2.
+        </p>
+        <TodayTilesForm
+          options={HEALTH_TILES.map((t) => ({ kind: t.kind, label: t.label }))}
+          selected={todayTiles}
+          max={MAX_HEALTH_TILES}
+        />
+      </section>
 
       <section className="panel stack" aria-labelledby="t-saisie">
         <h2 id="t-saisie" className="lbl">

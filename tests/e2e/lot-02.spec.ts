@@ -712,7 +712,7 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « À traiter », une
   await page.goto("/messages");
   const inbox = page.getByRole("region", { name: "Conversations" });
   await inbox.getByRole("button", { name: "Filtres" }).click();
-  await inbox.getByLabel("Type").selectOption("dm");
+  await inbox.getByRole("checkbox", { name: "Messages privés" }).check();
   await inbox.getByRole("button", { name: /Léa Témoin/ }).click();
   // MSG9 : le brouillon de réponse est propre à chaque conversation (il ne passe jamais à la suivante).
   const reply = page.getByRole("textbox", { name: /^Message à Léa Témoin · Slack/ });
@@ -720,7 +720,8 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « À traiter », une
   await expect(page.getByRole("status").filter({ hasText: "Brouillon enregistré." })).toBeVisible();
   const back = page.getByRole("button", { name: "← Conversations" });
   if (await back.isVisible()) await back.click();
-  await inbox.getByLabel("Type").selectOption("mention");
+  await inbox.getByRole("checkbox", { name: "Messages privés" }).uncheck();
+  await inbox.getByRole("checkbox", { name: "Mentions" }).check();
   await inbox.getByRole("button", { name: /Léa Témoin/ }).click();
   await expect(reply).toHaveValue("");
   await page.goto("/");

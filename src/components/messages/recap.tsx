@@ -27,6 +27,7 @@ export type RecapView = {
     threadId: string | null;
     title: string;
     photo: string | null;
+    members: string[];
     platform: string;
     group: boolean;
     lastAt: string;
@@ -62,6 +63,7 @@ export function MessageRecap({
   recap,
   latest,
   relay,
+  keep,
   onOpen,
   onReply,
 }: {
@@ -71,6 +73,8 @@ export function MessageRecap({
   latest: RecapView;
   /** La dernière relève, et si elle est en retard : « rien de neuf » ne se confond pas avec « source hors ligne ». */
   relay: { lastSeen: string | null; late: boolean };
+  /** Les conversations retenues par les filtres de la liste (16B) ; absent : aucun filtre. */
+  keep?: ReadonlySet<string>;
   onOpen: (key: string) => boolean;
   /** MSG9 : ouvre l'éditeur de réponse de cette conversation, sans rien transmettre. */
   onReply?: (key: string) => boolean;
@@ -80,13 +84,18 @@ export function MessageRecap({
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const { busy, error, notice, run } = useAction();
   const sent = useRef(false);
+  const filtered = Boolean(keep);
   const root = useRef<HTMLElement>(null);
   // Arrivés depuis l'affichage du lot : un repère discret, jamais une carte qui bouge sous le pointeur.
-  const newer = latest.cards.filter((c) => new Date(c.lastAt) > new Date(lot.until)).length;
+  const kept = (cards: RecapView["cards"]) => (keep ? cards.filter((c) => keep.has(c.key)) : cards);
+  const scoped = kept(lot.cards);
+  const newer = kept(latest.cards).filter((c) => new Date(c.lastAt) > new Date(lot.until)).length;
 
   useEffect(() => {
     // Le premier accès (24 h proposées) pose aussi le premier repère : sans lui, chaque ouverture resterait un « premier accès ».
     if ((lot.period !== "depuis" && !lot.firstVisit) || sent.current) return;
+    // Un résumé filtré ne fait pas avancer le repère : ce qu'il masque n'a pas été vu.
+    if (filtered) return;
     const node = root.current;
     if (!node) return;
     let timer: number | undefined;
@@ -113,15 +122,19 @@ export function MessageRecap({
       observer.disconnect();
       document.removeEventListener("visibilitychange", arm);
     };
-  }, [lot]);
+  }, [lot, filtered]);
 
   const cards =
-    filter === "a-repondre"
-      ? lot.cards.filter((c) => c.answered === false)
-      : filter === "mentions"
-        ? lot.cards.filter((c) => c.mention)
-        : lot.cards;
-  const entryIds = lot.cards.flatMap((c) => c.entryIds);
+    filter === "a-repondre" ? scoped.filter((c) => c.answered === false) : filter === "mentions" ? scoped.filter((c) => c.mention) : scoped;
+  // Avec un filtre, « marquer lus » et les nombres ne portent que sur ce qui est montré.
+  const entryIds = scoped.flatMap((c) => c.entryIds);
+  const totals = keep
+    ? {
+        conversations: scoped.length,
+        incoming: scoped.reduce((n, c) => n + c.incoming, 0),
+        awaitingReply: scoped.filter((c) => c.answered === false).length,
+      }
+    : lot;
   const periodLabel = lot.firstVisit
     ? "Dernières 24 heures"
     : lot.period === "precedent"
@@ -166,15 +179,16 @@ export function MessageRecap({
       {/* La synthèse générale : des faits comptés, chaque indicateur ouvre son sous-ensemble. */}
       <p className="recap-overview">
         <button type="button" className="link-button" onClick={() => setFilter("toutes")}>
-          {lot.conversations} conversation{lot.conversations > 1 ? "s" : ""}
+          {totals.conversations} conversation{totals.conversations > 1 ? "s" : ""}
         </button>{" "}
-        · {lot.incoming} message{lot.incoming > 1 ? "s" : ""} reçu{lot.incoming > 1 ? "s" : ""} ·{" "}
+        · {totals.incoming} message{totals.incoming > 1 ? "s" : ""} reçu{totals.incoming > 1 ? "s" : ""} ·{" "}
         <button type="button" className="link-button" onClick={() => setFilter("a-repondre")}>
-          {lot.awaitingReply} attend{lot.awaitingReply > 1 ? "ent" : ""} ta réponse
+          {totals.awaitingReply} attend{totals.awaitingReply > 1 ? "ent" : ""} ta réponse
         </button>
       </p>
       <p className="tiny muted">
-        Résumé fait d&apos;extraits : aucune IA n&apos;a lu ces messages. Les compteurs portent sur toute la période affichée.
+        Résumé fait d&apos;extraits : aucune IA n&apos;a lu ces messages. Les compteurs portent sur toute la période affichée
+        {keep ? ", avec les filtres de la liste" : ""}.
       </p>
 
       <div className="cluster recap-filters">
@@ -227,7 +241,7 @@ export function MessageRecap({
             return (
               <li key={c.key} className="recap-card">
                 <div className="recap-card-head">
-                  <Avatar name={c.title} photo={c.photo} channel={c.platform} />
+                  <Avatar name={c.title} photo={c.photo} members={c.members} channel={c.platform} />
                   <div className="grow" style={{ minWidth: 0 }}>
                     <h3 className="recap-card-title truncate">{c.title}</h3>
                     <p className="tiny muted">

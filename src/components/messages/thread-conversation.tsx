@@ -4,6 +4,7 @@ import { ThreadDecisions } from "../engagements/decisions";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "../dialog";
+import { Avatar } from "../hud";
 import { TransformDialog } from "../transform/transform-dialog";
 import { useAction, Feedback } from "../use-action";
 import { api } from "../use-api";
@@ -500,7 +501,12 @@ export function ThreadConversation({
                 data-follow={sameAsPrevious || undefined}
                 data-match={matched || undefined}
               >
-                {group && e.direction === "in" && !sameAsPrevious && e.author && <p className="msg-author">{e.author}</p>}
+                {group && e.direction === "in" && !sameAsPrevious && e.author && (
+                  <p className="msg-author">
+                    <Avatar name={e.author} size={24} />
+                    {e.author}
+                  </p>
+                )}
                 <Bubble
                   gestures={gestures}
                   disabled={e.deleted}
@@ -835,7 +841,9 @@ function ThreadInfos({
             (authors.length ? (
               <ul className="list">
                 {authors.map((a) => (
-                  <li key={a}>{a}</li>
+                  <li key={a} className="cluster">
+                    <Avatar name={a} size={32} /> {a}
+                  </li>
                 ))}
                 <li className="muted">Vous</li>
               </ul>
