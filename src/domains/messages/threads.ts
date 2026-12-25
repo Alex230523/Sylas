@@ -3,7 +3,10 @@ import { z } from "zod";
 import type { Actor } from "../../lib/audit/audit";
 import { decryptField, encryptField, keyedDigest, keyedDigests, type Keyring } from "../../lib/crypto/field-encryption";
 import { reconcileOutgoingEntry } from "./compose";
-import { ENTRY_CONTEXT } from "./contexts";
+import { ENTRY_CONTEXT, THREAD_CONTEXT } from "./contexts";
+import { entrySortKey } from "./sort-key";
+
+export { entrySortKey };
 import { inProjectSql } from "./projects";
 import { quotedEntries, type Quoted } from "./quotes";
 import { withTransaction, type Queryable } from "../../lib/db";
@@ -67,6 +70,8 @@ export type IncomingEntry = {
   edited?: string;
   deleted?: boolean;
   replyTo?: string;
+  /** Racine du fil de réponses où ce message est écrit (Slack, 16A). */
+  threadRoot?: string;
   /** Empreinte du contrat 1 (`sha256([compte, conversation, message])`) : rattache l'ancien message isolé. */
   legacy?: string;
 };
@@ -142,25 +147,9 @@ export function relayBatch(input: z.infer<typeof relayBatchInput>): ThreadBatch 
   };
 }
 
-/**
- * Ordre stable : une clé numérique de la source est complétée à gauche (« 9 » passe avant « 10 ») ;
- * sans clé, l'heure ISO puis l'identifiant départagent deux messages de la même seconde.
- */
-export function entrySortKey(entry: Pick<IncomingEntry, "sortKey" | "timestamp" | "id">): string {
-  const key = entry.sortKey?.trim();
-  if (key && /^\d{1,40}$/.test(key)) return key.padStart(40, "0").slice(-40);
-  if (key && /^\d{1,20}\.\d{1,9}$/.test(key)) {
-    const [whole, fraction] = key.split(".");
-    return `${whole!.padStart(20, "0")}.${fraction!.padEnd(9, "0")}`;
-  }
-  if (key) return `k${key}`.slice(0, 120);
-  return `t${new Date(entry.timestamp).toISOString()}#${entry.id}`.slice(0, 120);
-}
-
 type StoredContent = { author: string | null; text: string; media: EntryMedia[]; replyTo: string | null };
 
 const ACCOUNT_CONTEXT = (source: ThreadSource) => `message_accounts/${source}`;
-const THREAD_CONTEXT = "message_threads/native";
 
 export type IngestResult = {
   created: number;
@@ -224,6 +213,20 @@ export async function ingestThreads(db: Queryable, keys: Keyring, batch: ThreadB
         if (!thread.excluded && key > (reached.get(thread.id) ?? "")) reached.set(thread.id, key);
       }
       for (const [threadId, key] of reached)
+        await client.query(
+          `UPDATE message_threads SET read_sort_key = $2, read_at = now() WHERE id = $1 AND (read_sort_key IS NULL OR read_sort_key < $2)`,
+          [threadId, key],
+        );
+    }
+    // Slack ne dit pas ce qui est lu : quand Alex y a répondu, il avait lu ce qui précède (16A).
+    if (batch.source === "slack" && !batch.backfill) {
+      const answered = new Map<string, string>();
+      for (const entry of batch.entries.filter((e) => e.outgoing)) {
+        const { id } = threads.get(entry.chat)!;
+        const key = entrySortKey(entry);
+        if (key > (answered.get(id) ?? "")) answered.set(id, key);
+      }
+      for (const [threadId, key] of answered)
         await client.query(
           `UPDATE message_threads SET read_sort_key = $2, read_at = now() WHERE id = $1 AND (read_sort_key IS NULL OR read_sort_key < $2)`,
           [threadId, key],
@@ -383,8 +386,8 @@ async function applyEntry(
     if (entry.deleted) return "ignored";
     const id = randomUUID();
     await db.query(
-      `INSERT INTO message_entries (id, thread_id, native_key, direction, content_encrypted, kind, sent_at, sort_key, text_length, truncated, edited_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      `INSERT INTO message_entries (id, thread_id, native_key, direction, content_encrypted, kind, sent_at, sort_key, text_length, truncated, edited_at, thread_root_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         id,
         threadId,
@@ -397,6 +400,7 @@ async function applyEntry(
         entry.length ?? [...entry.text].length,
         entry.truncated ?? false,
         entry.edited ?? null,
+        entry.threadRoot ? keyedDigest(keys, entry.threadRoot, ENTRY_CONTEXT) : null,
       ],
     );
     // MSG9 : l'écho d'un message envoyé depuis SYLAS confirme l'envoi et rejoint sa bulle locale.
@@ -679,7 +683,7 @@ export async function threadsForProject(
          FROM (SELECT t.id, t.title_encrypted AS title, i.title AS person, a.platform, t.kind <> 'direct' AS grouped, t.last_message_at AS at,
                       t.read_sort_key AS cursor, count(*) OVER (PARTITION BY t.kind <> 'direct')::int AS total,
                       row_number() OVER (PARTITION BY t.kind <> 'direct' ORDER BY t.last_message_at DESC NULLS LAST, t.id) AS rank
-                 FROM message_threads t JOIN message_accounts a ON a.id = t.account_id AND a.source = 'beeper'
+                 FROM message_threads t JOIN message_accounts a ON a.id = t.account_id
                  LEFT JOIN items i ON i.id = t.person_id AND i.archived_at IS NULL
                 WHERE t.excluded_at IS NULL AND t.archived_at IS NULL AND ${inProjectSql("$1")}) x
         WHERE x.rank <= $2 ORDER BY x.rank`,
@@ -726,8 +730,58 @@ export type ThreadEntry = {
   quoted: Quoted | null;
   /** Dans « Messages enregistrés ». */
   saved: boolean;
+  /** Réponses gardées dans le fil ouvert par ce message (Slack, 16A). */
+  replies: number;
   sortKey: string;
 };
+
+type EntryRow = {
+  id: string;
+  direction: "in" | "out";
+  content_encrypted: string;
+  kind: "text" | "media" | "other";
+  sent_at: Date;
+  edited_at: Date | null;
+  deleted_at: Date | null;
+  truncated: boolean;
+  text_length: number;
+  sort_key: string;
+  saved: boolean;
+  replies: number;
+};
+const ENTRY_COLUMNS = `e.id, e.direction, e.content_encrypted, e.kind, e.sent_at, e.edited_at, e.deleted_at, e.truncated, e.text_length, e.sort_key,
+    EXISTS (SELECT 1 FROM message_saved_entries s WHERE s.entry_id = e.id) AS saved,
+    (SELECT count(*)::int FROM message_entries r WHERE r.thread_id = e.thread_id AND r.thread_root_key = e.native_key AND r.deleted_at IS NULL) AS replies`;
+
+async function readEntries(db: Queryable, keys: Keyring, threadId: string, rows: readonly EntryRow[]): Promise<ThreadEntry[]> {
+  const entries = rows.map((row) => {
+    const content = JSON.parse(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as StoredContent;
+    return {
+      id: row.id,
+      direction: row.direction,
+      author: content.author,
+      text: content.text,
+      media: content.media,
+      kind: row.kind,
+      sentAt: row.sent_at,
+      editedAt: row.edited_at,
+      deleted: row.deleted_at !== null,
+      truncated: row.truncated,
+      textLength: row.text_length,
+      replyTo: content.replyTo,
+      saved: row.saved,
+      replies: row.replies,
+      sortKey: row.sort_key,
+    };
+  });
+  const quoted = await quotedEntries(
+    db,
+    keys,
+    threadId,
+    entries.map((e) => e.replyTo),
+  );
+  return entries.map((e) => ({ ...e, quoted: (e.replyTo && quoted.get(e.replyTo)) || null }));
+}
 
 /**
  * Une page de messages d'un fil, dans l'ordre chronologique. Sans curseur : les plus récents ;
@@ -741,59 +795,43 @@ export async function threadEntries(
 ): Promise<{ entries: ThreadEntry[]; hasMore: boolean }> {
   const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
   const rows = (
-    await db.query<{
-      id: string;
-      direction: "in" | "out";
-      content_encrypted: string;
-      kind: "text" | "media" | "other";
-      sent_at: Date;
-      edited_at: Date | null;
-      deleted_at: Date | null;
-      truncated: boolean;
-      text_length: number;
-      sort_key: string;
-      saved: boolean;
-    }>(
-      `SELECT id, direction, content_encrypted, kind, sent_at, edited_at, deleted_at, truncated, text_length, sort_key,
-              EXISTS (SELECT 1 FROM message_saved_entries s WHERE s.entry_id = message_entries.id) AS saved
-         FROM message_entries
-        WHERE thread_id = $1 AND ($2::text IS NULL OR (sort_key, id) < ($2, $3::uuid))
-        ORDER BY sort_key DESC, id DESC LIMIT $4`,
+    await db.query<EntryRow>(
+      `SELECT ${ENTRY_COLUMNS} FROM message_entries e
+        WHERE e.thread_id = $1 AND ($2::text IS NULL OR (e.sort_key, e.id) < ($2, $3::uuid))
+        ORDER BY e.sort_key DESC, e.id DESC LIMIT $4`,
       [threadId, options.before?.sortKey ?? null, options.before?.id ?? null, limit + 1],
     )
   ).rows;
-  const entries = rows
-    .slice(0, limit)
-    .reverse()
-    .map((row) => {
-      const content = JSON.parse(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as StoredContent;
-      return {
-        id: row.id,
-        direction: row.direction,
-        author: content.author,
-        text: content.text,
-        media: content.media,
-        kind: row.kind,
-        sentAt: row.sent_at,
-        editedAt: row.edited_at,
-        deleted: row.deleted_at !== null,
-        truncated: row.truncated,
-        textLength: row.text_length,
-        replyTo: content.replyTo,
-        saved: row.saved,
-        sortKey: row.sort_key,
-      };
-    });
-  const quoted = await quotedEntries(
-    db,
-    keys,
-    threadId,
-    entries.map((e) => e.replyTo),
-  );
-  return {
-    entries: entries.map((e) => ({ ...e, quoted: (e.replyTo && quoted.get(e.replyTo)) || null })),
-    hasMore: rows.length > limit,
-  };
+  return { entries: await readEntries(db, keys, threadId, rows.slice(0, limit).reverse()), hasMore: rows.length > limit };
+}
+
+const SUB_THREAD_LIMIT = 300;
+
+/** Un fil de réponses Slack (MSG7, étape 16A), depuis sa racine ou l'une de ses réponses : la racine, puis les réponses. */
+export async function subThread(
+  db: Queryable,
+  keys: Keyring,
+  threadId: string,
+  entryId: string,
+): Promise<{ root: ThreadEntry | null; replies: ThreadEntry[]; partial: boolean }> {
+  const found = (
+    await db.query<{ root: string }>(
+      "SELECT coalesce(thread_root_key, native_key) AS root FROM message_entries WHERE id = $1 AND thread_id = $2",
+      [entryId, threadId],
+    )
+  ).rows[0];
+  if (!found) throw new AppError("NOT_FOUND", "Message introuvable dans cette conversation.");
+  const rows = (
+    await db.query<EntryRow & { is_root: boolean }>(
+      `SELECT ${ENTRY_COLUMNS}, e.native_key = $2 AS is_root FROM message_entries e
+        WHERE e.thread_id = $1 AND (e.native_key = $2 OR e.thread_root_key = $2)
+        ORDER BY e.native_key = $2 DESC, e.sort_key, e.id LIMIT ${SUB_THREAD_LIMIT + 1}`,
+      [threadId, found.root],
+    )
+  ).rows;
+  const entries = await readEntries(db, keys, threadId, rows.slice(0, SUB_THREAD_LIMIT));
+  const hasRoot = Boolean(rows[0]?.is_root);
+  return { root: hasRoot ? entries[0]! : null, replies: hasRoot ? entries.slice(1) : entries, partial: rows.length > SUB_THREAD_LIMIT };
 }
 
 // ── Réglages : exclusion, mode privé, copie locale ──────────────────────

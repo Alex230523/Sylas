@@ -3,3 +3,4 @@
  * (`compose.ts`) : une empreinte calculée d'un côté doit se retrouver de l'autre.
  */
 export const ENTRY_CONTEXT = "message_entries/native";
+export const THREAD_CONTEXT = "message_threads/native";

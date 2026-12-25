@@ -499,7 +499,7 @@ export function MessageInbox({
                 handle={composer}
               />
               <MessageLinks key={active.key + "/" + active.revision} item={active} contacts={contacts} contexts={contexts} />
-              {active.channel !== "Slack" && (
+              {(active.channel !== "Slack" || (active.threadId && !active.waiting)) && (
                 <div className="cluster">
                   <a className="btn" href={active.link} target="_blank" rel="noopener noreferrer">
                     Ouvrir {active.channel}
@@ -508,7 +508,7 @@ export function MessageInbox({
                   {!active.key.startsWith("thread/") && <RemoveShared key={active.key} id={active.sourceId} />}
                 </div>
               )}
-              {active.channel === "Slack" && (
+              {active.channel === "Slack" && (!active.threadId || active.waiting) && (
                 <SlackWaitingActions
                   key={active.key}
                   label={active.sender}

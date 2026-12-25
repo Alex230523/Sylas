@@ -188,26 +188,34 @@ export async function closeThreadAlert(db: Queryable, threadId: string): Promise
   await db.query("UPDATE notifications SET read_at = now() WHERE dedupe_key = $1 AND read_at IS NULL", [threadAlertKey(threadId)]);
 }
 
-/** Slack n'a pas de fil ouvert dans SYLAS : la décision se prend avec le contact et le projet choisis sur l'échange. */
+/** Un échange Slack : les règles de sa conversation s'il en a une (message privé), sinon le contact et le projet choisis. */
 export async function slackAlertAllowed(db: Queryable, waitingIds: readonly string[], now = new Date()): Promise<boolean> {
   if (!waitingIds.length) return false;
   const settings = await alertSettings(db);
   const rules = await listAlertRules(db);
   const quiet = await quietNow(db, now, settings);
-  const rows = await db.query<{ kind: string; person_id: string | null; context_id: string | null }>(
-    "SELECT kind, person_id, context_id FROM slack_waiting WHERE id = ANY($1::text[]) AND status = 'waiting'",
+  const rows = await db.query<{
+    kind: string;
+    person_id: string | null;
+    context_id: string | null;
+    thread_id: string | null;
+    private: boolean;
+    excluded: boolean;
+  }>(
+    `SELECT w.kind, w.person_id, w.context_id, w.thread_id, coalesce(t.private_mode, false) AS private, t.excluded_at IS NOT NULL AS excluded
+       FROM slack_waiting w LEFT JOIN message_threads t ON t.id = w.thread_id WHERE w.id = ANY($1::text[]) AND w.status = 'waiting'`,
     [waitingIds],
   );
   return rows.rows.some(
     (r) =>
       decideAlert(
         {
-          threadId: null,
+          threadId: r.thread_id,
           personId: r.person_id,
           contextId: r.context_id,
           platform: "Slack",
-          privateMode: false,
-          excluded: false,
+          privateMode: r.private,
+          excluded: r.excluded,
           direct: r.kind === "dm",
         },
         rules,
