@@ -29,6 +29,7 @@ import { importRides } from "../domains/travel/rides";
 import { reviewCustomizationSchema, saveReviewCustomization, yearSchema } from "../domains/travel/year-review-store";
 import { shareTrip, tripShareSchema } from "../domains/travel/shared-trips";
 import { addTrainRoute, homeStationSchema, removeTrainRoute, setHomeStation, trainRouteInputSchema } from "../domains/travel/trains";
+import { createWish, planWish, removeWish, saveWish, wishCreateSchema, wishInputSchema, wishPlanSchema } from "../domains/travel/wishes";
 import { defineAction } from "./action";
 
 /**
@@ -360,4 +361,49 @@ export const mapColorsAction = defineAction({
   agents: "forbidden",
   input: mapColorsInput,
   run: ({ db, actor }, input) => saveMapColors(db, input, actor),
+});
+
+/**
+ * Atlas, lot 14 : la liste de souhaits. Noter une envie et son détail, c'est
+ * « préparer » : une IA le fait seule. En faire un voyage ou la retirer demande
+ * la validation d'Alex.
+ */
+export const createWishAction = defineAction({
+  name: "travel.wish.create",
+  module: "voyages",
+  summary: "Ajouter un souhait de voyage (un lieu où aller un jour, avec priorité, saison, durée et budget)",
+  effect: "create",
+  agents: "autonomous",
+  input: wishCreateSchema,
+  run: async ({ db, actor }, input) => ({ id: await createWish(db, input, actor) }),
+});
+
+export const saveWishAction = defineAction({
+  name: "travel.wish.save",
+  module: "voyages",
+  summary: "Enregistrer le détail d'un souhait de voyage (priorité, saison, année, durée, budget, épargne, envies)",
+  effect: "update",
+  agents: "autonomous",
+  input: z.object({ id, wish: wishInputSchema }),
+  run: ({ db, actor }, input) => saveWish(db, input.id, input.wish, actor),
+});
+
+export const removeWishAction = defineAction({
+  name: "travel.wish.remove",
+  module: "voyages",
+  summary: "Retirer un lieu des souhaits de voyage (son détail est effacé, le lieu reste)",
+  effect: "delete",
+  agents: "validation",
+  input: z.object({ id }),
+  run: ({ db, actor }, input) => removeWish(db, input.id, actor),
+});
+
+export const planWishAction = defineAction({
+  name: "travel.wish.plan",
+  module: "voyages",
+  summary: "Faire d'un souhait un voyage (crée le voyage avec ce lieu pour étape)",
+  effect: "create",
+  agents: "validation",
+  input: z.object({ id, plan: wishPlanSchema }),
+  run: async ({ db, actor }, input) => ({ id: await planWish(db, input.id, input.plan, actor) }),
 });

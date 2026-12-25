@@ -3,12 +3,15 @@ import { notFound } from "next/navigation";
 import { formatDayYear } from "@/components/format";
 import { Empty, Panel } from "@/components/hud";
 import { PlaceActions, PlacePresenceActions } from "@/components/memory/place-forms";
+import { WishForm, WishPlanForm } from "@/components/travel/wish-forms";
 import { localDate } from "@/lib/time";
 import { countriesByName, countryName } from "@/domains/travel/countries";
 import { PLACE_KIND_LABELS } from "@/domains/travel/format";
 import { LINK_KIND_LABELS, travelNetwork } from "@/domains/travel/network";
 import { normName } from "@/domains/travel/pin-traveler";
 import { placeCard } from "@/domains/travel/place-card";
+import { WISH_STAGE_LABELS, wishHistory } from "@/domains/travel/wish-compare";
+import { getWish } from "@/domains/travel/wishes";
 import { getPool } from "@/server/runtime";
 import { requireOwnerPage } from "@/server/session";
 
@@ -54,6 +57,10 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
           : place.presence === "to_confirm"
             ? "À confirmer"
             : "Sans visite";
+  const wish = await getWish(pool, place.id, today);
+  // Un lieu sans visite peut devenir un souhait ; un lieu visité ne garde que le fil de son ancien souhait.
+  const wishable = !dated && place.presence !== "confirmed";
+  const emptyWish = { priority: null, season: null, year: null, days: null, budgetCents: null, savedCents: null, activities: null };
   const located = place.latitude !== null && place.longitude !== null;
   const query = located ? `${place.latitude},${place.longitude}` : "";
 
@@ -160,6 +167,38 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
             </p>
           )}
         </Panel>
+
+        {(wish || wishable) && (
+          <Panel
+            id="souhait"
+            title={wish ? "Souhait" : "En faire un souhait"}
+            aside={wish ? <b>{WISH_STAGE_LABELS[wish.stage]}</b> : undefined}
+            span={12}
+          >
+            {wish && (
+              <p className="tiny" style={{ margin: 0 }}>
+                {wishHistory(wish)
+                  .map((step) => `${WISH_STAGE_LABELS[step.stage]}${step.on ? ` le ${formatDayYear(step.on)}` : ""}`)
+                  .join(" → ")}
+                {wish.trip && (
+                  <>
+                    {" "}
+                    · <Link href={`/voyages/${wish.trip.id}`}>Ouvrir le voyage</Link>
+                  </>
+                )}{" "}
+                · <Link href="/voyages/souhaits">Tous les souhaits</Link>
+              </p>
+            )}
+            {wishable ? (
+              <>
+                <WishForm placeId={place.id} wish={wish ?? emptyWish} year={Number(today.slice(0, 4))} removable={Boolean(wish)} />
+                {wish && !wish.trip && wish.stage === "wish" && <WishPlanForm placeId={place.id} today={today} />}
+              </>
+            ) : (
+              wish?.activities && <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{wish.activities}</p>
+            )}
+          </Panel>
+        )}
 
         {network.enabled && (
           <Panel id="personnes" title="Personnes" aside={<b>{byPerson.size}</b>} span={6}>
