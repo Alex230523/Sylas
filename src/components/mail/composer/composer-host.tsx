@@ -1,9 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { DOC_VERSION } from "@/domains/mail/compose-doc";
 import { api } from "../../use-api";
-import { ComposerWindow, formatRecipients, type ComposeContext, type ComposeInitial, type SaveState } from "./composer-window";
+import type { ComposeContext, ComposeInitial, SaveState } from "./composer-window";
+import { formatRecipients } from "./recipients";
+
+/**
+ * La fenêtre de rédaction (éditeur, contrôles avant envoi, schémas) pèse environ 170 Ko et ne sert que lorsqu'on
+ * écrit un mail : elle se charge à la première ouverture, pas sur chaque page (audit de vitesse du 25/12/2026).
+ */
+const ComposerWindow = dynamic(() => import("./composer-window").then((m) => m.ComposerWindow), { ssr: false });
 
 /**
  * L'hôte des fenêtres de rédaction (Communication V7, M11), posé une fois dans la coquille des pages privées : les
@@ -102,6 +109,8 @@ export function ComposerHost() {
     } else {
       const account = c.accounts[0];
       if (!account) throw new Error("aucun compte");
+      // Chargé ici, avec la fenêtre : ce module tire les schémas de validation.
+      const { DOC_VERSION } = await import("@/domains/mail/compose-doc");
       initial = {
         id: null,
         revision: 0,
