@@ -19,6 +19,16 @@ const stale = (p: Page) =>
     ),
   );
 
+/**
+ * Le filet n'écoute qu'une fois la page prise en main par React : une erreur envoyée juste après le chargement,
+ * avant ce moment, tombait dans le vide (échec vu une fois sur la suite complète, machine chargée).
+ */
+const ready = (p: Page) =>
+  p.waitForFunction(() => {
+    const side = document.querySelector("aside.side");
+    return !!side && Object.keys(side).some((key) => key.startsWith("__reactFiber"));
+  });
+
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({
     baseURL: E2E_BASE_URL,
@@ -57,10 +67,12 @@ test("un lien cliqué sur du code périmé mène quand même à sa page, sans fe
 
 test("sans lien cliqué, la page se recharge seule, une fois ; ensuite un avis, pas une alerte", async () => {
   await page.goto("/courses");
+  await ready(page);
   await page.evaluate(() => window.sessionStorage.clear());
   const reloaded = page.waitForEvent("load");
   await stale(page);
   await reloaded;
+  await ready(page);
   await expect(page.getByRole("heading", { name: "Liste de courses", level: 1 })).toBeVisible();
   // Tout de suite après : pas de boucle de rechargements. Un avis calme, avec le bouton.
   await stale(page);
@@ -74,6 +86,7 @@ test("sans lien cliqué, la page se recharge seule, une fois ; ensuite un avis, 
 
 test("pendant une saisie, rien n'est rechargé : la saisie reste", async () => {
   await page.goto("/courses");
+  await ready(page);
   await page.evaluate(() => window.sessionStorage.clear());
   const field = page.getByRole("textbox", { name: "À acheter" });
   await field.fill("Pain (saisie en cours)");
@@ -86,6 +99,7 @@ test("pendant une saisie, rien n'est rechargé : la saisie reste", async () => {
 
 test("un avis du navigateur sans conséquence n'ouvre rien ; une coupure de réseau n'est pas rouge", async () => {
   await page.goto("/courses");
+  await ready(page);
   await page.evaluate(() => {
     window.dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
     window.dispatchEvent(new ErrorEvent("error", { message: "Script error." }));
