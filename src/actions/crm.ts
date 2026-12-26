@@ -18,6 +18,8 @@ import {
   placementAnswerInput,
   proximityInput,
   mainGroupInput,
+  networkOrganizationInput,
+  showOrganization,
   setGroupImportance,
   setMainGroup,
   setProximity,
@@ -341,6 +343,17 @@ export const setMainGroupAction = defineAction({
   agents: "forbidden",
   input: mainGroupInput,
   run: ({ db, actor }, input) => setMainGroup(db, input, actor),
+});
+
+/** Montrer une organisation comme un groupe de la carte. */
+export const showOrganizationAction = defineAction({
+  name: "crm.network.organization",
+  module: "crm",
+  summary: "Montrer une organisation dans « Mon réseau », ou l'en retirer",
+  effect: "update",
+  agents: "forbidden",
+  input: networkOrganizationInput,
+  run: ({ db, actor }, input) => showOrganization(db, input, actor),
 });
 
 /** L'importance d'un groupe pour Alex, par dimension (personnelle, professionnelle, vie actuelle). */

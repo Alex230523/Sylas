@@ -18,6 +18,7 @@ import {
   LEVEL_LABEL,
   listGroupKey,
   orderGroups,
+  organizationGroupKey,
   placedLevel,
   PLACEMENT_QUESTIONS,
   placementQuestion,
@@ -57,12 +58,19 @@ export type NetworkNode = {
   mainGroup?: string | null;
   families: string[];
   projects: string[];
+  /** Organisations en cours, d'après sa fiche. */
+  organizations?: { id: string; label: string }[];
+  /** Jours depuis le dernier échange ou la dernière rencontre confirmée ; null : aucun connu. */
+  contactDays?: number | null;
   detail: string | null;
   lastMet: string | null;
   reasons: string[];
   missing: string[];
   suggestedLevel: Level | null;
 };
+
+/** Ce que les filtres de la carte lisent, pour une bulle comme pour une personne hors de la carte. */
+export type NetworkFacets = Pick<NetworkNode, "label" | "groups" | "families" | "projects" | "organizations" | "contactDays">;
 
 export type NetworkEdge = { id: string; a: string; b: string; text: string; detail: string; ended: boolean };
 export type NetworkZone = { key: string; label: string; count: number; path: string; labelX: number; labelY: number };
@@ -77,17 +85,22 @@ export type NetworkView = {
   groups: { key: string; label: string; importance: Partial<Record<Dimension, Importance>> }[];
   projects: { id: string; label: string; color: string }[];
   /** Personnes sur la couronne extérieure ou sans données : comptées par groupe, listées sans être dessinées. */
-  periphery: { id: string; label: string; level: Level | null; group: string }[];
+  periphery: ({ id: string; label: string; level: Level | null; group: string } & NetworkFacets)[];
   rings: { level: Level; radius: number; label: string }[];
   /** Les groupes d'Alex, même vides, et ses autres listes manuelles, à montrer sur la carte s'il veut (16E). */
   circles: NetworkCircle[];
   otherLists: { id: string; name: string; count: number }[];
+  /** Organisations d'au moins une personne (16F). */
+  organizations: NetworkOrganization[];
   /** Trois questions au plus sur des places (16C). */
   questions: { personId: string; question: PlacementQuestion; level: Level; text: string }[];
 };
 
 /** Un groupe d'Alex et ses membres ; `shown` : dessiné sur la carte (couronnes 1 à 4). */
 export type NetworkCircle = { key: string; listId: string; name: string; members: { id: string; label: string; shown: boolean }[] };
+
+/** Une organisation et ses membres d'après les fiches ; `onNetwork` : montrée comme un groupe. */
+export type NetworkOrganization = { id: string; name: string; onNetwork: boolean; members: NetworkCircle["members"] };
 
 const MAX_DRAWN = 150;
 const MAX_QUESTIONS = 3;
@@ -114,8 +127,11 @@ const placeOf = (row: PlaceRow | undefined): Point | null =>
   row && row.map_x !== null && row.map_y !== null ? { x: row.map_x, y: row.map_y } : null;
 
 /** Les signaux et les groupes de chaque personne (lecture seule). */
+const daysSince = (today: number, dates: (Date | null | undefined)[]) =>
+  Math.min(...dates.flatMap((d) => (d ? [Math.round((today - Date.parse(localDate(d))) / 86_400_000)] : [])));
+
 async function collectSignals(db: Queryable, now: Date) {
-  const [people, roles, links, exchanges, met, network, contexts, lists] = await Promise.all([
+  const [people, roles, links, exchanges, met, network, contexts, lists, organizations] = await Promise.all([
     db.query<PersonRow>(
       `SELECT p.item_id, i.title, p.job_title, p.organization, p.important, p.tags, i.context_id
          FROM crm_people p JOIN items i ON i.id = p.item_id
@@ -187,6 +203,16 @@ async function collectSignals(db: Queryable, now: Date) {
          FROM crm_lists l LEFT JOIN crm_list_members m ON m.list_id = l.id
         WHERE l.kind = 'manual' GROUP BY l.id ORDER BY lower(l.name), l.id`,
     ),
+    // Comme le filtre « Organisation » de l'annuaire : le champ de la fiche ou une affiliation en cours.
+    db.query<{ id: string; name: string; on_network: boolean; members: string[] }>(
+      `SELECT o.item_id AS id, i.title AS name, o.on_network, array_agg(m.person) AS members
+         FROM crm_organizations o JOIN items i ON i.id = o.item_id
+         JOIN (SELECT from_item_id AS person, to_item_id AS org FROM item_links WHERE relation = 'member_of'
+               UNION
+               SELECT person_item_id, organization_item_id FROM crm_affiliations WHERE status = 'current' AND validation = 'validated') m
+           ON m.org = o.item_id
+        WHERE i.archived_at IS NULL GROUP BY o.item_id, i.title, o.on_network ORDER BY lower(i.title), o.item_id`,
+    ),
   ]);
   const photos = await photosOf(
     db,
@@ -207,10 +233,22 @@ async function collectSignals(db: Queryable, now: Date) {
   const circlesOf = new Map<string, string[]>();
   for (const l of circles) for (const m of l.members) circlesOf.set(m, [...(circlesOf.get(m) ?? []), listGroupKey(l.id)]);
 
+  const organizationsOf = new Map<string, { id: string; label: string }[]>();
+  for (const o of organizations.rows)
+    for (const m of o.members) {
+      organizationsOf.set(m, [...(organizationsOf.get(m) ?? []), { id: o.id, label: o.name }]);
+      if (o.on_network) circlesOf.set(m, [...(circlesOf.get(m) ?? []), organizationGroupKey(o.id)]);
+    }
+  const today = Date.parse(localDate(now));
+
   return {
     projects,
     lists: lists.rows,
-    circleNames: new Map(circles.map((l) => [listGroupKey(l.id), l.name])),
+    organizations: organizations.rows,
+    circleNames: new Map([
+      ...circles.map((l) => [listGroupKey(l.id), l.name] as const),
+      ...organizations.rows.filter((o) => o.on_network).map((o) => [organizationGroupKey(o.id), o.name] as const),
+    ]),
     people: people.rows.map((p) => {
       const groups = new Set<string>();
       const families = new Set<string>();
@@ -274,6 +312,8 @@ async function collectSignals(db: Queryable, now: Date) {
         mainGroup,
         families: [...families],
         projects: [...personProjects],
+        organizations: organizationsOf.get(p.item_id) ?? [],
+        contactDays: ex?.last_at || m?.last_at ? daysSince(today, [ex?.last_at, m?.last_at]) : null,
         lastMet: m?.last_at ? localDate(m.last_at) : null,
         reasons,
       };
@@ -315,6 +355,8 @@ const nodeOf = (p: Awaited<ReturnType<typeof collectSignals>>["people"][number],
   mainGroup: p.mainGroup,
   families: p.families,
   projects: p.projects,
+  organizations: p.organizations,
+  contactDays: p.contactDays,
   detail: [p.row.job_title, p.row.organization].filter(Boolean).join(" · ") || null,
   lastMet: p.lastMet,
   reasons: p.reasons,
@@ -324,7 +366,7 @@ const nodeOf = (p: Awaited<ReturnType<typeof collectSignals>>["people"][number],
 
 /** « Mon réseau » : Alex au centre, couronnes 1 à 4 dessinées, la couronne 5 et « À préciser » comptées. */
 export async function myNetwork(db: Queryable, now = new Date()): Promise<NetworkView> {
-  const { people, projects, lists, circleNames } = await collectSignals(db, now);
+  const { people, projects, lists, organizations, circleNames } = await collectSignals(db, now);
   const projectLabels = new Map([...projects.values()].map((p) => [p.id, p.label]));
   const labelOf = (key: string) => circleLabel(key, projectLabels, circleNames);
   const groupOf = (p: (typeof people)[number]) => p.groups[0] ?? "sans-cercle";
@@ -369,7 +411,10 @@ export async function myNetwork(db: Queryable, now = new Date()): Promise<Networ
   const importance = await groupImportance(db);
   const membersOf = (list: { members: string[] }) => {
     const ids = new Set(list.members);
-    return people.filter((p) => ids.has(p.row.item_id)).sort((a, b) => a.row.title.localeCompare(b.row.title, "fr"));
+    return people
+      .filter((p) => ids.has(p.row.item_id))
+      .sort((a, b) => a.row.title.localeCompare(b.row.title, "fr"))
+      .map((p) => ({ id: p.row.item_id, label: p.row.title, shown: drawnIds.has(p.row.item_id) }));
   };
   return {
     nodes,
@@ -389,7 +434,17 @@ export async function myNetwork(db: Queryable, now = new Date()): Promise<Networ
     projects: [...projects.values()].map((p) => ({ id: p.id, label: p.label, color: p.color })),
     periphery: people
       .filter((p) => !drawnIds.has(p.row.item_id))
-      .map((p) => ({ id: p.row.item_id, label: p.row.title, level: p.level, group: groupOf(p) }))
+      .map((p) => ({
+        id: p.row.item_id,
+        label: p.row.title,
+        level: p.level,
+        group: groupOf(p),
+        groups: p.groups,
+        families: p.families,
+        projects: p.projects,
+        organizations: p.organizations,
+        contactDays: p.contactDays,
+      }))
       .sort((a, b) => (a.level ?? 6) - (b.level ?? 6) || a.label.localeCompare(b.label, "fr")),
     rings: ([1, 2, 3, 4, 5] as Level[]).map((level) => ({ level, radius: RING_RADIUS[level], label: LEVEL_LABEL[level] })),
     circles: lists
@@ -398,8 +453,12 @@ export async function myNetwork(db: Queryable, now = new Date()): Promise<Networ
         key: listGroupKey(l.id),
         listId: l.id,
         name: l.name,
-        members: membersOf(l).map((p) => ({ id: p.row.item_id, label: p.row.title, shown: drawnIds.has(p.row.item_id) })),
+        members: membersOf(l),
       })),
+    // Une organisation dont toutes les fiches sont archivées n'a personne à montrer.
+    organizations: organizations
+      .map((o) => ({ id: o.id, name: o.name, onNetwork: o.on_network, members: membersOf(o) }))
+      .filter((o) => o.members.length > 0 || o.onNetwork),
     otherLists: lists.filter((l) => !l.on_network).map((l) => ({ id: l.id, name: l.name, count: membersOf(l).length })),
     questions: people
       .flatMap((p) => {
@@ -622,6 +681,25 @@ export async function setMainGroup(db: Queryable, input: z.input<typeof mainGrou
     );
     await emitEvent(client, { type: "crm.network_changed", actor, payload: { what: "main_group" } });
     return { previous: before.rows[0]?.main_group ?? null };
+  });
+}
+
+export const networkOrganizationInput = z.strictObject({ organizationId: z.uuid(), onNetwork: z.boolean() });
+
+/**
+ * Montrer une organisation comme un groupe de « Mon réseau », ou l'en retirer (16F). Ni l'organisation, ni ses membres,
+ * ni leur proximité ne changent ; retirée, elle garde ses réglages d'importance.
+ */
+export async function showOrganization(db: Queryable, input: z.input<typeof networkOrganizationInput>, actor: Actor) {
+  const { organizationId, onNetwork } = networkOrganizationInput.parse(input);
+  return withTransaction(db, async (client) => {
+    const updated = await client.query(
+      `UPDATE crm_organizations o SET on_network = $2 FROM items i WHERE o.item_id = $1 AND i.id = o.item_id AND i.archived_at IS NULL`,
+      [organizationId, onNetwork],
+    );
+    if (!updated.rowCount) throw new AppError("NOT_FOUND", "Organisation introuvable.");
+    await emitEvent(client, { type: "crm.network_changed", actor, payload: { what: "organization_shown" } });
+    return { ok: true };
   });
 }
 
