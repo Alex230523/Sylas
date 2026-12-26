@@ -105,7 +105,7 @@ export async function collectSlackWaiting(
       channelId: c.id,
       place: c.mpim ? `Groupe privé${c.name ? ` (${mpimTitle(c.name)})` : ""}` : author,
       author,
-      excerpt: slackExcerpt(latest.text),
+      excerpt: slackExcerpt(latest.text, await namesIn(api, latest.text)),
       messages: pending.length,
       permalink: slackPermalink(config.teamUrl, c.id, latest.ts),
       messageTs: latest.ts,
@@ -127,7 +127,7 @@ export async function collectSlackWaiting(
       channelId: m.channel,
       place: m.channelName ? `#${m.channelName}` : "un canal",
       author: m.user ? await api.userName(m.user) : "quelqu'un",
-      excerpt: slackExcerpt(m.text),
+      excerpt: slackExcerpt(m.text, await namesIn(api, m.text)),
       messages: 1,
       permalink: /^https:\/\//.test(m.permalink) ? m.permalink : slackPermalink(config.teamUrl, m.channel, m.ts),
       messageTs: m.ts,
@@ -157,15 +157,21 @@ const mediaOf = (f: NonNullable<SlackMessage["files"]>[number]): EntryMedia => (
   ...(f.size !== null ? { size: f.size } : {}),
 });
 
-/** Un message Slack devenu message durable : sens d'après l'utilisateur, ordre d'après `ts`. */
-async function toEntry(api: SlackApi, me: string, chat: string, m: SlackMessage): Promise<IncomingEntry> {
-  const root = m.threadTs && m.threadTs !== m.ts ? m.threadTs : undefined;
+/** Le nom des personnes citées dans un message. */
+async function namesIn(api: SlackApi, text: string): Promise<Map<string, string>> {
   const names = new Map<string, string>();
-  for (const id of mentionedUsers(m.text)) {
+  for (const id of mentionedUsers(text)) {
     const name = await api.userName(id);
     // Un nom introuvable revient en identifiant : « quelqu'un » se lit mieux.
     if (name !== id) names.set(id, name);
   }
+  return names;
+}
+
+/** Un message Slack devenu message durable : sens d'après l'utilisateur, ordre d'après `ts`. */
+async function toEntry(api: SlackApi, me: string, chat: string, m: SlackMessage): Promise<IncomingEntry> {
+  const root = m.threadTs && m.threadTs !== m.ts ? m.threadTs : undefined;
+  const names = await namesIn(api, m.text);
   const media = (m.files ?? []).slice(0, 20).map(mediaOf);
   return {
     chat,

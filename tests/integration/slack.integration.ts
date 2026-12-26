@@ -62,7 +62,7 @@ describe("Slack", () => {
     ]);
     // Liens simplifiés, mention lisible, lien vers le message dans Slack.
     expect(waiting[0]!.excerpt).toBe("Tu viens samedi au match ? le programme");
-    expect(waiting[1]!.excerpt).toBe("@quelqu'un tu peux relire le budget ?");
+    expect(waiting[1]!.excerpt).toBe("@Alex tu peux relire le budget ?");
     expect(waiting[0]!.permalink).toMatch(/^https:\/\/espace-essai\.slack\.example\.test\/archives\/D0LEA\/p\d+$/);
     // Lecture seule : aucune méthode d'écriture appelée.
     expect(slack.calls.filter((c) => /^(chat|reactions|conversations\.(mark|join|open))/.test(c))).toEqual([]);

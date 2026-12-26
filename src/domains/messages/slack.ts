@@ -1,9 +1,9 @@
 export type SlackMessageLite = { ts: string; user: string | null; bot: boolean; text: string };
 
 /** Texte lisible d'un message Slack : liens et mentions simplifiés, une ligne, 280 caractères. */
-export function slackExcerpt(text: string): string {
+export function slackExcerpt(text: string, names: ReadonlyMap<string, string> = new Map()): string {
   return text
-    .replace(/<@[A-Z0-9]+(?:\|([^>]+))?>/g, (_m, name: string | undefined) => `@${name ?? "quelqu'un"}`)
+    .replace(/<@([A-Z0-9]+)(?:\|([^>]+))?>/g, (_m, id: string, name: string | undefined) => `@${name ?? names.get(id) ?? "quelqu'un"}`)
     .replace(/<#[A-Z0-9]+\|([^>]*)>/g, "#$1")
     .replace(/<(https?:[^|>]+)\|([^>]+)>/g, "$2")
     .replace(/<(https?:[^>]+)>/g, "$1")
