@@ -30,6 +30,7 @@ Faites le 26/12/2026 dans la CI (4 cœurs AMD, 3 utilisés), avec le vrai moteur
 | `medium-q5_0`         | 35 à 47 s     | 837 Mio | Exact, sauf « saldi » une fois | Plus d'erreurs                                     |
 | `small-q5_1`          | 12 s          | 410 Mio | Un prénom faux                 | Non mesuré ; incompréhensible sur la voix de robot |
 
+- Sur arm64, le type de processeur du Mac d'Alex : 66 s sur une machine de la CI à 4 cœurs, avec la voix de robot. Le Mac lui-même reste à mesurer.
 - Le temps est presque le même pour tout vocal de moins de trente secondes : le moteur travaille par tranches de trente secondes, et une fois de plus pour reconnaître la langue.
 - **Le modèle se trompe en étant sûr de lui.** La moyenne d'un passage ne révélait presque rien ; le mot le plus faible, si. Avec le seuil retenu, sept des dix passages faux de `large-v3-turbo` sont signalés, et aucun passage juste. Les trois autres (« c'est lui » pour « c'est Lou ») ne se voient pas : d'où « réécoute-le avant de t'y fier » dans l'écran.
 - Le moteur coupe parfois un passage au milieu d'un mot (« sam », « edi ») : SYLAS les recolle.
