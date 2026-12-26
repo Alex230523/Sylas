@@ -14,8 +14,17 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: |
-          mkdir m && cd m && npm pack @browsermt/bergamot-translator@0.4.9 --silent && tar xzf *.tgz && cd ..
-          B=https://media.githubusercontent.com/media/mozilla/firefox-translations-models/e7957fc407441a5e3e35bbcbf9d60d9b35764618
-          for g in base-memory tiny; do for p in nlen enfr deen fren ennl; do d=models/$g/$p; mkdir -p $d; for f in model.$p.intgemm.alphas.bin.gz lex.50.50.$p.s2t.bin.gz vocab.$p.spm.gz; do curl -fsSL -o $d/$f $B/$d/$f; done; done; done
-          sha256sum models/base-memory/nlen/*
-          node essai/mesure.mjs m/package/worker .
+          B=https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data
+          curl -sS -o db.json -w "gcs %{http_code} %{size_download}\n" $B/db/models.json || true
+          python3 -c "
+          import json
+          d=json.load(open('db.json')); print(list(d)[:6]); print(d.get('baseUrl'))
+          m=d.get('models',d)
+          for k in ('nl-en','en-fr','de-en','fr-en','en-nl'): print(k, json.dumps(m.get(k))[:2500])" || head -c 600 db.json
+          curl -sS -o rs.json -w "rs %{http_code} %{size_download}\n" https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records || true
+          python3 -c "
+          import json
+          for r in json.load(open('rs.json'))['data']:
+            f,t=(r.get('fromLang') or r.get('sourceLanguage')),(r.get('toLang') or r.get('targetLanguage'))
+            if (f,t) in (('nl','en'),('en','fr'),('de','en'),('fr','en'),('en','nl')): print(json.dumps(r))" || true
+          curl -sS -X POST -H "Accept: application/vnd.git-lfs+json" -H "Content-Type: application/vnd.git-lfs+json" -d '{"operation":"download","transfers":["basic"],"objects":[{"oid":"ed02d0f965fa78335a7ef326337267c04c5c444a7261ab4cdeb82fcfbb67d617","size":22647743}]}' https://github.com/mozilla/firefox-translations-models.git/info/lfs/objects/batch | head -c 900
