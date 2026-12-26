@@ -43,6 +43,7 @@ l'application d'origine (le lien de chaque échange y mène).
 - **Répondre** (Communication V7, étape 07D, MSG9, 22/12/2026) : un éditeur ancré au bas de la conversation (cadre arrondi, champ qui grandit jusqu'à six lignes puis défile, emoji, assistant de rédaction), qui nomme le destinataire et l'application (« Groupe … » pour un groupe). Le brouillon est gardé chiffré pour cette conversation et ce sous-fil seulement, au rechargement comme en changeant de conversation, jusqu'à ce qu'Alex le supprime ou que l'envoi soit confirmé. **Envoyer** n'apparaît que là où l'envoi est autorisé et testé : une conversation Beeper dont la relève du Mac, en service, déclare l'envoi testé pour ce réseau. Un double clic ou une reprise réseau n'envoie qu'une fois ; le compte, le fil et le droit sont revérifiés au dernier moment ; états En cours, Envoyé, Échec, Envoi à vérifier ; une issue incertaine se cherche dans l'historique avant tout nouvel essai ; l'écho du message confirme l'envoi. Ailleurs (Slack, extraits, Beeper sans envoi testé) : « Copier le brouillon » (seulement sur clic) et « Ouvrir dans … » (la conversation si un lien autorisé existe, sinon l'application, sans texte dans l'adresse). « Répondre » depuis le résumé ouvre l'éditeur de la bonne conversation sans rien transmettre. Jamais de réponse automatique : un agent peut préparer un brouillon avec l'accord d'Alex, jamais envoyer. — **Livré**, relève 2.1 comprise (24/12, protocole ci-dessous) ; à vérifier sur le Mac après `agent.py ecriture`.
 - **Alertes, gestes et état** (Communication V7, étape 09E, MSG9, 23/12/2026) : règles d'alerte par conversation, contact (conversation directe), projet ou plateforme, la plus précise gagne ; périodes de tranquillité par horaire ou pendant un événement, avec exceptions explicites et sans rattrapage ; contenu de l'alerte masqué par défaut ; archivage dans SYLAS seulement ; gestes réglables, chacun avec son bouton ; « État des plateformes » dans Réglages › Messages.
 - **Photos, vocaux et fichiers** (Communication V7, étape 12A, MSG9, 24/12/2026) : une pièce ne vient que demandée ; la relève du Mac (2.2) l'apporte, SYLAS la garde chiffrée sept jours. Vocal à 1×, 1,25×, 1,5× ou 2×. Galerie d'une conversation (Photos, Vidéos, Documents, Liens, Vocaux), filtres par texte, auteur et date, retour au message. Un fichier expiré, introuvable, trop lourd ou un Mac éteint se disent en clair. — **Livré**.
+- **Envoyer une photo ou un fichier** (Communication V7, étape 18B, MSG9, 26/12/2026) : « Photo » et « Fichier » dans l'éditeur, seulement là où la relève du Mac (2.3) sait les envoyer. Une pièce par message, 20 Mo au plus, avec ou sans texte. « Photo » la redessine dans le navigateur : la position et les données de l'appareil n'y sont plus. « Fichier » part tel quel. La pièce attend dans le brouillon de sa conversation, sept jours au plus ; choisir n'envoie rien.
 - **Transcription des vocaux** (Communication V7, étape 17B, MSG9, 26/12/2026) : un vocal demandé avec « Écouter » est aussi écrit, par un moteur installé sur la machine de SYLAS (profil Docker « vocaux », [ADR 0066](../decisions/0066-transcription-locale-des-vocaux.md)) ; ni le son ni le texte ne sortent. Passages incertains soulignés et jamais pris pour une demande, une décision ou une date ; « Voir les instants » ; « Rattraper », résumé, décisions et engagements disent « d'après un vocal ». Jamais un ancien vocal non demandé, jamais une conversation privée. — **Livré**, à installer ; qualité à éprouver sur de vraies voix.
 - **Traduction** (Communication V7, étape 17D, MSG9, 26/12/2026) : un message, ou toute une conversation (« Traduire ce fil », choix gardé), lu en français depuis le néerlandais, l'anglais ou l'allemand, par un traducteur installé sur la machine de SYLAS (profil Docker « traduction », [ADR 0067](../decisions/0067-traduction-locale-des-messages.md)). Langue affichée, original à un appui, chiffres, liens et noms manquants signalés. Une réponse se montre dans ses deux versions, avec son retour en français, avant qu'Alex choisisse. Aucune traduction n'est enregistrée ni montrée hors de la conversation ouverte ; rien n'est envoyé. — **Livré** ; ni « Rattraper », ni les vocaux, ni les fils de réponses ne sont traduits.
 - **Recherche de fichiers et rangement** (Communication V7, étape 12B, MSG9, 24/12/2026) : `/recherche/fichiers` cherche dans les pièces des mails, des messages et dans Documents (nom, texte autour, personne, lieu, type, projet, dates) ; un fichier vu à plusieurs endroits apparaît une fois, avec ses sources. « Ranger… » classe une photo ou un PDF d'une conversation au coffre : titre, catégorie et projet à valider, double identique signalé. — **Livré** ; le contenu des pièces n'est pas cherché.
@@ -58,24 +59,25 @@ l'application d'origine (le lien de chaque échange y mène).
 
 ## Données et connecteurs
 
-| Table                                              | Contenu                                                                                                                                       |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slack_waiting`                                    | Ce qui attend dans Slack (extrait de 280 caractères, lien), liens contact / casquette / échéance (0059)                                       |
-| `shared_messages`                                  | Messages du Mac ou partagés : expéditeur et texte **chiffrés** (`encryptField`, contexte par ligne), réseau, date (0060)                      |
-| `message_receipts`                                 | Empreintes opaques déjà reçues du Mac : un message n'entre qu'une fois, même supprimé depuis (0061)                                           |
-| `message_relay_reports`                            | Dernier bilan de la relève par jeton : réseau, état dans une liste fermée, heure, ajouts (202612191544)                                       |
-| `message_accounts`                                 | Compte d'une source (Beeper par réseau, espace Slack), par empreinte à clé ; couverture de l'historique (202612210744)                        |
-| `message_threads`                                  | Conversation durable : empreinte à clé de l'identifiant natif, nom chiffré, genre, liens, exclusion, mode privé                               |
-| `message_entries`                                  | Message d'une conversation : sens, auteur et texte chiffrés, ordre natif, modification, suppression, texte coupé signalé                      |
-| `message_drafts`                                   | MSG9 : brouillon de réponse par propriétaire, conversation et sous-fil ; texte **chiffré**, message cité, révision (202612221633)             |
-| `message_sends`                                    | MSG9 : file d'envoi ; jeton unique par envoi, texte **chiffré**, empreinte à clé du texte, état, code d'erreur court, écho relié              |
-| `message_alert_settings`                           | 09E : réglage général, champs de l'alerte, gestes (une ligne ; 202612231012)                                                                  |
-| `message_alert_rules`                              | 09E : une règle par conversation, contact, projet ou plateforme ; exception à la tranquillité                                                 |
-| `message_project_refusals`                         | 15B : projet écarté pour une conversation, et quand (202612251304)                                                                            |
-| `message_saved_entries`, `message_thread_contexts` | 15A : repère vers une bulle enregistrée ; projets secondaires d'une conversation (202612251140)                                               |
-| `message_media_files`                              | 12A : pièce demandée (message, place), état, code d'erreur court, type lu sur les octets, contenu **chiffré** gardé sept jours (202612241209) |
-| `message_transcripts`                              | 17B : texte d'un vocal (message, place), **chiffré**, passages et instants ; état, essais, code d'erreur court (202612261626)                 |
-| `message_quiet_periods`                            | 09E : jours, début et fin, heure de Bruxelles                                                                                                 |
+| Table                                              | Contenu                                                                                                                                                   |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slack_waiting`                                    | Ce qui attend dans Slack (extrait de 280 caractères, lien), liens contact / casquette / échéance (0059)                                                   |
+| `shared_messages`                                  | Messages du Mac ou partagés : expéditeur et texte **chiffrés** (`encryptField`, contexte par ligne), réseau, date (0060)                                  |
+| `message_receipts`                                 | Empreintes opaques déjà reçues du Mac : un message n'entre qu'une fois, même supprimé depuis (0061)                                                       |
+| `message_relay_reports`                            | Dernier bilan de la relève par jeton : réseau, état dans une liste fermée, heure, ajouts (202612191544)                                                   |
+| `message_accounts`                                 | Compte d'une source (Beeper par réseau, espace Slack), par empreinte à clé ; couverture de l'historique (202612210744)                                    |
+| `message_threads`                                  | Conversation durable : empreinte à clé de l'identifiant natif, nom chiffré, genre, liens, exclusion, mode privé                                           |
+| `message_entries`                                  | Message d'une conversation : sens, auteur et texte chiffrés, ordre natif, modification, suppression, texte coupé signalé                                  |
+| `message_drafts`                                   | MSG9 : brouillon de réponse par propriétaire, conversation et sous-fil ; texte **chiffré**, message cité, révision (202612221633)                         |
+| `message_sends`                                    | MSG9 : file d'envoi ; jeton unique par envoi, texte **chiffré**, empreinte à clé du texte, état, code d'erreur court, écho relié                          |
+| `message_out_files`                                | 18B : fichier joint à un brouillon, puis à un envoi ; nom et contenu **chiffrés**, octets effacés dès l'envoi confirmé ou après sept jours (202612262040) |
+| `message_alert_settings`                           | 09E : réglage général, champs de l'alerte, gestes (une ligne ; 202612231012)                                                                              |
+| `message_alert_rules`                              | 09E : une règle par conversation, contact, projet ou plateforme ; exception à la tranquillité                                                             |
+| `message_project_refusals`                         | 15B : projet écarté pour une conversation, et quand (202612251304)                                                                                        |
+| `message_saved_entries`, `message_thread_contexts` | 15A : repère vers une bulle enregistrée ; projets secondaires d'une conversation (202612251140)                                                           |
+| `message_media_files`                              | 12A : pièce demandée (message, place), état, code d'erreur court, type lu sur les octets, contenu **chiffré** gardé sept jours (202612241209)             |
+| `message_transcripts`                              | 17B : texte d'un vocal (message, place), **chiffré**, passages et instants ; état, essais, code d'erreur court (202612261626)                             |
+| `message_quiet_periods`                            | 09E : jours, début et fin, heure de Bruxelles                                                                                                             |
 
 Dépôt du Mac : `POST /api/capture/messages` avec un jeton de portée **Messages** (Réglages › Raccourcis iOS),
 qui ne permet que de déposer des messages et un bilan (`messages.receive`, `messages.relay.report`). 30 lots
@@ -95,6 +97,15 @@ Avec le même jeton **Messages** :
    court (`indisponible`, `refuse`, `introuvable`, `delai`, `autre`), jamais un texte de la source.
 4. Le message envoyé revient par la relève ordinaire (`outgoing: true`) : SYLAS le relie à l'envoi. Un envoi pris
    et resté sans réponse plus de dix minutes devient « Envoi à vérifier ».
+
+5. **Fichiers (18B)** : une relève qui sait les envoyer ajoute `"files": true` à côté de `"send": true`. Sans ce champ, un envoi
+   avec fichier attend : elle n'enverrait que le texte. L'envoi porte alors `file: { name, size, mime }` ; `mime` peut être nul.
+   `GET /api/capture/messages/envois/<id>` rend les octets, seulement pour un envoi pris et pas encore terminé. Raisons d'échec
+   en plus : `trop_lourd`, `format`, `legende` (texte refusé avec un fichier). Si le fichier n'arrive pas jusqu'à Beeper, rien ne
+   part, pas même le texte.
+6. **Issue incertaine** : « Vérifier dans l'historique » ne conclut à l'échec que si la relève est repassée depuis l'envoi. Pour
+   un fichier, l'écho confirme seul s'il a le même texte, le même nom ou la même taille ; s'il n'a que le même genre
+   (`a_confirmer`), l'écran demande à Alex.
 
 ### Lectures à reporter (MSG8), pour la relève du Mac
 
@@ -130,7 +141,8 @@ la place de la pièce dans le message. `POST /api/capture/messages/medias/<id>` 
 
 - MSG9 : une réponse citée garde son aperçu dans SYLAS, mais part comme un message simple (l'identifiant natif du
   message cité n'est gardé que sous forme d'empreinte) ; le choix du message à citer depuis une bulle n'existe pas
-  encore. Pièce jointe, image, mention et vocal ne sont pas proposés dans la réponse (aucune voie d'envoi pour eux).
+  encore. Une seule pièce par message ; mention et vocal ne sont pas proposés dans la réponse. L'essai de `ecriture` porte sur un
+  texte : le premier fichier réel est le vrai essai.
 - Sans `"send": true` dans le bilan de l'agent, rien ne part d'ici : c'est le cas tant qu'Alex n'a pas réussi `agent.py ecriture`.
 
 ## Sécurité

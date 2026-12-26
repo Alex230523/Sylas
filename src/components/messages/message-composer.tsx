@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { api, ApiError } from "@/components/use-api";
 import { useTextAssistant } from "@/components/writing/text-assistant";
+import { FileButtons, FileCard, fileSize, type OutFile } from "./outgoing-file";
 import { ReplyTranslator } from "./translation";
 import styles from "./inbox.module.css";
 
@@ -12,12 +13,14 @@ import styles from "./inbox.module.css";
  * Le brouillon est enregistré pour cette conversation et ce sous-fil seulement : changer de conversation monte un
  * autre éditeur, avec son propre brouillon. Là où l'envoi est autorisé et testé (relève du Mac qui le déclare),
  * « Envoyer » nomme le destinataire et l'application ; ailleurs, « Copier le brouillon » et « Ouvrir dans … »
- * le remplacent, et le brouillon reste jusqu'à ce qu'Alex le supprime. Texte simple ; rien ne part tout seul.
+ * le remplacent, et le brouillon reste jusqu'à ce qu'Alex le supprime. Texte simple, et une photo ou un fichier là où la
+ * relève sait les envoyer (18B) ; rien ne part tout seul.
  */
-type Capability = { available: boolean; reason: string | null; platform: string | null; group: boolean };
+type Capability = { available: boolean; files: boolean; reason: string | null; platform: string | null; group: boolean };
 type Send = {
   id: string;
   text: string;
+  file: { id: string; name: string; size: number } | null;
   status: "pending" | "claimed" | "sent" | "failed" | "uncertain" | "cancelled";
   error: string | null;
   entryId: string | null;
@@ -33,6 +36,16 @@ const STATUS: Record<Send["status"], string> = {
   failed: "Échec",
   uncertain: "Envoi à vérifier",
   cancelled: "Annulé",
+};
+/** Pourquoi un envoi n'est pas parti : des codes courts, jamais un texte de la messagerie. */
+const REASONS: Record<string, string> = {
+  indisponible: "Beeper ou SYLAS ne répondait pas.",
+  refuse: "La messagerie a refusé l'envoi.",
+  introuvable: "La conversation ou le fichier n'a pas été retrouvé.",
+  trop_lourd: "Ce fichier est trop lourd pour cette messagerie.",
+  format: "Cette messagerie ne prend pas ce type de fichier.",
+  legende: "Cette messagerie ne prend pas ce texte avec un fichier : envoie-les l'un après l'autre.",
+  a_confirmer: "Une pièce du même genre est partie de cette conversation après ton envoi. Regarde : est-ce la tienne ?",
 };
 const EMOJIS = ["😊", "😂", "🙏", "👍", "👏", "🎉", "❤️", "🙂", "😉", "🤔", "👌", "💪", "⚽", "🔥", "✅", "📅"];
 const MAX_LINES = 6;
@@ -65,6 +78,8 @@ export function MessageComposer({
   const [replyTo, setReplyTo] = useState<Draft["replyTo"]>(null);
   const [capability, setCapability] = useState<Capability | null>(null);
   const [sends, setSends] = useState<Send[]>([]);
+  const [file, setFile] = useState<OutFile | null>(null);
+  const [attaching, setAttaching] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,7 +102,9 @@ export function MessageComposer({
   const assistant = useTextAssistant({ value: text, onChange: (v) => change(v), field });
 
   const load = useCallback(async () => {
-    const r = await api<{ draft: Draft | null; capability: Capability; sends: Send[] }>(`/api/messages/reponse?conversation=${key}`);
+    const r = await api<{ draft: Draft | null; file: OutFile | null; capability: Capability; sends: Send[] }>(
+      `/api/messages/reponse?conversation=${key}`,
+    );
     return r;
   }, [key]);
 
@@ -98,6 +115,7 @@ export function MessageComposer({
         if (!alive) return;
         setCapability(r.capability);
         setSends(r.sends);
+        setFile(r.file);
         if (r.draft) {
           latest.current = { text: r.draft.text, replyTo: r.draft.replyTo };
           setText(r.draft.text);
@@ -198,7 +216,7 @@ export function MessageComposer({
   };
 
   const send = async () => {
-    if (!text.trim() || busy) return;
+    if ((!text.trim() && !file) || busy || attaching) return;
     if (timer.current) clearTimeout(timer.current);
     // Le même jeton tant que le texte ne change pas : un double clic ou une reprise réseau n'envoie qu'une fois.
     token.current ??= crypto.randomUUID();
@@ -206,12 +224,15 @@ export function MessageComposer({
     setError("");
     try {
       await saving.current;
-      const r = await api<{ send: Send }>("/api/messages/reponse/envoyer", { body: { conversationKey, clientToken: token.current, text } });
+      const r = await api<{ send: Send }>("/api/messages/reponse/envoyer", {
+        body: { conversationKey, clientToken: token.current, text, fileId: file?.id ?? null },
+      });
       setSends((list) => [...list.filter((s) => s.id !== r.send.id), r.send]);
       latest.current = { text: "", replyTo: null };
       dirty.current = false;
       setText("");
       setReplyTo(null);
+      setFile(null);
       revision.current = 0;
       token.current = null;
       setStatus("Réponse confiée à la relève du Mac.");
@@ -222,20 +243,27 @@ export function MessageComposer({
     }
   };
 
-  const act = async (path: "verifier" | "reessayer" | "annuler", id: string) => {
+  const act = async (path: "verifier" | "confirmer" | "reessayer" | "annuler", id: string, answer: { sent?: boolean } = {}) => {
+    setError("");
     try {
-      await api(`/api/messages/reponse/envois/${path}`, { body: { id } });
+      await api(`/api/messages/reponse/envois/${path}`, { body: { id, ...answer } });
       const r = await load();
       setSends(r.sends);
-      if (path === "annuler" && r.draft) {
-        setText(r.draft.text);
-        revision.current = r.draft.revision;
+      if (path === "annuler") {
+        setFile(r.file);
+        token.current = null;
+        if (r.draft) {
+          latest.current = { ...latest.current, text: r.draft.text };
+          setText(r.draft.text);
+          revision.current = r.draft.revision;
+        }
       }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Action impossible.");
     }
   };
 
+  const empty = !text.trim() && !file;
   const destination = `${capability?.group ? "Groupe " : ""}${title} · ${capability?.platform ?? app}`;
   // Un envoi confirmé par son écho est déjà une bulle du fil : on ne le montre pas deux fois.
   const visible = sends.filter((s) => s.status !== "cancelled" && !(s.status === "sent" && s.entryId));
@@ -246,10 +274,32 @@ export function MessageComposer({
         <ul className={styles.sends} aria-label="Réponses envoyées depuis SYLAS">
           {visible.map((s) => (
             <li key={s.id} data-status={s.status}>
-              <span className={styles.sendText}>{s.text}</span>
+              <span className={styles.sendText}>
+                {s.text}
+                {s.file && (
+                  <span className="tiny soft" style={{ display: "block" }}>
+                    {s.file.name} · {fileSize(s.file.size)}
+                  </span>
+                )}
+                {(s.status === "failed" || s.status === "uncertain") && s.error && REASONS[s.error] && (
+                  <span className="tiny" style={{ display: "block" }}>
+                    {REASONS[s.error]}
+                  </span>
+                )}
+              </span>
               <span className="cluster">
                 <span className="chip">{STATUS[s.status]}</span>
-                {s.status === "uncertain" && (
+                {s.status === "uncertain" && s.error === "a_confirmer" && (
+                  <>
+                    <button type="button" className="btn small" onClick={() => void act("confirmer", s.id, { sent: true })}>
+                      Oui, c&apos;est parti
+                    </button>
+                    <button type="button" className="btn small" onClick={() => void act("confirmer", s.id, { sent: false })}>
+                      Non, pas parti
+                    </button>
+                  </>
+                )}
+                {s.status === "uncertain" && s.error !== "a_confirmer" && (
                   <button type="button" className="btn small" onClick={() => void act("verifier", s.id)}>
                     Vérifier dans l&apos;historique
                   </button>
@@ -290,13 +340,26 @@ export function MessageComposer({
             </button>
           </div>
         )}
+        {file && (
+          <FileCard
+            file={file}
+            disabled={busy}
+            onError={setError}
+            onRemoved={() => {
+              setFile(null);
+              token.current = null;
+              setStatus("Fichier retiré.");
+              field.current?.focus();
+            }}
+          />
+        )}
         <textarea
           ref={field}
           className={styles.composerField}
           rows={1}
           value={text}
           aria-label={`Message à ${destination}`}
-          placeholder="Écrire une réponse…"
+          placeholder={file ? "Ajouter un texte…" : "Écrire une réponse…"}
           disabled={!loaded}
           onChange={(e) => change(e.target.value)}
           onBlur={() => {
@@ -311,6 +374,25 @@ export function MessageComposer({
             <button type="button" className="btn small" aria-expanded={emoji} onClick={() => setEmoji((v) => !v)}>
               Emoji
             </button>
+            {capability?.available && capability.files && (
+              <FileButtons
+                conversationKey={conversationKey}
+                disabled={busy || attaching}
+                onBusy={(value) => {
+                  setAttaching(value);
+                  if (value) setStatus("Préparation du fichier…");
+                }}
+                onError={(message) => {
+                  setError(message);
+                  if (message) setStatus("");
+                }}
+                onFile={(next) => {
+                  setFile(next);
+                  token.current = null;
+                  setStatus("Fichier joint au brouillon. Il part quand tu envoies.");
+                }}
+              />
+            )}
             <button
               type="button"
               className="btn small"
@@ -345,7 +427,7 @@ export function MessageComposer({
                 Revenir à mon texte
               </button>
             )}
-            {text && (
+            {(text || file) && (
               <button
                 type="button"
                 className="btn small"
@@ -357,6 +439,8 @@ export function MessageComposer({
                   await api("/api/messages/reponse/brouillon/supprimer", { body: { conversationKey } }).catch(() => undefined);
                   setText("");
                   setReplyTo(null);
+                  setFile(null);
+                  token.current = null;
                   revision.current = 0;
                   setStatus("Brouillon supprimé.");
                 }}
@@ -366,7 +450,7 @@ export function MessageComposer({
             )}
           </div>
           {capability?.available ? (
-            <button type="button" className="btn primary" disabled={!text.trim() || busy} onClick={() => void send()}>
+            <button type="button" className="btn primary" disabled={empty || busy || attaching} onClick={() => void send()}>
               Envoyer<span className="sr"> à {destination}</span>
             </button>
           ) : (
@@ -421,6 +505,9 @@ export function MessageComposer({
           {capability.reason} {precise ? "Le lien ouvre cette conversation." : `Dans ${app}, tu devras choisir la conversation.`} Le
           brouillon reste ici jusqu&apos;à ce que tu le supprimes.
         </p>
+      )}
+      {capability?.available && !capability.files && (
+        <p className="tiny soft">Texte seul : les photos et les fichiers demandent la version 2.3 de la relève du Mac.</p>
       )}
       <p className="tiny" role="status">
         {status}

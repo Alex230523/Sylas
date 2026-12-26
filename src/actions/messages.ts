@@ -30,6 +30,7 @@ import {
   threadReadInput,
 } from "../domains/messages/reading";
 import { markRecapRead, markRecapSeen, recapReadInput, recapSeenInput } from "../domains/messages/recap";
+import { attachInput, attachOutFile, detachInput, detachOutFile } from "../domains/messages/outgoing-files";
 import {
   claimPendingSends,
   deleteMessageDraft,
@@ -42,6 +43,8 @@ import {
   sendIdInput,
   sendInput,
   sendResultsInput,
+  sendSettleInput,
+  settleMessageSend,
   verifyMessageSend,
   withdrawMessageSend,
 } from "../domains/messages/compose";
@@ -377,6 +380,26 @@ export const draftDeleteAction = defineAction({
   run: ({ db, actor }, input) => deleteMessageDraft(db, input, actor),
 });
 
+export const draftAttachAction = defineAction({
+  name: "messages.draft.attach",
+  module: "messages",
+  summary: "Joindre une photo ou un fichier au brouillon d'une réponse",
+  effect: "create",
+  agents: "forbidden",
+  input: attachInput,
+  run: (ctx, input) => attachOutFile(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const draftDetachAction = defineAction({
+  name: "messages.draft.detach",
+  module: "messages",
+  summary: "Retirer le fichier joint au brouillon d'une réponse",
+  effect: "delete",
+  agents: "forbidden",
+  input: detachInput,
+  run: ({ db, actor }, input) => detachOutFile(db, input, actor),
+});
+
 export const sendAction = defineAction({
   name: "messages.send",
   module: "messages",
@@ -395,6 +418,16 @@ export const sendVerifyAction = defineAction({
   agents: "autonomous",
   input: sendIdInput,
   run: (ctx, input) => verifyMessageSend(ctx.db, keyringOf(ctx), input, ctx.actor),
+});
+
+export const sendSettleAction = defineAction({
+  name: "messages.send.settle",
+  module: "messages",
+  summary: "Dire soi-même si un fichier à l'envoi incertain est bien parti",
+  effect: "update",
+  agents: "forbidden",
+  input: sendSettleInput,
+  run: (ctx, input) => settleMessageSend(ctx.db, keyringOf(ctx), input, ctx.actor),
 });
 
 export const sendRetryAction = defineAction({

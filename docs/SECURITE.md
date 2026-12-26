@@ -161,10 +161,16 @@ Quatre règles du plan directeur : **rien n'est exposé, tout est chiffré, chaq
 - **Logo d'une signature, étape 17C (26/12/2026)** : le type est lu sur les octets, PNG ou JPEG seulement (ni SVG, ni HTML), 300 Ko au plus ; chiffré (`encryptBytes`, contexte `mail-logo:<id>`), servi à Alex seul avec `nosniff` et `sandbox` ; il part dans le mail par Content-ID, donc sans pixel de suivi ni adresse publique ; son lien suit la règle des liens (https seulement). Une IA n'en ajoute pas.
 - **Relève 2.1, écriture dans Beeper (24/12/2026)** ([mode d'emploi](../mac/messages/automatique/README.md)) :
   - lecture seule par défaut, même après la mise à jour ; l'écriture demande une commande au clavier, un jeton Beeper saisi en frappe invisible, et un essai confirmé par Alex pour chaque compte ; `agent.py lecture-seule` referme tout ;
-  - deux écritures possibles, aucune autre : marquer lu jusqu'à un message précis, envoyer un texte ; toujours vers `127.0.0.1`, jamais vers un hôte reçu de SYLAS ;
+  - deux écritures possibles, aucune autre : marquer lu jusqu'à un message précis, envoyer un message (texte, et un fichier depuis la 2.3) ; toujours vers `127.0.0.1`, jamais vers un hôte reçu de SYLAS ;
   - avant chaque écriture, la relève relit la conversation dans Beeper et refuse un compte qu'Alex n'a pas choisi (ou pas essayé, pour un envoi) ;
   - conséquence à connaître : qui tient une session d'Alex dans SYLAS peut désormais envoyer un message en son nom. Une IA ne le peut pas : `messages.send`, `messages.send.retry` et la file d'envoi lui sont interdits ;
   - `etat.json` et `progression.json` ne gardent ni texte, ni jeton, ni identifiant en clair (empreintes tronquées, heures et nombres).
+- **Envoi d'une photo ou d'un fichier, relève 2.3 (étape 18B, 26/12/2026)** :
+  - même droit d'écriture que les textes, rien de plus : sans `agent.py ecriture`, aucun fichier ne part ; joindre et trancher un envoi incertain sont interdits à une IA ;
+  - nom et contenu chiffrés (`encryptBytes`, contexte `message-out-file:<id>`), 20 Mo au plus, effacés dès l'envoi confirmé ou après sept jours ; une sauvegarde faite entre-temps les contient, chiffrés ;
+  - le jeton « Messages » ne lit que le fichier d'un envoi qu'il vient de prendre ; la relève le garde en mémoire et le confie au Beeper du Mac (`127.0.0.1`), qui en fait une copie temporaire à lui ;
+  - « Photo » redessine l'image dans le navigateur : ni position, ni données de l'appareil. « Fichier » les laisse, et l'écran le dit ;
+  - les journaux ne portent ni le nom, ni le type du fichier : seulement qu'il y en avait un.
 - **Pièces des conversations, relève 2.2 (24/12/2026)** :
   - rien n'est copié d'avance : Alex demande une pièce, SYLAS dit à la relève où elle est (conversation, clé d'ordre, place), jamais une adresse à ouvrir ; la relève prend l'adresse dans le message de Beeper et n'accepte que `mxc://` et `localmxc://` ;
   - 20 Mo au plus, bornés pendant la lecture des deux côtés ; le contenu est chiffré (`encryptBytes`, contexte `message-media:<id>`), effacé après sept jours, avec le message s'il est supprimé, et une demande sans réponse après deux jours. Une sauvegarde faite entre-temps le contient, chiffré ;

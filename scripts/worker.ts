@@ -70,6 +70,7 @@ import { triagePending } from "../src/domains/mail/triage";
 import { classifyPending } from "../src/domains/finances/classify";
 import { purgeLogos } from "../src/domains/mail/logos";
 import { purgeMedia } from "../src/domains/messages/medias";
+import { purgeOutFiles } from "../src/domains/messages/outgoing-files";
 import { transcribePending, TranscriptionError } from "../src/domains/messages/transcripts";
 import { createWhisperTranscriber } from "../src/connectors/transcription/whisper";
 import { purgeStravaCache } from "../src/domains/sport/strava";
@@ -286,6 +287,7 @@ const jobs: Job[] = [
       await pool.query(`DELETE FROM oauth_states WHERE expires_at < now() - interval '1 day'`);
       await expireOldProposals(pool);
       await purgeMedia(pool);
+      await purgeOutFiles(pool);
       await purgeLogos(pool);
       await pool.query(`DELETE FROM verification WHERE "expiresAt" < now() - interval '1 day'`);
       await pool.query(`DELETE FROM session WHERE "expiresAt" < now() - interval '7 days'`);
