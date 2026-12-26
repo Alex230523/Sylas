@@ -6,6 +6,8 @@ import { addDays, isLocalDate, localDate, startOfLocalDay, weekdayOf } from "../
 import { decisionMarks } from "../engagements/decisions";
 import { pointsOf, type PointEntry, type Points } from "../engagements/points";
 import { quotedEntries } from "./quotes";
+import { instantOf } from "./transcript-text";
+import { heardVoices, type HeardVoice } from "./transcripts";
 
 /**
  * « Rattraper cette conversation » (Communication V7, MSG6, choix 31 à 34, étape 17A) : ce qui compte dans une période
@@ -35,8 +37,12 @@ export type CatchUp = {
   authors: string[];
   /** Pièces sans texte : SYLAS ne les a ni écoutées ni regardées. */
   voices: number;
+  /** Vocaux transcrits, mais sans un passage sûr. */
+  unsureVoices: number;
   files: number;
   points: Points;
+  /** Ce qui vient d'un vocal, par « message/phrase » : sa durée, et l'instant de la phrase quand le moteur l'a donné. */
+  spoken: Record<string, { duration: number | null; at: number | null }>;
   /** Trop de messages : seuls les plus récents de la période ont été lus. */
   partial: boolean;
   /** Les entrants de ce lot encore non lus, pour les marquer, et ceux d'avant que le même geste marquerait aussi. */
@@ -49,7 +55,7 @@ const MAX_MESSAGES = 2_000;
 const CONTEXT_MESSAGES = 60;
 
 type Row = { id: string; direction: "in" | "out"; content: string; sent_at: Date; sort_key: string };
-type Content = { author: string | null; text: string; media: { type?: string }[]; replyTo: string | null };
+type Content = { author: string | null; text: string; media: { type?: string; duration?: number }[]; replyTo: string | null };
 
 export async function catchUp(
   db: Queryable,
@@ -76,8 +82,10 @@ export async function catchUp(
     mine: 0,
     authors: [],
     voices: 0,
+    unsureVoices: 0,
     files: 0,
     points: { demands: [], changes: [], decisions: [], dates: [] },
+    spoken: {},
     partial: false,
     unread: [],
     olderUnread: 0,
@@ -123,10 +131,27 @@ export async function catchUp(
   ]);
   const read = await readForPoints(db, keys, threadId, [...before.rows.reverse(), ...lot, ...answers.rows]);
   const inLot = new Set(lot.map((r) => r.id));
-  const entries = read.map(({ content: _content, ...e }) => ({ ...e, context: !inLot.has(e.id) }));
+  const entries = read.map(({ content: _content, heard: _heard, ...e }) => ({ ...e, context: !inLot.has(e.id) }));
   const shown = read.filter((e) => inLot.has(e.id));
   const incoming = shown.filter((e) => !e.mine);
-  const silent = incoming.filter((e) => !e.text.trim()).flatMap((e) => e.content.media);
+  const silent = incoming.filter((e) => !e.text.trim() && !e.heard).flatMap((e) => e.content.media);
+  const points = pointsOf(entries, {
+    group: thread.kind !== "direct",
+    marks: await decisionMarks(
+      db,
+      lot.map((r) => r.id),
+    ),
+  });
+  const spoken: CatchUp["spoken"] = {};
+  const voiced = new Map(read.filter((e) => e.heard).map((e) => [e.id, e]));
+  for (const p of [...points.demands, ...points.changes, ...points.decisions, ...points.dates]) {
+    const e = voiced.get(p.entryId);
+    if (e)
+      spoken[`${p.entryId}/${p.text}`] = {
+        duration: e.content.media.find((m) => m.type === "audio")?.duration ?? null,
+        at: instantOf(e.heard!.passages, p.text),
+      };
+  }
   const unreadKey = (key: string) => thread.read_sort_key === null || key > thread.read_sort_key;
   const older = await db.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM message_entries WHERE thread_id = $1 AND direction = 'in' AND deleted_at IS NULL
@@ -142,13 +167,9 @@ export async function catchUp(
     authors: [...new Set(incoming.flatMap((e) => (e.author ? [e.author] : [])))].sort((a, b) => a.localeCompare(b, "fr")),
     voices: silent.filter((m) => m.type === "audio").length,
     files: silent.filter((m) => m.type !== "audio").length,
-    points: pointsOf(entries, {
-      group: thread.kind !== "direct",
-      marks: await decisionMarks(
-        db,
-        lot.map((r) => r.id),
-      ),
-    }),
+    unsureVoices: incoming.filter((e) => e.heard && !e.text.trim()).length,
+    points,
+    spoken,
     partial,
     unread: lot.filter((r) => r.direction === "in" && unreadKey(r.sort_key)).map((r) => r.id),
     olderUnread: older.rows[0]!.n,
@@ -161,13 +182,19 @@ export async function readForPoints(
   keys: Keyring,
   threadId: string,
   rows: readonly Pick<Row, "id" | "direction" | "content" | "sent_at">[],
-): Promise<(PointEntry & { content: Content })[]> {
+): Promise<(PointEntry & { content: Content; heard: HeardVoice | null })[]> {
   const contents = rows.map((r) => JSON.parse(decryptField(keys, r.content, `message_entries/${r.id}`)) as Content);
   const quoted = await quotedEntries(
     db,
     keys,
     threadId,
     contents.map((c) => c.replyTo),
+  );
+  // Un vocal seul se lit par sa transcription ; un vocal accompagné d'un texte, par ce texte.
+  const heard = await heardVoices(
+    db,
+    keys,
+    rows.flatMap((r, i) => (contents[i]!.text.trim() || !contents[i]!.media.length ? [] : [r.id])),
   );
   return rows.map((r, i) => {
     const content = contents[i]!;
@@ -176,9 +203,10 @@ export async function readForPoints(
       author: content.author,
       mine: r.direction === "out",
       at: r.sent_at,
-      text: content.text,
+      text: content.text.trim() ? content.text : (heard.get(r.id)?.text ?? ""),
       replyTo: (content.replyTo && quoted.get(content.replyTo)?.id) || null,
       content,
+      heard: heard.get(r.id) ?? null,
     };
   });
 }

@@ -305,6 +305,8 @@ export default defineConfig({
       SYLAS_ANTHROPIC_BASE_URL: E2E_FAKE_AI_URL,
       SYLAS_WEATHER_BASE_URL: E2E_FAKE_WEATHER_URL,
       ANTHROPIC_API_KEY: "",
+      // Étape 17B : le web dit seulement qu'un moteur est réglé ; le test joue le worker contre un faux moteur.
+      SYLAS_TRANSCRIPTION_URL: "http://127.0.0.1:9",
       // Lot 6 : sans fond de carte, Voyages › Carte montre la liste des lieux ; avec
       // SYLAS_E2E_MAP_DIR=<dossier> (runbook carte-sur-le-nas.md), le parcours vérifie la carte elle-même.
       SYLAS_MAP_DIR: process.env.SYLAS_E2E_MAP_DIR ?? "",

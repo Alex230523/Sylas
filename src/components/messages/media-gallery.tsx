@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Dialog } from "../dialog";
 import { api } from "../use-api";
 import type { MediaFile } from "@/domains/messages/medias";
+import type { VoiceState } from "@/domains/messages/transcripts";
 import { GALLERY_TABS, type GalleryTab } from "@/domains/messages/media-format";
 import { MediaPiece, type Media } from "./media-piece";
 import styles from "./media.module.css";
@@ -22,6 +23,7 @@ type Item = {
   media: Media | null;
   url: string | null;
   file: MediaFile | null;
+  voice: VoiceState | null;
 };
 type Page = { items: Item[]; authors: string[]; next: { sortKey: string; id: string } | null; scannedTo: string | null };
 
@@ -191,6 +193,7 @@ export function MediaGallery({
                           index={i.index}
                           media={i.media}
                           file={i.file}
+                          voice={i.voice}
                           platform={platform}
                           about={`de ${who}, ${at}`}
                           available={available}

@@ -45,6 +45,7 @@ updates:
       - /
       - /deploy/backup
       - /deploy/traduction
+      - /deploy/transcription
     schedule:
       interval: monthly
     ignore:

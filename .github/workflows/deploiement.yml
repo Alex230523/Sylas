@@ -186,6 +186,53 @@ jobs:
         working-directory: deploy
         run: $COMPOSE logs --no-color --tail=200
 
+  transcription:
+    # Le vrai moteur et le vrai modèle, sur une phrase dite par une voix de synthèse : la seule preuve que l'image, le
+    # téléchargement vérifié, le réseau fermé et le client de SYLAS marchent ensemble (ADR 0066).
+    name: Transcription locale des vocaux
+    # arm64, comme le Mac d'Alex : c'est là que le jeu d'instructions est fixé à la main.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      COMPOSE: docker compose -f compose.yaml -f compose.ci.yaml --profile vocaux
+      SYLAS_TRANSCRIPTION_URL: http://transcription:8080
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configuration de test
+        run: |
+          cp deploy/.env.example deploy/.env
+          sed -i "s|^SYLAS_TRANSCRIPTION_URL=.*|SYLAS_TRANSCRIPTION_URL=http://transcription:8080|" deploy/.env
+          mkdir -p deploy/secrets
+          for s in database_password better_auth_secret sylas_encryption_keys sylas_setup_token vapid_private_key restic_password storagebox_ssh_key rclone_config paperless_db_password paperless_secret_key immich_db_password; do : > "deploy/secrets/$s"; done
+      - name: Construire le moteur et le worker
+        working-directory: deploy
+        run: $COMPOSE build transcription worker
+      - name: Une phrase en français, au format des vocaux
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg > /dev/null
+          espeak-ng -v fr -s 140 -w phrase.wav "Bonjour Alex. Finalement, on se retrouve samedi à onze heures devant la gare de Namur. N'oublie pas les clés du local."
+          ffmpeg -v error -i phrase.wav -c:a libopus -b:a 24k phrase.ogg
+      - name: Télécharger le modèle, démarrer, transcrire
+        working-directory: deploy
+        run: |
+          $COMPOSE up -d --wait transcription
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+          $COMPOSE run --rm -T --no-deps worker node --import tsx scripts/measure-transcription.ts < ../phrase.ogg | tee ../resultat.txt
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+          grep -qi "Langue : french" ../resultat.txt
+          grep -qi "samedi" ../resultat.txt
+          grep -qi "gare" ../resultat.txt
+      - name: Le moteur n'a pas Internet, et ne garde ni le son ni le texte
+        working-directory: deploy
+        run: |
+          if $COMPOSE exec -T transcription curl -sS -m 10 -o /dev/null https://huggingface.co; then echo "le moteur a accès à Internet"; exit 1; fi
+          test -z "$($COMPOSE exec -T transcription find /tmp -type f)"
+          if $COMPOSE logs transcription | grep -qi "samedi\|namur"; then echo "le texte est dans les journaux"; exit 1; fi
+      - name: Journaux du moteur
+        if: failure()
+        working-directory: deploy
+        run: $COMPOSE logs --no-color --tail=100
+
   traduction:
     # Le vrai moteur et les vrais modèles, sur des messages inventés : la seule preuve que l'image, le téléchargement
     # vérifié, le réseau fermé et le client de SYLAS marchent ensemble (ADR 0067).

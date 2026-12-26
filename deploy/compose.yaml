@@ -108,6 +108,9 @@ services:
       SYLAS_EMBEDDINGS_URL: ${SYLAS_EMBEDDINGS_URL:-}
       # Lot 8 : fiche et couverture d'un livre par son ISBN (seul l'ISBN part) ; « off » = fiche à la main.
       SYLAS_OPENLIBRARY_URL: ${SYLAS_OPENLIBRARY_URL:-https://openlibrary.org}
+      # V7, étape 17B : le web dit seulement si le moteur de transcription est installé ; il ne lui parle pas.
+      SYLAS_TRANSCRIPTION_URL: ${SYLAS_TRANSCRIPTION_URL:-}
+      SYLAS_TRANSCRIPTION_MODEL: ${SYLAS_TRANSCRIPTION_MODEL:-large-v3-turbo-q5_0}
     secrets: [database_password, better_auth_secret, sylas_encryption_keys, sylas_setup_token, vapid_private_key]
     volumes:
       - ${SYLAS_DATA_PATH:-./data}/carte:/carte:ro
@@ -181,6 +184,11 @@ services:
       SYLAS_ACTUAL_CACHE_DIR: /run/sylas-actual
       # Lot 7 : le worker calcule les empreintes des notes (toutes les 2 minutes).
       SYLAS_EMBEDDINGS_URL: ${SYLAS_EMBEDDINGS_URL:-}
+      # V7, étape 17B : le worker fait écouter les vocaux demandés par le moteur local.
+      SYLAS_TRANSCRIPTION_URL: ${SYLAS_TRANSCRIPTION_URL:-}
+      SYLAS_TRANSCRIPTION_MODEL: ${SYLAS_TRANSCRIPTION_MODEL:-large-v3-turbo-q5_0}
+    # « vocaux » : le seul chemin vers le moteur de transcription, qui n'a pas Internet.
+    networks: [default, vocaux]
     secrets: [database_password, sylas_encryption_keys, vapid_private_key]
     volumes:
       - ${SYLAS_DATA_PATH:-./data}:/data:ro
@@ -439,6 +447,53 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # ── Messages (V7, étape 17B) : transcription des vocaux, profil « vocaux » ─
+  # Démarrage : profil « vocaux » et SYLAS_TRANSCRIPTION_URL=http://transcription:8080
+  # dans deploy/.env (pas à pas : docs/runbooks/transcription-des-vocaux.md).
+  # whisper.cpp (MIT) sur le processeur. Deux conteneurs exprès : celui qui a
+  # Internet ne voit jamais un vocal, celui qui écoute n'a pas Internet (réseau
+  # « internal ») et aucun port publié. Le modèle (547 Mio) se télécharge une fois,
+  # empreinte vérifiée à chaque démarrage. Environ 1 Go de RAM.
+  transcription-modele:
+    build: ./transcription
+    image: sylas-transcription:local
+    profiles: [vocaux]
+    restart: "no"
+    command: ["telecharger"]
+    # root sans privilège : data/transcription est créé par Docker, donc à root.
+    user: "0:0"
+    environment:
+      TRANSCRIPTION_MODEL: ${SYLAS_TRANSCRIPTION_MODEL:-large-v3-turbo-q5_0}
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/transcription:/modeles
+    healthcheck:
+      disable: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+
+  transcription:
+    build: ./transcription
+    image: sylas-transcription:local
+    profiles: [vocaux]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    environment:
+      TRANSCRIPTION_MODEL: ${SYLAS_TRANSCRIPTION_MODEL:-large-v3-turbo-q5_0}
+    volumes:
+      - ${SYLAS_DATA_PATH:-./data}/transcription:/modeles:ro
+    tmpfs:
+      # Les sons passent par la mémoire, jamais par le disque.
+      - /tmp:uid=1000,gid=1000,mode=0700,size=512m
+    depends_on:
+      transcription-modele:
+        condition: service_completed_successfully
+    networks: [vocaux]
+    mem_limit: 2g
+    <<: *hardening
+
   # ── Maison (lot 9) : Home Assistant, profil « maison » ──────────────────
   # Démarrage : docker compose --profile maison up -d (pas à pas :
   # docs/runbooks/installer-home-assistant.md). Interface :
@@ -464,6 +519,9 @@ services:
 networks:
   # Sans accès à Internet : le web y rejoint le traducteur local, et lui seul.
   traduction:
+    internal: true
+  # Sans accès à Internet : le worker y rejoint le moteur de transcription, et lui seul.
+  vocaux:
     internal: true
 
 volumes:

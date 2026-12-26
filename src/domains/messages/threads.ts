@@ -414,8 +414,9 @@ async function applyEntry(
       `UPDATE message_entries SET content_encrypted = $2, deleted_at = now(), revision = revision + 1, text_length = 0 WHERE id = $1`,
       [row.id, encryptField(keys, JSON.stringify(content), `message_entries/${row.id}`)],
     );
-    // Un fichier déjà apporté dans SYLAS part avec le message.
+    // Un fichier déjà apporté dans SYLAS, et le texte d'un vocal, partent avec le message.
     await db.query(`DELETE FROM message_media_files WHERE entry_id = $1`, [row.id]);
+    await db.query(`DELETE FROM message_transcripts WHERE entry_id = $1`, [row.id]);
     return "updated";
   }
   const previous = JSON.parse(decryptField(keys, row.content_encrypted, `message_entries/${row.id}`)) as StoredContent;
