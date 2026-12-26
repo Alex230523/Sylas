@@ -14,17 +14,11 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: |
-          B=https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data
-          curl -sS -o db.json -w "gcs %{http_code} %{size_download}\n" $B/db/models.json || true
-          python3 -c "
-          import json
-          d=json.load(open('db.json')); print(list(d)[:6]); print(d.get('baseUrl'))
-          m=d.get('models',d)
-          for k in ('nl-en','en-fr','de-en','fr-en','en-nl'): print(k, json.dumps(m.get(k))[:2500])" || head -c 600 db.json
-          curl -sS -o rs.json -w "rs %{http_code} %{size_download}\n" https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records || true
-          python3 -c "
-          import json
-          for r in json.load(open('rs.json'))['data']:
-            f,t=(r.get('fromLang') or r.get('sourceLanguage')),(r.get('toLang') or r.get('targetLanguage'))
-            if (f,t) in (('nl','en'),('en','fr'),('de','en'),('fr','en'),('en','nl')): print(json.dumps(r))" || true
-          curl -sS -X POST -H "Accept: application/vnd.git-lfs+json" -H "Content-Type: application/vnd.git-lfs+json" -d '{"operation":"download","transfers":["basic"],"objects":[{"oid":"ed02d0f965fa78335a7ef326337267c04c5c444a7261ab4cdeb82fcfbb67d617","size":22647743}]}' https://github.com/mozilla/firefox-translations-models.git/info/lfs/objects/batch | head -c 900
+          mkdir m && cd m && npm pack @browsermt/bergamot-translator@0.4.9 --silent && tar xzf *.tgz && cd ..
+          B=https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models
+          while read -r p chemin hm hl hv; do
+            d=models/base-memory/$p; mkdir -p $d
+            for x in "model.$p.intgemm.alphas.bin $hm" "lex.50.50.$p.s2t.bin $hl" "vocab.$p.spm $hv"; do set -- $x
+              curl -fsSL "$B/$chemin/exported/$1.gz" | gunzip > "$d/$1"; echo "$2  $d/$1" | sha256sum -c; done
+          done < essai/modeles.txt
+          node essai/mesure.mjs m/package/worker .
