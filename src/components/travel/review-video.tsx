@@ -33,12 +33,29 @@ async function loadMap(href: string): Promise<HTMLImageElement | null> {
   }
 }
 
+/** La photo de couverture, par la route privée des photos de voyage (même origine : le canevas reste enregistrable). */
+async function loadPhoto(src: string): Promise<HTMLImageElement | null> {
+  try {
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("photo illisible"));
+      image.src = src;
+    });
+    return image.naturalWidth > 0 ? image : null;
+  } catch {
+    // Immich éteint, photo retirée : la vidéo se fait sans elle.
+    return null;
+  }
+}
+
 function draw(
   context: CanvasRenderingContext2D,
   slide: VideoSlide,
   opacity: number,
   map: HTMLImageElement | null,
   colors: Record<string, string>,
+  photo: HTMLImageElement | null = null,
 ) {
   const { width, height } = VIDEO;
   context.globalAlpha = 1;
@@ -48,7 +65,25 @@ function draw(
   context.textBaseline = "top";
   const font = (size: number, weight = 400) => `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   const measure = (text: string) => context.measureText(text).width;
-  if (slide.kind === "cover") {
+  if (slide.kind === "photo" && photo) {
+    // Plein cadre, rognée au centre ; un voile sombre en bas pour que le titre se lise sur n'importe quelle photo.
+    const scale = Math.max(width / photo.naturalWidth, height / photo.naturalHeight);
+    const [w, h] = [photo.naturalWidth * scale, photo.naturalHeight * scale];
+    context.drawImage(photo, (width - w) / 2, (height - h) / 2, w, h);
+    const veil = context.createLinearGradient(0, height * 0.45, 0, height);
+    veil.addColorStop(0, "rgba(0, 0, 0, 0)");
+    veil.addColorStop(1, "rgba(0, 0, 0, 0.78)");
+    context.fillStyle = veil;
+    context.fillRect(0, height * 0.45, width, height * 0.55);
+    context.fillStyle = "#ffffff";
+    context.font = font(58, 700);
+    const lines = wrapText(slide.title, width - 160, measure, 2);
+    lines.forEach((line, i) => context.fillText(line, 80, height - 130 - (lines.length - 1 - i) * 70));
+    context.font = font(26);
+    if (slide.lines[0]) context.fillText(wrapText(slide.lines[0], width - 160, measure, 1)[0]!, 80, height - 60);
+    return;
+  }
+  if (slide.kind === "cover" || slide.kind === "photo") {
     if (map) {
       // La carte de l'année porte déjà son titre et son nombre de pays : on la montre entière.
       const scale = Math.min(width / map.naturalWidth, height / map.naturalHeight);
@@ -95,17 +130,22 @@ export function ReviewVideoButton({
   year,
   sequences,
   mapHref,
+  photo,
 }: {
   title: string;
   year: number;
   sequences: ReviewSequence[];
   mapHref: string;
+  /** Photo de couverture du bilan (version privée seulement) : son adresse sur la route privée, et le voyage dont elle vient. */
+  photo?: { src: string; caption: string } | null;
 }) {
   const action = useAction();
   const [progress, setProgress] = useState<number | null>(null);
+  /** Pour le test et pour l'œil : la dernière vidéo a-t-elle ouvert sur la photo ? */
+  const [opened, setOpened] = useState<"photo" | "carte" | null>(null);
   const stop = useRef<(() => void) | null>(null);
-  const slides = reviewSlides(title, sequences);
-  const seconds = Math.round(videoDurationMs(slides.length) / 1000);
+  const planned = reviewSlides(title, sequences, photo);
+  const seconds = Math.round(videoDurationMs(planned.length) / 1000);
 
   const record = () =>
     action.run(async () => {
@@ -123,6 +163,10 @@ export function ReviewVideoButton({
         accent: token("--accent", "#1d4ed8"),
       };
       const map = await loadMap(mapHref);
+      const picture = photo ? await loadPhoto(photo.src) : null;
+      // La photo n'a pas pu être lue : la vidéo commence par la carte, comme sans couverture.
+      const slides = picture ? planned : reviewSlides(title, sequences);
+      setOpened(picture ? "photo" : "carte");
       const stream = canvas.captureStream(VIDEO.fps);
       const recorder = new MediaRecorder(stream, { mimeType: format.type, videoBitsPerSecond: 4_000_000 });
       const chunks: Blob[] = [];
@@ -130,7 +174,7 @@ export function ReviewVideoButton({
         if (event.data.size) chunks.push(event.data);
       };
       const finished = new Promise<void>((resolve) => (recorder.onstop = () => resolve()));
-      draw(context, slides[0]!, 0, map, colors);
+      draw(context, slides[0]!, 0, map, colors, picture);
       recorder.start(500);
       const started = performance.now();
       let cancelled = false;
@@ -142,7 +186,7 @@ export function ReviewVideoButton({
             resolve();
             return;
           }
-          draw(context, slides[frame.index]!, frame.opacity, map, colors);
+          draw(context, slides[frame.index]!, frame.opacity, map, colors, picture);
           setProgress(Math.round(((performance.now() - started) / videoDurationMs(slides.length)) * 100));
         }, 1000 / VIDEO.fps);
         stop.current = () => {
@@ -166,7 +210,7 @@ export function ReviewVideoButton({
     }, "Vidéo prête : regarde tes téléchargements.");
 
   return (
-    <span className="stack" style={{ gap: 4 }}>
+    <span className="stack" style={{ gap: 4 }} data-video-opened={opened ?? undefined}>
       <span className="row" style={{ justifyContent: "flex-start", gap: 8, flexWrap: "wrap" }}>
         <button type="button" className="btn small" disabled={action.busy} onClick={() => void record().finally(() => setProgress(null))}>
           Enregistrer la vidéo ({seconds} s)
