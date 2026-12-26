@@ -12,6 +12,7 @@ import { getConnector } from "@/connectors/store";
 import { getComposition, saveComposition, sendComposition, startComposition } from "@/domains/mail/compositions";
 import { suggestAccount } from "@/domains/mail/account-choice";
 import { addDraftAttachment, removeDraftAttachment } from "@/domains/mail/draft-attachments";
+import { purgeLogos, readLogo } from "@/domains/mail/logos";
 import { saveSignature, suggestSignature } from "@/domains/mail/signatures";
 import { getVersion, listVersions, restoreVersion } from "@/domains/mail/draft-versions";
 import { saveDraft } from "@/domains/mail/drafts";
@@ -767,6 +768,113 @@ describe("Signature mise en forme (13A)", () => {
     expect(html).toContain("<strong>Alex Exemple</strong><br>");
     expect(html).toMatch(/<a href="https:\/\/club\.example\.test"[^>]*>Le club<\/a>/);
     await db.pool.query("DELETE FROM mail_signatures WHERE connector_id = $1", [outlookId]);
+  });
+});
+
+describe("Logo d'une signature (17C)", () => {
+  const LOGO = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from("logo fictif")]);
+  const add = async (bytes: Buffer) =>
+    (await runAction(db.pool, { kind: "owner" }, "mail.logo.add", { bytes }, {}, { keyring: () => keyring })).id;
+  const write = async (connectorId: string, logo: { id: string; alt: string; width: number; href?: string } | null) => {
+    const draft = await saveComposition(
+      db.pool,
+      {
+        connectorId,
+        to: [{ name: null, address: "logo@example.test" }],
+        subject: "Avec logo",
+        document: text("Bonjour"),
+        signature: { choice: "auto", signatureId: null, body: "Alex Exemple", runs: null, logo, edited: false, reason: null },
+      },
+      "owner",
+    );
+    expect((await getComposition(db.pool, draft.id))!.signature.logo).toEqual(logo);
+    await sendComposition(db.pool, { id: draft.id, revision: draft.revision }, "owner");
+    return draft.id;
+  };
+
+  it("PNG ou JPEG seulement, gardé une fois, chiffré ; une IA n'en ajoute pas", async () => {
+    const id = await add(LOGO);
+    expect(await add(LOGO)).toBe(id);
+    const raw = (await db.pool.query<{ content: Buffer }>("SELECT content FROM mail_logos WHERE id = $1", [id])).rows[0]!.content;
+    expect(raw.includes(Buffer.from("logo fictif"))).toBe(false);
+    expect(await readLogo(db.pool, keyring, id)).toEqual({ mimeType: "image/png", bytes: LOGO });
+    await expect(add(Buffer.from("<svg onload='alert(1)'/>"))).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(add(Buffer.concat([LOGO, Buffer.alloc(300 * 1024)]))).rejects.toMatchObject({ code: "TOO_LARGE" });
+    await expect(runAction(db.pool, agent, "mail.logo.add", { bytes: LOGO }, {}, { keyring: () => keyring })).rejects.toThrow();
+  });
+
+  it("enregistré avec la signature et proposé ; lien dangereux, logo inconnu ou sans description refusés", async () => {
+    const id = await add(LOGO);
+    const logo = { id, alt: "Logo du club fictif", width: 140, href: "https://club.example.test" };
+    const save = (extra: object | null) =>
+      saveSignature(db.pool, { connectorId: gmailId, kind: "full", body: "Alex Exemple", logo: extra && { ...logo, ...extra } }, "owner");
+    await expect(save({ href: "javascript:alert(1)" })).rejects.toThrow();
+    await expect(save({ alt: " " })).rejects.toThrow();
+    await expect(save({ id: "00000000-0000-4000-8000-000000000009" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect((await save({})).logo).toEqual(logo);
+    const { choice } = await suggestSignature(db.pool, { connectorId: gmailId, addresses: ["neuf@example.test"] });
+    expect(choice.logo).toEqual(logo);
+    expect((await save(null)).logo).toBeNull();
+    await db.pool.query("DELETE FROM mail_signatures WHERE connector_id = $1", [gmailId]);
+  });
+
+  it("part à l'intérieur du mail chez Gmail et Outlook, jamais par une adresse, et pas avec un compte texte seul", async () => {
+    const id = await add(LOGO);
+    const logo = { id, alt: "Logo", width: 140 };
+    await write(gmailId, logo);
+    let before = fake.gmailSent.length;
+    await push(gmailId, gmailDef());
+    const raw = fake.gmailSent[before]!.raw;
+    expect(raw).toContain(`Content-ID: <logo-${id}@sylas>`);
+    expect(htmlPart(raw)).toContain(`src="cid:logo-${id}@sylas" alt="Logo" width="140"`);
+    expect(htmlPart(raw)).not.toMatch(/src="(https?:|\/)/);
+    expect(partContent(raw, "logo.png").equals(LOGO)).toBe(true);
+
+    await write(outlookId, logo);
+    await push(outlookId, outlookDef());
+    const sent = fake.graphSent.at(-1) as {
+      body: { content: string };
+      attachments?: { name: string; contentId?: string; isInline?: boolean }[];
+    };
+    expect(sent.body.content).toContain(`cid:logo-${id}@sylas`);
+    expect(JSON.stringify(sent)).toContain(`logo-${id}@sylas`);
+
+    await db.pool.query(`UPDATE connectors SET config = config || '{"sendFormat":"text"}' WHERE id = $1`, [gmailId]);
+    try {
+      await write(gmailId, logo);
+      before = fake.gmailSent.length;
+      await push(gmailId, gmailDef());
+      expect(fake.gmailSent[before]!.raw).not.toMatch(/logo-|logo\.png|multipart/);
+    } finally {
+      await db.pool.query(`UPDATE connectors SET config = config - 'sendFormat' WHERE id = $1`, [gmailId]);
+    }
+  });
+
+  it("un logo inutilisé s'efface trente jours après ; cité par un mail non envoyé, il reste", async () => {
+    const [used, unused] = [await add(LOGO), await add(Buffer.concat([LOGO, Buffer.from("2")]))];
+    const draft = await saveComposition(
+      db.pool,
+      {
+        connectorId: gmailId,
+        document: text("x"),
+        signature: {
+          choice: "full",
+          signatureId: null,
+          body: "Alex",
+          runs: null,
+          logo: { id: used, alt: "Logo", width: 100 },
+          edited: true,
+          reason: null,
+        },
+      },
+      "owner",
+    );
+    expect(await purgeLogos(db.pool)).toBe(0);
+    await db.pool.query("UPDATE mail_logos SET used_at = now() - interval '31 days'");
+    expect(await purgeLogos(db.pool)).toBe(1);
+    expect(await readLogo(db.pool, keyring, unused)).toBeNull();
+    expect(await readLogo(db.pool, keyring, used)).not.toBeNull();
+    await db.pool.query("DELETE FROM mail_drafts WHERE id = $1", [draft.id]);
   });
 });
 

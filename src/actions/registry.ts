@@ -170,6 +170,7 @@ const ACTIONS = {
   "mail.compose.restore": mail.restoreCompositionAction,
   "mail.signature.save": mail.saveSignatureAction,
   "mail.signature.delete": mail.deleteSignatureAction,
+  "mail.logo.add": mail.addLogoAction,
   "writing.style.learn": mail.learnStyleAction,
   "writing.style.update": mail.updateStyleAction,
   "writing.style.delete": mail.deleteStyleAction,

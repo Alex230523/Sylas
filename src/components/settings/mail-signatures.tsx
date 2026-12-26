@@ -1,17 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { signatureRuns, type Run } from "@/domains/mail/compose-doc";
+import { signatureRuns, type Run, type SignatureLogo } from "@/domains/mail/compose-doc";
 import { SignatureEditor } from "../mail/composer/signature-editor";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { draftOf, LogoField, storeLogo, type LogoDraft } from "./signature-logo-field";
 
 /**
  * Les signatures d'Alex (Communication V7, 11.3), dans Réglages › Mails : pour chaque compte, une complète et une
  * courte communes, et au besoin celles d'un projet. SYLAS les propose dans la fenêtre de rédaction selon le fil et les
  * destinataires ; il n'écrit jamais une signature à ta place.
  */
-type Signature = { id: string; connectorId: string; contextId: string | null; kind: "full" | "short"; body: string; runs: Run[] | null };
+type Signature = {
+  id: string;
+  connectorId: string;
+  contextId: string | null;
+  kind: "full" | "short";
+  body: string;
+  runs: Run[] | null;
+  logo: SignatureLogo | null;
+};
 const KIND = { full: "Complète", short: "Courte" } as const;
 
 function SignatureForm({
@@ -20,15 +29,19 @@ function SignatureForm({
   kind,
   existing,
   label,
+  logos,
 }: {
   connectorId: string;
   contextId: string | null;
   kind: "full" | "short";
   existing: Signature | undefined;
   label: string;
+  /** Les logos des autres signatures : on les reprend sans les redéposer. */
+  logos: SignatureLogo[];
 }) {
   const { busy, error, notice, run } = useAction();
   const [value, setValue] = useState<{ body: string; runs: Run[] }>(() => ({ body: existing?.body ?? "", runs: signatureRuns(existing) }));
+  const [logo, setLogo] = useState<LogoDraft | null>(() => draftOf(existing?.logo ?? null));
   return (
     <form
       className="stack signature-form"
@@ -37,13 +50,18 @@ function SignatureForm({
         // Les blancs du début et de la fin ne comptent pas : le texte et ses styles sont rognés ensemble.
         const runs = signatureRuns(value);
         const body = runs.map((r) => r.text).join("");
-        void run(() => api("/api/mails/signatures", { body: { connectorId, contextId, kind, body, runs } }), "Signature enregistrée.");
+        void run(async () => {
+          const stored = await storeLogo(logo);
+          await api("/api/mails/signatures", { body: { connectorId, contextId, kind, body, runs, logo: stored } });
+          setLogo(draftOf(stored));
+        }, "Signature enregistrée.");
       }}
     >
       <div className="field">
         <span aria-hidden="true">{label}</span>
         <SignatureEditor label={label} value={value.runs} onChange={setValue} />
       </div>
+      <LogoField label={label} value={logo} logos={logos} onChange={setLogo} />
       <div className="cluster">
         <button type="submit" className="btn small" disabled={busy}>
           Enregistrer<span className="sr"> : {label}</span>
@@ -75,6 +93,7 @@ export function MailSignatures({
 }) {
   const [adding, setAdding] = useState<Record<string, { contextId: string; kind: "full" | "short" } | undefined>>({});
   if (!accounts.length) return <p className="soft">Branche d&apos;abord une boîte pour lui donner une signature.</p>;
+  const logos = [...new Map(signatures.flatMap((s) => (s.logo ? [[s.logo.id, s.logo] as const] : []))).values()];
   const projectLabel = (id: string) => projects.find((p) => p.id === id)?.label ?? id;
   return (
     <div className="stack" style={{ gap: 24 }}>
@@ -100,6 +119,7 @@ export function MailSignatures({
                     kind={kind}
                     existing={mine.find((s) => !s.contextId && s.kind === kind)}
                     label={`${KIND[kind]} (${a.label})`}
+                    logos={logos}
                   />
                 </div>
               ))}
@@ -112,6 +132,7 @@ export function MailSignatures({
                 kind={s.kind}
                 existing={s}
                 label={`${KIND[s.kind]} — ${projectLabel(s.contextId!)} (${a.label})`}
+                logos={logos}
               />
             ))}
             {projects.length > 0 &&
@@ -151,6 +172,7 @@ export function MailSignatures({
                     kind={draft.kind}
                     existing={mine.find((s) => s.contextId === draft.contextId && s.kind === draft.kind)}
                     label={`${KIND[draft.kind]} — ${projectLabel(draft.contextId)} (${a.label})`}
+                    logos={logos}
                   />
                 </div>
               ) : (

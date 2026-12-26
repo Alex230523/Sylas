@@ -12,6 +12,7 @@ import {
 import { setMailHandled } from "../domains/mail/inbox";
 import { addDraftAttachment, attachInput, detachInput, removeDraftAttachment } from "../domains/mail/draft-attachments";
 import { deleteStyle, learnStyle, styleScopeInput, styleUpdateInput, updateStyle } from "../domains/writing/style";
+import { addLogo, logoInput } from "../domains/mail/logos";
 import { deleteSignature, saveSignature, signatureSaveInput } from "../domains/mail/signatures";
 import { restoreInput, restoreVersion } from "../domains/mail/draft-versions";
 import { queueArchive, retryReply } from "../domains/mail/outbox";
@@ -180,6 +181,17 @@ export const deleteSignatureAction = defineAction({
   agents: "validation",
   input: z.strictObject({ id: z.uuid() }),
   run: ({ db, actor }, input) => deleteSignature(db, input, actor),
+});
+
+// Étape 17C : le logo d'une signature, une image choisie par Alex seul.
+export const addLogoAction = defineAction({
+  name: "mail.logo.add",
+  module: "mails",
+  summary: "Ajouter un logo pour les signatures de mail",
+  effect: "create",
+  agents: "forbidden",
+  input: logoInput,
+  run: (ctx, input) => addLogo(ctx.db, keyringOf(ctx), input, ctx.actor),
 });
 
 // Étape 13A : « Mon style personnel » se relève dans les mails envoyés, avec l'accord d'Alex ; une IA n'y touche pas.

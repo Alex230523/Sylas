@@ -126,7 +126,7 @@ export function ComposerHost() {
         original: null,
         attachments: [],
         attachmentLimit: "",
-        signature: { choice: "auto", signatureId: null, body: null, runs: null, edited: false, reason: null },
+        signature: { choice: "auto", signatureId: null, body: null, runs: null, logo: null, edited: false, reason: null },
       };
     }
     setEntries((list) => list.map((e) => (e.key === key ? { ...e, id: initial.id, initial, subject: initial.subject } : e)));

@@ -76,4 +76,19 @@ describe("Signature mise en forme", () => {
     expect(renderHtml(doc, { signature: "<b>x</b>" })).toContain("&lt;b&gt;x&lt;/b&gt;");
     expect(renderHtml(doc, { signature: "   " })).not.toContain("--");
   });
+  it("le logo suit le texte, avant la citation ; sa description est échappée ; la version texte s'en passe", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const signature = {
+      body: "Alex",
+      runs: null,
+      logo: { id, alt: 'Club "fictif"', width: 120, href: "https://club.example.test/?a=1&b=2" },
+    };
+    const html = renderHtml(doc, { signature, quote: "Citation" });
+    expect(html).toContain(`<a href="https://club.example.test/?a=1&amp;b=2"`);
+    expect(html).toContain(`<img src="cid:logo-${id}@sylas" alt="Club &quot;fictif&quot;" width="120"`);
+    expect(html.indexOf("Alex")).toBeLessThan(html.indexOf("<img"));
+    expect(html.indexOf("<img")).toBeLessThan(html.indexOf("Citation"));
+    expect(renderHtml(doc, { signature, images: { [id]: "data:image/png;base64,AA" } })).toContain('src="data:image/png;base64,AA"');
+    expect(renderText(doc, { signature })).toBe("-- \nAlex");
+  });
 });

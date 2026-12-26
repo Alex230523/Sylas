@@ -5,7 +5,18 @@ import { withTransaction, type Queryable } from "../../lib/db";
 import { audit, type Actor } from "../../lib/audit/audit";
 import { emitEvent } from "../../lib/events/events";
 import { isProjectContext } from "../../lib/contexts/projects";
-import { checkDoc, composeDocSchema, DOC_VERSION, renderText, signatureRunsSchema, type ComposeDoc, type Run } from "./compose-doc";
+import {
+  checkDoc,
+  composeDocSchema,
+  DOC_VERSION,
+  renderText,
+  signatureLogoSchema,
+  signatureRunsSchema,
+  type ComposeDoc,
+  type Run,
+  type SignatureLogo,
+} from "./compose-doc";
+import { requireLogo } from "./logos";
 import { forwardQuote, forwardSubject, newMessageId, quoteOriginal, replySubject } from "./mime";
 import { sendFormatOf, textOnlyLosses, type SendFormat } from "./send-format";
 import { deleteVersions, recordVersion } from "./draft-versions";
@@ -51,6 +62,7 @@ export const compositionSaveInput = z.strictObject({
       signatureId: z.uuid().nullable(),
       body: z.string().max(2000).nullable(),
       runs: signatureRunsSchema.nullable().default(null),
+      logo: signatureLogoSchema.nullable().default(null),
       edited: z.boolean(),
       reason: z.string().max(300).nullable(),
     })
@@ -133,6 +145,7 @@ type Row = {
   signature_id: string | null;
   signature_body: string | null;
   signature_runs: Run[] | null;
+  signature_logo: SignatureLogo | null;
   signature_edited: boolean;
   signature_reason: string | null;
   o_item_id: string | null;
@@ -152,7 +165,7 @@ type Row = {
 const SELECT = `SELECT d.id, d.kind, d.mail_item_id, d.forward_of, d.reply_all, d.follow_up, d.ai_generated, d.status, d.revision,
        c.id AS connector_id, c.kind AS connector_kind, c.config AS connector_config, c.config->>'address' AS account_address,
        d.to_addresses, d.cc_addresses, d.bcc_addresses, d.subject, d.document, d.body, d.context_id, d.updated_at, d.sent_at,
-       d.last_error, d.signature_choice, d.signature_id, d.signature_body, d.signature_runs, d.signature_edited, d.signature_reason, o.item_id AS o_item_id, o.from_address AS o_from_address, o.from_name AS o_from_name, o.to_addresses AS o_to,
+       d.last_error, d.signature_choice, d.signature_id, d.signature_body, d.signature_runs, d.signature_logo, d.signature_edited, d.signature_reason, o.item_id AS o_item_id, o.from_address AS o_from_address, o.from_name AS o_from_name, o.to_addresses AS o_to,
        o.cc_addresses AS o_cc, o.subject AS o_subject, coalesce(o.sent_at, o.received_at) AS o_sent_at, o.body_text AS o_body_text,
        o.snippet AS o_snippet, o.attachments AS o_attachments
   FROM mail_drafts d
@@ -193,6 +206,7 @@ const toComposition = (r: Row, attachments: DraftAttachment[] = []): Composition
     signatureId: r.signature_id,
     body: r.signature_body,
     runs: r.signature_runs,
+    logo: r.signature_logo,
     edited: r.signature_edited,
     reason: r.signature_reason,
   },
@@ -273,6 +287,8 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
       contextId,
     ];
     const sig = data.signature;
+    if (sig?.logo) await requireLogo(client, sig.logo.id);
+    const logo = sig?.logo ? JSON.stringify(sig.logo) : null;
     const content = {
       subject: data.subject,
       document: data.document,
@@ -285,8 +301,8 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
         await client.query<{ id: string }>(
           `INSERT INTO mail_drafts (kind, connector_id, to_addresses, cc_addresses, bcc_addresses, subject, document, body, context_id,
                                     edited_by_owner, message_id_header, revision, signature_choice, signature_id, signature_body,
-                                    signature_edited, signature_reason, follow_up, signature_runs)
-           VALUES ('new', $1, $2, $3, $4, $5, $6, $7, $8, true, $9, 1, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+                                    signature_edited, signature_reason, follow_up, signature_runs, signature_logo)
+           VALUES ('new', $1, $2, $3, $4, $5, $6, $7, $8, true, $9, 1, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
           [
             ...values,
             newMessageId(from),
@@ -297,6 +313,7 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
             sig?.reason ?? null,
             data.followUp,
             sig?.runs ? JSON.stringify(sig.runs) : null,
+            logo,
           ],
         )
       ).rows[0]!.id;
@@ -342,9 +359,9 @@ export async function saveComposition(db: Queryable, input: z.input<typeof compo
       if (sig)
         await client.query(
           `UPDATE mail_drafts SET signature_choice = $2, signature_id = $3, signature_body = $4, signature_edited = $5, signature_reason = $6,
-                  signature_runs = $7
+                  signature_runs = $7, signature_logo = $8
             WHERE id = $1`,
-          [data.id, sig.choice, sig.signatureId, sig.body, sig.edited, sig.reason, sig.runs ? JSON.stringify(sig.runs) : null],
+          [data.id, sig.choice, sig.signatureId, sig.body, sig.edited, sig.reason, sig.runs ? JSON.stringify(sig.runs) : null, logo],
         );
       else Object.assign(content, { signatureBody: current.signature_body, signatureRuns: current.signature_runs });
       id = data.id;
