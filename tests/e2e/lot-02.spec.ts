@@ -730,7 +730,22 @@ test("Slack (lot 20) : jeton essayé, ce qui t'attend dans « À traiter », une
   await expect(waiting.getByText("Tu viens samedi au match ? le programme")).toBeVisible();
   await waiting.getByRole("button", { name: "En faire une tâche : Léa Témoin sur Slack" }).click();
   await expect(waiting.getByRole("link", { name: "Tâche créée : Léa Témoin sur Slack" })).toBeVisible();
+  // La ligne part au clic, avant la réponse du serveur (audit de vitesse du 25/12/2026) : l'écriture est retenue.
+  let releaseIgnore: () => void = () => undefined;
+  const heldIgnore = new Promise<void>((resolve) => (releaseIgnore = resolve));
+  let ignoreAsked = 0;
+  await page.route("**/api/slack/attentes/**", async (route) => {
+    ignoreAsked += 1;
+    await heldIgnore;
+    await route.continue();
+  });
   await waiting.getByRole("button", { name: "Ignorer : Léa Témoin dans #general" }).click();
+  await expect(waiting.getByRole("listitem")).toHaveCount(1);
+  await expect.poll(() => ignoreAsked).toBe(1);
+  releaseIgnore();
+  await page.unrouteAll({ behavior: "wait" });
+  // Le serveur l'a bien retirée : après un rechargement, il n'en reste qu'une.
+  await page.reload();
   await expect(waiting.getByRole("listitem")).toHaveCount(1);
   await expectNoA11yViolations(page);
 });

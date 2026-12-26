@@ -5,6 +5,7 @@ import { describeMeasure, formatMeasureValue, measureState, measureTarget, type 
 import { submitHandler } from "../forms";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { useInstant } from "../use-instant";
 
 /**
  * Journal et habitudes (lot 5, ADR 0029) : cocher les habitudes du jour,
@@ -34,21 +35,23 @@ export type HabitCheck = {
  * une habitude mesurée garde sa ligne entière, avec sa jauge et sa saisie.
  */
 export function HabitChecklist({ day, habits, compact = false }: { day: string; habits: HabitCheck[]; compact?: boolean }) {
-  const { busy, error, run } = useAction();
+  // `writing` et non `busy` : les cases se cochent à la suite, sans attendre la relecture de la page.
+  const { writing: busy, error, run } = useAction();
+  // La case répond tout de suite ; le serveur confirme derrière, un échec la remet comme elle était.
+  const instant = useInstant<boolean>(habits);
+  const check = async (id: string, done: boolean) => {
+    instant.choose(id, done);
+    const ok = await run(() => api(`/api/journal/habitudes/${id}/coche`, { method: "PUT", body: { day, done } }));
+    if (!ok) instant.undo(id);
+  };
   return (
     <div className="stack" style={{ gap: 4 }}>
       <ul className={compact ? "list habit-circles" : "list"} style={{ gap: compact ? undefined : 0 }}>
         {habits.map((h) => {
-          const done = h.state === "done";
+          const done = instant.value(h.id, h.state === "done");
           return (
             <li key={h.id} className="task" data-measured={h.measure ? "" : undefined}>
-              <button
-                type="button"
-                className="check"
-                aria-pressed={done}
-                disabled={busy}
-                onClick={() => void run(() => api(`/api/journal/habitudes/${h.id}/coche`, { method: "PUT", body: { day, done: !done } }))}
-              >
+              <button type="button" className="check" aria-pressed={done} disabled={busy} onClick={() => void check(h.id, !done)}>
                 <span aria-hidden="true">{done ? "✓" : ""}</span>
                 <span className="sr">{done ? `Décocher ${h.name}` : `Cocher ${h.name}`}</span>
               </button>

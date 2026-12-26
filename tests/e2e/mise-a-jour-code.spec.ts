@@ -36,6 +36,8 @@ test.beforeAll(async ({ browser }) => {
     timezoneId: "Europe/Brussels",
     storageState: E2E_OWNER_STATE,
     viewport: { width: 1440, height: 1000 },
+    // Le test coupe des fichiers de code : servis par le service worker, ils échapperaient à l'interception.
+    serviceWorkers: "block",
   });
   page = await context.newPage();
 });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { RemarkKey } from "@/domains/assistant/remarks";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { useLeavingRow } from "../use-leaving-row";
 
 /**
  * Accepter ou écarter une remarque de SYLAS (plan unique 11). Accepter mène à
@@ -22,6 +23,7 @@ export function RemarkActions({
   dismiss: string;
 }) {
   const { busy, error, run } = useAction();
+  const leave = useLeavingRow(busy);
   return (
     <span className="cluster remark-actions">
       <Link className="btn small primary" href={accept.href}>
@@ -32,7 +34,10 @@ export function RemarkActions({
         type="button"
         className="btn small"
         disabled={busy}
-        onClick={() => void run(() => api("/api/aujourdhui/remarques", { body: { remark } }))}
+        onClick={(event) => {
+          leave(event.currentTarget);
+          void run(() => api("/api/aujourdhui/remarques", { body: { remark } }));
+        }}
       >
         {dismiss}
         <span className="sr"> : {label}</span>

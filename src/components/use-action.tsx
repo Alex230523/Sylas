@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { checkAuthorizeUrl, type AuthorizeProvider } from "@/lib/oauth-hosts";
 import { ReconfirmIdentity } from "./auth/reconfirm";
 import { ApiError } from "./use-api";
@@ -14,6 +14,10 @@ import { ApiError } from "./use-api";
 export function useAction() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // Vrai tant que la page relue n'est pas affichée. Avant, le bouton redevenait actif dès l'écriture finie, alors
+  // que l'écran ne montrait encore rien : un temps mort où l'on ne savait pas si le clic avait pris (audit de
+  // vitesse du 25/12/2026). Le bouton reste maintenant « occupé » jusqu'à ce que le résultat soit à l'écran.
+  const [refreshing, startRefresh] = useTransition();
   const [error, setError] = useState("");
   // Le code de l'erreur (RECENT_AUTH_REQUIRED…) : Feedback propose alors le geste qui débloque.
   const [errorCode, setErrorCode] = useState("");
@@ -25,6 +29,8 @@ export function useAction() {
   };
 
   /**
+   * `busy` reste vrai jusqu'à l'affichage de la page relue ; `writing` ne couvre que l'écriture (pour une case à
+   * réponse immédiate, qu'on peut enchaîner sans attendre : use-instant.ts).
    * `refresh: false` : ne pas relire la page tout de suite (une fenêtre d'Aujourd'hui qui reste ouverte :
    * le routeur réécrirait l'adresse sans la fenêtre, plan unique 22) ; l'appelant relit plus tard.
    */
@@ -36,7 +42,7 @@ export function useAction() {
     try {
       await work();
       setNotice(success);
-      if (options.refresh !== false) router.refresh();
+      if (options.refresh !== false) startRefresh(() => router.refresh());
       return true;
     } catch (e) {
       fail(e, "L'opération a échoué : réessaie.");
@@ -81,7 +87,7 @@ export function useAction() {
     return () => window.removeEventListener("pageshow", restored);
   }, []);
 
-  return { busy, error, errorCode, notice, run, leave, leavingTo, setError, setNotice };
+  return { busy: busy || refreshing, writing: busy, error, errorCode, notice, run, leave, leavingTo, setError, setNotice };
 }
 
 /**

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { useLeavingRow } from "../use-leaving-row";
 import styles from "./todo.module.css";
 
 export type TodoGroup = "mails" | "messages" | "relances" | "relations";
@@ -42,6 +43,7 @@ export function TodoFilter({ groups }: { groups: { id: TodoGroup; label: string;
 /** « Traité » : le mail quitte la liste (dans SYLAS seulement) ; il n'est ni lu, ni déplacé, ni répondu. */
 export function HandledButton({ id, subject }: { id: string; subject: string }) {
   const { busy, error, run } = useAction();
+  const leave = useLeavingRow(busy);
   return (
     <>
       <button
@@ -49,7 +51,10 @@ export function HandledButton({ id, subject }: { id: string; subject: string }) 
         className="btn small"
         disabled={busy}
         aria-label={`Traité : ${subject}`}
-        onClick={() => void run(() => api(`/api/mails/${id}`, { method: "PATCH", body: { handled: true } }))}
+        onClick={(event) => {
+          leave(event.currentTarget);
+          void run(() => api(`/api/mails/${id}`, { method: "PATCH", body: { handled: true } }));
+        }}
       >
         Traité
       </button>

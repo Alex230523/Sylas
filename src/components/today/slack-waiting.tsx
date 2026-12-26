@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Feedback, useAction } from "../use-action";
 import { api } from "../use-api";
+import { useLeavingRow } from "../use-leaving-row";
 
 /**
  * Les gestes sur un message Slack qui attend Alex (lot 20) : l'ouvrir dans
@@ -20,6 +21,7 @@ export function SlackWaitingActions({
   taskId: string | null;
 }) {
   const { busy, error, run } = useAction();
+  const leave = useLeavingRow(busy);
   const act = (action: "tache" | "ignorer") =>
     run(() => api(`/api/slack/attentes/${encodeURIComponent(id)}?action=${action}`, { body: {} }));
   return (
@@ -42,7 +44,16 @@ export function SlackWaitingActions({
           + Tâche
         </button>
       )}
-      <button type="button" className="btn small" disabled={busy} onClick={() => void act("ignorer")} aria-label={`Ignorer : ${label}`}>
+      <button
+        type="button"
+        className="btn small"
+        disabled={busy}
+        onClick={(event) => {
+          leave(event.currentTarget);
+          void act("ignorer");
+        }}
+        aria-label={`Ignorer : ${label}`}
+      >
         Ignorer
       </button>
       <Feedback error={error} />

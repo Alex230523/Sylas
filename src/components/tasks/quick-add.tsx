@@ -28,7 +28,8 @@ export function QuickAdd({
   label?: string;
 }) {
   const [text, setText] = useState("");
-  const { busy, error, notice, run } = useAction();
+  // `writing` : on peut enchaîner les ajouts sans attendre la relecture de la page.
+  const { writing: busy, error, notice, run } = useAction();
   const preview = useMemo(
     () => (text.trim() ? parseQuickAdd(text, { today, contexts, categories }) : null),
     [text, today, contexts, categories],
@@ -54,12 +55,12 @@ export function QuickAdd({
     <form
       className="stack"
       onSubmit={submitHandler(async (_data, form) => {
-        const ok = await run(() => api("/api/tasks/quick", { body: { text, destination } }), "Tâche ajoutée.");
+        // Le champ se vide au clic : on peut déjà taper la suivante. Un échec remet le texte (si rien n'a été retapé).
+        const sent = text;
+        setText("");
+        const ok = await run(() => api("/api/tasks/quick", { body: { text: sent, destination } }), "Tâche ajoutée.");
         if (ok) sendOff(form.querySelector('button[type="submit"]'));
-        if (ok) {
-          setText("");
-          form.reset();
-        }
+        else setText((now) => now || sent);
       })}
     >
       <div className="cluster" style={{ alignItems: "flex-end", flexWrap: "nowrap" }}>
