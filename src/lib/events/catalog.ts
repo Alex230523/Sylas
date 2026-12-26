@@ -468,6 +468,8 @@ export const EVENT_SCHEMAS = {
   // Atlas · fusion de deux fiches d'un lieu : des nombres, jamais un nom.
   "travel.place_merged": z.object({ stops: count, tickets: count, mentions: count }),
   "travel.wish_saved": z.object({ created: z.boolean() }),
+  // Liens et compagnons d'un souhait : quelle liste a bougé, jamais l'adresse ni la personne.
+  "travel.wish_extras_changed": z.object({ list: z.enum(["links", "companions"]), action: z.enum(["added", "removed"]) }),
   "travel.wish_removed": z.object({}),
   "travel.wish_planned": z.object({ dated: z.boolean() }),
   "travel.reminder_sent": z.object({ kind: z.enum(["before_departure", "after_return", "to_confirm"]) }),
@@ -814,6 +816,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   "travel.map_colors_changed": "Voyages : couleurs de la carte modifiées",
   "travel.place_merged": "Voyages : deux fiches d'un lieu fusionnées",
   "travel.wish_saved": "Voyages : souhait enregistré",
+  "travel.wish_extras_changed": "Voyages : liens ou compagnons d'un souhait modifiés",
   "travel.wish_removed": "Voyages : souhait retiré",
   "travel.wish_planned": "Voyages : souhait devenu un voyage",
   "hof.ticket_filed": "Hall of Fame : billet rangé",
