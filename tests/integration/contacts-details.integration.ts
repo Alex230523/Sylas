@@ -29,7 +29,10 @@ const person = async (givenName: string, emails: string[] = []) =>
       "owner",
     )
   ).id;
-const now = new Date();
+// Une horloge figée en milieu de journée : les repères comptent des jours de Bruxelles, et deux contacts posés à
+// un quart d'heure d'écart (« il y a 2,01 jours » et « il y a 2 jours ») tombaient sur deux jours différents quand
+// le test tournait entre minuit et 0 h 15.
+const now = new Date(`${new Date().toISOString().slice(0, 10)}T11:00:00Z`);
 const ago = (days: number) => new Date(now.getTime() - days * 86_400_000);
 
 beforeAll(async () => {
@@ -193,8 +196,7 @@ describe("Repères de relation", () => {
         [threadId, key(c), direction, ago(days), ago(days).toISOString()],
       );
     const [open, hidden] = [await thread("b", false), await thread("c", true)];
-    // Une seconde avant l'autre, donc le même jour : un quart d'heure d'écart passait par la veille peu après minuit.
-    await entry(open, "1", "out", 2 + 1 / 86_400);
+    await entry(open, "1", "out", 2.01);
     await entry(open, "2", "in", 2);
     await entry(hidden, "3", "in", 1);
 

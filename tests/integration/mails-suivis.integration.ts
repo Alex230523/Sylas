@@ -114,14 +114,15 @@ describe("suivre une réponse", () => {
 
   it("prend le délai du projet, puis celui du fil", async () => {
     await setFollowupDelay(db.pool, { contextId: "tigerstorm", days: 9 }, owner);
+    // Un délai changé à la main compte depuis le jour d'envoi : juste après minuit, ce mail date de la veille.
+    const sentOn = localDate(new Date(Date.now() - 5 * 60_000));
     const sent = await mail({ subject: "Sponsor", folder: "sent", to: [bo], contextId: "tigerstorm", minutesAgo: 5 });
     const { id } = await startFollowup(db.pool, { mailItemId: sent }, owner);
     expect(await getFollowup(db.pool, id)).toMatchObject({ delayDays: 9, dueOn: addDays(today, 9) });
     expect(await updateFollowup(db.pool, { id, days: 3, remaining: "le logo" }, owner)).toMatchObject({
       delayDays: 3,
       customDelay: true,
-      // Un délai changé se compte depuis l'envoi : parti il y a cinq minutes, le mail date de la veille juste après minuit.
-      dueOn: addDays(localDate(new Date(Date.now() - 5 * 60_000)), 3),
+      dueOn: addDays(sentOn, 3),
       remaining: "le logo",
     });
     await setFollowupDelay(db.pool, { contextId: "tigerstorm", days: null }, owner);
