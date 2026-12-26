@@ -90,6 +90,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
       .filter(Boolean)
       .join(" · "),
     href: p.trips[0] ? `/voyages/${p.trips[0].id}` : `/voyages/lieux/${p.id}`,
+    favorite: p.favorite === true,
   }));
   const visited = map.pins.filter((p) => p.status === "visited" || p.status === "confirmed");
   const planned = map.pins.filter((p) => p.status === "planned");
@@ -208,11 +209,20 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
               status: p.status,
               detail: pins[index]!.detail,
               href: `/voyages/lieux/${p.id}`,
+              favorite: p.favorite === true,
             }))}
             routes={withRoutes ? await routesOf(pool, today, filter.year) : []}
           />
         ) : (
-          <WorldMap pins={pins} />
+          <>
+            <WorldMap pins={pins} />
+            {pins.some((p) => p.favorite) && (
+              <p className="tiny soft" style={{ margin: 0 }}>
+                <span className="atlas-key" data-status="favorite" aria-hidden="true" /> Un anneau autour d&apos;un repère : un de tes
+                favoris.
+              </p>
+            )}
+          </>
         )
       ) : (
         <p className="alert" data-tone="warning">

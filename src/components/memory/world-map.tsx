@@ -25,6 +25,8 @@ export type MapPinView = {
   statusLabel?: string;
   detail: string;
   href: string;
+  /** Favori d'Alex : un anneau autour du pin, et le mot dans son nom lu. */
+  favorite?: boolean;
 };
 
 function popupContent(pin: MapPinView): HTMLElement {
@@ -113,9 +115,10 @@ export function WorldMap({
         element.className = "map-pin";
         if (pin.status) element.dataset.status = pin.status;
         else if (!pin.visited) element.dataset.planned = "";
+        if (pin.favorite) element.dataset.favorite = "";
         element.setAttribute(
           "aria-label",
-          `${pin.name}${pin.statusLabel ? ` (${pin.statusLabel})` : pin.visited ? "" : ` (${plannedLabel})`}`,
+          `${pin.name}${pin.statusLabel ? ` (${pin.statusLabel})` : pin.visited ? "" : ` (${plannedLabel})`}${pin.favorite ? ", favori" : ""}`,
         );
         element.addEventListener("click", () => select.current?.(pin.id));
         markers.current.set(pin.id, element);

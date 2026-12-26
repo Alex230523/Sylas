@@ -199,6 +199,43 @@ test("carte : une couleur réglée arrive jusqu'à la couche de la carte", async
   expect(errors).toEqual([]);
 });
 
+test("carte : un favori porte son anneau, sur la carte simple comme sur la couche groupée", async () => {
+  const id = (
+    await pool.query<{ id: string }>(`SELECT id::text FROM items WHERE kind = 'place' AND title = 'Grille 1' AND archived_at IS NULL`)
+  ).rows[0]!.id;
+  await runAction(pool, { kind: "owner" }, "travel.place.update", { id, patch: { favorite: true } });
+  try {
+    // Favoris seulement : un seul lieu, donc la carte simple (un bouton par pin).
+    await page.goto("/voyages/carte?favoris=1");
+    const pin = page.getByRole("button", { name: /^Grille 1.*, favori$/ });
+    await expect(pin).toBeVisible({ timeout: 30_000 });
+    await expect(pin).toHaveAttribute("data-favorite", "");
+    await expect(page.getByText("Un anneau autour d'un repère : un de tes favoris.")).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // Le même lieu sur la couche groupée (le globe n'existe que là) : l'anneau est dessiné, la légende le dit.
+    await page.goto("/voyages/carte?favoris=1&vue=globe");
+    const map = page.getByRole("region", { name: "Carte des lieux visités et prévus" });
+    await expect(map).toHaveAttribute("data-ready", "", { timeout: 30_000 });
+    await expect.poll(() => number(map, "favorites")).toBe(1);
+    expect(await map.getAttribute("data-favorite-color")).toBe(
+      await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--warn").trim()),
+    );
+    await expect(page.getByRole("list", { name: "Légende de la carte" })).toContainText("favori (anneau autour du repère)");
+    await page.screenshot({ path: "test-results/atlas-carte-favori.png" });
+
+    // Tous les lieux : l'anneau n'entoure que le favori (et seulement quand son groupe est ouvert).
+    await page.goto("/voyages/carte?vue=globe");
+    await expect(map).toHaveAttribute("data-ready", "", { timeout: 30_000 });
+    await expect.poll(() => number(map, "favorites")).toBeLessThanOrEqual(1);
+    await expect(page.getByRole("list", { name: "Légende de la carte" })).toContainText("favori");
+    await expectNoA11yViolations(page);
+    expect(errors).toEqual([]);
+  } finally {
+    await runAction(pool, { kind: "owner" }, "travel.place.update", { id, patch: { favorite: false } });
+  }
+});
+
 test("chronologie : la relecture dessine les lieux et les liaisons jusqu'au curseur", async () => {
   await page.goto("/voyages/chronologie");
   const map = page.getByRole("region", { name: "Carte de la relecture" });
