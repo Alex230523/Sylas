@@ -488,6 +488,7 @@ export default async function MailsPage({ searchParams }: { searchParams: Promis
                 snoozeChoices={choices}
                 targets={targets}
                 results={{ total: list.total, max: RESULTS_MAX, query: listQuery }}
+                archiveLeaves={(view === "boite" || view === "a-traiter") && !q && !categoryId && !projectId && !casquette}
                 empty={q ? "Aucun mail ne contient ces mots." : categoryId || projectId || casquette ? "Aucun mail ici." : EMPTY[view]}
               />
             </>
